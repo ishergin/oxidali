@@ -22,7 +22,7 @@ mod tests;
 
 pub const FACE_COMMAND_SUBSCRIPTIONS: usize = 4;
 
-pub const FACE_PUBLISHED_FILTERS: usize = 6;
+pub const FACE_PUBLISHED_FILTERS: usize = 7;
 
 pub const FACE_COMMAND_UNPARSED: &str = "invalid_command";
 
@@ -63,6 +63,11 @@ impl FaceTopics {
     #[must_use]
     pub fn availability_topic(&self) -> String {
         format!("{}/availability", self.root)
+    }
+
+    #[must_use]
+    pub fn node_availability_topic(&self, node: u8) -> String {
+        format!("{}/n{node}/availability", self.root)
     }
 
     #[must_use]
@@ -117,6 +122,7 @@ impl FaceTopics {
         let root = &self.root;
         [
             self.availability_topic(),
+            format!("{root}/+/availability"),
             format!("{root}/+/+/vl/+/state"),
             format!("{root}/+/+/vl/+/availability"),
             format!("{root}/ch/+/state"),
@@ -184,7 +190,7 @@ pub fn face_lamp_discovery_json(topics: &FaceTopics, device: &FaceDevice<'_>, dt
         m.insert("unique_id".into(), json!(ha.unique_id));
         m.insert("state_topic".into(), json!(topics.lamp_topic(address, "state")));
         m.insert("command_topic".into(), json!(topics.lamp_topic(address, "set")));
-        let availability = [topics.availability_topic(), topics.lamp_topic(address, "availability")];
+        let availability = [topics.availability_topic(), topics.node_availability_topic(address.node), topics.lamp_topic(address, "availability")];
         m.insert("availability".into(), json!(availability.map(|topic| json!({ "topic": topic }))));
         m.insert("device".into(), device.to_json());
     }

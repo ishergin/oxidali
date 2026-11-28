@@ -99,11 +99,18 @@ pub struct FakeCluster {
     own: u8,
     world: SharedWorld,
     face: Mutex<ClusterFace>,
+    identity: Mutex<ClusterIdentity>,
 }
 
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face) })
+        let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), identity })
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
+    pub fn set_identity(&self, tag: u32, name: &str) {
+        *self.identity.lock().unwrap_or_else(PoisonError::into_inner) = ClusterIdentity { tag, name: name.to_owned() };
     }
 
     pub fn set_face(&self, face: ClusterFace) {
@@ -155,7 +162,7 @@ impl ClusterFaceReadPort for FakeCluster {
     }
 
     fn cluster_identity(&self) -> Option<ClusterIdentity> {
-        Some(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() })
+        Some(self.identity.lock().unwrap_or_else(PoisonError::into_inner).clone())
     }
 }
 

@@ -12,6 +12,8 @@ const CHANNEL_PUBLISHES: u32 = 3;
 
 const SCENE_PUBLISHES: u32 = 2;
 
+const CHANNEL_NUMBER_MASK: u8 = 127;
+
 impl FaceSync {
     pub(super) fn sync_channels(&mut self, out: &mut HaOut<'_>, view: &ClusterView<'_>, reads: &mut u32) {
         while self.channels_due != 0 {
@@ -21,7 +23,7 @@ impl FaceSync {
             *reads -= 1;
             let number = u8::try_from(self.channels_due.trailing_zeros()).unwrap_or(u8::MAX);
             if self.sync_channel(out, view, number) {
-                self.channels_due &= !(1_u128 << (number & 127));
+                self.channels_due &= !(1_u128 << (number & CHANNEL_NUMBER_MASK));
             }
         }
     }

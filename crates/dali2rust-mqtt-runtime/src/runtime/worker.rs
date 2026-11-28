@@ -15,7 +15,7 @@ use dali2rust_platform::mqtt::{MqttClient, MqttIncoming, MqttLink};
 
 use crate::counters::MqttCounters;
 use crate::runtime::dial::{ensure_session, park_after_failed_dial, ready, stand_down, DialFacts, DialPacer};
-use crate::runtime::face::{advance_face, ClusterHaPorts, Role};
+use crate::runtime::face::{advance_face, advance_retirement, ClusterHaPorts, Role};
 use crate::runtime::discovery::{advance_job, DiscoveryJob};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::inbound::serve_inbound;
@@ -163,4 +163,5 @@ fn serve_bus(
     drain_bus(cx.ev_rx, burst, &mut out, job, rule_budget);
     advance_job(&mut out, job);
     advance_face(&mut out, monotonic_ms());
+    advance_retirement(&mut out, monotonic_ms());
 }

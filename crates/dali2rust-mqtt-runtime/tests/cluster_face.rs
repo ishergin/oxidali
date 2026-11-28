@@ -14,7 +14,8 @@ use serde_json::Value;
 use support::cluster::{
     edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldLamp, WorldNode, CLUSTER_ROOT,
 };
-use support::{enabled_settings, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
+use dali2rust_bus::BusChannel;
+use support::{enabled_settings, runtime_frame, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
 
 const WAIT_S: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(2);
@@ -138,7 +139,7 @@ fn a_silent_node_s_lamp_goes_unavailable_and_keeps_its_entity() {
         node.source = ClusterInfoSource::Stale;
         node.state_set = Some(2);
     });
-    wait_for_payload(&face.mock, &neighbour_topic("availability"), "offline");
+    wait_for_payload(&face.mock, &format!("{CLUSTER_ROOT}/n1/availability"), "offline");
     edit(&world, |w| {
         w.nodes.remove(&NEIGHBOUR);
     });
@@ -285,4 +286,125 @@ fn a_face_that_moves_publishes_the_same_discovery_bytes_from_the_new_node() {
     }
     let mock = Arc::clone(&a.mock);
     assert!(remains_false_for(move || last_on(&mock, &format!("{CLUSTER_ROOT}/availability")).as_deref() == Some("offline"), QUIET));
+}
+
+fn node_availability(node: u8) -> String {
+    format!("{CLUSTER_ROOT}/n{node}/availability")
+}
+
+#[test]
+fn a_fresh_face_marks_a_node_it_does_not_know_unavailable() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        w.nodes.remove(&NEIGHBOUR);
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &node_availability(0), "online");
+    wait_for_payload(&face.mock, &node_availability(NEIGHBOUR), "offline");
+    wait_for_any(&face.mock, OWN_CONFIG);
+    let config = json_on(&face.mock, OWN_CONFIG);
+    let availability: Vec<&str> = config["availability"].as_array().unwrap().iter().filter_map(|entry| entry["topic"].as_str()).collect();
+    assert!(availability.contains(&node_availability(0).as_str()), "a lamp's entity follows its node: {availability:?}");
+}
+
+#[test]
+fn a_fresh_face_publishes_no_config_for_a_stale_node_and_marks_it_unavailable() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| node.source = ClusterInfoSource::Stale);
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &node_availability(NEIGHBOUR), "offline");
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || !mock.published_on(NEIGHBOUR_CONFIG).is_empty(), QUIET), "a stale node's own discovery may hold the topic");
+}
+
+#[test]
+fn a_neighbour_that_renames_its_controller_moves_its_lamp_and_leaves_no_copy() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, NEIGHBOUR_CONFIG);
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.controller_id = "ctl9".to_owned();
+        node.info_set = Some(2);
+    });
+    wait_for_any(&face.mock, "homeassistant/light/ctl9/a0_vl_12/config");
+    wait_for_payload(&face.mock, NEIGHBOUR_CONFIG, "");
+}
+
+#[test]
+fn renaming_the_cluster_retires_the_old_device_s_channels_and_scenes() {
+    let world = two_node_world();
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    let channel = "homeassistant/light/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
+    let scenes = "homeassistant/select/dali-cluster-00c0ffee/scene_select/config";
+    wait_for_any(&face.mock, channel);
+    wait_for_any(&face.mock, scenes);
+    cluster.set_identity(0x0000_beef, "hall");
+    wait_for_any(&face.mock, "homeassistant/light/dali-cluster-0000beef/ch17_4_deadbeef/config");
+    wait_for_payload(&face.mock, channel, "");
+    wait_for_payload(&face.mock, scenes, "");
+    assert_eq!(last_on(&face.mock, &format!("{CLUSTER_ROOT}/availability")).as_deref(), Some("offline"));
+}
+
+#[test]
+fn a_face_that_stands_down_goes_unavailable_and_retracts_nothing() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    let channel = "homeassistant/light/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
+    wait_for_any(&face.mock, channel);
+    face.settings.set(HomeAssistantSettingsView { enabled: false, ..settings_of("ctl1") });
+    wait_for_payload(&face.mock, &format!("{CLUSTER_ROOT}/availability"), "offline");
+    assert!(face.mock.published_on(channel).iter().all(|message| !message.payload.is_empty()), "the next face keeps the entity");
+}
+
+#[test]
+fn a_retiring_face_retracts_its_channels_at_the_named_rate() {
+    use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
+    const PER_NODE: u8 = 16;
+    const CHANNELS: u8 = 3 * PER_NODE;
+    let world = two_node_world();
+    edit(&world, |w| {
+        for node in 1..=3_u8 {
+            let held = w.nodes.entry(node).or_insert_with(|| WorldNode::whole(&format!("ctl{node}")));
+            held.channels.clear();
+            for number in node * PER_NODE..(node + 1) * PER_NODE {
+                held.channels.insert(number, record(number, "Channel", 4));
+            }
+        }
+    });
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    let last = format!("homeassistant/light/dali-cluster-00c0ffee/ch{}_4_deadbeef/config", 4 * PER_NODE - 1);
+    wait_until({ let mock = Arc::clone(&face.mock); move || !mock.published_on(&last).is_empty() }, Duration::from_secs(20));
+    let retracted = |mock: &MockMqttClient| mock.published().iter().filter(|m| m.topic.contains("/dali-cluster-00c0ffee/ch") && m.payload.is_empty()).count();
+    cluster.set_face(ClusterFace::Off);
+    let left = Instant::now();
+    for _ in 0..12 {
+        std::thread::sleep(Duration::from_millis(100));
+        let ceiling = f64::from(FACE_PUBLISH_BURST) + left.elapsed().as_secs_f64() * f64::from(FACE_PUBLISH_RATE_PER_S);
+        let count = retracted(&face.mock);
+        assert!(count as f64 <= ceiling, "{count} retractions by {:?}, ceiling {ceiling}", left.elapsed());
+    }
+    let mock = Arc::clone(&face.mock);
+    wait_until(move || retracted(&mock) >= usize::from(CHANNELS), WAIT_S);
+}
+
+#[test]
+fn a_withdrawn_node_keeps_its_own_lamp_s_state_current() {
+    let world = two_node_world();
+    let (withdrawn, _) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    let counters = Arc::clone(&withdrawn.counters);
+    wait_until(move || counters.is_connected(), WAIT_S);
+    let _ = withdrawn.publisher.try_publish(BusChannel::Events, runtime_frame(OWN_LAMP, 50));
+    wait_for_any(&withdrawn.mock, "dali/ctl1/a0/vl/3/state");
+    assert!(withdrawn.mock.published_on(OWN_CONFIG).is_empty(), "the state goes out, the entity stays the face's");
+}
+
+#[test]
+fn an_unavailable_lamp_whose_first_publish_failed_is_published_again() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.lamps.insert(NEIGHBOUR_LAMP, WorldLamp::unknown("Kitchen"));
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    face.mock.fail_next_publish_on(&neighbour_topic("availability"));
+    wait_for_payload(&face.mock, &neighbour_topic("availability"), "offline");
 }

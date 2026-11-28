@@ -64,7 +64,11 @@ fn a_lamp_keeps_its_own_node_s_identity_and_takes_the_face_s_topics() {
     assert_eq!(ha.discovery_topic, "homeassistant/light/dali-b1/a0_vl_12/config");
     assert_eq!(v["state_topic"], "dali/dali-cluster-00c0ffee/n3/a0/vl/12/state");
     assert_eq!(v["command_topic"], "dali/dali-cluster-00c0ffee/n3/a0/vl/12/set");
-    let availability = json!([{ "topic": "dali/dali-cluster-00c0ffee/availability" }, { "topic": "dali/dali-cluster-00c0ffee/n3/a0/vl/12/availability" }]);
+    let availability = json!([
+        { "topic": "dali/dali-cluster-00c0ffee/availability" },
+        { "topic": "dali/dali-cluster-00c0ffee/n3/availability" },
+        { "topic": "dali/dali-cluster-00c0ffee/n3/a0/vl/12/availability" }
+    ]);
     assert_eq!(v["availability"], availability);
     assert_eq!(v["device"], json!({ "identifiers": ["dali-cluster-00c0ffee"], "name": "DALI cluster home", "manufacturer": "dali2rust", "model": "DALI-2 cluster" }));
 }

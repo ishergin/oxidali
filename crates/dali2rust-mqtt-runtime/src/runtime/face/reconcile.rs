@@ -9,12 +9,13 @@ use dali2rust_platform::mqtt::{MqttClient, MqttError, MqttQos};
 
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::ha_out::HaOut;
-use crate::runtime::session::{announce_online, PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
+use crate::runtime::session::{announce_online, PAYLOAD_ONLINE};
 use crate::runtime::worker::WORKER_STACK;
 
 mod channels;
 pub(crate) use channels::scenes_by_number;
 mod lamps;
+use lamps::node_bit;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
 
@@ -46,8 +47,8 @@ impl NodeMark {
     const fn whole(&self) -> bool {
         match self.source {
             Some(ClusterInfoSource::Own) => true,
-            Some(_) => self.info_set.is_some(),
-            None => false,
+            Some(ClusterInfoSource::Cached) => self.info_set.is_some(),
+            Some(ClusterInfoSource::Stale | ClusterInfoSource::Copy) | None => false,
         }
     }
 }
@@ -55,9 +56,10 @@ impl NodeMark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LampMark {
     adapter: u8,
+    owner: u64,
     config: u64,
     state: Option<u64>,
-    available: bool,
+    available: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,8 +78,11 @@ pub(crate) struct FaceSync {
     wake: bool,
     pub(crate) echo_online: bool,
     nodes: [NodeMark; NODES],
+    nodes_due: u8,
+    nodes_shown: [Option<bool>; NODES],
     records: [Option<(ClusterInfoSource, Option<u32>)>; NODES],
     owners: [Option<String>; NODES],
+    former_owners: [Option<String>; NODES],
     lamps_due: [u64; NODES],
     lamps_shown: [u64; NODES],
     lamps: HashMap<(u8, u8), LampMark>,
@@ -98,8 +103,11 @@ impl FaceSync {
             wake: true,
             echo_online: false,
             nodes: [NodeMark::default(); NODES],
+            nodes_due: u8::MAX,
+            nodes_shown: [None; NODES],
             records: [None; NODES],
             owners: [const { None }; NODES],
+            former_owners: [const { None }; NODES],
             lamps_due: [0; NODES],
             lamps_shown: [0; NODES],
             lamps: HashMap::new(),
@@ -108,6 +116,11 @@ impl FaceSync {
             scenes_due: true,
             scenes: None,
         })
+    }
+
+    pub(crate) fn retired_topics(&self) -> Vec<String> {
+        let channels = self.channels.values().map(|mark| mark.topic.clone());
+        channels.chain(self.scenes.map(|_| self.topics.scene_select_discovery_topic())).collect()
     }
 
     fn device(&self) -> FaceDevice<'_> {
@@ -154,6 +167,7 @@ impl FaceSync {
         let index = usize::from(node);
         if self.nodes[index] != mark {
             self.nodes[index] = mark;
+            self.nodes_due |= node_bit(node);
             self.lamps_due[index] |= lamps.lamp_ids(node) | self.lamps_shown[index];
         }
     }
@@ -187,6 +201,7 @@ impl FaceSync {
 
     fn run(&mut self, out: &mut HaOut<'_>) {
         let mut reads = FACE_READS_PER_TURN;
+        self.sync_nodes(out);
         self.sync_lamps(out, &mut reads);
         if reads > 0 && self.lamps_due.iter().all(|due| *due == 0) {
             self.sync_records(out, &mut reads);
@@ -249,14 +264,4 @@ pub(in crate::runtime) fn announce_face(client: &mut dyn MqttClient, face: Optio
     announce_online(client, &face.topics.availability_topic())?;
     let subscribe = |filter: String| client.subscribe(&filter, MqttQos::AtLeastOnce).map(|message_id| (filter, message_id));
     face.topics.command_subscriptions().into_iter().map(subscribe).collect()
-}
-
-#[inline(never)]
-pub(in crate::runtime) fn retire_face(client: &mut dyn MqttClient, face: &FaceSync) {
-    let retracted = face.channels.values().map(|mark| mark.topic.clone());
-    let scenes = face.scenes.map(|_| face.topics.scene_select_discovery_topic());
-    for topic in retracted.chain(scenes) {
-        let _ = client.publish(&topic, &[], MqttQos::AtLeastOnce, true);
-    }
-    let _ = client.publish(&face.topics.availability_topic(), PAYLOAD_OFFLINE.as_bytes(), MqttQos::AtLeastOnce, true);
 }

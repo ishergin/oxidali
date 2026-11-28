@@ -9,7 +9,7 @@ use dali2rust_platform::mqtt::{
 };
 
 use crate::runtime::discovery::EntityKey;
-use crate::runtime::face::{FaceSync, Role};
+use crate::runtime::face::{FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::MqttWorkerPorts;
@@ -100,6 +100,7 @@ pub(super) struct Session {
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
+    pub(super) retiring: Option<Box<Retirement>>,
 }
 
 impl Session {
@@ -114,6 +115,7 @@ impl Session {
             groups_dirty,
             role,
             face,
+            retiring: _,
         } = self;
         *gen_slot = generation;
         *subscriptions = Subscriptions::default();

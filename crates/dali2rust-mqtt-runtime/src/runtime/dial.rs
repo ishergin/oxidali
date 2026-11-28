@@ -11,7 +11,7 @@ use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttError, MqttL
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{plan_discovery, DiscoveryJob};
-use crate::runtime::face::{announce_face, retire_face, FaceSync, Role};
+use crate::runtime::face::{announce_face, leave_face, FaceSync, Leaving, Retirement, Role};
 use crate::runtime::intake::discard_bus;
 use crate::runtime::rule_topics::RuleTopicCache;
 use crate::runtime::session::{
@@ -111,19 +111,32 @@ fn restart_if_settings_changed(
     if !pacer.dialled_other(dial) {
         return false;
     }
+    let carried = session.retiring.take();
+    let mut retiring = None;
     if session.generation == client.link().session_generation() {
-        leave_session(client.as_mut(), session, topics, matches!(dial.role, Role::Own));
+        let leaving = Leaving::between(&session.role, dial.role);
+        retiring = leave_session(client.as_mut(), session, topics, leaving);
     }
     client.disconnect();
     *session = Session::default();
+    session.retiring = carry_retirement(retiring, carried);
     true
 }
 
-fn leave_session(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, retire: bool) {
-    if let Some(face) = session.face.take().filter(|_| retire) {
-        retire_face(client, &face);
+fn carry_retirement(fresh: Option<Box<Retirement>>, carried: Option<Box<Retirement>>) -> Option<Box<Retirement>> {
+    match fresh {
+        Some(mut fresh) => {
+            fresh.absorb(carried);
+            Some(fresh)
+        }
+        None => carried,
     }
+}
+
+fn leave_session(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, leaving: Leaving) -> Option<Box<Retirement>> {
+    let retiring = leave_face(client, session.face.take(), leaving, monotonic_ms());
     announce_offline(client, topics);
+    retiring
 }
 
 #[allow(clippy::too_many_arguments, reason = "the loop's state is threaded, not rebuilt")]
@@ -316,7 +329,7 @@ pub(super) fn stand_down(
     ports.counters.set_connected(false);
     if link.is_connected() {
         if session.generation != 0 {
-            leave_session(client.as_mut(), session, topics, true);
+            leave_session(client.as_mut(), session, topics, Leaving::StandDown);
         }
         client.disconnect();
         *session = Session::default();
