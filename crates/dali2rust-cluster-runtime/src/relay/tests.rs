@@ -97,12 +97,14 @@ impl ShownSets for Shown {
 
 type Answer = Result<FetchResponse, FetchError>;
 
+type Call = (String, String, String, Vec<u8>);
+
 struct Fetch {
     answer: Mutex<Answer>,
     held: AtomicBool,
     inside: AtomicUsize,
     overlapped: AtomicBool,
-    seen: Mutex<Vec<(String, String, String, Vec<u8>)>>,
+    seen: Mutex<Vec<Call>>,
 }
 
 impl Fetch {

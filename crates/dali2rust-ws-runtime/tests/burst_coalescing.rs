@@ -87,6 +87,14 @@ impl ClusterInfoHttpState for NullCluster {
     fn record_write_block(&self) -> Result<u8, &'static str> {
         Ok(0)
     }
+
+    fn own_number(&self) -> u8 {
+        0
+    }
+
+    fn relay_home(&self) -> Option<u8> {
+        None
+    }
 }
 
 impl ClusterLampsHttpState for NullCluster {
