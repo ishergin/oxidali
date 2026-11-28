@@ -12,15 +12,17 @@
 
 ## Четыре цели
 
-| Цель | Адрес | Диапазон |
-|---|---|---|
-| `cluster.lamp(node, lamp[, adapter=N])` | виртуальная лампа узла | узел `0..7`, лампа `0..63`, адаптер `0..7`, по умолчанию 0 |
-| `cluster.channel(n)` | канал кластера | `0..127` |
-| `cluster.scene(n)` | сцена кластера | `0..127` |
-| `cluster.input(node, device, instance[, adapter=N])` | инстанс входного устройства узла | устройство `0..63`, инстанс `0..31`; можно `dev=`, `inst=` |
-| `cluster.input(node, group=G[, type=T])` | группа инстансов узла | группа `0..31`; тип — как у `input(…)` |
+| Цель | Адрес |
+|---|---|
+| `cluster.lamp(node, lamp[, adapter=N])` | виртуальная лампа узла; адаптер по умолчанию 0 |
+| `cluster.channel(n)` | канал кластера |
+| `cluster.scene(n)` | сцена кластера |
+| `cluster.input(node, device, instance[, adapter=N])` | инстанс входного устройства узла; можно `dev=`, `inst=` |
+| `cluster.input(node, group=G[, type=T][, adapter=N])` | группа инстансов узла; тип — как у `input(…)` |
 
-Адрес — только числа и только аргументами. Номер этого узла ведёт себя как локальная
+Адрес — только числа и только аргументами: сначала числа, потом именованные аргументы.
+Диапазоны — номера узлов, каналов и сцен кластера и адреса лампы и входа на узле — задаёт
+`dali2rust-domain`, и ошибка компиляции называет диапазон у самого числа. Номер этого узла ведёт себя как локальная
 цель: `cluster.lamp(0, 6)` на узле 0 — это `lamp(6)`; решает движок при исполнении,
 поэтому один документ одинаково компилируется на любом узле.
 
@@ -58,7 +60,8 @@ do   cluster.lamp(1, 6).on(level=200)
 
 | Написано | Ответ компилятора |
 |---|---|
-| число вне диапазона | `node must be 0..=7, got 8` — у самого числа |
+| число вне диапазона | `node must be 0..=…, got …` — у самого числа |
+| число после именованного аргумента | `write the numbers before the named arguments` |
 | лишнее или недостающее число | `cluster.lamp takes 2 number(s); write …`, `cluster.lamp needs its lamp: write …` |
 | `cluster.lamp(1.6)` | `write a cluster address as separate numbers, …: a dotted 1.6 reads as one decimal number` |
 | имя вместо числа | `cluster.lamp takes numbers, not names: another node may rename …` |
@@ -77,6 +80,6 @@ do   cluster.lamp(1, 6).on(level=200)
 - `GET /api/v1/rules?format=json`: `runtime.last_outcome` — `refused`, или `partial`, если
   рядом исполнились локальные действия; `runtime.last_error` —
   `cluster_target_not_executed`.
-- Событие активации в канале `rules` WebSocket: `partial` = 4.
+- Событие активации в канале `rules` WebSocket: ненулевой `partial` с кодом этой причины.
 - Сухой прогон `POST /api/v1/rules/{name}/run?dry=1` показывает тот же отказ и ничего не
   записывает.

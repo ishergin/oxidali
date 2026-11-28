@@ -2,7 +2,7 @@ use crate::cursor::Cursor;
 use crate::lexer::{Pos, TokenKind};
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_rules_model::limits::{
-    MAX_GROUP_ID, MAX_INSTANCE_GROUP, MAX_INSTANCE_NUMBER, MAX_LAMP_ID, MAX_NAME_BYTES,
+    MAX_GROUP_ID, MAX_INSTANCE_GROUP, MAX_INSTANCE_NUMBER, MAX_INSTANCE_TYPE, MAX_LAMP_ID, MAX_NAME_BYTES,
     MAX_SHORT_ADDRESS,
 };
 use dali2rust_rules_model::{
@@ -147,7 +147,7 @@ pub fn device_ref(c: &mut Cursor<'_>) -> Result<DeviceRef, CompileError> {
         }
         NameOrId::Id(id, pos) => {
             if !(0..=i64::from(MAX_SHORT_ADDRESS)).contains(&id) {
-                return Err(pos.err(format!("short address {id} out of range 0..=63")));
+                return Err(pos.err(format!("short address {id} out of range 0..={MAX_SHORT_ADDRESS}")));
             }
             Ok(DeviceRef {
                 adapter_id: scope_or_primary(c, explicit),
@@ -171,7 +171,7 @@ pub(crate) fn input_type_value(c: &mut Cursor<'_>) -> Result<u8, CompileError> {
     let pos = c.here();
     match c.peek().map(|t| &t.kind) {
         Some(TokenKind::Int(_)) => {
-            let (v, _) = c.expect_int_in("instance type", 0, 31)?;
+            let (v, _) = c.expect_int_in("instance type", 0, i64::from(MAX_INSTANCE_TYPE))?;
             Ok(v as u8)
         }
         Some(TokenKind::Ident(_)) => {
@@ -258,7 +258,7 @@ fn resolve_input_device(
         }
         NameOrId::Id(id, pos) => {
             if !(0..=i64::from(MAX_SHORT_ADDRESS)).contains(&id) {
-                return Err(pos.err(format!("device short address {id} out of range 0..=63")));
+                return Err(pos.err(format!("device short address {id} out of range 0..={MAX_SHORT_ADDRESS}")));
             }
             Ok(InputDeviceRef {
                 adapter_id: scope_or_primary(c, adapter),

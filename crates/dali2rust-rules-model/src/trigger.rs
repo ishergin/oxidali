@@ -107,20 +107,6 @@ impl TriggerKind {
         TRIGGER_KIND_NAMES[self as usize]
     }
 
-    pub fn is_cluster(self) -> bool {
-        matches!(
-            self,
-            TriggerKind::ClusterLampTurns
-                | TriggerKind::ClusterLampLevelCross
-                | TriggerKind::ClusterChannelBecomes
-                | TriggerKind::ClusterSceneRecalled
-                | TriggerKind::ClusterInputEvent
-                | TriggerKind::ClusterInputOccupancy
-                | TriggerKind::ClusterInputLightCross
-                | TriggerKind::ClusterInputPositionChange
-        )
-    }
-
     pub fn is_input_class(self) -> bool {
         matches!(
             self,

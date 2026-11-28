@@ -114,9 +114,6 @@ fn a_cluster_input_trigger_is_input_class_and_waits_no_cooldown() {
 
 #[test]
 fn the_cluster_kinds_are_exactly_the_kinds_named_cluster() {
-    for kind in TriggerKind::ALL {
-        assert_eq!(kind.is_cluster(), kind.name().starts_with("cluster_"), "{}", kind.name());
-    }
     for kind in ConditionKind::ALL {
         assert_eq!(kind.is_cluster(), kind.name().starts_with("cluster_"), "{}", kind.name());
     }
@@ -133,7 +130,6 @@ fn a_cluster_light_action_keeps_the_local_verb_and_names_its_cluster_scope() {
         hold_hcl: None,
     });
     assert_eq!(action.kind(), ActionKind::LightOn);
-    assert!(action.names_a_cluster_target());
     assert_eq!(
         serde_json::to_value(&action).expect("serialises"),
         json!({"kind": "light_on", "level": 200, "target": {"scope": "cluster_lamp", "node": 1, "adapter_id": 0, "id": 6}})

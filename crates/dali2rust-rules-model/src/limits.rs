@@ -4,6 +4,9 @@ use crate::error::ModelError;
 use crate::rule::{DefBlock, Rule, RuleSet};
 use crate::trigger::{distinct_mqtt_topics, Trigger};
 use crate::value::ValueExpr;
+use dali2rust_domain::dali::dev103::{
+    MAX_DEVICE_GROUP, MAX_INSTANCE_INDEX, MAX_INSTANCE_TYPE as DOMAIN_MAX_INSTANCE_TYPE,
+};
 use dali2rust_domain::registry::{
     CLUSTER_NODE_COUNT, CLUSTER_RECORD_NUMBER_COUNT, GROUP_COUNT, MAX_ADAPTERS,
     MAX_SHORT_ADDRESSES, SCENE_COUNT, VIRTUAL_LAMP_COUNT,
@@ -39,8 +42,9 @@ pub const MAX_GROUP_ID: u8 = GROUP_COUNT - 1;
 pub const MAX_CLUSTER_NODE: u8 = CLUSTER_NODE_COUNT - 1;
 pub const MAX_CLUSTER_ADAPTER: u8 = MAX_ADAPTERS - 1;
 pub const MAX_CLUSTER_RECORD_NUMBER: u8 = CLUSTER_RECORD_NUMBER_COUNT - 1;
-pub const MAX_INSTANCE_NUMBER: u8 = 31;
-pub const MAX_INSTANCE_GROUP: u8 = 31;
+pub const MAX_INSTANCE_NUMBER: u8 = MAX_INSTANCE_INDEX;
+pub const MAX_INSTANCE_GROUP: u8 = MAX_DEVICE_GROUP;
+pub const MAX_INSTANCE_TYPE: u8 = DOMAIN_MAX_INSTANCE_TYPE;
 pub const MAX_INPUT_VALUE_10BIT: u16 = 1023;
 pub const MAX_STAT_NAMES: usize = 16;
 

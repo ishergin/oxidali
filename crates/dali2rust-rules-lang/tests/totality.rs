@@ -1,7 +1,8 @@
 mod support;
 
 use dali2rust_rules_lang::{
-    PARSED_ACTION_KINDS, PARSED_CONDITION_KINDS, PARSED_TRIGGER_KINDS, PARSED_VALUE_KINDS,
+    PARSED_ACTION_KINDS, PARSED_CLUSTER_ACTION_KINDS, PARSED_CLUSTER_CONDITION_KINDS,
+    PARSED_CLUSTER_TRIGGER_KINDS, PARSED_CONDITION_KINDS, PARSED_TRIGGER_KINDS, PARSED_VALUE_KINDS,
 };
 use dali2rust_rules_model::coverage::KindCoverage;
 use dali2rust_rules_model::{ActionKind, ConditionKind, TriggerKind, ValueKind};
@@ -169,20 +170,27 @@ fn names<T: Copy>(kinds: &[T], name: fn(T) -> &'static str) -> BTreeSet<&'static
     kinds.iter().map(|k| name(*k)).collect()
 }
 
+fn parsed<T: Copy>(local: &[T], cluster: &[T], name: fn(T) -> &'static str) -> BTreeSet<&'static str> {
+    let both = names(local, name);
+    let cluster = names(cluster, name);
+    assert!(both.is_disjoint(&cluster), "a kind is parsed as local and as cluster");
+    both.union(&cluster).copied().collect()
+}
+
 #[test]
 fn parser_coverage_consts_equal_the_registries() {
     assert_eq!(
-        names(PARSED_TRIGGER_KINDS, TriggerKind::name),
+        parsed(PARSED_TRIGGER_KINDS, PARSED_CLUSTER_TRIGGER_KINDS, TriggerKind::name),
         names(&TriggerKind::ALL, TriggerKind::name),
         "trigger kinds without a parser arm (or stale coverage const)"
     );
     assert_eq!(
-        names(PARSED_CONDITION_KINDS, ConditionKind::name),
+        parsed(PARSED_CONDITION_KINDS, PARSED_CLUSTER_CONDITION_KINDS, ConditionKind::name),
         names(&ConditionKind::ALL, ConditionKind::name),
         "condition kinds without a parser arm (or stale coverage const)"
     );
     assert_eq!(
-        names(PARSED_ACTION_KINDS, ActionKind::name),
+        parsed(PARSED_ACTION_KINDS, PARSED_CLUSTER_ACTION_KINDS, ActionKind::name),
         names(&ActionKind::ALL, ActionKind::name),
         "action kinds without a parser arm (or stale coverage const)"
     );

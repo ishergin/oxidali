@@ -102,6 +102,7 @@ fn a_cluster_condition_inside_do_names_the_cluster_cause_and_skips_both_branches
     let outcome = only(&eng.handle(run("far", false), &WorldSnapshot::empty(0))).clone();
     assert_eq!(outcome.effects, vec![local_off(1)]);
     assert_eq!(outcome.partial, Some(PartialReason::ClusterTargetNotExecuted));
+    assert_eq!(eng.counters().actions_failed, 0, "not executed is not a failed action");
 }
 
 #[test]

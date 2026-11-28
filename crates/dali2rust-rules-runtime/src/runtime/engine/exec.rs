@@ -296,8 +296,11 @@ fn run_branch(
         Ok(true) => prepend(&mut job.steps, then_region),
         Ok(false) => prepend(&mut job.steps, else_region),
         Err(Unevaluable) => {
-            bump(&mut env.counters.actions_failed);
-            note_partial(&mut out.partial, unevaluable_cause(condition));
+            let cause = unevaluable_cause(condition);
+            if cause == PartialReason::ConditionUnevaluable {
+                bump(&mut env.counters.actions_failed);
+            }
+            note_partial(&mut out.partial, cause);
         }
     }
 }

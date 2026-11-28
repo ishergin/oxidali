@@ -9,6 +9,9 @@ use dali2rust_rules_model::{validate, CompileError, NameResolver, RuleCompiler, 
 pub const LANG_RULES_V1: u8 = 1;
 
 pub use parser::action::PARSED_ACTION_KINDS;
+pub use parser::cluster::{
+    PARSED_CLUSTER_ACTION_KINDS, PARSED_CLUSTER_CONDITION_KINDS, PARSED_CLUSTER_TRIGGER_KINDS,
+};
 pub use parser::condition::PARSED_CONDITION_KINDS;
 pub use parser::expr::PARSED_VALUE_KINDS;
 pub use parser::trigger::PARSED_TRIGGER_KINDS;

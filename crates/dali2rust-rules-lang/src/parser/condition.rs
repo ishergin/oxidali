@@ -26,12 +26,6 @@ pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
     ConditionKind::TimerRunning,
     ConditionKind::ControllerActive,
     ConditionKind::VarCompare,
-    ConditionKind::ClusterLampIs,
-    ConditionKind::ClusterLampLevel,
-    ConditionKind::ClusterLampCct,
-    ConditionKind::ClusterChannelState,
-    ConditionKind::ClusterInputOccupied,
-    ConditionKind::ClusterInputLight,
 ];
 
 pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {

@@ -303,3 +303,37 @@ fn a_document_mixing_local_and_cluster_targets_compiles_its_local_rules_as_befor
         Action::Light(LightAction { op: LightOp::Off, target: LightTarget::Lamp(dali2rust_rules_model::LampRef { adapter_id: 0, id: 2 }), hold_hcl: None })
     );
 }
+
+#[test]
+fn the_numbers_of_a_cluster_address_come_before_its_named_arguments() {
+    let late = "cluster.input(dev=2, inst=3, 5) is press";
+    let (_, col, text) = err_at(&wrap_trigger(late));
+    assert_eq!(col, trigger_column(late, "5)"), "{text}");
+    assert!(text.contains("write the numbers before the named arguments"), "{text}");
+    let between = "cluster.input(1, dev=3, 4) is press";
+    let (_, col, text) = err_at(&wrap_trigger(between));
+    assert_eq!(col, trigger_column(between, "4)"), "{text}");
+    assert!(text.contains("write the numbers before the named arguments"), "{text}");
+    let late_lamp = "cluster.lamp(adapter=1, 1, 6) turns on";
+    let (_, _, text) = err_at(&wrap_trigger(late_lamp));
+    assert!(text.contains("write the numbers before the named arguments"), "{text}");
+}
+
+#[test]
+fn an_input_named_by_device_and_instance_still_needs_its_node_first() {
+    let nodeless = "cluster.input(dev=2, inst=3) is press";
+    let (_, col, text) = err_at(&wrap_trigger(nodeless));
+    assert_eq!(col, trigger_column(nodeless, ")"), "{text}");
+    assert!(text.contains("cluster.input needs its node"), "{text}");
+}
+
+#[test]
+fn a_group_of_inputs_on_another_adapter_keeps_its_adapter() {
+    let group = InputSelector::Group(InputGroupSelector { adapter_id: 1, instance_group: 4, instance_type: None });
+    assert_eq!(
+        trigger_of("cluster.input(2, group=4, adapter=1) is press"),
+        Trigger::ClusterInputEvent { source: selector(2, group), event: InputEventMatch::Press }
+    );
+    let (_, _, text) = err_at(&wrap_trigger("cluster.input(2, group=4, inst=1) is press"));
+    assert!(text.contains("cluster.input(node, group=G[, type=T][, adapter=N])"), "{text}");
+}

@@ -13,7 +13,8 @@ What the stage finds in place:
   node's lamps, groups, scenes and input devices: `lamp(N)`, `group(N)`, `scene(N)`,
   `input(dev=D, inst=I)` and `input(group=G, type=T)`, each with `adapter=N`. A stored
   document compiles whole: one error stops every rule of the node.
-- A cluster channel or scene is a record numbered 0…127 that every node shares; a lamp of
+- A cluster channel or scene is a record, numbered below `CLUSTER_RECORD_NUMBER_COUNT`,
+  that every node shares; a lamp of
   the cluster is a node, an adapter and a virtual lamp; an input event of another node
   arrives as `ClusterInputEventObservedEvent`. A command to the cluster is
   `ClusterCommandCommand`, and a channel command carries the record's birth mark beside
@@ -31,7 +32,7 @@ cluster.lamp(node, lamp[, adapter=N])
 cluster.channel(n)
 cluster.scene(n)
 cluster.input(node, device, instance[, adapter=N])
-cluster.input(node, group=G[, type=T])
+cluster.input(node, group=G[, type=T][, adapter=N])
 ```
 
 An address is written as arguments, never with dots: `cluster.lamp(1.6)` reads as one
@@ -63,8 +64,8 @@ contain stays in the language.
 
 The compiler checks the ranges, and only the ranges, from `dali2rust-domain`:
 `CLUSTER_NODE_COUNT`, `CLUSTER_RECORD_NUMBER_COUNT`, `MAX_ADAPTERS`,
-`VIRTUAL_LAMP_COUNT` and the Part 103 address limits; the local limits come from the same
-home. It asks nothing that depends on another node — whether the node exists, whether a
+`VIRTUAL_LAMP_COUNT` and the Part 103 address limits of `dali::dev103`; the local limits
+come from the same home. It asks nothing that depends on another node — whether the node exists, whether a
 channel has a record, whether a lamp is bound — because those change without this node
 recompiling, and a document compiles whole: a silent neighbour would stop every rule here.
 A target that does not hold at execution is refused there, and the refusal names its cause

@@ -55,7 +55,6 @@ pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
     ActionKind::MqttPublish,
     ActionKind::Log,
     ActionKind::StatCount,
-    ActionKind::ClusterSceneRecall,
 ];
 
 #[derive(Debug, Clone, Copy, Default)]

@@ -34,14 +34,6 @@ pub const PARSED_TRIGGER_KINDS: &[TriggerKind] = &[
     TriggerKind::RuleFails,
     TriggerKind::HttpTrigger,
     TriggerKind::MqttMessage,
-    TriggerKind::ClusterLampTurns,
-    TriggerKind::ClusterLampLevelCross,
-    TriggerKind::ClusterChannelBecomes,
-    TriggerKind::ClusterSceneRecalled,
-    TriggerKind::ClusterInputEvent,
-    TriggerKind::ClusterInputOccupancy,
-    TriggerKind::ClusterInputLightCross,
-    TriggerKind::ClusterInputPositionChange,
 ];
 
 pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {

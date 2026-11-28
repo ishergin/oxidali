@@ -13,10 +13,34 @@ use dali2rust_rules_model::limits::{
     MAX_INSTANCE_NUMBER, MAX_LAMP_ID, MAX_SHORT_ADDRESS,
 };
 use dali2rust_rules_model::{
-    Action, ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef,
+    Action, ActionKind, ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef,
     ClusterLightAction, ClusterLightTarget, ClusterSceneAction, ClusterSceneRef, CompileError,
-    Condition, InputGroupSelector, InputRef, InputSelector, Trigger,
+    Condition, ConditionKind, InputGroupSelector, InputRef, InputSelector, Trigger, TriggerKind,
 };
+
+pub const PARSED_CLUSTER_TRIGGER_KINDS: &[TriggerKind] = &[
+    TriggerKind::ClusterLampTurns,
+    TriggerKind::ClusterLampLevelCross,
+    TriggerKind::ClusterChannelBecomes,
+    TriggerKind::ClusterSceneRecalled,
+    TriggerKind::ClusterInputEvent,
+    TriggerKind::ClusterInputOccupancy,
+    TriggerKind::ClusterInputLightCross,
+    TriggerKind::ClusterInputPositionChange,
+];
+
+pub const PARSED_CLUSTER_CONDITION_KINDS: &[ConditionKind] = &[
+    ConditionKind::ClusterLampIs,
+    ConditionKind::ClusterLampLevel,
+    ConditionKind::ClusterLampCct,
+    ConditionKind::ClusterChannelState,
+    ConditionKind::ClusterInputOccupied,
+    ConditionKind::ClusterInputLight,
+];
+
+pub const PARSED_CLUSTER_ACTION_KINDS: &[ActionKind] = &[
+    ActionKind::ClusterSceneRecall,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
@@ -56,7 +80,7 @@ const SCENE: Form = Form {
 
 const INPUT: Form = Form {
     call: "cluster.input",
-    usage: "cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T])",
+    usage: "cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])",
     slots: &[("node", MAX_CLUSTER_NODE), ("device", MAX_SHORT_ADDRESS), ("instance", MAX_INSTANCE_NUMBER)],
     named: &["adapter", "dev", "inst", "group", "type"],
 };
@@ -69,6 +93,7 @@ struct Address {
     inst: Option<(i64, Pos)>,
     group: Option<(i64, Pos)>,
     instance_type: Option<(u8, Pos)>,
+    named_seen: bool,
 }
 
 fn target(c: &mut Cursor<'_>) -> Result<(Target, Pos), CompileError> {
@@ -145,10 +170,14 @@ fn one_arg(c: &mut Cursor<'_>, form: &Form, a: &mut Address) -> Result<(), Compi
         _ => None,
     };
     let Some(key) = named_key else {
+        if a.named_seen {
+            return Err(c.err_here(format!("write the numbers before the named arguments: {}", form.usage)));
+        }
         let arg = number(c, form)?;
         a.numbers.push(arg);
         return Ok(());
     };
+    a.named_seen = true;
     let pos = c.here();
     c.advance();
     c.advance();
@@ -213,8 +242,11 @@ fn scene_ref(c: &mut Cursor<'_>) -> Result<ClusterSceneRef, CompileError> {
     ClusterSceneRef::new(number).ok_or_else(|| close.err(format!("write {}", SCENE.usage)))
 }
 
-fn instance_numbers(a: &Address) -> Result<Vec<(i64, Pos)>, CompileError> {
-    let mut numbers: Vec<(i64, Pos)> = a.numbers.iter().take(1).copied().collect();
+fn instance_numbers(a: &Address, close: Pos) -> Result<Vec<(i64, Pos)>, CompileError> {
+    let Some(node) = a.numbers.first() else {
+        return Err(close.err(format!("{} needs its node: write {}", INPUT.call, INPUT.usage)));
+    };
+    let mut numbers = vec![*node];
     for (index, named) in [(1, a.dev), (2, a.inst)] {
         let arg = match (a.numbers.get(index), named) {
             (Some(_), Some((_, pos))) => {
@@ -235,7 +267,7 @@ fn instance_selector(a: &Address, close: Pos) -> Result<(u8, InputSelector), Com
     if let Some((_, pos)) = a.instance_type {
         return Err(pos.err("type=… narrows group addressing only: write cluster.input(node, group=G, type=T)"));
     }
-    let slots = take_slots(&INPUT, &instance_numbers(a)?, close)?;
+    let slots = take_slots(&INPUT, &instance_numbers(a, close)?, close)?;
     let input = InputRef {
         adapter_id: a.adapter.unwrap_or(0),
         device_short_address: slots[1],
@@ -246,7 +278,7 @@ fn instance_selector(a: &Address, close: Pos) -> Result<(u8, InputSelector), Com
 
 fn group_selector(a: &Address, group: (i64, Pos), close: Pos) -> Result<(u8, InputSelector), CompileError> {
     if a.numbers.len() > 1 || a.dev.is_some() || a.inst.is_some() {
-        return Err(group.1.err("group addressing excludes device and instance: write cluster.input(node, group=G[, type=T])"));
+        return Err(group.1.err("group addressing excludes device and instance: write cluster.input(node, group=G[, type=T][, adapter=N])"));
     }
     let Some((node, pos)) = a.numbers.first() else {
         return Err(close.err(format!("{} needs its node: write {}", INPUT.call, INPUT.usage)));

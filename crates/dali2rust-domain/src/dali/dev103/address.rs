@@ -60,6 +60,7 @@ pub enum InstanceAddress {
 }
 
 pub const MAX_INSTANCE_INDEX: u8 = 31;
+pub const MAX_INSTANCE_TYPE: u8 = 31;
 
 const INSTANCE_DEVICE_BYTE: u8 = 0xFE;
 const INSTANCE_BROADCAST_BYTE: u8 = 0xFF;

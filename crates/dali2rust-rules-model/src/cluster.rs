@@ -211,13 +211,9 @@ mod tests {
 
     #[test]
     fn the_cluster_limits_are_the_registry_s_own() {
-        use dali2rust_domain::registry::{
-            is_cluster_node, is_cluster_record_number, MAX_ADAPTERS, VIRTUAL_LAMP_COUNT,
-        };
+        use dali2rust_domain::registry::{is_cluster_node, is_cluster_record_number};
         assert!(is_cluster_node(MAX_CLUSTER_NODE) && !is_cluster_node(MAX_CLUSTER_NODE + 1));
         assert!(is_cluster_record_number(MAX_CLUSTER_RECORD_NUMBER));
         assert!(!is_cluster_record_number(MAX_CLUSTER_RECORD_NUMBER + 1));
-        assert_eq!(u16::from(MAX_CLUSTER_ADAPTER) + 1, u16::from(MAX_ADAPTERS));
-        assert_eq!(u16::from(MAX_LAMP_ID) + 1, u16::from(VIRTUAL_LAMP_COUNT));
     }
 }

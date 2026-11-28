@@ -6,7 +6,8 @@ pub mod frame;
 
 pub use address::{
     Device103Address, InitialiseScope103, InstanceAddress, ShortAddressOperand,
-    MAX_DEVICE_GROUP, MAX_INSTANCE_INDEX, MAX_SHORT_ADDRESS, SHORT_ADDRESS_MASK,
+    MAX_DEVICE_GROUP, MAX_INSTANCE_INDEX, MAX_INSTANCE_TYPE, MAX_SHORT_ADDRESS,
+    SHORT_ADDRESS_MASK,
 };
 pub use event::{
     button_filter, decode_event, instance_type, magnitude_filter, occupancy_filter, type_event,

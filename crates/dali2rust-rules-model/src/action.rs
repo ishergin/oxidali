@@ -419,10 +419,6 @@ impl Action {
             Action::ClusterScene(a) => a.kind(),
         }
     }
-
-    pub fn names_a_cluster_target(&self) -> bool {
-        matches!(self, Action::ClusterLight(_) | Action::ClusterScene(_))
-    }
 }
 
 #[cfg(test)]
