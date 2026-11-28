@@ -40,6 +40,7 @@ fn lamp(source: ClusterInfoSource, power: PowerState) -> ClusterLampDto {
         bound: true,
         observation_age_ms: None,
         home_assistant: Some(ha_identity_dto("dali-b1", "homeassistant", 0, LAMP)),
+        channels: Vec::new(),
     }
 }
 

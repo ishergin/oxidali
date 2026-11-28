@@ -153,6 +153,7 @@ fn lamp_dto(node: u8, lamp: u8, held: &WorldNode, world_lamp: &WorldLamp, source
         bound: true,
         observation_age_ms: None,
         home_assistant: Some(ha_identity_dto(&held.controller_id, DISCOVERY_PREFIX, 0, lamp)),
+        channels: Vec::new(),
     }
 }
 
