@@ -448,6 +448,15 @@ export interface ClusterPart {
   send: boolean
   accept: boolean
   revision: number
+  taken: boolean
+  lamps: ClusterPartLampMark[]
+}
+
+export type ClusterLampMark = 'written' | 'waiting' | 'leaving'
+
+export interface ClusterPartLampMark {
+  virtual_lamp_id: number
+  mark: ClusterLampMark
 }
 
 export type ClusterPartLink = 'live' | 'orphan' | 'unknown'
@@ -608,6 +617,13 @@ export interface ClusterLamp extends VirtualLamp {
   bound: boolean
   observation_age_ms: number | null
   home_assistant: ClusterLampHomeAssistant | null
+  channels: ClusterLampChannel[]
+}
+
+export interface ClusterLampChannel {
+  number: number
+  group: number
+  mark: ClusterLampMark
 }
 
 export interface ClusterNodeLamps {
