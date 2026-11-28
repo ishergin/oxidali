@@ -8,7 +8,9 @@ use dali2rust_bsp::std_thread_stack;
 use dali2rust_bsp::unix_clock::unix_wall_clock_millis;
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx};
 use dali2rust_contracts::bus::event_envelope;
-use dali2rust_contracts::msg::{fixed_text_32, OperationStatusChangedEvent, Origin};
+use dali2rust_contracts::msg::{
+    fixed_text_32, ClusterRelayOutcome, ClusterRelayOutcomeEvent, OperationStatusChangedEvent, Origin,
+};
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, CompactErrorPayload, DaliAttributeReadOutcomesEvent,
     DaliAttributesWrittenEvent, DaliGroupMembershipProgrammedEvent, DaliSceneProgrammedEvent, ErrorCode, OperationStatus,
@@ -20,7 +22,7 @@ use dali2rust_domain::registry::{
     VIRTUAL_LAMP_COUNT,
 };
 use dali2rust_domain::registry::{
-    OperationApplyResultView, OperationAttributeReadOutcomesView, OperationErrorView,
+    OperationApplyResultView, OperationAttributeReadOutcomesView, OperationClusterRelayResultView, OperationErrorView,
     OperationGroupApplyOutcomeView, OperationAddressChangeResultView, OperationGroupApplyResultView,
     OperationReplaceDeviceResultView, OperationRestoredSlicesView,
     OperationIdentifyResultView,
@@ -250,6 +252,7 @@ enum OperationDetailState {
     AddressChange(OperationAddressChangeResultView),
     ReplaceDevice(OperationReplaceDeviceResultView),
     HaDiscovery(dali2rust_domain::registry::OperationHaDiscoveryResultView),
+    ClusterRelay(OperationClusterRelayResultView),
 }
 
 #[derive(Clone)]
@@ -282,6 +285,7 @@ pub struct OperationTrackerInner {
     pending_address_change: PendingMap<OperationAddressChangeResultView>,
     pending_replace_device: PendingMap<OperationReplaceDeviceResultView>,
     pending_worker_signals: PendingMap<Vec<dali2rust_contracts::msg::OperationWorkerSignalEvent>>,
+    pending_cluster_relay: PendingMap<Vec<ClusterRelayOutcomeEvent>>,
     closed: RecentCorrelations,
     rejected: RecentCorrelations,
 }
@@ -306,6 +310,7 @@ impl OperationTrackerInner {
             pending_address_change: HashMap::new(),
             pending_replace_device: HashMap::new(),
             pending_worker_signals: HashMap::new(),
+            pending_cluster_relay: HashMap::new(),
             closed: RecentCorrelations::new(CLOSED_CORRELATIONS_REMEMBERED),
             rejected: RecentCorrelations::new(REJECTIONS_REMEMBERED),
         }
@@ -313,6 +318,10 @@ impl OperationTrackerInner {
 
     pub fn pending_worker_signal_correlations(&self) -> usize {
         self.pending_worker_signals.len()
+    }
+
+    pub fn pending_cluster_relay_correlations(&self) -> usize {
+        self.pending_cluster_relay.len()
     }
 
     fn for_each_pending_buffer(&mut self, mut f: impl FnMut(&mut dyn PendingBufferOps)) {
@@ -328,6 +337,7 @@ impl OperationTrackerInner {
             pending_address_change,
             pending_replace_device,
             pending_worker_signals,
+            pending_cluster_relay,
             closed: _,
             rejected: _,
         } = self;
@@ -339,6 +349,7 @@ impl OperationTrackerInner {
         f(pending_address_change);
         f(pending_replace_device);
         f(pending_worker_signals);
+        f(pending_cluster_relay);
     }
 
     pub fn expire_pending_entries(&mut self) {
@@ -450,6 +461,9 @@ impl OperationDetailState {
             }
             OperationDetailState::HaDiscovery(result) => {
                 Some(OperationApplyResultView::HaDiscoveryPublish(*result))
+            }
+            OperationDetailState::ClusterRelay(result) => {
+                Some(OperationApplyResultView::ClusterRelay(result.clone()))
             }
             _ => None,
         }
@@ -828,6 +842,11 @@ fn flush_begin_backlog(
         }
     }
     flush_pending_commissioning_outcome(guard, corr, op_type);
+    if matches!(op_type, OperationType::ClusterRelay) {
+        replay_pending(guard, corr, pending_cluster_relay_mut, |guard, outcome| {
+            apply_cluster_relay_outcome(out, guard, outcome);
+        });
+    }
     flush_pending_worker_signals(out, guard, corr);
     fail_on_parked_rejection(out, guard, corr);
 }
@@ -1404,6 +1423,53 @@ dali2rust_contracts::dispatch_bus_events! {
         sig,
         origin,
     ),
+    ClusterRelayOutcomeEvent(body) => {
+        let mut guard = lock_tracker(state);
+        apply_cluster_relay_outcome(out, &mut guard, body);
+    },
+}
+
+fn pending_cluster_relay_mut(inner: &mut OperationTrackerInner) -> &mut PendingMap<Vec<ClusterRelayOutcomeEvent>> {
+    &mut inner.pending_cluster_relay
+}
+
+fn cluster_relay_view(body: &ClusterRelayOutcomeEvent) -> OperationClusterRelayResultView {
+    let text = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+    let refused = body.outcome == ClusterRelayOutcome::Refused;
+    let (error, message) = (text(body.error.as_str()), text(body.message.as_str()));
+    OperationClusterRelayResultView {
+        node: body.node,
+        outcome: body.outcome.rest_name().to_owned(),
+        status: (body.status != 0).then_some(body.status),
+        error: if refused { error.clone() } else { None },
+        message: if refused { message } else { None },
+        cause: if refused { None } else { error },
+    }
+}
+
+fn apply_cluster_relay_outcome(out: &Emitter<'_>, guard: &mut OperationTrackerInner, body: &ClusterRelayOutcomeEvent) {
+    let workflow_c = body.workflow_correlation_id;
+    let Some(op) = guard.active.get_mut(&workflow_c).filter(|op| op.op_type == OperationType::ClusterRelay) else {
+        if !guard.closed.holds(workflow_c) && !guard.active.contains_key(&workflow_c) {
+            queue_pending_list(pending_cluster_relay_mut(guard), workflow_c, body.clone(), MAX_PENDING_SIGNALS);
+        }
+        return;
+    };
+    op.detail = OperationDetailState::ClusterRelay(cluster_relay_view(body));
+    let op = op.clone();
+    match body.outcome {
+        ClusterRelayOutcome::Sent | ClusterRelayOutcome::Unknown if op.status == OperationStatus::Accepted => {
+            promote_running(out, guard, workflow_c, &op);
+        }
+        ClusterRelayOutcome::Sent | ClusterRelayOutcome::Unknown => {
+            guard.upsert_http(&op.operation_key, operation_view_for(&op, op.status, None), None);
+        }
+        ClusterRelayOutcome::Applied => apply_terminal(out, guard, workflow_c, &op, OperationStatus::Succeeded, None),
+        ended => {
+            let error = Some((ErrorCode::OperationFailed, ended.rest_name()));
+            apply_terminal(out, guard, workflow_c, &op, OperationStatus::Failed, error);
+        }
+    }
 }
 
 fn handle_worker_signal(

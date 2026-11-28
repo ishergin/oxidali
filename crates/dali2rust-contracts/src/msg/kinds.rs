@@ -264,6 +264,7 @@ pub enum OperationType {
     ConfigWrite = 10,
     FirmwareUpdate = 11,
     PolicyApply = 12,
+    ClusterRelay = 13,
 }
 
 impl OperationType {
@@ -282,6 +283,7 @@ impl OperationType {
             Self::CommissioningReplaceDevice => "commissioning_replace_device",
             Self::AttributeWrite => "attribute_write",
             Self::PolicyApply => "policy_apply",
+            Self::ClusterRelay => "cluster_relay",
         }
     }
 
@@ -293,6 +295,7 @@ impl OperationType {
                 | Self::GroupApply
                 | Self::SceneApply
                 | Self::PolicyApply
+                | Self::ClusterRelay
                 | Self::CommissioningIdentify
                 | Self::CommissioningAddressChange
                 | Self::CommissioningReplaceDevice

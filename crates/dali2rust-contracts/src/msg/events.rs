@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::bounded::{FixedBytes24, FixedItems, FixedText32, FixedText48, FixedText64};
-use super::cluster::ClusterSubject;
+use super::cluster::{ClusterRelayOutcome, ClusterSubject};
 use super::commands::{
     DaliProgramTarget, DaliSceneTargetState, GroupMembershipAction, SceneProgramAction,
 };
@@ -1008,6 +1008,23 @@ declare_bus_payloads! {
         typed: InputEventKind::Illuminance,
         typed_value: u16::MAX,
         received_at_mono_ms: u32::MAX,
+    };
+
+    pub struct ClusterRelayOutcomeEvent {
+        pub workflow_correlation_id: u64,
+        pub node: u8,
+        pub outcome: ClusterRelayOutcome,
+        pub status: u16,
+        pub error: FixedText32,
+        pub message: FixedText32,
+    }
+    budget = ClusterRelayOutcomeEvent {
+        workflow_correlation_id: u64::MAX,
+        node: u8::MAX,
+        outcome: ClusterRelayOutcome::NotApplied,
+        status: u16::MAX,
+        error: crate::msg::bounded::fixed_text_32(&"e".repeat(32)),
+        message: crate::msg::bounded::fixed_text_32(&"m".repeat(32)),
     };
 
 }

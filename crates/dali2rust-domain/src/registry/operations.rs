@@ -102,6 +102,21 @@ pub enum OperationApplyResultView {
     ReplaceDevice(OperationReplaceDeviceResultView),
     HaDiscoveryPublish(OperationHaDiscoveryResultView),
     PolicyApply(OperationPolicyApplyResultView),
+    ClusterRelay(OperationClusterRelayResultView),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationClusterRelayResultView {
+    pub node: u8,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,6 +171,13 @@ impl OperationApplyResultView {
     pub fn as_policy_apply(&self) -> Option<&OperationPolicyApplyResultView> {
         match self {
             Self::PolicyApply(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    pub fn as_cluster_relay(&self) -> Option<&OperationClusterRelayResultView> {
+        match self {
+            Self::ClusterRelay(result) => Some(result),
             _ => None,
         }
     }

@@ -102,6 +102,35 @@ pub enum ClusterSourceClass {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterRelayOutcome {
+    Sent,
+    Applied,
+    Refused,
+    Unreachable,
+    Unknown,
+    NotApplied,
+}
+
+impl ClusterRelayOutcome {
+    #[must_use]
+    pub const fn rest_name(self) -> &'static str {
+        match self {
+            Self::Sent => "sent",
+            Self::Applied => "applied",
+            Self::Refused => "refused",
+            Self::Unreachable => "unreachable",
+            Self::Unknown => "unknown",
+            Self::NotApplied => "not_applied",
+        }
+    }
+
+    #[must_use]
+    pub const fn ends(self) -> bool {
+        !matches!(self, Self::Sent | Self::Unknown)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClusterSubject {
     Status,
     Info,

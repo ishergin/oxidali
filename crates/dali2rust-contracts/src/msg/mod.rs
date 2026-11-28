@@ -18,7 +18,8 @@ pub use bounded::{
 };
 pub use cluster::{
     ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterLampAddress, ClusterLightVerb,
-    ClusterPartLink, ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterSourceClass,
+    ClusterPartLink, ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome,
+    ClusterSourceClass,
     ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField,
 };
 pub use commands::{
@@ -126,7 +127,8 @@ pub use commands::{
     ClusterSettingsUpdateCommand, ClusterTextUpdateCommand,
 };
 pub use events::{
-    ClusterInputEventObservedEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliStopFadeAppliedEvent,
+    ClusterInputEventObservedEvent, ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent,
+    DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;
 pub use events::{
