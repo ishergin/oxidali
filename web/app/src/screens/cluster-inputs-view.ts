@@ -15,7 +15,7 @@ export type NodeRead =
 
 export const PENDING: NodeRead = { kind: 'pending', at: 0 }
 
-export function newerRead(now: NodeRead | undefined, got: NodeRead): NodeRead {
+export function newerRead<R extends { at: number }>(now: R | undefined, got: R): R {
   return now && now.at > got.at ? now : got
 }
 
@@ -254,7 +254,7 @@ function tokens(text: string): string[] {
     .filter((t) => t !== '')
 }
 
-function addressMatches(address: string, query: string): boolean {
+export function addressMatches(address: string, query: string): boolean {
   const have = tokens(address)
   const want = tokens(query)
   if (want.length === 0) return false

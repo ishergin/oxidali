@@ -20,6 +20,7 @@ import {
   nodeGroup,
   totalsText,
 } from './cluster-inputs-view'
+import { useNewNodes } from './cluster-shared'
 
 const TICK_MS = 1000
 const INPUTS_FRAME = 'ClusterInputs'
@@ -44,17 +45,6 @@ function useNow(): number {
     return () => clearInterval(id)
   }, [])
   return now
-}
-
-function useNewNodes(nodes: number[], onNew: (fresh: number[]) => void) {
-  const known = useRef<Set<number> | null>(null)
-  const key = nodes.join(',')
-  useEffect(() => {
-    const before = known.current
-    known.current = new Set(nodes)
-    const fresh = before ? nodes.filter((n) => !before.has(n)) : []
-    if (fresh.length > 0) onNew(fresh)
-  }, [key])
 }
 
 function useInputsFeed(me: number, status: ClusterStatus | null) {

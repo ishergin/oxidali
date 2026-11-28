@@ -1184,6 +1184,12 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .ctable td.nm-col .chip { margin-left: 6px; }
 .ctable td.state-col { white-space: normal; min-width: 150px; }
 .state-col .lampstate { white-space: normal; flex-wrap: wrap; }
+.ctable td.pick { width: 22px; padding-right: 0; }
+.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.lampctl + .lampctl { margin-top: 6px; }
+.lampctl .lvlcell { width: 150px; }
+.lampctl .kelvin { font-size: 12px; min-width: 52px; }
+.table-wrap .rownote td { padding-top: 0; font-size: 11.5px; color: var(--text-muted); white-space: normal; }
 .wirefault { font-size: 11.5px; color: var(--err); }
 .wirefault a { color: var(--info); text-decoration: none; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }

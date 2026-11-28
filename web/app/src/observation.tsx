@@ -32,6 +32,10 @@ export function ObservationProvider({ children }: { children: ComponentChildren 
     return <VerifyingContext.Provider value={verifying}>{children}</VerifyingContext.Provider>
 }
 
+export function ObservedElsewhere({ children }: { children: ComponentChildren }) {
+    return <VerifyingContext.Provider value={true}>{children}</VerifyingContext.Provider>
+}
+
 export function useVerifying(): boolean {
     return useContext(VerifyingContext)
 }

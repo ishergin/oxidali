@@ -48,7 +48,7 @@ export function unsavedLine(patch: Partial<ClusterSettings>): string {
 
 export type RefusalField = ClusterField | 'record_name' | 'record_number' | 'part'
 
-export type RefusalScope = 'settings' | 'records' | 'commands'
+export type RefusalScope = 'settings' | 'records' | 'commands' | 'lamps'
 
 export interface Refusal {
   field: RefusalField | null
@@ -105,6 +105,14 @@ const CONFLICTS: Record<string, Refusal> = {
     text: 'This node does not hold its number yet — its port is not bound, or it is still listening or waiting.',
   },
   cluster_busy: { field: null, text: 'Too many commands are waiting to go out; try again in a moment.' },
+  cluster_lamp_stale: {
+    field: null,
+    text: "The lamp's state is not known: its node has not been heard lately, so nothing was sent.",
+  },
+  cluster_lamp_unbound: {
+    field: null,
+    text: 'The lamp is not bound to a device on its node; bind it on that node first.',
+  },
   cluster_block_unsettled: {
     field: null,
     text: 'This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.',
@@ -119,20 +127,24 @@ const STANDBY: Record<RefusalScope, string> = {
   settings: 'This board is the standby: change the settings on the active board.',
   records: 'This board is the standby: edit channels and scenes on the active board.',
   commands: 'This board is the standby: switch channels and recall scenes on the active board.',
+  lamps: 'This board is the standby: switch lamps on the active board.',
 }
 
 const OUT_OF_RANGE: Record<RefusalScope, string> = {
   settings: 'A value is out of range: node 0–7, port 1–65535, name up to 64 bytes.',
   records: 'A value is out of range: number 0–127, name up to 64 bytes.',
   commands: 'A value is out of range: level 0–254.',
+  lamps: 'A value is out of range: level 0–254, colour within its range.',
 }
 
 const BY_CODE: Record<string, Refusal> = {
   superseded: { field: null, text: 'Replaced by a later command to the same target.' },
   execution_failed: { field: null, text: 'The frame did not leave this node: the network send failed.' },
+  unsupported_capability: { field: null, text: 'The lamp cannot take that colour: its capabilities do not have it.' },
 }
 
 const GONE = 'No node knows this record any more; the list reads again.'
+const LAMP_GONE = 'Its node no longer shows this lamp; the list reads again.'
 
 export function refusalOf(
   status: number | undefined,
@@ -144,7 +156,7 @@ export function refusalOf(
   if (code === 'controller_standby') return { field: null, text: STANDBY[scope] }
   if (status === 422 && code === 'invalid_value') return { field: null, text: OUT_OF_RANGE[scope] }
   if (code in BY_CODE) return BY_CODE[code]
-  if (status === 404 && code === 'not_found' && scope !== 'settings') return { field: null, text: GONE }
+  if (status === 404 && code === 'not_found' && scope !== 'settings') return { field: null, text: scope === 'lamps' ? LAMP_GONE : GONE }
   const detail = message && message !== code ? ` — ${message}` : ''
   const head = status === undefined ? code : `${status} ${code}`
   return { field: null, text: `Refused: ${head}${detail}` }

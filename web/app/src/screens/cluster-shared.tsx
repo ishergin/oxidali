@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import { errorMessage } from '../toast'
 import { type Option, type Refusal, type RefusalScope, refusalOf } from './cluster-view'
+import { LEVEL_TOP } from './cluster-records'
 
 export function refusalFrom(e: unknown, scope: RefusalScope = 'settings'): Refusal {
   if (e instanceof ApiError) return refusalOf(e.status, e.code, e.message, scope)
@@ -77,4 +78,51 @@ export function usePeerUrl(readOnly: boolean): string | null {
       .catch(() => setPeer(null))
   }, [readOnly])
   return peer
+}
+
+export function useNewNodes(nodes: number[], onNew: (fresh: number[]) => void) {
+  const known = useRef<Set<number> | null>(null)
+  const key = nodes.join(',')
+  useEffect(() => {
+    const before = known.current
+    known.current = new Set(nodes)
+    const fresh = before ? nodes.filter((n) => !before.has(n)) : []
+    if (fresh.length > 0) onNew(fresh)
+  }, [key])
+}
+
+export function BlindLevel({ label, off, onLevel }: { label: string; off: boolean; onLevel: (level: number) => void }) {
+  const sendLevel = (el: HTMLInputElement) => {
+    const level = Number(el.value)
+    el.value = '0'
+    onLevel(level)
+  }
+  return (
+    <input
+      class="slider mini blind"
+      type="range"
+      min="0"
+      max={LEVEL_TOP}
+      defaultValue="0"
+      disabled={off}
+      aria-label={`Level of ${label}`}
+      title="Drag and release to send; with the keyboard, move and press Enter"
+      onPointerDown={(e) => {
+        e.currentTarget.dataset.drag = '1'
+      }}
+      onChange={(e) => {
+        const el = e.currentTarget
+        if (el.dataset.drag !== '1') return
+        delete el.dataset.drag
+        sendLevel(el)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') sendLevel(e.currentTarget)
+      }}
+      onBlur={(e) => {
+        e.currentTarget.value = '0'
+        delete e.currentTarget.dataset.drag
+      }}
+    />
+  )
 }

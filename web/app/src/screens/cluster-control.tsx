@@ -1,8 +1,10 @@
 import { Fragment, type ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type {
   ClusterInfo,
+  ClusterLamps,
+  ClusterLampsNode,
   ClusterNode,
   ClusterNodePart,
   ClusterRecord,
@@ -13,6 +15,7 @@ import type {
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
 import { Chip, SelChip, Switch, useConfirmTap } from '../components/ui'
+import type { WsEvent } from '../api/ws'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
@@ -22,7 +25,6 @@ import {
   EMPTY_DRAFT,
   type FieldErrors,
   type Kind,
-  LEVEL_TOP,
   type LocalInfo,
   type Outcome,
   type OwnParts,
@@ -77,7 +79,10 @@ import {
   unreadText,
 } from './cluster-records'
 import { ClusterInputsTab } from './cluster-inputs'
-import { Select, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { ClusterLampsTab } from './cluster-lamps'
+import { movedLampNodes } from './cluster-lamps-view'
+import { NO_REFRESH, type StateRefresh, type Timed, addRefresh, withRefresh } from './cluster-state-refresh'
+import { BlindLevel, Select, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   type StateView,
   blockHolds,
@@ -95,11 +100,13 @@ const SETTINGS_CAUSES = new Set(['cluster_no_address', 'cluster_not_running'])
 const TAB_HREF: Record<Kind, string> = { channel: '#/cluster', scene: '#/cluster/scenes' }
 const TAB_TITLE: Record<Kind, string> = { channel: 'Channels', scene: 'Scenes' }
 const INPUTS_HREF = '#/cluster/inputs'
+const LAMPS_HREF = '#/cluster/lamps'
 const CARD_TITLE: Record<Kind, string> = { channel: 'Channels', scene: 'Cluster scenes' }
 const NEW_LABEL: Record<Kind, string> = { channel: 'New channel', scene: 'New scene' }
 const LOCAL_NOUN: Record<Kind, string> = { channel: 'group', scene: 'scene' }
 
 interface World {
+  at: number
   settings: ClusterSettings
   info: ClusterInfo | null
   records: Records
@@ -133,6 +140,7 @@ async function readLocals(): Promise<Record<Kind, LocalInfo[]>> {
 }
 
 async function readWorld(): Promise<World> {
+  const at = Date.now()
   const [settings, read, channel, scene, locals] = await Promise.all([
     api.clusterSettings(),
     api.clusterInfo().catch(() => undefined),
@@ -150,7 +158,7 @@ async function readWorld(): Promise<World> {
   const own = { channel: ch.parts.filter(mine), scene: sc.parts.filter(mine) }
   const all = { channel: ch.parts, scene: sc.parts }
   const unread = { channel: ch.unread, scene: sc.unread }
-  return { settings, info, infoUnread: read === undefined, records: { channel, scene }, own, all, unread, locals }
+  return { at, settings, info, infoUnread: read === undefined, records: { channel, scene }, own, all, unread, locals }
 }
 
 interface RowErr {
@@ -240,42 +248,6 @@ function NodesCell({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
       ))}
       <Unread nodes={unread} others={ctx.world.infoUnread} lead={nodes.length > 0} />
     </td>
-  )
-}
-
-function BlindLevel({ label, off, onLevel }: { label: string; off: boolean; onLevel: (level: number) => void }) {
-  const sendLevel = (el: HTMLInputElement) => {
-    const level = Number(el.value)
-    el.value = '0'
-    onLevel(level)
-  }
-  return (
-    <input
-      class="slider mini blind"
-      type="range"
-      min="0"
-      max={LEVEL_TOP}
-      defaultValue="0"
-      disabled={off}
-      aria-label={`Level of ${label}`}
-      title="Drag and release to send; with the keyboard, move and press Enter"
-      onPointerDown={(e) => {
-        e.currentTarget.dataset.drag = '1'
-      }}
-      onChange={(e) => {
-        const el = e.currentTarget
-        if (el.dataset.drag !== '1') return
-        delete el.dataset.drag
-        sendLevel(el)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') sendLevel(e.currentTarget)
-      }}
-      onBlur={(e) => {
-        e.currentTarget.value = '0'
-        delete e.currentTarget.dataset.drag
-      }}
-    />
   )
 }
 
@@ -1069,7 +1041,7 @@ function Head({ world, status }: { world: World | null; status: ClusterStatus | 
   )
 }
 
-type View = Kind | 'inputs'
+type View = Kind | 'lamps' | 'inputs'
 
 function Tabs({ view, world }: { view: View; world: World }) {
   return (
@@ -1081,6 +1053,9 @@ function Tabs({ view, world }: { view: View; world: World }) {
             <span class="hint">{world.records[k].length}</span>
           </a>
         ))}
+        <a class={view === 'lamps' ? 'ptab active' : 'ptab'} href={LAMPS_HREF}>
+          Lamps
+        </a>
         <a class={view === 'inputs' ? 'ptab active' : 'ptab'} href={INPUTS_HREF}>
           Inputs
         </a>
@@ -1094,7 +1069,8 @@ function OffEmpty() {
   return (
     <div class="card">
       <div class="empty">
-        This controller is not part of a cluster. Channels and scenes of the cluster appear here once the cluster is on.
+        This controller is not part of a cluster. Channels, scenes and lamps of the cluster appear here once the cluster
+        is on.
         <br />
         <br />
         <a class="btn sm" href={SETTINGS_HREF}>
@@ -1110,7 +1086,7 @@ function Banners({ world, peerUrl }: { world: World; peerUrl: string | null }) {
     <>
       {world.settings.read_only && (
         <StandbyBanner peerUrl={peerUrl}>
-          This board is the standby of its pair: channels and scenes are shown here, not switched or edited.
+          This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited.
         </StandbyBanner>
       )}
       {!world.settings.enabled && (
@@ -1214,12 +1190,12 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
       <Tabs view={view} world={ctx.world} />
       {view === 'scene' && <p class="hint">{SCENES_HINT}</p>}
       <Outcomes outcomes={rd.outcomes} onClose={rd.closeOutcomes} />
-      {view === 'inputs' ? (
-        <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />
-      ) : (
-        <RecordsCard ctx={ctx} />
+      {view === 'inputs' && <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />}
+      {view === 'lamps' && (
+        <ClusterLampsTab me={ctx.me} on={settings.enabled} readOnly={ctx.readOnly} status={ctx.status} />
       )}
-      {!ctx.readOnly && (
+      {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
+      {!ctx.readOnly && view !== 'lamps' && (
         <ApplyBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
       )}
     </Page>
@@ -1239,10 +1215,67 @@ function Waiting({ world, status, error }: { world: World | null; status: Cluste
   )
 }
 
+async function readTimed<T>(read: () => Promise<T>): Promise<Timed<T> | null> {
+  const at = Date.now()
+  try {
+    return { at, value: await read() }
+  } catch {
+    return null
+  }
+}
+
+interface ChannelStateRead {
+  channels: Timed<ClusterRecordItem[]> | null
+  parts: Record<number, Timed<ClusterNodePart[]>>
+}
+
+async function readChannelState(world: World, nodes: number[]): Promise<ChannelStateRead> {
+  const holders = new Set(partNodes(world.info, 'channel', world.settings.node_number))
+  const wanted = nodes.filter((n) => holders.has(n))
+  const [channels, parts] = await Promise.all([
+    readTimed(() => api.clusterRecords('channel')),
+    Promise.all(wanted.map((n) => readTimed(() => api.clusterNodeParts('channel', n)))),
+  ])
+  const byNode: Record<number, Timed<ClusterNodePart[]>> = {}
+  wanted.forEach((n, i) => {
+    const got = parts[i]
+    if (got) byNode[n] = got
+  })
+  return { channels, parts: byNode }
+}
+
+function useChannelState(world: World | null, view: View, reload: () => void) {
+  const [refresh, setRefresh] = useState<StateRefresh>(NO_REFRESH)
+  const frame = useRef<ClusterLampsNode[] | null>(null)
+  const live = useRef({ world, view })
+  live.current = { world, view }
+  const entered = useRef(view)
+  useEffect(() => {
+    if (view === 'channel' && entered.current !== 'channel') reload()
+    entered.current = view
+  }, [view])
+  const onEvent = (event: WsEvent): boolean => {
+    if (event.type !== 'ClusterLamps' || !event.payload) return statusOnly(event)
+    const after = (event.payload as ClusterLamps).nodes
+    const moved = frame.current === null ? [] : movedLampNodes(frame.current, after)
+    frame.current = after
+    const now = live.current
+    if (moved.length === 0 || !now.world || now.view !== 'channel') return true
+    void readChannelState(now.world, moved).then((got) => setRefresh((r) => addRefresh(r, got.channels, got.parts)))
+    return true
+  }
+  const merged = useMemo(() => (world ? withRefresh(world, refresh, world.settings.node_number) : null), [world, refresh])
+  return { merged, onEvent }
+}
+
 export function ClusterControl({ tab, open }: { tab?: string; open?: string }) {
   const kind: Kind = tab === 'scenes' ? 'scene' : 'channel'
-  const view: View = tab === 'inputs' ? 'inputs' : kind
-  const { data: world, error, reload } = useLive(readWorld, ['cluster'], { onEvent: statusOnly })
+  const view: View = tab === 'inputs' ? 'inputs' : tab === 'lamps' ? 'lamps' : kind
+  const onEventRef = useRef<(event: WsEvent) => boolean>(statusOnly)
+  const { data: read, error, reload } = useLive(readWorld, ['cluster'], { onEvent: (e) => onEventRef.current(e) })
+  const state = useChannelState(read, view, () => void reload())
+  onEventRef.current = state.onEvent
+  const world = state.merged
   const status = useClusterStatus().read?.status ?? null
   const peerUrl = usePeerUrl(world?.settings.read_only ?? false)
   const rows = useOpened(kind, open)
