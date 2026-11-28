@@ -8,6 +8,7 @@ use dali2rust_api::http::cluster_info_state::ClusterInfoSource;
 use dali2rust_bus::BusFrame;
 use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterSourceClass};
 use dali2rust_domain::registry::{ClusterFace, HomeAssistantSettingsView};
+use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::MockMqttClient;
 use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
 use serde_json::Value;
@@ -250,7 +251,6 @@ fn leaving_the_face_for_the_node_s_own_discovery_retracts_the_cluster_s_entities
 
 #[test]
 fn the_face_s_publishes_stay_within_the_named_rate_and_burst() {
-    use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
     let world = shared_world();
     edit(&world, |w| {
         for node in 0..8_u8 {
@@ -397,7 +397,6 @@ fn every_channel_ends(mock: &MockMqttClient, retracted: bool) -> bool {
 
 #[test]
 fn a_retiring_face_retracts_its_channels_at_the_named_rate() {
-    use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
     let (face, cluster) = many_channels_face();
     cluster.set_face(ClusterFace::Off);
     let left = Instant::now();

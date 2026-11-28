@@ -10,6 +10,7 @@ ChannelCountersDto ChannelCounters
 ClusterBirthMarkDto ClusterBirthMark
 ClusterBlockDto ClusterBlock
 ClusterChannelStateDto ClusterChannelState
+ClusterFaceDto ClusterFace
 ClusterIgnoredDto ClusterIgnored
 ClusterInfoNodeDto ClusterInfoNode
 ClusterInputDeviceDto ClusterInputDevice
