@@ -1,3 +1,4 @@
+use dali2rust_api::http::handlers::cluster_relay::{parse_error_answer, ErrorAnswer};
 use dali2rust_contracts::msg::ClusterRelayOutcome;
 use dali2rust_domain::cluster_relay::RelayExpect;
 use dali2rust_domain::registry::ClusterRecordConflict;
@@ -25,14 +26,6 @@ impl Verdict {
     }
 }
 
-#[derive(serde::Deserialize, Default)]
-struct ErrorBody {
-    #[serde(default)]
-    error: String,
-    #[serde(default)]
-    message: String,
-}
-
 pub fn classify(expect: &RelayExpect, answer: Result<FetchResponse, FetchError>) -> Verdict {
     match answer {
         Ok(response) => answered(expect, &response),
@@ -49,7 +42,7 @@ fn answered(expect: &RelayExpect, response: &FetchResponse) -> Verdict {
     if SUCCESSES.contains(&status) {
         return Verdict::caused(ClusterRelayOutcome::Applied, status, "");
     }
-    let body: ErrorBody = serde_json::from_slice(&response.body).unwrap_or_default();
+    let body = parse_error_answer(&response.body);
     if CLIENT_ERRORS.contains(&status) && created_before(expect, &body) {
         return Verdict::caused(ClusterRelayOutcome::Applied, status, "");
     }
@@ -58,7 +51,7 @@ fn answered(expect: &RelayExpect, response: &FetchResponse) -> Verdict {
     Verdict { outcome, status, error: body.error, message: body.message }
 }
 
-fn created_before(expect: &RelayExpect, body: &ErrorBody) -> bool {
+fn created_before(expect: &RelayExpect, body: &ErrorAnswer) -> bool {
     matches!(expect, RelayExpect::Created { .. }) && body.message == ClusterRecordConflict::NonceTaken.message()
 }
 
