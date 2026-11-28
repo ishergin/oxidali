@@ -324,5 +324,4 @@ impl ClusterGroupMapReadPort for RegistryStore {
 }
 
 #[cfg(test)]
-#[path = "cluster_channel_lamps_tests.rs"]
 mod tests;
