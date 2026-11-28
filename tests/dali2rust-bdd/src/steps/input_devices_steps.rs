@@ -23,7 +23,7 @@ fn translator_counter(world: &DaliWorld, name: &str) -> Option<u64> {
         .and_then(Value::as_u64)
 }
 
-// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 RULE-023 INP-006 MQTT-025 RULE-092 INP-100 INP-101 INP-102 INP-103 INP-104 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-250
+// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 RULE-023 INP-006 MQTT-025 RULE-092 INP-100 INP-101 INP-102 INP-103 INP-104 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-250 RULE-101
 #[when(regex = r"^a 24-bit input event frame ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) is observed on the bus$")]
 async fn when_forward24_observed(world: &mut DaliWorld, b0: String, b1: String, b2: String) {
     inject_forward24(world, [&b0, &b1, &b2]);
@@ -91,7 +91,7 @@ async fn then_translator_counter_is(world: &mut DaliWorld, name: String, expecte
     );
 }
 
-// INP-005 RULE-021 RULE-023 RULE-027 RULE-032 RULE-081 RULE-084
+// INP-005 RULE-021 RULE-023 RULE-027 RULE-032 RULE-081 RULE-084 RULE-098
 #[then("the mock transport should have sent no frames")]
 async fn then_no_frames_sent(world: &mut DaliWorld) {
     let mock = world.dali_mock();
@@ -185,7 +185,7 @@ async fn given_scan_with_ed1_feedback(world: &mut DaliWorld, types: String, capa
     seed_scan_with_feedback(world, &types, 0x2F, parse_hex_byte(&capability), None);
 }
 
-// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109
+// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109 RULE-101
 #[when(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 #[given(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 async fn given_frame24_answer(
@@ -339,7 +339,7 @@ async fn given_empty_segment(world: &mut DaliWorld) {
     guard.clear_frame24_answers();
 }
 
-// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109
+// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101
 #[when("input devices are scanned on adapter 0 and the scan succeeds")]
 async fn when_scan_succeeds(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/input-devices/scan", None, "");

@@ -1,4 +1,5 @@
 pub mod action;
+pub mod cluster;
 pub mod compiler;
 pub mod condition;
 pub mod coverage;
@@ -15,6 +16,10 @@ pub mod value;
 pub use action::{
     Action, ActionKind, CctSpec, DimDirection, FlowAction, HclAction, InputAction, LevelSpec,
     LightAction, LightOp, SceneAction, StateAction,
+};
+pub use cluster::{
+    ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef, ClusterLightAction,
+    ClusterLightTarget, ClusterSceneAction, ClusterSceneRef,
 };
 pub use compiler::{NameResolver, RuleCompiler};
 pub use condition::{Cmp, Condition, ConditionKind, HclState, VarOperand};

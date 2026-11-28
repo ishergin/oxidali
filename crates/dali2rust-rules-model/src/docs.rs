@@ -20,6 +20,14 @@ pub const DOCUMENTED_TRIGGER_KINDS: &[&str] = &[
     "rule_fails",
     "http_trigger",
     "mqtt_message",
+    "cluster_lamp_turns",
+    "cluster_lamp_level_cross",
+    "cluster_channel_becomes",
+    "cluster_scene_recalled",
+    "cluster_input_event",
+    "cluster_input_occupancy",
+    "cluster_input_light_cross",
+    "cluster_input_position_change",
 ];
 
 pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
@@ -39,6 +47,12 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "timer_running",
     "controller_active",
     "var_compare",
+    "cluster_lamp_is",
+    "cluster_lamp_level",
+    "cluster_lamp_cct",
+    "cluster_channel_state",
+    "cluster_input_occupied",
+    "cluster_input_light",
 ];
 
 pub const DOCUMENTED_VALUE_KINDS: &[&str] = &[
@@ -108,4 +122,5 @@ pub const DOCUMENTED_ACTION_KINDS: &[&str] = &[
     "mqtt_publish",
     "log",
     "stat_count",
+    "cluster_scene_recall",
 ];

@@ -1,3 +1,4 @@
+use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef, ClusterSceneRef};
 use crate::refs::{DeviceRef, GroupRef, InputDeviceRef, InputRef, InputSelector, LampRef, LightTarget};
 use crate::time::{DaySet, DurationMs, SolarEvent, TimeOfDay};
 use serde::Serialize;
@@ -25,9 +26,17 @@ pub enum TriggerKind {
     RuleFails,
     HttpTrigger,
     MqttMessage,
+    ClusterLampTurns,
+    ClusterLampLevelCross,
+    ClusterChannelBecomes,
+    ClusterSceneRecalled,
+    ClusterInputEvent,
+    ClusterInputOccupancy,
+    ClusterInputLightCross,
+    ClusterInputPositionChange,
 }
 
-pub const TRIGGER_KIND_COUNT: usize = 21;
+pub const TRIGGER_KIND_COUNT: usize = 29;
 
 const TRIGGER_KIND_NAMES: [&str; TRIGGER_KIND_COUNT] = [
     "input_event",
@@ -51,6 +60,14 @@ const TRIGGER_KIND_NAMES: [&str; TRIGGER_KIND_COUNT] = [
     "rule_fails",
     "http_trigger",
     "mqtt_message",
+    "cluster_lamp_turns",
+    "cluster_lamp_level_cross",
+    "cluster_channel_becomes",
+    "cluster_scene_recalled",
+    "cluster_input_event",
+    "cluster_input_occupancy",
+    "cluster_input_light_cross",
+    "cluster_input_position_change",
 ];
 
 impl TriggerKind {
@@ -76,6 +93,14 @@ impl TriggerKind {
         TriggerKind::RuleFails,
         TriggerKind::HttpTrigger,
         TriggerKind::MqttMessage,
+        TriggerKind::ClusterLampTurns,
+        TriggerKind::ClusterLampLevelCross,
+        TriggerKind::ClusterChannelBecomes,
+        TriggerKind::ClusterSceneRecalled,
+        TriggerKind::ClusterInputEvent,
+        TriggerKind::ClusterInputOccupancy,
+        TriggerKind::ClusterInputLightCross,
+        TriggerKind::ClusterInputPositionChange,
     ];
 
     pub fn name(self) -> &'static str {
@@ -91,6 +116,10 @@ impl TriggerKind {
                 | TriggerKind::InputPositionChange
                 | TriggerKind::InputDevicePowerCycled
                 | TriggerKind::InputDeviceManualConfigChanged
+                | TriggerKind::ClusterInputEvent
+                | TriggerKind::ClusterInputOccupancy
+                | TriggerKind::ClusterInputLightCross
+                | TriggerKind::ClusterInputPositionChange
         )
     }
 }
@@ -236,6 +265,42 @@ pub enum Trigger {
         #[serde(skip_serializing_if = "Option::is_none")]
         payload: Option<String>,
     },
+    ClusterLampTurns {
+        lamp: ClusterLampRef,
+        to: PowerTransition,
+    },
+    ClusterLampLevelCross {
+        lamp: ClusterLampRef,
+        direction: CrossDirection,
+        threshold: u8,
+    },
+    ClusterChannelBecomes {
+        channel: ClusterChannelRef,
+        becomes: GroupAggregate,
+    },
+    ClusterSceneRecalled {
+        scene: ClusterSceneRef,
+    },
+    ClusterInputEvent {
+        #[serde(flatten)]
+        source: ClusterInputSelector,
+        event: InputEventMatch,
+    },
+    ClusterInputOccupancy {
+        #[serde(flatten)]
+        source: ClusterInputRef,
+        becomes: OccupancyState,
+    },
+    ClusterInputLightCross {
+        #[serde(flatten)]
+        source: ClusterInputRef,
+        direction: CrossDirection,
+        threshold: u16,
+    },
+    ClusterInputPositionChange {
+        #[serde(flatten)]
+        source: ClusterInputRef,
+    },
 }
 
 impl Trigger {
@@ -264,6 +329,14 @@ impl Trigger {
             Trigger::RuleFails { .. } => TriggerKind::RuleFails,
             Trigger::HttpTrigger => TriggerKind::HttpTrigger,
             Trigger::MqttMessage { .. } => TriggerKind::MqttMessage,
+            Trigger::ClusterLampTurns { .. } => TriggerKind::ClusterLampTurns,
+            Trigger::ClusterLampLevelCross { .. } => TriggerKind::ClusterLampLevelCross,
+            Trigger::ClusterChannelBecomes { .. } => TriggerKind::ClusterChannelBecomes,
+            Trigger::ClusterSceneRecalled { .. } => TriggerKind::ClusterSceneRecalled,
+            Trigger::ClusterInputEvent { .. } => TriggerKind::ClusterInputEvent,
+            Trigger::ClusterInputOccupancy { .. } => TriggerKind::ClusterInputOccupancy,
+            Trigger::ClusterInputLightCross { .. } => TriggerKind::ClusterInputLightCross,
+            Trigger::ClusterInputPositionChange { .. } => TriggerKind::ClusterInputPositionChange,
         }
     }
 

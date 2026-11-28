@@ -1,7 +1,8 @@
 mod support;
 
 use dali2rust_rules_lang::{
-    PARSED_ACTION_KINDS, PARSED_CONDITION_KINDS, PARSED_TRIGGER_KINDS, PARSED_VALUE_KINDS,
+    PARSED_ACTION_KINDS, PARSED_CLUSTER_ACTION_KINDS, PARSED_CLUSTER_CONDITION_KINDS,
+    PARSED_CLUSTER_TRIGGER_KINDS, PARSED_CONDITION_KINDS, PARSED_TRIGGER_KINDS, PARSED_VALUE_KINDS,
 };
 use dali2rust_rules_model::coverage::KindCoverage;
 use dali2rust_rules_model::{ActionKind, ConditionKind, TriggerKind, ValueKind};
@@ -143,26 +144,53 @@ rule "watchdog" {
   if var("d") == event.device and var("i") == event.instance
   do lamp("коридор").on(level=10)
 }
+
+rule "cluster lamps" {
+  when cluster.lamp(1, 6) turns on
+  when cluster.lamp(1, 6, adapter=2).level crosses above 120
+  when cluster.channel(3) becomes any_on
+  when cluster.scene(1) recalled
+  if cluster.lamp(1, 6) is on and cluster.lamp(1, 6).level >= 100 and cluster.lamp(1, 6).cct < 4000 and cluster.channel(3) all_off
+  do cluster.lamp(1, 6).on(level=200)
+     cluster.channel(3).off()
+     cluster.scene(1).recall(cluster.channel(3))
+}
+
+rule "cluster inputs" {
+  when cluster.input(2, 3, 0) is short_press
+  when cluster.input(2, 4, 0) becomes occupied
+  when cluster.input(2, 5, 0).light crosses below 300
+  when cluster.input(2, 6, 0).position changes
+  if cluster.input(2, 4, 0) is occupied and cluster.input(2, 5, 0).light above 200
+  do cluster.scene(2).recall()
+}
 "#;
 
 fn names<T: Copy>(kinds: &[T], name: fn(T) -> &'static str) -> BTreeSet<&'static str> {
     kinds.iter().map(|k| name(*k)).collect()
 }
 
+fn parsed<T: Copy>(local: &[T], cluster: &[T], name: fn(T) -> &'static str) -> BTreeSet<&'static str> {
+    let both = names(local, name);
+    let cluster = names(cluster, name);
+    assert!(both.is_disjoint(&cluster), "a kind is parsed as local and as cluster");
+    both.union(&cluster).copied().collect()
+}
+
 #[test]
 fn parser_coverage_consts_equal_the_registries() {
     assert_eq!(
-        names(PARSED_TRIGGER_KINDS, TriggerKind::name),
+        parsed(PARSED_TRIGGER_KINDS, PARSED_CLUSTER_TRIGGER_KINDS, TriggerKind::name),
         names(&TriggerKind::ALL, TriggerKind::name),
         "trigger kinds without a parser arm (or stale coverage const)"
     );
     assert_eq!(
-        names(PARSED_CONDITION_KINDS, ConditionKind::name),
+        parsed(PARSED_CONDITION_KINDS, PARSED_CLUSTER_CONDITION_KINDS, ConditionKind::name),
         names(&ConditionKind::ALL, ConditionKind::name),
         "condition kinds without a parser arm (or stale coverage const)"
     );
     assert_eq!(
-        names(PARSED_ACTION_KINDS, ActionKind::name),
+        parsed(PARSED_ACTION_KINDS, PARSED_CLUSTER_ACTION_KINDS, ActionKind::name),
         names(&ActionKind::ALL, ActionKind::name),
         "action kinds without a parser arm (or stale coverage const)"
     );

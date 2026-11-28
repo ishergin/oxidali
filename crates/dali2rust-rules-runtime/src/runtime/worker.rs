@@ -603,6 +603,7 @@ fn partial_code(partial: Option<&crate::runtime::engine::PartialReason>) -> u8 {
         Some(crate::runtime::engine::PartialReason::ConditionUnevaluable) => 1,
         Some(crate::runtime::engine::PartialReason::EffectBudget) => 2,
         Some(crate::runtime::engine::PartialReason::ChainDepth) => 3,
+        Some(crate::runtime::engine::PartialReason::ClusterTargetNotExecuted) => 4,
     }
 }
 

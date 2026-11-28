@@ -1,5 +1,6 @@
 pub mod action;
 pub mod action_light;
+pub mod cluster;
 pub mod condition;
 pub mod expr;
 pub mod refs;

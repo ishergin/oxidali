@@ -1,3 +1,4 @@
+use crate::cluster::{ClusterLightAction, ClusterSceneAction};
 use crate::condition::Condition;
 use crate::refs::{InputRef, LightTarget};
 use crate::time::DurationMs;
@@ -46,9 +47,10 @@ pub enum ActionKind {
     MqttPublish,
     Log,
     StatCount,
+    ClusterSceneRecall,
 }
 
-pub const ACTION_KIND_COUNT: usize = 40;
+pub const ACTION_KIND_COUNT: usize = 41;
 
 const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "light_on",
@@ -91,6 +93,7 @@ const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "mqtt_publish",
     "log",
     "stat_count",
+    "cluster_scene_recall",
 ];
 
 impl ActionKind {
@@ -135,6 +138,7 @@ impl ActionKind {
         ActionKind::MqttPublish,
         ActionKind::Log,
         ActionKind::StatCount,
+        ActionKind::ClusterSceneRecall,
     ];
 
     pub fn name(self) -> &'static str {
@@ -201,7 +205,7 @@ pub enum LightOp {
 }
 
 impl LightOp {
-    fn kind(&self) -> ActionKind {
+    pub(crate) fn kind(&self) -> ActionKind {
         match self {
             LightOp::On { .. } => ActionKind::LightOn,
             LightOp::Off => ActionKind::LightOff,
@@ -398,6 +402,8 @@ pub enum Action {
     Input(InputAction),
     Flow(FlowAction),
     State(StateAction),
+    ClusterLight(ClusterLightAction),
+    ClusterScene(ClusterSceneAction),
 }
 
 impl Action {
@@ -409,6 +415,8 @@ impl Action {
             Action::Input(a) => a.kind(),
             Action::Flow(a) => a.kind(),
             Action::State(a) => a.kind(),
+            Action::ClusterLight(a) => a.op.kind(),
+            Action::ClusterScene(a) => a.kind(),
         }
     }
 }

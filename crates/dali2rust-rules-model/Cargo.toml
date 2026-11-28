@@ -8,6 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dali2rust-domain = { path = "../dali2rust-domain" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

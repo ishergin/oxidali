@@ -1,6 +1,6 @@
 # ADR-016: Part 103 input devices and a bounded rule engine
 
-Status: Accepted
+Status: Accepted, amended by ADR-036
 Date: 2026-08-08
 
 ## Context
@@ -74,8 +74,10 @@ so any stored copy can lie; they are shown with their read time and re-read on d
 - **The language is a replaceable crate.** `dali2rust-rules-model` owns the typed graph,
   the limits and the `RuleCompiler` / `NameResolver` traits; `dali2rust-rules-lang` is one
   compiler (`LANG_RULES_V1` = 1); `dali2rust-rules-runtime` never parses source: it stores
-  and persists the text and hands it to `dyn RuleCompiler`. A new language is a new
-  compiler crate with a new `lang_id`.
+  and persists the text and hands it to `dyn RuleCompiler`. A change that alters what a
+  stored text means is a new language: a new compiler crate with a new `lang_id`. An
+  addition that no stored text can contain, such as the cluster targets of
+  [ADR-036](ADR-036-cluster-targets-in-the-rule-language.md), stays in the language.
 - **One grammar, on the device.** The parser runs on the httpd task for a parse or a
   commit request and on the rules worker at commit, at boot and when a name moves
   (recursive descent whose depth the grammar bounds, bounded temporaries). The web UI is a text editor with

@@ -6,7 +6,8 @@
 и браузера.
 
 Границы: язык и словарь — [`operations.md`](operations.md), триггер `when mqtt` —
-[`mqtt-trigger.md`](mqtt-trigger.md); REST —
+[`mqtt-trigger.md`](mqtt-trigger.md), цели кластера —
+[`cluster-targets.md`](cluster-targets.md); REST —
 [`../../rest-api/resources/rules.md`](../../rest-api/resources/rules.md); экран —
 [`../../web-ui/rules.md`](../../web-ui/rules.md); решения —
 [`ADR-016`](../../../architecture/decisions/ADR-016-input-devices-and-rule-engine.md);

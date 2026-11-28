@@ -86,6 +86,7 @@ pub fn action(c: &mut Cursor<'_>, nest: Nesting) -> Result<Action, CompileError>
         "mqtt" => skip_then(c, mqtt_action),
         "log" => skip_then(c, log_action),
         "stat" => skip_then(c, stat_action),
+        "cluster" => skip_then(c, crate::parser::cluster::action),
         _ => Err(pos.err(format!("unknown action \"{word}\""))),
     }
 }

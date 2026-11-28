@@ -3,6 +3,8 @@ use dali2rust_rules_model::RuleSet;
 
 use super::engine::PartialReason;
 
+pub const CLUSTER_TARGET_NOT_EXECUTED: &str = "cluster_target_not_executed";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleOutcome {
     Ok,
@@ -55,6 +57,12 @@ pub(crate) fn classify(
             (RuleOutcome::Refused, Some("condition_unevaluable"))
         }
         Some(PartialReason::EffectBudget) => (RuleOutcome::Partial, Some("effect_budget")),
+        Some(PartialReason::ClusterTargetNotExecuted) if executed > 0 => {
+            (RuleOutcome::Partial, Some(CLUSTER_TARGET_NOT_EXECUTED))
+        }
+        Some(PartialReason::ClusterTargetNotExecuted) => {
+            (RuleOutcome::Refused, Some(CLUSTER_TARGET_NOT_EXECUTED))
+        }
         None if failed > 0 && executed == 0 => (RuleOutcome::Failed, Some("action_failed")),
         None if failed > 0 => (RuleOutcome::Partial, Some("action_failed")),
         None => (RuleOutcome::Ok, None),
@@ -121,6 +129,18 @@ mod tests {
         assert_eq!(
             classify(Some(PartialReason::EffectBudget), 3, 0),
             (RuleOutcome::Partial, Some("effect_budget"))
+        );
+    }
+
+    #[test]
+    fn a_cluster_target_not_executed_yet_is_named_whether_or_not_local_actions_ran() {
+        assert_eq!(
+            classify(Some(PartialReason::ClusterTargetNotExecuted), 0, 0),
+            (RuleOutcome::Refused, Some("cluster_target_not_executed"))
+        );
+        assert_eq!(
+            classify(Some(PartialReason::ClusterTargetNotExecuted), 1, 0),
+            (RuleOutcome::Partial, Some("cluster_target_not_executed"))
         );
     }
 

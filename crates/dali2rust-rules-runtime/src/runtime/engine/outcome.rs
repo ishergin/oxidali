@@ -61,6 +61,7 @@ pub enum PartialReason {
     ConditionUnevaluable,
     EffectBudget,
     ChainDepth,
+    ClusterTargetNotExecuted,
 }
 
 #[derive(Debug, Clone, PartialEq)]

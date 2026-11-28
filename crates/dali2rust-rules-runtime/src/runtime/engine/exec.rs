@@ -11,7 +11,7 @@ use dali2rust_rules_model::{
 };
 
 use super::counters::{bump, EngineCounters};
-use super::eval::{eval_condition, eval_value, EvalEnv, Unevaluable};
+use super::eval::{eval_condition, eval_value, unevaluable_cause, EvalEnv, Unevaluable};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::{
     ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS,
@@ -296,8 +296,11 @@ fn run_branch(
         Ok(true) => prepend(&mut job.steps, then_region),
         Ok(false) => prepend(&mut job.steps, else_region),
         Err(Unevaluable) => {
-            bump(&mut env.counters.actions_failed);
-            note_partial(&mut out.partial, PartialReason::ConditionUnevaluable);
+            let cause = unevaluable_cause(condition);
+            if cause == PartialReason::ConditionUnevaluable {
+                bump(&mut env.counters.actions_failed);
+            }
+            note_partial(&mut out.partial, cause);
         }
     }
 }
@@ -343,6 +346,10 @@ fn run_prim(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action, out: &mut Run
         Action::Input(input) => prim_input(env, job, input),
         Action::Flow(flow) => prim_timer(env, job, flow).map(|()| None),
         Action::State(state) => prim_state(env, job, state),
+        Action::ClusterLight(_) | Action::ClusterScene(_) => {
+            note_partial(&mut out.partial, PartialReason::ClusterTargetNotExecuted);
+            return;
+        }
     };
     match executed {
         Ok(Some(effect)) => out.effects.push(effect),
