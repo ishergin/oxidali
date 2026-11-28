@@ -1,4 +1,5 @@
 AdapterDto Adapter
+AdapterGroupMapDto ClusterAdapterGroupMap
 ApplyOrchestratorDto ApplyOrchestratorCounters
 BankReading BankReading
 BusCountersDto BusCounters
@@ -61,8 +62,10 @@ FixedText32 string
 FixedText64 string
 GearDiagnosticsDto GearDiagnostics
 GroupDto Group
+GroupHeldDto ClusterGroupHeld
 GroupMembershipMatrixDto GroupMembershipMatrix
 GroupMembershipMatrixRowDto GroupMatrixRow
+GroupNameDto ClusterGroupName
 GroupsAttributesDto AttributeSection
 GroupsListBody GroupList
 HclLocationDto HclLocation

@@ -7,7 +7,18 @@ import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
 import { errorMessage, mutate, notify, saveThenApply, trackOp } from '../toast'
 import { applyBar, boundLamps } from './apply-bar'
-import { type GroupLock, LOCKS_UNREAD, dropLocked, gearDiffers, groupLocks, lockHint, lockHref, lockLabel } from './groups-view'
+import {
+  type GroupLock,
+  LOCKS_UNREAD,
+  dropLocked,
+  gearDiffers,
+  groupLocks,
+  linkedRefusal,
+  lockHint,
+  lockHref,
+  lockLabel,
+  lockNote,
+} from './groups-view'
 
 const MATRIX_POLL_MS = 10_000
 
@@ -38,17 +49,21 @@ function useGroupLocks(): LocksRead {
   return data ?? NO_LOCKS
 }
 
+function lampsLink(lock: GroupLock): string {
+  return lock.taken ? `Edit CH${lock.channel}'s lamps` : `Open CH${lock.channel}`
+}
+
 function LockedPop({ g, lock, ha, onHa }: { g: number; lock: GroupLock; ha: boolean; onHa: () => void }) {
   return (
     <span class="pop" onClick={(e) => e.stopPropagation()}>
       <span class="ph">
-        Group G{g} · in CH{lock.channel}
+        Group G{g} · {lock.taken ? 'taken for' : 'linked to'} CH{lock.channel}
       </span>
       <span class="pb">
         <span class="pnote">
-          Edited in cluster channel {lockLabel(lock)}, not here.{' '}
+          {lockNote(lock)}{' '}
           <a class="chref" href={lockHref(lock)}>
-            Open CH{lock.channel}
+            {lampsLink(lock)}
           </a>
         </span>
         <span class="prow">
@@ -70,7 +85,7 @@ function LockedHead(p: {
   onHa: () => void
 }) {
   return (
-    <th class="gname locked" title={`Linked to ${lockLabel(p.lock)}: click for the channel`} onClick={p.onOpen}>
+    <th class="gname locked" title={`${p.lock.taken ? 'Taken for' : 'Linked to'} ${lockLabel(p.lock)}: click for the channel`} onClick={p.onOpen}>
       G{p.g}
       <span class="cnt">
         CH{p.lock.channel} · {p.count}
@@ -92,10 +107,29 @@ function LockHint({ read: { locks, unread } }: { read: LocksRead }) {
         <span key={g}>
           {i > 0 && ' · '}
           <a class="chref" href={lockHref(lock)}>
-            Open CH{lock.channel}
+            Edit CH{lock.channel}'s lamps
           </a>
         </span>
       ))}
+    </p>
+  )
+}
+
+interface Refusal {
+  text: string
+  channel: number | null
+}
+
+function RefusalLine({ refusal }: { refusal: Refusal | null }) {
+  if (!refusal) return null
+  return (
+    <p class="lockhint err">
+      {refusal.text}{' '}
+      {refusal.channel !== null && (
+        <a class="chref" href={`#/cluster/channels/${refusal.channel}`}>
+          Edit CH{refusal.channel}'s lamps
+        </a>
+      )}
     </p>
   )
 }
@@ -161,6 +195,7 @@ export function Groups() {
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<number | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const locksRead = useGroupLocks()
   const locks = locksRead.locks
   useEffect(() => setEdits((prev) => dropLocked(prev, locks)), [locks])
@@ -206,10 +241,18 @@ export function Groups() {
   const desiredCount = (g: number) =>
     matrix.rows.reduce((n, row) => n + (desiredOf(row, g) ? 1 : 0), 0)
 
+  const explained = (group: number | null) => (e: unknown): never => {
+    const why = linkedRefusal(e, group)
+    if (!why) throw e
+    setRefusal(why)
+    throw new Error(why.text)
+  }
+
   const saveGroupName = async (g: number, name: string) => {
     setRenaming(null)
     if (name === (matrix.groups[g]?.name ?? '')) return
-    await mutate('Rename group', () => api.patchGroup(ADAPTER, g, { name }), () => {
+    await mutate('Rename group', () => api.patchGroup(ADAPTER, g, { name }).catch(explained(g)), () => {
+      setRefusal(null)
       void reload()
     })
   }
@@ -233,10 +276,11 @@ export function Groups() {
     await saveThenApply({
       subject: 'Group',
       setBusy,
-      save: edits.size > 0 ? () => api.patchGroupMatrix(ADAPTER, rows) : null,
+      save: edits.size > 0 ? () => api.patchGroupMatrix(ADAPTER, rows).catch(explained(null)) : null,
       apply: () => api.groupsApply(ADAPTER),
       nothingToApply: 'nothing to program',
       onApplied: async () => {
+        setRefusal(null)
         await reload()
         setEdits(new Map())
       },
@@ -344,6 +388,7 @@ export function Groups() {
         </table>
       </div>
       <LockHint read={locksRead} />
+      <RefusalLine refusal={refusal} />
 
       {bar && (
         <div class="applybar">

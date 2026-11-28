@@ -64,9 +64,11 @@ import type {
   RedundancySettings,
   RedundancyState,
   ClusterCommandSent,
+  ClusterGroupMap,
   ClusterInfo,
   ClusterLamp,
   ClusterLamps,
+  ClusterLampsBatch,
   ClusterNodeInputs,
   ClusterNodeLamps,
   ClusterNodePart,
@@ -77,6 +79,7 @@ import type {
   ClusterRecordItem,
   ClusterRecordDetail,
   ClusterRecordKind,
+  ClusterRelayAccepted,
   ClusterSettings,
   ClusterSettingsPatch,
   ClusterStatus,
@@ -372,17 +375,24 @@ export const api = {
   clusterRecord: (kind: ClusterRecordKind, number: number) =>
     get<ClusterRecordDetail>(`/cluster/${RECORDS[kind]}/${number}`),
   createClusterRecord: (kind: ClusterRecordKind, body: ClusterRecordCreate) =>
-    post<ClusterRecord>(`/cluster/${RECORDS[kind]}`, body),
+    post<ClusterRecord | ClusterRelayAccepted>(`/cluster/${RECORDS[kind]}`, body),
   renameClusterRecord: (kind: ClusterRecordKind, number: number, name: string, revision: number) =>
-    patch<ClusterRecord>(`/cluster/${RECORDS[kind]}/${number}`, { name, revision }),
+    patch<ClusterRecord | ClusterRelayAccepted>(`/cluster/${RECORDS[kind]}/${number}`, { name, revision }),
   deleteClusterRecord: (kind: ClusterRecordKind, number: number, revision: number) =>
-    delWith<null>(`/cluster/${RECORDS[kind]}/${number}`, { revision }),
+    delWith<ClusterRelayAccepted | null>(`/cluster/${RECORDS[kind]}/${number}`, { revision }),
   clusterNodeParts: async (kind: ClusterRecordKind, node: number) =>
     (await get<Record<string, ClusterNodePart[]>>(`/cluster/nodes/${node}/${partsPath(kind)}`))[PARTS[kind]],
   putClusterPart: (kind: ClusterRecordKind, adapter: number, local: number, body: ClusterPartWrite) =>
     put<ClusterOwnPart>(`/cluster/${partsPath(kind)}/${adapter}/${local}`, body),
   deleteClusterPart: (kind: ClusterRecordKind, adapter: number, local: number) =>
-    del<null>(`/cluster/${partsPath(kind)}/${adapter}/${local}`),
+    del<OperationAccepted | null>(`/cluster/${partsPath(kind)}/${adapter}/${local}`),
+  putNodePart: (kind: ClusterRecordKind, node: number, adapter: number, local: number, body: ClusterPartWrite) =>
+    put<ClusterOwnPart | ClusterRelayAccepted>(`/cluster/nodes/${node}/${partsPath(kind)}/${adapter}/${local}`, body),
+  deleteNodePart: (kind: ClusterRecordKind, node: number, adapter: number, local: number) =>
+    del<OperationAccepted | ClusterRelayAccepted | null>(`/cluster/nodes/${node}/${partsPath(kind)}/${adapter}/${local}`),
+  putChannelLamps: (node: number, body: ClusterLampsBatch) =>
+    put<OperationAccepted | ClusterRelayAccepted>(`/cluster/nodes/${node}/channel-lamps`, body),
+  clusterGroupMap: (node: number) => get<ClusterGroupMap>(`/cluster/nodes/${node}/group-map`),
   clusterChannelTarget: (number: number, body: TargetStateRequest) =>
     put<ClusterCommandSent>(`/cluster/channels/${number}/target-state`, body),
   recallClusterScene: (number: number) => post<ClusterCommandSent>(`/cluster/scenes/${number}/recall`, {}),

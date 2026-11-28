@@ -644,6 +644,76 @@ export interface ClusterPartWrite {
   revision?: number
 }
 
+export interface ClusterLampsChannel {
+  number: number
+  birth_mark: ClusterBirthMark
+  virtual_lamps: number[]
+}
+
+export interface ClusterLampsBatch {
+  channels: ClusterLampsChannel[]
+}
+
+export interface ClusterGroupHeld {
+  gear: number[]
+  desired: number[]
+  named: number[]
+  channel_parts: number[]
+}
+
+export interface ClusterGroupName {
+  group_id: number
+  name: string
+}
+
+export interface ClusterAdapterGroupMap {
+  adapter_id: number
+  occupied: number[]
+  held?: ClusterGroupHeld
+  names: ClusterGroupName[]
+}
+
+export interface ClusterGroupMap {
+  node: number
+  source: ClusterInfoSource
+  adapters: ClusterAdapterGroupMap[]
+}
+
+export interface ClusterRelayAccepted {
+  operation_id: string
+  type: 'cluster_relay'
+  status: 'accepted'
+  node: number
+  nonce?: number
+}
+
+export type ClusterRelayOutcome = 'sent' | 'applied' | 'refused' | 'unreachable' | 'unknown' | 'not_applied'
+
+export interface ClusterLampsCell {
+  virtual_lamp_id: number
+  group_id: number
+  action: 'add' | 'remove'
+  physical_short_address?: number
+  reason?: string
+}
+
+export type ClusterLampsStage =
+  | 'checking'
+  | 'occupied'
+  | 'taken'
+  | 'reused'
+  | 'composed'
+  | 'released'
+  | 'unknown'
+  | 'no_free_group'
+
+export interface ClusterLampsPartStage {
+  adapter: number
+  channel: number
+  group: number | null
+  stage: ClusterLampsStage
+}
+
 export interface ClusterCommandSent {
   correlation_id: number
   status: string
@@ -1014,6 +1084,15 @@ export interface Operation {
     failed_short_address?: number
     replacement_short_address?: number
     restored?: RestoredSlices
+    parts?: ClusterLampsPartStage[]
+    waiting?: ClusterLampsCell[]
+    waiting_total?: number
+    node?: number
+    outcome?: ClusterRelayOutcome
+    status?: number
+    error?: string
+    message?: string
+    cause?: string
   }
   attribute_read_outcomes?: Record<string, string>
 }

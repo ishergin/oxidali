@@ -1,98 +1,188 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { ClusterNodePart, ClusterRecord } from '../src/api/types.js'
 import { nextTap } from '../src/components/confirm-tap.js'
 import {
   EMPTY_DRAFT,
-  type ApplyPorts,
-  type OwnParts,
-  type Records,
+  chooseAuto,
   deleteKey,
-  draftAfter,
   draftItems,
   draftLine,
   draftOnRead,
+  dropPart,
+  dropRecord,
+  editLamps,
   editName,
   editPart,
   editsOf,
-  fieldErrors,
+  elsewhereText,
   finishKey,
   homeCell,
   homeName,
   holderOf,
   ignoringNodes,
+  lampsShown,
   levelBody,
   localOptions,
+  nodePartOf,
   nodesTakingPart,
   orphanName,
   orphansOf,
   parseRecordNumber,
-  planApply,
+  partKey,
+  partNote,
+  partShown,
   presetPlan,
   recallsOn,
   recordKey,
-  runApply,
   runPreset,
   strayFace,
   unreadText,
 } from '../src/screens/cluster-records.js'
+import { CH2, CH20, CH5, CS0, part, rec, scenePart, taken, view } from './cluster-fixtures.js'
 
-function rec(number: number, over: Partial<ClusterRecord> = {}): ClusterRecord {
-  return {
-    number,
-    home_node: Math.floor(number / 16),
-    birth_mark: { generation: 1, nonce: 100 + number },
-    name: `Channel ${number}`,
-    revision: 1,
-    source: 'own',
-    ...over,
-  }
-}
+const k2 = (node: number) => partKey('channel', CH2, node)
+const k5 = (node: number) => partKey('channel', CH5, node)
 
-function part(r: ClusterRecord, local: number, over: Partial<ClusterNodePart> = {}): ClusterNodePart {
-  return {
-    adapter: 0,
-    group: local,
-    record: { number: r.number, birth_mark: r.birth_mark },
-    send: true,
-    accept: false,
-    revision: 1,
-    taken: false,
-    lamps: [],
-    node: 0,
-    source: 'own',
-    link: 'live',
-    wire_fault: null,
-    ...over,
-  }
-}
-
-const CH2 = rec(2, { name: 'Corridor' })
-const CH5 = rec(5, { name: 'Hall' })
-const CS0 = rec(0, { name: 'Evening' })
-
-function world(channelOwn: ClusterNodePart[] = [], sceneOwn: ClusterNodePart[] = []) {
-  const records: Records = { channel: [CH2, CH5], scene: [CS0] }
-  const own: OwnParts = { channel: channelOwn, scene: sceneOwn }
-  return { records, own }
-}
-
-test('edits across channels and scenes gather in one counted draft', () => {
-  const { own } = world([part(CH2, 3)])
+test('edits on several nodes gather in one draft, counted and named per node', () => {
+  const all = [part(CH2, 3), taken(CH5, 7, [1, 2], { node: 1 })]
   let d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
-  d = editPart(d, 'channel', CH2, own.channel, { local: 5 })
-  d = editPart(d, 'scene', CS0, own.scene, { local: 1 })
-  assert.equal(draftLine(draftItems(d)), '3 unsaved changes · CH2 name, CH2 part, CS0 part')
+  d = editPart(d, k2(0), nodePartOf(CH2, all, 0), { local: 4 })
+  d = editLamps(d, k5(1), nodePartOf(CH5, all, 1), (ids) => [...ids, 3])
+  d = editPart(d, partKey('scene', CS0, 2), null, { local: 1 })
+  assert.equal(
+    draftLine(draftItems(d)),
+    '4 unsaved changes on 3 nodes · CH2 name, CH2 part on node 0, CH5 lamps on node 1, CS0 part on node 2',
+  )
   assert.equal(editsOf(d, recordKey('channel', CH2)), 2)
 })
 
-test('an edit put back to the server value leaves the draft', () => {
-  const { own } = world([part(CH2, 3)])
-  let d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: 5 })
-  d = editPart(d, 'channel', CH2, own.channel, { local: 3 })
+test('a new Automatic part counts once: its part and its lamps are one change', () => {
+  const d = editLamps(chooseAuto(EMPTY_DRAFT, k2(1), null), k2(1), null, () => [4, 6])
+  assert.deepEqual(draftItems(d).map((i) => i.label), ['CH2 part on node 1'])
+  assert.deepEqual(lampsShown(d, k2(1), null), [4, 6])
+})
+
+test('an edit put back to the server value leaves the draft, lamps included', () => {
+  const all = [taken(CH2, 3, [1, 2])]
+  const server = nodePartOf(CH2, all, 0)
+  let d = editPart(EMPTY_DRAFT, k2(0), server, { send: false })
+  d = editPart(d, k2(0), server, { send: true })
+  d = editLamps(d, k2(0), server, (ids) => ids.filter((id) => id !== 2))
+  d = editLamps(d, k2(0), server, (ids) => [...ids, 2])
   d = editName(d, 'channel', CH2, 'Corridor')
   assert.equal(draftLine(draftItems(d)), 'No unsaved changes')
+})
+
+test('Automatic on a linked part starts from the group’s lamps', () => {
+  const linked = part(CH2, 3, { lamps: [{ virtual_lamp_id: 4, mark: 'written' }, { virtual_lamp_id: 9, mark: 'leaving' }] })
+  const d = chooseAuto(EMPTY_DRAFT, k2(0), linked)
+  assert.equal(partShown(d, k2(0), linked).auto, true)
+  assert.deepEqual(lampsShown(d, k2(0), linked), [4])
+  const back = editPart(d, k2(0), linked, { local: 3, auto: false })
+  assert.deepEqual(Object.keys(back.lamps), [], 'going back to the linked group drops the lamp edit')
+})
+
+test('a read that caught up drops the edit; an unread node keeps it; others stay', () => {
+  const all = [part(CH2, 3)]
+  let d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
+  d = editPart(d, k5(0), null, { local: 7 })
+  d = editPart(d, k5(2), null, { local: 1 })
+  const v = view(all, [], [2])
+  v.records.channel = [{ ...CH2, name: 'Corridor east', revision: 2 }, CH5]
+  const kept = draftOnRead(d, v)
+  assert.deepEqual(Object.keys(kept.names), [])
+  assert.deepEqual(Object.keys(kept.parts).sort(), [k5(0), k5(2)].sort())
+})
+
+test('a deleted record takes its draft with it, on every node', () => {
+  let d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall 2')
+  d = editLamps(chooseAuto(d, k5(1), null), k5(1), null, () => [3])
+  const v = view()
+  v.records.channel = [CH2]
+  assert.equal(draftItems(draftOnRead(d, v)).length, 0)
+  assert.equal(draftItems(dropRecord(d, recordKey('channel', CH5))).length, 0)
+})
+
+test('a pending Automatic part leaves once the node shows a taken part; pending lamps once they match', () => {
+  const auto = { ...EMPTY_DRAFT, pending: { names: {}, parts: { [k2(1)]: { local: null, auto: true, send: true, accept: true } }, lamps: { [k2(1)]: [4, 6] } } }
+  assert.deepEqual(Object.keys(draftOnRead(auto, view([])).pending.parts), [k2(1)], 'not yet taken: still pending')
+  const half = draftOnRead(auto, view([taken(CH2, 9, [4], { node: 1 })]))
+  assert.deepEqual(Object.keys(half.pending.parts), [])
+  assert.deepEqual(Object.keys(half.pending.lamps), [k2(1)], 'composition differs: the lamps stay pending')
+  const done = draftOnRead(auto, view([taken(CH2, 9, [4, 6], { node: 1 })]))
+  assert.deepEqual(Object.keys(done.pending.lamps), [])
+})
+
+test('dropPart clears one node’s part and lamps, edits and pending alike', () => {
+  let d = editLamps(chooseAuto(EMPTY_DRAFT, k2(1), null), k2(1), null, () => [3])
+  d = editPart(d, k2(0), null, { local: 4 })
+  const out = dropPart(d, k2(1))
+  assert.deepEqual(Object.keys(out.parts), [k2(0)])
+  assert.deepEqual(Object.keys(out.lamps), [])
+})
+
+test('a group the draft frees can be chosen by another record on the same node only', () => {
+  const all = [part(CH2, 3)]
+  const d = editPart(EMPTY_DRAFT, k2(0), nodePartOf(CH2, all, 0), { local: null })
+  assert.equal(holderOf('channel', 3, all, d, k5(0), 0), null)
+  const twice = editPart(d, k5(0), null, { local: 3 })
+  assert.deepEqual(holderOf('channel', 3, all, twice, k2(0), 0), { label: 'CH5', drafted: true })
+  assert.equal(holderOf('channel', 3, all, twice, k2(1), 1), null, 'node 1 has its own G3')
+})
+
+test('the part options offer Automatic for a channel, Not in only without a part, and name holders', () => {
+  const gone = rec(0, { birth_mark: { generation: 1, nonce: 7 } })
+  const all = [part(gone, 7, { link: 'orphan' })]
+  const opts = (hasPart: boolean) =>
+    localOptions({ kind: 'channel', locals: [{ id: 7, name: '', members: null }, { id: 8, name: 'Desk', members: 2 }], parts: all, draft: EMPTY_DRAFT, key: k2(0), node: 0, hasPart }).map((o) => o.label)
+  assert.deepEqual(opts(false), ['Not in this channel', 'Automatic · a free group', 'G7 · part of CH0 · left over', 'G8 · Desk · 2 lamps'])
+  assert.deepEqual(opts(true).slice(0, 1), ['Automatic · a free group'])
+  const scene = localOptions({ kind: 'scene', locals: [], parts: [], draft: EMPTY_DRAFT, key: '', node: 0, hasPart: false })
+  assert.deepEqual(scene.map((o) => o.label), ['Not in this scene'])
+})
+
+test('a number in another node’s block is accepted with its home; only a silent home refuses', () => {
+  assert.deepEqual(parseRecordNumber('channel', '20', 0), { ok: true, number: 20, home: 1 })
+  assert.equal(elsewhereText('channel', 20, 0), 'CH20 is in the block of node 1: it is created there, through this node')
+  assert.equal(elsewhereText('channel', 3, 0), null)
+  const silent = parseRecordNumber('channel', 'CH20', 0, (n) => n === 1)
+  assert.equal(silent.ok, false)
+  assert.match(silent.ok ? '' : silent.text, /node 1, which is silent/)
+  assert.deepEqual(parseRecordNumber('scene', '', 2), { ok: true, number: null, home: 2 })
+  assert.equal(parseRecordNumber('channel', '128', 0).ok, false)
+  assert.equal(parseRecordNumber('channel', '1.5', 0).ok, false)
+})
+
+test('a record of another node is renamed and deleted through this node; only a stale home points there', () => {
+  assert.deepEqual(homeName('channel', CH2), { editable: true, text: 'kept on this node, the home of CH2', openNode: null })
+  assert.equal(homeCell(CH2), 'this node')
+  assert.deepEqual(homeName('channel', CH20), {
+    editable: true,
+    text: 'kept on node 1, the home of CH20: renamed and deleted through this node',
+    openNode: null,
+  })
+  assert.equal(homeCell(CH20), 'node 1')
+  const stale = rec(37, { source: 'stale', home_node: 2 })
+  assert.deepEqual(homeName('channel', stale), {
+    editable: false,
+    text: 'kept on node 2 · cannot be renamed or deleted until node 2 answers',
+    openNode: 2,
+  })
+  const copy = rec(21, { source: 'copy', home_node: 1 })
+  assert.equal(homeName('channel', copy).editable, false)
+})
+
+test('on the standby a read empties the draft', () => {
+  const d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
+  assert.equal(draftOnRead(d, view(), true), EMPTY_DRAFT)
+  assert.notEqual(draftOnRead(d, view(), false), EMPTY_DRAFT)
+})
+
+test('a name being typed keeps its trailing space', () => {
+  const d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall ')
+  assert.equal(d.names[recordKey('channel', CH5)]?.name, 'Hall ')
+  assert.equal(draftOnRead(d, view()).names[recordKey('channel', CH5)]?.name, 'Hall ')
 })
 
 test('the name edit keeps the revision read when it began', () => {
@@ -101,120 +191,11 @@ test('the name edit keeps the revision read when it began', () => {
   assert.equal(d.names[recordKey('channel', CH2)].revision, 1)
 })
 
-test('a read the controller caught up with drops the edit; others stay', () => {
-  const { records, own } = world([part(CH2, 3)])
-  let d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
-  d = editPart(d, 'channel', CH5, own.channel, { local: 7 })
-  const after: Records = { ...records, channel: [{ ...CH2, name: 'Corridor east', revision: 2 }, CH5] }
-  const kept = draftOnRead(d, after, own)
-  assert.deepEqual(Object.keys(kept.names), [])
-  assert.deepEqual(Object.keys(kept.parts), [recordKey('channel', CH5)])
-})
-
-test('a deleted record takes its draft with it', () => {
-  const { own } = world()
-  const d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall 2')
-  assert.deepEqual(draftOnRead(d, { channel: [CH2], scene: [CS0] }, own).names, {})
-})
-
-test('apply sends renames, then every unlink, then every link', () => {
-  const { records, own } = world([part(CH2, 3), part(CH5, 4)])
-  let d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
-  d = editPart(d, 'channel', CH2, own.channel, { local: 4 })
-  d = editPart(d, 'channel', CH5, own.channel, { local: 3 })
-  const ops = planApply(d, records, own).map((s) => `${s.op}:${s.item}`)
-  assert.deepEqual(ops, [
-    'rename:CH2 name',
-    'unlink:CH2 part',
-    'unlink:CH5 part',
-    'link:CH2 part',
-    'link:CH5 part',
-  ])
-})
-
-test('a group already in another part is refused on the page, before anything is sent', () => {
-  const { records, own } = world([part(CH2, 3)])
-  const d = editPart(EMPTY_DRAFT, 'channel', CH5, own.channel, { local: 3 })
-  const [step] = planApply(d, records, own)
-  assert.equal(step.op, 'refuse')
-  assert.match(step.op === 'refuse' ? step.text : '', /G3 is the part of CH2/)
-})
-
-test('a group the draft frees can be taken by another record in the same draft', () => {
-  const { own } = world([part(CH2, 3)])
-  const d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: null })
-  assert.equal(holderOf('channel', 3, own.channel, d, recordKey('channel', CH5)), null)
-  const twice = editPart(d, 'channel', CH5, own.channel, { local: 3 })
-  assert.deepEqual(holderOf('channel', 3, own.channel, twice, recordKey('channel', CH2)), { label: 'CH5', drafted: true })
-})
-
-test('a left-over part still holds its group', () => {
-  const gone = rec(0, { birth_mark: { generation: 1, nonce: 7 } })
-  const own = [part(gone, 7, { link: 'orphan' })]
-  assert.deepEqual(holderOf('channel', 7, own, EMPTY_DRAFT, recordKey('channel', CH2)), { label: 'CH0 · left over', drafted: false })
-  const labels = localOptions('channel', [{ id: 7, name: '', members: 1 }], own, EMPTY_DRAFT, recordKey('channel', CH2))
-  assert.deepEqual(
-    labels.map((o) => o.label),
-    ['Not linked', 'G7 · part of CH0 · left over'],
-  )
-})
-
-test('each request reports its own outcome and a refused unlink holds back its link', async () => {
-  const { records, own } = world([part(CH2, 3), part(CH5, 4)])
-  let d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall 2')
-  d = editPart(d, 'channel', CH2, own.channel, { local: 4 })
-  d = editPart(d, 'channel', CH5, own.channel, { local: null })
-  const sent: string[] = []
-  const ports: ApplyPorts = {
-    rename: async () => {
-      sent.push('rename')
-      throw Object.assign(new Error('cluster_stale_revision'), { status: 409, code: 'conflict' })
-    },
-    unlink: async (_k, local) => {
-      sent.push(`unlink G${local}`)
-      if (local === 4) throw new Error('boom')
-    },
-    link: async (_k, local) => {
-      sent.push(`link G${local}`)
-    },
-    refusal: (e) => (e as Error).message,
-  }
-  const out = await runApply(planApply(d, records, own), ports)
-  assert.deepEqual(sent, ['rename', 'unlink G3', 'unlink G4'])
-  assert.deepEqual(
-    out.map((o) => [o.item, o.ok]),
-    [
-      ['CH5 name', false],
-      ['CH2 part', true],
-      ['CH5 part', false],
-      ['CH2 part', false],
-    ],
-  )
-  assert.match(out[3].text, /G4 was not linked/)
-})
-
-test('a new link starts with Send on and Accept off', () => {
-  const { records, own } = world()
-  const d = editPart(EMPTY_DRAFT, 'channel', CH5, own.channel, { local: 6 })
-  const [step] = planApply(d, records, own)
-  assert.equal(step.op, 'link')
-  assert.deepEqual(step.op === 'link' ? step.body : null, {
-    record: { number: 5, birth_mark: CH5.birth_mark },
-    send: true,
-    accept: false,
-  })
-})
-
-test('a number in another node’s block is refused with that node', () => {
-  assert.deepEqual(parseRecordNumber('channel', '20', 0), {
-    ok: false,
-    text: 'CH20 is in the block of node 1: create it on node 1.',
-    node: 1,
-  })
-  assert.deepEqual(parseRecordNumber('channel', 'CH3', 0), { ok: true, number: 3 })
-  assert.deepEqual(parseRecordNumber('scene', '', 2), { ok: true, number: null })
-  assert.equal(parseRecordNumber('channel', '128', 0).ok, false)
-  assert.equal(parseRecordNumber('channel', '1.5', 0).ok, false)
+test('a linked channel part says how to change its lamps', () => {
+  const note = partNote('channel', 2, { local: 3, auto: false, send: true, accept: true }, true)
+  assert.match(note ?? '', /G3 is linked as it is/)
+  assert.match(note ?? '', /choose Automatic/)
+  assert.equal(partNote('channel', 2, { local: 3, auto: false, send: true, accept: true }, false), null)
 })
 
 test('own channels: group N becomes 16·node + N; existing linked, taken skipped', () => {
@@ -304,7 +285,7 @@ test('nodes, silent nodes and nodes that ignore commands are read from parts', (
     { node: 2, silent: true },
   ])
   assert.deepEqual(ignoringNodes(5, parts, 0), [1])
-  const scenes = [{ ...part(CS0, 0, { node: 1 }), group: undefined, scene: 2 }, { ...part(CS0, 0), group: undefined, scene: 1 }]
+  const scenes = [scenePart(CS0, 2, { node: 1 }), scenePart(CS0, 1)]
   assert.equal(recallsOn('scene', 0, scenes), 'N0 S1 · N1 S2')
 })
 
@@ -312,48 +293,6 @@ test('the level body names the level, and 0 is Off', () => {
   assert.deepEqual(levelBody(0), { power: 'off' })
   assert.deepEqual(levelBody(128), { power: 'on', level: 128 })
   assert.deepEqual(levelBody(999), { power: 'on', level: 254 })
-})
-
-test('a record that keeps its group is not told the group is taken by a draft claim', () => {
-  const { records, own } = world([part(CH2, 5)])
-  const d = editPart(EMPTY_DRAFT, 'channel', CH5, own.channel, { local: 5 })
-  assert.equal(holderOf('channel', 5, own.channel, d, recordKey('channel', CH2)), null)
-  assert.deepEqual(holderOf('channel', 5, own.channel, d, recordKey('channel', CH5)), { label: 'CH2', drafted: false })
-  assert.deepEqual(
-    planApply(d, records, own).map((s) => s.op),
-    ['refuse'],
-  )
-})
-
-test('after Apply a success leaves the draft, a refusal stays at its field, a stale name is dropped', async () => {
-  const { records, own } = world([part(CH2, 3)])
-  let d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
-  d = editName(d, 'channel', CH5, 'Hall 2')
-  d = editPart(d, 'channel', CH5, own.channel, { local: 6 })
-  const out = await runApply(planApply(d, records, own), {
-    rename: async (_k, n) => {
-      if (n === 5) throw Object.assign(new Error('cluster_stale_revision'), { status: 409, code: 'conflict' })
-    },
-    unlink: async () => undefined,
-    link: async () => {
-      throw Object.assign(new Error('cluster_record_not_live'), { status: 409, code: 'conflict' })
-    },
-    refusal: (e) => `refused: ${(e as Error).message}`,
-  })
-  const after = draftAfter(d, out)
-  assert.deepEqual(Object.keys(after.names), [])
-  assert.deepEqual(Object.keys(after.parts), [recordKey('channel', CH5)])
-  assert.deepEqual(fieldErrors(out), {
-    [recordKey('channel', CH5)]: { name: 'refused: cluster_stale_revision', part: 'refused: cluster_record_not_live' },
-  })
-})
-
-test('an empty name is refused on the page and kept in the draft', () => {
-  const { records, own } = world()
-  const d = editName(EMPTY_DRAFT, 'channel', CH2, '   ')
-  const [step] = planApply(d, records, own)
-  assert.equal(step.op, 'refuse')
-  assert.equal(step.item, 'CH2 name')
 })
 
 test('the two-press keys of Delete and Finish delete arm only on a second press of the same key', () => {
@@ -366,118 +305,6 @@ test('the two-press keys of Delete and Finish delete arm only on a second press 
   assert.deepEqual(nextTap<string>(first.armed, fin), { armed: fin, act: false })
   assert.deepEqual(nextTap<string>(first.armed, del), { armed: null, act: true })
   assert.notEqual(deleteKey('channel', CH2), deleteKey('scene', CS0))
-})
-
-test('a record is renamed and deleted only on its home node; elsewhere the row names that node', () => {
-  assert.deepEqual(homeName('channel', CH2), { editable: true, text: 'kept on this node, the home of CH2', openNode: null })
-  assert.equal(homeCell(CH2), 'this node')
-  const cached = rec(19, { source: 'cached', home_node: 1 })
-  assert.deepEqual(homeName('channel', cached), {
-    editable: false,
-    text: 'kept on node 1, the home of CH19: renamed and deleted there',
-    openNode: 1,
-  })
-  assert.equal(homeCell(cached), 'node 1')
-  const stale = rec(37, { source: 'stale', home_node: 2 })
-  assert.deepEqual(homeName('channel', stale), {
-    editable: false,
-    text: 'kept on node 2 · cannot be renamed or deleted until node 2 answers',
-    openNode: null,
-  })
-  const copy = rec(21, { source: 'copy', home_node: 1, name: 'Hall' })
-  assert.deepEqual(homeName('channel', copy), {
-    editable: false,
-    text: "home node 1 not heard · the name is this node's copy",
-    openNode: null,
-  })
-})
-
-test('on the standby a read empties the draft', () => {
-  const { records, own } = world([part(CH2, 3)])
-  const d = editName(EMPTY_DRAFT, 'channel', CH2, 'Corridor east')
-  assert.equal(draftOnRead(d, records, own, true), EMPTY_DRAFT)
-  assert.notEqual(draftOnRead(d, records, own, false), EMPTY_DRAFT)
-})
-
-const CH9 = rec(9, { name: 'Porch' })
-
-test('a refused move keeps its old group, so a link that counted on it is held back', async () => {
-  const records: Records = { channel: [CH2, CH5, CH9], scene: [] }
-  const own: OwnParts = { channel: [part(CH2, 1), part(CH5, 5)], scene: [] }
-  let d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: 5 })
-  d = editPart(d, 'channel', CH9, own.channel, { local: 1 })
-  const sent: string[] = []
-  const ports: ApplyPorts = {
-    rename: async () => undefined,
-    unlink: async (_k, local) => {
-      sent.push(`unlink G${local}`)
-    },
-    link: async (_k, local) => {
-      sent.push(`link G${local}`)
-    },
-    refusal: (e) => (e as Error).message,
-  }
-  const out = await runApply(planApply(d, records, own), ports)
-  assert.deepEqual(sent, [])
-  assert.deepEqual(
-    out.map((o) => [o.item, o.ok]),
-    [
-      ['CH2 part', false],
-      ['CH9 part', false],
-    ],
-  )
-  assert.match(out[1].text, /G1 was not linked: it is still the part of another record/)
-})
-
-test('a record whose new group stays taken keeps its old group: the unlink is not sent', async () => {
-  const records: Records = { channel: [CH2, CH5, CH9], scene: [] }
-  const own: OwnParts = { channel: [part(CH2, 5), part(CH5, 4), part(CH9, 1)], scene: [] }
-  let d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: 4 })
-  d = editPart(d, 'channel', CH9, own.channel, { local: 5 })
-  const sent: string[] = []
-  const ports: ApplyPorts = {
-    rename: async () => undefined,
-    unlink: async (_k, local) => {
-      sent.push(`unlink G${local}`)
-    },
-    link: async (_k, local) => {
-      sent.push(`link G${local}`)
-    },
-    refusal: (e) => (e as Error).message,
-  }
-  const out = await runApply(planApply(d, records, own), ports)
-  assert.deepEqual(sent, [])
-  assert.deepEqual(
-    out.map((o) => [o.item, o.ok, o.text]),
-    [
-      ['CH2 part', false, 'G4 is the part of CH5. Unlink it there first; the draft does not move it.'],
-      ['CH9 part', false, 'G1 was kept: G5 is still the part of another record.'],
-      ['CH9 part', false, 'G5 was not linked: it is still the part of another record.'],
-    ],
-  )
-})
-
-test('a name being typed keeps its trailing space, and Apply sends it trimmed', () => {
-  const { records, own } = world()
-  const d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall ')
-  assert.equal(d.names[recordKey('channel', CH5)]?.name, 'Hall ')
-  assert.equal(draftOnRead(d, records, own).names[recordKey('channel', CH5)]?.name, 'Hall ')
-  const typed = editName(d, 'channel', CH5, 'Hall 2 ')
-  const [step] = planApply(typed, records, own)
-  assert.equal(step.op === 'rename' ? step.name : '', 'Hall 2')
-})
-
-test('a group chosen twice in one draft names the other draft claim, not a part', () => {
-  const { records, own } = world()
-  let d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: 6 })
-  d = editPart(d, 'channel', CH5, own.channel, { local: 6 })
-  const texts = planApply(d, records, own).map((s) => (s.op === 'refuse' ? s.text : s.op))
-  assert.deepEqual(texts, [
-    'G6 is also chosen for CH5 in this draft. A group is the part of one record only.',
-    'G6 is also chosen for CH2 in this draft. A group is the part of one record only.',
-  ])
-  const labels = localOptions('channel', [{ id: 6, name: '', members: 2 }], own.channel, d, recordKey('channel', CH2))
-  assert.equal(labels[1].label, 'G6 · chosen for CH5')
 })
 
 test('nodes whose parts could not be read are named, not drawn as empty', () => {
@@ -495,39 +322,5 @@ test('a part whose home node is not heard is listed apart, holds its group, and 
   assert.equal(orphanName('channel', own[0], [CH2, CH5]), 'channel not heard yet')
   assert.deepEqual(strayFace(own[0]), { chip: 'home node 2 not heard', act: 'Unlink' })
   assert.deepEqual(strayFace(part(CH2, 7, { link: 'orphan' })), { chip: 'left over', act: 'Finish delete' })
-  assert.deepEqual(holderOf('channel', 8, own, EMPTY_DRAFT, recordKey('channel', CH5)), { label: 'CH40 · not heard', drafted: false })
-})
-
-const CH12 = rec(12, { name: 'Attic' })
-
-test('a kept group is kept down the chain, whatever the order of the unlinks', async () => {
-  const records: Records = { channel: [CH2, CH5, CH9, CH12], scene: [] }
-  const own: OwnParts = { channel: [part(CH2, 5), part(CH5, 4), part(CH9, 1), part(CH12, 7)], scene: [] }
-  let d = editPart(EMPTY_DRAFT, 'channel', CH2, own.channel, { local: 4 })
-  d = editPart(d, 'channel', CH12, own.channel, { local: 1 })
-  d = editPart(d, 'channel', CH9, own.channel, { local: 5 })
-  const sent: string[] = []
-  const ports: ApplyPorts = {
-    rename: async () => undefined,
-    unlink: async (_k, local) => {
-      sent.push(`unlink G${local}`)
-    },
-    link: async (_k, local) => {
-      sent.push(`link G${local}`)
-    },
-    refusal: (e) => (e as Error).message,
-  }
-  const out = await runApply(planApply(d, records, own), ports)
-  assert.deepEqual(sent, [])
-  assert.deepEqual(
-    out.filter((o) => o.ok).map((o) => o.item),
-    [],
-  )
-  assert.equal(out.length, 5)
-})
-
-test('a name that differs from the stored one only by outer spaces sends no rename', () => {
-  const { records, own } = world()
-  const d = editName(EMPTY_DRAFT, 'channel', CH5, 'Hall ')
-  assert.deepEqual(planApply(d, records, own), [])
+  assert.deepEqual(holderOf('channel', 8, own, EMPTY_DRAFT, partKey('channel', CH5, 0), 0), { label: 'CH40 · not heard', drafted: false })
 })

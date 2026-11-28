@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Rules editor" subtitle="One rule's text in the editor with the whole document a tab away, the rule list with each rule's last firing beside it, the live input feed below" -->
+<!-- @dsCard group="Screens" name="Rules editor" subtitle="One rule's text in the editor with the whole document a tab away, the rule list with each rule's last firing and its cause in words beside it, the live input feed below with a partial firing's cause" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -167,6 +167,8 @@
 .mk { font-size: 10.5px; padding: 0 7px; border-radius: 999px;
   border: 1px solid var(--border-strong); flex: none; }
 .mk.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.mk.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.rrow .meta .cause, .feed .cause { font-size: 11px; color: var(--warn); }
 .mk.mk-ms { color: var(--text-faint); border: 0; font-variant-numeric: tabular-nums; }
 .mkbtn { font-size: 10.5px; padding: 2px 9px; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--info) 50%, transparent); color: var(--info);
@@ -259,6 +261,15 @@
           <span class="out partial">partial</span>
         </div>
         <div class="rrow">
+          <button class="toggle on" aria-label="Disable &quot;склад: свет кластера&quot;"><i></i></button>
+          <span class="rbody">
+            <span class="n" title="Edit &quot;склад: свет кластера&quot;">склад: свет кластера</span>
+            <span class="t">1 trigger · 1 action</span>
+            <span class="meta">3× · 4 ms · <span>12:01:12.902</span> · <span class="cause">A node of the cluster is silent: its lamps were not commanded.</span></span>
+          </span>
+          <span class="out partial">partial</span>
+        </div>
+        <div class="rrow">
           <button class="toggle on" aria-label="Disable &quot;ночь: выключение&quot;"><i></i></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;ночь: выключение&quot;">ночь: выключение</span>
@@ -302,8 +313,19 @@
       <div class="ln"><span class="ts">12:04:31.208</span><span class="src">dev 3 / in 0</span>
         <span class="ev">short_press</span><span class="arrow">→</span>
         <span class="rule">«коридор: вкл/выкл»</span><span class="mk ok">ok</span><span class="mk mk-ms">42 ms</span></div>
+      <div class="ln"><span class="ts">12:01:12.902</span><span class="src">N1 · dev 5 / in 0</span>
+        <span class="ev">occupied</span><span class="arrow">→</span>
+        <span class="rule">«склад: свет кластера»</span><span class="mk partial">partial</span><span class="mk mk-ms">4 ms</span>
+        <span class="cause">A node of the cluster is silent: its lamps were not commanded.</span></div>
     </div>
   </div>
+
+  <p class="hint"><b>Why a rule did not finish.</b> A partial run names its cause in words, from the
+  same wording the cluster screens use: an effect on the cluster that could not go out says why —
+  the cluster off, this node passive, a silent node, a target the cluster does not know — and the
+  budget and chain-depth causes say which limit stopped it. The rule list shows the last cause beside
+  the last firing, and the live feed shows it on the firing's line. A cause the page has no words
+  for, such as <span class="badge">action_failed</span>, is shown as the device names it.</p>
 
   <p class="hint"><b>Someone else saved.</b> When the device holds a newer revision than the one
   the draft started from, this banner sits between the intro and the editor; a Save the device
