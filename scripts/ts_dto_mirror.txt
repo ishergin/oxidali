@@ -23,6 +23,7 @@ ClusterLampsNodeDto ClusterLampsNode
 ClusterNodeDto ClusterNode
 ClusterNodePartDto ClusterNodePart
 ClusterOwnDto ClusterOwn
+ClusterOwnPartDto ClusterOwnPart
 ClusterPartDto ClusterPart
 ClusterPartRecordDto ClusterPartRecord
 ClusterPartStateDto ClusterPartState
