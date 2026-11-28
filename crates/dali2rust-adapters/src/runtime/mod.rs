@@ -291,7 +291,7 @@ fn worker_inputs(
         interactive: Arc::clone(&booted.interactive),
         sniffer_tap: Arc::clone(&booted.ws.tap),
         ws_counters: Arc::clone(booted.ws.hub.counters()),
-        mqtt: booted.mqtt.lock().expect("mqtt wiring lock").take(),
+        mqtt: booted.mqtt.lock().expect("mqtt wiring lock").take().map(|deps| (deps, mqtt_cluster_ports(booted, cluster))),
         mqtt_counters: Arc::clone(&booted.mqtt_counters),
         rules: rules_worker_deps(booted, cluster),
         correlation: Arc::clone(&booted.scheduling.poller.correlation),
@@ -730,6 +730,13 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         )),
         uptime,
     }
+}
+
+fn mqtt_cluster_ports(booted: &BootedStack, seams: &ClusterSeams) -> dali2rust_mqtt_runtime::ClusterHaPorts {
+    let store = &booted.diagnostics_store;
+    let lamps = cluster_lamps_bridge(store, seams);
+    let info = cluster_info_bridge(store, seams, Arc::clone(&lamps));
+    dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, lamps, info }
 }
 
 fn cluster_info_bridge(

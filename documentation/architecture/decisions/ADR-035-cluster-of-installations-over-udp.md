@@ -377,6 +377,23 @@ cluster cache. A lamp is published under the `unique_id` and discovery topic it 
 is meant to keep its history and is proven on a real Home Assistant before a node moves; a
 channel is a new entity. When two nodes are set to be the face, the lower number publishes.
 
+The wish to be the face is the Home Assistant setting `show_cluster`, off by default and
+pulled by a standby. It travels in the hello, which a node sends on entering running, on
+every change of the flag and in answer to a node heard anew; no new frame carries it. The
+face in force is the lowest live node whose flag is on. While any face is live or
+remembered silent, every other node withdraws its own lamps, groups and scene select, and
+no node falls back to its own discovery by itself when the face goes silent. The face
+publishes a lamp only once its node's info is whole, shows an unknown or stale lamp
+unavailable and never off, keeps a silent node's lamps unavailable, and withdraws a lamp
+only when its node's whole info drops it. Its lamp configuration is the node's own,
+byte for byte, but for the topics, the availability and the device, so the nodes of one
+cluster share `discovery_prefix`, `state_topic_prefix`, retain and QoS. Its last will is
+on one cluster availability topic, which it answers with `online` when an old face's will
+arrives late. Its publishes are paced by a named rate and burst through the bridge's one
+publish path. Its commands become cluster commands from `HomeAssistant`; its own lamps go
+down their own route. The design is in
+[`home-assistant-face`](../../product-design/runtime-modules/cluster/home-assistant-face.md).
+
 ## Consequences
 
 - ADR-032's fourth decision changes: the cluster's sender is the board, whose MAC travels
@@ -391,7 +408,7 @@ channel is a new entity. When two nodes are set to be the face, the lower number
   commands — the smallest 8704 + 64·k that holds it, k = 1 —
   `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8896 against 8861 — 8832 + 64·k, k = 1. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
-  of 15901: eight nodes and 24 ignored boards, every text at its widest. The per-node
+  of 15969: eight nodes and 24 ignored boards, every text at its widest. The per-node
   summary of announced channel and scene info goes out in one `ClusterInfo` frame, whose
   ceiling is 2048 against a measured worst case of 1277. The per-node summary of announced
   lamps goes out in one `ClusterLamps` frame, whose ceiling is 1216 against a measured worst

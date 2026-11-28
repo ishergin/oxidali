@@ -1493,6 +1493,7 @@ export type StatsMqtt = {
   rule_messages_lost_total: number
   subscriptions_refused_total: number
   own_topics_refused_total: number
+  cluster_commands_refused_total: number
 }
 
 export type StatsRules = {

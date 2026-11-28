@@ -864,6 +864,7 @@ dependencies = [
  "dali2rust-test-support",
  "esp-idf-svc",
  "log",
+ "serde_json",
 ]
 
 [[package]]

@@ -569,6 +569,7 @@ fn stats_mqtt_dto(c: &MqttCounters) -> StatsMqttDto {
         rule_messages_lost_total: MqttCounters::load(&c.rule_messages_lost_total),
         subscriptions_refused_total: MqttCounters::load(&c.subscriptions_refused_total),
         own_topics_refused_total: MqttCounters::load(&c.own_topics_refused_total),
+        cluster_commands_refused_total: MqttCounters::load(&c.cluster_commands_refused_total),
     }
 }
 

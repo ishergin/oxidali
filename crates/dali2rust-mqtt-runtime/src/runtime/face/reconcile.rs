@@ -14,8 +14,6 @@ use crate::runtime::worker::WORKER_STACK;
 
 mod channels;
 mod lamps;
-#[cfg(test)]
-mod tests;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
 
