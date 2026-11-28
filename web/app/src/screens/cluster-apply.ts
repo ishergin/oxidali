@@ -596,6 +596,10 @@ export function removeStep(kind: Kind, key: string, item: string, node: number, 
   return { op: 'unlink', key, item, node, what: 'part', kind, local }
 }
 
+export function removeMayHaveLanded(out: Outcome[]): boolean {
+  return out.length > 0 && out.every((o) => LANDED.has(o.verdict) || o.verdict === 'unknown')
+}
+
 export function relayedLampsText(node: number): string {
   return `Accepted by node ${node}: it writes the lamps on its gear, and its next announcement shows them.`
 }

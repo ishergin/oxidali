@@ -69,7 +69,7 @@ import {
   strayFace,
   unreadText,
 } from './cluster-records'
-import { type Accepted, LANDED, type Outcome, type What, draftAfter, fieldErrors, planApply, removeStep, runApply, runRemove } from './cluster-apply'
+import { type Accepted, LANDED, type Outcome, type What, draftAfter, fieldErrors, planApply, removeMayHaveLanded, removeStep, runApply, runRemove } from './cluster-apply'
 import { type Ctx, type Errs, type NodeAux, type RowErr, type World, silentNode, statusNode } from './cluster-ctx'
 import { NodePart, OpenNode, OutcomeLines, StateMark } from './cluster-parts'
 import { RuleButton } from './rule-button'
@@ -1036,13 +1036,13 @@ function useRecordDraft(world: World | null, reload: () => void, names: (node: n
     setBusy(false)
     reload()
   }
-  const run = async (key: string, item: string, act: () => Promise<Outcome[]>, landed?: () => void) => {
+  const run = async (key: string, item: string, act: () => Promise<Outcome[]>, settled?: (out: Outcome[]) => void) => {
     setBusy(true)
     setProgress({ [key]: `${item}: in progress` })
     const out = await act()
     setOutcomes((now) => [...now.filter((o) => o.key !== key), ...out])
     setErrs((now) => ({ ...Object.fromEntries(Object.entries(now).filter(([k]) => k !== key)), ...errsOf(out) }))
-    if (landed && out.length > 0 && out.every((o) => LANDED.has(o.verdict))) landed()
+    settled?.(out)
     setBusy(false)
     reload()
   }
@@ -1187,7 +1187,9 @@ function useImmediate(rd: ReturnType<typeof useRecordDraft>, world: World | null
     const key = partKey(kind, rec, node)
     const item = `${recordLabel(kind, rec.number)} part on node ${node}`
     const act = () => runRemove(removeStep(kind, key, item, node, local), part.taken, label, me, rd.ports, names)
-    void rd.run(key, item, act, () => rd.edit((d) => dropPart(d, key), key))
+    void rd.run(key, item, act, (out) => {
+      if (removeMayHaveLanded(out)) rd.edit((d) => dropPart(d, key), key)
+    })
   }
   const writeAgain = (rec: ClusterRecord, node: number, ids: number[]) => {
     const key = partKey('channel', rec, node)

@@ -9,6 +9,7 @@ import {
   draftAfter,
   fieldErrors,
   planApply,
+  removeMayHaveLanded,
   removeStep,
   runApply,
   runRemove,
@@ -403,4 +404,13 @@ test('a restore with no answer is told as sent, never as failed', async () => {
   const restore = out.at(-1)!
   assert.equal(restore.verdict, 'unknown')
   assert.ok(restore.text.startsWith('Linking G3 again was sent: '))
+})
+
+test('a removal that landed or may have landed drops the part from the draft; a definite refusal keeps it', async () => {
+  const step = removeStep('channel', k(CH2, 1), 'CH2 part on node 1', 1, 3)
+  const run = (op: Partial<Operation>) => runRemove(step, false, 'G3', 0, ports(() => relay('r1'), { r1: op }).p)
+  assert.equal(removeMayHaveLanded(await run(relayOp('applied'))), true)
+  assert.equal(removeMayHaveLanded(await run(relayOp('unknown'))), true, 'the part may be gone: a kept edit would link it again')
+  assert.equal(removeMayHaveLanded(await run(relayOp('refused', { status: 409, error: 'conflict', message: 'cluster_part_taken' }))), false)
+  assert.equal(removeMayHaveLanded(await run(relayOp('not_applied'))), false)
 })
