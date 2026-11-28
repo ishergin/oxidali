@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
-use dali2rust_contracts::msg::{BusEventPayload, ClusterCommandHintEvent, ClusterInputEventObservedEvent};
+use dali2rust_contracts::msg::{
+    BusEventPayload, ClusterCommandHintEvent, ClusterInputEventObservedEvent, RulesPartialCause,
+};
 
 use dali2rust_rules_model::InputRef;
 
 use super::event_kinds;
-use crate::runtime::cluster_port::RulesClusterPort;
+use crate::runtime::cluster_port::{ClusterRead, RulesClusterPort};
 use crate::runtime::engine::EngineInput;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -64,7 +66,7 @@ impl ClusterFunnel {
     fn forget_unheard_occupancy(&mut self, port: &dyn RulesClusterPort) {
         self.occupied.retain(|&(node, adapter_id, device_short_address, instance_number), _| {
             let input = InputRef { adapter_id, device_short_address, instance_number };
-            port.input(node, input).is_ok_and(|reading| reading.occupied.is_some())
+            !unheard(port.input(node, input))
         });
     }
 
@@ -112,6 +114,10 @@ impl ClusterFunnel {
         }
         inputs
     }
+}
+
+pub(crate) fn unheard<T>(read: ClusterRead<T>) -> bool {
+    matches!(read, Err(cause) if cause != RulesPartialCause::ClusterTargetUnknown)
 }
 
 const fn seen<'a>(hint: &ClusterCommandHintEvent) -> EngineInput<'a> {
@@ -170,7 +176,8 @@ mod tests {
         }
         fn input(&self, _node: u8, _input: InputRef) -> ClusterRead<ClusterInputReading> {
             let held = self.0.lock().expect("port").0;
-            held.map(|_| ClusterInputReading { occupied: Some(true), light: None })
+            let known = held?.ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+            Ok(ClusterInputReading { occupied: Some(known.is_on), light: None })
         }
         fn own_parts(&self, _kind: ClusterRecordKind, _number: u8) -> OwnParts {
             [None; MAX_OWN_PARTS]
@@ -265,5 +272,14 @@ mod tests {
         edges(&mut funnel, &port);
         assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement], "the silence forgot the occupancy");
         assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
+    }
+
+    #[test]
+    fn a_neighbour_instance_missing_from_its_inventory_keeps_its_occupancy_baseline() {
+        let port = Port(Mutex::new((Ok(None), None)));
+        let mut funnel = ClusterFunnel::default();
+        kinds(&mut funnel, 0b11);
+        edges(&mut funnel, &port);
+        assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
     }
 }

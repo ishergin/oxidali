@@ -90,6 +90,7 @@ fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iter
     let held = match (*target, world.cluster()) {
         (ClusterHintTarget::Channel(number), Some(port)) => port.part_nodes(ClusterRecordKind::Channel, number),
         (ClusterHintTarget::Scene { scene, .. }, Some(port)) => port.part_nodes(ClusterRecordKind::Scene, scene),
+        (ClusterHintTarget::Lamp(lamp), _) => 1u8.checked_shl(u32::from(lamp.node)).unwrap_or(0),
         _ => 0,
     };
     let own = world.own_node();
@@ -97,7 +98,7 @@ fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iter
 }
 
 pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &EngineInput<'_>) -> bool {
-    let EngineInput::ClusterCommandSeen { node, outgoing: false, source: ClusterSourceClass::Rules, depth, target } = input
+    let EngineInput::ClusterCommandSeen { node, outgoing, source: ClusterSourceClass::Rules, depth, target } = input
     else {
         return false;
     };
@@ -105,7 +106,13 @@ pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &
     for key in hint_keys(world, target) {
         vol.record_chain(key, depth, world.now_ms);
     }
-    vol.record_chain(ChainKey::ClusterNode(*node), depth, world.now_ms);
+    if *outgoing {
+        for held in holding_nodes(world, target) {
+            vol.record_chain(ChainKey::ClusterNode(held), depth, world.now_ms);
+        }
+    } else {
+        vol.record_chain(ChainKey::ClusterNode(*node), depth, world.now_ms);
+    }
     true
 }
 
@@ -117,6 +124,7 @@ pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
         EngineInput::ClusterChannelChanged { channel, .. } => {
             let mut keys = vec![ChainKey::ClusterChannel(*channel)];
             own_part_keys(world, ClusterRecordKind::Channel, *channel, &mut keys);
+            keys.extend(holding_nodes(world, &ClusterHintTarget::Channel(*channel)).map(ChainKey::ClusterNode));
             keys
         }
         EngineInput::ClusterCommandSeen { node, outgoing, target: ClusterHintTarget::Scene { scene, .. }, .. } => {

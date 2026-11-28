@@ -224,7 +224,7 @@ fn forget_unheard_light(env: &mut ExecEnv<'_>) {
     let port = env.world.cluster();
     env.vol.cluster_light_edge.retain(|&(node, adapter_id, device_short_address, instance_number), _| {
         let input = InputRef { adapter_id, device_short_address, instance_number };
-        port.is_some_and(|port| port.input(node, input).is_ok_and(|reading| reading.light.is_some()))
+        port.is_some_and(|port| !crate::runtime::funnel::unheard(port.input(node, input)))
     });
 }
 

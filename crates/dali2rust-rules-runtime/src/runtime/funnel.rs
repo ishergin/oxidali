@@ -9,6 +9,7 @@ use crate::runtime::engine::{EngineInput, InputEventKind};
 use crate::runtime::world_port::RulesWorldPort;
 
 mod cluster;
+pub(crate) use cluster::unheard;
 
 pub(crate) use cluster::ClusterWatch;
 

@@ -104,9 +104,9 @@ cache. The editor may offer a name and write the address.
 - Triggers wake on the cluster's state of lamps and channels, on the hint of a scene
   command and on `ClusterInputEventObservedEvent`. A cluster input trigger is input class:
   no default cooldown. Occupancy of a neighbour's sensor is inferred from its reports, the
-  first report being the baseline, as for a local sensor; a neighbour that falls silent or
-  whose reading goes unknown loses that baseline and its last light value, so its return
-  is a new baseline.
+  first report being the baseline, as for a local sensor; a neighbour that falls silent
+  loses that baseline and its last light value, so its return is a new baseline, while an
+  instance missing from its announced inventory keeps them.
 - An unknown state wakes no trigger — the step from unknown to known after a boot, after
   a node returns or at a refresh is not an edge — and makes a condition false.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
@@ -119,11 +119,13 @@ cache. The editor may offer a name and write the address.
   table with the target, this node's parts of it and the sending node, so a rule woken by
   that command starts one level deeper, and the chain is cut at the fifth activation, as
   a local chain is. A rule's command to a channel or a scene also keys every node that
-  holds a part of it, and a state change of a neighbour's lamp is keyed by that node, so a
-  loop that answers a rule's cluster command through the neighbour's announced state is cut
-  as well; a hint of a scene this node sends keys this node's parts of it, so a rule that
-  recalls its own part of the scene it hears is cut too. The node keys cut wide: any rule
-  woken by that node's lamps within the chain window runs one level deeper.
+  holds a part of it, and a command to a lamp the lamp's node; a state change of a
+  neighbour's lamp is keyed by that node and a channel's by the nodes holding it, so a loop
+  that answers a rule's cluster command through announced state is cut as well. The hint
+  of a rules command this node sends — its own or a local one it forwards — seeds the chain
+  the same way, so a forwarded group command and a rule that recalls its own part of the
+  scene it hears are cut too. The node keys cut wide: any rule woken by that node's lamps
+  within the chain window runs one level deeper.
 - A rule's command to a local group is forwarded like the operator's when the `Rules`
   source of forwarding is switched on, and the forwarded frame carries the depth. The
   switch is off by default and no combination of settings is refused for it.
