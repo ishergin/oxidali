@@ -191,8 +191,8 @@ Feature: Cluster — a channel's part made of lamps
     When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1]}]} to "/api/v1/cluster/channel-lamps"
     Then the response status should be 202
     And the last operation eventually succeeds
-    When adapter 0 desired membership includes virtual lamp 2 in group 7
-    Given a DALI mock transport with no response
+    Given adapter 0 desired membership includes virtual lamp 1 in groups 0 and 7
+    And a DALI mock transport with no response
     And adapter 0 group remove for short 0 group 0 is scripted
     When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[]}]} to "/api/v1/cluster/channel-lamps"
     Then the response status should be 202

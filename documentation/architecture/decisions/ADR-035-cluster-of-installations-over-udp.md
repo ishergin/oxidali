@@ -177,8 +177,9 @@ when the batch needs more groups than are free, and probes each candidate at bac
 priority: `QUERY CONTROL GEAR PRESENT` to the group, then to broadcast as the positive
 control. An answer means occupied and the next group is tried; silence with the control
 answering means empty, and the group is taken. A preempted query is routine and is asked
-again until the batch's deadline; a silent control, a failed query or a preempt that lasts
-to the deadline is unknown, and the batch takes nothing and says so. A neighbour on the same wire that
+again, up to a fixed number of times; a silent control, a failed query, an answer lost past
+the cell timeout or a preempt beyond those retries is unknown, and the batch takes nothing
+and says so. A neighbour on the same wire that
 already took a group for the same channel record lends it: the group is used without a
 probe, and each node writes only its own lamps. The registry accepts the batch whole or
 not at all and refuses an unbound lamp by name. Membership is written by the same paced,
@@ -187,7 +188,7 @@ waiting in the operation, never as programmed, and an adapter without a membersh
 fails the batch rather than leave it unwritten. Removing a taken part frees its group in
 the registry and then clears it on the wire through the same operation and cells; a cell
 that fails leaves an ordinary unapplied group, shown on the Groups screen, finished by a
-group apply and refusing the next batch until then. A release is not held back by other
+group apply and refusing the next take or recompose until then. A release is not held back by other
 unapplied group edits, and writes only its own group. Removing a linked part only
 unlinks it. Two nodes that take different groups for one channel on one wire at once show
 the existing `wire_fault` of their parts.

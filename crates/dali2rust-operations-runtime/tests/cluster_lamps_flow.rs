@@ -22,6 +22,7 @@ use dali2rust_operations_runtime::{
     OperationTrackerCounters, OperationTrackerHttpRead, OperationTrackerInner, APPLY_ORCHESTRATOR_HANDLED_COMMANDS,
     APPLY_ORCHESTRATOR_HANDLED_EVENTS, OPERATION_TRACKER_HANDLED_COMMANDS, OPERATION_TRACKER_HANDLED_EVENTS,
 };
+use dali2rust_operations_runtime::runtime::cluster_lamps::PROBE_PREEMPT_RETRIES;
 use dali2rust_test_support::wait_until;
 
 const ADAPTER: u8 = 0;
@@ -43,6 +44,7 @@ struct World {
     presence: Vec<(u8, GroupPresence)>,
     refusal: Option<&'static str>,
     no_snapshot: bool,
+    probe_unanswered: bool,
     committed: Vec<ClusterLampsEntry>,
     probes: Vec<u8>,
     programmed: Vec<(u8, u8, GroupMembershipAction)>,
@@ -219,6 +221,9 @@ fn answer(publisher: &BusPublisher, stub: &Stub, ce: &CommandEnvelope) {
     match &ce.payload {
         BusCommandPayload::DaliGroupPresenceProbeCommand(probe) => {
             let presence = answer_probe(stub, probe.group_id);
+            if stub.world().probe_unanswered {
+                return;
+            }
             let event = DaliGroupPresenceProbedEvent { registry_adapter_id: probe.registry_adapter_id, group_id: probe.group_id, presence };
             publish_event(publisher, correlation, event);
         }
@@ -326,6 +331,29 @@ fn a_preempted_probe_is_asked_again_and_the_group_is_taken_once_it_answers() {
     let world = harness.stub.world();
     assert_eq!(world.probes, vec![0, 0], "a preempt is routine: the same group is probed again");
     assert_eq!(world.committed.first().map(|entry| entry.group), Some(0));
+}
+
+#[test]
+fn a_probe_preempted_beyond_its_retries_takes_nothing_and_says_the_group_is_unknown() {
+    let preempts = usize::from(PROBE_PREEMPT_RETRIES) + 1;
+    let harness = spawn(World { presence: vec![(0, GroupPresence::Preempted); preempts], ..World::default() });
+    let view = run(&harness, 9110, LAMPS, false);
+    assert_eq!(view.status, "failed", "{view:?}");
+    assert_eq!(error_message(&view), "cluster_group_unknown");
+    let world = harness.stub.world();
+    assert_eq!(world.probes, vec![0; preempts]);
+    assert!(world.committed.is_empty() && world.programmed.is_empty());
+}
+
+#[test]
+fn a_probe_whose_answer_is_lost_takes_nothing_and_says_the_group_is_unknown() {
+    let harness = spawn(World { probe_unanswered: true, ..World::default() });
+    let view = run(&harness, 9111, LAMPS, false);
+    assert_eq!(view.status, "failed", "{view:?}");
+    assert_eq!(error_message(&view), "cluster_group_unknown");
+    let world = harness.stub.world();
+    assert_eq!(world.probes, vec![0]);
+    assert!(world.committed.is_empty());
 }
 
 #[test]

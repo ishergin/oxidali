@@ -111,7 +111,7 @@ async fn given_two_group_adds_scripted(world: &mut DaliWorld, short: u8, first: 
     script_group_add_with_mask(&mock, short, second, first_mask | (1u16 << second));
 }
 
-// MQTT-018
+// MQTT-018 CLU-329
 #[given(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in groups (\d+) and (\d+)$")]
 async fn given_desired_membership_two_groups(
     world: &mut DaliWorld,
@@ -269,7 +269,7 @@ pub(crate) fn bind_discovered_vl1(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear();
 }
 
-// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322 CLU-329
+// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322
 #[given(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 #[when(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 async fn given_desired_membership_includes(world: &mut DaliWorld, virtual_lamp_id: u8, group_id: u8) {

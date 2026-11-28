@@ -28,6 +28,8 @@ pub const CLUSTER_LAMPS_NO_MATRIX: &str = "cluster_lamps_no_matrix";
 
 const ALL_GROUPS: u16 = u16::MAX;
 
+pub const PROBE_PREEMPT_RETRIES: u8 = 16;
+
 pub(crate) struct LampsPorts<'a> {
     pub(crate) parts: &'a dyn ClusterLampsApplyReadPort,
     pub(crate) wire: &'a dyn ClusterWireGroupsReadPort,
@@ -211,12 +213,14 @@ fn choose_group(ports: &LampsPorts<'_>, run: &RunState<'_>, request: &ClusterLam
 }
 
 fn probe(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresence, Stop> {
-    loop {
-        let presence = probe_once(run, adapter, group)?;
-        if presence != GroupPresence::Preempted || Instant::now() >= run.deadline() {
-            return Ok(presence);
+    let mut presence = probe_once(run, adapter, group)?;
+    for _ in 0..PROBE_PREEMPT_RETRIES {
+        if presence != GroupPresence::Preempted {
+            break;
         }
+        presence = probe_once(run, adapter, group)?;
     }
+    Ok(presence)
 }
 
 fn probe_once(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresence, Stop> {
@@ -226,7 +230,8 @@ fn probe_once(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresenc
         return Err(Stop::Failed(Some((ErrorCode::CommandsIngressOverload, "probe_ingress_overload".to_string()))));
     }
     let mut presence = None;
-    let wait = pump_events_until(run, run.deadline(), |ev| match &ev.payload {
+    let answer_deadline = Instant::now() + Duration::from_millis(CELL_OUTCOME_TIMEOUT_MS);
+    let wait = pump_events_until(run, answer_deadline, |ev| match &ev.payload {
         BusEventPayload::DaliGroupPresenceProbedEvent(probed)
             if ev.meta.correlation_id == run.workflow && (probed.registry_adapter_id, probed.group_id) == (adapter, group) =>
         {
@@ -237,6 +242,7 @@ fn probe_once(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresenc
     });
     match (wait, presence) {
         (CellWait::Done { .. }, Some(presence)) => Ok(presence),
+        (CellWait::TimedOut, _) => Ok(GroupPresence::Failed),
         _ => Err(Stop::Aborted),
     }
 }

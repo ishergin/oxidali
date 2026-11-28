@@ -171,8 +171,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   handler publishes the begin and one `ClusterLampsExecuteCommand` per channel; the apply
   orchestrator owns them and runs the chain. It asks the DALI worker for one group's
   presence at a time (`DaliGroupPresenceProbeCommand`, background priority) and waits
-  for its `DaliGroupPresenceProbedEvent`, which is not required: a lost answer ends in the
-  run's deadline as unknown, and nothing is taken. The registry worker owns
+  for its `DaliGroupPresenceProbedEvent`, which is not required: an answer lost past the
+  cell timeout is unknown, and nothing is taken. The registry worker owns
   `ClusterLampsUpdateCommand` and answers it with `ClusterLampsCommittedEvent`, required
   (`REGISTRY_REQUIRED_EVENTS`), the only carrier of whether the batch was stored. The
   orchestrator reports each part's stage in `ClusterLampsProgressEvent`, required
