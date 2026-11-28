@@ -979,6 +979,7 @@ dependencies = [
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
+ "dali2rust-domain",
  "dali2rust-platform",
  "log",
  "tungstenite",

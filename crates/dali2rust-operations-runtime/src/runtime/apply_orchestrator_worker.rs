@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,45 +12,46 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
-    collect_group_apply_diff, collect_scene_apply_diff, ApplyReadPort, GroupApplyDiffCell,
+    collect_group_apply_diff, collect_scene_apply_diff, ApplyReadPort, ClusterLampsApplyReadPort,
+    ClusterWireGroupsReadPort, GroupApplyDiffCell,
     OperationReadPort, SceneApplyDiffRow,
 };
 
 use super::apply_pacing::{execute_apply, PacedCell, RunState};
+use super::cluster_lamps::{take_frame, LampsIntake, LampsPorts};
 pub use super::apply_pacing::ApplyOrchestratorCounters;
 
 const IDLE_RECV_TIMEOUT: Duration = Duration::from_millis(50);
 
+pub struct ApplyOrchestratorPorts {
+    pub publisher: BusPublisher,
+    pub bus_id: BusId,
+    pub read_port: Arc<dyn ApplyReadPort>,
+    pub operations: Arc<dyn OperationReadPort>,
+    pub lamps: Arc<dyn ClusterLampsApplyReadPort>,
+    pub wire: Arc<dyn ClusterWireGroupsReadPort>,
+    pub counters: Arc<ApplyOrchestratorCounters>,
+}
+
 pub fn spawn_apply_orchestrator_worker(
     cmd_rx: BusSubscriberRx,
     ev_rx: BusSubscriberRx,
-    publisher: BusPublisher,
-    bus_id: BusId,
-    read_port: Arc<dyn ApplyReadPort>,
-    operations: Arc<dyn OperationReadPort>,
-    counters: Arc<ApplyOrchestratorCounters>,
+    ports: ApplyOrchestratorPorts,
 ) -> std::thread::JoinHandle<()> {
     esp_thread::spawn_named_stack_in(
         c"apply_orchestrator",
         std_thread_stack::EVENT_WORKER_STACK,
         esp_thread::StackHome::ExternalOnXip,
-        move || loop {
-            match cmd_rx.recv_timeout(IDLE_RECV_TIMEOUT) {
-                Ok(frame) => handle_command_frame(
-                    &frame,
-                    &ApplyWorker {
-                        ev_rx: &ev_rx,
-                        publisher: &publisher,
-                        bus_id,
-                        read_port: read_port.as_ref(),
-                        operations: operations.as_ref(),
-                        counters: &counters,
-                    },
-                ),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        move || {
+            let intake = RefCell::new(LampsIntake::default());
+            loop {
+                match cmd_rx.recv_timeout(IDLE_RECV_TIMEOUT) {
+                    Ok(frame) => handle_command_frame(&frame, &ApplyWorker::of(&ports, &ev_rx, &intake)),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+                while ev_rx.try_recv().is_ok() {}
             }
-            while ev_rx.try_recv().is_ok() {}
         },
     )
 }
@@ -61,6 +63,33 @@ pub(crate) struct ApplyWorker<'a> {
     read_port: &'a dyn ApplyReadPort,
     pub(crate) operations: &'a dyn OperationReadPort,
     pub(crate) counters: &'a ApplyOrchestratorCounters,
+    lamps: &'a dyn ClusterLampsApplyReadPort,
+    wire: &'a dyn ClusterWireGroupsReadPort,
+    intake: &'a RefCell<LampsIntake>,
+}
+
+impl<'a> ApplyWorker<'a> {
+    fn of(ports: &'a ApplyOrchestratorPorts, ev_rx: &'a BusSubscriberRx, intake: &'a RefCell<LampsIntake>) -> Self {
+        Self {
+            ev_rx,
+            publisher: &ports.publisher,
+            bus_id: ports.bus_id,
+            read_port: ports.read_port.as_ref(),
+            operations: ports.operations.as_ref(),
+            counters: &ports.counters,
+            lamps: ports.lamps.as_ref(),
+            wire: ports.wire.as_ref(),
+            intake,
+        }
+    }
+
+    pub(crate) const fn lamps(&self) -> LampsPorts<'a> {
+        LampsPorts { parts: self.lamps, wire: self.wire }
+    }
+
+    pub(crate) fn channel_apply_snapshot(&self, adapter: u8) -> Option<dali2rust_domain::registry::GroupApplySnapshot> {
+        self.read_port.channel_apply_snapshot(adapter)
+    }
 }
 
 fn handle_command_frame(frame: &BusFrame, cx: &ApplyWorker<'_>) {
@@ -101,6 +130,9 @@ dali2rust_contracts::dispatch_bus_commands! {
             |read_port| read_port.policy_apply_targets(body.registry_adapter_id),
         );
     },
+    ClusterLampsExecuteCommand(body) => {
+        take_frame(cx, cx.intake, body, workflow);
+    },
     SceneApplyExecuteCommand(body) => {
         run_apply(
             cx,
@@ -118,6 +150,8 @@ dali2rust_contracts::dispatch_bus_commands! {
 
 pub const APPLY_ORCHESTRATOR_HANDLED_EVENTS: &[&str] = &[
     "DaliGroupMembershipProgrammedEvent",
+    "DaliGroupPresenceProbedEvent",
+    "ClusterLampsCommittedEvent",
     "DaliSceneProgrammedEvent",
     "DaliAttributesWrittenEvent",
 ];

@@ -1,4 +1,5 @@
 pub mod bus;
+pub mod channel_lamps;
 pub mod clock;
 pub mod cluster;
 pub mod fs;
@@ -18,6 +19,7 @@ pub use bus::{
     try_recv_event_matching_envelope, EventObserver,
     PublishTally,
 };
+pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
 pub use clock::{AdvancingClock, SettableClock, StoppedClock};
 pub use cluster::{ClusterHub, ClusterHubBinder, HubDatagram, HubEnd};
 pub use fs::{temp_fs, InMemoryFileSystemHal, temp_slice_store, write_slice};

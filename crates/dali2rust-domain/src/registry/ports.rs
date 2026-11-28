@@ -98,6 +98,15 @@ pub trait ClusterGroupMapReadPort: Send + Sync {
     fn bound_lamps(&self, adapter: u8) -> u64;
 }
 
+pub trait ClusterWireGroupsReadPort: Send + Sync {
+    fn neighbours_occupied(&self, adapter: u8) -> u16;
+
+    fn neighbour_taken_group(&self, adapter: u8, record: dali2rust_contracts::msg::ClusterRecordRef) -> Option<u8>;
+}
+
+pub trait ClusterLampsApplyReadPort: ClusterGroupMapReadPort + ClusterPartReadPort {}
+impl<T: ClusterGroupMapReadPort + ClusterPartReadPort> ClusterLampsApplyReadPort for T {}
+
 pub trait DisplaySettingsReadPort: Send + Sync {
     fn display_settings_view(&self) -> DisplaySettingsView;
 }

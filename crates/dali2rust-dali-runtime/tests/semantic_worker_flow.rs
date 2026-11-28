@@ -395,6 +395,7 @@ fn refused_operations() -> Vec<BusCommandPayload> {
         m::Dali103InstanceConfigureCommand { registry_adapter_id: 0, short_address: 5, instance_number: 0, patch_mask: 1, event_scheme: 2, event_filter: [0; 3], event_priority: 4, instance_groups: [None; 3], timer_multipliers: [None; 4], instance_enabled: true }.into(),
         m::Dali103IdentifyCommand { registry_adapter_id: 0, short_address: 5 }.into(),
         m::Dali103FeedbackConfigureCommand { registry_adapter_id: 0, short_address: 5, instance_number: 0, patch_mask: 1, timing: 0, active_brightness: 0, active_colour: 0, inactive_brightness: 0, inactive_colour: 0, opcode_map: 0 }.into(),
+        m::DaliGroupPresenceProbeCommand { registry_adapter_id: 0, group_id: 9 }.into(),
     ]
 }
 

@@ -6,6 +6,7 @@ pub mod commissioning;
 pub mod dev103;
 pub mod dev103_feedback;
 pub mod discovery;
+pub mod group_presence;
 pub mod helpers;
 pub mod majority;
 pub mod membership;

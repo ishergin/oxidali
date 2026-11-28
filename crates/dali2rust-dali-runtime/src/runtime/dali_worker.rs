@@ -36,6 +36,7 @@ use crate::runtime::executor::bus_unit;
 use crate::runtime::executor::held_cause_of;
 use dali2rust_domain::dali::dev103::event::power_notification;
 use crate::runtime::executor::bus_health::probe_bus_health;
+use crate::runtime::executor::group_presence::probe_group_presence;
 use crate::runtime::executor::{
     apply_broadcast_target_state, apply_group_target_state, apply_short_target_state,
     apply_with_sequence_retry, AssertRgbwafControl, ColorWritePolicy, RepairAutoActivation,
@@ -352,6 +353,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     Dali103PowerNotificationCommand(notification) => {
         handle_power_notification(controller, publisher, correlation_id, notification, counters)
     },
+    DaliGroupPresenceProbeCommand(probe) => handle_group_presence_probe(controller, publisher, adapter_id, correlation_id, probe),
     DaliBusHealthProbeCommand(probe) => handle_bus_health_probe(
         controller,
         publisher,
@@ -439,6 +441,28 @@ fn handle_bus_health_probe(
             control_answered: probe.control_answered,
             lamp_failure: probe.lamp_failure,
             power_cycle_seen: probe.power_cycle_seen,
+        },
+    );
+    publish_event_typed(publisher, ev);
+}
+
+fn handle_group_presence_probe(
+    controller: &mut impl DaliApplicationController,
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    cmd: &dali2rust_contracts::msg::DaliGroupPresenceProbeCommand,
+) {
+    let presence = probe_group_presence(controller, cmd.group_id);
+    let ev = dali2rust_contracts::bus::event_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        correlation_id,
+        adapter_id.0,
+        Some(dali2rust_contracts::msg::Origin::Api),
+        dali2rust_contracts::msg::DaliGroupPresenceProbedEvent {
+            registry_adapter_id: cmd.registry_adapter_id,
+            group_id: cmd.group_id,
+            presence,
         },
     );
     publish_event_typed(publisher, ev);

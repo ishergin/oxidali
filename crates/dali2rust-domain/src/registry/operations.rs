@@ -103,6 +103,22 @@ pub enum OperationApplyResultView {
     HaDiscoveryPublish(OperationHaDiscoveryResultView),
     PolicyApply(OperationPolicyApplyResultView),
     ClusterRelay(OperationClusterRelayResultView),
+    ClusterLamps(OperationClusterLampsResultView),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationClusterLampsPartView {
+    pub adapter: u8,
+    pub channel: u8,
+    pub group: Option<u8>,
+    pub stage: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationClusterLampsResultView {
+    pub parts: Vec<OperationClusterLampsPartView>,
+    #[serde(flatten)]
+    pub cells: OperationGroupApplyResultView,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

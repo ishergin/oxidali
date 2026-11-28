@@ -16,7 +16,9 @@ use dali2rust_bus::{BusConfig, BusId, BusPublisher};
 pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
 };
-use dali2rust_cluster_runtime::{spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWorkerPorts, ClusterWorkerThreads};
+use dali2rust_cluster_runtime::{
+    spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
+};
 use dali2rust_dali_runtime::DaliRuntimeConfig;
 pub use dali2rust_display_runtime::{DisplayView, HardwareDisplay};
 use dali2rust_platform::dali::DaliTransport;
@@ -297,6 +299,7 @@ fn worker_inputs(
         persisted: Arc::clone(&booted.persisted),
         bus_unit_identity: booted.bus_unit_identity,
         cluster_presence: Arc::clone(&cluster.presence) as _,
+        cluster_wire: Arc::new(ClusterWireGroups::new(Arc::clone(&cluster.presence) as _, Arc::clone(&cluster.info) as _)),
     }
 }
 

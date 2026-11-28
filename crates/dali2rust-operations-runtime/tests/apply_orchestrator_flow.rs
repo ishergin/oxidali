@@ -16,12 +16,12 @@ use dali2rust_domain::registry::{
     SceneApplySnapshot, SceneMatrixView, SceneReadPort, SceneView,
 };
 use dali2rust_operations_runtime::{
-    spawn_apply_orchestrator_worker, spawn_operation_tracker_worker, ApplyOrchestratorCounters,
+    spawn_apply_orchestrator_worker, spawn_operation_tracker_worker, ApplyOrchestratorCounters, ApplyOrchestratorPorts,
     OperationTrackerCounters, OperationTrackerHttpRead, OperationTrackerInner,
     APPLY_ORCHESTRATOR_HANDLED_COMMANDS, APPLY_ORCHESTRATOR_HANDLED_EVENTS,
     OPERATION_TRACKER_HANDLED_COMMANDS, OPERATION_TRACKER_HANDLED_EVENTS,
 };
-use dali2rust_test_support::wait_until;
+use dali2rust_test_support::{wait_until, NoChannelParts, NoWireNeighbours};
 
 const APPLIED_SCENE_ID: u8 = 3;
 
@@ -166,19 +166,16 @@ fn spawn_harness_full(
         Arc::new(OperationTrackerCounters::default()),
     );
     let orchestrator_counters = Arc::new(ApplyOrchestratorCounters::default());
-    let _orch_join = spawn_apply_orchestrator_worker(
-        apply_cmd_rx,
-        apply_ev_rx,
-        publisher.clone(),
-        BusId::default(),
-        Arc::new(StubGroupReadPort {
-            rows,
-            policy_cells,
-            scene_rows,
-        }),
-        Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker))),
-        Arc::clone(&orchestrator_counters),
-    );
+    let ports = ApplyOrchestratorPorts {
+        publisher: publisher.clone(),
+        bus_id: BusId::default(),
+        read_port: Arc::new(StubGroupReadPort { rows, policy_cells, scene_rows }),
+        operations: Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker))),
+        lamps: Arc::new(NoChannelParts),
+        wire: Arc::new(NoWireNeighbours),
+        counters: Arc::clone(&orchestrator_counters),
+    };
+    let _orch_join = spawn_apply_orchestrator_worker(apply_cmd_rx, apply_ev_rx, ports);
 
     let fake_dali_peak_backlog = Arc::new(AtomicU32::new(0));
     let peak = Arc::clone(&fake_dali_peak_backlog);

@@ -253,6 +253,35 @@ enum OperationDetailState {
     ReplaceDevice(OperationReplaceDeviceResultView),
     HaDiscovery(dali2rust_domain::registry::OperationHaDiscoveryResultView),
     ClusterRelay(OperationClusterRelayResultView),
+    ClusterLamps(ClusterLampsAccumulator),
+}
+
+#[derive(Clone, Default)]
+struct ClusterLampsAccumulator {
+    parts: Vec<dali2rust_domain::registry::OperationClusterLampsPartView>,
+    cells: GroupApplyAccumulator,
+}
+
+impl ClusterLampsAccumulator {
+    fn note(&mut self, body: &dali2rust_contracts::msg::ClusterLampsProgressEvent) {
+        let part = dali2rust_domain::registry::OperationClusterLampsPartView {
+            adapter: body.adapter,
+            channel: body.record_number,
+            group: body.group,
+            stage: body.stage.rest_name().to_string(),
+        };
+        let same = |held: &&mut dali2rust_domain::registry::OperationClusterLampsPartView| {
+            (held.adapter, held.channel) == (part.adapter, part.channel)
+        };
+        match self.parts.iter_mut().find(|held| same(held)) {
+            Some(held) => *held = part,
+            None => push_capped(&mut self.parts, part),
+        }
+    }
+
+    fn result_view(&self) -> dali2rust_domain::registry::OperationClusterLampsResultView {
+        dali2rust_domain::registry::OperationClusterLampsResultView { parts: self.parts.clone(), cells: self.cells.result_view() }
+    }
 }
 
 #[derive(Clone)]
@@ -433,6 +462,7 @@ impl OperationDetailState {
     fn from_begin(op_type: OperationType) -> Self {
         match op_type {
             OperationType::GroupApply => Self::GroupApply(GroupApplyAccumulator::default()),
+            OperationType::ClusterLamps => Self::ClusterLamps(ClusterLampsAccumulator::default()),
             OperationType::SceneApply => Self::SceneApply(SceneApplyAccumulator::default()),
             OperationType::PolicyApply => Self::PolicyApply(PolicyApplyAccumulator::default()),
             _ => Self::None,
@@ -443,6 +473,9 @@ impl OperationDetailState {
         match self {
             OperationDetailState::GroupApply(result) => {
                 Some(OperationApplyResultView::GroupApply(result.result_view()))
+            }
+            OperationDetailState::ClusterLamps(result) => {
+                Some(OperationApplyResultView::ClusterLamps(result.result_view()))
             }
             OperationDetailState::SceneApply(result) => {
                 Some(OperationApplyResultView::SceneApply(result.result_view()))
@@ -839,7 +872,7 @@ fn flush_begin_backlog(
     corr: u64,
     op_type: OperationType,
 ) {
-    if matches!(op_type, OperationType::GroupApply) {
+    if matches!(op_type, OperationType::GroupApply | OperationType::ClusterLamps) {
         flush_pending_apply_outcomes::<GroupApplyAccumulator>(
             out, guard, corr,
         );
@@ -1128,6 +1161,7 @@ impl ApplyFamily for GroupApplyAccumulator {
     fn from_detail(detail: &mut OperationDetailState) -> Option<&mut Self> {
         match detail {
             OperationDetailState::GroupApply(result) => Some(result),
+            OperationDetailState::ClusterLamps(result) => Some(&mut result.cells),
             _ => None,
         }
     }
@@ -1439,6 +1473,14 @@ dali2rust_contracts::dispatch_bus_events! {
         sig,
         origin,
     ),
+    ClusterLampsProgressEvent(body) => {
+        let mut guard = lock_tracker(state);
+        if let Some(op) = guard.active.get_mut(&body.workflow_correlation_id) {
+            if let OperationDetailState::ClusterLamps(result) = &mut op.detail {
+                result.note(body);
+            }
+        }
+    },
     ClusterRelayOutcomeEvent(body) => {
         let mut guard = lock_tracker(state);
         apply_cluster_relay_outcome(out, &mut guard, body);
@@ -1717,6 +1759,7 @@ const fn adapter_scoped_key_families(
 ) -> Option<&'static [&'static str]> {
     match operation_type {
         OperationType::GroupApply => Some(&["grp-apply"]),
+        OperationType::ClusterLamps => Some(&["cl-lamps"]),
         OperationType::SceneApply => Some(&["scn-apply"]),
         OperationType::PolicyApply => Some(&["policy-apply"]),
         OperationType::CommissioningIdentify => Some(&["comm-ident", "inp-id"]),

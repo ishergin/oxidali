@@ -18,6 +18,7 @@ mod round;
 mod sender;
 mod shared;
 mod standing;
+mod wire_groups;
 
 pub use composition::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, ClusterSeams, EpochSource,
@@ -32,4 +33,5 @@ pub use sender::{
     CLUSTER_WORKER_HANDLED_COMMANDS, CLUSTER_WORKER_HANDLED_EVENTS, CONTROLLER_PASSIVE, NODE_HEARD,
 };
 pub use standing::{own_standing, HomeReads, RecordStanding};
+pub use wire_groups::ClusterWireGroups;
 pub use shared::{BlockState, ClusterPresence, ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus};
