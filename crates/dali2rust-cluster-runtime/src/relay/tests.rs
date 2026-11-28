@@ -132,12 +132,12 @@ impl HttpFetch for Fetch {
         }
         let call = (base.to_owned(), request.method.to_owned(), request.path.to_owned(), request.body.to_vec());
         self.seen.lock().expect("seen").push(call);
+        while self.held.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         if self.panics.swap(false, SeqCst) {
             self.inside.fetch_sub(1, SeqCst);
             panic!("the exchange failed");
-        }
-        while self.held.load(SeqCst) {
-            std::thread::sleep(Duration::from_millis(5));
         }
         self.inside.fetch_sub(1, SeqCst);
         self.answer.lock().expect("answer").clone()
@@ -406,6 +406,25 @@ fn a_relay_whose_exchange_panics_frees_its_key_and_the_next_admission_serves_it_
     wait_until(|| rig.fetch.calls() == 1, WAIT);
     wait_until(|| rig.admit(job(NEIGHBOUR, 1)).0 == Ok(RelayAdmission::Queued), WAIT);
     wait_until(|| rig.fetch.calls() == 2, WAIT);
+}
+
+#[test]
+fn a_relay_whose_runner_died_with_a_full_queue_starts_again_at_the_next_admission() {
+    let rig = rig(ok(200, "{}"));
+    rig.fetch.held.store(true, SeqCst);
+    rig.fetch.panics.store(true, SeqCst);
+    rig.queued(job(NEIGHBOUR, 1));
+    wait_until(|| rig.fetch.calls() == 1, WAIT);
+    let depth = u64::try_from(QUEUE_DEPTH).expect("depth");
+    for workflow in 2..2 + depth {
+        rig.queued(job(NEIGHBOUR, workflow));
+    }
+    rig.fetch.held.store(false, SeqCst);
+    let served = |calls: usize| {
+        let _ = rig.admit(job(NEIGHBOUR, 50));
+        rig.fetch.calls() >= calls
+    };
+    wait_until(|| served(1 + usize::try_from(depth).expect("depth")), WAIT);
 }
 
 #[test]

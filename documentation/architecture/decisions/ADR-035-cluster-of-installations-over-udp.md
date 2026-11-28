@@ -144,7 +144,8 @@ refreshes is left, and the operation ends with its own lifetime.
 The operation id is derived from the request — node, method, path and body — and is the
 retry key: a repeat while the relay is open names the same operation and sends nothing,
 another write to the same part or record while one is open is refused naming the open one,
-and a write after the relay ended is sent again.
+and a write after the relay ended is sent again; its begin retires an earlier run still
+open under that id, so only the newest run writes the operation.
 A repeat that reaches the neighbour anyway writes nothing twice: a part write is a value, a
 rename and a delete carry a revision, and a create carries the nonce derived from the same
 key, which the neighbour recognises before it looks at the number.

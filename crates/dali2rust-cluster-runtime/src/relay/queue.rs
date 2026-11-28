@@ -106,6 +106,7 @@ impl ClusterRelayPort for ClusterRelay {
             return Err(RelayRefusal::Silent);
         }
         let mut queue = self.shared.lock();
+        self.started(&mut queue)?;
         let target = job.expect.target();
         if let Some(open) = queue.open.iter().find(|open| open.node == job.node && open.target == target) {
             return if open.key == job.key { Ok(RelayAdmission::AlreadyOpen) } else { Err(RelayRefusal::Pending { key: open.key }) };
@@ -113,7 +114,6 @@ impl ClusterRelayPort for ClusterRelay {
         if !self.room(&queue) {
             return Err(RelayRefusal::Busy);
         }
-        self.started(&mut queue)?;
         if !begin() {
             return Err(RelayRefusal::IngressFull);
         }

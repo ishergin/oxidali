@@ -19,6 +19,10 @@ const RETENTION_MS: u32 = 60_000;
 const NODE: u8 = 1;
 const KEY: &str = "relay-00000000000000a1";
 const WORKFLOW: u64 = 0xa1;
+const RESENT: u64 = 0xa2;
+const SHORT_TTL_MS: u32 = 200;
+const CONTROL_KEY: &str = "relay-00000000000000c0";
+const CONTROL: u64 = 0xc0;
 
 struct Tracker {
     publisher: BusPublisher,
@@ -51,15 +55,19 @@ fn tracker() -> Tracker {
 
 impl Tracker {
     fn begin(&self) {
+        self.begin_run(KEY, WORKFLOW, OPERATION_TTL_MS);
+    }
+
+    fn begin_run(&self, key: &str, workflow: u64, ttl_ms: u32) {
         let begin = OperationBeginCommand {
-            operation_key: fixed_text_32(KEY),
+            operation_key: fixed_text_32(key),
             operation_type: OperationType::ClusterRelay,
-            ttl_ms: OPERATION_TTL_MS,
+            ttl_ms,
             finished_retention_ms: RETENTION_MS,
         };
         let envelope = dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,
-            WORKFLOW,
+            workflow,
             BusId::default().0,
             Some(Origin::Internal),
             begin,
@@ -68,8 +76,12 @@ impl Tracker {
     }
 
     fn outcome(&self, outcome: ClusterRelayOutcome, status: u16, error: &str, message: &str) {
+        self.run_outcome(WORKFLOW, outcome, status, error, message);
+    }
+
+    fn run_outcome(&self, workflow: u64, outcome: ClusterRelayOutcome, status: u16, error: &str, message: &str) {
         let event = ClusterRelayOutcomeEvent {
-            workflow_correlation_id: WORKFLOW,
+            workflow_correlation_id: workflow,
             node: NODE,
             outcome,
             status,
@@ -78,7 +90,7 @@ impl Tracker {
         };
         let envelope = dali2rust_contracts::bus::event_envelope(
             SOURCE_ID_UNSPECIFIED,
-            WORKFLOW,
+            workflow,
             BusId::default().0,
             Some(Origin::Internal),
             event,
@@ -154,4 +166,22 @@ fn an_outcome_that_arrives_before_its_begin_waits_for_it() {
     let view = tracker.reaches("failed", "unreachable");
     let result = relay_result(&view);
     assert_eq!((result.cause.as_deref(), result.status, result.error), (Some("no_socket"), None, None));
+}
+
+#[test]
+fn a_relay_sent_again_under_its_id_is_never_overwritten_by_the_run_it_replaced() {
+    let tracker = tracker();
+    tracker.begin_run(KEY, WORKFLOW, SHORT_TTL_MS);
+    tracker.outcome(ClusterRelayOutcome::Sent, 0, "", "");
+    tracker.outcome(ClusterRelayOutcome::Unknown, 0, "deadline", "");
+    tracker.reaches("running", "unknown");
+    tracker.begin_run(KEY, RESENT, OPERATION_TTL_MS);
+    tracker.begin_run(CONTROL_KEY, CONTROL, SHORT_TTL_MS);
+    tracker.run_outcome(RESENT, ClusterRelayOutcome::Applied, 200, "", "");
+    tracker.reaches("succeeded", "applied");
+    tracker.outcome(ClusterRelayOutcome::NotApplied, 0, "deadline", "");
+    let control_ended = || tracker.read.operation_view(CONTROL_KEY).is_some_and(|view| view.status == "timed_out");
+    wait_until(control_ended, WAIT);
+    let view = tracker.view().expect("the operation");
+    assert_eq!((&*view.status, relay_result(&view).outcome.as_str()), ("succeeded", "applied"));
 }
