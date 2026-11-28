@@ -403,9 +403,9 @@ down their own route. The design is in
 - The cluster's counters are a block in `/api/v1/stats`, and its worker one more command,
   event and confirmation subscriber in `/api/v1/diagnostics`, as the rules worker is one
   more confirmation subscriber for the refusals the cluster worker answers later. The
-  WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES` 8768 against a
-  measured worst case of 8731 with the relay's four counters and the rules' cluster
-  commands — the smallest 8704 + 64·k that holds it, k = 1 —
+  WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES` 8832 against a
+  measured worst case of 8775 with the relay's four counters, the rules' cluster commands
+  and the face's refused commands — the smallest 8768 + 64·k that holds it, k = 1 —
   `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8896 against 8861 — 8832 + 64·k, k = 1. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
   of 15969: eight nodes and 24 ignored boards, every text at its widest. The per-node

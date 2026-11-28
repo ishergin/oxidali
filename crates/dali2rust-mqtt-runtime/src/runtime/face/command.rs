@@ -5,7 +5,7 @@ use dali2rust_api::ha::SCENE_SELECT_NONE;
 use dali2rust_api::http::cluster_info_state::ClusterView;
 use dali2rust_api::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState};
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass};
+use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass, CHAIN_ROOT_DEPTH};
 use dali2rust_platform::mqtt::MqttIncoming;
 
 use crate::runtime::bus_out::publish_command;
@@ -83,6 +83,6 @@ fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
 }
 
 fn send(ports: &MqttWorkerPorts, action: ClusterAction) -> Result<(), &'static str> {
-    publish_command(ports, ClusterCommandCommand { action, source: ClusterSourceClass::HomeAssistant, hold_hcl: true });
+    publish_command(ports, ClusterCommandCommand { action, source: ClusterSourceClass::HomeAssistant, hold_hcl: true, chain_depth: CHAIN_ROOT_DEPTH });
     Ok(())
 }
