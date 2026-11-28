@@ -6,6 +6,7 @@ use dali2rust_adapters::{
 use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::presence::PresenceTiming;
+use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_test_support::{ClusterHub, ClusterHubBinder, MockNetworkLink};
 
@@ -25,6 +26,7 @@ pub fn stack_on<T: DaliTransport + Send + 'static>(
         binder: Arc::new(ClusterHubBinder::new(Arc::clone(hub), board.address)),
         timing: PresenceTiming::every_ms(period_ms),
         boot_epoch: fixed_boot_epoch(board.epoch),
+        relay: RelayComposition::default(),
     };
     let link = MockNetworkLink::new(board.mac, Some(board.address), "cluster-node");
     let ports = HttpTestPorts { network_link: Some(Arc::new(link)), cluster: Some(cluster), ..HttpTestPorts::default() };

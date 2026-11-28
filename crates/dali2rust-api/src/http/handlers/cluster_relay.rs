@@ -1,0 +1,121 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
+use dali2rust_contracts::msg::{OperationBeginCommand, OperationType, Origin};
+use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::cluster_relay::{
+    relay_key, relay_operation_key, ClusterRelayPort, RelayAdmission, RelayBytes, RelayExpect, RelayJob, RelayMethod,
+    RelayRefusal, RELAYED_PARAM, RELAYED_QUERY,
+};
+use dali2rust_domain::registry::OperationReadPort;
+
+use crate::http::dispatcher::CorrelationIdAllocator;
+use crate::http::types::HttpResponse;
+
+use super::common::{gate_refusal, json_err, serialize_or_log};
+
+const ACCEPTED: u16 = 202;
+const TOO_LARGE: u16 = 413;
+const BUSY: u16 = 503;
+const CONTROLLER_PASSIVE: &str = "controller_passive";
+const ACCEPTED_STATUS: &str = "accepted";
+
+pub struct ClusterRelayDeps {
+    pub publisher: BusPublisher,
+    pub bus_id: BusId,
+    pub correlation: Arc<CorrelationIdAllocator>,
+    pub relay: Arc<dyn ClusterRelayPort>,
+    pub operations: Arc<dyn OperationReadPort>,
+}
+
+pub struct RelayRequest<'a> {
+    pub node: u8,
+    pub method: RelayMethod,
+    pub path: &'a str,
+    pub body: &'a [u8],
+    pub key: u64,
+    pub expect: RelayExpect,
+    pub nonce: Option<u32>,
+}
+
+#[must_use]
+pub fn relayed(params: &HashMap<String, String>) -> bool {
+    params.contains_key(RELAYED_PARAM)
+}
+
+#[must_use]
+pub fn wire_path(own_path: &str) -> String {
+    format!("{own_path}?{RELAYED_QUERY}")
+}
+
+#[must_use]
+pub fn request_key(node: u8, method: RelayMethod, path: &str, body: &[u8]) -> u64 {
+    relay_key(node, method, path.as_bytes(), body)
+}
+
+impl ClusterRelayDeps {
+    pub fn relay(&self, request: &RelayRequest<'_>) -> HttpResponse {
+        let operation = relay_operation_key(request.key);
+        if let Some(view) = self.operations.operation_view(&operation) {
+            return accepted(&operation, request, &view.status);
+        }
+        let Some(job) = self.job(request) else {
+            return json_err(TOO_LARGE, "payload_too_large");
+        };
+        let workflow = job.workflow;
+        let mut begin = || self.begin(workflow, &operation);
+        match self.relay.admit(job, &mut begin) {
+            Ok(RelayAdmission::Queued | RelayAdmission::AlreadyOpen) => accepted(&operation, request, ACCEPTED_STATUS),
+            Err(refusal) => refused(refusal, request.node),
+        }
+    }
+
+    fn job(&self, request: &RelayRequest<'_>) -> Option<RelayJob> {
+        Some(RelayJob {
+            workflow: self.correlation.next_id(),
+            key: request.key,
+            node: request.node,
+            method: request.method,
+            path: RelayBytes::copied(request.path.as_bytes())?,
+            body: RelayBytes::copied(request.body)?,
+            expect: request.expect.clone(),
+        })
+    }
+
+    fn begin(&self, workflow: u64, operation: &str) -> bool {
+        let begin = OperationBeginCommand::with_defaults(operation, OperationType::ClusterRelay);
+        let envelope = dali2rust_contracts::bus::command_envelope(
+            SOURCE_ID_UNSPECIFIED,
+            workflow,
+            self.bus_id.0,
+            Some(Origin::Internal),
+            begin,
+        );
+        self.publisher.try_publish(BusChannel::Commands, BusFrame::command(envelope)) == PublishResult::Queued
+    }
+}
+
+fn accepted(operation: &str, request: &RelayRequest<'_>, status: &str) -> HttpResponse {
+    let mut body = serde_json::json!({
+        "operation_id": operation,
+        "type": OperationType::ClusterRelay.rest_name(),
+        "status": status,
+        "node": request.node,
+    });
+    if let Some(nonce) = request.nonce {
+        body["nonce"] = nonce.into();
+    }
+    HttpResponse::json(ACCEPTED, serialize_or_log(&body))
+}
+
+fn refused(refusal: RelayRefusal, node: u8) -> HttpResponse {
+    match refusal {
+        RelayRefusal::Standby => gate_refusal(CONTROLLER_PASSIVE),
+        RelayRefusal::Silent => {
+            let body = serde_json::json!({ "error": "conflict", "message": refusal.cause(), "node": node });
+            HttpResponse::json(409, serialize_or_log(&body))
+        }
+        RelayRefusal::Busy | RelayRefusal::IngressFull | RelayRefusal::Unstarted => json_err(BUSY, refusal.cause()),
+    }
+}

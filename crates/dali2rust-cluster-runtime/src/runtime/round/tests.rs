@@ -229,7 +229,7 @@ fn view(live: bool, mac: [u8; 6]) -> NodeView {
 
 #[test]
 fn only_a_live_board_s_own_set_speaks_for_its_node() {
-    let held = HeldNode { mac: MAC, set: 1, age_ms: 0, skipped: 0 };
+    let held = HeldNode { mac: MAC, set: 1, age_ms: 0, opened_age_ms: 0, skipped: 0 };
     assert!(speaks_for_itself(&view(true, MAC), &held));
     assert!(!speaks_for_itself(&view(false, MAC), &held));
     assert!(!speaks_for_itself(&view(true, [2, 0, 0, 0, 0, 9]), &held), "a set of another board under that number");

@@ -279,6 +279,7 @@ fn operation_tag(kind: OperationType) -> &'static str {
         OperationType::ConfigWrite => "CFG",
         OperationType::PolicyApply => "POLCY",
         OperationType::FirmwareUpdate => "FW",
+        OperationType::ClusterRelay => "RELAY",
     }
 }
 

@@ -84,6 +84,7 @@ pub enum RelayRefusal {
     Silent,
     Busy,
     IngressFull,
+    Unstarted,
 }
 
 impl RelayRefusal {
@@ -94,6 +95,7 @@ impl RelayRefusal {
             Self::Silent => "cluster_node_silent",
             Self::Busy => "cluster_relay_busy",
             Self::IngressFull => "commands_ingress_overload",
+            Self::Unstarted => "cluster_relay_unstarted",
         }
     }
 }

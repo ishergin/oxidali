@@ -103,7 +103,7 @@ impl ClusterInfo {
         let held = cache.held(node, now_ms)?;
         let (channels, channel_parts) = cache.counts(node, ClusterRecordKind::Channel)?;
         let (scenes, scene_parts) = cache.counts(node, ClusterRecordKind::Scene)?;
-        let HeldNode { mac, set, age_ms, skipped } = held;
+        let HeldNode { mac, set, age_ms, skipped, .. } = held;
         Some(InfoHeldView { node, mac, set, age_ms, skipped, channels, scenes, channel_parts, scene_parts })
     }
 }

@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
-    fixed_text_64, BusCommandPayload, ClusterRecordAction, ClusterRecordKind, ClusterRecordUpdateCommand,
+    fixed_text_64, BusCommandPayload, ClusterBirthMark, ClusterRecordAction, ClusterRecordKind, ClusterRecordUpdateCommand,
     ClusterSettingsCommitCommand, ClusterTextField, ClusterTextUpdateCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
-use dali2rust_domain::registry::{CLUSTER_RECORD_NUMBER_COUNT, MAX_CLUSTER_RECORD_NAME_BYTES};
+use dali2rust_domain::cluster_relay::{relay_nonce, RelayExpect, RelayMethod};
+use dali2rust_domain::registry::{cluster_node_of, CLUSTER_RECORD_NUMBER_COUNT, MAX_CLUSTER_RECORD_NAME_BYTES};
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::cluster_info_state::{write_object_then, ClusterInfoHttpState, ClusterView};
@@ -18,6 +19,7 @@ use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdA
 use crate::http::handler::ApiHandler;
 use crate::http::types::HttpResponse;
 
+use super::cluster_relay::{relayed, request_key, wire_path, ClusterRelayDeps, RelayRequest};
 use super::common::{
     json_err, json_err_with_message, json_stream_dto, parse_body_object, parse_resource_id_param, wait_apply_counter,
     write_json_array_items, APPLY_WATCH_BUDGET_MS,
@@ -31,6 +33,7 @@ const CREATED: u16 = 201;
 const NUMBER_PARAM: &str = "number";
 
 const CREATE_KEYS: &[&str] = &["name", "number"];
+const CREATE_RELAYED_KEYS: &[&str] = &["name", "number", "nonce"];
 const CREATE_READ_ONLY: &[&str] = &["home_node", "birth_mark", "revision"];
 const RENAME_KEYS: &[&str] = &["name", "revision"];
 const DELETE_KEYS: &[&str] = &["revision"];
@@ -63,6 +66,7 @@ pub struct ClusterRecordDeps {
     pub state: Arc<dyn ClusterRecordsHttpState>,
     pub cluster: Arc<dyn ClusterInfoHttpState>,
     pub apply_watch: Arc<dyn ClusterSettingsApplyWatch>,
+    pub relay: Arc<ClusterRelayDeps>,
     pub bus_id: BusId,
     pub timeout_ms: u64,
 }
@@ -93,7 +97,7 @@ impl ApiHandler for ClusterRecordHandler {
         let answer = match self.route {
             ClusterRecordRoute::List => Ok(self.list()),
             ClusterRecordRoute::Get => self.get(params),
-            ClusterRecordRoute::Create => self.create(body),
+            ClusterRecordRoute::Create => self.create(params, body),
             ClusterRecordRoute::Rename => self.rename(params, body),
             ClusterRecordRoute::Delete => self.delete(params, body),
         };
@@ -131,11 +135,15 @@ impl ClusterRecordHandler {
         ))
     }
 
-    fn create(&self, body: &[u8]) -> Answer {
-        let obj = parse_body_object(body, CREATE_KEYS, CREATE_READ_ONLY)?;
+    fn create(&self, params: &HashMap<String, String>, body: &[u8]) -> Answer {
+        let keys = if relayed(params) { CREATE_RELAYED_KEYS } else { CREATE_KEYS };
+        let mut obj = parse_body_object(body, keys, CREATE_READ_ONLY)?;
         let number = optional_number(&obj)?;
         let name = optional_name(&obj)?;
-        let nonce = record_nonce();
+        if let Some((number, home)) = number.and_then(|number| Some((number, self.home_elsewhere(number, params)?))) {
+            return Ok(self.relay_create(home, number, &mut obj, body));
+        }
+        let nonce = optional_nonce(&obj)?.unwrap_or_else(record_nonce);
         self.commit(|node| ClusterRecordAction::Create { number, nonce, node }, name)?;
         let created = self.created(nonce).ok_or_else(|| json_err(404, "not_found"))?;
         let mut response = json_stream_dto(created);
@@ -148,6 +156,10 @@ impl ClusterRecordHandler {
         let obj = parse_body_object(body, RENAME_KEYS, EDIT_READ_ONLY)?;
         let name = required_name(&obj)?;
         let revision = required_revision(&obj)?;
+        if let Some(home) = self.home_elsewhere(number, params) {
+            let expect = RelayExpect::Renamed { kind: self.kind, number, name: fixed_text_64(&name) };
+            return Ok(self.relay_edit(home, number, (RelayMethod::Patch, expect), body));
+        }
         self.commit(|_| ClusterRecordAction::Rename { number, revision }, Some(name))?;
         Ok(json_stream_dto(self.held(number)?))
     }
@@ -155,8 +167,39 @@ impl ClusterRecordHandler {
     fn delete(&self, params: &HashMap<String, String>, body: &[u8]) -> Answer {
         let number = path_number(params)?;
         let revision = required_revision(&parse_body_object(body, DELETE_KEYS, EDIT_READ_ONLY)?)?;
+        if let Some(home) = self.home_elsewhere(number, params) {
+            let mark = self.deps.cluster.record(home, self.kind, number).map(|record| ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce });
+            let expect = RelayExpect::Deleted { kind: self.kind, number, mark };
+            return Ok(self.relay_edit(home, number, (RelayMethod::Delete, expect), body));
+        }
         self.commit(|_| ClusterRecordAction::Delete { number, revision }, None)?;
         Ok(HttpResponse::no_content())
+    }
+
+    fn home_elsewhere(&self, number: u8, params: &HashMap<String, String>) -> Option<u8> {
+        if relayed(params) {
+            return None;
+        }
+        let own = self.deps.cluster.relay_home()?;
+        let home = cluster_node_of(number);
+        (home != own).then_some(home)
+    }
+
+    fn relay_create(&self, home: u8, number: u8, obj: &mut JsonObject, body: &[u8]) -> HttpResponse {
+        let path = wire_path(&format!("/api/v1/cluster/{}", list_key(self.kind)));
+        let key = request_key(home, RelayMethod::Post, &path, body);
+        let nonce = relay_nonce(key);
+        obj.insert("nonce".to_owned(), nonce.into());
+        let sent = serde_json::to_vec(obj).unwrap_or_default();
+        let expect = RelayExpect::Created { kind: self.kind, number, nonce };
+        let request = RelayRequest { node: home, method: RelayMethod::Post, path: &path, body: &sent, key, expect, nonce: Some(nonce) };
+        self.deps.relay.relay(&request)
+    }
+
+    fn relay_edit(&self, home: u8, number: u8, (method, expect): (RelayMethod, RelayExpect), body: &[u8]) -> HttpResponse {
+        let path = wire_path(&format!("/api/v1/cluster/{}/{number}", list_key(self.kind)));
+        let key = request_key(home, method, &path, body);
+        self.deps.relay.relay(&RelayRequest { node: home, method, path: &path, body, key, expect, nonce: None })
     }
 
     fn held(&self, number: u8) -> Result<ClusterRecordDto, HttpResponse> {
@@ -225,6 +268,12 @@ fn optional_number(obj: &JsonObject) -> Result<Option<u8>, HttpResponse> {
             let number = value.as_u64().filter(|n| *n < u64::from(CLUSTER_RECORD_NUMBER_COUNT));
             number.and_then(|n| u8::try_from(n).ok()).ok_or_else(invalid)
         })
+        .transpose()
+}
+
+fn optional_nonce(obj: &JsonObject) -> Result<Option<u32>, HttpResponse> {
+    obj.get("nonce")
+        .map(|value| value.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(invalid))
         .transpose()
 }
 

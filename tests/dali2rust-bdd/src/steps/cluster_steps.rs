@@ -43,6 +43,7 @@ impl ClusterRig {
             binder: Arc::new(ClusterHubBinder::new(Arc::clone(&self.hub), self.address)),
             timing: PresenceTiming::every_ms(PULSE_PERIOD_MS),
             boot_epoch: fixed_boot_epoch(OWN_BOOT_EPOCH),
+            relay: dali2rust_cluster_runtime::relay::RelayComposition::default(),
         }
     }
 

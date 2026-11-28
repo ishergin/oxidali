@@ -50,12 +50,14 @@ pub struct PageTally {
 struct Shown {
     id: SetId,
     heard_ms: u32,
+    opened_ms: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Staging {
     id: SetId,
     next_page: u8,
+    opened_ms: u32,
 }
 
 pub struct NodeInfo {
@@ -70,6 +72,7 @@ pub struct HeldNode {
     pub mac: [u8; 6],
     pub set: u32,
     pub age_ms: u32,
+    pub opened_age_ms: u32,
     pub skipped: u16,
 }
 
@@ -93,13 +96,13 @@ impl NodeInfo {
         after_staging && after_shown
     }
 
-    fn open(&mut self, id: SetId, (node, own): (u8, u8), tally: &mut PageTally) {
+    fn open(&mut self, id: SetId, (node, own): (u8, u8), opened_ms: u32, tally: &mut PageTally) {
         tally.abandoned = self.staging.take().is_some();
         let at = self.staging_at();
         if let Some(set) = self.sets.get_mut(at) {
             set.clear_for(node, own);
         }
-        self.staging = Some(Staging { id, next_page: 0 });
+        self.staging = Some(Staging { id, next_page: 0, opened_ms });
     }
 
     fn take_page(&mut self, at: Arrival, page: &InfoPage<'_>) -> PageTally {
@@ -110,7 +113,7 @@ impl NodeInfo {
             if !self.admits_first_page(id) {
                 return PageTally { stale: true, ..tally };
             }
-            self.open(id, (at.node, at.own_node), &mut tally);
+            self.open(id, (at.node, at.own_node), at.now_ms, &mut tally);
         }
         let Some(staging) = self.staging.filter(|staging| staging.id == id && staging.next_page == meta.page) else {
             tally.stale = true;
@@ -144,7 +147,7 @@ impl NodeInfo {
         tally.changed = self.shown_set().is_none_or(|shown| self.sets.get(incoming) != Some(shown));
         tally.taken = true;
         self.shown_at = incoming;
-        self.shown = Some(Shown { id: staging.id, heard_ms: now_ms });
+        self.shown = Some(Shown { id: staging.id, heard_ms: now_ms, opened_ms: staging.opened_ms });
         self.staging = None;
     }
 
@@ -156,6 +159,7 @@ impl NodeInfo {
     fn hold_in_reach(&mut self, now_ms: u32) {
         if let Some(shown) = self.shown.as_mut() {
             shown.heard_ms = in_reach(now_ms, shown.heard_ms);
+            shown.opened_ms = in_reach(now_ms, shown.opened_ms);
         }
     }
 }
@@ -201,7 +205,8 @@ impl InfoCache {
         let info = self.nodes.get(usize::from(node))?;
         let shown = info.shown?;
         let skipped = info.shown_set().map_or(0, |set| set.skipped);
-        Some(HeldNode { mac: shown.id.mac, set: shown.id.set, age_ms: elapsed_ms(now_ms, shown.heard_ms), skipped })
+        let (age_ms, opened_age_ms) = (elapsed_ms(now_ms, shown.heard_ms), elapsed_ms(now_ms, shown.opened_ms));
+        Some(HeldNode { mac: shown.id.mac, set: shown.id.set, age_ms, opened_age_ms, skipped })
     }
 
     pub fn counts(&self, node: u8, kind: ClusterRecordKind) -> Option<(u8, u8)> {

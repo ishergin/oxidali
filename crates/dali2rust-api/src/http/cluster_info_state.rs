@@ -114,6 +114,10 @@ pub trait ClusterInfoHttpState: Send + Sync {
 
     fn record_write_block(&self) -> Result<u8, &'static str>;
 
+    fn own_number(&self) -> u8;
+
+    fn relay_home(&self) -> Option<u8>;
+
     fn part_lit(&self, _node: u8, _adapter: u8, _group: u8, _channel: ClusterRecordRef) -> ChannelPartLit {
         ChannelPartLit::UNHEARD
     }

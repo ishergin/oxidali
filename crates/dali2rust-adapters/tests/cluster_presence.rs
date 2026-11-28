@@ -11,6 +11,7 @@ use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{cluster_tag, decode, Frame, InfoElement};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
+use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink};
 use serde_json::Value;
 
@@ -52,7 +53,7 @@ fn node_drawing(hub: &Arc<ClusterHub>, board: &Board, boot_epoch: EpochSource) -
 
 fn node_timed(hub: &Arc<ClusterHub>, board: &Board, boot_epoch: EpochSource, timing: PresenceTiming) -> Node {
     let binder = Arc::new(ClusterHubBinder::new(Arc::clone(hub), board.address));
-    let cluster = ClusterComposition { binder, timing, boot_epoch };
+    let cluster = ClusterComposition { binder, timing, boot_epoch, relay: RelayComposition::default() };
     composed(MockNetworkLink::new(board.mac, Some(board.address), "cluster-node"), Some(cluster))
 }
 
@@ -212,6 +213,7 @@ fn a_switched_on_node_without_an_address_sends_nothing_and_says_why() {
         binder: Arc::new(ClusterHubBinder::new(Arc::clone(&hub), FIRST.address)),
         timing: PresenceTiming::every_ms(PULSE_PERIOD_MS),
         boot_epoch: fixed_boot_epoch(FIRST.epoch),
+        relay: RelayComposition::default(),
     };
     let node = composed(MockNetworkLink::new(FIRST.mac, None, "cluster-node"), Some(cluster));
     node.join(0);

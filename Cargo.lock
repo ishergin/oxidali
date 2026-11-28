@@ -727,6 +727,7 @@ dependencies = [
  "log",
  "postcard",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -12,6 +12,7 @@ use crate::info::ClusterInfo;
 use crate::inputs::ClusterInputs;
 use crate::lamps::ClusterLamps;
 use crate::presence::PresenceTiming;
+use crate::relay::RelayComposition;
 
 pub type EpochSource = Arc<dyn Fn() -> u32 + Send + Sync>;
 
@@ -22,11 +23,12 @@ pub struct ClusterComposition {
     pub binder: Arc<dyn ClusterLinkBinder>,
     pub timing: PresenceTiming,
     pub boot_epoch: EpochSource,
+    pub relay: RelayComposition,
 }
 
 impl ClusterComposition {
     pub fn production(binder: Arc<dyn ClusterLinkBinder>, boot_epoch: EpochSource) -> Self {
-        Self { binder, timing: PresenceTiming::PRODUCTION, boot_epoch }
+        Self { binder, timing: PresenceTiming::PRODUCTION, boot_epoch, relay: RelayComposition::default() }
     }
 }
 

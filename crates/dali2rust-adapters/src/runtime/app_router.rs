@@ -61,7 +61,9 @@ use dali2rust_api::http::handlers::cluster_info::{ClusterInfoGetHandler, Cluster
 use dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_api::http::handlers::cluster_lamp_commands::ClusterLampTargetStateHandler;
 use dali2rust_api::http::handlers::cluster_lamps::{ClusterLampsHandler, ClusterLampsRoute};
+use dali2rust_api::http::handlers::cluster_part_relay::ClusterNodePartWriteHandler;
 use dali2rust_api::http::handlers::cluster_parts::{ClusterPartDeps, ClusterPartHandler, ClusterPartRoute};
+use dali2rust_api::http::handlers::cluster_relay::ClusterRelayDeps;
 use dali2rust_api::http::handlers::cluster_records::{
     ClusterRecordDeps, ClusterRecordHandler, ClusterRecordRoute,
 };
@@ -111,6 +113,7 @@ pub(crate) struct ReadModelPorts {
     pub cluster_info: Arc<dyn ClusterInfoHttpState>,
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
     pub cluster_inputs: Arc<dyn ClusterInputsHttpState>,
+    pub cluster_relay: Arc<dyn dali2rust_domain::cluster_relay::ClusterRelayPort>,
     pub uptime: Uptime,
 }
 
@@ -308,6 +311,7 @@ pub(super) fn build_app_router(
     let cluster_info = Arc::clone(&parts.read_models.cluster_info);
     let cluster_lamps = Arc::clone(&parts.read_models.cluster_lamps);
     let presence = Arc::clone(&parts.read_models.cluster);
+    let relay = relay_deps(bus, Arc::clone(&parts.read_models.cluster_relay), &op_read);
     let uptime = parts.read_models.uptime.clone();
     let base = AppBuilder::new(Arc::clone(&parts.read_models.health))
         .with_role_port(Arc::clone(&registry.role_port));
@@ -323,7 +327,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_devices(builder, bus, registry, &op_read);
     let builder = wire_rules(builder, bus, &parts.rules);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
-    let builder = wire_cluster_records(builder, bus, &registry.cluster, &cluster_info);
+    let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
     let builder = wire_time(builder, parts.wall_clock, parts.persist_timezone);
     wire_web_ui(builder, parts.web_assets).build()
@@ -1002,11 +1006,25 @@ const CLUSTER_RECORD_ROUTES: [(RouteKey, ClusterRecordKind, ClusterRecordRoute);
 ];
 
 #[inline(never)]
+fn relay_deps(
+    bus: &HttpBusDispatch,
+    relay: Arc<dyn dali2rust_domain::cluster_relay::ClusterRelayPort>,
+    operations: &Arc<dyn OperationReadPort>,
+) -> Arc<ClusterRelayDeps> {
+    Arc::new(ClusterRelayDeps {
+        publisher: bus.publisher.clone(),
+        bus_id: bus.bus_id,
+        correlation: Arc::clone(&bus.correlation),
+        relay,
+        operations: Arc::clone(operations),
+    })
+}
+
 fn wire_cluster_records(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     ports: &ClusterHttpPorts,
-    cluster: &Arc<dyn ClusterInfoHttpState>,
+    (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
 ) -> AppBuilder {
     let deps = Arc::new(ClusterRecordDeps {
         publisher: bus.publisher.clone(),
@@ -1015,13 +1033,14 @@ fn wire_cluster_records(
         state: Arc::clone(&ports.records),
         cluster: Arc::clone(cluster),
         apply_watch: Arc::clone(&ports.apply_watch),
+        relay: Arc::clone(relay),
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,
     });
     let builder = CLUSTER_RECORD_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
         builder.with_handler(key, Box::new(ClusterRecordHandler::new(Arc::clone(&deps), kind, route)))
     });
-    wire_cluster_parts(builder, bus, ports, cluster)
+    wire_cluster_parts(builder, bus, ports, (cluster, relay))
 }
 
 const CLUSTER_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 8] = [
@@ -1035,11 +1054,18 @@ const CLUSTER_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 8] 
     (RouteKey::ClusterScenePartDelete, ClusterRecordKind::Scene, ClusterPartRoute::Delete),
 ];
 
+const CLUSTER_NODE_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 4] = [
+    (RouteKey::ClusterNodeChannelPartPut, ClusterRecordKind::Channel, ClusterPartRoute::Put),
+    (RouteKey::ClusterNodeChannelPartDelete, ClusterRecordKind::Channel, ClusterPartRoute::Delete),
+    (RouteKey::ClusterNodeScenePartPut, ClusterRecordKind::Scene, ClusterPartRoute::Put),
+    (RouteKey::ClusterNodeScenePartDelete, ClusterRecordKind::Scene, ClusterPartRoute::Delete),
+];
+
 fn wire_cluster_parts(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     ports: &ClusterHttpPorts,
-    cluster: &Arc<dyn ClusterInfoHttpState>,
+    (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
 ) -> AppBuilder {
     let deps = Arc::new(ClusterPartDeps {
         publisher: bus.publisher.clone(),
@@ -1051,8 +1077,13 @@ fn wire_cluster_parts(
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,
     });
-    CLUSTER_PART_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
+    let builder = CLUSTER_PART_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
         builder.with_handler(key, Box::new(ClusterPartHandler::new(Arc::clone(&deps), kind, route)))
+    });
+    CLUSTER_NODE_PART_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
+        let own = Box::new(ClusterPartHandler::new(Arc::clone(&deps), kind, route));
+        let relayed = ClusterNodePartWriteHandler::new(Arc::clone(relay), Arc::clone(cluster), own, (kind, route));
+        builder.with_handler(key, Box::new(relayed))
     })
 }
 

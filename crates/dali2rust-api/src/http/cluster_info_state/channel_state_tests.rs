@@ -77,6 +77,14 @@ impl ClusterInfoHttpState for Counted {
         self.shared_wire.then_some(WIRE_OWNER)
     }
 
+    fn own_number(&self) -> u8 {
+        0
+    }
+
+    fn relay_home(&self) -> Option<u8> {
+        None
+    }
+
     fn record_write_block(&self) -> Result<u8, &'static str> {
         Ok(0)
     }

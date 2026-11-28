@@ -9,6 +9,7 @@ use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
+use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, MockNetworkLink, SharedWire, Speaker};
 use serde_json::{json, Value};
 
@@ -53,6 +54,7 @@ fn node_on(hub: &Arc<ClusterHub>, board: &Board, wire: &Wire, period_ms: u32) ->
         binder: Arc::new(ClusterHubBinder::new(Arc::clone(hub), board.address)),
         timing: PresenceTiming::every_ms(period_ms),
         boot_epoch: fixed_boot_epoch(board.epoch),
+        relay: RelayComposition::default(),
     };
     let link = MockNetworkLink::new(board.mac, Some(board.address), "cluster-node");
     let tap = wire.tap(SimDaliTransport::new(Vec::new()));

@@ -31,8 +31,8 @@ type Answer = Result<HttpResponse, HttpResponse>;
 const ONE_COMMIT: u32 = 1;
 const ADAPTER_PARAM: &str = "adapter_id";
 
-const PUT_KEYS: &[&str] = &["record", "send", "accept", "revision"];
-const PUT_READ_ONLY: &[&str] = &["adapter", "group", "scene"];
+pub(crate) const PUT_KEYS: &[&str] = &["record", "send", "accept", "revision"];
+pub(crate) const PUT_READ_ONLY: &[&str] = &["adapter", "group", "scene"];
 const RECORD_KEYS: &[&str] = &["number", "birth_mark"];
 const MARK_KEYS: &[&str] = &["generation", "nonce"];
 
@@ -45,7 +45,7 @@ pub enum ClusterPartRoute {
 }
 
 impl ClusterPartRoute {
-    const fn method(self) -> &'static str {
+    pub(crate) const fn method(self) -> &'static str {
         match self {
             Self::List | Self::Get => "GET",
             Self::Put => "PUT",
@@ -143,9 +143,7 @@ impl ClusterPartHandler {
     }
 
     fn path_key(&self, params: &HashMap<String, String>) -> Result<(u8, u8), HttpResponse> {
-        let adapter = parse_resource_id_param(params, ADAPTER_PARAM, u16::from(MAX_ADAPTERS) - 1)?;
-        let local = parse_resource_id_param(params, local_param(self.kind), u16::from(CLUSTER_PART_LOCALS) - 1)?;
-        Ok((adapter, local))
+        part_path_key(self.kind, params)
     }
 
     fn held(&self, adapter: u8, local: u8) -> Result<ClusterOwnPartDto, HttpResponse> {
@@ -175,6 +173,19 @@ impl ClusterPartHandler {
         let bus = self.deps.bus_id.0;
         let cmd = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, bus, None, payload);
         (corr, BusFrame::command(cmd))
+    }
+}
+
+pub(crate) fn part_path_key(kind: ClusterRecordKind, params: &HashMap<String, String>) -> Result<(u8, u8), HttpResponse> {
+    let adapter = parse_resource_id_param(params, ADAPTER_PARAM, u16::from(MAX_ADAPTERS) - 1)?;
+    let local = parse_resource_id_param(params, local_param(kind), u16::from(CLUSTER_PART_LOCALS) - 1)?;
+    Ok((adapter, local))
+}
+
+pub(crate) const fn path_segment(kind: ClusterRecordKind) -> &'static str {
+    match kind {
+        ClusterRecordKind::Channel => "channel-parts",
+        ClusterRecordKind::Scene => "scene-parts",
     }
 }
 
