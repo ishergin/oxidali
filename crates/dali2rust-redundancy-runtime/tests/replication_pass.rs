@@ -5,7 +5,7 @@ use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId};
 use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
 };
-use dali2rust_platform::http_fetch::{FetchError, HttpFetch};
+use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_redundancy_runtime::{
     run_pass, PassOutcome, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps,
     ReplicationSink, SliceDigest,
@@ -45,24 +45,27 @@ struct FakePeer {
 }
 
 impl HttpFetch for FakePeer {
-    fn get(&self, _base: &str, path: &str) -> Result<Vec<u8>, FetchError> {
+    fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
+        let path = request.path;
+        if request.method == "POST" {
+            self.asked.lock().unwrap().push(format!("POST {path}"));
+            return Ok(FetchResponse { status: 204, body: Vec::new() });
+        }
         self.asked.lock().unwrap().push(path.to_string());
         if self.unreachable.load(Ordering::Relaxed) {
-            return Err(FetchError::Transport("peer down".to_string()));
+            return Err(FetchError::Connect("peer down".to_string()));
         }
         if path == "/api/v1/config/slices" {
-            return Ok(self.manifest.clone().into_bytes());
+            return Ok(FetchResponse { status: 200, body: self.manifest.clone().into_bytes() });
         }
-        self.bodies
+        Ok(self
+            .bodies
             .iter()
             .find(|(p, _)| p == path)
-            .map(|(_, b)| b.clone())
-            .ok_or(FetchError::Status(404))
-    }
-
-    fn post(&self, _base: &str, path: &str) -> Result<(), FetchError> {
-        self.asked.lock().unwrap().push(format!("POST {path}"));
-        Ok(())
+            .map_or(FetchResponse { status: 404, body: Vec::new() }, |(_, b)| FetchResponse {
+                status: 200,
+                body: b.clone(),
+            }))
     }
 }
 

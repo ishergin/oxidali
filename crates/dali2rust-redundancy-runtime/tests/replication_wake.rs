@@ -12,7 +12,7 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
 };
-use dali2rust_platform::http_fetch::{FetchError, HttpFetch};
+use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
@@ -72,17 +72,15 @@ impl Peer {
 }
 
 impl HttpFetch for Peer {
-    fn get(&self, _base: &str, path: &str) -> Result<Vec<u8>, FetchError> {
-        self.asked.lock().unwrap().push((format!("GET {path}"), Instant::now()));
-        Ok(b"[]".to_vec())
-    }
-
-    fn post(&self, _base: &str, path: &str) -> Result<(), FetchError> {
-        self.asked.lock().unwrap().push((format!("POST {path}"), Instant::now()));
-        if let Some(hook) = self.during_post.get() {
-            hook();
+    fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
+        self.asked.lock().unwrap().push((format!("{} {}", request.method, request.path), Instant::now()));
+        if request.method == "POST" {
+            if let Some(hook) = self.during_post.get() {
+                hook();
+            }
+            return Ok(FetchResponse { status: 204, body: Vec::new() });
         }
-        Ok(())
+        Ok(FetchResponse { status: 200, body: b"[]".to_vec() })
     }
 }
 
