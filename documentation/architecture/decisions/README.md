@@ -22,7 +22,7 @@ Scope: why the system is built this way. How it works is in the
 | [013](ADR-013-wire-priority-and-yield-granularity.md) | Wire priority, yield granularity | Amended by 016, 017 | Who yields and where, by command kind |
 | [014](ADR-014-gear-model-and-second-dali-endpoint.md) | One gear model | Accepted | Shared model; host sim plays the foreign master |
 | [015](ADR-015-routed-event-delivery.md) | Routed events | Amended by 021 | Route by declared kind; undeclared is silent |
-| [016](ADR-016-input-devices-and-rule-engine.md) | Input devices, rule engine | Accepted | Part 103 on one transport; bounded rules from source |
+| [016](ADR-016-input-devices-and-rule-engine.md) | Input devices, rule engine | Amended by 036 | Part 103 on one transport; bounded rules from source |
 | [017](ADR-017-dali-transactions-and-frame-priority.md) | Transactions, frame priority | Amended by 020, 030 | Priority by purpose; §9.2 transactions |
 | [018](ADR-018-controller-redundancy.md) | Controller redundancy | Amended by 030 | DiiA 351 arbitration; HTTP config pull |
 | [019](ADR-019-standby-dali-endpoint.md) | Host standby endpoint | Deferred | Coprocessor design; nothing built |
@@ -41,7 +41,8 @@ Scope: why the system is built this way. How it works is in the
 | [032](ADR-032-installation-and-node-identity.md) | Installation and node identity | Amended by 035 | `controller_id` is the pair's installation; `node_id` and the hostname come from the node's MAC |
 | [033](ADR-033-mqtt-rule-trigger.md) | MQTT rule trigger | Accepted | Exact topics the bridge subscribes from a read port; one required event per message; a subscription's retained replay fires nothing |
 | [034](ADR-034-the-websocket-socket-belongs-to-a-worker.md) | The WebSocket socket belongs to a worker | Accepted | `for_async_req` takes the socket off the httpd task; our own frame codec; the last owner completes the request |
-| [035](ADR-035-cluster-of-installations-over-udp.md) | The cluster | Accepted | UDP broadcast in one L2 segment, unsigned; a node is an installation; a channel is a record with a home node |
+| [035](ADR-035-cluster-of-installations-over-udp.md) | The cluster | Amended by 036 | UDP broadcast in one L2 segment, unsigned; a node is an installation; a channel is a record with a home node |
+| [036](ADR-036-cluster-targets-in-the-rule-language.md) | Cluster targets in the rule language | Accepted | `cluster.lamp`, `.channel`, `.scene`, `.input` by numbers; ranges at compile time, refusals with a cause at execution; this node's number is local |
 
 A new record takes the next number and the same sections (`Status`, `Date`, `Context`,
 `Decision`, `Consequences`). A later decision that changes an earlier one is merged into

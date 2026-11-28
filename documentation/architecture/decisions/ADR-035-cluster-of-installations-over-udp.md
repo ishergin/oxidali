@@ -1,6 +1,6 @@
 # ADR-035: The cluster: installations on one Ethernet segment, channels as records
 
-Status: Accepted; amends ADR-032
+Status: Accepted; amends ADR-032; amended by ADR-036
 Date: 2026-11-26
 
 ## Context
@@ -313,7 +313,8 @@ channel is a new entity. When two nodes are set to be the face, the lower number
   input devices goes out in one `ClusterInputs` frame, whose ceiling is 768 against 767,
   k = 12. The floor of
   internal SRAM moves only by a census on the board.
-- Rule targets across nodes are a later stage and get a record of their own. The stages are in the
+- Rule targets across nodes are decided in
+  [ADR-036](ADR-036-cluster-targets-in-the-rule-language.md). The stages are in the
   [roadmap](../../product-design/roadmap.md); the module's design is in
   [`cluster`](../../product-design/runtime-modules/cluster/README.md).
 - BDD drives a node through HTTP, the WebSocket and the hub double, with a scenario playing

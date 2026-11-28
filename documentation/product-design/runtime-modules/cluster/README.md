@@ -23,8 +23,9 @@
 кластера, а не плата;
 происхождения кластера в контракте (`Origin::Cluster`, `Origin::ClusterHcl` и их
 `RuntimeSource`) —
-[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; порядок
-стадий — [`../../roadmap.md`](../../roadmap.md) §I6.
+[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; цели в
+правилах — [`../rules-engine/cluster-targets.md`](../rules-engine/cluster-targets.md);
+порядок стадий — [`../../roadmap.md`](../../roadmap.md) §I6.
 
 ## Замысел
 
