@@ -272,6 +272,7 @@ struct NodeSender<'a> {
     digest: u64,
     announcer: Announcer,
     info_digest: u64,
+    settings_changes: u32,
     input_announcer: InputAnnouncer,
     inputs_digest: u64,
     round: BlockRound,
@@ -301,6 +302,7 @@ impl<'a> NodeSender<'a> {
             digest,
             announcer: Announcer::new(),
             info_digest: 0,
+            settings_changes: 0,
             input_announcer: InputAnnouncer::new(),
             inputs_digest: 0,
             round: BlockRound::new(),
@@ -547,7 +549,7 @@ impl<'a> NodeSender<'a> {
 
     fn info_digest(&self, now_ms: u32) -> u64 {
         let mut hasher = DefaultHasher::new();
-        (self.ports.info.changes(now_ms), self.announcer.announced()).hash(&mut hasher);
+        (self.ports.info.changes(now_ms), self.announcer.announced(), self.settings_changes).hash(&mut hasher);
         for node in 0..NODE_COUNT {
             let held = self.ports.info.info_held(node).is_some();
             (held && self.ports.presence.member_heard(node, now_ms)).hash(&mut hasher);
@@ -586,6 +588,7 @@ impl<'a> NodeSender<'a> {
     }
 
     fn on_settings_changed(&mut self) {
+        self.settings_changes = self.settings_changes.wrapping_add(1);
         self.announcer.note_settings_changed();
         self.input_announcer.note_changed();
         self.next_slot_ms = monotonic_ms();

@@ -90,6 +90,10 @@ const CONFLICTS: Record<string, Refusal> = {
     field: 'part',
     text: 'The record was deleted or created again since this page read it; nothing was linked.',
   },
+  cluster_part_taken: {
+    field: 'part',
+    text: 'The group or scene is the part of another record; nothing was moved.',
+  },
   cluster_record_linked: {
     field: 'part',
     text: 'The record already has a part of this node on this adapter; the row reads again.',

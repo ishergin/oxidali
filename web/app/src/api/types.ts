@@ -451,6 +451,10 @@ export interface ClusterPart {
 
 export type ClusterPartLink = 'live' | 'orphan' | 'unknown'
 
+export interface ClusterOwnPart extends ClusterPart {
+  link: ClusterPartLink
+}
+
 export type ClusterWireHolding = 'other_record' | 'nothing'
 
 export interface ClusterWireFault {
@@ -620,6 +624,7 @@ export interface ClusterPartWrite {
   record: ClusterPartRecord
   send: boolean
   accept: boolean
+  revision?: number
 }
 
 export interface ClusterCommandSent {

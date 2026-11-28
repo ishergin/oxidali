@@ -261,7 +261,7 @@ impl<'a> ClusterView<'a> {
     }
 }
 
-const fn record_ref(record: ClusterPartRecordDto) -> ClusterRecordRef {
+pub(crate) const fn record_ref(record: ClusterPartRecordDto) -> ClusterRecordRef {
     let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
     ClusterRecordRef { number: record.number, mark }
 }

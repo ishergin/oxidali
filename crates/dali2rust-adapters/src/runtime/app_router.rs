@@ -932,10 +932,9 @@ fn wire_cluster(
         bus.confirmation_timeout_ms,
         Arc::clone(presence),
     );
-    let builder = builder
+    builder
         .with_handler(RouteKey::ClusterSettingsGet, read(&ports.state, ClusterSettingsGetHandler::new))
-        .with_handler(RouteKey::ClusterSettingsPatch, Box::new(patch));
-    wire_cluster_parts(builder, bus, ports)
+        .with_handler(RouteKey::ClusterSettingsPatch, Box::new(patch))
 }
 
 #[inline(never)]
@@ -1019,9 +1018,10 @@ fn wire_cluster_records(
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,
     });
-    CLUSTER_RECORD_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
+    let builder = CLUSTER_RECORD_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
         builder.with_handler(key, Box::new(ClusterRecordHandler::new(Arc::clone(&deps), kind, route)))
-    })
+    });
+    wire_cluster_parts(builder, bus, ports, cluster)
 }
 
 const CLUSTER_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 8] = [
@@ -1035,12 +1035,18 @@ const CLUSTER_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 8] 
     (RouteKey::ClusterScenePartDelete, ClusterRecordKind::Scene, ClusterPartRoute::Delete),
 ];
 
-fn wire_cluster_parts(builder: AppBuilder, bus: &HttpBusDispatch, ports: &ClusterHttpPorts) -> AppBuilder {
+fn wire_cluster_parts(
+    builder: AppBuilder,
+    bus: &HttpBusDispatch,
+    ports: &ClusterHttpPorts,
+    cluster: &Arc<dyn ClusterInfoHttpState>,
+) -> AppBuilder {
     let deps = Arc::new(ClusterPartDeps {
         publisher: bus.publisher.clone(),
         slots: Arc::clone(&bus.slots),
         correlation: Arc::clone(&bus.correlation),
         state: Arc::clone(&ports.parts),
+        cluster: Arc::clone(cluster),
         apply_watch: Arc::clone(&ports.apply_watch),
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,

@@ -9,9 +9,11 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{CLUSTER_PART_LOCALS, MAX_ADAPTERS};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
+use crate::http::cluster_info_state::{record_ref as part_record, ClusterInfoHttpState, ClusterPartLink as LinkStanding};
 use crate::http::cluster_parts_state::{ClusterPartDto, ClusterPartsHttpState};
 use crate::http::cluster_settings_state::ClusterSettingsApplyWatch;
 use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
@@ -29,8 +31,8 @@ type Answer = Result<HttpResponse, HttpResponse>;
 const ONE_COMMIT: u32 = 1;
 const ADAPTER_PARAM: &str = "adapter_id";
 
-const PUT_KEYS: &[&str] = &["record", "send", "accept"];
-const PUT_READ_ONLY: &[&str] = &["adapter", "group", "scene", "revision"];
+const PUT_KEYS: &[&str] = &["record", "send", "accept", "revision"];
+const PUT_READ_ONLY: &[&str] = &["adapter", "group", "scene"];
 const RECORD_KEYS: &[&str] = &["number", "birth_mark"];
 const MARK_KEYS: &[&str] = &["generation", "nonce"];
 
@@ -57,6 +59,7 @@ pub struct ClusterPartDeps {
     pub slots: Arc<PendingConfirmationSlots>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub state: Arc<dyn ClusterPartsHttpState>,
+    pub cluster: Arc<dyn ClusterInfoHttpState>,
     pub apply_watch: Arc<dyn ClusterSettingsApplyWatch>,
     pub bus_id: BusId,
     pub timeout_ms: u64,
@@ -95,16 +98,27 @@ impl ApiHandler for ClusterPartHandler {
     }
 }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct ClusterOwnPartDto {
+    #[serde(flatten)]
+    pub part: ClusterPartDto,
+    pub link: LinkStanding,
+}
+
+fn own_part(cluster: &dyn ClusterInfoHttpState, kind: ClusterRecordKind, part: ClusterPartDto) -> ClusterOwnPartDto {
+    ClusterOwnPartDto { link: cluster.link(kind, part_record(part.record)), part }
+}
+
 impl ClusterPartHandler {
     fn list(&self) -> HttpResponse {
-        let (kind, state) = (self.kind, Arc::clone(&self.deps.state));
+        let (kind, state, cluster) = (self.kind, Arc::clone(&self.deps.state), Arc::clone(&self.deps.cluster));
         HttpResponse::json_stream(
             200,
             Box::new(move |w: &mut dyn Write| {
                 write!(w, "{{\"{}\":[", list_key(kind))?;
                 let keys = state.cluster_part_keys(kind);
                 let parts = keys.iter().filter_map(|(adapter, local)| state.cluster_part_dto(kind, adapter, local));
-                write_json_array_items(w, parts)?;
+                write_json_array_items(w, parts.map(|part| own_part(&*cluster, kind, part)))?;
                 w.write_all(b"]}")
             }),
         )
@@ -117,8 +131,8 @@ impl ClusterPartHandler {
 
     fn put(&self, params: &HashMap<String, String>, body: &[u8]) -> Answer {
         let (adapter, local) = self.path_key(params)?;
-        let link = part_link(&parse_body_object(body, PUT_KEYS, PUT_READ_ONLY)?)?;
-        self.commit(adapter, local, Some(link))?;
+        let write = part_write(&parse_body_object(body, PUT_KEYS, PUT_READ_ONLY)?)?;
+        self.commit(adapter, local, Some(write))?;
         Ok(json_stream_dto(self.held(adapter, local)?))
     }
 
@@ -134,23 +148,25 @@ impl ClusterPartHandler {
         Ok((adapter, local))
     }
 
-    fn held(&self, adapter: u8, local: u8) -> Result<ClusterPartDto, HttpResponse> {
-        self.deps.state.cluster_part_dto(self.kind, adapter, local).ok_or_else(|| json_err(404, "not_found"))
+    fn held(&self, adapter: u8, local: u8) -> Result<ClusterOwnPartDto, HttpResponse> {
+        let part = self.deps.state.cluster_part_dto(self.kind, adapter, local).ok_or_else(|| json_err(404, "not_found"))?;
+        Ok(own_part(&*self.deps.cluster, self.kind, part))
     }
 
-    fn commit(&self, adapter: u8, local: u8, link: Option<ClusterPartLink>) -> Result<(), HttpResponse> {
+    fn commit(&self, adapter: u8, local: u8, write: Option<PartWrite>) -> Result<(), HttpResponse> {
         let deps = &self.deps;
         let before = deps.apply_watch.cluster_settings_applied_load();
-        let batch = self.batch(adapter, local, link);
+        let batch = self.batch(adapter, local, write);
         publish_batch_and_wait_for_success(&deps.publisher, &deps.slots, deps.timeout_ms, batch)?;
         let watch = Arc::clone(&deps.apply_watch);
         let budget = APPLY_WATCH_BUDGET_MS.min(deps.timeout_ms);
         wait_apply_counter(move || watch.cluster_settings_applied_load(), before, ONE_COMMIT, budget)
     }
 
-    fn batch(&self, adapter: u8, local: u8, link: Option<ClusterPartLink>) -> Vec<(u64, BusFrame)> {
+    fn batch(&self, adapter: u8, local: u8, write: Option<PartWrite>) -> Vec<(u64, BusFrame)> {
         let series = self.deps.correlation.next_id();
-        let part = ClusterPartUpdateCommand { series, kind: self.kind, adapter, local, link };
+        let (link, replaces) = write.map_or((None, None), |write| (Some(write.link), write.replaces));
+        let part = ClusterPartUpdateCommand { series, kind: self.kind, adapter, local, link, replaces };
         let commit = ClusterSettingsCommitCommand { series, frames: 1 };
         vec![self.frame(self.deps.correlation.next_id(), part), self.frame(series, commit)]
     }
@@ -209,6 +225,17 @@ fn part_link(obj: &JsonObject) -> Result<ClusterPartLink, HttpResponse> {
     Ok(ClusterPartLink { record, send: flag(obj, "send")?, accept: flag(obj, "accept")? })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PartWrite {
+    pub link: ClusterPartLink,
+    pub replaces: Option<u32>,
+}
+
+pub(crate) fn part_write(obj: &JsonObject) -> Result<PartWrite, HttpResponse> {
+    let replaces = if obj.contains_key("revision") { Some(uint(obj, "revision")?) } else { None };
+    Ok(PartWrite { link: part_link(obj)?, replaces })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +272,22 @@ mod tests {
             serde_json::json!({ "record": { "number": 1, "birth_mark": mark }, "send": true }),
         ];
         refused.into_iter().for_each(|value| assert_eq!(link(value.clone()), None, "{value}"));
+    }
+
+    #[test]
+    fn a_write_names_the_part_it_replaces_by_its_revision_or_names_none() {
+        let mark = serde_json::json!({ "generation": 1, "nonce": 5 });
+        let base = serde_json::json!({ "record": { "number": 40, "birth_mark": mark }, "send": true, "accept": true });
+        let with = |revision: Value| {
+            let mut obj = base.as_object().expect("object").clone();
+            obj.insert("revision".into(), revision);
+            part_write(&obj).ok().map(|write| write.replaces)
+        };
+        assert_eq!(part_write(base.as_object().expect("object")).ok().map(|write| write.replaces), Some(None));
+        assert_eq!(with(serde_json::json!(7)), Some(Some(7)));
+        assert_eq!(with(serde_json::json!(-1)), None);
+        assert_eq!(with(serde_json::json!(1_u64 << 32)), None);
+        assert_eq!(with(Value::Null), None);
     }
 
     #[test]

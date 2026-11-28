@@ -70,7 +70,7 @@ import type {
   ClusterNodeInputs,
   ClusterNodeLamps,
   ClusterNodePart,
-  ClusterPart,
+  ClusterOwnPart,
   ClusterPartWrite,
   ClusterRecord,
   ClusterRecordCreate,
@@ -378,7 +378,7 @@ export const api = {
   clusterNodeParts: async (kind: ClusterRecordKind, node: number) =>
     (await get<Record<string, ClusterNodePart[]>>(`/cluster/nodes/${node}/${partsPath(kind)}`))[PARTS[kind]],
   putClusterPart: (kind: ClusterRecordKind, adapter: number, local: number, body: ClusterPartWrite) =>
-    put<ClusterPart>(`/cluster/${partsPath(kind)}/${adapter}/${local}`, body),
+    put<ClusterOwnPart>(`/cluster/${partsPath(kind)}/${adapter}/${local}`, body),
   deleteClusterPart: (kind: ClusterRecordKind, adapter: number, local: number) =>
     del<null>(`/cluster/${partsPath(kind)}/${adapter}/${local}`),
   clusterChannelTarget: (number: number, body: TargetStateRequest) =>

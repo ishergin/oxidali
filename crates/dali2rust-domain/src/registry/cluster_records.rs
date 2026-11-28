@@ -46,6 +46,7 @@ pub enum ClusterRecordConflict {
     RecordNotLive,
     RecordLinked,
     BlockUnsettled,
+    PartTaken,
 }
 
 impl ClusterRecordConflict {
@@ -61,6 +62,7 @@ impl ClusterRecordConflict {
             Self::RecordNotLive => "cluster_record_not_live",
             Self::RecordLinked => "cluster_record_linked",
             Self::BlockUnsettled => "cluster_block_unsettled",
+            Self::PartTaken => "cluster_part_taken",
         }
     }
 }

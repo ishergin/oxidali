@@ -184,17 +184,27 @@ async fn hub_carries_no_info(world: &mut DaliWorld, window_ms: u64) {
     assert_eq!(pages, 0, "this controller sent {pages} info pages");
 }
 
-// CLU-073
-#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channels?$"#)]
-async fn ws_cluster_info(world: &mut DaliWorld, node: u64, source: String, channels: u64) {
+fn wait_cluster_info(world: &mut DaliWorld, node: u64, source: &str, field: &str, count: u64) {
     let client = world.ws_clients.last_mut().expect("an open WebSocket connection");
     let frame = client.wait_for(|frame| {
         let rows = frame["payload"]["nodes"].as_array().cloned().unwrap_or_default();
         frame["type"] == "ClusterInfo"
             && frame["channel"] == "cluster"
-            && rows.iter().any(|row| row["node"] == node && row["source"] == source.as_str() && row["channels"] == channels)
+            && rows.iter().any(|row| row["node"] == node && row["source"] == source && row[field] == count)
     });
-    assert!(frame.is_some(), "no ClusterInfo frame showed node {node} as {source} with {channels} channels");
+    assert!(frame.is_some(), "no ClusterInfo frame showed node {node} as {source} with {count} {field}");
+}
+
+// CLU-073
+#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channels?$"#)]
+async fn ws_cluster_info(world: &mut DaliWorld, node: u64, source: String, channels: u64) {
+    wait_cluster_info(world, node, &source, "channels", channels);
+}
+
+// CLU-260
+#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channel parts?$"#)]
+async fn ws_cluster_info_parts(world: &mut DaliWorld, node: u64, source: String, parts: u64) {
+    wait_cluster_info(world, node, &source, "channel_parts", parts);
 }
 
 // CLU-074 CLU-075 CLU-204

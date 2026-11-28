@@ -255,7 +255,7 @@ pub(crate) fn hydrate_scene_copies_inner(inner: &mut Inner, slice: &PersistableC
 #[cfg(test)]
 mod tests {
     use dali2rust_contracts::msg::{ClusterPartLink, ClusterPartUpdateCommand};
-    use dali2rust_domain::registry::MAX_CLUSTER_PARTS_PER_KIND;
+    use dali2rust_domain::registry::{ClusterPartReadPort, MAX_CLUSTER_PARTS_PER_KIND};
 
     use super::super::cluster_settings::ClusterPatch;
     use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
@@ -278,7 +278,8 @@ mod tests {
     fn link_on(registry: &RegistryStore, adapter: u8, local: u8, record: Option<ClusterRecordRef>) {
         let link = record.map(|record| ClusterPartLink { record, send: true, accept: true });
         let kind = CHANNEL;
-        commit(registry, ClusterPatch::Part(ClusterPartUpdateCommand { series: SERIES, kind, adapter, local, link }));
+        let replaces = registry.cluster_part(kind, adapter, local).map(|held| held.revision);
+        commit(registry, ClusterPatch::Part(ClusterPartUpdateCommand { series: SERIES, kind, adapter, local, link, replaces }));
     }
 
     fn link(registry: &RegistryStore, local: u8, record: Option<ClusterRecordRef>) {
