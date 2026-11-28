@@ -316,12 +316,12 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .picker .pfoot { border-top: 1px solid var(--border-soft); font-size: 11.5px; color: var(--text-muted); }
 .picker .pfoot b { color: var(--text); }
 .plist { max-height: 200px; overflow-y: auto; border-top: 1px solid var(--border-soft); }
-.prow { display: grid; grid-template-columns: 20px 82px 1fr auto; align-items: center; gap: 6px; padding: 5px 9px; font-size: 12px; cursor: pointer; }
-.prow + .prow { border-top: 1px solid var(--border-soft); }
-.prow .a { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); }
-.prow .also { font-size: 11px; color: var(--text-faint); text-align: right; }
-.prow.off { cursor: default; color: var(--text-faint); }
-.prow input { accent-color: var(--accent); margin: 0; }
+.picker .prow { display: grid; grid-template-columns: 20px 82px 1fr auto; align-items: center; gap: 6px; padding: 5px 9px; font-size: 12px; cursor: pointer; }
+.picker .prow + .prow { border-top: 1px solid var(--border-soft); }
+.picker .prow .a { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); }
+.picker .prow .also { font-size: 11px; color: var(--text-faint); text-align: right; }
+.picker .prow.off { cursor: default; color: var(--text-faint); }
+.picker .prow input { accent-color: var(--accent); margin: 0; }
 
 /* After Apply each node's row of the channel says what happened there, in
    words, with its verdict: a partial success is drawn as it is. */
