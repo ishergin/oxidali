@@ -41,6 +41,7 @@
 | Сообщения брокера | `MqttRuleMessageEvent` | MQTT bridge | правила (`when mqtt`) | **required** |
 | Кластер | `ClusterStateChangedEvent` | воркер кластера | WS | best-effort |
 | Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS | **required** |
+| Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
 | Загрузка и сервис | `IpAddressAssignedEvent`, `PersistenceLoadResultEvent`, `StatsReportedEvent`, `DaliEventPayload` | композиция; `DaliWorker` | дисплей и кластер; остальные observed-only | best-effort |
 
 ## Изменения реестра
@@ -255,6 +256,11 @@
   неоткуда, поэтому оно идёт через `publish_required`. Его несёт WebSocket; правила и
   Home Assistant его пока не читают, и в `OBSERVED_ONLY_EVENTS` его нет, потому что у него
   есть потребитель.
+- `ClusterRelayOutcomeEvent` — шаг записи, переданной другому узлу: корреляция операции,
+  узел, исход (`sent`, `applied`, `refused`, `unreachable`, `unknown`, `not_applied`),
+  HTTP-статус соседа и его `error` и `message` до 32 байт или причина. Единственный носитель
+  исхода, поэтому идёт через `publish_required`; на одну передачу — не больше двух
+  ([`cluster-relay.md`](../rest-api/resources/cluster-relay.md)).
 
 ## Загрузка и сервис
 

@@ -116,12 +116,37 @@ record another node is home to, at a higher revision, and — after a home node 
 the records of its own block, taken back from the copies its peers hold, each named by a
 part of the peer that announces it.
 
-An edit of another node's part is relayed over HTTP by the node the browser has open: one
-thread, one connection, an answer of `202` with an operation, and an outcome the neighbour
-announces itself, so a request that got no answer is unknown rather than failed. A browser
-writing to each node directly was refused — the router sees no request headers and serves
-no `OPTIONS`, and a browser often reaches one node only — as were nodes pulling their part
-from the home node, an edit carried by a datagram, and no remote edit at all.
+A write of another node's setting is relayed over HTTP by the node the browser has open,
+and the target serves it as it serves any other request: its own route, its own checks, its
+own registry worker. The routes that relay are the node part routes,
+`/api/v1/cluster/nodes/{k}/channel-parts/…` and `…/scene-parts/…`, which with this node's own
+number are the own routes, and the record routes when the number lies in another node's
+block. The body travels as the own route takes it, revision included, to the target's own
+path marked `relayed`; a create adds a `nonce` that only a relayed request may carry.
+
+A relay is checked here before it is accepted: the body as the own route would check it, the
+neighbour heard and live, this node not the standby, a place in a bounded queue. A refusal
+answers at once with its cause; an accepted relay answers `202` with an operation of type
+`cluster_relay`. One relay thread, a runner of its own, sends one request at a time on one
+connection, with a connect timeout and a total deadline; neither the httpd task nor a cluster
+thread ever waits on a neighbour.
+
+The operation is queued, then sent, then ends: applied on a success, refused with the
+neighbour's status, error and message word for word on a `4xx`, unreachable when no
+connection was made. A request whose answer is lost — a deadline, a `5xx`, a `202` — is
+unknown, and the neighbour's next whole info set resolves it: applied when it shows the
+change, not applied when a set opened a settle window after the request shows it absent.
+An unknown that no set resolves ends with the operation's own lifetime.
+
+The operation id is derived from the request — node, method, path and body — and is the
+retry key: a repeat while the operation is known names the same operation and sends nothing.
+A repeat that reaches the neighbour anyway writes nothing twice: a part write is a value, a
+rename and a delete carry a revision, and a create carries the nonce derived from the same
+key, which the neighbour recognises before it looks at the number.
+
+A browser writing to each node directly was refused — the router sees no request headers
+and serves no `OPTIONS`, and a browser often reaches one node only — as were nodes pulling
+their part from the home node, an edit carried by a datagram, and no remote edit at all.
 
 ### Loops
 
@@ -320,6 +345,8 @@ channel is a new entity. When two nodes are set to be the face, the lower number
 - BDD drives a node through HTTP, the WebSocket and the hub double, with a scenario playing
   the neighbour in frames of the production codec. The hub is one more surface of
   [ADR-004](ADR-004-bdd-black-box-boundary.md), as the broker side of the MQTT double is.
+  The neighbour's REST is reached through the `HttpFetch` and `NeighbourAddress` ports, and
+  BDD plays it with a scripted fetch double at that port, one more surface of ADR-004.
   What needs two composed stacks is a crate integration test.
 - Not promised: delivery, exactly one wire owner, and equal levels after a lost or dropped
   `UP`, `DOWN` or step between segments — the next absolute command brings the segments

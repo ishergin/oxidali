@@ -50,6 +50,10 @@ flash, XIP and cache discipline → [08](08-dali-phy-and-transport.md); threadin
   next state and info sets in PSRAM as well. The input cache holds two sets of 32 devices
   × 32 instances and the last eight events of the board's run for each node slot, about
   37 KiB a node and under 300 KiB for all eight, a ceiling its size test holds.
+- A relayed write is a fixed-size job of about 680 B — a path of at most 64 B and a body
+  of at most 512 B, a longer one refused `413` — built on the httpd stack and boxed, so it
+  lands in PSRAM; the queue holds at most eight. The request and the neighbour's answer are
+  vectors from 256 B, PSRAM first, and the answer is cut at `MAX_FETCH_BYTES`.
 - Internal only, allocated by name: everything the PHY interrupt touches
   ([ADR-003](decisions/ADR-003-isr-owned-phy.md)) and anything a driver needs in internal
   memory. Rust atomics and mutex data may live in PSRAM on the XIP image — the P4's
@@ -116,7 +120,7 @@ unless named.
 | `OTA_UPDATE_STACK` | 16 KiB | One update, spawned fallibly when it starts |
 | `COMMAND_WORKER_STACK` | 12 KiB | Deep executors: DALI worker, rules worker |
 | `STATE_WORKER_STACK` | 10 KiB | Workers that own state and build views: registry, operation tracker |
-| `EVENT_WORKER_STACK` | 8 KiB | Workers that route small payloads: projector, sniffer translator, apply orchestrator, HCL, poller, WebSocket, MQTT, replication, the cluster's `cluster_tx` and `cluster_rx`, whose datagram buffers are in PSRAM; the boot verifier; the `ws-client` senders of the WebSocket clients ([02](02-runtime-and-threading.md)), up to 64 KiB under the four-client cap and kept once started |
+| `EVENT_WORKER_STACK` | 8 KiB | Workers that route small payloads: projector, sniffer translator, apply orchestrator, HCL, poller, WebSocket, MQTT, replication, the cluster's `cluster_tx` and `cluster_rx`, whose datagram buffers are in PSRAM, and its `cluster_relay` runner, started at the first relayed write and kept; the boot verifier; the `ws-client` senders of the WebSocket clients ([02](02-runtime-and-threading.md)), up to 64 KiB under the four-client cap and kept once started |
 | `RING_CONSUMER_STACK` | 8 KiB | Ring and driver pollers: `dali-sniff`, IP watcher |
 | `DISPLAY_WORKER` | 6 KiB | Display worker, SNTP watcher |
 | `ARBITRATION_WORKER_STACK` | 4 KiB | Arbitration probe worker |

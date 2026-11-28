@@ -46,6 +46,9 @@
 | `PUT` | `/api/v1/cluster/scene-parts/{adapter_id}/{scene_id}` | `200` — записанная часть |
 | `DELETE` | `/api/v1/cluster/scene-parts/{adapter_id}/{scene_id}` | `204` |
 
+Запись части или записи другого узла этот узел передаёт соседу:
+[`cluster-relay.md`](cluster-relay.md).
+
 `PATCH` — merge-patch с read-after-write. Правила, связывающие два поля, проверяются на
 сохранённых настройках вместе с патчем; отказанный патч не меняет ничего; пустой патч
 ничего не пишет и отвечает `200` текущими настройками и на резервной плате. Настройки
@@ -280,7 +283,7 @@
 | `DELETE` с номером узла вне `0..7` | `400 invalid_resource_id` |
 | Части узла, который не этот и о котором сведений нет | `404 not_found` |
 | Номер узла в пути частей узла вне `0..7` | `400 invalid_resource_id` |
-| Номер записи из блока другого узла | `409 conflict`, `message: cluster_number_of_another_node` |
+| Номер записи из блока другого узла, пока блок этого узла не отработан, или в переданном запросе ([`cluster-relay.md`](cluster-relay.md)) | `409 conflict`, `message: cluster_number_of_another_node` |
 | Номер записи уже занят | `409 conflict`, `message: cluster_number_taken` |
 | Все 16 номеров блока заняты | `409 conflict`, `message: cluster_block_full` |
 | Ревизия в `PATCH` или `DELETE` записи не текущая | `409 conflict`, `message: cluster_stale_revision` |
