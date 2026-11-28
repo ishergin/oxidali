@@ -29,7 +29,7 @@ fn up() -> LightVerb {
 }
 
 fn foreign(action: Action) -> ClusterCommandCommand {
-    ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true }
+    ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true, chain_depth: 0 }
 }
 
 fn drain(line: &mut HoldLine, now_ms: u32) -> Vec<Action> {

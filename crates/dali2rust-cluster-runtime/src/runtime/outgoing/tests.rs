@@ -15,7 +15,7 @@ fn channel(number: u8) -> RecordRef {
 fn setpoint(number: u8, level: u8) -> ClusterCommandCommand {
     let setpoint = LightSetpoint { power: PowerState::On, level: Some(level), color: None };
     let action = Action::Light { target: Target::Channel(channel(number)), verb: LightVerb::Setpoint(setpoint) };
-    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true }
+    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 }
 }
 
 fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
@@ -24,7 +24,7 @@ fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
 
 fn repeat_of(request: &ClusterCommandCommand, seq: u32) -> Repeat {
     let header = Header { cluster_tag: 1, sender_mac: [2, 0, 0, 0, 0, 1], boot_epoch: 3, node_no: 0, seq };
-    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None };
+    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 };
     Repeat { header, command }
 }
 
@@ -180,7 +180,7 @@ fn a_forwarded_setpoint_and_a_command_given_here_keep_their_own_flag_through_the
 
 fn on_channel(number: u8, setpoint: LightSetpoint, source: SourceClass) -> ClusterCommandCommand {
     let action = Action::Light { target: Target::Channel(channel(number)), verb: LightVerb::Setpoint(setpoint) };
-    ClusterCommandCommand { action, source, hold_hcl: true }
+    ClusterCommandCommand { action, source, hold_hcl: true, chain_depth: 0 }
 }
 
 fn warm_white() -> Option<ColorValue> {
@@ -235,7 +235,7 @@ fn a_recall_inside_the_spacing_replaces_a_waiting_setpoint_whole() {
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     assert_eq!(outgoing.admit(queued(2, setpoint(3, 150)), START_MS + 1), Admission::Later { superseded: None });
     let action = Action::Light { target: Target::Channel(channel(3)), verb: LightVerb::Transition(LevelTransition::RecallMaxLevel) };
-    let recall = queued(3, ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true });
+    let recall = queued(3, ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 });
     assert!(matches!(outgoing.admit(recall.clone(), START_MS + 2), Admission::Later { superseded: Some(_) }));
     assert!(matches!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::Repeat(_))));
     assert_eq!(outgoing.take_due(START_MS + TARGET_SPACING_MS, SHARED), Some(Due::Waiting(recall)));
@@ -243,12 +243,12 @@ fn a_recall_inside_the_spacing_replaces_a_waiting_setpoint_whole() {
 
 fn relative(number: u8, transition: LevelTransition) -> ClusterCommandCommand {
     let action = Action::Light { target: Target::Channel(channel(number)), verb: LightVerb::Transition(transition) };
-    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true }
+    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 }
 }
 
 fn stop_fade(number: u8) -> ClusterCommandCommand {
     let action = Action::Light { target: Target::Channel(channel(number)), verb: LightVerb::StopFade };
-    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true }
+    ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 }
 }
 
 fn drive(arrivals: &[(u32, Queued)], until_ms: u32) -> (Vec<(u32, u64)>, Vec<Admission>) {
@@ -371,7 +371,7 @@ fn copies_of_two_targets_never_cross_while_relative_verbs_wait() {
 }
 
 fn on_all(verb: LightVerb) -> ClusterCommandCommand {
-    ClusterCommandCommand { action: Action::Light { target: Target::All, verb }, source: SourceClass::Operator, hold_hcl: true }
+    ClusterCommandCommand { action: Action::Light { target: Target::All, verb }, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 }
 }
 
 fn level(level: u8) -> LightVerb {

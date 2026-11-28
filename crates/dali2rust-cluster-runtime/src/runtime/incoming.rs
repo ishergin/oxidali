@@ -1,18 +1,21 @@
 use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
-use dali2rust_bus::{BusFrame, BusSubscriberRx};
+use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx};
 use dali2rust_domain::registry::{ClusterPartReadPort, ClusterSettingsReadPort};
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, Gate, Stamp};
 use super::forwarding::Fact;
+use super::hint::{hint, publish_hint};
 use super::hold::{Carrier, ForeignHold};
 use super::shared::{CommandAdmission, CommandStanding, Heard, HeardCommand};
 use crate::frame::{Action, Command, Target, WireNote};
 
 pub(crate) struct CommandIntake {
+    pub(crate) publisher: BusPublisher,
+    pub(crate) bus_id: BusId,
     pub(crate) execution: Arc<ClusterExecution>,
     pub(crate) settings: Arc<dyn ClusterSettingsReadPort>,
     pub(crate) parts: Arc<dyn ClusterPartReadPort>,
@@ -23,7 +26,7 @@ pub(crate) struct CommandIntake {
 impl CommandIntake {
     pub(crate) fn take(&self, heard: HeardCommand, counters: &ClusterCounters) {
         match heard.heard {
-            Heard::Command(command) => self.take_command(&command, heard.admission, counters),
+            Heard::Command(command) => self.take_command(heard.node, &command, heard.admission, counters),
             Heard::Note(note) => self.take_note(&note, heard.admission, counters),
         }
     }
@@ -42,11 +45,12 @@ impl CommandIntake {
         }
     }
 
-    fn take_command(&self, command: &Command, admission: CommandAdmission, counters: &ClusterCounters) {
+    fn take_command(&self, node: u8, command: &Command, admission: CommandAdmission, counters: &ClusterCounters) {
         bump(&counters.commands_received_total);
         let Some(standing) = running_standing(admission, counters) else {
             return;
         };
+        publish_hint(&self.publisher, self.bus_id, hint(node, false, command));
         if let Action::Light { target: Target::Lamp(lamp), verb } = &command.action {
             return self.execution.execute_lamp(*lamp, verb, Stamp::of(command), standing.node).count_drop(counters);
         }

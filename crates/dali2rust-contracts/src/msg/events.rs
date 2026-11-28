@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::bounded::{FixedBytes24, FixedItems, FixedText32, FixedText48, FixedText64};
-use super::cluster::{ClusterRelayOutcome, ClusterSubject};
+use super::cluster::{ClusterHintTarget, ClusterRelayOutcome, ClusterSourceClass, ClusterSubject};
 use super::commands::{
     DaliProgramTarget, DaliSceneTargetState, GroupMembershipAction, SceneProgramAction,
 };
@@ -1025,6 +1025,21 @@ declare_bus_payloads! {
         status: u16::MAX,
         error: crate::msg::bounded::fixed_text_32(&"e".repeat(32)),
         message: crate::msg::bounded::fixed_text_32(&"m".repeat(32)),
+    };
+
+    pub struct ClusterCommandHintEvent {
+        pub node: u8,
+        pub outgoing: bool,
+        pub source: ClusterSourceClass,
+        pub chain_depth: u8,
+        pub target: ClusterHintTarget,
+    }
+    budget = ClusterCommandHintEvent {
+        node: u8::MAX,
+        outgoing: true,
+        source: ClusterSourceClass::ForeignMaster,
+        chain_depth: u8::MAX,
+        target: ClusterHintTarget::Scene { scene: u8::MAX, channel: Some(u8::MAX) },
     };
 
 }

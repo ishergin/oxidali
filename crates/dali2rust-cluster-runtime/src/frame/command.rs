@@ -43,9 +43,15 @@ pub struct Command {
     pub source: SourceClass,
     pub hold_hcl: bool,
     pub executed_on_wire: Option<u8>,
+    #[serde(skip)]
+    pub chain_depth: u8,
 }
 
 impl Command {
+    pub(crate) const fn carries_chain_depth(&self) -> bool {
+        matches!(self.source, SourceClass::Rules)
+    }
+
     pub(crate) fn in_range(&self) -> bool {
         action_in_range(&self.action) && self.executed_on_wire.is_none_or(is_node)
     }

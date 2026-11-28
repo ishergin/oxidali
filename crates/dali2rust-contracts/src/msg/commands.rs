@@ -1254,7 +1254,7 @@ declare_bus_payloads! {
         node_number: u8::MAX,
         port: u16::MAX,
         wire_same_as: Some(u8::MAX),
-        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true },
+        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true, rules: true },
         accept_all_lamps: true,
         send_all_lamps: true,
         accept_single_lamps: true,
@@ -1326,6 +1326,7 @@ declare_bus_payloads! {
         pub action: ClusterAction,
         pub source: ClusterSourceClass,
         pub hold_hcl: bool,
+        pub chain_depth: u8,
     }
     budget = ClusterCommandCommand {
         action: ClusterAction::Light {
@@ -1337,6 +1338,7 @@ declare_bus_payloads! {
         },
         source: ClusterSourceClass::ForeignMaster,
         hold_hcl: true,
+        chain_depth: u8::MAX,
     };
 
     pub struct DaliStepCommand {
@@ -1671,6 +1673,7 @@ patch_fields! {
         AcceptSingleLamps = 10,
         WireProtection = 11,
         ShareInputEvents = 12,
+        ForwardRules = 13,
     }
 }
 

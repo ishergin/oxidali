@@ -23,6 +23,7 @@ pub struct ClusterSettingsDto {
     pub forward_home_assistant: bool,
     pub forward_hcl: bool,
     pub forward_foreign_master: bool,
+    pub forward_rules: bool,
     pub accept_all_lamps: bool,
     pub send_all_lamps: bool,
     pub accept_single_lamps: bool,
@@ -69,6 +70,7 @@ pub(crate) fn cluster_settings_view_to_dto(view: ClusterSettingsView, read_only:
         forward_home_assistant: view.forwarding.home_assistant,
         forward_hcl: view.forwarding.hcl,
         forward_foreign_master: view.forwarding.foreign_master,
+        forward_rules: view.forwarding.rules,
         enabled: view.enabled,
         cluster_name: view.cluster_name,
         node_number: view.node_number,
@@ -105,7 +107,7 @@ mod tests {
 
     type Flip = (&'static str, fn(&mut ClusterSettingsView));
 
-    const FLAGS: [&str; 10] = [
+    const FLAGS: [&str; 11] = [
         "enabled",
         "forward_operator",
         "forward_home_assistant",
@@ -116,9 +118,10 @@ mod tests {
         "accept_single_lamps",
         "wire_protection",
         "share_input_events",
+        "forward_rules",
     ];
 
-    const FLIPS: [Flip; 10] = [
+    const FLIPS: [Flip; 11] = [
         ("enabled", |v| v.enabled = !v.enabled),
         ("forward_operator", |v| v.forwarding.operator = !v.forwarding.operator),
         ("forward_home_assistant", |v| v.forwarding.home_assistant = !v.forwarding.home_assistant),
@@ -129,9 +132,10 @@ mod tests {
         ("accept_single_lamps", |v| v.accept_single_lamps = !v.accept_single_lamps),
         ("wire_protection", |v| v.wire_protection = !v.wire_protection),
         ("share_input_events", |v| v.share_input_events = !v.share_input_events),
+        ("forward_rules", |v| v.forwarding.rules = !v.forwarding.rules),
     ];
 
-    fn flags(dto: &ClusterSettingsDto) -> [bool; 10] {
+    fn flags(dto: &ClusterSettingsDto) -> [bool; 11] {
         [
             dto.enabled,
             dto.forward_operator,
@@ -143,6 +147,7 @@ mod tests {
             dto.accept_single_lamps,
             dto.wire_protection,
             dto.share_input_events,
+            dto.forward_rules,
         ]
     }
 

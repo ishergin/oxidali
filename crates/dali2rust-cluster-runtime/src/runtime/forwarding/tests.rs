@@ -2,6 +2,7 @@ use dali2rust_contracts::msg::{
     CompactErrorPayload, DaliLevelTransitionAppliedEvent, DaliSceneRecalledEvent, DaliStopFadeAppliedEvent,
     DaliTargetStateAppliedEvent, DecodeStatus, ErrorCode, ObservedFrameWidth,
 };
+use dali2rust_contracts::{rules_chain_correlation, CORRELATION_NONE};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView};
 
 use super::*;
@@ -106,7 +107,7 @@ fn decide_on(
     parts: &Parts,
     wire: ForeignStanding,
 ) -> Option<Result<ClusterCommandCommand, Skip>> {
-    Fact::of(payload).map(|fact| forwarding(&fact, settings, parts, wire))
+    Fact::of(payload, CORRELATION_NONE).map(|fact| forwarding(&fact, settings, parts, wire))
 }
 
 fn observed(kind: ObservedKind, scope: DaliTargetScope) -> DaliObservedFrameEvent {
@@ -142,14 +143,14 @@ fn foreign_on() -> ClusterSettingsView {
 
 fn to_channel(verb: LightVerb) -> ClusterCommandCommand {
     let action = Action::Light { target: Target::Channel(CHANNEL), verb };
-    ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true }
+    ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true, chain_depth: 0 }
 }
 
 #[test]
 fn an_operator_s_group_command_goes_to_the_channel_the_group_sends_to() {
     let request = decide(&applied(DaliTargetScope::Group, RuntimeSource::Api), &settings(), &linked(true));
     let action = Action::Light { target: Target::Channel(CHANNEL), verb: LightVerb::Setpoint(level(200)) };
-    let wanted = ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true };
+    let wanted = ClusterCommandCommand { action, source: SourceClass::Operator, hold_hcl: true, chain_depth: 0 };
     assert_eq!(request, Some(Ok(wanted)));
 }
 
@@ -172,7 +173,7 @@ fn a_command_to_one_lamp_is_no_trigger_at_all() {
 #[test]
 fn a_fact_that_came_over_the_cluster_never_goes_back_whatever_the_switches_say() {
     let all_on = ClusterSettingsView {
-        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true },
+        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true, rules: true },
         send_all_lamps: true,
         ..settings()
     };
@@ -185,7 +186,7 @@ fn a_fact_that_came_over_the_cluster_never_goes_back_whatever_the_switches_say()
 }
 
 #[test]
-fn only_the_operator_home_assistant_and_hcl_have_a_switch_and_hcl_starts_off() {
+fn every_forwarded_source_has_its_switch_and_hcl_starts_off() {
     let fact = |source| applied(DaliTargetScope::Group, source);
     let factory = settings();
     assert!(matches!(decide(&fact(RuntimeSource::Mqtt), &factory, &linked(true)), Some(Ok(_))));
@@ -198,12 +199,38 @@ fn only_the_operator_home_assistant_and_hcl_have_a_switch_and_hcl_starts_off() {
 }
 
 #[test]
-fn the_rules_and_the_reading_paths_are_not_forwarded_by_this_stage_whatever_the_switch_says() {
-    let every_switch = ClusterSettingsView {
-        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true },
+fn a_rule_s_group_command_is_forwarded_only_with_its_switch_and_carries_the_rule_s_depth() {
+    let fact = applied(DaliTargetScope::Group, RuntimeSource::Rules);
+    let depth_three = rules_chain_correlation(3, 9);
+    let decide_rules = |settings: &ClusterSettingsView| {
+        Fact::of(&fact, depth_three).map(|fact| forwarding(&fact, settings, &linked(true), OWNER))
+    };
+    assert_eq!(decide_rules(&settings()), Some(Err(Skip::SourceOff)));
+    let rules_on = ClusterSettingsView {
+        forwarding: ClusterForwarding { rules: true, ..ClusterForwarding::FACTORY },
         ..settings()
     };
-    let sources = [RuntimeSource::Rules, RuntimeSource::Poller, RuntimeSource::Readback, RuntimeSource::AdapterProxy];
+    let action = Action::Light { target: Target::Channel(CHANNEL), verb: LightVerb::Setpoint(level(200)) };
+    let wanted = ClusterCommandCommand { action, source: SourceClass::Rules, hold_hcl: true, chain_depth: 3 };
+    assert_eq!(decide_rules(&rules_on), Some(Ok(wanted)));
+    let untagged = Fact::of(&fact, 42).map(|fact| forwarding(&fact, &rules_on, &linked(true), OWNER));
+    assert_eq!(untagged.and_then(Result::ok).map(|command| command.chain_depth), Some(CHAIN_ROOT_DEPTH));
+}
+
+#[test]
+fn an_operator_fact_never_carries_a_depth_even_under_a_rules_correlation() {
+    let fact = applied(DaliTargetScope::Group, RuntimeSource::Api);
+    let forwarded = Fact::of(&fact, rules_chain_correlation(4, 1)).map(|fact| forwarding(&fact, &settings(), &linked(true), OWNER));
+    assert_eq!(forwarded.and_then(Result::ok).map(|command| command.chain_depth), Some(CHAIN_ROOT_DEPTH));
+}
+
+#[test]
+fn the_reading_paths_are_not_forwarded_whatever_the_switch_says() {
+    let every_switch = ClusterSettingsView {
+        forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true, rules: true },
+        ..settings()
+    };
+    let sources = [RuntimeSource::Poller, RuntimeSource::Readback, RuntimeSource::AdapterProxy];
     for source in sources {
         let fact = applied(DaliTargetScope::Group, source);
         assert_eq!(decide(&fact, &every_switch, &linked(true)), Some(Err(Skip::SourceOff)), "{source:?}");
@@ -263,6 +290,7 @@ fn a_foreign_broadcast_and_a_foreign_scene_recall_go_where_their_parts_send() {
         action: Action::RecallScene { scene: SCENE, scope: RecallScope::Node },
         source: SourceClass::ForeignMaster,
         hold_hcl: true,
+        chain_depth: 0,
     };
     assert_eq!(scene, Some(Ok(wanted)));
 }
@@ -387,8 +415,8 @@ fn a_note_of_an_own_frame_names_what_the_owner_forwards_on_hearing_that_frame() 
         (recalled(DaliTargetScope::Group, RuntimeSource::Rules).into(), recalled(DaliTargetScope::Group, RuntimeSource::Sniffer).into()),
     ];
     for (own, heard) in own_and_heard {
-        let note = Fact::of(&own).expect("an own fact").note(1);
-        let forwarded = Fact::of(&heard).and_then(|fact| forwarding(&fact, &foreign_on, &linked(true), OWNER).ok());
+        let note = Fact::of(&own, CORRELATION_NONE).expect("an own fact").note(1);
+        let forwarded = Fact::of(&heard, CORRELATION_NONE).and_then(|fact| forwarding(&fact, &foreign_on, &linked(true), OWNER).ok());
         let forwarded = forwarded.map(|request| request.action);
         assert!(forwarded.is_some(), "{heard:?}");
         assert_eq!(Fact::noted(&note, false, &linked(true)), forwarded, "{own:?}");

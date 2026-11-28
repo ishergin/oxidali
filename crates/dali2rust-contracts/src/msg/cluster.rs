@@ -4,12 +4,23 @@ use super::bounded::FixedText64;
 use super::kinds::LevelTransition;
 use super::state::LightSetpoint;
 
+pub const CHAIN_ROOT_DEPTH: u8 = 0;
+
+pub const CONTROLLER_PASSIVE: &str = "controller_passive";
+pub const CLUSTER_OFF: &str = "cluster_off";
+pub const CLUSTER_NO_ADDRESS: &str = "cluster_no_address";
+pub const CLUSTER_NOT_RUNNING: &str = "cluster_not_running";
+pub const CLUSTER_BUSY: &str = "cluster_busy";
+pub const CLUSTER_COMMAND_UNSUPPORTED: &str = "cluster_command_unsupported";
+pub const CLUSTER_SEND_FAILED: &str = "cluster_send_failed";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterForwarding {
     pub operator: bool,
     pub home_assistant: bool,
     pub hcl: bool,
     pub foreign_master: bool,
+    pub rules: bool,
 }
 
 impl ClusterForwarding {
@@ -18,6 +29,7 @@ impl ClusterForwarding {
         home_assistant: true,
         hcl: false,
         foreign_master: false,
+        rules: false,
     };
 }
 
@@ -99,6 +111,31 @@ pub enum ClusterSourceClass {
     Hcl,
     Rules,
     ForeignMaster,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterHintTarget {
+    Channel(u8),
+    All,
+    Lamp(ClusterLampAddress),
+    Scene { scene: u8, channel: Option<u8> },
+}
+
+impl ClusterHintTarget {
+    #[must_use]
+    pub const fn of(action: &ClusterAction) -> Self {
+        match action {
+            ClusterAction::Light { target: ClusterTarget::Channel(channel), .. } => Self::Channel(channel.number),
+            ClusterAction::Light { target: ClusterTarget::All, .. } => Self::All,
+            ClusterAction::Light { target: ClusterTarget::Lamp(lamp), .. } => Self::Lamp(*lamp),
+            ClusterAction::RecallScene { scene, scope: ClusterRecallScope::Node } => {
+                Self::Scene { scene: scene.number, channel: None }
+            }
+            ClusterAction::RecallScene { scene, scope: ClusterRecallScope::Channel(channel) } => {
+                Self::Scene { scene: scene.number, channel: Some(channel.number) }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,6 +246,8 @@ mod tests {
     #[test]
     fn the_forwarding_fields_keep_their_wire_order() {
         let only_hcl = ClusterForwarding { hcl: true, ..ClusterForwarding::default() };
-        assert_eq!(postcard::to_allocvec(&only_hcl).expect("encodes"), [0, 0, 1, 0]);
+        assert_eq!(postcard::to_allocvec(&only_hcl).expect("encodes"), [0, 0, 1, 0, 0]);
+        let only_rules = ClusterForwarding { rules: true, ..ClusterForwarding::default() };
+        assert_eq!(postcard::to_allocvec(&only_rules).expect("encodes"), [0, 0, 0, 0, 1]);
     }
 }

@@ -4,6 +4,7 @@ mod copies;
 mod counters;
 mod execute;
 mod forwarding;
+mod hint;
 mod hold;
 mod incoming;
 mod input_announce;
@@ -23,6 +24,7 @@ pub use composition::{
 };
 pub use counters::ClusterCounters;
 pub use execute::ClusterExecution;
+pub use hint::CLUSTER_TX_REQUIRED_EVENTS;
 pub use input_intake::CLUSTER_RX_REQUIRED_EVENTS;
 pub use sender::{
     command_refusal, spawn_cluster_worker, ClusterInboxes, ClusterWorkerPorts, ClusterWorkerThreads, CLUSTER_BUSY,

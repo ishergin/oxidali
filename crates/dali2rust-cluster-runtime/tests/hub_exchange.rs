@@ -48,6 +48,7 @@ fn step_up() -> Command {
         source: SourceClass::Operator,
         hold_hcl: false,
         executed_on_wire: Some(0),
+        chain_depth: 0,
     }
 }
 

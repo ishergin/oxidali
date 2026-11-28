@@ -6,16 +6,14 @@ use crate::presence::OwnMode;
 
 use super::super::counters::bump;
 use super::super::execute::{is_supported, Gate, Stamp};
+use super::super::hint::{hint, publish_hint};
 use super::super::outgoing::{is_relative, Admission, Due, Queued, Repeat, TargetKey};
 use super::{confirm, ClusterWorkerPorts, NodeSender, Reading};
 
-pub const CONTROLLER_PASSIVE: &str = "controller_passive";
-pub const CLUSTER_OFF: &str = "cluster_off";
-pub const CLUSTER_NO_ADDRESS: &str = "cluster_no_address";
-pub const CLUSTER_NOT_RUNNING: &str = "cluster_not_running";
-pub const CLUSTER_BUSY: &str = "cluster_busy";
-pub const CLUSTER_COMMAND_UNSUPPORTED: &str = "cluster_command_unsupported";
-pub const CLUSTER_SEND_FAILED: &str = "cluster_send_failed";
+pub use dali2rust_contracts::msg::{
+    CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
+    CONTROLLER_PASSIVE,
+};
 const SUPERSEDED: &str = "superseded";
 
 impl NodeSender<'_> {
@@ -89,7 +87,8 @@ impl NodeSender<'_> {
     fn send_command(&mut self, reading: &Reading, queued: Queued, now_ms: u32) {
         let Queued { correlation_id, request, forwarded } = queued;
         let executed_on_wire = self.executed_on_wire(reading, &request.action, forwarded);
-        let command = Command { action: request.action, source: request.source, hold_hcl: request.hold_hcl, executed_on_wire };
+        let (action, source, hold_hcl, chain_depth) = (request.action, request.source, request.hold_hcl, request.chain_depth);
+        let command = Command { action, source, hold_hcl, executed_on_wire, chain_depth };
         let header = self.next_header(reading);
         let key = TargetKey::of(&command.action);
         if !self.transmit_command(&header, &command) {
@@ -98,6 +97,7 @@ impl NodeSender<'_> {
             }
             return self.refuse(correlation_id, ErrorCode::ExecutionFailed, CLUSTER_SEND_FAILED);
         }
+        publish_hint(&self.ports.publisher, self.ports.bus_id, hint(reading.settings.node_number, true, &command));
         if !forwarded {
             self.execution.execute(&command.action, Stamp::of(&command), Gate::Own);
         }
