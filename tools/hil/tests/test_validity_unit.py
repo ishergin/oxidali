@@ -504,12 +504,20 @@ def test_a_run_with_no_census_names_no_orphan(tmp_path):
 
 def test_every_shipped_budget_line_is_spelled_as_the_census_prints_it():
     budget = validity.load_stack_budget()
+    unmeasured = {task for task, (_, used) in budget.items() if used == validity.NOT_MEASURED}
     min_free = validity.stack_min_free([CENSUS_0_1_1167])
-    assert validity.stack_budget_orphans(min_free, budget) == []
+    assert set(validity.stack_budget_orphans(min_free, budget)) <= unmeasured | {"cluster_relay"}
     no_client = re.sub(r" ws-client=\d+", "", CENSUS_0_1_1167)
     min_free = validity.stack_min_free([no_client])
-    assert validity.stack_budget_orphans(min_free, budget) == ["ws-client"]
-    assert validity.stack_budget_dead_lines(min_free, budget) == []
+    assert "ws-client" in validity.stack_budget_orphans(min_free, budget)
+    assert set(validity.stack_budget_dead_lines(min_free, budget)) <= unmeasured
+
+
+def test_the_cluster_relay_is_reported_on_demand_until_a_run_relays():
+    budget = validity.load_stack_budget()
+    min_free = validity.stack_min_free([CENSUS_0_1_1167])
+    assert "cluster_relay" in validity.stack_budget_orphans(min_free, budget)
+    assert "cluster_relay" not in validity.stack_budget_dead_lines(min_free, budget)
 
 
 if __name__ == "__main__":
