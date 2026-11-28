@@ -245,7 +245,7 @@ impl<'a> ClusterView<'a> {
         ClusterRecordItemDto { record, state }
     }
 
-    fn channel_state(&self, record: &ClusterRecordDto) -> ClusterChannelStateDto {
+    pub fn channel_state(&self, record: &ClusterRecordDto) -> ClusterChannelStateDto {
         let kind = ClusterRecordKind::Channel;
         let held = || self.record_parts(kind, record).filter(|held| held.link != ClusterPartLink::Orphan);
         let live = held().filter(|held| held.link == ClusterPartLink::Live);

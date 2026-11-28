@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
     InputEventKind, LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
-    RulesChangedEvent, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
+    RulesChangedEvent, RulesPartialCause, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -47,6 +47,7 @@ impl ProjectionBody<'_> {
                 "dry": ev.dry,
                 "effects": ev.effects,
                 "partial": ev.partial,
+                "cause": RulesPartialCause::from_code(ev.partial).map(RulesPartialCause::name),
                 "trigger_to_publish_ms": ev.trigger_to_publish_ms,
             }),
             Self::InputEvent(ev) => input_event_payload(ev),
@@ -553,6 +554,22 @@ mod tests {
             trigger_to_publish_ms: 5,
         });
         assert!(coalesce_key(&firing).is_none(), "a firing supersedes nothing");
+    }
+
+    #[test]
+    fn a_firing_names_the_cause_its_partial_code_stands_for() {
+        let firing = |partial| {
+            ProjectionBody::RulesActivation(&dali2rust_contracts::msg::RulesActivationEvent {
+                rule_name: dali2rust_contracts::msg::fixed_text_64("far"),
+                dry: false,
+                effects: 0,
+                partial,
+                trigger_to_publish_ms: 0,
+            })
+            .to_payload()
+        };
+        assert_eq!(firing(RulesPartialCause::ClusterNodeSilent.code())["cause"], "cluster_node_silent");
+        assert!(firing(0)["cause"].is_null(), "a whole firing names no cause");
     }
 
     fn cct_setpoint() -> LightSetpoint {

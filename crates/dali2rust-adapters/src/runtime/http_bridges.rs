@@ -579,6 +579,7 @@ fn stats_rules_dto(counters: &RuntimeCounterHandles) -> StatsRulesDto {
         effects_emitted: c.effects_emitted.load(Relaxed),
         actions_failed: c.actions_failed.load(Relaxed),
         effects_unbound: counters.rules.effects_unbound.load(Relaxed),
+        cluster_commands_published: counters.rules.cluster_commands_published.load(Relaxed),
         hcl_switches_coalesced: counters.registry.command.hcl_switches_coalesced.load(Relaxed),
         continuations_scheduled: c.continuations_scheduled.load(Relaxed),
         continuations_fired: c.continuations_fired.load(Relaxed),
@@ -1841,8 +1842,7 @@ impl ClusterLampsBridge {
     }
 
     fn source(&self, node: u8, mac: [u8; 6], fresh: bool) -> ClusterInfoSource {
-        let heard = self.presence.heard_node(node).is_some_and(|view| view.live && view.mac == mac);
-        if heard && fresh {
+        if crate::runtime::rules_cluster::heard_fresh(self.presence.as_ref(), node, mac, fresh) {
             ClusterInfoSource::Cached
         } else {
             ClusterInfoSource::Stale
@@ -2016,8 +2016,7 @@ impl ClusterInputsBridge {
     }
 
     fn cached_source(&self, held: &InputsHeldView) -> ClusterInfoSource {
-        let live = self.presence.heard_node(held.node).is_some_and(|view| view.live && view.mac == held.mac);
-        if held.fresh && live {
+        if crate::runtime::rules_cluster::heard_fresh(self.presence.as_ref(), held.node, held.mac, held.fresh) {
             ClusterInfoSource::Cached
         } else {
             ClusterInfoSource::Stale

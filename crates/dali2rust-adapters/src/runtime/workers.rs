@@ -104,6 +104,7 @@ pub(crate) struct PeriodicChannels {
     pub poller_ev: BusSubscriberRx,
     pub poller_conf: BusSubscriberRx,
     pub rules_cmd: BusSubscriberRx,
+    pub rules_conf: BusSubscriberRx,
     pub arbitration_ev: BusSubscriberRx,
     pub replication_ev: BusSubscriberRx,
 }
@@ -204,6 +205,7 @@ pub(crate) struct RulesWorkerDeps {
     pub registry: Arc<RegistryStore>,
     pub wall: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    pub cluster: dali2rust_rules_runtime::ClusterReader,
 }
 
 pub(crate) struct RedundancyBeats {
@@ -632,7 +634,7 @@ struct RulesWorker {
 }
 
 fn spawn_rules(
-    rules_cmd: BusSubscriberRx,
+    (rules_cmd, rules_conf): (BusSubscriberRx, BusSubscriberRx),
     publisher: &BusPublisher,
     bus_id: BusId,
     rules_deps: RulesWorkerDeps,
@@ -659,6 +661,8 @@ fn spawn_rules(
             slices: rules_deps.slices,
             world,
             correlation: rules_deps.correlation,
+            cluster: Some(rules_deps.cluster),
+            confirmations: Some(rules_conf),
         },
         Arc::clone(&rules_counters),
         Arc::clone(&rules_engine_cells),
@@ -700,7 +704,7 @@ fn spawn_periodic_workers(
         rules,
         rules_counters,
         rules_engine_cells,
-    } = spawn_rules(channels.rules_cmd, publisher, bus_id, rules_deps, &hcl, beats);
+    } = spawn_rules((channels.rules_cmd, channels.rules_conf), publisher, bus_id, rules_deps, &hcl, beats);
     let arbitration =
         spawn_arbitration(channels.arbitration_ev, publisher, bus_id, redundancy.arbitration);
     let replication =

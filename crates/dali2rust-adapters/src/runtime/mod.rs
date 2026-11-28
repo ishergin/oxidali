@@ -6,6 +6,7 @@ mod display_source;
 mod bus_stack;
 mod http_bridges;
 mod registry_init;
+mod rules_cluster;
 mod workers;
 
 use std::sync::{Arc, Mutex};
@@ -290,7 +291,7 @@ fn worker_inputs(
         ws_counters: Arc::clone(booted.ws.hub.counters()),
         mqtt: booted.mqtt.lock().expect("mqtt wiring lock").take(),
         mqtt_counters: Arc::clone(&booted.mqtt_counters),
-        rules: rules_worker_deps(booted),
+        rules: rules_worker_deps(booted, cluster),
         correlation: Arc::clone(&booted.scheduling.poller.correlation),
         ota: ota_worker_deps(rest, booted),
         persisted: Arc::clone(&booted.persisted),
@@ -299,7 +300,18 @@ fn worker_inputs(
     }
 }
 
-fn rules_worker_deps(booted: &BootedStack) -> workers::RulesWorkerDeps {
+fn rules_cluster_reader(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> dali2rust_rules_runtime::ClusterReader {
+    let lamps = cluster_lamps_bridge(store, seams);
+    dali2rust_rules_runtime::ClusterReader(Arc::new(rules_cluster::RulesClusterBridge {
+        info: cluster_info_bridge(store, seams, Arc::clone(&lamps)),
+        lamps,
+        lamp_cache: Arc::clone(&seams.lamps) as _,
+        input_cache: Arc::clone(&seams.inputs) as _,
+        presence: Arc::clone(&seams.presence) as _,
+    }))
+}
+
+fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSeams) -> workers::RulesWorkerDeps {
     workers::RulesWorkerDeps {
         store: Arc::clone(&booted.rules_store),
         compiler: Arc::new(dali2rust_rules_lang::RulesLangV1),
@@ -311,6 +323,7 @@ fn rules_worker_deps(booted: &BootedStack) -> workers::RulesWorkerDeps {
         registry: Arc::clone(&booted.diagnostics_store),
         wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
+        cluster: rules_cluster_reader(&booted.diagnostics_store, cluster),
     }
 }
 
