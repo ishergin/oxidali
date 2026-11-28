@@ -62,6 +62,7 @@ fn resume(env: &mut ExecEnv<'_>, cont: Continuation) -> ActivationOutcome {
         effects: run.effects,
         partial: run.partial,
         trigger_kind: cont.trigger_kind,
+        depth: cont.depth,
     }
 }
 

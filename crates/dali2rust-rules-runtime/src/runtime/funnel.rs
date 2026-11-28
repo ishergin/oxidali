@@ -8,6 +8,10 @@ use dali2rust_contracts::msg::{
 use crate::runtime::engine::{EngineInput, InputEventKind};
 use crate::runtime::world_port::RulesWorldPort;
 
+mod cluster;
+
+pub(crate) use cluster::ClusterWatch;
+
 fn button_kind(code: u16) -> Option<InputEventKind> {
     Some(match code {
         0x000 => InputEventKind::Release,
@@ -37,6 +41,47 @@ fn manual_config_inputs(ev: &DaliInputManualConfigEvent) -> Vec<EngineInput<'sta
 const OCCUPANCY_OCCUPIED_BIT: u16 = 1 << 1;
 const OCCUPANCY_MOVEMENT_BIT: u16 = 1 << 0;
 
+pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
+    typed: WireKind,
+    typed_value: u16,
+    event_info: u16,
+    occupied: &mut HashMap<K, bool>,
+    key: Option<K>,
+) -> Vec<(InputEventKind, u16)> {
+    let mut kinds = Vec::new();
+    match typed {
+        WireKind::Button => {
+            if let Some(kind) = button_kind(typed_value) {
+                kinds.push((kind, typed_value));
+            }
+        }
+        WireKind::Occupancy => occupancy_kinds(typed_value, occupied, key, &mut kinds),
+        WireKind::Illuminance => kinds.push((InputEventKind::LightCrossedAbove, typed_value)),
+        WireKind::Position => kinds.push((InputEventKind::PositionChanged, typed_value)),
+        WireKind::Generic => kinds.push((InputEventKind::Generic, event_info)),
+    }
+    kinds
+}
+
+fn occupancy_kinds<K: Eq + std::hash::Hash>(
+    typed_value: u16,
+    occupied: &mut HashMap<K, bool>,
+    key: Option<K>,
+    kinds: &mut Vec<(InputEventKind, u16)>,
+) {
+    let now_occupied = typed_value & OCCUPANCY_OCCUPIED_BIT != 0;
+    let movement = typed_value & OCCUPANCY_MOVEMENT_BIT != 0;
+    kinds.push((if movement { InputEventKind::Movement } else { InputEventKind::NoMovement }, typed_value));
+    let Some(key) = key else {
+        return;
+    };
+    let previous = occupied.insert(key, now_occupied);
+    if previous.is_some_and(|was| was != now_occupied) {
+        let edge = if now_occupied { InputEventKind::BecameOccupied } else { InputEventKind::BecameVacant };
+        kinds.push((edge, typed_value));
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct FunnelState {
     occupied: HashMap<(u8, u8, u8), bool>,
@@ -46,6 +91,7 @@ pub(crate) struct FunnelState {
     active: Option<bool>,
     hcl: HashMap<dali2rust_rules_model::LightTarget, bool>,
     watch_groups: bool,
+    cluster: cluster::ClusterFunnel,
 }
 
 impl FunnelState {
@@ -83,7 +129,7 @@ impl FunnelState {
                 payload: ev.payload.as_slice(),
                 truncated: ev.truncated,
             }],
-            _ => Vec::new(),
+            other => self.cluster.map(other),
         }
     }
 
@@ -98,19 +144,8 @@ impl FunnelState {
             }
             _ => [ev.instance_group, None, None],
         };
-        let mut kinds: Vec<(InputEventKind, u16)> = Vec::new();
-        match ev.typed {
-            WireKind::Button => {
-                let code = ev.typed_value;
-                if let Some(kind) = button_kind(code) {
-                    kinds.push((kind, code));
-                }
-            }
-            WireKind::Occupancy => self.occupancy_kinds(ev, &mut kinds),
-            WireKind::Illuminance => kinds.push((InputEventKind::LightCrossedAbove, ev.typed_value)),
-            WireKind::Position => kinds.push((InputEventKind::PositionChanged, ev.typed_value)),
-            WireKind::Generic => kinds.push((InputEventKind::Generic, ev.event_info)),
-        }
+        let key = ev.short_address.zip(ev.instance_number).map(|(short, instance)| (ev.registry_adapter_id, short, instance));
+        let kinds = event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key);
         kinds
             .into_iter()
             .map(|(kind, value)| EngineInput::InputEvent {
@@ -123,33 +158,6 @@ impl FunnelState {
                 value,
             })
             .collect()
-    }
-
-    fn occupancy_kinds(
-        &mut self,
-        ev: &DaliInputEventObservedEvent,
-        kinds: &mut Vec<(InputEventKind, u16)>,
-    ) {
-        let occupied = ev.typed_value & OCCUPANCY_OCCUPIED_BIT != 0;
-        let movement = ev.typed_value & OCCUPANCY_MOVEMENT_BIT != 0;
-        kinds.push((
-            if movement { InputEventKind::Movement } else { InputEventKind::NoMovement },
-            ev.typed_value,
-        ));
-        if let (Some(short), Some(instance)) = (ev.short_address, ev.instance_number) {
-            let key = (ev.registry_adapter_id, short, instance);
-            let previous = self.occupied.insert(key, occupied);
-            if previous != Some(occupied) && previous.is_some() {
-                kinds.push((
-                    if occupied {
-                        InputEventKind::BecameOccupied
-                    } else {
-                        InputEventKind::BecameVacant
-                    },
-                    ev.typed_value,
-                ));
-            }
-        }
     }
 
     fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent) -> Vec<EngineInput<'a>> {
@@ -192,6 +200,14 @@ impl FunnelState {
 
     pub(crate) fn seed_active(&mut self, active: bool) {
         self.active = Some(active);
+    }
+
+    pub(crate) fn set_cluster_watch(&mut self, watch: ClusterWatch) {
+        self.cluster.set_watch(watch);
+    }
+
+    pub(crate) fn cluster_edges<'a>(&mut self, port: Option<&dyn crate::runtime::cluster_port::RulesClusterPort>) -> Vec<EngineInput<'a>> {
+        port.map_or_else(Vec::new, |port| self.cluster.edges(port))
     }
 
     pub(crate) fn set_watch_groups(&mut self, on: bool) {

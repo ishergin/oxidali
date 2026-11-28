@@ -3,7 +3,11 @@ pub mod runtime;
 pub use runtime::engine::{
     ActivationOutcome, DeviceState, Effect, Engine, EngineCountersSnapshot, EngineInput,
     GroupState, HclTargetKey, HclTargetState, InputEventKind, InputState, LampState, LightVerb,
-    PartialReason, SunTimes, WallTime, WorldSnapshot,
+    PartialReason, SunTimes, WallTime, WorldSnapshot, MAX_CHAIN_DEPTH,
+};
+pub use runtime::cluster_port::{
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, OwnPart, OwnParts,
+    RulesClusterPort, MAX_OWN_PARTS,
 };
 pub use runtime::rule_runtime::{RuleOutcome, RuleRuntime};
 pub use runtime::store::{RulesDocument, RulesStore};

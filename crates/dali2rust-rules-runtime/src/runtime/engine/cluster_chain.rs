@@ -1,0 +1,116 @@
+use dali2rust_contracts::msg::{
+    ClusterHintTarget, ClusterRecallScope, ClusterRecordKind, ClusterSourceClass, ClusterTarget,
+};
+
+use super::input::EngineInput;
+use super::outcome::Effect;
+use super::state::{ChainKey, Volatile, MAX_CHAIN_DEPTH};
+use super::world::WorldSnapshot;
+
+pub(crate) fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
+    match effect {
+        Effect::ClusterLight { target: ClusterTarget::Channel(record), .. } => {
+            Some(ClusterHintTarget::Channel(record.number))
+        }
+        Effect::ClusterLight { target: ClusterTarget::All, .. } => Some(ClusterHintTarget::All),
+        Effect::ClusterLight { target: ClusterTarget::Lamp(lamp), .. } => Some(ClusterHintTarget::Lamp(*lamp)),
+        Effect::ClusterScene { scene, scope, .. } => Some(ClusterHintTarget::Scene {
+            scene: scene.number,
+            channel: match scope {
+                ClusterRecallScope::Node => None,
+                ClusterRecallScope::Channel(channel) => Some(channel.number),
+            },
+        }),
+        _ => None,
+    }
+}
+
+fn own_part_keys(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8, keys: &mut Vec<ChainKey>) {
+    let Some(port) = world.cluster() else {
+        return;
+    };
+    for part in port.own_parts(kind, number).into_iter().flatten() {
+        keys.push(match kind {
+            ClusterRecordKind::Channel => ChainKey::Group(part.adapter, u16::from(part.local)),
+            ClusterRecordKind::Scene => ChainKey::Scene(part.local),
+        });
+        keys.push(ChainKey::AdapterWide(part.adapter));
+    }
+}
+
+fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
+    for lamp in &world.lamps {
+        let key = ChainKey::AdapterWide(lamp.adapter_id);
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+}
+
+pub(crate) fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
+    let mut keys = Vec::new();
+    match *target {
+        ClusterHintTarget::Channel(number) => {
+            keys.push(ChainKey::ClusterChannel(number));
+            own_part_keys(world, ClusterRecordKind::Channel, number, &mut keys);
+        }
+        ClusterHintTarget::All => every_adapter(world, &mut keys),
+        ClusterHintTarget::Lamp(lamp) => {
+            keys.push(ChainKey::ClusterLamp(lamp.node, lamp.adapter, lamp.lamp));
+            if world.own_node() == Some(lamp.node) {
+                keys.push(ChainKey::Lamp(lamp.adapter, u16::from(lamp.lamp)));
+            }
+        }
+        ClusterHintTarget::Scene { scene, channel } => {
+            keys.push(ChainKey::ClusterScene(scene));
+            own_part_keys(world, ClusterRecordKind::Scene, scene, &mut keys);
+            if let Some(number) = channel {
+                keys.push(ChainKey::ClusterChannel(number));
+            }
+        }
+    }
+    keys
+}
+
+pub(crate) fn record_cluster_effect(vol: &mut Volatile, world: &WorldSnapshot, effect: &Effect, depth: u32) {
+    let Some(target) = hint_of_effect(effect) else {
+        return;
+    };
+    for key in hint_keys(world, &target) {
+        vol.record_chain(key, depth, world.now_ms);
+    }
+}
+
+pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &EngineInput<'_>) -> bool {
+    let EngineInput::ClusterCommandSeen { node, outgoing: false, source: ClusterSourceClass::Rules, depth, target } = input
+    else {
+        return false;
+    };
+    let depth = u32::from(*depth).min(MAX_CHAIN_DEPTH + 1);
+    for key in hint_keys(world, target) {
+        vol.record_chain(key, depth, world.now_ms);
+    }
+    vol.record_chain(ChainKey::ClusterNode(*node), depth, world.now_ms);
+    true
+}
+
+pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<ChainKey> {
+    match input {
+        EngineInput::ClusterLampChanged { node, adapter_id, lamp, .. } => {
+            vec![ChainKey::ClusterLamp(*node, *adapter_id, *lamp), ChainKey::ClusterNode(*node)]
+        }
+        EngineInput::ClusterChannelChanged { channel, .. } => {
+            let mut keys = vec![ChainKey::ClusterChannel(*channel)];
+            own_part_keys(world, ClusterRecordKind::Channel, *channel, &mut keys);
+            keys
+        }
+        EngineInput::ClusterCommandSeen { node, outgoing, target: ClusterHintTarget::Scene { scene, .. }, .. } => {
+            let mut keys = vec![ChainKey::ClusterScene(*scene)];
+            if !outgoing {
+                keys.push(ChainKey::ClusterNode(*node));
+            }
+            keys
+        }
+        _ => Vec::new(),
+    }
+}

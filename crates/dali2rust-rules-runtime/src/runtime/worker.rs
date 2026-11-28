@@ -38,6 +38,9 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "DaliInputManualConfigEvent",
     "RegistrySliceReloadedEvent",
     "MqttRuleMessageEvent",
+    "ClusterCommandHintEvent",
+    "ClusterInputEventObservedEvent",
+    "ClusterStateChangedEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -54,6 +57,7 @@ pub struct RulesWorkerCounters {
     pub effects_unbound: AtomicU32,
     pub log_lines: AtomicU32,
     pub activations_published: AtomicU32,
+    pub cluster_commands_published: AtomicU32,
 }
 
 #[derive(Default)]
@@ -80,6 +84,10 @@ struct RulesWorker {
     funnel: super::funnel::FunnelState,
     latency: crate::runtime::stats::LatencyWindow,
     names_dirty: bool,
+    cluster: Option<crate::runtime::cluster_port::ClusterReader>,
+    confirmations: Option<dali2rust_bus::BusSubscriberRx>,
+    pending: super::cluster_pending::PendingCluster,
+    chain_sequence: std::cell::Cell<u32>,
 }
 
 const TICK_CAP_MS: u64 = 1_000;
@@ -108,6 +116,8 @@ pub struct RulesWorkerSeams {
     pub slices: Option<Arc<dyn SliceStore>>,
     pub world: Arc<dyn crate::runtime::world_port::RulesWorldPort>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    pub cluster: Option<crate::runtime::cluster_port::ClusterReader>,
+    pub confirmations: Option<dali2rust_bus::BusSubscriberRx>,
 }
 
 pub fn spawn_rules_worker(
@@ -143,6 +153,10 @@ pub fn spawn_rules_worker(
                 funnel: super::funnel::FunnelState::default(),
                 latency: crate::runtime::stats::LatencyWindow::default(),
                 names_dirty: false,
+                cluster: seams.cluster,
+                confirmations: seams.confirmations,
+                pending: super::cluster_pending::PendingCluster::default(),
+                chain_sequence: std::cell::Cell::new(0),
             };
             worker.hydrate();
             worker.reload_engine_if_moved();
@@ -246,6 +260,7 @@ impl RulesWorker {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
             }
+            self.drain_confirmations();
             let now = self.world.now_ms();
             if now >= self.tick_due_ms(last_tick_ms) {
                 self.on_tick();
@@ -280,6 +295,9 @@ impl RulesWorker {
                 for input in inputs {
                     self.feed(input, None);
                 }
+                if moves_cluster_state(&ev.payload) {
+                    self.feed_cluster_edges();
+                }
             }
             BusFrame::Confirmation(_) => {}
         }
@@ -294,7 +312,33 @@ impl RulesWorker {
         for input in edges {
             self.feed(input, None);
         }
+        self.feed_cluster_edges();
+        self.pending.expire(self.world.now_ms());
         self.feed(crate::runtime::engine::EngineInput::Tick, None);
+    }
+
+    fn feed_cluster_edges(&mut self) {
+        let port = self.cluster.clone();
+        let edges = self.funnel.cluster_edges(port.as_ref().map(|reader| &*reader.0));
+        for input in edges {
+            self.feed(input, None);
+        }
+    }
+
+    fn drain_confirmations(&mut self) {
+        let Some(rx) = self.confirmations.as_ref() else {
+            return;
+        };
+        let mut late = Vec::new();
+        while let Ok(frame) = rx.try_recv() {
+            if let BusFrame::Confirmation(confirmation) = frame {
+                late.extend(self.pending.answer(&confirmation));
+            }
+        }
+        for refusal in late {
+            self.store.note_late_refusal(&refusal.rule, refusal.cause, refusal.sole);
+            self.publish_activation_code(&refusal.rule, false, 0, refusal.cause.code(), 0);
+        }
     }
 
     fn on_run(&mut self, correlation_id: u64, cmd: &dali2rust_contracts::msg::RuleRunCommand) {
@@ -331,8 +375,8 @@ impl RulesWorker {
         let snapshot = self.snapshot(started);
         let outcomes = self.engine.handle(input, &snapshot);
         let mut failed_rules: Vec<usize> = Vec::new();
-        let corr = run_corr.unwrap_or(CORRELATION_NONE);
         for (index, outcome) in outcomes.iter().enumerate() {
+            let corr = run_corr.unwrap_or_else(|| self.chain_correlation(outcome.depth));
             if self.execute_outcome(outcome, &snapshot, corr, started) {
                 failed_rules.push(index);
             }
@@ -350,6 +394,12 @@ impl RulesWorker {
         }
     }
 
+    fn chain_correlation(&self, depth: u32) -> u64 {
+        let sequence = self.chain_sequence.get().wrapping_add(1);
+        self.chain_sequence.set(sequence);
+        dali2rust_contracts::rules_chain_correlation(chain_depth_byte(depth), sequence)
+    }
+
     fn execute_outcome(
         &mut self,
         outcome: &crate::runtime::engine::ActivationOutcome,
@@ -364,12 +414,19 @@ impl RulesWorker {
             rule: &outcome.rule,
             correlation: &self.correlation,
             liveness: &self.liveness,
+            depth: chain_depth_byte(outcome.depth),
+            sequence: &self.chain_sequence,
+            issued: std::cell::RefCell::new(Vec::new()),
         };
         let report = if outcome.dry {
             crate::runtime::executor::ExecutionReport::default()
         } else {
             executor.execute(&outcome.effects, snapshot, corr)
         };
+        let sole = report.executed == 1 && report.failed == 0;
+        for corr in executor.issued.take() {
+            self.pending.sent(corr, &outcome.rule, sole, started);
+        }
         let latency = u16::try_from(self.world.now_ms().saturating_sub(started)).unwrap_or(u16::MAX);
         self.latency.note(latency, &self.engine_cells);
         self.publish_activation(outcome, report.executed, latency);
@@ -394,6 +451,7 @@ impl RulesWorker {
             inputs: self.world.inputs(),
             hcl: crate::runtime::engine::hcl_per_target(self.world.hcl()),
             hcl_schedules: self.world.hcl_schedules(),
+            cluster: self.cluster.clone(),
         }
     }
 
@@ -403,16 +461,21 @@ impl RulesWorker {
         executed: u8,
         latency: u16,
     ) {
+        let partial = outcome.partial.map_or(0, crate::runtime::engine::PartialReason::code);
+        self.publish_activation_code(&outcome.rule, outcome.dry, executed, partial, latency);
+    }
+
+    fn publish_activation_code(&self, rule: &str, dry: bool, executed: u8, partial: u8, latency: u16) {
         let ev = event_envelope(
             SOURCE_ID_UNSPECIFIED,
             CORRELATION_NONE,
             self.bus_id.0,
             Some(Origin::Rules),
             dali2rust_contracts::msg::RulesActivationEvent {
-                rule_name: dali2rust_contracts::msg::fixed_text_64(&outcome.rule),
-                dry: outcome.dry,
+                rule_name: dali2rust_contracts::msg::fixed_text_64(rule),
+                dry,
                 effects: executed,
-                partial: partial_code(outcome.partial.as_ref()),
+                partial,
                 trigger_to_publish_ms: latency,
             },
         );
@@ -464,8 +527,14 @@ impl RulesWorker {
         self.engine_revision = doc.revision;
         self.store.retain_runtime(doc.compiled.as_ref());
         self.engine.set_rules(doc.compiled, self.world.now_ms());
-        self.funnel.set_watch_groups(self.engine.watches_groups());
+        self.follow_engine_watches();
         self.store_engine_cells();
+    }
+
+    fn follow_engine_watches(&mut self) {
+        self.funnel.set_watch_groups(self.engine.watches_groups());
+        let (lamps, channels) = self.engine.cluster_watch();
+        self.funnel.set_cluster_watch(super::funnel::ClusterWatch { lamps, channels });
     }
 
     fn reload_engine_if_moved(&mut self) {
@@ -476,7 +545,7 @@ impl RulesWorker {
         self.engine_revision = doc.revision;
         self.store.retain_runtime(doc.compiled.as_ref());
         self.engine.set_rules(doc.compiled, self.world.now_ms());
-        self.funnel.set_watch_groups(self.engine.watches_groups());
+        self.follow_engine_watches();
         self.store_engine_cells();
     }
 
@@ -597,14 +666,16 @@ impl RulesWorker {
     }
 }
 
-fn partial_code(partial: Option<&crate::runtime::engine::PartialReason>) -> u8 {
-    match partial {
-        None => 0,
-        Some(crate::runtime::engine::PartialReason::ConditionUnevaluable) => 1,
-        Some(crate::runtime::engine::PartialReason::EffectBudget) => 2,
-        Some(crate::runtime::engine::PartialReason::ChainDepth) => 3,
-        Some(crate::runtime::engine::PartialReason::ClusterTargetNotExecuted) => 4,
-    }
+fn chain_depth_byte(depth: u32) -> u8 {
+    u8::try_from(depth).unwrap_or(u8::MAX)
+}
+
+fn moves_cluster_state(payload: &dali2rust_contracts::msg::BusEventPayload) -> bool {
+    matches!(
+        payload,
+        dali2rust_contracts::msg::BusEventPayload::ClusterStateChangedEvent(_)
+            | dali2rust_contracts::msg::BusEventPayload::RuntimeStateChangedEvent(_)
+    )
 }
 
 fn error_code(message: &str) -> ErrorCode {

@@ -1,4 +1,7 @@
+use dali2rust_contracts::msg::{ClusterRecallScope, ClusterRecordRef, ClusterTarget};
 use dali2rust_rules_model::{InputRef, LightTarget};
+
+pub use dali2rust_contracts::msg::RulesPartialCause as PartialReason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LightVerb {
@@ -54,14 +57,16 @@ pub enum Effect {
         retain: bool,
     },
     Log { text: String },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PartialReason {
-    ConditionUnevaluable,
-    EffectBudget,
-    ChainDepth,
-    ClusterTargetNotExecuted,
+    ClusterLight {
+        target: ClusterTarget,
+        verb: LightVerb,
+        hold_hcl: bool,
+    },
+    ClusterScene {
+        scene: ClusterRecordRef,
+        scope: ClusterRecallScope,
+        hold_hcl: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -71,4 +76,5 @@ pub struct ActivationOutcome {
     pub effects: Vec<Effect>,
     pub partial: Option<PartialReason>,
     pub trigger_kind: &'static str,
+    pub depth: u32,
 }

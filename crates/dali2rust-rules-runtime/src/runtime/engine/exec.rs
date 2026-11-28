@@ -11,7 +11,8 @@ use dali2rust_rules_model::{
 };
 
 use super::counters::{bump, EngineCounters};
-use super::eval::{eval_condition, eval_value, unevaluable_cause, EvalEnv, Unevaluable};
+use super::cluster::Stop;
+use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::{
     ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS,
@@ -294,14 +295,23 @@ fn run_branch(
     let else_region: Vec<FlatStep> = drain_front(&mut job.steps, else_len);
     match verdict {
         Ok(true) => prepend(&mut job.steps, then_region),
-        Ok(false) => prepend(&mut job.steps, else_region),
-        Err(Unevaluable) => {
-            let cause = unevaluable_cause(condition);
-            if cause == PartialReason::ConditionUnevaluable {
-                bump(&mut env.counters.actions_failed);
+        Ok(false) => {
+            if job.dry {
+                note_dry_cause(env, &job.ctx, condition, out);
             }
-            note_partial(&mut out.partial, cause);
+            prepend(&mut job.steps, else_region);
         }
+        Err(Unevaluable) => {
+            bump(&mut env.counters.actions_failed);
+            note_partial(&mut out.partial, PartialReason::ConditionUnevaluable);
+        }
+    }
+}
+
+fn note_dry_cause(env: &ExecEnv<'_>, ctx: &EventCtx, condition: &Condition, out: &mut RunOutput) {
+    let eval_env = EvalEnv { world: env.world, vol: env.vol, rules: env.rules, enabled: env.enabled, ctx };
+    if let Some(cause) = false_because(&eval_env, condition) {
+        note_partial(&mut out.partial, cause);
     }
 }
 
@@ -327,7 +337,7 @@ fn eval_in(env: &ExecEnv<'_>, ctx: &EventCtx, condition: &Condition) -> Result<b
     eval_condition(&eval_env, condition)
 }
 
-fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> Result<i64, Unevaluable> {
+pub(crate) fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> Result<i64, Unevaluable> {
     let eval_env = EvalEnv {
         world: env.world,
         vol: env.vol,
@@ -340,45 +350,42 @@ fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> Result<i64, 
 
 fn run_prim(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action, out: &mut RunOutput) {
     let executed = match action {
-        Action::Light(light) => prim_light(env, job, light, out),
-        Action::Scene(scene) => prim_scene(env, job, scene, out),
+        Action::Light(light) => prim_light(env, job, light).map_err(Stop::from),
+        Action::Scene(scene) => prim_scene(env, job, scene).map_err(Stop::from),
         Action::Hcl(hcl) => Ok(Some(prim_hcl(hcl))),
-        Action::Input(input) => prim_input(env, job, input),
-        Action::Flow(flow) => prim_timer(env, job, flow).map(|()| None),
-        Action::State(state) => prim_state(env, job, state),
-        Action::ClusterLight(_) | Action::ClusterScene(_) => {
-            note_partial(&mut out.partial, PartialReason::ClusterTargetNotExecuted);
-            return;
-        }
+        Action::Input(input) => prim_input(env, job, input).map_err(Stop::from),
+        Action::Flow(flow) => prim_timer(env, job, flow).map(|()| None).map_err(Stop::from),
+        Action::State(state) => prim_state(env, job, state).map_err(Stop::from),
+        Action::ClusterLight(light) => super::cluster::light(env, job, light),
+        Action::ClusterScene(scene) => super::cluster::scene(env, job, scene),
     };
     match executed {
         Ok(Some(effect)) => out.effects.push(effect),
         Ok(None) => {}
-        Err(Unevaluable) => {
+        Err(Stop::Unevaluable) => {
             bump(&mut env.counters.actions_failed);
             note_partial(&mut out.partial, PartialReason::ConditionUnevaluable);
         }
+        Err(Stop::Refused(cause)) => note_partial(&mut out.partial, cause),
     }
 }
 
-fn clamp_level(value: i64) -> u8 {
+pub(crate) fn clamp_level(value: i64) -> u8 {
     value.clamp(0, i64::from(MAX_LEVEL)) as u8
 }
 
-fn clamp_kelvin(value: i64) -> u16 {
+pub(crate) fn clamp_kelvin(value: i64) -> u16 {
     value.clamp(0, i64::from(u16::MAX)) as u16
 }
 
-fn prim_light(
-    env: &mut ExecEnv<'_>,
-    job: &mut Job,
+pub(crate) fn prim_light(
+    env: &ExecEnv<'_>,
+    job: &Job,
     light: &LightAction,
-    out: &mut RunOutput,
 ) -> Result<Option<Effect>, Unevaluable> {
     let Some(verb) = light_verb(env, job, &light.op, &light.target)? else {
         return Ok(None);
     };
-    let _ = out;
     Ok(Some(Effect::Light {
         target: light.target,
         verb,
@@ -387,7 +394,7 @@ fn prim_light(
 }
 
 fn light_verb(
-    env: &mut ExecEnv<'_>,
+    env: &ExecEnv<'_>,
     job: &Job,
     op: &LightOp,
     target: &LightTarget,
@@ -419,7 +426,7 @@ fn light_verb(
     }
 }
 
-fn opt_level(
+pub(crate) fn opt_level(
     env: &ExecEnv<'_>,
     job: &Job,
     level: &Option<ValueExpr>,
@@ -496,11 +503,9 @@ fn cct_verb(
 
 fn prim_scene(
     env: &mut ExecEnv<'_>,
-    job: &mut Job,
+    job: &Job,
     scene: &SceneAction,
-    out: &mut RunOutput,
 ) -> Result<Option<Effect>, Unevaluable> {
-    let _ = out;
     match scene {
         SceneAction::Recall { scene, target } => Ok(Some(Effect::SceneRecall {
             scene: scene_number(env, job, scene)?,

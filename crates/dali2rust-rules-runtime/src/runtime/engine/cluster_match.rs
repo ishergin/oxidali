@@ -1,0 +1,104 @@
+use dali2rust_contracts::msg::ClusterHintTarget;
+use dali2rust_rules_model::{GroupAggregate, Trigger};
+
+use super::input::EngineInput;
+use super::matching::{input_event_matches, lamp_matches, trigger_matches};
+use super::state::Volatile;
+
+fn local_twin(trigger: &Trigger) -> Option<(u8, Trigger)> {
+    Some(match trigger {
+        Trigger::ClusterLampTurns { lamp, to } => (lamp.node(), Trigger::LampTurns { lamp: lamp.lamp(), to: *to }),
+        Trigger::ClusterLampLevelCross { lamp, direction, threshold } => (
+            lamp.node(),
+            Trigger::LampLevelCross { lamp: lamp.lamp(), direction: *direction, threshold: *threshold },
+        ),
+        Trigger::ClusterInputEvent { source, event } => {
+            (source.node(), Trigger::InputEvent { source: source.source(), event: *event })
+        }
+        Trigger::ClusterInputOccupancy { source, becomes } => {
+            (source.node(), Trigger::InputOccupancy { source: source.input(), becomes: *becomes })
+        }
+        Trigger::ClusterInputLightCross { source, direction, threshold } => (
+            source.node(),
+            Trigger::InputLightCross { source: source.input(), direction: *direction, threshold: *threshold },
+        ),
+        Trigger::ClusterInputPositionChange { source } => {
+            (source.node(), Trigger::InputPositionChange { source: source.input() })
+        }
+        _ => return None,
+    })
+}
+
+pub(crate) fn matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, own: Option<u8>) -> bool {
+    match trigger {
+        Trigger::ClusterChannelBecomes { channel, becomes } => channel_matches(channel.number(), *becomes, input),
+        Trigger::ClusterSceneRecalled { scene } => matches!(
+            input,
+            EngineInput::ClusterCommandSeen { target: ClusterHintTarget::Scene { scene: seen, .. }, .. }
+                if *seen == scene.number()
+        ),
+        _ => match local_twin(trigger) {
+            Some((node, twin)) if own == Some(node) => trigger_matches(&twin, input, vol, own),
+            Some((node, twin)) => remote_matches(&twin, node, input, vol),
+            None => false,
+        },
+    }
+}
+
+fn channel_matches(number: u8, becomes: GroupAggregate, input: &EngineInput<'_>) -> bool {
+    let EngineInput::ClusterChannelChanged { channel, any_on, was_any_on } = input else {
+        return false;
+    };
+    *channel == number
+        && match becomes {
+            GroupAggregate::AnyOn => !was_any_on && *any_on,
+            GroupAggregate::AllOff => *was_any_on && !any_on,
+        }
+}
+
+fn remote_matches(twin: &Trigger, node: u8, input: &EngineInput<'_>, vol: &Volatile) -> bool {
+    match *input {
+        EngineInput::ClusterLampChanged { node: from, adapter_id, lamp, is_on, level, was_on, previous_level }
+            if from == node =>
+        {
+            let local = EngineInput::LampChanged {
+                adapter_id,
+                lamp_id: u16::from(lamp),
+                is_on,
+                level,
+                was_on,
+                previous_level,
+            };
+            lamp_matches(twin, &local)
+        }
+        EngineInput::ClusterInputEvent { node: from, .. } if from == node => {
+            let prior = |a: u8, s: u8, i: u8| vol.cluster_light_edge.get(&(node, a, s, i)).copied();
+            input_event_matches(twin, &local_input(input), &prior)
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn local_input<'a>(input: &EngineInput<'_>) -> EngineInput<'a> {
+    match *input {
+        EngineInput::ClusterInputEvent {
+            adapter_id,
+            short_address,
+            instance_number,
+            instance_type,
+            instance_groups,
+            kind,
+            value,
+            ..
+        } => EngineInput::InputEvent {
+            adapter_id,
+            short_address: Some(short_address),
+            instance_number,
+            instance_type,
+            instance_groups,
+            kind,
+            value,
+        },
+        _ => EngineInput::Tick,
+    }
+}

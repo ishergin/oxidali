@@ -56,6 +56,11 @@ impl RulesStore {
         record(&mut self.runtime.write().expect("rules runtime poisoned"), name, firing);
     }
 
+    pub(crate) fn note_late_refusal(&self, name: &str, cause: super::engine::PartialReason, sole: bool) {
+        let mut table = self.runtime.write().expect("rules runtime poisoned");
+        super::rule_runtime::note_late_refusal(&mut table, name, cause, sole);
+    }
+
     pub(crate) fn retain_runtime(&self, set: Option<&RuleSet>) {
         retain_for(&mut self.runtime.write().expect("rules runtime poisoned"), set);
     }

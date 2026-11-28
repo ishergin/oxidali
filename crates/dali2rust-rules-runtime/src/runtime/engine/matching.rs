@@ -10,16 +10,22 @@ pub(crate) fn rule_matches(
     rule: &Rule,
     input: &EngineInput<'_>,
     vol: &Volatile,
+    own: Option<u8>,
 ) -> Option<TriggerKind> {
     rule.triggers
         .iter()
-        .find(|t| trigger_matches(t, input, vol))
+        .find(|t| trigger_matches(t, input, vol, own))
         .map(Trigger::kind)
 }
 
-fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile) -> bool {
+pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, own: Option<u8>) -> bool {
+    if trigger.kind().is_cluster() {
+        return super::cluster_match::matches(trigger, input, vol, own);
+    }
     match input {
-        EngineInput::InputEvent { .. } => input_event_matches(trigger, input, vol),
+        EngineInput::InputEvent { .. } => {
+            input_event_matches(trigger, input, &|a, s, i| vol.light_edge.get(&(a, s, i)).copied())
+        }
         EngineInput::PowerCycled { .. } | EngineInput::ManualConfigChanged { .. } => {
             lifecycle_matches(trigger, input)
         }
@@ -32,7 +38,12 @@ fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile) -
         | EngineInput::ControllerStarts
         | EngineInput::RuleFailed { .. }
         | EngineInput::MqttMessage { .. } => system_matches(trigger, input),
-        EngineInput::RunRule { .. } | EngineInput::Tick => false,
+        EngineInput::RunRule { .. }
+        | EngineInput::Tick
+        | EngineInput::ClusterLampChanged { .. }
+        | EngineInput::ClusterChannelChanged { .. }
+        | EngineInput::ClusterCommandSeen { .. }
+        | EngineInput::ClusterInputEvent { .. } => false,
     }
 }
 
@@ -97,7 +108,9 @@ fn lifecycle_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
     }
 }
 
-fn input_event_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile) -> bool {
+pub(crate) type PriorLight<'a> = &'a dyn Fn(u8, u8, u8) -> Option<u16>;
+
+pub(crate) fn input_event_matches(trigger: &Trigger, input: &EngineInput<'_>, prior: PriorLight<'_>) -> bool {
     let EngineInput::InputEvent {
         adapter_id,
         short_address,
@@ -126,7 +139,12 @@ fn input_event_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatil
         } => {
             instance_is(source, *adapter_id, *short_address, *instance_number)
                 && light_value_kind(*kind)
-                && light_crosses(vol, (source.adapter_id, source.device_short_address, source.instance_number), *direction, *threshold, *value)
+                && light_crosses(
+                    prior(source.adapter_id, source.device_short_address, source.instance_number),
+                    *direction,
+                    *threshold,
+                    *value,
+                )
         }
         Trigger::InputPositionChange { source } => {
             instance_is(source, *adapter_id, *short_address, *instance_number)
@@ -203,17 +221,11 @@ fn light_value_kind(kind: InputEventKind) -> bool {
     )
 }
 
-fn light_crosses(
-    vol: &Volatile,
-    source: (u8, u8, u8),
-    direction: CrossDirection,
-    threshold: u16,
-    value: u16,
-) -> bool {
+fn light_crosses(prior: Option<u16>, direction: CrossDirection, threshold: u16, value: u16) -> bool {
     if value == INPUT_VALUE_MASK_10BIT {
         return false;
     }
-    let Some(prev) = vol.light_edge.get(&source).copied() else {
+    let Some(prev) = prior else {
         return false;
     };
     match direction {
@@ -222,7 +234,7 @@ fn light_crosses(
     }
 }
 
-fn lamp_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
+pub(crate) fn lamp_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
     let EngineInput::LampChanged {
         adapter_id,
         lamp_id,

@@ -3,8 +3,6 @@ use dali2rust_rules_model::RuleSet;
 
 use super::engine::PartialReason;
 
-pub const CLUSTER_TARGET_NOT_EXECUTED: &str = "cluster_target_not_executed";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleOutcome {
     Ok,
@@ -49,23 +47,20 @@ pub(crate) fn classify(
     failed: u8,
 ) -> (RuleOutcome, Option<&'static str>) {
     match partial {
-        Some(PartialReason::ChainDepth) => (RuleOutcome::Refused, Some("chain_depth_exceeded")),
-        Some(PartialReason::ConditionUnevaluable) if executed > 0 => {
-            (RuleOutcome::Partial, Some("condition_unevaluable"))
-        }
-        Some(PartialReason::ConditionUnevaluable) => {
-            (RuleOutcome::Refused, Some("condition_unevaluable"))
-        }
-        Some(PartialReason::EffectBudget) => (RuleOutcome::Partial, Some("effect_budget")),
-        Some(PartialReason::ClusterTargetNotExecuted) if executed > 0 => {
-            (RuleOutcome::Partial, Some(CLUSTER_TARGET_NOT_EXECUTED))
-        }
-        Some(PartialReason::ClusterTargetNotExecuted) => {
-            (RuleOutcome::Refused, Some(CLUSTER_TARGET_NOT_EXECUTED))
-        }
+        Some(PartialReason::ChainDepth) => (RuleOutcome::Refused, Some(PartialReason::ChainDepth.name())),
+        Some(PartialReason::EffectBudget) => (RuleOutcome::Partial, Some(PartialReason::EffectBudget.name())),
+        Some(cause) if executed > 0 => (RuleOutcome::Partial, Some(cause.name())),
+        Some(cause) => (RuleOutcome::Refused, Some(cause.name())),
         None if failed > 0 && executed == 0 => (RuleOutcome::Failed, Some("action_failed")),
         None if failed > 0 => (RuleOutcome::Partial, Some("action_failed")),
         None => (RuleOutcome::Ok, None),
+    }
+}
+
+pub(crate) fn note_late_refusal(table: &mut [RuleRuntime], name: &str, cause: PartialReason, sole: bool) {
+    if let Some(row) = table.iter_mut().find(|row| row.name == name) {
+        row.last_outcome = if sole { RuleOutcome::Refused } else { RuleOutcome::Partial };
+        row.last_error = Some(cause.name());
     }
 }
 
@@ -133,15 +128,22 @@ mod tests {
     }
 
     #[test]
-    fn a_cluster_target_not_executed_yet_is_named_whether_or_not_local_actions_ran() {
-        assert_eq!(
-            classify(Some(PartialReason::ClusterTargetNotExecuted), 0, 0),
-            (RuleOutcome::Refused, Some("cluster_target_not_executed"))
-        );
-        assert_eq!(
-            classify(Some(PartialReason::ClusterTargetNotExecuted), 1, 0),
-            (RuleOutcome::Partial, Some("cluster_target_not_executed"))
-        );
+    fn a_cluster_refusal_is_named_whether_or_not_local_actions_ran() {
+        for cause in PartialReason::ALL.into_iter().filter(|cause| cause.names_the_cluster()) {
+            assert_eq!(classify(Some(cause), 0, 0), (RuleOutcome::Refused, Some(cause.name())));
+            assert_eq!(classify(Some(cause), 1, 0), (RuleOutcome::Partial, Some(cause.name())));
+        }
+    }
+
+    #[test]
+    fn a_late_cluster_refusal_rewrites_the_outcome_without_counting_a_firing() {
+        let mut table = Vec::new();
+        record(&mut table, "a", Firing { at_ms: 1, latency_ms: 0, outcome: RuleOutcome::Ok, error: None });
+        note_late_refusal(&mut table, "a", PartialReason::ClusterBusy, true);
+        assert_eq!((table[0].fire_count, table[0].last_outcome), (1, RuleOutcome::Refused));
+        assert_eq!(table[0].last_error, Some("cluster_busy"));
+        note_late_refusal(&mut table, "a", PartialReason::ClusterSendFailed, false);
+        assert_eq!(table[0].last_outcome, RuleOutcome::Partial);
     }
 
     #[test]

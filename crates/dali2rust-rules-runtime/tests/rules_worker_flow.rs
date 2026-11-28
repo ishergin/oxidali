@@ -243,6 +243,8 @@ fn harness_spawn_through(
             resolver,
             slices: Some(worker_slices),
             world: Arc::new(world),
+            cluster: None,
+            confirmations: None,
             correlation: Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
         },
         Arc::clone(&counters),
