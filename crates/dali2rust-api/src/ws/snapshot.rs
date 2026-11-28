@@ -3,7 +3,7 @@ use crate::http::health_state::HealthHttpState;
 use crate::http::stats_state::{StatsHttpState, StatsReportDto};
 use crate::ws::protocol::{event_frame_reserving, Channel};
 
-pub const DIAGNOSTICS_SNAPSHOT_CEILING_BYTES: usize = 8832;
+pub const DIAGNOSTICS_SNAPSHOT_CEILING_BYTES: usize = 8896;
 
 pub const STATS_SNAPSHOT_CEILING_BYTES: usize = 8768;
 
