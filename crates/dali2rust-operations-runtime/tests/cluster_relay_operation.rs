@@ -26,6 +26,7 @@ const CONTROL: u64 = 0xc0;
 
 struct Tracker {
     publisher: BusPublisher,
+    counters: Arc<OperationTrackerCounters>,
     state: Arc<Mutex<OperationTrackerInner>>,
     read: OperationTrackerHttpRead,
     _host: BusHost,
@@ -48,9 +49,9 @@ fn tracker() -> Tracker {
         publisher.clone(),
         BusId::default(),
         Arc::clone(&state),
-        counters,
+        Arc::clone(&counters),
     );
-    Tracker { publisher, read: OperationTrackerHttpRead(Arc::clone(&state)), state, _host: host }
+    Tracker { publisher, counters, read: OperationTrackerHttpRead(Arc::clone(&state)), state, _host: host }
 }
 
 impl Tracker {
@@ -184,4 +185,5 @@ fn a_relay_sent_again_under_its_id_is_never_overwritten_by_the_run_it_replaced()
     wait_until(control_ended, WAIT);
     let view = tracker.view().expect("the operation");
     assert_eq!((&*view.status, relay_result(&view).outcome.as_str()), ("succeeded", "applied"));
+    assert_eq!(tracker.counters.totals().in_flight(), 0, "the replaced run still counts as running");
 }

@@ -766,7 +766,7 @@ fn handle_operation_begin(
     if coalesces {
         supersede_stale_operation(out, &mut guard, &key, corr);
     }
-    retire_reused_key(&mut guard, body.operation_key.as_str(), corr);
+    retire_reused_key(out, &mut guard, body.operation_key.as_str(), corr);
     let op = TrackedOp {
         workflow_correlation_id: corr,
         operation_key: body.operation_key.as_str().to_string(),
@@ -795,7 +795,7 @@ fn coalesce_key(op_type: OperationType, adapter_id: u32, operation_key: &str) ->
     (op_type as u8, adapter_id, resource.to_owned())
 }
 
-fn retire_reused_key(guard: &mut OperationTrackerInner, operation_key: &str, corr: u64) {
+fn retire_reused_key(out: &Emitter<'_>, guard: &mut OperationTrackerInner, operation_key: &str, corr: u64) {
     let stale: Vec<u64> = guard
         .active
         .iter()
@@ -804,6 +804,7 @@ fn retire_reused_key(guard: &mut OperationTrackerInner, operation_key: &str, cor
         .collect();
     for c in stale {
         if let Some(op) = guard.active.get(&c).cloned() {
+            bump_counter(out.counters, OperationStatus::Cancelled);
             clear_active_entry(guard, c, &op);
         }
     }
