@@ -154,6 +154,46 @@ A browser writing to each node directly was refused — the router sees no reque
 and serves no `OPTIONS`, and a browser often reaches one node only — as were nodes pulling
 their part from the home node, an edit carried by a datagram, and no remote edit at all.
 
+### A channel's lamps: a taken group
+
+A channel's part is either linked — a group someone commissioned, kept as it is — or taken:
+a group the node chose for the channel, owns, and whose membership it writes from the lamps
+the part names. A taken group has no name of its own and no Home Assistant entity; the
+Groups screen's name and membership edits of any channel group are refused naming the
+channel. The lamps a part names are the group's desired membership, and each lamp carries a
+mark derived from desired and read-back membership: written, waiting, or leaving. A reboot
+keeps the marks, because both halves are persisted where they already were.
+
+Each node builds, in its registry, an occupancy map of sixteen bits per adapter: a group is
+occupied when a gear is a member by its last read-back, a lamp desires it, it has a name, or
+a channel part holds it. A narrow read port serves it; the info set announces it with the
+names of the occupied groups, and a receiver keeps both beside the parts.
+
+A batch of channels and their lamps answers `202` with an operation the tracker listens to;
+the apply orchestrator runs the chain, one batch at a time, refused while ordinary group
+edits of the adapter are unapplied. For a new part it chooses the lowest group that is free
+here and in every live neighbour's map on the same wire, refuses before anything is written
+when the batch needs more groups than are free, and probes each candidate at background
+priority: `QUERY CONTROL GEAR PRESENT` to the group, then to broadcast as the positive
+control. An answer means occupied and the next group is tried; silence with the control
+answering means empty, and the group is taken; a silent control, a preempted or a failed
+query is unknown, and the batch takes nothing and says so. A neighbour on the same wire that
+already took a group for the same channel record lends it: the group is used without a
+probe, and each node writes only its own lamps. The registry accepts the batch whole or
+not at all and refuses an unbound lamp by name. Membership is written by the same paced,
+read-back cells as a group apply; a cell whose read-back does not hold the bit counts as
+waiting in the operation, never as programmed. Removing a taken part clears its group on
+the wire through the same operation before the part is freed; removing a linked part only
+unlinks it. Two nodes that take different groups for one channel on one wire at once show
+the existing `wire_fault` of their parts.
+
+A batch for another node is relayed like any other part write. Its expected change is the
+neighbour's part for each named channel, taken, with the named lamps desired; a relayed
+batch carries at most two channels, the most a relay job holds within its ceiling.
+
+No counter was added for the batch: the operation carries its outcome, and the stats and
+diagnostics snapshot ceilings stay where they were.
+
 ### Loops
 
 - A fact whose source is the cluster is never forwarded.

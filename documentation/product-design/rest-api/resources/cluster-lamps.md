@@ -57,6 +57,7 @@ BDD — [`cluster`](../../../../tests/dali2rust-bdd/features/cluster/).
 | `bound` | Привязана ли лампа к прибору; физический адрес остаётся на узле. |
 | `observation_age_ms` | Возраст наблюдения уровня: у чужой лампы — возраст у владельца плюс время с приёма; `null`, если уровень неизвестен. |
 | `home_assistant` | `{"unique_id", "discovery_topic"}` сущности лампы у владельца; `null`, если сущности нет или владелец не назвал себя. |
+| `channels` | `[{"number", "group", "mark"}]` — каналы, в чьей части стоит лампа, её группа и метка `written`, `waiting` или `leaving` ([`cluster-channel-lamps.md`](cluster-channel-lamps.md)). |
 
 ## Команда лампе
 

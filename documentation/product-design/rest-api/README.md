@@ -59,6 +59,7 @@ Rust DTO в `crates/dali2rust-api` (они канон); шинная сторо�
 | [Redundancy](resources/redundancy.md) | `/redundancy[/switchover\|/config-changed]` |
 | [Cluster](resources/cluster.md) | `/cluster[/channels\|/scenes][/{number}]`, `/cluster/channel-parts\|scene-parts[/{adapter_id}/{local}]`, `/cluster/status`, `/cluster/nodes/{node}` |
 | [Cluster — lamps](resources/cluster-lamps.md) | `/cluster/lamps`, `/cluster/nodes/{node}/lamps[/{lamp}[/target-state]]` |
+| [Cluster — channel lamps](resources/cluster-channel-lamps.md) | `/cluster/channel-lamps`, `/cluster/nodes/{node}/channel-lamps`, `/cluster/nodes/{node}/group-map` |
 | [Cluster — relay](resources/cluster-relay.md) | `/cluster/nodes/{node}/channel-parts/…`, `/cluster/nodes/{node}/scene-parts/…`; записи с номером из блока соседа |
 | [Policies](resources/policies.md) | `/policies[/apply]` |
 | [Config transfer](resources/config-transfer.md) | `/config/slices[/{slice}]` |
