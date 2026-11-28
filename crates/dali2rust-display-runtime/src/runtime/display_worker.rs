@@ -280,6 +280,7 @@ fn operation_tag(kind: OperationType) -> &'static str {
         OperationType::PolicyApply => "POLCY",
         OperationType::FirmwareUpdate => "FW",
         OperationType::ClusterRelay => "RELAY",
+        OperationType::ClusterLamps => "LAMPS",
     }
 }
 

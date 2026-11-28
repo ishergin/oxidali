@@ -21,6 +21,73 @@ pub struct ClusterPartView {
     pub send: bool,
     pub accept: bool,
     pub revision: u32,
+    pub lamps: ClusterPartLamps,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClusterPartLamps {
+    pub taken: bool,
+    pub desired: u64,
+    pub written: u64,
+}
+
+impl ClusterPartLamps {
+    #[must_use]
+    pub const fn holds(&self, lamp: u8) -> bool {
+        lamp < 64 && (self.desired | self.written) & (1_u64 << lamp) != 0
+    }
+
+    #[must_use]
+    pub const fn mark(&self, lamp: u8) -> Option<LampMark> {
+        if lamp >= 64 {
+            return None;
+        }
+        let bit = 1_u64 << lamp;
+        match (self.desired & bit != 0, self.written & bit != 0) {
+            (true, true) => Some(LampMark::Written),
+            (true, false) => Some(LampMark::Waiting),
+            (false, true) => Some(LampMark::Leaving),
+            (false, false) => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LampMark {
+    Written,
+    Waiting,
+    Leaving,
+}
+
+impl LampMark {
+    #[must_use]
+    pub const fn rest_name(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Waiting => "waiting",
+            Self::Leaving => "leaving",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GroupOccupancy {
+    pub gear: u16,
+    pub desired: u16,
+    pub named: u16,
+    pub parts: u16,
+}
+
+impl GroupOccupancy {
+    #[must_use]
+    pub const fn occupied(&self) -> u16 {
+        self.gear | self.desired | self.named | self.parts
+    }
+
+    #[must_use]
+    pub const fn held_here(&self) -> u16 {
+        self.desired | self.named | self.parts
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,6 +113,22 @@ impl ClusterPartKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lamp_is_written_waiting_or_leaving_by_its_two_bits() {
+        let lamps = ClusterPartLamps { taken: true, desired: 0b0011, written: 0b0101 };
+        let marks: Vec<_> = (0..4).map(|lamp| lamps.mark(lamp)).collect();
+        assert_eq!(marks, [Some(LampMark::Written), Some(LampMark::Waiting), Some(LampMark::Leaving), None]);
+        assert_eq!(lamps.mark(64), None);
+        assert!(lamps.holds(2) && !lamps.holds(3) && !lamps.holds(64));
+    }
+
+    #[test]
+    fn a_group_is_occupied_by_any_cause_and_held_here_by_all_but_gear() {
+        let map = GroupOccupancy { gear: 1, desired: 2, named: 4, parts: 8 };
+        assert_eq!(map.occupied(), 0b1111);
+        assert_eq!(map.held_here(), 0b1110);
+    }
 
     #[test]
     fn keys_come_out_by_adapter_then_by_group_or_scene() {

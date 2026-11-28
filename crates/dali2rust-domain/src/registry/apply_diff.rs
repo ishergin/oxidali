@@ -91,9 +91,13 @@ pub struct GroupApplyDiffCell {
 }
 
 pub fn collect_group_apply_diff(snapshot: &GroupApplySnapshot) -> Vec<GroupApplyDiffCell> {
+    collect_group_apply_diff_in(snapshot, u16::MAX)
+}
+
+pub fn collect_group_apply_diff_in(snapshot: &GroupApplySnapshot, groups: u16) -> Vec<GroupApplyDiffCell> {
     let mut diff = Vec::new();
     for row in &snapshot.rows {
-        let changed = row.desired_groups_mask ^ row.applied_groups_mask;
+        let changed = (row.desired_groups_mask ^ row.applied_groups_mask) & groups;
         for group_id in 0..GROUP_COUNT {
             let bit = 1u16 << group_id;
             if changed & bit == 0 {

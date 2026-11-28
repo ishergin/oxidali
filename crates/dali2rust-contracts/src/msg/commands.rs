@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::cluster::{
-    ClusterAction, ClusterCopyAction, ClusterForwarding, ClusterPartLink, ClusterRecordAction, ClusterRecordKind,
-    ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
+    ClusterAction, ClusterCopyAction, ClusterForwarding, ClusterLampsEntry, ClusterLampsRequest,
+    ClusterPartLink, ClusterRecordAction, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
 use super::kinds::{
@@ -1392,6 +1392,58 @@ declare_bus_payloads! {
             revision: u32::MAX,
             name: crate::msg::payload_test_samples::worst_text64(),
         }),
+    };
+
+    pub struct ClusterLampsExecuteCommand {
+        pub operation_key: FixedText32,
+        pub index: u8,
+        pub entries: u8,
+        pub request: ClusterLampsRequest,
+    }
+    budget = ClusterLampsExecuteCommand {
+        operation_key: crate::msg::bounded::fixed_text_32(&"k".repeat(32)),
+        index: u8::MAX,
+        entries: u8::MAX,
+        request: ClusterLampsRequest {
+            adapter: u8::MAX,
+            record: crate::msg::ClusterRecordRef {
+                number: u8::MAX,
+                mark: crate::msg::ClusterBirthMark { generation: u32::MAX, nonce: u32::MAX },
+            },
+            lamps: u64::MAX,
+            release: true,
+        },
+    };
+
+    pub struct ClusterLampsUpdateCommand {
+        pub series: u64,
+        pub index: u8,
+        pub frames: u8,
+        pub entry: ClusterLampsEntry,
+    }
+    budget = ClusterLampsUpdateCommand {
+        series: u64::MAX,
+        index: u8::MAX,
+        frames: u8::MAX,
+        entry: ClusterLampsEntry {
+            adapter: u8::MAX,
+            group: u8::MAX,
+            record: crate::msg::ClusterRecordRef {
+                number: u8::MAX,
+                mark: crate::msg::ClusterBirthMark { generation: u32::MAX, nonce: u32::MAX },
+            },
+            lamps: u64::MAX,
+            action: crate::msg::ClusterLampsAction::Take { probed: true },
+        },
+    };
+
+    pub struct DaliGroupPresenceProbeCommand {
+        pub registry_adapter_id: u8,
+        pub group_id: u8,
+    }
+    budget = DaliGroupPresenceProbeCommand {
+        registry_adapter_id: u8::MAX,
+        group_id: u8::MAX,
     };
 }
 

@@ -19,8 +19,9 @@ pub use bounded::{
 };
 pub use cluster::{
     ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
-    ClusterLightVerb, ClusterPartLink, ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef,
-    ClusterRelayOutcome, ClusterSourceClass, ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField,
+    ClusterLampsAction, ClusterLampsEntry, ClusterLampsRequest, ClusterLampsStage, ClusterLightVerb, ClusterPartLink,
+    ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome, ClusterSourceClass,
+    ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField, GroupPresence,
 };
 pub use commands::{
     MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
@@ -115,6 +116,7 @@ pub use commands::{
     RegistrySliceReloadCommand, MAX_POLICY_EXCEPTIONS,
 };
 pub use commands::DaliBusHealthProbeCommand;
+pub use commands::{ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, DaliGroupPresenceProbeCommand};
 pub use commands::DaliStopFadeCommand;
 pub use commands::DaliRecallLevelPresetCommand;
 pub use commands::DaliDimCommand;
@@ -132,8 +134,8 @@ pub use commands::{
     ClusterSettingsUpdateCommand, ClusterTextUpdateCommand,
 };
 pub use events::{
-    ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent,
-    ClusterStateChangedEvent,
+    ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
+    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent,
     DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;
