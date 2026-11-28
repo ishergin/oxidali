@@ -82,7 +82,7 @@ impl FaceSync {
             if self.ghosts_due[node] == 0 {
                 continue;
             }
-            self.ghosts_due[node] &= !(out.ports.cluster.lamps.lamp_ids(number) | self.lamps_shown[node]);
+            self.ghosts_due[node] &= !self.lamps_shown[node];
             while self.ghosts_due[node] != 0 && self.bucket.holds(1) {
                 let lamp = u8::try_from(self.ghosts_due[node].trailing_zeros()).unwrap_or(u8::MAX);
                 if !self.spend_publish(out, &self.topics.lamp_availability_topic(number, lamp), PAYLOAD_OFFLINE, true) {

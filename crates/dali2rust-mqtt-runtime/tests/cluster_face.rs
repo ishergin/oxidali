@@ -460,6 +460,18 @@ fn a_fresh_face_marks_a_live_node_s_absent_lamps_unavailable() {
 }
 
 #[test]
+fn a_fresh_face_marks_a_present_lamp_whose_entity_is_off_unavailable() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| {
+        if let Some(lamp) = node.lamps.get_mut(&NEIGHBOUR_LAMP) {
+            lamp.ha_entity = false;
+        }
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &neighbour_availability(), "offline");
+}
+
+#[test]
 fn a_withdrawn_node_keeps_its_own_lamp_s_state_current() {
     let world = two_node_world();
     let (withdrawn, _) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });

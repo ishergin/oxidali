@@ -174,7 +174,7 @@ impl FaceSync {
             self.nodes_due |= node_bit(node);
             if mark.whole() && self.ghosts_swept & node_bit(node) == 0 {
                 self.ghosts_swept |= node_bit(node);
-                self.ghosts_due[index] = !lamps.lamp_ids(node);
+                self.ghosts_due[index] = u64::MAX;
             }
             self.lamps_due[index] |= lamps.lamp_ids(node) | self.lamps_shown[index];
         }
