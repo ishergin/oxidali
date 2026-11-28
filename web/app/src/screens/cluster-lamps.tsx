@@ -154,15 +154,15 @@ function Level({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean }) 
   if (row.view.level === null)
     return <BlindLevel label={row.address} off={off} onLevel={(level) => void ctx.command(row, levelTarget(level))} />
   return (
-      <LevelSlider
-        key={`${row.view.level}:${stuck ? 'stuck' : 'live'}`}
-        readout
-        mini
-        label={label}
-        disabled={off}
-        value={row.view.level}
-        onCommit={(level) => ctx.command(row, levelTarget(level))}
-      />
+    <LevelSlider
+      key={`${row.view.level}:${stuck ? 'stuck' : 'live'}`}
+      readout
+      mini
+      label={label}
+      disabled={off}
+      value={row.view.level}
+      onCommit={(level) => ctx.command(row, levelTarget(level))}
+    />
   )
 }
 
@@ -182,15 +182,15 @@ function Control({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean }
         <Level ctx={ctx} row={row} stuck={stuck} />
       </div>
       {row.view.shown.kind === 'state' && (
-      <LampColour
-        block="lampctl"
-        compact
-        disabled={off}
-        capabilities={row.lamp.capabilities}
-        state={row.lamp.state}
-        range={row.lamp.color_temperature_range}
-        onTarget={(body) => ctx.command(row, body)}
-      />
+        <LampColour
+          block="lampctl"
+          compact
+          disabled={off}
+          capabilities={row.lamp.capabilities}
+          state={row.lamp.state}
+          range={row.lamp.color_temperature_range}
+          onTarget={(body) => ctx.command(row, body)}
+        />
       )}
     </>
   )

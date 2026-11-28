@@ -31,6 +31,7 @@ import {
   refusedOutcome,
   runSelection,
   sendLamp,
+  skipWhy,
 } from '../src/screens/cluster-lamps-view.js'
 import { NO_REFRESH, addRefresh, withRefresh } from '../src/screens/cluster-state-refresh.js'
 
@@ -256,6 +257,31 @@ test('a ClusterLamps frame moves only the nodes whose sets, source or count chan
   assert.deepEqual(movedLampNodes(after, [...after.slice(0, 3), summaryRow(3, { source: 'stale' })]), [3])
 })
 
+test('a node gone from the summary is moved too, so its old lamps are read again and not kept as known', () => {
+  assert.deepEqual(movedLampNodes([summaryRow(1), summaryRow(2)], [summaryRow(2)]), [1])
+  assert.deepEqual(movedLampNodes(null, [summaryRow(1), summaryRow(2)]), [1, 2])
+})
+
+test('a stale set of a node still heard says not heard, never silent', () => {
+  const g = lampGroup(1, read(1, [lamp(1, 0, { source: 'stale' })], 'stale'), ctx())
+  assert.equal(g.note, 'not heard · last set 3 s ago · 1 lamp, state not known')
+  assert.deepEqual(g.rows[0].view.shown, { kind: 'unknown', why: 'node 1 not heard' })
+  assert.equal(g.rows[0].view.commandable, false)
+  assert.equal(skipWhy(g.rows[0]), "node 1 is not heard, its lamps' state is not known")
+})
+
+test('a silent node is skipped in the words of the card', () => {
+  const g = lampGroup(2, read(2, [lamp(2, 16)], 'stale'), ctx({ status: status([[2, false]]) }))
+  assert.equal(skipWhy(g.rows[0]), "node 2 is silent, its lamps' state is not known")
+})
+
+test('a lamp whose device does not answer is not counted lit and has no level to draw', () => {
+  const absent = lamp(1, 0, {}, { power: 'on', level: 204, error: { code: 'device_absent' } })
+  const g = lampGroup(1, read(1, [absent, lamp(1, 1)]), ctx())
+  assert.equal(g.note, '2 lamps · 1 lit · updated 3 s ago')
+  assert.equal(g.rows[0].view.level, null)
+})
+
 const failing = (status: number, code: string, message: string) => () =>
   Promise.reject(Object.assign(new Error(message), { status, code }))
 
@@ -333,7 +359,7 @@ const pick = (node: number, id: number, commandable = true): Pick => ({
   label: lampAddress(node, 0, id),
   name: `Lamp ${id}`,
   commandable,
-  why: 'node 2 silent, its state is not known',
+  why: "node 2 is silent, its lamps' state is not known",
 })
 
 test('the selection sends one request per lamp, one after another, and reports each', async () => {
@@ -360,7 +386,7 @@ test('the selection sends one request per lamp, one after another, and reports e
       ['N0·VL2 on', 'done', 'switched on'],
       ['N1·VL0 on', 'sent', 'sent to node 1; its row says if the lamp does not follow'],
       ['N1·VL5 on', 'refused', 'Too many commands are waiting to go out; try again in a moment.'],
-      ['N2·VL16 on', 'skipped', 'not sent: node 2 silent, its state is not known'],
+      ['N2·VL16 on', 'skipped', "not sent: node 2 is silent, its lamps' state is not known"],
     ],
   )
 })

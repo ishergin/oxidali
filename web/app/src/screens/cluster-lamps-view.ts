@@ -75,18 +75,22 @@ export function nodeSilent(node: number, me: number, status: ClusterStatus | nul
   return status?.nodes.find((n) => n.node === node)?.heard === false
 }
 
-function shownOf(lamp: ClusterLamp, silent: boolean): LampShown {
+function shownOf(lamp: ClusterLamp, silent: boolean, stale: boolean): LampShown {
   const node = lamp.cluster_address.node
   if (!lamp.bound) return { kind: 'unbound', why: `not bound on node ${node}` }
   if (silent) return { kind: 'unknown', why: `node ${node} silent` }
-  if (lamp.source === 'stale') return { kind: 'unknown', why: `node ${node} not heard` }
+  if (stale) return { kind: 'unknown', why: `node ${node} not heard` }
   const power = lamp.state.power
   if (power !== 'on' && power !== 'off') return { kind: 'unknown', why: 'not observed since its node started' }
   return { kind: 'state' }
 }
 
+export function answering(lamp: ClusterLamp): boolean {
+  return lamp.state.error === null
+}
+
 function knownLevel(lamp: ClusterLamp, shown: LampShown): number | null {
-  if (shown.kind !== 'state') return null
+  if (shown.kind !== 'state' || !answering(lamp)) return null
   if (lamp.state.power === 'off') return 0
   return lamp.state.level
 }
@@ -95,13 +99,15 @@ export interface ViewCtx {
   me: number
   readOnly: boolean
   silent: boolean
+  stale?: boolean
   readAt: number
   now: number
 }
 
 export function lampView(lamp: ClusterLamp, ctx: ViewCtx): LampView {
-  const shown = shownOf(lamp, ctx.silent)
-  const commandable = !ctx.readOnly && lamp.bound && !ctx.silent && lamp.source !== 'stale'
+  const stale = ctx.stale === true || lamp.source === 'stale'
+  const shown = shownOf(lamp, ctx.silent, stale)
+  const commandable = !ctx.readOnly && lamp.bound && !ctx.silent && !stale
   const own = lamp.cluster_address.node === ctx.me
   const observed = lamp.observation_age_ms
   const age =
@@ -119,11 +125,13 @@ function count(n: number, one: string, many: string): string {
   return n === 1 ? `1 ${one}` : `${n} ${many}`
 }
 
-function silentAge(node: number, ctx: GroupCtx): string {
+function silentAge(node: number, ctx: GroupCtx, silent: boolean): string {
   const sn = ctx.status?.nodes.find((n) => n.node === node)
-  if (sn && !sn.heard) return `silent ${ageText(sn.age_ms)}`
+  if (silent && sn) return `silent ${ageText(sn.age_ms)}`
   const row = ctx.summary?.find((n) => n.node === node)
-  return row?.age_ms != null ? `silent ${ageText(row.age_ms + Math.max(0, ctx.now - ctx.summaryAt))}` : 'silent'
+  const age = row?.age_ms != null ? ageText(row.age_ms + Math.max(0, ctx.now - ctx.summaryAt)) : null
+  if (silent) return age ? `silent ${age}` : 'silent'
+  return age ? `not heard · last set ${age}` : 'not heard'
 }
 
 function updatedText(node: number, ctx: GroupCtx): string {
@@ -132,11 +140,11 @@ function updatedText(node: number, ctx: GroupCtx): string {
   return age == null ? '' : ` · updated ${ageText(age + Math.max(0, ctx.now - ctx.summaryAt))}`
 }
 
-function readNote(node: number, rows: LampRow[], ctx: GroupCtx, stale: boolean): string {
+function readNote(node: number, rows: LampRow[], ctx: GroupCtx, silent: boolean, stale: boolean): string {
   const lamps = count(rows.length, 'lamp', 'lamps')
-  if (stale) return `${silentAge(node, ctx)} · ${lamps}, state not known`
+  if (silent || stale) return `${silentAge(node, ctx, silent)} · ${lamps}, state not known`
   if (rows.length === 0) return node === ctx.me ? NO_OWN_LAMP : NO_LAMP_ANNOUNCED
-  const lit = rows.filter((r) => r.view.shown.kind === 'state' && r.lamp.state.power === 'on').length
+  const lit = rows.filter((r) => r.view.shown.kind === 'state' && r.lamp.state.power === 'on' && answering(r.lamp)).length
   const unknown = rows.filter((r) => r.view.shown.kind === 'unknown').length
   const gaps = unknown > 0 ? ` · ${unknown} not known` : ''
   return `${lamps} · ${lit} lit${gaps}${updatedText(node, ctx)}`
@@ -149,8 +157,9 @@ export function lampGroup(node: number, read: LampsRead, ctx: GroupCtx): LampGro
   if (read.kind === 'absent') return { ...unread, note: node === ctx.me ? NO_OWN_LAMP : NO_LAMP_ANNOUNCED }
   if (read.kind === 'failed') return { ...unread, note: LAMPS_NOT_READ }
   const silent = nodeSilent(node, ctx.me, ctx.status)
-  const stale = silent || (node !== ctx.me && read.data.source === 'stale')
-  const vctx = { me: ctx.me, readOnly: ctx.readOnly, silent: stale, readAt: read.at, now: ctx.now }
+  const setStale = node !== ctx.me && read.data.source === 'stale'
+  const stale = silent || setStale
+  const vctx = { me: ctx.me, readOnly: ctx.readOnly, silent, stale: setStale, readAt: read.at, now: ctx.now }
   const rows = read.data.lamps.map((lamp) => {
     const a = lamp.cluster_address
     return {
@@ -162,7 +171,7 @@ export function lampGroup(node: number, read: LampsRead, ctx: GroupCtx): LampGro
       view: lampView(lamp, vctx),
     }
   })
-  return { node, head, note: readNote(node, rows, ctx, stale), stale, searched: true, rows }
+  return { node, head, note: readNote(node, rows, ctx, silent, setStale), stale, searched: true, rows }
 }
 
 export function lampNodes(me: number, status: ClusterStatus | null, summary: ClusterLampsNode[] | null): number[] {
@@ -172,13 +181,16 @@ export function lampNodes(me: number, status: ClusterStatus | null, summary: Clu
 
 export function movedLampNodes(before: ClusterLampsNode[] | null, after: ClusterLampsNode[]): number[] {
   const seen = new Map((before ?? []).map((n) => [n.node, n]))
-  return after
+  const kept = new Set(after.map((n) => n.node))
+  const moved = after
     .filter((n) => {
       const was = seen.get(n.node)
       if (!was) return true
       return was.state_set !== n.state_set || was.info_set !== n.info_set || was.source !== n.source || was.lamps !== n.lamps
     })
     .map((n) => n.node)
+  const dropped = [...seen.keys()].filter((node) => !kept.has(node))
+  return [...moved, ...dropped].sort((a, b) => a - b)
 }
 
 export function lampRowMatches(row: LampRow, query: string): boolean {
@@ -349,7 +361,9 @@ export async function runSelection(
 
 export function skipWhy(row: LampRow): string {
   if (row.view.shown.kind === 'unbound') return `the lamp is ${row.view.shown.why}`
-  if (row.view.shown.kind === 'unknown' && !row.view.commandable) return `${row.view.shown.why}, its state is not known`
+  if (row.view.shown.kind === 'unknown' && !row.view.commandable) {
+    return `${row.view.shown.why.replace(/^node (\d+) /, 'node $1 is ')}, its lamps' state is not known`
+  }
   return 'this board sends nothing'
 }
 

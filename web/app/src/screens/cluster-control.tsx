@@ -1257,7 +1257,7 @@ function useChannelState(world: World | null, view: View, reload: () => void) {
   const onEvent = (event: WsEvent): boolean => {
     if (event.type !== 'ClusterLamps' || !event.payload) return statusOnly(event)
     const after = (event.payload as ClusterLamps).nodes
-    const moved = frame.current === null ? [] : movedLampNodes(frame.current, after)
+    const moved = movedLampNodes(frame.current, after)
     frame.current = after
     const now = live.current
     if (moved.length === 0 || !now.world || now.view !== 'channel') return true
