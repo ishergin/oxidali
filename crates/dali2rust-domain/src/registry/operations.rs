@@ -191,6 +191,14 @@ impl OperationApplyResultView {
         }
     }
 
+    pub fn as_cluster_lamps(&self) -> Option<&OperationClusterLampsResultView> {
+        match self {
+            Self::ClusterLamps(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn as_cluster_relay(&self) -> Option<&OperationClusterRelayResultView> {
         match self {
             Self::ClusterRelay(result) => Some(result),
