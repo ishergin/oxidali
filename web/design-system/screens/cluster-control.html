@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Control — Cluster" subtitle="Channels, scenes and input devices of the cluster: each channel's state as N of M known lit, On, Off, steps, the level and Recall, the opened row with each node's part and its state, wire faults, records known from a copy, an unsettled block, the Apply bar, refusals in words, left-over parts, the presets, the Inputs list of every node, cluster off and the read-only standby" -->
+<!-- @dsCard group="Screens" name="Control — Cluster" subtitle="Channels, scenes and input devices of the cluster: each channel's state as N of M known lit, On, Off, steps, the level and Recall, the opened row with each node's part and its state, wire faults, records known from a copy, an unsettled block, the Apply bar, refusals in words, left-over parts, the presets, the Lamps list of every node with each lamp's state, control, refusal and the no-change note, the selection bar with its outcomes, the Inputs list of every node, cluster off and the read-only standby" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -67,8 +67,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-/* The two tabs are routes of their own (#/cluster, #/cluster/scenes), drawn
-   with the house tab bar; the hint counts the records of the whole cluster. */
+/* The tabs are routes of their own (#/cluster, #/cluster/scenes,
+   #/cluster/lamps, #/cluster/inputs), drawn with the house tab bar; the hint
+   counts the records of the whole cluster, and the lists of Lamps and Inputs
+   give their totals above themselves. */
 .ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px; }
 .ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0; color: var(--text-muted); font-size: 13px; font-weight: 550; text-decoration: none; }
@@ -156,8 +158,17 @@ td .nm { font-size: 13px; font-weight: 550; }
    thumb shows only while it is being moved. Releasing it sends that level
    once; from the keyboard, Enter does. The − and + beside it send one DALI
    step down or up on every node that accepts. */
-.slider { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; background: var(--overlay); vertical-align: middle; }
-.slider.mini { width: 96px; }
+.slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 160px; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #8a6a14, var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
+  outline: none; cursor: pointer; margin: 0; vertical-align: middle; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
+.slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
+.slider.mini { width: 96px; min-width: 90px; height: 4px; flex: none; }
+.slider.mini::-webkit-slider-thumb { width: 12px; height: 12px; }
+.slider.mini::-moz-range-thumb { width: 12px; height: 12px; }
+.slider:disabled { opacity: .45; cursor: default; }
 .slider.blind { background: repeating-linear-gradient(90deg, var(--overlay) 0 6px, transparent 6px 10px); }
 .slider.blind::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent-strong); opacity: 0; }
 .slider.blind:active::-webkit-slider-thumb, .slider.blind:focus-visible::-webkit-slider-thumb { opacity: 1; }
@@ -197,6 +208,38 @@ tr.group-row td { background: var(--raised); color: var(--text-muted); font-size
 tr.group-row .unit { margin-left: 8px; font-weight: 400; }
 tr.lastheard td { color: var(--text-faint); }
 tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
+
+/* The Lamps list: every lamp of every node, grouped by node as Inputs is.
+   A lamp row draws its state with the product's lamp-state cell and its
+   control with the product's level slider, and the colour control its
+   capabilities have (components/level-control): the amber stays on the
+   lamp's state and level. A level that is not known gets the dashed slider
+   that holds no position, never a thumb at 0. */
+.ctable td.pick { width: 22px; padding-right: 0; }
+.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.lampctl + .lampctl { margin-top: 6px; }
+.lampctl .lvlcell { width: 150px; }
+.lampctl .kelvin { font-size: 12px; min-width: 52px; }
+.lvlcell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lvlcell .slider { min-width: 0; }
+.lvlnum { font-family: var(--mono); font-size: 12px; color: var(--text-muted);
+  font-variant-numeric: tabular-nums; width: 28px; text-align: right; flex: none; }
+.lvlnum.draft { color: var(--accent); }
+.slider.cct { background: linear-gradient(90deg, #ffb46b, #ffd9a0, #f2f6ff, #cfe1ff); width: 130px; flex: none; min-width: 130px; }
+.slider.cct::-webkit-slider-thumb { background: #ffd9a0; box-shadow: 0 0 0 1px var(--border-strong); }
+.slider.cct::-moz-range-thumb { background: #ffd9a0; box-shadow: 0 0 0 1px var(--border-strong); }
+.kelvin { font-family: var(--mono); font-size: 15px; min-width: 56px; }
+.cct-range { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px;
+  margin-right: 6px; border: 1px solid var(--border-strong); }
+.rgb-in { box-sizing: border-box; width: 52px; padding: 4px 6px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; text-align: right; }
+.rgb-in.sm { width: 44px; margin-right: 0; }
+
+/* A command another node may drop without an answer is followed: when the
+   lamp's state has not moved a few seconds after the frame left, the row says
+   so under itself, in words, rather than as an error. */
+.table-wrap .rownote td { padding-top: 0; font-size: 11.5px; color: var(--text-muted); white-space: normal; }
 
 /* The opened row: one line per node, this node first and editable, the
    others read from the cluster and opened on their own web UI. */
@@ -259,7 +302,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Channels — running, nothing created yet</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
-  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">0</span></a><a class="ptab" href="#">Scenes<span class="hint">0</span></a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">0</span></a><a class="ptab" href="#">Scenes<span class="hint">0</span></a><a class="ptab" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
@@ -270,7 +313,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Channels — the list: each channel's state, own, cached, stale and copied records, a left-over part, a refused step</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
-  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
@@ -415,7 +458,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Inputs — every input device of every node, live</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
-  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Inputs</a></div>
+  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab active" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the input devices of all nodes" value=""><span class="unit">8 instances on 3 nodes</span></div>
   <div class="card">
@@ -442,6 +485,105 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   </div>
   <p class="note">One list of every input device of every node: this node's from its registry, the others' from the last whole set each node announced. An instance's address is <b>N0·IN3/0</b> — node 0, device 3, instance 0; a device on an adapter other than 0 names it, <b>N0·A1·IN3/0</b>. A press on any node updates its row at once from the WebSocket channel <b>input</b>, and the event is named as the rules name it (<b>short press</b>, <b>becomes occupied</b>; a sensor shows its value). A row read only from the REST list shows the raw event code with <b>not named</b>, since the list carries the code and not its name; the age starts from the node's own report and counts on while the page is open. A node heard no more keeps its devices, faded, as last heard. A node that announced nothing is named with what that may mean, and a node whose list could not be read is named as not read: neither is drawn as a node without devices. <b>hidden from Home Assistant</b> marks a device the node does not expose. Search matches a name, or whole parts of an address (<b>N1</b> is node 1, never device 1), on every node; a node not read stays named while searching, since it was not searched, and when nothing read matches the list says <i>No input device of the nodes read matches “q”.</i> A node whose list the answer cut says how many it announced and how many are listed: <b>40 devices · 32 listed</b>.</p>
   <p class="note">When this node's own <b>Share input events</b> is off, its group row adds <i>not shared: other nodes do not see these devices</i>. A neighbour's switch is not announced, so a neighbour that shares nothing reads as Node 3 above.</p>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Lamps — every lamp of every node: fresh, cached, silent, unbound, not known, a refusal, a command not followed, a node not read</span><span class="ln"></span></div>
+  <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 2 of 4 heard</span></div>
+  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabline"></div>
+  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">11 lamps on 3 nodes</span></div>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="ctable">
+        <thead><tr><th></th><th>Lamp</th><th>Name</th><th>State</th><th class="acts-col">Control</th></tr></thead>
+        <tbody>
+          <tr class="group-row"><td colspan="5">Node 0 · this node<span class="unit">4 lamps · 2 lit</span></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N0·VL2 Corridor 1"></td><td class="num">N0·VL2</td><td class="nm-col"><span class="nm">Corridor 1</span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.88);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">204</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="204" style="--pct:80%" aria-label="Level of N0·VL2"><span class="lvlnum">204</span></span></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N0·VL9 Stairs"></td><td class="num">N0·VL9</td><td class="nm-col"><span class="nm">Stairs</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N0·VL9"><span class="lvlnum">0</span></span></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N0·VL12 Desk"></td><td class="num">N0·VL12</td><td class="nm-col"><span class="nm">Desk</span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(255,185,117,0.86);--lamp-glow:0 0 7px rgba(255,185,117,0.45)"></span><span class="lamplv">200</span><span class="lampcq">2900 K</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="200" style="--pct:79%" aria-label="Level of N0·VL12"><span class="lvlnum">200</span></span></span><span class="lampctl"><span class="kelvin">2900 K</span><input type="range" class="slider cct" min="2700" max="6500" step="50" value="2900" aria-label="Colour temperature of N0·VL12"><span class="cct-range">2700–6500 K</span></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" disabled aria-label="Select N0·VL20 Spare"></td><td class="num">N0·VL20</td><td class="nm-col"><span class="nm">Spare</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">no device</span><span class="lampcq">not bound on node 0</span></span></td><td class="acts-col"><span class="unit">bound on the node's Virtual lamps screen</span></td></tr>
+          <tr class="group-row"><td colspan="5">Node 1 · dali-9b07e4<span class="unit">5 lamps · 1 lit · 1 not known · updated 3 s ago</span></td></tr>
+          <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL0 Storage 1"></td><td class="num">N1·VL0</td><td class="nm-col"><span class="nm">Storage 1</span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.81);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">180</span><span class="lampcq">12 s ago</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="180" style="--pct:71%" aria-label="Level of N1·VL0"><span class="lvlnum">180</span></span></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL5 Loading bay"></td><td class="num">N1·VL5</td><td class="nm-col"><span class="nm">Loading bay</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">not observed since its node started</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of N1·VL5"></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL6 Bar"></td><td class="num">N1·VL6</td><td class="nm-col"><span class="nm">Bar</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span><span class="lampcq">2 min ago</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL6"><span class="lvlnum">0</span></span></span><span class="lampctl"><span class="swatch" style="background:rgb(255,64,32)"></span><input class="rgb-in sm" value="255" title="R"><input class="rgb-in sm" value="64" title="G"><input class="rgb-in sm" value="32" title="B"><button class="btn sm">Set</button></span></td></tr>
+          <tr class="rowerr"><td></td><td colspan="4">Not sent: The lamp cannot take that colour: its capabilities do not have it.</td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL12 Corridor 4"></td><td class="num">N1·VL12</td><td class="nm-col"><span class="nm">Corridor 4</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span><span class="lampcq">40 s ago</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL12"><span class="lvlnum">0</span></span></span></td></tr>
+          <tr class="rownote"><td></td><td colspan="4">Sent · no change seen: node 1 may not accept commands to single lamps.</td></tr>
+          <tr><td class="pick"><input type="checkbox" disabled aria-label="Select N1·VL14 Gate"></td><td class="num">N1·VL14</td><td class="nm-col"><span class="nm name-faint">— unnamed</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">no device</span><span class="lampcq">not bound on node 1</span></span></td><td class="acts-col"><span class="unit">bound on the node's Virtual lamps screen</span></td></tr>
+          <tr class="group-row"><td colspan="5">Node 2 · dali-51c0aa<span class="unit">silent 4 min · 2 lamps, state not known</span></td></tr>
+          <tr class="lastheard"><td class="pick"><input type="checkbox" disabled aria-label="Select N2·VL16 Dock 1"></td><td class="num">N2·VL16</td><td class="nm-col"><span class="nm">Dock 1</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">node 2 silent</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm" disabled>On</button><button class="btn sm" disabled>Off</button><input class="slider mini blind" type="range" min="0" max="254" disabled aria-label="Level of N2·VL16"></span></td></tr>
+          <tr class="lastheard"><td class="pick"><input type="checkbox" disabled aria-label="Select N2·VL17 Dock 2"></td><td class="num">N2·VL17</td><td class="nm-col"><span class="nm">Dock 2</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">node 2 silent</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm" disabled>On</button><button class="btn sm" disabled>Off</button><input class="slider mini blind" type="range" min="0" max="254" disabled aria-label="Level of N2·VL17"></span></td></tr>
+          <tr class="group-row"><td colspan="5">Node 3 · dali-77aa10<span class="unit">no lamp announced</span></td></tr>
+          <tr class="group-row"><td colspan="5">Node 4 · dali-c41d02<span class="unit">not read · the list could not be read from this node</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="note">One list of every lamp of every node: this node's from its registry, the others' from the last whole set each node announced, one request per node. A lamp's address is <b>N1·VL6</b> — node 1, virtual lamp 6; a lamp on an adapter other than 0 names it, <b>N1·A1·VL6</b>. The state is the product's lamp-state cell: the level, the colour after it, the amber only for a lit lamp. A lamp of another node says how old its observation is, counting on while the page is open. A lamp whose state is not known — its node silent, its set stale, or never observed — reads <b>not known</b> with the reason, never off and never its last level, and its slider is the dashed one that holds no position. A silent node's lamps fade, as last heard, and take no command. A lamp not bound to a device says so and takes no command: it is bound on its node's Virtual lamps screen. A node that announced no lamp is named so, and a node whose list could not be read is named as not read: neither is drawn as a node without lamps.</p>
+  <p class="note"><b>On</b>, <b>Off</b> and the level act at once, through the lamp's own route, for this node's lamps and for other nodes' alike; a lamp with colour temperature gets the colour-temperature slider, an RGB lamp the channel inputs and <b>Set</b>, and a lamp without colour neither. Releasing the slider sends the level once; 0 is Off. A refusal stays under its row, in words, until the next command to that lamp. Another node executes a command to one of its lamps only when it accepts commands to single lamps, and a command it drops gets no answer: the frame left, so the answer is <b>sent</b>. When a lamp of another node was sent a command and its state has not followed a few seconds later, the row says so, as under <b>N1·VL12</b>, and the slider returns to the lamp's own level.</p>
+  <p class="note">Search matches a name, or whole parts of an address, on every node: <b>N1</b> is node 1, and <b>VL6</b> is lamp 6, never lamp 60. A node not read stays named while searching, since it was not searched.</p>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Lamps — several lamps selected, the action bar, one request per lamp and each outcome</span><span class="ln"></span></div>
+  <div class="outcomes" role="status">
+    <div class="planrow"><span class="mono">N0·VL2 on</span><span class="what">switched on</span><span class="chip ok"><span class="dot"></span>done</span></div>
+    <div class="planrow"><span class="mono">N1·VL0 on</span><span class="what">sent to node 1; its row says if the lamp does not follow</span><span class="chip muted"><span class="dot"></span>sent</span></div>
+    <div class="planrow"><span class="mono">N1·VL5 on</span><span class="what">Too many commands are waiting to go out; try again in a moment.</span><span class="chip err"><span class="dot"></span>refused</span></div>
+    <div class="planrow"><span class="mono">N2·VL16 on</span><span class="what">not sent: node 2 is silent, its lamps' state is not known</span><span class="chip muted"><span class="dot"></span>skipped</span></div>
+    <div class="planrow"><span class="mono"></span><span class="what"></span><button class="btn sm ghost">Close</button></div>
+  </div>
+  <div class="footer-bar"><span class="n"><b>3</b> selected · Corridor 1, Storage 1, Loading bay</span><button class="btn sm">On</button><button class="btn sm">Off</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of the selected lamps"><span class="spacer"></span><button class="btn sm ghost">Clear</button></div>
+  <p class="note">The checkbox of a lamp that can take a command selects it; the bar appears with the first one, counts the lamps and names them. <b>On</b>, <b>Off</b> and the level send one request per lamp, one after another, and each lamp reports on its own line above the list until <b>Close</b>: <b>done</b> for a lamp of this node, which answers with the lamp, <b>sent</b> for another node's, whose row then follows it, <b>refused</b> with the cause in words, <b>skipped</b> for a lamp that could take no command when the bar was pressed. <b>Clear</b> empties the selection.</p>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Lamps — a search with no match</span><span class="ln"></span></div>
+  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value="VL60"><span class="unit">0 lamps on 0 nodes</span></div>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="ctable">
+        <thead><tr><th></th><th>Lamp</th><th>Name</th><th>State</th><th class="acts-col">Control</th></tr></thead>
+        <tbody>
+          <tr class="group-row"><td colspan="5">Node 4 · dali-c41d02<span class="unit">not read · the list could not be read from this node</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="empty">No lamp of the nodes read matches “VL60”.</div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Lamps — the cluster off</span><span class="ln"></span></div>
+  <div class="head"><h1>Cluster</h1><span class="sub">cluster off</span></div>
+  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">2</span></a><a class="ptab" href="#">Scenes<span class="hint">0</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabline"></div>
+  <div class="card">
+    <div class="empty">The cluster is off, so this node neither announces its lamps nor hears the others'. The lamps of every node appear here once it is on; this node's own lamps are on its Virtual lamps screen.<br><br><a class="btn sm" href="#">Cluster settings</a></div>
+  </div>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Lamps — standby board, read-only</span><span class="ln"></span></div>
+  <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 1 · listening</span></div>
+  <div class="req">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
+  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabline"></div>
+  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">2 lamps on 1 node</span></div>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="ctable">
+        <thead><tr><th></th><th>Lamp</th><th>Name</th><th>State</th><th class="acts-col">Control</th></tr></thead>
+        <tbody>
+          <tr class="group-row"><td colspan="5">Node 0 · dali-3fa2c1<span class="unit">2 lamps · 1 lit · updated 2 s ago</span></td></tr>
+          <tr><td class="pick"><input type="checkbox" disabled aria-label="Select N0·VL2 Corridor 1"></td><td class="num">N0·VL2</td><td class="nm-col"><span class="nm">Corridor 1</span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.88);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">204</span><span class="lampcq">5 s ago</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm" disabled>On</button><button class="btn sm" disabled>Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="204" style="--pct:80%" disabled aria-label="Level of N0·VL2"><span class="lvlnum">204</span></span></span></td></tr>
+          <tr><td class="pick"><input type="checkbox" disabled aria-label="Select N0·VL9 Stairs"></td><td class="num">N0·VL9</td><td class="nm-col"><span class="nm">Stairs</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span><span class="lampcq">5 s ago</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm" disabled>On</button><button class="btn sm" disabled>Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" disabled aria-label="Level of N0·VL9"><span class="lvlnum">0</span></span></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="note">The standby hears the cluster and lists its lamps, but sends nothing: every control and checkbox is off and no selection bar is shown.</p>
 </div>
 
 <div class="page">
@@ -496,7 +638,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Scenes</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
-  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">4</span></a><a class="ptab active" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Inputs</a></div>
+  <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">4</span></a><a class="ptab active" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <p class="hint">A cluster scene recalls, on each node, the scene chosen for it there. What a scene sets is edited in that node's scene editor.</p>
   <div class="card">
@@ -530,8 +672,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 1 · listening</span></div>
-  <div class="req">This board is the standby of its pair: channels and scenes are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
-  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Inputs</a></div>
+  <div class="req">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
+  <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <div class="card">
       <header><h3>Channels</h3><span class="btns"><button class="btn sm" disabled>New channel</button><button class="btn sm" disabled>From this node's groups…</button></span></header>
