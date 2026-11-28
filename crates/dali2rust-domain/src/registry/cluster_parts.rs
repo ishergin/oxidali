@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 
-use super::limits::{GROUP_COUNT, MAX_ADAPTERS, SCENE_COUNT};
+use super::limits::{GROUP_COUNT, MAX_ADAPTERS, SCENE_COUNT, VIRTUAL_LAMP_COUNT};
 
 pub const CLUSTER_PART_LOCALS: u8 = GROUP_COUNT;
 
@@ -34,12 +34,12 @@ pub struct ClusterPartLamps {
 impl ClusterPartLamps {
     #[must_use]
     pub const fn holds(&self, lamp: u8) -> bool {
-        lamp < 64 && (self.desired | self.written) & (1_u64 << lamp) != 0
+        lamp < VIRTUAL_LAMP_COUNT && (self.desired | self.written) & (1_u64 << lamp) != 0
     }
 
     #[must_use]
     pub const fn mark(&self, lamp: u8) -> Option<LampMark> {
-        if lamp >= 64 {
+        if lamp >= VIRTUAL_LAMP_COUNT {
             return None;
         }
         let bit = 1_u64 << lamp;

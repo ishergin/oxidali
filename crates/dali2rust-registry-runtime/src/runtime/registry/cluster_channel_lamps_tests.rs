@@ -126,6 +126,15 @@ fn unapplied_ordinary_group_edits_refuse_the_batch_by_group() {
 }
 
 #[test]
+fn a_release_is_not_held_back_by_unapplied_ordinary_group_edits() {
+    let store = bench(&[(1, 10, 0), (2, 11, 0)]);
+    batch(&store, &[take(GROUP, 20, 0b0100)]).expect("taken");
+    store.write_inner().group_matrix.entry((ADAPTER, 1)).or_default().desired_groups_mask = 1 << OTHER_GROUP;
+    batch(&store, &[entry(GROUP, 20, 0, ClusterLampsAction::Release)]).expect("released despite the pending edit");
+    assert_eq!(store.cluster_part(CHANNEL, ADAPTER, GROUP), None);
+}
+
+#[test]
 fn a_release_clears_the_group_from_every_lamp_and_frees_it() {
     let store = bench(&[(1, 10, 0), (2, 11, 0)]);
     batch(&store, &[take(GROUP, 20, 0b0110)]).expect("taken");

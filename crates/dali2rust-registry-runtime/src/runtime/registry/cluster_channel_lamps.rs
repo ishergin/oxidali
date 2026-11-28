@@ -151,7 +151,9 @@ fn check_entry(inner: &Inner, entry: &ClusterLampsEntry, claims: &Claims) -> Res
     if claims.groups.contains(&(entry.adapter, entry.group)) {
         return Err(LampsRefusal::bare(ClusterRefusal::OutOfRange));
     }
-    check_lamps(inner, entry)?;
+    if entry.action != ClusterLampsAction::Release {
+        check_lamps(inner, entry)?;
+    }
     match entry.action {
         ClusterLampsAction::Take { probed } => check_take(inner, entry, probed, claims),
         ClusterLampsAction::Compose => {

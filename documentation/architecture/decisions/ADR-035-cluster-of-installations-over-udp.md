@@ -176,16 +176,28 @@ here and in every live neighbour's map on the same wire, refuses before anything
 when the batch needs more groups than are free, and probes each candidate at background
 priority: `QUERY CONTROL GEAR PRESENT` to the group, then to broadcast as the positive
 control. An answer means occupied and the next group is tried; silence with the control
-answering means empty, and the group is taken; a silent control, a preempted or a failed
-query is unknown, and the batch takes nothing and says so. A neighbour on the same wire that
+answering means empty, and the group is taken. A preempted query is routine and is asked
+again until the batch's deadline; a silent control, a failed query or a preempt that lasts
+to the deadline is unknown, and the batch takes nothing and says so. A neighbour on the same wire that
 already took a group for the same channel record lends it: the group is used without a
 probe, and each node writes only its own lamps. The registry accepts the batch whole or
 not at all and refuses an unbound lamp by name. Membership is written by the same paced,
 read-back cells as a group apply; a cell whose read-back does not hold the bit counts as
-waiting in the operation, never as programmed. Removing a taken part clears its group on
-the wire through the same operation before the part is freed; removing a linked part only
+waiting in the operation, never as programmed, and an adapter without a membership matrix
+fails the batch rather than leave it unwritten. Removing a taken part frees its group in
+the registry and then clears it on the wire through the same operation and cells; a cell
+that fails leaves an ordinary unapplied group, shown on the Groups screen, finished by a
+group apply and refusing the next batch until then. A release is not held back by other
+unapplied group edits, and writes only its own group. Removing a linked part only
 unlinks it. Two nodes that take different groups for one channel on one wire at once show
 the existing `wire_fault` of their parts.
+
+The probe sees only gear that answers: gear without power, or not yet scanned, is not
+found, and a neighbour that is not live when the maps are added up does not count. Two
+nodes that probe the same free group at once for different channels are not detected.
+Gear rebound away from a lamp stays in the taken group until the part is written again,
+and two nodes that bind the same short address on one wire remove each other's lamps:
+that is a misconfiguration the cluster does not resolve.
 
 A batch for another node is relayed like any other part write. Its expected change is the
 neighbour's part for each named channel, taken, with the named lamps desired; a relayed

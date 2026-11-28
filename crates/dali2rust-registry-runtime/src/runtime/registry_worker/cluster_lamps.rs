@@ -2,7 +2,7 @@ use dali2rust_bus::{BusChannel, BusFrame};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{fixed_text_32, ClusterLampsCommittedEvent, ClusterLampsUpdateCommand, Origin};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
-use dali2rust_domain::registry::{ClusterSettingsReadPort, MAX_ADAPTERS};
+use dali2rust_domain::registry::{ClusterSettingsReadPort, GROUP_COUNT, MAX_ADAPTERS};
 
 use crate::runtime::registry::cluster_channel_lamps::{LampsCommitted, LampsRefusal};
 use crate::runtime::registry::cluster_settings::ClusterSettingsRecord;
@@ -32,7 +32,7 @@ pub(super) fn handle_cluster_lamps_update(ctx: &CommandCtx<'_>, body: &ClusterLa
 fn publish_changes(ctx: &CommandCtx<'_>, committed: &LampsCommitted) {
     for adapter in (0..MAX_ADAPTERS).filter(|adapter| committed.adapters & (1 << adapter) != 0) {
         let groups = committed.groups[usize::from(adapter)];
-        for group in (0..16_u8).filter(|group| groups & (1 << group) != 0) {
+        for group in (0..GROUP_COUNT).filter(|group| groups & (1 << group) != 0) {
             let _ = publish_group_changed(ctx.publisher, ctx.corr, adapter, group);
         }
         let _ = publish_group_matrix_changed(ctx.publisher, ctx.corr, adapter);

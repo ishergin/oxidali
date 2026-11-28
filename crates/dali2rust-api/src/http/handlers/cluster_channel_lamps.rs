@@ -141,7 +141,7 @@ impl ClusterChannelLampsDeps {
         }
         let channel_groups = self.lamps.group_occupancy(adapter).map_or(0, |map| map.parts);
         let pending = self.lamps.unapplied_groups(adapter) & !channel_groups;
-        if pending != 0 {
+        if pending != 0 && requests.iter().any(|request| !request.release) {
             let subject = serde_json::json!({ "adapter_id": adapter, "group_id": pending.trailing_zeros() });
             return Err(conflict(ClusterRecordConflict::EditsPending.message(), subject));
         }

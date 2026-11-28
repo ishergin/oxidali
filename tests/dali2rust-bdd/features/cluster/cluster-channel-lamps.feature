@@ -86,7 +86,7 @@ Feature: Cluster — a channel's part made of lamps
     And the JSON pointer "/channel" should be 20
 
   @id:CLU-324
-  Scenario: Removing a taken part clears its group on the wire before the group is freed
+  Scenario: Removing a taken part frees its group and clears it on the wire in the same operation
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And a DALI mock transport with no response
     And gear in group 0 stays silent to QUERY CONTROL GEAR PRESENT
@@ -175,6 +175,26 @@ Feature: Cluster — a channel's part made of lamps
     Given a DALI mock transport with no response
     And adapter 0 group remove for short 0 group 0 is scripted
     When I send a DELETE request to "/api/v1/cluster/channel-parts/0/0"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the DALI mock transport forward trace should eventually be exactly "0170, 0170, 01C0, 01C1"
+    When I send a GET request to "/api/v1/cluster/channel-parts/0/0"
+    Then the response status should be 404
+
+  @id:CLU-329
+  Scenario: Releasing a taken part is not held back by unapplied group edits and writes only its own group
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And a DALI mock transport with no response
+    And gear in group 0 stays silent to QUERY CONTROL GEAR PRESENT
+    And the broadcast QUERY CONTROL GEAR PRESENT is answered
+    And adapter 0 group add for short 0 group 0 is scripted
+    When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1]}]} to "/api/v1/cluster/channel-lamps"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When adapter 0 desired membership includes virtual lamp 2 in group 7
+    Given a DALI mock transport with no response
+    And adapter 0 group remove for short 0 group 0 is scripted
+    When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[]}]} to "/api/v1/cluster/channel-lamps"
     Then the response status should be 202
     And the last operation eventually succeeds
     And the DALI mock transport forward trace should eventually be exactly "0170, 0170, 01C0, 01C1"

@@ -42,6 +42,7 @@ struct World {
     taken_part: Option<(u8, u64)>,
     presence: Vec<(u8, GroupPresence)>,
     refusal: Option<&'static str>,
+    no_snapshot: bool,
     committed: Vec<ClusterLampsEntry>,
     probes: Vec<u8>,
     programmed: Vec<(u8, u8, GroupMembershipAction)>,
@@ -83,6 +84,9 @@ impl GroupReadPort for Stub {
     }
     fn channel_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
         let world = self.world();
+        if world.no_snapshot {
+            return None;
+        }
         let desired = |vl: u8| world.committed.iter().filter(|entry| entry.lamps & (1 << vl) != 0).fold(0, |mask, entry| mask | 1 << entry.group);
         let rows = (0..4).map(|vl| GroupApplyRowView {
             virtual_lamp_id: vl,
@@ -251,7 +255,8 @@ fn answer(publisher: &BusPublisher, stub: &Stub, ce: &CommandEnvelope) {
 fn answer_probe(stub: &Stub, group: u8) -> GroupPresence {
     let mut world = stub.world();
     world.probes.push(group);
-    world.presence.iter().find(|(probed, _)| *probed == group).map_or(GroupPresence::Empty, |(_, presence)| *presence)
+    let scripted = world.presence.iter().position(|(probed, _)| *probed == group);
+    scripted.map_or(GroupPresence::Empty, |index| world.presence.remove(index).1)
 }
 
 fn publish_event(publisher: &BusPublisher, correlation: u64, payload: impl Into<dali2rust_contracts::msg::BusEventPayload>) {
@@ -314,11 +319,22 @@ fn a_silent_positive_control_takes_nothing_and_says_the_group_is_unknown() {
 }
 
 #[test]
-fn a_preempted_probe_takes_nothing() {
+fn a_preempted_probe_is_asked_again_and_the_group_is_taken_once_it_answers() {
     let harness = spawn(World { presence: vec![(0, GroupPresence::Preempted)], ..World::default() });
     let view = run(&harness, 9103, LAMPS, false);
-    assert_eq!(error_message(&view), "cluster_group_unknown");
-    assert!(harness.stub.world().committed.is_empty());
+    assert_eq!(view.status, "succeeded", "{view:?}");
+    let world = harness.stub.world();
+    assert_eq!(world.probes, vec![0, 0], "a preempt is routine: the same group is probed again");
+    assert_eq!(world.committed.first().map(|entry| entry.group), Some(0));
+}
+
+#[test]
+fn a_taken_part_without_a_membership_matrix_fails_instead_of_succeeding_unwritten() {
+    let harness = spawn(World { no_snapshot: true, ..World::default() });
+    let view = run(&harness, 9109, LAMPS, false);
+    assert_eq!(view.status, "failed", "{view:?}");
+    assert_eq!(error_message(&view), "cluster_lamps_no_matrix");
+    assert!(harness.stub.world().programmed.is_empty());
 }
 
 #[test]

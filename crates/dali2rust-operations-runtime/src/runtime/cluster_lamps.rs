@@ -24,6 +24,7 @@ use super::apply_pacing::{
 pub const CLUSTER_GROUP_UNKNOWN: &str = "cluster_group_unknown";
 pub const CLUSTER_LAMPS_FRAMES: &str = "cluster_lamps_frames";
 pub const CLUSTER_LAMPS_UNCOMMITTED: &str = "cluster_lamps_uncommitted";
+pub const CLUSTER_LAMPS_NO_MATRIX: &str = "cluster_lamps_no_matrix";
 
 const ALL_GROUPS: u16 = u16::MAX;
 
@@ -210,6 +211,15 @@ fn choose_group(ports: &LampsPorts<'_>, run: &RunState<'_>, request: &ClusterLam
 }
 
 fn probe(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresence, Stop> {
+    loop {
+        let presence = probe_once(run, adapter, group)?;
+        if presence != GroupPresence::Preempted || Instant::now() >= run.deadline() {
+            return Ok(presence);
+        }
+    }
+}
+
+fn probe_once(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresence, Stop> {
     let command = DaliGroupPresenceProbeCommand { registry_adapter_id: adapter, group_id: group };
     let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, run.workflow, run.bus_id.0, Some(Origin::Api), command);
     if !publish_with_backoff(run, BusChannel::Commands, BusFrame::command(envelope)) {
@@ -265,6 +275,7 @@ fn write_membership(cx: &ApplyWorker<'_>, run: &RunState<'_>, planned: &[Cluster
             continue;
         }
         let Some(snapshot) = cx.channel_apply_snapshot(adapter) else {
+            first = first.or(Some((ErrorCode::ExecutionFailed, CLUSTER_LAMPS_NO_MATRIX.to_string())));
             continue;
         };
         let cells = collect_group_apply_diff_in(&snapshot, groups);
