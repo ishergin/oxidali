@@ -62,6 +62,7 @@ const heard = (nodes: [number, boolean][]): ClusterStatus => ({
     unprotected_wire: false,
     number_held_by: null,
     block: 'settled',
+    home_assistant_face: { state: 'off', node: null },
   },
   nodes: nodes.map(([n, h]) => ({
     node: n,
