@@ -3,6 +3,7 @@ use dali2rust_api::ha::SCENE_SELECT_NONE;
 use dali2rust_api::http::cluster_info_state::{home_node, ClusterView};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::{digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
@@ -25,6 +26,7 @@ impl FaceSync {
         }
     }
 
+    #[inline(never)]
     fn sync_channel(&mut self, out: &mut HaOut<'_>, view: &ClusterView<'_>, number: u8) -> bool {
         match view.record(ClusterRecordKind::Channel, number) {
             Some(record) => {
@@ -36,6 +38,7 @@ impl FaceSync {
         }
     }
 
+    #[inline(never)]
     fn show_channel(&mut self, out: &mut HaOut<'_>, record: &ClusterRecordDto, on: Option<bool>) -> bool {
         let topic = self.topics.channel_discovery_topic(record);
         let reborn = self.channels.get(&record.number).is_some_and(|mark| mark.topic != topic);
@@ -68,12 +71,12 @@ impl FaceSync {
         retracted
     }
 
+    #[inline(never)]
     pub(super) fn sync_scenes(&mut self, out: &mut HaOut<'_>, view: &ClusterView<'_>) {
         if !self.bucket.holds(SCENE_PUBLISHES) {
             return;
         }
-        let mut scenes: Vec<ClusterRecordDto> = view.records(ClusterRecordKind::Scene).collect();
-        scenes.sort_by_key(|scene| scene.number);
+        let scenes = scenes_by_number(view);
         let topic = self.topics.scene_select_discovery_topic();
         let settled = if scenes.is_empty() { self.retract_scenes(out, &topic) } else { self.show_scenes(out, &topic, &scenes) };
         self.scenes_due = !settled;
@@ -104,4 +107,10 @@ impl FaceSync {
         }
         retracted
     }
+}
+
+pub(crate) fn scenes_by_number(view: &ClusterView<'_>) -> Vec<ClusterRecordDto> {
+    let mut scenes: Vec<ClusterRecordDto> = view.records(ClusterRecordKind::Scene).collect();
+    insertion_sort_by(&mut scenes, |before, after| before.number > after.number);
+    scenes
 }

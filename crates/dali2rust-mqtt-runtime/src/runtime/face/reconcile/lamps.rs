@@ -32,17 +32,19 @@ impl FaceSync {
         }
     }
 
+    #[inline(never)]
     fn sync_lamp(&mut self, out: &mut HaOut<'_>, node: u8, lamp: u8) -> bool {
         let whole = self.nodes[usize::from(node)].whole();
         let read = out.ports.cluster.lamps.lamp(node, lamp);
-        let shown = read.filter(|dto| dto.lamp.ha_entity_enabled && dto.home_assistant.is_some());
+        let shown = read.as_ref().filter(|dto| dto.lamp.ha_entity_enabled && dto.home_assistant.is_some());
         match (shown, whole) {
-            (Some(dto), true) => self.show_lamp(out, &dto),
+            (Some(dto), true) => self.show_lamp(out, dto),
             (None, true) => self.retract_lamp(out, node, lamp),
             (_, false) => self.lamp_unavailable(out, node, lamp),
         }
     }
 
+    #[inline(never)]
     fn show_lamp(&mut self, out: &mut HaOut<'_>, dto: &ClusterLampDto) -> bool {
         let address = dto.cluster_address;
         let Some(ha) = dto.home_assistant.as_ref() else {
@@ -78,6 +80,7 @@ impl FaceSync {
         true
     }
 
+    #[inline(never)]
     fn show_state(&mut self, out: &mut HaOut<'_>, dto: &ClusterLampDto) -> bool {
         let address = dto.cluster_address;
         let Some(state) = face_lamp_state_json(dto) else {
@@ -105,6 +108,7 @@ impl FaceSync {
         self.show_availability(out, address, false, false)
     }
 
+    #[inline(never)]
     fn retract_lamp(&mut self, out: &mut HaOut<'_>, node: u8, lamp: u8) -> bool {
         let Some(mark) = self.lamps.get(&(node, lamp)).copied() else {
             return true;

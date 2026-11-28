@@ -3,14 +3,13 @@ use dali2rust_api::ha::face::{
 };
 use dali2rust_api::ha::SCENE_SELECT_NONE;
 use dali2rust_api::http::cluster_info_state::ClusterView;
-use dali2rust_api::http::cluster_lamps_state::ClusterLampAddressDto;
-use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
+use dali2rust_api::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState};
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass};
 use dali2rust_platform::mqtt::MqttIncoming;
 
 use crate::runtime::bus_out::publish_command;
-use crate::runtime::face::reconcile::FaceSync;
+use crate::runtime::face::reconcile::{scenes_by_number, FaceSync};
 use crate::runtime::inbound::lamp_command;
 use crate::runtime::session::PAYLOAD_OFFLINE;
 use crate::runtime::worker::MqttWorkerPorts;
@@ -45,10 +44,22 @@ fn lamp(ports: &MqttWorkerPorts, address: ClusterLampAddressDto, payload: &[u8])
         let routed = lamp_command(ports, address.adapter, address.lamp, payload);
         return if routed { Ok(()) } else { Err(FACE_COMMAND_UNPARSED) };
     }
-    let dto = lamps.lamp(address.node, address.lamp).ok_or(FACE_TARGET_UNKNOWN)?;
+    neighbour_lamp(ports, address, payload)
+}
+
+#[inline(never)]
+fn neighbour_lamp(ports: &MqttWorkerPorts, address: ClusterLampAddressDto, payload: &[u8]) -> Result<(), &'static str> {
+    let lamps = ports.cluster.lamps.as_ref();
+    let dto = boxed_lamp(lamps, address).ok_or(FACE_TARGET_UNKNOWN)?;
     send(ports, face_lamp_action(&dto, lamps.command_refusal(), payload)?)
 }
 
+#[inline(never)]
+fn boxed_lamp(lamps: &dyn ClusterLampsHttpState, address: ClusterLampAddressDto) -> Option<Box<ClusterLampDto>> {
+    lamps.lamp(address.node, address.lamp).map(Box::new)
+}
+
+#[inline(never)]
 fn channel(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> Result<(), &'static str> {
     ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
@@ -56,6 +67,7 @@ fn channel(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> Result<(), &'
     send(ports, face_channel_action(&record, payload)?)
 }
 
+#[inline(never)]
 fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
     let wanted = String::from_utf8_lossy(payload);
     let wanted = wanted.trim();
@@ -64,8 +76,7 @@ fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
     }
     ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
-    let mut scenes: Vec<ClusterRecordDto> = view.records(ClusterRecordKind::Scene).collect();
-    scenes.sort_by_key(|scene| scene.number);
+    let scenes = scenes_by_number(&view);
     let labels = face_scene_labels(&scenes);
     let index = labels.iter().position(|label| label == wanted).ok_or(FACE_TARGET_UNKNOWN)?;
     send(ports, face_scene_action(&scenes[index]))

@@ -13,6 +13,7 @@ use crate::runtime::session::{announce_online, PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 use crate::runtime::worker::WORKER_STACK;
 
 mod channels;
+pub(crate) use channels::scenes_by_number;
 mod lamps;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
@@ -124,6 +125,7 @@ impl FaceSync {
         self.wake = true;
     }
 
+    #[inline(never)]
     fn recheck(&mut self, out: &HaOut<'_>, now_ms: u32) {
         let due = self.checked_ms.is_none_or(|at_ms| elapsed_ms(now_ms, at_ms) >= FACE_RECHECK_MS);
         if !(self.wake || due) {
@@ -191,6 +193,7 @@ impl FaceSync {
         }
     }
 
+    #[inline(never)]
     fn sync_records(&mut self, out: &mut HaOut<'_>, reads: &mut u32) {
         let view = ClusterView::read(out.ports.cluster.info.as_ref());
         self.sync_channels(out, &view, reads);
