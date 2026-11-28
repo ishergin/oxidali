@@ -76,8 +76,8 @@ in the rule's status, its activation event and the dry-run probe.
 
 `cluster.lamp(k, …)` and `cluster.input(k, …)` where `k` is this node's number behave as
 the local lamp or input. The engine decides it at match and at execution, from the node
-number of an enabled cluster in the registry; the compiler and the `NameResolver` never
-learn the node number. One document therefore compiles the same on every node, and a
+number in the cluster settings, whether the cluster is enabled or not; the compiler and
+the `NameResolver` never learn the node number. One document therefore compiles the same on every node, and a
 renumbered node needs no recompile. A node does not receive its own events from the
 network, and the sender refuses a lamp command naming its own node.
 
@@ -89,33 +89,46 @@ cache. The editor may offer a name and write the address.
 
 ### The engine
 
-- An action publishes `ClusterCommandCommand` with the rules source; the birth mark of a
-  channel or a scene is looked up from its record by number at execution.
-- Triggers wake on the cluster's state of lamps, channels and scenes and on
-  `ClusterInputEventObservedEvent`. A cluster input trigger is input class: no default
-  cooldown.
+- An action publishes `ClusterCommandCommand` with the rules source and the activation's
+  chain depth; the birth mark of a channel or a scene is looked up from its record by
+  number at execution. The engine resolves a relative verb against the cache before it
+  publishes, so the frame carries a verb the cluster carries.
+- A refusal names its cause, `RulesPartialCause`, in the rule's `last_error`, the
+  activation event's `partial` code and the `rules` feed's `cause`, and the dry-run probe:
+  the standby (`controller_passive`), a cluster that is off or has no address, a silent
+  node, an unknown target, an unknown state, a verb no frame carries. A refusal the cluster
+  worker answers later — busy, no part, not running — reaches the rule's status and the
+  feed when its confirmation arrives. None of them is a compile error.
+- Conditions and triggers read the caches through one narrow read port; the engine keeps
+  no copy of another node's state beyond the last value each watched lamp and channel had.
+- Triggers wake on the cluster's state of lamps and channels, on the hint of a scene
+  command and on `ClusterInputEventObservedEvent`. A cluster input trigger is input class:
+  no default cooldown. Occupancy of a neighbour's sensor is inferred from its reports, the
+  first report being the baseline, as for a local sensor.
 - An unknown state wakes no trigger — the step from unknown to known after a boot, after
   a node returns or at a refresh is not an edge — and makes a condition false.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
-  when that state is unknown; a channel's `toggle` decides by the count of its lit
-  members.
-- The chain's depth travels in the command frame. On the receiving node the cluster
-  worker tells the engine the target and the depth by a hint event, before the state
-  change arrives; a rule woken by that command starts one level deeper, and the chain is
-  cut at the fifth activation, as a local chain is.
+  when that state is unknown; a channel's `toggle` decides by its lit members.
+- The chain's depth travels in the command frame. A command of the rules class is
+  written in the frame's second version, which carries the depth; every other command
+  keeps the first, and a receiver decodes both. The version is per frame kind. On the
+  receiving node the cluster worker publishes a hint event for every command it admits,
+  before the state change arrives; a hint from a rules command seeds the engine's chain
+  table with the target, this node's parts of it and the sending node, so a rule woken by
+  that command starts one level deeper, and the chain is cut at the fifth activation, as
+  a local chain is. A state change of a neighbour's lamp is keyed by that node too, so a
+  loop that runs through announced state is cut as well.
+- A rule's command to a local group is forwarded like the operator's when the `Rules`
+  source of forwarding is switched on, and the forwarded frame carries the depth. The
+  switch is off by default and no combination of settings is refused for it.
 - What depth does not catch: a link through anything that is not a rule (an operator,
-  Home Assistant, a foreign master), a link slower than the chain window, and a rule
-  command to a local group that the node forwards as a plain applied fact, which carries
-  no depth. The last is why the "Rules" source of forwarding arrives with the engine and
-  not before.
-- Only the active controller of a pair runs rules, as before.
-
-### The first slice
-
-The model, the compiler and the stored, persisted and listed document are complete. The
-engine refuses every cluster action and condition with the cause
-`cluster_target_not_executed`, a rule's other actions still run, and no cluster trigger
-fires. Where this record and the plan of the stage disagree, the code wins.
+  Home Assistant, a foreign master), a link slower than the chain window, and a change
+  and its reversal that land between two reads of a neighbour's cache.
+- Only the active controller of a pair runs rules: on the standby no cluster trigger
+  fires and no cluster action is sent.
+- The worker counts the cluster commands it publishes
+  (`/api/v1/stats` `rules.cluster_commands_published`); a cut chain is the existing
+  `chain_depth_exceeded`.
 
 ## Consequences
 
@@ -126,8 +139,5 @@ fires. Where this record and the plan of the stage disagree, the code wins.
   cluster lamps.
 - A rule can name a target that never exists; it is refused at each execution with its
   cause, not at the save.
-- The second slice replaces the refusals in the engine's execution and condition
-  evaluation, gives the cluster kinds their arms in matching, and adds the depth to the
-  command frame and the hint event.
 - The forms the language takes are in
   [`cluster-targets.md`](../../product-design/runtime-modules/rules-engine/cluster-targets.md).
