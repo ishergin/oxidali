@@ -20,17 +20,15 @@ import {
   AttrRow,
   Badge,
   Card,
-  CctSlider,
   Chip,
   EditableName,
   LampState,
   LevelSlider,
   ObservedRow,
-  RgbInputs,
-  type RgbwafChannel,
   Src,
   useConfirmTap,
 } from '../components/ui'
+import { LampColour } from '../components/lamp-colour'
 import { ensureProductsLoaded, productName } from '../products'
 import {
   ADAPTER,
@@ -552,7 +550,6 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     await Promise.all([reloadCore(), reloadAttrs(), reloadBanks()])
   }
   const [edits, setEdits] = useState<Record<string, string>>({})
-  const [rgbDraft, setRgbDraft] = useState<Record<RgbwafChannel, string> | null>(null)
 
   if (!dev) return <div class="empty">Loading device SA {pad2(short)}…</div>
 
@@ -679,35 +676,6 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const rgbwafControl = attrNum(attrs, 'dt8_color', 'rgbwaf_control')
   const rgbwafLinked = rgbwafControl == null ? 0 : rgbwafControl & 0x3f
 
-  const rgb = dev.state.rgb
-  const waf = dev.state.waf
-  const sixChannel = dev.capabilities.rgbwaf
-  const rgbChannels = sixChannel
-    ? (['r', 'g', 'b', 'w', 'a', 'f'] as const)
-    : (['r', 'g', 'b'] as const)
-  const rgbValue = rgbDraft ?? {
-    r: String(rgb?.r ?? 0),
-    g: String(rgb?.g ?? 0),
-    b: String(rgb?.b ?? 0),
-    w: String(waf?.w ?? 0),
-    a: String(waf?.a ?? 0),
-    f: String(waf?.f ?? 0),
-  }
-  const applyRgb = () => {
-    const values = rgbChannels.map((c) => Number(rgbValue[c]))
-    if (values.some((v) => !Number.isFinite(v) || v < 0 || v > 255)) {
-      notify('Set RGB', 'failed', 'components must be 0–255')
-      return
-    }
-    setRgbDraft(null)
-    const [r, g, b, w, a, f] = values
-    void setTarget(
-      sixChannel
-        ? { color_mode: 'rgbwaf', rgbwaf: { r, g, b, w, a, f } }
-        : { color_mode: 'rgb', rgb: { r, g, b } },
-    )
-  }
-
   return (
     <>
       <div class="crumbs">
@@ -769,27 +737,13 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             Max
           </button>
         </div>
-        {dev.capabilities.cct && (
-          <div class="color-block">
-            <CctSlider
-              range={dev.color_temperature_range}
-              kelvin={dev.state.color_temperature_kelvin}
-              onCommit={(k) => setTarget({ color_mode: 'cct', color_temperature_kelvin: k })}
-            />
-          </div>
-        )}
-        {dev.capabilities.rgb && (
-          <div class="color-block">
-            <RgbInputs
-              values={rgbValue}
-              channels={rgbChannels}
-              onInput={(c, raw) => setRgbDraft({ ...rgbValue, [c]: raw })}
-            />
-            <button class="btn" onClick={applyRgb}>
-              Set
-            </button>
-          </div>
-        )}
+        <LampColour
+          block="color-block"
+          capabilities={dev.capabilities}
+          state={dev.state}
+          range={dev.color_temperature_range}
+          onTarget={setTarget}
+        />
       </div>
 
       <div class="ptabs">

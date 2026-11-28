@@ -363,6 +363,8 @@ export const api = {
   clusterLamps: () => get<ClusterLamps>('/cluster/lamps'),
   clusterNodeLamps: (node: number) => get<ClusterNodeLamps>(`/cluster/nodes/${node}/lamps`),
   clusterNodeLamp: (node: number, lamp: number) => get<ClusterLamp>(`/cluster/nodes/${node}/lamps/${lamp}`),
+  clusterLampTarget: (node: number, lamp: number, body: TargetStateRequest) =>
+    put<ClusterLamp | ClusterCommandSent>(`/cluster/nodes/${node}/lamps/${lamp}/target-state`, body),
   clusterNodeInputs: (node: number) => get<ClusterNodeInputs>(`/cluster/nodes/${node}/inputs`),
   forgetClusterNode: (node: number) => del<null>(`/cluster/nodes/${node}`),
   clusterRecords: async (kind: ClusterRecordKind) =>

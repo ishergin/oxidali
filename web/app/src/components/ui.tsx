@@ -357,6 +357,7 @@ export function LevelSlider({
   mini,
   disabled,
   readout,
+  label,
   onCommit,
 }: {
   value: number
@@ -364,6 +365,7 @@ export function LevelSlider({
   mini?: boolean
   disabled?: boolean
   readout?: boolean
+  label?: string
   onCommit: (level: number) => Promise<boolean>
 }) {
   const { draft: local, hold, commit } = useSliderDraft(value, onCommit)
@@ -376,6 +378,7 @@ export function LevelSlider({
       max={max}
       value={v}
       disabled={disabled}
+      aria-label={label}
       style={`--pct:${(v / max) * 100}%`}
       onInput={(e) => hold(Number(e.currentTarget.value))}
       onChange={(e) => commit(Number(e.currentTarget.value))}
@@ -394,10 +397,12 @@ export function CctSlider({
   kelvin,
   onCommit,
   range,
+  disabled,
 }: {
   kelvin: number | null | undefined
   onCommit: (kelvin: number) => Promise<boolean>
   range?: CctRange | null
+  disabled?: boolean
 }) {
   const { draft: local, hold, commit } = useSliderDraft(kelvin, onCommit)
   const { min, max, value: v, clamped } = cctSliderView(kelvin, local, range)
@@ -411,6 +416,7 @@ export function CctSlider({
         max={max}
         step={50}
         value={v}
+        disabled={disabled}
         onInput={(e) => hold(Number(e.currentTarget.value))}
         onChange={(e) => commit(Number(e.currentTarget.value))}
       />
@@ -433,11 +439,13 @@ export function RgbInputs({
   dirty,
   compact,
   channels = ['r', 'g', 'b'],
+  disabled,
   onInput,
 }: {
   values: Partial<Record<RgbwafChannel, string | number>>
   dirty?: boolean
   compact?: boolean
+  disabled?: boolean
   channels?: readonly RgbwafChannel[]
   onInput: (channel: RgbwafChannel, raw: string) => void
 }) {
@@ -455,6 +463,7 @@ export function RgbInputs({
           class={`rgb-in${compact ? ' sm' : ''}${dirty ? ' dirty' : ''}`}
           value={values[c] ?? 0}
           title={c.toUpperCase()}
+          disabled={disabled}
           onInput={(e) => onInput(c, e.currentTarget.value)}
         />
       ))}
