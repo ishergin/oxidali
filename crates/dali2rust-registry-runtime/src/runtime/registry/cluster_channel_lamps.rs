@@ -156,7 +156,10 @@ fn check_entry(inner: &Inner, entry: &ClusterLampsEntry, claims: &Claims) -> Res
         ClusterLampsAction::Take { probed } => check_take(inner, entry, probed, claims),
         ClusterLampsAction::Compose => {
             let held = held_part(inner, entry)?;
-            if held.taken && entry.lamps == 0 {
+            if !held.taken {
+                return Err(LampsRefusal::of(ClusterRecordConflict::GroupLinked, Some(entry.group)));
+            }
+            if entry.lamps == 0 {
                 return Err(LampsRefusal::of(ClusterRecordConflict::PartEmpty, Some(entry.group)));
             }
             Ok(())

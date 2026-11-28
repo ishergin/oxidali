@@ -194,3 +194,21 @@ fn a_taken_part_survives_its_slice() {
     assert_eq!(restored.cluster_parts.channels, store.read_inner().cluster_parts.channels);
     assert!(restored.cluster_parts.channels.entries[0].taken);
 }
+
+#[test]
+fn a_linked_part_is_never_composed_and_its_group_keeps_its_gear() {
+    let store = bench(&[(1, 10, 1 << GROUP), (2, 11, 0)]);
+    let command = ClusterPartUpdateCommand {
+        series: SERIES,
+        kind: CHANNEL,
+        adapter: ADAPTER,
+        local: GROUP,
+        link: Some(ClusterPartLink { record: record(20), send: true, accept: true }),
+        replaces: None,
+    };
+    store.stage_cluster_patch(SERIES, ClusterPatch::Part(command)).expect("staged");
+    store.commit_cluster_settings(SERIES, 1).expect("linked");
+    let compose = entry(GROUP, 20, 0b0110, ClusterLampsAction::Compose);
+    assert_eq!(batch(&store, &[compose]), refused(ClusterRecordConflict::GroupLinked, Some(GROUP)));
+    assert_eq!(desired_in(&store, GROUP), 0b0010);
+}
