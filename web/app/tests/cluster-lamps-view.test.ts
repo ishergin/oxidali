@@ -57,6 +57,7 @@ const runtime = (over: Partial<RuntimeState> = {}): RuntimeState => ({
 const lamp = (node: number, id: number, over: Partial<ClusterLamp> = {}, state: Partial<RuntimeState> = {}): ClusterLamp => ({
   adapter_id: 0,
   virtual_lamp_id: id,
+  channels: [],
   name: `Lamp ${id}`,
   device_type_effective: 'dt6',
   device_type_source: 'discovered',
@@ -409,6 +410,8 @@ const part = (node: number, lit: number): ClusterNodePart => ({
   send: true,
   accept: true,
   revision: 1,
+  taken: false,
+  lamps: [],
   source: node === ME ? 'own' : 'cached',
   link: 'live',
   wire_fault: null,

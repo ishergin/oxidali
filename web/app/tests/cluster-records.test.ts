@@ -58,6 +58,8 @@ function part(r: ClusterRecord, local: number, over: Partial<ClusterNodePart> = 
     send: true,
     accept: false,
     revision: 1,
+    taken: false,
+    lamps: [],
     node: 0,
     source: 'own',
     link: 'live',

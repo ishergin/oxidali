@@ -40,6 +40,8 @@ const part = (nodeNumber: number, over: Partial<ClusterNodePart> = {}): ClusterN
   send: true,
   accept: true,
   revision: 1,
+  taken: false,
+  lamps: [],
   source: 'cached',
   link: 'live',
   wire_fault: null,
