@@ -521,18 +521,22 @@ fn load_array<const N: usize>(counters: &[core::sync::atomic::AtomicU32; N]) -> 
 pub(crate) struct ControllerSummaryBridge {
     settings: Arc<dyn dali2rust_domain::registry::HomeAssistantSettingsReadPort>,
     cluster: Arc<dyn dali2rust_domain::registry::ClusterSettingsReadPort>,
+    face: Arc<dyn dali2rust_domain::registry::ClusterFaceReadPort>,
     counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
     link: Option<Arc<dyn NetworkLink>>,
 }
 
+type ClusterSummaryPorts =
+    (Arc<dyn dali2rust_domain::registry::ClusterSettingsReadPort>, Arc<dyn dali2rust_domain::registry::ClusterFaceReadPort>);
+
 impl ControllerSummaryBridge {
     pub(crate) fn new(
         settings: Arc<dyn dali2rust_domain::registry::HomeAssistantSettingsReadPort>,
-        cluster: Arc<dyn dali2rust_domain::registry::ClusterSettingsReadPort>,
+        (cluster, face): ClusterSummaryPorts,
         counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
         link: Option<Arc<dyn NetworkLink>>,
     ) -> Self {
-        Self { settings, cluster, counters, link }
+        Self { settings, cluster, face, counters, link }
     }
 }
 
@@ -546,6 +550,7 @@ impl dali2rust_api::http::handlers::controller::ControllerSummarySource for Cont
             installation_id: view.controller_id,
             ha_connected: self.counters.is_connected(),
             ha_own_topics_refused: self.counters.own_topics_refused(),
+            ha_cluster_face: self.face.cluster_face(),
             cluster_enabled: self.cluster.cluster_settings_view().enabled,
             mac: link.and_then(|l| l.hardware_address()),
             hostname: link.and_then(|l| l.hostname()),
@@ -1572,6 +1577,7 @@ fn own_dto(status: &OwnStatus) -> ClusterOwnDto {
         unprotected_wire: status.faults.unprotected_wire,
         number_held_by: status.held_by.map(node_name),
         block: block_name(status.block),
+        home_assistant_face: status.face.into(),
     }
 }
 

@@ -141,9 +141,10 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
     let (mut booted, rest) = boot_from_options(version, options);
     let clock: Arc<dyn dali2rust_platform::clock::Clock> =
         Arc::new(dali2rust_dali_runtime::StdClock::new());
-    let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone());
+    let cluster_seams = ClusterSeams::new(&rest.cluster);
+    let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster_seams);
     let (workers, read_models) =
-        spawn_fleet(version, transport, hardware_display, &mut booted, &rest, &clock);
+        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, &clock, cluster_seams);
     let rules = rules_http_deps(&booted);
     let router = assemble_router(
         RouterParts {
@@ -172,17 +173,15 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
 }
 
 fn spawn_fleet<T: DaliTransport + Send + 'static>(
-    version: &'static str,
-    transport: Arc<Mutex<T>>,
-    hardware_display: HardwareDisplay,
+    (version, transport, hardware_display): (&'static str, Arc<Mutex<T>>, HardwareDisplay),
     booted: &mut BootedStack,
     rest: &PostBootOptions,
     clock: &Arc<dyn dali2rust_platform::clock::Clock>,
+    cluster_seams: ClusterSeams,
 ) -> (workers::SpawnedWorkers, ReadModelPorts) {
     let WorkerChannels { pipeline, services, ws_ev, cluster } =
         booted.bus.channels.take().expect("worker inboxes taken twice");
     let ws_ev = ws_ev.attach(&booted.bus.publisher);
-    let cluster_seams = ClusterSeams::new(&rest.cluster);
     let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
     let (mut workers, counter_handles) = spawn_bus_workers(transport, inputs);
     let cluster_threads = spawn_cluster_slice(booted, rest, &cluster_seams, cluster);
@@ -263,10 +262,11 @@ fn boot_read_models(
 fn controller_summary_source(
     booted: &BootedStack,
     link: Option<Arc<dyn dali2rust_platform::net::NetworkLink>>,
+    cluster: &ClusterSeams,
 ) -> Arc<dyn dali2rust_api::http::handlers::controller::ControllerSummarySource> {
     Arc::new(http_bridges::ControllerSummaryBridge::new(
         Arc::clone(&booted.registry.http.home_assistant_settings_port),
-        Arc::clone(&booted.registry.http.cluster.read),
+        (Arc::clone(&booted.registry.http.cluster.read), Arc::clone(&cluster.presence) as _),
         Arc::clone(&booted.mqtt_counters),
         link,
     ))

@@ -703,6 +703,7 @@ declare_bus_payloads! {
         pub retain_state: bool,
         pub retain_discovery: bool,
         pub expose_input_devices: bool,
+        pub show_cluster: bool,
     }
     budget = HomeAssistantSettingsUpdateCommand {
         series: u64::MAX,
@@ -714,6 +715,7 @@ declare_bus_payloads! {
         retain_state: true,
         retain_discovery: true,
         expose_input_devices: true,
+        show_cluster: true,
     };
 
     pub struct HomeAssistantCredentialsUpdateCommand {
@@ -1576,6 +1578,7 @@ impl HomeAssistantSettingsUpdateCommand {
     pub const PATCH_RETAIN_STATE: u8 = 16;
     pub const PATCH_RETAIN_DISCOVERY: u8 = 32;
     pub const PATCH_EXPOSE_INPUT_DEVICES: u8 = 64;
+    pub const PATCH_SHOW_CLUSTER: u8 = 128;
 
     pub const BROKER_HOST_MAX_BYTES: usize = 64;
 }

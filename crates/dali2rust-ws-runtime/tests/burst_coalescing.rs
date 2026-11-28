@@ -9,7 +9,7 @@ use dali2rust_api::http::cluster_inputs_state::{
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
-use dali2rust_domain::registry::{ChannelPartLit, ClusterPartKeys, ClusterRecordNumbers};
+use dali2rust_domain::registry::{ChannelPartLit, ClusterFace, ClusterPartKeys, ClusterRecordNumbers};
 use dali2rust_api::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState,
 };
@@ -155,6 +155,7 @@ impl ClusterStatusHttpState for NullCluster {
             unprotected_wire: false,
             number_held_by: None,
             block: "off",
+            home_assistant_face: ClusterFace::Off.into(),
         }
     }
 

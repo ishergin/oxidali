@@ -70,6 +70,7 @@ fn own(node: u8, running_since_ms: Option<u32>) -> OwnFacts {
         wire: node,
         wire_protection: true,
         forwards_foreign: false,
+        ha_face: false,
         running_since_ms,
     }
 }

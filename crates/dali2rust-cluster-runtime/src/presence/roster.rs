@@ -17,6 +17,7 @@ pub struct OwnFacts {
     pub wire: u8,
     pub wire_protection: bool,
     pub forwards_foreign: bool,
+    pub ha_face: bool,
     pub running_since_ms: Option<u32>,
 }
 

@@ -7,7 +7,10 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_platform::net::node_name;
 
-use super::persistence_slices::PersistableHomeAssistantSettingsSlice;
+use super::persistence_slices::{
+    decode_versioned_slice, PersistableHomeAssistantSettingsSlice,
+    SliceDecodeError, HOME_ASSISTANT_SETTINGS_SLICE_VERSION,
+};
 use super::store::{registry_unix_ms, Inner, RegistryStore, STAGE_MAX_AGE_MS};
 
 const DEFAULT_BROKER_PORT: u16 = 1883;
@@ -35,6 +38,7 @@ pub(crate) struct HomeAssistantSettingsRecord {
     pub retain_state: bool,
     pub retain_discovery: bool,
     pub expose_input_devices: bool,
+    pub show_cluster: bool,
 }
 
 impl Default for HomeAssistantSettingsRecord {
@@ -52,6 +56,7 @@ impl Default for HomeAssistantSettingsRecord {
             retain_state: true,
             retain_discovery: true,
             expose_input_devices: true,
+            show_cluster: false,
         }
     }
 }
@@ -112,6 +117,7 @@ impl HomeAssistantSettingsRecord {
             retain_state: self.retain_state,
             retain_discovery: self.retain_discovery,
             expose_input_devices: self.expose_input_devices,
+            show_cluster: self.show_cluster,
         }
     }
 
@@ -136,6 +142,9 @@ impl HomeAssistantSettingsRecord {
         }
         if body.patch_mask & HomeAssistantSettingsUpdateCommand::PATCH_EXPOSE_INPUT_DEVICES != 0 {
             self.expose_input_devices = body.expose_input_devices;
+        }
+        if body.patch_mask & HomeAssistantSettingsUpdateCommand::PATCH_SHOW_CLUSTER != 0 {
+            self.show_cluster = body.show_cluster;
         }
     }
 
@@ -244,6 +253,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableHomeAssistantSet
         retain_state: r.retain_state,
         retain_discovery: r.retain_discovery,
         expose_input_devices: r.expose_input_devices,
+        show_cluster: r.show_cluster,
     }
 }
 
@@ -264,12 +274,46 @@ pub(crate) fn hydrate_home_assistant_settings_inner(
         retain_state: slice.retain_state,
         retain_discovery: slice.retain_discovery,
         expose_input_devices: slice.expose_input_devices,
+        show_cluster: slice.show_cluster,
     };
+}
+
+pub(crate) fn decode_home_assistant_settings_slice(
+    bytes: &[u8],
+) -> Result<PersistableHomeAssistantSettingsSlice, SliceDecodeError> {
+    decode_versioned_slice(bytes, HOME_ASSISTANT_SETTINGS_SLICE_VERSION).or_else(|whole| {
+        let factory_tail = u8::from(HomeAssistantSettingsRecord::default().show_cluster);
+        let with_tail: Vec<u8> = bytes.iter().copied().chain([factory_tail]).collect();
+        decode_versioned_slice(&with_tail, HOME_ASSISTANT_SETTINGS_SLICE_VERSION).map_err(|_| whole)
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
     use super::*;
+
+    fn slice_blob(show_cluster: bool) -> Vec<u8> {
+        let slice = PersistableHomeAssistantSettingsSlice {
+            show_cluster,
+            controller_id: "ctl1".to_owned(),
+            ..PersistableHomeAssistantSettingsSlice::default()
+        };
+        encode_persistence_blob(&PersistenceEnvelope::new(HOME_ASSISTANT_SETTINGS_SLICE_VERSION, slice)).unwrap()
+    }
+
+    #[test]
+    fn a_slice_written_before_the_cluster_setting_keeps_its_settings_and_shows_no_cluster() {
+        let mut before = slice_blob(false);
+        before.pop();
+        let decoded = decode_home_assistant_settings_slice(&before).unwrap();
+        assert_eq!((decoded.controller_id.as_str(), decoded.show_cluster), ("ctl1", false));
+    }
+
+    #[test]
+    fn the_cluster_setting_survives_a_round_trip() {
+        assert!(decode_home_assistant_settings_slice(&slice_blob(true)).unwrap().show_cluster);
+    }
 
     #[test]
     fn the_seed_names_the_installation_after_the_last_three_mac_bytes() {

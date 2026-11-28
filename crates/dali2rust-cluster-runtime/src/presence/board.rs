@@ -87,7 +87,10 @@ impl HeardBoard {
         let taken = Taken::of(self.window.admit(header.boot_epoch, header.seq));
         match taken {
             Taken::Fresh { skipped } => self.sequence_gaps = self.sequence_gaps.wrapping_add(skipped),
-            Taken::Restarted => self.holding_since_ms = None,
+            Taken::Restarted => {
+                self.holding_since_ms = None;
+                self.ha_face = None;
+            }
             _ => {}
         }
         taken

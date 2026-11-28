@@ -98,6 +98,7 @@ fn replicated_settings() -> PersistableHomeAssistantSettingsSlice {
         retain_state: true,
         retain_discovery: true,
         expose_input_devices: false,
+        show_cluster: false,
     }
 }
 

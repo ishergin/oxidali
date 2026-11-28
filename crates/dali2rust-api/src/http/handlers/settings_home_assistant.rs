@@ -50,6 +50,7 @@ const WRITABLE_KEYS: &[&str] = &[
     "retain_state",
     "retain_discovery",
     "expose_input_devices",
+    "show_cluster",
 ];
 
 declare_handler_shell! {
@@ -93,6 +94,7 @@ pub struct HomeAssistantPatchData {
     retain_state: bool,
     retain_discovery: bool,
     expose_input_devices: bool,
+    show_cluster: bool,
     credentials_mask: u8,
     broker_username: String,
     broker_password: String,
@@ -137,6 +139,7 @@ impl HomeAssistantSettingsPatchHandler {
                 retain_state: d.retain_state,
                 retain_discovery: d.retain_discovery,
                 expose_input_devices: d.expose_input_devices,
+                show_cluster: d.show_cluster,
             })
         })
     }
@@ -212,6 +215,7 @@ impl crate::http::handlers::common::MutatingHandler for HomeAssistantSettingsPat
         validate_ha_patch_keys(obj)?;
         let mut data = HomeAssistantPatchData::default();
         parse_ha_broker_fields(obj, &mut data)?;
+        parse_ha_cluster_field(obj, &mut data)?;
         parse_ha_credentials_fields(obj, &mut data)?;
         parse_ha_topic_fields(obj, &mut data)?;
         Ok(data)
@@ -280,6 +284,17 @@ fn parse_ha_broker_fields(
     if let Some(v) = parse_bool_field(obj, "expose_input_devices")? {
         data.settings_mask |= HomeAssistantSettingsUpdateCommand::PATCH_EXPOSE_INPUT_DEVICES;
         data.expose_input_devices = v;
+    }
+    Ok(())
+}
+
+fn parse_ha_cluster_field(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    data: &mut HomeAssistantPatchData,
+) -> Result<(), HttpResponse> {
+    if let Some(v) = parse_bool_field(obj, "show_cluster")? {
+        data.settings_mask |= HomeAssistantSettingsUpdateCommand::PATCH_SHOW_CLUSTER;
+        data.show_cluster = v;
     }
     Ok(())
 }

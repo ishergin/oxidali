@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use dali2rust_domain::registry::ClusterFace;
 use dali2rust_platform::clock::Uptime;
 use dali2rust_platform::net::{ipv4_text, mac_text, node_name};
 use serde::Serialize;
 
+use crate::http::cluster_status_state::ClusterFaceDto;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::json_stream_dto;
 use crate::http::types::HttpResponse;
@@ -38,6 +40,7 @@ struct ControllerHaBody {
     connected: bool,
     broker_url: String,
     own_topics_refused: Vec<String>,
+    cluster_face: ClusterFaceDto,
 }
 
 pub struct ControllerFacts {
@@ -45,6 +48,7 @@ pub struct ControllerFacts {
     pub ha_enabled: bool,
     pub ha_connected: bool,
     pub ha_own_topics_refused: Vec<String>,
+    pub ha_cluster_face: ClusterFace,
     pub cluster_enabled: bool,
     pub broker_url: String,
     pub mac: Option<[u8; 6]>,
@@ -99,6 +103,7 @@ impl ControllerSummaryHandler {
                 connected: facts.ha_connected,
                 broker_url: facts.broker_url,
                 own_topics_refused: facts.ha_own_topics_refused,
+                cluster_face: facts.ha_cluster_face.into(),
             },
             controller_id: facts.installation_id,
             firmware_version: self.firmware_version,

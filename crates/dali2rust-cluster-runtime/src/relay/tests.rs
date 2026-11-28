@@ -54,6 +54,7 @@ impl ClusterPresenceReadPort for Presence {
             faults: OwnFaults::default(),
             held_by: None,
             block: crate::runtime::BlockState::Settled,
+            face: dali2rust_domain::registry::ClusterFace::Off,
         }
     }
 
