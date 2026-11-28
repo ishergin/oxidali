@@ -56,14 +56,16 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
-    When I PUT JSON {"base_revision":0,"source":"rule \"far\" {\n  when cluster.lamp(1, 1) turns on\n  do log(\"far\")\n}\n"} to "/api/v1/rules"
+    When I PUT JSON {"base_revision":0,"source":"rule \"far\" {\n  when cluster.lamp(1, 1) turns on\n  do log(\"far\")\n}\nrule \"dark\" {\n  when cluster.lamp(1, 1) turns off\n  do log(\"dark\")\n}\n"} to "/api/v1/rules"
     Then the response status should be 202
     And the last operation eventually succeeds
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"on","level":180}]
     Then the JSON pointer "/state/level" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "180"
+    And the JSON pointer "/rules/rules/0/runtime/fire_count" at "/api/v1/rules?format=json" should stay "0" for 1000 ms
+    And the rule "dark" should have fired 0 times
     When the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 2 as the last page with [{"lamp":1,"power":"off","level":0}]
-    Then the JSON pointer "/state/power" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "off"
+    Then the rule "dark" eventually has fired 1 time
     And the rule "far" should have fired 0 times
     When the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 3 as the last page with [{"lamp":1,"power":"on","level":90}]
     Then the rule "far" eventually has fired 1 time
