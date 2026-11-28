@@ -623,7 +623,7 @@ fn hear_input(
 }
 
 fn placed_state() -> PsramBox<PresenceState> {
-    // SAFETY: each field is written once below: the `MAX_HEARD_BOARDS` slots, `own`, `mode`, `mac_known`, `link`, `remembered_face`.
+    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`, `remembered_face`.
     unsafe {
         PsramBox::new_with(|place: &mut MaybeUninit<PresenceState>| {
             let state = place.as_mut_ptr();
