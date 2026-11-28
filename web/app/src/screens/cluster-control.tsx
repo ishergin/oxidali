@@ -1038,7 +1038,7 @@ function useRecordDraft(world: World | null, reload: () => void, names: (node: n
   }
   const run = async (key: string, item: string, act: () => Promise<Outcome[]>) => {
     setBusy(true)
-    setProgress((now) => ({ ...now, [key]: `${item}: in progress` }))
+    setProgress({ [key]: `${item}: in progress` })
     const out = await act()
     setOutcomes((now) => [...now.filter((o) => o.key !== key), ...out])
     setBusy(false)

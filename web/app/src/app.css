@@ -1241,7 +1241,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .planrow .what { color: var(--text-muted); }
 .outcomes { margin: 0 0 14px; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
 .outcomes .planrow { grid-template-columns: 130px 1fr auto; }
-.mchips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; flex: 1; min-width: 0; }
+.mchips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; flex: 1; }
 .mchip { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--text-muted);
   padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); white-space: nowrap; }
 .mchip b { font-family: var(--font); font-weight: 500; font-size: 11.5px; color: var(--text); }

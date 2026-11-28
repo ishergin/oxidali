@@ -316,3 +316,16 @@ test('removing a taken part follows its operation; removing a linked part only u
   assert.equal(relayed[0].verdict, 'unknown')
   assert.equal(relayed[0].text, "Sent, no answer yet — node 1's next announcement decides.")
 })
+
+test('losing the operation while following it is unknown, never failed, and pends the draft', async () => {
+  const d = auto(auto(EMPTY_DRAFT, CH2, 0, [4]), CH5, 1, [6])
+  const { p } = ports((call) => (call.startsWith('lamps N0') ? own('op1') : relay('r1')))
+  p.follow = async () => {
+    throw new Error('network')
+  }
+  const out = await runApply(planApply(d, view().records, view().all, 0), p)
+  assert.deepEqual(out.map((o) => o.verdict), ['unknown', 'unknown'])
+  assert.equal(out[1].text, "Sent, no answer yet — node 1's next announcement decides.")
+  assert.equal(draftItems(draftAfter(d, out)).length, 0)
+  assert.deepEqual(fieldErrors(out), {})
+})

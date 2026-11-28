@@ -249,6 +249,7 @@ function acceptedOf(answer: unknown): Accepted | null {
 }
 
 const TERMINAL_OK = 'succeeded'
+const OWN_UNKNOWN = 'The node did not report the end of the write yet; the next read shows what landed.'
 
 function relayVerdict(node: number, op: Operation): Settled {
   const r = op.result ?? {}
@@ -276,13 +277,7 @@ function ownVerdict(op: Operation): Settled {
     const message = op.error?.message ?? null
     return { verdict: 'failed', text: lampsFailureText(message ?? undefined), word: message, message, op }
   }
-  return {
-    verdict: 'unknown',
-    text: 'The node did not report the end of the write yet; the next read shows what landed.',
-    word: null,
-    message: null,
-    op,
-  }
+  return { verdict: 'unknown', text: OWN_UNKNOWN, word: null, message: null, op }
 }
 
 function thrown(e: unknown, node: number, ports: ApplyPorts): Settled {
@@ -304,8 +299,12 @@ async function settle(send: () => Promise<unknown>, node: number, keys: string[]
   const relay = accepted.type === 'cluster_relay'
   const onUpdate = (op: Operation) => keys.forEach((k) => ports.progress(k, progressText(op, node, relay)))
   keys.forEach((k) => ports.progress(k, relay ? `Sent to node ${node}; waiting for its answer` : 'Accepted; in progress'))
-  const op = await ports.follow(accepted, onUpdate)
-  return relay ? relayVerdict(node, op) : ownVerdict(op)
+  try {
+    const op = await ports.follow(accepted, onUpdate)
+    return relay ? relayVerdict(node, op) : ownVerdict(op)
+  } catch {
+    return { verdict: 'unknown', text: relay ? unknownText(node) : OWN_UNKNOWN, word: null, message: null, op: null }
+  }
 }
 
 function progressText(op: Operation, node: number, relay: boolean): string {

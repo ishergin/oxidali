@@ -45,7 +45,7 @@ function triggerOf(t: RuleTarget): string {
 
 export function ruleSkeleton(t: RuleTarget, name: string): string {
   const address = ruleAddress(t)
-  const title = name.replace(/["\\\n]/g, ' ').trim() || address
+  const title = name.replace(/["\\\n]/g, ' ').replace(/\s+/g, ' ').trim() || address
   return [HEADER, `rule "${title}" {`, `  when ${address}${triggerOf(t)}`, ACTION, '}', ''].join('\n')
 }
 

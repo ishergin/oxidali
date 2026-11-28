@@ -15,7 +15,7 @@ test('Use in a rule names each cluster target in the rule language', () => {
 test('the skeleton carries a trigger the target accepts and a safe title', () => {
   assert.equal(
     ruleSkeleton({ kind: 'channel', number: 3 }, 'Hall "east"'),
-    '# from Control → Cluster\nrule "Hall  east " {\n  when cluster.channel(3) becomes any_on\n  do   log("TODO")\n}\n'.replace('"Hall  east "', '"Hall  east"'),
+    '# from Control → Cluster\nrule "Hall east" {\n  when cluster.channel(3) becomes any_on\n  do   log("TODO")\n}\n',
   )
   assert.match(ruleSkeleton({ kind: 'scene', number: 1 }, ''), /rule "cluster.scene\(1\)" \{\n  when cluster.scene\(1\) recalled\n/)
   assert.match(ruleSkeleton({ kind: 'lamp', node: 1, lamp: 6, adapter: 0 }, 'Desk'), /when cluster.lamp\(1, 6\) turns on\n/)
