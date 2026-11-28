@@ -1,99 +1,87 @@
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { ApiError, api } from '../api/client'
+import { ApiError, api, awaitOperation } from '../api/client'
 import type {
-  ClusterInfo,
+  ClusterLamp,
   ClusterLamps,
+  ClusterLampsChannel,
   ClusterLampsNode,
   ClusterNode,
   ClusterNodePart,
+  ClusterPartWrite,
   ClusterRecord,
   ClusterRecordItem,
-  ClusterSettings,
   ClusterStatus,
+  Operation,
   TargetStateRequest,
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
-import { Chip, SelChip, Switch, useConfirmTap } from '../components/ui'
+import { Chip, SelChip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
 import {
-  type ApplyPorts,
   type Draft,
   EMPTY_DRAFT,
-  type FieldErrors,
   type Kind,
   type LocalInfo,
-  type Outcome,
-  type OwnParts,
-  type PartState,
   type PlanRow,
   type Preset,
   type PresetOutcome,
-  type Records,
   blockText,
   deleteKey,
-  finishKey,
-  homeName,
-  homeCell,
-  draftAfter,
+  dropPart,
+  dropRecord,
+  editName,
+  editsOf,
+  elsewhereText,
   draftItems,
   draftLine,
   draftOnRead,
-  editName,
-  editPart,
-  editsOf,
-  fieldErrors,
-  holderOf,
-  ignoreNote,
+  finishKey,
+  homeName,
+  homeCell,
   ignoresChip,
   ignoringNodes,
+  keyNumber,
+  keyRecord,
   levelBody,
   localLabel,
-  localOptions,
   localOf,
   nameShown,
+  nodePartOf,
   nodesTakingPart,
   offeredLocals,
   orphanName,
   orphansOf,
-  ownPartOf,
-  strayFace,
-  parseRecordNumber,
+  partKey,
   partNodes,
-  partNote,
-  partShown,
-  planApply,
+  parseRecordNumber,
   presetPlan,
   presetUnit,
   recallsOn,
   recordKey,
   recordLabel,
   retryNonce,
-  runApply,
   runPreset,
   sameMark,
-  takenText,
+  strayFace,
   unreadText,
 } from './cluster-records'
+import { type Accepted, LANDED, type Outcome, type What, draftAfter, fieldErrors, planApply, removeStep, runApply, runRemove } from './cluster-apply'
+import { type Ctx, type Errs, type NodeAux, type RowErr, type World, silentNode, statusNode } from './cluster-ctx'
+import { NodePart, OpenNode, OutcomeLines, StateMark } from './cluster-parts'
+import { RuleButton } from './rule-button'
+import { addToChannel } from './cluster-editor-view'
 import { ClusterInputsTab } from './cluster-inputs'
 import { ClusterLampsTab } from './cluster-lamps'
-import { movedLampNodes } from './cluster-lamps-view'
+import { lampAddress, movedLampNodes } from './cluster-lamps-view'
 import { NO_REFRESH, type StateRefresh, type Timed, addRefresh, withRefresh } from './cluster-state-refresh'
-import { BlindLevel, Select, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
-import {
-  type StateView,
-  blockHolds,
-  blockNote,
-  channelState,
-  channelGaps,
-  partSilent,
-  partState,
-  wireFaultText,
-} from './cluster-state'
-import { ageText, nodeHref, nodeLine } from './cluster-view'
+import { BlindLevel, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { type LatestRequestGate, createLatestRequestGate, runLatestRequest } from '../latest-request'
+import { blockHolds, blockNote, channelState, channelGaps } from './cluster-state'
+import { nodeHref, nodeLine, notAppliedText, refusalOf, unknownText, unreachableText } from './cluster-view'
 
 const SETTINGS_HREF = '#/settings/cluster'
 const SETTINGS_CAUSES = new Set(['cluster_no_address', 'cluster_not_running'])
@@ -104,18 +92,6 @@ const LAMPS_HREF = '#/cluster/lamps'
 const CARD_TITLE: Record<Kind, string> = { channel: 'Channels', scene: 'Cluster scenes' }
 const NEW_LABEL: Record<Kind, string> = { channel: 'New channel', scene: 'New scene' }
 const LOCAL_NOUN: Record<Kind, string> = { channel: 'group', scene: 'scene' }
-
-interface World {
-  at: number
-  settings: ClusterSettings
-  info: ClusterInfo | null
-  records: Records
-  own: OwnParts
-  all: OwnParts
-  unread: Record<Kind, number[]>
-  infoUnread: boolean
-  locals: Record<Kind, LocalInfo[]>
-}
 
 interface PartsRead {
   parts: ClusterNodePart[]
@@ -161,53 +137,9 @@ async function readWorld(): Promise<World> {
   return { at, settings, info, infoUnread: read === undefined, records: { channel, scene }, own, all, unread, locals }
 }
 
-interface RowErr {
-  text: string
-  settings: boolean
-}
-
 function rowErrOf(e: unknown): RowErr {
   const settings = e instanceof ApiError && SETTINGS_CAUSES.has(e.message)
   return { text: refusalFrom(e, 'commands').text, settings }
-}
-
-interface Ctx {
-  world: World
-  kind: Kind
-  me: number
-  readOnly: boolean
-  busy: boolean
-  status: ClusterStatus | null
-  draft: Draft
-  edit: (fn: (d: Draft) => Draft, key: string) => void
-  errs: Record<string, FieldErrors>
-  setErr: (key: string, what: keyof FieldErrors, text: string) => void
-  rowErr: Record<string, RowErr>
-  command: (rec: ClusterRecord, title: string, send: () => Promise<unknown>) => void
-  armed: string | null
-  tap: (key: string, act: () => void) => void
-  reload: () => void
-  isOpen: (n: number) => boolean
-  toggle: (n: number) => void
-  openRow: (n: number) => void
-}
-
-function statusNode(ctx: Ctx, node: number): ClusterNode | null {
-  return ctx.status?.nodes.find((n) => n.node === node) ?? null
-}
-
-function nodeAge(node: ClusterNode | null): string {
-  if (!node) return ''
-  return node.heard ? `heard ${ageText(node.age_ms)}` : `silent ${ageText(node.age_ms)}`
-}
-
-function OpenNode({ node, label = 'Open' }: { node: ClusterNode | null; label?: string }) {
-  if (!node) return null
-  return (
-    <a class="btn sm ghost" href={nodeHref(node)} target="_blank" rel="noopener noreferrer">
-      {label}
-    </a>
-  )
 }
 
 function Unread({ nodes, others, lead }: { nodes: number[]; others: boolean; lead: boolean }) {
@@ -308,16 +240,6 @@ function NameChips({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   )
 }
 
-function StateMark({ view }: { view: StateView }) {
-  return (
-    <span class={`lampstate ${view.cls}`}>
-      <span class="lampdot" />
-      <span class="lamplv">{view.label}</span>
-      {view.tail && <span class="lampcq">{view.tail}</span>}
-    </span>
-  )
-}
-
 function StateCell({ ctx, rec }: { ctx: Ctx; rec: ClusterRecordItem }) {
   const view = channelState(rec.state, channelGaps(rec, ctx.world.all.channel, ctx.status, ctx.world.unread.channel.length > 0 || ctx.world.infoUnread), rec.source)
   return (
@@ -380,14 +302,25 @@ function RowError({ err, kind }: { err: RowErr | undefined; kind: Kind }) {
   )
 }
 
+function relayOf(answer: unknown): Accepted | null {
+  const a = answer as Partial<Accepted> | null
+  return a && a.type === 'cluster_relay' && typeof a.operation_id === 'string' ? { operation_id: a.operation_id, type: a.type } : null
+}
+
 function deleteRecord(ctx: Ctx, rec: ClusterRecord) {
   const key = recordKey(ctx.kind, rec)
   const label = recordLabel(ctx.kind, rec.number)
+  ctx.setErr(key, 'name', '')
   api
     .deleteClusterRecord(ctx.kind, rec.number, rec.revision)
-    .then(() => {
-      notify(`Delete ${label}`, 'succeeded', 'Deleted')
-      ctx.edit((d) => ({ names: without(d.names, key), parts: without(d.parts, key) }), key)
+    .then(async (answer) => {
+      const relay = relayOf(answer)
+      if (relay) {
+        notify(`Delete ${label}`, 'info', `Sent to node ${rec.home_node}, its home`)
+        const op = await awaitOperation({ ...relay, status: 'accepted' })
+        notify(`Delete ${label}`, op.status === 'succeeded' ? 'succeeded' : 'failed', relayWords(rec.home_node, op))
+      } else notify(`Delete ${label}`, 'succeeded', 'Deleted')
+      ctx.edit((d) => dropRecord(d, key), key)
       ctx.reload()
     })
     .catch((e) => {
@@ -396,15 +329,18 @@ function deleteRecord(ctx: Ctx, rec: ClusterRecord) {
     })
 }
 
-function without<T>(map: Record<string, T>, key: string): Record<string, T> {
-  const next = { ...map }
-  delete next[key]
-  return next
+function relayWords(node: number, op: Operation): string {
+  const r = op.result
+  if (r?.outcome === 'applied') return `Applied on node ${node}.`
+  if (r?.outcome === 'refused') return `Node ${node} refused: ${refusalOf(r.status, r.error ?? '', r.message ?? '', 'records').text}`
+  if (r?.outcome === 'unreachable') return unreachableText(node, r.cause)
+  if (r?.outcome === 'not_applied') return notAppliedText(node)
+  return unknownText(node)
 }
 
 function NameField({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const key = recordKey(ctx.kind, rec)
-  const err = ctx.errs[key]?.name
+  const err = ctx.errs[key]?.name?.text
   const dirty = key in ctx.draft.names
   return (
     <input
@@ -436,112 +372,24 @@ function DeleteButton({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
 
 function NameRow({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const home = homeName(ctx.kind, rec)
-  const err = ctx.errs[recordKey(ctx.kind, rec)]?.name
-  return (
-    <div class="mrow">
-      <span class="mnode">Name</span>
-      {home.editable ? <NameField ctx={ctx} rec={rec} /> : <span class="nm">{rec.name}</span>}
-      <span class="unit">{home.text}</span>
-      <span class="mgrow" />
-      {home.editable && <DeleteButton ctx={ctx} rec={rec} />}
-      {home.openNode !== null && (
-        <OpenNode node={statusNode(ctx, home.openNode)} label={`Open node ${home.openNode}`} />
-      )}
-      {err && <span class="fielderr">{err}</span>}
-    </div>
-  )
-}
-
-function withShown(options: { value: number | null; label: string }[], kind: Kind, local: number | null) {
-  if (local === null || options.some((o) => o.value === local)) return options
-  return [...options, { value: local, label: localLabel(kind, local) }]
-}
-
-function PartFlags({ ctx, rec, shown }: { ctx: Ctx; rec: ClusterRecord; shown: PartState }) {
   const key = recordKey(ctx.kind, rec)
-  const off = ctx.readOnly || ctx.busy
-  const flip = (change: Partial<PartState>) =>
-    ctx.edit((d) => editPart(d, ctx.kind, rec, ctx.world.own[ctx.kind], change), key)
-  return (
-    <>
-      <span class="flag">
-        Send <Switch on={shown.send} disabled={off} onToggle={() => flip({ send: !shown.send })} />
-      </span>
-      <span class="flag">
-        Accept <Switch on={shown.accept} disabled={off} onToggle={() => flip({ accept: !shown.accept })} />
-      </span>
-      {ctx.kind === 'scene' && shown.local !== null && (
-        <a class="btn sm ghost" href={`#/scenes/${shown.local}`}>
-          Edit scene
-        </a>
-      )}
-    </>
-  )
-}
-
-function WireFault({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
-  const text = wireFaultText(ctx.kind, part, localLabel(ctx.kind, localOf(part), part.adapter), ctx.me)
-  if (!text || !part.wire_fault) return null
-  const node = part.wire_fault.node
-  const sn = node === ctx.me ? null : statusNode(ctx, node)
-  return (
-    <div class="mrow">
-      <span class="wirefault" role="alert">
-        {text}
-        {sn && (
-          <>
-            {' '}
-            <a href={nodeHref(sn)} target="_blank" rel="noopener noreferrer">
-              Open node {node}
-            </a>
-          </>
-        )}
-      </span>
-    </div>
-  )
-}
-
-function PartStateMark({ ctx, part, silent }: { ctx: Ctx; part: ClusterNodePart; silent: boolean }) {
-  if (ctx.kind !== 'channel') return null
-  const view = partState(part, silent)
-  return view && <StateMark view={view} />
-}
-
-function OwnPart({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
-  const { kind, world, draft } = ctx
-  const key = recordKey(kind, rec)
-  const shown = partShown(draft, kind, rec, world.own[kind])
-  const holder = shown.local === null ? null : holderOf(kind, shown.local, world.own[kind], draft, key)
-  const err = ctx.errs[key]?.part ?? (holder && shown.local !== null ? takenText(kind, shown.local, holder) : null)
-  const options = withShown(localOptions(kind, world.locals[kind], world.own[kind], draft, key), kind, shown.local)
-  const board = ctx.status?.own.board
-  const note = partNote(kind, rec.number, shown)
-  const server = key in draft.parts ? null : ownPartOf(rec, world.own[kind])
+  const err = ctx.errs[key]?.name?.text
+  const target = ctx.kind === 'channel' ? { kind: 'channel' as const, number: rec.number } : { kind: 'scene' as const, number: rec.number }
   return (
     <>
       <div class="mrow">
-        <span class="mnode">
-          Node {ctx.me} · this node{board && <em>{board}</em>}
-        </span>
-        <Select
-          value={shown.local}
-          options={options}
-          disabled={ctx.readOnly || ctx.busy}
-          bad={err !== null}
-          dirty={key in draft.parts}
-          label={`This node's ${LOCAL_NOUN[kind]} in ${recordLabel(kind, rec.number)}`}
-          onPick={(local) => ctx.edit((d) => editPart(d, kind, rec, world.own[kind], { local }), key)}
-        />
-        {shown.local !== null && <PartFlags ctx={ctx} rec={rec} shown={shown} />}
-        {server && <PartStateMark ctx={ctx} part={server} silent={false} />}
+        <span class="mnode">Name</span>
+        {home.editable ? <NameField ctx={ctx} rec={rec} /> : <span class="nm">{rec.name}</span>}
+        <span class="unit">{home.text}</span>
+        <span class="mgrow" />
+        <RuleButton target={target} name={rec.name} />
+        {home.editable && <DeleteButton ctx={ctx} rec={rec} />}
+        {home.openNode !== null && (
+          <OpenNode node={statusNode(ctx, home.openNode)} label={`Open node ${home.openNode}`} />
+        )}
         {err && <span class="fielderr">{err}</span>}
       </div>
-      {server && <WireFault ctx={ctx} part={server} />}
-      {note && (
-        <div class="mrow">
-          <span class="mnote">{note}</span>
-        </div>
-      )}
+      <OutcomeLines ctx={ctx} keyOf={key} whats={['name']} />
     </>
   )
 }
@@ -569,98 +417,30 @@ function useRecordParts(ctx: Ctx, rec: ClusterRecord): ClusterNodePart[] {
   return parts ?? fallback
 }
 
-function NodeHead({ ctx, node }: { ctx: Ctx; node: number }) {
-  const sn = statusNode(ctx, node)
-  return (
-    <span class="mnode">
-      Node {node}
-      {sn && ` · ${sn.board}`}
-      {sn && <em>{nodeAge(sn)}</em>}
-    </span>
-  )
-}
-
-const NOT_IN: Record<Kind, string> = {
-  channel: 'Not in this channel. A node links one of its groups on its own page.',
-  scene: 'Not in this scene. A node chooses its scene on its own page.',
-}
-
-function OtherPart({ ctx, rec, node, part }: { ctx: Ctx; rec: ClusterRecord; node: number; part: ClusterNodePart | null }) {
-  const sn = statusNode(ctx, node)
-  if (!part)
-    return (
-      <div class="mrow">
-        <NodeHead ctx={ctx} node={node} />
-        <span class="mnote">{NOT_IN[ctx.kind]}</span>
-        <span class="mgrow" />
-        <OpenNode node={sn} />
-      </div>
-    )
-  return (
-    <>
-      <div class="mrow">
-        <NodeHead ctx={ctx} node={node} />
-        <span class="mono">{localLabel(ctx.kind, localOf(part), part.adapter)}</span>
-        <span class="flag">{part.send ? 'sends' : 'does not send'}</span>
-        <span class="flag">{part.accept ? 'accepts' : 'does not accept'}</span>
-        {part.source === 'stale' && <Chip cls="muted">as last heard</Chip>}
-        <PartStateMark ctx={ctx} part={part} silent={partSilent(part, ctx.status)} />
-        <span class="mgrow" />
-        <OpenNode node={sn} />
-      </div>
-      <WireFault ctx={ctx} part={part} />
-      {!part.accept && (
-        <div class="mrow">
-          <span class="mnote">{ignoreNote(ctx.kind, rec.number, node)}</span>
-        </div>
-      )}
-    </>
-  )
-}
-
-function OtherParts({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
-  const parts = useRecordParts(ctx, rec).filter((p) => p.node !== ctx.me && p.link !== 'orphan')
-  const nodes = new Set([...parts.map((p) => p.node), ...(ctx.status?.nodes ?? []).map((n) => n.node)])
-  nodes.delete(ctx.me)
-  return (
-    <>
-      {[...nodes]
-        .sort((a, b) => a - b)
-        .map((node) => (
-          <OtherPart key={node} ctx={ctx} rec={rec} node={node} part={parts.find((p) => p.node === node) ?? null} />
-        ))}
-    </>
-  )
+function detailNodes(ctx: Ctx, parts: ClusterNodePart[]): number[] {
+  const nodes = new Set([ctx.me, ...parts.map((p) => p.node), ...(ctx.status?.nodes ?? []).map((n) => n.node), ...ctx.world.unread[ctx.kind]])
+  return [...nodes].sort((a, b) => (a === ctx.me ? -1 : b === ctx.me ? 1 : a - b))
 }
 
 function RecordDetail({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
+  const parts = useRecordParts(ctx, rec).filter((p) => p.link !== 'orphan')
+  const nodes = detailNodes(ctx, parts)
+  useEffect(() => {
+    if (ctx.kind === 'channel') ctx.want(nodes)
+  }, [nodes.join(',')])
   return (
     <tr class="expdetail">
       <td />
       <td colSpan={span(ctx.kind)}>
         <div class="members">
           <NameRow ctx={ctx} rec={rec} />
-          <OwnPart ctx={ctx} rec={rec} />
-          <OtherParts ctx={ctx} rec={rec} />
+          {nodes.map((node) => (
+            <NodePart key={node} ctx={ctx} rec={rec} node={node} part={nodePartOf(rec, parts, node) ?? (node === ctx.me ? nodePartOf(rec, ctx.world.own[ctx.kind], node) : null)} />
+          ))}
         </div>
       </td>
     </tr>
   )
-}
-
-function finishDelete(ctx: Ctx, part: ClusterNodePart) {
-  const local = localOf(part)
-  const title = `${strayFace(part).act} of ${localLabel(ctx.kind, local)}`
-  api
-    .deleteClusterPart(ctx.kind, part.adapter, local)
-    .then(() => {
-      notify(title, 'succeeded', 'Removed')
-      ctx.reload()
-    })
-    .catch((e) => {
-      notify(title, 'failed', refusalFrom(e, 'records').text)
-      ctx.reload()
-    })
 }
 
 function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
@@ -682,7 +462,7 @@ function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
         <button
           class={sure ? 'btn sm sure' : 'btn sm'}
           disabled={ctx.readOnly || ctx.busy}
-          onClick={() => ctx.tap(key, () => finishDelete(ctx, part))}
+          onClick={() => ctx.tap(key, () => ctx.removePart(null, ctx.me, part))}
         >
           {sure ? 'Sure?' : face.act}
         </button>
@@ -736,19 +516,44 @@ interface NumberErr {
   node: number | null
 }
 
-function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
-  const [name, setName] = useState('')
-  const [num, setNum] = useState('')
+interface Relayed {
+  text: string
+  verdict: 'ok' | 'warn' | 'err' | 'plain'
+  chip: string
+}
+
+function relayedOf(node: number, label: string, op: Operation): Relayed {
+  const r = op.result
+  if (r?.outcome === 'applied') return { text: `${label}: sent to node ${node}, its home. The row appears when node ${node} announces it.`, verdict: 'ok', chip: 'applied' }
+  if (r?.outcome === 'refused' || r?.outcome === 'unreachable' || r?.outcome === 'not_applied')
+    return { text: relayWords(node, op), verdict: 'err', chip: r.outcome.replace('_', ' ') }
+  return { text: `${label}: ${unknownText(node)} The row appears when node ${node} announces it.`, verdict: 'plain', chip: 'unknown' }
+}
+
+function useCreate(ctx: Ctx, onClose: () => void) {
   const [err, setErr] = useState<NumberErr | null>(null)
   const [busy, setBusy] = useState(false)
+  const [relayed, setRelayed] = useState<Relayed | null>(null)
   const { kind, me } = ctx
-  const create = async () => {
-    const read = parseRecordNumber(kind, num, me)
+  const create = async (num: string, name: string) => {
+    const read = parseRecordNumber(kind, num, me, (n) => silentNode(ctx, n))
     if (!read.ok) return setErr({ text: read.text, node: read.node })
     setBusy(true)
+    setRelayed(null)
     try {
       const body = { ...(read.number === null ? {} : { number: read.number }), ...(name.trim() ? { name: name.trim() } : {}) }
-      const rec = await retryNonce(() => api.createClusterRecord(kind, body))
+      const answer = await retryNonce(() => api.createClusterRecord(kind, body))
+      const relay = relayOf(answer)
+      const label = recordLabel(kind, read.number ?? 0)
+      if (relay) {
+        setRelayed({ text: `${label}: sent to node ${read.home}; waiting for its answer.`, verdict: 'plain', chip: 'in progress' })
+        const nonce = (answer as { nonce?: number }).nonce
+        if (nonce !== undefined && read.number !== null) ctx.expect(read.number, nonce)
+        setRelayed(relayedOf(read.home, label, await awaitOperation({ ...relay, status: 'accepted' })))
+        ctx.reload()
+        return
+      }
+      const rec = answer as ClusterRecord
       notify(`${NEW_LABEL[kind]}`, 'succeeded', `Created ${recordLabel(kind, rec.number)}`)
       ctx.openRow(rec.number)
       ctx.reload()
@@ -759,9 +564,26 @@ function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       setBusy(false)
     }
   }
+  return { err, setErr, busy, relayed, create }
+}
+
+function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const [name, setName] = useState('')
+  const [num, setNum] = useState('')
+  const c = useCreate(ctx, onClose)
+  const read = parseRecordNumber(ctx.kind, num, ctx.me)
+  const elsewhere = read.ok && read.number !== null ? elsewhereText(ctx.kind, read.number, ctx.me) : null
   return (
-    <NewRecordStrip kind={kind} me={me} name={name} num={num} err={err} busy={busy} ctx={ctx}
-      setName={setName} setNum={(v) => { setNum(v); setErr(null) }} create={() => void create()} onClose={onClose} />
+    <>
+      <NewRecordStrip kind={ctx.kind} me={ctx.me} name={name} num={num} err={c.err} busy={c.busy} ctx={ctx} elsewhere={elsewhere}
+        setName={setName} setNum={(v) => { setNum(v); c.setErr(null) }} create={() => void c.create(num, name)} onClose={onClose} />
+      {c.relayed && (
+        <div class="newrec">
+          <span class="mout">{c.relayed.text}</span>
+          <span class={c.relayed.verdict === 'plain' ? 'verdict' : `verdict ${c.relayed.verdict}`}>{c.relayed.chip}</span>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -773,6 +595,7 @@ function NewRecordStrip(p: {
   num: string
   err: NumberErr | null
   busy: boolean
+  elsewhere: string | null
   setName: (v: string) => void
   setNum: (v: string) => void
   create: () => void
@@ -786,7 +609,7 @@ function NewRecordStrip(p: {
         aria-label={`Name of the new ${noun}`} value={p.name} onInput={(e) => p.setName(e.currentTarget.value)} />
       <input class={p.err ? 'txt num err' : 'txt num'} placeholder="next" aria-label={`Number of the new ${noun}`}
         value={p.num} onInput={(e) => p.setNum(e.currentTarget.value)} />
-      <span class="unit">{blockText(p.kind, p.me)}</span>
+      <span class="unit">{p.elsewhere ?? blockText(p.kind, p.me)}</span>
       <span class="mgrow" />
       <button class="btn sm primary" disabled={p.busy} onClick={p.create}>Create</button>
       <button class="btn sm ghost" onClick={p.onClose}>Close</button>
@@ -840,7 +663,7 @@ function usePresetRun(ctx: Ctx) {
     setBusy(true)
     const chosen = rows.filter(ticked)
     const outcomes = await runPreset(ctx.kind, chosen, ctx.world.records[ctx.kind], {
-      create: (kind, number, name) => api.createClusterRecord(kind, { number, ...(name ? { name } : {}) }),
+      create: (kind, number, name) => api.createClusterRecord(kind, { number, ...(name ? { name } : {}) }) as Promise<ClusterRecord>,
       link: (kind, local, body) => api.putClusterPart(kind, ADAPTER, local, body),
       refusal: (e) => refusalFrom(e, 'records').text,
     })
@@ -985,28 +808,6 @@ function EmptyRecords({ kind }: { kind: Kind }) {
   )
 }
 
-function Outcomes({ outcomes, onClose }: { outcomes: Outcome[] | null; onClose: () => void }) {
-  if (!outcomes || outcomes.length === 0) return null
-  return (
-    <div class="outcomes" role="status">
-      {outcomes.map((o, i) => (
-        <div class="planrow" key={i}>
-          <span class="mono">{o.item}</span>
-          <span class="what">{o.text}</span>
-          <Chip cls={o.ok ? 'ok' : 'err'}>{o.ok ? 'done' : 'refused'}</Chip>
-        </div>
-      ))}
-      <div class="planrow">
-        <span class="mono" />
-        <span class="what" />
-        <button class="btn sm ghost" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>
-  )
-}
-
 function ApplyBar({ draft, busy, onDiscard, onApply }: {
   draft: Draft
   busy: boolean
@@ -1116,7 +917,25 @@ function useOpened(kind: Kind, open: string | undefined) {
       return next
     })
   const add = (n: number) => setOpened((now) => new Set(now).add(`${kind}:${n}`))
-  return { isOpen: (n: number) => opened.has(`${kind}:${n}`), toggle: flip, openRow: add }
+  const addMany = (numbers: Record<Kind, number[]>) =>
+    setOpened((now) => {
+      const next = new Set(now)
+      for (const k of ['channel', 'scene'] as const) numbers[k].forEach((n) => next.add(`${k}:${n}`))
+      return next
+    })
+  return { isOpen: (n: number) => opened.has(`${kind}:${n}`), toggle: flip, openRow: add, addMany }
+}
+
+function useExpected(world: World | null, kind: Kind, openRow: (n: number) => void) {
+  const [expected, setExpected] = useState<{ kind: Kind; number: number; nonce: number }[]>([])
+  useEffect(() => {
+    if (!world || expected.length === 0) return
+    const seen = expected.filter((x) => world.records[x.kind].some((r) => r.number === x.number && r.birth_mark.nonce === x.nonce))
+    if (seen.length === 0) return
+    seen.filter((x) => x.kind === kind).forEach((x) => openRow(x.number))
+    setExpected((now) => now.filter((x) => !seen.includes(x)))
+  }, [world])
+  return (number: number, nonce: number) => setExpected((now) => [...now, { kind, number, nonce }])
 }
 
 function useCommands(reload: () => void) {
@@ -1134,43 +953,111 @@ function useCommands(reload: () => void) {
   return { rowErr, command }
 }
 
-const APPLY_PORTS: ApplyPorts = {
-  rename: (kind, number, name, revision) => api.renameClusterRecord(kind, number, name, revision),
-  unlink: (kind, local) => api.deleteClusterPart(kind, ADAPTER, local),
-  link: (kind, local, body) => api.putClusterPart(kind, ADAPTER, local, body),
-  refusal: (e) => refusalFrom(e, 'records').text,
+const OWN_ACCEPTED = 'accepted' as const
+
+function follow(accepted: Accepted, onUpdate: (op: Operation) => void): Promise<Operation> {
+  return awaitOperation({ ...accepted, status: OWN_ACCEPTED }, onUpdate)
 }
 
-function useRecordDraft(world: World | null, reload: () => void) {
+const APPLY_BASE = {
+  rename: (kind: Kind, number: number, name: string, revision: number) => api.renameClusterRecord(kind, number, name, revision),
+  unlink: (kind: Kind, node: number, local: number) => api.deleteNodePart(kind, node, ADAPTER, local),
+  link: (kind: Kind, node: number, local: number, body: ClusterPartWrite) => api.putNodePart(kind, node, ADAPTER, local, body),
+  lamps: (node: number, channels: ClusterLampsChannel[]) => api.putChannelLamps(node, { channels }),
+  follow,
+  refusal: (e: unknown) => refusalFrom(e, 'records').text,
+  sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+}
+
+function useNodeAux(world: World | null) {
+  const [aux, setAux] = useState<Record<number, NodeAux>>({})
+  const wanted = useRef<Set<number>>(new Set())
+  const gates = useRef<Map<number, LatestRequestGate>>(new Map())
+  const read = (node: number) => {
+    const gate = gates.current.get(node) ?? createLatestRequestGate()
+    gates.current.set(node, gate)
+    const both = () => Promise.all([api.clusterGroupMap(node).catch(() => null), api.clusterNodeLamps(node).then((l) => l.lamps).catch(() => null)])
+    void runLatestRequest(gate, both, ([map, lamps]) => setAux((now) => ({ ...now, [node]: { map, lamps } })), () => undefined)
+  }
+  useEffect(() => {
+    wanted.current.forEach(read)
+  }, [world])
+  const want = (nodes: number[]) => {
+    for (const n of nodes) {
+      if (wanted.current.has(n)) continue
+      wanted.current.add(n)
+      read(n)
+    }
+  }
+  const get = (node: number): NodeAux => aux[node] ?? { map: null, lamps: null }
+  const names = (node: number, id: number) => {
+    const lamp = aux[node]?.lamps?.find((l) => l.cluster_address.lamp === id && l.cluster_address.adapter === ADAPTER)
+    return `${lampAddress(node, ADAPTER, id)}${lamp?.name ? ` ${lamp.name}` : ''}`
+  }
+  return { get, want, names }
+}
+
+function without<T>(map: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...map }
+  delete next[key]
+  return next
+}
+
+function errsOf(outcomes: Outcome[]): Errs {
+  return fieldErrors(outcomes)
+}
+
+function useRecordDraft(world: World | null, reload: () => void, names: (node: number, id: number) => string, onTouched: (numbers: Record<Kind, number[]>) => void) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
-  const [errs, setErrs] = useState<Record<string, FieldErrors>>({})
-  const [outcomes, setOutcomes] = useState<Outcome[] | null>(null)
+  const [errs, setErrs] = useState<Errs>({})
+  const [outcomes, setOutcomes] = useState<Outcome[]>([])
+  const [progress, setProgress] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (world) setDraft((now) => draftOnRead(now, world.records, world.own, world.settings.read_only))
+    if (world) setDraft((now) => draftOnRead(now, world, world.settings.read_only))
   }, [world])
   const edit = (fn: (d: Draft) => Draft, key: string) => {
     setDraft(fn)
     setErrs((now) => without(now, key))
   }
-  const setErr = (key: string, what: keyof FieldErrors, text: string) =>
-    setErrs((now) => ({ ...now, [key]: { ...now[key], [what]: text } }))
+  const setErr = (key: string, what: What, text: string) =>
+    setErrs((now) => ({ ...now, [key]: { ...now[key], [what]: text ? { text, remedy: null } : undefined } }))
+  const ports = { ...APPLY_BASE, progress: (key: string, text: string) => setProgress((now) => ({ ...now, [key]: text })) }
   const apply = async () => {
     if (!world) return
     setBusy(true)
-    const out = await runApply(planApply(draft, world.records, world.own), APPLY_PORTS)
+    setOutcomes([])
+    setProgress({})
+    onTouched(touched(draft))
+    const out = await runApply(planApply(draft, world.records, world.all, world.settings.node_number), ports, names)
     setOutcomes(out)
-    setErrs(fieldErrors(out))
+    setErrs(errsOf(out))
     setDraft((now) => draftAfter(now, out))
+    setBusy(false)
+    reload()
+  }
+  const run = async (key: string, item: string, act: () => Promise<Outcome[]>) => {
+    setBusy(true)
+    setProgress((now) => ({ ...now, [key]: `${item}: in progress` }))
+    const out = await act()
+    setOutcomes((now) => [...now.filter((o) => o.key !== key), ...out])
     setBusy(false)
     reload()
   }
   const discard = () => {
     setDraft(EMPTY_DRAFT)
     setErrs({})
-    setOutcomes(null)
+    setOutcomes([])
   }
-  return { draft, edit, errs, setErr, outcomes, busy, apply, discard, closeOutcomes: () => setOutcomes(null) }
+  return { draft, edit, errs, setErr, outcomes, progress, busy, apply, run, discard, ports }
+}
+
+function touched(draft: Draft): Record<Kind, number[]> {
+  const out: Record<Kind, number[]> = { channel: [], scene: [] }
+  for (const key of [...Object.keys(draft.names), ...Object.keys(draft.parts), ...Object.keys(draft.lamps)]) {
+    out[keyRecord(key).startsWith('scene:') ? 'scene' : 'channel'].push(keyNumber(key))
+  }
+  return out
 }
 
 function Page({ children }: { children: ComponentChildren }) {
@@ -1189,10 +1076,10 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
       <Banners world={ctx.world} peerUrl={p.peerUrl} />
       <Tabs view={view} world={ctx.world} />
       {view === 'scene' && <p class="hint">{SCENES_HINT}</p>}
-      <Outcomes outcomes={rd.outcomes} onClose={rd.closeOutcomes} />
       {view === 'inputs' && <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />}
       {view === 'lamps' && (
-        <ClusterLampsTab me={ctx.me} on={settings.enabled} readOnly={ctx.readOnly} status={ctx.status} />
+        <ClusterLampsTab me={ctx.me} on={settings.enabled} readOnly={ctx.readOnly} status={ctx.status}
+          channels={ctx.world.records.channel} addToChannel={ctx.readOnly ? null : (n, lamps) => addLamps(ctx, n, lamps)} />
       )}
       {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
       {!ctx.readOnly && view !== 'lamps' && (
@@ -1200,6 +1087,18 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
       )}
     </Page>
   )
+}
+
+function addLamps(ctx: Ctx, number: number, lamps: ClusterLamp[]): { added: string[]; skipped: string[] } {
+  const rec = ctx.world.records.channel.find((r) => r.number === number)
+  if (!rec) return { added: [], skipped: [`CH${number} is gone`] }
+  const plan = addToChannel(ctx.draft, lamps, { rec, parts: ctx.world.all.channel, silent: (n) => silentNode(ctx, n) })
+  if (plan.added.length > 0) {
+    ctx.edit(() => plan.draft, recordKey('channel', rec))
+    ctx.openRow(number)
+    if (plan.skipped.length > 0) notify('Add to channel', 'info', `Left out: ${plan.skipped.join('; ')}`)
+  }
+  return { added: plan.added, skipped: plan.skipped }
 }
 
 function Waiting({ world, status, error }: { world: World | null; status: ClusterStatus | null; error: string | null }) {
@@ -1268,6 +1167,34 @@ function useChannelState(world: World | null, view: View, reload: () => void) {
   return { merged, onEvent }
 }
 
+function useImmediate(rd: ReturnType<typeof useRecordDraft>, world: World | null, kind: Kind, names: (node: number, id: number) => string) {
+  const removePart = (rec: ClusterRecord | null, node: number, part: ClusterNodePart) => {
+    const local = localOf(part)
+    const label = localLabel(kind, local, part.adapter)
+    const me = world?.settings.node_number ?? node
+    if (!rec) {
+      const title = `${strayFace(part).act} of ${label}`
+      const step = removeStep(kind, finishKey(kind, part), title, node, local)
+      void runApply({ steps: [step], me }, rd.ports, names).then(([o]) => {
+        notify(title, o && LANDED.has(o.verdict) ? 'succeeded' : 'failed', o?.text ?? '')
+      })
+      return
+    }
+    const key = partKey(kind, rec, node)
+    const item = `${recordLabel(kind, rec.number)} part on node ${node}`
+    rd.edit((d) => dropPart(d, key), key)
+    void rd.run(key, item, () => runRemove(removeStep(kind, key, item, node, local), part.taken, label, me, rd.ports, names))
+  }
+  const writeAgain = (rec: ClusterRecord, node: number, ids: number[]) => {
+    const key = partKey('channel', rec, node)
+    const item = `${recordLabel('channel', rec.number)} lamps on node ${node}`
+    const channel = { number: rec.number, birth_mark: rec.birth_mark, virtual_lamps: ids }
+    const entry = { key, item, channel, adds: false, removes: false, restore: null }
+    void rd.run(key, item, () => runApply({ steps: [{ op: 'lamps', node, entries: [entry] }], me: world?.settings.node_number ?? node }, rd.ports, names))
+  }
+  return { removePart, writeAgain }
+}
+
 export function ClusterControl({ tab, open }: { tab?: string; open?: string }) {
   const kind: Kind = tab === 'scenes' ? 'scene' : 'channel'
   const view: View = tab === 'inputs' ? 'inputs' : tab === 'lamps' ? 'lamps' : kind
@@ -1279,16 +1206,20 @@ export function ClusterControl({ tab, open }: { tab?: string; open?: string }) {
   const status = useClusterStatus().read?.status ?? null
   const peerUrl = usePeerUrl(world?.settings.read_only ?? false)
   const rows = useOpened(kind, open)
+  const expect = useExpected(world, kind, rows.openRow)
   const { rowErr, command } = useCommands(() => void reload())
-  const rd = useRecordDraft(world, () => void reload())
+  const aux = useNodeAux(world)
+  const rd = useRecordDraft(world, () => void reload(), aux.names, rows.addMany)
+  const now = useImmediate(rd, world, kind, aux.names)
   const [armed, tap] = useConfirmTap<string>()
   if (!world || (!world.settings.enabled && !hasAnything(world)))
     return <Waiting world={world} status={status} error={error} />
   const ctx: Ctx = {
     world, kind, me: world.settings.node_number, readOnly: world.settings.read_only, busy: rd.busy, status,
-    draft: rd.draft, edit: rd.edit, errs: rd.errs, setErr: rd.setErr, rowErr,
+    draft: rd.draft, edit: rd.edit, errs: rd.errs, setErr: rd.setErr, outcomes: rd.outcomes, progress: rd.progress, rowErr,
     command: (rec, title, send) => command(kind, rec, title, send),
-    armed, tap, reload: () => void reload(), ...rows,
+    armed, tap, reload: () => void reload(), isOpen: rows.isOpen, toggle: rows.toggle, openRow: rows.openRow,
+    aux: aux.get, want: aux.want, names: aux.names, removePart: now.removePart, writeAgain: now.writeAgain, expect,
   }
   return <Loaded ctx={ctx} view={view} rd={rd} peerUrl={peerUrl} />
 }

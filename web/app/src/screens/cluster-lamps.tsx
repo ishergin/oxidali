@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
-import type { ClusterLamps, ClusterLampsNode, ClusterStatus, TargetStateRequest } from '../api/types'
+import type { ClusterLamp, ClusterLamps, ClusterLampsNode, ClusterRecordItem, ClusterStatus, TargetStateRequest } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
 import { Chip, LampState, LevelSlider } from '../components/ui'
@@ -31,12 +31,14 @@ import {
   skipWhy,
 } from './cluster-lamps-view'
 import { BlindLevel, useNewNodes } from './cluster-shared'
+import { RuleButton } from './rule-button'
+import { nav } from '../router'
 
 const SETTINGS_HREF = '#/settings/cluster'
 const LAMPS_FRAME = 'ClusterLamps'
 const HTTP_NOT_FOUND = 404
 const TICK_MS = 1000
-const COLUMNS = 5
+const COLUMNS = 6
 const CHECK_SLACK_MS = 250
 
 interface Summary {
@@ -118,6 +120,25 @@ interface Ctx {
   selected: Set<string>
   toggle: (key: string) => void
   command: (row: LampRow, body: TargetStateRequest) => Promise<boolean>
+  channelName: (n: number) => string
+}
+
+const MARK_WORD = { written: '', waiting: 'waiting', leaving: 'leaving' } as const
+
+function Channels({ ctx, lamp }: { ctx: Ctx; lamp: ClusterLamp }) {
+  if (lamp.channels.length === 0) return <span class="unit">—</span>
+  return (
+    <>
+      {[...lamp.channels]
+        .sort((a, b) => a.number - b.number)
+        .map((c) => (
+          <a key={c.number} class="chchip" href={`#/cluster/channels/${c.number}`}>
+            CH{c.number} <b>{ctx.channelName(c.number)}</b>
+            {MARK_WORD[c.mark] && <span class="mk">{MARK_WORD[c.mark]}</span>}
+          </a>
+        ))}
+    </>
+  )
 }
 
 function readAtOf(ctx: Ctx, node: number): number {
@@ -243,11 +264,17 @@ function Row({ ctx, row, faded }: { ctx: Ctx; row: LampRow; faded: boolean }) {
         </td>
         <td class="num">{row.address}</td>
         <td class="nm-col">{row.name ? <span class="nm">{row.name}</span> : <span class="nm name-faint">— unnamed</span>}</td>
+        <td class="chans">
+          <Channels ctx={ctx} lamp={row.lamp} />
+        </td>
         <td class="state-col">
           <StateOf row={row} own={row.node === ctx.me} />
         </td>
         <td class="acts-col">
           <Control ctx={ctx} row={row} stuck={stuck} />
+          {row.lamp.bound && (
+            <RuleButton target={{ kind: 'lamp', node: row.node, lamp: row.lamp.cluster_address.lamp, adapter: row.lamp.cluster_address.adapter }} name={row.name} />
+          )}
         </td>
       </tr>
       <RowNotes ctx={ctx} row={row} stuck={stuck} />
@@ -281,6 +308,7 @@ function LampsTable({ ctx, groups, query }: { ctx: Ctx; groups: LampGroup[]; que
               <th />
               <th>Lamp</th>
               <th>Name</th>
+              <th>Channels</th>
               <th>State</th>
               <th class="acts-col">Control</th>
             </tr>
@@ -323,8 +351,56 @@ function PickOutcomes({ outcomes, onClose }: { outcomes: PickOutcome[] | null; o
   )
 }
 
-function SelectionBar(p: { picks: Pick[]; busy: boolean; onRun: (body: TargetStateRequest) => void; onClear: () => void }) {
+export type AddToChannel = (number: number, lamps: ClusterLamp[]) => { added: string[]; skipped: string[] }
+
+interface BarProps {
+  picks: Pick[]
+  busy: boolean
+  channels: ClusterRecordItem[]
+  lamps: (keys: string[]) => ClusterLamp[]
+  onRun: (body: TargetStateRequest) => void
+  onClear: () => void
+  onAdd: AddToChannel | null
+}
+
+function AddStrip({ p, onClose }: { p: BarProps; onClose: () => void }) {
+  const [number, setNumber] = useState<number | null>(p.channels[0]?.number ?? null)
+  const [skipped, setSkipped] = useState<string[]>([])
+  const add = () => {
+    if (number === null || !p.onAdd) return
+    const out = p.onAdd(number, p.lamps(p.picks.map((x) => x.key)))
+    if (out.added.length === 0) return setSkipped(out.skipped)
+    nav(`/cluster/channels/${number}`)
+  }
+  return (
+    <div class="footer-bar">
+      <span class="n">
+        <b>{p.picks.length}</b> selected · add to
+      </span>
+      <select class="sel" aria-label="Channel to add the selected lamps to" value={number ?? ''}
+        onChange={(e) => setNumber(Number(e.currentTarget.value))}>
+        {p.channels.map((c) => (
+          <option key={c.number} value={c.number}>
+            CH{c.number} · {c.name}
+          </option>
+        ))}
+      </select>
+      <button class="btn sm primary" disabled={number === null} onClick={add}>
+        Add to the draft
+      </button>
+      {skipped.length > 0 && <span class="unit">Nothing added: {skipped.join('; ')}</span>}
+      <span class="spacer" />
+      <button class="btn sm ghost" onClick={onClose}>
+        Cancel
+      </button>
+    </div>
+  )
+}
+
+function SelectionBar(p: BarProps) {
+  const [adding, setAdding] = useState(false)
   if (p.picks.length === 0) return null
+  if (adding) return <AddStrip p={p} onClose={() => setAdding(false)} />
   return (
     <div class="footer-bar">
       <span class="n">
@@ -337,6 +413,11 @@ function SelectionBar(p: { picks: Pick[]; busy: boolean; onRun: (body: TargetSta
         Off
       </button>
       <BlindLevel label="the selected lamps" off={p.busy} onLevel={(level) => p.onRun(levelTarget(level))} />
+      {p.onAdd && p.channels.length > 0 && (
+        <button class="btn sm" disabled={p.busy} onClick={() => setAdding(true)}>
+          Add to channel…
+        </button>
+      )}
       <span class="spacer" />
       <button class="btn sm ghost" disabled={p.busy} onClick={p.onClear}>
         Clear
@@ -430,12 +511,21 @@ function OffLamps() {
   )
 }
 
-export function ClusterLampsTab(p: { me: number; on: boolean; readOnly: boolean; status: ClusterStatus | null }) {
-  if (!p.on) return <OffLamps />
-  return <LampsList me={p.me} readOnly={p.readOnly} status={p.status} />
+interface TabProps {
+  me: number
+  on: boolean
+  readOnly: boolean
+  status: ClusterStatus | null
+  channels: ClusterRecordItem[]
+  addToChannel: AddToChannel | null
 }
 
-function LampsList({ me, readOnly, status }: { me: number; readOnly: boolean; status: ClusterStatus | null }) {
+export function ClusterLampsTab(p: TabProps) {
+  if (!p.on) return <OffLamps />
+  return <LampsList {...p} />
+}
+
+function LampsList({ me, readOnly, status, channels, addToChannel }: TabProps) {
   const feed = useLampsFeed(me, status)
   const [query, setQuery] = useState('')
   const now = useTick(TICK_MS)
@@ -445,7 +535,10 @@ function LampsList({ me, readOnly, status }: { me: number; readOnly: boolean; st
   useFollowedCleanup(groups, c, feed.reads)
   const sel = useSelection(groups.flatMap((g) => g.rows), me, c)
   const shown = filterLampGroups(groups, query)
-  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command }
+  const channelName = (n: number) => channels.find((r) => r.number === n)?.name ?? ''
+  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command, channelName }
+  const rows = new Map(groups.flatMap((g) => g.rows.map((r) => [r.key, r.lamp] as const)))
+  const lampsOf = (keys: string[]) => keys.flatMap((k) => (rows.has(k) ? [rows.get(k) as ClusterLamp] : []))
   return (
     <>
       <div class="toolbar">
@@ -461,7 +554,10 @@ function LampsList({ me, readOnly, status }: { me: number; readOnly: boolean; st
       <PickOutcomes outcomes={sel.outcomes} onClose={sel.close} />
       <LampsTable ctx={ctx} groups={shown} query={query} />
       <p class="hint">Lamps are created, bound and identified on their node's Virtual lamps screen.</p>
-      {!readOnly && <SelectionBar picks={sel.picks} busy={sel.busy} onRun={(body) => void sel.run(body)} onClear={sel.clear} />}
+      {!readOnly && (
+        <SelectionBar picks={sel.picks} busy={sel.busy} channels={channels} lamps={lampsOf} onAdd={addToChannel}
+          onRun={(body) => void sel.run(body)} onClear={sel.clear} />
+      )}
     </>
   )
 }

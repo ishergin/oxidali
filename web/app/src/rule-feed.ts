@@ -19,6 +19,7 @@ export interface RuleActivationPayload {
   dry?: boolean | null
   effects?: number | null
   partial?: number | null
+  cause?: string | null
   trigger_to_publish_ms?: number | null
 }
 
@@ -34,6 +35,7 @@ export interface FeedRow {
   atMs: number
   rule?: string | null
   partial?: number
+  cause?: string | null
   ms?: number | null
 }
 
@@ -80,6 +82,7 @@ export function attachActivation(
     ...rows[i],
     rule: activation.rule_name ?? null,
     partial: activation.partial ?? 0,
+    cause: activation.cause ?? null,
     ms: activation.trigger_to_publish_ms ?? null,
   }
   return next

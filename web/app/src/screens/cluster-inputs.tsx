@@ -21,13 +21,14 @@ import {
   totalsText,
 } from './cluster-inputs-view'
 import { useNewNodes } from './cluster-shared'
+import { RuleButton } from './rule-button'
 
 const TICK_MS = 1000
 const INPUTS_FRAME = 'ClusterInputs'
 const LIVE_TYPES: ReadonlySet<string> = new Set(['ClusterInputEventObservedEvent', 'DaliInputEventObservedEvent'])
 const OWN_DEVICE_TYPES: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'DaliInputDeviceLifecycleEvent'])
 const HTTP_NOT_FOUND = 404
-const COLUMNS = 5
+const COLUMNS = 6
 
 async function readNode(node: number): Promise<NodeRead> {
   const at = Date.now()
@@ -110,6 +111,7 @@ function Row({ row, stale }: { row: InputRow; stale: boolean }) {
         <Last last={row.last} />
       </td>
       <td class="unit">{row.when}</td>
+      <td class="acts-col">{row.target && <RuleButton target={row.target} name={row.name ?? ''} />}</td>
     </tr>
   )
 }
@@ -142,6 +144,7 @@ function InputsTable({ groups, query }: { groups: NodeGroup[]; query: string }) 
               <th>Type</th>
               <th>Last event</th>
               <th>When</th>
+              <th class="acts-col" />
             </tr>
           </thead>
           <tbody>

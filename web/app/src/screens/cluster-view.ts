@@ -26,6 +26,7 @@ const FIELD_LABELS: [ClusterField, string][] = [
   ['forward_operator', 'Forward operator'],
   ['forward_home_assistant', 'Forward Home Assistant'],
   ['forward_hcl', 'Forward HCL'],
+  ['forward_rules', 'Forward rules'],
   ['forward_foreign_master', 'Forward foreign master'],
   ['send_all_lamps', 'Send “all lamps”'],
   ['accept_all_lamps', 'Accept “all lamps”'],
@@ -117,6 +118,29 @@ const CONFLICTS: Record<string, Refusal> = {
     field: null,
     text: 'This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.',
   },
+  cluster_group_linked: {
+    field: 'part',
+    text: 'The group is in a cluster channel as it is: the controller does not change the lamps of a linked group.',
+  },
+  cluster_part_composed: { field: 'part', text: 'The group is taken for another channel; nothing was moved.' },
+  cluster_part_empty: { field: 'part', text: 'A new part needs at least one lamp: add lamps, or choose a group.' },
+  cluster_group_edits_pending: {
+    field: 'part',
+    text: 'The node has unapplied changes on its Groups screen. Apply or discard them there first.',
+  },
+  cluster_lamps_in_progress: {
+    field: 'part',
+    text: 'A batch of lamps is already being written on the node; try again when it ends.',
+  },
+  group_apply_in_progress: {
+    field: 'part',
+    text: 'The node is applying its Groups screen; try again when that ends.',
+  },
+  cluster_node_silent: { field: null, text: 'The node is silent, so nothing was sent. Its part stays as it was.' },
+  cluster_relay_pending: {
+    field: null,
+    text: 'Another change to this target is still on its way to the node; it is followed first. Apply again when it ends.',
+  },
   cluster_node_contested: {
     field: null,
     text: "Another board holds this node's number as well; nothing of this node's block can be created, renamed or deleted until one of them gives the number up.",
@@ -141,6 +165,64 @@ const BY_CODE: Record<string, Refusal> = {
   superseded: { field: null, text: 'Replaced by a later command to the same target.' },
   execution_failed: { field: null, text: 'The frame did not leave this node: the network send failed.' },
   unsupported_capability: { field: null, text: 'The lamp cannot take that colour: its capabilities do not have it.' },
+  cluster_relay_busy: { field: null, text: 'Too many changes are on their way to other nodes; try again in a moment.' },
+  payload_too_large: { field: null, text: 'The request is too large for the node to take.' },
+}
+
+export const LAMPS_FAILURES: Record<string, string> = {
+  cluster_no_free_group: 'No free DALI group on the node: every group is used on its bus.',
+  cluster_group_unknown: 'Whether a free group is empty could not be told on the bus; nothing was taken. Try again.',
+  cluster_lamps_uncommitted: 'The node did not confirm writing the lamps; nothing was written.',
+  cluster_lamps_no_matrix: 'The node has no group table to write the lamps into.',
+}
+
+export function lampsFailureText(message: string | undefined): string {
+  if (!message) return 'The lamps were not written.'
+  if (message in LAMPS_FAILURES) return LAMPS_FAILURES[message]
+  if (message in CONFLICTS) return CONFLICTS[message].text
+  return `The lamps were not written: ${message}`
+}
+
+const UNREACHABLE: Record<string, string> = {
+  no_socket: 'no connection was free on this node',
+  connect_failed: 'the connection failed',
+  bad_url: 'its address is not usable',
+  cluster_node_silent: 'it is silent',
+  cluster_no_address: 'this node has no network address',
+  controller_passive: 'this board is passive',
+}
+
+export function unreachableText(node: number, cause: string | undefined): string {
+  const why = cause && cause in UNREACHABLE ? UNREACHABLE[cause] : cause ?? 'no connection'
+  return `Not sent: node ${node} could not be reached (${why}).`
+}
+
+export function unknownText(node: number): string {
+  return `Sent, no answer yet — node ${node}'s next announcement decides.`
+}
+
+export function notAppliedText(node: number): string {
+  return `Not applied: node ${node}'s announcement after the request does not show it.`
+}
+
+const RULE_CAUSES: Record<string, string> = {
+  condition_unevaluable: 'A condition could not be evaluated.',
+  effect_budget: 'The rule reached its limit of effects for one firing.',
+  chain_depth_exceeded: 'Rules triggered each other too deep; the chain was stopped.',
+  controller_passive: 'This board is passive: its rules command nothing.',
+  cluster_off: 'The cluster is off: turn it on in Cluster settings.',
+  cluster_no_address: 'This node has no network address yet: nothing went to the cluster.',
+  cluster_not_running: 'This node does not hold its cluster number yet: nothing went to the cluster.',
+  cluster_busy: 'Too many cluster commands were waiting to go out: one was dropped.',
+  cluster_command_unsupported: 'The cluster cannot carry that command.',
+  cluster_target_unknown: 'The cluster does not know that target: no such channel, scene, lamp or input.',
+  cluster_state_unknown: 'The state the rule reads is not known in the cluster.',
+  cluster_node_silent: 'A node of the cluster is silent: its lamps were not commanded.',
+  cluster_send_failed: 'The cluster frame did not leave this node: the network send failed.',
+}
+
+export function ruleCauseText(cause: string): string {
+  return RULE_CAUSES[cause] ?? cause
 }
 
 const GONE = 'No node knows this record any more; the list reads again.'

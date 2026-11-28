@@ -6,6 +6,7 @@ import type {
   ClusterStatus,
 } from '../api/types.js'
 import { ageText } from './cluster-view.js'
+import type { RuleTarget } from '../rule-handoff.js'
 
 export type NodeRead =
   | { kind: 'pending'; at: number }
@@ -45,6 +46,7 @@ export interface InputRow {
   type: string
   last: LastShown
   when: string
+  target: RuleTarget | null
 }
 
 export type LastShown =
@@ -142,6 +144,14 @@ function instanceRow(node: number, dev: ClusterInputDeviceInstances, inst: Clust
     type: typeName(inst.instance_type_name),
     last: fromLive ? liveShown(live) : restShown(inst),
     when: age === null ? '—' : ageText(age),
+    target: {
+      kind: 'input',
+      node,
+      device: dev.short_address,
+      instance: inst.instance_number,
+      adapter: dev.adapter_id,
+      type: inst.instance_type_name,
+    },
   }
 }
 
@@ -155,6 +165,7 @@ function bareRow(node: number, dev: ClusterInputDeviceInstances): InputRow {
     type: 'not read',
     last: { kind: 'none' },
     when: '—',
+    target: null,
   }
 }
 

@@ -64,6 +64,8 @@ import {
   type RuleActivationPayload,
 } from '../rule-feed'
 import { errorMessage, mutate, notify, opCommitted, trackOp } from '../toast'
+import { takeRuleHandoff } from '../rule-handoff'
+import { ruleCauseText } from './cluster-view'
 
 const MAX_RULES_SOURCE_BYTES = 12_240
 
@@ -449,6 +451,14 @@ export function RulesScreen() {
   }, [draft])
 
   const full = draft ?? doc.data?.text.source ?? ''
+  const [handoff, setHandoff] = useState<string | null>(() => takeRuleHandoff())
+  useEffect(() => {
+    if (handoff === null || !doc.data) return
+    if (draft === null) setBaseRev(doc.data.text.revision)
+    setScope(null)
+    setDraft(prependBlock(full, handoff))
+    setHandoff(null)
+  }, [doc.data, handoff])
   const current = currentScope(scope, full)
   useEffect(() => {
     if (current !== scope) setScope(current)
@@ -823,6 +833,16 @@ function RulesPanel({
   )
 }
 
+function Cause({ cause }: { cause: string }) {
+  const words = ruleCauseText(cause)
+  if (words === cause) return <span class="why">{cause}</span>
+  return (
+    <span class="cause" title={cause}>
+      {words}
+    </span>
+  )
+}
+
 function RuntimeLine({ runtime }: { runtime: RuleRuntime }) {
   if (runtime.last_fired_at_ms === null) return <span class="meta">not fired since boot</span>
   const at = deviceClock(runtime.last_fired_at_ms)
@@ -834,7 +854,7 @@ function RuntimeLine({ runtime }: { runtime: RuleRuntime }) {
       {runtime.last_error !== null && (
         <>
           {' · '}
-          <span class="why">{runtime.last_error}</span>
+          <Cause cause={runtime.last_error} />
         </>
       )}
     </span>
@@ -958,6 +978,7 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
             {row.partial ? PARTIAL_REASONS[row.partial] ?? 'partial' : 'ok'}
           </span>
           {row.ms !== null && row.ms !== undefined && <span class="mk mk-ms">{row.ms} ms</span>}
+          {row.cause && <Cause cause={row.cause} />}
         </>
       )
     case 'unmatched':
