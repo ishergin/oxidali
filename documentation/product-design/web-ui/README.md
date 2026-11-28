@@ -107,7 +107,7 @@
 | `#/scenes`, `#/scenes/{id}` | Сцены и редактор матрицы | — |
 | `#/hcl`, `#/hcl/{id}` | Расписания HCL и редактор | [`hcl.md`](hcl.md) |
 | `#/rules` | Документ правил и живая лента | [`rules.md`](rules.md) |
-| `#/cluster`, `#/cluster/scenes`, `#/cluster/{channels\|scenes}/{n}`, `#/cluster/inputs` | Каналы и сцены кластера, их состояние, часть этого узла, команды; входные устройства всех узлов | [`cluster-control.md`](cluster-control.md) |
+| `#/cluster`, `#/cluster/scenes`, `#/cluster/{channels\|scenes}/{n}`, `#/cluster/lamps`, `#/cluster/inputs` | Каналы и сцены кластера, их состояние, часть этого узла, команды; лампы и входные устройства всех узлов | [`cluster-control.md`](cluster-control.md) |
 | `#/operations`, `#/operations/{id}` | Операции | — |
 | `#/stats` | Продуктовая сводка | [`stats.md`](stats.md) |
 | `#/console` | DALI-консоль (диагностика) с панелью expert-шагов | [`commissioning.md`](commissioning.md) |
