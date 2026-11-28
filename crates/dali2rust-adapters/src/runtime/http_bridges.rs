@@ -2182,7 +2182,12 @@ const fn rules_record_ref(record: &ClusterRecordDto) -> ClusterRecordRef {
 
 fn rules_lamp_reading(view: &CachedLampView) -> Option<ClusterLampReading> {
     let state = view.state.filter(|state| !state.absent)?;
-    Some(ClusterLampReading { is_on: state.power == PowerState::On, level: state.level, kelvin: state.colour.kelvin })
+    let is_on = match state.power {
+        PowerState::On => true,
+        PowerState::Off => false,
+        PowerState::Unknown => return None,
+    };
+    Some(ClusterLampReading { is_on, level: state.level, kelvin: state.colour.kelvin })
 }
 
 fn rules_input_reading(held: &CachedInstance) -> ClusterInputReading {
@@ -2223,7 +2228,7 @@ impl RulesClusterPort for RulesClusterBridge {
 
     fn refusal(&self) -> Option<RulesPartialCause> {
         let named = self.lamps.command_refusal()?;
-        Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterNotRunning))
+        Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterSendFailed))
     }
 
     fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
@@ -2262,6 +2267,10 @@ impl RulesClusterPort for RulesClusterBridge {
         }
         parts
     }
+
+    fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8 {
+        ClusterView::read(self.info.as_ref()).part_nodes(kind, number)
+    }
 }
 
 #[cfg(test)]
@@ -2270,7 +2279,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::{
-        arbitration_dto, record_write_block, stats_readback_dto, ConfigTransferBridge, ReplicationSinkBridge,
+        arbitration_dto, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
+        ReplicationSinkBridge,
     };
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
@@ -2280,7 +2290,7 @@ mod tests {
     use dali2rust_redundancy_runtime::{PulledSlice, ReplicationSink};
     use dali2rust_registry_runtime::{InputDeviceSummary, RegistryStore, StagedSlice};
     use dali2rust_test_support::write_slice;
-    use dali2rust_contracts::msg::HclTargetScope;
+    use dali2rust_contracts::msg::{HclTargetScope, PowerState};
     use dali2rust_rules_model::{GroupRef, LightTarget};
     use crate::dali::transport::mock::MockDaliTransport;
     use dali2rust_contracts::msg::GroupMembershipAction;
@@ -2295,6 +2305,34 @@ mod tests {
     const SHORT: u8 = 4;
     const GROUP: u8 = 3;
     const ADAPTERS: u8 = 1;
+
+    fn cached_lamp(power: PowerState) -> dali2rust_cluster_runtime::lamps::CachedLampView {
+        let state = dali2rust_cluster_runtime::frame::LampState {
+            lamp: 0,
+            power,
+            level: Some(0),
+            colour: dali2rust_cluster_runtime::frame::LampColour::default(),
+            age_ms: None,
+            source: None,
+            absent: false,
+        };
+        dali2rust_cluster_runtime::lamps::CachedLampView {
+            node: 1,
+            adapter: 0,
+            lamp: 0,
+            mac: [0; 6],
+            state: Some(state),
+            info: None,
+            fresh: true,
+        }
+    }
+
+    #[test]
+    fn a_neighbour_lamp_whose_power_is_unknown_reads_as_unknown_to_the_rules() {
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Unknown)), None);
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Off)).map(|reading| reading.is_on), Some(false));
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::On)).map(|reading| reading.is_on), Some(true));
+    }
 
     #[test]
     fn a_block_settled_for_another_node_number_issues_no_number() {

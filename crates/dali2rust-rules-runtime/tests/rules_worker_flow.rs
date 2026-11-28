@@ -78,6 +78,10 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
     ) -> dali2rust_rules_runtime::OwnParts {
         [None; dali2rust_rules_runtime::MAX_OWN_PARTS]
     }
+
+    fn part_nodes(&self, _kind: dali2rust_contracts::msg::ClusterRecordKind, _number: u8) -> u8 {
+        0
+    }
 }
 
 fn known_cluster() -> Option<dali2rust_rules_runtime::ClusterReader> {
@@ -1540,6 +1544,7 @@ fn a_cluster_refusal_that_arrives_later_reaches_the_rule_status_and_the_feed() {
     let rows = h.store.rule_runtime();
     let row = rows.iter().find(|row| row.name == "под тестом").expect("a runtime row");
     assert_eq!((row.fire_count, row.last_error), (1, Some(dali2rust_contracts::msg::CLUSTER_BUSY)));
+    assert_eq!(row.last_outcome, dali2rust_rules_runtime::RuleOutcome::Refused, "its only action was refused");
 }
 
 fn drain_commands(h: &Harness) -> Vec<dali2rust_contracts::msg::CommandEnvelope> {

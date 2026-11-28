@@ -42,6 +42,7 @@ pub trait RulesClusterPort: Send + Sync {
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef>;
     fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading>;
     fn own_parts(&self, kind: ClusterRecordKind, number: u8) -> OwnParts;
+    fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8;
 }
 
 #[derive(Clone)]

@@ -265,7 +265,7 @@ impl RulesWorker {
             self.liveness.beat(dali2rust_platform::liveness::monotonic_ms());
             let now = self.world.now_ms();
             let due = self.tick_due_ms(last_tick_ms);
-            let wait = std::time::Duration::from_millis(due.saturating_sub(now).max(1));
+            let wait = std::time::Duration::from_millis(self.pending.wait_ms(due.saturating_sub(now)).max(1));
             match self.liveness.while_turning(|| rx.recv_timeout(wait)) {
                 Ok(frame) => self.on_frame(frame),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -434,9 +434,11 @@ impl RulesWorker {
         } else {
             executor.execute(&outcome.effects, snapshot, corr)
         };
-        let sole = report.executed == 1 && report.failed == 0;
-        for corr in executor.issued.take() {
-            self.pending.sent(corr, &outcome.rule, sole, started);
+        let issued = executor.issued.take();
+        let only_cluster = report.failed == 0 && usize::from(report.executed) == issued.len();
+        let sent = super::cluster_pending::Sent { activation: corr, of: if only_cluster { issued.len() } else { 0 } };
+        for command in issued {
+            self.pending.sent(command, &outcome.rule, sent, started);
         }
         let latency = u16::try_from(self.world.now_ms().saturating_sub(started)).unwrap_or(u16::MAX);
         self.latency.note(latency, &self.engine_cells);

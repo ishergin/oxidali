@@ -2,6 +2,8 @@ use dali2rust_contracts::msg::{
     ClusterHintTarget, ClusterRecallScope, ClusterRecordKind, ClusterSourceClass, ClusterTarget,
 };
 
+use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
+
 use super::input::EngineInput;
 use super::outcome::Effect;
 use super::state::{ChainKey, Volatile, MAX_CHAIN_DEPTH};
@@ -79,6 +81,19 @@ pub(crate) fn record_cluster_effect(vol: &mut Volatile, world: &WorldSnapshot, e
     for key in hint_keys(world, &target) {
         vol.record_chain(key, depth, world.now_ms);
     }
+    for node in holding_nodes(world, &target) {
+        vol.record_chain(ChainKey::ClusterNode(node), depth, world.now_ms);
+    }
+}
+
+fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iterator<Item = u8> {
+    let held = match (*target, world.cluster()) {
+        (ClusterHintTarget::Channel(number), Some(port)) => port.part_nodes(ClusterRecordKind::Channel, number),
+        (ClusterHintTarget::Scene { scene, .. }, Some(port)) => port.part_nodes(ClusterRecordKind::Scene, scene),
+        _ => 0,
+    };
+    let own = world.own_node();
+    (0..CLUSTER_NODE_COUNT).filter(move |node| held & (1 << node) != 0 && own != Some(*node))
 }
 
 pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &EngineInput<'_>) -> bool {
@@ -106,6 +121,7 @@ pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
         }
         EngineInput::ClusterCommandSeen { node, outgoing, target: ClusterHintTarget::Scene { scene, .. }, .. } => {
             let mut keys = vec![ChainKey::ClusterScene(*scene)];
+            own_part_keys(world, ClusterRecordKind::Scene, *scene, &mut keys);
             if !outgoing {
                 keys.push(ChainKey::ClusterNode(*node));
             }

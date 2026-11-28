@@ -104,7 +104,9 @@ cache. The editor may offer a name and write the address.
 - Triggers wake on the cluster's state of lamps and channels, on the hint of a scene
   command and on `ClusterInputEventObservedEvent`. A cluster input trigger is input class:
   no default cooldown. Occupancy of a neighbour's sensor is inferred from its reports, the
-  first report being the baseline, as for a local sensor.
+  first report being the baseline, as for a local sensor; a neighbour that falls silent or
+  whose reading goes unknown loses that baseline and its last light value, so its return
+  is a new baseline.
 - An unknown state wakes no trigger — the step from unknown to known after a boot, after
   a node returns or at a refresh is not an edge — and makes a condition false.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
@@ -116,14 +118,27 @@ cache. The editor may offer a name and write the address.
   before the state change arrives; a hint from a rules command seeds the engine's chain
   table with the target, this node's parts of it and the sending node, so a rule woken by
   that command starts one level deeper, and the chain is cut at the fifth activation, as
-  a local chain is. A state change of a neighbour's lamp is keyed by that node too, so a
-  loop that runs through announced state is cut as well.
+  a local chain is. A rule's command to a channel or a scene also keys every node that
+  holds a part of it, and a state change of a neighbour's lamp is keyed by that node, so a
+  loop that answers a rule's cluster command through the neighbour's announced state is cut
+  as well; a hint of a scene this node sends keys this node's parts of it, so a rule that
+  recalls its own part of the scene it hears is cut too. The node keys cut wide: any rule
+  woken by that node's lamps within the chain window runs one level deeper.
 - A rule's command to a local group is forwarded like the operator's when the `Rules`
   source of forwarding is switched on, and the forwarded frame carries the depth. The
   switch is off by default and no combination of settings is refused for it.
 - What depth does not catch: a link through anything that is not a rule (an operator,
-  Home Assistant, a foreign master), a link slower than the chain window, and a change
-  and its reversal that land between two reads of a neighbour's cache.
+  Home Assistant, a foreign master), a link slower than the chain window, a change
+  and its reversal that land between two reads of a neighbour's cache, and two nodes whose
+  rules act only on their own lamps and hear each other only through announced state —
+  no frame of lamp state carries a depth, so the default cooldown alone paces that loop.
+- A late refusal travels as the cluster worker's confirmation, which the rules worker
+  reads from a confirmations inbox of its own, every `CLUSTER_ANSWER_POLL_MS` while an
+  answer is pending; a burst larger than the inbox between two reads drops it, and the
+  drop shows in that subscriber's counter in `/api/v1/diagnostics`. An activation whose
+  every action was a cluster command and was refused later is `refused`, otherwise
+  `partial`. A refusal of a forwarded group command reaches no rule: the rule's own effect
+  ran.
 - Only the active controller of a pair runs rules: on the standby no cluster trigger
   fires and no cluster action is sent.
 - The worker counts the cluster commands it publishes

@@ -21,7 +21,7 @@ pub use world::{
     SunTimes, WallTime, WorldSnapshot,
 };
 
-use dali2rust_rules_model::{RuleSet, Trigger, TriggerKind};
+use dali2rust_rules_model::{InputRef, RuleSet, Trigger, TriggerKind};
 
 use activate::{activate, Mode};
 use counters::{bump, EngineCounters, EngineGauges};
@@ -155,7 +155,10 @@ impl Engine {
 
 fn dispatch(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutcome>) {
     match input {
-        In::Tick => wheel::service_tick(env, out),
+        In::Tick => {
+            forget_unheard_light(env);
+            wheel::service_tick(env, out);
+        }
         In::RunRule { name, dry } => run_rule(env, name, *dry, out),
         other => on_external(env, other, out),
     }
@@ -215,6 +218,14 @@ fn maintain_edge_cache(env: &mut ExecEnv<'_>, input: &In<'_>) {
         return;
     }
     note_light(&mut env.vol.light_edge, (*adapter_id, *sa, *inst), *value);
+}
+
+fn forget_unheard_light(env: &mut ExecEnv<'_>) {
+    let port = env.world.cluster();
+    env.vol.cluster_light_edge.retain(|&(node, adapter_id, device_short_address, instance_number), _| {
+        let input = InputRef { adapter_id, device_short_address, instance_number };
+        port.is_some_and(|port| port.input(node, input).is_ok_and(|reading| reading.light.is_some()))
+    });
 }
 
 const fn light_kind(kind: InputEventKind) -> bool {

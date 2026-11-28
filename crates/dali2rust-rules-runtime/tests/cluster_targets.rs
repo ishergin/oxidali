@@ -30,6 +30,8 @@ struct Cluster {
     scenes: Vec<u8>,
     inputs: HashMap<(u8, u8, u8), ClusterInputReading>,
     own_groups: Vec<(u8, u8)>,
+    own_scenes: Vec<(u8, u8)>,
+    part_nodes: u8,
 }
 
 #[derive(Clone, Default)]
@@ -75,18 +77,25 @@ impl RulesClusterPort for FakePort {
 
     fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading> {
         let held = self.0.lock().expect("fake port");
+        if held.silent.contains(&node) {
+            return Err(PartialReason::ClusterNodeSilent);
+        }
         let key = (node, input.device_short_address, input.instance_number);
         held.inputs.get(&key).copied().ok_or(PartialReason::ClusterTargetUnknown)
     }
 
     fn own_parts(&self, kind: ClusterRecordKind, _number: u8) -> OwnParts {
         let mut parts = [None; MAX_OWN_PARTS];
-        if kind == ClusterRecordKind::Channel {
-            for (slot, (adapter, local)) in self.0.lock().expect("fake port").own_groups.iter().enumerate() {
-                parts[slot] = Some(OwnPart { adapter: *adapter, local: *local });
-            }
+        let held = self.0.lock().expect("fake port");
+        let own = if kind == ClusterRecordKind::Channel { &held.own_groups } else { &held.own_scenes };
+        for (slot, (adapter, local)) in own.iter().enumerate() {
+            parts[slot] = Some(OwnPart { adapter: *adapter, local: *local });
         }
         parts
+    }
+
+    fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
+        self.0.lock().expect("fake port").part_nodes
     }
 }
 
@@ -421,6 +430,28 @@ fn a_neighbour_s_input_fires_every_local_form_and_a_local_input_fires_none() {
     assert!(fire(local).is_empty(), "a local press is not the neighbour's");
 }
 
+#[test]
+fn a_neighbour_that_falls_silent_forgets_its_light_so_its_return_is_a_new_baseline() {
+    let port = known_cluster();
+    port.with(|c| {
+        c.inputs.insert((FAR, 3, 0), ClusterInputReading { occupied: None, light: Some(200) });
+    });
+    let mut eng = engine("rule \"light\" { when cluster.input(2, 3, 0).light crosses above 300 do log(\"x\") }");
+    let mut at = 0;
+    let mut fire = |input| {
+        at += 10_000;
+        eng.handle(input, &world(&port, at)).into_iter().map(|o| o.rule).collect::<Vec<_>>()
+    };
+    assert!(fire(far_input(InputEventKind::LightCrossedAbove, 200)).is_empty(), "the first report is the baseline");
+    port.with(|c| c.silent.push(FAR));
+    fire(EngineInput::Tick);
+    port.with(|c| c.silent.clear());
+    fire(EngineInput::Tick);
+    assert!(fire(far_input(InputEventKind::LightCrossedAbove, 400)).is_empty(), "the silence forgot the old value");
+    assert_eq!(fire(far_input(InputEventKind::LightCrossedAbove, 200)), Vec::<String>::new());
+    assert_eq!(fire(far_input(InputEventKind::LightCrossedAbove, 400)), ["light"]);
+}
+
 fn scene_seen(node: u8, source: ClusterSourceClass, depth: u8) -> EngineInput<'static> {
     EngineInput::ClusterCommandSeen {
         node,
@@ -462,6 +493,43 @@ fn a_rules_command_received_for_a_channel_chains_the_local_group_it_moves() {
     assert!(eng.handle(hint, &world(&port, 0)).is_empty());
     let edge = EngineInput::GroupChanged { adapter_id: 0, group_id: 5, any_on: true, was_any_on: false };
     assert_eq!(only(&eng.handle(edge, &world(&port, 100))).depth, 3);
+}
+
+#[test]
+fn a_rule_that_recalls_its_own_part_of_the_cluster_scene_it_hears_is_cut_at_the_depth() {
+    let port = known_cluster();
+    port.with(|c| c.own_scenes.push((0, 3)));
+    let mut eng = engine("rule \"echo\" cooldown 0ms { when cluster.scene(1) recalled do scene(3).recall() }");
+    let forwarded = EngineInput::ClusterCommandSeen {
+        node: OWN,
+        outgoing: true,
+        source: ClusterSourceClass::Rules,
+        depth: 0,
+        target: ClusterHintTarget::Scene { scene: SCENE, channel: None },
+    };
+    let depths: Vec<_> = (0..=MAX_CHAIN_DEPTH + 1)
+        .map(|step| only(&eng.handle(forwarded.clone(), &world(&port, u64::from(step) * 100))).depth)
+        .collect();
+    assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>());
+    assert_eq!(eng.counters().chain_depth_exceeded, 1, "the echo through its own forwarded scene is cut");
+}
+
+#[test]
+fn a_rule_that_flips_a_channel_on_its_member_lamp_s_announced_state_is_cut_at_the_depth() {
+    let port = known_cluster();
+    port.with(|c| c.part_nodes = 1 << FAR);
+    let mut eng = engine(
+        "rule \"dim\" cooldown 0ms { when cluster.lamp(2, 6) turns on do cluster.channel(3).off() }\n\
+         rule \"lift\" cooldown 0ms { when cluster.lamp(2, 6) turns off do cluster.channel(3).on() }",
+    );
+    let depths: Vec<_> = (0..=MAX_CHAIN_DEPTH + 1)
+        .map(|step| {
+            let edge = lamp_edge(FAR, step % 2 == 1, step % 2 == 0);
+            only(&eng.handle(edge, &world(&port, u64::from(step) * 100))).depth
+        })
+        .collect();
+    assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>());
+    assert_eq!(eng.counters().chain_depth_exceeded, 1, "the channel's member node answers through its lamp state");
 }
 
 #[test]

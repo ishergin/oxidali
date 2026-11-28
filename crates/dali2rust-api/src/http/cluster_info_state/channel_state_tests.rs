@@ -158,3 +158,12 @@ fn a_wire_owner_s_unproven_part_does_not_hide_the_proven_parts_behind_it() {
     assert_eq!(channel.parts_unknown, NODES, "the owner's part and the three behind it, each unheard in the fake");
     assert_eq!(state.part_lit_calls.load(Relaxed), u32::from(NODES - 1), "the proven parts behind the owner are read");
 }
+
+#[test]
+fn the_nodes_holding_a_record_s_parts_are_named_by_their_numbers() {
+    let state = Counted::default();
+    let view = ClusterView::read(&state);
+    let every_node = (1u8 << NODES) - 1;
+    assert_eq!(view.part_nodes(ClusterRecordKind::Channel, RECORD), every_node, "each node holds one part of it");
+    assert_eq!(view.part_nodes(ClusterRecordKind::Channel, GROUPS), 0, "no node holds a part of a number past its groups");
+}

@@ -22,21 +22,31 @@ pub enum RulesPartialCause {
 }
 
 impl RulesPartialCause {
-    pub const ALL: [Self; 13] = [
-        Self::ConditionUnevaluable,
-        Self::EffectBudget,
-        Self::ChainDepth,
-        Self::ControllerPassive,
-        Self::ClusterOff,
-        Self::ClusterNoAddress,
-        Self::ClusterNotRunning,
-        Self::ClusterBusy,
-        Self::ClusterCommandUnsupported,
-        Self::ClusterTargetUnknown,
-        Self::ClusterStateUnknown,
-        Self::ClusterNodeSilent,
-        Self::ClusterSendFailed,
+    const NAMED: [(Self, &'static str); 13] = [
+        (Self::ConditionUnevaluable, "condition_unevaluable"),
+        (Self::EffectBudget, "effect_budget"),
+        (Self::ChainDepth, "chain_depth_exceeded"),
+        (Self::ControllerPassive, CONTROLLER_PASSIVE),
+        (Self::ClusterOff, CLUSTER_OFF),
+        (Self::ClusterNoAddress, CLUSTER_NO_ADDRESS),
+        (Self::ClusterNotRunning, CLUSTER_NOT_RUNNING),
+        (Self::ClusterBusy, CLUSTER_BUSY),
+        (Self::ClusterCommandUnsupported, CLUSTER_COMMAND_UNSUPPORTED),
+        (Self::ClusterTargetUnknown, "cluster_target_unknown"),
+        (Self::ClusterStateUnknown, "cluster_state_unknown"),
+        (Self::ClusterNodeSilent, "cluster_node_silent"),
+        (Self::ClusterSendFailed, CLUSTER_SEND_FAILED),
     ];
+
+    pub const ALL: [Self; 13] = {
+        let mut all = [Self::ConditionUnevaluable; 13];
+        let mut at = 0;
+        while at < all.len() {
+            all[at] = Self::NAMED[at].0;
+            at += 1;
+        }
+        all
+    };
 
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -54,22 +64,8 @@ impl RulesPartialCause {
     }
 
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ConditionUnevaluable => "condition_unevaluable",
-            Self::EffectBudget => "effect_budget",
-            Self::ChainDepth => "chain_depth_exceeded",
-            Self::ControllerPassive => CONTROLLER_PASSIVE,
-            Self::ClusterOff => CLUSTER_OFF,
-            Self::ClusterNoAddress => CLUSTER_NO_ADDRESS,
-            Self::ClusterNotRunning => CLUSTER_NOT_RUNNING,
-            Self::ClusterBusy => CLUSTER_BUSY,
-            Self::ClusterCommandUnsupported => CLUSTER_COMMAND_UNSUPPORTED,
-            Self::ClusterTargetUnknown => "cluster_target_unknown",
-            Self::ClusterStateUnknown => "cluster_state_unknown",
-            Self::ClusterNodeSilent => "cluster_node_silent",
-            Self::ClusterSendFailed => CLUSTER_SEND_FAILED,
-        }
+    pub fn name(self) -> &'static str {
+        Self::NAMED.iter().find(|(cause, _)| *cause == self).map_or("", |(_, name)| name)
     }
 
     #[must_use]

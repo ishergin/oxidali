@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{BusEventPayload, ClusterCommandHintEvent, ClusterInputEventObservedEvent};
 
+use dali2rust_rules_model::InputRef;
+
 use super::event_kinds;
 use crate::runtime::cluster_port::RulesClusterPort;
 use crate::runtime::engine::EngineInput;
@@ -53,9 +55,17 @@ impl ClusterFunnel {
     }
 
     pub(super) fn edges<'a>(&mut self, port: &dyn RulesClusterPort) -> Vec<EngineInput<'a>> {
+        self.forget_unheard_occupancy(port);
         let mut inputs = self.lamp_edges(port);
         inputs.extend(self.channel_edges(port));
         inputs
+    }
+
+    fn forget_unheard_occupancy(&mut self, port: &dyn RulesClusterPort) {
+        self.occupied.retain(|&(node, adapter_id, device_short_address, instance_number), _| {
+            let input = InputRef { adapter_id, device_short_address, instance_number };
+            port.input(node, input).is_ok_and(|reading| reading.occupied.is_some())
+        });
     }
 
     fn lamp_edges<'a>(&mut self, port: &dyn RulesClusterPort) -> Vec<EngineInput<'a>> {
@@ -121,8 +131,6 @@ mod tests {
     use dali2rust_contracts::msg::{
         ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, InputEventKind as WireKind, RulesPartialCause,
     };
-    use dali2rust_rules_model::InputRef;
-
     use super::*;
     use crate::runtime::cluster_port::{
         ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, OwnParts, MAX_OWN_PARTS,
@@ -161,10 +169,14 @@ mod tests {
             Err(RulesPartialCause::ClusterTargetUnknown)
         }
         fn input(&self, _node: u8, _input: InputRef) -> ClusterRead<ClusterInputReading> {
-            Err(RulesPartialCause::ClusterTargetUnknown)
+            let held = self.0.lock().expect("port").0;
+            held.map(|_| ClusterInputReading { occupied: Some(true), light: None })
         }
         fn own_parts(&self, _kind: ClusterRecordKind, _number: u8) -> OwnParts {
             [None; MAX_OWN_PARTS]
+        }
+        fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
+            0
         }
     }
 
@@ -239,6 +251,19 @@ mod tests {
         assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement]);
         assert_eq!(kinds(&mut funnel, 0b10), [InputEventKind::NoMovement]);
         assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
+        assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
+    }
+
+    #[test]
+    fn a_neighbour_that_falls_silent_while_occupied_reports_vacant_as_a_new_baseline() {
+        let port = Port(Mutex::new((Ok(Some(LIT)), Some(true))));
+        let mut funnel = ClusterFunnel::default();
+        kinds(&mut funnel, 0b11);
+        port.set(Err(RulesPartialCause::ClusterNodeSilent), None);
+        edges(&mut funnel, &port);
+        port.set(Ok(Some(LIT)), Some(true));
+        edges(&mut funnel, &port);
+        assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement], "the silence forgot the occupancy");
         assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
     }
 }
