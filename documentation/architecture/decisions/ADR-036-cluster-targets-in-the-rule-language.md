@@ -63,11 +63,12 @@ contain stays in the language.
 ### Ranges at compile time, refusals with a cause at execution
 
 The compiler checks the ranges, and only the ranges, from `dali2rust-domain`:
-`CLUSTER_NODE_COUNT`, `CLUSTER_RECORD_NUMBER_COUNT`, `MAX_ADAPTERS`,
-`VIRTUAL_LAMP_COUNT` and the Part 103 address limits of `dali::dev103`; the local limits
-come from the same home. It asks nothing that depends on another node — whether the node exists, whether a
-channel has a record, whether a lamp is bound — because those change without this node
-recompiling, and a document compiles whole: a silent neighbour would stop every rule here.
+`CLUSTER_NODE_COUNT`, `CLUSTER_RECORD_NUMBER_COUNT`, `MAX_ADAPTERS`, `VIRTUAL_LAMP_COUNT`
+and the Part 103 address limits of `dali::dev103`; the local limits a cluster target
+shares come from the same home. It asks nothing that depends on another node — whether
+the node exists, whether a channel has a record, whether a lamp is bound — because those
+change without this node recompiling, and a document compiles whole: a silent neighbour
+would stop every rule here.
 A target that does not hold at execution is refused there, and the refusal names its cause
 in the rule's status, its activation event and the dry-run probe.
 
