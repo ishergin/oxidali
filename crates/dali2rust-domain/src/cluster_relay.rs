@@ -128,6 +128,8 @@ pub const fn relay_nonce(key: u64) -> u32 {
 mod tests {
     use super::*;
 
+    const RELAY_JOB_CEILING_BYTES: usize = 704;
+
     #[test]
     fn a_body_past_its_room_is_refused_and_one_that_fits_reads_back_whole() {
         assert_eq!(RelayBytes::<4>::copied(b"abcd").map(|bytes| bytes.as_slice().to_vec()), Some(b"abcd".to_vec()));
@@ -144,6 +146,11 @@ mod tests {
         assert_ne!(base, relay_key(1, RelayMethod::Put, b"/b", b"{}"));
         assert_ne!(base, relay_key(1, RelayMethod::Put, b"/a", b"{ }"));
         assert_ne!(relay_key(1, RelayMethod::Put, b"/a{", b"}"), relay_key(1, RelayMethod::Put, b"/a", b"{}"));
+    }
+
+    #[test]
+    fn a_relay_job_stays_within_its_ceiling() {
+        assert!(core::mem::size_of::<RelayJob>() <= RELAY_JOB_CEILING_BYTES, "{}", core::mem::size_of::<RelayJob>());
     }
 
     #[test]
