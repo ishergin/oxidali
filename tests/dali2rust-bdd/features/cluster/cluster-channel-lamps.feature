@@ -138,3 +138,17 @@ Feature: Cluster — a channel's part made of lamps
     Then the JSON pointer "/channel_parts/0/taken" should be true
     And the JSON pointer "/channel_parts/0/lamps/0/virtual_lamp_id" should be 1
     And the JSON pointer "/channel_parts/0/lamps/0/mark" should be "waiting"
+
+  @id:CLU-327
+  Scenario: A relayed batch ends not applied when the neighbour's set shows the channel's group only linked
+    Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    Given the neighbours' REST answers the next request with status 202 and {"operation_id":"op-1"}
+    When I PUT JSON {"channels":[{"number":17,"birth_mark":{"generation":1,"nonce":5},"virtual_lamps":[1]}]} to "/api/v1/cluster/nodes/1/channel-lamps"
+    Then the response should accept a relay to node 1
+    And the relayed operation should eventually be "running" with outcome "unknown"
+    When the board "02:00:00:0a:0b:02" announces one-page sets from 1 with [{"channel_part":[0,3],"record":17,"mark":[1,5],"send":true,"accept":true,"lamps":2}] until the relayed operation is "failed"
+    Then the relayed operation should eventually be "failed" with outcome "not_applied"
