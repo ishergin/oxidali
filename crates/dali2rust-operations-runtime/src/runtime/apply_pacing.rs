@@ -94,10 +94,6 @@ impl<'a> RunState<'a> {
         Self { registry_adapter_id, ..*self }
     }
 
-    pub(crate) const fn deadline(&self) -> Instant {
-        self.deadline
-    }
-
     fn operation_is_terminal(&self) -> bool {
         self.operations
             .operation_status(self.operation_key)
