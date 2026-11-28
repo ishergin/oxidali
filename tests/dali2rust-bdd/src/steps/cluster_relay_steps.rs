@@ -41,7 +41,7 @@ fn json(text: &str) -> Value {
     serde_json::from_str(text).expect("JSON")
 }
 
-// CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276
+// CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276 CLU-326
 #[then(regex = r"^the response should accept a relay to node (\d)$")]
 async fn accepts_a_relay(world: &mut DaliWorld, node: u64) {
     let status = world.last_response().map(|response| response.status);
@@ -59,7 +59,7 @@ async fn names_the_relayed_operation(world: &mut DaliWorld) {
     assert_eq!(answer["operation_id"].as_str(), Some(relay_operation(world).as_str()), "{answer}");
 }
 
-// CLU-263 CLU-264 CLU-266 CLU-267 CLU-268 CLU-270 CLU-271 CLU-272 CLU-273 CLU-276
+// CLU-263 CLU-264 CLU-266 CLU-267 CLU-268 CLU-270 CLU-271 CLU-272 CLU-273 CLU-276 CLU-326
 #[then(regex = r#"^the relayed operation should eventually be "([a-z_]+)" with outcome "([a-z_]+)"$"#)]
 async fn relayed_operation_ends(world: &mut DaliWorld, status: String, outcome: String) {
     let ended = try_wait_until(|| is(operation(world).as_ref(), &status, &outcome), OUTCOME_TIMEOUT);
@@ -80,7 +80,7 @@ async fn relayed_operation_pointer(world: &mut DaliWorld, pointer: String, expec
     assert_eq!(view.pointer(&pointer), Some(&json(&expected)), "{view}");
 }
 
-// CLU-264 CLU-263 CLU-270 CLU-271 CLU-272 CLU-276
+// CLU-264 CLU-263 CLU-270 CLU-271 CLU-272 CLU-276 CLU-326
 #[given(regex = r"^the neighbours' REST answers the next request with status (\d+) and (\{.*\})$")]
 async fn neighbour_answers_with(world: &mut DaliWorld, status: u16, body: String) {
     rig(world).neighbour_rest.answer_with(status, &body);
@@ -118,7 +118,7 @@ async fn neighbour_saw_for(world: &mut DaliWorld, count: usize, window_ms: u64) 
     assert!(remains_false_for(moved, Duration::from_millis(window_ms)), "{:?}", seen(world));
 }
 
-// CLU-263 CLU-272
+// CLU-263 CLU-272 CLU-326
 #[then(regex = r#"^the neighbours' REST should have seen a "([A-Z]+)" to "([^"]+)" at "([^"]+)" with (\{.*\})$"#)]
 async fn neighbour_saw_request(world: &mut DaliWorld, method: String, path: String, base: String, body: String) {
     let wanted = json(&body);
@@ -130,7 +130,7 @@ async fn neighbour_saw_request(world: &mut DaliWorld, method: String, path: Stri
     assert!(requests.iter().any(matches), "{requests:?}");
 }
 
-// CLU-266 CLU-267
+// CLU-266 CLU-267 CLU-326
 #[when(regex = r#"^the board "([0-9a-f:]{17})" announces one-page sets from (\d+) with (\[.*\]) until the relayed operation is "([a-z_]+)"$"#)]
 async fn board_announces_until_relay_ends(world: &mut DaliWorld, mac: String, first: u32, elements: String, status: String) {
     let id = relay_operation(world);
