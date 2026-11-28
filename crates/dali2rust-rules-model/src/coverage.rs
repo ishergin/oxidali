@@ -33,7 +33,10 @@ impl KindCoverage {
         match condition {
             Condition::LampLevel { value, .. }
             | Condition::LampCct { value, .. }
-            | Condition::InputLight { threshold: value, .. } => self.add_expr(value),
+            | Condition::InputLight { threshold: value, .. }
+            | Condition::ClusterLampLevel { value, .. }
+            | Condition::ClusterLampCct { value, .. }
+            | Condition::ClusterInputLight { threshold: value, .. } => self.add_expr(value),
             Condition::VarCompare { value: VarOperand::Value(expr), .. } => self.add_expr(expr),
             _ => {}
         }
@@ -44,11 +47,12 @@ impl KindCoverage {
             self.actions.insert(action.kind().name());
             match action {
                 Action::Light(light) => self.add_light_values(&light.op),
+                Action::ClusterLight(light) => self.add_light_values(&light.op),
                 Action::Scene(scene) => self.add_scene_values(scene),
                 Action::Input(input) => self.add_input_values(input),
                 Action::Flow(flow) => self.add_flow(flow),
                 Action::State(state) => self.add_state_values(state),
-                Action::Hcl(_) => {}
+                Action::Hcl(_) | Action::ClusterScene(_) => {}
             }
         }
     }

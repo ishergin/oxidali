@@ -18,7 +18,7 @@ use cucumber::then;
 use dali2rust_test_support::remains_false_for;
 use dali2rust_test_support::sync::wait_until;
 
-// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025
+// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025 RULE-100
 #[then(regex = r#"^within (\d+) seconds the stats pointer "([^"]+)" reaches (\d+)$"#)]
 async fn then_stats_pointer_reaches(world: &mut DaliWorld, secs: u64, pointer: String, expected: u64) {
     let port = world.server_port();
@@ -87,7 +87,7 @@ fn rule_fire_count(port: u16, name: &str) -> Option<u64> {
         .as_u64()
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102 RULE-101
 #[then(regex = r#"^the rule "([^"]+)" eventually has fired (\d+) times?$"#)]
 async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
@@ -98,7 +98,7 @@ async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expecte
     assert_eq!(rule_fire_count(port, &name), Some(expected), "fire count of rule {name}");
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101 RULE-100 RULE-101
 #[then(regex = r#"^the rule "([^"]+)" should have fired (\d+) times?$"#)]
 async fn then_rule_has_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
@@ -117,19 +117,31 @@ async fn then_rule_eventually_fired_at_least(world: &mut DaliWorld, name: String
     assert!(count.is_some_and(|count| count >= expected), "fire count of rule {name}: {count:?}");
 }
 
-// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093
-#[then(regex = r#"^the rule "([^"]+)" should have the last outcome "([a-z_]+)"$"#)]
-async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: String) {
-    let port = world.server_port();
+fn rule_runtime_text(port: u16, name: &str, field: &str) -> (Option<String>, serde_json::Value) {
     let json = crate::steps::polling::fetch_json(port, "/api/v1/rules?format=json")
         .expect("rules projection");
     let rule = json
         .pointer("/rules/rules")
         .and_then(serde_json::Value::as_array)
-        .and_then(|rules| rules.iter().find(|rule| rule["name"].as_str() == Some(name.as_str())))
+        .and_then(|rules| rules.iter().find(|rule| rule["name"].as_str() == Some(name)))
+        .cloned()
         .unwrap_or_else(|| panic!("rule {name} missing from {json}"));
-    let outcome = rule.pointer("/runtime/last_outcome").and_then(serde_json::Value::as_str);
-    assert_eq!(outcome, Some(expected.as_str()), "{rule}");
+    let text = rule.pointer(&format!("/runtime/{field}")).and_then(serde_json::Value::as_str);
+    (text.map(str::to_owned), rule)
+}
+
+// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098
+#[then(regex = r#"^the rule "([^"]+)" should have the last outcome "([a-z_]+)"$"#)]
+async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: String) {
+    let (outcome, rule) = rule_runtime_text(world.server_port(), &name, "last_outcome");
+    assert_eq!(outcome.as_deref(), Some(expected.as_str()), "{rule}");
+}
+
+// RULE-098
+#[then(regex = r#"^the rule "([^"]+)" should have the last error "([a-z_]+)"$"#)]
+async fn then_rule_last_error(world: &mut DaliWorld, name: String, expected: String) {
+    let (error, rule) = rule_runtime_text(world.server_port(), &name, "last_error");
+    assert_eq!(error.as_deref(), Some(expected.as_str()), "{rule}");
 }
 
 // RULE-080 RULE-083 INP-100

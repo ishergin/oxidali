@@ -1296,6 +1296,7 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("mqtt_publish", "mqtt.publish(\"t\", \"p\")", Landing::Bus("MqttPublishCommand")),
     ("log", "log(\"x\")", Landing::Counted("log_lines")),
     ("stat_count", "stat(\"имя\").count()", Landing::NoEffect),
+    ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::NoEffect),
 ];
 
 #[test]
@@ -1391,6 +1392,15 @@ fn every_bus_landing_reaches_the_bus_as_declared() {
              {seen:?} on the bus"
         );
     }
+}
+
+#[test]
+fn a_cluster_target_puts_nothing_on_the_bus_until_the_cluster_executes_it() {
+    let every_cluster_action = "cluster.lamp(1, 6).on()\n     cluster.channel(3).dim_up()\n     \
+        cluster.scene(1).recall(cluster.channel(3))\n     log(\"local\")";
+    let (seen, counters) = run_landing("cluster-targets", every_cluster_action);
+    assert!(seen.is_empty(), "a cluster target reached the bus as {seen:?}");
+    assert_eq!(landing_counter(&counters, "log_lines"), 1, "the local action beside them ran");
 }
 
 fn drain_commands(h: &Harness) -> Vec<dali2rust_contracts::msg::CommandEnvelope> {

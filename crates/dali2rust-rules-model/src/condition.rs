@@ -1,3 +1,4 @@
+use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef};
 use crate::refs::{DeviceRef, GroupRef, InputRef, LampRef, LightTarget};
 use crate::time::{DurationMs, TimeBound, DaySet};
 use crate::trigger::GroupAggregate;
@@ -22,9 +23,15 @@ pub enum ConditionKind {
     TimerRunning,
     ControllerActive,
     VarCompare,
+    ClusterLampIs,
+    ClusterLampLevel,
+    ClusterLampCct,
+    ClusterChannelState,
+    ClusterInputOccupied,
+    ClusterInputLight,
 }
 
-pub const CONDITION_KIND_COUNT: usize = 16;
+pub const CONDITION_KIND_COUNT: usize = 22;
 
 const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "time_in_range",
@@ -43,6 +50,12 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "timer_running",
     "controller_active",
     "var_compare",
+    "cluster_lamp_is",
+    "cluster_lamp_level",
+    "cluster_lamp_cct",
+    "cluster_channel_state",
+    "cluster_input_occupied",
+    "cluster_input_light",
 ];
 
 impl ConditionKind {
@@ -63,6 +76,12 @@ impl ConditionKind {
         ConditionKind::TimerRunning,
         ConditionKind::ControllerActive,
         ConditionKind::VarCompare,
+        ConditionKind::ClusterLampIs,
+        ConditionKind::ClusterLampLevel,
+        ConditionKind::ClusterLampCct,
+        ConditionKind::ClusterChannelState,
+        ConditionKind::ClusterInputOccupied,
+        ConditionKind::ClusterInputLight,
     ];
 
     pub fn name(self) -> &'static str {
@@ -173,6 +192,35 @@ pub enum Condition {
         cmp: Cmp,
         value: VarOperand,
     },
+    ClusterLampIs {
+        lamp: ClusterLampRef,
+        on: bool,
+    },
+    ClusterLampLevel {
+        lamp: ClusterLampRef,
+        cmp: Cmp,
+        value: ValueExpr,
+    },
+    ClusterLampCct {
+        lamp: ClusterLampRef,
+        cmp: Cmp,
+        value: ValueExpr,
+    },
+    ClusterChannelState {
+        channel: ClusterChannelRef,
+        state: GroupAggregate,
+    },
+    ClusterInputOccupied {
+        #[serde(flatten)]
+        input: ClusterInputRef,
+        occupied: bool,
+    },
+    ClusterInputLight {
+        #[serde(flatten)]
+        input: ClusterInputRef,
+        above: bool,
+        threshold: ValueExpr,
+    },
 }
 
 impl Condition {
@@ -194,7 +242,33 @@ impl Condition {
             Condition::TimerRunning { .. } => ConditionKind::TimerRunning,
             Condition::ControllerActive => ConditionKind::ControllerActive,
             Condition::VarCompare { .. } => ConditionKind::VarCompare,
+            Condition::ClusterLampIs { .. } => ConditionKind::ClusterLampIs,
+            Condition::ClusterLampLevel { .. } => ConditionKind::ClusterLampLevel,
+            Condition::ClusterLampCct { .. } => ConditionKind::ClusterLampCct,
+            Condition::ClusterChannelState { .. } => ConditionKind::ClusterChannelState,
+            Condition::ClusterInputOccupied { .. } => ConditionKind::ClusterInputOccupied,
+            Condition::ClusterInputLight { .. } => ConditionKind::ClusterInputLight,
         }
+    }
+}
+
+impl Condition {
+    pub fn names_a_cluster_target(&self) -> bool {
+        self.kind().is_cluster()
+    }
+}
+
+impl ConditionKind {
+    pub fn is_cluster(self) -> bool {
+        matches!(
+            self,
+            ConditionKind::ClusterLampIs
+                | ConditionKind::ClusterLampLevel
+                | ConditionKind::ClusterLampCct
+                | ConditionKind::ClusterChannelState
+                | ConditionKind::ClusterInputOccupied
+                | ConditionKind::ClusterInputLight
+        )
     }
 }
 

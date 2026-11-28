@@ -949,6 +949,7 @@ dependencies = [
 name = "dali2rust-rules-model"
 version = "0.1.0"
 dependencies = [
+ "dali2rust-domain",
  "serde",
  "serde_json",
 ]

@@ -6,7 +6,7 @@ use crate::parser::timeval;
 use crate::parser::trigger::{group_aggregate, quoted_ref};
 use dali2rust_rules_model::limits::MAX_VAR_TEXT_BYTES;
 use dali2rust_rules_model::{
-    Cmp, CompileError, Condition, ConditionKind, DurationMs, HclState, VarOperand,
+    Cmp, CompileError, Condition, ConditionKind, DurationMs, HclState, ValueExpr, VarOperand,
 };
 
 pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
@@ -26,6 +26,12 @@ pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
     ConditionKind::TimerRunning,
     ConditionKind::ControllerActive,
     ConditionKind::VarCompare,
+    ConditionKind::ClusterLampIs,
+    ConditionKind::ClusterLampLevel,
+    ConditionKind::ClusterLampCct,
+    ConditionKind::ClusterChannelState,
+    ConditionKind::ClusterInputOccupied,
+    ConditionKind::ClusterInputLight,
 ];
 
 pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
@@ -44,6 +50,7 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
         "timer" => timer_condition(c),
         "controller" => controller_condition(c),
         "var" => var_condition(c),
+        "cluster" => crate::parser::cluster::condition(c),
         _ => Err(pos.err(format!("unknown condition \"{word}\""))),
     }
 }
@@ -73,11 +80,25 @@ fn sun_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
 
 fn lamp_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     let lamp = refs::lamp_ref(c)?;
+    Ok(match lamp_condition_tail(c)? {
+        LampConditionTail::Is(on) => Condition::LampIs { lamp, on },
+        LampConditionTail::Level(cmp, value) => Condition::LampLevel { lamp, cmp, value },
+        LampConditionTail::Cct(cmp, value) => Condition::LampCct { lamp, cmp, value },
+    })
+}
+
+pub(crate) enum LampConditionTail {
+    Is(bool),
+    Level(Cmp, ValueExpr),
+    Cct(Cmp, ValueExpr),
+}
+
+pub(crate) fn lamp_condition_tail(c: &mut Cursor<'_>) -> Result<LampConditionTail, CompileError> {
     if c.accept_kw("is") {
         let (word, pos) = c.expect_ident("on or off")?;
         return match word.as_str() {
-            "on" => Ok(Condition::LampIs { lamp, on: true }),
-            "off" => Ok(Condition::LampIs { lamp, on: false }),
+            "on" => Ok(LampConditionTail::Is(true)),
+            "off" => Ok(LampConditionTail::Is(false)),
             _ => Err(pos.err(format!("expected on or off, got \"{word}\""))),
         };
     }
@@ -86,8 +107,8 @@ fn lamp_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     let cmp = comparison(c)?;
     let value = expr::value_expr(c)?;
     match prop.as_str() {
-        "level" => Ok(Condition::LampLevel { lamp, cmp, value }),
-        "cct" => Ok(Condition::LampCct { lamp, cmp, value }),
+        "level" => Ok(LampConditionTail::Level(cmp, value)),
+        "cct" => Ok(LampConditionTail::Cct(cmp, value)),
         _ => Err(pos.err(format!("unknown lamp property \"{prop}\" in a condition"))),
     }
 }
@@ -100,11 +121,23 @@ fn group_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
 
 fn input_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     let input = refs::input_ref(c)?;
+    Ok(match input_condition_tail(c)? {
+        InputConditionTail::Occupied(occupied) => Condition::InputOccupancy { input, occupied },
+        InputConditionTail::Light(above, threshold) => Condition::InputLight { input, above, threshold },
+    })
+}
+
+pub(crate) enum InputConditionTail {
+    Occupied(bool),
+    Light(bool, ValueExpr),
+}
+
+pub(crate) fn input_condition_tail(c: &mut Cursor<'_>) -> Result<InputConditionTail, CompileError> {
     if c.accept_kw("is") {
         let (word, pos) = c.expect_ident("occupied or vacant")?;
         return match word.as_str() {
-            "occupied" => Ok(Condition::InputOccupancy { input, occupied: true }),
-            "vacant" => Ok(Condition::InputOccupancy { input, occupied: false }),
+            "occupied" => Ok(InputConditionTail::Occupied(true)),
+            "vacant" => Ok(InputConditionTail::Occupied(false)),
             _ => Err(pos.err(format!("expected occupied or vacant, got \"{word}\""))),
         };
     }
@@ -117,7 +150,7 @@ fn input_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
         _ => return Err(pos.err(format!("expected above or below, got \"{word}\""))),
     };
     let threshold = expr::value_expr(c)?;
-    Ok(Condition::InputLight { input, above, threshold })
+    Ok(InputConditionTail::Light(above, threshold))
 }
 
 fn hcl_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {

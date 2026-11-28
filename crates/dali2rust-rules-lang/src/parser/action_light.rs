@@ -48,7 +48,7 @@ fn arg_value(c: &mut Cursor<'_>) -> Result<ArgValue, CompileError> {
             Ok(ArgValue::Bool(b))
         }
         _ if expr::starts_reading(c) => Ok(ArgValue::Expr(expr::value_expr(c)?)),
-        _ => Err(c.err_here("expected an argument value")),
+        _ => Err(expr::not_a_value(c, "expected an argument value")),
     }
 }
 
@@ -274,19 +274,27 @@ fn steps_from_current(op: &LightOp) -> bool {
 
 pub fn light_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     let target = refs::light_target(c)?;
+    let (op, hold_hcl) = light_call(c, matches!(target, LightTarget::Lamp(_)))?;
+    Ok(Action::Light(LightAction { op, target, hold_hcl }))
+}
+
+pub(crate) fn light_call(
+    c: &mut Cursor<'_>,
+    one_lamp: bool,
+) -> Result<(LightOp, Option<bool>), CompileError> {
     c.expect(&TokenKind::Dot, "`.` and a light action")?;
     let (verb, pos) = c.expect_ident("a light action")?;
     c.expect(&TokenKind::LParen, "`(`")?;
     let mut bag = call_args(c)?;
     let op = light_op(&verb, pos, &mut bag)?;
-    if steps_from_current(&op) && !matches!(target, LightTarget::Lamp(_)) {
+    if steps_from_current(&op) && !one_lamp {
         return Err(pos.err(format!(
-            ".{verb} with a step needs one lamp: a group or broadcast has no single \
+            ".{verb} with a step needs one lamp: a group, a channel or broadcast has no single \
              current level or colour to step from"
         )));
     }
     reject_fade(&mut bag)?;
     let hold_hcl = hold_hcl_of(&mut bag)?;
     bag.finish(&format!(".{verb}"))?;
-    Ok(Action::Light(LightAction { op, target, hold_hcl }))
+    Ok((op, hold_hcl))
 }

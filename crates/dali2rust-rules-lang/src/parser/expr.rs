@@ -141,6 +141,16 @@ pub fn value_expr(c: &mut Cursor<'_>) -> Result<ValueExpr, CompileError> {
             let r = reading(c)?;
             offset_after_reading(c, r)
         }
-        _ => Err(c.err_here("expected a number or a value")),
+        _ => Err(not_a_value(c, "expected a number or a value")),
     }
+}
+
+pub(crate) fn not_a_value(c: &Cursor<'_>, otherwise: &str) -> CompileError {
+    if c.peek_kw("cluster") {
+        return c.err_here(
+            "a cluster target has no value to read here: test it in a condition, \
+             e.g. `if cluster.lamp(1, 6).level > 100`",
+        );
+    }
+    c.err_here(otherwise)
 }

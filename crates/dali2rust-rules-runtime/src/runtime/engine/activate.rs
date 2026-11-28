@@ -1,7 +1,7 @@
 use dali2rust_rules_model::TriggerKind;
 
 use super::counters::bump;
-use super::eval::{eval_condition, EvalEnv, Unevaluable};
+use super::eval::{eval_condition, unevaluable_cause, EvalEnv, Unevaluable};
 use super::exec::{flatten_rule, record_effect_chain, run_steps, ExecEnv, Job};
 use super::outcome::{ActivationOutcome, PartialReason};
 use super::state::{EventCtx, MAX_CHAIN_DEPTH};
@@ -41,9 +41,9 @@ pub(crate) fn activate(
             bump(&mut env.counters.conditions_rejected);
             return;
         }
-        Err(Unevaluable) => {
+        Err(cause) => {
             note_wet_partial(env, mode);
-            out.push(refusal(name, mode, kind, PartialReason::ConditionUnevaluable));
+            out.push(refusal(name, mode, kind, cause));
             return;
         }
     }
@@ -64,7 +64,7 @@ fn conditions_hold(
     env: &ExecEnv<'_>,
     rule_idx: usize,
     ctx: &EventCtx,
-) -> Result<bool, Unevaluable> {
+) -> Result<bool, PartialReason> {
     let rule = &env.rules.rules[rule_idx];
     let eval_env = EvalEnv {
         world: env.world,
@@ -74,7 +74,8 @@ fn conditions_hold(
         ctx,
     };
     for condition in &rule.conditions {
-        if !eval_condition(&eval_env, condition)? {
+        let holds = eval_condition(&eval_env, condition).map_err(|Unevaluable| unevaluable_cause(condition))?;
+        if !holds {
             return Ok(false);
         }
     }

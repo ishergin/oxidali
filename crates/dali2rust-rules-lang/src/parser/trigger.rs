@@ -34,6 +34,14 @@ pub const PARSED_TRIGGER_KINDS: &[TriggerKind] = &[
     TriggerKind::RuleFails,
     TriggerKind::HttpTrigger,
     TriggerKind::MqttMessage,
+    TriggerKind::ClusterLampTurns,
+    TriggerKind::ClusterLampLevelCross,
+    TriggerKind::ClusterChannelBecomes,
+    TriggerKind::ClusterSceneRecalled,
+    TriggerKind::ClusterInputEvent,
+    TriggerKind::ClusterInputOccupancy,
+    TriggerKind::ClusterInputLightCross,
+    TriggerKind::ClusterInputPositionChange,
 ];
 
 pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
@@ -52,6 +60,7 @@ pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
         "rule" => rule_trigger(c),
         "http" => http_trigger(c),
         "mqtt" => mqtt_trigger(c),
+        "cluster" => crate::parser::cluster::trigger(c),
         _ => Err(pos.err(format!("unknown trigger \"{word}\""))),
     }
 }
@@ -62,19 +71,43 @@ fn input_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
     }
     let sel_pos = c.here();
     let source = refs::input_selector(c)?;
+    match input_tail(c)? {
+        InputTail::Event(event) => Ok(Trigger::InputEvent { source, event }),
+        InputTail::Occupancy(becomes) => {
+            Ok(Trigger::InputOccupancy { source: require_instance(source, sel_pos)?, becomes })
+        }
+        InputTail::LightCross(direction, threshold) => Ok(Trigger::InputLightCross {
+            source: require_instance(source, sel_pos)?,
+            direction,
+            threshold,
+        }),
+        InputTail::PositionChange => {
+            Ok(Trigger::InputPositionChange { source: require_instance(source, sel_pos)? })
+        }
+    }
+}
+
+pub(crate) enum InputTail {
+    Event(InputEventMatch),
+    Occupancy(OccupancyState),
+    LightCross(CrossDirection, u16),
+    PositionChange,
+}
+
+pub(crate) fn input_tail(c: &mut Cursor<'_>) -> Result<InputTail, CompileError> {
     if c.accept_kw("is") {
-        return Ok(Trigger::InputEvent { source, event: event_match(c)? });
+        return Ok(InputTail::Event(event_match(c)?));
     }
     if c.accept_kw("becomes") {
-        return input_occupancy(c, source, sel_pos);
+        return Ok(InputTail::Occupancy(occupancy_state(c)?));
     }
     if c.accept(&TokenKind::Dot) {
-        return input_property_trigger(c, source, sel_pos);
+        return input_property_tail(c);
     }
     Err(c.err_here("expected `is`, `becomes` or a property after input(…)"))
 }
 
-fn require_instance(
+pub(crate) fn require_instance(
     source: InputSelector,
     pos: Pos,
 ) -> Result<dali2rust_rules_model::InputRef, CompileError> {
@@ -86,27 +119,16 @@ fn require_instance(
     }
 }
 
-fn input_occupancy(
-    c: &mut Cursor<'_>,
-    source: InputSelector,
-    sel_pos: Pos,
-) -> Result<Trigger, CompileError> {
-    let source = require_instance(source, sel_pos)?;
+fn occupancy_state(c: &mut Cursor<'_>) -> Result<OccupancyState, CompileError> {
     let (word, pos) = c.expect_ident("occupied or vacant")?;
-    let becomes = match word.as_str() {
-        "occupied" => OccupancyState::Occupied,
-        "vacant" => OccupancyState::Vacant,
-        _ => return Err(pos.err(format!("expected occupied or vacant, got \"{word}\""))),
-    };
-    Ok(Trigger::InputOccupancy { source, becomes })
+    match word.as_str() {
+        "occupied" => Ok(OccupancyState::Occupied),
+        "vacant" => Ok(OccupancyState::Vacant),
+        _ => Err(pos.err(format!("expected occupied or vacant, got \"{word}\""))),
+    }
 }
 
-fn input_property_trigger(
-    c: &mut Cursor<'_>,
-    source: InputSelector,
-    sel_pos: Pos,
-) -> Result<Trigger, CompileError> {
-    let source = require_instance(source, sel_pos)?;
+fn input_property_tail(c: &mut Cursor<'_>) -> Result<InputTail, CompileError> {
     let (prop, pos) = c.expect_ident("light or position")?;
     match prop.as_str() {
         "light" => {
@@ -114,11 +136,11 @@ fn input_property_trigger(
             let direction = cross_direction(c)?;
             let (threshold, _) =
                 c.expect_int_in("light threshold", 0, i64::from(MAX_INPUT_VALUE_10BIT))?;
-            Ok(Trigger::InputLightCross { source, direction, threshold: threshold as u16 })
+            Ok(InputTail::LightCross(direction, threshold as u16))
         }
         "position" => {
             c.expect_kw("changes")?;
-            Ok(Trigger::InputPositionChange { source })
+            Ok(InputTail::PositionChange)
         }
         _ => Err(pos.err(format!("unknown input trigger property \"{prop}\""))),
     }
@@ -187,21 +209,32 @@ fn every_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
 
 fn lamp_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
     let lamp = refs::lamp_ref(c)?;
+    Ok(match lamp_tail(c)? {
+        LampTail::Turns(to) => Trigger::LampTurns { lamp, to },
+        LampTail::Crosses(direction, threshold) => Trigger::LampLevelCross { lamp, direction, threshold },
+    })
+}
+
+pub(crate) enum LampTail {
+    Turns(PowerTransition),
+    Crosses(CrossDirection, u8),
+}
+
+pub(crate) fn lamp_tail(c: &mut Cursor<'_>) -> Result<LampTail, CompileError> {
     if c.accept_kw("turns") {
         let (word, pos) = c.expect_ident("on or off")?;
-        let to = match word.as_str() {
-            "on" => PowerTransition::On,
-            "off" => PowerTransition::Off,
-            _ => return Err(pos.err(format!("expected on or off, got \"{word}\""))),
+        return match word.as_str() {
+            "on" => Ok(LampTail::Turns(PowerTransition::On)),
+            "off" => Ok(LampTail::Turns(PowerTransition::Off)),
+            _ => Err(pos.err(format!("expected on or off, got \"{word}\""))),
         };
-        return Ok(Trigger::LampTurns { lamp, to });
     }
     c.expect(&TokenKind::Dot, "`turns` or `.level`")?;
     c.expect_kw("level")?;
     c.expect_kw("crosses")?;
     let direction = cross_direction(c)?;
     let (threshold, _) = c.expect_int_in("level threshold", 0, i64::from(MAX_LEVEL))?;
-    Ok(Trigger::LampLevelCross { lamp, direction, threshold: threshold as u8 })
+    Ok(LampTail::Crosses(direction, threshold as u8))
 }
 
 fn cross_direction(c: &mut Cursor<'_>) -> Result<CrossDirection, CompileError> {

@@ -167,7 +167,7 @@ struct InputArgs {
     positionals: usize,
 }
 
-fn input_type_value(c: &mut Cursor<'_>) -> Result<u8, CompileError> {
+pub(crate) fn input_type_value(c: &mut Cursor<'_>) -> Result<u8, CompileError> {
     let pos = c.here();
     match c.peek().map(|t| &t.kind) {
         Some(TokenKind::Int(_)) => {
@@ -327,6 +327,12 @@ pub fn light_target(c: &mut Cursor<'_>) -> Result<LightTarget, CompileError> {
         return Ok(LightTarget::Broadcast {
             adapter_id: c.resolver.primary_adapter(),
         });
+    }
+    if c.peek_kw("cluster") {
+        return Err(c.err_here(
+            "a cluster target is not taken here: HCL and a local scene act on this node's \
+             lamp(…), group(…) or broadcast; a cluster scene is cluster.scene(n).recall(…)",
+        ));
     }
     Err(c.err_here("expected lamp(…), group(…) or broadcast"))
 }

@@ -3,6 +3,7 @@ use dali2rust_rules_model::{
     VarOperand, VarValue, Weekday,
 };
 
+use super::outcome::PartialReason;
 use super::state::{EventCtx, Volatile, INPUT_VALUE_MASK_10BIT};
 use super::world::WorldSnapshot;
 
@@ -215,6 +216,20 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         Condition::TimerRunning { timer } => Ok(env.vol.timer(timer).is_some()),
         Condition::ControllerActive => Ok(env.world.controller_active),
         Condition::VarCompare { name, cmp, value } => compare_var(env, name, *cmp, value),
+        Condition::ClusterLampIs { .. }
+        | Condition::ClusterLampLevel { .. }
+        | Condition::ClusterLampCct { .. }
+        | Condition::ClusterChannelState { .. }
+        | Condition::ClusterInputOccupied { .. }
+        | Condition::ClusterInputLight { .. } => Err(Unevaluable),
+    }
+}
+
+pub(crate) fn unevaluable_cause(condition: &Condition) -> PartialReason {
+    if condition.names_a_cluster_target() {
+        PartialReason::ClusterTargetNotExecuted
+    } else {
+        PartialReason::ConditionUnevaluable
     }
 }
 
