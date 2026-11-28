@@ -83,7 +83,7 @@ impl Node {
     }
 
     fn observe(&self, bytes: [u8; 3]) {
-        let mut wire = self.wire.lock().expect("the mock transport");
+        let wire = self.wire.lock().expect("the mock transport");
         assert!(wire.inject_observed_frame(bytes, ObservedRawFrameKind::Forward24), "the sniffer seam is attached");
     }
 

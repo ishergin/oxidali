@@ -45,6 +45,7 @@ const stored: ClusterSettings = {
   forward_home_assistant: true,
   forward_hcl: false,
   forward_foreign_master: false,
+  forward_rules: false,
   accept_all_lamps: false,
   send_all_lamps: false,
   accept_single_lamps: false,

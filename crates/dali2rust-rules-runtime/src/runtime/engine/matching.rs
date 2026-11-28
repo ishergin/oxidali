@@ -132,19 +132,10 @@ pub(crate) fn input_event_matches(trigger: &Trigger, input: &EngineInput<'_>, pr
             instance_is(source, *adapter_id, *short_address, *instance_number)
                 && occupancy_matches(*becomes, *kind)
         }
-        Trigger::InputLightCross {
-            source,
-            direction,
-            threshold,
-        } => {
+        Trigger::InputLightCross { source, direction, threshold } => {
             instance_is(source, *adapter_id, *short_address, *instance_number)
                 && light_value_kind(*kind)
-                && light_crosses(
-                    prior(source.adapter_id, source.device_short_address, source.instance_number),
-                    *direction,
-                    *threshold,
-                    *value,
-                )
+                && light_crosses(prior_of(source, prior), *direction, *threshold, *value)
         }
         Trigger::InputPositionChange { source } => {
             instance_is(source, *adapter_id, *short_address, *instance_number)
@@ -152,6 +143,10 @@ pub(crate) fn input_event_matches(trigger: &Trigger, input: &EngineInput<'_>, pr
         }
         _ => false,
     }
+}
+
+fn prior_of(source: &dali2rust_rules_model::InputRef, prior: PriorLight<'_>) -> Option<u16> {
+    prior(source.adapter_id, source.device_short_address, source.instance_number)
 }
 
 fn instance_is(

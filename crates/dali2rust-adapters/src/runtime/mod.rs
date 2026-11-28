@@ -6,7 +6,6 @@ mod display_source;
 mod bus_stack;
 mod http_bridges;
 mod registry_init;
-mod rules_cluster;
 mod workers;
 
 use std::sync::{Arc, Mutex};
@@ -302,7 +301,7 @@ fn worker_inputs(
 
 fn rules_cluster_reader(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> dali2rust_rules_runtime::ClusterReader {
     let lamps = cluster_lamps_bridge(store, seams);
-    dali2rust_rules_runtime::ClusterReader(Arc::new(rules_cluster::RulesClusterBridge {
+    dali2rust_rules_runtime::ClusterReader(Arc::new(http_bridges::RulesClusterBridge {
         info: cluster_info_bridge(store, seams, Arc::clone(&lamps)),
         lamps,
         lamp_cache: Arc::clone(&seams.lamps) as _,

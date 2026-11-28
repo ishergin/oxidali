@@ -134,30 +134,7 @@ pub fn spawn_rules_worker(
         dali2rust_bsp::std_thread_stack::COMMAND_WORKER_STACK,
         dali2rust_bsp::esp_thread::StackHome::ExternalOnXip,
         move || {
-            let now = seams.world.now_ms();
-            let mut worker = RulesWorker {
-                publisher,
-                bus_id,
-                store: seams.store,
-                compiler: seams.compiler,
-                resolver: seams.resolver,
-                slices: seams.slices,
-                counters,
-                liveness,
-                staging: Staging::default(),
-                world: seams.world,
-                correlation: seams.correlation,
-                engine: crate::runtime::engine::Engine::new(now),
-                engine_cells,
-                engine_revision: u32::MAX,
-                funnel: super::funnel::FunnelState::default(),
-                latency: crate::runtime::stats::LatencyWindow::default(),
-                names_dirty: false,
-                cluster: seams.cluster,
-                confirmations: seams.confirmations,
-                pending: super::cluster_pending::PendingCluster::default(),
-                chain_sequence: std::cell::Cell::new(0),
-            };
+            let mut worker = RulesWorker::assemble(publisher, bus_id, seams, counters, engine_cells, liveness);
             worker.hydrate();
             worker.reload_engine_if_moved();
             worker.feed(crate::runtime::engine::EngineInput::ControllerStarts, None);
@@ -175,6 +152,40 @@ pub fn spawn_rules_worker(
 }
 
 impl RulesWorker {
+    fn assemble(
+        publisher: BusPublisher,
+        bus_id: BusId,
+        seams: RulesWorkerSeams,
+        counters: Arc<RulesWorkerCounters>,
+        engine_cells: Arc<crate::runtime::stats::RulesEngineCells>,
+        liveness: Arc<dali2rust_platform::liveness::LivenessBeat>,
+    ) -> Self {
+        let now = seams.world.now_ms();
+        Self {
+            publisher,
+            bus_id,
+            store: seams.store,
+            compiler: seams.compiler,
+            resolver: seams.resolver,
+            slices: seams.slices,
+            counters,
+            liveness,
+            staging: Staging::default(),
+            world: seams.world,
+            correlation: seams.correlation,
+            engine: crate::runtime::engine::Engine::new(now),
+            engine_cells,
+            engine_revision: u32::MAX,
+            funnel: super::funnel::FunnelState::default(),
+            latency: crate::runtime::stats::LatencyWindow::default(),
+            names_dirty: false,
+            cluster: seams.cluster,
+            confirmations: seams.confirmations,
+            pending: super::cluster_pending::PendingCluster::default(),
+            chain_sequence: std::cell::Cell::new(0),
+        }
+    }
+
     fn on_stage(&mut self, correlation_id: u64, chunk: &RuleStageCommand) {
         if self.staging.correlation_id != correlation_id {
             self.staging = Staging {
