@@ -13,7 +13,7 @@ fn face_flag(word: &str) -> bool {
     word == "on"
 }
 
-// CLU-341 CLU-342 CLU-343 MQTT-029 MQTT-030 MQTT-031 MQTT-032
+// CLU-351 CLU-352 CLU-353 MQTT-029 MQTT-030 MQTT-031 MQTT-032
 #[when(regex = r#"^the board "([0-9a-f:]{17})" says hello with the Home Assistant face (on|off)$"#)]
 async fn board_says_face_hello(world: &mut DaliWorld, mac: String, flag: String) {
     let rig = rig(world);
@@ -21,7 +21,7 @@ async fn board_says_face_hello(world: &mut DaliWorld, mac: String, flag: String)
     rig.speaker(hardware_address(&mac)).say(&mut buffer, &Frame::Hello(Hello { ha_face: face_flag(&flag) }));
 }
 
-// CLU-340 CLU-341
+// CLU-350 CLU-351
 #[then(regex = r"^the cluster hub should carry a hello from this controller with the Home Assistant face (on|off)$")]
 async fn hub_carries_face_hello(world: &mut DaliWorld, flag: String) {
     let rig = rig(world);
