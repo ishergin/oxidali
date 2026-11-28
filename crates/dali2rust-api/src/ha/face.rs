@@ -71,6 +71,11 @@ impl FaceTopics {
     }
 
     #[must_use]
+    pub fn lamp_availability_topic(&self, node: u8, lamp: u8) -> String {
+        format!("{}/n{node}/vl/{lamp}/availability", self.root)
+    }
+
+    #[must_use]
     pub fn lamp_topic(&self, address: ClusterLampAddressDto, leaf: &str) -> String {
         let ClusterLampAddressDto { node, adapter, lamp } = address;
         format!("{}/n{node}/a{adapter}/vl/{lamp}/{leaf}", self.root)
@@ -124,7 +129,7 @@ impl FaceTopics {
             self.availability_topic(),
             format!("{root}/+/availability"),
             format!("{root}/+/+/vl/+/state"),
-            format!("{root}/+/+/vl/+/availability"),
+            format!("{root}/+/vl/+/availability"),
             format!("{root}/ch/+/state"),
             format!("{root}/scene_select/state"),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.cluster_id),
@@ -190,7 +195,7 @@ pub fn face_lamp_discovery_json(topics: &FaceTopics, device: &FaceDevice<'_>, dt
         m.insert("unique_id".into(), json!(ha.unique_id));
         m.insert("state_topic".into(), json!(topics.lamp_topic(address, "state")));
         m.insert("command_topic".into(), json!(topics.lamp_topic(address, "set")));
-        let availability = [topics.availability_topic(), topics.node_availability_topic(address.node), topics.lamp_topic(address, "availability")];
+        let availability = [topics.availability_topic(), topics.node_availability_topic(address.node), topics.lamp_availability_topic(address.node, address.lamp)];
         m.insert("availability".into(), json!(availability.map(|topic| json!({ "topic": topic }))));
         m.insert("device".into(), device.to_json());
     }

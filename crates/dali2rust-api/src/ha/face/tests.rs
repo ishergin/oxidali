@@ -67,7 +67,7 @@ fn a_lamp_keeps_its_own_node_s_identity_and_takes_the_face_s_topics() {
     let availability = json!([
         { "topic": "dali/dali-cluster-00c0ffee/availability" },
         { "topic": "dali/dali-cluster-00c0ffee/n3/availability" },
-        { "topic": "dali/dali-cluster-00c0ffee/n3/a0/vl/12/availability" }
+        { "topic": "dali/dali-cluster-00c0ffee/n3/vl/12/availability" }
     ]);
     assert_eq!(v["availability"], availability);
     assert_eq!(v["device"], json!({ "identifiers": ["dali-cluster-00c0ffee"], "name": "DALI cluster home", "manufacturer": "dali2rust", "model": "DALI-2 cluster" }));

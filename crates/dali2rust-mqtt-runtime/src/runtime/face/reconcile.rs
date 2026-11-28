@@ -84,6 +84,8 @@ pub(crate) struct FaceSync {
     owners: [Option<String>; NODES],
     former_owners: [Option<String>; NODES],
     lamps_due: [u64; NODES],
+    ghosts_due: [u64; NODES],
+    ghosts_swept: u8,
     lamps_shown: [u64; NODES],
     lamps: HashMap<(u8, u8), LampMark>,
     channels_due: u128,
@@ -109,6 +111,8 @@ impl FaceSync {
             owners: [const { None }; NODES],
             former_owners: [const { None }; NODES],
             lamps_due: [0; NODES],
+            ghosts_due: [0; NODES],
+            ghosts_swept: 0,
             lamps_shown: [0; NODES],
             lamps: HashMap::new(),
             channels_due: 0,
@@ -168,6 +172,10 @@ impl FaceSync {
         if self.nodes[index] != mark {
             self.nodes[index] = mark;
             self.nodes_due |= node_bit(node);
+            if mark.whole() && self.ghosts_swept & node_bit(node) == 0 {
+                self.ghosts_swept |= node_bit(node);
+                self.ghosts_due[index] = !lamps.lamp_ids(node);
+            }
             self.lamps_due[index] |= lamps.lamp_ids(node) | self.lamps_shown[index];
         }
     }
@@ -205,6 +213,9 @@ impl FaceSync {
         self.sync_lamps(out, &mut reads);
         if reads > 0 && self.lamps_due.iter().all(|due| *due == 0) {
             self.sync_records(out, &mut reads);
+        }
+        if self.lamps_due.iter().all(|due| *due == 0) && self.channels_due == 0 && !self.scenes_due {
+            self.sync_ghosts(out);
         }
     }
 

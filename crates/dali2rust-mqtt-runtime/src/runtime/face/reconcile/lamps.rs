@@ -72,6 +72,27 @@ impl FaceSync {
         }
     }
 
+    pub(super) fn sync_ghosts(&mut self, out: &mut HaOut<'_>) {
+        for node in 0..NODES {
+            let number = u8::try_from(node).unwrap_or(u8::MAX);
+            if self.ghosts_due[node] != 0 && !self.nodes[node].whole() {
+                self.ghosts_due[node] = 0;
+                self.ghosts_swept &= !node_bit(number);
+            }
+            if self.ghosts_due[node] == 0 {
+                continue;
+            }
+            self.ghosts_due[node] &= !(out.ports.cluster.lamps.lamp_ids(number) | self.lamps_shown[node]);
+            while self.ghosts_due[node] != 0 && self.bucket.holds(1) {
+                let lamp = u8::try_from(self.ghosts_due[node].trailing_zeros()).unwrap_or(u8::MAX);
+                if !self.spend_publish(out, &self.topics.lamp_availability_topic(number, lamp), PAYLOAD_OFFLINE, true) {
+                    return;
+                }
+                self.ghosts_due[node] &= !bit(lamp);
+            }
+        }
+    }
+
     #[inline(never)]
     fn sync_lamp(&mut self, out: &mut HaOut<'_>, node: u8, lamp: u8) -> bool {
         if !self.nodes[usize::from(node)].whole() {
@@ -130,7 +151,7 @@ impl FaceSync {
         if self.lamps.get(&key).is_some_and(|mark| mark.available == Some(available)) {
             return true;
         }
-        if !self.spend_publish(out, &self.topics.lamp_topic(address, "availability"), availability(available), true) {
+        if !self.spend_publish(out, &self.topics.lamp_availability_topic(address.node, address.lamp), availability(available), true) {
             return false;
         }
         if let Some(mark) = self.lamps.get_mut(&key) {
@@ -169,10 +190,10 @@ impl FaceSync {
             Some(owner) => {
                 let topic = ha_identity_dto(owner, &self.topics.discovery_prefix, mark.adapter, lamp).discovery_topic;
                 self.spend_publish(out, &topic, "", true)
-                    && self.spend_publish(out, &self.topics.lamp_topic(address, "availability"), "", true)
+                    && self.spend_publish(out, &self.topics.lamp_availability_topic(node, lamp), "", true)
                     && self.spend_publish(out, &self.topics.lamp_topic(address, "state"), "", true)
             }
-            None => self.spend_publish(out, &self.topics.lamp_topic(address, "availability"), PAYLOAD_OFFLINE, true),
+            None => self.spend_publish(out, &self.topics.lamp_availability_topic(node, lamp), PAYLOAD_OFFLINE, true),
         };
         if retracted {
             self.lamps.remove(&(node, lamp));

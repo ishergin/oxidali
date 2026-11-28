@@ -29,6 +29,14 @@ pub(in crate::runtime) struct Retirement {
 }
 
 impl Retirement {
+    pub(in crate::runtime) fn sparing(mut self: Box<Self>, face: Option<&FaceSync>) -> Option<Box<Self>> {
+        if let Some(face) = face {
+            let device = format!("/{}/", face.topics.cluster_id);
+            self.topics.retain(|topic| !topic.contains(&device));
+        }
+        (!self.topics.is_empty()).then_some(self)
+    }
+
     pub(in crate::runtime) fn absorb(&mut self, carried: Option<Box<Self>>) {
         if let Some(carried) = carried {
             self.topics.extend(carried.topics);

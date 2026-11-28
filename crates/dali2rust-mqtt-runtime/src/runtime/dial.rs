@@ -197,7 +197,11 @@ fn begin_session(
             return false;
         }
     };
+    let leaving = Leaving::between(&session.role, dial.role);
+    let left = leave_face(client.as_mut(), session.face.take(), leaving, monotonic_ms());
+    let carried = carry_retirement(left, session.retiring.take());
     session.begin(link.session_generation(), &announced);
+    session.retiring = carried.and_then(|retiring| retiring.sparing(face.as_deref()));
     take_face(session, dial.role, face);
     for (filter, message_id) in &sent {
         session.subscriptions.sent(filter, *message_id);
@@ -332,7 +336,9 @@ pub(super) fn stand_down(
             leave_session(client.as_mut(), session, topics, Leaving::StandDown);
         }
         client.disconnect();
+        let retiring = session.retiring.take();
         *session = Session::default();
+        session.retiring = retiring;
     } else if link.state() == MqttConnectionState::Disconnected {
         client.disconnect();
     }

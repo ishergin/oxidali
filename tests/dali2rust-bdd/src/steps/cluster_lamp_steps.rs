@@ -121,7 +121,7 @@ fn info_datagram(header: &Header, (set, page, last): (u32, u8, bool), specs: &[I
     buffer.get(..len).expect("the encoded length").to_vec()
 }
 
-// CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-209 CLU-210 CLU-227 CLU-228 CLU-230 CLU-300 CLU-302 MQTT-029 MQTT-031
+// CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-209 CLU-210 CLU-227 CLU-228 CLU-230 CLU-300 CLU-302 MQTT-029 MQTT-031 MQTT-032
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends lamp state page (\d+) of set (\d+) as (the last page|a page before the last) with (\[.*\])$"#)]
 async fn board_sends_state(world: &mut DaliWorld, mac: String, page: u8, set: u32, last: String, json: String) {
     let specs: Vec<StateSpec> = serde_json::from_str(&json).expect("a JSON array of lamp state elements");

@@ -30,7 +30,7 @@ Feature: MQTT/HA — the cluster's face shows every node to Home Assistant
     And the MQTT payload on "homeassistant/light/site-b/a0_vl_1/config" should have string field "state_topic" = "dali/dali-cluster-d0bebf32/n1/a0/vl/1/state"
     And the MQTT payload on "homeassistant/light/site-b/a0_vl_1/config" should have string field "device.name" = "DALI cluster hall"
     And the MQTT payload on "homeassistant/light/site-b/a0_vl_1/config" should list availability topic "dali/dali-cluster-d0bebf32/availability"
-    And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/n1/a0/vl/1/availability"
+    And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/n1/vl/1/availability"
     And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/availability"
     And the MQTT session should carry a retained last will on "dali/dali-cluster-d0bebf32/availability"
 
@@ -69,5 +69,6 @@ Feature: MQTT/HA — the cluster's face shows every node to Home Assistant
     Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
     And the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"owner":"site-b"},{"lamp":1,"name":"Hall"}]
-    Then MQTT should have a retained "offline" on "dali/dali-cluster-d0bebf32/n1/a0/vl/1/availability"
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"unknown"}]
+    Then MQTT should have a retained "offline" on "dali/dali-cluster-d0bebf32/n1/vl/1/availability"
     And MQTT should have exactly 0 publishes on "dali/dali-cluster-d0bebf32/n1/a0/vl/1/state"
