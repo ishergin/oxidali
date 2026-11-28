@@ -23,9 +23,8 @@
 кластера, а не плата;
 происхождения кластера в контракте (`Origin::Cluster`, `Origin::ClusterHcl` и их
 `RuntimeSource`) —
-[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; цели в
-правилах — [`../rules-engine/cluster-targets.md`](../rules-engine/cluster-targets.md);
-порядок стадий — [`../../roadmap.md`](../../roadmap.md) §I6.
+[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; порядок
+стадий — [`../../roadmap.md`](../../roadmap.md) §I6.
 
 ## Замысел
 
@@ -100,7 +99,7 @@
 
 - Пересылаются команды группам и «всем»; команда по короткому адресу наружу не уходит.
   С завода пересылаются оператор и Home Assistant; HCL и чужого мастера включает оператор,
-  команды правил пересылаются только со стадией правил.
+  команды правил пересылаются только со [стадией правил](../rules-engine/cluster-targets.md).
 - Пересылку запускает факт исполнения `DaliWorker` — уставка, `RECALL MAX` и `RECALL MIN`,
   `UP`, `DOWN`, шаг, остановка фейда, удавшийся вызов сцены — с групповой или
   широковещательной областью; `GO TO LAST ACTIVE LEVEL` уходит только тиком HCL, уставкой. Источник факта даёт
