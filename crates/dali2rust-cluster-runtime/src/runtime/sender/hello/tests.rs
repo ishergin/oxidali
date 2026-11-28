@@ -46,9 +46,19 @@ fn a_live_node_whose_flag_was_never_heard_is_asked_once_a_liveness_window() {
 fn news_heard_within_a_period_of_this_node_s_hello_is_answered_once_the_period_ends() {
     let period_ms = TIMING.pulse_period_ms();
     let mut plan = sent(true);
-    plan.owe();
+    plan.hear(true, false);
     assert!(!plan.due(turn(true, false, false, START_MS + period_ms - 1)), "not before the period ends");
     assert!(plan.due(turn(true, false, false, START_MS + period_ms)), "the debt outlives the turn that heard it");
     plan.note_sent(true, START_MS + period_ms);
     assert!(!plan.due(turn(true, false, false, START_MS + 10 * period_ms)), "an answer pays the debt");
+}
+
+#[test]
+fn a_hello_that_begins_a_run_is_owed_an_answer_even_with_a_known_flag() {
+    let period_ms = TIMING.pulse_period_ms();
+    let mut plan = sent(true);
+    plan.hear(false, false);
+    assert!(!plan.due(turn(true, false, false, START_MS + period_ms)), "an answer to this node's hello owes nothing");
+    plan.hear(false, true);
+    assert!(plan.due(turn(true, false, false, START_MS + period_ms)), "a node that just began has heard nothing of this one");
 }

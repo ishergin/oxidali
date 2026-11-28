@@ -32,8 +32,8 @@ impl HelloPlan {
         flag != turn.flag || answers || asks
     }
 
-    pub(crate) fn owe(&mut self) {
-        self.owed = true;
+    pub(crate) fn hear(&mut self, news: bool, starts_run: bool) {
+        self.owed |= news || starts_run;
     }
 
     pub(crate) fn note_sent(&mut self, flag: bool, now_ms: u32) {
@@ -49,11 +49,11 @@ impl HelloPlan {
 impl NodeSender<'_> {
     pub(super) fn exchange_hellos(&mut self, reading: &Reading, running: bool, now_ms: u32) -> bool {
         let heard = self.ports.presence.take_hello_heard() && running;
-        if self.ports.presence.take_hello_news() && running {
-            self.hello.owe();
-        }
+        let run = self.ports.presence.take_run_hello_heard() && running;
+        let news = self.ports.presence.take_hello_news() && running;
+        self.hello.hear(news, run);
         self.say_hello(reading, (running, heard), now_ms);
-        self.ports.presence.take_run_hello_heard() && running
+        run
     }
 
     fn say_hello(&mut self, reading: &Reading, (running, heard): (bool, bool), now_ms: u32) {

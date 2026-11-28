@@ -551,3 +551,13 @@ fn a_hello_is_news_only_when_it_brings_a_flag_not_heard_from_that_board() {
     deliver(&presence, &counters, &hello_of_epoch(1, 7, 4, true), presence.link(), START_MS);
     assert!(presence.take_hello_news(), "a changed flag is news");
 }
+
+#[test]
+fn a_rebooted_neighbour_first_heard_through_its_hello_is_news_with_the_same_flag() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    assert!(presence.take_hello_news());
+    deliver(&presence, &counters, &hello_of_epoch(1, 8, 1, true), presence.link(), START_MS + 1);
+    assert!(presence.take_hello_news(), "a new boot has heard nothing of this node");
+}

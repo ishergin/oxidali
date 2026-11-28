@@ -295,8 +295,9 @@ impl ClusterPresence {
             bump(&counters.stale_link_frames_total);
             return None;
         }
-        let news = matches!(&decoded.frame, Frame::Hello(hello) if state.hello_is_news(&decoded.header, hello));
+        let changed = matches!(&decoded.frame, Frame::Hello(hello) if state.hello_is_news(&decoded.header, hello));
         let admitted = state.take(decoded, delivery, self.timing, counters);
+        let news = changed || matches!(decoded.frame, Frame::Hello(_)) && admitted.taken == Some(Taken::Restarted);
         let eras = Eras { info: caches.info.era(), lamps: caches.lamps.era(), inputs: caches.inputs.era(decoded.header.node_no) };
         let starts_run = matches!(decoded.frame, Frame::Hello(_)) && state.starts_run(&decoded.header, delivery.now_ms, self.timing);
         Some((admitted, HeardAt { now_ms: delivery.now_ms, eras, own_node: state.own.node_no, starts_run, news }))
