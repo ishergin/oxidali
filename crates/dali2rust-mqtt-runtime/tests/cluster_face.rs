@@ -264,14 +264,18 @@ fn the_face_s_publishes_stay_within_the_named_rate_and_burst() {
     let spawned = Instant::now();
     let (face, _) = node_bridge(0, "ctl0", &world, ClusterFace::Publishing);
     let paced = |mock: &MockMqttClient| mock.published().iter().filter(|m| m.topic.contains("_vl_") || (m.topic.starts_with(CLUSTER_ROOT) && !m.topic.ends_with("/availability") || m.topic.contains("/vl/"))).count();
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(250));
-        let count = paced(&face.mock);
-        let earned = spawned.elapsed().saturating_sub(FIRST_PASS_HOLD).as_secs_f64() * f64::from(FACE_PUBLISH_RATE_PER_S);
-        let ceiling = f64::from(FACE_PUBLISH_BURST) + earned;
-        assert!(count as f64 <= ceiling, "{count} publishes by {:?}, ceiling {ceiling}", spawned.elapsed());
-    }
-    assert!(paced(&face.mock) > usize::try_from(FACE_PUBLISH_BURST).unwrap(), "the pass made progress");
+    let progress = 4 * usize::try_from(FACE_PUBLISH_RATE_PER_S).unwrap();
+    wait_until(
+        || {
+            let earned = spawned.elapsed().saturating_sub(FIRST_PASS_HOLD).as_secs_f64() * f64::from(FACE_PUBLISH_RATE_PER_S);
+            let ceiling = f64::from(FACE_PUBLISH_BURST) + earned;
+            let count = paced(&face.mock);
+            assert!(count as f64 <= ceiling, "{count} publishes by {:?}, ceiling {ceiling}", spawned.elapsed());
+            count >= progress
+        },
+        Duration::from_secs(20),
+    );
+    assert!(paced(&face.mock) >= progress, "the pass made progress");
 }
 
 #[test]
@@ -397,14 +401,16 @@ fn a_retiring_face_retracts_its_channels_at_the_named_rate() {
     let (face, cluster) = many_channels_face();
     cluster.set_face(ClusterFace::Off);
     let left = Instant::now();
-    for _ in 0..12 {
-        std::thread::sleep(Duration::from_millis(100));
-        let ceiling = f64::from(FACE_PUBLISH_BURST) + left.elapsed().as_secs_f64() * f64::from(FACE_PUBLISH_RATE_PER_S);
-        let count = retracted(&face.mock);
-        assert!(count as f64 <= ceiling, "{count} retractions by {:?}, ceiling {ceiling}", left.elapsed());
-    }
-    let mock = Arc::clone(&face.mock);
-    wait_until(move || every_channel_ends(&mock, true), WAIT_S);
+    wait_until(
+        || {
+            let ceiling = f64::from(FACE_PUBLISH_BURST) + left.elapsed().as_secs_f64() * f64::from(FACE_PUBLISH_RATE_PER_S);
+            let count = retracted(&face.mock);
+            assert!(count as f64 <= ceiling, "{count} retractions by {:?}, ceiling {ceiling}", left.elapsed());
+            every_channel_ends(&face.mock, true)
+        },
+        WAIT_S,
+    );
+    assert!(every_channel_ends(&face.mock, true), "every channel is retracted");
 }
 
 #[test]
