@@ -15,6 +15,9 @@ use dali2rust_domain::registry::{
     HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
+pub mod cluster;
+
+use dali2rust_mqtt_runtime::ClusterHaPorts;
 use dali2rust_mqtt_runtime::{
     spawn_mqtt_worker, MockMqttClient, MockRuleTopics, MqttCounters, MqttWorkerPorts,
     MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
@@ -336,6 +339,7 @@ impl Harness {
     }
 }
 
+#[allow(dead_code, reason = "one binary per test file; the face's file spawns in a cluster")]
 pub fn spawn_bridge(settings: Arc<StubSettings>, read_port: Arc<StubHaReadPort>) -> Harness {
     spawn_bridge_with_config(settings, read_port, BusConfig::default())
 }
@@ -346,7 +350,16 @@ pub fn spawn_bridge_with_config(
     read_port: Arc<StubHaReadPort>,
     config: BusConfig,
 ) -> Harness {
-    spawn_bridge_on(settings, read_port, config, 1)
+    spawn_bridge_on(settings, read_port, config, 1, ClusterHaPorts::detached())
+}
+
+#[allow(dead_code, reason = "one binary per test file; only the face's file joins a cluster")]
+pub fn spawn_bridge_in_cluster(
+    settings: Arc<StubSettings>,
+    read_port: Arc<StubHaReadPort>,
+    cluster: ClusterHaPorts,
+) -> Harness {
+    spawn_bridge_on(settings, read_port, BusConfig::default(), 1, cluster)
 }
 
 #[allow(dead_code, reason = "one binary per test file; not every file runs two adapters")]
@@ -355,7 +368,7 @@ pub fn spawn_bridge_for_adapters(
     read_port: Arc<StubHaReadPort>,
     adapter_count: u8,
 ) -> Harness {
-    spawn_bridge_on(settings, read_port, BusConfig::default(), adapter_count)
+    spawn_bridge_on(settings, read_port, BusConfig::default(), adapter_count, ClusterHaPorts::detached())
 }
 
 fn spawn_bridge_on(
@@ -363,6 +376,7 @@ fn spawn_bridge_on(
     read_port: Arc<StubHaReadPort>,
     config: BusConfig,
     adapter_count: u8,
+    cluster: ClusterHaPorts,
 ) -> Harness {
     let (host, publisher, (ev_rx, cmd_rx, ev_obs_rx)) = BusHost::spawn(config, |reg| {
         (
@@ -397,6 +411,7 @@ fn spawn_bridge_on(
             adapter_count,
             role: Arc::new(ActiveRole),
             rule_topics: Arc::clone(&rule_topics) as _,
+            cluster,
         },
     );
     Harness {

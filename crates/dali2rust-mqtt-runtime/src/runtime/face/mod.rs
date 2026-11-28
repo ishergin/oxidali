@@ -1,0 +1,31 @@
+mod bucket;
+mod command;
+mod detached;
+mod reconcile;
+mod role;
+
+use std::sync::Arc;
+
+use dali2rust_api::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState;
+use dali2rust_domain::registry::ClusterFaceReadPort;
+
+pub use bucket::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
+pub(in crate::runtime) use command::handle_face_command;
+pub use command::FACE_TARGET_UNKNOWN;
+pub use reconcile::{FACE_FIRST_PASS_HOLD_MS, FACE_READS_PER_TURN, FACE_RECHECK_MS};
+pub(in crate::runtime) use reconcile::{advance_face, announce_face, note_face_event, retire_face, wake_face, FaceSync};
+pub(in crate::runtime) use role::Role;
+
+pub struct ClusterHaPorts {
+    pub face: Arc<dyn ClusterFaceReadPort>,
+    pub lamps: Arc<dyn ClusterLampsHttpState>,
+    pub info: Arc<dyn ClusterInfoHttpState>,
+}
+
+impl ClusterHaPorts {
+    #[must_use]
+    pub fn detached() -> Self {
+        detached::ports()
+    }
+}

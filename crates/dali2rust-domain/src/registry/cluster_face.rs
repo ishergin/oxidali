@@ -104,7 +104,7 @@ pub fn cluster_face(own: OwnFace, heard: impl IntoIterator<Item = HeardFace>) ->
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ClusterIdentity {
     pub tag: u32,
     pub name: String,

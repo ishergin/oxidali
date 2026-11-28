@@ -1,14 +1,17 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use dali2rust_api::ha::face::FaceTopics;
 use dali2rust_api::ha::HaTopics;
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::BusSubscriberRx;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
-use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttLink};
+use dali2rust_platform::liveness::monotonic_ms;
+use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttError, MqttLink};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{plan_discovery, DiscoveryJob};
+use crate::runtime::face::{announce_face, retire_face, FaceSync, Role};
 use crate::runtime::intake::discard_bus;
 use crate::runtime::rule_topics::RuleTopicCache;
 use crate::runtime::session::{
@@ -23,6 +26,30 @@ const REDIAL_BACKOFF: &[Duration] = &[Duration::from_secs(2), Duration::from_sec
 
 const STALLED_JOB_DIAL_STREAK: u32 = 2;
 
+#[derive(Clone, Copy)]
+pub(super) struct DialFacts<'a> {
+    pub(super) settings: &'a HomeAssistantSettingsView,
+    pub(super) password: &'a str,
+    pub(super) role: &'a Role,
+}
+
+impl DialFacts<'_> {
+    fn fingerprint(self) -> u64 {
+        session_settings_fingerprint(self.settings, self.password, self.role)
+    }
+
+    fn will_topic(self) -> String {
+        match self.role.identity() {
+            Some(identity) => face_topics(self.settings, identity.tag).availability_topic(),
+            None => topics_of(self.settings).availability_topic(),
+        }
+    }
+}
+
+pub(super) fn face_topics(settings: &HomeAssistantSettingsView, tag: u32) -> FaceTopics {
+    FaceTopics::new(&settings.discovery_prefix, &settings.state_topic_prefix, tag)
+}
+
 #[derive(Default)]
 pub(super) struct DialPacer {
     last_attempt: Option<Instant>,
@@ -31,26 +58,26 @@ pub(super) struct DialPacer {
 }
 
 impl DialPacer {
-    fn defer_redial(&self, settings: &HomeAssistantSettingsView, password: &str) -> bool {
+    fn defer_redial(&self, dial: DialFacts<'_>) -> bool {
         let Some(at) = self.last_attempt else {
             return false;
         };
         if self.failures == 0 {
             return false;
         }
-        if self.dialled_other(settings, password) {
+        if self.dialled_other(dial) {
             return false;
         }
         let step = (self.failures.saturating_sub(1) as usize).min(REDIAL_BACKOFF.len() - 1);
         at.elapsed() < REDIAL_BACKOFF[step]
     }
 
-    fn dialled_other(&self, settings: &HomeAssistantSettingsView, password: &str) -> bool {
-        self.dialled != session_settings_fingerprint(settings, password)
+    fn dialled_other(&self, dial: DialFacts<'_>) -> bool {
+        self.dialled != dial.fingerprint()
     }
 
-    fn note_attempt(&mut self, settings: &HomeAssistantSettingsView, password: &str) {
-        let dialled = session_settings_fingerprint(settings, password);
+    fn note_attempt(&mut self, dial: DialFacts<'_>) {
+        let dialled = dial.fingerprint();
         if self.dialled != dialled {
             self.failures = 0;
             self.dialled = dialled;
@@ -78,19 +105,25 @@ fn restart_if_settings_changed(
     client: &mut Box<dyn MqttClient>,
     session: &mut Session,
     topics: &HaTopics,
-    settings: &HomeAssistantSettingsView,
-    password: &str,
+    dial: DialFacts<'_>,
     pacer: &DialPacer,
 ) -> bool {
-    if !pacer.dialled_other(settings, password) {
+    if !pacer.dialled_other(dial) {
         return false;
     }
     if session.generation == client.link().session_generation() {
-        announce_offline(client.as_mut(), topics);
+        leave_session(client.as_mut(), session, topics, matches!(dial.role, Role::Own));
     }
     client.disconnect();
     *session = Session::default();
     true
+}
+
+fn leave_session(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, retire: bool) {
+    if let Some(face) = session.face.take().filter(|_| retire) {
+        retire_face(client, &face);
+    }
+    announce_offline(client, topics);
 }
 
 #[allow(clippy::too_many_arguments, reason = "the loop's state is threaded, not rebuilt")]
@@ -100,27 +133,26 @@ pub(super) fn ensure_session(
     session: &mut Session,
     topics: &mut HaTopics,
     job: &mut Option<DiscoveryJob>,
-    settings: &HomeAssistantSettingsView,
-    password: &str,
+    dial_facts: DialFacts<'_>,
     pacer: &mut DialPacer,
     ports: &MqttWorkerPorts,
     rules: &mut RuleTopicCache,
 ) -> bool {
     let link = client.link();
     let redial = !link.is_connected()
-        || restart_if_settings_changed(client, session, topics, settings, password, pacer);
+        || restart_if_settings_changed(client, session, topics, dial_facts, pacer);
     if redial || link.session_generation() != session.generation {
         end_rule_session(rules, ports);
     }
     if redial {
         ports.counters.set_connected(false);
-        if !dial(client, &link, settings, password, pacer, ports) {
+        if !dial(client, &link, dial_facts, pacer, ports) {
             return false;
         }
     }
     pacer.established();
     if link.session_generation() != session.generation
-        && !begin_session(client, &link, session, topics, job, settings, ports)
+        && !begin_session(client, &link, session, topics, job, dial_facts, ports)
     {
         return false;
     }
@@ -139,11 +171,12 @@ fn begin_session(
     session: &mut Session,
     topics: &mut HaTopics,
     job: &mut Option<DiscoveryJob>,
-    settings: &HomeAssistantSettingsView,
+    dial: DialFacts<'_>,
     ports: &MqttWorkerPorts,
 ) -> bool {
-    let announced = topics_of(settings);
-    let sent = match announce_and_subscribe(client.as_mut(), &announced) {
+    let announced = topics_of(dial.settings);
+    let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
+    let sent = match announce_both(client.as_mut(), &announced, face.as_deref()) {
         Ok(sent) => sent,
         Err(e) => {
             log::warn!("mqtt: could not announce on a fresh session: {e:?}");
@@ -152,12 +185,27 @@ fn begin_session(
         }
     };
     session.begin(link.session_generation(), &announced);
+    take_face(session, dial.role, face);
     for (filter, message_id) in &sent {
         session.subscriptions.sent(filter, *message_id);
     }
     *topics = announced;
     plan_session_reannounce(job, ports);
     true
+}
+
+fn announce_both(client: &mut dyn MqttClient, topics: &HaTopics, face: Option<&FaceSync>) -> Result<Vec<(String, u32)>, MqttError> {
+    let mut sent = announce_and_subscribe(client, topics)?;
+    sent.extend(announce_face(client, face)?);
+    Ok(sent)
+}
+
+fn take_face(session: &mut Session, role: &Role, face: Option<Box<FaceSync>>) {
+    session.role = role.clone();
+    if let Some(face) = face.as_deref() {
+        session.filters.add_face(&face.topics);
+    }
+    session.face = face;
 }
 
 #[inline(never)]
@@ -169,20 +217,18 @@ fn plan_session_reannounce(job: &mut Option<DiscoveryJob>, ports: &MqttWorkerPor
 fn dial(
     client: &mut Box<dyn MqttClient>,
     link: &Arc<MqttLink>,
-    settings: &HomeAssistantSettingsView,
-    password: &str,
+    facts: DialFacts<'_>,
     pacer: &mut DialPacer,
     ports: &MqttWorkerPorts,
 ) -> bool {
     if link.state() == MqttConnectionState::Connecting {
         return false;
     }
-    if pacer.defer_redial(settings, password) {
+    if pacer.defer_redial(facts) {
         return false;
     }
-    pacer.note_attempt(settings, password);
-    let dial_topics = topics_of(settings);
-    let config = session_config(settings, password.to_string(), &dial_topics);
+    pacer.note_attempt(facts);
+    let config = session_config(facts.settings, facts.password.to_string(), facts.will_topic());
     if let Err(e) = client.connect(&config) {
         log::warn!("mqtt: connect refused: {e:?}");
         return false;
@@ -270,7 +316,7 @@ pub(super) fn stand_down(
     ports.counters.set_connected(false);
     if link.is_connected() {
         if session.generation != 0 {
-            announce_offline(client.as_mut(), topics);
+            leave_session(client.as_mut(), session, topics, true);
         }
         client.disconnect();
         *session = Session::default();
@@ -292,7 +338,6 @@ mod tests {
         HaGroupView, HaLampView, HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
         HomeAssistantSettingsApplyWatchPort, HomeAssistantSettingsReadPort,
     };
-    use dali2rust_platform::liveness::monotonic_ms;
     use dali2rust_platform::mqtt::MqttIncoming;
 
     struct EmptyReadPort;
@@ -391,7 +436,14 @@ mod tests {
             adapter_count: 1,
             role: Arc::new(ActiveRole),
             rule_topics: Arc::new(crate::client::MockRuleTopics::default()),
+            cluster: crate::runtime::face::ClusterHaPorts::detached(),
         }
+    }
+
+    static OWN: Role = Role::Own;
+
+    fn own_dial(settings: &HomeAssistantSettingsView) -> DialFacts<'_> {
+        DialFacts { settings, password: "", role: &OWN }
     }
 
     struct ActiveRole;
@@ -455,7 +507,7 @@ mod tests {
         let mut pacer = DialPacer::default();
         let mut rules = RuleTopicCache::default();
         assert!(ensure_session(
-            &mut client, &mut session, &mut topics, &mut job, &settings, "", &mut pacer, &ports,
+            &mut client, &mut session, &mut topics, &mut job, own_dial(&settings), &mut pacer, &ports,
             &mut rules,
         ));
         assert!(!mock.subscriptions().is_empty(), "the fresh session subscribed");
@@ -465,7 +517,7 @@ mod tests {
         );
         mock.release_subacks();
         assert!(ensure_session(
-            &mut client, &mut session, &mut topics, &mut job, &settings, "", &mut pacer, &ports,
+            &mut client, &mut session, &mut topics, &mut job, own_dial(&settings), &mut pacer, &ports,
             &mut rules,
         ));
         assert!(ports.counters.is_connected(), "every SUBACK in: the gauge reads 1");
@@ -503,7 +555,7 @@ mod tests {
 
         fn turn(&mut self, settings: &HomeAssistantSettingsView, ports: &MqttWorkerPorts) -> bool {
             let Self { client, session, topics, job, pacer, rules } = self;
-            ensure_session(client, session, topics, job, settings, "", pacer, ports, rules)
+            ensure_session(client, session, topics, job, own_dial(settings), pacer, ports, rules)
         }
     }
 
@@ -590,7 +642,7 @@ mod tests {
         let (mut session, mut topics, mut job) = (Session::default(), HaTopics::default(), None);
         let mut pacer = DialPacer::default();
         assert!(ensure_session(
-            &mut client, &mut session, &mut topics, &mut job, &settings, "", &mut pacer, &f.ports,
+            &mut client, &mut session, &mut topics, &mut job, own_dial(&settings), &mut pacer, &f.ports,
             &mut f.rules,
         ));
         assert_one_lost_and_the_count_adds_up(&mut f);

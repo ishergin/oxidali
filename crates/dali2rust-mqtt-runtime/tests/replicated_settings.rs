@@ -79,6 +79,7 @@ fn spawn_stack() -> Stack {
             adapter_count: ADAPTERS,
             role: Arc::clone(&store) as _,
             rule_topics: Arc::new(MockRuleTopics::default()),
+            cluster: dali2rust_mqtt_runtime::runtime::ClusterHaPorts::detached(),
         },
     );
     Stack { mock, publisher, store, _host: host }

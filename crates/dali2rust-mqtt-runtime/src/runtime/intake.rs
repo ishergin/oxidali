@@ -7,6 +7,7 @@ use dali2rust_contracts::msg::{BusEventPayload, CommandEnvelope};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{announce, plan_discovery, DiscoveryJob, Entity, Gate};
+use crate::runtime::face::{note_face_event, wake_face};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
@@ -55,12 +56,15 @@ dali2rust_contracts::dispatch_bus_events! {
         republish_input_configs(out, body.adapter_id, body.short_address);
     },
     PhysicalDeviceChangedEvent(body) => {
-        for lamp_id in out.ports.read_port.ha_lamp_ids_for_short(body.adapter_id, body.short_address) {
+        let lamp_ids = out.ports.read_port.ha_lamp_ids_for_short(body.adapter_id, body.short_address);
+        note_face_event(out, lamp_ids.iter().copied());
+        for lamp_id in lamp_ids {
             announce(out, body.adapter_id, Entity::Lamp(lamp_id), Gate::IfChanged);
         }
         out.session.groups_dirty.insert(body.adapter_id);
     },
     VirtualLampChangedEvent(body) => {
+        note_face_event(out, [body.virtual_lamp_id]);
         announce(out, body.adapter_id, Entity::Lamp(body.virtual_lamp_id), Gate::IfChanged);
         out.session.groups_dirty.insert(body.adapter_id);
     },
@@ -74,6 +78,9 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     SceneChangedEvent(body) => {
         republish_scene_select(out, body.adapter_id);
+    },
+    ClusterStateChangedEvent(_body) => {
+        wake_face(out);
     },
 }
 

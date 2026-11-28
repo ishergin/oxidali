@@ -1,3 +1,4 @@
+use dali2rust_api::ha::face::FaceTopics;
 use dali2rust_api::ha::HaTopics;
 use dali2rust_contracts::msg::{
     fixed_text_48, FixedItems, MqttRuleMessageEvent, MQTT_RULE_PAYLOAD_BYTES,
@@ -119,6 +120,11 @@ impl BridgeFilters {
             commands: topics.command_subscriptions().into(),
             own: topics.published_topic_filters().into(),
         }
+    }
+
+    pub(crate) fn add_face(&mut self, face: &FaceTopics) {
+        self.commands.extend(face.command_subscriptions());
+        self.own.extend(face.published_topic_filters());
     }
 
     fn covers(&self, topic: &str) -> bool {

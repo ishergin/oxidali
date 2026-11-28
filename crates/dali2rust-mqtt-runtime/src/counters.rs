@@ -25,6 +25,7 @@ pub struct MqttCounters {
     pub bus_backlog_peak: AtomicU32,
     pub terminal_event_publish_failed_total: AtomicU32,
     pub terminal_event_publish_retried_total: AtomicU32,
+    pub cluster_commands_refused_total: AtomicU32,
 }
 
 impl MqttCounters {

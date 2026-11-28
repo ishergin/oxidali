@@ -3,6 +3,7 @@ use dali2rust_api::ha::{
 };
 
 use crate::runtime::discovery::{announce, input_entities, input_view, Entity, Gate};
+use crate::runtime::face::note_face_event;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 
@@ -20,6 +21,7 @@ pub(super) fn publish_runtime_state(out: &mut HaOut<'_>, body: &dali2rust_contra
 }
 
 fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent, lamp_id: u8) {
+    note_face_event(out, [lamp_id]);
     let adapter_id = body.adapter_id;
     let key = (adapter_id, Entity::Lamp(lamp_id));
     if !out.session.is_announced(key) {
@@ -66,6 +68,9 @@ pub(super) fn clear_lamp_retained(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: 
 }
 
 pub(super) fn publish_groups(out: &mut HaOut<'_>, adapter_id: u8) {
+    if !out.session.role.publishes_own() {
+        return;
+    }
     let recheck = out.session.groups_dirty.remove(&adapter_id);
     for group in out.ports.read_port.ha_group_views(adapter_id) {
         let entity = Entity::Group(group.group_id);
@@ -78,6 +83,9 @@ pub(super) fn publish_groups(out: &mut HaOut<'_>, adapter_id: u8) {
 }
 
 pub(super) fn publish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) -> bool {
+    if !out.session.role.publishes_own() {
+        return false;
+    }
     let scenes = out.ports.read_port.ha_scene_views(adapter_id);
     if scenes.is_empty() {
         return false;

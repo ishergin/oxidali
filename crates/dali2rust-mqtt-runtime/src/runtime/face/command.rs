@@ -1,0 +1,77 @@
+use dali2rust_api::ha::face::{
+    face_channel_action, face_lamp_action, face_scene_action, face_scene_labels, FaceCommandTarget, FACE_COMMAND_UNPARSED,
+};
+use dali2rust_api::ha::SCENE_SELECT_NONE;
+use dali2rust_api::http::cluster_info_state::ClusterView;
+use dali2rust_api::http::cluster_lamps_state::ClusterLampAddressDto;
+use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
+use dali2rust_bus::worker_counters::bump;
+use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass};
+use dali2rust_platform::mqtt::MqttIncoming;
+
+use crate::runtime::bus_out::publish_command;
+use crate::runtime::face::reconcile::FaceSync;
+use crate::runtime::inbound::lamp_command;
+use crate::runtime::session::PAYLOAD_OFFLINE;
+use crate::runtime::worker::MqttWorkerPorts;
+
+pub const FACE_TARGET_UNKNOWN: &str = "not_found";
+
+pub(in crate::runtime) fn handle_face_command(ports: &MqttWorkerPorts, sync: &mut FaceSync, message: &MqttIncoming) -> bool {
+    let Some(target) = sync.topics.parse_command_topic(&message.topic) else {
+        return false;
+    };
+    let payload = message.payload.as_slice();
+    let outcome = match target {
+        FaceCommandTarget::Availability => {
+            sync.echo_online |= payload == PAYLOAD_OFFLINE.as_bytes();
+            return true;
+        }
+        FaceCommandTarget::Lamp(address) => lamp(ports, address, payload),
+        FaceCommandTarget::Channel(number) => channel(ports, number, payload),
+        FaceCommandTarget::SceneSelect => scene(ports, payload),
+    };
+    bump(&ports.counters.commands_received_total);
+    if let Err(refusal) = outcome {
+        log::warn!("mqtt: the cluster refused {}: {refusal}", message.topic);
+        bump(&ports.counters.cluster_commands_refused_total);
+    }
+    true
+}
+
+fn lamp(ports: &MqttWorkerPorts, address: ClusterLampAddressDto, payload: &[u8]) -> Result<(), &'static str> {
+    let lamps = ports.cluster.lamps.as_ref();
+    if address.node == lamps.own_node() {
+        let routed = lamp_command(ports, address.adapter, address.lamp, payload);
+        return if routed { Ok(()) } else { Err(FACE_COMMAND_UNPARSED) };
+    }
+    let dto = lamps.lamp(address.node, address.lamp).ok_or(FACE_TARGET_UNKNOWN)?;
+    send(ports, face_lamp_action(&dto, lamps.command_refusal(), payload)?)
+}
+
+fn channel(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> Result<(), &'static str> {
+    ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
+    let view = ClusterView::read(ports.cluster.info.as_ref());
+    let record = view.record(ClusterRecordKind::Channel, number).ok_or(FACE_TARGET_UNKNOWN)?;
+    send(ports, face_channel_action(&record, payload)?)
+}
+
+fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
+    let wanted = String::from_utf8_lossy(payload);
+    let wanted = wanted.trim();
+    if wanted == SCENE_SELECT_NONE {
+        return Ok(());
+    }
+    ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
+    let view = ClusterView::read(ports.cluster.info.as_ref());
+    let mut scenes: Vec<ClusterRecordDto> = view.records(ClusterRecordKind::Scene).collect();
+    scenes.sort_by_key(|scene| scene.number);
+    let labels = face_scene_labels(&scenes);
+    let index = labels.iter().position(|label| label == wanted).ok_or(FACE_TARGET_UNKNOWN)?;
+    send(ports, face_scene_action(&scenes[index]))
+}
+
+fn send(ports: &MqttWorkerPorts, action: ClusterAction) -> Result<(), &'static str> {
+    publish_command(ports, ClusterCommandCommand { action, source: ClusterSourceClass::HomeAssistant, hold_hcl: true });
+    Ok(())
+}
