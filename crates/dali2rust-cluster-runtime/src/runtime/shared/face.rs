@@ -1,6 +1,6 @@
 use dali2rust_domain::registry::{cluster_face, ClusterFace, FaceHearing, HeardFace, OwnFace};
 
-use crate::frame::{Header, NODE_COUNT};
+use crate::frame::{Header, Hello, NODE_COUNT};
 use crate::presence::{elapsed_ms, HeardBoard, OwnMode, PresenceTiming, Roster};
 
 use super::PresenceState;
@@ -47,6 +47,11 @@ impl PresenceState {
     pub(crate) fn face_flag_unheard(&self, roster: &Roster<'_>) -> bool {
         let unheard = |board: &&HeardBoard| roster.live(board) && board.ha_face.is_none() && Self::patient(roster, board);
         self.others(roster).any(|board| unheard(&board))
+    }
+
+    pub(crate) fn hello_is_news(&self, header: &Header, hello: &Hello) -> bool {
+        let board = self.table.iter().find(|board| board.mac == header.sender_mac);
+        board.is_some_and(|board| board.ha_face != Some(hello.ha_face))
     }
 
     pub(crate) fn starts_run(&self, header: &Header, now_ms: u32, timing: PresenceTiming) -> bool {

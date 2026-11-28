@@ -18,6 +18,7 @@ pub(crate) struct HelloTurn {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct HelloPlan {
     sent: Option<(bool, u32)>,
+    owed: bool,
 }
 
 impl HelloPlan {
@@ -26,23 +27,31 @@ impl HelloPlan {
             return true;
         };
         let since_ms = elapsed_ms(turn.now_ms, at_ms);
-        let answers = turn.heard && since_ms >= turn.timing.pulse_period_ms();
+        let answers = (turn.heard || self.owed) && since_ms >= turn.timing.pulse_period_ms();
         let asks = turn.unheard && since_ms >= turn.timing.liveness_ms();
         flag != turn.flag || answers || asks
     }
 
+    pub(crate) fn owe(&mut self) {
+        self.owed = true;
+    }
+
     pub(crate) fn note_sent(&mut self, flag: bool, now_ms: u32) {
         self.sent = Some((flag, now_ms));
+        self.owed = false;
     }
 
     pub(crate) fn stop(&mut self) {
-        self.sent = None;
+        *self = Self::default();
     }
 }
 
 impl NodeSender<'_> {
     pub(super) fn exchange_hellos(&mut self, reading: &Reading, running: bool, now_ms: u32) -> bool {
         let heard = self.ports.presence.take_hello_heard() && running;
+        if self.ports.presence.take_hello_news() && running {
+            self.hello.owe();
+        }
         self.say_hello(reading, (running, heard), now_ms);
         self.ports.presence.take_run_hello_heard() && running
     }

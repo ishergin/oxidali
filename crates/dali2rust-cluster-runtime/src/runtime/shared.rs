@@ -209,6 +209,7 @@ pub struct ClusterPresence {
     epoch_source: EpochSource,
     boot_epoch: OnceLock<u32>,
     hello_heard: AtomicBool,
+    hello_news: AtomicBool,
     run_hello_heard: AtomicBool,
     block_settled: AtomicBool,
 }
@@ -221,6 +222,7 @@ impl ClusterPresence {
             epoch_source,
             boot_epoch: OnceLock::new(),
             hello_heard: AtomicBool::new(false),
+            hello_news: AtomicBool::new(false),
             run_hello_heard: AtomicBool::new(false),
             block_settled: AtomicBool::new(false),
         }
@@ -293,17 +295,18 @@ impl ClusterPresence {
             bump(&counters.stale_link_frames_total);
             return None;
         }
+        let news = matches!(&decoded.frame, Frame::Hello(hello) if state.hello_is_news(&decoded.header, hello));
         let admitted = state.take(decoded, delivery, self.timing, counters);
         let eras = Eras { info: caches.info.era(), lamps: caches.lamps.era(), inputs: caches.inputs.era(decoded.header.node_no) };
         let starts_run = matches!(decoded.frame, Frame::Hello(_)) && state.starts_run(&decoded.header, delivery.now_ms, self.timing);
-        Some((admitted, HeardAt { now_ms: delivery.now_ms, eras, own_node: state.own.node_no, starts_run }))
+        Some((admitted, HeardAt { now_ms: delivery.now_ms, eras, own_node: state.own.node_no, starts_run, news }))
     }
 
     fn hear_member(&self, decoded: &Decoded<'_>, at: HeardAt, counters: &ClusterCounters, caches: Caches<'_>) {
         let header = &decoded.header;
         let lamp_at = LampArrival { node: header.node_no, mac: header.sender_mac, epoch: header.boot_epoch, now_ms: at.now_ms };
         match &decoded.frame {
-            Frame::Hello(_) => self.hear_hello(at.starts_run),
+            Frame::Hello(_) => self.hear_hello(at),
             Frame::ChannelSceneInfo(page) => feed_info(caches.info, header, page, at, counters),
             Frame::LampState(page) => drop(caches.lamps.take_state(lamp_at, page, at.eras.lamps)),
             Frame::LampInfo(page) => drop(caches.lamps.take_info(lamp_at, page, at.eras.lamps)),
@@ -320,15 +323,22 @@ impl ClusterPresence {
         self.block_settled.load(Relaxed)
     }
 
-    fn hear_hello(&self, starts_run: bool) {
+    fn hear_hello(&self, at: HeardAt) {
         self.hello_heard.store(true, Relaxed);
-        if starts_run {
+        if at.news {
+            self.hello_news.store(true, Relaxed);
+        }
+        if at.starts_run {
             self.run_hello_heard.store(true, Relaxed);
         }
     }
 
     pub(crate) fn take_hello_heard(&self) -> bool {
         self.hello_heard.swap(false, Relaxed)
+    }
+
+    pub(crate) fn take_hello_news(&self) -> bool {
+        self.hello_news.swap(false, Relaxed)
     }
 
     pub(crate) fn take_run_hello_heard(&self) -> bool {
@@ -580,6 +590,7 @@ struct HeardAt {
     eras: Eras,
     own_node: u8,
     starts_run: bool,
+    news: bool,
 }
 
 fn feed_info(

@@ -539,3 +539,15 @@ fn only_the_hello_of_a_run_that_just_began_asks_for_every_page_again() {
     assert!(presence.take_hello_heard(), "an answer or a changed flag is still heard");
     assert!(!presence.take_run_hello_heard(), "but it re-pages nothing");
 }
+
+#[test]
+fn a_hello_is_news_only_when_it_brings_a_flag_not_heard_from_that_board() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, false), presence.link(), START_MS);
+    assert!(presence.take_hello_news(), "a first flag is news");
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 3, false), presence.link(), START_MS);
+    assert!(!presence.take_hello_news(), "the same flag again is an answer, not news");
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 4, true), presence.link(), START_MS);
+    assert!(presence.take_hello_news(), "a changed flag is news");
+}
