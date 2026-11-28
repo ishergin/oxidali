@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use dali2rust_contracts::msg::{ClusterBirthMark, FixedText32};
-use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
+use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartLamps, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 
 use super::*;
 use crate::info::{ClusterInfoReadPort, InfoHeldView};
@@ -97,7 +97,7 @@ impl ClusterInfoReadPort for World {
 impl ClusterPartReadPort for World {
     fn cluster_part(&self, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView> {
         let record = self.parts.iter().find(|(at, _)| (*at, 0) == (adapter, local)).map(|(_, record)| *record)?;
-        Some(ClusterPartView { kind, adapter, local, record, send: true, accept: true, revision: 1 })
+        Some(ClusterPartView { kind, adapter, local, record, send: true, accept: true, revision: 1, lamps: ClusterPartLamps::default() })
     }
 
     fn cluster_part_keys(&self, kind: ClusterRecordKind) -> ClusterPartKeys {

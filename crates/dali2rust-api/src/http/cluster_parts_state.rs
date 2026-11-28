@@ -88,6 +88,7 @@ mod tests {
             send: true,
             accept: false,
             revision: 6,
+            lamps: dali2rust_domain::registry::ClusterPartLamps::default(),
         }
     }
 

@@ -8,9 +8,11 @@ use dali2rust_domain::registry::{
 use dali2rust_platform::slice_store::StoreError;
 
 use super::cluster_settings::ClusterRefusal;
+use serde::de::DeserializeOwned;
+
 use super::persistence_slices::{
-    decode_versioned_slice, PersistableClusterPart, PersistableClusterPartsSlice, CLUSTER_CHANNEL_PARTS_SLICE_VERSION,
-    CLUSTER_SCENE_PARTS_SLICE_VERSION,
+    decode_versioned_slice, PersistableChannelPart, PersistableChannelPartsSlice, PersistableClusterPart,
+    PersistableClusterPartsSlice, CLUSTER_CHANNEL_PARTS_SLICE_VERSION, CLUSTER_SCENE_PARTS_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore};
 
@@ -22,6 +24,7 @@ pub(crate) struct ClusterPartEntry {
     pub local: u8,
     pub link: ClusterPartLink,
     pub revision: u32,
+    pub taken: bool,
 }
 
 impl ClusterPartEntry {
@@ -116,6 +119,10 @@ pub(crate) fn plan_part_edit(inner: &Inner, command: &ClusterPartUpdateCommand) 
     let (kind, adapter, local) = (command.kind, command.adapter, command.local);
     let set = inner.cluster_parts.set(kind);
     let held = set.entry(adapter, local);
+    let relinks = |held: &ClusterPartEntry| command.link.is_none_or(|link| link.record != held.link.record);
+    if held.is_some_and(|held| held.taken && relinks(held)) {
+        return Err(ClusterRefusal::Record(ClusterRecordConflict::PartComposed));
+    }
     let Some(link) = command.link else {
         return held.map(|_| PartEdit::Remove { kind, adapter, local }).ok_or(ClusterRefusal::PartNotFound);
     };
@@ -130,7 +137,7 @@ pub(crate) fn plan_part_edit(inner: &Inner, command: &ClusterPartUpdateCommand) 
     linked(PartKey { kind, adapter, local }, held, link, command.replaces)
 }
 
-fn check_link(inner: &Inner, kind: ClusterRecordKind, link: &ClusterPartLink) -> Result<(), ClusterRefusal> {
+pub(crate) fn check_link(inner: &Inner, kind: ClusterRecordKind, link: &ClusterPartLink) -> Result<(), ClusterRefusal> {
     let record = link.record;
     if !is_cluster_record_number(record.number) || record.mark.generation == 0 {
         return Err(ClusterRefusal::OutOfRange);
@@ -168,7 +175,8 @@ fn linked(
         None => 1,
     };
     let PartKey { kind, adapter, local } = key;
-    Ok(PartEdit::Put { kind, entry: ClusterPartEntry { adapter, local, link, revision } })
+    let taken = held.is_some_and(|held| held.taken);
+    Ok(PartEdit::Put { kind, entry: ClusterPartEntry { adapter, local, link, revision, taken } })
 }
 
 fn check_replaces(held: &ClusterPartEntry, link: &ClusterPartLink, replaces: Option<u32>) -> Result<(), ClusterRefusal> {
@@ -182,7 +190,7 @@ fn check_replaces(held: &ClusterPartEntry, link: &ClusterPartLink, replaces: Opt
     }
 }
 
-fn part_view(kind: ClusterRecordKind, entry: &ClusterPartEntry) -> ClusterPartView {
+fn part_view(inner: &Inner, kind: ClusterRecordKind, entry: &ClusterPartEntry) -> ClusterPartView {
     ClusterPartView {
         kind,
         adapter: entry.adapter,
@@ -191,13 +199,14 @@ fn part_view(kind: ClusterRecordKind, entry: &ClusterPartEntry) -> ClusterPartVi
         send: entry.link.send,
         accept: entry.link.accept,
         revision: entry.revision,
+        lamps: super::cluster_channel_lamps::part_lamps(inner, kind, entry),
     }
 }
 
 impl ClusterPartReadPort for RegistryStore {
     fn cluster_part(&self, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView> {
         let g = self.read_inner();
-        g.cluster_parts.set(kind).entry(adapter, local).map(|entry| part_view(kind, entry))
+        g.cluster_parts.set(kind).entry(adapter, local).map(|entry| part_view(&g, kind, entry))
     }
 
     fn cluster_part_keys(&self, kind: ClusterRecordKind) -> ClusterPartKeys {
@@ -205,21 +214,51 @@ impl ClusterPartReadPort for RegistryStore {
     }
 }
 
-fn persistable_parts(set: &ClusterPartSet) -> PersistableClusterPartsSlice {
-    let part = |entry: &ClusterPartEntry| PersistableClusterPart {
-        adapter: entry.adapter,
-        local: entry.local,
-        number: entry.link.record.number,
-        generation: entry.link.record.mark.generation,
-        nonce: entry.link.record.mark.nonce,
-        send: entry.link.send,
-        accept: entry.link.accept,
-        revision: entry.revision,
-    };
-    PersistableClusterPartsSlice { parts: set.entries.iter().map(part).collect() }
+pub(crate) trait StoredPart: Sized {
+    fn of(entry: &ClusterPartEntry) -> Self;
+    fn entry(&self) -> Option<ClusterPartEntry>;
 }
 
-pub(crate) fn persistable_channel_parts(inner: &Inner) -> PersistableClusterPartsSlice {
+impl StoredPart for PersistableClusterPart {
+    fn of(entry: &ClusterPartEntry) -> Self {
+        Self {
+            adapter: entry.adapter,
+            local: entry.local,
+            number: entry.link.record.number,
+            generation: entry.link.record.mark.generation,
+            nonce: entry.link.record.mark.nonce,
+            send: entry.link.send,
+            accept: entry.link.accept,
+            revision: entry.revision,
+        }
+    }
+
+    fn entry(&self) -> Option<ClusterPartEntry> {
+        let fits = self.adapter < MAX_ADAPTERS && self.local < CLUSTER_PART_LOCALS;
+        let names = is_cluster_record_number(self.number) && self.generation >= 1 && self.revision >= 1;
+        let mark = ClusterBirthMark { generation: self.generation, nonce: self.nonce };
+        let record = ClusterRecordRef { number: self.number, mark };
+        let link = ClusterPartLink { record, send: self.send, accept: self.accept };
+        let entry = ClusterPartEntry { adapter: self.adapter, local: self.local, link, revision: self.revision, taken: false };
+        (fits && names).then_some(entry)
+    }
+}
+
+impl StoredPart for PersistableChannelPart {
+    fn of(entry: &ClusterPartEntry) -> Self {
+        Self { part: PersistableClusterPart::of(entry), taken: entry.taken }
+    }
+
+    fn entry(&self) -> Option<ClusterPartEntry> {
+        self.part.entry().map(|entry| ClusterPartEntry { taken: self.taken, ..entry })
+    }
+}
+
+fn persistable_parts<P: StoredPart>(set: &ClusterPartSet) -> PersistableClusterPartsSlice<P> {
+    PersistableClusterPartsSlice { parts: set.entries.iter().map(P::of).collect() }
+}
+
+pub(crate) fn persistable_channel_parts(inner: &Inner) -> PersistableChannelPartsSlice {
     persistable_parts(&inner.cluster_parts.channels)
 }
 
@@ -227,20 +266,10 @@ pub(crate) fn persistable_scene_parts(inner: &Inner) -> PersistableClusterPartsS
     persistable_parts(&inner.cluster_parts.scenes)
 }
 
-fn stored_entry(part: &PersistableClusterPart) -> Option<ClusterPartEntry> {
-    let fits = part.adapter < MAX_ADAPTERS && part.local < CLUSTER_PART_LOCALS;
-    let names = is_cluster_record_number(part.number) && part.generation >= 1 && part.revision >= 1;
-    let mark = ClusterBirthMark { generation: part.generation, nonce: part.nonce };
-    let record = ClusterRecordRef { number: part.number, mark };
-    let link = ClusterPartLink { record, send: part.send, accept: part.accept };
-    let entry = ClusterPartEntry { adapter: part.adapter, local: part.local, link, revision: part.revision };
-    (fits && names).then_some(entry)
-}
-
-pub(crate) fn stored_parts(slice: &PersistableClusterPartsSlice) -> Option<ClusterPartSet> {
+pub(crate) fn stored_parts<P: StoredPart>(slice: &PersistableClusterPartsSlice<P>) -> Option<ClusterPartSet> {
     let mut set = ClusterPartSet::preallocated();
     for part in &slice.parts {
-        let entry = stored_entry(part)?;
+        let entry = part.entry()?;
         let later = set.entries.last().is_none_or(|last| last.key() < entry.key());
         let same_record = |held: &ClusterPartEntry| held.link.record.number == entry.link.record.number;
         let twice = set.entries.iter().filter(|held| held.adapter == entry.adapter).any(same_record);
@@ -252,14 +281,18 @@ pub(crate) fn stored_parts(slice: &PersistableClusterPartsSlice) -> Option<Clust
     Some(set)
 }
 
-fn decode_parts(bytes: &[u8], version: u32, what: &str) -> Result<PersistableClusterPartsSlice, StoreError> {
-    let slice = decode_versioned_slice::<PersistableClusterPartsSlice>(bytes, version)
+fn decode_parts<P: StoredPart + DeserializeOwned>(
+    bytes: &[u8],
+    version: u32,
+    what: &str,
+) -> Result<PersistableClusterPartsSlice<P>, StoreError> {
+    let slice = decode_versioned_slice::<PersistableClusterPartsSlice<P>>(bytes, version)
         .map_err(|e| StoreError::Backend(e.to_string()))?;
     stored_parts(&slice).ok_or_else(|| StoreError::Backend(format!("{what} refused: cluster_parts_inconsistent")))?;
     Ok(slice)
 }
 
-pub(crate) fn decode_channel_parts(bytes: &[u8]) -> Result<PersistableClusterPartsSlice, StoreError> {
+pub(crate) fn decode_channel_parts(bytes: &[u8]) -> Result<PersistableChannelPartsSlice, StoreError> {
     decode_parts(bytes, CLUSTER_CHANNEL_PARTS_SLICE_VERSION, "cluster channel parts")
 }
 
@@ -267,12 +300,12 @@ pub(crate) fn decode_scene_parts(bytes: &[u8]) -> Result<PersistableClusterParts
     decode_parts(bytes, CLUSTER_SCENE_PARTS_SLICE_VERSION, "cluster scene parts")
 }
 
-fn hydrate_parts(inner: &mut Inner, kind: ClusterRecordKind, slice: &PersistableClusterPartsSlice) {
+fn hydrate_parts<P: StoredPart>(inner: &mut Inner, kind: ClusterRecordKind, slice: &PersistableClusterPartsSlice<P>) {
     *inner.cluster_parts.set_mut(kind) = stored_parts(slice).unwrap_or_else(ClusterPartSet::preallocated);
     super::cluster_copies::prune_copies(inner, kind);
 }
 
-pub(crate) fn hydrate_channel_parts_inner(inner: &mut Inner, slice: &PersistableClusterPartsSlice) {
+pub(crate) fn hydrate_channel_parts_inner(inner: &mut Inner, slice: &PersistableChannelPartsSlice) {
     hydrate_parts(inner, ClusterRecordKind::Channel, slice);
 }
 
@@ -346,7 +379,8 @@ mod tests {
         let given = link(reference(FOREIGN, 4, 77), false);
         put(&store, CHANNEL, 0, 3, given).expect("linked");
         let (record, send, accept, revision) = (given.record, false, true, 1);
-        let expected = ClusterPartView { kind: CHANNEL, adapter: 0, local: 3, record, send, accept, revision };
+        let lamps = dali2rust_domain::registry::ClusterPartLamps::default();
+        let expected = ClusterPartView { kind: CHANNEL, adapter: 0, local: 3, record, send, accept, revision, lamps };
         assert_eq!(store.cluster_part(CHANNEL, 0, 3), Some(expected));
         assert_eq!(store.cluster_part(SCENE, 0, 3), None);
     }
@@ -397,7 +431,7 @@ mod tests {
     #[test]
     fn a_part_of_an_adapter_the_node_no_longer_has_is_read_and_removed_but_not_written() {
         let store = RegistryStore::with_adapter_count(1);
-        let slice = PersistableClusterPartsSlice { parts: vec![stored(1, 2, FOREIGN)] };
+        let slice = PersistableClusterPartsSlice { parts: vec![channel(stored(1, 2, FOREIGN))] };
         hydrate_channel_parts_inner(&mut store.write_inner(), &slice);
         assert_eq!(revision(&store, CHANNEL, 1, 2), Some(3));
         let changed = put(&store, CHANNEL, 1, 2, link(reference(FOREIGN, 2, 9), false));
@@ -494,6 +528,10 @@ mod tests {
         assert_eq!(store.cluster_settings_view().cluster_name, "");
     }
 
+    fn channel(part: PersistableClusterPart) -> PersistableChannelPart {
+        PersistableChannelPart { part, taken: false }
+    }
+
     fn stored(adapter: u8, local: u8, number: u8) -> PersistableClusterPart {
         let (generation, nonce, revision) = (2, 9, 3);
         PersistableClusterPart { adapter, local, number, generation, nonce, send: true, accept: false, revision }
@@ -535,7 +573,7 @@ mod tests {
         for (case, break_it) in BREAKS {
             let mut parts = held.clone();
             break_it(&mut parts);
-            let data = PersistableClusterPartsSlice { parts };
+            let data = PersistableClusterPartsSlice { parts: parts.into_iter().map(channel).collect() };
             let envelope = PersistenceEnvelope { version: CLUSTER_CHANNEL_PARTS_SLICE_VERSION, data };
             let bytes = encode_persistence_blob(&envelope).expect("encode");
             assert!(decode_channel_parts(&bytes).is_err(), "{case}");

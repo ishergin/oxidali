@@ -1,7 +1,9 @@
 use dali2rust_contracts::msg::ClusterRecordKind::{self, Channel, Scene};
+use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
 use dali2rust_domain::registry::{
-    ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterPartView, ClusterRecordNumbers,
-    ClusterRecordReadPort, ClusterRecordView, MAX_CLUSTER_COPIES_PER_KIND,
+    ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
+    ClusterPartView, ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView, GroupOccupancy,
+    MAX_CLUSTER_COPIES_PER_KIND,
 };
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 
@@ -20,6 +22,8 @@ const NOW_MS: u32 = 5_000;
 const OWN_NUMBER: u8 = 34;
 const FOREIGN_NUMBER: u8 = 3;
 const MARK: BirthMark = BirthMark { generation: 1, nonce: 0xfeed };
+const WIDEST_LAMPS: u64 = u64::MAX;
+const WIDEST_GROUP_NAME: &str = "A group name that fills all of the sixty-four bytes it may hold!";
 
 fn record(number: u8, name: &str, revision: u32) -> InfoElement<'_> {
     InfoElement::ChannelRecord(Record { id: RecordRef { number, mark: MARK }, name, revision })
@@ -168,13 +172,13 @@ fn a_record_outside_the_sender_s_block_is_skipped_and_proves_nothing() {
 }
 
 #[test]
-fn elements_of_later_slices_are_skipped_without_failing_the_set() {
+fn group_maps_group_names_and_lamp_maps_are_kept_and_scene_names_skipped() {
     let mut cache = placed_cache();
     let name = LocalName { adapter: 0, number: 1, name: "Kitchen" };
     let mut mapped = channel_part(5, OWN_NUMBER);
-    mapped.desired_lamps = 0b101;
+    (mapped.taken, mapped.desired_lamps, mapped.written_lamps) = (true, 0b101, 0b001);
     let elements = [
-        InfoElement::GroupMap(GroupMap { adapter: 0, occupied: 0xffff }),
+        InfoElement::GroupMap(GroupMap { adapter: 0, occupied: 0x0022 }),
         InfoElement::GroupName(name),
         InfoElement::SceneName(name),
         InfoElement::ChannelPart(mapped),
@@ -182,10 +186,15 @@ fn elements_of_later_slices_are_skipped_without_failing_the_set() {
     ];
     let tally = feed(&mut cache, &page_bytes(1, 0, true, &elements), EPOCH);
     assert!(tally.taken);
-    assert_eq!(tally.skipped, 4);
-    let part = cache.shown(NODE).and_then(|set| set.part_view(Channel, 0, 5)).expect("the part is kept");
+    assert_eq!(tally.skipped, 1, "only the scene name belongs to a later slice");
+    let set = cache.shown(NODE).expect("held");
+    let part = set.part_view(Channel, 0, 5).expect("the part is kept");
     assert_eq!((part.record.number, part.send, part.accept, part.revision), (OWN_NUMBER, true, false, 4));
-    assert_eq!(cache.held(NODE, NOW_MS).map(|held| held.skipped), Some(4));
+    assert_eq!(part.lamps, ClusterPartLamps { taken: true, desired: 0b101, written: 0b001 });
+    assert_eq!(set.group_map(0), Some(0x0022));
+    assert_eq!(set.group_map(1), None);
+    assert_eq!(set.group_name(0, 1).map(|name| name.as_str()), Some("Kitchen"));
+    assert_eq!(set.group_name(0, 2), None);
 }
 
 #[test]
@@ -264,7 +273,9 @@ impl ClusterRecordReadPort for OwnPorts {
 impl ClusterPartReadPort for OwnPorts {
     fn cluster_part(&self, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView> {
         let record = RecordRef { number: FOREIGN_NUMBER, mark: MARK };
-        Some(ClusterPartView { kind, adapter, local, record, send: true, accept: true, revision: 1 })
+        let lamps = ClusterPartLamps { taken: kind == ClusterRecordKind::Channel, desired: WIDEST_LAMPS, written: WIDEST_LAMPS >> 1 };
+        let lamps = if kind == ClusterRecordKind::Channel { lamps } else { ClusterPartLamps::default() };
+        Some(ClusterPartView { kind, adapter, local, record, send: true, accept: true, revision: 1, lamps })
     }
 
     fn cluster_part_keys(&self, _kind: ClusterRecordKind) -> ClusterPartKeys {
@@ -275,10 +286,28 @@ impl ClusterPartReadPort for OwnPorts {
     }
 }
 
+impl ClusterGroupMapReadPort for OwnPorts {
+    fn group_occupancy(&self, _adapter: u8) -> Option<GroupOccupancy> {
+        Some(GroupOccupancy { gear: u16::MAX, ..GroupOccupancy::default() })
+    }
+
+    fn group_name(&self, _adapter: u8, _group: u8) -> Option<FixedText64> {
+        Some(fixed_text_64(WIDEST_GROUP_NAME))
+    }
+
+    fn unapplied_groups(&self, _adapter: u8) -> u16 {
+        0
+    }
+
+    fn bound_lamps(&self, _adapter: u8) -> u64 {
+        WIDEST_LAMPS
+    }
+}
+
 #[test]
 fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     let mut own = placed_set();
-    own.fill(NODE, &OwnPorts, &OwnPorts);
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
     let mut cache = placed_cache();
     let mut cursor = PageCursor::new(1);
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
@@ -291,6 +320,9 @@ fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     assert_eq!(*shown, *own);
     assert_eq!(cache.counts(NODE, Channel), Some((1, 2)));
     assert_eq!(cache.counts(NODE, Scene), Some((1, 2)));
+    assert_eq!(shown.group_map(7), Some(u16::MAX));
+    assert_eq!(shown.group_name(7, 15).map(|name| name.as_str()), Some(WIDEST_GROUP_NAME));
+    assert_eq!(shown.part_view(Channel, 7, 15).map(|part| part.lamps.desired), Some(WIDEST_LAMPS));
 }
 
 #[test]
@@ -329,7 +361,7 @@ impl ClusterCopyReadPort for EveryCopy {
 fn the_widest_set_with_every_copy_goes_out_whole_and_its_copies_reach_their_home_as_take_back_offers() {
     assert_eq!(COPY_NAME.len(), 64);
     let mut own = placed_set();
-    own.fill(NODE, &OwnPorts, &OwnPorts);
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
     let mut copies = placed_copy_set();
     copies.fill(&EveryCopy);
     let mut cache = placed_cache();

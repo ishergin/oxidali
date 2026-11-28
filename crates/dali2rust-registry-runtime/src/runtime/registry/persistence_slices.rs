@@ -18,7 +18,7 @@ pub const POLICIES_SLICE_VERSION: u32 = 2;
 pub const HOME_ASSISTANT_SETTINGS_SLICE_VERSION: u32 = 2;
 pub const DISPLAY_SETTINGS_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SETTINGS_SLICE_VERSION: u32 = 2;
-pub const CLUSTER_CHANNEL_PARTS_SLICE_VERSION: u32 = 1;
+pub const CLUSTER_CHANNEL_PARTS_SLICE_VERSION: u32 = 2;
 pub const CLUSTER_SCENE_PARTS_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
@@ -258,9 +258,23 @@ pub struct PersistableClusterCopy {
     pub revision: u32,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct PersistableClusterPartsSlice {
-    pub parts: Vec<PersistableClusterPart>,
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableClusterPartsSlice<P = PersistableClusterPart> {
+    pub parts: Vec<P>,
+}
+
+impl<P> Default for PersistableClusterPartsSlice<P> {
+    fn default() -> Self {
+        Self { parts: Vec::new() }
+    }
+}
+
+pub type PersistableChannelPartsSlice = PersistableClusterPartsSlice<PersistableChannelPart>;
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableChannelPart {
+    pub part: PersistableClusterPart,
+    pub taken: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

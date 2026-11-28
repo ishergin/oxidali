@@ -23,7 +23,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
-    ClusterCopyReadPort, ClusterInputReadPort, ClusterLampReadPort, ClusterPartReadPort, ClusterRecordReadPort, ClusterSettingsReadPort,
+    ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterInputReadPort, ClusterLampReadPort, ClusterPartReadPort, ClusterRecordReadPort, ClusterSettingsReadPort,
     ClusterSettingsView, ClusterWire, AdapterReadPort, DaliSettingsReadPort, HomeAssistantSettingsReadPort,
 };
 use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, MAX_CLUSTER_DATAGRAM_BYTES};
@@ -74,6 +74,7 @@ pub const CLUSTER_WORKER_HANDLED_EVENTS: &[&str] = &[
     "RuntimeStateChangedEvent",
     "VirtualLampChangedEvent",
     "GroupMatrixChangedEvent",
+    "GroupChangedEvent",
     "PhysicalDeviceChangedEvent",
     "HomeAssistantSettingsChangedEvent",
     "DaliInputEventObservedEvent",
@@ -95,6 +96,7 @@ pub struct ClusterWorkerPorts {
     pub counters: Arc<ClusterCounters>,
     pub records: Arc<dyn ClusterRecordReadPort>,
     pub parts: Arc<dyn ClusterPartReadPort>,
+    pub groups: Arc<dyn ClusterGroupMapReadPort>,
     pub copies: Arc<dyn ClusterCopyReadPort>,
     pub adapters: Arc<dyn AdapterReadPort>,
     pub info: Arc<ClusterInfo>,
@@ -349,7 +351,8 @@ impl<'a> NodeSender<'a> {
         let timing = self.ports.presence.timing();
         let split = self.ports.presence.own_status().block == BlockState::Contested;
         let turn = Turn { running, node: reading.settings.node_number, now_ms, hello, split, timing };
-        let own = OwnInfo { records: &*self.ports.records, parts: &*self.ports.parts, copies: &*self.ports.copies };
+        let ports = &self.ports;
+        let own = OwnInfo { records: &*ports.records, parts: &*ports.parts, groups: &*ports.groups, copies: &*ports.copies };
         self.announcer.plan(turn, own);
         self.lamp_announcer.plan(turn, OwnLamps { lamps: &*self.ports.lamps, parts: &*self.ports.parts });
         self.plan_inputs(reading, turn);
@@ -575,6 +578,10 @@ impl<'a> NodeSender<'a> {
                     BusEventPayload::ClusterSettingsChangedEvent(_) => self.on_settings_changed(),
                     BusEventPayload::DaliInputEventObservedEvent(observed) => self.on_input_event(observed),
                     BusEventPayload::InputDeviceChangedEvent(_) => self.input_announcer.note_changed(),
+                    BusEventPayload::GroupMatrixChangedEvent(_) | BusEventPayload::GroupChangedEvent(_) => {
+                        self.announcer.note_settings_changed();
+                        self.forward(&event.payload, event.meta.correlation_id);
+                    }
                     fact => self.forward(fact, event.meta.correlation_id),
                 }
             }

@@ -124,7 +124,8 @@ pub(crate) fn publish_unbound_lamps(
     }
 }
 
-pub const REGISTRY_REQUIRED_EVENTS: &[&str] = &["OperationWorkerSignalEvent", "RegistrySliceReloadedEvent"];
+pub const REGISTRY_REQUIRED_EVENTS: &[&str] =
+    &["OperationWorkerSignalEvent", "RegistrySliceReloadedEvent", "ClusterLampsCommittedEvent"];
 
 pub(crate) fn publish_config_write_signal(
     publisher: &BusPublisher,

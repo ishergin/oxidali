@@ -5,6 +5,8 @@ use dali2rust_contracts::msg::{
     ConfigWriteResource, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
 };
 
+use dali2rust_domain::registry::ClusterRecordConflict;
+
 use crate::runtime::registry::config_write_stage::ConfigWriteRejection;
 use crate::runtime::registry::publish::{publish_group_changed, publish_group_matrix_changed};
 use crate::runtime::registry::RegistryStore;
@@ -36,6 +38,12 @@ impl MetadataCommand for GroupMetadataUpdateCommand {
             self.ha_entity_enabled,
         );
         publish_group_changed(publisher, corr, self.adapter_id, self.group_id);
+    }
+
+    fn refusal(&self, store: &RegistryStore) -> Option<&'static str> {
+        let names = self.patch_mask & GroupMetadataUpdateCommand::PATCH_NAME != 0 && !self.name.is_empty();
+        let linked = names && store.is_channel_group(self.adapter_id, self.group_id);
+        linked.then_some(ClusterRecordConflict::GroupLinked.message())
     }
 
     fn applied_counter(counters: &RegistryCommandCounters) -> &AtomicU32 {

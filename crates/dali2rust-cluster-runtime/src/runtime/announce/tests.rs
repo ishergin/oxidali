@@ -44,6 +44,24 @@ impl ClusterPartReadPort for FullBlock {
     }
 }
 
+impl dali2rust_domain::registry::ClusterGroupMapReadPort for FullBlock {
+    fn group_occupancy(&self, _adapter: u8) -> Option<dali2rust_domain::registry::GroupOccupancy> {
+        None
+    }
+
+    fn group_name(&self, _adapter: u8, _group: u8) -> Option<dali2rust_contracts::msg::FixedText64> {
+        None
+    }
+
+    fn unapplied_groups(&self, _adapter: u8) -> u16 {
+        0
+    }
+
+    fn bound_lamps(&self, _adapter: u8) -> u64 {
+        0
+    }
+}
+
 impl ClusterCopyReadPort for FullBlock {
     fn cluster_copy(&self, _kind: ClusterRecordKind, _record: crate::frame::RecordRef) -> Option<ClusterRecordView> {
         None
@@ -82,7 +100,7 @@ impl Rig {
     fn turn(&mut self, now_ms: u32, running: bool, hello: bool) {
         let node = self.block.node;
         let turn = Turn { running, node, now_ms, hello, split: self.split, timing: self.timing };
-        let own = OwnInfo { records: &self.block, parts: &self.block, copies: &self.block };
+        let own = OwnInfo { records: &self.block, parts: &self.block, groups: &self.block, copies: &self.block };
         self.announcer.plan(turn, own);
         if self.announcer.page_due(now_ms) {
             let tag = cluster_tag("hall");

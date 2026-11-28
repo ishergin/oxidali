@@ -16,7 +16,8 @@ use super::store::{Inner, RegistryStore};
 
 fn group_view(inner: &Inner, adapter_id: u8, group_id: u8) -> Option<HaGroupView> {
     let record = group_record(inner, adapter_id, group_id);
-    if !record.ha_entity_enabled || group_members(inner, adapter_id, group_id).is_empty() {
+    let taken = super::cluster_channel_lamps::taken_groups(inner, adapter_id) & (1 << group_id) != 0;
+    if taken || !record.ha_entity_enabled || group_members(inner, adapter_id, group_id).is_empty() {
         return None;
     }
     Some(HaGroupView {

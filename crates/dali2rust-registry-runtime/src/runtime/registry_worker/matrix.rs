@@ -27,6 +27,10 @@ pub(super) trait MetadataCommand {
 
     fn apply_and_publish(&self, publisher: &BusPublisher, corr: u64, store: &RegistryStore);
 
+    fn refusal(&self, _store: &RegistryStore) -> Option<&'static str> {
+        None
+    }
+
     fn applied_counter(counters: &RegistryCommandCounters) -> &AtomicU32;
 }
 
@@ -36,6 +40,10 @@ pub(super) fn handle_metadata<M: MetadataCommand>(ctx: &CommandCtx<'_>, body: &M
     }
     if body.id() >= M::ID_COUNT {
         ctx.confirm_failed(ErrorCode::InvalidValue, M::ID_OUT_OF_RANGE);
+        return;
+    }
+    if let Some(message) = body.refusal(ctx.store) {
+        ctx.confirm_failed(ErrorCode::Conflict, message);
         return;
     }
     body.apply_and_publish(ctx.publisher, ctx.corr, ctx.store);

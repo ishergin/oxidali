@@ -2,13 +2,17 @@ use core::ptr;
 
 use dali2rust_contracts::msg::{fixed_text_64, ClusterRecordKind, FixedText64};
 use dali2rust_domain::registry::{
-    block_index, cluster_block, ClusterPartKeys, ClusterPartReadPort, ClusterPartView, ClusterRecordNumbers,
-    ClusterRecordReadPort, ClusterRecordView, CLUSTER_PART_LOCALS, CLUSTER_RECORD_KINDS,
+    block_index, cluster_block, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
+    ClusterPartView, ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView, CLUSTER_PART_LOCALS,
+    CLUSTER_RECORD_KINDS,
 };
 
 use crate::frame::{
-    BirthMark, ChannelPart, InfoElement, PartFlags, Record, RecordRef, ScenePart, ADAPTER_COUNT, NUMBERS_PER_NODE,
+    BirthMark, ChannelPart, GroupMap, InfoElement, LocalName, PartFlags, Record, RecordRef, ScenePart, ADAPTER_COUNT,
+    NUMBERS_PER_NODE,
 };
+
+pub const MAP_SLOTS: usize = ADAPTER_COUNT as usize;
 
 pub const BLOCK_SLOTS: usize = NUMBERS_PER_NODE as usize;
 
@@ -29,6 +33,13 @@ pub struct HeldPart {
     pub send: bool,
     pub accept: bool,
     pub revision: u32,
+    pub lamps: ClusterPartLamps,
+}
+
+pub struct OwnPorts<'a> {
+    pub records: &'a dyn ClusterRecordReadPort,
+    pub parts: &'a dyn ClusterPartReadPort,
+    pub groups: &'a dyn ClusterGroupMapReadPort,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -46,6 +57,8 @@ pub struct InfoSet {
     pub(crate) own: u8,
     pub(crate) channel_takeback: [Option<HeldRecord>; BLOCK_SLOTS],
     pub(crate) scene_takeback: [Option<HeldRecord>; BLOCK_SLOTS],
+    pub(crate) group_maps: [Option<u16>; MAP_SLOTS],
+    pub(crate) group_names: [Option<FixedText64>; PART_SLOTS],
     pub(crate) skipped: u16,
 }
 
@@ -61,6 +74,8 @@ impl InfoSet {
             ptr::addr_of_mut!((*set).own).write(0);
             write_empty(ptr::addr_of_mut!((*set).channel_takeback).cast::<Option<HeldRecord>>(), BLOCK_SLOTS);
             write_empty(ptr::addr_of_mut!((*set).scene_takeback).cast::<Option<HeldRecord>>(), BLOCK_SLOTS);
+            write_empty(ptr::addr_of_mut!((*set).group_maps).cast::<Option<u16>>(), MAP_SLOTS);
+            write_empty(ptr::addr_of_mut!((*set).group_names).cast::<Option<FixedText64>>(), PART_SLOTS);
             ptr::addr_of_mut!((*set).skipped).write(0);
         }
     }
@@ -75,6 +90,8 @@ impl InfoSet {
         self.channels.iter_mut().chain(self.scenes.iter_mut()).for_each(|slot| *slot = None);
         self.channel_takeback.iter_mut().chain(self.scene_takeback.iter_mut()).for_each(|slot| *slot = None);
         self.channel_parts.iter_mut().chain(self.scene_parts.iter_mut()).for_each(|slot| *slot = None);
+        self.group_maps.iter_mut().for_each(|slot| *slot = None);
+        self.group_names.iter_mut().for_each(|slot| *slot = None);
         self.skipped = 0;
     }
 
@@ -130,9 +147,15 @@ impl InfoSet {
             InfoElement::SceneRecord(record) => self.take_record(ClusterRecordKind::Scene, record),
             InfoElement::ChannelPart(part) => self.take_channel_part(part),
             InfoElement::ScenePart(part) => self.take_scene_part(part),
-            InfoElement::GroupMap(_) | InfoElement::GroupName(_) | InfoElement::SceneName(_) => {
-                Kept { skipped: true }
+            InfoElement::GroupMap(map) => {
+                put(&mut self.group_maps, usize::from(map.adapter), map.occupied);
+                Kept::default()
             }
+            InfoElement::GroupName(name) => {
+                put(&mut self.group_names, part_slot(name.adapter, name.number), fixed_text_64(name.name));
+                Kept::default()
+            }
+            InfoElement::SceneName(_) => Kept { skipped: true },
         };
         if kept.skipped {
             self.skipped = self.skipped.saturating_add(1);
@@ -164,9 +187,10 @@ impl InfoSet {
             send: part.flags.send,
             accept: part.flags.accept,
             revision: part.revision,
+            lamps: ClusterPartLamps { taken: part.taken, desired: part.desired_lamps, written: part.written_lamps },
         };
         put(self.parts_mut(ClusterRecordKind::Channel), part_slot(part.adapter, part.group), held);
-        Kept { skipped: part.taken || part.desired_lamps != 0 || part.written_lamps != 0 }
+        Kept::default()
     }
 
     fn take_scene_part(&mut self, part: &ScenePart) -> Kept {
@@ -175,13 +199,16 @@ impl InfoSet {
             send: part.flags.send,
             accept: part.flags.accept,
             revision: part.revision,
+            lamps: ClusterPartLamps::default(),
         };
         put(self.parts_mut(ClusterRecordKind::Scene), part_slot(part.adapter, part.node_scene), held);
         Kept::default()
     }
 
-    pub(crate) fn fill(&mut self, node: u8, records: &dyn ClusterRecordReadPort, parts: &dyn ClusterPartReadPort) {
+    pub(crate) fn fill(&mut self, node: u8, own: &OwnPorts<'_>) {
+        let (records, parts) = (own.records, own.parts);
         self.clear(node);
+        self.fill_groups(own.groups);
         for kind in CLUSTER_RECORD_KINDS {
             for number in records.cluster_record_numbers(kind).iter() {
                 let index = block_index(node, number).map(usize::from);
@@ -197,6 +224,40 @@ impl InfoSet {
         }
     }
 
+    fn fill_groups(&mut self, groups: &dyn ClusterGroupMapReadPort) {
+        for adapter in 0..ADAPTER_COUNT {
+            let Some(map) = groups.group_occupancy(adapter) else {
+                continue;
+            };
+            put(&mut self.group_maps, usize::from(adapter), map.occupied());
+            for group in (0..CLUSTER_PART_LOCALS).filter(|group| map.occupied() & (1 << group) != 0) {
+                if let Some(name) = groups.group_name(adapter, group) {
+                    put(&mut self.group_names, part_slot(adapter, group), name);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn group_map(&self, adapter: u8) -> Option<u16> {
+        *self.group_maps.get(usize::from(adapter))?
+    }
+
+    pub(crate) fn group_name(&self, adapter: u8, group: u8) -> Option<&FixedText64> {
+        let slot = self.group_names.get(part_slot(adapter, group)).filter(|_| group < CLUSTER_PART_LOCALS)?;
+        slot.as_ref()
+    }
+
+    fn group_elements(&self) -> impl Iterator<Item = InfoElement<'_>> + '_ {
+        let maps = self.group_maps.iter().zip(0..ADAPTER_COUNT).filter_map(|(slot, adapter)| {
+            slot.map(|occupied| InfoElement::GroupMap(GroupMap { adapter, occupied }))
+        });
+        let names = self.group_names.iter().enumerate().filter_map(|(slot, name)| {
+            let (adapter, number) = slot_key(slot)?;
+            name.as_ref().map(|name| InfoElement::GroupName(LocalName { adapter, number, name: name.as_str() }))
+        });
+        maps.chain(names)
+    }
+
     pub fn elements(&self) -> impl Iterator<Item = InfoElement<'_>> + '_ {
         let first = *cluster_block(self.node).start();
         let records = |kind| {
@@ -210,7 +271,7 @@ impl InfoSet {
                 ClusterRecordKind::Scene => InfoElement::SceneRecord(record),
             },
         );
-        records.chain(self.part_elements())
+        records.chain(self.part_elements()).chain(self.group_elements())
     }
 
     fn part_elements(&self) -> impl Iterator<Item = InfoElement<'_>> + '_ {
@@ -262,6 +323,7 @@ impl InfoSet {
             send: held.send,
             accept: held.accept,
             revision: held.revision,
+            lamps: held.lamps,
         })
     }
 
@@ -308,7 +370,7 @@ pub(super) fn held_record(view: &ClusterRecordView) -> HeldRecord {
 }
 
 const fn held_part(view: &ClusterPartView) -> HeldPart {
-    HeldPart { record: view.record, send: view.send, accept: view.accept, revision: view.revision }
+    HeldPart { record: view.record, send: view.send, accept: view.accept, revision: view.revision, lamps: view.lamps }
 }
 
 pub(super) fn held_to_record(held: &HeldRecord, number: u8) -> Record<'_> {
@@ -320,11 +382,11 @@ fn channel_part_element<'a>((adapter, group, held): (u8, u8, HeldPart)) -> InfoE
         adapter,
         channel: held.record,
         group,
-        taken: false,
+        taken: held.lamps.taken,
         flags: PartFlags { send: held.send, accept: held.accept },
         revision: held.revision,
-        desired_lamps: 0,
-        written_lamps: 0,
+        desired_lamps: held.lamps.desired,
+        written_lamps: held.lamps.written,
     })
 }
 

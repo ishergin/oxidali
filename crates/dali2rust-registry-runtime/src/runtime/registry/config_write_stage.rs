@@ -31,6 +31,7 @@ pub(crate) enum ConfigWriteRejection {
     TooManyRows,
     NoStage,
     ChunkCountMismatch,
+    GroupLinked,
 }
 
 impl ConfigWriteRejection {
@@ -40,6 +41,7 @@ impl ConfigWriteRejection {
             Self::TooManyRows => "config_write_too_many_rows",
             Self::NoStage => "config_write_no_stage",
             Self::ChunkCountMismatch => "config_write_chunk_mismatch",
+            Self::GroupLinked => dali2rust_domain::registry::ClusterRecordConflict::GroupLinked.message(),
         }
     }
 }
@@ -104,10 +106,14 @@ impl RegistryStore {
                 inner.config_write_stage.remove(&key);
                 return Err(ConfigWriteRejection::ChunkCountMismatch);
             }
-            inner
+            let staged = inner
                 .config_write_stage
                 .remove(&key)
-                .ok_or(ConfigWriteRejection::NoStage)?
+                .ok_or(ConfigWriteRejection::NoStage)?;
+            if let StagedRows::Group(rows) = &staged.rows {
+                refuse_channel_bits(&inner, adapter_id, rows)?;
+            }
+            staged
         };
         Ok(match staged.rows {
             StagedRows::Scene(rows) => self.apply_scene_matrix_rows(adapter_id, scene_id, &rows),
@@ -119,6 +125,16 @@ impl RegistryStore {
         let now = registry_unix_ms();
         evict_stale(&mut self.write_inner().config_write_stage, now, max_age_ms);
     }
+}
+
+fn refuse_channel_bits(inner: &Inner, adapter_id: u8, rows: &[GroupMatrixDesiredRow]) -> Result<(), ConfigWriteRejection> {
+    let linked = super::cluster_channel_lamps::channel_groups(inner, adapter_id);
+    let held = |lamp: u8| super::groups::group_row(inner, adapter_id, lamp).desired_groups_mask;
+    let moved = |row: &GroupMatrixDesiredRow| (row.desired_groups_mask ^ held(row.virtual_lamp_id)) & linked != 0;
+    if rows.iter().any(moved) {
+        return Err(ConfigWriteRejection::GroupLinked);
+    }
+    Ok(())
 }
 
 fn stage_rows(

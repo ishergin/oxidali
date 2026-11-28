@@ -9,14 +9,14 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterRecordKind, FixedText64};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 use dali2rust_platform::liveness::monotonic_ms;
 
 pub use cache::{Arrival, HeldNode, InfoCache, PageTally, SetId};
 pub(crate) use cache::{placed_cache, placed_set};
 pub(crate) use copy_set::{placed_copy_set, CopySet};
-pub use set::{HeldPart, HeldRecord, InfoSet, Kept, BLOCK_SLOTS, PART_SLOTS};
+pub use set::{HeldPart, HeldRecord, InfoSet, Kept, OwnPorts, BLOCK_SLOTS, MAP_SLOTS, PART_SLOTS};
 
 use crate::frame::InfoPage;
 
@@ -43,6 +43,14 @@ pub trait ClusterInfoReadPort: Send + Sync {
     fn info_part(&self, node: u8, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView>;
 
     fn info_part_keys(&self, node: u8, kind: ClusterRecordKind) -> ClusterPartKeys;
+
+    fn info_group_map(&self, _node: u8, _adapter: u8) -> Option<u16> {
+        None
+    }
+
+    fn info_group_name(&self, _node: u8, _adapter: u8, _group: u8) -> Option<FixedText64> {
+        None
+    }
 }
 
 pub struct ClusterInfo {
@@ -127,5 +135,13 @@ impl ClusterInfoReadPort for ClusterInfo {
 
     fn info_part_keys(&self, node: u8, kind: ClusterRecordKind) -> ClusterPartKeys {
         self.lock().shown(node).map(|set| set.part_key_set(kind)).unwrap_or_default()
+    }
+
+    fn info_group_map(&self, node: u8, adapter: u8) -> Option<u16> {
+        self.lock().shown(node)?.group_map(adapter)
+    }
+
+    fn info_group_name(&self, node: u8, adapter: u8, group: u8) -> Option<FixedText64> {
+        self.lock().shown(node)?.group_name(adapter, group).cloned()
     }
 }
