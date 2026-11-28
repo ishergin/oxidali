@@ -174,6 +174,8 @@ impl ClusterSceneAction {
 
 #[cfg(test)]
 mod tests {
+    use dali2rust_domain::registry::{is_cluster_node, is_cluster_record_number};
+
     use super::*;
 
     #[test]
@@ -211,7 +213,6 @@ mod tests {
 
     #[test]
     fn the_cluster_limits_are_the_registry_s_own() {
-        use dali2rust_domain::registry::{is_cluster_node, is_cluster_record_number};
         assert!(is_cluster_node(MAX_CLUSTER_NODE) && !is_cluster_node(MAX_CLUSTER_NODE + 1));
         assert!(is_cluster_record_number(MAX_CLUSTER_RECORD_NUMBER));
         assert!(!is_cluster_record_number(MAX_CLUSTER_RECORD_NUMBER + 1));
