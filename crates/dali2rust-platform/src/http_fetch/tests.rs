@@ -71,6 +71,21 @@ fn a_chunk_whose_data_is_not_followed_by_crlf_is_malformed() {
 }
 
 #[test]
+fn a_chunk_size_past_the_fetch_bound_is_malformed_and_ends_the_read() {
+    for size in ["ffffffffffffffff", "fffffffe", "10001"] {
+        let raw = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{size}\r\nab");
+        assert_eq!(parse_response(raw.as_bytes()), Err(FetchError::Malformed), "{size}");
+        assert!(response_complete(raw.as_bytes()), "{size}");
+    }
+}
+
+#[test]
+fn a_chunk_cut_inside_its_closing_crlf_is_still_arriving() {
+    let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r";
+    assert!(!response_complete(raw));
+}
+
+#[test]
 fn a_content_length_frames_the_body_and_ends_the_read() {
     let raw = b"HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\nabc";
     assert_eq!(parse_response(raw).expect("parse").1, b"abc");

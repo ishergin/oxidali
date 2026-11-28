@@ -41,6 +41,24 @@ pub enum RelayExpect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelayTarget {
+    Part { kind: ClusterRecordKind, adapter: u8, local: u8 },
+    Record { kind: ClusterRecordKind, number: u8 },
+}
+
+impl RelayExpect {
+    #[must_use]
+    pub const fn target(&self) -> RelayTarget {
+        match *self {
+            Self::Part { kind, adapter, local, .. } => RelayTarget::Part { kind, adapter, local },
+            Self::Created { kind, number, .. } | Self::Renamed { kind, number, .. } | Self::Deleted { kind, number, .. } => {
+                RelayTarget::Record { kind, number }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayBytes<const N: usize> {
     len: u16,
     bytes: [u8; N],
@@ -85,6 +103,7 @@ pub enum RelayRefusal {
     Busy,
     IngressFull,
     Unstarted,
+    Pending { key: u64 },
 }
 
 impl RelayRefusal {
@@ -96,6 +115,7 @@ impl RelayRefusal {
             Self::Busy => "cluster_relay_busy",
             Self::IngressFull => "commands_ingress_overload",
             Self::Unstarted => "cluster_relay_unstarted",
+            Self::Pending { .. } => "cluster_relay_pending",
         }
     }
 }

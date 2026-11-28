@@ -1,4 +1,6 @@
-use super::FetchError;
+use super::{FetchError, MAX_FETCH_BYTES};
+
+const CRLF: &[u8] = b"\r\n";
 
 const NO_CONTENT: u16 = 204;
 
@@ -95,26 +97,29 @@ fn framing_of(head: &str) -> Framing {
 fn dechunk(mut body: &[u8]) -> Result<Option<Vec<u8>>, FetchError> {
     let mut out = Vec::with_capacity(body.len().max(PSRAM_FIRST_BYTES));
     loop {
-        let Some(line_end) = body.windows(2).position(|w| w == b"\r\n") else {
+        let Some(line_end) = body.windows(2).position(|w| w == CRLF) else {
             return Ok(None);
         };
-        let size_line =
-            core::str::from_utf8(&body[..line_end]).map_err(|_| FetchError::Malformed)?;
-        let size = usize::from_str_radix(size_line.split(';').next().unwrap_or("").trim(), 16)
-            .map_err(|_| FetchError::Malformed)?;
-        body = &body[line_end + 2..];
+        let size_line = body.get(..line_end).and_then(|line| core::str::from_utf8(line).ok());
+        let size = size_line.and_then(chunk_size).ok_or(FetchError::Malformed)?;
+        body = body.get(line_end + CRLF.len()..).unwrap_or_default();
         if size == 0 {
             return Ok(Some(out));
         }
-        let Some(rest) = body.get(size + 2..) else {
+        let Some((data, rest)) = body.split_at_checked(size) else {
             return Ok(None);
         };
-        if &body[size..size + 2] != b"\r\n" {
-            return Err(FetchError::Malformed);
-        }
-        out.extend_from_slice(&body[..size]);
-        body = rest;
+        let Some(after) = rest.strip_prefix(CRLF) else {
+            return if rest.len() < CRLF.len() { Ok(None) } else { Err(FetchError::Malformed) };
+        };
+        out.extend_from_slice(data);
+        body = after;
     }
+}
+
+fn chunk_size(line: &str) -> Option<usize> {
+    let size = usize::from_str_radix(line.split(';').next().unwrap_or("").trim(), 16).ok()?;
+    (size <= MAX_FETCH_BYTES).then_some(size)
 }
 
 pub(super) fn response_complete(raw: &[u8]) -> bool {

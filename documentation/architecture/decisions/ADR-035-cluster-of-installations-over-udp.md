@@ -134,12 +134,17 @@ thread ever waits on a neighbour.
 The operation is queued, then sent, then ends: applied on a success, refused with the
 neighbour's status, error and message word for word on a `4xx`, unreachable when no
 connection was made. A request whose answer is lost — a deadline, a `5xx`, a `202` — is
-unknown, and the neighbour's next whole info set resolves it: applied when it shows the
-change, not applied when a set opened a settle window after the request shows it absent.
-An unknown that no set resolves ends with the operation's own lifetime.
+unknown, and the neighbour's next whole info set opened after the request left resolves
+it: applied when it shows the change, not applied when a set opened a settle window after
+the exchange ended shows it absent. The window covers the neighbour's confirmation timeout
+and its announce delay; a request the neighbour's httpd takes later still, behind other
+sockets, can land after a not-applied outcome. An unknown no set resolves within two info
+refreshes is left, and the operation ends with its own lifetime.
 
 The operation id is derived from the request — node, method, path and body — and is the
-retry key: a repeat while the operation is known names the same operation and sends nothing.
+retry key: a repeat while the relay is open names the same operation and sends nothing,
+another write to the same part or record while one is open is refused naming the open one,
+and a write after the relay ended is sent again.
 A repeat that reaches the neighbour anyway writes nothing twice: a part write is a value, a
 rename and a delete carry a revision, and a create carries the nonce derived from the same
 key, which the neighbour recognises before it looks at the number.

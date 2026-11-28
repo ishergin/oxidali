@@ -9,12 +9,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dali2rust_bus::{BusId, BusPublisher};
-use dali2rust_contracts::msg::OPERATION_TTL_MS;
 use dali2rust_domain::cluster_relay::RelayExpect;
 pub use dali2rust_platform::cluster_link::{HeardAddress, NeighbourAddress};
 use dali2rust_platform::http_fetch::{FetchBounds, HttpFetch, TcpHttpFetch, CONNECT_TIMEOUT};
 
 use crate::info::{ClusterInfo, HeldNode, InfoSet};
+use crate::presence::PresenceTiming;
 use crate::runtime::{ClusterCounters, ClusterPresenceReadPort};
 
 pub use queue::ClusterRelay;
@@ -31,6 +31,11 @@ const PRODUCTION_JUDGE_EVERY_MS: u32 = 1_000;
 const PRODUCTION_QUEUE_DEPTH: usize = 8;
 
 const PRODUCTION_OPEN_CAPACITY: usize = 16;
+
+const UNKNOWN_REFRESHES: u32 = 2;
+
+const PRODUCTION_UNKNOWN_TTL_MS: u32 =
+    PresenceTiming::PRODUCTION.info_refresh_ms() * UNKNOWN_REFRESHES + PRODUCTION_SETTLE_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayTiming {
@@ -49,7 +54,7 @@ impl RelayTiming {
         judge_every_ms: PRODUCTION_JUDGE_EVERY_MS,
         queue_depth: PRODUCTION_QUEUE_DEPTH,
         open_capacity: PRODUCTION_OPEN_CAPACITY,
-        unknown_ttl_ms: OPERATION_TTL_MS,
+        unknown_ttl_ms: PRODUCTION_UNKNOWN_TTL_MS,
     };
 }
 

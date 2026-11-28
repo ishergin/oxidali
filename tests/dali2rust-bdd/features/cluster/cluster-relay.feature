@@ -9,8 +9,10 @@ Feature: Cluster — a write relayed to the node that holds it
   when the neighbour's answer is lost, it stays unknown until the neighbour's
   next whole info set shows the change or a set announced after the change
   had time to show it does not. The operation id is the retry key: a repeat of
-  the same edit names the same operation and writes nothing twice. A silent
-  node, a full queue and a standby are refused before anything is sent. The
+  an edit still open names the same operation and writes nothing twice, another
+  edit of the same part or record waits until the open one ends, and an edit
+  made again after it ended is sent again. A silent node, a full queue and a
+  standby are refused before anything is sent. The
   scenarios play the neighbour's REST through a port double and its
   announcements on the cluster hub.
 
@@ -115,7 +117,7 @@ Feature: Cluster — a write relayed to the node that holds it
     And the relayed operation should eventually be "succeeded" with outcome "applied"
 
   @id:CLU-271
-  Scenario: A repeat of the same edit names the same operation and writes nothing twice
+  Scenario: A repeat of an open edit names the same operation and writes nothing twice
     When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
     Given the neighbours' REST holds every request
@@ -128,11 +130,42 @@ Feature: Cluster — a write relayed to the node that holds it
     And the response should name the relayed operation
     When the neighbours' REST answers what it holds
     Then the relayed operation should eventually be "succeeded" with outcome "applied"
-    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
-    Then the response status should be 202
-    And the response should name the relayed operation
-    And the JSON field "status" should be "succeeded"
     And the neighbours' REST should have seen 1 request for 500 ms
+
+  @id:CLU-275
+  Scenario: Another edit of a part whose relay is still open is refused naming the open operation
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    Given the neighbours' REST holds every request
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response should accept a relay to node 1
+    And the neighbours' REST should eventually have seen 1 request
+    When I DELETE JSON {} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response status should be 409
+    And the JSON error should be "conflict"
+    And the JSON field "message" should be "cluster_relay_pending"
+    And the response should name the relayed operation
+    When the neighbours' REST answers what it holds
+    Then the neighbours' REST should have seen 1 request for 500 ms
+
+  @id:CLU-276
+  Scenario: An edit made again after another one ended is sent again
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    Given the neighbours' REST answers the next request with status 200 and {"adapter":0,"group":5,"revision":1}
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response should accept a relay to node 1
+    And the relayed operation should eventually be "succeeded" with outcome "applied"
+    Given the neighbours' REST answers the next request with status 204 and {}
+    When I DELETE JSON {} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response should accept a relay to node 1
+    And the relayed operation should eventually be "succeeded" with outcome "applied"
+    Given the neighbours' REST answers the next request with status 200 and {"adapter":0,"group":5,"revision":1}
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response should accept a relay to node 1
+    And the JSON field "status" should be "accepted"
+    And the relayed operation should eventually be "succeeded" with outcome "applied"
+    And the neighbours' REST should eventually have seen 3 requests
 
   @id:CLU-272
   Scenario: Removing a part of another node is relayed as a DELETE of that node's own route

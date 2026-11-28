@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::PoisonError;
 use std::time::Duration;
 
-use dali2rust_bus::{publish_required, BusChannel, BusFrame, REQUIRED_PUBLISH_BACKOFF_MS};
+use dali2rust_bus::{publish_required, BusChannel, BusFrame, PublishResult, REQUIRED_PUBLISH_BACKOFF_MS};
 use dali2rust_contracts::bus::event_envelope;
-use dali2rust_contracts::msg::{fixed_text_32, ClusterRelayOutcome, ClusterRelayOutcomeEvent, Origin};
+use dali2rust_contracts::msg::{fixed_text_32, ClusterRelayOutcome, ClusterRelayOutcomeEvent, EventEnvelope, Origin};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::cluster_relay::RelayJob;
 use dali2rust_platform::http_fetch::FetchRequest;
@@ -29,7 +29,20 @@ enum Step {
     Closed,
 }
 
+struct Running<'a>(&'a Shared);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut queue = self.0.lock();
+        if let Some(key) = queue.in_flight.take() {
+            queue.release(key);
+        }
+        queue.started = false;
+    }
+}
+
 pub(super) fn serve(shared: &Shared) {
+    let _running = Running(shared);
     loop {
         match next(shared) {
             Step::Job(job) => {
@@ -50,6 +63,7 @@ fn next(shared: &Shared) -> Step {
             return Step::Closed;
         }
         if let Some(job) = queue.jobs.pop_front() {
+            queue.in_flight = Some(job.key);
             return Step::Job(job);
         }
         if queue.unknown.is_empty() {
@@ -65,17 +79,19 @@ fn next(shared: &Shared) -> Step {
 }
 
 fn run(shared: &Shared, job: &RelayJob) {
-    let verdict = match before_send(shared, job) {
-        Err(verdict) => verdict,
+    let (verdict, sent_ms) = match before_send(shared, job) {
+        Err(verdict) => (verdict, monotonic_ms()),
         Ok(base) => {
-            publish(shared, job.workflow, job.node, &Verdict::caused(ClusterRelayOutcome::Sent, 0, ""));
-            exchange(shared, job, &base)
+            announce_sent(shared, job);
+            let sent_ms = monotonic_ms();
+            (exchange(shared, job, &base), sent_ms)
         }
     };
     publish(shared, job.workflow, job.node, &verdict);
     let mut queue = shared.lock();
+    queue.in_flight = None;
     if verdict.outcome == ClusterRelayOutcome::Unknown {
-        queue.unknown.push(unknown(job, verdict));
+        queue.unknown.push(unknown(job, verdict, sent_ms));
     } else {
         queue.release(job.key);
     }
@@ -100,12 +116,13 @@ fn exchange(shared: &Shared, job: &RelayJob, base: &str) -> Verdict {
     classify(&job.expect, composition.fetch.exchange(base, &request))
 }
 
-fn unknown(job: &RelayJob, verdict: Verdict) -> Unknown {
+fn unknown(job: &RelayJob, verdict: Verdict, sent_ms: u32) -> Unknown {
     Unknown {
         workflow: job.workflow,
         key: job.key,
         node: job.node,
         expect: job.expect.clone(),
+        sent_ms,
         ended_ms: monotonic_ms(),
         cause: verdict.error,
         status: verdict.status,
@@ -145,15 +162,24 @@ fn judged(shared: &Shared, open: &Unknown, now_ms: u32, settle_ms: u32, ttl_ms: 
         return Some(None);
     }
     let shown = shared.ports.shown.judge_shown(open.node, &open.expect, now_ms)?;
-    if shown.holds {
+    let opened_after_send = shown.opened_age_ms < elapsed_ms(now_ms, open.sent_ms);
+    if shown.holds && opened_after_send {
         return Some(Some(ClusterRelayOutcome::Applied));
     }
     let opened_after_settle = shown.opened_age_ms.saturating_add(settle_ms) <= since_ended;
     opened_after_settle.then_some(Some(ClusterRelayOutcome::NotApplied))
 }
 
-fn publish(shared: &Shared, workflow: u64, node: u8, verdict: &Verdict) {
-    count(&shared.ports.counters, verdict.outcome);
+fn announce_sent(shared: &Shared, job: &RelayJob) {
+    let sent = Verdict::caused(ClusterRelayOutcome::Sent, 0, "");
+    count(&shared.ports.counters, sent.outcome);
+    let frame = BusFrame::event(envelope_of(shared, job.workflow, job.node, &sent));
+    if shared.ports.publisher.try_publish(BusChannel::Events, frame) != PublishResult::Queued {
+        log::debug!("cluster relay to node {}: the sent step was not queued", job.node);
+    }
+}
+
+fn envelope_of(shared: &Shared, workflow: u64, node: u8, verdict: &Verdict) -> EventEnvelope {
     let event = ClusterRelayOutcomeEvent {
         workflow_correlation_id: workflow,
         node,
@@ -162,7 +188,12 @@ fn publish(shared: &Shared, workflow: u64, node: u8, verdict: &Verdict) {
         error: fixed_text_32(&verdict.error),
         message: fixed_text_32(&verdict.message),
     };
-    let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, workflow, shared.ports.bus_id.0, Some(Origin::Cluster), event);
+    event_envelope(SOURCE_ID_UNSPECIFIED, workflow, shared.ports.bus_id.0, Some(Origin::Cluster), event)
+}
+
+fn publish(shared: &Shared, workflow: u64, node: u8, verdict: &Verdict) {
+    count(&shared.ports.counters, verdict.outcome);
+    let envelope = envelope_of(shared, workflow, node, verdict);
     let outcome = publish_required(
         &shared.ports.publisher,
         BusChannel::Events,

@@ -57,18 +57,20 @@ pub fn request_key(node: u8, method: RelayMethod, path: &str, body: &[u8]) -> u6
 impl ClusterRelayDeps {
     pub fn relay(&self, request: &RelayRequest<'_>) -> HttpResponse {
         let operation = relay_operation_key(request.key);
-        if let Some(view) = self.operations.operation_view(&operation) {
-            return accepted(&operation, request, &view.status);
-        }
         let Some(job) = self.job(request) else {
             return json_err(TOO_LARGE, "payload_too_large");
         };
         let workflow = job.workflow;
         let mut begin = || self.begin(workflow, &operation);
         match self.relay.admit(job, &mut begin) {
-            Ok(RelayAdmission::Queued | RelayAdmission::AlreadyOpen) => accepted(&operation, request, ACCEPTED_STATUS),
+            Ok(RelayAdmission::Queued) => accepted(&operation, request, ACCEPTED_STATUS),
+            Ok(RelayAdmission::AlreadyOpen) => accepted(&operation, request, &self.status_of(&operation)),
             Err(refusal) => refused(refusal, request.node),
         }
+    }
+
+    fn status_of(&self, operation: &str) -> String {
+        self.operations.operation_view(operation).map_or_else(|| ACCEPTED_STATUS.to_owned(), |view| view.status.into_owned())
     }
 
     fn job(&self, request: &RelayRequest<'_>) -> Option<RelayJob> {
@@ -114,6 +116,15 @@ fn refused(refusal: RelayRefusal, node: u8) -> HttpResponse {
         RelayRefusal::Standby => gate_refusal(CONTROLLER_PASSIVE),
         RelayRefusal::Silent => {
             let body = serde_json::json!({ "error": "conflict", "message": refusal.cause(), "node": node });
+            HttpResponse::json(409, serialize_or_log(&body))
+        }
+        RelayRefusal::Pending { key } => {
+            let body = serde_json::json!({
+                "error": "conflict",
+                "message": refusal.cause(),
+                "node": node,
+                "operation_id": relay_operation_key(key),
+            });
             HttpResponse::json(409, serialize_or_log(&body))
         }
         RelayRefusal::Busy | RelayRefusal::IngressFull | RelayRefusal::Unstarted => json_err(BUSY, refusal.cause()),

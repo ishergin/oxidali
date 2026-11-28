@@ -104,6 +104,7 @@ struct Fetch {
     held: AtomicBool,
     inside: AtomicUsize,
     overlapped: AtomicBool,
+    panics: AtomicBool,
     seen: Mutex<Vec<Call>>,
 }
 
@@ -114,6 +115,7 @@ impl Fetch {
             held: AtomicBool::new(false),
             inside: AtomicUsize::new(0),
             overlapped: AtomicBool::new(false),
+            panics: AtomicBool::new(false),
             seen: Mutex::new(Vec::new()),
         })
     }
@@ -130,6 +132,10 @@ impl HttpFetch for Fetch {
         }
         let call = (base.to_owned(), request.method.to_owned(), request.path.to_owned(), request.body.to_vec());
         self.seen.lock().expect("seen").push(call);
+        if self.panics.swap(false, SeqCst) {
+            self.inside.fetch_sub(1, SeqCst);
+            panic!("the exchange failed");
+        }
         while self.held.load(SeqCst) {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -149,7 +155,7 @@ struct Rig {
 }
 
 fn rig(answer: Answer) -> Rig {
-    rig_with(answer, OPERATION_TTL_MS)
+    rig_with(answer, PRODUCTION_UNKNOWN_TTL_MS)
 }
 
 fn rig_with(answer: Answer, unknown_ttl_ms: u32) -> Rig {
@@ -190,7 +196,7 @@ fn job(node: u8, workflow: u64) -> RelayJob {
         expect: RelayExpect::Part {
             kind: ClusterRecordKind::Channel,
             adapter: 0,
-            local: 0,
+            local: u8::try_from(workflow).expect("a group"),
             link: Some(ClusterPartLink {
                 record: ClusterRecordRef { number: 17, mark: ClusterBirthMark { generation: 1, nonce: 7 } },
                 send: true,
@@ -361,6 +367,45 @@ fn an_unanswered_relay_stays_unknown_until_a_set_shows_the_change() {
     let event = rig.outcome(WAIT).expect("the judgement");
     assert_eq!((event.outcome, event.error.as_str()), (ClusterRelayOutcome::Applied, "deadline"));
     wait_until(|| rig.counters.relays_unknown_open.load(SeqCst) == 0, WAIT);
+}
+
+#[test]
+fn a_set_that_holds_the_change_but_opened_before_the_send_proves_nothing() {
+    let rig = rig(Err(FetchError::Deadline));
+    rig.queued(job(NEIGHBOUR, 1));
+    rig.outcomes_until_end();
+    *rig.shown.judgement.lock().expect("shown") = Some(ShownJudgement { holds: true, opened_age_ms: u32::MAX / 2 });
+    assert!(rig.outcome(Duration::from_millis(u64::from(JUDGE_EVERY_MS) * 3)).is_none(), "a set from before the write proved it");
+    *rig.shown.judgement.lock().expect("shown") = Some(ShownJudgement { holds: true, opened_age_ms: 0 });
+    assert_eq!(rig.outcome(WAIT).expect("the judgement").outcome, ClusterRelayOutcome::Applied);
+}
+
+#[test]
+fn another_write_to_a_target_with_one_open_is_refused_naming_it_and_an_ended_one_is_sent_again() {
+    let rig = rig(ok(200, "{}"));
+    rig.fetch.held.store(true, SeqCst);
+    let first = job(NEIGHBOUR, 1);
+    let open = first.key;
+    rig.queued(first);
+    wait_until(|| rig.fetch.calls() == 1, WAIT);
+    assert_eq!(rig.admit(job(NEIGHBOUR, 1)), (Ok(RelayAdmission::AlreadyOpen), 0));
+    let other_body = RelayJob { key: open ^ 1, ..job(NEIGHBOUR, 1) };
+    assert_eq!(rig.admit(other_body), (Err(RelayRefusal::Pending { key: open }), 0));
+    rig.queued(job(OTHER, 1));
+    rig.fetch.held.store(false, SeqCst);
+    wait_until(|| rig.fetch.calls() == 2, WAIT);
+    wait_until(|| rig.admit(job(NEIGHBOUR, 1)).0 == Ok(RelayAdmission::Queued), WAIT);
+    wait_until(|| rig.fetch.calls() == 3, WAIT);
+}
+
+#[test]
+fn a_relay_whose_exchange_panics_frees_its_key_and_the_next_admission_serves_it_again() {
+    let rig = rig(ok(200, "{}"));
+    rig.fetch.panics.store(true, SeqCst);
+    rig.queued(job(NEIGHBOUR, 1));
+    wait_until(|| rig.fetch.calls() == 1, WAIT);
+    wait_until(|| rig.admit(job(NEIGHBOUR, 1)).0 == Ok(RelayAdmission::Queued), WAIT);
+    wait_until(|| rig.fetch.calls() == 2, WAIT);
 }
 
 #[test]

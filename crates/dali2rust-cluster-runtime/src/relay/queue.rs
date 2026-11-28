@@ -4,7 +4,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use dali2rust_bsp::esp_thread::StackHome;
 use dali2rust_bsp::stack_runner::RunnerPool;
 use dali2rust_bsp::std_thread_stack::EVENT_WORKER_STACK;
-use dali2rust_domain::cluster_relay::{ClusterRelayPort, RelayAdmission, RelayExpect, RelayJob, RelayRefusal};
+use dali2rust_domain::cluster_relay::{ClusterRelayPort, RelayAdmission, RelayExpect, RelayJob, RelayRefusal, RelayTarget};
 
 use crate::presence::OwnMode;
 
@@ -18,23 +18,32 @@ pub(super) struct Unknown {
     pub(super) key: u64,
     pub(super) node: u8,
     pub(super) expect: RelayExpect,
+    pub(super) sent_ms: u32,
     pub(super) ended_ms: u32,
     pub(super) cause: String,
     pub(super) status: u16,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Open {
+    key: u64,
+    node: u8,
+    target: RelayTarget,
+}
+
 #[derive(Default)]
 pub(super) struct Queue {
     pub(super) jobs: VecDeque<Box<RelayJob>>,
-    pub(super) open: Vec<u64>,
+    pub(super) open: Vec<Open>,
     pub(super) unknown: Vec<Unknown>,
+    pub(super) in_flight: Option<u64>,
     pub(super) started: bool,
     pub(super) closed: bool,
 }
 
 impl Queue {
     pub(super) fn release(&mut self, key: u64) {
-        self.open.retain(|open| *open != key);
+        self.open.retain(|open| open.key != key);
     }
 }
 
@@ -97,8 +106,9 @@ impl ClusterRelayPort for ClusterRelay {
             return Err(RelayRefusal::Silent);
         }
         let mut queue = self.shared.lock();
-        if queue.open.contains(&job.key) {
-            return Ok(RelayAdmission::AlreadyOpen);
+        let target = job.expect.target();
+        if let Some(open) = queue.open.iter().find(|open| open.node == job.node && open.target == target) {
+            return if open.key == job.key { Ok(RelayAdmission::AlreadyOpen) } else { Err(RelayRefusal::Pending { key: open.key }) };
         }
         if !self.room(&queue) {
             return Err(RelayRefusal::Busy);
@@ -107,7 +117,7 @@ impl ClusterRelayPort for ClusterRelay {
         if !begin() {
             return Err(RelayRefusal::IngressFull);
         }
-        queue.open.push(job.key);
+        queue.open.push(Open { key: job.key, node: job.node, target });
         queue.jobs.push_back(Box::new(job));
         self.shared.arrived.notify_one();
         Ok(RelayAdmission::Queued)
