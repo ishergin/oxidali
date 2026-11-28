@@ -207,6 +207,9 @@ struct GroupApplyAccumulator {
     skipped_total: u16,
     failed_total: u16,
     seen_cells: [u64; 16],
+    waiting: Vec<OperationGroupApplyOutcomeView>,
+    waiting_total: u16,
+    holds_readback: bool,
 }
 
 #[derive(Clone, Default)]
@@ -279,8 +282,18 @@ impl ClusterLampsAccumulator {
         }
     }
 
+    fn begun() -> Self {
+        let cells = GroupApplyAccumulator { holds_readback: true, ..GroupApplyAccumulator::default() };
+        Self { parts: Vec::new(), cells }
+    }
+
     fn result_view(&self) -> dali2rust_domain::registry::OperationClusterLampsResultView {
-        dali2rust_domain::registry::OperationClusterLampsResultView { parts: self.parts.clone(), cells: self.cells.result_view() }
+        dali2rust_domain::registry::OperationClusterLampsResultView {
+            parts: self.parts.clone(),
+            waiting: self.cells.waiting.clone(),
+            waiting_total: self.cells.waiting_total,
+            cells: self.cells.result_view(),
+        }
     }
 }
 
@@ -462,7 +475,7 @@ impl OperationDetailState {
     fn from_begin(op_type: OperationType) -> Self {
         match op_type {
             OperationType::GroupApply => Self::GroupApply(GroupApplyAccumulator::default()),
-            OperationType::ClusterLamps => Self::ClusterLamps(ClusterLampsAccumulator::default()),
+            OperationType::ClusterLamps => Self::ClusterLamps(ClusterLampsAccumulator::begun()),
             OperationType::SceneApply => Self::SceneApply(SceneApplyAccumulator::default()),
             OperationType::PolicyApply => Self::PolicyApply(PolicyApplyAccumulator::default()),
             _ => Self::None,
@@ -1070,6 +1083,11 @@ fn handle_operation_registry_reset(
 }
 
 
+fn readback_holds(body: &DaliGroupMembershipProgrammedEvent) -> bool {
+    let added = matches!(body.action, dali2rust_contracts::msg::GroupMembershipAction::Add);
+    body.membership.is_some_and(|mask| ((mask >> body.group_id) & 1 == 1) == added)
+}
+
 fn group_action_name(action: dali2rust_contracts::msg::GroupMembershipAction) -> &'static str {
     match action {
         dali2rust_contracts::msg::GroupMembershipAction::Add => "add",
@@ -1202,10 +1220,13 @@ impl ApplyFamily for GroupApplyAccumulator {
 
     fn bucket_mut(
         &mut self,
-        _body: &Self::Body,
+        body: &Self::Body,
         bucket: OutcomeBucket,
     ) -> Bucket<'_, Self::Outcome> {
         match bucket {
+            OutcomeBucket::Success if self.holds_readback && !readback_holds(body) => {
+                (&mut self.waiting, &mut self.waiting_total)
+            }
             OutcomeBucket::Success => (&mut self.programmed, &mut self.programmed_total),
             OutcomeBucket::Skipped => (&mut self.skipped, &mut self.skipped_total),
             OutcomeBucket::Failed => (&mut self.failed, &mut self.failed_total),
@@ -1814,5 +1835,43 @@ mod tests {
 
         let reader = OperationTrackerHttpRead(Arc::clone(&state));
         assert_eq!(reader.operation_status("op-1").as_deref(), Some("running"));
+    }
+
+    const GROUP: u8 = 3;
+
+    fn added(virtual_lamp_id: u8, membership: Option<u16>) -> DaliGroupMembershipProgrammedEvent {
+        DaliGroupMembershipProgrammedEvent {
+            registry_adapter_id: 0,
+            target: dali2rust_contracts::msg::DaliProgramTarget::VirtualLamp { virtual_lamp_id },
+            group_id: GROUP,
+            action: dali2rust_contracts::msg::GroupMembershipAction::Add,
+            physical_short_address: Some(virtual_lamp_id),
+            membership,
+            error: None,
+        }
+    }
+
+    fn lamps(detail: &OperationDetailState) -> (Vec<u8>, Vec<u8>) {
+        let OperationDetailState::ClusterLamps(result) = detail else { panic!("a lamps operation") };
+        let view = result.result_view();
+        let ids = |rows: &[OperationGroupApplyOutcomeView]| rows.iter().map(|row| row.virtual_lamp_id).collect();
+        (ids(&view.cells.programmed), ids(&view.waiting))
+    }
+
+    #[test]
+    fn a_lamp_whose_readback_does_not_hold_the_bit_is_waiting_never_programmed() {
+        let mut detail = OperationDetailState::from_begin(OperationType::ClusterLamps);
+        for body in [added(1, Some(1 << GROUP)), added(2, None), added(3, Some(0))] {
+            assert!(record_apply_outcome::<GroupApplyAccumulator>(&mut detail, &body));
+        }
+        assert_eq!(lamps(&detail), (vec![1], vec![2, 3]));
+    }
+
+    #[test]
+    fn a_group_apply_keeps_counting_a_driven_pair_as_programmed() {
+        let mut detail = OperationDetailState::from_begin(OperationType::GroupApply);
+        assert!(record_apply_outcome::<GroupApplyAccumulator>(&mut detail, &added(2, None)));
+        let OperationDetailState::GroupApply(result) = &detail else { panic!("a group apply") };
+        assert_eq!(result.result_view().programmed_total, 1);
     }
 }

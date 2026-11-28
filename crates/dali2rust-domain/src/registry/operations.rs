@@ -117,6 +117,10 @@ pub struct OperationClusterLampsPartView {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OperationClusterLampsResultView {
     pub parts: Vec<OperationClusterLampsPartView>,
+    #[serde(default)]
+    pub waiting: Vec<OperationGroupApplyOutcomeView>,
+    #[serde(default)]
+    pub waiting_total: u16,
     #[serde(flatten)]
     pub cells: OperationGroupApplyResultView,
 }
