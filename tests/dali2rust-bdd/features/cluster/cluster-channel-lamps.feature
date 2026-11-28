@@ -152,3 +152,31 @@ Feature: Cluster — a channel's part made of lamps
     And the relayed operation should eventually be "running" with outcome "unknown"
     When the board "02:00:00:0a:0b:02" announces one-page sets from 1 with [{"channel_part":[0,3],"record":17,"mark":[1,5],"send":true,"accept":true,"lamps":2}] until the relayed operation is "failed"
     Then the relayed operation should eventually be "failed" with outcome "not_applied"
+
+  @id:CLU-328
+  Scenario: Removing a taken part whose record was deleted clears and frees its group
+    Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
+    And adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And a DALI mock transport with no response
+    And gear in group 0 stays silent to QUERY CONTROL GEAR PRESENT
+    And the broadcast QUERY CONTROL GEAR PRESENT is answered
+    And adapter 0 group add for short 0 group 0 is scripted
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":2,"name":"Corridor"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    When I PUT the lamps [1] of the cluster record "/api/v1/cluster/channels/2" to "/api/v1/cluster/channel-lamps"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When I DELETE JSON {"revision":1} to "/api/v1/cluster/channels/2"
+    And I send a GET request to "/api/v1/cluster/channel-parts/0/0"
+    Then the JSON pointer "/link" should be "orphan"
+    And the JSON pointer "/taken" should be true
+    Given a DALI mock transport with no response
+    And adapter 0 group remove for short 0 group 0 is scripted
+    When I send a DELETE request to "/api/v1/cluster/channel-parts/0/0"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the DALI mock transport forward trace should eventually be exactly "0170, 0170, 01C0, 01C1"
+    When I send a GET request to "/api/v1/cluster/channel-parts/0/0"
+    Then the response status should be 404
