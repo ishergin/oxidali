@@ -150,6 +150,12 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   under a budget of its own and counts a refusal as dropped. Events arrive at the pace of
   a neighbour's wire, twice each, and one of the two copies is dropped as a duplicate
   before the bus.
+- A relayed write is an operation whose listener is the operation tracker. The handler
+  publishes its `OperationBeginCommand`, and the relay worker carries every step after it
+  in `ClusterRelayOutcomeEvent` — sent, then applied, refused, unreachable, unknown or not
+  applied — required (`CLUSTER_RELAY_REQUIRED_EVENTS`), since it is the only carrier of
+  the outcome. At most two arrive per relay and one relay is sent at a time, so the events
+  come at the pace of the neighbour's answers.
 
 ## Required events
 

@@ -89,10 +89,13 @@ Decided in [`ADR-004`](decisions/ADR-004-bdd-black-box-boundary.md).
   observed-frame seam (`MockDaliTransport::inject_observed_frame`), the same channel the
   hardware transport feeds. A neighbour node enters through the cluster hub double
   (`ClusterHub::inject`), in frames built by the production codec; the stack binds the
-  hub through the same `ClusterLinkBinder` port the UDP link fills on the board.
+  hub through the same `ClusterLinkBinder` port the UDP link fills on the board. A
+  neighbour's REST answers through `ScriptedFetch` at the relay's `HttpFetch` port, the
+  port `TcpHttpFetch` fills on the board.
 - **Assert** only HTTP status and bodies, response DTOs, WebSocket frames, MQTT
   messages, frames recorded by `MockDaliTransport`, the datagrams the stack sent on the
-  cluster hub, and effects visible at a mocked port such as the slice store.
+  cluster hub, the requests the stack sent to a neighbour's REST, and effects visible at a
+  mocked port such as the slice store.
 - **Never** call into `BusStackRuntime` (the World may hold it only as an inert
   keep-alive), bus channels or publishers, `RegistryStore` or read ports, confirmation
   slots, or worker counters.

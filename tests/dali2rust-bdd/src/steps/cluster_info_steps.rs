@@ -184,17 +184,27 @@ async fn hub_carries_no_info(world: &mut DaliWorld, window_ms: u64) {
     assert_eq!(pages, 0, "this controller sent {pages} info pages");
 }
 
-// CLU-073
-#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channels?$"#)]
-async fn ws_cluster_info(world: &mut DaliWorld, node: u64, source: String, channels: u64) {
+fn wait_cluster_info(world: &mut DaliWorld, node: u64, source: &str, field: &str, count: u64) {
     let client = world.ws_clients.last_mut().expect("an open WebSocket connection");
     let frame = client.wait_for(|frame| {
         let rows = frame["payload"]["nodes"].as_array().cloned().unwrap_or_default();
         frame["type"] == "ClusterInfo"
             && frame["channel"] == "cluster"
-            && rows.iter().any(|row| row["node"] == node && row["source"] == source.as_str() && row["channels"] == channels)
+            && rows.iter().any(|row| row["node"] == node && row["source"] == source && row[field] == count)
     });
-    assert!(frame.is_some(), "no ClusterInfo frame showed node {node} as {source} with {channels} channels");
+    assert!(frame.is_some(), "no ClusterInfo frame showed node {node} as {source} with {count} {field}");
+}
+
+// CLU-073
+#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channels?$"#)]
+async fn ws_cluster_info(world: &mut DaliWorld, node: u64, source: String, channels: u64) {
+    wait_cluster_info(world, node, &source, "channels", channels);
+}
+
+// CLU-260
+#[then(regex = r#"^the WebSocket client should receive a cluster info frame showing node (\d) as "([a-z]+)" with (\d+) channel parts?$"#)]
+async fn ws_cluster_info_parts(world: &mut DaliWorld, node: u64, source: String, parts: u64) {
+    wait_cluster_info(world, node, &source, "channel_parts", parts);
 }
 
 // CLU-074 CLU-075 CLU-204
@@ -223,19 +233,26 @@ async fn board_announces_until(
     path: String,
     expected: String,
 ) {
-    let specs = parse_elements(&json);
     let port = world.server_port();
-    let speaker = hardware_address(&mac);
+    let reached = announce_until(world, (&mac, first, &json), || {
+        pointer_text(port, &path, &pointer).as_deref() == Some(expected.as_str())
+    });
+    assert!(reached, "{path}{pointer} never became {expected:?}: {:?}", pointer_text(port, &path, &pointer));
+}
+
+pub(crate) fn announce_until(world: &DaliWorld, (mac, first, json): (&str, u32, &str), mut done: impl FnMut() -> bool) -> bool {
+    let specs = parse_elements(json);
+    let speaker = hardware_address(mac);
+    let rig = world.cluster.as_ref().expect("the controller runs on a cluster hub");
     let mut set = first;
-    let reached = try_wait_until(
+    try_wait_until(
         || {
-            rig(world).speaker(speaker).speak(|header| page_datagram(header, (set, 0, true), &specs));
+            rig.speaker(speaker).speak(|header| page_datagram(header, (set, 0, true), &specs));
             set = set.wrapping_add(1);
-            try_wait_until(|| pointer_text(port, &path, &pointer).as_deref() == Some(expected.as_str()), ANNOUNCE_GAP)
+            try_wait_until(&mut done, ANNOUNCE_GAP)
         },
         JUDGED_TIMEOUT,
-    );
-    assert!(reached, "{path}{pointer} never became {expected:?}: {:?}", pointer_text(port, &path, &pointer));
+    )
 }
 
 // CLU-140 CLU-142 CLU-144 CLU-146 CLU-147 CLU-247

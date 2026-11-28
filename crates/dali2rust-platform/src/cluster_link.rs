@@ -50,6 +50,22 @@ impl ClusterLinkBinder for UdpClusterBinder {
     }
 }
 
+pub const NEIGHBOUR_HTTP_PORT: u16 = 80;
+
+pub trait NeighbourAddress: Send + Sync {
+    fn base_url(&self, node: u8, source: [u8; 4]) -> Option<String>;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HeardAddress;
+
+impl NeighbourAddress for HeardAddress {
+    fn base_url(&self, _node: u8, source: [u8; 4]) -> Option<String> {
+        let [a, b, c, d] = source;
+        (source != [0; 4]).then(|| format!("http://{a}.{b}.{c}.{d}:{NEIGHBOUR_HTTP_PORT}"))
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoClusterLink;
 

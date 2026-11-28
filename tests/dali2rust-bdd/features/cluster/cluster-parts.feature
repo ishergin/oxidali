@@ -6,8 +6,9 @@ Feature: Cluster — this node's parts of channels and cluster scenes
   flags to send and to accept. A part names its record by number and birth
   mark, so a record of another node is named as given, and a record of this
   node only as it lives. One group or scene has at most one part, and one
-  record at most one part on each adapter. Parts are a setting: a write is
-  applied before it is answered.
+  record at most one part on each adapter. A write that moves a group or scene
+  held by another record names the part it replaces by its revision. Parts are
+  a setting: a write is applied before it is answered.
 
   @id:CLU-045
   Scenario Outline: A part links a group or scene of this node to another node's record as given
@@ -68,7 +69,7 @@ Feature: Cluster — this node's parts of channels and cluster scenes
     Then the response status should be 200
     And the JSON pointer "/accept" should be true
     And the JSON pointer "/revision" should be 2
-    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":2} to "/api/v1/cluster/<parts>/0/3"
     Then the response status should be 200
     And the JSON pointer "/record/number" should be 21
     And the JSON pointer "/revision" should be 3
@@ -86,7 +87,7 @@ Feature: Cluster — this node's parts of channels and cluster scenes
     Then the response status should be 409
     And the JSON error should be "conflict"
     And the JSON field "message" should be "cluster_record_linked"
-    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":1} to "/api/v1/cluster/<parts>/0/3"
     Then the response status should be 200
     When I PUT JSON {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/4"
     Then the response status should be 200
@@ -99,6 +100,57 @@ Feature: Cluster — this node's parts of channels and cluster scenes
       | parts         | list          |
       | channel-parts | channel_parts |
       | scene-parts   | scene_parts   |
+
+  @id:CLU-261
+  Scenario Outline: A group or scene held by another record moves only when the write names the part it replaces
+    When I PUT JSON {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    Then the response status should be 200
+    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    Then the response status should be 409
+    And the JSON error should be "conflict"
+    And the JSON field "message" should be "cluster_part_taken"
+    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":4} to "/api/v1/cluster/<parts>/0/3"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_stale_revision"
+    When I send a GET request to "/api/v1/cluster/<parts>/0/3"
+    Then the JSON pointer "/record/number" should be 20
+    And the JSON pointer "/revision" should be 1
+    When I PUT JSON {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":false,"accept":true,"revision":9} to "/api/v1/cluster/<parts>/0/3"
+    Then the response status should be 200
+    And the JSON pointer "/revision" should be 2
+    When I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":2} to "/api/v1/cluster/<parts>/0/3"
+    Then the response status should be 200
+    And the JSON pointer "/record/number" should be 21
+    And the JSON pointer "/revision" should be 3
+
+    Examples:
+      | parts         |
+      | channel-parts |
+      | scene-parts   |
+
+  @id:CLU-262
+  Scenario Outline: This node's parts say whether the record each one names lives
+    Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":2,"name":"Corridor"} to "/api/v1/cluster/<kind>"
+    Then the response status should be 201
+    When I link "/api/v1/cluster/<parts>/0/3" to the cluster record "/api/v1/cluster/<kind>/2" with send true and accept true
+    Then the response status should be 200
+    And the JSON pointer "/link" should be "live"
+    When I PUT JSON {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/4"
+    Then the JSON pointer "/link" should be "unknown"
+    When I send a GET request to "/api/v1/cluster/<parts>"
+    Then the JSON pointer "/<list>/0/link" should be "live"
+    And the JSON pointer "/<list>/1/link" should be "unknown"
+    When I DELETE JSON {"revision":1} to "/api/v1/cluster/<kind>/2"
+    And I send a GET request to "/api/v1/cluster/<parts>/0/3"
+    Then the JSON pointer "/link" should be "orphan"
+
+    Examples:
+      | kind     | parts         | list          |
+      | channels | channel-parts | channel_parts |
+      | scenes   | scene-parts   | scene_parts   |
 
   @id:CLU-049
   Scenario: A group and a scene of the same number are parts of different kinds
@@ -227,7 +279,8 @@ Feature: Cluster — this node's parts of channels and cluster scenes
       | channel-parts | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":"yes","accept":true}             | 422    | invalid_value     |
       | channel-parts | {"record":null,"send":true,"accept":true}                                                               | 422    | invalid_value     |
       | channel-parts | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"colour":1}   | 400    | unknown_field     |
-      | channel-parts | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":1} | 422    | unsupported_field |
+      | channel-parts | {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"revision":"1"} | 422  | invalid_value     |
+      | channel-parts | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"group":3}   | 422    | unsupported_field |
       | scene-parts   | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true,"adapter":0}  | 422    | unsupported_field |
       | scene-parts   | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":4294967296}},"send":true,"accept":true}     | 422    | invalid_value     |
       | channel-parts | {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5},"home_node":0},"send":true,"accept":true} | 400    | unknown_field     |
@@ -241,7 +294,7 @@ Feature: Cluster — this node's parts of channels and cluster scenes
     When I send a GET request to "/api/v1/config/slices"
     Then the response body should contain "<slice>"
     When I export "/api/v1/config/slices/<slice>" once it is stored and keep the body
-    And I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":false,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    And I PUT JSON {"record":{"number":21,"birth_mark":{"generation":1,"nonce":5}},"send":false,"accept":true,"revision":1} to "/api/v1/cluster/<parts>/0/3"
     Then the response status should be 200
     When I PUT the kept body to "/api/v1/config/slices/<slice>"
     Then the response status should be 202

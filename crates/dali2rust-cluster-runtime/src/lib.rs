@@ -3,6 +3,7 @@ pub mod info;
 pub mod inputs;
 pub mod lamps;
 pub mod presence;
+pub mod relay;
 pub mod runtime;
 pub mod sequence;
 

@@ -718,6 +718,7 @@ dependencies = [
 name = "dali2rust-cluster-runtime"
 version = "0.1.0"
 dependencies = [
+ "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",

@@ -451,6 +451,10 @@ export interface ClusterPart {
 
 export type ClusterPartLink = 'live' | 'orphan' | 'unknown'
 
+export interface ClusterOwnPart extends ClusterPart {
+  link: ClusterPartLink
+}
+
 export type ClusterWireHolding = 'other_record' | 'nothing'
 
 export interface ClusterWireFault {
@@ -620,6 +624,7 @@ export interface ClusterPartWrite {
   record: ClusterPartRecord
   send: boolean
   accept: boolean
+  revision?: number
 }
 
 export interface ClusterCommandSent {
@@ -1525,6 +1530,10 @@ export type StatsCluster = {
   input_events_dropped_total: number
   lamp_commands_dropped_accept_off_total: number
   lamp_commands_refused_total: number
+  relays_sent_total: number
+  relays_refused_total: number
+  relays_unreachable_total: number
+  relays_unknown_open: number
 }
 
 export type InputDeviceSummary = {

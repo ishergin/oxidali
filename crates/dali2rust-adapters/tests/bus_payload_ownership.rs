@@ -131,6 +131,10 @@ const REQUIRED_EVENT_PUBLISHERS: &[(&str, &[&str])] = &[
         "cluster_rx",
         dali2rust_cluster_runtime::CLUSTER_RX_REQUIRED_EVENTS,
     ),
+    (
+        "cluster_relay",
+        dali2rust_cluster_runtime::relay::CLUSTER_RELAY_REQUIRED_EVENTS,
+    ),
 ];
 
 const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[

@@ -1304,6 +1304,7 @@ declare_bus_payloads! {
         pub adapter: u8,
         pub local: u8,
         pub link: Option<ClusterPartLink>,
+        pub replaces: Option<u32>,
     }
     budget = ClusterPartUpdateCommand {
         series: u64::MAX,
@@ -1318,6 +1319,7 @@ declare_bus_payloads! {
             send: true,
             accept: true,
         }),
+        replaces: Some(u32::MAX),
     };
 
     pub struct ClusterCommandCommand {

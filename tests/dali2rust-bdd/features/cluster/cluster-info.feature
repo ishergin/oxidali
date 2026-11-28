@@ -302,6 +302,15 @@ Feature: Cluster — the channels and scenes of every node
     When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"}]
     Then the WebSocket client should receive a cluster info frame showing node 1 as "cached" with 1 channel
 
+  @id:CLU-260
+  Scenario: A node that holds no number still pushes the info resource when its own parts change
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "cluster"
+    When I PUT JSON {"record":{"number":20,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/3"
+    Then the response status should be 200
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "off"
+    And the WebSocket client should receive a cluster info frame showing node 0 as "own" with 1 channel part
+
   @id:CLU-074
   Scenario: Moving to another cluster drops what the neighbours of the old one announced
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"

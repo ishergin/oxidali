@@ -145,10 +145,10 @@ fn created(
     nonce: u32,
     request: &RecordRequest<'_>,
 ) -> Result<ClusterRecordEntry, ClusterRefusal> {
-    let index = create_index(block, node, number)?;
     if block.entries.iter().any(|held| held.mark.nonce == nonce) {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::NonceTaken));
     }
+    let index = create_index(block, node, number)?;
     let generation = block.generation(index).checked_add(1).ok_or(ClusterRefusal::OutOfRange)?;
     let name = named(request.name, request.command.kind, cluster_block(node).start() + index);
     Ok(ClusterRecordEntry { index, mark: ClusterBirthMark { generation, nonce }, name, revision: 1 })
@@ -495,6 +495,16 @@ mod tests {
         commit(&store, vec![create_with(SCENE, Some(1), NONCE)]).expect("a scene draws its own");
         commit(&store, vec![record(CHANNEL, ClusterRecordAction::Delete { number: 1, revision: 1 })]).expect("gone");
         commit(&store, vec![create_with(CHANNEL, Some(2), NONCE)]).expect("free once its record is gone");
+    }
+
+    #[test]
+    fn a_repeated_create_is_known_by_its_nonce_before_its_number() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create_with(CHANNEL, Some(1), NONCE)]).expect("created");
+        let again = commit(&store, vec![create_with(CHANNEL, Some(1), NONCE)]);
+        assert_eq!(again, conflict(ClusterRecordConflict::NonceTaken));
+        let other = commit(&store, vec![create_with(CHANNEL, Some(1), NONCE + 1)]);
+        assert_eq!(other, conflict(ClusterRecordConflict::NumberTaken));
     }
 
     #[test]

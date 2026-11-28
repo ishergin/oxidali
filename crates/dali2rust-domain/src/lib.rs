@@ -1,3 +1,4 @@
+pub mod cluster_relay;
 pub mod dali;
 pub mod health;
 pub mod lighting;

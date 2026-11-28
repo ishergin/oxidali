@@ -407,7 +407,8 @@ declare_counter_mapping! {
         foreign_hold_full_total, wire_notes_sent_total, wire_notes_taken_total,
         copies_stored_total = 0, records_taken_back_total = 0, input_events_sent_total, input_events_received_total,
         input_events_unaddressed_total, input_events_unsent_total, input_events_dropped_total,
-        lamp_commands_dropped_accept_off_total, lamp_commands_refused_total,
+        lamp_commands_dropped_accept_off_total, lamp_commands_refused_total, relays_sent_total,
+        relays_refused_total, relays_unreachable_total, relays_unknown_open,
     }
     dali_worker_dto(c: dali2rust_dali_runtime::DaliWorkerCounters) -> DaliWorkerDto {
         invalid_command, execution_failed, confirmation_publish_failed,
@@ -1787,6 +1788,15 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
     fn record_write_block(&self) -> Result<u8, &'static str> {
         let status = self.presence.own_status();
         record_write_block(status.block, status.node, self.own_node())
+    }
+
+    fn own_number(&self) -> u8 {
+        self.own_node()
+    }
+
+    fn relay_home(&self) -> Option<u8> {
+        let status = self.presence.own_status();
+        (status.block == BlockState::Settled && status.node == self.own_node()).then_some(status.node)
     }
 
     fn part_lit(&self, node: u8, adapter: u8, group: u8, channel: ClusterRecordRef) -> ChannelPartLit {

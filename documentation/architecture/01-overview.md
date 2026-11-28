@@ -89,8 +89,9 @@ flowchart LR
   (`press` / `release` / `foreign` / `occupancy`) plays a foreign master, so the sniffer
   translator, fan-out from foreign frames, Part 103 events and rule triggers run on the
   host ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)).
-- **`ws-runtime`, `mqtt-runtime` and `redundancy-runtime` depend on `api`.** Their JSON
-  is built or parsed in `dali2rust-api` only (`src/ws/`, `src/ha/`, the slice manifest);
+- **`ws-runtime`, `mqtt-runtime`, `redundancy-runtime` and `cluster-runtime` depend on
+  `api`.** Their JSON is built or parsed in `dali2rust-api` only (`src/ws/`, `src/ha/`, the
+  slice manifest, a relayed request's error answer);
   the runtime crates carry pre-serialized strings and typed rows
   ([04](04-contracts-and-api-bridge.md)).
 - **The rule language is three crates.** `rules-model` is the stable contract,

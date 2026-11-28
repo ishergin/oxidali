@@ -23,6 +23,12 @@ registry locking → [06](06-registry-and-persistence.md).
   learns from that channel closing that the stack is gone, and feeds the info cache under
   its own short lock. Off, without an address or on a standby board it sends nothing
   ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md)).
+- A write relayed to another node runs on `cluster_relay`, one `RunnerPool` runner started
+  at the first relay and kept. It waits on its queue's condition variable, with a timeout
+  only while an unknown outcome is open, sends one request at a time on one connection
+  bounded by a 1 s connect timeout and a 4 s deadline, and judges the open unknowns against
+  the info cache. The httpd task only checks, queues and answers `202`; no cluster thread
+  waits on a neighbour.
 - Beside the workers: the bus routing task, the transport's `dali-sniff` drain, the one
   `httpd` task, the UART log writer, the census thread, the IP and SNTP watchers, the
   OTA boot verifier, `registry-reload`, started by the first slice import or held-slice
@@ -33,7 +39,8 @@ registry locking → [06](06-registry-and-persistence.md).
 - A Rust std thread that is spawned and joined leaves internal SRAM behind on ESP-IDF, so
   work that recurs with traffic runs on long-lived threads from
   `dali2rust_bsp::stack_runner`: the slice import on one `StackRunner`, a WebSocket
-  client's sender on a `RunnerPool` runner it holds for its session; a thread per occasion
+  client's sender on a `RunnerPool` runner it holds for its session, the cluster relay on a
+  runner of its own; a thread per occasion
   is kept for occasions that stay rare, like an update.
 - A new std thread start, through a spawn helper or a direct `std::thread`, needs a literal
   task name and its line in `scripts/spawn_sites.txt`, and an `occasion` line only for an

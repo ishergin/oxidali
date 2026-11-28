@@ -31,7 +31,9 @@ BDD — [`operations`](../../../../tests/dali2rust-bdd/features/operations/).
 - `result` apply групп и сцен — точные итоги по ячейкам (запрограммировано,
   пропущено, отказало и т. п.); `result` применения политики — в
   [`policies.md`](policies.md); `result` каждой процедуры commissioning — в
-  [`commissioning.md`](commissioning.md).
+  [`commissioning.md`](commissioning.md); `result` записи на другом узле кластера
+  (`cluster_relay`) — `{node, outcome, status?, error?, message?, cause?}` и уже в
+  `running`, где `outcome` — `sent` или `unknown` ([`cluster-relay.md`](cluster-relay.md)).
 
 ## Жизненный цикл
 
@@ -58,7 +60,9 @@ BDD — [`operations`](../../../../tests/dali2rust-bdd/features/operations/).
   `attribute_write`: записи одного прибора `DaliWorker` исполняет по очереди, и у каждой
   свой исход; не вытесняется и коммиссионинг: две его операции разводит исключение на
   адаптер, а не отмена. Ещё отмена — сброс таблицы операций (`registry_reset`; издателя
-  сброса в проде нет). Отмена — запись в таблице, не прерывание провода: начатая
+  сброса в проде нет). Передача `cluster_relay`, отправленная снова под тем же номером,
+  снимает прежний прогон без перехода: строку занимает новый, а в счётчиках прежний
+  учтён отменённым. Отмена — запись в таблице, не прерывание провода: начатая
   команда исполняется до конца, и её исход операция не покажет; не начатое чтение
   атрибутов `DaliWorker` может снять сам
   ([dali-worker](../../runtime-modules/dali-worker/README.md) §Коалесинг); прогон

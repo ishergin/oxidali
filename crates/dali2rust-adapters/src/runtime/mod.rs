@@ -253,6 +253,7 @@ fn boot_read_models(
         ota: booted.ota.clone(),
         firmware_port: rest.firmware_update.as_ref().map(|p| Arc::clone(&p.port)),
         cluster,
+        relay: (booted.bus_id, rest.cluster.relay.clone()),
     })
 }
 
@@ -671,6 +672,7 @@ struct ReadModelArgs {
     ota: OtaShared,
     firmware_port: Option<Arc<dyn dali2rust_platform::firmware::FirmwareUpdatePort>>,
     cluster: ClusterSeams,
+    relay: (BusId, dali2rust_cluster_runtime::relay::RelayComposition),
 }
 
 fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
@@ -678,6 +680,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
     let cluster_lamps = cluster_lamps_bridge(&args.store, &args.cluster);
     let cluster_info = cluster_info_bridge(&args.store, &args.cluster, Arc::clone(&cluster_lamps));
     let cluster_inputs = cluster_inputs_bridge(&args.store, &args.cluster);
+    let cluster_relay = cluster_relay(&args.publisher, &args.cluster, args.relay);
     ReadModelPorts {
         diagnostics: Arc::new(http_bridges::DiagnosticsBridge::new(
             uptime.clone(),
@@ -703,6 +706,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         cluster_info,
         cluster_lamps,
         cluster_inputs,
+        cluster_relay,
         firmware: Arc::new(http_bridges::FirmwareBridge::new(args.ota.state, args.firmware_port)),
         health: Arc::new(dali2rust_api::http::health_state::HealthView::new(
             dali2rust_domain::health::HealthService::new(uptime.clone(), args.version),
@@ -725,6 +729,21 @@ fn cluster_info_bridge(
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
     Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), presence))
+}
+
+fn cluster_relay(
+    publisher: &dali2rust_bus::BusPublisher,
+    seams: &ClusterSeams,
+    (bus_id, composition): (BusId, dali2rust_cluster_runtime::relay::RelayComposition),
+) -> Arc<dyn dali2rust_domain::cluster_relay::ClusterRelayPort> {
+    Arc::new(dali2rust_cluster_runtime::relay::ClusterRelay::new(dali2rust_cluster_runtime::relay::RelayPorts {
+        publisher: publisher.clone(),
+        bus_id,
+        presence: Arc::clone(&seams.presence) as _,
+        shown: Arc::clone(&seams.info) as _,
+        composition,
+        counters: Arc::clone(&seams.counters),
+    }))
 }
 
 fn cluster_lamps_bridge(
@@ -829,6 +848,7 @@ mod tests {
             ota: OtaShared::default(),
             firmware_port: None,
             cluster: ClusterSeams::new(&ClusterComposition::default()),
+            relay: (BusId::default(), dali2rust_cluster_runtime::relay::RelayComposition::default()),
         });
 
         clock.set(NOW_MS);

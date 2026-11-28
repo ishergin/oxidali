@@ -205,5 +205,5 @@ Feature: Cluster — the lamps of every node and the state of a channel
     When I PUT JSON {"record":{"number":16,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/7"
     And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     Then the cluster hub should carry a lamp state page from this controller showing part 7 of channel 16 within 5000 ms
-    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":6}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/7"
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":6}},"send":true,"accept":true,"revision":1} to "/api/v1/cluster/channel-parts/0/7"
     Then the cluster hub should carry a lamp state page from this controller showing part 7 of channel 17 within 1000 ms

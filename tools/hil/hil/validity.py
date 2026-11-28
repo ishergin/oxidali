@@ -185,7 +185,7 @@ def stack_observation_gaps(lines):
             if name in states and "fresh" not in states[name]]
 
 
-ON_DEMAND_TASKS = ("ws-client",)
+ON_DEMAND_TASKS = ("ws-client", "cluster_relay")
 
 
 def stack_budget_orphans(min_free, budget):

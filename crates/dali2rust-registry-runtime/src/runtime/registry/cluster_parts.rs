@@ -127,7 +127,7 @@ pub(crate) fn plan_part_edit(inner: &Inner, command: &ClusterPartUpdateCommand) 
     if set.entries.iter().filter(elsewhere).any(|other| other.link.record.number == link.record.number) {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::RecordLinked));
     }
-    linked(kind, adapter, local, held, link)
+    linked(PartKey { kind, adapter, local }, held, link, command.replaces)
 }
 
 fn check_link(inner: &Inner, kind: ClusterRecordKind, link: &ClusterPartLink) -> Result<(), ClusterRefusal> {
@@ -146,19 +146,40 @@ fn check_link(inner: &Inner, kind: ClusterRecordKind, link: &ClusterPartLink) ->
     Ok(())
 }
 
-fn linked(
+#[derive(Clone, Copy)]
+struct PartKey {
     kind: ClusterRecordKind,
     adapter: u8,
     local: u8,
+}
+
+fn linked(
+    key: PartKey,
     held: Option<&ClusterPartEntry>,
     link: ClusterPartLink,
+    replaces: Option<u32>,
 ) -> Result<PartEdit, ClusterRefusal> {
     let revision = match held {
         Some(held) if held.link == link => return Ok(PartEdit::Unchanged),
-        Some(held) => held.revision.checked_add(1).ok_or(ClusterRefusal::OutOfRange)?,
+        Some(held) => {
+            check_replaces(held, &link, replaces)?;
+            held.revision.checked_add(1).ok_or(ClusterRefusal::OutOfRange)?
+        }
         None => 1,
     };
+    let PartKey { kind, adapter, local } = key;
     Ok(PartEdit::Put { kind, entry: ClusterPartEntry { adapter, local, link, revision } })
+}
+
+fn check_replaces(held: &ClusterPartEntry, link: &ClusterPartLink, replaces: Option<u32>) -> Result<(), ClusterRefusal> {
+    if held.link.record == link.record {
+        return Ok(());
+    }
+    match replaces {
+        None => Err(ClusterRefusal::Record(ClusterRecordConflict::PartTaken)),
+        Some(revision) if revision == held.revision => Ok(()),
+        Some(_) => Err(ClusterRefusal::Record(ClusterRecordConflict::StaleRevision)),
+    }
 }
 
 fn part_view(kind: ClusterRecordKind, entry: &ClusterPartEntry) -> ClusterPartView {
@@ -286,7 +307,7 @@ mod tests {
     }
 
     fn part(kind: ClusterRecordKind, adapter: u8, local: u8, link: Option<ClusterPartLink>) -> ClusterPatch {
-        ClusterPatch::Part(ClusterPartUpdateCommand { series: SERIES, kind, adapter, local, link })
+        ClusterPatch::Part(ClusterPartUpdateCommand { series: SERIES, kind, adapter, local, link, replaces: None })
     }
 
     fn commit(store: &RegistryStore, patches: Vec<ClusterPatch>) -> Result<(), ClusterRefusal> {
@@ -398,6 +419,30 @@ mod tests {
         assert_eq!(revision(&store, CHANNEL, 0, 3), Some(2));
         assert!(store.dirty.take_cluster_channel_parts_dirty());
         assert!(!store.dirty.take_cluster_scene_parts_dirty(), "a channel part is no scene-part write");
+    }
+
+    fn replace(store: &RegistryStore, local: u8, link: ClusterPartLink, replaces: Option<u32>) -> Result<(), ClusterRefusal> {
+        let command = ClusterPartUpdateCommand { series: SERIES, kind: CHANNEL, adapter: 0, local, link: Some(link), replaces };
+        commit(store, vec![ClusterPatch::Part(command)])
+    }
+
+    #[test]
+    fn a_group_held_by_another_record_moves_only_when_the_write_names_the_part_it_replaces() {
+        let store = RegistryStore::with_adapter_count(1);
+        let first = link(reference(FOREIGN, 1, 5), true);
+        let other = link(reference(FOREIGN + 1, 1, 6), true);
+        put(&store, CHANNEL, 0, 3, first).expect("linked");
+        let taken = Err(ClusterRefusal::Record(ClusterRecordConflict::PartTaken));
+        assert_eq!(put(&store, CHANNEL, 0, 3, other), taken);
+        let reborn = link(reference(FOREIGN, 2, 9), true);
+        assert_eq!(put(&store, CHANNEL, 0, 3, reborn), taken, "a record born again is another record");
+        let stale = Err(ClusterRefusal::Record(ClusterRecordConflict::StaleRevision));
+        assert_eq!(replace(&store, 3, other, Some(2)), stale);
+        assert_eq!(store.cluster_part(CHANNEL, 0, 3).map(|view| view.record), Some(first.record));
+        replace(&store, 3, other, Some(1)).expect("the write names the part it replaces");
+        assert_eq!(store.cluster_part(CHANNEL, 0, 3).map(|view| (view.record, view.revision)), Some((other.record, 2)));
+        replace(&store, 4, other, None).expect_err("the record is linked on this adapter already");
+        replace(&store, 3, link(other.record, false), Some(9)).expect("the same record's flags need no revision");
     }
 
     #[test]
