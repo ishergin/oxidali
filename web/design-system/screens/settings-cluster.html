@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby" -->
+<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -229,8 +229,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>Forward group commands given by</h2>
     <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip">Foreign master</span></div>
-      <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
+      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip on">Rules</span><span class="selchip">Foreign master</span></div>
+      <div class="hint">Commands to this node's own groups go to the cluster when their source is on. <b>Rules</b> forwards what this node's rules do to its own groups.</div>
     </div>
   </div>
 
@@ -268,7 +268,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>Forward group commands given by</h2>
     <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip on">Foreign master</span></div>
+      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip">Rules</span><span class="selchip on">Foreign master</span></div>
       <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
       <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div>
     </div>
