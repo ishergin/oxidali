@@ -3,11 +3,11 @@ use std::collections::hash_map::DefaultHasher;
 
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_domain::registry::{
-    ClusterCopyReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
+    ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
 };
 
 use crate::frame::{DatagramBuffer, EncodeError, Header, PageCursor, NODE_COUNT};
-use crate::info::{placed_copy_set, placed_set, CopySet, InfoSet};
+use crate::info::{placed_copy_set, placed_set, CopySet, InfoSet, OwnPorts};
 use crate::presence::{in_reach, PresenceTiming, HALF_CLOCK_MS};
 
 #[cfg(test)]
@@ -19,6 +19,7 @@ pub(crate) const PAGE_GAP_MS: u32 = 10;
 pub(crate) struct OwnInfo<'a> {
     pub(crate) records: &'a dyn ClusterRecordReadPort,
     pub(crate) parts: &'a dyn ClusterPartReadPort,
+    pub(crate) groups: &'a dyn ClusterGroupMapReadPort,
     pub(crate) copies: &'a dyn ClusterCopyReadPort,
 }
 
@@ -129,7 +130,7 @@ impl Announcer {
         }
         self.due_ms = None;
         self.announced = Some(fingerprint(turn.node, own));
-        self.snapshot.fill(turn.node, own.records, own.parts);
+        self.snapshot.fill(turn.node, &OwnPorts { records: own.records, parts: own.parts, groups: own.groups });
         self.copies.fill(own.copies);
         self.paging = Some(Paging { cursor: PageCursor::new(self.next_set), next_ms: turn.now_ms });
         self.next_set = self.next_set.wrapping_add(1);
@@ -212,7 +213,7 @@ fn fingerprint(node: u8, own: OwnInfo<'_>) -> u64 {
             let part = own.parts.cluster_part(kind, adapter, local);
             let held = part.map(|view| {
                 let record = (view.record.number, view.record.mark.generation, view.record.mark.nonce);
-                (record, view.send, view.accept, view.revision)
+                (record, view.send, view.accept, view.revision, view.lamps.taken, view.lamps.desired, view.lamps.written)
             });
             (adapter, local, held).hash(&mut hasher);
         }
@@ -221,5 +222,16 @@ fn fingerprint(node: u8, own: OwnInfo<'_>) -> u64 {
             (view.number, view.mark.generation, view.mark.nonce, view.revision).hash(&mut hasher);
         }
     }
+    hash_groups(own.groups, &mut hasher);
     hasher.finish()
+}
+
+fn hash_groups(groups: &dyn ClusterGroupMapReadPort, hasher: &mut DefaultHasher) {
+    for adapter in 0..dali2rust_domain::registry::MAX_ADAPTERS {
+        let occupied = groups.group_occupancy(adapter).map(|map| map.occupied());
+        (adapter, occupied).hash(hasher);
+        for group in (0..dali2rust_domain::registry::CLUSTER_PART_LOCALS).filter(|group| occupied.unwrap_or(0) & (1 << group) != 0) {
+            groups.group_name(adapter, group).as_ref().map(|name| name.as_str()).hash(hasher);
+        }
+    }
 }

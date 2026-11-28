@@ -42,6 +42,9 @@
 | Кластер | `ClusterStateChangedEvent` | воркер кластера | WS | best-effort |
 | Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS | **required** |
 | Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
+| Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |
+| Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
+| Опрос группы | `DaliGroupPresenceProbedEvent` | `DaliWorker` | apply orchestrator | best-effort: потеря кончается сроком пакета как «неизвестно» |
 | Загрузка и сервис | `IpAddressAssignedEvent`, `PersistenceLoadResultEvent`, `StatsReportedEvent`, `DaliEventPayload` | композиция; `DaliWorker` | дисплей и кластер; остальные observed-only | best-effort |
 
 ## Изменения реестра

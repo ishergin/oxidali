@@ -19,6 +19,7 @@ pub(crate) mod policies;
 pub(crate) mod redundancy_settings;
 pub mod transfer;
 pub(crate) mod poller_settings;
+pub(crate) mod cluster_channel_lamps;
 pub(crate) mod cluster_copies;
 mod cluster_inputs;
 mod cluster_lamps;

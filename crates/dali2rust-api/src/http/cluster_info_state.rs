@@ -1,8 +1,8 @@
 use std::io::{self, Write};
 
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{
-    channel_state, ChannelPartLit, ClusterPartKeys, ClusterRecordConflict, ClusterRecordNumbers, CLUSTER_NODE_COUNT,
+    channel_state, ChannelPartLit, ClusterPartKeys, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers, CLUSTER_NODE_COUNT,
     CLUSTER_NUMBERS_PER_NODE, MAX_CLUSTER_COPIES_PER_KIND,
 };
 use serde::Serialize;
@@ -121,6 +121,20 @@ pub trait ClusterInfoHttpState: Send + Sync {
     fn part_lit(&self, _node: u8, _adapter: u8, _group: u8, _channel: ClusterRecordRef) -> ChannelPartLit {
         ChannelPartLit::UNHEARD
     }
+
+    fn group_map(&self, _node: u8, _adapter: u8) -> Option<ClusterGroupMap> {
+        None
+    }
+
+    fn group_name(&self, _node: u8, _adapter: u8, _group: u8) -> Option<FixedText64> {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClusterGroupMap {
+    pub occupied: u16,
+    pub held: Option<GroupOccupancy>,
 }
 
 #[derive(Clone, Copy)]

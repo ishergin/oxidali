@@ -103,6 +103,26 @@ pub enum OperationApplyResultView {
     HaDiscoveryPublish(OperationHaDiscoveryResultView),
     PolicyApply(OperationPolicyApplyResultView),
     ClusterRelay(OperationClusterRelayResultView),
+    ClusterLamps(OperationClusterLampsResultView),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationClusterLampsPartView {
+    pub adapter: u8,
+    pub channel: u8,
+    pub group: Option<u8>,
+    pub stage: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationClusterLampsResultView {
+    pub parts: Vec<OperationClusterLampsPartView>,
+    #[serde(default)]
+    pub waiting: Vec<OperationGroupApplyOutcomeView>,
+    #[serde(default)]
+    pub waiting_total: u16,
+    #[serde(flatten)]
+    pub cells: OperationGroupApplyResultView,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +195,14 @@ impl OperationApplyResultView {
         }
     }
 
+    pub fn as_cluster_lamps(&self) -> Option<&OperationClusterLampsResultView> {
+        match self {
+            Self::ClusterLamps(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn as_cluster_relay(&self) -> Option<&OperationClusterRelayResultView> {
         match self {
             Self::ClusterRelay(result) => Some(result),

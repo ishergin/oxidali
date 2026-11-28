@@ -34,6 +34,9 @@ BDD — [`operations`](../../../../tests/dali2rust-bdd/features/operations/).
   [`commissioning.md`](commissioning.md); `result` записи на другом узле кластера
   (`cluster_relay`) — `{node, outcome, status?, error?, message?, cause?}` и уже в
   `running`, где `outcome` — `sent` или `unknown` ([`cluster-relay.md`](cluster-relay.md)).
+- `result` состава ламп канала (`cluster_lamps`) — `parts` (этап каждой части), ячейки
+  членства, как у apply групп, и `waiting` — ячейки, чьё чтение назад бита не подтвердило;
+  уже в `running` ([`cluster-channel-lamps.md`](cluster-channel-lamps.md)).
 
 ## Жизненный цикл
 

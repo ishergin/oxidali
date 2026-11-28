@@ -178,6 +178,9 @@ impl crate::http::handlers::common::MutatingHandler for GroupApplyHandler {
             OperationType::GroupApply,
             adapter_id,
         )?;
+        if self.operations.has_active_operation(OperationType::ClusterLamps, adapter_id) {
+            return Err(crate::http::handlers::cluster_channel_lamps::lamps_in_progress());
+        }
         let snapshot = self
             .state
             .group_apply_snapshot(adapter_id)
@@ -312,7 +315,7 @@ fn parse_group_patch_data(
     Ok(data)
 }
 
-fn parse_matrix_rows(value: &Value, full_replace: bool) -> Result<Vec<GroupMatrixDesiredRow>, HttpResponse> {
+pub(crate) fn parse_matrix_rows(value: &Value, full_replace: bool) -> Result<Vec<GroupMatrixDesiredRow>, HttpResponse> {
     let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
     check_body_keys(object, &["rows"], &["groups", "dirty", "adapter_id"])?;
     let rows = object

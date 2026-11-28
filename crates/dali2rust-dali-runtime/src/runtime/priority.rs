@@ -185,6 +185,14 @@ const WIRE_CLASSES: &[WireClass] = &[
         TransactionPriority::PeriodicQuery,
     ),
     // IEC 62386-103 §9.13.1
+    class(
+        "DaliGroupPresenceProbeCommand",
+        WirePriority::Unattended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
     // IEC 62386-101 §9.2, §9.3
     class(
         "Dali103HandoverCommand",
@@ -604,6 +612,16 @@ mod tests {
             command_wire_priority(&meta(Origin::Api, 0), &dali_command(), OURS),
             Some(WirePriority::Interactive)
         );
+    }
+
+    #[test]
+    fn a_group_presence_probe_is_background_work_whoever_asks() {
+        for origin in [Origin::Api, Origin::Cluster, Origin::Poller] {
+            assert_eq!(
+                wire_priority("DaliGroupPresenceProbeCommand", origin),
+                Some(WirePriority::Unattended)
+            );
+        }
     }
 
     #[test]

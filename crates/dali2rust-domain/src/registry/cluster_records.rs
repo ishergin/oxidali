@@ -47,6 +47,13 @@ pub enum ClusterRecordConflict {
     RecordLinked,
     BlockUnsettled,
     PartTaken,
+    PartComposed,
+    GroupLinked,
+    GroupOccupied,
+    EditsPending,
+    NoFreeGroup,
+    LampUnbound,
+    PartEmpty,
 }
 
 impl ClusterRecordConflict {
@@ -63,6 +70,13 @@ impl ClusterRecordConflict {
             Self::RecordLinked => "cluster_record_linked",
             Self::BlockUnsettled => "cluster_block_unsettled",
             Self::PartTaken => "cluster_part_taken",
+            Self::PartComposed => "cluster_part_composed",
+            Self::GroupLinked => "cluster_group_linked",
+            Self::GroupOccupied => "cluster_group_occupied",
+            Self::EditsPending => "cluster_group_edits_pending",
+            Self::NoFreeGroup => "cluster_no_free_group",
+            Self::LampUnbound => "cluster_lamp_unbound",
+            Self::PartEmpty => "cluster_part_empty",
         }
     }
 }

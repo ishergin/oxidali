@@ -65,12 +65,23 @@ pub fn publish_begin_then_paced_series(
     op_key: &str,
     frames: Vec<BusFrame>,
 ) -> Result<(), HttpResponse> {
+    let begin = OperationBeginCommand::with_defaults(op_key, OperationType::ConfigWrite);
+    publish_begin_then_operation_series(publisher, bus_id, workflow, begin, frames)
+}
+
+pub fn publish_begin_then_operation_series(
+    publisher: &BusPublisher,
+    bus_id: BusId,
+    workflow: u64,
+    begin: OperationBeginCommand,
+    frames: Vec<BusFrame>,
+) -> Result<(), HttpResponse> {
     let begin = dali2rust_contracts::bus::command_envelope(
         SOURCE_ID_UNSPECIFIED,
         workflow,
         bus_id.0,
         Some(dali2rust_contracts::msg::Origin::Internal),
-        dali2rust_contracts::msg::OperationBeginCommand::with_defaults(op_key, OperationType::ConfigWrite),
+        begin,
     );
     if publisher.try_publish(BusChannel::Commands, BusFrame::command(begin)) != PublishResult::Queued
     {
@@ -83,7 +94,7 @@ pub fn publish_begin_then_paced_series(
             frame,
             &dali2rust_bus::HANDLER_PUBLISH_BACKOFF_MS,
             dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
-            "rules-document-series",
+            "operation-series",
         );
         if !outcome.queued {
             publish_worker_failed_ingress(publisher, bus_id, workflow, "chunk_ingress_overload");

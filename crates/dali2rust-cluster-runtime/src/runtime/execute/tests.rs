@@ -8,6 +8,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::registry::{
     AdapterView, ClusterGroupLitView, ClusterHaIdentityView, ClusterLampInfoView, ClusterLampStateView, ClusterPartKeys,
+    ClusterPartLamps,
     ClusterSettingsView,
 };
 
@@ -110,7 +111,7 @@ fn stamp(hold_hcl: bool) -> Stamp {
 }
 
 fn part(kind: ClusterRecordKind, (adapter, local): (u8, u8), record: RecordRef, accept: bool) -> ClusterPartView {
-    ClusterPartView { kind, adapter, local, record, send: true, accept, revision: 1 }
+    ClusterPartView { kind, adapter, local, record, send: true, accept, revision: 1, lamps: ClusterPartLamps::default() }
 }
 
 fn group(adapter: u8, local: u8, accept: bool) -> ClusterPartView {

@@ -188,6 +188,67 @@ pub struct ClusterTakenRecord {
     pub name: FixedText64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterLampsRequest {
+    pub adapter: u8,
+    pub record: ClusterRecordRef,
+    pub lamps: u64,
+    pub release: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterLampsAction {
+    Take { probed: bool },
+    Compose,
+    Release,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterLampsEntry {
+    pub adapter: u8,
+    pub group: u8,
+    pub record: ClusterRecordRef,
+    pub lamps: u64,
+    pub action: ClusterLampsAction,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterLampsStage {
+    Checking,
+    Occupied,
+    Taken,
+    Reused,
+    Composed,
+    Released,
+    Unknown,
+    NoFreeGroup,
+}
+
+impl ClusterLampsStage {
+    #[must_use]
+    pub const fn rest_name(self) -> &'static str {
+        match self {
+            Self::Checking => "checking",
+            Self::Occupied => "occupied",
+            Self::Taken => "taken",
+            Self::Reused => "reused",
+            Self::Composed => "composed",
+            Self::Released => "released",
+            Self::Unknown => "unknown",
+            Self::NoFreeGroup => "no_free_group",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GroupPresence {
+    Occupied,
+    Empty,
+    ControlSilent,
+    Preempted,
+    Failed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

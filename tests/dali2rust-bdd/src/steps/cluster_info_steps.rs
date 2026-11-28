@@ -39,6 +39,8 @@ struct ElementSpec {
     accept: bool,
     #[serde(default)]
     lamps: u64,
+    #[serde(default)]
+    taken: bool,
     revision: Option<u32>,
 }
 
@@ -90,7 +92,7 @@ impl ElementSpec {
             adapter,
             channel: self.named(),
             group,
-            taken: false,
+            taken: self.taken,
             flags: self.flags(),
             revision: 1,
             desired_lamps: self.lamps,

@@ -1,7 +1,8 @@
 use dali2rust_api::http::handlers::cluster_relay::{parse_error_answer, ErrorAnswer};
 use dali2rust_contracts::msg::ClusterRelayOutcome;
-use dali2rust_domain::cluster_relay::RelayExpect;
-use dali2rust_domain::registry::ClusterRecordConflict;
+use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps};
+use dali2rust_domain::registry::{ClusterRecordConflict, CLUSTER_LAMP_ADAPTER};
 use dali2rust_platform::http_fetch::{FetchError, FetchResponse};
 
 use crate::info::InfoSet;
@@ -93,5 +94,17 @@ pub(crate) fn holds(set: &InfoSet, expect: &RelayExpect) -> bool {
         RelayExpect::Deleted { kind, number, mark } => {
             set.record_view(*kind, *number).is_none_or(|record| mark.is_some_and(|mark| record.mark != mark))
         }
+        RelayExpect::Lamps { channels } => channels.iter().flatten().all(|channel| holds_lamps(set, channel)),
+    }
+}
+
+fn holds_lamps(set: &InfoSet, channel: &RelayLamps) -> bool {
+    let kind = ClusterRecordKind::Channel;
+    let keys = set.part_key_set(kind);
+    let mut parts = keys.iter().filter_map(|(adapter, local)| set.part_view(kind, adapter, local));
+    let held = parts.find(|part| part.adapter == CLUSTER_LAMP_ADAPTER && part.record.number == channel.record.number);
+    match held {
+        None => channel.lamps == 0,
+        Some(part) => part.record == channel.record && part.lamps.taken && part.lamps.desired == channel.lamps,
     }
 }

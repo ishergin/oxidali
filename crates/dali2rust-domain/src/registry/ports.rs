@@ -88,6 +88,25 @@ pub trait ClusterPartReadPort: Send + Sync {
     fn cluster_part_keys(&self, kind: dali2rust_contracts::msg::ClusterRecordKind) -> super::cluster_parts::ClusterPartKeys;
 }
 
+pub trait ClusterGroupMapReadPort: Send + Sync {
+    fn group_occupancy(&self, adapter: u8) -> Option<super::cluster_parts::GroupOccupancy>;
+
+    fn group_name(&self, adapter: u8, group: u8) -> Option<dali2rust_contracts::msg::FixedText64>;
+
+    fn unapplied_groups(&self, adapter: u8) -> u16;
+
+    fn bound_lamps(&self, adapter: u8) -> u64;
+}
+
+pub trait ClusterWireGroupsReadPort: Send + Sync {
+    fn neighbours_occupied(&self, adapter: u8) -> u16;
+
+    fn neighbour_taken_group(&self, adapter: u8, record: dali2rust_contracts::msg::ClusterRecordRef) -> Option<u8>;
+}
+
+pub trait ClusterLampsApplyReadPort: ClusterGroupMapReadPort + ClusterPartReadPort {}
+impl<T: ClusterGroupMapReadPort + ClusterPartReadPort> ClusterLampsApplyReadPort for T {}
+
 pub trait DisplaySettingsReadPort: Send + Sync {
     fn display_settings_view(&self) -> DisplaySettingsView;
 }
@@ -262,6 +281,10 @@ pub trait GroupReadPort: AdapterReadPort {
     fn list_group_views(&self, adapter_id: u8) -> Vec<GroupView>;
     fn group_membership_matrix_view(&self, adapter_id: u8) -> Option<GroupMembershipMatrixView>;
     fn group_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot>;
+
+    fn channel_apply_snapshot(&self, _adapter_id: u8) -> Option<GroupApplySnapshot> {
+        None
+    }
 
     fn applied_group_member_mask(&self, adapter_id: u8, group_id: u8) -> Option<u64> {
         if group_id >= GROUP_COUNT {

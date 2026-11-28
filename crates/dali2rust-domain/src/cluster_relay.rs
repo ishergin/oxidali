@@ -1,8 +1,10 @@
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterPartLink, ClusterRecordKind, FixedText64};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterPartLink, ClusterRecordKind, ClusterRecordRef, FixedText64};
 
 pub const RELAY_PATH_BYTES: usize = 64;
 
 pub const RELAY_BODY_BYTES: usize = 512;
+
+pub const RELAY_LAMPS_CHANNELS: usize = 2;
 
 pub const RELAYED_QUERY: &str = "relayed=1";
 
@@ -38,12 +40,20 @@ pub enum RelayExpect {
     Created { kind: ClusterRecordKind, number: u8, nonce: u32 },
     Renamed { kind: ClusterRecordKind, number: u8, name: FixedText64 },
     Deleted { kind: ClusterRecordKind, number: u8, mark: Option<ClusterBirthMark> },
+    Lamps { channels: [Option<RelayLamps>; RELAY_LAMPS_CHANNELS] },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelayLamps {
+    pub record: ClusterRecordRef,
+    pub lamps: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelayTarget {
     Part { kind: ClusterRecordKind, adapter: u8, local: u8 },
     Record { kind: ClusterRecordKind, number: u8 },
+    Lamps,
 }
 
 impl RelayExpect {
@@ -54,6 +64,7 @@ impl RelayExpect {
             Self::Created { kind, number, .. } | Self::Renamed { kind, number, .. } | Self::Deleted { kind, number, .. } => {
                 RelayTarget::Record { kind, number }
             }
+            Self::Lamps { .. } => RelayTarget::Lamps,
         }
     }
 }

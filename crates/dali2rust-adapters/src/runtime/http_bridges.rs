@@ -2,16 +2,17 @@ use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
+use dali2rust_api::http::handlers::channel_group_guard::{ChannelGroupsHttpState, ChannelGroupsHttpStateBridge};
 use dali2rust_api::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState, ClusterWireOwnerDto,
     MAX_CLUSTER_STATUS_IGNORED,
 };
 use dali2rust_api::http::cluster_info_state::{
-    ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource, ClusterPartLink, CLUSTER_BLOCK_UNSETTLED,
+    ClusterGroupMap, ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource, ClusterPartLink, CLUSTER_BLOCK_UNSETTLED,
     CLUSTER_NODE_CONTESTED,
 };
 use dali2rust_api::http::cluster_lamps_state::{
-    ha_identity_dto, ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
+    ha_identity_dto, lamp_channels, ClusterLampAddressDto, ClusterLampChannelDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
 use dali2rust_api::http::physical_device_state::XY_FULL_SCALE;
 use dali2rust_api::http::virtual_lamp_state::virtual_lamp_view_to_dto;
@@ -209,6 +210,8 @@ pub(crate) struct ClusterHttpPorts {
     pub read: Arc<dyn dali2rust_domain::registry::ClusterSettingsReadPort>,
     pub records: Arc<dyn ClusterRecordsHttpState>,
     pub parts: Arc<dyn ClusterPartsHttpState>,
+    pub lamps: Arc<dyn dali2rust_domain::registry::ClusterLampsApplyReadPort>,
+    pub channel_groups: Arc<dyn ChannelGroupsHttpState>,
 }
 
 fn role_and_cluster(
@@ -224,6 +227,8 @@ fn role_and_cluster(
         read: settings,
         records: Arc::new(ClusterRecordsHttpStateBridge::new(Arc::clone(&read.cluster_records))),
         parts: Arc::new(ClusterPartsHttpStateBridge::new(Arc::clone(&read.cluster_parts))),
+        lamps: Arc::clone(&read.cluster_lamps),
+        channel_groups: Arc::new(ChannelGroupsHttpStateBridge::new(Arc::clone(&read.cluster_parts), Arc::clone(&read.group))),
     };
     (role, cluster)
 }
@@ -1647,6 +1652,7 @@ pub(crate) struct ClusterRegistryPorts {
     pub records: Arc<dyn ClusterRecordReadPort>,
     pub parts: Arc<dyn ClusterPartReadPort>,
     pub copies: Arc<dyn ClusterCopyReadPort>,
+    pub groups: Arc<dyn dali2rust_domain::registry::ClusterGroupMapReadPort>,
 }
 
 pub(crate) struct ClusterInfoBridge {
@@ -1800,6 +1806,23 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
         (status.block == BlockState::Settled && status.node == self.own_node()).then_some(status.node)
     }
 
+    fn group_map(&self, node: u8, adapter: u8) -> Option<ClusterGroupMap> {
+        match self.home(node) {
+            Home::Own => {
+                let held = self.registry.groups.group_occupancy(adapter)?;
+                Some(ClusterGroupMap { occupied: held.occupied(), held: Some(held) })
+            }
+            Home::Other(_) => self.info.info_group_map(node, adapter).map(|occupied| ClusterGroupMap { occupied, held: None }),
+        }
+    }
+
+    fn group_name(&self, node: u8, adapter: u8, group: u8) -> Option<dali2rust_contracts::msg::FixedText64> {
+        match self.home(node) {
+            Home::Own => self.registry.groups.group_name(adapter, group),
+            Home::Other(_) => self.info.info_group_name(node, adapter, group),
+        }
+    }
+
     fn part_lit(&self, node: u8, adapter: u8, group: u8, channel: ClusterRecordRef) -> ChannelPartLit {
         self.lamps.part_lit(node, adapter, group, channel)
     }
@@ -1824,21 +1847,35 @@ pub(crate) struct OwnLampPorts {
     pub settings: Arc<dyn ClusterSettingsReadPort>,
     pub lamps: Arc<dyn ClusterLampReadPort>,
     pub virtual_lamps: Arc<dyn VirtualLampReadPort>,
+    pub parts: Arc<dyn ClusterPartReadPort>,
 }
 
 pub(crate) struct ClusterLampsBridge {
     own: OwnLampPorts,
     cache: Arc<dyn ClusterLampsReadPort>,
+    info: Arc<dyn ClusterInfoReadPort>,
     presence: Arc<dyn ClusterPresenceReadPort>,
 }
 
 impl ClusterLampsBridge {
     pub(crate) fn new(
         own: OwnLampPorts,
-        cache: Arc<dyn ClusterLampsReadPort>,
+        (cache, info): (Arc<dyn ClusterLampsReadPort>, Arc<dyn ClusterInfoReadPort>),
         presence: Arc<dyn ClusterPresenceReadPort>,
     ) -> Self {
-        Self { own, cache, presence }
+        Self { own, cache, info, presence }
+    }
+
+    fn channels(&self, node: u8, lamp: u8) -> Vec<ClusterLampChannelDto> {
+        let kind = ClusterRecordKind::Channel;
+        if node == self.own_node() {
+            let keys = self.own.parts.cluster_part_keys(kind);
+            let parts = keys.iter().filter_map(|(adapter, local)| self.own.parts.cluster_part(kind, adapter, local));
+            return lamp_channels(parts, LAMP_ADAPTER, lamp);
+        }
+        let keys = self.info.info_part_keys(node, kind);
+        let parts = keys.iter().filter_map(|(adapter, local)| self.info.info_part(node, kind, adapter, local));
+        lamp_channels(parts, LAMP_ADAPTER, lamp)
     }
 
     fn source(&self, node: u8, mac: [u8; 6], fresh: bool) -> ClusterInfoSource {
@@ -1863,6 +1900,7 @@ impl ClusterLampsBridge {
             observation_age_ms: state.observed_at_ms.map(|at_ms| observation_age_ms(monotonic_ms(), at_ms)),
             home_assistant,
             lamp: dto,
+            channels: self.channels(node, lamp),
         })
     }
 
@@ -1881,6 +1919,7 @@ impl ClusterLampsBridge {
             bound: info.bound,
             observation_age_ms: shown.and_then(|state| state.age_ms),
             home_assistant,
+            channels: self.channels(view.node, view.lamp),
         })
     }
 

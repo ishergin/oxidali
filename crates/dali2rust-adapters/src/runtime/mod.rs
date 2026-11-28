@@ -16,7 +16,9 @@ use dali2rust_bus::{BusConfig, BusId, BusPublisher};
 pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
 };
-use dali2rust_cluster_runtime::{spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWorkerPorts, ClusterWorkerThreads};
+use dali2rust_cluster_runtime::{
+    spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
+};
 use dali2rust_dali_runtime::DaliRuntimeConfig;
 pub use dali2rust_display_runtime::{DisplayView, HardwareDisplay};
 use dali2rust_platform::dali::DaliTransport;
@@ -217,6 +219,7 @@ fn spawn_cluster_slice(
         counters: Arc::clone(&seams.counters),
         records: Arc::clone(store) as _,
         parts: Arc::clone(store) as _,
+        groups: Arc::clone(store) as _,
         copies: Arc::clone(store) as _,
         adapters: Arc::clone(store) as _,
         info: Arc::clone(&seams.info),
@@ -296,6 +299,7 @@ fn worker_inputs(
         persisted: Arc::clone(&booted.persisted),
         bus_unit_identity: booted.bus_unit_identity,
         cluster_presence: Arc::clone(&cluster.presence) as _,
+        cluster_wire: Arc::new(ClusterWireGroups::new(Arc::clone(&cluster.presence) as _, Arc::clone(&cluster.info) as _)),
     }
 }
 
@@ -738,6 +742,7 @@ fn cluster_info_bridge(
         records: Arc::clone(store) as _,
         parts: Arc::clone(store) as _,
         copies: Arc::clone(store) as _,
+        groups: Arc::clone(store) as _,
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
     Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), presence))
@@ -766,9 +771,10 @@ fn cluster_lamps_bridge(
         settings: Arc::clone(store) as _,
         lamps: Arc::clone(store) as _,
         virtual_lamps: Arc::clone(store) as _,
+        parts: Arc::clone(store) as _,
     };
-    let (cache, presence) = (Arc::clone(&seams.lamps) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterLampsBridge::new(own, cache, presence))
+    let (cache, info, presence) = (Arc::clone(&seams.lamps) as _, Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
+    Arc::new(http_bridges::ClusterLampsBridge::new(own, (cache, info), presence))
 }
 
 fn cluster_inputs_bridge(

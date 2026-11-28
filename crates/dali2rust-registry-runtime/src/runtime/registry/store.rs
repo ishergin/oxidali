@@ -413,6 +413,7 @@ pub(crate) struct Inner {
     pub(crate) display_settings: super::display_settings::DisplaySettingsRecord,
     pub(crate) cluster_settings: super::cluster_settings::ClusterSettingsRecord,
     pub(crate) cluster_stage: Option<super::cluster_settings::ClusterStage>,
+    pub(crate) cluster_lamps_stage: Option<super::cluster_channel_lamps::LampsStage>,
     pub(crate) cluster_records: super::cluster_records::ClusterRecords,
     pub(crate) cluster_parts: super::cluster_parts::ClusterParts,
     pub(crate) cluster_copies: super::cluster_copies::ClusterCopies,

@@ -238,7 +238,11 @@ filtered: they address one device.
   the generation memory: a record another node's part names is gone for it.
 - The node's parts — a group or a scene of one adapter linked to a channel or
   cluster-scene record — live in two slices of their own, `cluster_channel_parts` and
-  `cluster_scene_parts`, so a part is not a reason to bump the settings slice. A part
+  `cluster_scene_parts`, so a part is not a reason to bump the settings slice. The
+  channel slice is at version 2: each part also stores whether the node took its group;
+  the bump from version 1 erases the stored channel parts and nothing else. A taken
+  part's lamps are not stored with it: they are the group's desired membership in the
+  group slice, and its written lamps the read-back membership on the physical devices. A part
   names its record by number and birth mark and is not removed with the record: a
   record deleted under it leaves an orphan that names a mark no live record carries. A
   part out of range, out of order, with generation or revision `0`, or a record linked

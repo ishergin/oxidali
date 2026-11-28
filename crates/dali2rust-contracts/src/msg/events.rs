@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::bounded::{FixedBytes24, FixedItems, FixedText32, FixedText48, FixedText64};
-use super::cluster::{ClusterHintTarget, ClusterRelayOutcome, ClusterSourceClass, ClusterSubject};
+use super::cluster::{ClusterHintTarget, ClusterLampsStage, ClusterRelayOutcome, ClusterSourceClass, ClusterSubject, GroupPresence};
 use super::commands::{
     DaliProgramTarget, DaliSceneTargetState, GroupMembershipAction, SceneProgramAction,
 };
@@ -1040,6 +1040,43 @@ declare_bus_payloads! {
         source: ClusterSourceClass::ForeignMaster,
         chain_depth: u8::MAX,
         target: ClusterHintTarget::Scene { scene: u8::MAX, channel: Some(u8::MAX) },
+    };
+
+    pub struct DaliGroupPresenceProbedEvent {
+        pub registry_adapter_id: u8,
+        pub group_id: u8,
+        pub presence: GroupPresence,
+    }
+    budget = DaliGroupPresenceProbedEvent {
+        registry_adapter_id: u8::MAX,
+        group_id: u8::MAX,
+        presence: GroupPresence::Failed,
+    };
+
+    pub struct ClusterLampsCommittedEvent {
+        pub series: u64,
+        pub refusal: Option<FixedText32>,
+        pub subject: Option<u8>,
+    }
+    budget = ClusterLampsCommittedEvent {
+        series: u64::MAX,
+        refusal: Some(crate::msg::bounded::fixed_text_32(&"r".repeat(32))),
+        subject: Some(u8::MAX),
+    };
+
+    pub struct ClusterLampsProgressEvent {
+        pub workflow_correlation_id: u64,
+        pub adapter: u8,
+        pub record_number: u8,
+        pub group: Option<u8>,
+        pub stage: ClusterLampsStage,
+    }
+    budget = ClusterLampsProgressEvent {
+        workflow_correlation_id: u64::MAX,
+        adapter: u8::MAX,
+        record_number: u8::MAX,
+        group: Some(u8::MAX),
+        stage: ClusterLampsStage::NoFreeGroup,
     };
 
 }

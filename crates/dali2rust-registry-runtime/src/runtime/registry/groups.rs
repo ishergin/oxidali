@@ -1,4 +1,5 @@
 use crate::runtime::registry::physical_devices::{write_groups_membership_read, PhysicalDeviceRecord};
+use crate::runtime::registry::cluster_channel_lamps::channel_groups;
 use crate::runtime::registry::store::{Inner, RegistryStore};
 use dali2rust_contracts::msg::{
     fixed_text_64, FixedText64, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
@@ -36,7 +37,7 @@ fn mask_bit(group_id: u8) -> u16 {
     1u16 << group_id
 }
 
-fn mask_has_group(mask: u16, group_id: u8) -> bool {
+pub(super) fn mask_has_group(mask: u16, group_id: u8) -> bool {
     mask & mask_bit(group_id) != 0
 }
 
@@ -58,7 +59,7 @@ fn union_capabilities(out: &mut CapabilityFlagsView, caps: &CapabilityFlagsView)
     out.groups |= caps.groups;
 }
 
-fn group_row(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> GroupMembershipRowRecord {
+pub(super) fn group_row(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> GroupMembershipRowRecord {
     inner
         .group_matrix
         .get(&(adapter_id, virtual_lamp_id))
@@ -66,7 +67,7 @@ fn group_row(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> GroupMembers
         .unwrap_or_default()
 }
 
-fn derived_applied_mask(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> u16 {
+pub(super) fn derived_applied_mask(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> u16 {
     let binding = inner
         .lamps
         .get(&(adapter_id, virtual_lamp_id))
@@ -94,7 +95,7 @@ fn group_member_capabilities(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8)
     inner.vl_capabilities(adapter_id, virtual_lamp_id)
 }
 
-fn group_dirty(inner: &Inner, adapter_id: u8, group_id: u8) -> bool {
+pub(super) fn group_dirty(inner: &Inner, adapter_id: u8, group_id: u8) -> bool {
     (0..VIRTUAL_LAMP_COUNT).any(|virtual_lamp_id| {
         let row = group_row(inner, adapter_id, virtual_lamp_id);
         let applied = derived_applied_mask(inner, adapter_id, virtual_lamp_id);
@@ -203,11 +204,12 @@ fn seed_desired_for_short(inner: &mut Inner, adapter_id: u8, short_address: u8, 
         if binding != Some(short_address) {
             continue;
         }
+        let linked = channel_groups(inner, adapter_id);
         let entry = inner.group_matrix.entry((adapter_id, virtual_lamp_id)).or_default();
         if entry.desired_seeded {
             continue;
         }
-        entry.desired_groups_mask = membership;
+        entry.desired_groups_mask = (membership & !linked) | (entry.desired_groups_mask & linked);
         entry.desired_seeded = true;
         entry.desired_from_operator = false;
         changed = true;
@@ -229,6 +231,7 @@ pub(super) fn seed_desired_for_new_binding(
     else {
         return false;
     };
+    let linked = channel_groups(inner, adapter_id);
     let entry = inner
         .group_matrix
         .entry((adapter_id, virtual_lamp_id))
@@ -236,7 +239,7 @@ pub(super) fn seed_desired_for_new_binding(
     if entry.desired_seeded {
         return false;
     }
-    entry.desired_groups_mask = membership;
+    entry.desired_groups_mask = (membership & !linked) | (entry.desired_groups_mask & linked);
     entry.desired_seeded = true;
     entry.desired_from_operator = false;
     true
@@ -247,6 +250,7 @@ pub(super) fn forget_adopted_desired_on_binding_change(
     adapter_id: u8,
     virtual_lamp_id: u8,
 ) -> bool {
+    let linked = channel_groups(inner, adapter_id);
     let Some(entry) = inner.group_matrix.get_mut(&(adapter_id, virtual_lamp_id)) else {
         return false;
     };
@@ -254,7 +258,7 @@ pub(super) fn forget_adopted_desired_on_binding_change(
         return false;
     }
     entry.desired_seeded = false;
-    entry.desired_groups_mask = 0;
+    entry.desired_groups_mask &= linked;
     true
 }
 
@@ -431,7 +435,9 @@ impl RegistryStore {
                 }
             })
             .collect();
-        let dirty = (0..GROUP_COUNT).any(|group_id| group_dirty(&inner, adapter_id, group_id));
+        let linked = channel_groups(&inner, adapter_id);
+        let ordinary = |group_id: &u8| linked & mask_bit(*group_id) == 0;
+        let dirty = (0..GROUP_COUNT).filter(ordinary).any(|group_id| group_dirty(&inner, adapter_id, group_id));
         Some(GroupMembershipMatrixView {
             adapter_id,
             groups,
@@ -445,17 +451,19 @@ impl RegistryStore {
         if !adapter_exists(&inner, adapter_id) {
             return None;
         }
+        let linked = channel_groups(&inner, adapter_id);
         let rows = (0..VIRTUAL_LAMP_COUNT)
             .map(|virtual_lamp_id| {
                 let row = group_row(&inner, adapter_id, virtual_lamp_id);
                 let applied_mask = derived_applied_mask(&inner, adapter_id, virtual_lamp_id);
+                let desired = (row.desired_groups_mask & !linked) | (applied_mask & linked);
                 let binding_short = inner
                     .lamps
                     .get(&(adapter_id, virtual_lamp_id))
                     .and_then(|lamp| lamp.binding_short);
                 GroupApplyRowView {
                     virtual_lamp_id,
-                    desired_groups_mask: row.desired_groups_mask,
+                    desired_groups_mask: desired,
                     applied_groups_mask: applied_mask,
                     binding_short,
                 }
@@ -500,6 +508,10 @@ impl GroupReadPort for RegistryStore {
 
     fn group_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
         self.group_apply_snapshot_internal(adapter_id)
+    }
+
+    fn channel_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
+        self.channel_apply_snapshot_internal(adapter_id)
     }
 }
 

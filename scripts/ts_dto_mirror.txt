@@ -17,6 +17,7 @@ ClusterInputOwnerDto ClusterInputOwner
 ClusterInputRuntimeDto ClusterInputRuntime
 ClusterInputsNodeDto ClusterInputsNode
 ClusterLampAddressDto ClusterLampAddress
+ClusterLampChannelDto ClusterLampChannel
 ClusterLampDto ClusterLamp
 ClusterLampHaDto ClusterLampHomeAssistant
 ClusterLampsNodeDto ClusterLampsNode
@@ -78,6 +79,7 @@ ImplementedPartsDto ImplementedParts
 InputDeviceDto InputDeviceDetail
 InputDeviceSummaryDto InputDeviceSummary
 InstanceDto InputInstance
+LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest
 LuminaireMaintenanceDto LuminaireMaintenance
 LuminaireValue LuminaireValue
@@ -184,3 +186,5 @@ unchecked PhysicalDevicePatch read from a serde_json::Map against PD_PATCH_KEYS 
 unchecked SceneRecallRequest read from a serde_json::Map by parse_recall_scope in crates/dali2rust-api/src/http/handlers/scenes.rs, no struct
 unchecked VirtualLampPatch read from a serde_json::Map by check_body_keys in crates/dali2rust-api/src/http/handlers/virtual_lamps.rs, no struct
 unchecked WriteAttributesRequest read from a serde_json::Map against PD_WRITE_ATTRIBUTE_KEYS in crates/dali2rust-api/src/http/handlers/physical_devices.rs, no struct
+unchecked ClusterPartLampMarksDto manual Serialize impl: a list of {virtual_lamp_id, mark} (TS ClusterPartLampMark[])
+unchecked GroupListDto manual Serialize impl: a list of group numbers (TS number[])

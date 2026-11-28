@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
     DaliTargetStateAppliedEvent, DecodeStatus, ErrorCode, ObservedFrameWidth,
 };
 use dali2rust_contracts::{rules_chain_correlation, CORRELATION_NONE};
-use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView};
+use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartLamps, ClusterPartView};
 
 use super::*;
 use crate::frame::BirthMark;
@@ -27,7 +27,7 @@ impl ClusterPartReadPort for Parts {
 }
 
 fn part(kind: ClusterRecordKind, local: u8, record: RecordRef, send: bool) -> ClusterPartView {
-    ClusterPartView { kind, adapter: 0, local, record, send, accept: true, revision: 1 }
+    ClusterPartView { kind, adapter: 0, local, record, send, accept: true, revision: 1, lamps: ClusterPartLamps::default() }
 }
 
 fn linked(send: bool) -> Parts {

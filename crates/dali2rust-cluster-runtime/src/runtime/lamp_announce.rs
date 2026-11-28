@@ -11,7 +11,7 @@ use super::announce::{hello_delay_ms, next_phase, reached, Turn, PAGE_GAP_MS};
 #[cfg(test)]
 mod tests;
 
-pub(crate) const ANNOUNCED_ADAPTER: u8 = 0;
+pub(crate) const ANNOUNCED_ADAPTER: u8 = dali2rust_domain::registry::CLUSTER_LAMP_ADAPTER;
 
 const PHASE_HALVES: u32 = 2;
 

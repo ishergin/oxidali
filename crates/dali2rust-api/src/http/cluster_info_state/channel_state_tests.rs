@@ -51,7 +51,7 @@ impl ClusterInfoHttpState for Counted {
         self.part_calls.fetch_add(1, Relaxed);
         let birth_mark = if self.owner_unproven && node == WIRE_OWNER { UNPROVEN } else { MARK };
         let record = ClusterPartRecordDto { number: local, birth_mark };
-        Some(ClusterPartDto { adapter, group: Some(local), scene: None, record, send: true, accept: true, revision: 1 })
+        Some(ClusterPartDto { adapter, group: Some(local), scene: None, record, send: true, accept: true, revision: 1, taken: false, lamps: Default::default() })
     }
 
     fn part_keys(&self, _node: u8, _kind: ClusterRecordKind) -> ClusterPartKeys {

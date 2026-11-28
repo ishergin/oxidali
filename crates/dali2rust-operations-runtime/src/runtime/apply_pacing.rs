@@ -13,7 +13,7 @@ use log::warn;
 
 use super::apply_orchestrator_worker::ApplyWorker;
 
-const CELL_OUTCOME_TIMEOUT_MS: u64 = 5_000;
+pub(crate) const CELL_OUTCOME_TIMEOUT_MS: u64 = 5_000;
 const SKIP_BATCH: usize = 8;
 const INGRESS_BACKOFF_MS: [u64; 10] = [0, 25, 50, 100, 150, 200, 250, 250, 250, 250];
 
@@ -52,11 +52,12 @@ pub(crate) enum CellWait {
     Aborted,
 }
 
-enum WaitStep {
+pub(crate) enum WaitStep {
     Continue,
     Done,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct RunState<'a> {
     pub ev_rx: &'a BusSubscriberRx,
     pub publisher: &'a BusPublisher,
@@ -89,6 +90,10 @@ impl<'a> RunState<'a> {
         }
     }
 
+    pub(crate) const fn for_adapter(&self, registry_adapter_id: u8) -> Self {
+        Self { registry_adapter_id, ..*self }
+    }
+
     fn operation_is_terminal(&self) -> bool {
         self.operations
             .operation_status(self.operation_key)
@@ -113,7 +118,7 @@ pub(crate) fn execute_apply<C: PacedCell>(run: &RunState<'_>, diff: Option<Vec<C
     }
 }
 
-fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Option<Option<(ErrorCode, String)>> {
+pub(crate) fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Option<Option<(ErrorCode, String)>> {
     debug_assert!(
         super::apply_orchestrator_worker::APPLY_ORCHESTRATOR_HANDLED_EVENTS
             .contains(&C::OUTCOME_EVENT),
@@ -263,7 +268,7 @@ fn wait_for_cell_outcome<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait 
     }
 }
 
-fn pump_events_until(
+pub(crate) fn pump_events_until(
     run: &RunState<'_>,
     wait_deadline: Instant,
     mut on_event: impl FnMut(&EventEnvelope) -> WaitStep,
@@ -301,7 +306,7 @@ fn pump_events_until(
 const ABORT_POLL: Duration = Duration::from_millis(250);
 
 
-fn publish_terminal_signal(run: &RunState<'_>, hard_error: Option<(ErrorCode, String)>) {
+pub(crate) fn publish_terminal_signal(run: &RunState<'_>, hard_error: Option<(ErrorCode, String)>) {
     let signal = match hard_error {
         None => OperationWorkerSignalEvent::succeeded(run.workflow),
         Some((code, message)) => {
@@ -332,12 +337,13 @@ pub(crate) fn note_terminal_signal_dropped(
 
 pub const APPLY_ORCHESTRATOR_REQUIRED_EVENTS: &[&str] = &[
     "OperationWorkerSignalEvent",
+    "ClusterLampsProgressEvent",
     "DaliGroupMembershipProgrammedEvent",
     "DaliSceneProgrammedEvent",
     "DaliAttributesWrittenEvent",
 ];
 
-fn publish_with_backoff(run: &RunState<'_>, channel: BusChannel, frame: BusFrame) -> bool {
+pub(crate) fn publish_with_backoff(run: &RunState<'_>, channel: BusChannel, frame: BusFrame) -> bool {
     debug_assert!(
         !matches!(frame, BusFrame::Event(ref ev)
             if !APPLY_ORCHESTRATOR_REQUIRED_EVENTS.contains(&ev.payload.variant_name())),

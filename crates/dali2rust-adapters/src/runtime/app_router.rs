@@ -64,6 +64,11 @@ use dali2rust_api::http::handlers::cluster_lamps::{ClusterLampsHandler, ClusterL
 use dali2rust_api::http::handlers::cluster_part_relay::ClusterNodePartWriteHandler;
 use dali2rust_api::http::handlers::cluster_parts::{ClusterPartDeps, ClusterPartHandler, ClusterPartRoute};
 use dali2rust_api::http::handlers::cluster_relay::ClusterRelayDeps;
+use dali2rust_api::http::handlers::channel_group_guard::{ChannelGroupGuard, GuardedGroupRoute};
+use dali2rust_api::http::handlers::cluster_channel_lamps::{
+    ClusterChannelLampsDeps, ClusterChannelLampsHandler, ClusterNodeChannelLampsHandler,
+};
+use dali2rust_api::http::handlers::cluster_group_map::ClusterNodeGroupMapHandler;
 use dali2rust_api::http::handlers::cluster_records::{
     ClusterRecordDeps, ClusterRecordHandler, ClusterRecordRoute,
 };
@@ -657,6 +662,9 @@ fn wire_virtual_lamps(
         )
 }
 
+const PATCH_ROWS: GuardedGroupRoute = GuardedGroupRoute::Matrix { full_replace: false };
+const PUT_ROWS: GuardedGroupRoute = GuardedGroupRoute::Matrix { full_replace: true };
+
 #[inline(never)]
 fn wire_groups(
     builder: AppBuilder,
@@ -665,13 +673,15 @@ fn wire_groups(
     op_read: &Arc<dyn OperationReadPort>,
 ) -> AppBuilder {
     let state = &registry.group_state;
+    let channel_groups = &registry.cluster.channel_groups;
+    let guard = |route, inner| -> Box<dyn ApiHandler> { Box::new(ChannelGroupGuard::new(Arc::clone(channel_groups), inner, route)) };
     builder
         .with_handler(RouteKey::GroupsList, read(state, GroupsListHandler::new))
         .with_handler(RouteKey::GroupGet, read(state, GroupGetHandler::new))
-        .with_handler(RouteKey::GroupPatch, mutation(bus, state, &registry.group_metadata_watch, GroupPatchHandler::new))
+        .with_handler(RouteKey::GroupPatch, guard(GuardedGroupRoute::Name, mutation(bus, state, &registry.group_metadata_watch, GroupPatchHandler::new)))
         .with_handler(RouteKey::GroupMembershipMatrixGet, read(state, GroupMembershipMatrixGetHandler::new))
-        .with_handler(RouteKey::GroupMembershipMatrixPatch, config_write(bus, state, GroupMembershipMatrixWriteHandler::patch))
-        .with_handler(RouteKey::GroupMembershipMatrixPut, config_write(bus, state, GroupMembershipMatrixWriteHandler::put))
+        .with_handler(RouteKey::GroupMembershipMatrixPatch, guard(PATCH_ROWS, config_write(bus, state, GroupMembershipMatrixWriteHandler::patch)))
+        .with_handler(RouteKey::GroupMembershipMatrixPut, guard(PUT_ROWS, config_write(bus, state, GroupMembershipMatrixWriteHandler::put)))
         .with_handler(RouteKey::GroupApply, apply(bus, state, op_read, GroupApplyHandler::new))
         .with_handler(RouteKey::GroupTargetState, target_state(bus, state, GroupTargetStateHandler::new))
 }
@@ -946,6 +956,7 @@ fn wire_cluster_info(builder: AppBuilder, bus: &HttpBusDispatch, info: &Arc<dyn 
     let parts = |kind| -> Box<dyn ApiHandler> { Box::new(ClusterNodePartsHandler::new(Arc::clone(info), kind)) };
     let builder = builder
         .with_handler(RouteKey::ClusterInfoGet, read(info, ClusterInfoGetHandler::new))
+        .with_handler(RouteKey::ClusterNodeGroupMapGet, read(info, ClusterNodeGroupMapHandler::new))
         .with_handler(RouteKey::ClusterNodeChannelPartsList, parts(ClusterRecordKind::Channel))
         .with_handler(RouteKey::ClusterNodeScenePartsList, parts(ClusterRecordKind::Scene));
     wire_cluster_commands(builder, bus, info)
@@ -1067,6 +1078,14 @@ fn wire_cluster_parts(
     ports: &ClusterHttpPorts,
     (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
 ) -> AppBuilder {
+    let lamps = Arc::new(ClusterChannelLampsDeps {
+        publisher: bus.publisher.clone(),
+        bus_id: bus.bus_id,
+        correlation: Arc::clone(&bus.correlation),
+        lamps: Arc::clone(&ports.lamps),
+        operations: Arc::clone(&relay.operations),
+    });
+    let builder = wire_channel_lamps(builder, &lamps, (cluster, relay));
     let deps = Arc::new(ClusterPartDeps {
         publisher: bus.publisher.clone(),
         slots: Arc::clone(&bus.slots),
@@ -1074,6 +1093,7 @@ fn wire_cluster_parts(
         state: Arc::clone(&ports.parts),
         cluster: Arc::clone(cluster),
         apply_watch: Arc::clone(&ports.apply_watch),
+        lamps,
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,
     });
@@ -1085,6 +1105,18 @@ fn wire_cluster_parts(
         let relayed = ClusterNodePartWriteHandler::new(Arc::clone(relay), Arc::clone(cluster), own, (kind, route));
         builder.with_handler(key, Box::new(relayed))
     })
+}
+
+fn wire_channel_lamps(
+    builder: AppBuilder,
+    lamps: &Arc<ClusterChannelLampsDeps>,
+    (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
+) -> AppBuilder {
+    let own = || ClusterChannelLampsHandler::new(Arc::clone(lamps));
+    let relayed = ClusterNodeChannelLampsHandler::new(Arc::clone(relay), Arc::clone(cluster), own());
+    builder
+        .with_handler(RouteKey::ClusterChannelLampsPut, Box::new(own()))
+        .with_handler(RouteKey::ClusterNodeChannelLampsPut, Box::new(relayed))
 }
 
 #[inline(never)]

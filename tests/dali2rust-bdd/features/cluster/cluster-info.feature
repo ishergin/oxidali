@@ -158,7 +158,7 @@ Feature: Cluster — the channels and scenes of every node
     Then the response status should be 404
 
   @id:CLU-064
-  Scenario: Lamp maps, group maps and names belong to later slices and are counted and skipped
+  Scenario: Lamp maps, group maps and group names are kept, and a scene name is counted and skipped
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
@@ -167,8 +167,18 @@ Feature: Cluster — the channels and scenes of every node
     When I send a GET request to "/api/v1/cluster/info"
     Then the JSON pointer "/nodes/1/channels" should be 1
     And the JSON pointer "/nodes/1/channel_parts" should be 1
-    And the JSON pointer "/nodes/1/skipped" should be 4
-    And the JSON pointer "/cluster/info_elements_skipped_total" at "/api/v1/stats" should eventually be "4"
+    And the JSON pointer "/nodes/1/skipped" should be 1
+    And the JSON pointer "/cluster/info_elements_skipped_total" at "/api/v1/stats" should eventually be "1"
+    When I send a GET request to "/api/v1/cluster/nodes/1/group-map"
+    Then the response status should be 200
+    And the JSON pointer "/source" should be "cached"
+    And the JSON pointer "/adapters/0/occupied/0" should be 0
+    And the JSON pointer "/adapters/0/names/0/group_id" should be 3
+    And the JSON pointer "/adapters/0/names/0/name" should be "Hall lamps"
+    And the JSON pointer "/adapters/0/held" should be absent
+    When I send a GET request to "/api/v1/cluster/nodes/1/channel-parts"
+    Then the JSON pointer "/channel_parts/0/lamps/0/virtual_lamp_id" should be 0
+    And the JSON pointer "/channel_parts/0/lamps/0/mark" should be "waiting"
 
   @id:CLU-065
   Scenario: This node's records and parts go out in info pages after each write

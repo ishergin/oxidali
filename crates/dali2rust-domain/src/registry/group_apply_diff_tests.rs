@@ -1,4 +1,4 @@
-use super::{collect_group_apply_diff, GroupApplyRowView, GroupApplySnapshot};
+use super::{collect_group_apply_diff, collect_group_apply_diff_in, GroupApplyRowView, GroupApplySnapshot};
 use dali2rust_contracts::msg::GroupMembershipAction;
 
 fn row(vl: u8, desired: u16, applied: u16, short: Option<u8>) -> GroupApplyRowView {
@@ -53,4 +53,17 @@ fn diff_covers_the_full_matrix_when_everything_changes() {
         rows,
     };
     assert_eq!(collect_group_apply_diff(&snapshot).len(), 64 * 16);
+}
+
+#[test]
+fn a_diff_over_some_groups_leaves_every_other_group_alone() {
+    let snapshot = GroupApplySnapshot {
+        adapter_id: 0,
+        rows: vec![row(1, 0b0101, 0b1010, Some(1)), row(2, 0b0000, 0b0100, Some(2))],
+    };
+    let cells: Vec<_> = collect_group_apply_diff_in(&snapshot, 0b0100)
+        .into_iter()
+        .map(|cell| (cell.virtual_lamp_id, cell.group_id, cell.action))
+        .collect();
+    assert_eq!(cells, [(1, 2, GroupMembershipAction::Add), (2, 2, GroupMembershipAction::Remove)]);
 }

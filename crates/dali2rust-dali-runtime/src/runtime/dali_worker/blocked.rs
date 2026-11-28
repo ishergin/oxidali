@@ -239,6 +239,7 @@ fn is_untallied_operation(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103InstanceConfigureCommand(_)
             | BusCommandPayload::Dali103IdentifyCommand(_)
             | BusCommandPayload::Dali103FeedbackConfigureCommand(_)
+            | BusCommandPayload::DaliGroupPresenceProbeCommand(_)
     )
 }
 
@@ -293,6 +294,7 @@ fn control_gear_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::DaliReplaceDeviceCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::DaliAddressingCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::DaliBusHealthProbeCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::DaliGroupPresenceProbeCommand(cmd) => Some(cmd.registry_adapter_id),
         _ => None,
     }
 }

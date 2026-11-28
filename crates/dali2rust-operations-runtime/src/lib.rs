@@ -1,7 +1,7 @@
 pub mod runtime;
 
 pub use runtime::apply_orchestrator_worker::{
-    spawn_apply_orchestrator_worker, ApplyOrchestratorCounters,
+    spawn_apply_orchestrator_worker, ApplyOrchestratorCounters, ApplyOrchestratorPorts,
     APPLY_ORCHESTRATOR_HANDLED_COMMANDS, APPLY_ORCHESTRATOR_HANDLED_EVENTS,
 };
 pub use runtime::apply_pacing::APPLY_ORCHESTRATOR_REQUIRED_EVENTS;

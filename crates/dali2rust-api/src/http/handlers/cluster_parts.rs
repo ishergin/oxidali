@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
     ClusterRecordRef, ClusterSettingsCommitCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
-use dali2rust_domain::registry::{CLUSTER_PART_LOCALS, MAX_ADAPTERS};
+use dali2rust_domain::registry::{ClusterPartView, CLUSTER_PART_LOCALS, MAX_ADAPTERS};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -20,6 +20,7 @@ use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdA
 use crate::http::handler::ApiHandler;
 use crate::http::types::HttpResponse;
 
+use super::cluster_channel_lamps::ClusterChannelLampsDeps;
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_body_object, parse_resource_id_param, wait_apply_counter,
     write_json_array_items, APPLY_WATCH_BUDGET_MS,
@@ -61,6 +62,7 @@ pub struct ClusterPartDeps {
     pub state: Arc<dyn ClusterPartsHttpState>,
     pub cluster: Arc<dyn ClusterInfoHttpState>,
     pub apply_watch: Arc<dyn ClusterSettingsApplyWatch>,
+    pub lamps: Arc<ClusterChannelLampsDeps>,
     pub bus_id: BusId,
     pub timeout_ms: u64,
 }
@@ -138,8 +140,17 @@ impl ClusterPartHandler {
 
     fn delete(&self, params: &HashMap<String, String>) -> Answer {
         let (adapter, local) = self.path_key(params)?;
+        if let Some(taken) = self.taken(adapter, local) {
+            return Ok(self.deps.lamps.release(&taken));
+        }
         self.commit(adapter, local, None)?;
         Ok(HttpResponse::no_content())
+    }
+
+    fn taken(&self, adapter: u8, local: u8) -> Option<ClusterPartView> {
+        let kind = ClusterRecordKind::Channel;
+        let view = self.deps.lamps.lamps.cluster_part(kind, adapter, local).filter(|_| self.kind == kind)?;
+        view.lamps.taken.then_some(view)
     }
 
     fn path_key(&self, params: &HashMap<String, String>) -> Result<(u8, u8), HttpResponse> {

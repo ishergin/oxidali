@@ -9,7 +9,7 @@ use dali2rust_fanout_runtime::{
     SnifferTranslatorCounters,
 };
 use dali2rust_operations_runtime::{
-    spawn_apply_orchestrator_worker, spawn_operation_tracker_worker, ApplyOrchestratorCounters,
+    spawn_apply_orchestrator_worker, spawn_operation_tracker_worker, ApplyOrchestratorCounters, ApplyOrchestratorPorts,
     OperationTrackerCounters, OperationTrackerHttpRead, OperationTrackerInner,
 };
 use dali2rust_platform::dali::{DaliTransport, SnifferTap};
@@ -348,7 +348,7 @@ fn spawn_operations_workers(
     channels: OperationsChannels,
     publisher: &BusPublisher,
     bus_id: BusId,
-    orchestrator_store: Arc<RegistryStore>,
+    (orchestrator_store, wire): (Arc<RegistryStore>, Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>),
 ) -> OperationsWorkers {
     let tracker_inner = Arc::new(Mutex::new(OperationTrackerInner::new()));
     let tracker_counters = Arc::new(OperationTrackerCounters::default());
@@ -362,15 +362,16 @@ fn spawn_operations_workers(
         Arc::clone(&tracker_counters),
     );
     let orchestrator_counters = Arc::new(ApplyOrchestratorCounters::default());
-    let apply_orchestrator = spawn_apply_orchestrator_worker(
-        channels.apply_cmd,
-        channels.apply_ev,
-        publisher.clone(),
+    let ports = ApplyOrchestratorPorts {
+        publisher: publisher.clone(),
         bus_id,
-        orchestrator_store,
-        Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker_inner))),
-        Arc::clone(&orchestrator_counters),
-    );
+        read_port: Arc::clone(&orchestrator_store) as _,
+        operations: Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker_inner))),
+        lamps: orchestrator_store,
+        wire,
+        counters: Arc::clone(&orchestrator_counters),
+    };
+    let apply_orchestrator = spawn_apply_orchestrator_worker(channels.apply_cmd, channels.apply_ev, ports);
     OperationsWorkers {
         tracker,
         tracker_inner,
@@ -754,13 +755,13 @@ fn spawn_service_workers(
 ) -> (OperationsWorkers, FanoutWorkers, PeriodicWorkers, BridgeAndDisplay) {
     let ServiceInputs {
         channels, publisher, bus_id, adapter_count, registry_store: orchestrator_store, slots,
-        hardware_display, hcl, poller, interactive, sniffer_tap, rules, transfer, persisted, ..
+        hardware_display, hcl, poller, interactive, sniffer_tap, rules, transfer, persisted, cluster_wire, ..
     } = inputs;
     let periodic_inputs = PeriodicInputs { hcl, poller, rules, interactive, beats };
     let (cmd, ev, conf) = (channels.operation_cmd, channels.operation_ev, channels.operation_conf);
     let (apply_cmd, apply_ev) = (channels.apply_cmd, channels.apply_ev);
     let ops = OperationsChannels { cmd, ev, conf, apply_cmd, apply_ev };
-    let operations = spawn_operations_workers(ops, &publisher, bus_id, Arc::clone(&orchestrator_store));
+    let operations = spawn_operations_workers(ops, &publisher, bus_id, (Arc::clone(&orchestrator_store), cluster_wire));
     let fanout = spawn_fanout_workers(
         channels.projector_ev,
         &publisher,
@@ -826,6 +827,7 @@ pub(crate) struct WorkerSpawnInputs {
     pub persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     pub bus_unit_identity: dali2rust_platform::bus_unit::BusUnitIdentity,
     pub cluster_presence: Arc<dyn dali2rust_cluster_runtime::ClusterPresenceReadPort>,
+    pub cluster_wire: Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>,
 }
 
 pub(crate) struct OtaWorkerDeps {
@@ -899,6 +901,7 @@ struct ServiceInputs {
     transfer: TransferSeams,
     persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     cluster_presence: Arc<dyn dali2rust_cluster_runtime::ClusterPresenceReadPort>,
+    cluster_wire: Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>,
 }
 
 impl WorkerSpawnInputs {
@@ -936,6 +939,7 @@ impl WorkerSpawnInputs {
                 transfer,
                 persisted: self.persisted,
                 cluster_presence: self.cluster_presence,
+                cluster_wire: self.cluster_wire,
             },
         )
     }
