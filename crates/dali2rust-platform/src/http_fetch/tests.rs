@@ -306,6 +306,7 @@ fn a_peer_that_accepts_and_never_answers_ends_at_the_deadline_not_later() {
         let (mut socket, _) = listener.accept().expect("accept");
         let mut sink = [0u8; 512];
         let _ = socket.read(&mut sink);
+        // sleep-ok: the fake peer holds the socket past the client's deadline
         std::thread::sleep(Duration::from_millis(1500));
         drop(socket);
     });
@@ -327,6 +328,7 @@ fn a_peer_that_trickles_bytes_still_ends_at_the_total_deadline() {
         let _ = socket.read(&mut sink);
         let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 64\r\n\r\n");
         for _ in 0..12 {
+            // sleep-ok: the fake peer trickles one byte per tick
             std::thread::sleep(Duration::from_millis(100));
             if socket.write_all(b"a").is_err() {
                 break;

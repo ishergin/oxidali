@@ -133,6 +133,7 @@ impl HttpFetch for Fetch {
         let call = (base.to_owned(), request.method.to_owned(), request.path.to_owned(), request.body.to_vec());
         self.seen.lock().expect("seen").push(call);
         while self.held.load(SeqCst) {
+            // sleep-ok: the fake neighbour holds its answer until the test releases it
             std::thread::sleep(Duration::from_millis(5));
         }
         if self.panics.swap(false, SeqCst) {
