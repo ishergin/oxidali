@@ -1,12 +1,13 @@
 @stage-I6
-Feature: Cluster targets in the rules document: compiled, stored, not executed yet
+Feature: Cluster targets in the rules document: compiled, stored, refused while the cluster is off
 
   A rule may name a lamp, a channel, a scene or an input of the cluster by
   numbers: cluster.lamp(node, lamp), cluster.channel(n), cluster.scene(n),
-  cluster.input(node, device, instance) (ADR-036). This stage compiles, stores
-  and lists them; the engine refuses every cluster action and condition with
-  the named cause cluster_target_not_executed and no cluster trigger fires,
-  while the local rules of the same document run as before.
+  cluster.input(node, device, instance) (ADR-036). The document compiles,
+  stores and lists them. While this node's cluster is off, a cluster action is
+  refused with the named cause cluster_off and puts nothing on the wire, and a
+  target naming this node's own number binds to its local twin. The cluster at
+  work is in features/cluster/cluster-rules.feature.
 
   @id:RULE-096
   Scenario: A document with cluster targets is accepted and listed beside its local rules
@@ -39,7 +40,7 @@ Feature: Cluster targets in the rules document: compiled, stored, not executed y
     And the response body should contain "log(\"near\")"
 
   @id:RULE-098
-  Scenario: A cluster action is refused as not executed yet and puts nothing on the wire
+  Scenario: A cluster action is refused while the cluster is off and puts nothing on the wire
     When I PUT JSON {"base_revision":0,"source":"rule \"far\" {\n  when http trigger\n  do cluster.channel(3).off()\n     cluster.lamp(1, 6).on()\n}\n"} to "/api/v1/rules"
     Then the response status should be 202
     And the last operation eventually succeeds
@@ -49,9 +50,9 @@ Feature: Cluster targets in the rules document: compiled, stored, not executed y
     When I POST JSON {} to "/api/v1/rules/far/run"
     Then the response status should be 202
     And the last operation eventually succeeds
-    And the WebSocket client should receive a "RulesActivationEvent" frame on channel "rules" whose payload "partial" is 4
+    And the WebSocket client should receive a "RulesActivationEvent" frame on channel "rules" whose payload "cause" is "cluster_off"
     And the rule "far" should have the last outcome "refused"
-    And the rule "far" should have the last error "cluster_target_not_executed"
+    And the rule "far" should have the last error "cluster_off"
     And the mock transport should have sent no frames
 
   @id:RULE-099
@@ -71,12 +72,12 @@ Feature: Cluster targets in the rules document: compiled, stored, not executed y
     And the WebSocket client is subscribed to "rules"
     When I POST JSON {} to "/api/v1/rules/far/run?dry=1"
     Then the response status should be 202
-    And the WebSocket client should receive a "RulesActivationEvent" frame on channel "rules" whose payload "partial" is 4
+    And the WebSocket client should receive a "RulesActivationEvent" frame on channel "rules" whose payload "cause" is "cluster_off"
     And within 3 seconds the stats pointer "/rules/activations_dry" reaches 1
     And the rule "far" should have fired 0 times
 
   @id:RULE-101
-  Scenario: A cluster input trigger stays silent on the frame its local twin fires on
+  Scenario: A cluster input trigger on this node's own number fires on the frame its local twin fires on
     Given the mock bus answers 24-bit query "0B FE 35" with "01"
     And the mock bus answers 24-bit query "0B 00 80" with "01"
     When input devices are scanned on adapter 0 and the scan succeeds
@@ -85,4 +86,4 @@ Feature: Cluster targets in the rules document: compiled, stored, not executed y
     And the last operation eventually succeeds
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the rule "near" eventually has fired 1 time
-    And the rule "far" should have fired 0 times
+    And the rule "far" eventually has fired 1 time

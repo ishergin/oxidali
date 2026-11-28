@@ -5,8 +5,8 @@ Feature: Cluster — a command given to this node's group, all its lamps or a sc
   while this node sends to all lamps, or a scene recall whose scene part sends,
   goes to the cluster as the command to the channel, to all lamps or to the
   cluster scene, stamped with this node's wire and not executed here again. The
-  operator and Home Assistant are forwarded out of the box, HCL and the foreign
-  master when they are switched on; rules and the cluster itself never are. A command a
+  operator and Home Assistant are forwarded out of the box, HCL, the foreign
+  master and rules when they are switched on; the cluster itself never is. A command a
   neighbour sent and this node executed goes nowhere. A neighbour's command to
   all lamps runs here as a broadcast only while this node accepts all lamps, and
   a neighbour's HCL tick keeps the wire priority of an HCL tick here and does
@@ -131,7 +131,7 @@ Feature: Cluster — a command given to this node's group, all its lamps or a sc
     And the cluster hub should carry from this controller the command {"scene":[17,1,6],"channel":[16,1,5],"executed_on_wire":0} twice with one sequence number
 
   @id:CLU-096
-  Scenario: A rule's group command goes nowhere
+  Scenario: A rule's group command goes nowhere while rules are not forwarded
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And adapter 0 desired membership includes virtual lamp 1 in group 7
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"

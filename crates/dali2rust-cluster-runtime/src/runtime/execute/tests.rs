@@ -472,7 +472,7 @@ fn a_command_of_the_hcl_class_runs_with_the_hcl_cluster_origin_and_every_other_c
         (SourceClass::Operator, Origin::Cluster),
         (SourceClass::HomeAssistant, Origin::Cluster),
     ] {
-        let command = Command { action: on_channel(LightVerb::Setpoint(level(5))), source, hold_hcl: true, executed_on_wire: None };
+        let command = Command { action: on_channel(LightVerb::Setpoint(level(5))), source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 };
         rig.execution.execute(&command.action, Stamp::of(&command), Gate::Accepting);
         assert_eq!(rig.published(1)[0].meta.origin, origin, "{source:?}");
     }

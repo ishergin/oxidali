@@ -331,10 +331,12 @@ channel is a new entity. When two nodes are set to be the face, the lower number
 - The UDP receive mailbox, today at the ESP-IDF default, and the socket count are raised in
   `sdkconfig.p4.defaults`, which only a flash proves.
 - The cluster's counters are a block in `/api/v1/stats`, and its worker one more command,
-  event and confirmation subscriber in `/api/v1/diagnostics`. The WebSocket snapshot ceilings carry
-  them: `STATS_SNAPSHOT_CEILING_BYTES` 8704 against a measured worst case of 8691 with the
-  relay's four counters — the smallest 8576 + 64·k that holds it, k = 2 —
-  `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8832 against 8805. The status resource goes out
+  event and confirmation subscriber in `/api/v1/diagnostics`, as the rules worker is one
+  more confirmation subscriber for the refusals the cluster worker answers later. The
+  WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES` 8768 against a
+  measured worst case of 8731 with the relay's four counters and the rules' cluster
+  commands — the smallest 8704 + 64·k that holds it, k = 1 —
+  `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8896 against 8861 — 8832 + 64·k, k = 1. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
   of 15901: eight nodes and 24 ignored boards, every text at its widest. The per-node
   summary of announced channel and scene info goes out in one `ClusterInfo` frame, whose

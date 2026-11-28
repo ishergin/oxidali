@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    ClusterAction, ClusterBirthMark, ClusterCommandCommand, ClusterLightVerb, ClusterRecallScope, ClusterRecordKind,
+    ClusterAction, ClusterBirthMark, ClusterCommandCommand, ClusterLightVerb, ClusterRecallScope, ClusterRecordKind, CHAIN_ROOT_DEPTH,
     ClusterRecordRef, ClusterSourceClass, ClusterTarget, LevelPreset, LevelTransition, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -104,7 +104,8 @@ impl ClusterCommandHandler {
 
 pub(crate) fn publish_cluster_command(deps: &ClusterCommandDeps, action: ClusterAction) -> Result<HttpResponse, HttpResponse> {
     let correlation_id = deps.correlation.next_id();
-    let command = ClusterCommandCommand { action, source: ClusterSourceClass::Operator, hold_hcl: true };
+    let command =
+        ClusterCommandCommand { action, source: ClusterSourceClass::Operator, hold_hcl: true, chain_depth: CHAIN_ROOT_DEPTH };
     let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, deps.bus_id.0, Some(Origin::Api), command);
     let frame = BusFrame::command(envelope);
     dispatch_and_wait_for_success(&deps.publisher, &deps.slots, correlation_id, deps.timeout_ms, frame)?;

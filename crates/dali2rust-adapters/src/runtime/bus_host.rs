@@ -66,6 +66,7 @@ const APPLY_ORCHESTRATOR: EventInbox =
 const PROJECTOR: EventInbox = event_inbox("fanout_projector", PROJECTOR_HANDLED_EVENTS, 64);
 const HCL_SCHEDULER: EventInbox = event_inbox("hcl_scheduler", HCL_SCHEDULER_HANDLED_EVENTS, 64);
 const POLLER: EventInbox = event_inbox("poller", POLLER_HANDLED_EVENTS, 64);
+const RULES_CONFIRMATIONS: usize = 32;
 const RULES: EventInbox =
     event_inbox("rules", dali2rust_rules_runtime::RULES_WORKER_HANDLED_EVENTS, 128);
 const MQTT_BRIDGE: EventInbox =
@@ -178,6 +179,7 @@ fn periodic_channels<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
             dali2rust_rules_runtime::RULES_WORKER_HANDLED_COMMANDS,
             RULES,
         ),
+        rules_conf: reg.subscribe_confirmations(RULES_CONFIRMATIONS),
         arbitration_ev: named_events(reg, ARBITRATION),
         replication_ev: named_events(reg, REPLICATION),
     }

@@ -156,6 +156,17 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   applied — required (`CLUSTER_RELAY_REQUIRED_EVENTS`), since it is the only carrier of
   the outcome. At most two arrive per relay and one relay is sent at a time, so the events
   come at the pace of the neighbour's answers.
+- `ClusterCommandHintEvent` names the target, the source class and the chain depth of a
+  cluster command the worker sends or admits, published before the command executes, so
+  the rules worker seeds its chain before the state change arrives. It is required on
+  both sides (`CLUSTER_TX_REQUIRED_EVENTS`, `CLUSTER_RX_REQUIRED_EVENTS`): it is the only
+  carrier of a received rule chain's depth and of a cluster scene recall.
+- The rules worker consumes the hint, `ClusterInputEventObservedEvent` and
+  `ClusterStateChangedEvent`; the last only wakes it to read the caches through its read
+  port. It holds a confirmations inbox of its own and drains it after each wait, so a
+  cluster command refused after the rule ran reaches the rule's status. A command it
+  publishes carries its chain depth in the correlation id (`rules_chain_correlation`),
+  which the forwarding fact reads back.
 
 ## Required events
 

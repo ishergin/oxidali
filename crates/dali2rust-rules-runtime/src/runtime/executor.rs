@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::Ordering;
 
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, CorrelationIdAllocator, PublishResult};
@@ -5,11 +6,12 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, DaliDimCommand,
     DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStopFadeCommand, DaliTargetScope,
-    DimDirection, ErrorCode, FixedText32, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
+    ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, DimDirection, ErrorCode, FixedText32,
+    LevelTransition, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
     HclScheduleEnableCommand, LevelPreset, LightSetpoint, MqttPublishCommand, OperationBeginCommand,
     OperationType, OperationWorkerSignalEvent, Origin, PowerState, SceneApplyExecuteCommand,
 };
-use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_platform::liveness::LivenessBeat;
 use dali2rust_rules_model::{InputRef, LightTarget};
@@ -88,6 +90,9 @@ pub(crate) struct EffectExecutor<'a> {
     pub rule: &'a str,
     pub correlation: &'a CorrelationIdAllocator,
     pub liveness: &'a LivenessBeat,
+    pub depth: u8,
+    pub sequence: &'a Cell<u32>,
+    pub issued: RefCell<Vec<u64>>,
 }
 
 impl EffectExecutor<'_> {
@@ -142,7 +147,7 @@ impl EffectExecutor<'_> {
         snapshot: &WorldSnapshot,
     ) -> Option<MergedLight> {
         let bound = lamp_bound(target, snapshot);
-        let setpoint = match setpoint_of(verb, target, snapshot) {
+        let setpoint = match setpoint_of(verb, lamp_of(target, snapshot)) {
             Some(setpoint) => setpoint,
             None if bound => {
                 self.counters.effects_skipped_dark.fetch_add(1, Ordering::Relaxed);
@@ -171,7 +176,31 @@ impl EffectExecutor<'_> {
             Effect::MqttPublish { .. } | Effect::Log { .. } => {
                 self.state_effect(effect, corr)
             }
+            Effect::ClusterLight { .. } | Effect::ClusterScene { .. } => self.cluster_effect(effect),
         }
+    }
+
+    fn cluster_effect(&self, effect: &Effect) -> bool {
+        let (action, hold_hcl) = match effect {
+            Effect::ClusterLight { target, verb, hold_hcl } => match cluster_verb(verb) {
+                Some(verb) => (ClusterAction::Light { target: *target, verb }, *hold_hcl),
+                None => return self.misrouted(),
+            },
+            Effect::ClusterScene { scene, scope, hold_hcl } => {
+                (ClusterAction::RecallScene { scene: *scene, scope: *scope }, *hold_hcl)
+            }
+            _ => return self.misrouted(),
+        };
+        let sequence = self.sequence.get().wrapping_add(1);
+        self.sequence.set(sequence);
+        let corr = rules_chain_correlation(self.depth, sequence);
+        let command = ClusterCommandCommand { action, source: ClusterSourceClass::Rules, hold_hcl, chain_depth: self.depth };
+        let queued = self.send(corr, command);
+        if queued {
+            self.counters.cluster_commands_published.fetch_add(1, Ordering::Relaxed);
+            self.issued.borrow_mut().push(corr);
+        }
+        self.note(queued)
     }
 
     fn misrouted(&self) -> bool {
@@ -541,12 +570,7 @@ fn light_key(target: &LightTarget) -> Option<LightKey> {
     })
 }
 
-fn setpoint_of(
-    verb: &LightVerb,
-    target: &LightTarget,
-    snapshot: &WorldSnapshot,
-) -> Option<LightSetpoint> {
-    let current = lamp_of(target, snapshot);
+fn setpoint_of(verb: &LightVerb, current: Option<&crate::runtime::engine::LampState>) -> Option<LightSetpoint> {
     let powered = |power| LightSetpoint { power, ..LightSetpoint::default() };
     Some(match verb {
         LightVerb::On { level } => LightSetpoint { level: *level, ..powered(PowerState::On) },
@@ -569,6 +593,18 @@ fn setpoint_of(
         | LightVerb::RecallMin
         | LightVerb::DimUp
         | LightVerb::DimDown => return None,
+    })
+}
+
+fn cluster_verb(verb: &LightVerb) -> Option<ClusterLightVerb> {
+    Some(match verb {
+        LightVerb::RecallMax => ClusterLightVerb::Transition(LevelTransition::RecallMaxLevel),
+        LightVerb::RecallMin => ClusterLightVerb::Transition(LevelTransition::RecallMinLevel),
+        LightVerb::DimUp => ClusterLightVerb::Transition(LevelTransition::Up),
+        LightVerb::DimDown => ClusterLightVerb::Transition(LevelTransition::Down),
+        LightVerb::StopFade => ClusterLightVerb::StopFade,
+        LightVerb::Dim { .. } | LightVerb::CctRelative { .. } => return None,
+        absolute => ClusterLightVerb::Setpoint(setpoint_of(absolute, None)?),
     })
 }
 

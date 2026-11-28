@@ -1,3 +1,5 @@
+use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass};
+
 use super::world::HclTargetKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,4 +86,48 @@ pub enum EngineInput<'a> {
         payload: &'a [u8],
         truncated: bool,
     },
+    ClusterLampChanged {
+        node: u8,
+        adapter_id: u8,
+        lamp: u8,
+        is_on: bool,
+        level: Option<u8>,
+        was_on: bool,
+        previous_level: Option<u8>,
+    },
+    ClusterChannelChanged {
+        channel: u8,
+        any_on: bool,
+        was_any_on: bool,
+    },
+    ClusterCommandSeen {
+        node: u8,
+        outgoing: bool,
+        source: ClusterSourceClass,
+        depth: u8,
+        target: ClusterHintTarget,
+    },
+    ClusterInputEvent {
+        node: u8,
+        adapter_id: u8,
+        short_address: u8,
+        instance_number: Option<u8>,
+        instance_type: Option<u8>,
+        instance_groups: [Option<u8>; 3],
+        kind: InputEventKind,
+        value: u16,
+    },
+}
+
+impl EngineInput<'_> {
+    #[must_use]
+    pub const fn comes_from_the_cluster(&self) -> bool {
+        matches!(
+            self,
+            Self::ClusterLampChanged { .. }
+                | Self::ClusterChannelChanged { .. }
+                | Self::ClusterCommandSeen { .. }
+                | Self::ClusterInputEvent { .. }
+        )
+    }
 }

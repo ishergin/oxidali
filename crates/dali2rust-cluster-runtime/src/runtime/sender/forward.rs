@@ -16,11 +16,11 @@ use super::{NodeSender, Reading};
 const NOTE_COPIES: usize = 2;
 
 impl NodeSender<'_> {
-    pub(super) fn forward(&mut self, payload: &BusEventPayload) {
+    pub(super) fn forward(&mut self, payload: &BusEventPayload, correlation_id: u64) {
         if self.mode != OwnMode::Running {
             return;
         }
-        let Some(fact) = Fact::of(payload) else {
+        let Some(fact) = Fact::of(payload, correlation_id) else {
             return;
         };
         let now_ms = monotonic_ms();

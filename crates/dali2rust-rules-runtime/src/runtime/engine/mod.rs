@@ -1,4 +1,7 @@
 mod activate;
+mod cluster;
+mod cluster_chain;
+mod cluster_match;
 mod counters;
 mod eval;
 mod exec;
@@ -18,7 +21,7 @@ pub use world::{
     SunTimes, WallTime, WorldSnapshot,
 };
 
-use dali2rust_rules_model::{RuleSet, TriggerKind};
+use dali2rust_rules_model::{InputRef, RuleSet, Trigger, TriggerKind};
 
 use activate::{activate, Mode};
 use counters::{bump, EngineCounters, EngineGauges};
@@ -79,6 +82,7 @@ impl Engine {
     pub fn handle(&mut self, input: EngineInput<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
         self.now_ms = world.now_ms;
         self.vol.prune_chain(world.now_ms);
+        cluster_chain::seed_from_hint(&mut self.vol, world, &input);
         let mut out = Vec::new();
         let Some(rules) = self.rules.take() else {
             return out;
@@ -111,6 +115,29 @@ impl Engine {
         })
     }
 
+    #[must_use]
+    pub fn cluster_watch(&self) -> (Vec<(u8, u8, u8)>, Vec<u8>) {
+        let mut lamps = Vec::new();
+        let mut channels = Vec::new();
+        let triggers = self.rules.iter().flat_map(|set| set.rules.iter()).flat_map(|rule| rule.triggers.iter());
+        for trigger in triggers {
+            match trigger {
+                Trigger::ClusterLampTurns { lamp, .. } | Trigger::ClusterLampLevelCross { lamp, .. } => {
+                    let at = lamp.lamp();
+                    let key = (lamp.node(), at.adapter_id, u8::try_from(at.id).unwrap_or(u8::MAX));
+                    if !lamps.contains(&key) {
+                        lamps.push(key);
+                    }
+                }
+                Trigger::ClusterChannelBecomes { channel, .. } if !channels.contains(&channel.number()) => {
+                    channels.push(channel.number());
+                }
+                _ => {}
+            }
+        }
+        (lamps, channels)
+    }
+
     pub fn stat_counts(&self) -> impl Iterator<Item = (&str, u32)> + Clone {
         self.vol.stats.iter().map(|(name, count)| (name.as_str(), *count))
     }
@@ -128,7 +155,10 @@ impl Engine {
 
 fn dispatch(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutcome>) {
     match input {
-        In::Tick => wheel::service_tick(env, out),
+        In::Tick => {
+            forget_unheard_light(env);
+            wheel::service_tick(env, out);
+        }
         In::RunRule { name, dry } => run_rule(env, name, *dry, out),
         other => on_external(env, other, out),
     }
@@ -151,8 +181,11 @@ fn on_external(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOu
     let depth = input_chain_depth(env, input);
     let ctx = event_ctx(input);
     for idx in wheel::name_order(env.rules) {
-        let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol);
+        let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol, env.world.own_node());
         let Some(kind) = hit else { continue };
+        if kind.is_cluster() && !env.world.controller_active {
+            continue;
+        }
         if !env.enabled.get(idx).copied().unwrap_or(false) {
             bump(&mut env.counters.suppressed_disabled);
             continue;
@@ -163,6 +196,13 @@ fn on_external(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOu
 }
 
 fn maintain_edge_cache(env: &mut ExecEnv<'_>, input: &In<'_>) {
+    if let In::ClusterInputEvent { node, short_address, instance_number: Some(inst), adapter_id, kind, value, .. } = input {
+        if light_kind(*kind) {
+            let key = (*node, *adapter_id, *short_address, *inst);
+            note_light(&mut env.vol.cluster_light_edge, key, *value);
+        }
+        return;
+    }
     let In::InputEvent {
         adapter_id,
         short_address: Some(sa),
@@ -174,17 +214,29 @@ fn maintain_edge_cache(env: &mut ExecEnv<'_>, input: &In<'_>) {
     else {
         return;
     };
-    if !matches!(
-        kind,
-        InputEventKind::LightCrossedAbove | InputEventKind::LightCrossedBelow
-    ) {
+    if !light_kind(*kind) {
         return;
     }
-    let key = (*adapter_id, *sa, *inst);
-    if *value == state::INPUT_VALUE_MASK_10BIT {
-        env.vol.light_edge.remove(&key);
+    note_light(&mut env.vol.light_edge, (*adapter_id, *sa, *inst), *value);
+}
+
+fn forget_unheard_light(env: &mut ExecEnv<'_>) {
+    let port = env.world.cluster();
+    env.vol.cluster_light_edge.retain(|&(node, adapter_id, device_short_address, instance_number), _| {
+        let input = InputRef { adapter_id, device_short_address, instance_number };
+        port.is_some_and(|port| !crate::runtime::funnel::unheard(port.input(node, input)))
+    });
+}
+
+const fn light_kind(kind: InputEventKind) -> bool {
+    matches!(kind, InputEventKind::LightCrossedAbove | InputEventKind::LightCrossedBelow)
+}
+
+fn note_light<K: Ord>(edges: &mut std::collections::BTreeMap<K, u16>, key: K, value: u16) {
+    if value == state::INPUT_VALUE_MASK_10BIT {
+        edges.remove(&key);
     } else {
-        env.vol.light_edge.insert(key, *value);
+        edges.insert(key, value);
     }
 }
 
@@ -216,12 +268,21 @@ fn input_chain_depth(env: &ExecEnv<'_>, input: &In<'_>) -> u32 {
         In::MqttMessage { topic, .. } => env
             .vol
             .chain_depth_for(&[ChainKey::BrokerTopic((*topic).to_owned())], now),
+        other if other.comes_from_the_cluster() => {
+            env.vol.chain_depth_for(&cluster_chain::input_keys(env.world, other), now)
+        }
         _ => 0,
     }
 }
 
 fn event_ctx(input: &In<'_>) -> EventCtx {
     match input {
+        In::ClusterInputEvent { .. } => event_ctx(&cluster_match::local_input(input)),
+        In::ClusterLampChanged { level, .. } => EventCtx { value: level.map(i64::from), ..EventCtx::default() },
+        In::ClusterChannelChanged { any_on, .. } => EventCtx { value: Some(i64::from(*any_on)), ..EventCtx::default() },
+        In::ClusterCommandSeen { target: dali2rust_contracts::msg::ClusterHintTarget::Scene { scene, .. }, .. } => {
+            EventCtx { value: Some(i64::from(*scene)), ..EventCtx::default() }
+        }
         In::InputEvent {
             short_address,
             instance_number,

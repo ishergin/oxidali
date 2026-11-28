@@ -1,7 +1,7 @@
 use dali2rust_rules_model::TriggerKind;
 
 use super::counters::bump;
-use super::eval::{eval_condition, unevaluable_cause, EvalEnv, Unevaluable};
+use super::eval::{eval_condition, false_because, EvalEnv, Unevaluable};
 use super::exec::{flatten_rule, record_effect_chain, run_steps, ExecEnv, Job};
 use super::outcome::{ActivationOutcome, PartialReason};
 use super::state::{EventCtx, MAX_CHAIN_DEPTH};
@@ -32,10 +32,10 @@ pub(crate) fn activate(
     }
     if depth > MAX_CHAIN_DEPTH {
         bump(&mut env.counters.chain_depth_exceeded);
-        out.push(refusal(name, mode, kind, PartialReason::ChainDepth));
+        out.push(refusal(name, mode, kind, depth, PartialReason::ChainDepth));
         return;
     }
-    match conditions_hold(env, rule_idx, &ctx) {
+    match conditions_hold(env, rule_idx, &ctx, mode) {
         Ok(true) => {}
         Ok(false) => {
             bump(&mut env.counters.conditions_rejected);
@@ -43,7 +43,7 @@ pub(crate) fn activate(
         }
         Err(cause) => {
             note_wet_partial(env, mode);
-            out.push(refusal(name, mode, kind, cause));
+            out.push(refusal(name, mode, kind, depth, cause));
             return;
         }
     }
@@ -64,6 +64,7 @@ fn conditions_hold(
     env: &ExecEnv<'_>,
     rule_idx: usize,
     ctx: &EventCtx,
+    mode: Mode,
 ) -> Result<bool, PartialReason> {
     let rule = &env.rules.rules[rule_idx];
     let eval_env = EvalEnv {
@@ -74,18 +75,26 @@ fn conditions_hold(
         ctx,
     };
     for condition in &rule.conditions {
-        let holds = eval_condition(&eval_env, condition).map_err(|Unevaluable| unevaluable_cause(condition))?;
+        let holds = eval_condition(&eval_env, condition).map_err(|Unevaluable| PartialReason::ConditionUnevaluable)?;
         if !holds {
-            return Ok(false);
+            return dry_cause(&eval_env, condition, mode).map_or(Ok(false), Err);
         }
     }
     Ok(true)
+}
+
+fn dry_cause(env: &EvalEnv<'_>, condition: &dali2rust_rules_model::Condition, mode: Mode) -> Option<PartialReason> {
+    if mode != Mode::Dry {
+        return None;
+    }
+    false_because(env, condition)
 }
 
 fn refusal(
     rule: String,
     mode: Mode,
     kind: TriggerKind,
+    depth: u32,
     reason: PartialReason,
 ) -> ActivationOutcome {
     ActivationOutcome {
@@ -94,6 +103,7 @@ fn refusal(
         effects: Vec::new(),
         partial: Some(reason),
         trigger_kind: kind.name(),
+        depth,
     }
 }
 
@@ -138,6 +148,7 @@ fn execute(
         effects: run.effects,
         partial: run.partial,
         trigger_kind: kind.name(),
+        depth,
     }
 }
 
@@ -147,6 +158,7 @@ pub(crate) fn finish_wet(env: &mut ExecEnv<'_>, run: &super::exec::RunOutput, de
     }
     for effect in &run.effects {
         record_effect_chain(env.vol, effect, depth, env.world.now_ms);
+        super::cluster_chain::record_cluster_effect(env.vol, env.world, effect, depth);
     }
     env.counters.effects_emitted = env
         .counters

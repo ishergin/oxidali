@@ -24,6 +24,68 @@ struct EmptyWorld {
     lit_group: Arc<std::sync::atomic::AtomicBool>,
     overridden: Arc<std::sync::atomic::AtomicBool>,
     idle_second_schedule: bool,
+    cluster: Option<dali2rust_rules_runtime::ClusterReader>,
+}
+
+const OWN_NODE: u8 = 1;
+const FAR_NODE: u8 = 2;
+const CLUSTER_MARK: dali2rust_contracts::msg::ClusterBirthMark =
+    dali2rust_contracts::msg::ClusterBirthMark { generation: 3, nonce: 4 };
+
+struct KnownCluster;
+
+impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
+    fn own_node(&self) -> u8 {
+        OWN_NODE
+    }
+
+    fn refusal(&self) -> Option<dali2rust_rules_runtime::PartialReason> {
+        None
+    }
+
+    fn lamp(
+        &self,
+        node: u8,
+        _adapter: u8,
+        _lamp: u8,
+    ) -> dali2rust_rules_runtime::ClusterRead<Option<dali2rust_rules_runtime::ClusterLampReading>> {
+        (node == FAR_NODE)
+            .then_some(None)
+            .ok_or(dali2rust_rules_runtime::PartialReason::ClusterNodeSilent)
+    }
+
+    fn channel(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterChannelReading> {
+        let record = dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK };
+        Ok(dali2rust_rules_runtime::ClusterChannelReading { record, any_on: None })
+    }
+
+    fn scene(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_contracts::msg::ClusterRecordRef> {
+        Ok(dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK })
+    }
+
+    fn input(
+        &self,
+        _node: u8,
+        _input: dali2rust_rules_model::InputRef,
+    ) -> dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterInputReading> {
+        Err(dali2rust_rules_runtime::PartialReason::ClusterTargetUnknown)
+    }
+
+    fn own_parts(
+        &self,
+        _kind: dali2rust_contracts::msg::ClusterRecordKind,
+        _number: u8,
+    ) -> dali2rust_rules_runtime::OwnParts {
+        [None; dali2rust_rules_runtime::MAX_OWN_PARTS]
+    }
+
+    fn part_nodes(&self, _kind: dali2rust_contracts::msg::ClusterRecordKind, _number: u8) -> u8 {
+        0
+    }
+}
+
+fn known_cluster() -> Option<dali2rust_rules_runtime::ClusterReader> {
+    Some(dali2rust_rules_runtime::ClusterReader(Arc::new(KnownCluster)))
 }
 
 const LIT_GROUP_ID: u16 = 2;
@@ -129,6 +191,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "HclOverrideHoldCommand",
     "Dali103InstanceActionCommand",
     "HclOverrideResumeCommand",
+    "ClusterCommandCommand",
 ];
 
 struct Harness {
@@ -219,7 +282,7 @@ fn harness_spawn_through(
     world: EmptyWorld,
     resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
 ) -> Harness {
-    let (host, publisher, (worker_rx, ev_rx, out_rx)) = BusHost::spawn(BusConfig::default(), |reg| {
+    let (host, publisher, (worker_rx, ev_rx, out_rx, conf_rx)) = BusHost::spawn(BusConfig::default(), |reg| {
         (
             reg.subscribe_commands_and_events(
                 128,
@@ -228,8 +291,10 @@ fn harness_spawn_through(
             ),
             reg.subscribe_events(64, dali2rust_contracts::msg::EVENT_VARIANT_NAMES),
             reg.subscribe_commands(32, EXECUTOR_OUTPUT),
+            reg.subscribe_confirmations(16),
         )
     });
+    let cluster = world.cluster.clone();
     let store = Arc::new(RulesStore::new());
     let cells = Arc::new(dali2rust_rules_runtime::RulesEngineCells::default());
     let counters = Arc::new(RulesWorkerCounters::default());
@@ -243,6 +308,8 @@ fn harness_spawn_through(
             resolver,
             slices: Some(worker_slices),
             world: Arc::new(world),
+            cluster,
+            confirmations: Some(conf_rx),
             correlation: Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
         },
         Arc::clone(&counters),
@@ -1296,7 +1363,7 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("mqtt_publish", "mqtt.publish(\"t\", \"p\")", Landing::Bus("MqttPublishCommand")),
     ("log", "log(\"x\")", Landing::Counted("log_lines")),
     ("stat_count", "stat(\"имя\").count()", Landing::NoEffect),
-    ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::NoEffect),
+    ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::Bus("ClusterCommandCommand")),
 ];
 
 #[test]
@@ -1395,12 +1462,89 @@ fn every_bus_landing_reaches_the_bus_as_declared() {
 }
 
 #[test]
-fn a_cluster_target_puts_nothing_on_the_bus_until_the_cluster_executes_it() {
-    let every_cluster_action = "cluster.lamp(1, 6).on()\n     cluster.channel(3).dim_up()\n     \
+fn a_cluster_action_leaves_as_a_rules_command_carrying_its_depth_and_is_counted() {
+    let every_cluster_action = "cluster.lamp(2, 6).on()\n     cluster.channel(3).dim_up()\n     \
         cluster.scene(1).recall(cluster.channel(3))\n     log(\"local\")";
     let (seen, counters) = run_landing("cluster-targets", every_cluster_action);
-    assert!(seen.is_empty(), "a cluster target reached the bus as {seen:?}");
+    assert_eq!(seen, ["ClusterCommandCommand"; 3], "{seen:?}");
+    assert_eq!(landing_counter(&counters, "cluster_commands_published"), 3);
     assert_eq!(landing_counter(&counters, "log_lines"), 1, "the local action beside them ran");
+}
+
+#[test]
+fn the_own_node_number_drives_the_local_lamp_and_sends_no_cluster_command() {
+    let (seen, counters) = run_landing("cluster-own", "cluster.lamp(1, 0).off()");
+    assert_eq!(seen, ["DaliSetTargetStateCommand"], "{seen:?}");
+    assert_eq!(landing_counter(&counters, "cluster_commands_published"), 0);
+}
+
+const CLUSTER_RULES_DOC: &str = "rule \"answer\" cooldown 0ms {\n  when cluster.scene(1) recalled\n  \
+    do lamp(6).off()\n     cluster.channel(3).off()\n}\n";
+
+fn rules_hint(depth: u8) -> dali2rust_contracts::msg::ClusterCommandHintEvent {
+    dali2rust_contracts::msg::ClusterCommandHintEvent {
+        node: FAR_NODE,
+        outgoing: false,
+        source: dali2rust_contracts::msg::ClusterSourceClass::Rules,
+        chain_depth: depth,
+        target: dali2rust_contracts::msg::ClusterHintTarget::Scene { scene: 1, channel: None },
+    }
+}
+
+#[test]
+fn a_received_rules_depth_tags_every_command_the_answering_rule_publishes() {
+    let h = harness("cluster-depth");
+    publish_document(&h, 1, CLUSTER_RULES_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_bus_event(&h, 0, rules_hint(2));
+    let published = drain_commands(&h);
+    let depths: Vec<(String, Option<u8>)> = published
+        .iter()
+        .map(|ce| (ce.payload.variant_name().to_owned(), dali2rust_contracts::rules_chain_depth(ce.meta.correlation_id)))
+        .collect();
+    assert_eq!(
+        depths,
+        [("DaliSetTargetStateCommand".to_owned(), Some(3)), ("ClusterCommandCommand".to_owned(), Some(3))]
+    );
+    let Some(BusCommandPayload::ClusterCommandCommand(sent)) = published.last().map(|ce| &ce.payload) else {
+        panic!("{published:?}");
+    };
+    assert_eq!((sent.source, sent.chain_depth), (dali2rust_contracts::msg::ClusterSourceClass::Rules, 3));
+}
+
+#[test]
+fn a_cluster_refusal_that_arrives_later_reaches_the_rule_status_and_the_feed() {
+    let h = harness("cluster-late");
+    publish_document(&h, 1, &landing_document("cluster.channel(3).on()"), 0);
+    assert!(recv_signal(&h, 1).error.is_none());
+    wait_revision(&h.store, 1);
+    publish(&h, 2, dali2rust_contracts::msg::RuleRunCommand { name: dali2rust_contracts::msg::fixed_text_64("под тестом"), dry: false });
+    let sent = drain_commands(&h);
+    let [command] = sent.as_slice() else { panic!("{sent:?}") };
+    let refusal = dali2rust_contracts::bus::build_confirmation_envelope_with_product_error(
+        command.meta.correlation_id,
+        dali2rust_contracts::msg::DeliveryStatus::ExecutionFailed,
+        0,
+        SOURCE_ID_UNSPECIFIED,
+        Some((dali2rust_contracts::msg::ErrorCode::Conflict, dali2rust_contracts::msg::CLUSTER_BUSY)),
+    );
+    assert_eq!(h.publisher.try_publish(BusChannel::Confirmations, BusFrame::confirmation(refusal)), PublishResult::Queued);
+    let busy = dali2rust_contracts::msg::RulesPartialCause::ClusterBusy.code();
+    let deadline = std::time::Instant::now() + COMMAND_WAIT;
+    let feed = std::iter::from_fn(|| h.ev_rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).ok())
+        .find_map(|frame| match frame {
+            BusFrame::Event(ev) => match &ev.payload {
+                BusEventPayload::RulesActivationEvent(activation) if activation.partial == busy => Some(activation.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+    assert!(feed.is_some(), "the refusal reached the feed");
+    let rows = h.store.rule_runtime();
+    let row = rows.iter().find(|row| row.name == "под тестом").expect("a runtime row");
+    assert_eq!((row.fire_count, row.last_error), (1, Some(dali2rust_contracts::msg::CLUSTER_BUSY)));
+    assert_eq!(row.last_outcome, dali2rust_rules_runtime::RuleOutcome::Refused, "its only action was refused");
 }
 
 fn drain_commands(h: &Harness) -> Vec<dali2rust_contracts::msg::CommandEnvelope> {
@@ -1447,6 +1591,7 @@ fn a_rule_scene_apply_opens_its_own_operation_before_the_run() {
 fn landing_counter(counters: &RulesWorkerCounters, name: &str) -> u32 {
     match name {
         "log_lines" => counters.log_lines.load(std::sync::atomic::Ordering::Relaxed),
+        "cluster_commands_published" => counters.cluster_commands_published.load(std::sync::atomic::Ordering::Relaxed),
         other => panic!("LANDINGS names a counter this test cannot read: {other}"),
     }
 }
@@ -2001,14 +2146,7 @@ fn a_failure_found_at_boot_keeps_its_diagnostic_until_the_cause_changes() {
 #[test]
 fn a_disabled_rule_stays_disabled_across_a_document_that_stopped_compiling() {
     let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let world = EmptyWorld {
-        started: std::time::Instant::now(),
-        lamps: Vec::new(),
-        active: true,
-        lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        overridden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        idle_second_schedule: false,
-    };
+    let world = empty_world();
     let resolver = VanishingGroup { inner: StubResolver::permissive(), gone: Arc::clone(&gone) };
     let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-vanishing-name"));
     let h = harness_spawn(slices, world, Arc::new(resolver));
@@ -2125,6 +2263,7 @@ fn empty_world() -> EmptyWorld {
         lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         overridden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         idle_second_schedule: false,
+        cluster: known_cluster(),
     }
 }
 

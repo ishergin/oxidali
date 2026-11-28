@@ -15,7 +15,8 @@ use super::cluster_records::{
     persistable_records, plan_record_edit, stored_block, ClusterRecords, RecordEdit, RecordRequest,
 };
 use super::persistence_slices::{
-    decode_versioned_slice, ClusterSettingsBeforeInputsSlice, PersistableClusterSettingsSlice, SliceDecodeError,
+    decode_versioned_slice, ClusterSettingsBeforeInputsSlice, ClusterSettingsBeforeRulesSlice, PersistableClusterSettingsSlice,
+    SliceDecodeError,
     CLUSTER_SETTINGS_SLICE_VERSION,
 };
 use super::store::{registry_unix_ms, Inner, RegistryStore, STAGE_MAX_AGE_MS};
@@ -107,6 +108,7 @@ fn apply_forwarding(forwarding: &mut ClusterForwarding, body: &ClusterSettingsUp
     set(&mut forwarding.home_assistant, to.home_assistant, on(Field::ForwardHomeAssistant));
     set(&mut forwarding.hcl, to.hcl, on(Field::ForwardHcl));
     set(&mut forwarding.foreign_master, to.foreign_master, on(Field::ForwardForeignMaster));
+    set(&mut forwarding.rules, to.rules, on(Field::ForwardRules));
 }
 
 impl ClusterPatch {
@@ -291,6 +293,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableClusterSettingsS
         scenes: persistable_records(&inner.cluster_records.scenes),
         scene_generations: inner.cluster_records.scenes.generations,
         share_input_events: row.share_input_events,
+        forward_rules: row.forwarding.rules,
     }
 }
 
@@ -306,6 +309,7 @@ fn stored_view(slice: &PersistableClusterSettingsSlice) -> ClusterSettingsView {
             home_assistant: slice.forward_home_assistant,
             hcl: slice.forward_hcl,
             foreign_master: slice.forward_foreign_master,
+            rules: slice.forward_rules,
         },
         accept_all_lamps: slice.accept_all_lamps,
         send_all_lamps: slice.send_all_lamps,
@@ -322,14 +326,41 @@ fn stored_records(slice: &PersistableClusterSettingsSlice) -> Option<ClusterReco
     })
 }
 
-fn decode_whole_or_before_inputs(bytes: &[u8]) -> Result<PersistableClusterSettingsSlice, SliceDecodeError> {
+fn decode_whole_or_older(bytes: &[u8]) -> Result<PersistableClusterSettingsSlice, SliceDecodeError> {
     decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).or_else(|whole| {
-        decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).map(with_factory_inputs).map_err(|_| whole)
+        decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION)
+            .or_else(|_| decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).map(with_factory_inputs))
+            .map(with_factory_rules)
+            .map_err(|_| whole)
     })
 }
 
-fn with_factory_inputs(before: ClusterSettingsBeforeInputsSlice) -> PersistableClusterSettingsSlice {
+fn with_factory_rules(before: ClusterSettingsBeforeRulesSlice) -> PersistableClusterSettingsSlice {
     PersistableClusterSettingsSlice {
+        enabled: before.enabled,
+        cluster_name: before.cluster_name,
+        node_number: before.node_number,
+        port: before.port,
+        wire_same_as: before.wire_same_as,
+        forward_operator: before.forward_operator,
+        forward_home_assistant: before.forward_home_assistant,
+        forward_hcl: before.forward_hcl,
+        forward_foreign_master: before.forward_foreign_master,
+        accept_all_lamps: before.accept_all_lamps,
+        send_all_lamps: before.send_all_lamps,
+        accept_single_lamps: before.accept_single_lamps,
+        wire_protection: before.wire_protection,
+        channels: before.channels,
+        channel_generations: before.channel_generations,
+        scenes: before.scenes,
+        scene_generations: before.scene_generations,
+        share_input_events: before.share_input_events,
+        forward_rules: ClusterForwarding::FACTORY.rules,
+    }
+}
+
+fn with_factory_inputs(before: ClusterSettingsBeforeInputsSlice) -> ClusterSettingsBeforeRulesSlice {
+    ClusterSettingsBeforeRulesSlice {
         enabled: before.enabled,
         cluster_name: before.cluster_name,
         node_number: before.node_number,
@@ -352,7 +383,7 @@ fn with_factory_inputs(before: ClusterSettingsBeforeInputsSlice) -> PersistableC
 }
 
 pub(crate) fn decode_cluster_settings(bytes: &[u8]) -> Result<PersistableClusterSettingsSlice, StoreError> {
-    let slice = decode_whole_or_before_inputs(bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
+    let slice = decode_whole_or_older(bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
     let refused = |reason: &str| StoreError::Backend(format!("cluster settings refused: {reason}"));
     checked(stored_view(&slice)).map_err(|refusal| refused(refusal.message()))?;
     stored_records(&slice).ok_or_else(|| refused("cluster_records_inconsistent"))?;
@@ -388,7 +419,7 @@ mod tests {
             node_number: 3,
             port: 47_900,
             wire_same_as: Some(1),
-            forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: true, foreign_master: true },
+            forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: true, foreign_master: true, rules: true },
             accept_all_lamps: true,
             send_all_lamps: true,
             accept_single_lamps: true,
@@ -437,6 +468,7 @@ mod tests {
             (Field::ForwardHomeAssistant, f.0.home_assistant != f.1.home_assistant),
             (Field::ForwardHcl, f.0.hcl != f.1.hcl),
             (Field::ForwardForeignMaster, f.0.foreign_master != f.1.foreign_master),
+            (Field::ForwardRules, f.0.rules != f.1.rules),
             (Field::AcceptAllLamps, before.accept_all_lamps != after.accept_all_lamps),
             (Field::SendAllLamps, before.send_all_lamps != after.send_all_lamps),
             (Field::AcceptSingleLamps, before.accept_single_lamps != after.accept_single_lamps),
@@ -450,7 +482,7 @@ mod tests {
 
     type Flip = fn(&mut ClusterSettingsUpdateCommand);
 
-    const FLIPS: [(Field, Flip); 13] = [
+    const FLIPS: [(Field, Flip); 14] = [
         (Field::Enabled, |b| b.enabled = true),
         (Field::NodeNumber, |b| b.node_number = 3),
         (Field::Port, |b| b.port = 47_900),
@@ -464,6 +496,7 @@ mod tests {
         (Field::AcceptSingleLamps, |b| b.accept_single_lamps = true),
         (Field::WireProtection, |b| b.wire_protection = false),
         (Field::ShareInputEvents, |b| b.share_input_events = false),
+        (Field::ForwardRules, |b| b.forwarding.rules = true),
     ];
 
     fn factory_body() -> ClusterSettingsUpdateCommand {
@@ -677,6 +710,37 @@ mod tests {
         hydrate_cluster_settings_inner(&mut store.write_inner(), &slice);
         assert!(store.cluster_settings_view().share_input_events);
         assert_eq!(persistable_snapshot(&store.read_inner()).channels, slice.channels);
+    }
+
+    fn before_rules(slice: PersistableClusterSettingsSlice) -> ClusterSettingsBeforeRulesSlice {
+        let share_input_events = slice.share_input_events;
+        ClusterSettingsBeforeRulesSlice { share_input_events, ..with_factory_inputs(before_inputs(slice)) }
+    }
+
+    #[test]
+    fn a_slice_written_before_the_rules_switch_keeps_its_settings_and_forwards_no_rules() {
+        let mut inner = Inner::default();
+        inner.cluster_settings.0.share_input_events = false;
+        inner.cluster_settings.0.forwarding.hcl = true;
+        let older = persistable_snapshot(&inner);
+        let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: before_rules(older.clone()) };
+        let bytes = encode_persistence_blob(&envelope).expect("encode");
+        let slice = decode_cluster_settings(&bytes).expect("the older layout decodes");
+        assert_eq!(slice, PersistableClusterSettingsSlice { forward_rules: false, ..older });
+        assert!(!slice.share_input_events && slice.forward_hcl);
+    }
+
+    #[test]
+    fn the_rules_switch_survives_a_round_trip_and_an_older_image_reads_past_it() {
+        let mut inner = Inner::default();
+        inner.cluster_settings.0.forwarding.rules = true;
+        let written = persistable_snapshot(&inner);
+        let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: written.clone() };
+        let bytes = encode_persistence_blob(&envelope).expect("encode");
+        assert!(decode_cluster_settings(&bytes).expect("decodes").forward_rules);
+        let older: ClusterSettingsBeforeRulesSlice =
+            decode_versioned_slice(&bytes, CLUSTER_SETTINGS_SLICE_VERSION).expect("the prefix decodes");
+        assert_eq!(older, before_rules(written));
     }
 
     #[test]

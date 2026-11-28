@@ -160,7 +160,7 @@ fn minute_in_range(t: u16, start: u16, end: u16) -> bool {
     }
 }
 
-fn compare_i64(cmp: Cmp, left: i64, right: i64) -> bool {
+pub(crate) fn compare_i64(cmp: Cmp, left: i64, right: i64) -> bool {
     match cmp {
         Cmp::Eq => left == right,
         Cmp::Ne => left != right,
@@ -221,16 +221,15 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         | Condition::ClusterLampCct { .. }
         | Condition::ClusterChannelState { .. }
         | Condition::ClusterInputOccupied { .. }
-        | Condition::ClusterInputLight { .. } => Err(Unevaluable),
+        | Condition::ClusterInputLight { .. } => super::cluster::condition(env, condition),
     }
 }
 
-pub(crate) fn unevaluable_cause(condition: &Condition) -> PartialReason {
-    if condition.names_a_cluster_target() {
-        PartialReason::ClusterTargetNotExecuted
-    } else {
-        PartialReason::ConditionUnevaluable
+pub(crate) fn false_because(env: &EvalEnv<'_>, condition: &Condition) -> Option<PartialReason> {
+    if !condition.names_a_cluster_target() {
+        return None;
     }
+    super::cluster::why_false(env, condition)
 }
 
 fn time_in_range_cond(env: &EvalEnv<'_>, start: &TimeBound, end: &TimeBound) -> EvalResult<bool> {

@@ -63,9 +63,13 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   `postcard` header and body, so the decoder tells another protocol, an unknown version, an
   unknown kind, an oversize datagram and a malformed frame apart, and the version of a
   dropped frame stays readable.
-- A changed field of any kind is a new version; a new kind is not. Every kind has golden
-  bytes in a test and every enum on the wire its variant order, so a reused contract type
-  that changes shape or order changes them too.
+- A changed field of any kind is a new version; a new kind is not. The version is per
+  kind: a kind that grows a field is written in its new version only where the field
+  means something, and the decoder still reads every older version of that kind. A
+  command of the rules class is version 2, which carries the chain depth after the
+  version-1 body; every other command stays version 1. Every kind has golden bytes in a
+  test and every enum on the wire its variant order, so a reused contract type that
+  changes shape or order changes them too.
 - A value outside its range is refused by the encoder and rejects the frame in the
   decoder. The ranges — nodes, record numbers, adapters, lamps, groups, scenes — are the
   registry's own limits in `dali2rust_domain::registry`, never a copy.

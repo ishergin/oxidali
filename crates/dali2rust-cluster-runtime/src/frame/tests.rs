@@ -118,6 +118,7 @@ fn channel_command() -> Command {
         source: SourceClass::Operator,
         hold_hcl: true,
         executed_on_wire: Some(SAMPLE_WIRE),
+        chain_depth: 0,
     }
 }
 
@@ -130,6 +131,7 @@ fn widest_command() -> Command {
         source: SourceClass::ForeignMaster,
         hold_hcl: true,
         executed_on_wire: Some(LAST_NODE),
+        chain_depth: 0,
     }
 }
 
@@ -709,3 +711,49 @@ fn every_variant_of_a_wire_note_keeps_its_index_and_a_note_out_of_range_is_refus
     }
 }
 
+
+fn rules_command(chain_depth: u8) -> Command {
+    Command { source: SourceClass::Rules, chain_depth, ..channel_command() }
+}
+
+#[test]
+fn a_rule_s_command_is_the_chain_version_and_carries_its_depth_after_the_older_body() {
+    let bytes = encoded(&header(), &Frame::Command(rules_command(3)));
+    assert_eq!(bytes[PROTOCOL_TAG.len()], CHAIN_DEPTH_VERSION);
+    let operator = encoded(&header(), &Frame::Command(channel_command()));
+    assert_eq!(bytes.len(), operator.len() + 1);
+    assert_eq!(bytes.last(), Some(&3));
+    let decoded = decode(&bytes).expect("decodes");
+    assert_eq!(decoded.frame, Frame::Command(rules_command(3)));
+}
+
+#[test]
+fn every_other_command_stays_the_first_version_and_its_golden_bytes() {
+    let operator = Command { chain_depth: 4, ..channel_command() };
+    let bytes = encoded(&header(), &Frame::Command(operator));
+    assert_eq!(bytes, golden(COMMAND_KIND, &GOLDEN_COMMAND_BODY));
+    let Frame::Command(decoded) = decode(&bytes).expect("decodes").frame else { panic!("not a command") };
+    assert_eq!(decoded.chain_depth, 0);
+}
+
+#[test]
+fn a_rule_s_command_from_a_first_version_node_decodes_at_the_root_depth() {
+    let mut bytes = encoded(&header(), &Frame::Command(rules_command(2)));
+    bytes[PROTOCOL_TAG.len()] = PROTOCOL_VERSION;
+    bytes.pop();
+    let Frame::Command(decoded) = decode(&bytes).expect("decodes").frame else { panic!("not a command") };
+    assert_eq!((decoded.source, decoded.chain_depth), (SourceClass::Rules, 0));
+}
+
+#[test]
+fn the_chain_version_is_refused_for_every_kind_but_a_command_and_without_its_depth() {
+    let mut pulse = encoded(&header(), &Frame::Pulse(pulse()));
+    pulse[PROTOCOL_TAG.len()] = CHAIN_DEPTH_VERSION;
+    assert_eq!(decode(&pulse), Err(Rejection::UnknownVersion(CHAIN_DEPTH_VERSION)));
+    let mut short = encoded(&header(), &Frame::Command(rules_command(1)));
+    short.pop();
+    assert_eq!(decode(&short), Err(Rejection::Malformed));
+    let mut long = encoded(&header(), &Frame::Command(rules_command(1)));
+    long.push(0);
+    assert_eq!(decode(&long), Err(Rejection::Malformed));
+}

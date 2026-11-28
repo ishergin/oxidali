@@ -46,7 +46,7 @@
 | `DaliInputEventObservedEvent` | `input` | Полная — см. ниже. |
 | `ClusterInputEventObservedEvent` | `input` | Полная: событие входного устройства другого узла кластера в форме `DaliInputEventObservedEvent` и `node` — номер узла; `instance_groups` — три группы экземпляра, `instance_group` — первая из них, `device_group` — `null`. Не сливается никогда. |
 | `RulesChangedEvent` | `rules` | `revision`, `rule_count`, `lang_id`: документ сменился, перечитать `/rules`. |
-| `RulesActivationEvent` | `rules` | `rule_name`, `dry`, `effects`, `partial`, `trigger_to_publish_ms`. |
+| `RulesActivationEvent` | `rules` | `rule_name`, `dry`, `effects`, `partial`, `cause` (the name `partial` stands for, `null` when whole), `trigger_to_publish_ms`. |
 | `StatsSnapshot` | `stats` | Тело `GET /api/v1/stats`; серверный снимок, а не событие шины. |
 | `DiagnosticsSnapshot` | `diagnostics` | Тело `GET /api/v1/diagnostics`. |
 | `HealthSnapshot` | `health` | Тело `GET /api/v1/health`; `role` и `quiescent` опущены там, где роли нет. |

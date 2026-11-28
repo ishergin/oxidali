@@ -28,6 +28,10 @@ pub(crate) enum ChainKey {
     Scene(u8),
     Hcl(HclTargetKey),
     BrokerTopic(String),
+    ClusterLamp(u8, u8, u8),
+    ClusterChannel(u8),
+    ClusterScene(u8),
+    ClusterNode(u8),
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +77,7 @@ pub(crate) struct Volatile {
     pub every: Vec<EverySlot>,
     pub chain: Vec<ChainEntry>,
     pub light_edge: BTreeMap<(u8, u8, u8), u16>,
+    pub cluster_light_edge: BTreeMap<(u8, u8, u8, u8), u16>,
     pub stats: BTreeMap<String, u32>,
     pub prev_week_min: Option<u32>,
     pub seq: u64,

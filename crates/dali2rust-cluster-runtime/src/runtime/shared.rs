@@ -155,6 +155,7 @@ pub(crate) enum Heard {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeardCommand {
+    pub(crate) node: u8,
     pub(crate) heard: Heard,
     pub(crate) admission: CommandAdmission,
 }
@@ -181,7 +182,7 @@ struct Admitted {
 impl Admitted {
     const NOTHING: Self = Self { taken: None, member: false, standing: None };
 
-    fn command(&self, heard: Heard) -> Option<HeardCommand> {
+    fn command(&self, node: u8, heard: Heard) -> Option<HeardCommand> {
         let taken = self.taken?;
         let admission = if !self.member {
             CommandAdmission::NotMember
@@ -190,7 +191,7 @@ impl Admitted {
         } else {
             self.standing.map_or(CommandAdmission::NotMember, CommandAdmission::Taken)
         };
-        Some(HeardCommand { heard, admission })
+        Some(HeardCommand { node, heard, admission })
     }
 
     fn feeds_info(&self) -> bool {
@@ -258,9 +259,10 @@ impl ClusterPresence {
             counters.count_taken(taken);
             note_run(&decoded, taken, delivery.now_ms, caches);
         }
+        let node = decoded.header.node_no;
         match decoded.frame {
-            Frame::Command(command) => return admitted.command(Heard::Command(command)).map(Arrived::Command),
-            Frame::WireNote(note) => return admitted.command(Heard::Note(note)).map(Arrived::Command),
+            Frame::Command(command) => return admitted.command(node, Heard::Command(command)).map(Arrived::Command),
+            Frame::WireNote(note) => return admitted.command(node, Heard::Note(note)).map(Arrived::Command),
             Frame::InputEvent(event) => return hear_input(&decoded.header, event, &admitted, at, (counters, caches.inputs)),
             _ => {}
         }

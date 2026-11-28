@@ -342,6 +342,7 @@ export interface ClusterSettings {
   forward_home_assistant: boolean
   forward_hcl: boolean
   forward_foreign_master: boolean
+  forward_rules: boolean
   accept_all_lamps: boolean
   send_all_lamps: boolean
   accept_single_lamps: boolean
@@ -1410,6 +1411,7 @@ export type StatsRules = {
   effects_emitted: number
   actions_failed: number
   effects_unbound: number
+  cluster_commands_published: number
   hcl_switches_coalesced: number
   continuations_scheduled: number
   continuations_fired: number

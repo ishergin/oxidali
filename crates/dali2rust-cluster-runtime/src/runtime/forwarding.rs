@@ -1,7 +1,8 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ClusterCommandCommand, ClusterForwarding, ClusterRecordKind, DaliObservedFrameEvent,
-    DaliTargetScope, LevelTransition, LightSetpoint, ObservedKind, PowerState, RuntimeSource,
+    DaliTargetScope, LevelTransition, LightSetpoint, ObservedKind, PowerState, RuntimeSource, CHAIN_ROOT_DEPTH,
 };
+use dali2rust_contracts::rules_chain_depth;
 use dali2rust_domain::registry::{ClusterPartReadPort, ClusterSettingsView};
 
 use crate::frame::{
@@ -45,10 +46,11 @@ pub(crate) struct Fact {
     source: RuntimeSource,
     hold_hcl: bool,
     kept: bool,
+    chain_depth: u8,
 }
 
 impl Fact {
-    pub(crate) fn of(payload: &BusEventPayload) -> Option<Self> {
+    pub(crate) fn of(payload: &BusEventPayload, correlation_id: u64) -> Option<Self> {
         let mut kept = false;
         let (adapter, reach, deed, source, hold_hcl) = match payload {
             BusEventPayload::DaliTargetStateAppliedEvent(applied) => {
@@ -77,12 +79,14 @@ impl Fact {
             }
             _ => return None,
         };
-        Some(Self { adapter, reach, deed, source, hold_hcl, kept })
+        let chain_depth = rules_chain_depth(correlation_id).unwrap_or(CHAIN_ROOT_DEPTH);
+        Some(Self { adapter, reach, deed, source, hold_hcl, kept, chain_depth })
     }
 
     pub(crate) fn noted(note: &WireNote, send_all_lamps: bool, parts: &dyn ClusterPartReadPort) -> Option<Action> {
         let (adapter, reach, deed) = (note.adapter, note.reach, note.deed.clone());
-        let fact = Self { adapter, reach, deed, source: RuntimeSource::Sniffer, hold_hcl: false, kept: false };
+        let (source, chain_depth) = (RuntimeSource::Sniffer, CHAIN_ROOT_DEPTH);
+        let fact = Self { adapter, reach, deed, source, hold_hcl: false, kept: false, chain_depth };
         fact.action(send_all_lamps, parts)
     }
 
@@ -162,9 +166,9 @@ fn source_class(source: RuntimeSource, allowed: &ClusterForwarding) -> Result<So
         RuntimeSource::Mqtt => (SourceClass::HomeAssistant, allowed.home_assistant),
         RuntimeSource::Hcl => (SourceClass::Hcl, allowed.hcl),
         RuntimeSource::Sniffer => (SourceClass::ForeignMaster, allowed.foreign_master),
+        RuntimeSource::Rules => (SourceClass::Rules, allowed.rules),
         RuntimeSource::Cluster | RuntimeSource::ClusterHcl => return Err(Skip::ClusterOrigin),
-        RuntimeSource::Rules
-        | RuntimeSource::Poller
+        RuntimeSource::Poller
         | RuntimeSource::Readback
         | RuntimeSource::AdapterProxy => return Err(Skip::SourceOff),
     };
@@ -186,5 +190,6 @@ pub(crate) fn forwarding(
         return Err(Skip::Wire);
     }
     let action = (!fact.kept).then(|| fact.action(settings.send_all_lamps, parts)).flatten().ok_or(Skip::NotSent)?;
-    Ok(ClusterCommandCommand { action, source, hold_hcl: fact.hold_hcl })
+    let chain_depth = if source == SourceClass::Rules { fact.chain_depth } else { CHAIN_ROOT_DEPTH };
+    Ok(ClusterCommandCommand { action, source, hold_hcl: fact.hold_hcl, chain_depth })
 }

@@ -45,11 +45,12 @@ const WRITABLE_KEYS: &[&str] = &[
     "accept_single_lamps",
     "wire_protection",
     "share_input_events",
+    "forward_rules",
 ];
 
 const WIRE_GUARD_FIELDS: [Field; 4] = [Field::Wire, Field::ForwardForeignMaster, Field::WireProtection, Field::NodeNumber];
 
-const FLAGS: [(&str, Field); 10] = [
+const FLAGS: [(&str, Field); 11] = [
     ("enabled", Field::Enabled),
     ("forward_operator", Field::ForwardOperator),
     ("forward_home_assistant", Field::ForwardHomeAssistant),
@@ -60,6 +61,7 @@ const FLAGS: [(&str, Field); 10] = [
     ("accept_single_lamps", Field::AcceptSingleLamps),
     ("wire_protection", Field::WireProtection),
     ("share_input_events", Field::ShareInputEvents),
+    ("forward_rules", Field::ForwardRules),
 ];
 
 declare_handler_shell! {
@@ -199,7 +201,7 @@ const fn empty_settings() -> ClusterSettingsUpdateCommand {
         node_number: 0,
         port: 0,
         wire_same_as: None,
-        forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: false, foreign_master: false },
+        forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: false, foreign_master: false, rules: false },
         accept_all_lamps: false,
         send_all_lamps: false,
         accept_single_lamps: false,
@@ -229,6 +231,7 @@ fn flag_slot(settings: &mut ClusterSettingsUpdateCommand, field: Field) -> Optio
         Field::AcceptSingleLamps => Some(&mut settings.accept_single_lamps),
         Field::WireProtection => Some(&mut settings.wire_protection),
         Field::ShareInputEvents => Some(&mut settings.share_input_events),
+        Field::ForwardRules => Some(&mut forwarding.rules),
         Field::NodeNumber | Field::Port | Field::Wire => None,
     }
 }
@@ -295,7 +298,7 @@ mod tests {
 
     type Reader = fn(&ClusterSettingsUpdateCommand) -> bool;
 
-    const READERS: [(&str, Field, Reader); 10] = [
+    const READERS: [(&str, Field, Reader); 11] = [
         ("enabled", Field::Enabled, |c| c.enabled),
         ("forward_operator", Field::ForwardOperator, |c| c.forwarding.operator),
         ("forward_home_assistant", Field::ForwardHomeAssistant, |c| c.forwarding.home_assistant),
@@ -306,6 +309,7 @@ mod tests {
         ("accept_single_lamps", Field::AcceptSingleLamps, |c| c.accept_single_lamps),
         ("wire_protection", Field::WireProtection, |c| c.wire_protection),
         ("share_input_events", Field::ShareInputEvents, |c| c.share_input_events),
+        ("forward_rules", Field::ForwardRules, |c| c.forwarding.rules),
     ];
 
     #[test]

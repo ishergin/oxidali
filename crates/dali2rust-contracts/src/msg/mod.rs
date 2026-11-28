@@ -7,6 +7,7 @@ pub mod events;
 pub mod kinds;
 pub mod observation_order;
 pub(crate) mod payload_macros;
+pub mod rules_cause;
 #[cfg(test)]
 pub(crate) mod payload_test_samples;
 pub mod state;
@@ -17,13 +18,17 @@ pub use bounded::{
     FixedText32, FixedText48, FixedText60, FixedText64, FixedText96,
 };
 pub use cluster::{
-    ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterLampAddress, ClusterLightVerb,
-    ClusterPartLink, ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome,
-    ClusterSourceClass,
-    ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField,
+    ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
+    ClusterLightVerb, ClusterPartLink, ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef,
+    ClusterRelayOutcome, ClusterSourceClass, ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField,
 };
 pub use commands::{
     MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+pub use rules_cause::RulesPartialCause;
+pub use cluster::{
+    CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
+    CONTROLLER_PASSIVE,
+};
 pub use envelopes::{BusEnvelope, CommandEnvelope, ConfirmationEnvelope, EventEnvelope};
 pub use errors::{CompactErrorPayload, ErrorCode, ErrorPayload};
 pub use events::{
@@ -127,7 +132,8 @@ pub use commands::{
     ClusterSettingsUpdateCommand, ClusterTextUpdateCommand,
 };
 pub use events::{
-    ClusterInputEventObservedEvent, ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent,
+    ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent,
+    ClusterStateChangedEvent,
     DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;

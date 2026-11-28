@@ -190,6 +190,12 @@ impl<'a> ClusterView<'a> {
         all.filter(move |held| held.part.record.number == number).map(move |held| self.linked(kind, held))
     }
 
+    pub fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8 {
+        let all = self.known_nodes().flat_map(move |(node, _)| self.held_parts(node, kind));
+        let holders = all.filter(|held| held.part.record.number == number);
+        holders.fold(0, |nodes, held| nodes | 1u8.checked_shl(u32::from(held.node)).unwrap_or(0))
+    }
+
     pub fn node_parts(&self, node: u8, kind: ClusterRecordKind) -> impl Iterator<Item = ClusterNodePartDto> + '_ {
         let linked = self.held_parts(node, kind).map(move |held| self.linked(kind, held));
         linked.map(move |held| self.lit(kind, self.with_wire_fault(kind, held)))
@@ -245,7 +251,7 @@ impl<'a> ClusterView<'a> {
         ClusterRecordItemDto { record, state }
     }
 
-    fn channel_state(&self, record: &ClusterRecordDto) -> ClusterChannelStateDto {
+    pub fn channel_state(&self, record: &ClusterRecordDto) -> ClusterChannelStateDto {
         let kind = ClusterRecordKind::Channel;
         let held = || self.record_parts(kind, record).filter(|held| held.link != ClusterPartLink::Orphan);
         let live = held().filter(|held| held.link == ClusterPartLink::Live);

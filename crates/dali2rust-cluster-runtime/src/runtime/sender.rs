@@ -127,6 +127,8 @@ pub fn spawn_cluster_worker(inboxes: ClusterInboxes, ports: ClusterWorkerPorts) 
     let settings = Arc::clone(&ports.settings);
     let hold = Arc::new(ForeignHold::new());
     let commands = CommandIntake {
+        publisher: ports.publisher.clone(),
+        bus_id: ports.bus_id,
         execution: Arc::clone(&execution),
         settings,
         parts: Arc::clone(&ports.parts),
@@ -573,7 +575,7 @@ impl<'a> NodeSender<'a> {
                     BusEventPayload::ClusterSettingsChangedEvent(_) => self.on_settings_changed(),
                     BusEventPayload::DaliInputEventObservedEvent(observed) => self.on_input_event(observed),
                     BusEventPayload::InputDeviceChangedEvent(_) => self.input_announcer.note_changed(),
-                    fact => self.forward(fact),
+                    fact => self.forward(fact, event.meta.correlation_id),
                 }
             }
             _ => {}

@@ -68,6 +68,7 @@
 | `forward_home_assistant` | `true` | Пересылать команды Home Assistant. |
 | `forward_hcl` | `false` | Пересылать уставки HCL. |
 | `forward_foreign_master` | `false` | Пересылать кадры чужого мастера со сниффера. |
+| `forward_rules` | `false` | Пересылать команды правил группам и сценам; кадр несёт глубину цепочки. |
 | `accept_all_lamps` | `false` | Исполнять входящие команды «всем». |
 | `send_all_lamps` | `false` | Отправлять свои команды «всем» в кластер. |
 | `accept_single_lamps` | `false` | Исполнять входящие команды одиночным лампам этого узла. |

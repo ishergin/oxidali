@@ -1,5 +1,7 @@
 use dali2rust_rules_model::LightTarget;
 
+use crate::runtime::cluster_port::{ClusterReader, RulesClusterPort};
+
 pub type HclTargetKey = LightTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,7 @@ pub struct WorldSnapshot {
     pub inputs: Vec<InputState>,
     pub hcl: Vec<HclTargetState>,
     pub hcl_schedules: Vec<String>,
+    pub cluster: Option<ClusterReader>,
 }
 
 impl WorldSnapshot {
@@ -124,6 +127,14 @@ impl WorldSnapshot {
 
     pub(crate) fn hcl_target(&self, target: &HclTargetKey) -> Option<&HclTargetState> {
         self.hcl.iter().find(|h| h.target == *target)
+    }
+
+    pub(crate) fn cluster(&self) -> Option<&dyn RulesClusterPort> {
+        self.cluster.as_ref().map(|reader| &*reader.0)
+    }
+
+    pub(crate) fn own_node(&self) -> Option<u8> {
+        self.cluster().map(RulesClusterPort::own_node)
     }
 
     pub(crate) fn any_lamp_on(&self, adapter_id: u8) -> bool {

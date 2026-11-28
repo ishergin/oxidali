@@ -579,6 +579,7 @@ fn stats_rules_dto(counters: &RuntimeCounterHandles) -> StatsRulesDto {
         effects_emitted: c.effects_emitted.load(Relaxed),
         actions_failed: c.actions_failed.load(Relaxed),
         effects_unbound: counters.rules.effects_unbound.load(Relaxed),
+        cluster_commands_published: counters.rules.cluster_commands_published.load(Relaxed),
         hcl_switches_coalesced: counters.registry.command.hcl_switches_coalesced.load(Relaxed),
         continuations_scheduled: c.continuations_scheduled.load(Relaxed),
         continuations_fired: c.continuations_fired.load(Relaxed),
@@ -1841,8 +1842,7 @@ impl ClusterLampsBridge {
     }
 
     fn source(&self, node: u8, mac: [u8; 6], fresh: bool) -> ClusterInfoSource {
-        let heard = self.presence.heard_node(node).is_some_and(|view| view.live && view.mac == mac);
-        if heard && fresh {
+        if heard_fresh(self.presence.as_ref(), node, mac, fresh) {
             ClusterInfoSource::Cached
         } else {
             ClusterInfoSource::Stale
@@ -2016,8 +2016,7 @@ impl ClusterInputsBridge {
     }
 
     fn cached_source(&self, held: &InputsHeldView) -> ClusterInfoSource {
-        let live = self.presence.heard_node(held.node).is_some_and(|view| view.live && view.mac == held.mac);
-        if held.fresh && live {
+        if heard_fresh(self.presence.as_ref(), held.node, held.mac, held.fresh) {
             ClusterInfoSource::Cached
         } else {
             ClusterInfoSource::Stale
@@ -2154,13 +2153,134 @@ impl ClusterInputsHttpState for ClusterInputsBridge {
     }
 }
 
+use dali2rust_api::http::cluster_info_state::ClusterView;
+use dali2rust_cluster_runtime::inputs::{DEVICE_SLOTS, INSTANCE_SLOTS};
+use dali2rust_contracts::msg::{ClusterBirthMark, PowerState, RulesPartialCause};
+use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
+use dali2rust_rules_model::InputRef;
+use dali2rust_rules_runtime::{
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, OwnPart, OwnParts, RulesClusterPort,
+    MAX_OWN_PARTS,
+};
+
+pub(crate) fn heard_fresh(presence: &dyn ClusterPresenceReadPort, node: u8, mac: [u8; 6], fresh: bool) -> bool {
+    fresh && presence.heard_node(node).is_some_and(|view| view.live && view.mac == mac)
+}
+
+pub(crate) struct RulesClusterBridge {
+    pub info: Arc<dyn ClusterInfoHttpState>,
+    pub lamps: Arc<dyn ClusterLampsHttpState>,
+    pub lamp_cache: Arc<dyn ClusterLampsReadPort>,
+    pub input_cache: Arc<dyn ClusterInputsReadPort>,
+    pub presence: Arc<dyn ClusterPresenceReadPort>,
+}
+
+const fn rules_record_ref(record: &ClusterRecordDto) -> ClusterRecordRef {
+    let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
+    ClusterRecordRef { number: record.number, mark }
+}
+
+fn rules_lamp_reading(view: &CachedLampView) -> Option<ClusterLampReading> {
+    let state = view.state.filter(|state| !state.absent)?;
+    let is_on = match state.power {
+        PowerState::On => true,
+        PowerState::Off => false,
+        PowerState::Unknown => return None,
+    };
+    Some(ClusterLampReading { is_on, level: state.level, kelvin: state.colour.kelvin })
+}
+
+fn rules_input_reading(held: &CachedInstance) -> ClusterInputReading {
+    let value = held.last.and_then(|last| last.value);
+    let reading_of = |kind| (held.instance_type == Some(kind)).then_some(value).flatten();
+    ClusterInputReading {
+        occupied: reading_of(instance_type::OCCUPANCY).and_then(OccupancyEvent::from_info).map(|event| event.occupied),
+        light: reading_of(instance_type::LIGHT_SENSOR),
+    }
+}
+
+impl RulesClusterBridge {
+    fn live(&self, node: u8) -> ClusterRead<()> {
+        let heard = self.presence.heard_node(node).is_some_and(|view| view.live);
+        heard.then_some(()).ok_or(RulesPartialCause::ClusterNodeSilent)
+    }
+
+    fn record(&self, kind: ClusterRecordKind, number: u8) -> ClusterRead<ClusterRecordDto> {
+        ClusterView::read(self.info.as_ref()).record(kind, number).ok_or(RulesPartialCause::ClusterTargetUnknown)
+    }
+
+    fn cached_instance(&self, node: u8, input: InputRef) -> Option<CachedInstance> {
+        let device = (0..DEVICE_SLOTS).find(|index| {
+            self.input_cache.cached_input_device(node, *index).is_some_and(|held| {
+                held.adapter == input.adapter_id && held.device == input.device_short_address
+            })
+        })?;
+        (0..INSTANCE_SLOTS)
+            .filter_map(|index| self.input_cache.cached_input_instance(node, device, index))
+            .find(|held| held.instance == input.instance_number)
+    }
+}
+
+impl RulesClusterPort for RulesClusterBridge {
+    fn own_node(&self) -> u8 {
+        self.lamps.own_node()
+    }
+
+    fn refusal(&self) -> Option<RulesPartialCause> {
+        let named = self.lamps.command_refusal()?;
+        Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterSendFailed))
+    }
+
+    fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
+        self.live(node)?;
+        let view = self.lamp_cache.cached_lamp(node, adapter, lamp).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+        let fresh = heard_fresh(self.presence.as_ref(), node, view.mac, view.fresh);
+        Ok(rules_lamp_reading(&view).filter(|_| fresh))
+    }
+
+    fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
+        let view = ClusterView::read(self.info.as_ref());
+        let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+        let any_on = view.channel_state(&record).on;
+        Ok(ClusterChannelReading { record: rules_record_ref(&record), any_on })
+    }
+
+    fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
+        self.record(ClusterRecordKind::Scene, number).map(|record| rules_record_ref(&record))
+    }
+
+    fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading> {
+        self.live(node)?;
+        let held = self.input_cache.inputs_held(node).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+        let instance = self.cached_instance(node, input).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+        let fresh = heard_fresh(self.presence.as_ref(), node, held.mac, held.fresh);
+        Ok(if fresh { rules_input_reading(&instance) } else { ClusterInputReading::default() })
+    }
+
+    fn own_parts(&self, kind: ClusterRecordKind, number: u8) -> OwnParts {
+        let mut parts = [None; MAX_OWN_PARTS];
+        let view = ClusterView::read(self.info.as_ref());
+        let own = view.node_parts(self.own_node(), kind).filter(|held| held.part.record.number == number);
+        let local = own.filter_map(|held| Some(OwnPart { adapter: held.part.adapter, local: held.part.group.or(held.part.scene)? }));
+        for (slot, part) in parts.iter_mut().zip(local) {
+            *slot = Some(part);
+        }
+        parts
+    }
+
+    fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8 {
+        ClusterView::read(self.info.as_ref()).part_nodes(kind, number)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use core::sync::atomic::Ordering::Relaxed;
     use std::sync::{Arc, Mutex};
 
     use super::{
-        arbitration_dto, record_write_block, stats_readback_dto, ConfigTransferBridge, ReplicationSinkBridge,
+        arbitration_dto, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
+        ReplicationSinkBridge,
     };
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
@@ -2170,7 +2290,7 @@ mod tests {
     use dali2rust_redundancy_runtime::{PulledSlice, ReplicationSink};
     use dali2rust_registry_runtime::{InputDeviceSummary, RegistryStore, StagedSlice};
     use dali2rust_test_support::write_slice;
-    use dali2rust_contracts::msg::HclTargetScope;
+    use dali2rust_contracts::msg::{HclTargetScope, PowerState};
     use dali2rust_rules_model::{GroupRef, LightTarget};
     use crate::dali::transport::mock::MockDaliTransport;
     use dali2rust_contracts::msg::GroupMembershipAction;
@@ -2185,6 +2305,34 @@ mod tests {
     const SHORT: u8 = 4;
     const GROUP: u8 = 3;
     const ADAPTERS: u8 = 1;
+
+    fn cached_lamp(power: PowerState) -> dali2rust_cluster_runtime::lamps::CachedLampView {
+        let state = dali2rust_cluster_runtime::frame::LampState {
+            lamp: 0,
+            power,
+            level: Some(0),
+            colour: dali2rust_cluster_runtime::frame::LampColour::default(),
+            age_ms: None,
+            source: None,
+            absent: false,
+        };
+        dali2rust_cluster_runtime::lamps::CachedLampView {
+            node: 1,
+            adapter: 0,
+            lamp: 0,
+            mac: [0; 6],
+            state: Some(state),
+            info: None,
+            fresh: true,
+        }
+    }
+
+    #[test]
+    fn a_neighbour_lamp_whose_power_is_unknown_reads_as_unknown_to_the_rules() {
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Unknown)), None);
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Off)).map(|reading| reading.is_on), Some(false));
+        assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::On)).map(|reading| reading.is_on), Some(true));
+    }
 
     #[test]
     fn a_block_settled_for_another_node_number_issues_no_number() {

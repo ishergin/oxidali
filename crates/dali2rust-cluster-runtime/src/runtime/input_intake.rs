@@ -6,7 +6,7 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use super::counters::{bump, ClusterCounters};
 use super::shared::HeardInput;
 
-pub const CLUSTER_RX_REQUIRED_EVENTS: &[&str] = &["ClusterInputEventObservedEvent"];
+pub const CLUSTER_RX_REQUIRED_EVENTS: &[&str] = &["ClusterInputEventObservedEvent", "ClusterCommandHintEvent"];
 
 pub(crate) const INPUT_PUBLISH_BUDGET_MS: u32 = 25;
 

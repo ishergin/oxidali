@@ -184,7 +184,7 @@ fn command_from(sender_mac: [u8; 6], cluster_name: &str, node: u8, seq: u32) -> 
     let scene = crate::frame::RecordRef { number: 3, mark };
     let action = crate::frame::Action::RecallScene { scene, scope: crate::frame::RecallScope::Node };
     let source = crate::frame::SourceClass::Operator;
-    let frame = Frame::Command(Command { action, source, hold_hcl: true, executed_on_wire: None });
+    let frame = Frame::Command(Command { action, source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 });
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
     let len = encode(&header, &frame, &mut buffer).expect("a command fits");
     buffer[..len].to_vec()

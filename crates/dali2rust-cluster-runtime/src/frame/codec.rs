@@ -13,6 +13,8 @@ pub const PROTOCOL_TAG: [u8; 4] = *b"D2RC";
 
 pub const PROTOCOL_VERSION: u8 = 1;
 
+pub const CHAIN_DEPTH_VERSION: u8 = 2;
+
 pub const PREAMBLE_BYTES: usize = PROTOCOL_TAG.len() + 2;
 
 const VERSION_AT: usize = PROTOCOL_TAG.len();
@@ -103,6 +105,13 @@ impl<'a> Frame<'a> {
         }
     }
 
+    const fn version(&self) -> u8 {
+        match self {
+            Self::Command(command) if command.carries_chain_depth() => CHAIN_DEPTH_VERSION,
+            _ => PROTOCOL_VERSION,
+        }
+    }
+
     fn in_range(&self) -> bool {
         match self {
             Self::Command(command) => command.in_range(),
@@ -115,6 +124,7 @@ impl<'a> Frame<'a> {
 
     fn write_body(&self, out: &mut [u8]) -> Result<usize, EncodeError> {
         match self {
+            Self::Command(command) if command.carries_chain_depth() => put_with_depth(command, out),
             Self::Command(command) => put(command, out),
             Self::Pulse(pulse) => put(pulse, out),
             Self::Hello(hello) => put(hello, out),
@@ -127,8 +137,9 @@ impl<'a> Frame<'a> {
         }
     }
 
-    fn read_body(kind: FrameKind, body: &'a [u8]) -> Result<Self, Rejection> {
+    fn read_body(version: u8, kind: FrameKind, body: &'a [u8]) -> Result<Self, Rejection> {
         let frame = match kind {
+            FrameKind::Command if version == CHAIN_DEPTH_VERSION => Self::Command(with_depth(body)?),
             FrameKind::Command => Self::Command(whole(body)?),
             FrameKind::Pulse => Self::Pulse(whole(body)?),
             FrameKind::Hello => Self::Hello(whole(body)?),
@@ -155,7 +166,7 @@ pub fn encode(
     if !header.in_range() || !frame.in_range() {
         return Err(EncodeError::OutOfRange);
     }
-    let at = write_head(buffer, frame.kind(), header)?;
+    let at = write_versioned_head(buffer, frame.version(), frame.kind(), header)?;
     Ok(at + frame.write_body(&mut buffer[at..])?)
 }
 
@@ -163,16 +174,16 @@ pub fn decode(datagram: &[u8]) -> Result<Decoded<'_>, Rejection> {
     if datagram.len() > MAX_CLUSTER_DATAGRAM_BYTES {
         return Err(Rejection::TooLarge);
     }
-    let (kind, rest) = read_preamble(datagram)?;
+    let (version, kind, rest) = read_preamble(datagram)?;
     let (header, body) =
         postcard::take_from_bytes::<Header>(rest).map_err(|_| Rejection::Malformed)?;
     if !header.in_range() {
         return Err(Rejection::Malformed);
     }
-    Ok(Decoded { header, frame: Frame::read_body(kind, body)? })
+    Ok(Decoded { header, frame: Frame::read_body(version, kind, body)? })
 }
 
-fn read_preamble(datagram: &[u8]) -> Result<(FrameKind, &[u8]), Rejection> {
+fn read_preamble(datagram: &[u8]) -> Result<(u8, FrameKind, &[u8]), Rejection> {
     let Some((preamble, rest)) = datagram.split_first_chunk::<PREAMBLE_BYTES>() else {
         return Err(Rejection::NotCluster);
     };
@@ -180,12 +191,15 @@ fn read_preamble(datagram: &[u8]) -> Result<(FrameKind, &[u8]), Rejection> {
         return Err(Rejection::NotCluster);
     }
     let version = preamble[VERSION_AT];
-    if version != PROTOCOL_VERSION {
+    if version != PROTOCOL_VERSION && version != CHAIN_DEPTH_VERSION {
         return Err(Rejection::UnknownVersion(version));
     }
     let kind_byte = preamble[KIND_AT];
     let kind = FrameKind::from_byte(kind_byte).ok_or(Rejection::UnknownKind(kind_byte))?;
-    Ok((kind, rest))
+    if version == CHAIN_DEPTH_VERSION && kind != FrameKind::Command {
+        return Err(Rejection::UnknownVersion(version));
+    }
+    Ok((version, kind, rest))
 }
 
 pub(crate) fn write_head(
@@ -193,8 +207,17 @@ pub(crate) fn write_head(
     kind: FrameKind,
     header: &Header,
 ) -> Result<usize, EncodeError> {
+    write_versioned_head(buffer, PROTOCOL_VERSION, kind, header)
+}
+
+fn write_versioned_head(
+    buffer: &mut DatagramBuffer,
+    version: u8,
+    kind: FrameKind,
+    header: &Header,
+) -> Result<usize, EncodeError> {
     buffer[..VERSION_AT].copy_from_slice(&PROTOCOL_TAG);
-    buffer[VERSION_AT] = PROTOCOL_VERSION;
+    buffer[VERSION_AT] = version;
     buffer[KIND_AT] = kind as u8;
     Ok(PREAMBLE_BYTES + put(header, &mut buffer[PREAMBLE_BYTES..])?)
 }
@@ -203,6 +226,17 @@ pub(crate) fn put<T: Serialize + ?Sized>(value: &T, out: &mut [u8]) -> Result<us
     postcard::to_slice(value, out)
         .map(|written| written.len())
         .map_err(|_| EncodeError::TooLarge)
+}
+
+fn put_with_depth(command: &Command, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let at = put(command, out)?;
+    let rest = out.get_mut(at..).ok_or(EncodeError::TooLarge)?;
+    Ok(at + put(&command.chain_depth, rest)?)
+}
+
+fn with_depth(body: &[u8]) -> Result<Command, Rejection> {
+    let (command, rest) = postcard::take_from_bytes::<Command>(body).map_err(|_| Rejection::Malformed)?;
+    Ok(Command { chain_depth: whole(rest)?, ..command })
 }
 
 fn whole<'a, T: Deserialize<'a>>(body: &'a [u8]) -> Result<T, Rejection> {

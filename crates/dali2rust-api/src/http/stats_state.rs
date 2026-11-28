@@ -135,6 +135,7 @@ pub struct StatsRulesDto {
     pub effects_emitted: u32,
     pub actions_failed: u32,
     pub effects_unbound: u32,
+    pub cluster_commands_published: u32,
     pub hcl_switches_coalesced: u32,
     pub continuations_scheduled: u32,
     pub continuations_fired: u32,
@@ -331,7 +332,7 @@ declare_widest_dtos! {
     StatsRulesDto {
         activations_total, activations_dry, suppressed_cooldown, suppressed_disabled,
         conditions_rejected, partial_outcomes, chain_depth_exceeded, effects_emitted,
-        actions_failed, effects_unbound, hcl_switches_coalesced, continuations_scheduled,
+        actions_failed, effects_unbound, cluster_commands_published, hcl_switches_coalesced, continuations_scheduled,
         continuations_fired, continuations_dropped, continuations_pending, timers_active,
         ticks_time_unsynced, rules_loaded, vars_in_use, latency_p50_ms, latency_p95_ms,
         latency_max_ms, stats = widest_rule_stats(),

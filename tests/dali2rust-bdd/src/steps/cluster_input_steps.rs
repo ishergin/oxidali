@@ -167,7 +167,7 @@ async fn hub_carries_no_input_info(world: &mut DaliWorld, window_ms: u64) {
     assert_eq!(pages, 0, "this controller sent {pages} input info pages");
 }
 
-// CLU-246 CLU-247 CLU-251
+// CLU-246 CLU-247 CLU-251 CLU-303 CLU-308
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends the input event (\{.*\}) twice with one sequence number$"#)]
 async fn board_sends_input_twice(world: &mut DaliWorld, mac: String, json: String) {
     let event = EventSpec::parse(&json).event();
