@@ -14,7 +14,7 @@ use super::cluster_settings::ClusterRefusal;
 use super::groups::{derived_applied_mask, group_dirty, group_row};
 use super::store::{registry_unix_ms, Inner, RegistryStore};
 
-pub(crate) const MAX_CLUSTER_LAMPS_ENTRIES: usize = 64;
+pub(crate) const MAX_CLUSTER_LAMPS_ENTRIES: usize = dali2rust_domain::registry::CLUSTER_LAMPS_ENTRIES;
 
 pub(crate) struct LampsStage {
     series: u64,

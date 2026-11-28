@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 
-use dali2rust_contracts::msg::ClusterRecordRef;
-use dali2rust_domain::registry::{ChannelPartLit, ChannelStateView, CLUSTER_NODE_COUNT, VIRTUAL_LAMP_COUNT};
+use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
+use dali2rust_domain::registry::{ChannelPartLit, ChannelStateView, ClusterPartView, CLUSTER_NODE_COUNT, VIRTUAL_LAMP_COUNT};
 use serde::Serialize;
 
 use crate::ha::topics::HaTopics;
@@ -33,6 +33,20 @@ pub struct ClusterLampDto {
     pub bound: bool,
     pub observation_age_ms: Option<u32>,
     pub home_assistant: Option<ClusterLampHaDto>,
+    pub channels: Vec<ClusterLampChannelDto>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+pub struct ClusterLampChannelDto {
+    pub number: u8,
+    pub group: u8,
+    pub mark: &'static str,
+}
+
+pub fn lamp_channels<'a>(parts: impl Iterator<Item = ClusterPartView> + 'a, adapter: u8, lamp: u8) -> Vec<ClusterLampChannelDto> {
+    let held = parts.filter(|part| part.adapter == adapter && part.kind == ClusterRecordKind::Channel);
+    let marked = held.filter_map(|part| part.lamps.mark(lamp).map(|mark| (part, mark)));
+    marked.map(|(part, mark)| ClusterLampChannelDto { number: part.record.number, group: part.local, mark: mark.rest_name() }).collect()
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]

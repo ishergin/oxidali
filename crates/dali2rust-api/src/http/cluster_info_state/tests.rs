@@ -19,7 +19,7 @@ fn record(number: u8, generation: u32, name: &str, source: ClusterInfoSource) ->
 
 fn part(adapter: u8, group: u8, number: u8, generation: u32) -> ClusterPartDto {
     let record = ClusterPartRecordDto { number, birth_mark: mark(generation) };
-    ClusterPartDto { adapter, group: Some(group), scene: None, record, send: true, accept: true, revision: 1 }
+    ClusterPartDto { adapter, group: Some(group), scene: None, record, send: true, accept: true, revision: 1, taken: false, lamps: Default::default() }
 }
 
 #[derive(Default)]

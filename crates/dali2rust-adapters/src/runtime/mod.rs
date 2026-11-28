@@ -742,6 +742,7 @@ fn cluster_info_bridge(
         records: Arc::clone(store) as _,
         parts: Arc::clone(store) as _,
         copies: Arc::clone(store) as _,
+        groups: Arc::clone(store) as _,
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
     Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), presence))
@@ -770,9 +771,10 @@ fn cluster_lamps_bridge(
         settings: Arc::clone(store) as _,
         lamps: Arc::clone(store) as _,
         virtual_lamps: Arc::clone(store) as _,
+        parts: Arc::clone(store) as _,
     };
-    let (cache, presence) = (Arc::clone(&seams.lamps) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterLampsBridge::new(own, cache, presence))
+    let (cache, info, presence) = (Arc::clone(&seams.lamps) as _, Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
+    Arc::new(http_bridges::ClusterLampsBridge::new(own, (cache, info), presence))
 }
 
 fn cluster_inputs_bridge(

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use dali2rust_contracts::msg::ClusterRecordKind;
-use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartReadPort, ClusterPartView};
-use serde::Serialize;
+use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort, ClusterPartView, VIRTUAL_LAMP_COUNT};
+use serde::ser::SerializeSeq;
+use serde::{Serialize, Serializer};
 
 use crate::http::cluster_records_state::ClusterBirthMarkDto;
 
@@ -23,6 +24,33 @@ pub struct ClusterPartDto {
     pub send: bool,
     pub accept: bool,
     pub revision: u32,
+    pub taken: bool,
+    pub lamps: ClusterPartLampMarksDto,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClusterPartLampMarksDto(pub ClusterPartLamps);
+
+#[derive(Clone, Copy, Debug, Serialize)]
+struct LampMarkDto {
+    virtual_lamp_id: u8,
+    mark: &'static str,
+}
+
+impl ClusterPartLampMarksDto {
+    pub fn marks(self) -> impl Iterator<Item = (u8, dali2rust_domain::registry::LampMark)> {
+        (0..VIRTUAL_LAMP_COUNT).filter_map(move |lamp| self.0.mark(lamp).map(|mark| (lamp, mark)))
+    }
+}
+
+impl Serialize for ClusterPartLampMarksDto {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(None)?;
+        for (virtual_lamp_id, mark) in self.marks() {
+            seq.serialize_element(&LampMarkDto { virtual_lamp_id, mark: mark.rest_name() })?;
+        }
+        seq.end()
+    }
 }
 
 pub trait ClusterPartsHttpState: Send + Sync {
@@ -68,6 +96,8 @@ pub fn cluster_part_view_to_dto(view: ClusterPartView) -> ClusterPartDto {
         send: view.send,
         accept: view.accept,
         revision: view.revision,
+        taken: view.lamps.taken,
+        lamps: ClusterPartLampMarksDto(view.lamps),
     }
 }
 
@@ -77,7 +107,7 @@ mod tests {
 
     use super::*;
 
-    const DTO_CEILING_BYTES: usize = 32;
+    const DTO_CEILING_BYTES: usize = 64;
 
     fn view(kind: ClusterRecordKind) -> ClusterPartView {
         ClusterPartView {
@@ -88,7 +118,7 @@ mod tests {
             send: true,
             accept: false,
             revision: 6,
-            lamps: dali2rust_domain::registry::ClusterPartLamps::default(),
+            lamps: ClusterPartLamps { taken: true, desired: 0b0110, written: 0b0011 },
         }
     }
 
@@ -105,6 +135,17 @@ mod tests {
         assert_eq!((dto.adapter, dto.group, dto.scene), (2, Some(9), None));
         assert_eq!(record, (40, 3, 0xdead_beef));
         assert_eq!((dto.send, dto.accept, dto.revision), (true, false, 6));
+    }
+
+    #[test]
+    fn each_lamp_carries_the_mark_its_desired_and_written_bits_give() {
+        let json = serde_json::to_value(cluster_part_view_to_dto(view(ClusterRecordKind::Channel))).expect("json");
+        let expected = serde_json::json!([
+            { "virtual_lamp_id": 0, "mark": "leaving" },
+            { "virtual_lamp_id": 1, "mark": "written" },
+            { "virtual_lamp_id": 2, "mark": "waiting" },
+        ]);
+        assert_eq!((json["taken"].as_bool(), &json["lamps"]), (Some(true), &expected));
     }
 
     #[test]

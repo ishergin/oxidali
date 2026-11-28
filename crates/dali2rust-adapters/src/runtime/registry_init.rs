@@ -94,6 +94,7 @@ pub(crate) struct RegistryHttpReadPorts {
     pub cluster: Arc<dyn dali2rust_domain::registry::ClusterSettingsReadPort>,
     pub cluster_records: Arc<dyn dali2rust_domain::registry::ClusterRecordReadPort>,
     pub cluster_parts: Arc<dyn dali2rust_domain::registry::ClusterPartReadPort>,
+    pub cluster_lamps: Arc<dyn dali2rust_domain::registry::ClusterLampsApplyReadPort>,
 }
 
 pub(crate) fn new_registry_store(adapter_count: u8) -> Arc<RegistryStore> {
@@ -123,7 +124,8 @@ pub(crate) fn registry_read_handles(store: Arc<RegistryStore>) -> RegistryReadHa
             display: store.clone(),
             cluster: store.clone(),
             cluster_records: store.clone(),
-            cluster_parts: store,
+            cluster_parts: store.clone(),
+            cluster_lamps: store,
         },
     }
 }
