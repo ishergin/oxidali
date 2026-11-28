@@ -89,7 +89,7 @@ fn before_send(shared: &Shared, job: &RelayJob) -> Result<String, Verdict> {
     }
     let view = shared.ports.presence.heard_node(job.node).filter(|view| view.live);
     let view = view.ok_or_else(|| unreachable(NODE_SILENT))?;
-    shared.ports.composition.address.base_url(&view).ok_or_else(|| unreachable(NO_ADDRESS))
+    shared.ports.composition.address.base_url(view.node, view.source).ok_or_else(|| unreachable(NO_ADDRESS))
 }
 
 fn exchange(shared: &Shared, job: &RelayJob, base: &str) -> Verdict {

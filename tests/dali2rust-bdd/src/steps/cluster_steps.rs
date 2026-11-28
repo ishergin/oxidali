@@ -12,7 +12,8 @@ use dali2rust_cluster_runtime::frame::{
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use dali2rust_platform::net::node_name;
-use dali2rust_test_support::{ClusterHub, ClusterHubBinder, HubDatagram};
+use dali2rust_cluster_runtime::relay::{HeardAddress, RelayComposition, RelayTiming};
+use dali2rust_test_support::{ClusterHub, ClusterHubBinder, HubDatagram, ScriptedFetch};
 use serde_json::{json, Value};
 
 use crate::steps::last_json;
@@ -29,6 +30,8 @@ pub struct ClusterRig {
     mac: [u8; 6],
     address: [u8; 4],
     neighbours: Vec<Neighbour>,
+    pub(crate) neighbour_rest: Arc<ScriptedFetch>,
+    pub(crate) relay_operation: Option<String>,
 }
 
 impl std::fmt::Debug for ClusterRig {
@@ -43,7 +46,11 @@ impl ClusterRig {
             binder: Arc::new(ClusterHubBinder::new(Arc::clone(&self.hub), self.address)),
             timing: PresenceTiming::every_ms(PULSE_PERIOD_MS),
             boot_epoch: fixed_boot_epoch(OWN_BOOT_EPOCH),
-            relay: dali2rust_cluster_runtime::relay::RelayComposition::default(),
+            relay: RelayComposition {
+                address: Arc::new(HeardAddress),
+                fetch: Arc::clone(&self.neighbour_rest) as _,
+                timing: RelayTiming::PRODUCTION,
+            },
         }
     }
 
@@ -203,15 +210,17 @@ fn holds_node(datagram: &HubDatagram, mac: [u8; 6], node: u8, cluster_name: &str
         && pulse.cluster_name == cluster_name)
 }
 
-// CLU-015 CLU-016 CLU-017 CLU-018 CLU-019 CLU-020 CLU-021 CLU-022 CLU-023 CLU-024 CLU-025 CLU-026 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-065 CLU-066 CLU-067 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-084 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-186 CLU-187 CLU-180 CLU-181 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-211 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-246 CLU-247 CLU-248 CLU-249 CLU-250 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230
+// CLU-015 CLU-016 CLU-017 CLU-018 CLU-019 CLU-020 CLU-021 CLU-022 CLU-023 CLU-024 CLU-025 CLU-026 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-065 CLU-066 CLU-067 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-084 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-186 CLU-187 CLU-180 CLU-181 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-211 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-246 CLU-247 CLU-248 CLU-249 CLU-250 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-260 CLU-262 CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-274
 #[given(regex = r#"^the controller runs on a cluster hub as board "([0-9a-f:]{17})" at "([0-9.]+)"$"#)]
 async fn on_cluster_hub(world: &mut DaliWorld, mac: String, address: String) {
     let (mac, address) = (hardware_address(&mac), ipv4(&address));
-    world.cluster = Some(ClusterRig { hub: Arc::new(ClusterHub::new()), mac, address, neighbours: Vec::new() });
+    let neighbour_rest = Arc::new(ScriptedFetch::default());
+    let hub = Arc::new(ClusterHub::new());
+    world.cluster = Some(ClusterRig { hub, mac, address, neighbours: Vec::new(), neighbour_rest, relay_operation: None });
     world.run_on_network_link(mac, Some(address), node_name(mac));
 }
 
-// CLU-016 CLU-017 CLU-018 CLU-020 CLU-022 CLU-023 CLU-024 CLU-025 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-176 CLU-187 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-246 CLU-247 CLU-248 CLU-249 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230
+// CLU-016 CLU-017 CLU-018 CLU-020 CLU-022 CLU-023 CLU-024 CLU-025 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-176 CLU-187 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-246 CLU-247 CLU-248 CLU-249 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-263 CLU-264 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273
 #[when(regex = r#"^a board "([0-9a-f:]{17})" at "([0-9.]+)" pulses as node (\d) of cluster "([^"]*)" for installation "([^"]*)"$"#)]
 async fn board_pulses(world: &mut DaliWorld, mac: String, source: String, node: u8, name: String, site: String) {
     let rig = rig(world);
@@ -330,7 +339,7 @@ async fn ws_cluster_status(world: &mut DaliWorld, node: u64, board: String) {
     assert!(frame.is_some(), "no ClusterStatus frame showed node {node} heard from {board}");
 }
 
-// CLU-046 CLU-052 CLU-065 CLU-084 CLU-107
+// CLU-046 CLU-052 CLU-065 CLU-084 CLU-107 CLU-262
 #[when(regex = r#"^I link "([^"]+)" to the cluster record "([^"]+)" with send (true|false) and accept (true|false)$"#)]
 async fn link_part_to_record(world: &mut DaliWorld, part: String, record: String, send: String, accept: String) {
     world.send_http_request("GET", &record, None, "");

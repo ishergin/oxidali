@@ -11,10 +11,11 @@ use std::time::Duration;
 use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_contracts::msg::OPERATION_TTL_MS;
 use dali2rust_domain::cluster_relay::RelayExpect;
+pub use dali2rust_platform::cluster_link::{HeardAddress, NeighbourAddress};
 use dali2rust_platform::http_fetch::{FetchBounds, HttpFetch, TcpHttpFetch, CONNECT_TIMEOUT};
 
 use crate::info::{ClusterInfo, HeldNode, InfoSet};
-use crate::runtime::{ClusterCounters, ClusterPresenceReadPort, NodeView};
+use crate::runtime::{ClusterCounters, ClusterPresenceReadPort};
 
 pub use queue::ClusterRelay;
 pub use verdict::{classify, Verdict};
@@ -30,8 +31,6 @@ const PRODUCTION_JUDGE_EVERY_MS: u32 = 1_000;
 const PRODUCTION_QUEUE_DEPTH: usize = 8;
 
 const PRODUCTION_OPEN_CAPACITY: usize = 16;
-
-const HTTP_PORT: u16 = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayTiming {
@@ -52,20 +51,6 @@ impl RelayTiming {
         open_capacity: PRODUCTION_OPEN_CAPACITY,
         unknown_ttl_ms: OPERATION_TTL_MS,
     };
-}
-
-pub trait NeighbourAddress: Send + Sync {
-    fn base_url(&self, view: &NodeView) -> Option<String>;
-}
-
-#[derive(Debug, Default)]
-pub struct HeardAddress;
-
-impl NeighbourAddress for HeardAddress {
-    fn base_url(&self, view: &NodeView) -> Option<String> {
-        let [a, b, c, d] = view.source;
-        (view.source != [0; 4]).then(|| format!("http://{a}.{b}.{c}.{d}:{HTTP_PORT}"))
-    }
 }
 
 #[derive(Clone)]

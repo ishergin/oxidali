@@ -5,6 +5,7 @@ pub mod fs;
 pub mod ingress_hold;
 pub mod net;
 pub mod peer;
+pub mod relay;
 pub mod slices;
 pub mod sync;
 pub mod wire;
@@ -26,6 +27,7 @@ pub use ingress_hold::{
 };
 pub use net::MockNetworkLink;
 pub use peer::FakePeerController;
+pub use relay::{NeighbourTable, ScriptedAnswer, ScriptedFetch, SeenRequest};
 pub use slices::{HeldSliceWrite, UnreadableSlices};
 pub use wire::{SharedWire, Speaker, WireFrame, WireTap};
 pub use sync::{

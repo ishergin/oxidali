@@ -233,19 +233,26 @@ async fn board_announces_until(
     path: String,
     expected: String,
 ) {
-    let specs = parse_elements(&json);
     let port = world.server_port();
-    let speaker = hardware_address(&mac);
+    let reached = announce_until(world, (&mac, first, &json), || {
+        pointer_text(port, &path, &pointer).as_deref() == Some(expected.as_str())
+    });
+    assert!(reached, "{path}{pointer} never became {expected:?}: {:?}", pointer_text(port, &path, &pointer));
+}
+
+pub(crate) fn announce_until(world: &DaliWorld, (mac, first, json): (&str, u32, &str), mut done: impl FnMut() -> bool) -> bool {
+    let specs = parse_elements(json);
+    let speaker = hardware_address(mac);
+    let rig = world.cluster.as_ref().expect("the controller runs on a cluster hub");
     let mut set = first;
-    let reached = try_wait_until(
+    try_wait_until(
         || {
-            rig(world).speaker(speaker).speak(|header| page_datagram(header, (set, 0, true), &specs));
+            rig.speaker(speaker).speak(|header| page_datagram(header, (set, 0, true), &specs));
             set = set.wrapping_add(1);
-            try_wait_until(|| pointer_text(port, &path, &pointer).as_deref() == Some(expected.as_str()), ANNOUNCE_GAP)
+            try_wait_until(&mut done, ANNOUNCE_GAP)
         },
         JUDGED_TIMEOUT,
-    );
-    assert!(reached, "{path}{pointer} never became {expected:?}: {:?}", pointer_text(port, &path, &pointer));
+    )
 }
 
 // CLU-140 CLU-142 CLU-144 CLU-146 CLU-147 CLU-247

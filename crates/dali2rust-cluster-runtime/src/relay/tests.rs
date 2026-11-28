@@ -16,7 +16,7 @@ use dali2rust_test_support::wait_until;
 
 use super::*;
 use crate::presence::{OwnFaults, OwnMode, WireOwner};
-use crate::runtime::OwnStatus;
+use crate::runtime::{NodeView, OwnStatus};
 
 const WAIT: Duration = Duration::from_secs(3);
 const QUIET: Duration = Duration::from_millis(300);
