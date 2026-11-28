@@ -283,7 +283,7 @@ function unreadKey(key: string, view: ReadView): boolean {
   return view.unread[kindOfKey(key)].includes(keyNode(key))
 }
 
-function pruneLayer(l: Layer, view: ReadView, pending: boolean): Layer {
+function pruneLayer(l: Layer, view: ReadView, sent: (what: keyof Layer, key: string) => boolean): Layer {
   const byKey = recordByKey(view.records)
   const rec = (key: string) => byKey.get(keyRecord(key))
   const names = Object.entries(l.names).filter(([key, e]) => rec(key) !== undefined && rec(key)?.name !== e.name)
@@ -292,7 +292,7 @@ function pruneLayer(l: Layer, view: ReadView, pending: boolean): Layer {
     if (!r) return false
     if (unreadKey(key, view)) return true
     const server = serverOf(key, r, view)
-    if (state.auto) return !(pending && server?.taken)
+    if (state.auto) return !(sent('parts', key) && server?.taken)
     return !samePart(state, serverPart(server))
   })
   const lamps = Object.entries(l.lamps).filter(([key, ids]) => {
@@ -300,28 +300,29 @@ function pruneLayer(l: Layer, view: ReadView, pending: boolean): Layer {
     if (!r) return false
     if (unreadKey(key, view)) return true
     const server = serverOf(key, r, view)
-    if (pending) return !(server?.taken && sameList(ids, composition(server)))
+    if (sent('lamps', key)) return !(server?.taken && sameList(ids, composition(server)))
     if (l.parts[key]?.auto) return true
     return server?.taken === true && !sameList(ids, lampBase(server))
   })
   return { names: Object.fromEntries(names), parts: Object.fromEntries(parts), lamps: Object.fromEntries(lamps) }
 }
 
-function keptNotes(notes: Record<string, string>, pending: Layer): Record<string, string> {
+function keptNotes(notes: Record<string, string>, edits: Layer, pending: Layer): Record<string, string> {
   return Object.fromEntries(
     Object.entries(notes).filter(([k]) => {
       const at = k.indexOf(':')
       const what = k.slice(0, at) as keyof Layer
-      return k.slice(at + 1) in pending[what]
+      const key = k.slice(at + 1)
+      return key in edits[what] || key in pending[what]
     }),
   )
 }
 
 export function draftOnRead(draft: Draft, view: ReadView, readOnly = false): Draft {
   if (readOnly) return EMPTY_DRAFT
-  const edits = pruneLayer(draft, view, false)
-  const pending = pruneLayer(draft.pending, view, true)
-  const next: Draft = { ...edits, pending, notes: keptNotes(draft.notes, pending) }
+  const edits = pruneLayer(draft, view, (what, key) => `${what}:${key}` in draft.notes)
+  const pending = pruneLayer(draft.pending, view, () => true)
+  const next: Draft = { ...edits, pending, notes: keptNotes(draft.notes, edits, pending) }
   return sameDraft(next, draft) ? draft : next
 }
 

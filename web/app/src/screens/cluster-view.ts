@@ -172,7 +172,7 @@ const BY_CODE: Record<string, Refusal> = {
 export const LAMPS_FAILURES: Record<string, string> = {
   cluster_no_free_group: 'No free DALI group on the node: every group is used on its bus.',
   cluster_group_unknown: 'Whether a free group is empty could not be told on the bus; nothing was taken. Try again.',
-  cluster_lamps_uncommitted: 'The node did not confirm writing the lamps; nothing was written.',
+  cluster_lamps_uncommitted: 'The node did not confirm saving the lamps; nothing was written on the gear, and the next read shows whether it saved them.',
   cluster_lamps_no_matrix: 'The node has no group table to write the lamps into.',
 }
 

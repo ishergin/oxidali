@@ -148,7 +148,7 @@ const RELAY_CASES: [string, Partial<Operation>, string, string][] = [
   ['applied', relayOp('applied'), 'done', 'pending'],
   ['refused', relayOp('refused', { status: 409, error: 'conflict', message: 'cluster_group_edits_pending' }), 'refused', 'kept'],
   ['unreachable', relayOp('unreachable', { cause: 'connect_failed' }), 'unreachable', 'kept'],
-  ['unknown', relayOp('unknown'), 'unknown', 'pending with a note'],
+  ['unknown', relayOp('unknown'), 'unknown', 'kept with a note'],
   ['not applied', relayOp('not_applied'), 'not_applied', 'kept'],
 ]
 
@@ -164,12 +164,16 @@ for (const [name, op, verdict, fate] of RELAY_CASES) {
     if (fate === 'kept') {
       assert.deepEqual(after.lamps[key], [4])
       assert.ok(fieldErrors(out)[key]?.lamps)
+    } else if (fate === 'kept with a note') {
+      assert.deepEqual(after.lamps[key], [4], 'still an edit, so a later Apply can send it again')
+      assert.equal(after.pending.lamps[key], undefined)
+      assert.equal(fieldErrors(out)[key], undefined, 'unknown is not drawn as failed')
     } else {
       assert.equal(after.lamps[key], undefined)
       assert.deepEqual(after.pending.lamps[key], [4])
       assert.equal(fieldErrors(out)[key], undefined, 'neither applied nor unknown is drawn as failed')
     }
-    assert.equal('lamps:' + key in after.notes, fate === 'pending with a note')
+    assert.equal('lamps:' + key in after.notes, fate === 'kept with a note')
   })
 }
 
@@ -283,16 +287,23 @@ test('a renamed record of another node goes through its relay; a stale revision 
   assert.deepEqual(Object.keys(after.pending.names).length, 1)
 })
 
-test('a pending edit leaves the draft only when a read shows it; a newer edit beats it', () => {
+test('an unknown edit stays in the draft with its note until a read shows it; a newer edit beats it', () => {
   const d = auto(EMPTY_DRAFT, CH2, 1, [4])
-  const pend = draftAfter(d, [{ key: k(CH2, 1), item: '', node: 1, what: 'lamps', verdict: 'unknown', text: '', word: null, stale: false, remedy: null }])
+  const unknown = { key: k(CH2, 1), item: '', node: 1, what: 'lamps' as const, verdict: 'unknown' as const, text: '', word: null, stale: false, remedy: null }
+  const pend = draftAfter(d, [unknown])
   assert.ok(pend.notes[`lamps:${k(CH2, 1)}`])
+  assert.equal(draftItems(pend).length, 1, 'counted, so Apply can send it again if it did not land')
+  const notYet = draftOnRead(pend, view([]))
+  assert.deepEqual(notYet.lamps[k(CH2, 1)], [4], 'a read that does not show it keeps it')
+  assert.ok(notYet.notes[`lamps:${k(CH2, 1)}`])
   const newer = editLamps(pend, k(CH2, 1), null, () => [4, 5])
   assert.deepEqual(newer.lamps[k(CH2, 1)], [4, 5])
-  assert.equal(newer.pending.lamps[k(CH2, 1)], undefined)
+  assert.equal(newer.notes[`lamps:${k(CH2, 1)}`], undefined)
   const landed = draftOnRead(pend, view([taken(CH2, 9, [4], { node: 1 })]))
   assert.equal(draftItems(landed).length, 0)
   assert.deepEqual(landed.notes, {})
+  const failedLater = draftAfter(pend, [{ ...unknown, verdict: 'refused' }])
+  assert.equal(failedLater.notes[`lamps:${k(CH2, 1)}`], undefined, 'a definite answer replaces the note')
 })
 
 test('a channel of another node keeps its record when the node’s lamps move: a part on two nodes is two keys', () => {
@@ -317,7 +328,7 @@ test('removing a taken part follows its operation; removing a linked part only u
   assert.equal(relayed[0].text, "Sent, no answer yet — node 1's next announcement decides.")
 })
 
-test('losing the operation while following it is unknown, never failed, and pends the draft', async () => {
+test('losing the operation while following it is unknown, never failed, and keeps the draft with a note', async () => {
   const d = auto(auto(EMPTY_DRAFT, CH2, 0, [4]), CH5, 1, [6])
   const { p } = ports((call) => (call.startsWith('lamps N0') ? own('op1') : relay('r1')))
   p.follow = async () => {
@@ -326,6 +337,70 @@ test('losing the operation while following it is unknown, never failed, and pend
   const out = await runApply(planApply(d, view().records, view().all, 0), p)
   assert.deepEqual(out.map((o) => o.verdict), ['unknown', 'unknown'])
   assert.equal(out[1].text, "Sent, no answer yet — node 1's next announcement decides.")
-  assert.equal(draftItems(draftAfter(d, out)).length, 0)
+  const after = draftAfter(d, out)
+  assert.equal(draftItems(after).length, 2)
+  assert.deepEqual(Object.keys(after.notes).sort(), [`lamps:${k(CH2, 0)}`, `lamps:${k(CH5, 1)}`, `parts:${k(CH2, 0)}`, `parts:${k(CH5, 1)}`].sort())
   assert.deepEqual(fieldErrors(out), {})
+})
+
+test('a channel that takes a lamp out waits for the channel that adds it, so a failed batch holds it back', async () => {
+  const all = [taken(CH2, 3, [12], { node: 1 }), taken(CH5, 4, [7], { node: 1 }), taken(CH9, 5, [9], { node: 1 })]
+  let d = editLamps(EMPTY_DRAFT, k(CH2, 1), nodePartOf(CH2, all, 1), () => [11])
+  d = editLamps(d, k(CH5, 1), nodePartOf(CH5, all, 1), (ids) => [...ids, 8])
+  d = editLamps(d, k(CH9, 1), nodePartOf(CH9, all, 1), (ids) => [...ids, 12])
+  const plan = planApply(d, view(all).records, view(all).all, 0)
+  const batches = plan.steps.map((s) => (s.op === 'lamps' ? s.entries.map((e) => e.channel.number) : []))
+  assert.deepEqual(batches, [[5, 9], [2]], 'CH2 gives lamp 12 to CH9, so it goes after CH9')
+  const { p, sent } = ports(() => relay('r1'), { r1: relayOp('refused', { status: 409, error: 'conflict', message: 'cluster_group_edits_pending' }) })
+  const out = await runApply(plan, p)
+  assert.equal(sent.length, 1)
+  assert.equal(out.find((o) => o.key === k(CH2, 1))?.verdict, 'held')
+})
+
+test('a removed taken part with lamps the gear did not confirm is not told as cleared; a relayed one is told as accepted', async () => {
+  const step = removeStep('channel', k(CH2, 0), 'CH2 part on node 0', 0, 3)
+  const cells = { waiting: [{ virtual_lamp_id: 4, group_id: 3 }], failed: [{ virtual_lamp_id: 5, group_id: 3, reason: 'no_answer' }] }
+  const own0 = await runRemove(step, true, 'G3', 0, ports(() => own('op1'), { op1: { result: cells as never } }).p)
+  assert.equal(own0[0].verdict, 'partial')
+  assert.equal(own0[0].text, 'G3 is free in the registry. N0·VL4 waiting: the gear has not confirmed leaving G3 yet. N0·VL5 failed: no_answer.')
+  const far = await runRemove(removeStep('channel', k(CH2, 1), 'CH2 part on node 1', 1, 3), true, 'G3', 0, ports(() => relay('r1'), { r1: relayOp('applied') }).p)
+  assert.equal(far[0].text, 'Accepted by node 1: it frees G3 and takes its lamps out of it on its gear; its next announcement shows the part gone.')
+})
+
+test('a relayed lamp batch the neighbour accepted is told as accepted, not as written', async () => {
+  const { p } = ports(() => relay('r1'), { r1: relayOp('applied') })
+  const out = await runApply(planApply(auto(EMPTY_DRAFT, CH2, 1, [4]), view().records, view().all, 0), p)
+  assert.equal(out[0].text, 'Accepted by node 1: it writes the lamps on its gear, and its next announcement shows them.')
+})
+
+test('an uncommitted own batch is unknown: the old link is not restored over a part that may be saved', async () => {
+  const all = [part(CH2, 3)]
+  const d = editLamps(chooseAuto(EMPTY_DRAFT, k(CH2, 0), nodePartOf(CH2, all, 0)), k(CH2, 0), nodePartOf(CH2, all, 0), () => [4])
+  const { p, sent } = ports((call) => (call.startsWith('lamps') ? own('op1') : undefined), {
+    op1: { status: 'failed', error: { message: 'cluster_lamps_uncommitted' } as never },
+  })
+  const out = await runApply(planApply(d, view(all).records, view(all).all, 0), p)
+  assert.deepEqual(sent, ['unlink N0 G3', 'lamps N0 CH2[4]'])
+  assert.equal(out.at(-1)?.verdict, 'unknown')
+})
+
+test('a group an Automatic conversion frees in this Apply is not linked elsewhere in the same Apply', () => {
+  const all = [part(CH2, 3)]
+  let d = editLamps(chooseAuto(EMPTY_DRAFT, k(CH2, 0), nodePartOf(CH2, all, 0)), k(CH2, 0), nodePartOf(CH2, all, 0), () => [4])
+  d = editPart(d, k(CH5, 0), null, { local: 3 })
+  const steps = planApply(d, view(all).records, view(all).all, 0).steps
+  const refused = steps.find((s) => s.op === 'refuse' && s.key === k(CH5, 0))
+  assert.ok(refused && refused.op === 'refuse' && refused.text.startsWith('G3 leaves CH2 in this Apply'))
+  assert.ok(!steps.some((s) => s.op === 'link' && s.key === k(CH5, 0)))
+})
+
+test('a restore with no answer is told as sent, never as failed', async () => {
+  const all = [part(CH2, 3, { node: 1 })]
+  const d = editLamps(chooseAuto(EMPTY_DRAFT, k(CH2, 1), nodePartOf(CH2, all, 1)), k(CH2, 1), nodePartOf(CH2, all, 1), () => [4])
+  const script = (call: string) => relay(call.startsWith('lamps') ? 'r2' : call.startsWith('link') ? 'r3' : 'r1')
+  const { p } = ports(script, { r1: relayOp('applied'), r2: relayOp('refused', { status: 409, error: 'conflict', message: 'cluster_no_free_group' }), r3: relayOp('unknown') })
+  const out = await runApply(planApply(d, view(all).records, view(all).all, 0), p)
+  const restore = out.at(-1)!
+  assert.equal(restore.verdict, 'unknown')
+  assert.ok(restore.text.startsWith('Linking G3 again was sent: '))
 })

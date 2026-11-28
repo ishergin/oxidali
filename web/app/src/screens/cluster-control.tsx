@@ -1036,11 +1036,13 @@ function useRecordDraft(world: World | null, reload: () => void, names: (node: n
     setBusy(false)
     reload()
   }
-  const run = async (key: string, item: string, act: () => Promise<Outcome[]>) => {
+  const run = async (key: string, item: string, act: () => Promise<Outcome[]>, landed?: () => void) => {
     setBusy(true)
     setProgress({ [key]: `${item}: in progress` })
     const out = await act()
     setOutcomes((now) => [...now.filter((o) => o.key !== key), ...out])
+    setErrs((now) => ({ ...Object.fromEntries(Object.entries(now).filter(([k]) => k !== key)), ...errsOf(out) }))
+    if (landed && out.length > 0 && out.every((o) => LANDED.has(o.verdict))) landed()
     setBusy(false)
     reload()
   }
@@ -1092,9 +1094,11 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
 function addLamps(ctx: Ctx, number: number, lamps: ClusterLamp[]): { added: string[]; skipped: string[] } {
   const rec = ctx.world.records.channel.find((r) => r.number === number)
   if (!rec) return { added: [], skipped: [`CH${number} is gone`] }
-  const plan = addToChannel(ctx.draft, lamps, { rec, parts: ctx.world.all.channel, silent: (n) => silentNode(ctx, n) })
+  if (ctx.busy) return { added: [], skipped: ['an Apply is running; add the lamps when it ends'] }
+  const how = { rec, parts: ctx.world.all.channel, silent: (n: number) => silentNode(ctx, n) }
+  const plan = addToChannel(ctx.draft, lamps, how)
   if (plan.added.length > 0) {
-    ctx.edit(() => plan.draft, recordKey('channel', rec))
+    ctx.edit((d) => addToChannel(d, lamps, how).draft, recordKey('channel', rec))
     ctx.openRow(number)
     if (plan.skipped.length > 0) notify('Add to channel', 'info', `Left out: ${plan.skipped.join('; ')}`)
   }
@@ -1176,14 +1180,14 @@ function useImmediate(rd: ReturnType<typeof useRecordDraft>, world: World | null
       const title = `${strayFace(part).act} of ${label}`
       const step = removeStep(kind, finishKey(kind, part), title, node, local)
       void runApply({ steps: [step], me }, rd.ports, names).then(([o]) => {
-        notify(title, o && LANDED.has(o.verdict) ? 'succeeded' : 'failed', o?.text ?? '')
+        notify(title, o && LANDED.has(o.verdict) ? 'succeeded' : o?.verdict === 'unknown' ? 'info' : 'failed', o?.text ?? '')
       })
       return
     }
     const key = partKey(kind, rec, node)
     const item = `${recordLabel(kind, rec.number)} part on node ${node}`
-    rd.edit((d) => dropPart(d, key), key)
-    void rd.run(key, item, () => runRemove(removeStep(kind, key, item, node, local), part.taken, label, me, rd.ports, names))
+    const act = () => runRemove(removeStep(kind, key, item, node, local), part.taken, label, me, rd.ports, names)
+    void rd.run(key, item, act, () => rd.edit((d) => dropPart(d, key), key))
   }
   const writeAgain = (rec: ClusterRecord, node: number, ids: number[]) => {
     const key = partKey('channel', rec, node)

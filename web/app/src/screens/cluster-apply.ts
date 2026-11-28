@@ -97,6 +97,16 @@ function recordOf(rec: ClusterRecord) {
   return { number: rec.number, birth_mark: rec.birth_mark }
 }
 
+function freedByAuto(c: PlanCtx, key: string, node: number, local: number): string | null {
+  for (const [other, state] of Object.entries(c.draft.parts)) {
+    if (other === key || !state.auto || keyNode(other) !== node || kindOf(other) !== 'channel') continue
+    const rec = c.records.get(keyRecord(other))
+    const server = rec ? nodePartOf(rec, c.all.channel, node) : null
+    if (rec && server && !server.taken && localOf(server) === local) return recordLabel('channel', rec.number)
+  }
+  return null
+}
+
 function partSteps(c: PlanCtx, key: string, state: PartState): Step[] {
   const rec = c.records.get(keyRecord(key))
   if (!rec || state.auto) return []
@@ -111,6 +121,11 @@ function partSteps(c: PlanCtx, key: string, state: PartState): Step[] {
   if (state.local !== null && holder) {
     const keeps = was === null ? undefined : { kind, local: was }
     return [{ ...base, op: 'refuse', text: takenText(kind, state.local, holder), keeps }]
+  }
+  const leaving = kind === 'channel' && state.local !== null ? freedByAuto(c, key, node, state.local) : null
+  if (state.local !== null && leaving) {
+    const text = `${localLabel(kind, state.local)} leaves ${leaving} in this Apply and is linked again if ${leaving} takes no group; link it after this Apply.`
+    return [{ ...base, op: 'refuse', text, keeps: was === null ? undefined : { kind, local: was } }]
   }
   const steps: Step[] = []
   if (was !== null && state.local !== was) steps.push({ ...base, op: 'unlink', kind, local: was })
@@ -151,6 +166,30 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out
 }
 
+interface Moves {
+  added: number[]
+  removed: number[]
+}
+
+function movesOf(entry: LampEntry, c: PlanCtx): Moves {
+  const rec = c.records.get(keyRecord(entry.key))
+  const before = rec ? lampBase(nodePartOf(rec, c.all.channel, keyNode(entry.key))) : []
+  const ids = entry.channel.virtual_lamps
+  return { added: ids.filter((id) => !before.includes(id)), removed: before.filter((id) => !ids.includes(id)) }
+}
+
+function addersFirst(entries: LampEntry[], c: PlanCtx): LampEntry[] {
+  const moves = new Map(entries.map((e) => [e, movesOf(e, c)]))
+  const left = [...entries]
+  const out: LampEntry[] = []
+  while (left.length > 0) {
+    const waits = (e: LampEntry) => left.some((o) => o !== e && moves.get(o)!.added.some((id) => moves.get(e)!.removed.includes(id)))
+    const at = Math.max(0, left.findIndex((e) => !waits(e)))
+    out.push(...left.splice(at, 1))
+  }
+  return out
+}
+
 function lampSteps(c: PlanCtx): Step[] {
   const steps: Step[] = []
   const byNode = new Map<number, LampEntry[]>()
@@ -163,7 +202,7 @@ function lampSteps(c: PlanCtx): Step[] {
   for (const [node, entries] of byNode) {
     entries.sort((a, b) => Number(b.adds) - Number(a.adds) || a.channel.number - b.channel.number)
     const size = node === c.me ? OWN_BATCH_MAX : RELAY_BATCH_MAX
-    for (const part of chunk(entries, size)) steps.push({ op: 'lamps', node, entries: part })
+    for (const part of chunk(addersFirst(entries, c), size)) steps.push({ op: 'lamps', node, entries: part })
   }
   return steps
 }
@@ -249,6 +288,7 @@ function acceptedOf(answer: unknown): Accepted | null {
 }
 
 const TERMINAL_OK = 'succeeded'
+const UNCOMMITTED = 'cluster_lamps_uncommitted'
 const OWN_UNKNOWN = 'The node did not report the end of the write yet; the next read shows what landed.'
 
 function relayVerdict(node: number, op: Operation): Settled {
@@ -275,6 +315,7 @@ function ownVerdict(op: Operation): Settled {
   if (op.status === TERMINAL_OK) return { verdict: 'done', text: 'done', word: null, message: null, op }
   if (op.status === 'failed' || op.status === 'cancelled') {
     const message = op.error?.message ?? null
+    if (message === UNCOMMITTED) return { verdict: 'unknown', text: lampsFailureText(message), word: message, message, op }
     return { verdict: 'failed', text: lampsFailureText(message ?? undefined), word: message, message, op }
   }
   return { verdict: 'unknown', text: OWN_UNKNOWN, word: null, message: null, op }
@@ -456,7 +497,9 @@ async function restoreLinks(entries: LampEntry[], node: number, ports: ApplyPort
     const s = await settle(() => ports.link('channel', node, e.restore!.local, e.restore!.body), node, [e.key], ports)
     const text = LANDED.has(s.verdict)
       ? `No group was taken, so ${label} is linked to ${recordLabel('channel', e.channel.number)} again, as it was.`
-      : `${label} could not be linked again: ${s.text}`
+      : s.verdict === 'unknown'
+        ? `Linking ${label} again was sent: ${s.text}`
+        : `${label} could not be linked again: ${s.text}`
     st.out.push(outcome(base, { ...s, verdict: LANDED.has(s.verdict) ? 'restored' : s.verdict }, text))
   }
 }
@@ -475,7 +518,8 @@ async function runLamps(step: Extract<Step, { op: 'lamps' }>, ports: ApplyPorts,
   const relay = s.op?.type === 'cluster_relay'
   for (const e of go) {
     const base: Base = { key: e.key, item: e.item, node, what: 'lamps' }
-    if (s.verdict !== 'done' || relay) st.out.push(outcome(base, s))
+    if (s.verdict === 'done' && relay) st.out.push(outcome(base, s, relayedLampsText(node)))
+    else if (s.verdict !== 'done' || relay) st.out.push(outcome(base, s))
     else st.out.push({ ...outcome(base, s), ...lampsReport(e, s.op, (id) => names(node, id)) })
   }
   if (s.verdict !== 'unknown' && !LANDED.has(s.verdict)) await restoreLinks(go, node, ports, st)
@@ -517,10 +561,12 @@ export function draftAfter(draft: Draft, outcomes: Outcome[]): Draft {
   for (const what of ['names', 'parts', 'lamps'] as const) {
     for (const [key, value] of Object.entries(draft[what])) {
       const by = governs(draft, what, key)
-      const fate = fateOf(outcomes.filter((o) => o.key === key && o.what === by))
-      if (fate === 'keep') (next[what] as Record<string, unknown>)[key] = value
-      if (fate === 'land' || fate === 'pend') (next.pending[what] as Record<string, unknown>)[key] = value
+      const outs = outcomes.filter((o) => o.key === key && o.what === by)
+      const fate = fateOf(outs)
+      if (fate === 'keep' || fate === 'pend') (next[what] as Record<string, unknown>)[key] = value
+      if (fate === 'land') (next.pending[what] as Record<string, unknown>)[key] = value
       if (fate === 'pend') next.notes[`${what}:${key}`] = unknownText(what === 'names' ? homeOf(keyNumber(key)) : keyNode(key))
+      else if (outs.length > 0) delete next.notes[`${what}:${key}`]
     }
   }
   return next
@@ -550,13 +596,37 @@ export function removeStep(kind: Kind, key: string, item: string, node: number, 
   return { op: 'unlink', key, item, node, what: 'part', kind, local }
 }
 
+export function relayedLampsText(node: number): string {
+  return `Accepted by node ${node}: it writes the lamps on its gear, and its next announcement shows them.`
+}
+
 export function removedText(taken: boolean, label: string): string {
   return taken
     ? `Removed: ${label} is free again and its lamps were taken out of it on the gear.`
     : `Unlinked: ${label} stays an ordinary group, with its lamps.`
 }
 
-export async function runRemove(step: Step, taken: boolean, label: string, me: number, ports: ApplyPorts, names?: Names): Promise<Outcome[]> {
-  const out = await runApply({ steps: [step], me }, ports, names)
-  return out.map((o) => (o.verdict === 'done' ? { ...o, text: removedText(taken, label) } : o))
+function removedReport(o: Outcome, op: Operation | null, taken: boolean, label: string, step: Step, me: number, names: Names): Outcome {
+  if (!taken) return { ...o, text: removedText(false, label) }
+  if (step.node !== me) return { ...o, text: `Accepted by node ${step.node}: it frees ${label} and takes its lamps out of it on its gear; its next announcement shows the part gone.` }
+  const r = op?.result
+  const failed = ((r?.failed ?? []) as GroupApplyOutcome[]).map((c) => cellLine(c, (id) => names(step.node, id)))
+  const waiting = ((r?.waiting ?? []) as GroupApplyOutcome[]).map((c) => names(step.node, c.virtual_lamp_id))
+  if (failed.length === 0 && waiting.length === 0) return { ...o, text: removedText(true, label) }
+  const wait = waiting.length ? ` ${waiting.join(', ')} waiting: the gear has not confirmed leaving ${label} yet.` : ''
+  const fail = failed.length ? ` ${failed.join('; ')}.` : ''
+  return { ...o, verdict: failed.length ? 'partial' : 'waiting', text: `${label} is free in the registry.${wait}${fail}` }
+}
+
+export async function runRemove(step: Step, taken: boolean, label: string, me: number, ports: ApplyPorts, names: Names = (node, id) => `N${node}·VL${id}`): Promise<Outcome[]> {
+  let last: Operation | null = null
+  const watched: ApplyPorts = {
+    ...ports,
+    follow: async (accepted, onUpdate) => {
+      last = await ports.follow(accepted, onUpdate)
+      return last
+    },
+  }
+  const out = await runApply({ steps: [step], me }, watched, names)
+  return out.map((o) => (o.verdict === 'done' ? removedReport(o, last, taken, label, step, me, names) : o))
 }
