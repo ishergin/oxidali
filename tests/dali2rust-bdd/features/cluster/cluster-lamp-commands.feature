@@ -299,3 +299,29 @@ Feature: Cluster — a command to one lamp of another node
     And the cluster hub should carry from this controller the commands [{"lamp":[1,0,1],"level":10},{"lamp":[1,0,1],"level":20},{"lamp":[1,0,1],"level":30}] in this order, each twice with one sequence number
     And the JSON pointer "/cluster/commands_delayed_total" at "/api/v1/stats" should eventually be "2"
     And the JSON pointer "/cluster/commands_sent_total" at "/api/v1/stats" should eventually be "3"
+
+  @id:CLU-359
+  Scenario: A node that announced it takes no single lamps is refused last, after the lamp, the body and the binding were checked
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"accept_single_lamps":false,"share_input_events":true}
+    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "false"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","cct":[2700,6500]},{"lamp":2,"name":"Spare","bound":false}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0},{"lamp":2,"power":"unknown"}]
+    Then the JSON pointer "/source" at "/api/v1/cluster/nodes/1/lamps/2" should eventually be "cached"
+    When the cluster hub sets aside what this controller has sent so far
+    And I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/9/target-state"
+    Then the response status should be 404
+    When I PUT JSON {"dim":"up"} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 422
+    And the JSON error should be "unsupported_field"
+    When I PUT JSON {"color_mode":"xy","xy":{"x":0.3,"y":0.3}} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 422
+    And the JSON error should be "unsupported_capability"
+    When I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/2/target-state"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_lamp_unbound"
+    When I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_lamp_not_accepted"
+    And the cluster hub should carry no command from this controller within 500 ms

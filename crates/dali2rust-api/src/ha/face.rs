@@ -12,7 +12,7 @@ use crate::http::cluster_info_state::ClusterInfoSource;
 use crate::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampHaDto};
 use crate::http::cluster_records_state::ClusterRecordDto;
 use crate::http::handlers::cluster_commands::light_verb;
-use crate::http::handlers::cluster_lamp_commands::{lamp_light_action, stale_refusal, unbound_refusal};
+use crate::http::handlers::cluster_lamp_commands::{declined_refusal, lamp_light_action, stale_refusal, unbound_refusal};
 use crate::http::handlers::common::vl_cap_supports_color_mode;
 use crate::http::physical_device_state::PhysicalDeviceStateDto;
 use crate::http::target_state_request::GroupTargetRequest;
@@ -317,11 +317,15 @@ pub fn face_scene_select_discovery_json(topics: &FaceTopics, device: &FaceDevice
     Value::Object(m).to_string()
 }
 
-pub fn face_lamp_action(dto: &ClusterLampDto, refusal: Option<&'static str>, payload: &[u8]) -> Result<ClusterAction, &'static str> {
+pub fn face_lamp_action(
+    dto: &ClusterLampDto,
+    (refusal, accepts): (Option<&'static str>, Option<bool>),
+    payload: &[u8],
+) -> Result<ClusterAction, &'static str> {
     refusal.or_else(|| stale_refusal(dto)).map_or(Ok(()), Err)?;
     let request = ha_light_command_to_request(payload, |mode| vl_cap_supports_color_mode(&dto.lamp, mode))
         .map_err(|_| FACE_COMMAND_UNPARSED)?;
-    unbound_refusal(dto).map_or(Ok(()), Err)?;
+    unbound_refusal(dto).or_else(|| declined_refusal(accepts)).map_or(Ok(()), Err)?;
     Ok(lamp_light_action(dto, request))
 }
 

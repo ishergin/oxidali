@@ -463,15 +463,30 @@ fn a_record_this_node_s_parts_keep_naming_outlives_namings_that_stopped() {
 }
 
 #[test]
-fn a_record_only_seen_finds_no_room_once_this_node_s_parts_fill_every_slot() {
+fn a_record_only_seen_is_still_proven_once_records_this_node_s_parts_named_fill_their_slots() {
     let mut cache = placed_cache();
     assert!(!proven(&mut cache, named(OWN_NUMBER)));
     for nonce in 1..naming::NAMED_SLOTS {
         let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
         cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Held);
     }
-    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
     let seen = ClusterRecordRef { number: FOREIGN_NUMBER, mark: ClusterBirthMark { generation: 3, nonce: 0 } };
-    assert!(!cache.absence_proven(NODE, (Scene, seen), Naming::Seen), "no slot, so no proof for it");
+    assert!(!cache.absence_proven(NODE, (Scene, seen), Naming::Seen), "named before set 1");
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    assert!(cache.absence_proven(NODE, (Scene, seen), Naming::Seen), "a neighbour's part keeps a slot of its own");
     assert!(proven(&mut cache, named(OWN_NUMBER)), "the oldest naming of this node's part stays");
+}
+
+#[test]
+fn a_record_seen_first_and_then_named_by_this_node_s_part_keeps_the_moment_it_was_first_named() {
+    let mut cache = placed_cache();
+    let record = named(OWN_NUMBER);
+    assert!(!cache.absence_proven(NODE, (Channel, record), Naming::Seen));
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    assert!(proven(&mut cache, record), "set 1 opened after the first naming, whoever named it");
+    for nonce in 0..naming::NAMED_SLOTS {
+        let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
+        cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Seen);
+    }
+    assert!(proven(&mut cache, record), "promoted to this node's slots, so the neighbours' namings cannot push it out");
 }

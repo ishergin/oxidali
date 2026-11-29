@@ -113,8 +113,9 @@ and the home takes the set from its registry in the turn that sends page 0. A pa
 record that already exists, so an older set proves nothing, and a record judged while it
 was shown is proven gone by the first set after its deletion. A set holding a newer
 generation at the number proves the replacement at once. The moments are kept in a
-bounded table: one that a neighbour's displayed part gave never evicts one this node's own
-part gave, and an evicted moment only delays a proof. A node cannot close every window —
+bounded table with a pool for this node's own parts and a pool for neighbours' displayed
+parts, each evicting its least recently judged; a moment moves to the own pool when an own
+part names it, and an evicted moment only delays a proof. A node cannot close every window —
 a set taken before the record and delivered after the part was written, or a part naming
 a record still being created, shows an orphan until the next set; that is display only,
 since the executor matches the mark in the frame and never reads the judgement.
