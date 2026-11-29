@@ -13,9 +13,7 @@
 этому узлу по HTTP. Построены также порт сети и кодек
 кадров ([04](../../../architecture/04-contracts-and-api-bridge.md) §Cluster datagrams) и
 настройки узла, его записи каналов и сцен и его части в них
-([`../../rest-api/resources/cluster.md`](../../rest-api/resources/cluster.md)). Лампы
-кластера спроектированы, но ещё не ходят; стадия `I6`
-([`../../roadmap.md`](../../roadmap.md)).
+([`../../rest-api/resources/cluster.md`](../../rest-api/resources/cluster.md)).
 
 Границы: почему кластер устроен так —
 [ADR-035](../../../architecture/decisions/ADR-035-cluster-of-installations-over-udp.md);
