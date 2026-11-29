@@ -101,6 +101,10 @@ impl Node {
         self.read("/api/v1/cluster/status")["own"]["state"] == "running"
     }
 
+    fn settled(&self) -> bool {
+        self.read("/api/v1/cluster/status")["own"]["block"] == "settled"
+    }
+
     fn part(&self, reference: &Value, accept: bool) {
         let part = json!({ "record": reference, "send": true, "accept": accept }).to_string();
         self.send("PUT", "/api/v1/cluster/channel-parts/0/5", &part);
@@ -121,7 +125,7 @@ fn running_pair() -> (Arc<ClusterHub>, Node, Node) {
     second.commission_lamp_1_in_group_5();
     first.join(0);
     second.join(1);
-    assert!(try_wait_until(|| first.running() && second.running(), SETTLE), "both nodes run");
+    assert!(try_wait_until(|| first.settled() && second.settled(), SETTLE), "both blocks settled");
     (hub, first, second)
 }
 
