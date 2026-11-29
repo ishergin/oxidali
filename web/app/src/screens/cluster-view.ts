@@ -7,7 +7,7 @@ import type {
   ClusterSettings,
   ClusterStatus,
 } from '../api/types.js'
-import { fieldsOnScreen, withFieldEdit } from './field-edits.js'
+import { fieldsOnScreen, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
 export const CLUSTER_NODE_COUNT = 8
 export const MAX_CLUSTER_NAME_BYTES = 64
@@ -36,15 +36,8 @@ const FIELD_LABELS: [ClusterField, string][] = [
   ['wire_protection', 'Loop protection'],
 ]
 
-export function unsavedFields(patch: Partial<ClusterSettings>): string[] {
-  return FIELD_LABELS.filter(([key]) => key in patch).map(([, label]) => label)
-}
-
 export function unsavedLine(patch: Partial<ClusterSettings>): string {
-  const names = unsavedFields(patch)
-  if (names.length === 0) return 'No unsaved changes'
-  const noun = names.length === 1 ? 'unsaved change' : 'unsaved changes'
-  return `${names.length} ${noun} · ${names.join(', ')}`
+  return unsavedLineOf(FIELD_LABELS, patch)
 }
 
 export type RefusalField = ClusterField | 'record_name' | 'record_number' | 'part'

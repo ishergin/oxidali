@@ -361,6 +361,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <!-- `Publish failures total` is one of the six fault fields: a publish
              the MQTT client refused never reaches Home Assistant. -->
         <div class="attr"><span class="k">Publish failures total</span><span class="v fault">2</span><span class="delta"></span></div>
+        <!-- `Cluster commands refused total` counts the Home Assistant commands
+             the face could not carry to a neighbour's lamp, a channel or a
+             scene; not a fault field, since a cluster that accepts no
+             commands refuses by design. -->
+        <div class="attr"><span class="k">Cluster commands refused total</span><span class="v">0</span><span class="delta"></span></div>
       </div>
 
       <div class="card">

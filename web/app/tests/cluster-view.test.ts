@@ -34,6 +34,7 @@ import {
   wireOptions,
 } from '../src/screens/cluster-view.js'
 import { fieldPatch, withFieldEdit } from '../src/screens/field-edits.js'
+import { own } from './cluster-fixtures.js'
 
 const stored: ClusterSettings = {
   enabled: false,
@@ -55,21 +56,6 @@ const stored: ClusterSettings = {
   block: { first: 0, last: 15 },
 }
 
-const own = (over: Partial<ClusterOwn> = {}): ClusterOwn => ({
-  state: 'running',
-  node_number: 1,
-  wire: 1,
-  board: 'dali-9b07e4',
-  boot_epoch: 7,
-  wire_owner: { node: 1, board: 'dali-9b07e4', this_node: true },
-  split_pair: false,
-  wire_chain: false,
-  unprotected_wire: false,
-  number_held_by: null,
-  block: 'settled',
-  home_assistant_face: { state: 'off', node: null },
-  ...over,
-})
 
 const node = (n: number, over: Partial<ClusterNode> = {}): ClusterNode => ({
   node: n,

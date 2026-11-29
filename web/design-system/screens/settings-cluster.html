@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby" -->
+<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby; the This node block names the node that shows the cluster to Home Assistant" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -151,7 +151,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    that says where the settings come from and where to change them. */
 .req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
   padding: 8px 11px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
-.req a { color: var(--info); text-decoration: none; font-weight: 600; }
+.req a, .d a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
 .errbar { background: var(--err-soft); border: 1px solid rgba(242,85,90,.45); border-radius: var(--radius-sm);
   padding: 8px 11px; font-size: 12px; color: var(--err); margin: 0 0 10px; }
@@ -196,6 +196,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel locked">0</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-3fa2c1</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Home Assistant</div><div class="d"><a href="#">Settings › Home Assistant</a></div></div><div class="ctl"><span class="verdict ok">This controller shows the cluster</span></div></div>
     </div>
   </div>
 
@@ -263,6 +264,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-51c0aa</div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div><div class="d">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="ctl"><span class="verdict">listening to the neighbours</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Home Assistant</div><div class="d"><a href="#">Settings › Home Assistant</a></div></div><div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div></div>
     </div>
   </div>
   <div class="panel">
@@ -282,7 +284,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
     </div>
   </div>
-  <p class="note">The hold is said only while this node shares its bus: alone on its bus the node forwards at once. <b>Foreign master · not forwarded</b> appears while the status raises <b>unprotected_wire</b>: the foreign master is forwarded, the bus is shared, and loop protection is off here or at a live neighbour on the bus; the row names that node, or this one, and what to turn on. <b>Channel and scene numbers</b> appears while the block is not settled: <b>listening to the neighbours</b> after a start (<b>waiting for this node to run</b> while it has no address, no port or a taken number), <b>another board holds this number</b> in err while the number is contested, and plain words for a standby (edits go to the active board) and for a cluster that is off (records are edited as stored).</p>
+  <p class="note">The hold is said only while this node shares its bus: alone on its bus the node forwards at once. <b>Foreign master · not forwarded</b> appears while the status raises <b>unprotected_wire</b>: the foreign master is forwarded, the bus is shared, and loop protection is off here or at a live neighbour on the bus; the row names that node, or this one, and what to turn on. <b>Channel and scene numbers</b> appears while the block is not settled: <b>listening to the neighbours</b> after a start (<b>waiting for this node to run</b> while it has no address, no port or a taken number), <b>another board holds this number</b> in err while the number is contested, and plain words for a standby (edits go to the active board) and for a cluster that is off (records are edited as stored). <b>Home Assistant</b> is read-only and names who shows the cluster to Home Assistant, in the words of Settings › Home Assistant, or <b>No node shows the cluster</b>; it is absent while the cluster is off.</p>
 </div>
 
 <div class="page">

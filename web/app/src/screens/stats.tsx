@@ -251,6 +251,7 @@ export function StatsScreen() {
             block={{
               publishes_total: data.mqtt.publishes_total,
               publish_failures_total: data.mqtt.publish_failures_total,
+              cluster_commands_refused_total: data.mqtt.cluster_commands_refused_total,
             }}
             path="mqtt"
             deltas={deltas}

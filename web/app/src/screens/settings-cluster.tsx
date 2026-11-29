@@ -43,6 +43,7 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, sendFieldsOnFreshRead, withoutSent } from './field-edits'
+import { clusterPageFaceLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
 
@@ -128,7 +129,18 @@ function StatusRows({ own, storedPort }: { own: ClusterOwn | undefined; storedPo
           <VerdictChip v={block} />
         </FieldRow>
       )}
+      <FaceRow own={own} />
     </>
+  )
+}
+
+function FaceRow({ own }: { own: ClusterOwn | undefined }) {
+  const face = clusterPageFaceLine(own)
+  if (!face) return null
+  return (
+    <FieldRow label="Home Assistant" hint={<a href="#/settings/home-assistant">Settings &rsaquo; Home Assistant</a>}>
+      <VerdictChip v={face} />
+    </FieldRow>
   )
 }
 
