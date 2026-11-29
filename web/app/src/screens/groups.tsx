@@ -50,7 +50,7 @@ function useGroupLocks(): LocksRead {
 }
 
 function lampsLink(lock: GroupLock): string {
-  return lock.taken ? `Edit CH${lock.channel}'s lamps` : `Open CH${lock.channel}`
+  return `Edit CH${lock.channel}'s lamps`
 }
 
 function LockedPop({ g, lock, ha, onHa }: { g: number; lock: GroupLock; ha: boolean; onHa: () => void }) {

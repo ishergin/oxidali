@@ -2146,11 +2146,12 @@ fn own_instance(view: &InputInstanceView, now_ms: u32) -> ClusterInputInstanceDt
         instance_type: view.instance_type,
         instance_type_name: view.instance_type.and_then(instance_type_name),
         instance_groups: view.groups,
-        runtime: ClusterInputRuntimeDto {
-            last_event_info: view.last_event_info,
-            input_value: view.input_value,
-            age_ms: view.last_event_mono_ms.map(|at_ms| elapsed_ms(now_ms, at_ms)),
-        },
+        runtime: ClusterInputRuntimeDto::new(
+            view.instance_type,
+            view.last_event_info,
+            view.input_value,
+            view.last_event_mono_ms.map(|at_ms| elapsed_ms(now_ms, at_ms)),
+        ),
     }
 }
 
@@ -2160,11 +2161,12 @@ fn cached_instance(held: &CachedInstance) -> ClusterInputInstanceDto {
         instance_type: held.instance_type,
         instance_type_name: held.instance_type.and_then(instance_type_name),
         instance_groups: held.groups,
-        runtime: ClusterInputRuntimeDto {
-            last_event_info: held.last.map(|last| last.event_info),
-            input_value: held.last.and_then(|last| last.value),
-            age_ms: held.last.map(|last| last.age_ms),
-        },
+        runtime: ClusterInputRuntimeDto::new(
+            held.instance_type,
+            held.last.map(|last| last.event_info),
+            held.last.and_then(|last| last.value),
+            held.last.map(|last| last.age_ms),
+        ),
     }
 }
 

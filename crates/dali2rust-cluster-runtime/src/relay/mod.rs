@@ -1,5 +1,5 @@
 mod queue;
-mod verdict;
+pub(crate) mod verdict;
 mod worker;
 
 #[cfg(test)]

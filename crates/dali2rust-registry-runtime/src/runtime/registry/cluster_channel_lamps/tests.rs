@@ -204,20 +204,46 @@ fn a_taken_part_survives_its_slice() {
     assert!(restored.cluster_parts.channels.entries[0].taken);
 }
 
-#[test]
-fn a_linked_part_is_never_composed_and_its_group_keeps_its_gear() {
-    let store = bench(&[(1, 10, 1 << GROUP), (2, 11, 0)]);
-    let command = ClusterPartUpdateCommand {
-        series: SERIES,
-        kind: CHANNEL,
-        adapter: ADAPTER,
-        local: GROUP,
-        link: Some(ClusterPartLink { record: record(20), send: true, accept: true }),
-        replaces: None,
-    };
+fn link(store: &RegistryStore, group: u8, number: u8) {
+    let link = Some(ClusterPartLink { record: record(number), send: true, accept: true });
+    let command = ClusterPartUpdateCommand { series: SERIES, kind: CHANNEL, adapter: ADAPTER, local: group, link, replaces: None };
     store.stage_cluster_patch(SERIES, ClusterPatch::Part(command)).expect("staged");
     store.commit_cluster_settings(SERIES, 1).expect("linked");
-    let compose = entry(GROUP, 20, 0b0110, ClusterLampsAction::Compose);
-    assert_eq!(batch(&store, &[compose]), refused(ClusterRecordConflict::GroupLinked, Some(GROUP)));
-    assert_eq!(desired_in(&store, GROUP), 0b0010);
+}
+
+#[test]
+fn a_seeding_read_takes_a_linked_groups_bit_from_the_gear() {
+    let store = bench(&[(1, 10, 1 << GROUP), (3, 12, 0)]);
+    link(&store, GROUP, 20);
+    assert!(store.apply_group_membership_readback(ADAPTER, 12, 1 << GROUP));
+    assert_eq!(desired_in(&store, GROUP), 0b1010, "a linked group is kept as the gear has it");
+    let part = store.cluster_part(CHANNEL, ADAPTER, GROUP).expect("part");
+    assert_eq!((part.lamps.mark(1), part.lamps.mark(3)), (Some(LampMark::Written), Some(LampMark::Written)));
+}
+
+#[test]
+fn a_lamp_bound_to_other_gear_leaves_a_linked_group_it_was_seeded_into() {
+    let store = bench(&[(1, 10, 1 << GROUP), (2, 11, 0)]);
+    store.write_inner().group_matrix.entry((ADAPTER, 1)).or_default().desired_seeded = true;
+    link(&store, GROUP, 20);
+    store.apply_virtual_lamp_unbind(ADAPTER, 2);
+    assert!(store.apply_virtual_lamp_bind(ADAPTER, 1, 11));
+    assert_eq!(desired_in(&store, GROUP), 0, "the new gear is not in the linked group");
+    assert_eq!(store.cluster_part(CHANNEL, ADAPTER, GROUP).expect("part").lamps.mark(1), None);
+}
+
+#[test]
+fn a_linked_part_is_composed_in_its_own_group_and_stays_linked() {
+    let store = bench(&[(1, 10, 1 << GROUP), (2, 11, 0)]);
+    link(&store, GROUP, 20);
+    let empty = entry(GROUP, 20, 0, ClusterLampsAction::Compose);
+    assert_eq!(batch(&store, &[empty]), refused(ClusterRecordConflict::PartEmpty, Some(GROUP)));
+    assert_eq!(desired_in(&store, GROUP), 0b0010, "a refused batch writes nothing");
+    let compose = entry(GROUP, 20, 0b0100, ClusterLampsAction::Compose);
+    batch(&store, &[compose]).expect("composed");
+    assert_eq!(desired_in(&store, GROUP), 0b0100);
+    let part = store.cluster_part(CHANNEL, ADAPTER, GROUP).expect("part");
+    assert!(!part.lamps.taken, "the part stays linked");
+    assert_eq!(part.record, record(20));
+    assert_eq!(store.group_occupancy(ADAPTER).expect("map").parts, 1 << GROUP);
 }

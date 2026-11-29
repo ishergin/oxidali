@@ -176,7 +176,7 @@ async fn when_bus_quiet(world: &mut DaliWorld) {
     assert!(quiet, "the bus never stayed quiet for {QUIET_SPELL:?}; {} frames sent", sent());
 }
 
-// PWR-002 PWR-003 PWR-004 PWR-005 PWR-006 PWR-008
+// PWR-002 PWR-003 PWR-004 PWR-005 PWR-006 PWR-008 CLU-362
 #[given("virtual lamps 1 and 2 are bound to physical devices 0 and 1")]
 async fn given_two_bound_lamps(world: &mut DaliWorld) {
     for (lamp_id, short) in [(1u8, 0u8), (2, 1)] {

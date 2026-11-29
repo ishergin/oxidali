@@ -69,6 +69,7 @@ import type {
   ClusterLamp,
   ClusterLamps,
   ClusterLampsBatch,
+  ClusterInputs,
   ClusterNodeInputs,
   ClusterNodeLamps,
   ClusterNodePart,
@@ -368,6 +369,7 @@ export const api = {
   clusterNodeLamp: (node: number, lamp: number) => get<ClusterLamp>(`/cluster/nodes/${node}/lamps/${lamp}`),
   clusterLampTarget: (node: number, lamp: number, body: TargetStateRequest) =>
     put<ClusterLamp | ClusterCommandSent>(`/cluster/nodes/${node}/lamps/${lamp}/target-state`, body),
+  clusterInputs: () => get<ClusterInputs>('/cluster/inputs'),
   clusterNodeInputs: (node: number) => get<ClusterNodeInputs>(`/cluster/nodes/${node}/inputs`),
   forgetClusterNode: (node: number) => del<null>(`/cluster/nodes/${node}`),
   clusterRecords: async (kind: ClusterRecordKind) =>

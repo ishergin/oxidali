@@ -229,7 +229,36 @@ test('an unknown batch also holds back a later removing batch: the node may stil
   assert.deepEqual(out.map((o) => o.verdict), ['unknown', 'unknown', 'held'])
 })
 
-test('editing a linked group’s lamps unlinks it, writes the lamps, and links it again if nothing was taken', async () => {
+test('a linked group’s lamps are written into it in place: one batch, no unlink, the part stays linked', async () => {
+  const linked = part(CH2, 3, { accept: true, lamps: [{ virtual_lamp_id: 4, mark: 'written' }, { virtual_lamp_id: 6, mark: 'written' }] })
+  const d = editLamps(EMPTY_DRAFT, k(CH2, 0), linked, (ids) => [...ids.filter((id) => id !== 6), 5])
+  const v = view([linked])
+  const { p, sent } = ports((call) => (call.startsWith('lamps') ? own('op1') : undefined))
+  const out = await runApply(planApply(d, v.records, v.all, 0), p)
+  assert.deepEqual(sent, ['lamps N0 CH2[4,5]'])
+  assert.deepEqual(out.map((o) => [o.what, o.verdict]), [['lamps', 'done']])
+  assert.equal(Object.keys(d.parts).length, 0, 'no part edit: the link stays as it is')
+})
+
+test('a relayed lamp batch for a neighbour’s linked group is sent without an unlink', async () => {
+  const linked = part(CH2, 3, { node: 1, lamps: [{ virtual_lamp_id: 4, mark: 'written' }] })
+  const d = editLamps(EMPTY_DRAFT, k(CH2, 1), linked, (ids) => [...ids, 5])
+  const v = view([linked])
+  const { p, sent } = ports(() => relay('r1'), { r1: relayOp('applied') })
+  await runApply(planApply(d, v.records, v.all, 0), p)
+  assert.deepEqual(sent, ['lamps N1 CH2[4,5]'])
+})
+
+test('emptying a linked group in the channel is refused before anything is sent: Remove unlinks it', () => {
+  const linked = part(CH2, 3, { lamps: [{ virtual_lamp_id: 4, mark: 'written' }] })
+  const d = editLamps(EMPTY_DRAFT, k(CH2, 0), linked, () => [])
+  const v = view([linked])
+  const steps = planApply(d, v.records, v.all, 0).steps
+  assert.deepEqual(steps.map((s) => s.op), ['refuse'])
+  assert.match((steps[0] as { text: string }).text, /A linked group keeps at least one lamp: Remove unlinks G3 and leaves its lamps in it/)
+})
+
+test('turning a linked group’s part Automatic unlinks it, writes the lamps, and links it again if nothing was taken', async () => {
   const linked = part(CH2, 3, { accept: true, lamps: [{ virtual_lamp_id: 4, mark: 'written' }] })
   const d = editLamps(chooseAuto(EMPTY_DRAFT, k(CH2, 0), linked), k(CH2, 0), linked, (ids) => [...ids, 5])
   const v = view([linked])

@@ -1,5 +1,6 @@
 import type {
   ClusterLampsChannel,
+  ClusterNodePart,
   ClusterPartWrite,
   ClusterRecord,
   GroupApplyOutcome,
@@ -15,6 +16,7 @@ import {
   type Records,
   holderOf,
   homeOf,
+  editsInPlace,
   isConflict,
   keyNode,
   keyNumber,
@@ -133,6 +135,16 @@ function partSteps(c: PlanCtx, key: string, state: PartState): Step[] {
   return steps
 }
 
+function emptyText(server: ClusterNodePart | null, inPlace: boolean): string {
+  if (server?.taken) return 'The last lamp leaves the channel with Remove, which frees the group.'
+  if (inPlace && server) return `A linked group keeps at least one lamp: Remove unlinks G${server.group} and leaves its lamps in it.`
+  return 'A new part needs at least one lamp: add lamps, or choose a group.'
+}
+
+function entryBase(server: ClusterNodePart | null, auto: boolean): number[] {
+  return auto && !server?.taken ? [] : lampBase(server)
+}
+
 function lampEntry(c: PlanCtx, key: string, ids: number[]): { entry: LampEntry | null; steps: Step[] } {
   const rec = c.records.get(keyRecord(key))
   if (!rec || kindOf(key) !== 'channel') return { entry: null, steps: [] }
@@ -141,15 +153,11 @@ function lampEntry(c: PlanCtx, key: string, ids: number[]): { entry: LampEntry |
   const server = nodePartOf(rec, c.all.channel, node)
   const auto = c.draft.parts[key]?.auto === true
   const base = { key, item, node, what: 'lamps' as const }
-  if (!server?.taken && !auto) return { entry: null, steps: [] }
-  if (ids.length === 0) {
-    const text = server?.taken
-      ? 'The last lamp leaves the channel with Remove, which frees the group.'
-      : 'A new part needs at least one lamp: add lamps, or choose a group.'
-    return { entry: null, steps: [{ ...base, op: 'refuse', text }] }
-  }
-  const before = lampBase(server)
-  const linked = server && !server.taken ? server : null
+  const inPlace = editsInPlace(c.draft.parts[key] ?? serverPart(server), server)
+  if (!inPlace && !auto) return { entry: null, steps: [] }
+  if (ids.length === 0) return { entry: null, steps: [{ ...base, op: 'refuse', text: emptyText(server, inPlace) }] }
+  const before = entryBase(server, auto)
+  const linked = server && !server.taken && auto ? server : null
   const steps: Step[] = linked
     ? [{ key, item: `${recordLabel('channel', rec.number)} part on node ${node}`, node, what: 'step', op: 'unlink', kind: 'channel', local: localOf(linked) }]
     : []
@@ -173,7 +181,8 @@ interface Moves {
 
 function movesOf(entry: LampEntry, c: PlanCtx): Moves {
   const rec = c.records.get(keyRecord(entry.key))
-  const before = rec ? lampBase(nodePartOf(rec, c.all.channel, keyNode(entry.key))) : []
+  const auto = c.draft.parts[entry.key]?.auto === true
+  const before = rec ? entryBase(nodePartOf(rec, c.all.channel, keyNode(entry.key)), auto) : []
   const ids = entry.channel.virtual_lamps
   return { added: ids.filter((id) => !before.includes(id)), removed: before.filter((id) => !ids.includes(id)) }
 }

@@ -524,6 +524,7 @@ export interface ClusterInputsNode {
 }
 
 export interface ClusterInputRuntime {
+  last_event: string | null
   last_event_info: number | null
   input_value: number | null
   age_ms: number | null

@@ -109,6 +109,6 @@ fn holds_lamps(set: &InfoSet, channel: &RelayLamps) -> bool {
     let held = parts.find(|part| part.adapter == CLUSTER_LAMP_ADAPTER && part.record.number == channel.record.number);
     match held {
         None => channel.lamps == 0,
-        Some(part) => part.record == channel.record && part.lamps.taken && part.lamps.desired == channel.lamps,
+        Some(part) => channel.lamps != 0 && part.record == channel.record && part.lamps.desired == channel.lamps,
     }
 }

@@ -24,6 +24,7 @@
 | `GET` | `/api/v1/cluster/info` | `200` — сведения узлов |
 | `GET` | `/api/v1/cluster/nodes/{node}/channel-parts` | `200` — `{"node", "channel_parts": [...]}` |
 | `GET` | `/api/v1/cluster/nodes/{node}/scene-parts` | `200` — `{"node", "scene_parts": [...]}` |
+| `GET` | `/api/v1/cluster/inputs` | `200` — `{"nodes": [...]}`: строки узлов, у которых есть набор входов |
 | `GET` | `/api/v1/cluster/nodes/{node}/inputs` | `200` — входные устройства узла; `404`, пока о них ничего не известно |
 | `GET` | `/api/v1/cluster/channels` | `200` — `{"channels": [...]}` всех узлов по возрастанию номера |
 | `POST` | `/api/v1/cluster/channels` | `201` — созданная запись |
@@ -261,19 +262,24 @@
 [`../../runtime-modules/cluster/README.md`](../../runtime-modules/cluster/README.md)
 §Правила.
 
+`GET /api/v1/cluster/inputs` — сводка: `nodes` — строка этого узла и каждого узла, чей
+целый набор входов хранится, по возрастанию номера; узла без набора в ней нет. Тот же
+ответ несёт кадр `ClusterInputs` канала `cluster`. Почему узла нет в сводке, говорит его
+`shares_inputs` в `nodes[]` статуса: `false` — входы он не объявляет, `true` — его набор
+ещё не услышан, `null` — неизвестно.
+
 `GET /api/v1/cluster/nodes/{node}/inputs` — входные устройства узла: свои из реестра,
 чужие из последнего целого набора. Ответ — строка узла, `owner` и `devices` в полях
-ресурса входного устройства ([`input-devices.md`](input-devices.md)) с `instances`. Строки
-узлов несёт и кадр `ClusterInputs` канала `cluster`.
+ресурса входного устройства ([`input-devices.md`](input-devices.md)) с `instances`.
 
 | Поле | Смысл |
 |---|---|
-| `node`, `source`, `set`, `age_ms` | Как у сведений узлов. |
+| `node`, `source`, `set`, `age_ms` | Как у сведений узлов; строка сводки — эти поля и `device_count`. |
 | `device_count` | Устройства узла; в `devices` — не больше 32. |
 | `owner` | `{controller_id, discovery_prefix}` Home Assistant узла; `null`, пока неизвестен. |
 | `devices[].adapter_id`, `short_address`, `name`, `present`, `instance_count` | Как у ресурса входного устройства. |
 | `devices[].ha_entity` | Узел выставляет входные устройства, и это не скрыто. |
-| `devices[].instances[]` | `instance_number`, `instance_type`, `instance_type_name`, `instance_groups` (три группы), `runtime`: `last_event_info`, `input_value`, `age_ms` — возраст значения, а не время: часы соседа не наши. |
+| `devices[].instances[]` | `instance_number`, `instance_type`, `instance_type_name`, `instance_groups` (три группы), `runtime`: `last_event` — имя последнего события в написании события `input` WebSocket (`press`, `long_press_start`, `still occupied`, `illuminance`; `null`, если имени нет), `last_event_info`, `input_value`, `age_ms` — возраст значения, а не время: часы соседа не наши. |
 
 ## Ошибки
 

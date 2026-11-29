@@ -1,5 +1,5 @@
 use crate::runtime::registry::physical_devices::{write_groups_membership_read, PhysicalDeviceRecord};
-use crate::runtime::registry::cluster_channel_lamps::channel_groups;
+use crate::runtime::registry::cluster_channel_lamps::{channel_groups, taken_groups};
 use crate::runtime::registry::store::{Inner, RegistryStore};
 use dali2rust_contracts::msg::{
     fixed_text_64, FixedText64, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
@@ -204,12 +204,12 @@ fn seed_desired_for_short(inner: &mut Inner, adapter_id: u8, short_address: u8, 
         if binding != Some(short_address) {
             continue;
         }
-        let linked = channel_groups(inner, adapter_id);
+        let owned = taken_groups(inner, adapter_id);
         let entry = inner.group_matrix.entry((adapter_id, virtual_lamp_id)).or_default();
         if entry.desired_seeded {
             continue;
         }
-        entry.desired_groups_mask = (membership & !linked) | (entry.desired_groups_mask & linked);
+        entry.desired_groups_mask = (membership & !owned) | (entry.desired_groups_mask & owned);
         entry.desired_seeded = true;
         entry.desired_from_operator = false;
         changed = true;
@@ -231,7 +231,7 @@ pub(super) fn seed_desired_for_new_binding(
     else {
         return false;
     };
-    let linked = channel_groups(inner, adapter_id);
+    let owned = taken_groups(inner, adapter_id);
     let entry = inner
         .group_matrix
         .entry((adapter_id, virtual_lamp_id))
@@ -239,7 +239,7 @@ pub(super) fn seed_desired_for_new_binding(
     if entry.desired_seeded {
         return false;
     }
-    entry.desired_groups_mask = (membership & !linked) | (entry.desired_groups_mask & linked);
+    entry.desired_groups_mask = (membership & !owned) | (entry.desired_groups_mask & owned);
     entry.desired_seeded = true;
     entry.desired_from_operator = false;
     true
@@ -250,7 +250,7 @@ pub(super) fn forget_adopted_desired_on_binding_change(
     adapter_id: u8,
     virtual_lamp_id: u8,
 ) -> bool {
-    let linked = channel_groups(inner, adapter_id);
+    let owned = taken_groups(inner, adapter_id);
     let Some(entry) = inner.group_matrix.get_mut(&(adapter_id, virtual_lamp_id)) else {
         return false;
     };
@@ -258,7 +258,7 @@ pub(super) fn forget_adopted_desired_on_binding_change(
         return false;
     }
     entry.desired_seeded = false;
-    entry.desired_groups_mask &= linked;
+    entry.desired_groups_mask &= owned;
     true
 }
 

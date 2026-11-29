@@ -1,5 +1,5 @@
 use crate::dali::dev103::frame::ForwardFrame24;
-use dali2rust_contracts::msg::ManualConfigSource;
+use dali2rust_contracts::msg::{InputEventKind, ManualConfigSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -379,6 +379,19 @@ pub enum TypedInputEvent {
     Position(MagnitudeEvent),
     Illuminance(MagnitudeEvent),
     Generic { instance_type: Option<u8>, info: u16 },
+}
+
+impl TypedInputEvent {
+    #[must_use]
+    pub const fn kind(self) -> InputEventKind {
+        match self {
+            Self::Button(_) => InputEventKind::Button,
+            Self::Occupancy(_) => InputEventKind::Occupancy,
+            Self::Position(_) => InputEventKind::Position,
+            Self::Illuminance(_) => InputEventKind::Illuminance,
+            Self::Generic { .. } => InputEventKind::Generic,
+        }
+    }
 }
 
 #[must_use]

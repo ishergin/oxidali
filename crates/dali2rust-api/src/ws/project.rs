@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
-    InputEventKind, LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
+    LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
     RulesChangedEvent, RulesPartialCause, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
 };
 use serde::Serialize;
@@ -12,7 +12,7 @@ use crate::http::physical_device_state::{
     XyDto,
 };
 use crate::ws::protocol::{event_frame_with_payload, Channel};
-use dali2rust_domain::dali::dev103::event::{ButtonEvent, OccupancyEvent};
+use crate::http::input_device_state::typed_event_name;
 
 const RUNTIME_STATE_CHANNELS: &[Channel] = &[Channel::VirtualLamps, Channel::PhysicalDevices];
 
@@ -362,23 +362,6 @@ fn input_event_name(ev: &DaliInputEventObservedEvent) -> Option<&'static str> {
     typed_event_name(ev.typed, ev.event_info)
 }
 
-fn typed_event_name(typed: InputEventKind, event_info: u16) -> Option<&'static str> {
-    match typed {
-        InputEventKind::Button => ButtonEvent::from_info(event_info).map(ButtonEvent::name),
-        InputEventKind::Occupancy => OccupancyEvent::from_info(event_info).map(|o| {
-            match (o.occupied, o.still) {
-                (true, false) => "becomes occupied",
-                (true, true) => "still occupied",
-                (false, false) => "becomes vacant",
-                (false, true) => "still vacant",
-            }
-        }),
-        InputEventKind::Position => Some("position"),
-        InputEventKind::Illuminance => Some("illuminance"),
-        InputEventKind::Generic => None,
-    }
-}
-
 fn runtime_state_payload(ev: &RuntimeStateChangedEvent) -> Value {
     json!({
         "adapter_id": ev.adapter_id,
@@ -460,8 +443,10 @@ fn operation_payload(ev: &OperationStatusChangedEvent) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::cluster_inputs_state::ClusterInputRuntimeDto;
+    use dali2rust_domain::dali::dev103::event::type_event;
     use dali2rust_contracts::msg::{
-        AdapterSettingsChangedEvent, ColorValue, GroupChangedEvent, GroupMatrixChangedEvent,
+        AdapterSettingsChangedEvent, ColorValue, InputEventKind, GroupChangedEvent, GroupMatrixChangedEvent,
         PhysicalDeviceChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
         VirtualLampChangedEvent,
     };
@@ -823,6 +808,23 @@ mod tests {
             typed_value: 0,
             received_at_mono_ms: 1,
         }
+    }
+
+    #[test]
+    fn a_rest_input_row_names_its_last_event_as_the_websocket_event_does() {
+        const INFO_CODES: u16 = 0x400;
+        let mut named = 0_u32;
+        for instance_type in [None, Some(0), Some(1), Some(2), Some(3), Some(4), Some(9)] {
+            for event_info in 0..INFO_CODES {
+                let typed = type_event(instance_type, event_info).kind();
+                let ev = ClusterInputEventObservedEvent { instance_type, event_info, typed, ..neighbour_press() };
+                let ws = cluster_input_event_payload(&ev)["event"].as_str().map(str::to_owned);
+                let rest = ClusterInputRuntimeDto::new(instance_type, Some(event_info), None, None);
+                assert_eq!(rest.last_event.map(str::to_owned), ws, "type {instance_type:?} info {event_info:#x}");
+                named += u32::from(ws.is_some());
+            }
+        }
+        assert!(named > 0, "the comparison saw named events");
     }
 
     #[test]

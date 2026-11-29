@@ -5,6 +5,7 @@ import {
   type LocalInfo,
   chooseAuto,
   editLamps,
+  editsInPlace,
   keyNode,
   lampsShown,
   nodePartOf,
@@ -100,11 +101,10 @@ function addOnNode(draft: Draft, node: number, ids: number[], c: AddCtx): { draf
   const label = recordLabel('channel', c.rec.number)
   if (c.silent(node)) return { draft, skip: `node ${node} is silent: its lamps can be added when it answers again` }
   const shown = partShown(draft, key, server)
-  if (server && !server.taken && !shown.auto)
-    return { draft, skip: `node ${node} links G${server.group} to ${label} as it is: choose Automatic in the channel row to edit its lamps` }
-  if (!server?.taken && !shown.auto && shown.local !== null)
+  const inPlace = editsInPlace(shown, server)
+  if (!inPlace && !shown.auto && shown.local !== null)
     return { draft, skip: `node ${node}'s part of ${label} is a group chosen in this draft: its lamps are that group's` }
-  const base = server?.taken || shown.auto ? draft : chooseAuto(draft, key, server)
+  const base = inPlace || shown.auto ? draft : chooseAuto(draft, key, server)
   return { draft: editLamps(base, key, server, (now) => [...now, ...ids]), skip: null }
 }
 

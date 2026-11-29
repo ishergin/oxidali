@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::http::cluster_info_state::{write_object_then, ClusterInfoSource};
 use crate::http::handlers::common::write_json_array_items;
+use crate::http::input_device_state::instance_event_name;
 
 #[cfg(test)]
 mod tests;
@@ -38,9 +39,18 @@ pub struct ClusterInputDeviceDto {
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub struct ClusterInputRuntimeDto {
+    pub last_event: Option<&'static str>,
     pub last_event_info: Option<u16>,
     pub input_value: Option<u16>,
     pub age_ms: Option<u32>,
+}
+
+impl ClusterInputRuntimeDto {
+    #[must_use]
+    pub fn new(instance_type: Option<u8>, last_event_info: Option<u16>, input_value: Option<u16>, age_ms: Option<u32>) -> Self {
+        let last_event = last_event_info.and_then(|info| instance_event_name(instance_type, info));
+        Self { last_event, last_event_info, input_value, age_ms }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]

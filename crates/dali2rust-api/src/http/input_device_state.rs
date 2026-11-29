@@ -1,3 +1,5 @@
+use dali2rust_contracts::msg::InputEventKind;
+use dali2rust_domain::dali::dev103::event::{type_event, ButtonEvent, OccupancyEvent};
 use dali2rust_domain::dali::dev103::FeedbackOpcodeMap;
 use serde::Serialize;
 
@@ -90,6 +92,29 @@ pub fn instance_type_name(instance_type: u8) -> Option<&'static str> {
         4 => Some("light_sensor"),
         _ => None,
     }
+}
+
+#[must_use]
+pub fn typed_event_name(typed: InputEventKind, event_info: u16) -> Option<&'static str> {
+    match typed {
+        InputEventKind::Button => ButtonEvent::from_info(event_info).map(ButtonEvent::name),
+        InputEventKind::Occupancy => OccupancyEvent::from_info(event_info).map(|o| {
+            match (o.occupied, o.still) {
+                (true, false) => "becomes occupied",
+                (true, true) => "still occupied",
+                (false, false) => "becomes vacant",
+                (false, true) => "still vacant",
+            }
+        }),
+        InputEventKind::Position => Some("position"),
+        InputEventKind::Illuminance => Some("illuminance"),
+        InputEventKind::Generic => None,
+    }
+}
+
+#[must_use]
+pub fn instance_event_name(instance_type: Option<u8>, event_info: u16) -> Option<&'static str> {
+    typed_event_name(type_event(instance_type, event_info).kind(), event_info)
 }
 
 #[must_use]
