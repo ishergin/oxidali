@@ -10,7 +10,7 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
-use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, MockNetworkLink, SharedWire, Speaker};
+use dali2rust_test_support::{spin_until, try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, SharedWire, Speaker};
 use serde_json::{json, Value};
 
 const PULSE_PERIOD_MS: u32 = 250;
@@ -44,6 +44,10 @@ struct Board {
 const OWNER: Board = Board { mac: [0x02, 0, 0, 0x0c, 0x0d, 0x01], address: [10, 0, 1, 1], epoch: 31 };
 const BESIDE: Board = Board { mac: [0x02, 0, 0, 0x0c, 0x0d, 0x02], address: [10, 0, 1, 2], epoch: 32 };
 const APART: Board = Board { mac: [0x02, 0, 0, 0x0c, 0x0d, 0x03], address: [10, 0, 1, 3], epoch: 33 };
+
+fn is_wire_note(sent: &HubDatagram) -> bool {
+    matches!(decode(&sent.bytes).map(|decoded| decoded.frame), Ok(Frame::WireNote(_)))
+}
 
 fn shared_wire() -> Wire {
     SharedWire::new(SimDaliTransport::inject_foreign_frame)
@@ -319,9 +323,14 @@ fn a_command_beside_the_owner_that_the_cluster_does_not_carry_stays_on_the_share
     let cluster = cluster_with(&json!({ "forward_foreign_master": true }), &json!({ "forward_operator": false }));
     let owns = || cluster.owner.read("/api/v1/cluster/status")["own"]["wire_owner"]["this_node"] == true;
     assert!(try_wait_until(owns, SETTLE), "{}", cluster.owner.read("/api/v1/cluster/status"));
+    let note = cluster.hub.hold_next_send(|sent| sent.source == BESIDE.address && is_wire_note(sent));
     cluster.beside.send("PUT", "/api/v1/adapters/0/groups/5/target-state", r#"{"power":"on","level":200}"#);
     let ran = || cluster.beside.sent_frames() == [GROUP_5_DAPC_200];
     assert!(try_wait_until(ran, SETTLE), "the node beside ran it: {:04X?}", cluster.shared.frames());
+    assert!(note.wait_held(SETTLE).is_some(), "the node beside notes what it ran");
+    let held = || cluster.owner.stat("foreign_held_total") == 1;
+    assert!(spin_until(held, SETTLE), "the owner holds the frame it heard: {}", cluster.owner.read("/api/v1/stats")["cluster"]);
+    note.release();
     let cancelled = || cluster.owner.stat("foreign_cancelled_total") == 1;
     assert!(try_wait_until(cancelled, SETTLE), "the owner took the note: {}", cluster.owner.read("/api/v1/stats")["cluster"]);
     let carried = Carried::during(&cluster.hub, QUIET);

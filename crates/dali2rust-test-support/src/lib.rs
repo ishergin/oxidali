@@ -34,6 +34,6 @@ pub use slices::{HeldSliceWrite, UnreadableSlices};
 pub use wire::{SharedWire, Speaker, WireFrame, WireTap};
 pub use sync::{
     await_counter_u32, await_counter_u64, recv_with_deadline, remains_false_for,
-    try_wait_until, wait_for_tcp_ready, wait_until,
+    spin_until, try_wait_until, wait_for_tcp_ready, wait_until,
     SHORT_POLL, WORKER_SETTLE,
 };
