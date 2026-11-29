@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Home Assistant" subtitle="Broker endpoint, write-only password, and the controller identity that roots every HA unique_id — unconfigured and connected-with-edits states" -->
+<!-- @dsCard group="Screens" name="Settings — Home Assistant" subtitle="Broker endpoint, write-only password, the controller identity that roots every HA unique_id, and whether this node shows the cluster — unconfigured, connected with edits, each state of the cluster face, and the read-only standby" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -140,6 +140,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .verdict.off { color: var(--text-faint); }
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; text-align: right; }
 .inp.wide { width: 190px; text-align: left; }
+.verdict.warn { background: var(--warn-soft); border-color: rgba(227,160,8,.35); color: var(--warn); }
+.d a, .req a { color: var(--info); text-decoration: none; font-weight: 600; }
+.ro { opacity: .6; pointer-events: none; }
+.ro a { pointer-events: auto; }
+.toggle.dis { opacity: .4; cursor: default; }
+.note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
+.note b { color: var(--text-muted); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -165,6 +172,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="srow">
         <div class="lbl"><div class="n">Connection</div></div>
         <div class="ctl"><span class="verdict off">no broker</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Cluster</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Show the cluster</div>
+          <div class="d">The cluster is off on this node. Turn it on first under <a href="#">Settings › Cluster</a>.</div>
+        </div>
+        <div class="ctl"><span class="toggle dis"><i></i></span></div>
       </div>
     </div>
   </div>
@@ -214,6 +234,23 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <span class="verdict ok">connected</span>
           <div class="addr">mqtt://mqtt.example.org:1883</div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Cluster</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Show the cluster</div>
+          <div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div>
+        </div>
+        <div class="ctl"><span class="toggle on"><i></i></span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div></div>
+        <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div>
       </div>
     </div>
   </div>
@@ -282,11 +319,81 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 
   <div class="footer-bar">
-    <span class="n"><b>4</b> unsaved changes</span>
+    <span class="n"><b>4</b> unsaved changes · Show the cluster, Host, Username, Controller ID</span>
     <span class="spacer"></span>
     <button class="btn ghost">Discard</button>
     <button class="btn primary" disabled title="Fix the highlighted field first">Apply</button>
   </div>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Cluster face — every line the status can take</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>Home Assistant</h1>
+    <span class="crumb">Settings</span>
+  </div>
+
+  <div class="panel">
+    <h2>Cluster</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Show the cluster</div>
+          <div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div>
+        </div>
+        <div class="ctl"><span class="toggle on"><i></i></span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div><div class="d">publishing — this node is the face</div></div>
+        <div class="ctl"><span class="verdict ok">This controller shows the cluster</span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div><div class="d">another_node_publishes — a lower node is the face; own discovery is withdrawn</div></div>
+        <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div><div class="d">pending — just started, or a live neighbour’s flag not heard yet</div></div>
+        <div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div><div class="d">conflict — this node wants to be the face, a lower one already is</div></div>
+        <div class="ctl"><span class="verdict warn">Node 0 already shows the cluster; this one is withdrawn</span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl"><div class="n">Face</div><div class="d">face_silent — no live face; the last one went quiet</div></div>
+        <div class="ctl"><span class="verdict warn">The face (node 0) is silent; own discovery stays withdrawn</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">One <b>Face</b> row is shown at a time; the five above are its states. It follows the cluster status as it arrives, without a reload. In <b>off</b> — the cluster is not running or no node wants to be the face — the row is absent. The switch is disabled, with the reason as its description, while the cluster is off on this node; an unsaved turn of it leaves the draft when the cluster goes off.</p>
+</div>
+
+<div class="page">
+  <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>Home Assistant</h1>
+    <span class="crumb">Settings</span>
+  </div>
+  <div class="req">This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
+  <div class="ro">
+    <div class="panel">
+      <h2>Integration</h2>
+      <div class="body">
+        <div class="srow"><div class="lbl"><div class="n">Enabled</div></div>
+          <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Cluster</h2>
+      <div class="body">
+        <div class="srow"><div class="lbl"><div class="n">Show the cluster</div><div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div></div>
+          <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+        <div class="srow"><div class="lbl"><div class="n">Face</div></div>
+          <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Every field is shown as the active board sent it and takes no edit; Republish is disabled, links stay live. The Apply bar is not shown.</p>
 </div>
 
 </body>

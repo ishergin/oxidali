@@ -119,7 +119,7 @@
 | `#/settings/display` | OLED-панель состояния | [`settings-display.md`](settings-display.md) |
 | `#/settings/dali` | Настройки DALI | [`settings-dali.md`](settings-dali.md) |
 | `#/settings/time` | Время и часовой пояс контроллера | — |
-| `#/settings/home-assistant` | Мост Home Assistant | — |
+| `#/settings/home-assistant` | Мост Home Assistant и лицо кластера | [`settings-home-assistant.md`](settings-home-assistant.md) |
 | `#/settings/redundancy` | Отказоустойчивость пары | [`redundancy.md`](redundancy.md) |
 | `#/settings/cluster` | Узел кластера: параметры, слышимые узлы и платы | [`settings-cluster.md`](settings-cluster.md) |
 | `#/policies` | Политики без контроллера | — |

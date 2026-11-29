@@ -36,3 +36,10 @@ export async function sendFieldsOnFreshRead<T extends object>(
   if (Object.keys(patch).length > 0) await send(patch)
   return patch
 }
+
+export function unsavedLineOf<T extends object>(labels: readonly (readonly [keyof T, string])[], patch: Partial<T>): string {
+  const names = labels.filter(([key]) => key in patch).map(([, label]) => label)
+  if (names.length === 0) return 'No unsaved changes'
+  const noun = names.length === 1 ? 'unsaved change' : 'unsaved changes'
+  return `${names.length} ${noun} · ${names.join(', ')}`
+}

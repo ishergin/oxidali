@@ -1,12 +1,11 @@
-import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
-import { Card, Chip, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
+import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
 import { useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
-import { Select, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { ApplyBar, Dim, Select, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   BLOCK_HINT,
   FOREIGN_HOLD,
@@ -15,8 +14,6 @@ import {
   type Draft,
   NO_DRAFT,
   type Refusal,
-  type Tone,
-  type Verdict,
   blockVerdict,
   clipName,
   draftOnRead,
@@ -43,14 +40,9 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, sendFieldsOnFreshRead, withoutSent } from './field-edits'
+import { clusterPageFaceLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
-
-const CHIP: Record<Tone, string> = { plain: 'muted', ok: 'ok', warn: 'warn', err: 'err' }
-
-function VerdictChip({ v }: { v: Verdict }) {
-  return <Chip cls={CHIP[v.tone]}>{v.text}</Chip>
-}
 
 function FieldError({ refusal, field }: { refusal: Refusal | null; field: ClusterField }) {
   if (refusal?.field !== field) return null
@@ -58,16 +50,6 @@ function FieldError({ refusal, field }: { refusal: Refusal | null; field: Cluste
     <span class="fielderr">
       {refusal.text}
     </span>
-  )
-}
-
-function Dim({ on, children }: { on: boolean; children: ComponentChildren }) {
-  return on ? (
-    <div class="ro">
-      {children}
-    </div>
-  ) : (
-    <>{children}</>
   )
 }
 
@@ -128,7 +110,18 @@ function StatusRows({ own, storedPort }: { own: ClusterOwn | undefined; storedPo
           <VerdictChip v={block} />
         </FieldRow>
       )}
+      <FaceRow own={own} />
     </>
+  )
+}
+
+function FaceRow({ own }: { own: ClusterOwn | undefined }) {
+  const face = clusterPageFaceLine(own)
+  if (!face) return null
+  return (
+    <FieldRow label="Home Assistant" hint={<a href="#/settings/home-assistant">Settings &rsaquo; Home Assistant</a>}>
+      <VerdictChip v={face} />
+    </FieldRow>
   )
 }
 
@@ -471,32 +464,6 @@ function DaliBus({
   )
 }
 
-function ApplyBar({
-  patch,
-  busy,
-  onDiscard,
-  onApply,
-}: {
-  patch: Partial<ClusterSettings>
-  busy: boolean
-  onDiscard: () => void
-  onApply: () => void
-}) {
-  const dirty = Object.keys(patch).length > 0
-  return (
-    <div class={dirty ? 'footer-bar' : 'footer-bar idle'}>
-      <span class="n">{unsavedLine(patch)}</span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy || !dirty} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={busy || !dirty} onClick={onApply}>
-        Apply
-      </button>
-    </div>
-  )
-}
-
 interface ClusterDraft {
   draft: Draft
   edit: Edit
@@ -578,7 +545,13 @@ export function SettingsCluster() {
         <DaliBus {...props} status={status} stored={data.wire_protection} />
       </Dim>
       {!readOnly && (
-        <ApplyBar patch={patch} busy={busy} onDiscard={discard} onApply={apply} />
+        <ApplyBar
+          line={unsavedLine(patch)}
+          dirty={Object.keys(patch).length > 0}
+          busy={busy}
+          onDiscard={discard}
+          onApply={apply}
+        />
       )}
     </div>
   )

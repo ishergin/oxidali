@@ -1,4 +1,4 @@
-import type { ClusterLamp, ClusterNodePart, ClusterRecord, RuntimeState } from '../src/api/types.js'
+import type { ClusterLamp, ClusterNodePart, ClusterOwn, ClusterRecord, RuntimeState } from '../src/api/types.js'
 import type { OwnParts, Records } from '../src/screens/cluster-records.js'
 
 export function rec(number: number, over: Partial<ClusterRecord> = {}): ClusterRecord {
@@ -87,4 +87,22 @@ export function view(channel: ClusterNodePart[] = [], scene: ClusterNodePart[] =
   const records: Records = { channel: [CH2, CH5, CH9, CH20], scene: [CS0] }
   const all: OwnParts = { channel, scene }
   return { records, all, unread: { channel: unread, scene: unread } }
+}
+
+export function own(over: Partial<ClusterOwn> = {}): ClusterOwn {
+  return {
+    state: 'running',
+    node_number: 1,
+    wire: 1,
+    board: 'dali-9b07e4',
+    boot_epoch: 7,
+    wire_owner: { node: 1, board: 'dali-9b07e4', this_node: true },
+    split_pair: false,
+    wire_chain: false,
+    unprotected_wire: false,
+    number_held_by: null,
+    block: 'settled',
+    home_assistant_face: { state: 'off', node: null },
+    ...over,
+  }
 }
