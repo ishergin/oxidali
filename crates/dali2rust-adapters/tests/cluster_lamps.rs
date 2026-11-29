@@ -30,6 +30,7 @@ const PAGE_GAP: Duration = Duration::from_millis(10);
 const CLOCK_GRAIN: Duration = Duration::from_millis(1);
 const COALESCE: Duration = Duration::from_millis(PULSE_PERIOD_MS as u64 / 8);
 const BURST: Duration = Duration::from_millis(600);
+const STALL: Duration = Duration::from_millis(8);
 const WATCH: Duration = Duration::from_secs(2);
 const HELLO_EVERY: Duration = Duration::from_millis(100);
 const NEIGHBOUR: Board = Board { mac: [0x02, 0, 0, 0x0e, 0x0f, 0x09], address: [10, 0, 2, 9], epoch: 49 };
@@ -232,6 +233,31 @@ fn a_node_s_announced_pages_go_out_a_page_gap_apart_across_info_lamps_and_inputs
     assert!(inputs >= 1, "the input set went out among them");
     let gaps = gaps(&sent);
     assert!(gaps.iter().all(|gap| *gap + CLOCK_GRAIN >= PAGE_GAP), "pages closer than the page gap: {gaps:?}");
+}
+
+#[test]
+fn a_page_held_up_on_its_way_out_keeps_the_next_one_a_page_gap_behind_it() {
+    let hub = Arc::new(ClusterHub::new());
+    let mut pages = 0_u32;
+    hub.stall_sends(move |bytes| {
+        let page = is_announced_page(&HubDatagram { source: [0; 4], bytes: bytes.to_vec(), at: Instant::now() });
+        pages += u32::from(page);
+        (page && pages % 2 == 1).then_some(STALL)
+    });
+    let first = node_on(&hub, &FIRST);
+    first.commission_lamp_1_in_group_5();
+    first.send("POST", "/api/v1/cluster/channels", r#"{"number":2,"name":"Corridor"}"#);
+    first.join(0);
+    assert!(try_wait_until(|| first.running(), SETTLE), "the node runs");
+    let watch_until = Instant::now() + WATCH;
+    let levels = [LEVEL, LEVEL / 2].into_iter().cycle();
+    for level in levels.take_while(|_| Instant::now() < watch_until) {
+        first.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/target-state", &json!({ "power": "on", "level": level }).to_string());
+    }
+    let (sent, _) = announced_by(&hub, &FIRST, CLOCK_GRAIN);
+    assert!(sent.len() >= 4, "pages went out behind stalled ones: {}", sent.len());
+    let gaps = gaps(&sent);
+    assert!(gaps.iter().all(|gap| *gap + CLOCK_GRAIN >= PAGE_GAP), "a page left closer than the page gap behind a stalled one: {gaps:?}");
 }
 
 #[test]

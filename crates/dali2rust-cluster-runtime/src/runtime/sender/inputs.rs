@@ -98,10 +98,9 @@ impl NodeSender<'_> {
     }
 
     pub(super) fn send_input_page(&mut self, reading: &Reading, now_ms: u32) {
-        self.page_slot.take(now_ms);
         let header = self.next_header(reading);
         let written = self.input_announcer.write_page(&mut self.buffer, &header, now_ms);
-        self.transmit(written.ok());
+        self.transmit_page(written.ok());
     }
 }
 

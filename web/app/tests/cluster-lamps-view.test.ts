@@ -35,6 +35,7 @@ import {
   skipWhy,
 } from '../src/screens/cluster-lamps-view.js'
 import { NO_REFRESH, addRefresh, withRefresh } from '../src/screens/cluster-state-refresh.js'
+import { own } from './cluster-fixtures.js'
 
 const ME = 0
 const READ_AT = 50_000
@@ -76,20 +77,7 @@ const lamp = (node: number, id: number, over: Partial<ClusterLamp> = {}, state: 
 })
 
 const status = (nodes: [number, boolean][]): ClusterStatus => ({
-  own: {
-    state: 'running',
-    node_number: ME,
-    wire: 0,
-    board: 'dali-3fa2c1',
-    boot_epoch: 1,
-    wire_owner: null,
-    split_pair: false,
-    wire_chain: false,
-    unprotected_wire: false,
-    number_held_by: null,
-    block: 'settled',
-    home_assistant_face: { state: 'off', node: null },
-  },
+  own: own({ node_number: ME, wire: 0, board: 'dali-3fa2c1', boot_epoch: 1, wire_owner: null }),
   nodes: nodes.map(([n, heard]) => ({
     node: n,
     board: `dali-${n}`,

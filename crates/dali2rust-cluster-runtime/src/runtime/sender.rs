@@ -377,20 +377,18 @@ impl<'a> NodeSender<'a> {
     }
 
     fn send_info_page(&mut self, reading: &Reading, now_ms: u32) {
-        self.page_slot.take(now_ms);
         let header = self.next_header(reading);
         let written = self.announcer.write_page(&mut self.buffer, &header, now_ms);
         let closes_set = written.is_ok() && !self.announcer.paging();
-        if self.transmit(written.ok()) && closes_set {
+        if self.transmit_page(written.ok()) && closes_set {
             bump(&self.ports.counters.info_sets_sent_total);
         }
     }
 
     fn send_lamp_page(&mut self, reading: &Reading, now_ms: u32) {
-        self.page_slot.take(now_ms);
         let header = self.next_header(reading);
         let written = self.lamp_announcer.write_page(&mut self.buffer, &header, now_ms);
-        self.transmit(written.ok());
+        self.transmit_page(written.ok());
     }
 
     fn listened_ms(&mut self, reading: &Reading, now_ms: u32) -> (u32, bool) {
@@ -508,6 +506,12 @@ impl<'a> NodeSender<'a> {
         };
         self.seq = self.seq.wrapping_add(1);
         header
+    }
+
+    fn transmit_page(&mut self, written: Option<usize>) -> bool {
+        let sent = self.transmit(written);
+        self.page_slot.take(monotonic_ms());
+        sent
     }
 
     fn transmit(&self, written: Option<usize>) -> bool {
