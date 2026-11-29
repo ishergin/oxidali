@@ -161,6 +161,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   the rules worker seeds its chain before the state change arrives. It is required on
   both sides (`CLUSTER_TX_REQUIRED_EVENTS`, `CLUSTER_RX_REQUIRED_EVENTS`): it is the only
   carrier of a received rule chain's depth and of a cluster scene recall.
+- The MQTT worker consumes `ClusterInputEventObservedEvent` and publishes it only while
+  its node is the face.
 - The rules worker consumes the hint, `ClusterInputEventObservedEvent` and
   `ClusterStateChangedEvent`; the last only wakes it to read the caches through its read
   port. It holds a confirmations inbox of its own and drains it after each wait, so a

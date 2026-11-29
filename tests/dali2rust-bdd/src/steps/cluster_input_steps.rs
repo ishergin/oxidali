@@ -167,7 +167,7 @@ async fn hub_carries_no_input_info(world: &mut DaliWorld, window_ms: u64) {
     assert_eq!(pages, 0, "this controller sent {pages} input info pages");
 }
 
-// CLU-246 CLU-247 CLU-251 CLU-303 CLU-308
+// CLU-246 CLU-247 CLU-251 CLU-303 CLU-308 MQTT-034
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends the input event (\{.*\}) twice with one sequence number$"#)]
 async fn board_sends_input_twice(world: &mut DaliWorld, mac: String, json: String) {
     let event = EventSpec::parse(&json).event();
@@ -197,7 +197,7 @@ async fn own_address_sends_input(world: &mut DaliWorld, json: String, node: u8, 
     rig(world).impostor(node, name).speak(|header| event_datagram(header, event));
 }
 
-// CLU-248 CLU-249 CLU-251
+// CLU-248 CLU-249 CLU-251 MQTT-033 MQTT-034 MQTT-036 MQTT-037 MQTT-038
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends input info page (\d+) of set (\d+) as (the last page|a page before the last) with (\[.*\])$"#)]
 async fn board_sends_input_page(world: &mut DaliWorld, mac: String, page: u8, set: u32, last: String, json: String) {
     let specs: Vec<InfoSpec> = serde_json::from_str(&json).expect("a JSON array of input info elements");

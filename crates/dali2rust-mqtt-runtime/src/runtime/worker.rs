@@ -98,7 +98,7 @@ fn run(
             WORKER_STACK.note("stand-down");
             continue;
         }
-        *role = Role::read(ports.cluster.face.as_ref(), role.as_ref());
+        *role = Role::read(ports.cluster.face.as_ref(), ports.cluster.settings.as_ref(), role.as_ref());
         let Some(role) = role.as_ref() else {
             park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);
             continue;

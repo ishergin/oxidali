@@ -17,12 +17,14 @@ use crate::http::handlers::common::vl_cap_supports_color_mode;
 use crate::http::physical_device_state::PhysicalDeviceStateDto;
 use crate::http::target_state_request::GroupTargetRequest;
 
+pub mod inputs;
+
 #[cfg(test)]
 mod tests;
 
 pub const FACE_COMMAND_SUBSCRIPTIONS: usize = 4;
 
-pub const FACE_PUBLISHED_FILTERS: usize = 7;
+pub const FACE_PUBLISHED_FILTERS: usize = 9;
 
 pub const FACE_COMMAND_UNPARSED: &str = "invalid_command";
 
@@ -42,6 +44,14 @@ pub struct FaceTopics {
     pub discovery_prefix: String,
     pub cluster_id: String,
     root: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FaceInputAddress {
+    pub node: u8,
+    pub adapter: u8,
+    pub short_address: u8,
+    pub instance: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +89,17 @@ impl FaceTopics {
     pub fn lamp_topic(&self, address: ClusterLampAddressDto, leaf: &str) -> String {
         let ClusterLampAddressDto { node, adapter, lamp } = address;
         format!("{}/n{node}/a{adapter}/vl/{lamp}/{leaf}", self.root)
+    }
+
+    #[must_use]
+    pub fn inputs_availability_topic(&self, node: u8) -> String {
+        format!("{}/n{node}/in/availability", self.root)
+    }
+
+    #[must_use]
+    pub fn input_topic(&self, address: FaceInputAddress, leaf: &str) -> String {
+        let FaceInputAddress { node, adapter, short_address, instance } = address;
+        format!("{}/n{node}/a{adapter}/in/{short_address}/{instance}/{leaf}", self.root)
     }
 
     #[must_use]
@@ -130,6 +151,8 @@ impl FaceTopics {
             format!("{root}/+/availability"),
             format!("{root}/+/+/vl/+/state"),
             format!("{root}/+/vl/+/availability"),
+            format!("{root}/+/+/in/+/+/state"),
+            format!("{root}/+/in/availability"),
             format!("{root}/ch/+/state"),
             format!("{root}/scene_select/state"),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.cluster_id),
@@ -162,7 +185,7 @@ pub struct FaceDevice<'a> {
 }
 
 impl FaceDevice<'_> {
-    fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         json!({
             "identifiers": [self.cluster_id],
             "name": format!("DALI cluster {}", self.name),

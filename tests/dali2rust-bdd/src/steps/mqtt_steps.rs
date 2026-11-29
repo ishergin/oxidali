@@ -1,11 +1,13 @@
 use std::time::Duration;
 
 use cucumber::{given, then, when};
-use dali2rust_test_support::wait_until;
+use dali2rust_test_support::{remains_false_for, wait_until};
 
 use crate::DaliWorld;
 
 const PUBLISH_WAIT: Duration = Duration::from_secs(6);
+
+const FACE_FIRST_PASS_WAIT: Duration = Duration::from_secs(20);
 
 fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
     let messages = world.mqtt_mock().published_on(topic);
@@ -16,7 +18,7 @@ fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("payload on {topic} is not JSON: {e}"))
 }
 
-// MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-001 MQTT-002 MQTT-014 MQTT-020 SET-HA-020 MQTT-024 COMM-100 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 MQTT-021 MQTT-022 MQTT-023 MQTT-025 RULE-025 MQTT-026 MQTT-027 MQTT-028 CLU-350 CLU-351 CLU-352 CLU-353 MQTT-029 MQTT-030 MQTT-031 MQTT-032
+// MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-001 MQTT-002 MQTT-014 MQTT-020 SET-HA-020 MQTT-024 COMM-100 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 MQTT-021 MQTT-022 MQTT-023 MQTT-025 RULE-025 MQTT-026 MQTT-027 MQTT-028 CLU-350 CLU-351 CLU-352 CLU-353 MQTT-029 MQTT-030 MQTT-031 MQTT-032 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040
 #[given(regex = r#"^the Home Assistant bridge is enabled with controller id "([^"]*)"$"#)]
 async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     let body = format!(
@@ -43,7 +45,7 @@ async fn will_registered(world: &mut DaliWorld, topic: String) {
     assert!(will.retain, "a non-retained will is invisible to a later client");
 }
 
-// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 CLU-353 MQTT-029 MQTT-030 MQTT-032
+// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 CLU-353 MQTT-029 MQTT-030 MQTT-032 MQTT-033 MQTT-035 MQTT-036 MQTT-037 MQTT-039 MQTT-040
 #[then(regex = r#"^MQTT should have a retained "([^"]*)" on "([^"]*)"$"#)]
 async fn retained_text(world: &mut DaliWorld, expected: String, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -83,7 +85,7 @@ async fn birth_precedes_discovery(world: &mut DaliWorld, topic: String) {
     }
 }
 
-// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-032
+// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-032 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039
 #[then(regex = r#"^MQTT should have exactly (\d+) publish(?:es)? on "([^"]*)"$"#)]
 async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -96,7 +98,7 @@ async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     );
 }
 
-// MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 COMM-100 MQTT-025 RULE-025 MQTT-026 MQTT-029 MQTT-031
+// MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 COMM-100 MQTT-025 RULE-025 MQTT-026 MQTT-029 MQTT-031 MQTT-033 MQTT-034 MQTT-035 MQTT-037 MQTT-039
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string(world: &mut DaliWorld, topic: String, field: String, expected: String) {
     let mock = world.mqtt_mock().clone();
@@ -176,7 +178,7 @@ async fn payload_array_contains(world: &mut DaliWorld, topic: String, field: Str
     );
 }
 
-// MQTT-007 MQTT-029
+// MQTT-007 MQTT-029 MQTT-033
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should list availability topic "([^"]*)"$"#)]
 async fn payload_lists_availability(world: &mut DaliWorld, topic: String, want: String) {
     let mock = world.mqtt_mock().clone();
@@ -286,4 +288,61 @@ async fn broker_client_publishes(world: &mut DaliWorld, payload: String, topic: 
     let covered = topic.clone();
     wait_until(move || mock.covers(&covered), PUBLISH_WAIT);
     world.mqtt_mock().broker_publish(&topic, payload.as_bytes());
+}
+
+// MQTT-035 MQTT-040
+#[then(regex = r#"^the MQTT payload on "([^"]*)" should eventually have string field "([^"]*)" = "([^"]*)"$"#)]
+async fn payload_string_eventually(world: &mut DaliWorld, topic: String, field: String, expected: String) {
+    let mock = world.mqtt_mock().clone();
+    let (t, f, want) = (topic.clone(), field.clone(), expected.clone());
+    let holds = move || {
+        let last = mock.published_on(&t).pop();
+        let parsed = last.and_then(|m| serde_json::from_slice::<serde_json::Value>(&m.payload).ok());
+        parsed.is_some_and(|v| f.split('.').fold(&v, |node, key| &node[key]).as_str() == Some(want.as_str()))
+    };
+    wait_until(holds, FACE_FIRST_PASS_WAIT);
+    let v = payload_json(world, &topic);
+    let at = field.split('.').fold(&v, |node, key| &node[key]);
+    assert_eq!(at.as_str(), Some(expected.as_str()), "field {field}");
+}
+
+// MQTT-035 MQTT-036
+#[then(regex = r#"^every MQTT publish on "([^"]*)" should carry a config$"#)]
+async fn every_publish_carries_a_config(world: &mut DaliWorld, topic: String) {
+    let published = world.mqtt_mock().published_on(&topic);
+    assert!(!published.is_empty(), "no publish on {topic}");
+    assert!(published.iter().all(|m| !m.payload.is_empty()), "a retraction on {topic} deletes the entity");
+}
+
+// MQTT-038
+#[then(regex = r#"^every MQTT publish on "([^"]*)" should carry the same bytes$"#)]
+async fn every_publish_carries_the_same_bytes(world: &mut DaliWorld, topic: String) {
+    let published = world.mqtt_mock().published_on(&topic);
+    let first = published.first().unwrap_or_else(|| panic!("no publish on {topic}"));
+    assert!(published.iter().all(|m| m.payload == first.payload), "the payloads on {topic} differ: {published:?}");
+}
+
+// MQTT-034
+#[then(regex = r#"^the last MQTT publish on "([^"]*)" should not be retained$"#)]
+async fn last_publish_not_retained(world: &mut DaliWorld, topic: String) {
+    let last = world.mqtt_mock().published_on(&topic).pop().unwrap_or_else(|| panic!("no publish on {topic}"));
+    assert!(!last.retain, "a press is an event, never a retained state");
+}
+
+// MQTT-039
+#[then(regex = r#"^MQTT should carry no publish on "([^"]*)" within (\d+) ms$"#)]
+async fn no_publish_within(world: &mut DaliWorld, topic: String, window_ms: u64) {
+    let mock = world.mqtt_mock().clone();
+    let t = topic.clone();
+    let quiet = remains_false_for(move || !mock.published_on(&t).is_empty(), Duration::from_millis(window_ms));
+    assert!(quiet, "a publish on {topic}: {:?}", world.mqtt_mock().published_on(&topic));
+}
+
+// MQTT-033 MQTT-034 MQTT-036 MQTT-037 MQTT-038
+#[then(regex = r#"^MQTT should carry (\d+) publish(?:es)? on "([^"]*)" within the face's first pass$"#)]
+async fn publishes_within_face_pass(world: &mut DaliWorld, count: usize, topic: String) {
+    let mock = world.mqtt_mock().clone();
+    let t = topic.clone();
+    wait_until(move || mock.published_on(&t).len() >= count, FACE_FIRST_PASS_WAIT);
+    assert!(world.mqtt_mock().published_on(&topic).len() >= count, "the face's first pass reaches {topic}");
 }

@@ -188,7 +188,8 @@ fn begin_session(
     ports: &MqttWorkerPorts,
 ) -> bool {
     let announced = topics_of(dial.settings);
-    let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
+    let shares = dial.role.leaves_own_inputs_to_the_face();
+    let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), shares, monotonic_ms()));
     let sent = match announce_both(client.as_mut(), &announced, face.as_deref()) {
         Ok(sent) => sent,
         Err(e) => {
