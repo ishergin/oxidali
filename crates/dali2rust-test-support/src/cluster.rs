@@ -1,6 +1,6 @@
 use std::io::ErrorKind;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use dali2rust_platform::cluster_link::{
@@ -69,6 +69,7 @@ impl Gate {
 #[must_use = "dropping the handle releases the send"]
 pub struct HeldSend {
     gate: Arc<Gate>,
+    hub: Weak<Mutex<HubState>>,
 }
 
 impl HeldSend {
@@ -83,6 +84,12 @@ impl HeldSend {
 
 impl Drop for HeldSend {
     fn drop(&mut self) {
+        if let Some(hub) = self.hub.upgrade() {
+            let mut state = lock(&hub);
+            if state.hold.as_ref().is_some_and(|(_, gate)| Arc::ptr_eq(gate, &self.gate)) {
+                state.hold = None;
+            }
+        }
         self.gate.release();
     }
 }
@@ -169,7 +176,7 @@ impl ClusterHub {
         let mut state = lock(&self.state);
         assert!(state.hold.is_none(), "one send is held at a time");
         state.hold = Some((Box::new(matching), Arc::clone(&gate)));
-        HeldSend { gate }
+        HeldSend { gate, hub: Arc::downgrade(&self.state) }
     }
 
     pub fn next_sent(&self, timeout: Duration) -> Option<HubDatagram> {
@@ -327,6 +334,23 @@ mod tests {
         let left = hub.next_sent(PATIENCE).expect("the held pulse leaves");
         assert_eq!((left.source, left.bytes), (a.source(), PULSE.to_vec()));
         assert!(left.at >= held_at, "a held send is stamped when it leaves");
+    }
+
+    #[test]
+    fn a_hold_dropped_before_its_match_holds_nothing_and_frees_its_place() {
+        let hub = ClusterHub::new();
+        let a = Arc::new(hub.attach());
+        drop(hub.hold_next_send(|datagram| datagram.bytes == PULSE));
+        let again = hub.hold_next_send(|datagram| datagram.bytes == PULSE);
+        let sender = std::thread::spawn({
+            let a = Arc::clone(&a);
+            move || a.send(PULSE).expect("send")
+        });
+        assert!(again.wait_held(PATIENCE).is_some(), "the new hold takes the next match");
+        assert_eq!(hub.next_sent(BRIEF_WAIT), None, "the held pulse has not left");
+        again.release();
+        sender.join().expect("the sender returns once released");
+        assert_eq!(hub.next_sent(PATIENCE).map(|sent| sent.bytes), Some(PULSE.to_vec()));
     }
 
     #[test]

@@ -329,7 +329,7 @@ fn a_burst_of_commands_goes_out_as_state_sets_a_coalescing_window_apart() {
     burst.release();
     let (taken, sent) = pulse_then_state_sets_until_level(&hub, &FIRST, since, BURST_COMMANDS + 1);
     assert!(composed < announced + REFRESH_QUIET, "a periodic refresh could not force the burst's set");
-    assert!(sent.len() <= usize::from(BURST_COMMANDS), "{} commands, {} sets", BURST_COMMANDS + 1, sent.len());
+    assert_eq!(sent.len(), 2, "the burst's commands in one set, the one lit while it waited in the next: {sent:?}");
     let waited = composed.saturating_duration_since(taken);
     assert!(waited + CLOCK_GRAIN >= COALESCE, "the burst went out {waited:?} after it was taken, inside the coalescing window");
     let gaps = gaps(&sent);
