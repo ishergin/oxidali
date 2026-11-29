@@ -337,7 +337,7 @@ Detail: [10](documentation/architecture/10-build-release-and-tooling.md).
 
 ```bash
 just check               # every host crate, test targets included
-just test                # host tests (--all-targets)
+just test                # host tests (--all-targets, --no-fail-fast)
 just quick <crates…>     # inner loop: check all, test the named crates, then BDD
 just bdd                 # the BDD suite (= cargo bdd)
 just clippy              # -D warnings plus allow reasons and SAFETY comments

@@ -21,7 +21,7 @@ pub use bus::{
 };
 pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
 pub use clock::{AdvancingClock, SettableClock, StoppedClock};
-pub use cluster::{ClusterHub, ClusterHubBinder, HubDatagram, HubEnd};
+pub use cluster::{ClusterHub, ClusterHubBinder, HeldSend, HubDatagram, HubEnd};
 pub use fs::{temp_fs, InMemoryFileSystemHal, temp_slice_store, write_slice};
 pub use ingress_hold::{
     hold_the_events_ingress_full, hold_the_events_ingress_with_room, hold_the_router,
@@ -34,6 +34,6 @@ pub use slices::{HeldSliceWrite, UnreadableSlices};
 pub use wire::{SharedWire, Speaker, WireFrame, WireTap};
 pub use sync::{
     await_counter_u32, await_counter_u64, recv_with_deadline, remains_false_for,
-    try_wait_until, wait_for_tcp_ready, wait_until,
+    spin_until, try_wait_until, wait_for_tcp_ready, wait_until,
     SHORT_POLL, WORKER_SETTLE,
 };

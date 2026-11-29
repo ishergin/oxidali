@@ -15,8 +15,6 @@ pub(crate) const ANNOUNCED_ADAPTER: u8 = dali2rust_domain::registry::CLUSTER_LAM
 
 const PHASE_HALVES: u32 = 2;
 
-const QUIET_PARTS_OF_REFRESH: u32 = 2;
-
 #[derive(Clone, Copy)]
 pub(crate) struct OwnLamps<'a> {
     pub(crate) lamps: &'a dyn ClusterLampReadPort,
@@ -133,7 +131,7 @@ impl LampAnnouncer {
         }
         let refresh_ms = *self.refresh_ms.get_or_insert_with(|| refresh_phase(turn));
         if reached(turn.now_ms, refresh_ms) {
-            let quiet_ms = turn.timing.info_refresh_ms() / QUIET_PARTS_OF_REFRESH;
+            let quiet_ms = turn.timing.info_refresh_quiet_ms();
             self.state.refresh(turn.now_ms, quiet_ms);
             self.info.refresh(turn.now_ms, quiet_ms);
             self.refresh_ms = Some(refresh_phase(turn));

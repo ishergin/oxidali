@@ -6,8 +6,9 @@ use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_adapters::BusStackRuntime;
 use dali2rust_api::http::router::Router;
 use dali2rust_cluster_runtime::frame::{
-    cluster_tag, decode, encode, DatagramBuffer, Frame, Header, Hello, NodeClaim, Pulse,
+    cluster_tag, decode, encode, DatagramBuffer, Frame, Header, Hello, NodeClaim, Pulse, StateElement,
 };
+use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use dali2rust_gear_model::GearSpec;
 use dali2rust_test_support::{try_wait_until, ClusterHub, HubDatagram};
@@ -15,7 +16,7 @@ use serde_json::{json, Value};
 
 mod cluster_node;
 
-use cluster_node::{stack_on, Board};
+use cluster_node::{stack_on, wait_within, Board, SCAN_PATIENCE};
 
 const PULSE_PERIOD_MS: u32 = 250;
 const SETTLE: Duration = Duration::from_secs(10);
@@ -29,7 +30,10 @@ const LEVEL: u64 = 180;
 const PAGE_GAP: Duration = Duration::from_millis(10);
 const CLOCK_GRAIN: Duration = Duration::from_millis(1);
 const COALESCE: Duration = Duration::from_millis(PULSE_PERIOD_MS as u64 / 8);
-const BURST: Duration = Duration::from_millis(600);
+const BURST_COMMANDS: u8 = 5;
+const QUIET_PULSES: u32 = 2;
+const REFRESH_QUIET: Duration = Duration::from_millis(TIMING.info_refresh_quiet_ms() as u64);
+const TIMING: PresenceTiming = PresenceTiming::every_ms(PULSE_PERIOD_MS);
 const STALL: Duration = Duration::from_millis(8);
 const WATCH: Duration = Duration::from_secs(2);
 const HELLO_EVERY: Duration = Duration::from_millis(100);
@@ -77,17 +81,20 @@ impl Node {
     }
 
     fn wait(&self, path: &str, pointer: &str, wanted: &Value) {
-        let holds = || self.read(path).pointer(pointer) == Some(wanted);
-        assert!(try_wait_until(holds, SETTLE), "{path}{pointer} never read {wanted}: {}", self.read(path));
+        wait_within(&self.router, path, pointer, wanted, SETTLE);
     }
 
     fn commission_lamp_1_in_group_5(&self) {
         self.send("POST", "/api/v1/adapters/0/discovery-runs", r#"{"mode":"scan_known_short_addresses"}"#);
-        self.wait("/api/v1/adapters/0/physical-devices/0", "/short_address", &json!(SHORT));
+        wait_within(&self.router, "/api/v1/adapters/0/physical-devices/0", "/short_address", &json!(SHORT), SCAN_PATIENCE);
         self.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/binding", &json!({ "physical_short_address": SHORT }).to_string());
         let reads = r#"{"attribute_groups":["groups"],"memory_banks":"none"}"#;
         self.send("POST", "/api/v1/adapters/0/physical-devices/0/attribute-reads", reads);
         self.wait("/api/v1/adapters/0/physical-devices/0/attributes", "/attributes/groups/membership/value", &json!(1 << GROUP));
+    }
+
+    fn light(&self, level: u8) {
+        self.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/target-state", &json!({ "power": "on", "level": level }).to_string());
     }
 
     fn join(&self, node_number: u8) {
@@ -96,6 +103,11 @@ impl Node {
 
     fn frames_after(&self, mark: usize) -> Vec<u16> {
         self.wire.lock().expect("the simulated wire").sent_frames().split_off(mark)
+    }
+
+    fn hears_accepting_lamps(&self, node: u8) -> bool {
+        let nodes = self.read("/api/v1/cluster/status")["nodes"].as_array().cloned().unwrap_or_default();
+        nodes.iter().any(|heard| heard["node"] == node && heard["accepts_lamps"] == true)
     }
 
     fn running(&self) -> bool {
@@ -175,15 +187,48 @@ fn announced_by(hub: &ClusterHub, board: &Board, window: Duration) -> (Vec<Insta
     (sent, inputs)
 }
 
-fn sent_by(hub: &ClusterHub, board: &Board, window: Duration, wanted: fn(&HubDatagram) -> bool) -> Vec<Instant> {
-    let deadline = Instant::now() + window;
+fn pulse_then_state_sets_until_level(hub: &ClusterHub, board: &Board, since: Instant, level: u8) -> (Instant, Vec<Instant>) {
+    let deadline = Instant::now() + SETTLE;
+    let mut pulse = None;
     let mut sent = Vec::new();
     while let Some(datagram) = hub.next_sent(deadline.saturating_duration_since(Instant::now())) {
-        if datagram.source == board.address && wanted(&datagram) {
-            sent.push(datagram.at);
+        if datagram.source != board.address || datagram.at < since {
+            continue;
+        }
+        if is_pulse(&datagram) {
+            pulse.get_or_insert(datagram.at);
+        }
+        if !is_state_page(&datagram) {
+            continue;
+        }
+        sent.push(datagram.at);
+        if lamp_level(&datagram) == Some(level) {
+            return (pulse.expect("the held pulse left before the burst's sets"), sent);
         }
     }
-    sent
+    panic!("no state set announced level {level}: {} sets", sent.len());
+}
+
+fn first_state_set(hub: &ClusterHub, board: &Board) -> Instant {
+    let deadline = Instant::now() + SETTLE;
+    std::iter::from_fn(|| hub.next_sent(deadline.saturating_duration_since(Instant::now())))
+        .find(|datagram| datagram.source == board.address && is_state_page(datagram))
+        .map(|datagram| datagram.at)
+        .expect("the node announces its lamps' state")
+}
+
+fn is_pulse(datagram: &HubDatagram) -> bool {
+    decode(&datagram.bytes).is_ok_and(|decoded| matches!(decoded.frame, Frame::Pulse(_)))
+}
+
+fn lamp_level(datagram: &HubDatagram) -> Option<u8> {
+    let Ok(Frame::LampState(page)) = decode(&datagram.bytes).map(|decoded| decoded.frame) else {
+        return None;
+    };
+    page.elements().find_map(|element| match element {
+        StateElement::Lamp(state) if state.lamp == LAMP => state.level,
+        StateElement::Lamp(_) | StateElement::Part(_) => None,
+    })
 }
 
 fn is_state_page(datagram: &HubDatagram) -> bool {
@@ -262,19 +307,34 @@ fn a_page_held_up_on_its_way_out_keeps_the_next_one_a_page_gap_behind_it() {
 
 #[test]
 fn a_burst_of_commands_goes_out_as_state_sets_a_coalescing_window_apart() {
-    let (hub, first, _second) = running_pair();
-    while hub.next_sent(CLOCK_GRAIN).is_some() {}
-    let burst_until = Instant::now() + BURST;
-    let mut commands = 0_u32;
-    for level in (1..=u64::from(u8::MAX - 1)).cycle().take_while(|_| Instant::now() < burst_until) {
-        first.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/target-state", &json!({ "power": "on", "level": level }).to_string());
-        commands += 1;
+    let hub = Arc::new(ClusterHub::new());
+    let first = node_on(&hub, &FIRST);
+    first.commission_lamp_1_in_group_5();
+    first.join(0);
+    let announced = first_state_set(&hub, &FIRST);
+    let mut pulses = 0_u32;
+    let quiet = hub.hold_next_send(move |sent| {
+        pulses += u32::from(sent.source == FIRST.address && is_pulse(sent));
+        pulses == QUIET_PULSES
+    });
+    assert!(quiet.wait_held(SETTLE).is_some(), "the quiet node's pulse is held on its way out");
+    let since = Instant::now();
+    for level in 1..=BURST_COMMANDS {
+        first.light(level);
     }
-    let sent = sent_by(&hub, &FIRST, COALESCE * 2, is_state_page);
+    let burst = hub.hold_next_send(|sent| sent.source == FIRST.address && is_state_page(sent));
+    quiet.release();
+    let composed = burst.wait_held(SETTLE).expect("the burst's set is held on its way out");
+    first.light(BURST_COMMANDS + 1);
+    burst.release();
+    let (taken, sent) = pulse_then_state_sets_until_level(&hub, &FIRST, since, BURST_COMMANDS + 1);
+    assert!(composed < announced + REFRESH_QUIET, "a periodic refresh could not force the burst's set");
+    assert_eq!(sent.len(), 2, "the burst's commands in one set, the one lit while it waited in the next: {sent:?}");
+    let waited = composed.saturating_duration_since(taken);
+    assert!(waited + CLOCK_GRAIN >= COALESCE, "the burst went out {waited:?} after it was taken, inside the coalescing window");
     let gaps = gaps(&sent);
-    assert!(u32::try_from(sent.len()).unwrap_or(u32::MAX) < commands, "{commands} commands, {} sets", sent.len());
     let held_back = PAGE_GAP + CLOCK_GRAIN;
-    assert!(gaps.iter().all(|gap| *gap + held_back >= COALESCE), "sets closer than the coalescing window: {gaps:?}");
+    assert!(!gaps.is_empty() && gaps.iter().all(|gap| *gap + held_back >= COALESCE), "sets closer than the coalescing window: {gaps:?}");
 }
 
 #[test]
@@ -300,6 +360,7 @@ fn a_lamp_command_put_on_one_node_lights_the_lamp_on_its_owner_s_wire_only_and_c
     second.send("PATCH", "/api/v1/cluster", r#"{"accept_single_lamps":true}"#);
     let path = format!("/api/v1/cluster/nodes/{SECOND_NODE}/lamps/{LAMP}");
     first.wait(&path, "/source", &json!("cached"));
+    assert!(try_wait_until(|| first.hears_accepting_lamps(SECOND_NODE), SETTLE), "{}", first.read("/api/v1/cluster/status"));
     let marks = (first.frames_after(0).len(), second.frames_after(0).len());
     let answer = first.send("PUT", &format!("{path}/target-state"), &json!({ "power": "on", "level": LEVEL }).to_string());
     assert_eq!(answer["status"], "sent", "{answer}");

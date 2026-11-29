@@ -27,6 +27,17 @@ pub fn wait_until(mut condition: impl FnMut() -> bool, timeout: Duration) {
     panic!("condition not satisfied within {timeout:?}");
 }
 
+pub fn spin_until(mut condition: impl FnMut() -> bool, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if condition() {
+            return true;
+        }
+        thread::yield_now();
+    }
+    condition()
+}
+
 pub fn try_wait_until(mut condition: impl FnMut() -> bool, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {

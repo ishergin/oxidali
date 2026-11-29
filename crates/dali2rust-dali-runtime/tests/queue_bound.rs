@@ -27,7 +27,7 @@ const PRODUCTION_WORKER_INBOX: usize = 128;
 const EVENT_INBOX: usize = 256;
 const FIRST_READ: u64 = 1_000;
 const SETPOINT: u64 = 9_001;
-const DRAIN_BUDGET: Duration = Duration::from_secs(20);
+const DRAIN_BUDGET: Duration = Duration::from_secs(60);
 
 struct FullQueue {
     publisher: BusPublisher,

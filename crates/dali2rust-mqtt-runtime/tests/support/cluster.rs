@@ -133,6 +133,7 @@ pub struct FakeCluster {
     own: u8,
     shares_inputs: Mutex<bool>,
     device_reads: AtomicU32,
+    list_ends: Mutex<BTreeMap<u8, u32>>,
     world: SharedWorld,
     face: Mutex<ClusterFace>,
     identity: Mutex<ClusterIdentity>,
@@ -141,7 +142,7 @@ pub struct FakeCluster {
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, shares_inputs: Mutex::new(true), device_reads: AtomicU32::new(0), world: Arc::clone(world), face: Mutex::new(face), identity })
+        Arc::new(Self { own, shares_inputs: Mutex::new(true), device_reads: AtomicU32::new(0), list_ends: Mutex::default(), world: Arc::clone(world), face: Mutex::new(face), identity })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -155,6 +156,11 @@ impl FakeCluster {
 
     pub fn input_device_reads(&self) -> u32 {
         self.device_reads.load(Ordering::Relaxed)
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file reads a node's devices")]
+    pub fn input_list_ends(&self, node: u8) -> u32 {
+        self.list_ends.lock().unwrap_or_else(PoisonError::into_inner).get(&node).copied().unwrap_or(0)
     }
 
     pub fn set_shares_inputs(&self, shares: bool) {
@@ -333,7 +339,10 @@ impl ClusterInputsHttpState for FakeCluster {
 
     fn input_device(&self, node: u8, index: usize) -> Option<ClusterInputDeviceDto> {
         self.device_reads.fetch_add(1, Ordering::Relaxed);
-        let ((adapter_id, short_address), device, source) = self.input_device_at(node, index)?;
+        let Some(((adapter_id, short_address), device, source)) = self.input_device_at(node, index) else {
+            *self.list_ends.lock().unwrap_or_else(PoisonError::into_inner).entry(node).or_default() += 1;
+            return None;
+        };
         Some(ClusterInputDeviceDto {
             node,
             source,

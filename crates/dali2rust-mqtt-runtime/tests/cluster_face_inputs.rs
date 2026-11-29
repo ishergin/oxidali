@@ -261,6 +261,7 @@ fn a_device_a_renamed_neighbour_drops_is_retracted_under_the_name_it_was_shown_u
     let world = two_node_world();
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
     wait_for_any(&face.mock, NEIGHBOUR_BUTTON);
+    wait_for_any(&face.mock, NEIGHBOUR_OCCUPANCY);
     edit_node(&world, NEIGHBOUR, |node| {
         node.controller_id = "ctl9".to_owned();
         node.inputs = Some(inputs_of(&[((0, 4), WorldInputDevice::named("Porch", &[(0, PUSH_BUTTON)]))]));
@@ -294,10 +295,11 @@ fn presses_of_an_instance_the_face_does_not_show_reread_the_node_once() {
     let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
     wait_for_payload(&face.mock, &inputs_availability(NEIGHBOUR), "online");
     wait_for_any(&face.mock, OWN_BUTTON);
-    let before = cluster.input_device_reads();
+    let swept = Arc::clone(&cluster);
+    wait_until(move || swept.input_list_ends(NEIGHBOUR) == 1, WAIT_S);
     let _ = face.publisher.try_publish(BusChannel::Events, registry_event(neighbour_press(Some(0))));
-    let rereads = Arc::clone(&cluster);
-    wait_until(move || rereads.input_device_reads() > before, WAIT_S);
+    let rescanned = Arc::clone(&cluster);
+    wait_until(move || rescanned.input_list_ends(NEIGHBOUR) == 2, WAIT_S);
     let after = cluster.input_device_reads();
     let _ = face.publisher.try_publish(BusChannel::Events, registry_event(neighbour_press(Some(0))));
     let rereads = Arc::clone(&cluster);

@@ -198,7 +198,7 @@ fn the_refresh_resends_both_sets_unchanged_at_the_nodes_phase() {
     let node = 3;
     let mut rig = Rig::new(node, ONE_LAMP);
     let at_ms = first_refresh_ms(node) + TIMING.info_refresh_ms();
-    let started_ms = at_ms - TIMING.info_refresh_ms() / 2 - TIMING.info_coalesce_ms() * 4;
+    let started_ms = at_ms - TIMING.info_refresh_quiet_ms() - TIMING.info_coalesce_ms() * 4;
     rig.run(started_ms, at_ms + TIMING.info_coalesce_ms());
     let sets = rig.sets(Subject::State);
     assert_eq!((sets.len(), sets.last()), (2, Some(&at_ms)), "the first set, then the refresh: {sets:?}");
@@ -210,7 +210,7 @@ fn a_refresh_within_half_a_period_of_the_last_set_is_skipped() {
     let node = 3;
     let mut rig = Rig::settled(node);
     let at_ms = first_refresh_ms(node);
-    assert!(at_ms - SETTLED_MS < TIMING.info_refresh_ms() / 2, "the settling set is recent at the first refresh");
+    assert!(at_ms - SETTLED_MS < TIMING.info_refresh_quiet_ms(), "the settling set is recent at the first refresh");
     rig.run(SETTLED_MS, at_ms + TIMING.info_coalesce_ms());
     assert!(rig.sent.is_empty(), "the receivers are fresh, so nothing is resent: {:?}", rig.sent);
 }

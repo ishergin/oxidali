@@ -273,11 +273,12 @@ fn copy_numbers(sent: &HubDatagram, source: [u8; 4]) -> Option<Vec<u8>> {
     whole.then(|| numbers.collect())
 }
 
-fn lets_go(hub: &ClusterHub, source: [u8; 4], (kept, dropped): (u8, u8)) -> bool {
+fn announces(hub: &ClusterHub, source: [u8; 4], since: Instant, (kept, missing): (u8, u8)) -> bool {
     let deadline = Instant::now() + ROUND;
     std::iter::from_fn(|| hub.next_sent(deadline.saturating_duration_since(Instant::now())))
+        .filter(|sent| sent.at >= since)
         .filter_map(|sent| copy_numbers(&sent, source))
-        .any(|numbers| numbers.contains(&kept) && !numbers.contains(&dropped))
+        .any(|numbers| numbers.contains(&kept) && !numbers.contains(&missing))
 }
 
 fn quick(hub: &Arc<ClusterHub>, board: &Board) -> Node {
@@ -315,11 +316,12 @@ fn a_replaced_home_node_takes_its_block_back_from_a_neighbour_s_copies() {
     keeper.send("PUT", "/api/v1/cluster/channel-parts/0/3", &part_body(&corridor));
     keeper.send("PUT", "/api/v1/cluster/channel-parts/0/4", &part_body(&porch));
     assert!(try_wait_until(|| keeper.stat("copies_stored_total") == 2, ROUND), "{:?}", keeper.read("/api/v1/stats"));
+    let deleting = Instant::now();
     let deleted = home.router.dispatch("DELETE", "/api/v1/cluster/channels/1", br#"{"revision":1}"#).status;
     assert_eq!(deleted, NO_CONTENT);
     let judged = || keeper.part_link(1, 4) == "orphan";
     assert!(try_wait_until(judged, ROUND), "{:?}", keeper.read("/api/v1/cluster/nodes/1/channel-parts"));
-    assert!(lets_go(&hub, SECOND.address, (0, 1)), "the keeper still announces the copy of the deleted record");
+    assert!(announces(&hub, SECOND.address, deleting, (0, 1)), "the keeper still announces the copy of the deleted record");
     drop(home);
     let replaced = quick(&hub, &REPLACEMENT);
     replaced.join(0);
@@ -337,11 +339,14 @@ fn a_home_node_replaced_while_its_keeper_went_unheard_takes_its_block_back_late(
     keeper.settled();
     let corridor = home.send("POST", "/api/v1/cluster/channels", r#"{"name":"Corridor"}"#);
     let porch = home.send("POST", "/api/v1/cluster/channels", r#"{"name":"Porch"}"#);
+    let parting = Instant::now();
     keeper.send("PUT", "/api/v1/cluster/channel-parts/0/3", &part_body(&corridor));
+    assert!(announces(&hub, SECOND.address, parting, (0, 1)), "the keeper announces the corridor's copy alone first");
     keeper.send("PUT", "/api/v1/cluster/channel-parts/0/4", &part_body(&porch));
     assert!(try_wait_until(|| keeper.stat("copies_stored_total") == 2, ROUND), "{:?}", keeper.read("/api/v1/stats"));
+    let deleting = Instant::now();
     assert_eq!(home.router.dispatch("DELETE", "/api/v1/cluster/channels/1", br#"{"revision":1}"#).status, NO_CONTENT);
-    assert!(lets_go(&hub, SECOND.address, (0, 1)), "the keeper still announces the copy of the deleted record");
+    assert!(announces(&hub, SECOND.address, deleting, (0, 1)), "the keeper still announces the copy of the deleted record");
     drop(home);
     hub.lose_sends(|_| true);
     let replaced = quick(&hub, &REPLACEMENT);

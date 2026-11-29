@@ -8,7 +8,7 @@ check:
 
 [doc("Run the host tests (all targets, no doc-tests).")]
 test:
-    cargo test --target {{default_host}} --all-targets {{host_crates}}
+    cargo test --target {{default_host}} --all-targets --no-fail-fast {{host_crates}}
 
 [doc("Delete .o files older than DAYS from target/*/deps.")]
 gc DAYS='7':

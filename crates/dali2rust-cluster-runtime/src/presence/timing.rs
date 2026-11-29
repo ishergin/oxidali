@@ -13,6 +13,8 @@ const COALESCE_PER_PERIOD: u32 = 8;
 
 const REFRESH_PERIODS: u32 = 30;
 
+const REFRESH_QUIET_PARTS: u32 = 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PresenceTiming {
     pulse_period_ms: u32,
@@ -43,6 +45,10 @@ impl PresenceTiming {
 
     pub const fn info_refresh_ms(self) -> u32 {
         self.pulse_period_ms.saturating_mul(REFRESH_PERIODS)
+    }
+
+    pub const fn info_refresh_quiet_ms(self) -> u32 {
+        self.info_refresh_ms() / REFRESH_QUIET_PARTS
     }
 
     pub const fn block_round_ms(self) -> u32 {
