@@ -195,7 +195,7 @@ fn a_slider_on_one_node_reaches_the_other_as_its_last_setpoint_and_not_as_a_burs
     };
     let (lead, rest) = SLIDER_LEVELS.split_first().expect("a slider moves");
     slide(lead);
-    assert!(held.wait_held(SETTLE), "the first setpoint is on its way out");
+    assert!(held.wait_held(SETTLE).is_some(), "the first setpoint is on its way out");
     rest.iter().for_each(slide);
     held.release();
     let settled = || {
@@ -278,7 +278,7 @@ fn a_step_still_waiting_when_the_cluster_goes_off_is_counted_and_never_sent_late
     both_send_and_accept_group_5(&first, &second);
     let held = hub.hold_next_send(|sent| sent.source == FIRST.address && is_command(sent));
     step_up_group_5(&first);
-    assert!(held.wait_held(SETTLE), "the first step is on its way out");
+    assert!(held.wait_held(SETTLE).is_some(), "the first step is on its way out");
     for _ in 1..HELD_STEPS {
         step_up_group_5(&first);
     }

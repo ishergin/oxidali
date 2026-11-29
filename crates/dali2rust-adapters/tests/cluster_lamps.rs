@@ -32,8 +32,7 @@ const CLOCK_GRAIN: Duration = Duration::from_millis(1);
 const COALESCE: Duration = Duration::from_millis(PULSE_PERIOD_MS as u64 / 8);
 const BURST_COMMANDS: u8 = 5;
 const QUIET_PULSES: u32 = 2;
-const QUIET_PARTS_OF_REFRESH: u64 = 2;
-const REFRESH_QUIET: Duration = Duration::from_millis(TIMING.info_refresh_ms() as u64 / QUIET_PARTS_OF_REFRESH);
+const REFRESH_QUIET: Duration = Duration::from_millis(TIMING.info_refresh_quiet_ms() as u64);
 const TIMING: PresenceTiming = PresenceTiming::every_ms(PULSE_PERIOD_MS);
 const STALL: Duration = Duration::from_millis(8);
 const WATCH: Duration = Duration::from_secs(2);
@@ -91,7 +90,7 @@ impl Node {
         self.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/binding", &json!({ "physical_short_address": SHORT }).to_string());
         let reads = r#"{"attribute_groups":["groups"],"memory_banks":"none"}"#;
         self.send("POST", "/api/v1/adapters/0/physical-devices/0/attribute-reads", reads);
-        wait_within(&self.router, "/api/v1/adapters/0/physical-devices/0/attributes", "/attributes/groups/membership/value", &json!(1 << GROUP), SCAN_PATIENCE);
+        self.wait("/api/v1/adapters/0/physical-devices/0/attributes", "/attributes/groups/membership/value", &json!(1 << GROUP));
     }
 
     fn light(&self, level: u8) {
@@ -188,16 +187,23 @@ fn announced_by(hub: &ClusterHub, board: &Board, window: Duration) -> (Vec<Insta
     (sent, inputs)
 }
 
-fn state_sets_until_level(hub: &ClusterHub, board: &Board, since: Instant, level: u8) -> Vec<Instant> {
+fn pulse_then_state_sets_until_level(hub: &ClusterHub, board: &Board, since: Instant, level: u8) -> (Instant, Vec<Instant>) {
     let deadline = Instant::now() + SETTLE;
+    let mut pulse = None;
     let mut sent = Vec::new();
     while let Some(datagram) = hub.next_sent(deadline.saturating_duration_since(Instant::now())) {
-        if datagram.source != board.address || datagram.at < since || !is_state_page(&datagram) {
+        if datagram.source != board.address || datagram.at < since {
+            continue;
+        }
+        if is_pulse(&datagram) {
+            pulse.get_or_insert(datagram.at);
+        }
+        if !is_state_page(&datagram) {
             continue;
         }
         sent.push(datagram.at);
         if lamp_level(&datagram) == Some(level) {
-            return sent;
+            return (pulse.expect("the held pulse left before the burst's sets"), sent);
         }
     }
     panic!("no state set announced level {level}: {} sets", sent.len());
@@ -307,24 +313,28 @@ fn a_burst_of_commands_goes_out_as_state_sets_a_coalescing_window_apart() {
     first.join(0);
     let announced = first_state_set(&hub, &FIRST);
     let mut pulses = 0_u32;
-    let held = hub.hold_next_send(move |sent| {
+    let quiet = hub.hold_next_send(move |sent| {
         pulses += u32::from(sent.source == FIRST.address && is_pulse(sent));
         pulses == QUIET_PULSES
     });
-    assert!(held.wait_held(SETTLE), "the quiet node's pulse is held on its way out");
+    assert!(quiet.wait_held(SETTLE).is_some(), "the quiet node's pulse is held on its way out");
+    let since = Instant::now();
     for level in 1..=BURST_COMMANDS {
         first.light(level);
     }
-    let released = Instant::now();
-    assert!(released < announced + REFRESH_QUIET, "a periodic refresh could not run among the burst's sets");
-    held.release();
-    let sent = state_sets_until_level(&hub, &FIRST, released, BURST_COMMANDS);
-    assert!(sent.len() < usize::from(BURST_COMMANDS), "{BURST_COMMANDS} commands, {} sets", sent.len());
-    let waited = sent.first().map(|at| at.saturating_duration_since(released));
-    assert!(waited.map(|waited| waited + CLOCK_GRAIN) >= Some(COALESCE), "the burst went out {waited:?} after it was taken, inside the coalescing window");
+    let burst = hub.hold_next_send(|sent| sent.source == FIRST.address && is_state_page(sent));
+    quiet.release();
+    let composed = burst.wait_held(SETTLE).expect("the burst's set is held on its way out");
+    first.light(BURST_COMMANDS + 1);
+    burst.release();
+    let (taken, sent) = pulse_then_state_sets_until_level(&hub, &FIRST, since, BURST_COMMANDS + 1);
+    assert!(composed < announced + REFRESH_QUIET, "a periodic refresh could not force the burst's set");
+    assert!(sent.len() <= usize::from(BURST_COMMANDS), "{} commands, {} sets", BURST_COMMANDS + 1, sent.len());
+    let waited = composed.saturating_duration_since(taken);
+    assert!(waited + CLOCK_GRAIN >= COALESCE, "the burst went out {waited:?} after it was taken, inside the coalescing window");
     let gaps = gaps(&sent);
     let held_back = PAGE_GAP + CLOCK_GRAIN;
-    assert!(gaps.iter().all(|gap| *gap + held_back >= COALESCE), "sets closer than the coalescing window: {gaps:?}");
+    assert!(!gaps.is_empty() && gaps.iter().all(|gap| *gap + held_back >= COALESCE), "sets closer than the coalescing window: {gaps:?}");
 }
 
 #[test]

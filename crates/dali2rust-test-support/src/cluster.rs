@@ -37,14 +37,14 @@ struct Gate {
 
 #[derive(Default)]
 struct GateState {
-    held: bool,
+    held_at: Option<Instant>,
     released: bool,
 }
 
 impl Gate {
-    fn hold_the_sender(&self) {
+    fn hold_the_sender(&self, at: Instant) {
         let mut state = lock(&self.state);
-        state.held = true;
+        state.held_at = Some(at);
         self.changed.notify_all();
         while !state.released {
             state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
@@ -56,22 +56,23 @@ impl Gate {
         self.changed.notify_all();
     }
 
-    fn wait_held(&self, timeout: Duration) -> bool {
+    fn wait_held(&self, timeout: Duration) -> Option<Instant> {
         let state = lock(&self.state);
         let (state, _) = self
             .changed
-            .wait_timeout_while(state, timeout, |state| !state.held)
+            .wait_timeout_while(state, timeout, |state| state.held_at.is_none())
             .unwrap_or_else(PoisonError::into_inner);
-        state.held
+        state.held_at
     }
 }
 
+#[must_use = "dropping the handle releases the send"]
 pub struct HeldSend {
     gate: Arc<Gate>,
 }
 
 impl HeldSend {
-    pub fn wait_held(&self, timeout: Duration) -> bool {
+    pub fn wait_held(&self, timeout: Duration) -> Option<Instant> {
         self.gate.wait_held(timeout)
     }
 
@@ -165,7 +166,9 @@ impl ClusterHub {
 
     pub fn hold_next_send(&self, matching: impl FnMut(&HubDatagram) -> bool + Send + 'static) -> HeldSend {
         let gate = Arc::new(Gate::default());
-        lock(&self.state).hold = Some((Box::new(matching), Arc::clone(&gate)));
+        let mut state = lock(&self.state);
+        assert!(state.hold.is_none(), "one send is held at a time");
+        state.hold = Some((Box::new(matching), Arc::clone(&gate)));
         HeldSend { gate }
     }
 
@@ -199,7 +202,7 @@ impl ClusterLink for HubEnd {
         let probe = HubDatagram { source: self.source, bytes: datagram.to_vec(), at: Instant::now() };
         let held = lock(&self.state).take_hold(&probe);
         if let Some(gate) = held {
-            gate.hold_the_sender();
+            gate.hold_the_sender(probe.at);
         }
         let datagram = HubDatagram { source: self.source, bytes: datagram.to_vec(), at: Instant::now() };
         let mut state = lock(&self.state);
@@ -306,21 +309,24 @@ mod tests {
         let hub = Arc::new(ClusterHub::new());
         let (a, b) = (Arc::new(hub.attach()), hub.attach());
         let held = hub.hold_next_send(|datagram| datagram.bytes == PULSE);
+        let before = Instant::now();
         let sender = std::thread::spawn({
             let a = Arc::clone(&a);
-            move || {
-                a.send(PULSE).expect("send");
-                a.send(PULSE).expect("send");
-            }
+            move || a.send(PULSE).expect("send")
         });
-        assert!(held.wait_held(PATIENCE), "the first pulse is held");
-        b.send(HELLO).expect("another end still sends");
-        assert_eq!(hub.next_sent(PATIENCE).map(|sent| sent.bytes), Some(HELLO.to_vec()), "only the held send waits");
+        let held_at = held.wait_held(PATIENCE).expect("the first pulse is held");
+        assert!(held_at >= before, "the hold is stamped when the send reached the hub");
+        let unheld_source = b.source();
+        let unheld = std::thread::spawn(move || b.send(PULSE).expect("send"));
+        let next = hub.next_sent(PATIENCE).expect("a second matching send is not held");
+        assert_eq!((next.source, next.bytes), (unheld_source, PULSE.to_vec()), "only the first matching send waits");
+        unheld.join().expect("the unheld sender returns");
         assert_eq!(hub.next_sent(BRIEF_WAIT), None, "the held pulse has not left");
-        held.release();
-        sender.join().expect("the sender returns once released");
-        let left: Vec<Vec<u8>> = std::iter::from_fn(|| hub.next_sent(BRIEF_WAIT)).map(|sent| sent.bytes).collect();
-        assert_eq!(left, [PULSE.to_vec(), PULSE.to_vec()], "both pulses left once released, the second one unheld");
+        drop(held);
+        sender.join().expect("the sender returns once the handle is dropped");
+        let left = hub.next_sent(PATIENCE).expect("the held pulse leaves");
+        assert_eq!((left.source, left.bytes), (a.source(), PULSE.to_vec()));
+        assert!(left.at >= held_at, "a held send is stamped when it leaves");
     }
 
     #[test]
