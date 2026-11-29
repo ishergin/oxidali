@@ -261,6 +261,7 @@ fn a_device_a_renamed_neighbour_drops_is_retracted_under_the_name_it_was_shown_u
     let world = two_node_world();
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
     wait_for_any(&face.mock, NEIGHBOUR_BUTTON);
+    wait_for_any(&face.mock, NEIGHBOUR_OCCUPANCY);
     edit_node(&world, NEIGHBOUR, |node| {
         node.controller_id = "ctl9".to_owned();
         node.inputs = Some(inputs_of(&[((0, 4), WorldInputDevice::named("Porch", &[(0, PUSH_BUTTON)]))]));

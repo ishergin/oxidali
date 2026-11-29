@@ -6,7 +6,7 @@ use dali2rust_adapters::dali::MockDaliTransport;
 use dali2rust_adapters::BusStackRuntime;
 use dali2rust_api::http::router::Router;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
-use dali2rust_test_support::{try_wait_until, ClusterHub};
+use dali2rust_test_support::{try_wait_until, ClusterHub, HubDatagram};
 use serde_json::{json, Value};
 
 mod cluster_node;
@@ -100,6 +100,10 @@ fn commands_from(hub: &ClusterHub, board: &Board, window: Duration) -> Vec<Comma
         }
     }
     commands
+}
+
+fn is_command(sent: &HubDatagram) -> bool {
+    matches!(decode(&sent.bytes).map(|decoded| decoded.frame), Ok(Frame::Command(_)))
 }
 
 fn both_send_and_accept_group_5(first: &Node, second: &Node) {
@@ -266,10 +270,14 @@ fn a_lost_step_leaves_the_segments_apart_until_the_next_setpoint_brings_them_tog
 fn a_step_still_waiting_when_the_cluster_goes_off_is_counted_and_never_sent_late() {
     let (hub, first, second) = running_pair();
     both_send_and_accept_group_5(&first, &second);
-    for _ in 0..HELD_STEPS {
+    let held = hub.hold_next_send(|sent| sent.source == FIRST.address && is_command(sent));
+    step_up_group_5(&first);
+    assert!(held.wait_held(SETTLE), "the first step is on its way out");
+    for _ in 1..HELD_STEPS {
         step_up_group_5(&first);
     }
     first.send("PATCH", "/api/v1/cluster", r#"{"enabled":false}"#);
+    held.release();
     let settled = || {
         let (sent, dropped) = (first.stat("commands_sent_total"), first.stat("relative_verbs_dropped_total"));
         first.stat("commands_forwarded_total") == HELD_STEPS_COUNT && sent.saturating_add(dropped) == HELD_STEPS_COUNT
