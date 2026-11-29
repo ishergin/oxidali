@@ -240,14 +240,25 @@ impl Announcement {
 }
 
 fn build_discovery(out: &HaOut<'_>, adapter_id: u8, entity: Entity) -> Option<Announcement> {
+    let own = out.session.role.publishes_own();
     match entity {
-        Entity::Lamp(lamp_id) => Some(build_lamp(out, adapter_id, lamp_id)),
-        Entity::Group(group_id) => Some(build_group(out, adapter_id, group_id)),
+        Entity::Lamp(lamp_id) => own.then(|| build_lamp(out, adapter_id, lamp_id)),
+        Entity::Group(group_id) if own => Some(build_group(out, adapter_id, group_id)),
+        Entity::Group(group_id) => Some(Announcement::retraction(group_topic(out.topics, adapter_id, group_id))),
         Entity::Input(short_address, instance_number) => {
             build_input(out, adapter_id, short_address, instance_number)
         }
-        Entity::SceneSelect => Some(build_scene_select(out, adapter_id)),
+        Entity::SceneSelect if own => Some(build_scene_select(out, adapter_id)),
+        Entity::SceneSelect => Some(Announcement::retraction(scene_select_topic(out.topics, adapter_id))),
     }
+}
+
+fn group_topic(topics: &HaTopics, adapter_id: u8, group_id: u8) -> String {
+    topics.discovery_topic(LIGHT, &HaTopics::group_object_id(adapter_id, group_id))
+}
+
+fn scene_select_topic(topics: &HaTopics, adapter_id: u8) -> String {
+    topics.discovery_topic(SELECT, &HaTopics::scene_select_object_id(adapter_id))
 }
 
 #[inline(never)]
@@ -265,7 +276,7 @@ fn build_lamp(out: &HaOut<'_>, adapter_id: u8, lamp_id: u8) -> Announcement {
 
 #[inline(never)]
 fn build_group(out: &HaOut<'_>, adapter_id: u8, group_id: u8) -> Announcement {
-    let topic = out.topics.discovery_topic(LIGHT, &HaTopics::group_object_id(adapter_id, group_id));
+    let topic = group_topic(out.topics, adapter_id, group_id);
     match out.ports.read_port.ha_group_view(adapter_id, group_id) {
         Some(group) => {
             Announcement::config(topic, group_discovery_json(out.topics, &out.device(), adapter_id, &group))
@@ -276,7 +287,7 @@ fn build_group(out: &HaOut<'_>, adapter_id: u8, group_id: u8) -> Announcement {
 
 #[inline(never)]
 fn build_scene_select(out: &HaOut<'_>, adapter_id: u8) -> Announcement {
-    let topic = out.topics.discovery_topic(SELECT, &HaTopics::scene_select_object_id(adapter_id));
+    let topic = scene_select_topic(out.topics, adapter_id);
     let scenes = out.ports.read_port.ha_scene_views(adapter_id);
     if scenes.is_empty() {
         return Announcement::retraction(topic);

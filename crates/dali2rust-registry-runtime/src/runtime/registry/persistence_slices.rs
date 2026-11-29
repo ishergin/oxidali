@@ -306,7 +306,7 @@ pub struct PersistablePoliciesSlice {
     pub exceptions: Vec<PolicyException>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct PersistableHomeAssistantSettingsSlice {
     pub enabled: bool,
     pub broker_host: String,
@@ -320,6 +320,7 @@ pub struct PersistableHomeAssistantSettingsSlice {
     pub retain_state: bool,
     pub retain_discovery: bool,
     pub expose_input_devices: bool,
+    pub show_cluster: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

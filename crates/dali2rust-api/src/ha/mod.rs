@@ -1,6 +1,7 @@
 pub mod brightness;
 pub mod command;
 pub mod discovery;
+pub mod face;
 pub mod state;
 pub mod topics;
 

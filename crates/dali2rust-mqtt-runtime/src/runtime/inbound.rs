@@ -10,6 +10,7 @@ use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::MqttIncoming;
 
 use crate::runtime::bus_out::publish_command;
+use crate::runtime::face::handle_face_command;
 use crate::runtime::rule_traffic::{pace_rule_message, publish_rule_message};
 use crate::runtime::session::Session;
 use crate::runtime::worker::{MqttWorkerPorts, ServeTurn, WORKER_STACK};
@@ -17,7 +18,7 @@ use crate::runtime::worker::{MqttWorkerPorts, ServeTurn, WORKER_STACK};
 const WAIT_MS: u32 = 100;
 
 #[inline(never)]
-pub(super) fn serve_inbound(cx: &mut ServeTurn<'_>, topics: &HaTopics, session: &Session) -> bool {
+pub(super) fn serve_inbound(cx: &mut ServeTurn<'_>, topics: &HaTopics, session: &mut Session) -> bool {
     let now_ms = monotonic_ms();
     for message in cx.rules.pacer.take_due(now_ms) {
         publish_rule_message(cx.ports, &message);
@@ -36,15 +37,19 @@ pub(super) fn serve_inbound(cx: &mut ServeTurn<'_>, topics: &HaTopics, session: 
 fn route_inbound(
     cx: &mut ServeTurn<'_>,
     topics: &HaTopics,
-    session: &Session,
+    session: &mut Session,
     message: MqttIncoming,
     now_ms: u32,
 ) {
     let for_rules = session.rule_topics.follows(&message.topic);
-    let for_commands = !for_rules || topics.parse_command_topic(&message.topic).is_some();
+    let for_face = session.face.as_ref().is_some_and(|face| face.topics.parse_command_topic(&message.topic).is_some());
+    let for_commands = !(for_rules || for_face) || topics.parse_command_topic(&message.topic).is_some();
     if message.session != session.generation {
-        drop_stale(cx, &message, for_rules, for_commands);
+        drop_stale(cx, &message, for_rules, for_commands || for_face);
         return;
+    }
+    if let Some(face) = session.face.as_deref_mut().filter(|_| for_face) {
+        handle_face_command(cx.ports, face, &message);
     }
     if for_commands {
         bump(&cx.ports.counters.commands_received_total);
@@ -92,7 +97,7 @@ fn handle_command(
     }
 }
 
-fn lamp_command(
+pub(super) fn lamp_command(
     ports: &MqttWorkerPorts,
     adapter_id: u8,
     virtual_lamp_id: u8,

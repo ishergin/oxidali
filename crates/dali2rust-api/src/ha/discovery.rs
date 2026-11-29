@@ -15,7 +15,7 @@ pub struct HaDevice<'a> {
 }
 
 impl HaDevice<'_> {
-    fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         json!({
             "identifiers": [self.controller_id],
             "name": format!("DALI controller {}", self.controller_id),
@@ -43,7 +43,7 @@ pub fn supported_color_modes(caps: &CapabilityFlagsView) -> Vec<&'static str> {
     modes
 }
 
-fn entity_label(name: &str, fallback: impl FnOnce() -> String) -> String {
+pub(crate) fn entity_label(name: &str, fallback: impl FnOnce() -> String) -> String {
     if name.trim().is_empty() {
         fallback()
     } else {
@@ -51,22 +51,43 @@ fn entity_label(name: &str, fallback: impl FnOnce() -> String) -> String {
     }
 }
 
-fn base_payload(
-    topics: &HaTopics,
-    device: &HaDevice<'_>,
-    object_id: &str,
-    name: &str,
-) -> Map<String, Value> {
+pub(crate) struct EntityBase<'a> {
+    pub(crate) unique_id: String,
+    pub(crate) object_id: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) availability_topic: String,
+    pub(crate) device: Value,
+}
+
+impl<'a> EntityBase<'a> {
+    fn of(topics: &HaTopics, device: &HaDevice<'_>, object_id: &'a str, name: &'a str) -> Self {
+        Self {
+            unique_id: topics.unique_id(object_id),
+            object_id,
+            name,
+            availability_topic: topics.availability_topic(),
+            device: device.to_json(),
+        }
+    }
+}
+
+fn base_payload(topics: &HaTopics, device: &HaDevice<'_>, object_id: &str, name: &str) -> Map<String, Value> {
+    entity_payload(EntityBase::of(topics, device, object_id, name))
+}
+
+pub(crate) fn entity_payload(base: EntityBase<'_>) -> Map<String, Value> {
     let mut m = Map::new();
-    m.insert("name".into(), json!(name));
-    m.insert("unique_id".into(), json!(topics.unique_id(object_id)));
-    m.insert("object_id".into(), json!(object_id));
-    m.insert(
-        "availability_topic".into(),
-        json!(topics.availability_topic()),
-    );
-    m.insert("device".into(), device.to_json());
+    m.insert("name".into(), json!(base.name));
+    m.insert("unique_id".into(), json!(base.unique_id));
+    m.insert("object_id".into(), json!(base.object_id));
+    m.insert("availability_topic".into(), json!(base.availability_topic));
+    m.insert("device".into(), base.device);
     m
+}
+
+pub(crate) struct LightTopics {
+    pub(crate) state: String,
+    pub(crate) command: String,
 }
 
 fn light_payload(
@@ -78,7 +99,13 @@ fn light_payload(
     state_topic: String,
     command_topic: String,
 ) -> Map<String, Value> {
-    let mut m = base_payload(topics, device, object_id, name);
+    let base = EntityBase::of(topics, device, object_id, name);
+    light_entity_payload(base, caps, LightTopics { state: state_topic, command: command_topic })
+}
+
+pub(crate) fn light_entity_payload(base: EntityBase<'_>, caps: &CapabilityFlagsView, topics: LightTopics) -> Map<String, Value> {
+    let (state_topic, command_topic) = (topics.state, topics.command);
+    let mut m = entity_payload(base);
     m.insert("schema".into(), json!("json"));
     m.insert("state_topic".into(), json!(state_topic));
     m.insert("command_topic".into(), json!(command_topic));

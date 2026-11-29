@@ -9,6 +9,7 @@ use dali2rust_platform::mqtt::{
 };
 
 use crate::runtime::discovery::EntityKey;
+use crate::runtime::face::{FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::MqttWorkerPorts;
@@ -37,7 +38,7 @@ pub fn qos_of(settings: &HomeAssistantSettingsView) -> MqttQos {
 pub fn session_config(
     settings: &HomeAssistantSettingsView,
     password: String,
-    topics: &HaTopics,
+    will_topic: String,
 ) -> MqttSessionConfig {
     MqttSessionConfig {
         broker_host: settings.broker_host.clone(),
@@ -47,7 +48,7 @@ pub fn session_config(
         password,
         keep_alive: KEEP_ALIVE,
         last_will: Some(MqttLastWill {
-            topic: topics.availability_topic(),
+            topic: will_topic,
             payload: PAYLOAD_OFFLINE.as_bytes().to_vec(),
             qos: MqttQos::AtLeastOnce,
             retain: true,
@@ -75,6 +76,10 @@ pub fn announce_and_subscribe(
         .collect()
 }
 
+pub fn announce_online(client: &mut dyn MqttClient, topic: &str) -> Result<(), MqttError> {
+    client.publish(topic, PAYLOAD_ONLINE.as_bytes(), MqttQos::AtLeastOnce, true)
+}
+
 pub fn announce_offline(client: &mut dyn MqttClient, topics: &HaTopics) {
     let _ = client.publish(
         &topics.availability_topic(),
@@ -93,6 +98,9 @@ pub(super) struct Session {
     pub(super) announced: HashMap<EntityKey, u64>,
     pub(super) lamp_availability: HashMap<(u8, u8), bool>,
     pub(super) groups_dirty: HashSet<u8>,
+    pub(super) role: Role,
+    pub(super) face: Option<Box<FaceSync>>,
+    pub(super) retiring: Option<Box<Retirement>>,
 }
 
 impl Session {
@@ -105,6 +113,9 @@ impl Session {
             announced,
             lamp_availability,
             groups_dirty,
+            role,
+            face,
+            retiring: _,
         } = self;
         *gen_slot = generation;
         *subscriptions = Subscriptions::default();
@@ -113,6 +124,8 @@ impl Session {
         announced.clear();
         lamp_availability.clear();
         groups_dirty.clear();
+        *role = Role::Own;
+        *face = None;
     }
 
     pub(super) fn is_announced(&self, key: EntityKey) -> bool {
@@ -152,8 +165,9 @@ impl SettingsCache {
     }
 }
 
-pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView, password: &str) -> u64 {
+pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView, password: &str, role: &Role) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    role.hash(&mut hasher);
     settings.broker_host.hash(&mut hasher);
     settings.broker_port.hash(&mut hasher);
     settings.broker_username.hash(&mut hasher);
@@ -187,7 +201,7 @@ mod tests {
     fn the_will_is_part_of_the_session_and_is_always_retained() {
         let s = settings();
         let topics = topics_of(&s);
-        let cfg = session_config(&s, "secret".to_string(), &topics);
+        let cfg = session_config(&s, "secret".to_string(), topics.availability_topic());
         let will = cfg.last_will.expect("a session without a will lies on reset");
         assert_eq!(will.topic, "dali/ctl1/availability");
         assert_eq!(will.payload, PAYLOAD_OFFLINE.as_bytes());
@@ -203,7 +217,7 @@ mod tests {
         let mut client = MockMqttHandle::new(Arc::clone(&mock));
         let s = settings();
         let topics = topics_of(&s);
-        client.connect(&session_config(&s, String::new(), &topics)).unwrap();
+        client.connect(&session_config(&s, String::new(), topics.availability_topic())).unwrap();
         announce_and_subscribe(&mut client, &topics).unwrap();
 
         let birth = mock.published_on("dali/ctl1/availability");
@@ -219,7 +233,7 @@ mod tests {
         let mut client = MockMqttHandle::new(Arc::clone(&mock));
         let s = settings();
         let topics = topics_of(&s);
-        client.connect(&session_config(&s, String::new(), &topics)).unwrap();
+        client.connect(&session_config(&s, String::new(), topics.availability_topic())).unwrap();
         announce_offline(&mut client, &topics);
         let last = mock
             .published_on("dali/ctl1/availability")

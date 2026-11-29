@@ -10,10 +10,12 @@ use dali2rust_domain::registry::{
     HaPublishReadPort, HomeAssistantSecretReadPort, HomeAssistantSettingsApplyWatchPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
+use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::{MqttClient, MqttIncoming, MqttLink};
 
 use crate::counters::MqttCounters;
-use crate::runtime::dial::{ensure_session, park_after_failed_dial, ready, stand_down, DialPacer};
+use crate::runtime::dial::{ensure_session, park_after_failed_dial, ready, stand_down, DialFacts, DialPacer};
+use crate::runtime::face::{advance_face, advance_retirement, ClusterHaPorts, Role};
 use crate::runtime::discovery::{advance_job, DiscoveryJob};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::inbound::serve_inbound;
@@ -35,6 +37,7 @@ pub struct MqttWorkerPorts {
     pub adapter_count: u8,
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub rule_topics: Arc<dyn RuleTopicsReadPort>,
+    pub cluster: ClusterHaPorts,
 }
 
 pub fn spawn_mqtt_worker(
@@ -65,6 +68,7 @@ struct WorkerLoopState {
     config: SettingsCache,
     pacer: DialPacer,
     rules: RuleTopicCache,
+    role: Option<Role>,
 }
 
 #[inline(never)]
@@ -80,7 +84,7 @@ fn run(
     ports: MqttWorkerPorts,
 ) {
     let mut state = new_loop_state();
-    let WorkerLoopState { burst, session, topics, job, rule_budget, config, pacer, rules } = &mut *state;
+    let WorkerLoopState { burst, session, topics, job, rule_budget, config, pacer, rules, role } = &mut *state;
     WORKER_STACK.note("start");
     loop {
         config.refresh(&ports);
@@ -94,8 +98,13 @@ fn run(
             WORKER_STACK.note("stand-down");
             continue;
         }
-        if !ensure_session(&mut client, session, topics, job, settings, password, pacer, &ports, rules)
-        {
+        *role = Role::read(ports.cluster.face.as_ref(), role.as_ref());
+        let Some(role) = role.as_ref() else {
+            park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);
+            continue;
+        };
+        let dial = DialFacts { settings, password, role };
+        if !ensure_session(&mut client, session, topics, job, dial, pacer, &ports, rules) {
             park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);
             continue;
         }
@@ -153,4 +162,6 @@ fn serve_bus(
     let mut out = HaOut { client: client.as_mut(), session, topics, settings: cx.settings, ports: cx.ports };
     drain_bus(cx.ev_rx, burst, &mut out, job, rule_budget);
     advance_job(&mut out, job);
+    advance_face(&mut out, monotonic_ms());
+    advance_retirement(&mut out, monotonic_ms());
 }

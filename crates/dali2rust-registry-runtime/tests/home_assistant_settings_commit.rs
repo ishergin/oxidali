@@ -33,6 +33,7 @@ fn enable_broker(series: u64) -> HomeAssistantSettingsUpdateCommand {
         retain_state: false,
         retain_discovery: false,
         expose_input_devices: false,
+        show_cluster: false,
     }
 }
 

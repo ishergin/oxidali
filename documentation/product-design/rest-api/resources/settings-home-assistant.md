@@ -36,6 +36,8 @@
   `422 invalid_value` (обход ISSUE-145 в [`../../known-issues.md`](../../known-issues.md)).
 - `expose_input_devices` — глобальная половина гейта выставления устройств ввода
   (вторая половина — `ha_expose` устройства в [`input-devices.md`](input-devices.md)).
+- `show_cluster` — показать кластер в Home Assistant: узел хочет быть лицом кластера; по
+  умолчанию выключено ([`home-assistant-face.md`](../../runtime-modules/cluster/home-assistant-face.md)).
 
 По умолчанию мост выключен и брокер не задан — сам контроллер никуда не подключается;
 порт 1883, QoS 1, retain включён, префиксы — `homeassistant` и `dali` (дефолты самого

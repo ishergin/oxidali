@@ -146,6 +146,7 @@ mod tests {
                 faults: OwnFaults::default(),
                 held_by: None,
                 block: dali2rust_cluster_runtime::BlockState::Off,
+                face: dali2rust_domain::registry::ClusterFace::Off,
             };
             Self { own, nodes: Vec::new(), node_reads: AtomicU32::new(0) }
         }

@@ -217,6 +217,7 @@ export interface ControllerSummary {
     connected: boolean
     broker_url: string
     own_topics_refused: string[]
+    cluster_face: ClusterFace
   }
   cluster: { enabled: boolean }
   adapter_count: number
@@ -381,6 +382,20 @@ export interface ClusterOwn {
   unprotected_wire: boolean
   number_held_by: string | null
   block: ClusterBlockState
+  home_assistant_face: ClusterFace
+}
+
+export type ClusterFaceState =
+  | 'off'
+  | 'pending'
+  | 'publishing'
+  | 'another_node_publishes'
+  | 'conflict'
+  | 'face_silent'
+
+export interface ClusterFace {
+  state: ClusterFaceState
+  node: number | null
 }
 
 export type ClusterBlockState = 'off' | 'passive' | 'listening' | 'contested' | 'settled'
@@ -1493,6 +1508,7 @@ export type StatsMqtt = {
   rule_messages_lost_total: number
   subscriptions_refused_total: number
   own_topics_refused_total: number
+  cluster_commands_refused_total: number
 }
 
 export type StatsRules = {
@@ -1795,6 +1811,7 @@ export interface HomeAssistantSettings {
   retain_state: boolean
   retain_discovery: boolean
   expose_input_devices: boolean
+  show_cluster: boolean
 }
 
 export interface HomeAssistantSettingsPatch

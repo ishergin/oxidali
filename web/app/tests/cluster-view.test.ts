@@ -67,6 +67,7 @@ const own = (over: Partial<ClusterOwn> = {}): ClusterOwn => ({
   unprotected_wire: false,
   number_held_by: null,
   block: 'settled',
+  home_assistant_face: { state: 'off', node: null },
   ...over,
 })
 

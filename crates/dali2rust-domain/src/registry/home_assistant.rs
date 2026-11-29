@@ -68,6 +68,7 @@ pub struct HomeAssistantSettingsView {
     pub retain_state: bool,
     pub retain_discovery: bool,
     pub expose_input_devices: bool,
+    pub show_cluster: bool,
 }
 
 impl HomeAssistantSettingsView {

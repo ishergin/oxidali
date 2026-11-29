@@ -178,6 +178,13 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   orchestrator reports each part's stage in `ClusterLampsProgressEvent`, required
   (`APPLY_ORCHESTRATOR_REQUIRED_EVENTS`); at most a few arrive per channel, one batch at a
   time.
+- The Home Assistant bridge that is the cluster's face consumes `ClusterStateChangedEvent`
+  only as a wake: it re-reads the cluster caches through their read ports. A Home Assistant
+  command to a neighbour's lamp, a channel or a cluster scene becomes one
+  `ClusterCommandCommand` from `HomeAssistant`, published as the bridge publishes a lamp
+  command; a command the face refuses before the bus is logged and counted
+  (`mqtt.cluster_commands_refused_total`). Commands come at the pace of the broker's
+  messages, one per message.
 
 ## Required events
 

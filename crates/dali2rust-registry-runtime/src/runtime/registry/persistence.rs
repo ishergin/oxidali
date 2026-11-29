@@ -20,7 +20,7 @@ use super::dali_settings::decode_dali_settings_slice;
 use super::groups::{GroupMembershipRowRecord, GroupRecord};
 use super::persistence_slices::{
     PersistableAdapterSlice, PersistableGroupsSlice, PersistableHclSchedulesSlice,
-    PersistableHomeAssistantSettingsSlice, PersistablePhysicalDevicesSlice,
+    PersistablePhysicalDevicesSlice,
     PersistableDaliSettingsSlice, PersistablePollerSettingsSlice,
     PersistableDisplaySettingsSlice, PersistablePoliciesSlice, PersistableRedundancySettingsSlice,
     PersistableSceneSlice,
@@ -764,10 +764,11 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
         PersistenceSliceKind::PollerSettings => {
             decodes::<PersistablePollerSettingsSlice>(bytes, POLLER_SETTINGS_SLICE_VERSION)
         }
-        PersistenceSliceKind::HomeAssistantSettings => decodes::<PersistableHomeAssistantSettingsSlice>(
-            bytes,
-            HOME_ASSISTANT_SETTINGS_SLICE_VERSION,
-        ),
+        PersistenceSliceKind::HomeAssistantSettings => {
+            crate::runtime::registry::home_assistant_settings::decode_home_assistant_settings_slice(bytes)
+                .map(drop)
+                .map_err(|e| StoreError::Backend(e.to_string()))
+        }
         PersistenceSliceKind::DaliSettings => decode_dali_settings(bytes).map(drop),
         PersistenceSliceKind::RedundancySettings => {
             decodes::<PersistableRedundancySettingsSlice>(bytes, REDUNDANCY_SETTINGS_SLICE_VERSION)
@@ -1295,10 +1296,8 @@ fn hydrate_home_assistant_settings_slice(
         PersistenceSliceKind::HomeAssistantSettings,
         sink,
         |bytes| {
-            decode_slice::<PersistableHomeAssistantSettingsSlice>(
-                bytes,
-                HOME_ASSISTANT_SETTINGS_SLICE_VERSION,
-            )
+            crate::runtime::registry::home_assistant_settings::decode_home_assistant_settings_slice(bytes)
+                .map_err(|e| StoreError::Backend(e.to_string()))
         },
         crate::runtime::registry::home_assistant_settings::hydrate_home_assistant_settings_inner,
     );

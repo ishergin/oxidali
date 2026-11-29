@@ -39,7 +39,7 @@
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
 | Сообщения брокера | `MqttRuleMessageEvent` | MQTT bridge | правила (`when mqtt`) | **required** |
-| Кластер | `ClusterStateChangedEvent` | воркер кластера | WS | best-effort |
+| Кластер | `ClusterStateChangedEvent` | воркер кластера | WS, мост Home Assistant (лицо, только пробуждение) | best-effort |
 | Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS | **required** |
 | Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
 | Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |

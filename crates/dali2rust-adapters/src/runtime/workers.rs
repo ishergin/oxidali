@@ -435,10 +435,12 @@ pub(crate) struct MqttWorkerDeps {
     pub adapter_count: u8,
 }
 
+pub(crate) type MqttSlice = (MqttWorkerDeps, dali2rust_mqtt_runtime::ClusterHaPorts);
+
 fn spawn_mqtt_worker_thread(
     ev_rx: BusSubscriberRx,
     bus_id: BusId,
-    deps: MqttWorkerDeps,
+    (deps, cluster): MqttSlice,
     counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
 ) -> std::thread::JoinHandle<()> {
     dali2rust_mqtt_runtime::spawn_mqtt_worker(
@@ -459,6 +461,7 @@ fn spawn_mqtt_worker_thread(
             adapter_count: deps.adapter_count,
             role: deps.role,
             rule_topics: deps.rule_topics,
+            cluster,
         },
     )
 }
@@ -819,7 +822,7 @@ pub(crate) struct WorkerSpawnInputs {
     pub interactive: Arc<dali2rust_platform::dali::WireActivity>,
     pub sniffer_tap: Arc<SnifferTap>,
     pub ws_counters: Arc<dali2rust_ws_runtime::WsCounters>,
-    pub mqtt: Option<MqttWorkerDeps>,
+    pub mqtt: Option<MqttSlice>,
     pub mqtt_counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
     pub rules: RulesWorkerDeps,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
@@ -893,7 +896,7 @@ struct ServiceInputs {
     poller: PollerWorkerDeps,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     sniffer_tap: Arc<SnifferTap>,
-    mqtt: Option<MqttWorkerDeps>,
+    mqtt: Option<MqttSlice>,
     mqtt_counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
     ws_counters: Arc<dali2rust_ws_runtime::WsCounters>,
     rules: RulesWorkerDeps,
@@ -1056,7 +1059,7 @@ fn spawn_ota_if_configured(
 
 fn spawn_mqtt_if_configured(
     ev_rx: Option<BusSubscriberRx>,
-    deps: Option<MqttWorkerDeps>,
+    deps: Option<MqttSlice>,
     bus_id: BusId,
     counters: &Arc<dali2rust_mqtt_runtime::MqttCounters>,
 ) -> Option<std::thread::JoinHandle<()>> {

@@ -37,6 +37,7 @@ fn identity(node: u8) -> OwnFacts {
         wire: node,
         wire_protection: true,
         forwards_foreign: false,
+        ha_face: false,
         running_since_ms: None,
     }
 }
@@ -414,4 +415,149 @@ fn an_input_event_from_another_cluster_an_unheard_board_or_this_node_does_nothin
     assert_eq!(input_heard(&presence, &counters, &inputs, &input_from([2, 0, 0, 0, 0, 7], NAME, 2, 1, PRESS)), None);
     assert_eq!(input_heard(&presence, &counters, &inputs, &input_from(OWN_MAC, NAME, 0, 1, PRESS)), None);
     assert_eq!(dropped(&counters), 0);
+}
+
+fn hello_of_epoch(node: u8, boot_epoch: u32, seq: u32, ha_face: bool) -> Vec<u8> {
+    let header = Header { cluster_tag: cluster_tag(NAME), sender_mac: NEIGHBOUR_MAC, boot_epoch, node_no: node, seq };
+    let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
+    let len = encode(&header, &Frame::Hello(crate::frame::Hello { ha_face }), &mut buffer).expect("a hello fits");
+    buffer[..len].to_vec()
+}
+
+fn running_face(own_face: bool) -> (ClusterPresence, ClusterCounters) {
+    let presence = ClusterPresence::new(TIMING, fixed_boot_epoch(1));
+    let own = OwnFacts { ha_face: own_face, ..identity(2) };
+    assert!(presence.settle(own, None, TIMING.listen_ms(), START_MS).entered_running);
+    (presence, ClusterCounters::default())
+}
+
+const SETTLED_MS: u32 = START_MS + 2_000;
+
+#[test]
+fn a_node_shows_no_face_until_it_has_run_a_liveness_window_and_then_yields_to_a_lower_face() {
+    let (presence, counters) = running_face(true);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    assert_eq!(presence.face(START_MS + TIMING.liveness_ms() - 1), ClusterFace::Pending);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 3), presence.link(), SETTLED_MS);
+    let settled_ms = START_MS + TIMING.liveness_ms();
+    assert_eq!(presence.face(settled_ms), ClusterFace::Conflict { node: 1 });
+    assert!(!presence.face_flag_unheard(settled_ms));
+}
+
+#[test]
+fn a_neighbour_that_booted_again_has_an_unheard_flag_until_its_next_hello() {
+    let (presence, counters) = running_face(true);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 8, 0), presence.link(), SETTLED_MS);
+    let settled_ms = START_MS + TIMING.liveness_ms();
+    assert!(presence.face_flag_unheard(settled_ms), "the old run's flag is not the new run's");
+    assert_eq!(presence.face(settled_ms), ClusterFace::Publishing, "an unknown flag never unseats this face");
+    deliver(&presence, &counters, &hello_of_epoch(1, 8, 1, false), presence.link(), settled_ms);
+    assert!(!presence.face_flag_unheard(settled_ms));
+}
+
+#[test]
+fn a_face_that_fell_silent_holds_the_others_withdrawn_and_a_forget_releases_them() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    let silent_ms = START_MS + TIMING.liveness_ms() + 1;
+    presence.prune(silent_ms);
+    assert_eq!(presence.face(silent_ms), ClusterFace::Silent { node: 1 });
+    assert_eq!(presence.forget(1, silent_ms), Forgotten::Removed);
+    assert_eq!(presence.face(silent_ms), ClusterFace::Off);
+}
+
+#[test]
+fn the_flag_and_the_face_move_the_status_digest() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    let before = presence.digest(START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    assert_ne!(presence.digest(START_MS), before);
+}
+
+#[test]
+fn a_silent_face_is_remembered_across_a_cleared_table() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    presence.prune(START_MS);
+    presence.clear();
+    let silent_ms = START_MS + TIMING.liveness_ms() + 1;
+    presence.prune(silent_ms);
+    assert_eq!(presence.face(silent_ms), ClusterFace::Silent { node: 1 }, "a lost lease must not hand HA back to every node");
+}
+
+#[test]
+fn a_remembered_face_that_says_its_setting_is_off_is_released() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    presence.prune(START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 3, false), presence.link(), START_MS);
+    presence.prune(START_MS);
+    let settled_ms = START_MS + TIMING.liveness_ms();
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 4), presence.link(), settled_ms);
+    assert_eq!(presence.face(settled_ms), ClusterFace::Off);
+}
+
+#[test]
+fn a_neighbour_that_never_answers_stops_holding_the_face_and_stops_being_asked() {
+    let (presence, counters) = running_face(false);
+    let patience_ms = TIMING.liveness_ms() * face::FLAG_PATIENCE_LIVENESS_WINDOWS;
+    let mut seq = 1;
+    let mut now_ms = START_MS;
+    while now_ms <= START_MS + patience_ms {
+        deliver(&presence, &counters, &pulse_of_epoch(1, 7, seq), presence.link(), now_ms);
+        seq += 1;
+        now_ms += TIMING.pulse_period_ms();
+    }
+    assert!(presence.face_flag_unheard(START_MS));
+    assert_eq!(presence.face(now_ms - TIMING.pulse_period_ms()), ClusterFace::Off, "an old image never answers");
+    assert!(!presence.face_flag_unheard(now_ms - TIMING.pulse_period_ms()));
+}
+
+#[test]
+fn a_node_that_cannot_bind_or_whose_number_is_held_keeps_its_own_discovery() {
+    let presence = ClusterPresence::new(TIMING, fixed_boot_epoch(1));
+    presence.settle(identity(2), Some(OwnMode::BindFailed), 0, START_MS);
+    assert_eq!(presence.face(START_MS), ClusterFace::Off);
+}
+
+#[test]
+fn only_the_hello_of_a_run_that_just_began_asks_for_every_page_again() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, false), presence.link(), START_MS);
+    assert!(presence.take_hello_heard() && presence.take_run_hello_heard());
+    let later_ms = START_MS + 2 * TIMING.pulse_period_ms();
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 3), presence.link(), later_ms);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 4, true), presence.link(), later_ms);
+    assert!(presence.take_hello_heard(), "an answer or a changed flag is still heard");
+    assert!(!presence.take_run_hello_heard(), "but it re-pages nothing");
+}
+
+#[test]
+fn a_hello_is_news_only_when_it_brings_a_flag_not_heard_from_that_board() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, false), presence.link(), START_MS);
+    assert!(presence.take_hello_news(), "a first flag is news");
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 3, false), presence.link(), START_MS);
+    assert!(!presence.take_hello_news(), "the same flag again is an answer, not news");
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 4, true), presence.link(), START_MS);
+    assert!(presence.take_hello_news(), "a changed flag is news");
+}
+
+#[test]
+fn a_rebooted_neighbour_first_heard_through_its_hello_is_news_with_the_same_flag() {
+    let (presence, counters) = running_face(false);
+    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
+    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
+    assert!(presence.take_hello_news());
+    deliver(&presence, &counters, &hello_of_epoch(1, 8, 1, true), presence.link(), START_MS + 1);
+    assert!(presence.take_hello_news(), "a new boot has heard nothing of this node");
 }

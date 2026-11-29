@@ -1,6 +1,7 @@
 mod apply_diff;
 mod attributes;
 mod cluster;
+mod cluster_face;
 mod cluster_inputs;
 mod cluster_lamps;
 mod cluster_parts;
@@ -16,6 +17,7 @@ mod settings;
 pub use apply_diff::*;
 pub use attributes::*;
 pub use cluster::*;
+pub use cluster_face::*;
 pub use cluster_inputs::*;
 pub use cluster_lamps::*;
 pub use cluster_parts::*;

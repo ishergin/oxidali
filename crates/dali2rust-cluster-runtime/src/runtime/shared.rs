@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_contracts::msg::{FixedText32, FixedText64};
+use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdentity};
 
 use crate::frame::{decode, Command, Decoded, Frame, Header, InputEvent, InputInfoPage, WireNote, NODE_COUNT};
 use crate::info::{Arrival, ClusterInfo};
@@ -21,6 +22,7 @@ use super::composition::EpochSource;
 use super::counters::{bump, ClusterCounters};
 use super::forwarding::ForeignStanding;
 
+mod face;
 #[cfg(test)]
 mod tests;
 
@@ -52,6 +54,7 @@ pub struct OwnStatus {
     pub faults: OwnFaults,
     pub held_by: Option<[u8; 6]>,
     pub block: BlockState,
+    pub face: ClusterFace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +100,7 @@ pub struct PresenceState {
     pub(crate) mode: OwnMode,
     pub(crate) mac_known: bool,
     pub(crate) link: u32,
+    pub(crate) remembered_face: Option<u8>,
 }
 
 #[derive(Clone, Copy)]
@@ -205,6 +209,8 @@ pub struct ClusterPresence {
     epoch_source: EpochSource,
     boot_epoch: OnceLock<u32>,
     hello_heard: AtomicBool,
+    hello_news: AtomicBool,
+    run_hello_heard: AtomicBool,
     block_settled: AtomicBool,
 }
 
@@ -216,6 +222,8 @@ impl ClusterPresence {
             epoch_source,
             boot_epoch: OnceLock::new(),
             hello_heard: AtomicBool::new(false),
+            hello_news: AtomicBool::new(false),
+            run_hello_heard: AtomicBool::new(false),
             block_settled: AtomicBool::new(false),
         }
     }
@@ -287,16 +295,19 @@ impl ClusterPresence {
             bump(&counters.stale_link_frames_total);
             return None;
         }
+        let changed = matches!(&decoded.frame, Frame::Hello(hello) if state.hello_is_news(&decoded.header, hello));
         let admitted = state.take(decoded, delivery, self.timing, counters);
+        let news = changed || matches!(decoded.frame, Frame::Hello(_)) && admitted.taken == Some(Taken::Restarted);
         let eras = Eras { info: caches.info.era(), lamps: caches.lamps.era(), inputs: caches.inputs.era(decoded.header.node_no) };
-        Some((admitted, HeardAt { now_ms: delivery.now_ms, eras, own_node: state.own.node_no }))
+        let starts_run = matches!(decoded.frame, Frame::Hello(_)) && state.starts_run(&decoded.header, delivery.now_ms, self.timing);
+        Some((admitted, HeardAt { now_ms: delivery.now_ms, eras, own_node: state.own.node_no, starts_run, news }))
     }
 
     fn hear_member(&self, decoded: &Decoded<'_>, at: HeardAt, counters: &ClusterCounters, caches: Caches<'_>) {
         let header = &decoded.header;
         let lamp_at = LampArrival { node: header.node_no, mac: header.sender_mac, epoch: header.boot_epoch, now_ms: at.now_ms };
         match &decoded.frame {
-            Frame::Hello(_) => self.hello_heard.store(true, Relaxed),
+            Frame::Hello(_) => self.hear_hello(at),
             Frame::ChannelSceneInfo(page) => feed_info(caches.info, header, page, at, counters),
             Frame::LampState(page) => drop(caches.lamps.take_state(lamp_at, page, at.eras.lamps)),
             Frame::LampInfo(page) => drop(caches.lamps.take_info(lamp_at, page, at.eras.lamps)),
@@ -313,8 +324,26 @@ impl ClusterPresence {
         self.block_settled.load(Relaxed)
     }
 
+    fn hear_hello(&self, at: HeardAt) {
+        self.hello_heard.store(true, Relaxed);
+        if at.news {
+            self.hello_news.store(true, Relaxed);
+        }
+        if at.starts_run {
+            self.run_hello_heard.store(true, Relaxed);
+        }
+    }
+
     pub(crate) fn take_hello_heard(&self) -> bool {
         self.hello_heard.swap(false, Relaxed)
+    }
+
+    pub(crate) fn take_hello_news(&self) -> bool {
+        self.hello_news.swap(false, Relaxed)
+    }
+
+    pub(crate) fn take_run_hello_heard(&self) -> bool {
+        self.run_hello_heard.swap(false, Relaxed)
     }
 
     pub(crate) fn foreign_standing(&self, now_ms: u32) -> ForeignStanding {
@@ -360,6 +389,7 @@ impl ClusterPresence {
             state.table.marks(|board| !roster.keeps(board))
         };
         state.table.drop_marked(marks);
+        state.remember_face(now_ms, self.timing);
     }
 
     pub(crate) fn forget(&self, node: u8, now_ms: u32) -> Forgotten {
@@ -367,9 +397,20 @@ impl ClusterPresence {
         if state.roster(now_ms, self.timing).heard(node) {
             return Forgotten::StillHeard;
         }
+        state.forget_face(node);
         let timing = self.timing;
         state.table.retain(|board| board.node_no != node || board.is_live(now_ms, timing));
         Forgotten::Removed
+    }
+
+    pub(crate) fn face(&self, now_ms: u32) -> ClusterFace {
+        let state = self.lock();
+        state.face(&state.roster(now_ms, self.timing))
+    }
+
+    pub(crate) fn face_flag_unheard(&self, now_ms: u32) -> bool {
+        let state = self.lock();
+        state.face_flag_unheard(&state.roster(now_ms, self.timing))
     }
 
     pub(crate) fn digest(&self, now_ms: u32) -> u64 {
@@ -384,6 +425,7 @@ impl ClusterPresence {
         for node in 0..NODE_COUNT {
             roster.split(node).hash(&mut hasher);
         }
+        state.own.ha_face.hash(&mut hasher);
         hasher.finish()
     }
 }
@@ -454,6 +496,7 @@ impl PresenceState {
             faults,
             held_by: roster.rival().filter(|_| waiting).map(|board| board.mac),
             block: block_state(self.mode, faults.split_pair, settled),
+            face: self.face(roster),
         }
     }
 }
@@ -482,6 +525,18 @@ impl ClusterPresenceReadPort for ClusterPresence {
         let state = self.lock();
         let roster = state.roster(dali2rust_platform::liveness::monotonic_ms(), self.timing);
         roster.named_by_neighbour(node, wire)
+    }
+}
+
+impl ClusterFaceReadPort for ClusterPresence {
+    fn cluster_face(&self) -> ClusterFace {
+        self.face(dali2rust_platform::liveness::monotonic_ms())
+    }
+
+    fn cluster_identity(&self) -> Option<ClusterIdentity> {
+        let state = self.lock();
+        let named = state.mode != OwnMode::Off;
+        named.then(|| ClusterIdentity { tag: state.own.cluster_tag, name: state.own.cluster_name.as_str().to_owned() })
     }
 }
 
@@ -535,6 +590,8 @@ struct HeardAt {
     now_ms: u32,
     eras: Eras,
     own_node: u8,
+    starts_run: bool,
+    news: bool,
 }
 
 fn feed_info(
@@ -578,7 +635,7 @@ fn hear_input(
 }
 
 fn placed_state() -> PsramBox<PresenceState> {
-    // SAFETY: each field is written once below: the `MAX_HEARD_BOARDS` slots, `own`, `mode`, `mac_known`, `link`.
+    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`, `remembered_face`.
     unsafe {
         PsramBox::new_with(|place: &mut MaybeUninit<PresenceState>| {
             let state = place.as_mut_ptr();
@@ -590,6 +647,7 @@ fn placed_state() -> PsramBox<PresenceState> {
             ptr::addr_of_mut!((*state).mode).write(OwnMode::Off);
             ptr::addr_of_mut!((*state).mac_known).write(false);
             ptr::addr_of_mut!((*state).link).write(0);
+            ptr::addr_of_mut!((*state).remembered_face).write(None);
         })
     }
 }

@@ -18,6 +18,7 @@ pub struct HomeAssistantSettingsDto {
     pub retain_state: bool,
     pub retain_discovery: bool,
     pub expose_input_devices: bool,
+    pub show_cluster: bool,
 }
 
 declare_settings_http_surface! {
@@ -52,6 +53,7 @@ pub(crate) fn home_assistant_settings_view_to_dto(
         retain_state: view.retain_state,
         retain_discovery: view.retain_discovery,
         expose_input_devices: view.expose_input_devices,
+        show_cluster: view.show_cluster,
     }
 }
 

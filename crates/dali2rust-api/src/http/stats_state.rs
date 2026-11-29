@@ -183,6 +183,7 @@ pub struct StatsMqttDto {
     pub rule_messages_lost_total: u32,
     pub subscriptions_refused_total: u32,
     pub own_topics_refused_total: u32,
+    pub cluster_commands_refused_total: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -346,7 +347,7 @@ declare_widest_dtos! {
     StatsMqttDto {
         connected = false, publishes_total, publish_failures_total, rule_messages_total,
         rule_messages_coalesced_total, rule_messages_lost_total, subscriptions_refused_total,
-        own_topics_refused_total,
+        own_topics_refused_total, cluster_commands_refused_total,
     }
     StatsHclDto {
         ticks_cut_total,

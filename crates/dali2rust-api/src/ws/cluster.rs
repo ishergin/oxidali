@@ -71,9 +71,9 @@ mod tests {
     use crate::http::cluster_parts_state::ClusterPartDto;
     use crate::http::cluster_records_state::ClusterRecordDto;
     use dali2rust_contracts::msg::ClusterRecordKind;
-    use dali2rust_domain::registry::{ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NODE_COUNT};
+    use dali2rust_domain::registry::{ClusterFace, ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NODE_COUNT};
     use crate::http::cluster_status_state::{
-        ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterWireOwnerDto, MAX_CLUSTER_STATUS_IGNORED,
+        ClusterFaceDto, ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterWireOwnerDto, MAX_CLUSTER_STATUS_IGNORED,
         MAX_CLUSTER_STATUS_NODES,
     };
 
@@ -103,6 +103,7 @@ mod tests {
                 unprotected_wire: true,
                 number_held_by: Some(WIDEST_BOARD.into()),
                 block: "contested",
+                home_assistant_face: ClusterFaceDto { state: ClusterFace::Elsewhere { node: u8::MAX }.rest_name(), node: Some(u8::MAX) },
             }
         }
 

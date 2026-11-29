@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
+use dali2rust_domain::registry::{ClusterFace, CLUSTER_NODE_COUNT};
 use serde::Serialize;
 
 pub const MAX_CLUSTER_STATUS_NODES: u8 = CLUSTER_NODE_COUNT;
@@ -12,6 +12,18 @@ pub struct ClusterWireOwnerDto {
     pub node: u8,
     pub board: String,
     pub this_node: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+pub struct ClusterFaceDto {
+    pub state: &'static str,
+    pub node: Option<u8>,
+}
+
+impl From<ClusterFace> for ClusterFaceDto {
+    fn from(face: ClusterFace) -> Self {
+        Self { state: face.rest_name(), node: face.node() }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -27,6 +39,7 @@ pub struct ClusterOwnDto {
     pub unprotected_wire: bool,
     pub number_held_by: Option<String>,
     pub block: &'static str,
+    pub home_assistant_face: ClusterFaceDto,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]

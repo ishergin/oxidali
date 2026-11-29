@@ -30,7 +30,7 @@ use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, MAX_CLUST
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::net::NetworkLink;
 
-use crate::frame::{cluster_tag, encode, DatagramBuffer, Frame, Header, Hello, Pulse, NODE_COUNT};
+use crate::frame::{cluster_tag, encode, DatagramBuffer, Frame, Header, Pulse, NODE_COUNT};
 use crate::info::{ClusterInfo, ClusterInfoReadPort};
 use crate::inputs::ClusterInputs;
 use crate::lamps::{ClusterLamps, ClusterLampsReadPort};
@@ -53,6 +53,7 @@ use super::shared::{BlockState, ClusterPresence, ClusterPresenceReadPort, Forgot
 mod block;
 mod command;
 mod forward;
+mod hello;
 mod inputs;
 
 pub use command::{
@@ -216,14 +217,17 @@ struct Reading {
     mac: Option<[u8; 6]>,
     leased: bool,
     active: bool,
+    ha_face: bool,
 }
 
 impl Reading {
     fn of(ports: &ClusterWorkerPorts) -> Self {
         let status = ports.network.as_ref().map(|link| link.status());
+        let home_assistant = ports.home_assistant.home_assistant_settings_view();
         Self {
             settings: ports.settings.cluster_settings_view(),
-            installation: fixed_text_32(&ports.home_assistant.home_assistant_settings_view().controller_id),
+            installation: fixed_text_32(&home_assistant.controller_id),
+            ha_face: home_assistant.enabled && home_assistant.show_cluster,
             mac: ports.network.as_ref().and_then(|link| link.hardware_address()),
             leased: status.is_some_and(|status| status.ipv4.is_some()),
             active: ports.role.dali_settings_view().application_active,
@@ -256,6 +260,7 @@ impl Reading {
             wire: self.wire(),
             wire_protection: self.settings.wire_protection,
             forwards_foreign: self.settings.forwarding.foreign_master,
+            ha_face: self.ha_face,
             running_since_ms: None,
         }
     }
@@ -284,6 +289,7 @@ struct NodeSender<'a> {
     lamps_digest: u64,
     lamp_announcer: LampAnnouncer,
     page_slot: PageSlot,
+    hello: hello::HelloPlan,
 }
 
 impl<'a> NodeSender<'a> {
@@ -314,6 +320,7 @@ impl<'a> NodeSender<'a> {
             lamps_digest: 0,
             lamp_announcer: LampAnnouncer::new(),
             page_slot: PageSlot::default(),
+            hello: hello::HelloPlan::default(),
         }
     }
 
@@ -336,18 +343,18 @@ impl<'a> NodeSender<'a> {
         if settled.entered_running || self.slot_due(now_ms) {
             self.on_slot(&reading, settled, now_ms);
         }
+        let running = settled.mode == OwnMode::Running;
+        let run_hello = self.exchange_hellos(&reading, running, now_ms);
         self.release_foreign(&reading, now_ms);
         self.carry_commands(&reading, now_ms);
         self.carry_inputs(&reading, now_ms);
-        let running = settled.mode == OwnMode::Running;
         self.keep_block(reading.settings.node_number, running, now_ms);
-        self.announce(&reading, running, now_ms);
+        self.announce(&reading, (running, run_hello), now_ms);
         self.ports.presence.prune(now_ms);
         self.publish_if_changed(now_ms);
     }
 
-    fn announce(&mut self, reading: &Reading, running: bool, now_ms: u32) {
-        let hello = self.ports.presence.take_hello_heard() && running;
+    fn announce(&mut self, reading: &Reading, (running, hello): (bool, bool), now_ms: u32) {
         let timing = self.ports.presence.timing();
         let split = self.ports.presence.own_status().block == BlockState::Contested;
         let turn = Turn { running, node: reading.settings.node_number, now_ms, hello, split, timing };
@@ -473,9 +480,6 @@ impl<'a> NodeSender<'a> {
         self.next_slot_ms = now_ms.wrapping_add(self.period_ms());
         if settled.mode.transmits() {
             self.send(reading, &Frame::Pulse(pulse(reading, settled.mode)));
-        }
-        if settled.entered_running {
-            self.send(reading, &Frame::Hello(Hello { ha_face: false }));
         }
         if settled.mode == OwnMode::Standby {
             bump(&self.ports.counters.withheld_standby_total);

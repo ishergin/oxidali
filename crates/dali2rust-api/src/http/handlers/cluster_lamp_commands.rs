@@ -8,7 +8,7 @@ use crate::http::cluster_info_state::ClusterInfoSource;
 use crate::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::cluster_commands::{light_verb, publish_cluster_command, ClusterCommandDeps};
-use crate::http::target_state_request::{parse_target_request, GroupTargetRequest, TargetStateBody};
+use crate::http::target_state_request::{parse_target_request, GroupTargetRequest, TargetRequest, TargetStateBody};
 use crate::http::types::HttpResponse;
 
 use super::common::{
@@ -23,8 +23,8 @@ const OWN_LAMP_PARAM: &str = "lamp_id";
 const OWN_ADAPTER: &str = "0";
 const LAST_NODE: u16 = CLUSTER_NODE_COUNT as u16 - 1;
 const LAST_LAMP: u16 = VIRTUAL_LAMP_COUNT as u16 - 1;
-const CLUSTER_LAMP_STALE: &str = "cluster_lamp_stale";
-const CLUSTER_LAMP_UNBOUND: &str = "cluster_lamp_unbound";
+pub const CLUSTER_LAMP_STALE: &str = "cluster_lamp_stale";
+pub const CLUSTER_LAMP_UNBOUND: &str = "cluster_lamp_unbound";
 
 pub struct ClusterLampTargetStateHandler {
     deps: Arc<ClusterCommandDeps>,
@@ -69,10 +69,7 @@ impl ClusterLampTargetStateHandler {
         let body = parse_typed_body::<TargetStateBody>(body)?;
         let request = parse_target_request(&body, |mode| vl_cap_supports_color_mode(&dto.lamp, mode))?;
         bound(&dto)?;
-        let ClusterLampAddressDto { node, adapter, lamp } = dto.cluster_address;
-        let target = ClusterTarget::Lamp(ClusterLampAddress { node, adapter, lamp });
-        let verb = light_verb(GroupTargetRequest::Target(request));
-        publish_cluster_command(&self.deps, ClusterAction::Light { target, verb })
+        publish_cluster_command(&self.deps, lamp_light_action(&dto, request))
     }
 }
 
@@ -85,11 +82,24 @@ fn own_params(lamp: u8) -> HashMap<String, String> {
     HashMap::from([(OWN_ADAPTER_PARAM.to_owned(), OWN_ADAPTER.to_owned()), (OWN_LAMP_PARAM.to_owned(), lamp.to_string())])
 }
 
+pub fn stale_refusal(dto: &ClusterLampDto) -> Option<&'static str> {
+    (dto.source != ClusterInfoSource::Cached).then_some(CLUSTER_LAMP_STALE)
+}
+
+pub const fn unbound_refusal(dto: &ClusterLampDto) -> Option<&'static str> {
+    if dto.bound { None } else { Some(CLUSTER_LAMP_UNBOUND) }
+}
+
+pub fn lamp_light_action(dto: &ClusterLampDto, request: TargetRequest) -> ClusterAction {
+    let ClusterLampAddressDto { node, adapter, lamp } = dto.cluster_address;
+    let target = ClusterTarget::Lamp(ClusterLampAddress { node, adapter, lamp });
+    ClusterAction::Light { target, verb: light_verb(GroupTargetRequest::Target(request)) }
+}
+
 fn fresh(dto: &ClusterLampDto) -> Result<(), HttpResponse> {
-    let stale = dto.source != ClusterInfoSource::Cached;
-    if stale { Err(json_err_with_message(409, "conflict", CLUSTER_LAMP_STALE)) } else { Ok(()) }
+    stale_refusal(dto).map_or(Ok(()), |cause| Err(json_err_with_message(409, "conflict", cause)))
 }
 
 fn bound(dto: &ClusterLampDto) -> Result<(), HttpResponse> {
-    if dto.bound { Ok(()) } else { Err(json_err_with_message(409, "conflict", CLUSTER_LAMP_UNBOUND)) }
+    unbound_refusal(dto).map_or(Ok(()), |cause| Err(json_err_with_message(409, "conflict", cause)))
 }

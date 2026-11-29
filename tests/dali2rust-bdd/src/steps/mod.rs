@@ -4,6 +4,7 @@ use crate::DaliWorld;
 
 pub mod cluster_channel_lamps_steps;
 pub mod cluster_command_steps;
+pub mod cluster_face_steps;
 pub mod cluster_lamp_steps;
 pub mod cluster_info_steps;
 pub mod cluster_input_steps;
