@@ -1,14 +1,12 @@
-import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
 import { useClusterStatus } from '../cluster-feed'
-import { Card, Chip, EditableText, FieldRow, Switch } from '../components/ui'
+import { Card, EditableText, FieldRow, Switch } from '../components/ui'
 import { opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
-import { StandbyBanner, usePeerUrl } from './cluster-shared'
-import type { Tone } from './cluster-view'
+import { ApplyBar, Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
 import { sendFieldsOnFreshRead, withoutSent } from './field-edits'
 import {
   type HaEdits,
@@ -18,6 +16,8 @@ import {
   haPatch,
   haShown,
   haUnsavedLine,
+  haWithoutCluster,
+  haWritable,
   ownFaceLine,
   showClusterRow,
 } from './home-assistant-view'
@@ -30,8 +30,6 @@ const MAX_CONTROLLER_ID = 32
 
 const TOPIC_SAFE = /^[A-Za-z0-9_-]+$/
 
-const CHIP: Record<Tone, string> = { plain: 'muted', ok: 'ok', warn: 'warn', err: 'err' }
-
 const STANDBY_TEXT =
   'This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s.'
 
@@ -40,10 +38,6 @@ type Edit = (change: HaEdits) => void
 const clampPort = (raw: string, fallback: number) => {
   const n = Number.parseInt(raw, 10)
   return Number.isNaN(n) || n < 1 || n > 65535 ? fallback : n
-}
-
-function ReadOnly({ on, children }: { on: boolean; children: ComponentChildren }) {
-  return on ? <div class="ro">{children}</div> : <>{children}</>
 }
 
 interface FormProps {
@@ -95,47 +89,21 @@ function ClusterFaceCard({ s, edit, readOnly, own }: FormProps & { own: ClusterO
       </FieldRow>
       {line && (
         <FieldRow label="Face">
-          <Chip cls={CHIP[line.tone]}>{line.text}</Chip>
+          <VerdictChip v={line} />
         </FieldRow>
       )}
     </Card>
   )
 }
 
-function ApplyBar({
-  line,
-  dirty,
-  busy,
-  blocked,
-  onDiscard,
-  onApply,
-}: {
-  line: string
-  dirty: boolean
-  busy: boolean
-  blocked: boolean
-  onDiscard: () => void
-  onApply: () => void
-}) {
-  return (
-    <div class={dirty ? 'footer-bar' : 'footer-bar idle'}>
-      <span class="n">{line}</span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy || !dirty} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={busy || !dirty || blocked} onClick={onApply}>
-        Apply
-      </button>
-    </div>
-  )
-}
-
-function useHaEdits(data: HomeAssistantSettings | null, standby: boolean, busy: boolean) {
+function useHaEdits(data: HomeAssistantSettings | null, standby: boolean, busy: boolean, clusterOff: boolean) {
   const [edits, setEdits] = useState<HaEdits | null>(null)
   useEffect(() => {
     if (data) setEdits((now) => haOnRead(now, data, standby))
   }, [data, standby])
+  useEffect(() => {
+    if (clusterOff) setEdits(haWithoutCluster)
+  }, [clusterOff])
   const edit: Edit = (change) => {
     if (data) setEdits((now) => haEdit(now, change, data, standby, busy))
   }
@@ -143,7 +111,7 @@ function useHaEdits(data: HomeAssistantSettings | null, standby: boolean, busy: 
     const sent = await sendFieldsOnFreshRead<HaShown>(
       edits ?? {},
       api.homeAssistantSettings,
-      api.patchHomeAssistantSettings,
+      (patch) => api.patchHomeAssistantSettings(haWritable(patch)),
     )
     setEdits((now) => now && withoutSent(now, sent))
   }
@@ -179,7 +147,8 @@ export function SettingsHomeAssistant() {
   const { data, busy, save, withBusy } = useSettingsDraft(() => api.homeAssistantSettings())
   const standby = controllerRole.value === 'standby'
   const { read } = useClusterStatus()
-  const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy)
+  const clusterOff = read?.status.own.state === 'off'
+  const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy, clusterOff)
   const peerUrl = usePeerUrl(standby)
   if (!data) return <div class="empty">Loading Home Assistant settings…</div>
   const s = haShown(edits, data, standby)
@@ -191,13 +160,13 @@ export function SettingsHomeAssistant() {
     <div>
       <HaHead />
       {standby && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
-      <ReadOnly on={standby}>
+      <Dim on={standby}>
         <Integration {...form} data={data} />
         <ClusterFaceCard {...form} own={read?.status.own} />
         <Broker {...form} />
         <Topics {...form} idBad={idBad} />
         <Publishing {...form} busy={busy} enabled={data.enabled} withBusy={withBusy} />
-      </ReadOnly>
+      </Dim>
       {!standby && (
         <ApplyBar
           line={haUnsavedLine(patch)}

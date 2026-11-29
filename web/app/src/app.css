@@ -859,6 +859,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
   border: 1px solid rgba(242,85,90,.45); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
 .ro { opacity: .6; pointer-events: none; }
+.ro a { pointer-events: auto; }
 .table-wrap td .unit { font-size: 11px; color: var(--text-faint); }
 .table-wrap td .chip + .chip { margin-left: 4px; }
 .footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;

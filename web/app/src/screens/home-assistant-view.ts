@@ -38,7 +38,19 @@ export function haEdit(
 
 export function haOnRead(edits: HaEdits | null, data: HomeAssistantSettings, standby: boolean): HaEdits | null {
   if (standby || !edits) return null
-  return withFieldEdit<HaShown>(edits, {}, data)
+  const kept = withFieldEdit<HaShown>(edits, {}, data)
+  return Object.keys(kept ?? {}).length < Object.keys(edits).length ? kept : edits
+}
+
+export function haWithoutCluster(edits: HaEdits | null): HaEdits | null {
+  if (!edits || !('show_cluster' in edits)) return edits
+  const { show_cluster: _, ...rest } = edits
+  return Object.keys(rest).length > 0 ? rest : null
+}
+
+export function haWritable(patch: HaEdits): HomeAssistantSettingsPatch {
+  const { broker_password_set: _set, broker_url_view: _view, ...writable } = patch
+  return writable
 }
 
 export function haShown(edits: HaEdits | null, data: HomeAssistantSettings, standby: boolean): HaShown {
@@ -51,8 +63,7 @@ export function haPatch(
   standby: boolean,
 ): HomeAssistantSettingsPatch {
   if (standby || !edits) return {}
-  const { broker_password_set: _set, broker_url_view: _view, ...patch } = fieldPatch<HaShown>(edits, data)
-  return patch
+  return haWritable(fieldPatch<HaShown>(edits, data))
 }
 
 export function haUnsavedLine(patch: HomeAssistantSettingsPatch): string {

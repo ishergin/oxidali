@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
+import { Chip } from '../components/ui'
 import { errorMessage } from '../toast'
-import { type Option, type Refusal, type RefusalScope, refusalOf } from './cluster-view'
+import { type Option, type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
 import { LEVEL_TOP } from './cluster-records'
 
 export function refusalFrom(e: unknown, scope: RefusalScope = 'settings'): Refusal {
@@ -124,5 +125,44 @@ export function BlindLevel({ label, off, onLevel }: { label: string; off: boolea
         delete e.currentTarget.dataset.drag
       }}
     />
+  )
+}
+
+const CHIP: Record<Tone, string> = { plain: 'muted', ok: 'ok', warn: 'warn', err: 'err' }
+
+export function VerdictChip({ v }: { v: Verdict }) {
+  return <Chip cls={CHIP[v.tone]}>{v.text}</Chip>
+}
+
+export function Dim({ on, children }: { on: boolean; children: ComponentChildren }) {
+  return on ? <div class="ro">{children}</div> : <>{children}</>
+}
+
+export function ApplyBar({
+  line,
+  dirty,
+  busy,
+  blocked = false,
+  onDiscard,
+  onApply,
+}: {
+  line: string
+  dirty: boolean
+  busy: boolean
+  blocked?: boolean
+  onDiscard: () => void
+  onApply: () => void
+}) {
+  return (
+    <div class={dirty ? 'footer-bar' : 'footer-bar idle'}>
+      <span class="n">{line}</span>
+      <span class="spacer" />
+      <button class="btn ghost" disabled={busy || !dirty} onClick={onDiscard}>
+        Discard
+      </button>
+      <button class="btn primary" disabled={busy || !dirty || blocked} onClick={onApply}>
+        Apply
+      </button>
+    </div>
   )
 }

@@ -12,6 +12,8 @@ import {
   haPatch,
   haShown,
   haUnsavedLine,
+  haWithoutCluster,
+  haWritable,
   ownFaceLine,
   showClusterRow,
 } from '../src/screens/home-assistant-view.js'
@@ -133,4 +135,24 @@ test('Settings → Cluster names the face, or that no node shows the cluster, wh
     clusterPageFaceLine(own({ home_assistant_face: face('another_node_publishes', 0) }))?.text,
     'Node 0 shows the cluster',
   )
+})
+
+test('a poll that changes nothing in the draft keeps the same draft', () => {
+  const edits = haEdit(null, { show_cluster: true, broker_port: 8883 }, stored, false, false)
+  assert.equal(haOnRead(edits, { ...stored, retain_state: false }, false), edits)
+})
+
+test('the cluster turning off takes the switch out of the draft and keeps every other edit', () => {
+  const edits = haEdit(null, { show_cluster: true, broker_port: 8883 }, stored, false, false)
+  assert.deepEqual(haWithoutCluster(edits), { broker_port: 8883 })
+  assert.equal(haWithoutCluster(haEdit(null, { show_cluster: true }, stored, false, false)), null)
+  const portOnly = haEdit(null, { broker_port: 8883 }, stored, false, false)
+  assert.equal(haWithoutCluster(portOnly), portOnly)
+})
+
+test('what is sent never carries the read-only fields', () => {
+  assert.deepEqual(haWritable({ ...stored, broker_password: 'x' }), {
+    ...Object.fromEntries(Object.entries(stored).filter(([k]) => k !== 'broker_password_set' && k !== 'broker_url_view')),
+    broker_password: 'x',
+  })
 })
