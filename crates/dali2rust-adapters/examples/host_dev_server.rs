@@ -4,10 +4,12 @@ use std::sync::{Arc, Mutex};
 
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
-use dali2rust_adapters::host_node::{HostNode, HostOptions, HOST_NODE_ADDRESS};
+use dali2rust_adapters::host_node::{
+    HostNode, HostOptions, CLUSTER_PEER_PORT_ENV, DATA_DIR_ENV, HOST_NODE_ADDRESS, NEIGHBOUR_HTTP_PORT_ENV, NODE_MAC_ENV,
+};
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{
-    build_router_with_bus_and_transport, BusStackRuntime, HardwareDisplay, StackOptions, StaticAsset,
+    build_router_with_bus_and_transport, HardwareDisplay, StackOptions, StaticAsset,
 };
 use dali2rust_platform::net::{ipv4_text, mac_text};
 
@@ -176,9 +178,9 @@ fn host_options() -> HostOptions {
     })
 }
 
-fn announce_node(runtime: &BusStackRuntime, node: Option<HostNode>) {
+fn announce_node(node: Option<HostNode>) {
     let Some(node) = node else {
-        println!("  cluster: no node (set DALI2RUST_DEV_NODE_MAC and DALI2RUST_DEV_CLUSTER_PEER_PORT)");
+        println!("  cluster: no node (set {NODE_MAC_ENV}, {CLUSTER_PEER_PORT_ENV} and {NEIGHBOUR_HTTP_PORT_ENV})");
         return;
     };
     let address = ipv4_text(HOST_NODE_ADDRESS);
@@ -188,10 +190,12 @@ fn announce_node(runtime: &BusStackRuntime, node: Option<HostNode>) {
         node.cluster_peer_port,
         node.neighbour_http_port
     );
-    let published = runtime.try_publish_ip_address_assigned(&address);
-    if !matches!(published, dali2rust_bus::PublishResult::Queued) {
-        println!("  ? address event not queued: {published:?}");
-    }
+}
+
+fn http_addr() -> String {
+    std::env::var(BIND_ADDR_ENV)
+        .or_else(|_| std::env::var(PORT_ENV).map(|port| format!("127.0.0.1:{port}")))
+        .unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string())
 }
 
 fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host: &HostOptions) {
@@ -209,16 +213,14 @@ fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host:
     }
     match &host.data_dir {
         Some(dir) => println!("  persistence: {}", dir.display()),
-        None => println!("  persistence: none (set DALI2RUST_DEV_DATA_DIR to keep the registry)"),
+        None => println!("  persistence: none (set {DATA_DIR_ENV} to keep the registry)"),
     }
     println!("  try: curl http://{addr}/api/v1/health");
     println!("  console (stdin): {CONSOLE_HELP}");
 }
 
 fn main() {
-    let addr = std::env::var(BIND_ADDR_ENV)
-        .or_else(|_| std::env::var(PORT_ENV).map(|port| format!("127.0.0.1:{port}")))
-        .unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string());
+    let addr = http_addr();
     let dist_gz =
         std::env::var(WEB_DIST_ENV).unwrap_or_else(|_| DEFAULT_WEB_DIST_GZ.to_string());
     let web_assets = load_web_assets(Path::new(&dist_gz));
@@ -233,7 +235,7 @@ fn main() {
     let server = HostServer::bind(&addr).expect("bind dev server address");
     let stop = AtomicBool::new(false);
     print_banner(&addr, bench_fleet, web_assets, &host);
-    announce_node(&runtime, host.node);
+    announce_node(host.node);
     std::thread::spawn(move || console_lines(&console_transport));
 
     let result = run_blocking(&server, Arc::new(router), ws_hub, &stop);

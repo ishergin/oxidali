@@ -306,13 +306,15 @@ mod tests {
         assert_eq!(link.local_addr().expect("addr").ip(), Ipv4Addr::UNSPECIFIED);
     }
 
-    fn free_loopback_port() -> u16 {
-        UdpSocket::bind(LOOPBACK_ANY_PORT).expect("bind").local_addr().expect("addr").port()
+    fn two_free_loopback_ports() -> (u16, u16) {
+        let held = [0, 1].map(|_| UdpSocket::bind(LOOPBACK_ANY_PORT).expect("bind"));
+        let [first, second] = held.each_ref().map(|socket| socket.local_addr().expect("addr").port());
+        (first, second)
     }
 
     #[test]
     fn a_loopback_pair_binds_and_aims_only_at_the_loopback_address() {
-        let (own, peer) = (free_loopback_port(), free_loopback_port());
+        let (own, peer) = two_free_loopback_ports();
         let link = LoopbackPairBinder::new(peer).link(own).expect("bind");
         assert_eq!(link.local_addr().expect("addr"), SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, own)));
         assert_eq!(link.destination, SocketAddrV4::new(Ipv4Addr::LOCALHOST, peer));
@@ -320,7 +322,7 @@ mod tests {
 
     #[test]
     fn two_loopback_pair_binders_hear_each_other_from_the_loopback_address() {
-        let (first_port, second_port) = (free_loopback_port(), free_loopback_port());
+        let (first_port, second_port) = two_free_loopback_ports();
         let first = LoopbackPairBinder::new(second_port).bind(first_port).expect("bind");
         let second = LoopbackPairBinder::new(first_port).bind(second_port).expect("bind");
         let mut buffer = [0; CLUSTER_RECEIVE_BUFFER_BYTES];

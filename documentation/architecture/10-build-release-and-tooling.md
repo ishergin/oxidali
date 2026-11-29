@@ -251,7 +251,8 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
 composes the product stack through `build_router_with_bus_and_transport` on
 `SimDaliTransport` and serves it over HTTP. Its options are the example's, read from the
 environment; they map onto `StackOptions` in `dali2rust_adapters::host_node`, which the
-example and `crates/dali2rust-adapters/tests/cluster_host_nodes.rs` both use.
+example and `crates/dali2rust-adapters/tests/cluster_host_nodes.rs` both use; an empty
+value is an unset one, and a refused combination stops the server with exit code 2.
 
 | Variable | Effect |
 |---|---|
@@ -259,9 +260,9 @@ example and `crates/dali2rust-adapters/tests/cluster_host_nodes.rs` both use.
 | `DALI2RUST_WEB_DIST_GZ` | Web UI bundle; default `web/app/dist-gz`, written by `scripts/build_web_ui.sh`. |
 | `DALI2RUST_DEV_SERVER_FLEET=bench` | 64 simulated gear instead of the demo bus. |
 | `DALI2RUST_DEV_DATA_DIR` | Persistence in this directory (`FileSliceStore`, one file per slice); without it nothing survives a restart. One directory per instance. |
-| `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a node index `0`–`255` (MAC `02:da:11:00:00:NN`) or a unicast MAC. The node reports that MAC and the address `127.0.0.1` as its network link. |
-| `DALI2RUST_DEV_CLUSTER_PEER_PORT` | Required with the MAC: the other node's cluster port on `127.0.0.1`. |
-| `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT` | The port a relayed write reaches the neighbour's REST on; default `80`, as on the board. |
+| `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC and the address `127.0.0.1` as its network link. Two nodes need two MACs. |
+| `DALI2RUST_DEV_CLUSTER_PEER_PORT` | With the MAC, and only with it: the other node's cluster port on `127.0.0.1`. |
+| `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT` | With the MAC, and only with it: the port a relayed write reaches the neighbour's REST on (the board's relay uses `80`). |
 
 The stdin console plays the wire's other side
 ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)): `press D I`,
@@ -272,8 +273,8 @@ master's frame), `frames` (the 16-bit frames sent since the last `frames`) and `
 **Two cluster nodes on one machine.** A host node binds the production `UdpClusterLink` to
 `127.0.0.1:<the settings' port>` and sends to `127.0.0.1:<peer port>`
 (`LoopbackPairBinder`), so no datagram leaves the loopback interface and two nodes need two
-cluster ports: the second one sets its `port` over REST. A node does not hear its own
-datagrams there, and a third node has no peer. The relay keeps reaching the neighbour at
+cluster ports: the second one sets its `port` over REST. With two different ports a node
+does not hear its own datagrams, and a third node has no peer. The relay keeps reaching the neighbour at
 the source address presence heard, on `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT`. The simulated
 gear starts empty on every run, so after a restart the registry's applied group
 membership no longer matches the simulated gear.
