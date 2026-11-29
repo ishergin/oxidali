@@ -1,4 +1,5 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use dali2rust_adapters::{
     build_http_test_stack, fixed_boot_epoch, BusStackRuntime, ClusterComposition, DaliRuntimeConfig, HttpTestPorts,
@@ -9,7 +10,18 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_platform::dali::DaliTransport;
-use dali2rust_test_support::{ClusterHub, ClusterHubBinder, MockNetworkLink};
+use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, MockNetworkLink};
+use serde_json::Value;
+
+#[allow(dead_code, reason = "only the test crates that scan their wire wait this long")]
+pub const SCAN_PATIENCE: Duration = Duration::from_secs(30);
+
+#[allow(dead_code, reason = "only the test crates that wait on a resource's field use it")]
+pub fn wait_within(router: &Router, path: &str, pointer: &str, wanted: &Value, patience: Duration) {
+    let read = || serde_json::from_slice::<Value>(&router.dispatch("GET", path, &[]).into_body_bytes()).unwrap_or(Value::Null);
+    let holds = || read().pointer(pointer) == Some(wanted);
+    assert!(try_wait_until(holds, patience), "{path}{pointer} never read {wanted}: {}", read());
+}
 
 pub struct Board {
     pub mac: [u8; 6],

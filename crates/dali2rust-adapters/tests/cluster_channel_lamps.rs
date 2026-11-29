@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 mod cluster_node;
 
-use cluster_node::{stack_on, Board};
+use cluster_node::{stack_on, wait_within, Board, SCAN_PATIENCE};
 
 const PULSE_PERIOD_MS: u32 = 250;
 const SETTLE: Duration = Duration::from_secs(10);
@@ -59,14 +59,13 @@ impl Node {
     }
 
     fn wait(&self, path: &str, pointer: &str, wanted: &Value) {
-        let holds = || self.read(path).pointer(pointer) == Some(wanted);
-        assert!(try_wait_until(holds, SETTLE), "{path}{pointer} never read {wanted}: {}", self.read(path));
+        wait_within(&self.router, path, pointer, wanted, SETTLE);
     }
 
     fn bind_lamp_1_to(&self, short: u8) {
         self.send("POST", "/api/v1/adapters/0/discovery-runs", r#"{"mode":"scan_known_short_addresses"}"#);
         let device = format!("/api/v1/adapters/0/physical-devices/{short}");
-        self.wait(&device, "/short_address", &json!(short));
+        wait_within(&self.router, &device, "/short_address", &json!(short), SCAN_PATIENCE);
         self.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/binding", &json!({ "physical_short_address": short }).to_string());
     }
 

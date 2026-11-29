@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 mod cluster_node;
 
-use cluster_node::{stack_on, Board};
+use cluster_node::{stack_on, wait_within, Board, SCAN_PATIENCE};
 
 const PULSE_PERIOD_MS: u32 = 250;
 const SETTLE: Duration = Duration::from_secs(10);
@@ -82,17 +82,16 @@ impl Node {
     }
 
     fn wait(&self, path: &str, pointer: &str, wanted: &Value) {
-        let holds = || self.read(path).pointer(pointer) == Some(wanted);
-        assert!(try_wait_until(holds, SETTLE), "{path}{pointer} never read {wanted}: {}", self.read(path));
+        wait_within(&self.router, path, pointer, wanted, SETTLE);
     }
 
     fn commission_lamp_1_in_group_5(&self) {
         self.send("POST", "/api/v1/adapters/0/discovery-runs", r#"{"mode":"scan_known_short_addresses"}"#);
-        self.wait("/api/v1/adapters/0/physical-devices/0", "/short_address", &json!(SHORT));
+        wait_within(&self.router, "/api/v1/adapters/0/physical-devices/0", "/short_address", &json!(SHORT), SCAN_PATIENCE);
         self.send("PUT", "/api/v1/adapters/0/virtual-lamps/1/binding", &json!({ "physical_short_address": SHORT }).to_string());
         let reads = r#"{"attribute_groups":["groups"],"memory_banks":"none"}"#;
         self.send("POST", "/api/v1/adapters/0/physical-devices/0/attribute-reads", reads);
-        self.wait("/api/v1/adapters/0/physical-devices/0/attributes", "/attributes/groups/membership/value", &json!(1 << GROUP));
+        wait_within(&self.router, "/api/v1/adapters/0/physical-devices/0/attributes", "/attributes/groups/membership/value", &json!(1 << GROUP), SCAN_PATIENCE);
     }
 
     fn light(&self, level: u8) {
