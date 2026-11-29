@@ -19,6 +19,7 @@ import {
   newerRead,
   nodeGroup,
   shownRead,
+  summaryAnswerKept,
   totalsText,
   typeName,
 } from '../src/screens/cluster-inputs-view.js'
@@ -150,6 +151,11 @@ test('the nodes come from this node, the status and the inputs frame, and only m
   assert.deepEqual(movedNodes(before, frame), [1])
   assert.deepEqual(movedNodes(null, frame), [1, 5])
   assert.deepEqual(movedNodes(frame, [{ ...frame[1], source: 'stale' }]), [5])
+})
+
+test('a summary answer asked before an inputs frame arrived never overwrites that frame', () => {
+  assert.equal(summaryAnswerKept(3, 3), true)
+  assert.equal(summaryAnswerKept(3, 4), false)
 })
 
 test('an answer sent before a newer one never overwrites it', () => {

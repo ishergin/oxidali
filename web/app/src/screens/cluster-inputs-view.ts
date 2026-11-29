@@ -289,6 +289,10 @@ export function shownRead(node: number, reads: Record<number, NodeRead>, summary
   return reads[node] ?? PENDING
 }
 
+export function summaryAnswerKept(framesWhenAsked: number, framesNow: number): boolean {
+  return framesWhenAsked === framesNow
+}
+
 export function movedNodes(before: ClusterInputsNode[] | null, after: ClusterInputsNode[]): number[] {
   const seen = new Map((before ?? []).map((n) => [n.node, n]))
   return after

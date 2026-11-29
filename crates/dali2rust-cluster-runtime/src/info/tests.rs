@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::ClusterRecordKind::{self, Channel, Scene};
-use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, FixedText64};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, ClusterRecordRef, FixedText64};
+use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps};
 use dali2rust_domain::registry::{
     ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
     ClusterPartView, ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView, GroupOccupancy,
@@ -169,6 +170,29 @@ fn a_record_outside_the_sender_s_block_is_skipped_and_proves_nothing() {
     let set = cache.shown(NODE).expect("held");
     assert!(set.record_view(Channel, FOREIGN_NUMBER).is_none());
     assert!(!set.record_numbers(Channel).any());
+}
+
+fn relayed_lamps(number: u8, lamps: u64) -> RelayExpect {
+    let record = ClusterRecordRef { number, mark: ClusterBirthMark { generation: MARK.generation, nonce: MARK.nonce } };
+    RelayExpect::Lamps { channels: [Some(RelayLamps { record, lamps }), None] }
+}
+
+#[test]
+fn a_relayed_lamp_list_is_held_by_its_part_taken_or_linked_and_an_empty_one_only_by_no_part() {
+    let mut cache = placed_cache();
+    let mut linked = channel_part(5, OWN_NUMBER);
+    linked.desired_lamps = 0b10;
+    let mut taken = channel_part(6, OWN_NUMBER + 1);
+    (taken.taken, taken.desired_lamps) = (true, 0b100);
+    let empty = channel_part(7, OWN_NUMBER + 2);
+    let elements = [InfoElement::ChannelPart(linked), InfoElement::ChannelPart(taken), InfoElement::ChannelPart(empty)];
+    feed(&mut cache, &page_bytes(1, 0, true, &elements), EPOCH);
+    let set = cache.shown(NODE).expect("held");
+    let held = |number, lamps| crate::relay::verdict::holds(set, &relayed_lamps(number, lamps));
+    assert!(held(OWN_NUMBER, 0b10) && held(OWN_NUMBER + 1, 0b100), "a part linked or taken holds its lamps");
+    assert!(!held(OWN_NUMBER, 0b110), "other lamps are not held");
+    assert!(!held(OWN_NUMBER + 2, 0), "an empty list for a part is refused, never applied");
+    assert!(held(OWN_NUMBER + 3, 0), "an empty list holds once the part is gone");
 }
 
 #[test]

@@ -20,6 +20,7 @@ import {
   newerRead,
   nodeGroup,
   shownRead,
+  summaryAnswerKept,
   totalsText,
 } from './cluster-inputs-view'
 import { RuleButton } from './rule-button'
@@ -54,6 +55,7 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
   const [live, setLive] = useState<Map<string, LiveEvent>>(new Map())
   const [summary, setSummary] = useState<SummaryRead>(SUMMARY_PENDING)
   const summaryRef = useRef<ClusterInputsNode[] | null>(null)
+  const framesRef = useRef(0)
   const nodes = inputNodes(me, status, summary.nodes)
   const fetchNodes = async (list: number[]) => {
     const got = await Promise.all(list.map(readNode))
@@ -71,8 +73,10 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
     if (list.length > 0) void fetchNodes(list)
   }
   const readAll = async () => {
+    const asked = framesRef.current
     try {
-      takeSummary((await api.clusterInputs()).nodes, true)
+      const answer = await api.clusterInputs()
+      if (summaryAnswerKept(asked, framesRef.current)) takeSummary(answer.nodes, true)
     } catch {
       setSummary((now) => ({ ...now, kind: 'failed', at: Date.now() }))
     }
@@ -82,6 +86,7 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
   const refetchOwn = useRef(coalesced(() => fetchNodes([meRef.current]))).current
   const onEvent = (event: WsEvent): boolean => {
     if (event.type === INPUTS_FRAME && event.payload) {
+      framesRef.current += 1
       takeSummary((event.payload as ClusterInputs).nodes, false)
     } else if (LIVE_TYPES.has(event.type) && event.payload) {
       const entry = liveOf(event.payload as LivePayload, me, Date.now())

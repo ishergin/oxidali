@@ -182,7 +182,11 @@ Assistant entity; the Groups screen's name and membership edits of any channel g
 refused naming the channel, so the channel is the only place a linked group's membership is
 edited. The lamps a part names are the group's desired membership, and each lamp carries a
 mark derived from desired and read-back membership: written, waiting, or leaving. A reboot
-keeps the marks, because both halves are persisted where they already were.
+keeps the marks, because both halves are persisted where they already were. Only a taken
+group's desired membership is the node's alone: a lamp's desired membership of a linked
+group is seeded from its gear, like an ordinary group's, and a new binding seeds it again, so
+a batch composes a linked group from what its gear holds and never drops a lamp no one
+removed.
 
 Each node builds, in its registry, an occupancy map of sixteen bits per adapter: a group is
 occupied when a gear is a member by its last read-back, a lamp desires it, it has a name, or
