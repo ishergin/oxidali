@@ -4,10 +4,14 @@ use std::sync::{Arc, Mutex};
 
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_adapters::host_node::{
+    HostNode, HostOptions, CLUSTER_PEER_PORT_ENV, DATA_DIR_ENV, HOST_NODE_ADDRESS, NEIGHBOUR_HTTP_PORT_ENV, NODE_MAC_ENV,
+};
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{
     build_router_with_bus_and_transport, HardwareDisplay, StackOptions, StaticAsset,
 };
+use dali2rust_platform::net::{ipv4_text, mac_text};
 
 const DEFAULT_BIND_ADDR: &str = "127.0.0.1:8080";
 const BIND_ADDR_ENV: &str = "DALI2RUST_DEV_SERVER_ADDR";
@@ -62,6 +66,7 @@ fn load_web_assets(dist_gz: &Path) -> &'static [StaticAsset] {
 fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
     let stdin = std::io::stdin();
     let mut line = String::new();
+    let mut frames_seen = 0;
     loop {
         line.clear();
         match stdin.read_line(&mut line) {
@@ -72,6 +77,10 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
         let Some((verb, args)) = words.split_first() else {
             continue;
         };
+        if *verb == "frames" {
+            frames_seen = print_new_frames(transport, frames_seen);
+            continue;
+        }
         match console_command(transport, verb, args) {
             Ok(message) => println!("  {message}"),
             Err(message) => println!("  ? {message}"),
@@ -79,7 +88,23 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
     }
 }
 
-const CONSOLE_HELP: &str = "press D I | release D I | foreign HEX16 | occupancy D I VALUE INFO | help";
+const CONSOLE_HELP: &str =
+    "press D I | release D I | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
+
+fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> usize {
+    let frames = transport.lock().expect("sim transport lock").sent_frames();
+    let fresh = frames.get(seen..).unwrap_or_default();
+    let text: Vec<String> = fresh.iter().map(|frame| format!("{frame:04X}")).collect();
+    println!("  frames {}..{}: {}", seen, frames.len(), if text.is_empty() { "none".into() } else { text.join(" ") });
+    frames.len()
+}
+
+fn levels_line(sim: &SimDaliTransport) -> String {
+    let lamps = sim.fleet().gears().iter().filter_map(|gear| {
+        gear.spec.short_address.map(|short| format!("{short}={}", gear.level))
+    });
+    format!("levels {}", lamps.collect::<Vec<_>>().join(" "))
+}
 
 fn console_command(
     transport: &Arc<Mutex<SimDaliTransport>>,
@@ -113,6 +138,7 @@ fn console_command(
             );
             Ok(format!("occupancy dev={device} inst={instance}: {sent} event frame(s)"))
         }
+        "levels" => Ok(levels_line(&sim)),
         "help" => Ok(CONSOLE_HELP.to_string()),
         other => Err(format!("unknown command {other:?} — {CONSOLE_HELP}")),
     }
@@ -130,40 +156,49 @@ fn number(arg: Option<&&str>, what: &str) -> Result<usize, String> {
     usize::from_str_radix(digits, radix).map_err(|_| format!("{what} is not a number: {raw:?}"))
 }
 
-fn main() {
-    let addr = std::env::var(BIND_ADDR_ENV)
-        .or_else(|_| std::env::var(PORT_ENV).map(|port| format!("127.0.0.1:{port}")))
-        .unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string());
-    let dist_gz =
-        std::env::var(WEB_DIST_ENV).unwrap_or_else(|_| DEFAULT_WEB_DIST_GZ.to_string());
-    let web_assets = load_web_assets(Path::new(&dist_gz));
-    let bench_fleet = std::env::var(FLEET_ENV).is_ok_and(|value| value == BENCH_FLEET);
-    let transport = Arc::new(Mutex::new(if bench_fleet {
-        let (base, dt6, cct, rgb) = BENCH_FLEET_LAYOUT;
-        SimDaliTransport::new(dali2rust_gear_model::bench_fleet(
-            base,
-            dt6,
-            cct,
-            rgb,
-            BENCH_FLEET_SEED,
-            NO_RESERVED_SHORT_ADDRESSES,
-        ))
-    } else {
-        SimDaliTransport::demo_bus()
-    }));
-    let console_transport = Arc::clone(&transport);
-    let (router, ws_hub, runtime) = build_router_with_bus_and_transport(
-        DEV_SERVER_VERSION,
-        transport,
-        HardwareDisplay::none(),
-        StackOptions {
-            web_assets,
-            ..StackOptions::default()
-        },
-    );
+fn sim_transport(bench_fleet: bool) -> SimDaliTransport {
+    if !bench_fleet {
+        return SimDaliTransport::demo_bus();
+    }
+    let (base, dt6, cct, rgb) = BENCH_FLEET_LAYOUT;
+    SimDaliTransport::new(dali2rust_gear_model::bench_fleet(
+        base,
+        dt6,
+        cct,
+        rgb,
+        BENCH_FLEET_SEED,
+        NO_RESERVED_SHORT_ADDRESSES,
+    ))
+}
 
-    let server = HostServer::bind(&addr).expect("bind dev server address");
-    let stop = AtomicBool::new(false);
+fn host_options() -> HostOptions {
+    HostOptions::from_lookup(|key| std::env::var(key).ok()).unwrap_or_else(|refusal| {
+        eprintln!("dali2rust host dev server: {refusal}");
+        std::process::exit(2);
+    })
+}
+
+fn announce_node(node: Option<HostNode>) {
+    let Some(node) = node else {
+        println!("  cluster: no node (set {NODE_MAC_ENV}, {CLUSTER_PEER_PORT_ENV} and {NEIGHBOUR_HTTP_PORT_ENV})");
+        return;
+    };
+    let address = ipv4_text(HOST_NODE_ADDRESS);
+    println!(
+        "  cluster node: mac {} at {address}, datagrams to {address}:{}, neighbour REST on port {}",
+        mac_text(node.mac),
+        node.cluster_peer_port,
+        node.neighbour_http_port
+    );
+}
+
+fn http_addr() -> String {
+    std::env::var(BIND_ADDR_ENV)
+        .or_else(|_| std::env::var(PORT_ENV).map(|port| format!("127.0.0.1:{port}")))
+        .unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string())
+}
+
+fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host: &HostOptions) {
     println!("dali2rust host dev server listening on http://{addr}");
     if bench_fleet {
         println!("  simulated bus: 64 gear (34x DT6, 20x DT8 CCT, 10x DT8 RGB) on shorts 0-63");
@@ -176,8 +211,31 @@ fn main() {
     } else {
         println!("  web UI: http://{addr}/ ({} assets)", web_assets.len());
     }
+    match &host.data_dir {
+        Some(dir) => println!("  persistence: {}", dir.display()),
+        None => println!("  persistence: none (set {DATA_DIR_ENV} to keep the registry)"),
+    }
     println!("  try: curl http://{addr}/api/v1/health");
     println!("  console (stdin): {CONSOLE_HELP}");
+}
+
+fn main() {
+    let addr = http_addr();
+    let dist_gz =
+        std::env::var(WEB_DIST_ENV).unwrap_or_else(|_| DEFAULT_WEB_DIST_GZ.to_string());
+    let web_assets = load_web_assets(Path::new(&dist_gz));
+    let bench_fleet = std::env::var(FLEET_ENV).is_ok_and(|value| value == BENCH_FLEET);
+    let host = host_options();
+    let transport = Arc::new(Mutex::new(sim_transport(bench_fleet)));
+    let console_transport = Arc::clone(&transport);
+    let options = host.apply(StackOptions { web_assets, ..StackOptions::default() });
+    let (router, ws_hub, runtime) =
+        build_router_with_bus_and_transport(DEV_SERVER_VERSION, transport, HardwareDisplay::none(), options);
+
+    let server = HostServer::bind(&addr).expect("bind dev server address");
+    let stop = AtomicBool::new(false);
+    print_banner(&addr, bench_fleet, web_assets, &host);
+    announce_node(host.node);
     std::thread::spawn(move || console_lines(&console_transport));
 
     let result = run_blocking(&server, Arc::new(router), ws_hub, &stop);

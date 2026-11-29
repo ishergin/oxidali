@@ -245,6 +245,59 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
   leaves a file alone if its tokens would change. A branch that conflicts with the strip
   takes its own version and re-runs `python3 scripts/verify_comments.py --strip <paths>`.
 
+## Host dev server
+
+`cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev_server`
+composes the product stack through `build_router_with_bus_and_transport` on
+`SimDaliTransport` and serves it over HTTP. Its options are the example's, read from the
+environment; they map onto `StackOptions` in `dali2rust_adapters::host_node`, which the
+example and `crates/dali2rust-adapters/tests/cluster_host_nodes.rs` both use; an empty
+value is an unset one, and a refused combination stops the server with exit code 2.
+
+| Variable | Effect |
+|---|---|
+| `DALI2RUST_DEV_SERVER_ADDR` / `PORT` | HTTP address; default `127.0.0.1:8080`, `PORT` alone binds `127.0.0.1:<PORT>`. |
+| `DALI2RUST_WEB_DIST_GZ` | Web UI bundle; default `web/app/dist-gz`, written by `scripts/build_web_ui.sh`. |
+| `DALI2RUST_DEV_SERVER_FLEET=bench` | 64 simulated gear instead of the demo bus. |
+| `DALI2RUST_DEV_DATA_DIR` | Persistence in this directory (`FileSliceStore`, one file per slice); without it nothing survives a restart. One directory per instance. |
+| `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC and the address `127.0.0.1` as its network link. Two nodes need two MACs. |
+| `DALI2RUST_DEV_CLUSTER_PEER_PORT` | With the MAC, and only with it: the other node's cluster port on `127.0.0.1`. |
+| `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT` | With the MAC, and only with it: the port a relayed write reaches the neighbour's REST on (the board's relay uses `80`). |
+
+The stdin console plays the wire's other side
+([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)): `press D I`,
+`release D I`, `occupancy D I VALUE INFO` (input device events), `foreign HEX16` (a foreign
+master's frame), `frames` (the 16-bit frames sent since the last `frames`) and `levels`
+(each simulated gear's level by short address).
+
+**Two cluster nodes on one machine.** A host node binds the production `UdpClusterLink` to
+`127.0.0.1:<the settings' port>` and sends to `127.0.0.1:<peer port>`
+(`LoopbackPairBinder`), so no datagram leaves the loopback interface and two nodes need two
+cluster ports: the second one sets its `port` over REST. With two different ports a node
+does not hear its own datagrams, and a third node has no peer. The relay keeps reaching the neighbour at
+the source address presence heard, on `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT`. The simulated
+gear starts empty on every run, so after a restart the registry's applied group
+membership no longer matches the simulated gear.
+
+```bash
+DALI2RUST_DEV_SERVER_ADDR=127.0.0.1:8080 DALI2RUST_DEV_DATA_DIR=/tmp/dali-node0 DALI2RUST_DEV_NODE_MAC=0 DALI2RUST_DEV_CLUSTER_PEER_PORT=47811 DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT=8081 cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev_server
+DALI2RUST_DEV_SERVER_ADDR=127.0.0.1:8081 DALI2RUST_DEV_DATA_DIR=/tmp/dali-node1 DALI2RUST_DEV_NODE_MAC=1 DALI2RUST_DEV_CLUSTER_PEER_PORT=47810 DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT=8080 cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev_server
+```
+
+Build once before starting both, so the two `cargo run`s do not build at the same time.
+Each prints its address, the web UI line, its persistence directory and
+`cluster node: mac 02:da:11:00:00:0N at 127.0.0.1, datagrams to 127.0.0.1:<peer port>,
+neighbour REST on port <port>`. Then join them and open each UI at `http://127.0.0.1:8080/`
+and `http://127.0.0.1:8081/` (Cluster in the sidebar):
+
+```bash
+curl -X PATCH http://127.0.0.1:8080/api/v1/cluster -d '{"enabled":true,"cluster_name":"hall","node_number":0}'
+curl -X PATCH http://127.0.0.1:8081/api/v1/cluster -d '{"enabled":true,"cluster_name":"hall","node_number":1,"port":47811}'
+```
+
+When each has listened its round, both `GET /api/v1/cluster/status` show
+`"block": "settled"` and the other node `"heard": true`.
+
 ## Beside the workspace
 
 - [`tools/dali-gear-sim`](../../tools/dali-gear-sim/README.md), the gear emulator for the

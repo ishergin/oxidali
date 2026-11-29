@@ -113,14 +113,17 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   and every kind of frame of that board draws from one sequence.
 - The network port is `ClusterLink` in `dali2rust-platform`: send one datagram from any
   thread; one thread receives, with a timeout. `UdpClusterLink` is its one implementation,
-  for the board and the host: it binds, enables broadcast, sends to the limited broadcast
-  address and drops nothing. A datagram over the ceiling is refused on send and reported
+  for the board and the host: it binds, enables broadcast, sends to one destination — the
+  limited broadcast address on the board, the one peer on `127.0.0.1` for a host dev-server
+  node — and drops nothing. A datagram over the ceiling is refused on send and reported
   as oversize on receive, never truncated into a frame. A socket may hear its own broadcast,
   so dropping a board's own frame is the receiver's job, by the sender MAC in the header,
   which is the one `NetworkLink::hardware_address` reports. Tests connect link ends
   through `ClusterHub` in `dali2rust-test-support`.
 - The worker opens and closes the port through `ClusterLinkBinder`: `UdpClusterBinder` on
-  the board, `ClusterHubBinder` on the hub in tests, and `NoClusterLink` where the
+  the board, `LoopbackPairBinder` for a host dev-server node
+  ([10](10-build-release-and-tooling.md) §Host dev server), `ClusterHubBinder` on the hub
+  in tests, and `NoClusterLink` where the
   composition wires no cluster port, which a node with an address shows as `bind_failed`.
   Without an address or a lease the state is `no_address`, and a switched-off cluster
   holds no socket.

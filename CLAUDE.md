@@ -359,7 +359,8 @@ cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev
   firmware's `build.rs` and reported by `/api/v1/health`, `/api/v1/controller`, Home
   Assistant and the boot log.
 - The host dev server runs the composed stack on `SimDaliTransport`; its stdin console
-  (`press`, `release`, `foreign`, `occupancy`) plays a foreign master (ADR-014).
+  (`press`, `release`, `foreign`, `occupancy`) plays a foreign master (ADR-014); two of
+  them form a cluster over loopback (10 §Host dev server).
 - A change to `sdkconfig.p4.defaults` is proven only by a flash; only a wired flash
   changes `partitions-p4.csv`. Everything executable or selectable stays below 16 MB, and
   `storage` never moves.

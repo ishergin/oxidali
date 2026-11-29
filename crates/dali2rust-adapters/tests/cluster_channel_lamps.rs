@@ -79,8 +79,8 @@ impl Node {
         self.send("PATCH", "/api/v1/cluster", &settings.to_string());
     }
 
-    fn running(&self) -> bool {
-        self.read("/api/v1/cluster/status")["own"]["state"] == "running"
+    fn settled(&self) -> bool {
+        self.read("/api/v1/cluster/status")["own"]["block"] == "settled"
     }
 
     fn batch(&self, path: &str, channel: &Value) {
@@ -119,7 +119,7 @@ fn pair_on_one_wire() -> (Arc<ClusterHub>, Wire, Node, Node) {
     second.bind_lamp_1_to(SECOND_SHORT);
     first.join(&json!({ "cluster_name": "hall", "node_number": 0, "enabled": true }));
     second.join(&json!({ "cluster_name": "hall", "node_number": 1, "enabled": true, "wire_same_as": 0 }));
-    assert!(try_wait_until(|| first.running() && second.running(), SETTLE), "both nodes run");
+    assert!(try_wait_until(|| first.settled() && second.settled(), SETTLE), "both blocks settled");
     (hub, wire, first, second)
 }
 

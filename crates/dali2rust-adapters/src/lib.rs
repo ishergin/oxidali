@@ -11,6 +11,8 @@
 pub mod dali;
 pub mod display;
 pub mod http;
+#[cfg(not(target_os = "espidf"))]
+pub mod host_node;
 pub mod ota;
 pub mod log;
 pub mod runtime;

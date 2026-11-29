@@ -67,7 +67,7 @@ pub struct RelayComposition {
 
 impl Default for RelayComposition {
     fn default() -> Self {
-        Self { address: Arc::new(HeardAddress), fetch: Arc::new(TcpHttpFetch), timing: RelayTiming::PRODUCTION }
+        Self { address: Arc::new(HeardAddress::default()), fetch: Arc::new(TcpHttpFetch), timing: RelayTiming::PRODUCTION }
     }
 }
 
