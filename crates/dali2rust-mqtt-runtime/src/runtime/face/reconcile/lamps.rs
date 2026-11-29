@@ -19,7 +19,7 @@ pub(super) const fn node_bit(node: u8) -> u8 {
     1_u8 << (node & NODE_ID_MASK)
 }
 
-const fn availability(available: bool) -> &'static str {
+pub(super) const fn availability(available: bool) -> &'static str {
     if available {
         PAYLOAD_ONLINE
     } else {

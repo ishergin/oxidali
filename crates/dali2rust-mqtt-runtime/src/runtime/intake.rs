@@ -7,11 +7,11 @@ use dali2rust_contracts::msg::{BusEventPayload, CommandEnvelope};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{announce, plan_discovery, DiscoveryJob, Entity, Gate};
-use crate::runtime::face::{note_face_event, wake_face};
+use crate::runtime::face::{note_face_event, note_face_inputs, wake_face};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
-    publish_groups, publish_input_event, publish_runtime_state, publish_scene_select,
+    publish_cluster_input_event, publish_groups, publish_input_event, publish_runtime_state, publish_scene_select,
     republish_input_configs, republish_scene_select,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
@@ -53,7 +53,11 @@ dali2rust_contracts::dispatch_bus_events! {
         publish_input_event(out, body);
     },
     InputDeviceChangedEvent(body) => {
+        note_face_inputs(out);
         republish_input_configs(out, body.adapter_id, body.short_address);
+    },
+    ClusterInputEventObservedEvent(body) => {
+        publish_cluster_input_event(out, body);
     },
     PhysicalDeviceChangedEvent(body) => {
         let lamp_ids = out.ports.read_port.ha_lamp_ids_for_short(body.adapter_id, body.short_address);

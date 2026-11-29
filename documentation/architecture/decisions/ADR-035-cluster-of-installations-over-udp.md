@@ -391,7 +391,10 @@ cluster share `discovery_prefix`, `state_topic_prefix`, retain and QoS. Its last
 on one cluster availability topic, which it answers with `online` when an old face's will
 arrives late. Its publishes are paced by a named rate and burst through the bridge's one
 publish path. Its commands become cluster commands from `HomeAssistant`; its own lamps go
-down their own route. The design is in
+down their own route. An input device instance follows the lamp's rule while its node
+shares its input events: the face publishes it under its node's identity and publishes the
+node's events on its own topic, and the node publishes neither; a node that does not share
+keeps its own input entities. The design is in
 [`home-assistant-face`](../../product-design/runtime-modules/cluster/home-assistant-face.md).
 
 ## Consequences

@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use dali2rust_api::ha::face::{FaceDevice, FaceTopics};
 use dali2rust_api::http::cluster_info_state::{ClusterInfoSource, ClusterView};
 use dali2rust_contracts::msg::ClusterRecordKind;
-use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
+use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_INPUT_DEVICES, CLUSTER_NODE_COUNT};
 use dali2rust_platform::mqtt::{MqttClient, MqttError, MqttQos};
 
 use crate::runtime::face::bucket::PublishBucket;
@@ -14,6 +14,9 @@ use crate::runtime::worker::WORKER_STACK;
 
 mod channels;
 pub(crate) use channels::scenes_by_number;
+mod inputs;
+use inputs::FaceInputs;
+pub(in crate::runtime) use inputs::FaceInputEvent;
 mod lamps;
 use lamps::node_bit;
 
@@ -92,10 +95,11 @@ pub(crate) struct FaceSync {
     channels: HashMap<u8, ChannelMark>,
     scenes_due: bool,
     scenes: Option<u64>,
+    inputs: Box<FaceInputs>,
 }
 
 impl FaceSync {
-    pub(crate) fn new(topics: FaceTopics, identity: ClusterIdentity, now_ms: u32) -> Box<Self> {
+    pub(crate) fn new(topics: FaceTopics, identity: ClusterIdentity, shares_own_inputs: bool, now_ms: u32) -> Box<Self> {
         Box::new(Self {
             topics,
             identity,
@@ -119,6 +123,7 @@ impl FaceSync {
             channels: HashMap::new(),
             scenes_due: true,
             scenes: None,
+            inputs: FaceInputs::new(shares_own_inputs),
         })
     }
 
@@ -153,6 +158,7 @@ impl FaceSync {
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_lamps(out, node);
             self.recheck_records(out, node);
+            self.recheck_inputs(out, node);
         }
         if self.scenes_due || self.channels_due != 0 {
             self.channels_due |= channel_numbers(out) | self.shown_channels();
@@ -216,6 +222,7 @@ impl FaceSync {
         }
         if self.lamps_due.iter().all(|due| *due == 0) && self.channels_due == 0 && !self.scenes_due {
             self.sync_ghosts(out);
+            self.sync_inputs(out, &mut reads);
         }
     }
 
@@ -266,6 +273,32 @@ pub(in crate::runtime) fn note_face_event(out: &mut HaOut<'_>, lamps: impl IntoI
     for lamp in lamps {
         sync.note_own_lamp(own, lamp);
     }
+}
+
+pub(in crate::runtime) fn note_face_inputs(out: &mut HaOut<'_>) {
+    let own = out.ports.cluster.lamps.own_node();
+    if let Some(sync) = out.session.face.as_mut() {
+        sync.inputs.renew(own);
+        sync.wake = true;
+    }
+}
+
+#[inline(never)]
+pub(in crate::runtime) fn publish_face_input(out: &mut HaOut<'_>, event: FaceInputEvent) {
+    let Some(mut sync) = out.session.face.take() else {
+        return;
+    };
+    sync.publish_input_event(out, event);
+    out.session.face = Some(sync);
+    WORKER_STACK.note("face-input-event");
+}
+
+pub(in crate::runtime) fn face_covers_own_input(out: &HaOut<'_>, adapter: u8, short_address: u8) -> bool {
+    if !out.session.role.leaves_own_inputs_to_the_face() {
+        return false;
+    }
+    let mut carried = out.ports.cluster.own_inputs.input_device_keys().iter().take(CLUSTER_INPUT_DEVICES);
+    carried.any(|key| key == (adapter, short_address))
 }
 
 pub(in crate::runtime) fn announce_face(client: &mut dyn MqttClient, face: Option<&FaceSync>) -> Result<Vec<(String, u32)>, MqttError> {

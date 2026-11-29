@@ -3,7 +3,7 @@ use dali2rust_api::ha::{
 };
 
 use crate::runtime::discovery::{announce, input_entities, input_view, Entity, Gate};
-use crate::runtime::face::{note_face_event, Role};
+use crate::runtime::face::{face_covers_own_input, note_face_event, publish_face_input, FaceInputEvent, Role};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 
@@ -24,7 +24,7 @@ fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeSta
     note_face_event(out, [lamp_id]);
     let adapter_id = body.adapter_id;
     let key = (adapter_id, Entity::Lamp(lamp_id));
-    if matches!(out.session.role, Role::Withdrawn) {
+    if matches!(out.session.role, Role::Withdrawn { .. }) {
         if !exposed(out, adapter_id, lamp_id) {
             return;
         }
@@ -118,6 +118,19 @@ pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
 
 #[inline(never)]
 pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::DaliInputEventObservedEvent) {
+    if let Some(short_address) = body.short_address.filter(|short| face_covers_own_input(out, body.registry_adapter_id, *short)) {
+        let node = out.ports.cluster.lamps.own_node();
+        let event = FaceInputEvent {
+            node,
+            adapter: body.registry_adapter_id,
+            short_address,
+            instance: body.instance_number,
+            typed: body.typed,
+            typed_value: body.typed_value,
+        };
+        publish_face_input(out, event);
+        return;
+    }
     let Some((short_address, instance_number, payload)) = exposed_input_event(out, body) else {
         return;
     };
@@ -163,4 +176,17 @@ pub(super) fn republish_input_configs(out: &mut HaOut<'_>, adapter_id: u8, short
     for entity in input_entities(&view) {
         announce(out, adapter_id, entity, Gate::IfChanged);
     }
+}
+
+#[inline(never)]
+pub(super) fn publish_cluster_input_event(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::ClusterInputEventObservedEvent) {
+    let event = FaceInputEvent {
+        node: body.node,
+        adapter: body.registry_adapter_id,
+        short_address: body.short_address,
+        instance: body.instance_number,
+        typed: body.typed,
+        typed_value: body.typed_value,
+    };
+    publish_face_input(out, event);
 }

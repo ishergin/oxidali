@@ -4,6 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
+use dali2rust_api::http::cluster_inputs_state::{
+    ClusterInputDeviceDto, ClusterInputInstanceDto, ClusterInputOwnerDto, ClusterInputRuntimeDto, ClusterInputsHttpState,
+    ClusterInputsNodeDto,
+};
 use dali2rust_api::http::cluster_lamps_state::{
     ha_identity_dto, ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
@@ -12,8 +16,9 @@ use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRec
 use dali2rust_api::http::virtual_lamp_state::virtual_lamp_view_to_dto;
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, PowerState};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys,
-    ClusterRecordNumbers, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE,
+    CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterInputReadPort,
+    ClusterPartKeys, ClusterRecordNumbers, ClusterSettingsReadPort, ClusterSettingsView, InputDeviceKeys, InputDeviceView,
+    InputInstanceView, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE, INPUT_INSTANCE_GROUPS,
 };
 use dali2rust_mqtt_runtime::ClusterHaPorts;
 
@@ -40,6 +45,32 @@ impl WorldLamp {
 }
 
 #[derive(Clone, Debug)]
+pub struct WorldInputDevice {
+    pub name: Option<String>,
+    pub ha_entity: bool,
+    pub instances: Vec<(u8, u8)>,
+}
+
+impl WorldInputDevice {
+    pub fn named(name: &str, instances: &[(u8, u8)]) -> Self {
+        Self { name: Some(name.to_owned()), ha_entity: true, instances: instances.to_vec() }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct WorldInputs {
+    pub source: ClusterInfoSource,
+    pub set: Option<u32>,
+    pub devices: BTreeMap<(u8, u8), WorldInputDevice>,
+}
+
+impl WorldInputs {
+    pub fn whole() -> Self {
+        Self { source: ClusterInfoSource::Cached, set: Some(1), devices: BTreeMap::new() }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct WorldNode {
     pub controller_id: String,
     pub source: ClusterInfoSource,
@@ -48,6 +79,7 @@ pub struct WorldNode {
     pub lamps: BTreeMap<u8, WorldLamp>,
     pub channels: BTreeMap<u8, ClusterRecordDto>,
     pub scenes: BTreeMap<u8, ClusterRecordDto>,
+    pub inputs: Option<WorldInputs>,
 }
 
 impl WorldNode {
@@ -60,6 +92,7 @@ impl WorldNode {
             lamps: BTreeMap::new(),
             channels: BTreeMap::new(),
             scenes: BTreeMap::new(),
+            inputs: None,
         }
     }
 }
@@ -97,6 +130,7 @@ pub fn edit_node(world: &SharedWorld, node: u8, change: impl FnOnce(&mut WorldNo
 
 pub struct FakeCluster {
     own: u8,
+    shares_inputs: Mutex<bool>,
     world: SharedWorld,
     face: Mutex<ClusterFace>,
     identity: Mutex<ClusterIdentity>,
@@ -105,7 +139,7 @@ pub struct FakeCluster {
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), identity })
+        Arc::new(Self { own, shares_inputs: Mutex::new(true), world: Arc::clone(world), face: Mutex::new(face), identity })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -117,8 +151,32 @@ impl FakeCluster {
         *self.face.lock().unwrap_or_else(PoisonError::into_inner) = face;
     }
 
+    pub fn set_shares_inputs(&self, shares: bool) {
+        *self.shares_inputs.lock().unwrap_or_else(PoisonError::into_inner) = shares;
+    }
+
     pub fn ports(self: &Arc<Self>) -> ClusterHaPorts {
-        ClusterHaPorts { face: Arc::clone(self) as _, lamps: Arc::clone(self) as _, info: Arc::clone(self) as _ }
+        ClusterHaPorts {
+            face: Arc::clone(self) as _,
+            lamps: Arc::clone(self) as _,
+            info: Arc::clone(self) as _,
+            inputs: Arc::clone(self) as _,
+            settings: Arc::clone(self) as _,
+            own_inputs: Arc::clone(self) as _,
+        }
+    }
+
+    fn read_inputs<T>(&self, node: u8, read: impl FnOnce(&WorldNode, &WorldInputs, ClusterInfoSource) -> Option<T>) -> Option<T> {
+        self.read(node, |held, source| {
+            let inputs = held.inputs.as_ref()?;
+            let source = if source == ClusterInfoSource::Own { source } else { inputs.source };
+            read(held, inputs, source)
+        })
+        .flatten()
+    }
+
+    fn input_device_at(&self, node: u8, index: usize) -> Option<((u8, u8), WorldInputDevice, ClusterInfoSource)> {
+        self.read_inputs(node, |_, inputs, source| inputs.devices.iter().nth(index).map(|(key, device)| (*key, device.clone(), source)))
     }
 
     fn read<T>(&self, node: u8, read: impl FnOnce(&WorldNode, ClusterInfoSource) -> T) -> Option<T> {
@@ -244,5 +302,79 @@ impl ClusterInfoHttpState for FakeCluster {
 
     fn relay_home(&self) -> Option<u8> {
         None
+    }
+}
+
+impl ClusterInputsHttpState for FakeCluster {
+    fn inputs_node(&self, node: u8) -> Option<ClusterInputsNodeDto> {
+        self.read_inputs(node, |_, inputs, source| {
+            Some(ClusterInputsNodeDto {
+                node,
+                source,
+                set: inputs.set,
+                age_ms: None,
+                device_count: u8::try_from(inputs.devices.len()).unwrap_or(u8::MAX),
+            })
+        })
+    }
+
+    fn input_owner(&self, node: u8) -> Option<ClusterInputOwnerDto> {
+        self.read_inputs(node, |held, _, _| {
+            Some(ClusterInputOwnerDto { controller_id: held.controller_id.clone(), discovery_prefix: DISCOVERY_PREFIX.to_owned() })
+        })
+    }
+
+    fn input_device(&self, node: u8, index: usize) -> Option<ClusterInputDeviceDto> {
+        let ((adapter_id, short_address), device, source) = self.input_device_at(node, index)?;
+        Some(ClusterInputDeviceDto {
+            node,
+            source,
+            adapter_id,
+            short_address,
+            name: device.name.clone(),
+            present: true,
+            instance_count: u8::try_from(device.instances.len()).unwrap_or(u8::MAX),
+            ha_entity: device.ha_entity,
+        })
+    }
+
+    fn input_instance(&self, node: u8, device_index: usize, index: usize) -> Option<ClusterInputInstanceDto> {
+        let (_, device, _) = self.input_device_at(node, device_index)?;
+        let (instance_number, instance_type) = *device.instances.get(index)?;
+        Some(ClusterInputInstanceDto {
+            instance_number,
+            instance_type: Some(instance_type),
+            instance_type_name: None,
+            instance_groups: [None; INPUT_INSTANCE_GROUPS],
+            runtime: ClusterInputRuntimeDto { last_event_info: None, input_value: None, age_ms: None },
+        })
+    }
+}
+
+impl ClusterSettingsReadPort for FakeCluster {
+    fn cluster_settings_view(&self) -> ClusterSettingsView {
+        let shares = *self.shares_inputs.lock().unwrap_or_else(PoisonError::into_inner);
+        ClusterSettingsView { share_input_events: shares, node_number: self.own, ..ClusterSettingsView::default() }
+    }
+}
+
+impl ClusterInputReadPort for FakeCluster {
+    fn input_device_keys(&self) -> InputDeviceKeys {
+        let mut keys = InputDeviceKeys::default();
+        let own = self.read_inputs(self.own, |_, inputs, _| Some(inputs.devices.keys().copied().collect::<Vec<_>>()));
+        own.unwrap_or_default().into_iter().for_each(|(adapter, short)| keys.insert(adapter, short));
+        keys
+    }
+
+    fn input_device_view(&self, _adapter_id: u8, _short_address: u8) -> Option<InputDeviceView> {
+        None
+    }
+
+    fn input_instance_view(&self, _adapter_id: u8, _short_address: u8, _index: usize) -> Option<InputInstanceView> {
+        None
+    }
+
+    fn input_instance_groups(&self, _adapter_id: u8, _short_address: u8, _instance_number: u8) -> [Option<u8>; INPUT_INSTANCE_GROUPS] {
+        [None; INPUT_INSTANCE_GROUPS]
     }
 }
