@@ -184,9 +184,9 @@ edited. The lamps a part names are the group's desired membership, and each lamp
 mark derived from desired and read-back membership: written, waiting, or leaving. A reboot
 keeps the marks, because both halves are persisted where they already were. Only a taken
 group's desired membership is the node's alone: a lamp's desired membership of a linked
-group is seeded from its gear, like an ordinary group's, and a new binding seeds it again, so
-a batch composes a linked group from what its gear holds and never drops a lamp no one
-removed.
+group is seeded from its gear when the lamp's row is seeded, as an ordinary group's is, and
+the desired side wins afterwards, so a later change by another master shows as waiting or
+leaving and the next batch undoes it.
 
 Each node builds, in its registry, an occupancy map of sixteen bits per adapter: a group is
 occupied when a gear is a member by its last read-back, a lamp desires it, it has a name, or

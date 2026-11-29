@@ -77,6 +77,7 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
     try {
       const answer = await api.clusterInputs()
       if (summaryAnswerKept(asked, framesRef.current)) takeSummary(answer.nodes, true)
+      else void fetchNodes((summaryRef.current ?? []).map((n) => n.node))
     } catch {
       setSummary((now) => ({ ...now, kind: 'failed', at: Date.now() }))
     }
