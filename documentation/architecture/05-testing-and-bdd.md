@@ -69,6 +69,15 @@ design copies of scenarios.
   flood races the router, and no flooder count wins that race on every host. A test
   whose stimulus is its own refused publish publishes inside its own predicate
   (`publish_until_refused`).
+- **A window is made a fact, not raced.** A claim that needs several stimuli inside one
+  timing window holds the worker that takes them (`ClusterHub::hold_next_send` holds one
+  send until the test releases it) and fires them while it waits; the time between two
+  HTTP calls is not a window, and a slow host spreads them over many. A deadline in such
+  a test is a liveness bound, never the window itself.
+- **A wait reads only what followed its stimulus.** A scan over a recorded history, such
+  as the datagrams `ClusterHub` has carried since it was built, starts at an instant
+  taken before the stimulus; a predicate that an older record already satisfies proves
+  nothing. A wait is on the fact the next step depends on, not on a neighbour of it.
 - **Shared helpers live in `dali2rust-test-support`** (bus taps and frame builders,
   in-memory filesystem and slice store, waits). No per-crate copies and no new ad-hoc
   `*Harness` / `*TestStack` structs.
