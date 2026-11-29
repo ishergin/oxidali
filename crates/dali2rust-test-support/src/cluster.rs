@@ -1,6 +1,6 @@
 use std::io::ErrorKind;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use dali2rust_platform::cluster_link::{
@@ -27,6 +27,65 @@ type Loss = Box<dyn FnMut(&HubDatagram) -> bool + Send>;
 
 type Stall = Box<dyn FnMut(&[u8]) -> Option<Duration> + Send>;
 
+type Matching = Box<dyn FnMut(&HubDatagram) -> bool + Send>;
+
+#[derive(Default)]
+struct Gate {
+    state: Mutex<GateState>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct GateState {
+    held: bool,
+    released: bool,
+}
+
+impl Gate {
+    fn hold_the_sender(&self) {
+        let mut state = lock(&self.state);
+        state.held = true;
+        self.changed.notify_all();
+        while !state.released {
+            state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    fn release(&self) {
+        lock(&self.state).released = true;
+        self.changed.notify_all();
+    }
+
+    fn wait_held(&self, timeout: Duration) -> bool {
+        let state = lock(&self.state);
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(state, timeout, |state| !state.held)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.held
+    }
+}
+
+pub struct HeldSend {
+    gate: Arc<Gate>,
+}
+
+impl HeldSend {
+    pub fn wait_held(&self, timeout: Duration) -> bool {
+        self.gate.wait_held(timeout)
+    }
+
+    pub fn release(&self) {
+        self.gate.release();
+    }
+}
+
+impl Drop for HeldSend {
+    fn drop(&mut self) {
+        self.gate.release();
+    }
+}
+
 struct HubState {
     ends: Vec<EndQueue>,
     sent: Sender<HubDatagram>,
@@ -34,9 +93,18 @@ struct HubState {
     refusing: bool,
     loss: Option<Loss>,
     stall: Option<Stall>,
+    hold: Option<(Matching, Arc<Gate>)>,
 }
 
 impl HubState {
+    fn take_hold(&mut self, datagram: &HubDatagram) -> Option<Arc<Gate>> {
+        let (matching, _) = self.hold.as_mut()?;
+        if !matching(datagram) {
+            return None;
+        }
+        self.hold.take().map(|(_, gate)| gate)
+    }
+
     fn deliver(&mut self, datagram: &HubDatagram) {
         self.ends.retain(|end| {
             end.source == datagram.source || end.inbox.send(datagram.clone()).is_ok()
@@ -58,7 +126,7 @@ impl Default for ClusterHub {
 impl ClusterHub {
     pub fn new() -> Self {
         let (sent_tx, sent_rx) = mpsc::channel();
-        let state = HubState { ends: Vec::new(), sent: sent_tx, next_host: FIRST_HUB_HOST, refusing: false, loss: None, stall: None };
+        let state = HubState { ends: Vec::new(), sent: sent_tx, next_host: FIRST_HUB_HOST, refusing: false, loss: None, stall: None, hold: None };
         Self { state: Arc::new(Mutex::new(state)), sent: Mutex::new(sent_rx) }
     }
 
@@ -95,6 +163,12 @@ impl ClusterHub {
         lock(&self.state).stall = Some(Box::new(stall));
     }
 
+    pub fn hold_next_send(&self, matching: impl FnMut(&HubDatagram) -> bool + Send + 'static) -> HeldSend {
+        let gate = Arc::new(Gate::default());
+        lock(&self.state).hold = Some((Box::new(matching), Arc::clone(&gate)));
+        HeldSend { gate }
+    }
+
     pub fn next_sent(&self, timeout: Duration) -> Option<HubDatagram> {
         lock(&self.sent).recv_timeout(timeout).ok()
     }
@@ -121,6 +195,11 @@ impl ClusterLink for HubEnd {
         if let Some(pause) = stalled {
             // sleep-ok: the stall a test asks for, before the hub stamps the send
             std::thread::sleep(pause);
+        }
+        let probe = HubDatagram { source: self.source, bytes: datagram.to_vec(), at: Instant::now() };
+        let held = lock(&self.state).take_hold(&probe);
+        if let Some(gate) = held {
+            gate.hold_the_sender();
         }
         let datagram = HubDatagram { source: self.source, bytes: datagram.to_vec(), at: Instant::now() };
         let mut state = lock(&self.state);
@@ -220,6 +299,28 @@ mod tests {
         let (_, bytes) = receive(&b);
         assert_eq!(bytes, HELLO, "the lost datagram never arrived");
         assert_eq!(hub.next_sent(PATIENCE).map(|sent| sent.bytes), Some(PULSE.to_vec()));
+    }
+
+    #[test]
+    fn a_held_send_waits_for_its_release_and_only_the_first_matching_one_is_held() {
+        let hub = Arc::new(ClusterHub::new());
+        let (a, b) = (Arc::new(hub.attach()), hub.attach());
+        let held = hub.hold_next_send(|datagram| datagram.bytes == PULSE);
+        let sender = std::thread::spawn({
+            let a = Arc::clone(&a);
+            move || {
+                a.send(PULSE).expect("send");
+                a.send(PULSE).expect("send");
+            }
+        });
+        assert!(held.wait_held(PATIENCE), "the first pulse is held");
+        b.send(HELLO).expect("another end still sends");
+        assert_eq!(hub.next_sent(PATIENCE).map(|sent| sent.bytes), Some(HELLO.to_vec()), "only the held send waits");
+        assert_eq!(hub.next_sent(BRIEF_WAIT), None, "the held pulse has not left");
+        held.release();
+        sender.join().expect("the sender returns once released");
+        let left: Vec<Vec<u8>> = std::iter::from_fn(|| hub.next_sent(BRIEF_WAIT)).map(|sent| sent.bytes).collect();
+        assert_eq!(left, [PULSE.to_vec(), PULSE.to_vec()], "both pulses left once released, the second one unheld");
     }
 
     #[test]
