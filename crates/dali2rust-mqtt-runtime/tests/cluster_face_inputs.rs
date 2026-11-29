@@ -1,5 +1,6 @@
 mod support;
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -429,4 +430,5 @@ fn the_face_s_input_publishes_stay_within_the_named_rate_and_burst() {
         Duration::from_secs(20),
     );
     assert!(paced(&face.mock) >= progress, "the pass made progress");
+    assert_eq!(face.counters.publish_failures_total.load(Ordering::Relaxed), 0, "every paced publish reached the client");
 }

@@ -54,6 +54,12 @@ struct OwnerSlot {
     former: Option<ClusterInputOwnerDto>,
 }
 
+impl OwnerSlot {
+    fn shown_under(&self, digest: u64) -> Option<&ClusterInputOwnerDto> {
+        [self.now.as_ref(), self.former.as_ref()].into_iter().flatten().find(|owner| owner_digest(owner) == digest)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::runtime) struct FaceInputEvent {
     pub(in crate::runtime) node: u8,
@@ -255,8 +261,8 @@ impl FaceSync {
     ) -> bool {
         let owner_digest = owner_digest(owner);
         if mark.owner != owner_digest {
-            let former = self.inputs.owners[usize::from(key.0)].former.clone();
-            if !self.retract_instances(out, key, former.as_ref(), mark, |_, _| true) {
+            let shown_under = self.inputs.owners[usize::from(key.0)].shown_under(mark.owner).cloned();
+            if !self.retract_instances(out, key, shown_under.as_ref(), mark, |_, _| true) {
                 return false;
             }
             mark.owner = owner_digest;
@@ -360,8 +366,7 @@ impl FaceSync {
         let stale: Vec<DeviceKey> = self.inputs.devices.iter().filter(|(key, mark)| key.0 == node && mark.pass != pass).map(|(key, _)| *key).collect();
         for key in stale {
             let mut mark = self.inputs.devices.get(&key).copied().unwrap_or_default();
-            let owner = [slot.now.as_ref(), slot.former.as_ref()].into_iter().flatten().find(|owner| owner_digest(owner) == mark.owner);
-            let retracted = self.retract_instances(out, key, owner, &mut mark, |_, _| true);
+            let retracted = self.retract_instances(out, key, slot.shown_under(mark.owner), &mut mark, |_, _| true);
             if !retracted {
                 self.inputs.devices.insert(key, mark);
                 return false;
