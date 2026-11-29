@@ -50,19 +50,59 @@ impl ClusterLinkBinder for UdpClusterBinder {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct LoopbackPairBinder {
+    peer_port: u16,
+}
+
+impl LoopbackPairBinder {
+    pub const fn new(peer_port: u16) -> Self {
+        Self { peer_port }
+    }
+
+    pub fn link(&self, port: u16) -> io::Result<UdpClusterLink> {
+        let local = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        UdpClusterLink::bind(local, SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.peer_port))
+    }
+}
+
+impl ClusterLinkBinder for LoopbackPairBinder {
+    fn bind(&self, port: u16) -> Result<Arc<dyn ClusterLink>, ClusterLinkError> {
+        match self.link(port) {
+            Ok(link) => Ok(Arc::new(link)),
+            Err(err) => Err(ClusterLinkError::Io(err.kind())),
+        }
+    }
+}
+
 pub const NEIGHBOUR_HTTP_PORT: u16 = 80;
 
 pub trait NeighbourAddress: Send + Sync {
     fn base_url(&self, node: u8, source: [u8; 4]) -> Option<String>;
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct HeardAddress;
+#[derive(Debug, Clone, Copy)]
+pub struct HeardAddress {
+    http_port: u16,
+}
+
+impl HeardAddress {
+    pub const fn on_port(http_port: u16) -> Self {
+        Self { http_port }
+    }
+}
+
+impl Default for HeardAddress {
+    fn default() -> Self {
+        Self::on_port(NEIGHBOUR_HTTP_PORT)
+    }
+}
 
 impl NeighbourAddress for HeardAddress {
     fn base_url(&self, _node: u8, source: [u8; 4]) -> Option<String> {
         let [a, b, c, d] = source;
-        (source != [0; 4]).then(|| format!("http://{a}.{b}.{c}.{d}:{NEIGHBOUR_HTTP_PORT}"))
+        let port = self.http_port;
+        (source != [0; 4]).then(|| format!("http://{a}.{b}.{c}.{d}:{port}"))
     }
 }
 
@@ -264,5 +304,38 @@ mod tests {
         let link = UdpClusterLink::broadcast(0).expect("bind");
         assert_eq!(*link.destination.ip(), Ipv4Addr::BROADCAST);
         assert_eq!(link.local_addr().expect("addr").ip(), Ipv4Addr::UNSPECIFIED);
+    }
+
+    fn free_loopback_port() -> u16 {
+        UdpSocket::bind(LOOPBACK_ANY_PORT).expect("bind").local_addr().expect("addr").port()
+    }
+
+    #[test]
+    fn a_loopback_pair_binds_and_aims_only_at_the_loopback_address() {
+        let (own, peer) = (free_loopback_port(), free_loopback_port());
+        let link = LoopbackPairBinder::new(peer).link(own).expect("bind");
+        assert_eq!(link.local_addr().expect("addr"), SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, own)));
+        assert_eq!(link.destination, SocketAddrV4::new(Ipv4Addr::LOCALHOST, peer));
+    }
+
+    #[test]
+    fn two_loopback_pair_binders_hear_each_other_from_the_loopback_address() {
+        let (first_port, second_port) = (free_loopback_port(), free_loopback_port());
+        let first = LoopbackPairBinder::new(second_port).bind(first_port).expect("bind");
+        let second = LoopbackPairBinder::new(first_port).bind(second_port).expect("bind");
+        let mut buffer = [0; CLUSTER_RECEIVE_BUFFER_BYTES];
+        first.send(FRAME).expect("send");
+        assert_eq!(second.receive(&mut buffer, PATIENCE), Ok(Received::Datagram { len: FRAME.len(), source: LOOPBACK }));
+        second.send(FRAME).expect("send");
+        assert_eq!(first.receive(&mut buffer, PATIENCE), Ok(Received::Datagram { len: FRAME.len(), source: LOOPBACK }));
+    }
+
+    #[test]
+    fn the_heard_address_names_the_source_on_the_boards_port_unless_given_another() {
+        const SOURCE: [u8; 4] = [192, 168, 1, 20];
+        const HOST_PORT: u16 = 8081;
+        assert_eq!(HeardAddress::default().base_url(1, SOURCE).as_deref(), Some("http://192.168.1.20:80"));
+        assert_eq!(HeardAddress::on_port(HOST_PORT).base_url(1, LOOPBACK).as_deref(), Some("http://127.0.0.1:8081"));
+        assert_eq!(HeardAddress::default().base_url(1, [0; 4]), None);
     }
 }

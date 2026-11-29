@@ -47,7 +47,7 @@ impl ClusterRig {
             timing: PresenceTiming::every_ms(PULSE_PERIOD_MS),
             boot_epoch: fixed_boot_epoch(OWN_BOOT_EPOCH),
             relay: RelayComposition {
-                address: Arc::new(HeardAddress),
+                address: Arc::new(HeardAddress::default()),
                 fetch: Arc::clone(&self.neighbour_rest) as _,
                 timing: RelayTiming::PRODUCTION,
             },

@@ -173,7 +173,7 @@ fn rig_with(answer: Answer, unknown_ttl_ms: u32) -> Rig {
         open_capacity: PRODUCTION_OPEN_CAPACITY,
         unknown_ttl_ms,
     };
-    let composition = RelayComposition { address: Arc::new(HeardAddress), fetch: Arc::clone(&fetch) as _, timing };
+    let composition = RelayComposition { address: Arc::new(HeardAddress::default()), fetch: Arc::clone(&fetch) as _, timing };
     let ports = RelayPorts {
         publisher,
         bus_id: BusId::default(),

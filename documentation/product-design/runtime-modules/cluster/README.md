@@ -25,7 +25,9 @@
 происхождения кластера в контракте (`Origin::Cluster`, `Origin::ClusterHcl` и их
 `RuntimeSource`) —
 [`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; порядок
-стадий — [`../../roadmap.md`](../../roadmap.md) §I6.
+стадий — [`../../roadmap.md`](../../roadmap.md) §I6; два узла хостового dev-сервера на одной
+машине, по loopback, —
+[10](../../../architecture/10-build-release-and-tooling.md) §Host dev server.
 
 ## Замысел
 
