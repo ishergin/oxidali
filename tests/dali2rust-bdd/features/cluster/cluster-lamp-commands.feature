@@ -171,6 +171,56 @@ Feature: Cluster — a command to one lamp of another node
     And the JSON pointer "/cluster/commands_sent_total" at "/api/v1/stats" should eventually be "2"
     And the DALI mock transport should have received 0 forward frames
 
+  @id:CLU-356
+  Scenario: A command to another node's lamp is refused up front when that node announced it takes no single lamps
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"accept_single_lamps":false,"share_input_events":true}
+    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "false"
+    And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
+    Then the JSON pointer "/source" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "cached"
+    When the cluster hub sets aside what this controller has sent so far
+    And I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 409
+    And the JSON error should be "conflict"
+    And the JSON field "message" should be "cluster_lamp_not_accepted"
+    And the cluster hub should carry no command from this controller within 1000 ms
+
+  @id:CLU-358
+  Scenario: A command to another node's lamp is sent when that node announced it takes single lamps
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"accept_single_lamps":true,"share_input_events":false}
+    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "false"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
+    Then the JSON pointer "/source" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "cached"
+    When the cluster hub sets aside what this controller has sent so far
+    And I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 200
+    And the JSON field "status" should be "sent"
+    And the cluster hub should carry from this controller the command {"lamp":[1,0,1],"level":120} twice with one sequence number
+
+  @id:CLU-357
+  Scenario: A node whose pulse announces no flags is shown as not known and is still sent a command to its lamp
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "null"
+    And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "null"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
+    Then the JSON pointer "/source" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "cached"
+    When the cluster hub sets aside what this controller has sent so far
+    And I PUT JSON {"power":"on","level":120} to "/api/v1/cluster/nodes/1/lamps/1/target-state"
+    Then the response status should be 200
+    And the JSON field "status" should be "sent"
+    And the cluster hub should carry from this controller the command {"lamp":[1,0,1],"level":120} twice with one sequence number
+
   @id:CLU-228
   Scenario: A command to another node's lamp is checked against what that node announced before anything is sent
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"

@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::{fixed_text_64, ClusterCopyAction, ClusterRecordCopyCommand, ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{cluster_node_of, ClusterCopyReadPort, ClusterPartReadPort, CLUSTER_RECORD_KINDS};
 
+use crate::info::Naming;
 use crate::presence::{elapsed_ms, PresenceTiming};
 
 use super::standing::{HomeReads, RecordStanding};
@@ -67,6 +68,7 @@ pub(crate) fn copy_commands(own: u8, reads: CopyReads<'_>) -> Vec<ClusterRecordC
 }
 
 fn copy_command(kind: ClusterRecordKind, record: ClusterRecordRef, reads: CopyReads<'_>) -> Option<ClusterRecordCopyCommand> {
+    let standing = reads.home.standing(kind, record, Naming::Held);
     let held = reads.copies.cluster_copy(kind, record);
     let home = reads.home.info.info_record(cluster_node_of(record.number), kind, record.number);
     let replaced = home.is_some();
@@ -75,13 +77,13 @@ fn copy_command(kind: ClusterRecordKind, record: ClusterRecordRef, reads: CopyRe
             ClusterCopyAction::Store { revision: shown.revision, name: fixed_text_64(&shown.name) }
         }
         Some(_) => return None,
-        None if held.is_some() && orphaned(kind, record, replaced, reads) => ClusterCopyAction::Drop,
+        None if held.is_some() && orphaned(standing, record, replaced, reads) => ClusterCopyAction::Drop,
         None => return None,
     };
     Some(ClusterRecordCopyCommand { kind, record, action })
 }
 
-fn orphaned(kind: ClusterRecordKind, record: ClusterRecordRef, replaced: bool, reads: CopyReads<'_>) -> bool {
-    let orphan = reads.home.standing(kind, record) == RecordStanding::Orphan;
+fn orphaned(standing: RecordStanding, record: ClusterRecordRef, replaced: bool, reads: CopyReads<'_>) -> bool {
+    let orphan = standing == RecordStanding::Orphan;
     orphan && (replaced || reads.announced.reached(reads.home, cluster_node_of(record.number)))
 }

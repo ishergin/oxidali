@@ -25,6 +25,7 @@ const LAST_NODE: u16 = CLUSTER_NODE_COUNT as u16 - 1;
 const LAST_LAMP: u16 = VIRTUAL_LAMP_COUNT as u16 - 1;
 pub const CLUSTER_LAMP_STALE: &str = "cluster_lamp_stale";
 pub const CLUSTER_LAMP_UNBOUND: &str = "cluster_lamp_unbound";
+pub const CLUSTER_LAMP_NOT_ACCEPTED: &str = "cluster_lamp_not_accepted";
 
 pub struct ClusterLampTargetStateHandler {
     deps: Arc<ClusterCommandDeps>,
@@ -69,6 +70,7 @@ impl ClusterLampTargetStateHandler {
         let body = parse_typed_body::<TargetStateBody>(body)?;
         let request = parse_target_request(&body, |mode| vl_cap_supports_color_mode(&dto.lamp, mode))?;
         bound(&dto)?;
+        conflict(declined_refusal(self.lamps.accepts_single_lamps(node)))?;
         publish_cluster_command(&self.deps, lamp_light_action(&dto, request))
     }
 }
@@ -90,6 +92,10 @@ pub const fn unbound_refusal(dto: &ClusterLampDto) -> Option<&'static str> {
     if dto.bound { None } else { Some(CLUSTER_LAMP_UNBOUND) }
 }
 
+pub fn declined_refusal(accepts: Option<bool>) -> Option<&'static str> {
+    (accepts == Some(false)).then_some(CLUSTER_LAMP_NOT_ACCEPTED)
+}
+
 pub fn lamp_light_action(dto: &ClusterLampDto, request: TargetRequest) -> ClusterAction {
     let ClusterLampAddressDto { node, adapter, lamp } = dto.cluster_address;
     let target = ClusterTarget::Lamp(ClusterLampAddress { node, adapter, lamp });
@@ -97,9 +103,13 @@ pub fn lamp_light_action(dto: &ClusterLampDto, request: TargetRequest) -> Cluste
 }
 
 fn fresh(dto: &ClusterLampDto) -> Result<(), HttpResponse> {
-    stale_refusal(dto).map_or(Ok(()), |cause| Err(json_err_with_message(409, "conflict", cause)))
+    conflict(stale_refusal(dto))
 }
 
 fn bound(dto: &ClusterLampDto) -> Result<(), HttpResponse> {
-    unbound_refusal(dto).map_or(Ok(()), |cause| Err(json_err_with_message(409, "conflict", cause)))
+    conflict(unbound_refusal(dto))
+}
+
+fn conflict(refusal: Option<&'static str>) -> Result<(), HttpResponse> {
+    refusal.map_or(Ok(()), |cause| Err(json_err_with_message(409, "conflict", cause)))
 }

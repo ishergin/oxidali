@@ -29,8 +29,10 @@ fn record(number: u8, generation: u32) -> ClusterRecordRef {
 struct World {
     home: Option<(ClusterBirthMark, u32)>,
     judged: bool,
+    set_after_naming: bool,
     parts: Vec<(u8, ClusterRecordRef)>,
     copies: Mutex<Vec<(ClusterRecordRef, u32)>>,
+    named: Mutex<Vec<(ClusterRecordRef, Naming)>>,
 }
 
 fn view(kind: ClusterRecordKind, record: ClusterRecordRef, revision: u32) -> ClusterRecordView {
@@ -52,6 +54,7 @@ impl ClusterPresenceReadPort for World {
             wire: node,
             wire_protection: false,
             ha_face: None,
+            flags: None,
             live: true,
             age_ms: 0,
             sequence_gaps: 0,
@@ -91,6 +94,11 @@ impl ClusterInfoReadPort for World {
 
     fn info_part_keys(&self, _node: u8, _kind: ClusterRecordKind) -> ClusterPartKeys {
         ClusterPartKeys::default()
+    }
+
+    fn info_absence_proven(&self, node: u8, (kind, record): (ClusterRecordKind, ClusterRecordRef), naming: Naming) -> bool {
+        self.named.lock().unwrap().push((record, naming));
+        self.set_after_naming && self.info_record(node, kind, record.number).is_none()
     }
 }
 
@@ -144,7 +152,7 @@ fn store(revision: u32) -> ClusterCopyAction {
 }
 
 fn base() -> World {
-    World { home: None, judged: true, parts: Vec::new(), copies: Mutex::new(Vec::new()) }
+    World { home: None, judged: true, set_after_naming: true, parts: Vec::new(), copies: Mutex::new(Vec::new()), named: Mutex::new(Vec::new()) }
 }
 
 #[test]
@@ -157,6 +165,13 @@ fn a_part_s_record_held_whole_by_its_home_is_copied_once_and_again_only_at_a_hig
     assert_eq!(actions(&world), [(NUMBER, store(3))]);
     world.copies.lock().unwrap()[0].1 = 4;
     assert!(actions(&world).is_empty(), "a lower revision on the home never lowers a copy");
+}
+
+#[test]
+fn every_pass_names_each_part_s_record_as_this_node_s_even_while_its_home_shows_it() {
+    let world = World { home: Some((mark(2, 7), 3)), parts: vec![(0, record(NUMBER, 2))], copies: Mutex::new(vec![(record(NUMBER, 2), 3)]), ..base() };
+    assert!(actions(&world).is_empty());
+    assert_eq!(*world.named.lock().unwrap(), [(record(NUMBER, 2), Naming::Held)], "so the first set without it proves it gone");
 }
 
 #[test]
@@ -174,6 +189,8 @@ fn a_copy_is_dropped_only_once_its_part_is_judged_an_orphan() {
     assert!(actions(&older).is_empty(), "an older generation at the number is not an orphan verdict");
     let gone = World { parts: vec![(0, record(NUMBER, 2))], copies: held(), ..base() };
     assert_eq!(actions(&gone), [(NUMBER, ClusterCopyAction::Drop)]);
+    let named_after_the_set = World { set_after_naming: false, parts: vec![(0, record(NUMBER, 2))], copies: held(), ..base() };
+    assert!(actions(&named_after_the_set).is_empty(), "a set opened before the part was judged proves no absence");
     let reissued = World { home: Some((mark(3, 1), 1)), parts: vec![(0, record(NUMBER, 2))], copies: held(), ..base() };
     assert_eq!(actions(&reissued), [(NUMBER, ClusterCopyAction::Drop)]);
 }

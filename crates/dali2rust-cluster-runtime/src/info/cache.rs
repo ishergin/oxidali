@@ -2,11 +2,12 @@ use core::mem::MaybeUninit;
 use core::ptr;
 
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 
 use crate::frame::{InfoPage, PageMeta, NODE_COUNT};
 use crate::presence::{elapsed_ms, in_reach, HALF_CLOCK_MS};
 
+use super::naming::{opened_after, NamedRecords, Naming};
 use super::set::InfoSet;
 
 const NODES: usize = NODE_COUNT as usize;
@@ -43,6 +44,7 @@ pub struct PageTally {
     pub abandoned: bool,
     pub taken: bool,
     pub changed: bool,
+    pub opened: bool,
     pub skipped: u16,
 }
 
@@ -51,6 +53,7 @@ struct Shown {
     id: SetId,
     heard_ms: u32,
     opened_ms: u32,
+    ordinal: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +61,7 @@ struct Staging {
     id: SetId,
     next_page: u8,
     opened_ms: u32,
+    ordinal: u32,
 }
 
 pub struct NodeInfo {
@@ -79,6 +83,8 @@ pub struct HeldNode {
 pub struct InfoCache {
     nodes: [NodeInfo; NODES],
     changes: u32,
+    opened: u32,
+    named: NamedRecords,
 }
 
 impl NodeInfo {
@@ -96,16 +102,17 @@ impl NodeInfo {
         after_staging && after_shown
     }
 
-    fn open(&mut self, id: SetId, (node, own): (u8, u8), opened_ms: u32, tally: &mut PageTally) {
+    fn open(&mut self, id: SetId, (node, own): (u8, u8), (opened_ms, ordinal): (u32, u32), tally: &mut PageTally) {
         tally.abandoned = self.staging.take().is_some();
+        tally.opened = true;
         let at = self.staging_at();
         if let Some(set) = self.sets.get_mut(at) {
             set.clear_for(node, own);
         }
-        self.staging = Some(Staging { id, next_page: 0, opened_ms });
+        self.staging = Some(Staging { id, next_page: 0, opened_ms, ordinal });
     }
 
-    fn take_page(&mut self, at: Arrival, page: &InfoPage<'_>) -> PageTally {
+    fn take_page(&mut self, at: Arrival, page: &InfoPage<'_>, ordinal: u32) -> PageTally {
         let meta = page.meta();
         let id = SetId { mac: at.mac, epoch: at.epoch, set: meta.set };
         let mut tally = PageTally::default();
@@ -113,7 +120,7 @@ impl NodeInfo {
             if !self.admits_first_page(id) {
                 return PageTally { stale: true, ..tally };
             }
-            self.open(id, (at.node, at.own_node), at.now_ms, &mut tally);
+            self.open(id, (at.node, at.own_node), (at.now_ms, ordinal), &mut tally);
         }
         let Some(staging) = self.staging.filter(|staging| staging.id == id && staging.next_page == meta.page) else {
             tally.stale = true;
@@ -147,7 +154,8 @@ impl NodeInfo {
         tally.changed = self.shown_set().is_none_or(|shown| self.sets.get(incoming) != Some(shown));
         tally.taken = true;
         self.shown_at = incoming;
-        self.shown = Some(Shown { id: staging.id, heard_ms: now_ms, opened_ms: staging.opened_ms });
+        let (opened_ms, ordinal) = (staging.opened_ms, staging.ordinal);
+        self.shown = Some(Shown { id: staging.id, heard_ms: now_ms, opened_ms, ordinal });
         self.staging = None;
     }
 
@@ -169,7 +177,10 @@ impl InfoCache {
         let Some(node) = self.nodes.get_mut(usize::from(at.node)) else {
             return PageTally { stale: true, ..PageTally::default() };
         };
-        let tally = node.take_page(at, page);
+        let tally = node.take_page(at, page, self.opened.wrapping_add(1));
+        if tally.opened {
+            self.opened = self.opened.wrapping_add(1);
+        }
         if tally.changed {
             self.changes = self.changes.wrapping_add(1);
         }
@@ -209,13 +220,22 @@ impl InfoCache {
         Some(HeldNode { mac: shown.id.mac, set: shown.id.set, age_ms, opened_age_ms, skipped })
     }
 
+    pub fn absence_proven(&mut self, node: u8, (kind, record): (ClusterRecordKind, ClusterRecordRef), naming: Naming) -> bool {
+        let pinned = self.named.pin((kind, record), naming, self.opened);
+        let Some(info) = self.nodes.get(usize::from(node)) else {
+            return false;
+        };
+        let empty = info.shown_set().is_some_and(|set| set.record_view(kind, record.number).is_none());
+        empty && info.shown.is_some_and(|shown| opened_after(shown.ordinal, pinned))
+    }
+
     pub fn counts(&self, node: u8, kind: ClusterRecordKind) -> Option<(u8, u8)> {
         self.shown(node).map(|set| set.count(kind))
     }
 }
 
 pub(crate) fn placed_cache() -> PsramBox<InfoCache> {
-    // SAFETY: every field of every node is written once below: both sets in place, then the indices and `changes`.
+    // SAFETY: every field is written once below: each node's sets, the indices, the counters, the namings.
     unsafe {
         PsramBox::new_with(|place: &mut MaybeUninit<InfoCache>| {
             let cache = place.as_mut_ptr();
@@ -224,6 +244,8 @@ pub(crate) fn placed_cache() -> PsramBox<InfoCache> {
                 init_node(nodes.add(index));
             }
             ptr::addr_of_mut!((*cache).changes).write(0);
+            ptr::addr_of_mut!((*cache).opened).write(0);
+            NamedRecords::init(ptr::addr_of_mut!((*cache).named));
         })
     }
 }

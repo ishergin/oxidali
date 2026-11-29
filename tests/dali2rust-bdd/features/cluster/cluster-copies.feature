@@ -118,6 +118,27 @@ Feature: Cluster — copies of the records this node's parts name, orphans and w
     When I send a GET request to "/api/v1/cluster/nodes/0/channel-parts"
     Then the JSON pointer "/channel_parts/0" should be absent
 
+  @id:CLU-355
+  Scenario Outline: A part written after its home's last whole set is unknown until a set opened after it shows its record or proves it gone
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":9}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/3"
+    And the board "02:00:00:0a:0b:02" announces one-page sets from 1 with [] until the JSON pointer "/link" at "/api/v1/cluster/<parts>/0/3" is "orphan"
+    And I PUT JSON {"record":{"number":16,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/<parts>/0/4"
+    Then the response status should be 200
+    And the JSON pointer "/link" should be "unknown"
+    And the JSON pointer "/link" at "/api/v1/cluster/<parts>/0/4" should stay "unknown" for 1000 ms
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1000 as the last page with <set>
+    Then the JSON pointer "/link" at "/api/v1/cluster/<parts>/0/4" should eventually be "<link>"
+    And the JSON pointer "/link" at "/api/v1/cluster/<parts>/0/3" should eventually be "orphan"
+
+    Examples:
+      | parts         | set                                          | link   |
+      | channel-parts | []                                           | orphan |
+      | channel-parts | [{"channel":16,"mark":[1,5],"name":"Hall"}]  | live   |
+      | scene-parts   | []                                           | orphan |
+      | scene-parts   | [{"scene":16,"mark":[1,5],"name":"Evening"}] | live   |
+
   @id:CLU-145
   Scenario: A part whose neighbour on the same wire holds another record or none is a wire fault and changes nothing
     When I PUT JSON {"record":{"number":16,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/3"

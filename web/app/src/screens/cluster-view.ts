@@ -107,6 +107,10 @@ const CONFLICTS: Record<string, Refusal> = {
     field: null,
     text: 'The lamp is not bound to a device on its node; bind it on that node first.',
   },
+  cluster_lamp_not_accepted: {
+    field: null,
+    text: "The lamp's node does not accept commands to single lamps, so nothing was sent; turn that on in its Cluster settings.",
+  },
   cluster_block_unsettled: {
     field: null,
     text: 'This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.',

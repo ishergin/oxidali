@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{cluster_node_of, ClusterRecordReadPort};
 
-use crate::info::ClusterInfoReadPort;
+use crate::info::{ClusterInfoReadPort, Naming};
 
 use super::shared::{BlockState, ClusterPresenceReadPort};
 
@@ -32,16 +32,19 @@ impl HomeReads<'_> {
     }
 
     #[must_use]
-    pub fn standing(&self, kind: ClusterRecordKind, record: ClusterRecordRef) -> RecordStanding {
+    pub fn standing(&self, kind: ClusterRecordKind, record: ClusterRecordRef, naming: Naming) -> RecordStanding {
         let home = cluster_node_of(record.number);
+        let proven = self.info.info_absence_proven(home, (kind, record), naming);
         let shown = self.info.info_record(home, kind, record.number);
         if shown.as_ref().is_some_and(|view| view.mark == record.mark) {
             return RecordStanding::Live;
         }
+        let held = shown.map(|view| view.mark.generation);
+        let could_hold = held.is_none() && proven;
         if !self.judged(home) {
             return RecordStanding::Unknown;
         }
-        verdict(shown.map(|view| view.mark.generation), record)
+        verdict(held, could_hold, record)
     }
 }
 
@@ -59,12 +62,13 @@ pub fn own_standing(
     if block != BlockState::Settled {
         return RecordStanding::Unknown;
     }
-    verdict(held.map(|view| view.mark.generation), record)
+    verdict(held.map(|view| view.mark.generation), true, record)
 }
 
-const fn verdict(held_generation: Option<u32>, record: ClusterRecordRef) -> RecordStanding {
+const fn verdict(held_generation: Option<u32>, could_hold: bool, record: ClusterRecordRef) -> RecordStanding {
     match held_generation {
-        None => RecordStanding::Orphan,
+        None if could_hold => RecordStanding::Orphan,
+        None => RecordStanding::Unknown,
         Some(generation) if generation > record.mark.generation => RecordStanding::Orphan,
         Some(_) => RecordStanding::Unknown,
     }

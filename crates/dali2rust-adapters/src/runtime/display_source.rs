@@ -166,6 +166,7 @@ mod tests {
             wire: node,
             wire_protection: false,
             ha_face: None,
+            flags: None,
             live,
             age_ms: 0,
             sequence_gaps: 0,

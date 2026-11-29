@@ -105,6 +105,20 @@ channel.
 A cluster scene is built the same way: a record on a home node, and on each node a part
 naming that node's scene. A recall addresses a whole node or a channel.
 
+A part whose record its home no longer holds is an orphan, and only the home's whole set
+can say so. A set proves a record absent only if it could have held it: this node began
+to receive it, page 0 first, after it first judged a part naming that record — at the
+part's write, a view or the copy pass, whether the home showed the record then or not —
+and the home takes the set from its registry in the turn that sends page 0. A part names a
+record that already exists, so an older set proves nothing, and a record judged while it
+was shown is proven gone by the first set after its deletion. A set holding a newer
+generation at the number proves the replacement at once. The moments are kept in a
+bounded table: one that a neighbour's displayed part gave never evicts one this node's own
+part gave, and an evicted moment only delays a proof. A node cannot close every window —
+a set taken before the record and delivered after the part was written, or a part naming
+a record still being created, shows an orphan until the next set; that is display only,
+since the executor matches the mark in the frame and never reads the judgement.
+
 A channel has no level of its own. Nodes report how many members are lit, and the channel
 is on when some node was commanded on and has a lit member.
 
@@ -411,7 +425,9 @@ keeps its own input entities. The design is in
   and the face's refused commands — the smallest 8768 + 64·k that holds it, k = 1 —
   `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8896 against 8861 — 8832 + 64·k, k = 1. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
-  of 15969: eight nodes and 24 ignored boards, every text at its widest. The per-node
+  of 16321: eight nodes with the flags their pulses announce and 24 ignored boards, every
+  text at its widest. The ceiling cannot grow: it equals the byte budget of one WebSocket
+  client's queue, and a larger frame would never be queued. The per-node
   summary of announced channel and scene info goes out in one `ClusterInfo` frame, whose
   ceiling is 2048 against a measured worst case of 1277. The per-node summary of announced
   lamps goes out in one `ClusterLamps` frame, whose ceiling is 1216 against a measured worst

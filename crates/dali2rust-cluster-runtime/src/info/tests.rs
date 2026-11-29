@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::ClusterRecordKind::{self, Channel, Scene};
-use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, FixedText64};
 use dali2rust_domain::registry::{
     ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
     ClusterPartView, ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView, GroupOccupancy,
@@ -383,4 +383,95 @@ fn the_widest_set_with_every_copy_goes_out_whole_and_its_copies_reach_their_home
         assert_eq!(cache.counts(NODE, kind).map(|(records, _)| records), Some(1), "a copy is never a record of its sender");
     }
     assert!(pages > 1);
+}
+
+fn named(number: u8) -> ClusterRecordRef {
+    ClusterRecordRef { number, mark: ClusterBirthMark { generation: 1, nonce: 0xbeef } }
+}
+
+fn proven(cache: &mut InfoCache, record: ClusterRecordRef) -> bool {
+    cache.absence_proven(NODE, (Channel, record), Naming::Held)
+}
+
+#[test]
+fn a_set_proves_a_record_absent_only_once_it_was_opened_after_the_record_was_first_named() {
+    let mut cache = placed_cache();
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "the set held may predate the record");
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "asking again moves nothing");
+    feed(&mut cache, &page_bytes(2, 0, true, &[]), EPOCH);
+    assert!(proven(&mut cache, named(OWN_NUMBER)), "a set opened after the naming holds no such record");
+}
+
+#[test]
+fn a_set_already_arriving_when_the_record_was_named_proves_nothing() {
+    let mut cache = placed_cache();
+    feed(&mut cache, &page_bytes(1, 0, false, &[]), EPOCH);
+    assert!(!proven(&mut cache, named(OWN_NUMBER)));
+    feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "opened before the naming, closed after it");
+    feed(&mut cache, &page_bytes(2, 0, true, &[]), EPOCH);
+    assert!(proven(&mut cache, named(OWN_NUMBER)));
+}
+
+#[test]
+fn a_set_holding_any_record_at_the_number_proves_no_absence() {
+    let mut cache = placed_cache();
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "no set held at all");
+    feed(&mut cache, &page_bytes(1, 0, true, &[record(OWN_NUMBER, "Hall", 1)]), EPOCH);
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "the number is taken in a set opened after the naming");
+}
+
+#[test]
+fn an_evicted_naming_is_named_again_later_and_only_delays_the_proof() {
+    let mut cache = placed_cache();
+    assert!(!proven(&mut cache, named(OWN_NUMBER)));
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    for nonce in 0..naming::NAMED_SLOTS {
+        let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
+        cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Held);
+    }
+    assert!(!proven(&mut cache, named(OWN_NUMBER)), "evicted, so named anew after set 1");
+    feed(&mut cache, &page_bytes(2, 0, true, &[]), EPOCH);
+    assert!(proven(&mut cache, named(OWN_NUMBER)));
+}
+
+#[test]
+fn records_only_seen_in_a_neighbour_s_parts_never_push_out_a_record_this_node_s_parts_name() {
+    let mut cache = placed_cache();
+    assert!(!proven(&mut cache, named(OWN_NUMBER)));
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    for nonce in 0..2 * naming::NAMED_SLOTS {
+        let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
+        cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Seen);
+    }
+    assert!(proven(&mut cache, named(OWN_NUMBER)), "still named before set 1, so set 1 proves it gone");
+}
+
+#[test]
+fn a_record_this_node_s_parts_keep_naming_outlives_namings_that_stopped() {
+    let mut cache = placed_cache();
+    assert!(!proven(&mut cache, named(OWN_NUMBER)));
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    for nonce in 0..2 * naming::NAMED_SLOTS {
+        let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
+        cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Held);
+        if nonce % 64 == 0 {
+            assert!(proven(&mut cache, named(OWN_NUMBER)), "named again on every pass, at {nonce}");
+        }
+    }
+}
+
+#[test]
+fn a_record_only_seen_finds_no_room_once_this_node_s_parts_fill_every_slot() {
+    let mut cache = placed_cache();
+    assert!(!proven(&mut cache, named(OWN_NUMBER)));
+    for nonce in 1..naming::NAMED_SLOTS {
+        let mark = ClusterBirthMark { generation: 2, nonce: u32::try_from(nonce).expect("small") };
+        cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Held);
+    }
+    feed(&mut cache, &page_bytes(1, 0, true, &[]), EPOCH);
+    let seen = ClusterRecordRef { number: FOREIGN_NUMBER, mark: ClusterBirthMark { generation: 3, nonce: 0 } };
+    assert!(!cache.absence_proven(NODE, (Scene, seen), Naming::Seen), "no slot, so no proof for it");
+    assert!(proven(&mut cache, named(OWN_NUMBER)), "the oldest naming of this node's part stays");
 }

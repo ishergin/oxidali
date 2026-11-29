@@ -79,6 +79,25 @@ Feature: Cluster — a write relayed to the node that holds it
     Then the relayed operation should eventually be "failed" with outcome "not_applied"
     And the JSON pointer "/cluster/relays_unknown_open" at "/api/v1/stats" should eventually be "0"
 
+  @id:CLU-354
+  Scenario Outline: A write the neighbour accepted with 202 keeps its cause only while it is unknown
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    Given the neighbours' REST answers the next request with status 202 and {"operation_id":"op-1","status":"accepted"}
+    When I PUT JSON {"record":{"number":17,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/nodes/1/channel-parts/0/5"
+    Then the response should accept a relay to node 1
+    And the relayed operation should eventually be "running" with outcome "unknown"
+    And the relayed operation's JSON pointer "/result/cause" should be "accepted"
+    When the board "02:00:00:0a:0b:02" announces one-page sets from 1 with <set> until the relayed operation is "<status>"
+    Then the relayed operation should eventually be "<status>" with outcome "<outcome>"
+    And the relayed operation's JSON pointer "/result/status" should be 202
+    And the relayed operation's JSON pointer "/result/cause" should be absent
+
+    Examples:
+      | set                                                                               | status    | outcome     |
+      | [{"channel_part":[0,5],"record":17,"mark":[1,5],"send":true,"accept":true}]       | succeeded | applied     |
+      | [{"channel":16,"mark":[1,5],"name":"Hall"}]                                       | failed    | not_applied |
+
   @id:CLU-268
   Scenario: A standby relays nothing
     When I PATCH JSON {"application_active":false} to "/api/v1/settings/dali"

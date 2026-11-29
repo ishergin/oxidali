@@ -143,7 +143,7 @@ fn neighbour_datagram(seq: u32, frame: &Frame<'_>) -> Vec<u8> {
 }
 
 fn neighbour_greets_until_stopped(hub: &ClusterHub, stop: &Receiver<()>) {
-    let pulse = Pulse { cluster_name: "hall", installation: "site-n", claim: NodeClaim::Holding, wire: NEIGHBOUR_NODE, wire_protection: false };
+    let pulse = Pulse { cluster_name: "hall", installation: "site-n", claim: NodeClaim::Holding, wire: NEIGHBOUR_NODE, wire_protection: false, flags: None };
     for seq in (1_u32..).step_by(2) {
         hub.inject(NEIGHBOUR.address, &neighbour_datagram(seq, &Frame::Pulse(pulse)));
         hub.inject(NEIGHBOUR.address, &neighbour_datagram(seq + 1, &Frame::Hello(Hello { ha_face: false })));

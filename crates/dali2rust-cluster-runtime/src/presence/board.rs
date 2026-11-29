@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{fixed_text_32, fixed_text_64, FixedText32, FixedText64};
 
-use crate::frame::{Header, Hello, NodeClaim, Pulse};
+use crate::frame::{Header, Hello, NodeClaim, NodeFlags, Pulse};
 use crate::sequence::{Arrival, SequenceWindow};
 
 use super::timing::{elapsed_ms, in_reach, PresenceTiming};
@@ -14,6 +14,7 @@ pub struct PulseFacts {
     pub claim: NodeClaim,
     pub wire: u8,
     pub wire_protection: bool,
+    pub flags: Option<NodeFlags>,
 }
 
 impl PulseFacts {
@@ -24,6 +25,7 @@ impl PulseFacts {
             claim: pulse.claim,
             wire: pulse.wire,
             wire_protection: pulse.wire_protection,
+            flags: pulse.flags,
         }
     }
 }

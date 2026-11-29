@@ -108,7 +108,7 @@ pub struct ClusterOwnPartDto {
 }
 
 fn own_part(cluster: &dyn ClusterInfoHttpState, kind: ClusterRecordKind, part: ClusterPartDto) -> ClusterOwnPartDto {
-    ClusterOwnPartDto { link: cluster.link(kind, part_record(part.record)), part }
+    ClusterOwnPartDto { link: cluster.link(kind, part_record(part.record), true), part }
 }
 
 impl ClusterPartHandler {

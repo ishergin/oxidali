@@ -30,7 +30,7 @@ use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, MAX_CLUST
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::net::NetworkLink;
 
-use crate::frame::{cluster_tag, encode, DatagramBuffer, Frame, Header, Pulse, NODE_COUNT};
+use crate::frame::{cluster_tag, encode, DatagramBuffer, Frame, Header, NodeFlags, Pulse, NODE_COUNT};
 use crate::info::{ClusterInfo, ClusterInfoReadPort};
 use crate::inputs::ClusterInputs;
 use crate::lamps::{ClusterLamps, ClusterLampsReadPort};
@@ -360,10 +360,11 @@ impl<'a> NodeSender<'a> {
         let turn = Turn { running, node: reading.settings.node_number, now_ms, hello, split, timing };
         let ports = &self.ports;
         let own = OwnInfo { records: &*ports.records, parts: &*ports.parts, groups: &*ports.groups, copies: &*ports.copies };
-        self.announcer.plan(turn, own);
+        let slot_free = !self.page_slot.held(now_ms);
+        self.announcer.plan(turn, own, slot_free);
         self.lamp_announcer.plan(turn, OwnLamps { lamps: &*self.ports.lamps, parts: &*self.ports.parts });
         self.plan_inputs(reading, turn);
-        if self.page_slot.held(now_ms) {
+        if !slot_free {
             return;
         }
         if self.announcer.page_due(now_ms) {
@@ -646,6 +647,10 @@ fn pulse(reading: &Reading, mode: OwnMode) -> Pulse<'_> {
         claim: mode.claim(),
         wire: reading.wire(),
         wire_protection: reading.settings.wire_protection,
+        flags: Some(NodeFlags {
+            accept_single_lamps: reading.settings.accept_single_lamps,
+            share_input_events: reading.settings.share_input_events,
+        }),
     }
 }
 

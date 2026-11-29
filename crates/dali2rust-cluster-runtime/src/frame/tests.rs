@@ -11,6 +11,8 @@ const PULSE_KIND: u8 = 1;
 const HELLO_KIND: u8 = 2;
 const INFO_KIND: u8 = 3;
 const FIRST_UNKNOWN_KIND: u8 = 9;
+const FIRST_UNKNOWN_VERSION: u8 = 3;
+const GOLDEN_PULSE_FLAGS: [u8; 2] = [0x01, 0x00];
 
 const GOLDEN_HEADER: [u8; 17] = [
     0x8e, 0x85, 0xa3, 0x96, 0x0d, 0x30, 0xed, 0xa0, 0x7b, 0x90, 0xe4, 0x84, 0x86, 0x88, 0x08,
@@ -146,6 +148,7 @@ fn pulse() -> Pulse<'static> {
         claim: NodeClaim::Holding,
         wire: SAMPLE_WIRE,
         wire_protection: true,
+        flags: None,
     }
 }
 
@@ -297,6 +300,41 @@ fn a_channel_command_has_its_golden_bytes() {
 fn a_pulse_has_its_golden_bytes() {
     let bytes = encoded(&header(), &Frame::Pulse(pulse()));
     assert_eq!(bytes, golden(PULSE_KIND, &GOLDEN_PULSE_BODY));
+}
+
+fn flagged_pulse() -> Pulse<'static> {
+    Pulse { flags: Some(NodeFlags { accept_single_lamps: true, share_input_events: false }), ..pulse() }
+}
+
+#[test]
+fn a_pulse_with_its_node_s_flags_is_the_second_version_with_the_flags_after_the_first_version_body() {
+    let bytes = encoded(&header(), &Frame::Pulse(flagged_pulse()));
+    let mut expected = golden(PULSE_KIND, &GOLDEN_PULSE_BODY);
+    expected[PROTOCOL_TAG.len()] = PULSE_FLAGS_VERSION;
+    expected.extend_from_slice(&GOLDEN_PULSE_FLAGS);
+    assert_eq!(bytes, expected);
+    assert_eq!(decode(&bytes).expect("decodes").frame, Frame::Pulse(flagged_pulse()));
+}
+
+#[test]
+fn a_pulse_of_a_first_version_node_decodes_with_its_flags_not_known() {
+    let bytes = golden(PULSE_KIND, &GOLDEN_PULSE_BODY);
+    let Frame::Pulse(decoded) = decode(&bytes).expect("decodes").frame else { panic!("not a pulse") };
+    assert_eq!(decoded.flags, None);
+    assert_eq!(decoded, pulse());
+}
+
+#[test]
+fn a_second_version_pulse_without_its_flags_or_with_more_is_malformed() {
+    let mut short = encoded(&header(), &Frame::Pulse(flagged_pulse()));
+    short.pop();
+    assert_eq!(decode(&short), Err(Rejection::Malformed));
+    let mut long = encoded(&header(), &Frame::Pulse(flagged_pulse()));
+    long.push(0);
+    assert_eq!(decode(&long), Err(Rejection::Malformed));
+    let mut first_with_a_tail = encoded(&header(), &Frame::Pulse(flagged_pulse()));
+    first_with_a_tail[PROTOCOL_TAG.len()] = PROTOCOL_VERSION;
+    assert_eq!(decode(&first_with_a_tail), Err(Rejection::Malformed));
 }
 
 #[test]
@@ -544,8 +582,8 @@ fn a_datagram_of_another_protocol_is_not_a_cluster_frame() {
 #[test]
 fn an_unknown_version_is_its_own_rejection_and_names_the_version() {
     let mut bytes = encoded(&header(), &Frame::Pulse(pulse()));
-    bytes[PROTOCOL_TAG.len()] = PROTOCOL_VERSION + 1;
-    assert_eq!(decode(&bytes), Err(Rejection::UnknownVersion(PROTOCOL_VERSION + 1)));
+    bytes[PROTOCOL_TAG.len()] = FIRST_UNKNOWN_VERSION;
+    assert_eq!(decode(&bytes), Err(Rejection::UnknownVersion(FIRST_UNKNOWN_VERSION)));
     bytes[PROTOCOL_TAG.len()] = u8::MAX;
     bytes[PREAMBLE_BYTES - 1] = FIRST_UNKNOWN_KIND;
     assert_eq!(decode(&bytes), Err(Rejection::UnknownVersion(u8::MAX)));
@@ -746,10 +784,10 @@ fn a_rule_s_command_from_a_first_version_node_decodes_at_the_root_depth() {
 }
 
 #[test]
-fn the_chain_version_is_refused_for_every_kind_but_a_command_and_without_its_depth() {
-    let mut pulse = encoded(&header(), &Frame::Pulse(pulse()));
-    pulse[PROTOCOL_TAG.len()] = CHAIN_DEPTH_VERSION;
-    assert_eq!(decode(&pulse), Err(Rejection::UnknownVersion(CHAIN_DEPTH_VERSION)));
+fn the_second_version_is_refused_for_every_kind_but_a_command_and_a_pulse_and_without_its_depth() {
+    let mut hello = encoded(&header(), &Frame::Hello(Hello { ha_face: true }));
+    hello[PROTOCOL_TAG.len()] = CHAIN_DEPTH_VERSION;
+    assert_eq!(decode(&hello), Err(Rejection::UnknownVersion(CHAIN_DEPTH_VERSION)));
     let mut short = encoded(&header(), &Frame::Command(rules_command(1)));
     short.pop();
     assert_eq!(decode(&short), Err(Rejection::Malformed));

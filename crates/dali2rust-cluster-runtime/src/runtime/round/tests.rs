@@ -219,6 +219,7 @@ fn view(live: bool, mac: [u8; 6]) -> NodeView {
         wire: SENDER,
         wire_protection: false,
         ha_face: None,
+        flags: None,
         live,
         age_ms: 0,
         sequence_gaps: 0,

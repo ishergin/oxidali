@@ -9,7 +9,7 @@ use dali2rust_bsp::psram::PsramBox;
 use dali2rust_contracts::msg::{FixedText32, FixedText64};
 use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdentity};
 
-use crate::frame::{decode, Command, Decoded, Frame, Header, InputEvent, InputInfoPage, WireNote, NODE_COUNT};
+use crate::frame::{decode, Command, Decoded, Frame, Header, InputEvent, InputInfoPage, NodeFlags, WireNote, NODE_COUNT};
 use crate::info::{Arrival, ClusterInfo};
 use crate::inputs::{ClusterInputs, InputArrival, InputHeard};
 use crate::lamps::{ClusterLamps, LampArrival};
@@ -66,6 +66,7 @@ pub struct NodeView {
     pub wire: u8,
     pub wire_protection: bool,
     pub ha_face: Option<bool>,
+    pub flags: Option<NodeFlags>,
     pub live: bool,
     pub age_ms: u32,
     pub sequence_gaps: u32,
@@ -565,6 +566,7 @@ fn node_view(roster: &Roster<'_>, board: &HeardBoard, timing: PresenceTiming) ->
         wire: board.pulse.wire,
         wire_protection: board.pulse.wire_protection,
         ha_face: board.ha_face,
+        flags: board.pulse.flags,
         live: roster.live(board),
         age_ms: board.age_ms(roster.now_ms),
         sequence_gaps: board.sequence_gaps,

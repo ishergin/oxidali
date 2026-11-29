@@ -25,6 +25,10 @@ impl Verdict {
     pub(crate) fn caused(outcome: ClusterRelayOutcome, status: u16, cause: &str) -> Self {
         Self { outcome, status, error: cause.to_owned(), message: String::new() }
     }
+
+    pub(crate) fn resolved(outcome: ClusterRelayOutcome, status: u16) -> Self {
+        Self::caused(outcome, status, "")
+    }
 }
 
 pub fn classify(expect: &RelayExpect, answer: Result<FetchResponse, FetchError>) -> Verdict {

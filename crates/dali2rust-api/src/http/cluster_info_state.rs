@@ -104,7 +104,7 @@ pub trait ClusterInfoHttpState: Send + Sync {
         None
     }
 
-    fn link(&self, _kind: ClusterRecordKind, _record: ClusterRecordRef) -> ClusterPartLink {
+    fn link(&self, _kind: ClusterRecordKind, _record: ClusterRecordRef, _held_here: bool) -> ClusterPartLink {
         ClusterPartLink::Unknown
     }
 
@@ -216,7 +216,8 @@ impl<'a> ClusterView<'a> {
     }
 
     fn linked(&self, kind: ClusterRecordKind, held: ClusterNodePartDto) -> ClusterNodePartDto {
-        ClusterNodePartDto { link: self.state.link(kind, record_ref(held.part.record)), ..held }
+        let held_here = held.source == ClusterInfoSource::Own;
+        ClusterNodePartDto { link: self.state.link(kind, record_ref(held.part.record), held_here), ..held }
     }
 
     fn with_wire_fault(&self, kind: ClusterRecordKind, held: ClusterNodePartDto) -> ClusterNodePartDto {

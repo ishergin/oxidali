@@ -24,6 +24,7 @@ import {
   lampTotals,
   levelTarget,
   movedLampNodes,
+  nodeAccepts,
   noChangeText,
   runSelection,
   selectionLine,
@@ -121,6 +122,7 @@ interface Ctx {
   toggle: (key: string) => void
   command: (row: LampRow, body: TargetStateRequest) => Promise<boolean>
   channelName: (n: number) => string
+  accepts: (node: number) => boolean | null
 }
 
 const MARK_WORD = { written: '', waiting: 'waiting', leaving: 'leaving' } as const
@@ -239,7 +241,7 @@ function RowNotes({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean 
         <tr class="rownote">
           <td />
           <td colSpan={COLUMNS - 1} role="status">
-            {noChangeText(row.node)}
+            {noChangeText(row.node, ctx.accepts(row.node))}
           </td>
         </tr>
       )}
@@ -536,7 +538,7 @@ function LampsList({ me, readOnly, status, channels, addToChannel }: TabProps) {
   const sel = useSelection(groups.flatMap((g) => g.rows), me, c)
   const shown = filterLampGroups(groups, query)
   const channelName = (n: number) => channels.find((r) => r.number === n)?.name ?? ''
-  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command, channelName }
+  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command, channelName, accepts: (node: number) => nodeAccepts(status, node) }
   const rows = new Map(groups.flatMap((g) => g.rows.map((r) => [r.key, r.lamp] as const)))
   const lampsOf = (keys: string[]) => keys.flatMap((k) => (rows.has(k) ? [rows.get(k) as ClusterLamp] : []))
   return (

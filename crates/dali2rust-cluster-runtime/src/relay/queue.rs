@@ -20,7 +20,6 @@ pub(super) struct Unknown {
     pub(super) expect: RelayExpect,
     pub(super) sent_ms: u32,
     pub(super) ended_ms: u32,
-    pub(super) cause: String,
     pub(super) status: u16,
 }
 

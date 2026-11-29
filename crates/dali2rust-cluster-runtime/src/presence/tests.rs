@@ -50,6 +50,7 @@ impl Board {
             claim: self.claim,
             wire: self.wire,
             wire_protection: self.protected,
+            flags: None,
         }
     }
 
