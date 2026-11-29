@@ -10,7 +10,8 @@ import {
   type LivePayload,
   type NodeGroup,
   type NodeRead,
-  PENDING,
+  SUMMARY_PENDING,
+  type SummaryRead,
   coalesced,
   filterGroups,
   inputNodes,
@@ -18,9 +19,9 @@ import {
   movedNodes,
   newerRead,
   nodeGroup,
+  shownRead,
   totalsText,
 } from './cluster-inputs-view'
-import { useNewNodes } from './cluster-shared'
 import { RuleButton } from './rule-button'
 
 const TICK_MS = 1000
@@ -51,11 +52,9 @@ function useNow(): number {
 function useInputsFeed(me: number, status: ClusterStatus | null) {
   const [reads, setReads] = useState<Record<number, NodeRead>>({})
   const [live, setLive] = useState<Map<string, LiveEvent>>(new Map())
-  const [frame, setFrame] = useState<ClusterInputsNode[] | null>(null)
-  const frameRef = useRef<ClusterInputsNode[] | null>(null)
-  const nodes = inputNodes(me, status, frame)
-  const nodesRef = useRef(nodes)
-  nodesRef.current = nodes
+  const [summary, setSummary] = useState<SummaryRead>(SUMMARY_PENDING)
+  const summaryRef = useRef<ClusterInputsNode[] | null>(null)
+  const nodes = inputNodes(me, status, summary.nodes)
   const fetchNodes = async (list: number[]) => {
     const got = await Promise.all(list.map(readNode))
     setReads((now) => {
@@ -64,16 +63,26 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
       return next
     })
   }
+  const takeSummary = (after: ClusterInputsNode[], every: boolean) => {
+    const moved = movedNodes(summaryRef.current, after)
+    summaryRef.current = after
+    setSummary({ kind: 'read', nodes: after, at: Date.now() })
+    const list = every ? after.map((n) => n.node) : moved
+    if (list.length > 0) void fetchNodes(list)
+  }
+  const readAll = async () => {
+    try {
+      takeSummary((await api.clusterInputs()).nodes, true)
+    } catch {
+      setSummary((now) => ({ ...now, kind: 'failed', at: Date.now() }))
+    }
+  }
   const meRef = useRef(me)
   meRef.current = me
   const refetchOwn = useRef(coalesced(() => fetchNodes([meRef.current]))).current
   const onEvent = (event: WsEvent): boolean => {
     if (event.type === INPUTS_FRAME && event.payload) {
-      const after = (event.payload as ClusterInputs).nodes
-      const moved = movedNodes(frameRef.current, after)
-      frameRef.current = after
-      setFrame(after)
-      if (moved.length > 0) void fetchNodes(moved)
+      takeSummary((event.payload as ClusterInputs).nodes, false)
     } else if (LIVE_TYPES.has(event.type) && event.payload) {
       const entry = liveOf(event.payload as LivePayload, me, Date.now())
       if (entry) setLive((now) => new Map(now).set(entry[0], entry[1]))
@@ -82,9 +91,8 @@ function useInputsFeed(me: number, status: ClusterStatus | null) {
     }
     return true
   }
-  useLive(() => fetchNodes(nodesRef.current), ['cluster', 'input'], { onEvent, deps: [me] })
-  useNewNodes(nodes, (fresh) => void fetchNodes(fresh))
-  return { nodes, reads, live }
+  useLive(readAll, ['cluster', 'input'], { onEvent, deps: [me] })
+  return { nodes, reads, summary, live }
 }
 
 function Last({ last }: { last: LastShown }) {
@@ -162,12 +170,12 @@ function InputsTable({ groups, query }: { groups: NodeGroup[]; query: string }) 
 }
 
 export function ClusterInputsTab({ me, share, status }: { me: number; share: boolean; status: ClusterStatus | null }) {
-  const { nodes, reads, live } = useInputsFeed(me, status)
+  const { nodes, reads, summary, live } = useInputsFeed(me, status)
   const [query, setQuery] = useState('')
   const now = useNow()
   const ctx = { me, share, status, live, now }
   const shown = filterGroups(
-    nodes.map((n) => nodeGroup(n, reads[n] ?? PENDING, ctx)),
+    nodes.map((n) => nodeGroup(n, shownRead(n, reads, summary), ctx)),
     query,
   )
   return (

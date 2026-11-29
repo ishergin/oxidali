@@ -191,10 +191,11 @@ test('the name edit keeps the revision read when it began', () => {
   assert.equal(d.names[recordKey('channel', CH2)].revision, 1)
 })
 
-test('a linked channel part says how to change its lamps', () => {
+test('a linked channel part says its lamps are written into its own group, and what Automatic does instead', () => {
   const note = partNote('channel', 2, { local: 3, auto: false, send: true, accept: true }, true)
   assert.match(note ?? '', /G3 is linked as it is/)
-  assert.match(note ?? '', /choose Automatic/)
+  assert.match(note ?? '', /its lamps are edited here, written into G3 itself/)
+  assert.match(note ?? '', /Automatic instead unlinks G3, which stays an ordinary group with its lamps/)
   assert.equal(partNote('channel', 2, { local: 3, auto: false, send: true, accept: true }, false), null)
 })
 

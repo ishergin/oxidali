@@ -108,6 +108,7 @@ pub enum RouteKey {
     ClusterNodeLampGet,
     ClusterNodeInputsList,
     ClusterNodeLampTargetState,
+    ClusterInputsList,
     SettingsDaliGet,
     SettingsDaliPatch,
     SettingsRedundancyGet,
@@ -488,6 +489,7 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::ClusterNodeChannelLampsPut, HttpMethod::Put, "/api/v1/cluster/nodes/{node}/channel-lamps"),
     (RouteKey::ClusterNodeGroupMapGet, HttpMethod::Get, "/api/v1/cluster/nodes/{node}/group-map"),
     (RouteKey::ClusterNodeLampGet, HttpMethod::Get, "/api/v1/cluster/nodes/{node}/lamps/{lamp}"),
+    (RouteKey::ClusterInputsList, HttpMethod::Get, "/api/v1/cluster/inputs"),
     (
         RouteKey::ClusterNodeInputsList,
         HttpMethod::Get,
@@ -712,7 +714,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 135, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 136, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

@@ -180,3 +180,42 @@ Feature: Cluster — the input devices of every node
     And the WebSocket client should receive no frame within 600 ms
     And the JSON pointer "/cluster/input_events_dropped_total" at "/api/v1/stats" should eventually be "1"
     And the JSON pointer "/cluster/input_events_received_total" at "/api/v1/stats" should eventually be "1"
+
+  @id:CLU-360
+  Scenario: A neighbour's input row names its last event as the WebSocket event does
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "input"
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When the board "02:00:00:0a:0b:02" sends input info page 0 of set 3 as the last page with [{"device":3,"name":"Hall panel","instances":2},{"instance":[3,0],"instance_type":1,"last":[1,null,1500]},{"instance":[3,1],"instance_type":3,"last":[6,null,800]}]
+    Then the JSON pointer "/devices/0/instances/0/runtime/last_event" at "/api/v1/cluster/nodes/1/inputs" should eventually be "press"
+    And the JSON pointer "/devices/0/instances/0/runtime/last_event_info" at "/api/v1/cluster/nodes/1/inputs" should eventually be "1"
+    And the JSON pointer "/devices/0/instances/1/runtime/last_event" at "/api/v1/cluster/nodes/1/inputs" should eventually be "still occupied"
+    When the board "02:00:00:0a:0b:02" sends the input event {"adapter":0,"device":3,"instance":0,"instance_type":1,"groups":[null,null,null],"scheme":2,"kind":"button","event_info":9,"value":0} twice with one sequence number
+    Then the WebSocket client should receive a "ClusterInputEventObservedEvent" frame on channel "input" whose payload "node" is 1
+    And the JSON pointer "/payload/event" of the remembered frame should be "long_press_start"
+    And the JSON pointer "/devices/0/instances/0/runtime/last_event" at "/api/v1/cluster/nodes/1/inputs" should eventually be "long_press_start"
+
+  @id:CLU-361
+  Scenario: The inputs summary lists every node that has a set, with its source, set and age
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When the board "02:00:00:0a:0b:02" sends input info page 0 of set 6 as the last page with [{"device":3,"name":"Hall panel","instances":1},{"instance":[3,0],"instance_type":1}]
+    Then the JSON pointer "/nodes/1/source" at "/api/v1/cluster/inputs" should eventually be "cached"
+    When I send a GET request to "/api/v1/cluster/inputs"
+    Then the response status should be 200
+    And the JSON pointer "/nodes/0/node" should be 0
+    And the JSON pointer "/nodes/0/source" should be "own"
+    And the JSON pointer "/nodes/0/device_count" should be 0
+    And the JSON pointer "/nodes/1/node" should be 1
+    And the JSON pointer "/nodes/1/set" should be 6
+    And the JSON pointer "/nodes/1/device_count" should be 1
+    And the JSON pointer "/nodes/1/age_ms" should be a count
+    And the JSON pointer "/nodes/2" should be absent
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/nodes/1/source" at "/api/v1/cluster/inputs" should eventually be "stale"
+    When I send a DELETE request to "/api/v1/cluster/nodes/1"
+    Then the response status should be 204
+    And the JSON pointer "/nodes/1" at "/api/v1/cluster/inputs" should eventually be absent

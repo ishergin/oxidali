@@ -1,4 +1,4 @@
-import type { ClusterLamp, ClusterNodePart, ClusterOwn, ClusterRecord, RuntimeState } from '../src/api/types.js'
+import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterOwn, ClusterRecord, ClusterStatus, RuntimeState } from '../src/api/types.js'
 import type { OwnParts, Records } from '../src/screens/cluster-records.js'
 
 export function rec(number: number, over: Partial<ClusterRecord> = {}): ClusterRecord {
@@ -105,4 +105,27 @@ export function own(over: Partial<ClusterOwn> = {}): ClusterOwn {
     home_assistant_face: { state: 'off', node: null },
     ...over,
   }
+}
+
+export function clusterNode(node: number, over: Partial<ClusterNode> = {}): ClusterNode {
+  return {
+    node,
+    board: `dali-${node}`,
+    address: `10.0.0.${node}`,
+    installation: 'x',
+    wire: node,
+    wire_protection: true,
+    home_assistant_face: null,
+    accepts_lamps: null,
+    shares_inputs: null,
+    heard: true,
+    age_ms: 1_000,
+    sequence_gaps: 0,
+    split: false,
+    ...over,
+  }
+}
+
+export function statusOf(nodes: ClusterNode[]): ClusterStatus {
+  return { own: own({ node_number: 0 }), nodes, ignored: [] }
 }

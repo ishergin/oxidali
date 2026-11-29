@@ -171,7 +171,12 @@ export function composition(part: ClusterNodePart | null): number[] {
 }
 
 export function lampBase(part: ClusterNodePart | null): number[] {
-  return part?.taken ? composition(part) : []
+  return composition(part)
+}
+
+export function editsInPlace(state: PartState, server: ClusterNodePart | null): boolean {
+  if (!server) return false
+  return server.taken || (!state.auto && state.local === localOf(server))
 }
 
 function sameList(a: number[], b: number[]): boolean {
@@ -205,12 +210,18 @@ export function nameShown(draft: Draft, kind: Kind, rec: ClusterRecord): string 
   return draft.names[key]?.name ?? draft.pending.names[key]?.name ?? rec.name
 }
 
+function keepsLamps(lamps: Record<string, number[]>, key: string, next: PartState, server: ClusterNodePart | null): boolean {
+  if (next.auto) return true
+  const held = lamps[key]
+  return editsInPlace(next, server) && held !== undefined && !sameList(held, lampBase(server))
+}
+
 export function editPart(draft: Draft, key: string, server: ClusterNodePart | null, change: Partial<PartState>): Draft {
   const base = serverPart(server)
   const next = { ...partShown(draft, key, server), ...change }
   const d = dropPending(draft, 'parts', key)
   const parts = samePart(next, base) ? without(d.parts, key) : { ...d.parts, [key]: next }
-  const lamps = next.auto || server?.taken ? d.lamps : without(d.lamps, key)
+  const lamps = keepsLamps(d.lamps, key, next, server) ? d.lamps : without(d.lamps, key)
   return { ...d, parts, lamps }
 }
 
@@ -300,9 +311,10 @@ function pruneLayer(l: Layer, view: ReadView, sent: (what: keyof Layer, key: str
     if (!r) return false
     if (unreadKey(key, view)) return true
     const server = serverOf(key, r, view)
-    if (sent('lamps', key)) return !(server?.taken && sameList(ids, composition(server)))
-    if (l.parts[key]?.auto) return true
-    return server?.taken === true && !sameList(ids, lampBase(server))
+    const auto = l.parts[key]?.auto === true
+    if (sent('lamps', key)) return !(server && (server.taken || !auto) && sameList(ids, composition(server)))
+    if (auto) return true
+    return server !== null && !sameList(ids, lampBase(server))
   })
   return { names: Object.fromEntries(names), parts: Object.fromEntries(parts), lamps: Object.fromEntries(lamps) }
 }
@@ -671,7 +683,7 @@ export function partNote(kind: Kind, number: number, state: PartState, linked: b
     : `Accept is off: this node will ignore commands for ${label} from other nodes. ${REACHES[kind]} ${local}. `
   const kept =
     kind === 'channel' && linked
-      ? `${local} is linked as it is: it keeps its name and its lamps, and the controller does not change a linked group's lamps. To change them here, choose Automatic: on Apply the link is removed and the node takes a free group for these lamps; ${local} stays an ordinary group. If no group is taken, ${local} is linked again.`
+      ? `${local} is linked as it is: it keeps its name, and its lamps are edited here, written into ${local} itself. Automatic instead unlinks ${local}, which stays an ordinary group with its lamps, and takes a free group for the channel.`
       : ''
   const text = `${accept}${kept}`.trim()
   return text === '' ? null : text

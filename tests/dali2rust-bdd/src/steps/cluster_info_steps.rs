@@ -209,7 +209,7 @@ async fn ws_cluster_info_parts(world: &mut DaliWorld, node: u64, source: String,
     wait_cluster_info(world, node, &source, "channel_parts", parts);
 }
 
-// CLU-074 CLU-075 CLU-204
+// CLU-074 CLU-075 CLU-204 CLU-361
 #[then(regex = r#"^the JSON pointer "([^"]*)" at "([^"]+)" should eventually be absent$"#)]
 async fn json_pointer_eventually_absent(world: &mut DaliWorld, pointer: String, path: String) {
     let port = world.server_port();

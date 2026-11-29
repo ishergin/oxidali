@@ -354,7 +354,7 @@ impl ClusterInputsHttpState for FakeCluster {
             instance_type: Some(instance_type),
             instance_type_name: None,
             instance_groups: [None; INPUT_INSTANCE_GROUPS],
-            runtime: ClusterInputRuntimeDto { last_event_info: None, input_value: None, age_ms: None },
+            runtime: ClusterInputRuntimeDto::new(None, None, None, None),
         })
     }
 }

@@ -20,6 +20,7 @@ import {
   chooseAuto,
   composition,
   editLamps,
+  editsInPlace,
   editPart,
   ignoreNote,
   lampsShown,
@@ -392,7 +393,8 @@ function useEditPart({ ctx, rec, node, part }: EditProps) {
     ctx.edit((d) => (local === AUTO_LOCAL ? chooseAuto(d, key, part) : editPart(d, key, part, { local, auto: false })), key)
   const editIds = (fn: (ids: number[]) => number[]) =>
     ctx.edit((d) => {
-      const base = part?.taken || partShown(d, key, part).auto ? d : chooseAuto(d, key, part)
+      const now = partShown(d, key, part)
+      const base = now.auto || editsInPlace(now, part) ? d : chooseAuto(d, key, part)
       return editLamps(base, key, part, fn)
     }, key)
   return { key, shown, lamps, flip, pick, editIds }
@@ -404,8 +406,7 @@ function autoNote(ctx: Ctx, node: number): string {
 }
 
 function chipsOf(part: ClusterNodePart | null, shown: PartState, lamps: number[]): { chips: LampChip[]; editable: boolean } {
-  if (part?.taken || shown.auto) return { chips: lampChips(part, lamps, shown.auto), editable: true }
-  if (part && shown.local === localOf(part)) return { chips: lampChips(part, composition(part), false), editable: false }
+  if (shown.auto || editsInPlace(shown, part)) return { chips: lampChips(part, lamps, shown.auto), editable: true }
   return { chips: [], editable: false }
 }
 
@@ -416,7 +417,7 @@ function EditPart(p: EditProps) {
   const taken = part?.taken === true
   const channel = ctx.kind === 'channel'
   const { chips, editable } = channel ? chipsOf(part, e.shown, e.lamps) : { chips: [], editable: false }
-  const addable = channel && (taken || e.shown.auto || (part === null && e.shown.local === null))
+  const addable = channel && (e.shown.auto || editsInPlace(e.shown, part) || (part === null && e.shown.local === null))
   const errs = ctx.errs[e.key] ?? {}
   const err = errs.part ?? errs.lamps ?? errs.step
   const options = withShown(localOptions({ kind: ctx.kind, locals: localsFor(ctx, node), parts: ctx.world.all[ctx.kind], draft: ctx.draft, key: e.key, node, hasPart: part !== null }), ctx.kind, e.shown.local)
@@ -433,7 +434,7 @@ function EditPart(p: EditProps) {
         )}
         {(chips.length > 0 || addable) && (
           <span class="mchips">
-            <LampChips ctx={ctx} node={node} chips={chips} edit={editable ? e.editIds : null} lastLocked={taken && e.lamps.length <= 1} />
+            <LampChips ctx={ctx} node={node} chips={chips} edit={editable ? e.editIds : null} lastLocked={(taken || sameAsServer) && e.lamps.length <= 1} />
             {addable && (
               <button class={picking ? 'btn sm primary' : 'btn sm'} disabled={off} onClick={() => { ctx.want([node]); setPicking(!picking) }}>
                 Add lamps
@@ -443,7 +444,7 @@ function EditPart(p: EditProps) {
         )}
         {(taken || (e.shown.local !== null && !e.shown.auto)) && <Flags ctx={ctx} shown={e.shown} flip={off ? null : e.flip} />}
         {part && sameAsServer && <PartStateMark ctx={ctx} part={part} silent={false} />}
-        {taken && !off && part.lamps.some((m) => m.mark !== 'written') && (
+        {part && sameAsServer && !off && part.lamps.some((m) => m.mark !== 'written') && (
           <button class="btn sm" onClick={() => ctx.writeAgain(rec, node, composition(part))}>Write again</button>
         )}
         {part && sameAsServer && <RemoveButton ctx={ctx} rec={rec} node={node} part={part} />}

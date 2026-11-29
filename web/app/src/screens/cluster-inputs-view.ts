@@ -12,9 +12,18 @@ export type NodeRead =
   | { kind: 'pending'; at: number }
   | { kind: 'read'; data: ClusterNodeInputs; at: number }
   | { kind: 'absent'; at: number }
+  | { kind: 'unlisted'; at: number }
   | { kind: 'failed'; at: number }
 
 export const PENDING: NodeRead = { kind: 'pending', at: 0 }
+
+export interface SummaryRead {
+  kind: 'pending' | 'read' | 'failed'
+  nodes: ClusterInputsNode[] | null
+  at: number
+}
+
+export const SUMMARY_PENDING: SummaryRead = { kind: 'pending', nodes: null, at: 0 }
 
 export function newerRead<R extends { at: number }>(now: R | undefined, got: R): R {
   return now && now.at > got.at ? now : got
@@ -77,8 +86,14 @@ const TYPE_NAMES: Record<string, string> = {
 }
 
 export const NOTHING_ANNOUNCED = 'no input device announced: the node shares no input events, or has none'
+export const NO_DEVICES = 'no input devices'
+export const NOT_HEARD = 'shares input events · its input devices not heard yet'
 export const NOT_READ = 'not read · the list could not be read from this node'
 export const NOT_SHARED = 'not shared: other nodes do not see these devices'
+
+export function notSharingText(node: number): string {
+  return `node ${node} does not share input events`
+}
 
 export function liveKey(node: number, adapter: number, short: number, instance: number): string {
   return `${node}:${adapter}:${short}:${instance}`
@@ -119,6 +134,7 @@ function restShown(inst: ClusterInputInstance): LastShown {
   const valued = inst.instance_type_name !== null && VALUE_TYPES.has(inst.instance_type_name)
   if (valued && rt.input_value !== null) return { kind: 'named', text: String(rt.input_value) }
   if (rt.last_event_info === null) return { kind: 'none' }
+  if (rt.last_event !== null && !SENSOR_EVENTS.has(rt.last_event)) return { kind: 'named', text: rt.last_event.replace(/_/g, ' ') }
   return { kind: 'code', code: codeText(rt.last_event_info) }
 }
 
@@ -223,9 +239,23 @@ export function coalesced(run: () => Promise<void>): () => void {
   }
 }
 
+export function sharesInputs(node: number, ctx: GroupCtx): boolean | null {
+  return ctx.status?.nodes.find((n) => n.node === node)?.shares_inputs ?? null
+}
+
+function unlistedNote(node: number, ctx: GroupCtx): string {
+  const shares = sharesInputs(node, ctx)
+  if (shares === false) return notSharingText(node)
+  return shares === true ? NOT_HEARD : NOTHING_ANNOUNCED
+}
+
+function emptyNote(node: number, ctx: GroupCtx): string {
+  return sharesInputs(node, ctx) === true ? NO_DEVICES : NOTHING_ANNOUNCED
+}
+
 function readNote(node: number, data: ClusterNodeInputs, ctx: GroupCtx, stale: boolean): string {
   if (stale) return data.age_ms === null ? 'silent · devices as last heard' : `silent ${ageText(data.age_ms)} · devices as last heard`
-  if (data.device_count === 0 && node !== ctx.me) return NOTHING_ANNOUNCED
+  if (data.device_count === 0 && node !== ctx.me) return emptyNote(node, ctx)
   const own = node === ctx.me && !ctx.share ? ` · ${NOT_SHARED}` : ''
   if (data.device_count === 0) return `no input device${own}`
   return `${listedText(data)}${own}`
@@ -235,8 +265,9 @@ export function nodeGroup(node: number, read: NodeRead, ctx: GroupCtx): NodeGrou
   const head = nodeHead(node, ctx)
   const unread = { node, head, stale: false, searched: false, rows: [] }
   if (read.kind === 'pending') return { ...unread, note: 'reading…' }
-  if (read.kind === 'absent') return { ...unread, note: NOTHING_ANNOUNCED }
+  if (read.kind === 'absent' || read.kind === 'unlisted') return { ...unread, note: unlistedNote(node, ctx) }
   if (read.kind === 'failed') return { ...unread, note: NOT_READ }
+  if (node !== ctx.me && sharesInputs(node, ctx) === false) return { ...unread, note: notSharingText(node) }
   const stale = read.data.source === 'stale'
   const rowCtx = { live: ctx.live, now: ctx.now, readAt: read.at }
   const rows = read.data.devices.flatMap((dev) => deviceRows(node, dev, rowCtx))
@@ -246,6 +277,16 @@ export function nodeGroup(node: number, read: NodeRead, ctx: GroupCtx): NodeGrou
 export function inputNodes(me: number, status: ClusterStatus | null, frame: ClusterInputsNode[] | null): number[] {
   const all = [me, ...(status?.nodes ?? []).map((n) => n.node), ...(frame ?? []).map((n) => n.node)]
   return [...new Set(all)].sort((a, b) => a - b)
+}
+
+export function listedNodes(summary: ClusterInputsNode[] | null): Set<number> {
+  return new Set((summary ?? []).map((n) => n.node))
+}
+
+export function shownRead(node: number, reads: Record<number, NodeRead>, summary: SummaryRead): NodeRead {
+  if (summary.kind === 'failed' && summary.nodes === null) return { kind: 'failed', at: summary.at }
+  if (summary.nodes !== null && !listedNodes(summary.nodes).has(node)) return { kind: 'unlisted', at: summary.at }
+  return reads[node] ?? PENDING
 }
 
 export function movedNodes(before: ClusterInputsNode[] | null, after: ClusterInputsNode[]): number[] {

@@ -31,7 +31,7 @@ async fn given_broadcast_presence(world: &mut DaliWorld, answered: String) {
     answer(world, DaliAddress::Broadcast, answered == "is answered");
 }
 
-// CLU-324 CLU-328 CLU-329
+// CLU-324 CLU-328 CLU-329 CLU-362
 #[given(regex = r"^adapter 0 group remove for short (\d+) group (\d+) is scripted$")]
 async fn given_group_remove_scripted(world: &mut DaliWorld, short: u8, group: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");

@@ -44,16 +44,18 @@ test('free groups count the drafted Automatic parts; an unread map is named', ()
 })
 
 test('Add to channel puts lamps in the draft per node, Automatic where there is no part, and says what it skipped', () => {
-  const parts = [taken(CH2, 3, [1], { node: 0 }), part(CH2, 6, { node: 2 })]
+  const linked = part(CH2, 6, { node: 2, lamps: [{ virtual_lamp_id: 4, mark: 'written' }] })
+  const parts = [taken(CH2, 3, [1], { node: 0 }), linked]
   const lamps = [lamp(0, 1), lamp(0, 2), lamp(1, 5), lamp(2, 7), lamp(3, 8), lamp(1, 6, { bound: false })]
   const out = addToChannel(EMPTY_DRAFT, lamps, { rec: CH2, parts, silent: (n) => n === 3 })
-  assert.equal(out.added.length, 2)
+  assert.equal(out.added.length, 3)
   assert.deepEqual(lampsShown(out.draft, k2(0), nodePartOf(CH2, parts, 0)), [1, 2])
   assert.equal(partShown(out.draft, k2(1), null).auto, true)
   assert.deepEqual(lampsShown(out.draft, k2(1), null), [5])
-  assert.equal(out.skipped.length, 4)
+  assert.equal(partShown(out.draft, k2(2), linked).auto, false, 'a linked part stays linked')
+  assert.deepEqual(lampsShown(out.draft, k2(2), linked), [4, 7], "the linked group's own lamps and the new one")
+  assert.equal(out.skipped.length, 3)
   assert.ok(out.skipped.some((s) => /already in CH2/.test(s)))
-  assert.ok(out.skipped.some((s) => /links G6 to CH2 as it is/.test(s)))
   assert.ok(out.skipped.some((s) => /node 3 is silent/.test(s)))
   assert.ok(out.skipped.some((s) => /not bound/.test(s)))
 })

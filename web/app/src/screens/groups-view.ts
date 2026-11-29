@@ -59,7 +59,7 @@ export function lockHint(locks: Map<number, GroupLock>): string | null {
 
 export function lockNote(lock: GroupLock): string {
   if (lock.taken) return `Taken for cluster channel ${lockLabel(lock)}: its lamps are edited in the channel, not here.`
-  return `Linked to cluster channel ${lockLabel(lock)} as it is: it keeps its name and its lamps, and the controller changes no linked group's lamps. To edit them, turn CH${lock.channel}'s part into Automatic in the channel.`
+  return `Linked to cluster channel ${lockLabel(lock)} as it is: it keeps its name, and its lamps are edited in the channel, written into this group itself.`
 }
 
 export const GROUP_LINKED = 'cluster_group_linked'

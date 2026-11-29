@@ -171,11 +171,16 @@ their part from the home node, an edit carried by a datagram, and no remote edit
 
 ### A channel's lamps: a taken group
 
-A channel's part is either linked — a group someone commissioned, kept as it is — or taken:
-a group the node chose for the channel, owns, and whose membership it writes from the lamps
-the part names. A taken group has no name of its own and no Home Assistant entity; the
-Groups screen's name and membership edits of any channel group are refused naming the
-channel. The lamps a part names are the group's desired membership, and each lamp carries a
+A channel's part is either linked — a group someone commissioned, kept with its name and
+its Home Assistant entity — or taken: a group the node chose for the channel and owns. Either
+way the node writes the group's membership from the lamps the channel names, and a linked
+part stays linked: its group is already the channel's, so a batch composes it in place, with
+no probe and no change to the occupancy map, the same way it composes a taken group. Turning
+a linked part into a taken one is a different edit — the link is removed and a free group is
+taken — and the old group keeps its lamps. A taken group has no name of its own and no Home
+Assistant entity; the Groups screen's name and membership edits of any channel group are
+refused naming the channel, so the channel is the only place a linked group's membership is
+edited. The lamps a part names are the group's desired membership, and each lamp carries a
 mark derived from desired and read-back membership: written, waiting, or leaving. A reboot
 keeps the marks, because both halves are persisted where they already were.
 
@@ -205,7 +210,8 @@ the registry and then clears it on the wire through the same operation and cells
 that fails leaves an ordinary unapplied group, shown on the Groups screen, finished by a
 group apply and refusing the next take or recompose until then. A release is not held back by other
 unapplied group edits, and writes only its own group. Removing a linked part only
-unlinks it. Two nodes that take different groups for one channel on one wire at once show
+unlinks it, and its group keeps its lamps; an empty list for a linked part is refused before
+anything is written, since the remove is the unlink. Two nodes that take different groups for one channel on one wire at once show
 the existing `wire_fault` of their parts.
 
 The probe sees only gear that answers: gear without power, or not yet scanned, is not
@@ -216,7 +222,7 @@ and two nodes that bind the same short address on one wire remove each other's l
 that is a misconfiguration the cluster does not resolve.
 
 A batch for another node is relayed like any other part write. Its expected change is the
-neighbour's part for each named channel, taken, with the named lamps desired; a relayed
+neighbour's part for each named channel, taken or linked, with the named lamps desired; a relayed
 batch carries at most two channels, the most a relay job holds within its ceiling.
 
 No counter was added for the batch: the operation carries its outcome, and the stats and

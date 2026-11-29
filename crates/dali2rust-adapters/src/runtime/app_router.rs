@@ -57,7 +57,9 @@ use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_api::http::cluster_info_state::ClusterInfoHttpState;
 use dali2rust_api::http::cluster_inputs_state::ClusterInputsHttpState;
 use dali2rust_api::http::handlers::cluster_commands::{ClusterCommandDeps, ClusterCommandHandler, ClusterCommandRoute};
-use dali2rust_api::http::handlers::cluster_info::{ClusterInfoGetHandler, ClusterNodeInputsHandler, ClusterNodePartsHandler};
+use dali2rust_api::http::handlers::cluster_info::{
+    ClusterInfoGetHandler, ClusterInputsHandler, ClusterNodeInputsHandler, ClusterNodePartsHandler,
+};
 use dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_api::http::handlers::cluster_lamp_commands::ClusterLampTargetStateHandler;
 use dali2rust_api::http::handlers::cluster_lamps::{ClusterLampsHandler, ClusterLampsRoute};
@@ -372,6 +374,7 @@ fn wire_read_models(
     let builder = wire_cluster_info(builder, bus, &read_models.cluster_info);
     let builder = wire_cluster_lamps(builder, &read_models.cluster_lamps);
     let builder = builder.with_handler(RouteKey::ClusterNodeInputsList, read(&read_models.cluster_inputs, ClusterNodeInputsHandler::new));
+    let builder = builder.with_handler(RouteKey::ClusterInputsList, read(&read_models.cluster_inputs, ClusterInputsHandler::new));
     builder
         .with_handler(
             RouteKey::Diagnostics,

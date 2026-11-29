@@ -59,11 +59,7 @@ impl ClusterInputsHttpState for Nodes {
             instance_type: Some(1),
             instance_type_name: Some("push_button"),
             instance_groups: [Some(3), None, None],
-            runtime: ClusterInputRuntimeDto {
-                last_event_info: pressed.then_some(1),
-                input_value: None,
-                age_ms: pressed.then_some(PRESSED_AGO_MS),
-            },
+            runtime: ClusterInputRuntimeDto::new(Some(1), pressed.then_some(1), None, pressed.then_some(PRESSED_AGO_MS)),
         })
     }
 }
@@ -78,7 +74,9 @@ fn node_body(state: &Nodes, node: u8) -> Value {
 #[test]
 fn a_cached_node_s_inputs_carry_the_owner_then_each_device_with_its_instances() {
     let body = node_body(&Nodes { devices: 1, instances: 2 }, NEIGHBOUR);
-    let runtime = |info: Option<u16>, age: Option<u32>| json!({ "last_event_info": info, "input_value": null, "age_ms": age });
+    let runtime = |info: Option<u16>, age: Option<u32>| {
+        json!({ "last_event": info.map(|_| "press"), "last_event_info": info, "input_value": null, "age_ms": age })
+    };
     let instance = |number: u8, runtime: Value| {
         json!({
             "instance_number": number,
@@ -134,4 +132,26 @@ fn the_summary_lists_only_the_nodes_that_have_inputs() {
     let body: Value = serde_json::from_slice(&out).expect("valid JSON");
     let nodes: Vec<u64> = body["nodes"].as_array().expect("nodes").iter().filter_map(|node| node["node"].as_u64()).collect();
     assert_eq!(nodes, vec![u64::from(OWN), u64::from(NEIGHBOUR)]);
+}
+
+#[test]
+fn an_input_instance_row_stays_within_its_ceiling() {
+    const CEILING_BYTES: usize = 64;
+    let bytes = core::mem::size_of::<ClusterInputInstanceDto>();
+    assert!(bytes <= CEILING_BYTES, "ClusterInputInstanceDto is {bytes} B");
+}
+
+#[test]
+fn a_full_instance_row_names_its_longest_event_within_its_streamed_bytes() {
+    const ROW_CEILING_BYTES: usize = 210;
+    let row = ClusterInputInstanceDto {
+        instance_number: 31,
+        instance_type: Some(1),
+        instance_type_name: Some("push_button"),
+        instance_groups: [Some(31), Some(31), Some(31)],
+        runtime: ClusterInputRuntimeDto::new(Some(1), Some(0x00B), Some(u16::MAX), Some(u32::MAX)),
+    };
+    assert_eq!(row.runtime.last_event, Some("long_press_repeat"));
+    let bytes = serde_json::to_vec(&row).expect("serialised").len();
+    assert!(bytes <= ROW_CEILING_BYTES, "a full instance row is {bytes} B");
 }

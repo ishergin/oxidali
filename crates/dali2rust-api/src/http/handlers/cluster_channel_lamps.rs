@@ -120,9 +120,9 @@ impl ClusterChannelLampsDeps {
             Some(view) if view.record != channel.record => {
                 Err(conflict(ClusterRecordConflict::RecordNotLive.message(), serde_json::json!({ "channel": number })))
             }
-            Some(view) if !view.lamps.taken => {
+            Some(view) if !view.lamps.taken && channel.lamps == 0 => {
                 let subject = serde_json::json!({ "channel": number, "adapter_id": adapter, "group_id": view.local });
-                Err(conflict(ClusterRecordConflict::GroupLinked.message(), subject))
+                Err(conflict(ClusterRecordConflict::PartEmpty.message(), subject))
             }
             None if channel.lamps == 0 => {
                 Err(conflict(ClusterRecordConflict::PartEmpty.message(), serde_json::json!({ "channel": number })))

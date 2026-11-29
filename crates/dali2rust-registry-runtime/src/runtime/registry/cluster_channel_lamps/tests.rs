@@ -205,7 +205,7 @@ fn a_taken_part_survives_its_slice() {
 }
 
 #[test]
-fn a_linked_part_is_never_composed_and_its_group_keeps_its_gear() {
+fn a_linked_part_is_composed_in_its_own_group_and_stays_linked() {
     let store = bench(&[(1, 10, 1 << GROUP), (2, 11, 0)]);
     let command = ClusterPartUpdateCommand {
         series: SERIES,
@@ -217,7 +217,14 @@ fn a_linked_part_is_never_composed_and_its_group_keeps_its_gear() {
     };
     store.stage_cluster_patch(SERIES, ClusterPatch::Part(command)).expect("staged");
     store.commit_cluster_settings(SERIES, 1).expect("linked");
-    let compose = entry(GROUP, 20, 0b0110, ClusterLampsAction::Compose);
-    assert_eq!(batch(&store, &[compose]), refused(ClusterRecordConflict::GroupLinked, Some(GROUP)));
-    assert_eq!(desired_in(&store, GROUP), 0b0010);
+    let empty = entry(GROUP, 20, 0, ClusterLampsAction::Compose);
+    assert_eq!(batch(&store, &[empty]), refused(ClusterRecordConflict::PartEmpty, Some(GROUP)));
+    assert_eq!(desired_in(&store, GROUP), 0b0010, "a refused batch writes nothing");
+    let compose = entry(GROUP, 20, 0b0100, ClusterLampsAction::Compose);
+    batch(&store, &[compose]).expect("composed");
+    assert_eq!(desired_in(&store, GROUP), 0b0100);
+    let part = store.cluster_part(CHANNEL, ADAPTER, GROUP).expect("part");
+    assert!(!part.lamps.taken, "the part stays linked");
+    assert_eq!(part.record, record(20));
+    assert_eq!(store.group_occupancy(ADAPTER).expect("map").parts, 1 << GROUP);
 }

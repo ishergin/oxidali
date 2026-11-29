@@ -40,7 +40,7 @@ test('the hint names every closed group, taken or linked, and sends its lamps to
   )!
   assert.match(two, /^G3 was taken for cluster channel CH2 · Corridor and G5 is linked to CH5 · Hall\./)
   assert.match(two, /changed in the channel's row on Control → Cluster/)
-  assert.match(lockNote({ channel: 5, name: 'Hall', link: 'live', taken: false }), /controller changes no linked group's lamps/)
+  assert.match(lockNote({ channel: 5, name: 'Hall', link: 'live', taken: false }), /its lamps are edited in the channel, written into this group itself/)
   assert.match(lockNote({ channel: 2, name: 'Corridor', link: 'live', taken: true }), /^Taken for cluster channel CH2 · Corridor/)
 })
 
