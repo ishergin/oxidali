@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use dali2rust_api::http::cluster_info_state::ClusterInfoSource;
 use dali2rust_bus::BusChannel;
-use dali2rust_contracts::msg::{ClusterInputEventObservedEvent, InputEventKind};
+use dali2rust_contracts::msg::{ClusterInputEventObservedEvent, InputDeviceChangedEvent, InputEventKind};
 use dali2rust_domain::dali::dev103::event::instance_type::{GENERAL_PURPOSE_SENSOR, OCCUPANCY, PUSH_BUTTON};
 use dali2rust_domain::registry::{ClusterFace, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
@@ -100,6 +100,11 @@ fn stays_silent(mock: &Arc<MockMqttClient>, topic: &str) -> bool {
     remains_false_for(move || !mock.published_on(&topic).is_empty(), QUIET)
 }
 
+fn stays_silent_after(mock: &Arc<MockMqttClient>, topic: &str, count: usize) -> bool {
+    let (mock, topic) = (Arc::clone(mock), topic.to_owned());
+    remains_false_for(move || mock.published_on(&topic).len() > count, QUIET)
+}
+
 fn neighbour_press(instance: Option<u8>) -> ClusterInputEventObservedEvent {
     ClusterInputEventObservedEvent {
         node: NEIGHBOUR,
@@ -153,6 +158,30 @@ fn a_face_that_does_not_share_keeps_its_own_instance_on_its_own_device_and_still
     wait_for_payload(&face.mock, &inputs_availability(0), "offline");
     let mock = Arc::clone(&face.mock);
     assert!(remains_false_for(move || json_on(&mock, OWN_BUTTON)["device"]["identifiers"][0] == "dali-cluster-00c0ffee", QUIET));
+}
+
+#[test]
+fn a_face_that_stops_sharing_takes_its_own_instance_back_to_its_own_device() {
+    let world = two_node_world();
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_device(&face.mock, OWN_BUTTON, "dali-cluster-00c0ffee");
+    cluster.set_shares_inputs(false);
+    wait_for_device(&face.mock, OWN_BUTTON, "ctl1");
+    wait_for_payload(&face.mock, &inputs_availability(0), "offline");
+    cluster.set_shares_inputs(true);
+    wait_for_device(&face.mock, OWN_BUTTON, "dali-cluster-00c0ffee");
+}
+
+#[test]
+fn a_change_of_the_face_s_own_input_device_reaches_its_entity_on_the_cluster_device() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_device(&face.mock, OWN_BUTTON, "dali-cluster-00c0ffee");
+    edit_node(&world, 0, |node| node.inputs = Some(inputs_of(&[(OWN_PANEL, WorldInputDevice::named("Gate", &[(0, PUSH_BUTTON)]))])));
+    let changed = InputDeviceChangedEvent { adapter_id: OWN_PANEL.0, short_address: OWN_PANEL.1 };
+    let _ = face.publisher.try_publish(BusChannel::Events, registry_event(changed));
+    let mock = Arc::clone(&face.mock);
+    wait_until(move || json_on(&mock, OWN_BUTTON)["name"] == "Gate 0", WAIT_S);
 }
 
 #[test]
@@ -224,6 +253,54 @@ fn a_neighbour_that_renames_its_controller_moves_its_instances_and_leaves_no_cop
     edit_node(&world, NEIGHBOUR, |node| node.controller_id = "ctl9".to_owned());
     wait_for_any(&face.mock, "homeassistant/event/ctl9/a0_in3_0/config");
     wait_for_payload(&face.mock, NEIGHBOUR_BUTTON, "");
+}
+
+#[test]
+fn a_device_a_renamed_neighbour_drops_is_retracted_under_the_name_it_was_shown_under() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, NEIGHBOUR_BUTTON);
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.controller_id = "ctl9".to_owned();
+        node.inputs = Some(inputs_of(&[((0, 4), WorldInputDevice::named("Porch", &[(0, PUSH_BUTTON)]))]));
+    });
+    wait_for_any(&face.mock, "homeassistant/event/ctl9/a0_in4_0/config");
+    wait_for_payload(&face.mock, NEIGHBOUR_BUTTON, "");
+    wait_for_payload(&face.mock, NEIGHBOUR_OCCUPANCY, "");
+    assert!(face.mock.published_on("homeassistant/event/ctl9/a0_in3_0/config").is_empty(), "the new name never held the dropped device");
+}
+
+#[test]
+fn a_neighbour_whose_owner_is_unknown_is_unavailable_and_keeps_its_entities() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &inputs_availability(NEIGHBOUR), "online");
+    edit_node(&world, NEIGHBOUR, |node| node.controller_id = String::new());
+    wait_for_payload(&face.mock, &inputs_availability(NEIGHBOUR), "offline");
+    edit_node(&world, NEIGHBOUR, |node| node.controller_id = "ctl2".to_owned());
+    wait_for_payload(&face.mock, &inputs_availability(NEIGHBOUR), "online");
+    assert!(stays_silent_after(&face.mock, NEIGHBOUR_BUTTON, 1), "the entity it kept is neither retracted nor republished");
+}
+
+#[test]
+fn presses_of_an_instance_the_face_does_not_show_reread_the_node_once() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| {
+        let mut hidden = WorldInputDevice::named("Hall", &[(0, PUSH_BUTTON)]);
+        hidden.ha_entity = false;
+        node.inputs = Some(inputs_of(&[(PANEL, hidden)]));
+    });
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &inputs_availability(NEIGHBOUR), "online");
+    wait_for_any(&face.mock, OWN_BUTTON);
+    let before = cluster.input_device_reads();
+    let _ = face.publisher.try_publish(BusChannel::Events, registry_event(neighbour_press(Some(0))));
+    let rereads = Arc::clone(&cluster);
+    wait_until(move || rereads.input_device_reads() > before, WAIT_S);
+    let after = cluster.input_device_reads();
+    let _ = face.publisher.try_publish(BusChannel::Events, registry_event(neighbour_press(Some(0))));
+    let rereads = Arc::clone(&cluster);
+    assert!(remains_false_for(move || rereads.input_device_reads() > after, QUIET), "a press the face cannot show does not reread the node again");
 }
 
 #[test]

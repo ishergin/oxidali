@@ -32,6 +32,7 @@ struct InputNodeMark {
     source: Option<ClusterInfoSource>,
     set: Option<u32>,
     devices: u8,
+    exposes: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +48,12 @@ struct DeviceMark {
     shown: u32,
 }
 
+#[derive(Clone, Debug, Default)]
+struct OwnerSlot {
+    now: Option<ClusterInputOwnerDto>,
+    former: Option<ClusterInputOwnerDto>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::runtime) struct FaceInputEvent {
     pub(in crate::runtime) node: u8,
@@ -60,11 +67,11 @@ pub(in crate::runtime) struct FaceInputEvent {
 pub(super) struct FaceInputs {
     shares_own: bool,
     nodes: [InputNodeMark; NODES],
-    owners: [Option<ClusterInputOwnerDto>; NODES],
-    former_owners: [Option<ClusterInputOwnerDto>; NODES],
+    owners: Vec<OwnerSlot>,
     due: [u32; NODES],
     passes: [u32; NODES],
     sweeps_due: u8,
+    rescanned: u8,
     availability_due: u8,
     availability_shown: [Option<bool>; NODES],
     devices: HashMap<DeviceKey, DeviceMark>,
@@ -77,11 +84,11 @@ impl FaceInputs {
         Box::new(Self {
             shares_own,
             nodes: [InputNodeMark::default(); NODES],
-            owners: [const { None }; NODES],
-            former_owners: [const { None }; NODES],
+            owners: vec![OwnerSlot::default(); NODES],
             due: [0; NODES],
             passes: [0; NODES],
             sweeps_due: 0,
+            rescanned: 0,
             availability_due: u8::MAX,
             availability_shown: [None; NODES],
             devices: HashMap::with_capacity(DEVICE_MARKS_RESERVED),
@@ -90,6 +97,9 @@ impl FaceInputs {
     }
 
     fn shows(&self, node: u8) -> bool {
+        if self.owners.get(usize::from(node)).is_none_or(|slot| slot.now.is_none()) {
+            return false;
+        }
         match self.nodes.get(usize::from(node)).and_then(|mark| mark.source) {
             Some(ClusterInfoSource::Own) => self.shares_own,
             Some(ClusterInfoSource::Cached) => true,
@@ -103,6 +113,7 @@ impl FaceInputs {
             *due = ALL_DEVICES;
             *pass = pass.wrapping_add(1);
             self.sweeps_due |= node_bit(node);
+            self.rescanned &= !node_bit(node);
         }
     }
 
@@ -127,6 +138,10 @@ const fn instance_key((node, adapter, short_address): DeviceKey, instance: u8) -
     (node, adapter, short_address, instance)
 }
 
+fn owner_digest(owner: &ClusterInputOwnerDto) -> u64 {
+    digest(&owner.controller_id) ^ digest(&owner.discovery_prefix).rotate_left(1)
+}
+
 fn instance_bit(instance: u8) -> u32 {
     1_u32.checked_shl(u32::from(instance)).unwrap_or(0)
 }
@@ -140,14 +155,17 @@ impl FaceSync {
     pub(super) fn recheck_inputs(&mut self, out: &HaOut<'_>, node: u8) {
         let port = out.ports.cluster.inputs.as_ref();
         let read = port.inputs_node(node);
-        let mark = InputNodeMark { source: read.as_ref().map(|dto| dto.source), set: read.as_ref().and_then(|dto| dto.set), devices: read.map_or(0, |dto| dto.device_count) };
+        let source = read.as_ref().map(|dto| dto.source);
+        let exposes = source == Some(ClusterInfoSource::Own) && out.settings.expose_input_devices;
+        let mark = InputNodeMark { source, set: read.as_ref().and_then(|dto| dto.set), devices: read.map_or(0, |dto| dto.device_count), exposes };
         let owner = port.input_owner(node);
         let index = usize::from(node);
-        if self.inputs.owners[index] != owner {
-            if let Some(held) = self.inputs.owners[index].take() {
-                self.inputs.former_owners[index] = Some(held);
+        if self.inputs.owners[index].now != owner {
+            if let Some(held) = self.inputs.owners[index].now.take() {
+                self.inputs.owners[index].former = Some(held);
             }
-            self.inputs.owners[index] = owner;
+            self.inputs.owners[index].now = owner;
+            self.inputs.availability_due |= node_bit(node);
             self.inputs.renew(node);
         }
         if self.inputs.nodes[index] != mark {
@@ -217,7 +235,7 @@ impl FaceSync {
     #[inline(never)]
     fn sync_input_device(&mut self, out: &mut HaOut<'_>, node: u8, at: usize, device: &ClusterInputDeviceDto) -> bool {
         let index = usize::from(node);
-        let Some(owner) = self.inputs.owners[index].clone() else {
+        let Some(owner) = self.inputs.owners[index].now.clone() else {
             return true;
         };
         let key = (node, device.adapter_id, device.short_address);
@@ -235,9 +253,9 @@ impl FaceSync {
         owner: &ClusterInputOwnerDto,
         mark: &mut DeviceMark,
     ) -> bool {
-        let owner_digest = digest(&owner.controller_id) ^ digest(&owner.discovery_prefix).rotate_left(1);
+        let owner_digest = owner_digest(owner);
         if mark.owner != owner_digest {
-            let former = self.inputs.former_owners[usize::from(key.0)].clone();
+            let former = self.inputs.owners[usize::from(key.0)].former.clone();
             if !self.retract_instances(out, key, former.as_ref(), mark, |_, _| true) {
                 return false;
             }
@@ -338,11 +356,12 @@ impl FaceSync {
     fn sweep_node_inputs(&mut self, out: &mut HaOut<'_>, node: u8) -> bool {
         let index = usize::from(node);
         let pass = self.inputs.passes[index];
-        let owner = self.inputs.owners[index].clone();
+        let slot = self.inputs.owners[index].clone();
         let stale: Vec<DeviceKey> = self.inputs.devices.iter().filter(|(key, mark)| key.0 == node && mark.pass != pass).map(|(key, _)| *key).collect();
         for key in stale {
             let mut mark = self.inputs.devices.get(&key).copied().unwrap_or_default();
-            let retracted = self.retract_instances(out, key, owner.as_ref(), &mut mark, |_, _| true);
+            let owner = [slot.now.as_ref(), slot.former.as_ref()].into_iter().flatten().find(|owner| owner_digest(owner) == mark.owner);
+            let retracted = self.retract_instances(out, key, owner, &mut mark, |_, _| true);
             if !retracted {
                 self.inputs.devices.insert(key, mark);
                 return false;
@@ -359,10 +378,7 @@ impl FaceSync {
         };
         let key = (event.node, event.adapter, event.short_address);
         if !(self.inputs.shows(event.node) && self.inputs.shows_instance(key, instance)) {
-            if let Some(due) = self.inputs.due.get_mut(usize::from(event.node)) {
-                *due = ALL_DEVICES;
-            }
-            self.wake = true;
+            self.rescan_once(event.node);
             return;
         }
         let Some(payload) = input_event_state_payload(event.typed, event.typed_value) else {
@@ -370,5 +386,17 @@ impl FaceSync {
         };
         let retain = out.settings.retain_state && event.typed != InputEventKind::Button;
         out.publish(&self.topics.input_topic(address(key, instance), "state"), &payload, retain);
+    }
+
+    fn rescan_once(&mut self, node: u8) {
+        let bit = node_bit(node);
+        if self.inputs.rescanned & bit != 0 {
+            return;
+        }
+        if let Some(due) = self.inputs.due.get_mut(usize::from(node)) {
+            *due = ALL_DEVICES;
+            self.inputs.rescanned |= bit;
+            self.wake = true;
+        }
     }
 }

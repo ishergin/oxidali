@@ -118,17 +118,7 @@ pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
 
 #[inline(never)]
 pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::DaliInputEventObservedEvent) {
-    if let Some(short_address) = body.short_address.filter(|short| face_covers_own_input(out, body.registry_adapter_id, *short)) {
-        let node = out.ports.cluster.lamps.own_node();
-        let event = FaceInputEvent {
-            node,
-            adapter: body.registry_adapter_id,
-            short_address,
-            instance: body.instance_number,
-            typed: body.typed,
-            typed_value: body.typed_value,
-        };
-        publish_face_input(out, event);
+    if hands_own_input_to_the_face(out, body) {
         return;
     }
     let Some((short_address, instance_number, payload)) = exposed_input_event(out, body) else {
@@ -189,4 +179,21 @@ pub(super) fn publish_cluster_input_event(out: &mut HaOut<'_>, body: &dali2rust_
         typed_value: body.typed_value,
     };
     publish_face_input(out, event);
+}
+
+fn hands_own_input_to_the_face(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::DaliInputEventObservedEvent) -> bool {
+    let Some(short_address) = body.short_address.filter(|short| face_covers_own_input(out, body.registry_adapter_id, *short)) else {
+        return false;
+    };
+    let node = out.ports.cluster.lamps.own_node();
+    let event = FaceInputEvent {
+        node,
+        adapter: body.registry_adapter_id,
+        short_address,
+        instance: body.instance_number,
+        typed: body.typed,
+        typed_value: body.typed_value,
+    };
+    publish_face_input(out, event);
+    true
 }

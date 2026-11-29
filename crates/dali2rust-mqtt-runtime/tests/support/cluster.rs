@@ -1,6 +1,7 @@
 #![allow(dead_code, reason = "one binary per test file; only the face's file reads the cluster")]
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
@@ -131,6 +132,7 @@ pub fn edit_node(world: &SharedWorld, node: u8, change: impl FnOnce(&mut WorldNo
 pub struct FakeCluster {
     own: u8,
     shares_inputs: Mutex<bool>,
+    device_reads: AtomicU32,
     world: SharedWorld,
     face: Mutex<ClusterFace>,
     identity: Mutex<ClusterIdentity>,
@@ -139,7 +141,7 @@ pub struct FakeCluster {
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, shares_inputs: Mutex::new(true), world: Arc::clone(world), face: Mutex::new(face), identity })
+        Arc::new(Self { own, shares_inputs: Mutex::new(true), device_reads: AtomicU32::new(0), world: Arc::clone(world), face: Mutex::new(face), identity })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -149,6 +151,10 @@ impl FakeCluster {
 
     pub fn set_face(&self, face: ClusterFace) {
         *self.face.lock().unwrap_or_else(PoisonError::into_inner) = face;
+    }
+
+    pub fn input_device_reads(&self) -> u32 {
+        self.device_reads.load(Ordering::Relaxed)
     }
 
     pub fn set_shares_inputs(&self, shares: bool) {
@@ -320,11 +326,13 @@ impl ClusterInputsHttpState for FakeCluster {
 
     fn input_owner(&self, node: u8) -> Option<ClusterInputOwnerDto> {
         self.read_inputs(node, |held, _, _| {
-            Some(ClusterInputOwnerDto { controller_id: held.controller_id.clone(), discovery_prefix: DISCOVERY_PREFIX.to_owned() })
+            let known = !held.controller_id.is_empty();
+            known.then(|| ClusterInputOwnerDto { controller_id: held.controller_id.clone(), discovery_prefix: DISCOVERY_PREFIX.to_owned() })
         })
     }
 
     fn input_device(&self, node: u8, index: usize) -> Option<ClusterInputDeviceDto> {
+        self.device_reads.fetch_add(1, Ordering::Relaxed);
         let ((adapter_id, short_address), device, source) = self.input_device_at(node, index)?;
         Some(ClusterInputDeviceDto {
             node,

@@ -141,3 +141,20 @@ Feature: MQTT/HA — the cluster's face shows every node's input devices to Home
     And the MQTT payload on "homeassistant/event/ctl1/a0_in0_0/config" should have string field "device.name" = "DALI controller ctl1"
     When a 24-bit input event frame 00 80 02 is observed on the bus
     Then the MQTT payload on "dali/ctl1/a0/in/0/0/state" should have string field "event_type" = "short_press"
+
+  @id:MQTT-040
+  Scenario: The face retracts its own input device once it stops exposing input devices
+    When I PATCH JSON {"expose_input_devices":true} to "/api/v1/settings/home-assistant"
+    Then the response status should be 200
+    Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the MQTT payload on "homeassistant/event/ctl1/a0_in0_0/config" should eventually have string field "device.name" = "DALI controller ctl1"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And the MQTT payload on "homeassistant/event/ctl1/a0_in0_0/config" should eventually have string field "device.name" = "DALI cluster hall"
+    When I PATCH JSON {"expose_input_devices":false} to "/api/v1/settings/home-assistant"
+    Then MQTT should have a retained "" on "homeassistant/event/ctl1/a0_in0_0/config"
+    And MQTT should have a retained "" on "dali/dali-cluster-d0bebf32/n0/a0/in/0/0/state"
