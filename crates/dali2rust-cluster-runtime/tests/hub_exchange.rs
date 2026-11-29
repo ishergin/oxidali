@@ -80,6 +80,7 @@ fn pulses_cross_the_hub_both_ways_and_carry_what_decides_a_wire_owner() {
             claim: NodeClaim::Holding,
             wire: 0,
             wire_protection: true,
+            flags: None,
         };
         from.send(&datagram(&header(mac, node_no, 1), &Frame::Pulse(pulse))).expect("send");
         let mut buffer = [0; CLUSTER_RECEIVE_BUFFER_BYTES];

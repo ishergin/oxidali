@@ -85,6 +85,7 @@ struct Rig {
     buffer: DatagramBuffer,
     sent: Vec<Sent>,
     split: bool,
+    slot_held_until_ms: u32,
 }
 
 impl Rig {
@@ -94,15 +95,16 @@ impl Rig {
 
     fn timed(node: u8, timing: PresenceTiming) -> Self {
         let buffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
-        Self { timing, announcer: Announcer::new(), block: FullBlock { node }, buffer, sent: Vec::new(), split: false }
+        Self { timing, announcer: Announcer::new(), block: FullBlock { node }, buffer, sent: Vec::new(), split: false, slot_held_until_ms: 0 }
     }
 
     fn turn(&mut self, now_ms: u32, running: bool, hello: bool) {
         let node = self.block.node;
         let turn = Turn { running, node, now_ms, hello, split: self.split, timing: self.timing };
         let own = OwnInfo { records: &self.block, parts: &self.block, groups: &self.block, copies: &self.block };
-        self.announcer.plan(turn, own);
-        if self.announcer.page_due(now_ms) {
+        let slot_free = now_ms >= self.slot_held_until_ms;
+        self.announcer.plan(turn, own, slot_free);
+        if slot_free && self.announcer.page_due(now_ms) {
             let tag = cluster_tag("hall");
             let header = Header { cluster_tag: tag, sender_mac: [2; 6], boot_epoch: 1, node_no: node, seq: 0 };
             self.announcer.write_page(&mut self.buffer, &header, now_ms).expect("a page is written");
@@ -153,6 +155,19 @@ fn the_first_set_goes_out_once_the_coalescing_window_has_passed() {
     assert!(rig.sent.is_empty());
     rig.run(TIMING.info_coalesce_ms(), TIMING.info_coalesce_ms() + 1, &[]);
     assert_eq!(rig.set_starts(), vec![TIMING.info_coalesce_ms()]);
+}
+
+#[test]
+fn a_set_due_while_another_page_holds_the_slot_is_taken_from_the_registry_only_when_its_first_page_can_go() {
+    let mut rig = Rig::new(0);
+    let due_ms = TIMING.info_coalesce_ms();
+    rig.slot_held_until_ms = due_ms + PAGE_GAP_MS - 1;
+    for now_ms in 0..rig.slot_held_until_ms {
+        rig.turn(now_ms, true, false);
+        assert!(!rig.announcer.paging(), "nothing is taken while the slot is held, at {now_ms} ms");
+    }
+    rig.run(rig.slot_held_until_ms, rig.slot_held_until_ms + 1, &[]);
+    assert_eq!(rig.set_starts(), vec![rig.slot_held_until_ms], "taken and sent in one turn");
 }
 
 #[test]

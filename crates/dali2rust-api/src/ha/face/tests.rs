@@ -146,12 +146,14 @@ fn every_command_topic_round_trips_and_a_foreign_one_is_refused() {
 fn a_lamp_command_is_refused_as_the_rest_route_refuses_it() {
     let on = br#"{"state":"ON"}"#;
     let cached = lamp(ClusterInfoSource::Cached, PowerState::Off);
-    assert_eq!(face_lamp_action(&cached, Some("cluster_not_running"), on), Err("cluster_not_running"));
-    assert_eq!(face_lamp_action(&lamp(ClusterInfoSource::Stale, PowerState::Off), None, on), Err("cluster_lamp_stale"));
-    assert_eq!(face_lamp_action(&cached, None, b"{"), Err(FACE_COMMAND_UNPARSED));
+    assert_eq!(face_lamp_action(&cached, (Some("cluster_not_running"), Some(false)), on), Err("cluster_not_running"));
+    assert_eq!(face_lamp_action(&lamp(ClusterInfoSource::Stale, PowerState::Off), (None, Some(false)), on), Err("cluster_lamp_stale"));
+    assert_eq!(face_lamp_action(&cached, (None, Some(false)), b"{"), Err(FACE_COMMAND_UNPARSED));
     let unbound = ClusterLampDto { bound: false, ..cached.clone() };
-    assert_eq!(face_lamp_action(&unbound, None, on), Err("cluster_lamp_unbound"));
-    assert!(matches!(face_lamp_action(&cached, None, on), Ok(ClusterAction::Light { target: ClusterTarget::Lamp(_), .. })));
+    assert_eq!(face_lamp_action(&unbound, (None, Some(false)), on), Err("cluster_lamp_unbound"));
+    assert_eq!(face_lamp_action(&cached, (None, Some(false)), on), Err("cluster_lamp_not_accepted"));
+    assert!(matches!(face_lamp_action(&cached, (None, None), on), Ok(ClusterAction::Light { target: ClusterTarget::Lamp(_), .. })));
+    assert!(matches!(face_lamp_action(&cached, (None, Some(true)), on), Ok(ClusterAction::Light { target: ClusterTarget::Lamp(_), .. })));
 }
 
 #[test]

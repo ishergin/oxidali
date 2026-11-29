@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use cucumber::{given, then, when};
 use dali2rust_adapters::{fixed_boot_epoch, ClusterComposition};
 use dali2rust_cluster_runtime::frame::{
-    cluster_tag, decode, encode, DatagramBuffer, Frame, Header, NodeClaim, Pulse,
+    cluster_tag, decode, encode, DatagramBuffer, Frame, Header, NodeClaim, NodeFlags, Pulse,
 };
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
@@ -153,6 +153,7 @@ struct Pulser {
     wire: u8,
     protected: bool,
     installation: String,
+    flags: Option<NodeFlags>,
 }
 
 impl Pulser {
@@ -160,7 +161,7 @@ impl Pulser {
         let [cluster_name, installation] = names;
         let seq = Arc::new(Mutex::new(0));
         let speaker = Speaker { hub: Arc::clone(hub), source, mac, node, cluster_name, seq };
-        Self { speaker, wire, protected: true, installation }
+        Self { speaker, wire, protected: true, installation, flags: None }
     }
 
     fn run(self, stop: &Receiver<()>) {
@@ -181,6 +182,7 @@ impl Pulser {
             claim: NodeClaim::Holding,
             wire: self.wire,
             wire_protection: self.protected,
+            flags: self.flags,
         };
         self.speaker.say(buffer, &Frame::Pulse(pulse));
     }
@@ -210,7 +212,7 @@ fn holds_node(datagram: &HubDatagram, mac: [u8; 6], node: u8, cluster_name: &str
         && pulse.cluster_name == cluster_name)
 }
 
-// CLU-015 CLU-016 CLU-017 CLU-018 CLU-019 CLU-020 CLU-021 CLU-022 CLU-023 CLU-024 CLU-025 CLU-026 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-065 CLU-066 CLU-067 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-084 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-186 CLU-187 CLU-180 CLU-181 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-211 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-246 CLU-247 CLU-248 CLU-249 CLU-250 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-260 CLU-262 CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-274 CLU-275 CLU-276 CLU-300 CLU-301 CLU-302 CLU-303 CLU-304 CLU-305 CLU-306 CLU-307 CLU-308 CLU-326 CLU-327 CLU-328 MQTT-029 MQTT-030 MQTT-031 MQTT-032 CLU-350 CLU-351 CLU-352 CLU-353 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040
+// CLU-015 CLU-016 CLU-017 CLU-018 CLU-019 CLU-020 CLU-021 CLU-022 CLU-023 CLU-024 CLU-025 CLU-026 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-065 CLU-066 CLU-067 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-084 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-111 CLU-120 CLU-121 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-180 CLU-181 CLU-185 CLU-186 CLU-187 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-211 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-246 CLU-247 CLU-248 CLU-249 CLU-250 CLU-251 CLU-252 CLU-260 CLU-262 CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-274 CLU-275 CLU-276 CLU-300 CLU-301 CLU-302 CLU-303 CLU-304 CLU-305 CLU-306 CLU-307 CLU-308 CLU-326 CLU-327 CLU-328 CLU-350 CLU-351 CLU-352 CLU-353 CLU-354 CLU-355 CLU-356 CLU-357 CLU-358 CLU-359 MQTT-029 MQTT-030 MQTT-031 MQTT-032 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040 MQTT-041
 #[given(regex = r#"^the controller runs on a cluster hub as board "([0-9a-f:]{17})" at "([0-9.]+)"$"#)]
 async fn on_cluster_hub(world: &mut DaliWorld, mac: String, address: String) {
     let (mac, address) = (hardware_address(&mac), ipv4(&address));
@@ -220,12 +222,42 @@ async fn on_cluster_hub(world: &mut DaliWorld, mac: String, address: String) {
     world.run_on_network_link(mac, Some(address), node_name(mac));
 }
 
-// CLU-016 CLU-017 CLU-018 CLU-020 CLU-022 CLU-023 CLU-024 CLU-025 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-120 CLU-121 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-109 CLU-110 CLU-111 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-176 CLU-187 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-146 CLU-147 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-246 CLU-247 CLU-248 CLU-249 CLU-251 CLU-252 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-263 CLU-264 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276 CLU-300 CLU-301 CLU-302 CLU-303 CLU-304 CLU-305 CLU-306 CLU-307 CLU-308 CLU-326 CLU-327 MQTT-029 MQTT-030 MQTT-031 MQTT-032 CLU-350 CLU-351 CLU-352 CLU-353 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040
+// CLU-016 CLU-017 CLU-018 CLU-020 CLU-022 CLU-023 CLU-024 CLU-025 CLU-027 CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-069 CLU-070 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-083 CLU-085 CLU-086 CLU-087 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-109 CLU-110 CLU-111 CLU-120 CLU-121 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-146 CLU-147 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-176 CLU-187 CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-206 CLU-207 CLU-208 CLU-209 CLU-210 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-228 CLU-229 CLU-230 CLU-246 CLU-247 CLU-248 CLU-249 CLU-251 CLU-252 CLU-263 CLU-264 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276 CLU-300 CLU-301 CLU-302 CLU-303 CLU-304 CLU-305 CLU-306 CLU-307 CLU-308 CLU-326 CLU-327 CLU-350 CLU-351 CLU-352 CLU-353 CLU-354 CLU-355 CLU-357 MQTT-029 MQTT-030 MQTT-031 MQTT-032 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040
 #[when(regex = r#"^a board "([0-9a-f:]{17})" at "([0-9.]+)" pulses as node (\d) of cluster "([^"]*)" for installation "([^"]*)"$"#)]
 async fn board_pulses(world: &mut DaliWorld, mac: String, source: String, node: u8, name: String, site: String) {
     let rig = rig(world);
     let (mac, source) = (hardware_address(&mac), ipv4(&source));
     let pulser = Pulser::new(&rig.hub, (source, mac, node), node, [name, site]);
+    rig.start(pulser);
+}
+
+// CLU-356 CLU-358 CLU-359
+#[when(regex = r#"^a board "([0-9a-f:]{17})" at "([0-9.]+)" pulses as node (\d) of cluster "([^"]*)" announcing (\{.*\})$"#)]
+async fn board_pulses_announcing(world: &mut DaliWorld, mac: String, source: String, node: u8, name: String, flags: String) {
+    start_announcing(world, (&mac, &source, node), [name, String::new()], &flags);
+}
+
+// MQTT-041
+#[when(regex = r#"^a board "([0-9a-f:]{17})" at "([0-9.]+)" pulses as node (\d) of cluster "([^"]*)" for installation "([^"]*)" announcing (\{.*\})$"#)]
+async fn board_pulses_for_installation_announcing(
+    world: &mut DaliWorld,
+    mac: String,
+    source: String,
+    node: u8,
+    name: String,
+    site: String,
+    flags: String,
+) {
+    start_announcing(world, (&mac, &source, node), [name, site], &flags);
+}
+
+fn start_announcing(world: &mut DaliWorld, (mac, source, node): (&str, &str, u8), names: [String; 2], flags: &str) {
+    let flags: Value = serde_json::from_str(flags).expect("flags as JSON");
+    let flag = |name: &str| flags[name].as_bool().expect("a flag is true or false");
+    let flags = NodeFlags { accept_single_lamps: flag("accept_single_lamps"), share_input_events: flag("share_input_events") };
+    let rig = rig(world);
+    let (mac, source) = (hardware_address(mac), ipv4(source));
+    let pulser = Pulser { flags: Some(flags), ..Pulser::new(&rig.hub, (source, mac, node), node, names) };
     rig.start(pulser);
 }
 
@@ -282,7 +314,7 @@ async fn board_stops(world: &mut DaliWorld, mac: String) {
     assert!(rig.neighbours.len() < before, "no board {mac:02x?} was pulsing");
 }
 
-// CLU-023 CLU-066 CLU-068 CLU-070 CLU-076 CLU-083 CLU-084 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-101 CLU-102 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-187 CLU-180 CLU-206 CLU-207 CLU-208 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-250 CLU-220 CLU-226 CLU-227 CLU-228 CLU-230 CLU-300 CLU-301 CLU-305 CLU-307 CLU-308 CLU-351 MQTT-031
+// CLU-023 CLU-066 CLU-068 CLU-070 CLU-076 CLU-083 CLU-084 CLU-090 CLU-091 CLU-092 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-101 CLU-102 CLU-104 CLU-105 CLU-106 CLU-107 CLU-108 CLU-109 CLU-110 CLU-170 CLU-171 CLU-172 CLU-173 CLU-174 CLU-175 CLU-176 CLU-177 CLU-178 CLU-179 CLU-180 CLU-185 CLU-187 CLU-206 CLU-207 CLU-208 CLU-220 CLU-226 CLU-227 CLU-228 CLU-230 CLU-240 CLU-241 CLU-242 CLU-243 CLU-244 CLU-245 CLU-250 CLU-300 CLU-301 CLU-305 CLU-307 CLU-308 CLU-351 CLU-356 CLU-357 CLU-358 CLU-359 MQTT-031 MQTT-041
 #[when("the cluster hub sets aside what this controller has sent so far")]
 async fn hub_sets_aside(world: &mut DaliWorld) {
     let hub = &rig(world).hub;

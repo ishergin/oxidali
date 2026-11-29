@@ -65,6 +65,8 @@ const node = (n: number, over: Partial<ClusterNode> = {}): ClusterNode => ({
   wire: n,
   wire_protection: true,
   home_assistant_face: null,
+  accepts_lamps: null,
+  shares_inputs: null,
   heard: true,
   age_ms: 3000,
   sequence_gaps: 0,

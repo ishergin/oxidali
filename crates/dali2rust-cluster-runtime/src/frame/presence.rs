@@ -8,6 +8,12 @@ pub enum NodeClaim {
     Waiting,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NodeFlags {
+    pub accept_single_lamps: bool,
+    pub share_input_events: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pulse<'a> {
     pub cluster_name: &'a str,
@@ -15,6 +21,8 @@ pub struct Pulse<'a> {
     pub claim: NodeClaim,
     pub wire: u8,
     pub wire_protection: bool,
+    #[serde(skip)]
+    pub flags: Option<NodeFlags>,
 }
 
 impl Pulse<'_> {

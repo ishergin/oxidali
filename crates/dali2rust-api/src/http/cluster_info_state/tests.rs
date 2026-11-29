@@ -61,7 +61,7 @@ impl ClusterInfoHttpState for Cluster {
         self.copies.get(index).cloned()
     }
 
-    fn link(&self, _kind: ClusterRecordKind, _record: ClusterRecordRef) -> ClusterPartLink {
+    fn link(&self, _kind: ClusterRecordKind, _record: ClusterRecordRef, _held_here: bool) -> ClusterPartLink {
         ClusterPartLink::Unknown
     }
 

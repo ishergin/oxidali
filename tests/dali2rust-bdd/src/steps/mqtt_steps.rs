@@ -18,7 +18,7 @@ fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("payload on {topic} is not JSON: {e}"))
 }
 
-// MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-001 MQTT-002 MQTT-014 MQTT-020 SET-HA-020 MQTT-024 COMM-100 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 MQTT-021 MQTT-022 MQTT-023 MQTT-025 RULE-025 MQTT-026 MQTT-027 MQTT-028 CLU-350 CLU-351 CLU-352 CLU-353 MQTT-029 MQTT-030 MQTT-031 MQTT-032 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040
+// CLU-350 CLU-351 CLU-352 CLU-353 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-029 MQTT-030 MQTT-031 MQTT-032 MQTT-033 MQTT-034 MQTT-035 MQTT-036 MQTT-037 MQTT-038 MQTT-039 MQTT-040 MQTT-041 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020
 #[given(regex = r#"^the Home Assistant bridge is enabled with controller id "([^"]*)"$"#)]
 async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     let body = format!(
@@ -98,7 +98,7 @@ async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     );
 }
 
-// MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 COMM-100 MQTT-025 RULE-025 MQTT-026 MQTT-029 MQTT-031 MQTT-033 MQTT-034 MQTT-035 MQTT-037 MQTT-039
+// COMM-100 MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 MQTT-025 MQTT-026 MQTT-029 MQTT-031 MQTT-033 MQTT-034 MQTT-035 MQTT-037 MQTT-039 MQTT-041 RULE-025
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string(world: &mut DaliWorld, topic: String, field: String, expected: String) {
     let mock = world.mqtt_mock().clone();
@@ -119,7 +119,7 @@ async fn payload_number(world: &mut DaliWorld, topic: String, field: String, exp
     assert_eq!(v[&field].as_u64(), Some(expected), "field {field}");
 }
 
-// MQTT-003 MQTT-004 MQTT-006 MQTT-012 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 RULE-025 MQTT-027 MQTT-031
+// MQTT-003 MQTT-004 MQTT-006 MQTT-012 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-027 MQTT-031 MQTT-041 RULE-025
 #[when(regex = r#"^Home Assistant publishes (.+) on "([^"]*)"$"#)]
 async fn ha_publishes(world: &mut DaliWorld, payload: String, topic: String) {
     let mock = world.mqtt_mock().clone();

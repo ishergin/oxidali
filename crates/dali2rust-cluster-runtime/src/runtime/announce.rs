@@ -80,7 +80,7 @@ impl Announcer {
         self.sets_sent.map(|sent_ms| sent_ms.map(|sent_ms| in_reach(now_ms, sent_ms)))
     }
 
-    pub(crate) fn plan(&mut self, turn: Turn, own: OwnInfo<'_>) {
+    pub(crate) fn plan(&mut self, turn: Turn, own: OwnInfo<'_>, slot_free: bool) {
         self.split = turn.split;
         self.sets_sent = if turn.split { [None; 2] } else { self.sets_sent(turn.now_ms) };
         if !turn.running {
@@ -96,7 +96,9 @@ impl Announcer {
             self.schedule(turn.now_ms);
             self.refresh_ms = Some(refresh_phase(turn));
         }
-        self.start_due(turn, own);
+        if slot_free {
+            self.start_due(turn, own);
+        }
     }
 
     fn notice_change(&mut self, turn: Turn, own: OwnInfo<'_>) {

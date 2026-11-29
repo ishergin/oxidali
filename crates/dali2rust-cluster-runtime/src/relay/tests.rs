@@ -68,6 +68,7 @@ impl ClusterPresenceReadPort for Presence {
             wire: node,
             wire_protection: false,
             ha_face: None,
+            flags: None,
             live,
             age_ms: 0,
             sequence_gaps: 0,
@@ -359,7 +360,7 @@ fn a_full_bus_ingress_refuses_the_relay_and_queues_nothing() {
 }
 
 #[test]
-fn an_unanswered_relay_stays_unknown_until_a_set_shows_the_change() {
+fn an_unanswered_relay_stays_unknown_until_a_set_shows_the_change_and_ends_without_its_cause() {
     let rig = rig(Err(FetchError::Deadline));
     rig.queued(job(NEIGHBOUR, 1));
     assert_eq!(rig.outcomes_until_end(), [ClusterRelayOutcome::Sent, ClusterRelayOutcome::Unknown]);
@@ -367,7 +368,7 @@ fn an_unanswered_relay_stays_unknown_until_a_set_shows_the_change() {
     assert!(rig.outcome(QUIET).is_none(), "an unknown ended with no set to judge it by");
     *rig.shown.judgement.lock().expect("shown") = Some(ShownJudgement { holds: true, opened_age_ms: 0 });
     let event = rig.outcome(WAIT).expect("the judgement");
-    assert_eq!((event.outcome, event.error.as_str()), (ClusterRelayOutcome::Applied, "deadline"));
+    assert_eq!((event.outcome, event.error.as_str()), (ClusterRelayOutcome::Applied, ""));
     wait_until(|| rig.counters.relays_unknown_open.load(SeqCst) == 0, WAIT);
 }
 

@@ -252,7 +252,13 @@ export function followOf(sent: Sent, lamp: ClusterLamp | undefined, readAt: numb
   return 'no_change'
 }
 
-export function noChangeText(node: number): string {
+export function nodeAccepts(status: ClusterStatus | null, node: number): boolean | null {
+  return status?.nodes.find((n) => n.node === node)?.accepts_lamps ?? null
+}
+
+export function noChangeText(node: number, accepts: boolean | null): string {
+  if (accepts === true) return `Sent · no change seen on node ${node} yet.`
+  if (accepts === false) return `Sent · no change seen: node ${node} does not accept commands to single lamps.`
   return `Sent · no change seen: node ${node} may not accept commands to single lamps.`
 }
 

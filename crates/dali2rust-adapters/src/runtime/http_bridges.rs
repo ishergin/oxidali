@@ -83,7 +83,7 @@ use dali2rust_api::http::{
 };
 use dali2rust_api::http::handlers::config_transfer::{ImportRefusal, SliceManifestEntry};
 use dali2rust_bus::BusPublisher;
-use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView};
+use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView, Naming};
 use dali2rust_cluster_runtime::presence::{IgnoredReason, OwnMode, WireOwner, MAX_HEARD_BOARDS};
 use dali2rust_cluster_runtime::{
     own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
@@ -1615,6 +1615,8 @@ fn node_dto(view: &NodeView) -> ClusterNodeDto {
         wire: view.wire,
         wire_protection: view.wire_protection,
         home_assistant_face: view.ha_face,
+        accept_single_lamps: view.flags.map(|flags| flags.accept_single_lamps),
+        share_input_events: view.flags.map(|flags| flags.share_input_events),
         heard: view.live,
         age_ms: view.age_ms,
         sequence_gaps: view.sequence_gaps,
@@ -1780,12 +1782,13 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
         Some(ClusterRecordDto { source: ClusterInfoSource::Copy, ..cluster_record_view_to_dto(view) })
     }
 
-    fn link(&self, kind: ClusterRecordKind, record: ClusterRecordRef) -> ClusterPartLink {
+    fn link(&self, kind: ClusterRecordKind, record: ClusterRecordRef, held_here: bool) -> ClusterPartLink {
         if cluster_node_of(record.number) == self.own_node() {
             let block = self.presence.own_status().block;
             return part_link(own_standing(&*self.registry.records, block, kind, record));
         }
-        part_link(HomeReads { presence: &*self.presence, info: &*self.info }.standing(kind, record))
+        let naming = if held_here { Naming::Held } else { Naming::Seen };
+        part_link(HomeReads { presence: &*self.presence, info: &*self.info }.standing(kind, record, naming))
     }
 
     fn wire(&self, node: u8) -> Option<u8> {
@@ -2037,6 +2040,10 @@ impl ClusterLampsHttpState for ClusterLampsBridge {
 
     fn command_refusal(&self) -> Option<&'static str> {
         dali2rust_cluster_runtime::command_refusal(self.presence.own_status().mode)
+    }
+
+    fn accepts_single_lamps(&self, node: u8) -> Option<bool> {
+        self.presence.heard_node(node)?.flags.map(|flags| flags.accept_single_lamps)
     }
 }
 

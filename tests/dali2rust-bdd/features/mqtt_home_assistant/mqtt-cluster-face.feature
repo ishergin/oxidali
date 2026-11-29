@@ -61,6 +61,21 @@ Feature: MQTT/HA — the cluster's face shows every node to Home Assistant
     And Home Assistant publishes {"state":"ON"} on "dali/dali-cluster-d0bebf32/n1/a0/vl/1/set"
     Then the cluster hub should carry from this controller the command {"lamp":[1,0,1],"power":"on","source":"home_assistant"} twice with one sequence number
 
+  @id:MQTT-041
+  Scenario: A Home Assistant command to a neighbour's lamp is not sent when that neighbour announced it takes no single lamps
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b" announcing {"accept_single_lamps":false,"share_input_events":true}
+    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "false"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    And the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"owner":"site-b"},{"lamp":1,"name":"Hall"}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
+    Then the MQTT payload on "homeassistant/light/site-b/a0_vl_1/config" should have string field "command_topic" = "dali/dali-cluster-d0bebf32/n1/a0/vl/1/set"
+    When the cluster hub sets aside what this controller has sent so far
+    And Home Assistant publishes {"state":"ON"} on "dali/dali-cluster-d0bebf32/n1/a0/vl/1/set"
+    Then the cluster hub should carry no command from this controller within 1000 ms
+
   @id:MQTT-032
   Scenario: A neighbour's lamp whose state is unknown is unavailable and never published off
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"

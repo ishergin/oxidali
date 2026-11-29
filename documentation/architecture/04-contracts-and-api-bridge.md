@@ -67,7 +67,12 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   kind: a kind that grows a field is written in its new version only where the field
   means something, and the decoder still reads every older version of that kind. A
   command of the rules class is version 2, which carries the chain depth after the
-  version-1 body; every other command stays version 1. Every kind has golden bytes in a
+  version-1 body; every other command stays version 1. A pulse that carries its node's
+  flags — accepts single lamps, shares input events — is version 2, the flags after the
+  version-1 body; a version-1 pulse decodes with the flags not known, never as yes. A node
+  built before a kind's version 2 drops that kind's version-2 frames as an unknown version;
+  for the pulse that means it hears a node that announces its flags as silent, so the
+  nodes of one cluster move to the second pulse version together. Every kind has golden bytes in a
   test and every enum on the wire its variant order, so a reused contract type that
   changes shape or order changes them too.
 - A value outside its range is refused by the encoder and rejects the frame in the

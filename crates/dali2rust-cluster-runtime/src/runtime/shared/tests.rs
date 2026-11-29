@@ -45,7 +45,7 @@ fn identity(node: u8) -> OwnFacts {
 fn pulse(cluster_name: &str, installation: &str, node: u8, seq: u32) -> Vec<u8> {
     let header =
         Header { cluster_tag: cluster_tag(cluster_name), sender_mac: NEIGHBOUR_MAC, boot_epoch: 7, node_no: node, seq };
-    let frame = Frame::Pulse(Pulse { cluster_name, installation, claim: NodeClaim::Holding, wire: node, wire_protection: true });
+    let frame = Frame::Pulse(Pulse { cluster_name, installation, claim: NodeClaim::Holding, wire: node, wire_protection: true, flags: None });
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
     let len = encode(&header, &frame, &mut buffer).expect("a pulse fits");
     buffer[..len].to_vec()
@@ -268,7 +268,7 @@ fn lamp_info_page(node: u8, boot_epoch: u32, seq: u32) -> Vec<u8> {
 
 fn pulse_of_epoch(node: u8, boot_epoch: u32, seq: u32) -> Vec<u8> {
     let header = Header { cluster_tag: cluster_tag(NAME), sender_mac: NEIGHBOUR_MAC, boot_epoch, node_no: node, seq };
-    let frame = Frame::Pulse(Pulse { cluster_name: NAME, installation: BARN, claim: NodeClaim::Holding, wire: node, wire_protection: true });
+    let frame = Frame::Pulse(Pulse { cluster_name: NAME, installation: BARN, claim: NodeClaim::Holding, wire: node, wire_protection: true, flags: None });
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
     let len = encode(&header, &frame, &mut buffer).expect("a pulse fits");
     buffer[..len].to_vec()

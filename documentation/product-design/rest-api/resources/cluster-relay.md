@@ -46,7 +46,7 @@
 | `applied` | `succeeded` | Сосед ответил `2xx`, или его следующий целый набор сведений показал изменение. |
 | `refused` | `failed` | Сосед ответил `4xx`; `status`, `error` и `message` — его ответ слово в слово. |
 | `unreachable` | `failed` | Соединения не было; `cause`: `no_socket`, `connect_failed`, `bad_url`, `cluster_node_silent`, `cluster_no_address` или `controller_passive`. |
-| `unknown` | `running` | Ответ потерян (`cause`: `deadline`, `transport`, `too_large`, `malformed`, `accepted`), или сосед ответил `5xx`; дальше решают его сведения. |
+| `unknown` | `running` | Ответ потерян (`cause`: `deadline`, `transport`, `too_large`, `malformed`, `accepted`), или сосед ответил `5xx`; дальше решают его сведения. `cause` есть только у этого исхода: `applied` и `not_applied`, которые решили сведения, его не несут, а `status` остаётся ответом соседа. |
 | `not_applied` | `failed` | Набор сведений соседа, начатый позже окна в 3,2 с после запроса, изменения не показал. |
 
 Неизвестный исход решает только набор, начатый после отправки запроса. Сосед объявляет

@@ -91,7 +91,7 @@ fn run(shared: &Shared, job: &RelayJob) {
     let mut queue = shared.lock();
     queue.in_flight = None;
     if verdict.outcome == ClusterRelayOutcome::Unknown {
-        queue.unknown.push(unknown(job, verdict, sent_ms));
+        queue.unknown.push(unknown(job, verdict.status, sent_ms));
     } else {
         queue.release(job.key);
     }
@@ -116,7 +116,7 @@ fn exchange(shared: &Shared, job: &RelayJob, base: &str) -> Verdict {
     classify(&job.expect, composition.fetch.exchange(base, &request))
 }
 
-fn unknown(job: &RelayJob, verdict: Verdict, sent_ms: u32) -> Unknown {
+fn unknown(job: &RelayJob, status: u16, sent_ms: u32) -> Unknown {
     Unknown {
         workflow: job.workflow,
         key: job.key,
@@ -124,15 +124,13 @@ fn unknown(job: &RelayJob, verdict: Verdict, sent_ms: u32) -> Unknown {
         expect: job.expect.clone(),
         sent_ms,
         ended_ms: monotonic_ms(),
-        cause: verdict.error,
-        status: verdict.status,
+        status,
     }
 }
 
 fn judge(shared: &Shared) {
     for (ended, outcome) in resolved(shared) {
-        let verdict = Verdict { outcome, status: ended.status, error: ended.cause, message: String::new() };
-        publish(shared, ended.workflow, ended.node, &verdict);
+        publish(shared, ended.workflow, ended.node, &Verdict::resolved(outcome, ended.status));
     }
 }
 

@@ -25,12 +25,15 @@ struct EndQueue {
 
 type Loss = Box<dyn FnMut(&HubDatagram) -> bool + Send>;
 
+type Stall = Box<dyn FnMut(&[u8]) -> Option<Duration> + Send>;
+
 struct HubState {
     ends: Vec<EndQueue>,
     sent: Sender<HubDatagram>,
     next_host: u8,
     refusing: bool,
     loss: Option<Loss>,
+    stall: Option<Stall>,
 }
 
 impl HubState {
@@ -55,7 +58,7 @@ impl Default for ClusterHub {
 impl ClusterHub {
     pub fn new() -> Self {
         let (sent_tx, sent_rx) = mpsc::channel();
-        let state = HubState { ends: Vec::new(), sent: sent_tx, next_host: FIRST_HUB_HOST, refusing: false, loss: None };
+        let state = HubState { ends: Vec::new(), sent: sent_tx, next_host: FIRST_HUB_HOST, refusing: false, loss: None, stall: None };
         Self { state: Arc::new(Mutex::new(state)), sent: Mutex::new(sent_rx) }
     }
 
@@ -88,6 +91,10 @@ impl ClusterHub {
         lock(&self.state).loss = Some(Box::new(lose));
     }
 
+    pub fn stall_sends(&self, stall: impl FnMut(&[u8]) -> Option<Duration> + Send + 'static) {
+        lock(&self.state).stall = Some(Box::new(stall));
+    }
+
     pub fn next_sent(&self, timeout: Duration) -> Option<HubDatagram> {
         lock(&self.sent).recv_timeout(timeout).ok()
     }
@@ -109,6 +116,11 @@ impl ClusterLink for HubEnd {
     fn send(&self, datagram: &[u8]) -> Result<(), ClusterLinkError> {
         if datagram.len() > MAX_CLUSTER_DATAGRAM_BYTES {
             return Err(ClusterLinkError::TooLarge);
+        }
+        let stalled = lock(&self.state).stall.as_mut().and_then(|stall| stall(datagram));
+        if let Some(pause) = stalled {
+            // sleep-ok: the stall a test asks for, before the hub stamps the send
+            std::thread::sleep(pause);
         }
         let datagram = HubDatagram { source: self.source, bytes: datagram.to_vec(), at: Instant::now() };
         let mut state = lock(&self.state);

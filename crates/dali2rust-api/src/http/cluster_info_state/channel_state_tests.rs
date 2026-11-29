@@ -60,7 +60,7 @@ impl ClusterInfoHttpState for Counted {
         keys
     }
 
-    fn link(&self, _kind: ClusterRecordKind, record: ClusterRecordRef) -> ClusterPartLink {
+    fn link(&self, _kind: ClusterRecordKind, record: ClusterRecordRef, _held_here: bool) -> ClusterPartLink {
         self.link_calls.fetch_add(1, Relaxed);
         if self.home_unheard {
             return ClusterPartLink::Unknown;

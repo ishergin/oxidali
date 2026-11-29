@@ -51,7 +51,8 @@ fn lamp(ports: &MqttWorkerPorts, address: ClusterLampAddressDto, payload: &[u8])
 fn neighbour_lamp(ports: &MqttWorkerPorts, address: ClusterLampAddressDto, payload: &[u8]) -> Result<(), &'static str> {
     let lamps = ports.cluster.lamps.as_ref();
     let dto = boxed_lamp(lamps, address).ok_or(FACE_TARGET_UNKNOWN)?;
-    send(ports, face_lamp_action(&dto, lamps.command_refusal(), payload)?)
+    let gates = (lamps.command_refusal(), lamps.accepts_single_lamps(address.node));
+    send(ports, face_lamp_action(&dto, gates, payload)?)
 }
 
 #[inline(never)]

@@ -408,6 +408,8 @@ export interface ClusterNode {
   wire: number
   wire_protection: boolean
   home_assistant_face: boolean | null
+  accepts_lamps: boolean | null
+  shares_inputs: boolean | null
   heard: boolean
   age_ms: number
   sequence_gaps: number

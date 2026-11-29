@@ -15,6 +15,12 @@ pub const PROTOCOL_VERSION: u8 = 1;
 
 pub const CHAIN_DEPTH_VERSION: u8 = 2;
 
+pub const PULSE_FLAGS_VERSION: u8 = 2;
+
+const NEWEST_VERSION: u8 = 2;
+
+const _: () = assert!(CHAIN_DEPTH_VERSION <= NEWEST_VERSION && PULSE_FLAGS_VERSION <= NEWEST_VERSION);
+
 pub const PREAMBLE_BYTES: usize = PROTOCOL_TAG.len() + 2;
 
 const VERSION_AT: usize = PROTOCOL_TAG.len();
@@ -108,6 +114,7 @@ impl<'a> Frame<'a> {
     const fn version(&self) -> u8 {
         match self {
             Self::Command(command) if command.carries_chain_depth() => CHAIN_DEPTH_VERSION,
+            Self::Pulse(Pulse { flags: Some(_), .. }) => PULSE_FLAGS_VERSION,
             _ => PROTOCOL_VERSION,
         }
     }
@@ -126,7 +133,7 @@ impl<'a> Frame<'a> {
         match self {
             Self::Command(command) if command.carries_chain_depth() => put_with_depth(command, out),
             Self::Command(command) => put(command, out),
-            Self::Pulse(pulse) => put(pulse, out),
+            Self::Pulse(pulse) => put_pulse(pulse, out),
             Self::Hello(hello) => put(hello, out),
             Self::ChannelSceneInfo(page) => page.write(out),
             Self::WireNote(note) => put(note, out),
@@ -141,7 +148,7 @@ impl<'a> Frame<'a> {
         let frame = match kind {
             FrameKind::Command if version == CHAIN_DEPTH_VERSION => Self::Command(with_depth(body)?),
             FrameKind::Command => Self::Command(whole(body)?),
-            FrameKind::Pulse => Self::Pulse(whole(body)?),
+            FrameKind::Pulse => Self::Pulse(read_pulse(version, body)?),
             FrameKind::Hello => Self::Hello(whole(body)?),
             FrameKind::ChannelSceneInfo => Self::ChannelSceneInfo(InfoPage::decode(body)?),
             FrameKind::WireNote => Self::WireNote(whole(body)?),
@@ -191,15 +198,23 @@ fn read_preamble(datagram: &[u8]) -> Result<(u8, FrameKind, &[u8]), Rejection> {
         return Err(Rejection::NotCluster);
     }
     let version = preamble[VERSION_AT];
-    if version != PROTOCOL_VERSION && version != CHAIN_DEPTH_VERSION {
+    if !(PROTOCOL_VERSION..=NEWEST_VERSION).contains(&version) {
         return Err(Rejection::UnknownVersion(version));
     }
     let kind_byte = preamble[KIND_AT];
     let kind = FrameKind::from_byte(kind_byte).ok_or(Rejection::UnknownKind(kind_byte))?;
-    if version == CHAIN_DEPTH_VERSION && kind != FrameKind::Command {
+    if !known_version(kind, version) {
         return Err(Rejection::UnknownVersion(version));
     }
     Ok((version, kind, rest))
+}
+
+const fn known_version(kind: FrameKind, version: u8) -> bool {
+    match kind {
+        FrameKind::Command => version == PROTOCOL_VERSION || version == CHAIN_DEPTH_VERSION,
+        FrameKind::Pulse => version == PROTOCOL_VERSION || version == PULSE_FLAGS_VERSION,
+        _ => version == PROTOCOL_VERSION,
+    }
 }
 
 pub(crate) fn write_head(
@@ -232,6 +247,23 @@ fn put_with_depth(command: &Command, out: &mut [u8]) -> Result<usize, EncodeErro
     let at = put(command, out)?;
     let rest = out.get_mut(at..).ok_or(EncodeError::TooLarge)?;
     Ok(at + put(&command.chain_depth, rest)?)
+}
+
+fn put_pulse(pulse: &Pulse<'_>, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let at = put(pulse, out)?;
+    let Some(flags) = pulse.flags else {
+        return Ok(at);
+    };
+    let rest = out.get_mut(at..).ok_or(EncodeError::TooLarge)?;
+    Ok(at + put(&flags, rest)?)
+}
+
+fn read_pulse(version: u8, body: &[u8]) -> Result<Pulse<'_>, Rejection> {
+    if version != PULSE_FLAGS_VERSION {
+        return whole(body);
+    }
+    let (pulse, rest) = postcard::take_from_bytes::<Pulse<'_>>(body).map_err(|_| Rejection::Malformed)?;
+    Ok(Pulse { flags: Some(whole(rest)?), ..pulse })
 }
 
 fn with_depth(body: &[u8]) -> Result<Command, Rejection> {

@@ -27,6 +27,7 @@ import {
   lampView,
   levelTarget,
   movedLampNodes,
+  nodeAccepts,
   noChangeText,
   refusedOutcome,
   runSelection,
@@ -34,6 +35,7 @@ import {
   skipWhy,
 } from '../src/screens/cluster-lamps-view.js'
 import { NO_REFRESH, addRefresh, withRefresh } from '../src/screens/cluster-state-refresh.js'
+import { own } from './cluster-fixtures.js'
 
 const ME = 0
 const READ_AT = 50_000
@@ -75,20 +77,7 @@ const lamp = (node: number, id: number, over: Partial<ClusterLamp> = {}, state: 
 })
 
 const status = (nodes: [number, boolean][]): ClusterStatus => ({
-  own: {
-    state: 'running',
-    node_number: ME,
-    wire: 0,
-    board: 'dali-3fa2c1',
-    boot_epoch: 1,
-    wire_owner: null,
-    split_pair: false,
-    wire_chain: false,
-    unprotected_wire: false,
-    number_held_by: null,
-    block: 'settled',
-    home_assistant_face: { state: 'off', node: null },
-  },
+  own: own({ node_number: ME, wire: 0, board: 'dali-3fa2c1', boot_epoch: 1, wire_owner: null }),
   nodes: nodes.map(([n, heard]) => ({
     node: n,
     board: `dali-${n}`,
@@ -97,6 +86,8 @@ const status = (nodes: [number, boolean][]): ClusterStatus => ({
     wire: n,
     wire_protection: true,
     home_assistant_face: null,
+    accepts_lamps: null,
+    shares_inputs: null,
     heard,
     age_ms: 240_000,
     sequence_gaps: 0,
@@ -332,7 +323,21 @@ test('a command whose lamp has not followed after a few seconds reads no change 
   assert.equal(followOf(sent, l, SENT_AT + 1000, SENT_AT + 1000), 'waiting')
   assert.equal(followOf(sent, l, SENT_AT + 1000, SENT_AT + NO_CHANGE_MS + 500), 'waiting')
   assert.equal(followOf(sent, l, SENT_AT + NO_CHANGE_MS + 250, SENT_AT + NO_CHANGE_MS + 500), 'no_change')
-  assert.equal(noChangeText(1), 'Sent · no change seen: node 1 may not accept commands to single lamps.')
+  assert.equal(noChangeText(1, null), 'Sent · no change seen: node 1 may not accept commands to single lamps.')
+})
+
+test('the no-change note reads what the node announced about single lamps instead of guessing', () => {
+  assert.equal(noChangeText(1, true), 'Sent · no change seen on node 1 yet.')
+  assert.equal(noChangeText(1, false), 'Sent · no change seen: node 1 does not accept commands to single lamps.')
+  const announcing = (accepts_lamps: boolean | null): ClusterStatus => {
+    const heard = status([[1, true]])
+    return { ...heard, nodes: heard.nodes.map((n) => ({ ...n, accepts_lamps })) }
+  }
+  assert.equal(nodeAccepts(announcing(false), 1), false)
+  assert.equal(nodeAccepts(announcing(true), 1), true)
+  assert.equal(nodeAccepts(announcing(null), 1), null, 'an older node announces nothing')
+  assert.equal(nodeAccepts(announcing(true), 2), null, 'a node not heard')
+  assert.equal(nodeAccepts(null, 1), null)
 })
 
 test('a lamp that reached the target, or was observed after the command, has followed', () => {
