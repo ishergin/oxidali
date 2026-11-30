@@ -155,6 +155,11 @@ impl RuleFollow {
         &self.own
     }
 
+    pub(crate) fn refilter(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters) {
+        self.own.clear();
+        self.followed.retain(|topic| subscriptions.holds(topic) && !(filters.owns(topic) && unfollow(client, subscriptions, topic)));
+    }
+
     pub(crate) fn follow(
         &mut self,
         client: &mut dyn MqttClient,

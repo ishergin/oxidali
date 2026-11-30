@@ -9,7 +9,6 @@ use dali2rust_contracts::msg::{ErrorCode, OperationWorkerSignalEvent};
 use dali2rust_domain::registry::{HaInputView, HaPublishReadPort, HomeAssistantSettingsView};
 
 use crate::runtime::bus_out::publish_event;
-use crate::runtime::face::face_covers_own_input;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::state::{clear_lamp_retained, publish_lamp_availability};
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
@@ -241,16 +240,13 @@ impl Announcement {
 }
 
 fn build_discovery(out: &HaOut<'_>, adapter_id: u8, entity: Entity) -> Option<Announcement> {
-    let own = out.session.role.publishes_own();
     match entity {
-        Entity::Lamp(lamp_id) => own.then(|| build_lamp(out, adapter_id, lamp_id)),
-        Entity::Group(group_id) if own => Some(build_group(out, adapter_id, group_id)),
-        Entity::Group(group_id) => Some(Announcement::retraction(group_topic(out.topics, adapter_id, group_id))),
+        Entity::Lamp(lamp_id) => Some(build_lamp(out, adapter_id, lamp_id)),
+        Entity::Group(group_id) => Some(build_group(out, adapter_id, group_id)),
         Entity::Input(short_address, instance_number) => {
             build_input(out, adapter_id, short_address, instance_number)
         }
-        Entity::SceneSelect if own => Some(build_scene_select(out, adapter_id)),
-        Entity::SceneSelect => Some(Announcement::retraction(scene_select_topic(out.topics, adapter_id))),
+        Entity::SceneSelect => Some(build_scene_select(out, adapter_id)),
     }
 }
 
@@ -298,9 +294,6 @@ fn build_scene_select(out: &HaOut<'_>, adapter_id: u8) -> Announcement {
 
 #[inline(never)]
 fn build_input(out: &HaOut<'_>, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<Announcement> {
-    if face_covers_own_input(out, adapter_id, short_address) {
-        return None;
-    }
     let view = input_view(out.ports.read_port.as_ref(), adapter_id, short_address)?;
     let instance_type = view.instances.iter().find(|i| i.instance_number == instance_number)?.instance_type?;
     let component = input_component(instance_type)?;

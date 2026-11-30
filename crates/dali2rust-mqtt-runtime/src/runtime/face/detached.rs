@@ -1,17 +1,11 @@
 use std::sync::Arc;
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
-use dali2rust_api::http::cluster_inputs_state::{
-    ClusterInputDeviceDto, ClusterInputInstanceDto, ClusterInputOwnerDto, ClusterInputsHttpState, ClusterInputsNodeDto,
-};
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_api::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
-use dali2rust_domain::registry::{
-    ChannelPartLit, ClusterInputReadPort, ClusterPartKeys, ClusterRecordNumbers, ClusterSettingsReadPort, ClusterSettingsView,
-    InputDeviceKeys, InputDeviceView, InputInstanceView, NoClusterFace, INPUT_INSTANCE_GROUPS,
-};
+use dali2rust_domain::registry::{ChannelPartLit, ClusterPartKeys, ClusterRecordNumbers, NoClusterFace};
 
 use super::ClusterHaPorts;
 
@@ -79,56 +73,11 @@ impl ClusterInfoHttpState for Detached {
     }
 }
 
-impl ClusterInputsHttpState for Detached {
-    fn inputs_node(&self, _node: u8) -> Option<ClusterInputsNodeDto> {
-        None
-    }
-
-    fn input_owner(&self, _node: u8) -> Option<ClusterInputOwnerDto> {
-        None
-    }
-
-    fn input_device(&self, _node: u8, _index: usize) -> Option<ClusterInputDeviceDto> {
-        None
-    }
-
-    fn input_instance(&self, _node: u8, _device_index: usize, _index: usize) -> Option<ClusterInputInstanceDto> {
-        None
-    }
-}
-
-impl ClusterSettingsReadPort for Detached {
-    fn cluster_settings_view(&self) -> ClusterSettingsView {
-        ClusterSettingsView::default()
-    }
-}
-
-impl ClusterInputReadPort for Detached {
-    fn input_device_keys(&self) -> InputDeviceKeys {
-        InputDeviceKeys::default()
-    }
-
-    fn input_device_view(&self, _adapter_id: u8, _short_address: u8) -> Option<InputDeviceView> {
-        None
-    }
-
-    fn input_instance_view(&self, _adapter_id: u8, _short_address: u8, _index: usize) -> Option<InputInstanceView> {
-        None
-    }
-
-    fn input_instance_groups(&self, _adapter_id: u8, _short_address: u8, _instance_number: u8) -> [Option<u8>; INPUT_INSTANCE_GROUPS] {
-        [None; INPUT_INSTANCE_GROUPS]
-    }
-}
-
 pub(super) fn ports() -> ClusterHaPorts {
     let detached = Arc::new(Detached);
     ClusterHaPorts {
         face: Arc::new(NoClusterFace),
         lamps: Arc::clone(&detached) as _,
-        info: Arc::clone(&detached) as _,
-        inputs: Arc::clone(&detached) as _,
-        settings: Arc::clone(&detached) as _,
-        own_inputs: detached,
+        info: detached,
     }
 }

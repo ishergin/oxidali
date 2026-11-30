@@ -11,15 +11,16 @@ use dali2rust_contracts::msg::{
     SceneChangedEvent, VirtualLampChangedEvent,
 };
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ColorTemperatureRangeView, HaGroupView, HaInputInstanceView, HaInputView,
+    CapabilityFlagsView, ClusterFace, ColorTemperatureRangeView, HaGroupView, HaInputInstanceView, HaInputView,
     HaLampView, HaSceneView, HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_platform::mqtt::MqttQos;
 use dali2rust_test_support::{recv_event_matching, remains_false_for};
+use support::cluster::{edit, record, shared_world, FakeCluster, SharedWorld, WorldNode, CLUSTER_ROOT};
 use support::{
     absence_frame, button_press_frame, commit_frame, enabled_settings, registry_event,
-    runtime_frame, spawn_bridge, spawn_bridge_for_adapters, Harness, StubHaReadPort, StubSettings,
+    runtime_frame, spawn_bridge, spawn_bridge_for_adapters, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings,
 };
 
 const WAIT: Duration = Duration::from_secs(8);
@@ -50,6 +51,12 @@ const SHELF_AVAILABILITY: &str = "dali/ctl1/a0/vl/3/availability";
 const SECOND_ADAPTER_LAST_PLANNED: &str = "homeassistant/light/ctl1/a1_group_0/config";
 const SECOND_ADAPTER_GROUP_STATE: &str = "dali/ctl1/a1/group/1/state";
 const CONTROLLER_AVAILABILITY: &str = "dali/ctl1/availability";
+const STANDING_READS: u32 = 5;
+const FACE_CHANNEL: u8 = 17;
+const FACE_SCENE: u8 = 20;
+const COUNTERS_LINE: &str = "## counters:";
+const CLUSTER_DEVICE: &str = "dali-cluster-00c0ffee";
+const FACE_CHANNEL_CONFIG: &str = "homeassistant/light/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
 const EMPTY_PAYLOAD: &str = "<empty>";
 const RETAINED_GOLDEN: &str = include_str!("golden/ha_wire_retained.txt");
 const UNRETAINED_GOLDEN: &str = include_str!("golden/ha_wire_unretained.txt");
@@ -62,8 +69,80 @@ fn every_publish_keeps_its_topic_payload_qos_retain_and_order_when_everything_is
         expose_input_devices: true,
         ..enabled_settings()
     };
-    assert_matches_golden("ha_wire_retained", &record_session(settings), RETAINED_GOLDEN);
+    assert_matches_golden("ha_wire_retained", &record_session(settings, spawn_bridge), RETAINED_GOLDEN);
 }
+
+fn retained_settings() -> HomeAssistantSettingsView {
+    HomeAssistantSettingsView { expose_input_devices: true, ..enabled_settings() }
+}
+
+fn spawn_in_cluster(face: ClusterFace) -> (Arc<FakeCluster>, impl FnOnce(Arc<StubSettings>, Arc<StubHaReadPort>) -> Harness) {
+    let cluster = FakeCluster::new(0, &channel_world(), face);
+    let ports = cluster.ports();
+    (cluster, move |settings, port| spawn_bridge_in_cluster(settings, port, ports))
+}
+
+fn channel_world() -> SharedWorld {
+    let world = shared_world();
+    edit(&world, |w| {
+        let mut neighbour = WorldNode::whole("ctl2");
+        neighbour.channels.insert(FACE_CHANNEL, record(FACE_CHANNEL, "Downstairs", 4));
+        neighbour.scenes.insert(FACE_SCENE, record(FACE_SCENE, "Evening", 2));
+        w.nodes.insert(0, WorldNode::whole("ctl1"));
+        w.nodes.insert(1, neighbour);
+    });
+    world
+}
+
+fn face_settings() -> HomeAssistantSettingsView {
+    HomeAssistantSettingsView { show_cluster: true, ..retained_settings() }
+}
+
+fn own_lines(recorded: &str) -> String {
+    let own = |line: &&str| !line.contains(CLUSTER_DEVICE) && !line.starts_with(COUNTERS_LINE);
+    recorded.lines().filter(own).map(|line| format!("{line}\n")).collect()
+}
+
+fn assert_matches_own_golden(recorded: &str) {
+    assert_matches_golden("ha_wire_retained", &own_lines(recorded), &own_lines(RETAINED_GOLDEN));
+}
+
+#[test]
+fn a_node_beside_a_face_publishes_what_it_publishes_without_a_cluster() {
+    for face in [ClusterFace::Elsewhere { node: 1 }, ClusterFace::Conflict { node: 1 }, ClusterFace::Silent { node: 1 }] {
+        let (_cluster, spawn) = spawn_in_cluster(face);
+        assert_matches_golden("ha_wire_retained", &record_session(retained_settings(), spawn), RETAINED_GOLDEN);
+    }
+}
+
+#[test]
+fn a_face_that_comes_and_goes_changes_nothing_a_node_publishes() {
+    let (cluster, spawn) = spawn_in_cluster(ClusterFace::Elsewhere { node: 1 });
+    let standings = [
+        ClusterFace::Off,
+        ClusterFace::Publishing,
+        ClusterFace::Elsewhere { node: 1 },
+        ClusterFace::Publishing,
+        ClusterFace::Silent { node: 1 },
+        ClusterFace::Conflict { node: 1 },
+    ];
+    cluster.cycle_faces(&standings, STANDING_READS);
+    assert_matches_own_golden(&record_session(face_settings(), spawn));
+    assert!(cluster.face_reads() > STANDING_READS * 6, "the standing moved through every face while the session ran");
+}
+
+#[test]
+fn the_face_publishes_its_own_entities_and_the_shared_ones_in_one_session() {
+    let (_cluster, spawn) = spawn_in_cluster(ClusterFace::Publishing);
+    let port = seeded_registry();
+    let log = WireLog::new(spawn(StubSettings::new(face_settings()), Arc::clone(&port)), port);
+    let channel = Arc::clone(&log.bridge.mock);
+    assert!(!remains_false_for(move || !channel.published_on(FACE_CHANNEL_CONFIG).is_empty(), WAIT), "the face publishes its channel");
+    let recorded = play_session(log);
+    assert_matches_own_golden(&recorded);
+    assert!(recorded.contains(FACE_CHANNEL_CONFIG), "the channel is in the same session's record");
+}
+
 
 #[test]
 fn every_publish_keeps_its_topic_payload_qos_retain_and_order_when_nothing_is_retained() {
@@ -74,7 +153,7 @@ fn every_publish_keeps_its_topic_payload_qos_retain_and_order_when_nothing_is_re
         publish_qos: 0,
         ..enabled_settings()
     };
-    assert_matches_golden("ha_wire_unretained", &record_session(settings), UNRETAINED_GOLDEN);
+    assert_matches_golden("ha_wire_unretained", &record_session(settings, spawn_bridge), UNRETAINED_GOLDEN);
 }
 
 #[test]
@@ -112,9 +191,15 @@ fn a_second_adapter_announces_and_commits_under_its_own_topics() {
     assert_matches_golden("ha_wire_two_adapters", &log.finish(), TWO_ADAPTERS_GOLDEN);
 }
 
-fn record_session(settings: HomeAssistantSettingsView) -> String {
+fn record_session(
+    settings: HomeAssistantSettingsView,
+    spawn: impl FnOnce(Arc<StubSettings>, Arc<StubHaReadPort>) -> Harness,
+) -> String {
     let port = seeded_registry();
-    let mut log = WireLog::new(spawn_bridge(StubSettings::new(settings), Arc::clone(&port)), port);
+    play_session(WireLog::new(spawn(StubSettings::new(settings), Arc::clone(&port)), port))
+}
+
+fn play_session(mut log: WireLog) -> String {
     log.step("a fresh session announces everything", |_| {}, LAST_PLANNED);
     group_changes(&mut log);
     scene_changes(&mut log);
@@ -394,7 +479,7 @@ impl WireLog {
         let mock = Arc::clone(&self.bridge.mock);
         let settled = !remains_false_for(
             move || {
-                let births = mock.published_on(CONTROLLER_AVAILABILITY).len();
+                let births = mock.published_on(CONTROLLER_AVAILABILITY).len() + mock.published_on(&format!("{CLUSTER_ROOT}/availability")).len();
                 MqttCounters::load(&counters.publishes_total) as usize + births == mock.published().len()
             },
             WAIT,

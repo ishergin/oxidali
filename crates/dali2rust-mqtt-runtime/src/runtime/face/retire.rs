@@ -2,6 +2,7 @@ use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::face::reconcile::FaceSync;
+use crate::runtime::face::Role;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::PAYLOAD_OFFLINE;
 
@@ -13,11 +14,11 @@ pub(in crate::runtime) enum Leaving {
 }
 
 impl Leaving {
-    pub(in crate::runtime) fn between(held: &crate::runtime::face::Role, next: &crate::runtime::face::Role) -> Self {
+    pub(in crate::runtime) fn between(held: &Role, next: &Role) -> Self {
         match (held.identity(), next.identity()) {
             (Some(held), Some(next)) if held.tag == next.tag => Self::Handover,
             (Some(_), Some(_)) => Self::Retire,
-            (Some(_), None) if next.publishes_own() => Self::Retire,
+            (Some(_), None) if matches!(next, Role::Own) => Self::Retire,
             _ => Self::Handover,
         }
     }
