@@ -407,7 +407,7 @@ test('a split pair names the board that takes another number, and the other boar
 
 test('a number another installation holds is left by this board, and nothing is shown off a contested block', () => {
   const waiting = contestWayOut(status(own({ block: 'contested', state: 'waiting', number_held_by: 'dali-0a0b00' })))
-  assert.deepEqual(waiting?.verdict, { tone: 'err', text: 'take another number' })
+  assert.deepEqual(waiting?.verdict, { tone: 'err', text: 'number taken' })
   assert.match(waiting?.text ?? '', /Node 1 is held by dali-0a0b00 of another installation, which keeps it/)
   assert.match(waiting?.text ?? '', /stays on its number while it is the home of channels or scenes/)
   assert.equal(contestWayOut(status(own({ block: 'settled' }))), null)

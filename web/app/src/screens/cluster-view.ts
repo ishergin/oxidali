@@ -519,7 +519,7 @@ export function contestWayOut(status: ClusterStatus | null): WayOut | null {
   const other = own.number_held_by ?? partner?.board ?? 'another board'
   if (own.state === 'waiting') {
     const text = `Node ${n} is held by ${other} of another installation, which keeps it. Give one of the two boards another number; a board stays on its number while it is the home of channels or scenes.`
-    return { verdict: TAKE_ANOTHER, text, partner: null }
+    return { verdict: { tone: 'err', text: 'number taken' }, text, partner: null }
   }
   if (!own.split_pair) return null
   if (own.yields_number) {

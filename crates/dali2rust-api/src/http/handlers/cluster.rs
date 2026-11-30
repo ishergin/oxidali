@@ -28,7 +28,6 @@ type JsonObject = serde_json::Map<String, serde_json::Value>;
 const ONE_COMMIT: u32 = 1;
 const PORT_LIMIT: u64 = 1 << u16::BITS;
 
-
 const READ_ONLY_KEYS: &[&str] = &["read_only", "block"];
 
 const WRITABLE_KEYS: &[&str] = &[
