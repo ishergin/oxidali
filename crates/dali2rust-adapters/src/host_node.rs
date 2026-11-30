@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use dali2rust_bsp::slice_store_files::FileSliceStore;
 use dali2rust_cluster_runtime::relay::{HeardAddress, RelayComposition};
-use dali2rust_platform::cluster_link::LoopbackPairBinder;
+use dali2rust_platform::cluster_link::{ClusterLinkBinder, LoopbackPairBinder, UdpClusterBinder};
 use dali2rust_platform::net::{node_name, LinkStats, LinkStatus, NetworkLink};
 
 use crate::runtime::{ClusterComposition, StackOptions};
 
 pub const NODE_MAC_ENV: &str = "DALI2RUST_DEV_NODE_MAC";
 pub const CLUSTER_PEER_PORT_ENV: &str = "DALI2RUST_DEV_CLUSTER_PEER_PORT";
+pub const NODE_ADDRESS_ENV: &str = "DALI2RUST_DEV_NODE_ADDRESS";
 pub const NEIGHBOUR_HTTP_PORT_ENV: &str = "DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT";
 pub const DATA_DIR_ENV: &str = "DALI2RUST_DEV_DATA_DIR";
 
@@ -20,11 +21,19 @@ const MAC_BYTES: usize = 6;
 const MULTICAST_BIT: u8 = 0x01;
 const OCTET_DIGITS: usize = 2;
 const HOST_LINK_SPEED_MBPS: u16 = 1000;
+const IPV4_BYTES: usize = 4;
+const FIRST_MULTICAST_OCTET: u8 = 224;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostSegment {
+    LoopbackPair { peer_port: u16 },
+    Broadcast { address: [u8; 4] },
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostNode {
     pub mac: [u8; 6],
-    pub cluster_peer_port: u16,
+    pub segment: HostSegment,
     pub neighbour_http_port: u16,
 }
 
@@ -38,18 +47,18 @@ impl HostOptions {
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let set = |key: &str| lookup(key).filter(|value| !value.is_empty());
         let data_dir = set(DATA_DIR_ENV).map(PathBuf::from);
-        let (peer, http) = (set(CLUSTER_PEER_PORT_ENV), set(NEIGHBOUR_HTTP_PORT_ENV));
+        let (peer, address, http) = (set(CLUSTER_PEER_PORT_ENV), set(NODE_ADDRESS_ENV), set(NEIGHBOUR_HTTP_PORT_ENV));
         let Some(mac) = set(NODE_MAC_ENV) else {
-            return match peer.or(http) {
-                Some(_) => Err(format!("{CLUSTER_PEER_PORT_ENV} and {NEIGHBOUR_HTTP_PORT_ENV} need {NODE_MAC_ENV}")),
+            return match peer.or(address).or(http) {
+                Some(_) => Err(format!("{CLUSTER_PEER_PORT_ENV}, {NODE_ADDRESS_ENV} and {NEIGHBOUR_HTTP_PORT_ENV} need {NODE_MAC_ENV}")),
                 None => Ok(Self { node: None, data_dir }),
             };
         };
-        let needed = |value: Option<String>, key: &str| value.ok_or_else(|| format!("{NODE_MAC_ENV} needs {key}"));
+        let http = http.ok_or_else(|| format!("{NODE_MAC_ENV} needs {NEIGHBOUR_HTTP_PORT_ENV}"))?;
         let node = HostNode {
             mac: parse_mac(&mac)?,
-            cluster_peer_port: parse_port(&needed(peer, CLUSTER_PEER_PORT_ENV)?, CLUSTER_PEER_PORT_ENV)?,
-            neighbour_http_port: parse_port(&needed(http, NEIGHBOUR_HTTP_PORT_ENV)?, NEIGHBOUR_HTTP_PORT_ENV)?,
+            segment: parse_segment(peer, address)?,
+            neighbour_http_port: parse_port(&http, NEIGHBOUR_HTTP_PORT_ENV)?,
         };
         Ok(Self { node: Some(node), data_dir })
     }
@@ -73,13 +82,45 @@ impl HostNode {
             address: Arc::new(HeardAddress::on_port(self.neighbour_http_port)),
             ..RelayComposition::default()
         };
-        let cluster = ClusterComposition {
-            binder: Arc::new(LoopbackPairBinder::new(self.cluster_peer_port)),
-            relay,
-            ..ClusterComposition::default()
-        };
-        StackOptions { network_link: Some(Arc::new(HostNodeLink { mac: self.mac })), cluster, ..options }
+        let cluster = ClusterComposition { binder: self.segment.binder(), relay, ..ClusterComposition::default() };
+        let link = HostNodeLink { mac: self.mac, address: self.segment.address() };
+        StackOptions { network_link: Some(Arc::new(link)), cluster, ..options }
     }
+}
+
+impl HostSegment {
+    #[must_use]
+    pub fn address(self) -> [u8; 4] {
+        match self {
+            Self::LoopbackPair { .. } => HOST_NODE_ADDRESS,
+            Self::Broadcast { address } => address,
+        }
+    }
+
+    fn binder(self) -> Arc<dyn ClusterLinkBinder> {
+        match self {
+            Self::LoopbackPair { peer_port } => Arc::new(LoopbackPairBinder::new(peer_port)),
+            Self::Broadcast { .. } => Arc::new(UdpClusterBinder),
+        }
+    }
+}
+
+fn parse_segment(peer: Option<String>, address: Option<String>) -> Result<HostSegment, String> {
+    match (peer, address) {
+        (Some(peer), None) => Ok(HostSegment::LoopbackPair { peer_port: parse_port(&peer, CLUSTER_PEER_PORT_ENV)? }),
+        (None, Some(address)) => Ok(HostSegment::Broadcast { address: parse_address(&address)? }),
+        (Some(_), Some(_)) => Err(format!("{CLUSTER_PEER_PORT_ENV} and {NODE_ADDRESS_ENV} name two different segments: set one")),
+        (None, None) => Err(format!("{NODE_MAC_ENV} needs {CLUSTER_PEER_PORT_ENV} or {NODE_ADDRESS_ENV}")),
+    }
+}
+
+fn parse_address(raw: &str) -> Result<[u8; 4], String> {
+    let refused = || format!("{NODE_ADDRESS_ENV}: {raw:?} is not a unicast IPv4 address a.b.c.d");
+    let octets = raw.split('.').map(|part| decimal(part).and_then(|digits| digits.parse::<u8>().ok()).ok_or_else(refused));
+    let octets: Vec<u8> = octets.collect::<Result<_, _>>()?;
+    let address = <[u8; IPV4_BYTES]>::try_from(octets).map_err(|_| refused())?;
+    let unicast = address != [0; IPV4_BYTES] && address != [u8::MAX; IPV4_BYTES] && address[0] < FIRST_MULTICAST_OCTET;
+    unicast.then_some(address).ok_or_else(refused)
 }
 
 pub fn parse_mac(raw: &str) -> Result<[u8; 6], String> {
@@ -120,6 +161,7 @@ fn parse_port(raw: &str, name: &str) -> Result<u16, String> {
 
 pub struct HostNodeLink {
     mac: [u8; 6],
+    address: [u8; 4],
 }
 
 impl NetworkLink for HostNodeLink {
@@ -128,7 +170,7 @@ impl NetworkLink for HostNodeLink {
     }
 
     fn status(&self) -> LinkStatus {
-        LinkStatus { up: true, speed_mbps: HOST_LINK_SPEED_MBPS, full_duplex: true, ipv4: Some(HOST_NODE_ADDRESS) }
+        LinkStatus { up: true, speed_mbps: HOST_LINK_SPEED_MBPS, full_duplex: true, ipv4: Some(self.address) }
     }
 
     fn stats(&self) -> LinkStats {
@@ -163,13 +205,13 @@ mod tests {
     #[test]
     fn a_node_index_derives_a_locally_administered_mac_with_the_index_in_its_last_octet() {
         let parsed = options(&[(NODE_MAC_ENV, "10"), (CLUSTER_PEER_PORT_ENV, "47811"), (NEIGHBOUR_HTTP_PORT_ENV, "8081")]);
-        let node = HostNode { mac: [0x02, 0xda, 0x11, 0, 0, 0x0a], cluster_peer_port: 47_811, neighbour_http_port: 8081 };
+        let node = HostNode { mac: [0x02, 0xda, 0x11, 0, 0, 0x0a], segment: HostSegment::LoopbackPair { peer_port: 47_811 }, neighbour_http_port: 8081 };
         assert_eq!(parsed.expect("parsed").node, Some(node));
     }
 
     #[test]
     fn an_empty_value_is_an_unset_option() {
-        let empty = options(&[(NODE_MAC_ENV, ""), (CLUSTER_PEER_PORT_ENV, ""), (NEIGHBOUR_HTTP_PORT_ENV, ""), (DATA_DIR_ENV, "")]);
+        let empty = options(&[(NODE_MAC_ENV, ""), (CLUSTER_PEER_PORT_ENV, ""), (NODE_ADDRESS_ENV, ""), (NEIGHBOUR_HTTP_PORT_ENV, ""), (DATA_DIR_ENV, "")]);
         assert_eq!(empty, Ok(HostOptions::default()));
     }
 
@@ -182,7 +224,7 @@ mod tests {
             (DATA_DIR_ENV, "/tmp/node-1"),
         ])
         .expect("parsed");
-        let node = HostNode { mac: [2, 0, 0, 0x0a, 0x0b, 0x0c], cluster_peer_port: 47_810, neighbour_http_port: 8080 };
+        let node = HostNode { mac: [2, 0, 0, 0x0a, 0x0b, 0x0c], segment: HostSegment::LoopbackPair { peer_port: 47_810 }, neighbour_http_port: 8080 };
         assert_eq!(parsed, HostOptions { node: Some(node), data_dir: Some(PathBuf::from("/tmp/node-1")) });
     }
 
@@ -209,8 +251,35 @@ mod tests {
     }
 
     #[test]
-    fn the_host_link_reports_the_nodes_mac_on_the_loopback_address() {
-        let link = HostNodeLink { mac: [2, 0, 0, 0x0a, 0x0b, 0x0c] };
-        assert_eq!((link.hardware_address(), link.status().ipv4), (Some([2, 0, 0, 0x0a, 0x0b, 0x0c]), Some(HOST_NODE_ADDRESS)));
+    fn the_host_link_reports_the_nodes_mac_on_its_segments_address() {
+        let mac = [2, 0, 0, 0x0a, 0x0b, 0x0c];
+        for segment in [HostSegment::LoopbackPair { peer_port: 47_811 }, HostSegment::Broadcast { address: [10, 77, 0, 12] }] {
+            let link = HostNodeLink { mac, address: segment.address() };
+            assert_eq!((link.hardware_address(), link.status().ipv4), (Some(mac), Some(segment.address())));
+        }
+        assert_eq!(HostSegment::LoopbackPair { peer_port: 1 }.address(), HOST_NODE_ADDRESS);
+    }
+
+    #[test]
+    fn a_node_address_puts_the_node_on_a_broadcast_segment_at_that_address() {
+        let parsed = options(&[(NODE_MAC_ENV, "3"), (NODE_ADDRESS_ENV, "10.77.0.13"), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
+        let node = HostNode { mac: [0x02, 0xda, 0x11, 0, 0, 3], segment: HostSegment::Broadcast { address: [10, 77, 0, 13] }, neighbour_http_port: 8080 };
+        assert_eq!(parsed.expect("parsed").node, Some(node));
+    }
+
+    #[test]
+    fn a_node_on_both_segments_or_on_none_or_an_address_without_a_node_is_refused() {
+        let http = (NEIGHBOUR_HTTP_PORT_ENV, "8080");
+        assert!(options(&[(NODE_MAC_ENV, "1"), (CLUSTER_PEER_PORT_ENV, "47811"), (NODE_ADDRESS_ENV, "10.77.0.11"), http]).is_err());
+        assert!(options(&[(NODE_MAC_ENV, "1"), http]).is_err());
+        assert!(options(&[(NODE_ADDRESS_ENV, "10.77.0.11")]).is_err());
+    }
+
+    #[test]
+    fn an_address_that_is_not_one_unicast_ipv4_address_is_refused() {
+        for raw in ["0.0.0.0", "255.255.255.255", "224.0.0.1", "10.77.0", "10.77.0.1.2", "10.77.0.256", "host", "10.77.0.+1"] {
+            let refused = options(&[(NODE_MAC_ENV, "1"), (NODE_ADDRESS_ENV, raw), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
+            assert!(refused.is_err(), "{raw}");
+        }
     }
 }
