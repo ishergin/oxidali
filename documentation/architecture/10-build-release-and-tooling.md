@@ -263,6 +263,7 @@ value is an unset one, and a refused combination stops the server with exit code
 | `DALI2RUST_DEV_DATA_DIR` | Persistence in this directory (`FileSliceStore`, one file per slice); without it nothing survives a restart. One directory per instance. |
 | `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC and the address `127.0.0.1` as its network link. Two nodes need two MACs. |
 | `DALI2RUST_DEV_CLUSTER_PEER_PORT` | With the MAC, and only with it: the other node's cluster port on `127.0.0.1`. |
+| `DALI2RUST_DEV_NODE_ADDRESS` | With the MAC, in place of the peer port: this node's IPv4 address on a real segment. The node then binds the production broadcast link (`UdpClusterBinder`) and reports that address, so any number of nodes on one isolated segment form a cluster ([`tools/cluster-sim`](../../tools/cluster-sim/README.md)). |
 | `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT` | With the MAC, and only with it: the port a relayed write reaches the neighbour's REST on (the board's relay uses `80`). |
 
 The stdin console plays the wire's other side

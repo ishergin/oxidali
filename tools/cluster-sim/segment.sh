@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+
+BRIDGE=dalisim0
+SUBNET=10.77.0
+FIRST_HOST=10
+
+usage() {
+  echo "usage: segment.sh up NODES | down NODES" >&2
+  exit 2
+}
+
+[[ $# -eq 2 ]] || usage
+nodes=$2
+
+bridged_traffic() {
+  command -v iptables >/dev/null || return 0
+  iptables "$1" FORWARD -i "$BRIDGE" -o "$BRIDGE" -j ACCEPT 2>/dev/null || true
+}
+
+up() {
+  ip link add "$BRIDGE" type bridge
+  bridged_traffic -I
+  ip addr add "$SUBNET.1/24" dev "$BRIDGE"
+  ip link set "$BRIDGE" up
+  for ((i = 0; i < nodes; i++)); do
+    ns="dalisim$i"
+    ip netns add "$ns"
+    ip link add "dsim$i" type veth peer name eth0 netns "$ns"
+    ip link set "dsim$i" master "$BRIDGE"
+    ip link set "dsim$i" up
+    ip -n "$ns" link set lo up
+    ip -n "$ns" addr add "$SUBNET.$((FIRST_HOST + i))/24" brd "$SUBNET.255" dev eth0
+    ip -n "$ns" link set eth0 up
+    ip -n "$ns" route add 255.255.255.255 dev eth0
+  done
+}
+
+down() {
+  for ((i = 0; i < nodes; i++)); do
+    ip netns del "dalisim$i" 2>/dev/null || true
+  done
+  bridged_traffic -D
+  ip link del "$BRIDGE" 2>/dev/null || true
+}
+
+case $1 in
+  up) up ;;
+  down) down ;;
+  *) usage ;;
+esac
