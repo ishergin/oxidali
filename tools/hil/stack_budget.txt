@@ -28,11 +28,15 @@ ip-watch              8192   1712
 # the runs that accept that change, the sender's across four of them.
 ws-client             8192   1400
 ws-reader             8192   2384
-# Not measured on the board yet: the first census of a run with the cluster enabled sets both.
+# The sender is measured with the cluster running and a neighbour's command arriving: its deepest
+# static path is that command forwarded and executed (take → forward → execute), the block round's
+# take-back now builds its offers in PSRAM.
 cluster_tx            8192   -1
-cluster_rx            8192   -1
-# Started at the first relayed write, so a run that relays nothing prints no census line for it.
-cluster_relay         8192   -1
+# The deep path is a neighbour's datagram taken into the caches.
+cluster_rx            8192   2256
+# Started at the first relayed write, so a run that relays nothing prints no census line for it;
+# the deep path is a relayed write judged and published.
+cluster_relay         8192   2172
 # These two walk registry contents and were measured on an empty registry: tighten from a populated run.
 replication           8192   3000
 rules-worker         12288   7928
