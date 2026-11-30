@@ -2,7 +2,7 @@ use std::io::{self, Write};
 
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{
-    channel_state, ChannelPartLit, ClusterPartKeys, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers, CLUSTER_NODE_COUNT,
+    channel_state, ChannelPartLit, ChannelStateView, ClusterPartKeys, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers, CLUSTER_NODE_COUNT,
     CLUSTER_NUMBERS_PER_NODE, MAX_CLUSTER_COPIES_PER_KIND,
 };
 use serde::Serialize;
@@ -17,6 +17,9 @@ mod tests;
 
 #[cfg(test)]
 mod channel_state_tests;
+
+#[cfg(test)]
+mod channel_reach_tests;
 
 const NODES: usize = CLUSTER_NODE_COUNT as usize;
 
@@ -267,12 +270,34 @@ impl<'a> ClusterView<'a> {
     }
 
     pub fn channel_state(&self, record: &ClusterRecordDto) -> ClusterChannelStateDto {
+        channel_state_dto(self.channel_view(record, false))
+    }
+
+    #[must_use]
+    pub fn reachable_channel_state(&self, record: &ClusterRecordDto) -> ChannelStateView {
+        self.channel_view(record, true)
+    }
+
+    fn channel_view(&self, record: &ClusterRecordDto, reachable_only: bool) -> ChannelStateView {
         let kind = ClusterRecordKind::Channel;
         let held = || self.record_parts(kind, record).filter(|held| held.link != ClusterPartLink::Orphan);
-        let live = held().filter(|held| held.link == ClusterPartLink::Live);
+        let reached = move |node: u8| !reachable_only || self.heard_now(node);
+        let live = held().filter(move |held| held.link == ClusterPartLink::Live && reached(held.node));
         let nodes = live.fold(0_u32, |mask, held| mask | 1_u32.checked_shl(u32::from(held.node)).unwrap_or(0));
         let counted = held().filter(move |held| !self.behind_wire_owner(held.node, nodes));
-        channel_state_dto(channel_state(counted.map(|held| self.counted_lit(kind, held))))
+        channel_state(counted.filter(move |held| reached(held.node)).map(|held| self.counted_lit(kind, held)))
+    }
+
+    fn heard_now(&self, node: u8) -> bool {
+        matches!(self.source(node), Some(ClusterInfoSource::Own | ClusterInfoSource::Cached))
+    }
+
+    #[must_use]
+    pub fn own_group_channel(&self, adapter: u8, group: u8) -> Option<u8> {
+        let (own, kind) = (self.state.own_number(), ClusterRecordKind::Channel);
+        let part = self.state.part(own, kind, adapter, group)?;
+        let link = self.state.link(kind, record_ref(part.record), true);
+        (link != ClusterPartLink::Orphan).then_some(part.record.number)
     }
 
     fn counted_lit(&self, kind: ClusterRecordKind, held: ClusterNodePartDto) -> ChannelPartLit {

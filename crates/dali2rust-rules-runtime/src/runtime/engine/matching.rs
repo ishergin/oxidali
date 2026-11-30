@@ -1,26 +1,28 @@
 use dali2rust_rules_model::{
     CrossDirection, GroupAggregate, InputEventMatch, InputSelector, OccupancyState,
-    OnlineTransition, OverrideTransition, PowerTransition, Rule, Trigger, TriggerKind,
+    OnlineTransition, OverrideTransition, PowerTransition, ReadScope, Rule, Trigger, TriggerKind,
 };
 
+use super::group_read::linked_channel;
 use super::input::{EngineInput, InputEventKind};
 use super::state::{Volatile, INPUT_VALUE_MASK_10BIT};
+use super::world::WorldSnapshot;
 
 pub(crate) fn rule_matches(
     rule: &Rule,
     input: &EngineInput<'_>,
     vol: &Volatile,
-    own: Option<u8>,
+    world: &WorldSnapshot,
 ) -> Option<TriggerKind> {
     rule.triggers
         .iter()
-        .find(|t| trigger_matches(t, input, vol, own))
+        .find(|t| trigger_matches(t, input, vol, world))
         .map(Trigger::kind)
 }
 
-pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, own: Option<u8>) -> bool {
+pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, world: &WorldSnapshot) -> bool {
     if trigger.kind().is_cluster() {
-        return super::cluster_match::matches(trigger, input, vol, own);
+        return super::cluster_match::matches(trigger, input, vol, world);
     }
     match input {
         EngineInput::InputEvent { .. } => {
@@ -29,8 +31,10 @@ pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &
         EngineInput::PowerCycled { .. } | EngineInput::ManualConfigChanged { .. } => {
             lifecycle_matches(trigger, input)
         }
+        EngineInput::GroupChanged { .. } | EngineInput::LinkedGroupChanged { .. } => {
+            group_matches(trigger, input, world)
+        }
         EngineInput::LampChanged { .. }
-        | EngineInput::GroupChanged { .. }
         | EngineInput::SceneRecalled { .. }
         | EngineInput::DevicePresence { .. }
         | EngineInput::HclOverride { .. } => state_matches(trigger, input),
@@ -50,7 +54,6 @@ pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &
 fn state_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
     match input {
         EngineInput::LampChanged { .. } => lamp_matches(trigger, input),
-        EngineInput::GroupChanged { .. } => group_matches(trigger, input),
         EngineInput::SceneRecalled { adapter_id, scene_id } => matches!(
             trigger,
             Trigger::SceneRecalled { adapter_id: a, scene }
@@ -265,25 +268,32 @@ pub(crate) fn lamp_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
     }
 }
 
-fn group_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
-    let EngineInput::GroupChanged {
-        adapter_id,
-        group_id,
-        any_on,
-        was_any_on,
-    } = input
-    else {
+fn group_matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldSnapshot) -> bool {
+    let Trigger::GroupBecomes { group, becomes, reads } = trigger else {
         return false;
     };
-    let Trigger::GroupBecomes { group, becomes } = trigger else {
-        return false;
-    };
-    group.adapter_id == *adapter_id
-        && group.id == *group_id
-        && match becomes {
-            GroupAggregate::AnyOn => !was_any_on && *any_on,
-            GroupAggregate::AllOff => *was_any_on && !any_on,
+    let (adapter_id, group_id, any_on, was_any_on) = match *input {
+        EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on } => {
+            let channel_read = *reads != ReadScope::Local
+                && linked_channel(world.cluster(), group.adapter_id, group.id).is_some();
+            if channel_read {
+                return false;
+            }
+            (adapter_id, group_id, any_on, was_any_on)
         }
+        EngineInput::LinkedGroupChanged { adapter_id, group_id, reads: read, any_on, was_any_on, .. } if read == *reads => {
+            (adapter_id, group_id, any_on, was_any_on)
+        }
+        _ => return false,
+    };
+    group.adapter_id == adapter_id && group.id == group_id && becomes_edge(*becomes, any_on, was_any_on)
+}
+
+pub(crate) const fn becomes_edge(becomes: GroupAggregate, any_on: bool, was_any_on: bool) -> bool {
+    match becomes {
+        GroupAggregate::AnyOn => !was_any_on && any_on,
+        GroupAggregate::AllOff => was_any_on && !any_on,
+    }
 }
 
 fn presence_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {

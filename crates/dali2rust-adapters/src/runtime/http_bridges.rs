@@ -2231,6 +2231,10 @@ pub(crate) struct RulesClusterBridge {
     pub presence: Arc<dyn ClusterPresenceReadPort>,
 }
 
+const fn reads_channels(mode: dali2rust_cluster_runtime::presence::OwnMode) -> bool {
+    mode.bound()
+}
+
 const fn rules_record_ref(record: &ClusterRecordDto) -> ClusterRecordRef {
     let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
     ClusterRecordRef { number: record.number, mark }
@@ -2298,7 +2302,8 @@ impl RulesClusterPort for RulesClusterBridge {
         let view = ClusterView::read(self.info.as_ref());
         let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
         let any_on = view.channel_state(&record).on;
-        Ok(ClusterChannelReading { record: rules_record_ref(&record), any_on })
+        let reachable = view.reachable_channel_state(&record).on;
+        Ok(ClusterChannelReading { record: rules_record_ref(&record), any_on, reachable })
     }
 
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
@@ -2327,6 +2332,11 @@ impl RulesClusterPort for RulesClusterBridge {
     fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8 {
         ClusterView::read(self.info.as_ref()).part_nodes(kind, number)
     }
+
+    fn group_channel(&self, adapter: u8, group: u8) -> Option<u8> {
+        let reads = reads_channels(self.presence.own_status().mode);
+        reads.then(|| ClusterView::read(self.info.as_ref()).own_group_channel(adapter, group)).flatten()
+    }
 }
 
 #[cfg(test)]
@@ -2335,11 +2345,12 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::{
-        arbitration_dto, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
+        arbitration_dto, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
         ReplicationSinkBridge,
     };
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
+    use dali2rust_cluster_runtime::presence::OwnMode;
     use dali2rust_api::http::handlers::config_transfer::ConfigTransferPort;
     use dali2rust_bsp::slice_store_files::InMemorySliceStore;
     use dali2rust_platform::slice_store::{SliceKey, SliceStore};
@@ -2388,6 +2399,16 @@ mod tests {
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Unknown)), None);
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Off)).map(|reading| reading.is_on), Some(false));
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::On)).map(|reading| reading.is_on), Some(true));
+    }
+
+    #[test]
+    fn a_linked_group_reads_its_channel_only_while_the_cluster_socket_is_bound() {
+        for mode in [OwnMode::Off, OwnMode::NoAddress, OwnMode::BindFailed] {
+            assert!(!reads_channels(mode), "{mode:?} hears no neighbour: the group reads its own wire");
+        }
+        for mode in [OwnMode::Standby, OwnMode::Listening, OwnMode::Waiting, OwnMode::Running] {
+            assert!(reads_channels(mode), "{mode:?} hears or will hear the neighbours");
+        }
     }
 
     #[test]

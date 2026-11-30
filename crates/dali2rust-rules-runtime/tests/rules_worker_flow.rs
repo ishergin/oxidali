@@ -56,7 +56,7 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
 
     fn channel(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterChannelReading> {
         let record = dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK };
-        Ok(dali2rust_rules_runtime::ClusterChannelReading { record, any_on: None })
+        Ok(dali2rust_rules_runtime::ClusterChannelReading { record, any_on: None, reachable: None })
     }
 
     fn scene(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_contracts::msg::ClusterRecordRef> {
@@ -81,6 +81,10 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
 
     fn part_nodes(&self, _kind: dali2rust_contracts::msg::ClusterRecordKind, _number: u8) -> u8 {
         0
+    }
+
+    fn group_channel(&self, _adapter: u8, _group: u8) -> Option<u8> {
+        None
     }
 }
 
@@ -790,6 +794,55 @@ fn a_group_edge_arrives_with_the_event_that_moved_it() {
         "the edge came from the event, not from the next tick: {:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn a_group_trigger_takes_its_baseline_when_the_rule_loads() {
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let h = harness_full(
+        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-group-baseline")),
+        Vec::new(),
+        true,
+        Arc::clone(&lit),
+    );
+    publish_document(
+        &h,
+        84,
+        "rule \"подсветка\" {\n  when group(2) becomes any_on\n  do lamp(6).level(90)\n}\n",
+        0,
+    );
+    let sig = recv_signal(&h, 84);
+    assert!(sig.error.is_none(), "the document must compile: {sig:?}");
+    wait_revision(&h.store, 1);
+
+    lit.store(true, std::sync::atomic::Ordering::Relaxed);
+    publish_bus_event(&h, 85, runtime_state_changed(2));
+
+    let (_, level) = recv_setpoint(&h).expect("the first change after the load is an edge, not the baseline");
+    assert_eq!(level, Some(90));
+}
+
+#[test]
+fn a_group_trigger_that_returns_after_a_document_without_it_starts_from_a_new_baseline() {
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let h = harness_full(
+        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-group-rebaseline")),
+        Vec::new(),
+        true,
+        Arc::clone(&lit),
+    );
+    let watching = "rule \"подсветка\" {\n  when group(2) becomes any_on\n  do lamp(6).level(90)\n}\n";
+    publish_document(&h, 86, watching, 0);
+    assert!(recv_signal(&h, 86).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_document(&h, 87, "rule \"ручное\" {\n  when http trigger\n  do lamp(6).level(77)\n}\n", 1);
+    assert!(recv_signal(&h, 87).error.is_none());
+    wait_revision(&h.store, 2);
+
+    lit.store(true, std::sync::atomic::Ordering::Relaxed);
+    publish_document(&h, 88, watching, 2);
+    assert!(recv_signal(&h, 88).error.is_none());
+    assert!(recv_setpoint(&h).is_none(), "the group was lit before this load: no change after it, no edge");
 }
 
 fn runtime_state_changed(lamp_id: u8) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {

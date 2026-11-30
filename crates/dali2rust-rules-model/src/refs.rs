@@ -12,6 +12,33 @@ pub struct GroupRef {
     pub id: u16,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadScope {
+    #[default]
+    Cluster,
+    Local,
+    Reachable,
+}
+
+impl ReadScope {
+    pub const ALL: [ReadScope; 3] = [ReadScope::Cluster, ReadScope::Local, ReadScope::Reachable];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            ReadScope::Cluster => "cluster",
+            ReadScope::Local => "local",
+            ReadScope::Reachable => "reachable",
+        }
+    }
+
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == ReadScope::Cluster
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct DeviceRef {
     pub adapter_id: u8,

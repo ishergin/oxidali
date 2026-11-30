@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
-use dali2rust_rules_model::{InputRef, LampRef, LightTarget, RuleCompiler};
+use dali2rust_rules_model::{InputRef, LampRef, LightTarget, ReadScope, RuleCompiler};
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader,
     Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, OwnPart, OwnParts, PartialReason,
@@ -67,7 +67,7 @@ impl RulesClusterPort for FakePort {
     fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
         let held = self.0.lock().expect("fake port");
         let any_on = held.channels.get(&number).copied().ok_or(PartialReason::ClusterTargetUnknown)?;
-        Ok(ClusterChannelReading { record: record(number), any_on })
+        Ok(ClusterChannelReading { record: record(number), any_on, reachable: any_on })
     }
 
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
@@ -96,6 +96,10 @@ impl RulesClusterPort for FakePort {
 
     fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
         self.0.lock().expect("fake port").part_nodes
+    }
+
+    fn group_channel(&self, _adapter: u8, _group: u8) -> Option<u8> {
+        None
     }
 }
 
@@ -563,7 +567,7 @@ fn a_rule_that_answers_a_channel_s_state_with_its_member_lamp_is_cut_at_the_dept
     let depths: Vec<_> = (0..=MAX_CHAIN_DEPTH + 1)
         .map(|step| {
             let any_on = step % 2 == 0;
-            let edge = EngineInput::ClusterChannelChanged { channel: CHANNEL, any_on, was_any_on: !any_on };
+            let edge = EngineInput::ClusterChannelChanged { channel: CHANNEL, reads: ReadScope::Cluster, any_on, was_any_on: !any_on };
             only(&eng.handle(edge, &world(&port, u64::from(step) * 100))).depth
         })
         .collect();

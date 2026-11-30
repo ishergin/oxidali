@@ -8,8 +8,11 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
   neighbour's lamp, channel or input fire on a change from a known value to
   another known value, never on a first appearance. A rules command received
   at the depth limit seeds the chain, so the rule it wakes here is cut. A
-  standby fires no cluster trigger and sends nothing. The scenarios play the
-  neighbours on the cluster hub in frames of the production codec.
+  standby fires no cluster trigger and sends nothing. A group of this node
+  linked to a channel is read as the channel: group(n) waits for every part,
+  group(n, reachable) for the parts of the nodes heard now, and
+  group(n, local) reads the own wire. The scenarios play the neighbours on the
+  cluster hub in frames of the production codec.
 
   Background:
     Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
@@ -192,3 +195,58 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     And the rule "near" should have the last error "controller_passive"
     And the rule "far" should have fired 0 times
     And the cluster hub should carry no command from this controller within 1000 ms
+
+  @id:CLU-309
+  Scenario: A rule on a group linked to a channel fires on the channel's all_off, and group(n, local) on its own wire
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And physical device 0 reports membership of group 7 read from the gear
+    When I PUT JSON {"power":"off"} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
+    Then the JSON pointer "/state/power" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be "off"
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And I PUT JSON {"record":{"number":16,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/7"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"},{"channel_part":[0,5],"record":16,"mark":[1,5],"send":true,"accept":true}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"part":5,"channel":16,"mark":[1,5],"commanded":true,"lit":1,"known":2,"members":2}]
+    Then the JSON pointer "/state/on" at "/api/v1/cluster/channels/16" should eventually be "true"
+    When I PUT JSON {"base_revision":0,"source":"rule \"linked off\" {\n  when group(7) becomes all_off\n  do log(\"linked\")\n}\nrule \"linked on\" {\n  when group(7) becomes any_on\n  do log(\"linked on\")\n}\nrule \"own on\" {\n  when group(7, local) becomes any_on\n  do log(\"own on\")\n}\nrule \"own off\" {\n  when group(7, local) becomes all_off\n  do log(\"own off\")\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 2 as the last page with [{"part":5,"channel":16,"mark":[1,5],"commanded":false,"lit":0,"known":2,"members":2}]
+    Then the JSON pointer "/state/on" at "/api/v1/cluster/channels/16" should eventually be "false"
+    And the rule "linked off" eventually has fired 1 time
+    And the rule "own off" should have fired 0 times
+    When I PUT JSON {"power":"on","level":200} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
+    Then the rule "own on" eventually has fired 1 time
+    And the rule "linked off" should have fired 1 time
+    And the rule "linked on" should have fired 0 times
+
+  @id:CLU-310
+  Scenario: A group read as reachable does not wait for a silent neighbour, and the cluster reading says why it is unknown
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And physical device 0 reports membership of group 7 read from the gear
+    When I PUT JSON {"power":"off"} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
+    Then the JSON pointer "/state/power" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be "off"
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And I PUT JSON {"record":{"number":16,"birth_mark":{"generation":1,"nonce":5}},"send":true,"accept":true} to "/api/v1/cluster/channel-parts/0/7"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"},{"channel_part":[0,5],"record":16,"mark":[1,5],"send":true,"accept":true}]
+    And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"part":5,"channel":16,"mark":[1,5],"commanded":true,"lit":1,"known":2,"members":2}]
+    Then the JSON pointer "/state/on" at "/api/v1/cluster/channels/16" should eventually be "true"
+    When I PUT JSON {"base_revision":0,"source":"rule \"reachable off\" {\n  when group(7, reachable) becomes all_off\n  do log(\"reachable\")\n}\nrule \"linked off\" {\n  when group(7) becomes all_off\n  do log(\"linked\")\n}\nrule \"check\" {\n  when http trigger\n  if group(7) all_off\n  do log(\"check\")\n}\nrule \"reach\" {\n  when http trigger\n  if group(7, reachable) all_off\n  do log(\"reach\")\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/state/known" at "/api/v1/cluster/channels/16" should eventually be "1"
+    And the rule "reachable off" eventually has fired 1 time
+    And the rule "linked off" should have fired 0 times
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "rules"
+    When I POST JSON {} to "/api/v1/rules/check/run?dry=1"
+    Then the response status should be 202
+    And the WebSocket client should receive a "RulesActivationEvent" frame on channel "rules" whose payload "cause" is "cluster_state_unknown"
+    When I POST JSON {} to "/api/v1/rules/reach/run"
+    Then the response status should be 202
+    And the rule "reach" eventually has fired 1 time
+    And the rule "check" should have fired 0 times

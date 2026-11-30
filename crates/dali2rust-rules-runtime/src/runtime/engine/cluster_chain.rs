@@ -121,7 +121,7 @@ pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
         EngineInput::ClusterLampChanged { node, adapter_id, lamp, .. } => {
             vec![ChainKey::ClusterLamp(*node, *adapter_id, *lamp), ChainKey::ClusterNode(*node)]
         }
-        EngineInput::ClusterChannelChanged { channel, .. } => {
+        EngineInput::ClusterChannelChanged { channel, .. } | EngineInput::LinkedGroupChanged { channel, .. } => {
             let mut keys = vec![ChainKey::ClusterChannel(*channel)];
             own_part_keys(world, ClusterRecordKind::Channel, *channel, &mut keys);
             keys.extend(holding_nodes(world, &ClusterHintTarget::Channel(*channel)).map(ChainKey::ClusterNode));

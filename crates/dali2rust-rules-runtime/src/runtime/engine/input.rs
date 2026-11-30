@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass};
+use dali2rust_rules_model::ReadScope;
 
 use super::world::HclTargetKey;
 
@@ -97,6 +98,15 @@ pub enum EngineInput<'a> {
     },
     ClusterChannelChanged {
         channel: u8,
+        reads: ReadScope,
+        any_on: bool,
+        was_any_on: bool,
+    },
+    LinkedGroupChanged {
+        adapter_id: u8,
+        group_id: u16,
+        channel: u8,
+        reads: ReadScope,
         any_on: bool,
         was_any_on: bool,
     },
@@ -126,6 +136,7 @@ impl EngineInput<'_> {
             self,
             Self::ClusterLampChanged { .. }
                 | Self::ClusterChannelChanged { .. }
+                | Self::LinkedGroupChanged { .. }
                 | Self::ClusterCommandSeen { .. }
                 | Self::ClusterInputEvent { .. }
         )

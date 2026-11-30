@@ -4,23 +4,21 @@ use dali2rust_contracts::msg::{
     BusEventPayload, ClusterCommandHintEvent, ClusterInputEventObservedEvent, RulesPartialCause,
 };
 
-use dali2rust_rules_model::InputRef;
+use dali2rust_rules_model::{InputRef, ReadScope};
 
 use super::event_kinds;
 use crate::runtime::cluster_port::{ClusterRead, RulesClusterPort};
-use crate::runtime::engine::EngineInput;
+use crate::runtime::engine::{linked_channel, scoped_on, EngineInput};
+pub(crate) use crate::runtime::engine::ClusterWatch;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct ClusterWatch {
-    pub lamps: Vec<(u8, u8, u8)>,
-    pub channels: Vec<u8>,
-}
+type GroupKey = (u8, u16, ReadScope);
 
 #[derive(Default)]
 pub(super) struct ClusterFunnel {
     watch: ClusterWatch,
     lamps: HashMap<(u8, u8, u8), (bool, Option<u8>)>,
-    channels: HashMap<u8, bool>,
+    channels: HashMap<(u8, ReadScope), bool>,
+    groups: HashMap<GroupKey, (u8, bool)>,
     occupied: HashMap<(u8, u8, u8, u8), bool>,
 }
 
@@ -28,6 +26,7 @@ impl ClusterFunnel {
     pub(super) fn set_watch(&mut self, watch: ClusterWatch) {
         self.lamps.retain(|key, _| watch.lamps.contains(key));
         self.channels.retain(|key, _| watch.channels.contains(key));
+        self.groups.retain(|key, _| watch.groups.contains(key));
         self.watch = watch;
     }
 
@@ -60,6 +59,7 @@ impl ClusterFunnel {
         self.forget_unheard_occupancy(port);
         let mut inputs = self.lamp_edges(port);
         inputs.extend(self.channel_edges(port));
+        inputs.extend(self.group_edges(port));
         inputs
     }
 
@@ -100,19 +100,42 @@ impl ClusterFunnel {
 
     fn channel_edges<'a>(&mut self, port: &dyn RulesClusterPort) -> Vec<EngineInput<'a>> {
         let mut inputs = Vec::new();
-        for &channel in &self.watch.channels {
-            let Some(any_on) = port.channel(channel).ok().and_then(|reading| reading.any_on) else {
-                self.channels.remove(&channel);
+        for &(channel, reads) in &self.watch.channels {
+            let Ok(reading) = port.channel(channel) else {
+                self.channels.remove(&(channel, reads));
                 continue;
             };
-            match self.channels.insert(channel, any_on) {
+            let Some(any_on) = scoped_on(reading, reads) else {
+                continue;
+            };
+            match self.channels.insert((channel, reads), any_on) {
                 Some(was_any_on) if was_any_on != any_on => {
-                    inputs.push(EngineInput::ClusterChannelChanged { channel, any_on, was_any_on });
+                    inputs.push(EngineInput::ClusterChannelChanged { channel, reads, any_on, was_any_on });
                 }
                 _ => {}
             }
         }
         inputs
+    }
+
+    fn group_edges<'a>(&mut self, port: &dyn RulesClusterPort) -> Vec<EngineInput<'a>> {
+        let keys = self.watch.groups.clone();
+        keys.into_iter().filter_map(|key| self.group_edge(port, key)).collect()
+    }
+
+    fn group_edge<'a>(&mut self, port: &dyn RulesClusterPort, key: GroupKey) -> Option<EngineInput<'a>> {
+        let (adapter_id, group_id, reads) = key;
+        let linked = linked_channel(Some(port), adapter_id, group_id);
+        let Some((channel, reading)) = linked.and_then(|channel| Some((channel, port.channel(channel).ok()?))) else {
+            self.groups.remove(&key);
+            return None;
+        };
+        if self.groups.get(&key).is_some_and(|(held, _)| *held != channel) {
+            self.groups.remove(&key);
+        }
+        let any_on = scoped_on(reading, reads)?;
+        let (_, was_any_on) = self.groups.insert(key, (channel, any_on))?;
+        (was_any_on != any_on).then_some(EngineInput::LinkedGroupChanged { adapter_id, group_id, channel, reads, any_on, was_any_on })
     }
 }
 
@@ -138,6 +161,7 @@ mod tests {
         ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, InputEventKind as WireKind, RulesPartialCause,
     };
     use super::*;
+    use dali2rust_rules_model::ReadScope;
     use crate::runtime::cluster_port::{
         ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, OwnParts, MAX_OWN_PARTS,
     };
@@ -169,7 +193,7 @@ mod tests {
         fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
             let mark = ClusterBirthMark { generation: 1, nonce: 1 };
             let any_on = self.0.lock().expect("port").1;
-            Ok(ClusterChannelReading { record: ClusterRecordRef { number, mark }, any_on })
+            Ok(ClusterChannelReading { record: ClusterRecordRef { number, mark }, any_on, reachable: any_on })
         }
         fn scene(&self, _number: u8) -> ClusterRead<ClusterRecordRef> {
             Err(RulesPartialCause::ClusterTargetUnknown)
@@ -185,11 +209,14 @@ mod tests {
         fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
             0
         }
+        fn group_channel(&self, _adapter: u8, _group: u8) -> Option<u8> {
+            None
+        }
     }
 
     fn watching() -> ClusterFunnel {
         let mut funnel = ClusterFunnel::default();
-        funnel.set_watch(ClusterWatch { lamps: vec![(NODE, 0, 6), (1, 0, 6)], channels: vec![CHANNEL] });
+        funnel.set_watch(ClusterWatch { lamps: vec![(NODE, 0, 6), (1, 0, 6)], channels: vec![(CHANNEL, ReadScope::Cluster)], groups: Vec::new() });
         funnel
     }
 
@@ -211,18 +238,34 @@ mod tests {
     }
 
     #[test]
-    fn a_value_that_goes_unknown_drops_its_baseline_so_its_return_fires_nothing() {
+    fn a_lamp_that_goes_unknown_drops_its_baseline_so_its_return_fires_nothing() {
         let port = Port(Mutex::new((Ok(Some(DARK)), Some(false))));
         let mut funnel = watching();
         edges(&mut funnel, &port);
-        port.set(Err(RulesPartialCause::ClusterNodeSilent), None);
+        port.set(Err(RulesPartialCause::ClusterNodeSilent), Some(false));
         assert_eq!(edges(&mut funnel, &port), 0);
-        port.set(Ok(Some(LIT)), Some(true));
+        port.set(Ok(Some(LIT)), Some(false));
         assert_eq!(edges(&mut funnel, &port), 0, "a neighbour that returns lit is a new baseline");
-        port.set(Ok(None), None);
+        port.set(Ok(None), Some(false));
         edges(&mut funnel, &port);
         port.set(Ok(Some(DARK)), Some(false));
         assert_eq!(edges(&mut funnel, &port), 0, "a stale reading is unknown too");
+    }
+
+    #[test]
+    fn a_channel_keeps_its_last_known_value_across_an_unknown_one() {
+        let port = Port(Mutex::new((Ok(None), Some(false))));
+        let mut funnel = watching();
+        edges(&mut funnel, &port);
+        port.set(Ok(None), None);
+        assert_eq!(edges(&mut funnel, &port), 0, "unknown is no edge");
+        port.set(Ok(None), Some(true));
+        let moved = funnel.edges(&port);
+        assert!(matches!(moved[..], [EngineInput::ClusterChannelChanged { was_any_on: false, any_on: true, .. }]), "{moved:?}");
+        port.set(Ok(None), None);
+        edges(&mut funnel, &port);
+        port.set(Ok(None), Some(true));
+        assert_eq!(edges(&mut funnel, &port), 0, "back to the value it held before the gap");
     }
 
     fn occupancy(typed_value: u16) -> ClusterInputEventObservedEvent {

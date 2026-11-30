@@ -1,7 +1,7 @@
 use crate::cursor::Cursor;
 use crate::lexer::TokenKind;
 use crate::parser::refs;
-use dali2rust_rules_model::{CompileError, Reading, ValueExpr, ValueKind};
+use dali2rust_rules_model::{CompileError, ReadScope, Reading, ValueExpr, ValueKind};
 
 pub const PARSED_VALUE_KINDS: &[ValueKind] = &ValueKind::ALL;
 
@@ -27,12 +27,16 @@ fn lamp_reading(c: &mut Cursor<'_>) -> Result<Reading, CompileError> {
 }
 
 fn group_reading(c: &mut Cursor<'_>) -> Result<Reading, CompileError> {
-    let group = refs::group_ref(c)?;
+    let (group, scope) = refs::group_args(c)?;
     c.expect(&TokenKind::Dot, "`.` and a group property")?;
     let (prop, pos) = c.expect_ident("group property")?;
+    let reads = scope.map_or(ReadScope::Cluster, |(reads, _)| reads);
     match prop.as_str() {
-        "any_on" => Ok(Reading::GroupAnyOn { group }),
-        "all_off" => Ok(Reading::GroupAllOff { group }),
+        "any_on" => Ok(Reading::GroupAnyOn { group, reads }),
+        "all_off" => Ok(Reading::GroupAllOff { group, reads }),
+        "member_count" if scope.is_some() => Err(pos.err(
+            "member_count counts the members on this node's own wire and takes no reading (cluster, local or reachable)",
+        )),
         "member_count" => Ok(Reading::GroupMemberCount { group }),
         _ => Err(pos.err(format!("unknown group property \"{prop}\""))),
     }

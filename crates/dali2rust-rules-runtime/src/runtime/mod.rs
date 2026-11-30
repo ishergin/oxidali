@@ -9,3 +9,6 @@ pub mod rule_runtime;
 pub mod store;
 pub mod worker;
 pub mod world_port;
+
+#[cfg(test)]
+mod group_read_tests;

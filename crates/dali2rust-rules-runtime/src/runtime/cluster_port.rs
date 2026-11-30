@@ -16,6 +16,7 @@ pub struct ClusterLampReading {
 pub struct ClusterChannelReading {
     pub record: ClusterRecordRef,
     pub any_on: Option<bool>,
+    pub reachable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -43,6 +44,7 @@ pub trait RulesClusterPort: Send + Sync {
     fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading>;
     fn own_parts(&self, kind: ClusterRecordKind, number: u8) -> OwnParts;
     fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8;
+    fn group_channel(&self, adapter: u8, group: u8) -> Option<u8>;
 }
 
 #[derive(Clone)]
