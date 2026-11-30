@@ -27,6 +27,7 @@ import {
   pinReason,
   refusalOf,
   clipName,
+  contestWayOut,
   settingsShown,
   sharesWire,
   unprotectedText,
@@ -179,10 +180,11 @@ test('the node number is pinned with its reason while this node is home to recor
       { node: 1, source: 'cached' as const, set: 3, age_ms: 10, channels: 5, scenes: 0, channel_parts: 0, scene_parts: 0, skipped: 0 },
     ],
   })
-  assert.equal(pinReason(info(0, 0)), null)
-  assert.equal(pinReason(null), null)
-  assert.match(pinReason(info(3, 3)) ?? '', /home of 3 channels and 3 scenes/)
-  assert.match(pinReason(info(1, 0)) ?? '', /home of 1 channel\./)
+  assert.equal(pinReason(info(0, 0), 'settled'), null)
+  assert.equal(pinReason(null, 'settled'), null)
+  assert.match(pinReason(info(3, 3), 'settled') ?? '', /home of 3 channels and 3 scenes/)
+  assert.match(pinReason(info(1, 0), undefined) ?? '', /home of 1 channel\./)
+  assert.equal(pinReason(info(3, 3), 'contested'), null, 'a board on a contested number may leave it')
 })
 
 test('the bus select never offers this node itself, but keeps a stored value that names it', () => {
@@ -259,8 +261,9 @@ test('the sidebar counts the other nodes heard, and a silent one turns it to war
 test('the sidebar names the faults of the mock in err', () => {
   const taken = nodeLine(status(own({ state: 'waiting', number_held_by: 'dali-9b07e4', board: 'dali-0a11f3' })))
   assert.deepEqual(taken, { board: 'dali-0a11f3', text: 'Node 1 is taken by dali-9b07e4', tone: 'err', href: '#/settings/cluster' })
-  const split = nodeLine(status(own({ split_pair: true })))
-  assert.deepEqual(split, { board: 'dali-9b07e4', text: 'Pair split · see Redundancy', tone: 'err', href: '#/settings/redundancy' })
+  const split = nodeLine(status(own({ split_pair: true, yields_number: true })))
+  assert.deepEqual(split, { board: 'dali-9b07e4', text: 'Pair split · take another number', tone: 'err', href: '#/settings/cluster' })
+  assert.equal(nodeLine(status(own({ split_pair: true })))?.text, 'Pair split · the other board moves')
   assert.equal(nodeLine(status(own({ state: 'bind_failed' })))?.tone, 'err')
 })
 
@@ -343,7 +346,7 @@ test('a contested block reads as a fault on the node line, after a split pair an
     [nodeLine(status(own({ block: 'contested' }), [node(2)]))?.text, nodeLine(status(own({ block: 'contested' })))?.tone],
     ['Node 1 · another board holds it too', 'err'],
   )
-  assert.equal(nodeLine(status(own({ block: 'contested', split_pair: true })))?.text, 'Pair split · see Redundancy')
+  assert.equal(nodeLine(status(own({ block: 'contested', split_pair: true })))?.text, 'Pair split · the other board moves')
   assert.match(nodeLine(status(own({ block: 'contested', state: 'waiting' })))?.text ?? '', /is taken by/)
   assert.equal(nodeLine(status(own({ block: 'listening' }), [node(2)]))?.text, 'Node 1 · 1 of 1 heard')
 })
@@ -383,4 +386,27 @@ test('the hold of the foreign master is said only while this node shares its bus
   assert.equal(sharesWire(undefined, [], 2), true)
   assert.equal(sharesWire(undefined, [], null), false)
   assert.match(FOREIGN_HOLD, /about 70 ms, and dimming about 220 ms/)
+})
+
+test('a split pair names the board that takes another number, and the other board is opened from here', () => {
+  const partner = node(1, { board: 'dali-0a0b00', split: true })
+  const split = (over: Partial<ClusterOwn>) => contestWayOut(status(own({ block: 'contested', split_pair: true, ...over }), [partner]))
+  const leaves = split({ yields_number: true })
+  assert.deepEqual(leaves?.verdict, { tone: 'err', text: 'take another number' })
+  assert.match(leaves?.text ?? '', /Give this board another number: the pair's channels and scenes stay with dali-0a0b00/)
+  assert.match(leaves?.text ?? '', /same bus as node 1/)
+  assert.equal(leaves?.partner, null)
+  const keeps = split({})
+  assert.deepEqual(keeps?.verdict, { tone: 'err', text: 'the other board moves' })
+  assert.match(keeps?.text ?? '', /give dali-0a0b00 another number on its own page/)
+  assert.equal(keeps?.partner, partner)
+})
+
+test('a number another installation holds is left by this board, and nothing is shown off a contested block', () => {
+  const waiting = contestWayOut(status(own({ block: 'contested', state: 'waiting', number_held_by: 'dali-0a0b00' })))
+  assert.deepEqual(waiting?.verdict, { tone: 'err', text: 'take another number' })
+  assert.match(waiting?.text ?? '', /Node 1 is held by dali-0a0b00, which keeps it/)
+  assert.equal(contestWayOut(status(own({ block: 'settled' }))), null)
+  assert.equal(contestWayOut(status(own({ block: 'listening', split_pair: true }))), null)
+  assert.equal(contestWayOut(null), null)
 })

@@ -381,6 +381,7 @@ export interface ClusterOwn {
   wire_chain: boolean
   unprotected_wire: boolean
   number_held_by: string | null
+  yields_number: boolean
   block: ClusterBlockState
   home_assistant_face: ClusterFace
 }

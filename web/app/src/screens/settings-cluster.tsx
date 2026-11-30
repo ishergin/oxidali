@@ -16,6 +16,7 @@ import {
   type Refusal,
   blockVerdict,
   clipName,
+  contestWayOut,
   draftOnRead,
   editDraft,
   executorVerdict,
@@ -91,6 +92,7 @@ function ThisNode({
         <FieldError refusal={refusal} field="cluster_name" />
       </FieldRow>
       <NodeNumberRow s={s} edit={edit} refusal={refusal} readOnly={readOnly} status={status} info={info} />
+      <ContestRow status={status} />
       <PortRow s={s} edit={edit} refusal={refusal} readOnly={readOnly} />
       <StatusRows own={status?.own} storedPort={storedPort} />
     </Card>
@@ -133,7 +135,7 @@ function NodeNumberRow({
   status,
   info,
 }: PanelProps & { status: ClusterStatus | null; info: ClusterInfo | null }) {
-  const pinned = pinReason(info)
+  const pinned = pinReason(info, status?.own.block)
   return (
     <FieldRow label="Node number" hint={pinned ?? '0–7, one per installation. Both boards of a pair share it.'}>
       <Select
@@ -145,6 +147,27 @@ function NodeNumberRow({
         onPick={(n) => n !== null && edit({ node_number: n })}
       />
       <FieldError refusal={refusal} field="node_number" />
+    </FieldRow>
+  )
+}
+
+function ContestRow({ status }: { status: ClusterStatus | null }) {
+  const way = contestWayOut(status)
+  if (!way) return null
+  return (
+    <FieldRow label="Number contested" hint={way.text}>
+      <VerdictChip v={way.verdict} />
+      {way.partner && (
+        <a
+          class="btn sm"
+          href={nodeHref(way.partner)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${way.partner.board}`}
+        >
+          Open
+        </a>
+      )}
     </FieldRow>
   )
 }
