@@ -5,7 +5,7 @@ use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartLamps, ClusterPartV
 
 use super::*;
 use crate::info::{ClusterInfoReadPort, InfoHeldView};
-use crate::runtime::shared::{ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus};
+use crate::runtime::shared::{ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus, PresenceGlance};
 
 const OWN: u8 = 5;
 const HOME: u8 = 1;
@@ -43,6 +43,10 @@ fn view(kind: ClusterRecordKind, record: ClusterRecordRef, revision: u32) -> Clu
 impl ClusterPresenceReadPort for World {
     fn own_status(&self) -> OwnStatus {
         unreachable!("copies read no own status")
+    }
+
+    fn glance(&self) -> PresenceGlance {
+        unreachable!("copies read no glance")
     }
 
     fn heard_node(&self, node: u8) -> Option<NodeView> {

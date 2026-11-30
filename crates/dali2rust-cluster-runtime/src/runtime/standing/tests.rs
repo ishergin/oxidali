@@ -5,7 +5,7 @@ use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecord
 
 use super::*;
 use crate::info::InfoHeldView;
-use crate::runtime::shared::{IgnoredView, NodeView, OwnStatus};
+use crate::runtime::shared::{IgnoredView, NodeView, OwnStatus, PresenceGlance};
 
 const HOME: u8 = 1;
 const NUMBER: u8 = 20;
@@ -44,6 +44,10 @@ const SETTLED: Home = Home {
 impl ClusterPresenceReadPort for Home {
     fn own_status(&self) -> OwnStatus {
         unreachable!("the verdict reads no own status")
+    }
+
+    fn glance(&self) -> PresenceGlance {
+        unreachable!("the verdict reads no glance")
     }
 
     fn heard_node(&self, node: u8) -> Option<NodeView> {

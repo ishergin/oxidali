@@ -1,7 +1,6 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use dali2rust_cluster_runtime::frame::NODE_COUNT;
 use dali2rust_cluster_runtime::presence::OwnMode;
 use dali2rust_cluster_runtime::ClusterPresenceReadPort;
 use dali2rust_display_runtime::source::{ClusterGlance, ClusterMode, DisplaySample, DisplaySource};
@@ -89,20 +88,13 @@ impl ControllerDisplaySource {
 }
 
 pub(crate) fn cluster_glance(presence: &dyn ClusterPresenceReadPort) -> ClusterGlance {
-    let own = presence.own_status();
-    let mode = cluster_mode(own.mode);
+    let glance = presence.glance();
+    let mode = cluster_mode(glance.mode);
     if mode == ClusterMode::Off {
         return ClusterGlance::default();
     }
-    let (heard, known) = if mode == ClusterMode::Running { heard_of_known(presence, own.node) } else { (0, 0) };
-    ClusterGlance { mode, node: own.node, heard, known, pair_split: own.faults.split_pair }
-}
-
-fn heard_of_known(presence: &dyn ClusterPresenceReadPort, own_node: u8) -> (u8, u8) {
-    (0..NODE_COUNT)
-        .filter(|node| *node != own_node)
-        .filter_map(|node| presence.heard_node(node))
-        .fold((0, 0), |(heard, known), view| (heard + u8::from(view.live), known + 1))
+    let (heard, known) = if mode == ClusterMode::Running { (glance.heard, glance.known) } else { (0, 0) };
+    ClusterGlance { mode, node: glance.node, heard, known, pair_split: glance.split_pair }
 }
 
 const fn cluster_mode(mode: OwnMode) -> ClusterMode {
@@ -119,70 +111,29 @@ const fn cluster_mode(mode: OwnMode) -> ClusterMode {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicU32;
-
-    use dali2rust_cluster_runtime::presence::{OwnFaults, WireOwner};
-    use dali2rust_cluster_runtime::{IgnoredView, NodeView, OwnStatus};
+    use dali2rust_cluster_runtime::{IgnoredView, NodeView, OwnStatus, PresenceGlance};
 
     use super::*;
 
     const OWN_NODE: u8 = 2;
 
-    struct FakePresence {
-        own: OwnStatus,
-        nodes: Vec<NodeView>,
-        node_reads: AtomicU32,
-    }
+    struct FakePresence(PresenceGlance);
 
-    impl FakePresence {
-        fn new(mode: OwnMode) -> Self {
-            let own = OwnStatus {
-                mode,
-                node: OWN_NODE,
-                wire: OWN_NODE,
-                mac: None,
-                boot_epoch: None,
-                wire_owner: WireOwner::Nobody,
-                faults: OwnFaults::default(),
-                held_by: None,
-                block: dali2rust_cluster_runtime::BlockState::Off,
-                face: dali2rust_domain::registry::ClusterFace::Off,
-            };
-            Self { own, nodes: Vec::new(), node_reads: AtomicU32::new(0) }
-        }
-
-        fn hearing(mut self, node: u8, live: bool) -> Self {
-            self.nodes.push(node_view(node, live));
-            self
-        }
-    }
-
-    fn node_view(node: u8, live: bool) -> NodeView {
-        NodeView {
-            node,
-            mac: [2, 0, 0, 0, 0, node],
-            source: [10, 0, 0, node],
-            installation: dali2rust_contracts::msg::FixedText32::new(),
-            wire: node,
-            wire_protection: false,
-            ha_face: None,
-            flags: None,
-            live,
-            age_ms: 0,
-            sequence_gaps: 0,
-            split: false,
-            settled_for_ms: None,
-        }
+    fn seen(mode: OwnMode) -> FakePresence {
+        FakePresence(PresenceGlance { mode, node: OWN_NODE, heard: 2, known: 3, split_pair: true })
     }
 
     impl ClusterPresenceReadPort for FakePresence {
         fn own_status(&self) -> OwnStatus {
-            self.own.clone()
+            unreachable!("the display reads the glance, never the whole status")
         }
 
-        fn heard_node(&self, node: u8) -> Option<NodeView> {
-            self.node_reads.fetch_add(1, Ordering::Relaxed);
-            self.nodes.iter().find(|view| view.node == node).cloned()
+        fn glance(&self) -> PresenceGlance {
+            self.0
+        }
+
+        fn heard_node(&self, _node: u8) -> Option<NodeView> {
+            unreachable!("the display reads the glance, never a node view")
         }
 
         fn ignored_board(&self, _index: usize) -> Option<IgnoredView> {
@@ -195,29 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn a_cluster_that_is_off_says_so_and_reads_no_node() {
-        let presence = FakePresence::new(OwnMode::Off).hearing(1, true);
-        assert_eq!(cluster_glance(&presence), ClusterGlance::default());
-        assert_eq!(presence.node_reads.load(Ordering::Relaxed), 0);
+    fn a_cluster_that_is_off_says_so_and_nothing_else() {
+        assert_eq!(cluster_glance(&seen(OwnMode::Off)), ClusterGlance::default());
     }
 
     #[test]
-    fn a_running_node_counts_the_other_nodes_it_hears_out_of_those_it_knows() {
-        let presence = FakePresence::new(OwnMode::Running).hearing(0, true).hearing(5, false).hearing(7, true);
-        let glance = cluster_glance(&presence);
-        assert_eq!(glance, ClusterGlance { mode: ClusterMode::Running, node: OWN_NODE, heard: 2, known: 3, pair_split: false });
+    fn a_running_node_shows_the_other_nodes_it_hears_out_of_those_it_knows() {
+        let glance = cluster_glance(&seen(OwnMode::Running));
+        assert_eq!(glance, ClusterGlance { mode: ClusterMode::Running, node: OWN_NODE, heard: 2, known: 3, pair_split: true });
     }
 
     #[test]
-    fn a_rival_holding_this_node_number_is_not_one_of_the_others() {
-        let presence = FakePresence::new(OwnMode::Running).hearing(OWN_NODE, true).hearing(1, true);
-        let glance = cluster_glance(&presence);
-        assert_eq!((glance.heard, glance.known), (1, 1));
-        assert_eq!(presence.node_reads.load(Ordering::Relaxed), u32::from(NODE_COUNT) - 1);
-    }
-
-    #[test]
-    fn a_node_that_is_not_running_keeps_its_mode_and_reads_no_node() {
+    fn a_node_that_is_not_running_keeps_its_mode_and_counts_no_other_node() {
         for (mode, shown) in [
             (OwnMode::NoAddress, ClusterMode::NoAddress),
             (OwnMode::BindFailed, ClusterMode::BindFailed),
@@ -225,19 +165,8 @@ mod tests {
             (OwnMode::Listening, ClusterMode::Listening),
             (OwnMode::Waiting, ClusterMode::Waiting),
         ] {
-            let presence = FakePresence::new(mode).hearing(1, true);
-            let glance = cluster_glance(&presence);
-            assert_eq!(glance, ClusterGlance { mode: shown, node: OWN_NODE, ..ClusterGlance::default() }, "{mode:?}");
-            assert_eq!(presence.node_reads.load(Ordering::Relaxed), 0, "{mode:?}");
+            let glance = cluster_glance(&seen(mode));
+            assert_eq!(glance, ClusterGlance { mode: shown, node: OWN_NODE, pair_split: true, ..ClusterGlance::default() }, "{mode:?}");
         }
-    }
-
-    #[test]
-    fn a_split_pair_travels_with_the_mode() {
-        let mut presence = FakePresence::new(OwnMode::Running);
-        presence.own.faults = OwnFaults { split_pair: true, ..OwnFaults::default() };
-        assert!(cluster_glance(&presence).pair_split);
-        presence.own.faults = OwnFaults { wire_chain: true, ..OwnFaults::default() };
-        assert!(!cluster_glance(&presence).pair_split, "a wire chain is not shown on the panel");
     }
 }

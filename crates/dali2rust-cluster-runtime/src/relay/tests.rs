@@ -16,7 +16,7 @@ use dali2rust_test_support::wait_until;
 
 use super::*;
 use crate::presence::{OwnFaults, OwnMode, WireOwner};
-use crate::runtime::{NodeView, OwnStatus};
+use crate::runtime::{NodeView, OwnStatus, PresenceGlance};
 
 const WAIT: Duration = Duration::from_secs(3);
 const QUIET: Duration = Duration::from_millis(300);
@@ -56,6 +56,10 @@ impl ClusterPresenceReadPort for Presence {
             block: crate::runtime::BlockState::Settled,
             face: dali2rust_domain::registry::ClusterFace::Off,
         }
+    }
+
+    fn glance(&self) -> PresenceGlance {
+        unreachable!("the relay reads no glance")
     }
 
     fn heard_node(&self, node: u8) -> Option<NodeView> {

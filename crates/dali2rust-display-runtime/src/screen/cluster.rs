@@ -1,5 +1,5 @@
 use super::pages::alarm;
-use super::{row_hcl, spread, RowText, ScreenRow, ScreenState, SCREEN_COLS};
+use super::{spread, RowText, ScreenRow, ScreenState, SCREEN_COLS};
 use crate::source::{ClusterGlance, ClusterMode};
 
 pub(super) const CLUSTER_ROW: usize = 3;
@@ -11,12 +11,13 @@ enum ClusterLine {
     Whole(RowText),
 }
 
-pub(super) fn row_hcl_and_cluster(state: &ScreenState) -> ScreenRow {
-    match cluster_line(state.sample.cluster) {
-        None => row_hcl(state),
-        Some(ClusterLine::Whole(text)) => alarm(text),
-        Some(ClusterLine::Beside(tag)) => ScreenRow::text(spread(&hcl_head(state), &tag)),
-    }
+#[inline(never)]
+pub(super) fn row_cluster(state: &ScreenState) -> Option<ScreenRow> {
+    let row = match cluster_line(state.sample.cluster)? {
+        ClusterLine::Whole(text) => alarm(text),
+        ClusterLine::Beside(tag) => ScreenRow::text(spread(&hcl_head(state), &tag)),
+    };
+    Some(row)
 }
 
 pub(crate) fn shows_a_cluster_fault(state: &ScreenState) -> bool {
@@ -46,6 +47,7 @@ fn tag(args: core::fmt::Arguments<'_>) -> ClusterLine {
     ClusterLine::Beside(RowText::from_fmt(args))
 }
 
+#[inline(never)]
 fn hcl_head(state: &ScreenState) -> RowText {
     let mut head = match (state.sample.time_synced, state.hcl_kelvin) {
         (false, _) => RowText::from_fmt(format_args!("HCL NO TIME")),

@@ -57,6 +57,15 @@ pub struct OwnStatus {
     pub face: ClusterFace,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PresenceGlance {
+    pub mode: OwnMode,
+    pub node: u8,
+    pub heard: u8,
+    pub known: u8,
+    pub split_pair: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeView {
     pub node: u8,
@@ -87,6 +96,8 @@ pub struct IgnoredView {
 
 pub trait ClusterPresenceReadPort: Send + Sync {
     fn own_status(&self) -> OwnStatus;
+
+    fn glance(&self) -> PresenceGlance;
 
     fn heard_node(&self, node: u8) -> Option<NodeView>;
 
@@ -500,6 +511,13 @@ impl PresenceState {
             face: self.face(roster),
         }
     }
+
+    fn glance(&self, roster: &Roster<'_>) -> PresenceGlance {
+        let node = self.own.node_no;
+        let others = (0..NODE_COUNT).filter(|other| *other != node).filter_map(|other| roster.displayed(other));
+        let (heard, known) = others.fold((0, 0), |(heard, known), board| (heard + u8::from(roster.live(board)), known + 1));
+        PresenceGlance { mode: self.mode, node, heard, known, split_pair: roster.split_pair() }
+    }
 }
 
 impl ClusterPresenceReadPort for ClusterPresence {
@@ -507,6 +525,12 @@ impl ClusterPresenceReadPort for ClusterPresence {
         let state = self.lock();
         let roster = state.roster(dali2rust_platform::liveness::monotonic_ms(), self.timing);
         state.status(&roster, self.drawn_boot_epoch(), self.block_settled())
+    }
+
+    fn glance(&self) -> PresenceGlance {
+        let state = self.lock();
+        let roster = state.roster(dali2rust_platform::liveness::monotonic_ms(), self.timing);
+        state.glance(&roster)
     }
 
     fn heard_node(&self, node: u8) -> Option<NodeView> {
