@@ -15,6 +15,7 @@ export type NodeRead =
   | { kind: 'unlisted'; at: number }
   | { kind: 'failed'; at: number }
 
+export const OWN_DEVICE_TYPES: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'DaliInputDeviceLifecycleEvent'])
 export const PENDING: NodeRead = { kind: 'pending', at: 0 }
 
 export interface SummaryRead {

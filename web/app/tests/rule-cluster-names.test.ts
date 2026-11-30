@@ -6,14 +6,15 @@ import {
   addressHints,
   type ClusterNames,
   clusterRefs,
-  hintAt,
   hintText,
   infoMoved,
   lampNamesMoved,
   nameOf,
   type NodeNames,
   referencedNodes,
+  serialQueue,
   targetOf,
+  unreadOf,
   wantsRecords,
 } from '../src/rule-cluster-names.js'
 import { ruleSkeleton } from '../src/rule-handoff.js'
@@ -76,6 +77,18 @@ test('a form the compiler refuses or that names no single target is not an addre
   assert.equal(targetOf('relay', '1'), null)
 })
 
+test('a number outside the compiler’s ranges is not an address', () => {
+  assert.equal(targetOf('lamp', '8, 0'), null)
+  assert.equal(targetOf('lamp', '7, 64'), null)
+  assert.equal(targetOf('lamp', '7, 63, adapter=8'), null)
+  assert.ok(targetOf('lamp', '7, 63, adapter=7'))
+  assert.equal(targetOf('channel', '128'), null)
+  assert.ok(targetOf('scene', '127'))
+  assert.equal(targetOf('input', '1, 64, 0'), null)
+  assert.equal(targetOf('input', '1, 63, 32'), null)
+  assert.ok(targetOf('input', '7, 63, 31'))
+})
+
 test('an address is found in code only, never inside a string or a comment', () => {
   const source = [
     'rule "cluster.lamp(1, 6)" {',
@@ -117,6 +130,49 @@ test('a target the cache does not know says so, and an unread one is not called 
   assert.deepEqual(nameOf(failed, { kind: 'lamp', node: 1, lamp: 6, adapter: 0 }), { kind: 'unread', text: 'node 1 could not be read' })
   assert.equal(nameOf(names({ channels: null }), { kind: 'channel', number: 2 }).kind, 'unread')
   assert.equal(nameOf(null, { kind: 'scene', number: 0 }).kind, 'unread')
+  assert.deepEqual(nameOf(names({ scenes: 'failed' }), { kind: 'scene', number: 0 }), { kind: 'unread', text: "the cluster's scenes could not be read" })
+  const gone = names({ lamps: new Map([[5, { kind: 'absent', items: [] }]]) })
+  assert.deepEqual(nameOf(gone, { kind: 'lamp', node: 5, lamp: 0, adapter: 0 }), { kind: 'absent', text: 'node 5 is not in the cluster' })
+})
+
+test('a target without a name is never a stale hint', () => {
+  const blank = names({ lamps: new Map([[1, read([lamp(1, 6, { name: ' ' })])]]), channels: [{ ...CH2, name: '' }] })
+  assert.deepEqual(nameOf(blank, { kind: 'lamp', node: 1, lamp: 6, adapter: 0 }), { kind: 'absent', text: 'lamp 6 on node 1 has no name' })
+  const hints = addressHints('when cluster.lamp(1, 6) turns on  # Desk\nwhen cluster.channel(2) becomes any_on  # Hall', blank)
+  assert.deepEqual(hints.map((h) => [h.lookup.kind, h.stale]), [['absent', false], ['absent', false]])
+})
+
+test('the cache rereads a node it never read or failed to read, not one it holds', () => {
+  const held = names({ lamps: new Map([[1, read<ClusterLamp>([])], [2, { kind: 'failed', items: [] }]]), channels: 'failed' })
+  assert.deepEqual(unreadOf(held, { lamps: [1, 2, 3], inputs: [1, 4], records: true }), { lamps: [2, 3], inputs: [4], records: true })
+  assert.equal(unreadOf(names(), { lamps: [], inputs: [], records: true }).records, false)
+})
+
+test('name reads run one at a time, and a read already waiting is not queued twice', async () => {
+  const enqueue = serialQueue()
+  const log: string[] = []
+  let running = 0
+  let most = 0
+  const task = (key: string) => async () => {
+    running += 1
+    most = Math.max(most, running)
+    log.push(key)
+    await new Promise((r) => setTimeout(r, 1))
+    running -= 1
+  }
+  enqueue('a', task('a'))
+  enqueue('b', task('b'))
+  enqueue('b', task('b again'))
+  enqueue('c', async () => {
+    log.push('c')
+    throw new Error('refused')
+  })
+  enqueue('a', task('a skipped'))
+  await new Promise((r) => setTimeout(r, 0))
+  enqueue('a', task('a again'))
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(log, ['a', 'b', 'c', 'a again'])
+  assert.equal(most, 1)
 })
 
 test('only a known name that differs from the comment is a stale hint', () => {
@@ -151,15 +207,6 @@ test('the skeleton of an input row names it with the field the cache compares', 
   assert.match(skeleton, /when cluster\.input\(1, 3, 0\) is short_press {2}# Hall panel\n/)
   const hints = addressHints(skeleton, names({ inputs: new Map([[1, read(data.devices)]]) }))
   assert.deepEqual(hints.map((h) => [h.lookup.kind, h.stale]), [['named', false]])
-})
-
-test('the hover finds the address under a column', () => {
-  const hints = addressHints('  when cluster.lamp(1, 6) turns on\n  when cluster.channel(2) is any_on', names())
-  assert.equal(hintAt(hints, 0, 7)?.ref.target.kind, 'lamp')
-  assert.equal(hintAt(hints, 0, 24)?.ref.target.kind, 'lamp')
-  assert.equal(hintAt(hints, 0, 25), null)
-  assert.equal(hintAt(hints, 0, 6), null)
-  assert.equal(hintAt(hints, 1, 10)?.ref.target.kind, 'channel')
 })
 
 test('the cache reads only the nodes and kinds the document names', () => {

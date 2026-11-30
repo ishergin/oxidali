@@ -263,6 +263,8 @@ interface MarkBox {
 }
 
 const TIP_ROOM_PX = 48
+const MARK_DROP_PX = 3
+const TIP_GAP_PX = 2
 
 function markBox(ta: HTMLTextAreaElement, lines: string[], hint: AddressHint, scroll: Scroll): MarkBox {
   const { row, from, to } = hint.ref
@@ -302,7 +304,8 @@ function NameMarks({ ta, lines, hints, scroll }: { ta: HTMLTextAreaElement | nul
         .map((h) => {
           const box = markBox(ta, lines, h, scroll)
           if (box.top < -LINE_HEIGHT_PX || box.top > ta.clientHeight) return null
-          return <div key={`${h.ref.row}:${h.ref.from}`} class="namemark" style={{ left: `${box.left}px`, top: `${box.top + LINE_HEIGHT_PX - 3}px`, width: `${box.width}px` }} />
+          if (box.left + box.width <= 0 || box.left >= ta.clientWidth) return null
+          return <div key={`${h.ref.row}:${h.ref.from}`} class="namemark" style={{ left: `${box.left}px`, top: `${box.top + LINE_HEIGHT_PX - MARK_DROP_PX}px`, width: `${box.width}px` }} />
         })}
     </>
   )
@@ -313,7 +316,7 @@ function NameTip({ ta, lines, hint, scroll }: { ta: HTMLTextAreaElement | null; 
   const box = markBox(ta, lines, hint, scroll)
   const up = box.top + LINE_HEIGHT_PX + TIP_ROOM_PX > ta.clientHeight
   const cls = ['nametip', up ? 'up' : '', hint.stale ? 'stale' : '', hint.lookup.kind === 'named' ? '' : 'unknown']
-  const top = up ? box.top - 2 : box.top + LINE_HEIGHT_PX + 2
+  const top = up ? box.top - TIP_GAP_PX : box.top + LINE_HEIGHT_PX + TIP_GAP_PX
   return (
     <div class={cls.filter(Boolean).join(' ')} role="tooltip" style={{ left: `${Math.max(0, box.left)}px`, top: `${top}px` }}>
       {hintText(hint)}
@@ -562,7 +565,8 @@ export function RulesScreen() {
   const hover = (e: MouseEvent) => {
     const ta = taRef.current
     const hint = ta === null ? null : hintUnder(ta, shownLines, hints, { x: e.clientX, y: e.clientY }, scroll)
-    setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
+    const same = hint !== null && hovered !== null && hint.ref.row === hovered.row && hint.ref.from === hovered.from
+    if (!same) setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
   }
   const dirty = draft !== null && draft !== source
   const drift = draft !== null && baseRev !== null && text.revision > baseRev
@@ -803,6 +807,7 @@ export function RulesScreen() {
               }}
               onBlur={completion.close}
               onInput={(e) => {
+                setHovered(null)
                 editDraft(e.currentTarget.value)
                 completion.open()
               }}

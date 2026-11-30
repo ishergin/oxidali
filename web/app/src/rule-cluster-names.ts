@@ -5,7 +5,9 @@ import type {
   ClusterLampsNode,
   ClusterRecord,
 } from './api/types.js'
-import { commentName, type RuleTarget } from './rule-handoff.js'
+import { commentName, DEFAULT_ADAPTER, type RuleTarget } from './rule-handoff.js'
+import { RECORD_NUMBER_MAX } from './screens/cluster-records.js'
+import { CLUSTER_NODE_COUNT } from './screens/cluster-view.js'
 import { codeOf, lexLine, NEWLINE } from './rule-lexis.js'
 
 export interface ClusterRef {
@@ -17,13 +19,15 @@ export interface ClusterRef {
 }
 
 export interface NodeNames<T> {
-  kind: 'read' | 'failed'
+  kind: 'read' | 'failed' | 'absent'
   items: T[]
 }
 
+export type RecordsRead = ClusterRecord[] | 'failed' | null
+
 export interface ClusterNames {
-  channels: ClusterRecord[] | null
-  scenes: ClusterRecord[] | null
+  channels: RecordsRead
+  scenes: RecordsRead
   lamps: Map<number, NodeNames<ClusterLamp>>
   inputs: Map<number, NodeNames<ClusterInputDeviceInstances>>
 }
@@ -42,7 +46,16 @@ export interface AddressHint {
 const CALL = /\bcluster\s*\.\s*(lamp|channel|scene|input)\s*\(([^()]*)\)/g
 const INT = /^\d+$/
 const NAMED = /^([a-z_]+)\s*=\s*(\d+)$/
-const DEFAULT_ADAPTER = 0
+const LAMP_COUNT = 64
+const ADAPTER_COUNT = 8
+const SHORT_ADDRESS_COUNT = 64
+const INSTANCE_COUNT = 32
+const SLOT_LIMITS: Record<RuleTarget['kind'], readonly number[]> = {
+  channel: [RECORD_NUMBER_MAX + 1],
+  scene: [RECORD_NUMBER_MAX + 1],
+  lamp: [CLUSTER_NODE_COUNT, LAMP_COUNT],
+  input: [CLUSTER_NODE_COUNT, SHORT_ADDRESS_COUNT, INSTANCE_COUNT],
+}
 const SLOTS: Record<RuleTarget['kind'], number> = { channel: 1, scene: 1, lamp: 2, input: 3 }
 const NAMED_KEYS: Record<RuleTarget['kind'], readonly string[]> = {
   channel: [],
@@ -87,7 +100,8 @@ function slotsOf(kind: RuleTarget['kind'], args: Args): number[] | null {
     if (args.numbers.length > 1 && args.named.has('dev')) return null
     if (args.numbers.length > 2 && args.named.has('inst')) return null
   }
-  return slots.length === SLOTS[kind] ? slots : null
+  if (slots.length !== SLOTS[kind] || slots.some((v, i) => v >= SLOT_LIMITS[kind][i])) return null
+  return (args.named.get('adapter') ?? DEFAULT_ADAPTER) < ADAPTER_COUNT ? slots : null
 }
 
 export function targetOf(kind: string, argText: string): RuleTarget | null {
@@ -128,16 +142,22 @@ export function clusterRefs(source: string): ClusterRef[] {
   return source.split(NEWLINE).flatMap((line, row) => lineRefs(line, row))
 }
 
-function recordName(list: ClusterRecord[] | null, number: number, what: string): NameLookup {
+function named(name: string | null, unnamed: string): NameLookup {
+  return name === null || commentName(name) === '' ? { kind: 'absent', text: `${unnamed} has no name` } : { kind: 'named', name }
+}
+
+function recordName(list: RecordsRead, number: number, what: string): NameLookup {
   if (list === null) return { kind: 'unread', text: `the cluster's ${what}s are not read yet` }
+  if (list === 'failed') return { kind: 'unread', text: `the cluster's ${what}s could not be read` }
   const rec = list.find((r) => r.number === number)
-  return rec ? { kind: 'named', name: rec.name } : { kind: 'absent', text: `no ${what} ${number} in the cluster` }
+  return rec ? named(rec.name, `${what} ${number}`) : { kind: 'absent', text: `no ${what} ${number} in the cluster` }
 }
 
 function nodeRead<T>(map: Map<number, NodeNames<T>>, node: number): NodeNames<T> | NameLookup {
   const read = map.get(node)
   if (read === undefined) return { kind: 'unread', text: `node ${node} is not read yet` }
   if (read.kind === 'failed') return { kind: 'unread', text: `node ${node} could not be read` }
+  if (read.kind === 'absent') return { kind: 'absent', text: `node ${node} is not in the cluster` }
   return read
 }
 
@@ -149,7 +169,8 @@ function lampName(names: ClusterNames, t: Extract<RuleTarget, { kind: 'lamp' }>)
   const read = nodeRead(names.lamps, t.node)
   if (isLookup(read)) return read
   const lamp = read.items.find((l) => l.cluster_address.adapter === t.adapter && l.cluster_address.lamp === t.lamp)
-  return lamp ? { kind: 'named', name: lamp.name } : { kind: 'absent', text: `node ${t.node} has no lamp ${t.lamp}${adapterNote(t.adapter)}` }
+  const where = `lamp ${t.lamp}${adapterNote(t.adapter)} on node ${t.node}`
+  return lamp ? named(lamp.name, where) : { kind: 'absent', text: `node ${t.node} has no lamp ${t.lamp}${adapterNote(t.adapter)}` }
 }
 
 function adapterNote(adapter: number): string {
@@ -164,7 +185,7 @@ function inputName(names: ClusterNames, t: Extract<RuleTarget, { kind: 'input' }
   if (!dev) return { kind: 'absent', text: where }
   if (!dev.instances.some((i) => i.instance_number === t.instance))
     return { kind: 'absent', text: `input device ${t.device} on node ${t.node} has no instance ${t.instance}` }
-  return dev.name === null ? { kind: 'absent', text: `input device ${t.device} on node ${t.node} has no name` } : { kind: 'named', name: dev.name }
+  return named(dev.name, `input device ${t.device} on node ${t.node}`)
 }
 
 export function nameOf(names: ClusterNames | null, t: RuleTarget): NameLookup {
@@ -187,10 +208,6 @@ export function addressHints(source: string, names: ClusterNames | null): Addres
     const stale = lookup.kind === 'named' && ref.comment !== null && ref.comment !== commentName(lookup.name)
     return { ref, lookup, stale }
   })
-}
-
-export function hintAt(hints: AddressHint[], row: number, column: number): AddressHint | null {
-  return hints.find((h) => h.ref.row === row && column >= h.ref.from && column < h.ref.to) ?? null
 }
 
 export function hintText(hint: AddressHint): string {
@@ -227,3 +244,37 @@ export function lampNamesMoved(before: ClusterLampsNode[] | null, after: Cluster
     .map((n) => n.node)
 }
 
+
+export type Enqueue = (key: string, task: () => Promise<void>) => void
+
+export function serialQueue(): Enqueue {
+  const waiting = new Set<string>()
+  let tail: Promise<void> = Promise.resolve()
+  return (key, task) => {
+    if (waiting.has(key)) return
+    waiting.add(key)
+    const run = async () => {
+      waiting.delete(key)
+      await task().catch(() => undefined)
+    }
+    tail = tail.then(run)
+  }
+}
+
+export interface Wanted {
+  lamps: number[]
+  inputs: number[]
+  records: boolean
+}
+
+function needsRead<T>(read: NodeNames<T> | undefined): boolean {
+  return read === undefined || read.kind === 'failed'
+}
+
+export function unreadOf(names: ClusterNames, want: Wanted): Wanted {
+  return {
+    lamps: want.lamps.filter((n) => needsRead(names.lamps.get(n))),
+    inputs: want.inputs.filter((n) => needsRead(names.inputs.get(n))),
+    records: want.records && !Array.isArray(names.channels),
+  }
+}

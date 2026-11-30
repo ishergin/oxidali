@@ -4,7 +4,7 @@ export type RuleTarget =
   | { kind: 'lamp'; node: number; lamp: number; adapter: number }
   | { kind: 'input'; node: number; device: number; instance: number; adapter: number; type?: string | null }
 
-const DEFAULT_ADAPTER = 0
+export const DEFAULT_ADAPTER = 0
 const HEADER = '# from Control → Cluster'
 const ACTION = '  do   log("TODO")'
 const NAME_GAP = '  '

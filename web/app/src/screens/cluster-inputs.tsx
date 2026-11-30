@@ -22,13 +22,13 @@ import {
   shownRead,
   summaryAnswerKept,
   totalsText,
+  OWN_DEVICE_TYPES,
 } from './cluster-inputs-view'
 import { RuleButton } from './rule-button'
 
 const TICK_MS = 1000
 const INPUTS_FRAME = 'ClusterInputs'
 const LIVE_TYPES: ReadonlySet<string> = new Set(['ClusterInputEventObservedEvent', 'DaliInputEventObservedEvent'])
-const OWN_DEVICE_TYPES: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'DaliInputDeviceLifecycleEvent'])
 const HTTP_NOT_FOUND = 404
 const COLUMNS = 6
 

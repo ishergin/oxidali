@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { api } from '../api/client'
-import type { ClusterInfo, ClusterInfoNode, ClusterInputs, ClusterInputsNode, ClusterLamps, ClusterLampsNode } from '../api/types'
+import { api, ApiError } from '../api/client'
+import type { ClusterInfo, ClusterInfoNode, ClusterInputs, ClusterInputsNode, ClusterLamps, ClusterLampsNode, ClusterRecord } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { clusterStatus } from '../cluster-feed'
 import { settle } from '../fresh-source'
@@ -9,19 +9,18 @@ import { NAMES_FRESH_MS } from '../rule-completion'
 import {
   type ClusterNames,
   type ClusterRef,
+  type Enqueue,
   infoMoved,
   lampNamesMoved,
   type NodeNames,
+  type RecordsRead,
   referencedNodes,
+  serialQueue,
+  unreadOf,
+  type Wanted,
   wantsRecords,
 } from '../rule-cluster-names'
-import { coalesced, movedNodes } from './cluster-inputs-view'
-
-interface Wanted {
-  lamps: number[]
-  inputs: number[]
-  records: boolean
-}
+import { movedNodes, OWN_DEVICE_TYPES } from './cluster-inputs-view'
 
 interface Frames {
   info: ClusterInfoNode[] | null
@@ -30,33 +29,26 @@ interface Frames {
 }
 
 type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
+type NodeKind = 'lamps' | 'inputs'
 
-const OWN_INPUT_EVENTS: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'DaliInputDeviceLifecycleEvent'])
-
+const RECONCILE_MS = 60_000
+const HTTP_NOT_FOUND = 404
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
-
-async function readNodes<T>(nodes: number[], load: (node: number) => Promise<T[]>): Promise<Map<number, NodeNames<T>>> {
-  const out = new Map<number, NodeNames<T>>()
-  for (const node of nodes) {
-    const items = await settle(() => load(node))
-    out.set(node, items === null ? { kind: 'failed', items: [] } : { kind: 'read', items })
-  }
-  return out
+const LOADERS: Record<NodeKind, (node: number) => Promise<unknown[]>> = {
+  lamps: async (node) => (await api.clusterNodeLamps(node)).lamps,
+  inputs: async (node) => (await api.clusterNodeInputs(node)).devices,
 }
 
-const loadLamps = async (node: number) => (await api.clusterNodeLamps(node)).lamps
-const loadInputs = async (node: number) => (await api.clusterNodeInputs(node)).devices
+async function readNode(kind: NodeKind, node: number): Promise<NodeNames<never>> {
+  try {
+    return { kind: 'read', items: (await LOADERS[kind](node)) as never[] }
+  } catch (e) {
+    return { kind: e instanceof ApiError && e.status === HTTP_NOT_FOUND ? 'absent' : 'failed', items: [] }
+  }
+}
 
 function wantedOf(refs: ClusterRef[]): Wanted {
   return { lamps: referencedNodes(refs, 'lamp'), inputs: referencedNodes(refs, 'input'), records: wantsRecords(refs) }
-}
-
-function unread(names: ClusterNames, want: Wanted): Wanted {
-  return {
-    lamps: want.lamps.filter((n) => !names.lamps.has(n)),
-    inputs: want.inputs.filter((n) => !names.inputs.has(n)),
-    records: want.records && names.channels === null,
-  }
 }
 
 function ownNode(f: Frames): number | null {
@@ -65,67 +57,75 @@ function ownNode(f: Frames): number | null {
   return f.lamps?.find((n) => n.source === 'own')?.node ?? f.inputs?.find((n) => n.source === 'own')?.node ?? null
 }
 
-function wantedOwn(nodes: number[], f: Frames): number[] {
-  const own = ownNode(f)
-  return own !== null && nodes.includes(own) ? [own] : []
+function keptRecords(got: ClusterRecord[] | null, before: RecordsRead): RecordsRead {
+  return got ?? (Array.isArray(before) ? before : 'failed')
 }
 
-function nameReads(setNames: SetNames) {
-  const readRecords = async () => {
-    const channels = await settle(() => api.clusterRecords('channel'))
-    const scenes = await settle(() => api.clusterRecords('scene'))
-    setNames((n) => ({ ...n, channels, scenes }))
-  }
-  const readLamps = async (nodes: number[]) => {
+function nameReads(setNames: SetNames, enqueue: Enqueue) {
+  const records = () =>
+    enqueue('records', async () => {
+      const channels = await settle(() => api.clusterRecords('channel'))
+      const scenes = await settle(() => api.clusterRecords('scene'))
+      setNames((n) => ({ ...n, channels: keptRecords(channels, n.channels), scenes: keptRecords(scenes, n.scenes) }))
+    })
+  const node = (kind: NodeKind, n: number) =>
+    enqueue(`${kind}:${n}`, async () => {
+      const read = await readNode(kind, n)
+      setNames((now) => ({ ...now, [kind]: new Map(now[kind] as Map<number, NodeNames<never>>).set(n, read) }))
+    })
+  const forget = (kind: NodeKind, nodes: number[]) => {
     if (nodes.length === 0) return
-    const got = await readNodes(nodes, loadLamps)
-    setNames((n) => ({ ...n, lamps: new Map([...n.lamps, ...got]) }))
+    setNames((now) => {
+      const map = new Map(now[kind] as Map<number, NodeNames<never>>)
+      nodes.forEach((n) => map.delete(n))
+      return { ...now, [kind]: map }
+    })
   }
-  const readInputs = async (nodes: number[]) => {
-    if (nodes.length === 0) return
-    const got = await readNodes(nodes, loadInputs)
-    setNames((n) => ({ ...n, inputs: new Map([...n.inputs, ...got]) }))
+  const wanted = (want: Wanted) => {
+    if (want.records) records()
+    want.lamps.forEach((n) => node('lamps', n))
+    want.inputs.forEach((n) => node('inputs', n))
   }
-  const readWanted = async (want: Wanted) => {
-    if (want.records) await readRecords()
-    await readLamps(want.lamps)
-    await readInputs(want.inputs)
-  }
-  return { readRecords, readLamps, readInputs, readWanted }
+  return { records, node, forget, wanted }
 }
 
 type NameReads = ReturnType<typeof nameReads>
 
+function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: NameReads): void {
+  moved.filter((n) => wanted.includes(n)).forEach((n) => reads.node(kind, n))
+  reads.forget(kind, moved.filter((n) => !wanted.includes(n)))
+}
+
 function takeFrame(event: WsEvent, w: Wanted, f: Frames, reads: NameReads): void {
   if (event.type === 'ClusterInfo' && event.payload) {
     const after = (event.payload as ClusterInfo).nodes
-    if (infoMoved(f.info, after) && w.records) void reads.readRecords()
+    if (infoMoved(f.info, after) && w.records) reads.records()
     f.info = after
   } else if (event.type === 'ClusterLamps' && event.payload) {
     const after = (event.payload as ClusterLamps).nodes
-    void reads.readLamps(lampNamesMoved(f.lamps, after).filter((n) => w.lamps.includes(n)))
+    nodesMoved('lamps', lampNamesMoved(f.lamps, after), w.lamps, reads)
     f.lamps = after
   } else if (event.type === 'ClusterInputs' && event.payload) {
     const after = (event.payload as ClusterInputs).nodes
-    void reads.readInputs(movedNodes(f.inputs, after).filter((n) => w.inputs.includes(n)))
+    nodesMoved('inputs', movedNodes(f.inputs, after), w.inputs, reads)
     f.inputs = after
   }
 }
 
 function useOwnRefresh(wantRef: { current: Wanted }, frames: { current: Frames }, reads: NameReads) {
-  const ownRead = useRef(
-    coalesced(async () => {
-      await reads.readLamps(wantedOwn(wantRef.current.lamps, frames.current))
-      await reads.readInputs(wantedOwn(wantRef.current.inputs, frames.current))
-    }),
-  ).current
-  const ownInputs = useRef(coalesced(() => reads.readInputs(wantedOwn(wantRef.current.inputs, frames.current)))).current
   const lastAt = useRef(0)
+  const ownInputs = () => {
+    const own = ownNode(frames.current)
+    if (own !== null && wantRef.current.inputs.includes(own)) reads.node('inputs', own)
+  }
   const refresh = () => {
     const now = Date.now()
     if (now - lastAt.current < NAMES_FRESH_MS) return
     lastAt.current = now
-    ownRead()
+    const own = ownNode(frames.current)
+    if (wantRef.current.records) reads.records()
+    if (own !== null && wantRef.current.lamps.includes(own)) reads.node('lamps', own)
+    ownInputs()
   }
   return { refresh, ownInputs }
 }
@@ -136,18 +136,18 @@ export function useClusterNames(refs: ClusterRef[]): { names: ClusterNames; refr
   const wantRef = useRef(want)
   wantRef.current = want
   const frames = useRef<Frames>({ info: null, lamps: null, inputs: null })
-  const reads = useRef(nameReads(setNames)).current
+  const reads = useRef(nameReads(setNames, serialQueue())).current
   const own = useOwnRefresh(wantRef, frames, reads)
   const onEvent = (event: WsEvent): boolean => {
-    if (OWN_INPUT_EVENTS.has(event.type)) own.ownInputs()
+    if (OWN_DEVICE_TYPES.has(event.type)) own.ownInputs()
     else takeFrame(event, wantRef.current, frames.current, reads)
     return true
   }
-  useLive(() => reads.readWanted(wantRef.current), ['cluster', 'input'], { onEvent })
+  useLive(async () => reads.wanted(wantRef.current), ['cluster', 'input'], { onEvent, intervalMs: RECONCILE_MS })
   const key = `${want.lamps}|${want.inputs}|${want.records}`
   const firstKey = useRef(key)
   useEffect(() => {
-    if (key !== firstKey.current) void reads.readWanted(unread(names, want))
+    if (key !== firstKey.current) reads.wanted(unreadOf(names, want))
   }, [key])
   return { names, refreshOwn: own.refresh }
 }
