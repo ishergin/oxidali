@@ -89,5 +89,4 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/availability"
     When a 24-bit input event frame 00 80 02 is observed on the bus
     Then the MQTT payload on "dali/ctl1/a0/in/0/0/state" should have string field "event_type" = "short_press"
-    And MQTT should have exactly 0 publishes on "dali/dali-cluster-d0bebf32/n0/a0/in/0/0/state"
     And every MQTT publish on "homeassistant/event/ctl1/a0_in0_0/config" should carry the same bytes

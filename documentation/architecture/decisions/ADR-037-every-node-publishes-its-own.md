@@ -54,7 +54,7 @@ own entities and the shared ones in one session.
 
 The last will of every node, the face included, is on the node's own availability topic,
 so a node that dies takes exactly its own entities offline. The face publishes `online` on
-the cluster's availability topic when its session begins and answers an `offline` it finds
+the cluster's availability topic when it becomes the face and answers an `offline` it finds
 there with `online`. Leaving the face for another face retracts nothing and publishes
 nothing on the cluster topic; leaving it while no node takes it over, or renaming the
 cluster, publishes `offline` there and retracts the channels and the scene select at the

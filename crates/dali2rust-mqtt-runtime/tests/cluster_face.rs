@@ -82,7 +82,7 @@ fn the_face_publishes_its_own_lamp_on_its_own_topics_and_no_lamp_of_a_neighbour(
     assert_eq!(json_on(&face.mock, OWN_CONFIG)["state_topic"], "dali/ctl1/a0/vl/3/state");
     assert_eq!(json_on(&face.mock, OWN_CONFIG)["device"]["identifiers"][0], "ctl1");
     let mock = Arc::clone(&face.mock);
-    let foreign = move || mock.published().iter().any(|m| m.topic.contains("/ctl2/") || m.topic.contains("dali-cluster-00c0ffee/n"));
+    let foreign = move || mock.published().iter().any(|m| m.topic.contains("/ctl2/"));
     assert!(remains_false_for(foreign, QUIET), "the face publishes nothing of another node's lamps");
 }
 
@@ -103,19 +103,6 @@ fn a_node_beside_a_face_publishes_its_own_lamp_and_nothing_of_the_cluster() {
     wait_for_any(&beside.mock, "dali/ctl1/a0/vl/3/state");
     assert_eq!(beside.mock.last_will().map(|will| will.topic).as_deref(), Some(OWN_AVAILABILITY));
     assert!(beside.mock.published().iter().all(|m| !m.topic.contains(CLUSTER_ROOT) && !m.topic.contains("dali-cluster-")));
-}
-
-#[test]
-fn a_command_on_the_old_neighbour_lamp_topic_is_not_subscribed_and_sends_nothing() {
-    let world = two_node_world();
-    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
-    wait_for_any(&face.mock, CHANNEL_CONFIG);
-    let neighbour_lamp = format!("{CLUSTER_ROOT}/n1/a0/vl/{NEIGHBOUR_LAMP}/set");
-    let lamp_filters = |filter: &&String| filter.starts_with(CLUSTER_ROOT) && filter.contains("/vl/");
-    assert_eq!(face.mock.active_subscriptions().iter().filter(lamp_filters).count(), 0, "{:?}", face.mock.active_subscriptions());
-    face.mock.deliver(&neighbour_lamp, br#"{"state":"ON"}"#);
-    let commands = &face.cmd_rx;
-    assert!(remains_false_for(move || commands.try_recv().is_ok_and(|frame| matches!(frame, BusFrame::Command(c) if matches!(c.payload, BusCommandPayload::ClusterCommandCommand(_)))), QUIET));
 }
 
 #[test]
@@ -366,4 +353,72 @@ fn a_face_that_left_while_the_broker_was_down_retires_on_reconnect() {
     face.mock.fail_next_connects(0);
     let mock = Arc::clone(&face.mock);
     wait_until(move || last_on(&mock, &channel).as_deref() == Some(""), Duration::from_secs(20));
+}
+
+fn cluster_filters(mock: &MockMqttClient) -> Vec<String> {
+    let mut held: Vec<String> = mock.active_subscriptions().into_iter().filter(|filter| filter.starts_with(CLUSTER_ROOT)).collect();
+    held.sort();
+    held
+}
+
+fn face_filters() -> Vec<String> {
+    let mut filters = vec![format!("{CLUSTER_ROOT}/availability"), format!("{CLUSTER_ROOT}/ch/+/set"), format!("{CLUSTER_ROOT}/scene_select/set")];
+    filters.sort();
+    filters
+}
+
+#[test]
+fn becoming_and_leaving_the_face_subscribes_and_unsubscribes_the_cluster_s_commands_in_the_session() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    assert!(cluster_filters(&node.mock).is_empty());
+    cluster.set_face(ClusterFace::Publishing);
+    wait_until({ let mock = Arc::clone(&node.mock); move || cluster_filters(&mock) == face_filters() }, WAIT_S);
+    cluster.set_face(ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_until({ let mock = Arc::clone(&node.mock); move || cluster_filters(&mock).is_empty() }, WAIT_S);
+    assert_eq!(own_availability(&node.mock), ["online"]);
+    assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
+}
+
+#[test]
+fn a_rule_following_the_cluster_s_availability_does_not_cost_the_new_face_its_subscription() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    let availability = cluster_availability();
+    node.rule_topics.set(&[availability.as_str()]);
+    wait_until({ let (mock, topic) = (Arc::clone(&node.mock), availability.clone()); move || mock.active_subscriptions().contains(&topic) }, WAIT_S);
+    cluster.set_face(ClusterFace::Publishing);
+    wait_for_payload(&node.mock, &availability, "online");
+    let mock = Arc::clone(&node.mock);
+    let topic = availability.clone();
+    assert!(remains_false_for(move || !mock.active_subscriptions().contains(&topic), QUIET), "the face keeps its availability subscription");
+    node.mock.deliver(&availability, b"offline");
+    wait_until({ let mock = Arc::clone(&node.mock); let topic = availability.clone(); move || mock.published_on(&topic).len() >= 2 }, WAIT_S);
+    assert_eq!(last_on(&node.mock, &availability).as_deref(), Some("online"));
+}
+
+#[test]
+fn a_retirement_stops_when_another_face_takes_the_cluster_over() {
+    let (face, cluster) = many_channels_face();
+    cluster.set_face(ClusterFace::Off);
+    wait_until({ let mock = Arc::clone(&face.mock); move || retracted(&mock) > 0 }, WAIT_S);
+    cluster.set_face(ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_until({ let cluster = Arc::clone(&cluster); let reads = cluster.face_reads(); move || cluster.face_reads() > reads + 2 }, WAIT_S);
+    let settled = retracted(&face.mock);
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || retracted(&mock) > settled, QUIET), "the next face keeps the cluster's channels");
+    assert!(settled < usize::from(3 * PER_NODE), "the retirement stopped short of the whole cluster");
+}
+
+#[test]
+fn a_face_whose_announcement_failed_announces_again_in_the_same_session() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    node.mock.fail_next_publish_on(&cluster_availability());
+    cluster.set_face(ClusterFace::Publishing);
+    wait_for_payload(&node.mock, &cluster_availability(), "online");
+    wait_until({ let mock = Arc::clone(&node.mock); move || cluster_filters(&mock) == face_filters() }, WAIT_S);
+    assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
 }

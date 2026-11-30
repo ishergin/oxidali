@@ -156,8 +156,13 @@ impl RuleFollow {
     }
 
     pub(crate) fn refilter(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters) {
-        self.own.clear();
-        self.followed.retain(|topic| subscriptions.holds(topic) && !(filters.owns(topic) && unfollow(client, subscriptions, topic)));
+        self.own.retain(|topic| filters.owns(topic));
+        let (owned, kept): (Vec<String>, Vec<String>) = std::mem::take(&mut self.followed).into_iter().partition(|topic| filters.owns(topic));
+        for topic in &owned {
+            let _ = unfollow(client, subscriptions, topic);
+        }
+        self.own.extend(owned);
+        self.followed = kept.into_iter().filter(|topic| subscriptions.holds(topic)).collect();
     }
 
     pub(crate) fn follow(

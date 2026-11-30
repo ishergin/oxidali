@@ -199,7 +199,7 @@ fn begin_session(
     let left = leave_face(client.as_mut(), session.face.take(), leaving, monotonic_ms());
     let carried = carry_retirement(left, session.retiring.take());
     session.begin(link.session_generation(), &announced);
-    session.retiring = carried.and_then(|retiring| retiring.sparing(face.as_deref()));
+    session.retiring = carried.and_then(|retiring| retiring.sparing(dial.role.shown_tag()));
     take_face(session, dial.role, face);
     for (filter, message_id) in &sent {
         session.subscriptions.sent(filter, *message_id);
@@ -225,27 +225,46 @@ fn take_face(session: &mut Session, role: &Role, face: Option<Box<FaceSync>>) {
 
 #[inline(never)]
 fn follow_role(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) {
-    if session.role.identity() != dial.role.identity() {
-        switch_face(client, session, topics, dial);
+    let switched = session.role.identity() == dial.role.identity() || switch_face(client, session, topics, dial);
+    session.role = if switched { dial.role.clone() } else { Role::Own };
+    if session.face.is_none() {
+        session.retiring = session.retiring.take().and_then(|retiring| retiring.sparing(dial.role.shown_tag()));
     }
-    session.role = dial.role.clone();
 }
 
-fn switch_face(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) {
+fn switch_face(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) -> bool {
     let held = session.face.take();
     if let Some(held) = held.as_deref() {
         drop_face_subscriptions(client, session, held);
     }
     let left = leave_face(client, held, Leaving::between(&session.role, dial.role), monotonic_ms());
-    let carried = carry_retirement(left, session.retiring.take());
-    let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
-    match announce_face(client, face.as_deref()) {
-        Ok(sent) => sent.iter().for_each(|(filter, message_id)| session.subscriptions.sent(filter, *message_id)),
-        Err(e) => log::warn!("mqtt: could not announce the cluster's face: {e:?}"),
+    session.retiring = carry_retirement(left, session.retiring.take());
+    let Some(identity) = dial.role.identity() else {
+        refilter_rule_topics(client, session, topics, None);
+        return true;
+    };
+    let face = FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms());
+    refilter_rule_topics(client, session, topics, Some(&*face));
+    match announce_face(client, Some(&*face)) {
+        Ok(sent) => {
+            sent.iter().for_each(|(filter, message_id)| session.subscriptions.sent(filter, *message_id));
+            session.retiring = session.retiring.take().and_then(|retiring| retiring.sparing(Some(identity.tag)));
+            session.face = Some(face);
+            true
+        }
+        Err(e) => {
+            log::warn!("mqtt: could not announce the cluster's face: {e:?}");
+            refilter_rule_topics(client, session, topics, None);
+            false
+        }
     }
+}
+
+fn refilter_rule_topics(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, face: Option<&FaceSync>) {
     session.filters = BridgeFilters::of(topics);
-    session.retiring = carried.and_then(|retiring| retiring.sparing(face.as_deref()));
-    take_face(session, dial.role, face);
+    if let Some(face) = face {
+        session.filters.add_face(&face.topics);
+    }
     session.rule_topics.refilter(client, &mut session.subscriptions, &session.filters);
 }
 

@@ -1,3 +1,4 @@
+use dali2rust_api::ha::face::cluster_id;
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
 use crate::runtime::face::bucket::PublishBucket;
@@ -30,9 +31,9 @@ pub(in crate::runtime) struct Retirement {
 }
 
 impl Retirement {
-    pub(in crate::runtime) fn sparing(mut self: Box<Self>, face: Option<&FaceSync>) -> Option<Box<Self>> {
-        if let Some(face) = face {
-            let device = format!("/{}/", face.topics.cluster_id);
+    pub(in crate::runtime) fn sparing(mut self: Box<Self>, shown: Option<u32>) -> Option<Box<Self>> {
+        if let Some(tag) = shown {
+            let device = format!("/{}/", cluster_id(tag));
             self.topics.retain(|topic| !topic.contains(&device));
         }
         (!self.topics.is_empty()).then_some(self)
