@@ -206,7 +206,7 @@ Feature: Cluster — presence of the nodes
     Then the response status should be 404
 
   @id:CLU-365
-  Scenario: A running node that loses its number to another installation's lower board may take another number while it holds records
+  Scenario: A running node that loses its number to another installation's lower board keeps it pinned while it holds records
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When I POST JSON {"number":2,"name":"Corridor"} to "/api/v1/cluster/channels"
@@ -216,10 +216,24 @@ Feature: Cluster — presence of the nodes
     And the JSON pointer "/own/number_held_by" at "/api/v1/cluster/status" should eventually be "dali-0a0b00"
     And the JSON pointer "/own/yields_number" at "/api/v1/cluster/status" should eventually be "true"
     When I PATCH JSON {"node_number":1} to "/api/v1/cluster"
-    Then the response status should be 200
-    And the cluster hub should carry a pulse from this controller holding node 1 of cluster "hall"
-    And the JSON pointer "/own/yields_number" at "/api/v1/cluster/status" should eventually be "false"
-    When the board "02:00:00:0a:0b:00" sends info page 0 of set 1 as the last page with []
-    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_node_number_pinned"
     When I send a GET request to "/api/v1/cluster/channels/2"
-    Then the response status should be 404
+    Then the response status should be 200
+
+  @id:CLU-367
+  Scenario: The board of a split pair that keeps the number cannot leave it while it holds the pair's records
+    When I PATCH JSON {"controller_id":"site-a"} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":2,"name":"Corridor"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    Then the JSON pointer "/own/split_pair" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "contested"
+    And the JSON pointer "/own/yields_number" at "/api/v1/cluster/status" should eventually be "false"
+    When I PATCH JSON {"node_number":1} to "/api/v1/cluster"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_node_number_pinned"
+    When I send a GET request to "/api/v1/cluster/channels/2"
+    Then the response status should be 200

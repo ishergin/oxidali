@@ -180,11 +180,14 @@ test('the node number is pinned with its reason while this node is home to recor
       { node: 1, source: 'cached' as const, set: 3, age_ms: 10, channels: 5, scenes: 0, channel_parts: 0, scene_parts: 0, skipped: 0 },
     ],
   })
-  assert.equal(pinReason(info(0, 0), 'settled'), null)
-  assert.equal(pinReason(null, 'settled'), null)
-  assert.match(pinReason(info(3, 3), 'settled') ?? '', /home of 3 channels and 3 scenes/)
+  assert.equal(pinReason(info(0, 0), own()), null)
+  assert.equal(pinReason(null, own()), null)
+  assert.match(pinReason(info(3, 3), own()) ?? '', /home of 3 channels and 3 scenes/)
   assert.match(pinReason(info(1, 0), undefined) ?? '', /home of 1 channel\./)
-  assert.equal(pinReason(info(3, 3), 'contested'), null, 'a board on a contested number may leave it')
+  const contested = (over: Partial<ClusterOwn>) => pinReason(info(3, 3), own({ block: 'contested', ...over }))
+  assert.equal(contested({ split_pair: true, yields_number: true }), null, 'the board that leaves a split pair')
+  assert.match(contested({ split_pair: true }) ?? '', /home of 3 channels/, 'the board that keeps the number')
+  assert.match(contested({ state: 'waiting', yields_number: true }) ?? '', /home of 3 channels/, 'a board waiting on another installation')
 })
 
 test('the bus select never offers this node itself, but keeps a stored value that names it', () => {
@@ -398,14 +401,15 @@ test('a split pair names the board that takes another number, and the other boar
   assert.equal(leaves?.partner, null)
   const keeps = split({})
   assert.deepEqual(keeps?.verdict, { tone: 'err', text: 'the other board moves' })
-  assert.match(keeps?.text ?? '', /give dali-0a0b00 another number on its own page/)
+  assert.match(keeps?.text ?? '', /give dali-0a0b00 another number on its own page, and the pair's channels and scenes stay here/)
   assert.equal(keeps?.partner, partner)
 })
 
 test('a number another installation holds is left by this board, and nothing is shown off a contested block', () => {
   const waiting = contestWayOut(status(own({ block: 'contested', state: 'waiting', number_held_by: 'dali-0a0b00' })))
   assert.deepEqual(waiting?.verdict, { tone: 'err', text: 'take another number' })
-  assert.match(waiting?.text ?? '', /Node 1 is held by dali-0a0b00, which keeps it/)
+  assert.match(waiting?.text ?? '', /Node 1 is held by dali-0a0b00 of another installation, which keeps it/)
+  assert.match(waiting?.text ?? '', /stays on its number while it is the home of channels or scenes/)
   assert.equal(contestWayOut(status(own({ block: 'settled' }))), null)
   assert.equal(contestWayOut(status(own({ block: 'listening', split_pair: true }))), null)
   assert.equal(contestWayOut(null), null)

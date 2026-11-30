@@ -273,9 +273,9 @@ export function parsePort(raw: string): number | null {
   return port >= PORT_MIN && port <= PORT_MAX ? port : null
 }
 
-export function pinReason(info: ClusterInfo | null, block: ClusterBlockState | undefined): string | null {
+export function pinReason(info: ClusterInfo | null, board: ClusterOwn | undefined): string | null {
   const own = info?.nodes.find((row) => row.source === 'own')
-  if (!own || own.channels + own.scenes === 0 || block === 'contested') return null
+  if (!own || own.channels + own.scenes === 0 || leavesSplitPair(board)) return null
   const parts = [plural(own.channels, 'channel'), plural(own.scenes, 'scene')].filter(Boolean)
   return `Fixed while this node is the home of ${parts.join(' and ')}. Both boards of a pair share it.`
 }
@@ -507,6 +507,10 @@ export interface WayOut {
 
 const TAKE_ANOTHER: Verdict = { tone: 'err', text: 'take another number' }
 
+function leavesSplitPair(own: ClusterOwn | undefined): boolean {
+  return own?.split_pair === true && own.yields_number
+}
+
 export function contestWayOut(status: ClusterStatus | null): WayOut | null {
   const own = status?.own
   if (!status || !own || own.block !== 'contested') return null
@@ -514,7 +518,7 @@ export function contestWayOut(status: ClusterStatus | null): WayOut | null {
   const partner = status.nodes.find((row) => row.node === n) ?? null
   const other = own.number_held_by ?? partner?.board ?? 'another board'
   if (own.state === 'waiting') {
-    const text = `Node ${n} is held by ${other}, which keeps it. Give this board another number; its channels and scenes of node ${n} are given up.`
+    const text = `Node ${n} is held by ${other} of another installation, which keeps it. Give one of the two boards another number; a board stays on its number while it is the home of channels or scenes.`
     return { verdict: TAKE_ANOTHER, text, partner: null }
   }
   if (!own.split_pair) return null
@@ -522,7 +526,7 @@ export function contestWayOut(status: ClusterStatus | null): WayOut | null {
     const text = `This board and ${other} both run node ${n} as one pair. Give this board another number: the pair's channels and scenes stay with ${other}. If both boards still share one DALI bus, choose “same bus as node ${n}” in the same change. Then give this board its own installation on Settings › Home Assistant.`
     return { verdict: TAKE_ANOTHER, text, partner: null }
   }
-  const text = `This board and ${other} both run node ${n} as one pair. The board with the lower hardware address keeps the number: give ${other} another number on its own page. Either board may move; the one that moves gives up the pair's channels and scenes.`
+  const text = `This board and ${other} both run node ${n} as one pair. The board with the lower hardware address keeps the number: give ${other} another number on its own page, and the pair's channels and scenes stay here.`
   return { verdict: { tone: 'err', text: 'the other board moves' }, text, partner }
 }
 

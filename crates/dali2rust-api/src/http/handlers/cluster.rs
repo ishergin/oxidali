@@ -28,7 +28,6 @@ type JsonObject = serde_json::Map<String, serde_json::Value>;
 const ONE_COMMIT: u32 = 1;
 const PORT_LIMIT: u64 = 1 << u16::BITS;
 
-const CONTESTED_BLOCK: &str = "contested";
 
 const READ_ONLY_KEYS: &[&str] = &["read_only", "block"];
 
@@ -171,7 +170,8 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
 
     fn execute(&self, mut data: ClusterPatchData) -> Result<(), HttpResponse> {
         self.refuse_unprotecting_a_heard_wire(&data.settings)?;
-        data.settings.leaves_contested_number = leaves_contested_number(&data.settings, self.presence.own().block);
+        let own = self.presence.own();
+        data.settings.leaves_contested_number = leaves_contested_number(&data.settings, own.split_pair, own.yields_number);
         let batch = self.build_batch(data);
         if batch.is_empty() {
             return Ok(());
@@ -192,8 +192,8 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
     }
 }
 
-fn leaves_contested_number(patch: &ClusterSettingsUpdateCommand, block: &str) -> bool {
-    patch.patches(Field::NodeNumber) && block == CONTESTED_BLOCK
+fn leaves_contested_number(patch: &ClusterSettingsUpdateCommand, split_pair: bool, yields_number: bool) -> bool {
+    patch.patches(Field::NodeNumber) && split_pair && yields_number
 }
 
 fn invalid() -> HttpResponse {
@@ -375,13 +375,14 @@ mod tests {
     }
 
     #[test]
-    fn only_a_new_node_number_on_a_contested_block_leaves_the_contested_number() {
+    fn only_the_board_that_yields_a_split_pair_s_number_leaves_it_by_a_new_node_number() {
         let settings = |body| parsed(body).map(|data| data.settings).ok().expect("parsed");
         let (renumbered, ported) = (settings(json!({ "node_number": 1 })), settings(json!({ "port": 47_900 })));
-        assert!(leaves_contested_number(&renumbered, "contested"));
-        assert!(!leaves_contested_number(&ported, "contested"));
-        assert!(!leaves_contested_number(&renumbered, "settled"));
-        assert!(!leaves_contested_number(&renumbered, "listening"));
+        assert!(leaves_contested_number(&renumbered, true, true));
+        assert!(!leaves_contested_number(&ported, true, true));
+        assert!(!leaves_contested_number(&renumbered, true, false), "the board that keeps the number");
+        assert!(!leaves_contested_number(&renumbered, false, true), "a board waiting on another installation");
+        assert!(!leaves_contested_number(&renumbered, false, false));
     }
 
     #[test]

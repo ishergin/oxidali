@@ -92,9 +92,11 @@ is what makes a number unique without a shared store. The record carries a birth
 generation and a random part, that travels in every command: a number deleted and issued
 again is another channel. A node number cannot change while the node is home to a record,
 and no number is issued while two boards hold one node number; without both a block would
-have two owners. The one exception is a board leaving a contested number: it gives up the
-block's records to the board that keeps the number and takes copies back as any neighbour
-does, so a split pair comes apart without switching the cluster off.
+have two owners. The one exception is the board of a split pair that the lower MAC moves:
+it gives up its copy of the block's records, which the board that keeps the number holds
+too, and takes copies back as any neighbour does, so a pair comes apart without switching
+the cluster off. The board that keeps the number, and a board waiting on another
+installation, stay pinned: nothing else holds their records.
 
 The home node keeps the record: that the channel exists, and its name with a revision.
 Every participating node keeps a part: one DALI group of its wire, the flags to send and to

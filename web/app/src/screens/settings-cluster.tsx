@@ -135,7 +135,7 @@ function NodeNumberRow({
   status,
   info,
 }: PanelProps & { status: ClusterStatus | null; info: ClusterInfo | null }) {
-  const pinned = pinReason(info, status?.own.block)
+  const pinned = pinReason(info, status?.own)
   return (
     <FieldRow label="Node number" hint={pinned ?? '0–7, one per installation. Both boards of a pair share it.'}>
       <Select
