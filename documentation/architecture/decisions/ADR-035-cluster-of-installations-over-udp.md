@@ -29,6 +29,10 @@ One datagram is one frame of at most 1472 bytes in versioned `postcard`; the boa
 reassemble IPv4 fragments, so a larger datagram would be lost in silence. A frame of an
 unknown version is dropped and counted. No broker and no session stand between two nodes.
 
+Every node of one cluster runs the same firmware version. A cluster of mixed versions is
+not supported and is not a design goal: a node is free to drop a newer frame of a kind it
+knows, and no frame is shaped to keep an older node listening.
+
 Broadcast, not multicast. There are at most eight nodes and each needs every frame, so a
 group address buys nothing for them. It costs something: the board's own Ethernet glue
 installs no multicast MAC filter, and a switch with IGMP snooping and no querier stops
