@@ -4,7 +4,7 @@ import type { ClusterInfo, ClusterInfoNode, ClusterInputs, ClusterInputsNode, Cl
 import type { WsEvent } from '../api/ws'
 import { clusterStatus } from '../cluster-feed'
 import { settle } from '../fresh-source'
-import { useLive } from '../hooks'
+import { RECONCILE_MS, useLive } from '../hooks'
 import { NAMES_FRESH_MS } from '../rule-completion'
 import {
   type ClusterNames,
@@ -31,7 +31,6 @@ interface Frames {
 type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
 type NodeKind = 'lamps' | 'inputs'
 
-const RECONCILE_MS = 60_000
 const HTTP_NOT_FOUND = 404
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
 const LOADERS: Record<NodeKind, (node: number) => Promise<unknown[]>> = {
@@ -81,15 +80,20 @@ function nameReads(setNames: SetNames, enqueue: Enqueue) {
       return { ...now, [kind]: map }
     })
   }
+  const forgetRecords = () => setNames((now) => ({ ...now, channels: null, scenes: null }))
   const wanted = (want: Wanted) => {
     if (want.records) records()
     want.lamps.forEach((n) => node('lamps', n))
     want.inputs.forEach((n) => node('inputs', n))
   }
-  return { records, node, forget, wanted }
+  return { records, node, forget, forgetRecords, wanted }
 }
 
 type NameReads = ReturnType<typeof nameReads>
+
+function stoppable(enqueue: Enqueue, live: { current: boolean }): Enqueue {
+  return (key, task) => enqueue(key, async () => (live.current ? task() : undefined))
+}
 
 function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: NameReads): void {
   moved.filter((n) => wanted.includes(n)).forEach((n) => reads.node(kind, n))
@@ -99,7 +103,10 @@ function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: Na
 function takeFrame(event: WsEvent, w: Wanted, f: Frames, reads: NameReads): void {
   if (event.type === 'ClusterInfo' && event.payload) {
     const after = (event.payload as ClusterInfo).nodes
-    if (infoMoved(f.info, after) && w.records) reads.records()
+    if (infoMoved(f.info, after)) {
+      if (w.records) reads.records()
+      else reads.forgetRecords()
+    }
     f.info = after
   } else if (event.type === 'ClusterLamps' && event.payload) {
     const after = (event.payload as ClusterLamps).nodes
@@ -136,7 +143,11 @@ export function useClusterNames(refs: ClusterRef[]): { names: ClusterNames; refr
   const wantRef = useRef(want)
   wantRef.current = want
   const frames = useRef<Frames>({ info: null, lamps: null, inputs: null })
-  const reads = useRef(nameReads(setNames, serialQueue())).current
+  const live = useRef(true)
+  const readsRef = useRef<NameReads | null>(null)
+  readsRef.current ??= nameReads((f) => { if (live.current) setNames(f) }, stoppable(serialQueue(), live))
+  const reads = readsRef.current
+  useEffect(() => () => void (live.current = false), [])
   const own = useOwnRefresh(wantRef, frames, reads)
   const onEvent = (event: WsEvent): boolean => {
     if (OWN_DEVICE_TYPES.has(event.type)) own.ownInputs()
