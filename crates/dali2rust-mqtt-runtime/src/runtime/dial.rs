@@ -7,7 +7,7 @@ use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::BusSubscriberRx;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::liveness::monotonic_ms;
-use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttError, MqttLink};
+use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttLink};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{plan_discovery, DiscoveryJob};
@@ -187,7 +187,7 @@ fn begin_session(
 ) -> bool {
     let announced = topics_of(dial.settings);
     let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
-    let sent = match announce_both(client.as_mut(), &announced, face.as_deref()) {
+    let sent = match announce_and_subscribe(client.as_mut(), &announced) {
         Ok(sent) => sent,
         Err(e) => {
             log::warn!("mqtt: could not announce on a fresh session: {e:?}");
@@ -209,12 +209,6 @@ fn begin_session(
     true
 }
 
-fn announce_both(client: &mut dyn MqttClient, topics: &HaTopics, face: Option<&FaceSync>) -> Result<Vec<(String, u32)>, MqttError> {
-    let mut sent = announce_and_subscribe(client, topics)?;
-    sent.extend(announce_face(client, face)?);
-    Ok(sent)
-}
-
 fn take_face(session: &mut Session, role: &Role, face: Option<Box<FaceSync>>) {
     session.role = role.clone();
     if let Some(face) = face.as_deref() {
@@ -225,44 +219,28 @@ fn take_face(session: &mut Session, role: &Role, face: Option<Box<FaceSync>>) {
 
 #[inline(never)]
 fn follow_role(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) {
-    let switched = session.role.identity() == dial.role.identity() || switch_face(client, session, topics, dial);
-    session.role = if switched { dial.role.clone() } else { Role::Own };
-    if session.face.is_none() {
+    if session.role.identity() != dial.role.identity() {
+        switch_face(client, session, topics, dial);
+    }
+    session.role = dial.role.clone();
+    if let Some(face) = session.face.as_deref_mut() {
+        announce_face(client, face, &mut session.subscriptions);
+    }
+    if session.retiring.is_some() {
         session.retiring = session.retiring.take().and_then(|retiring| retiring.sparing(dial.role.shown_tag()));
     }
 }
 
-fn switch_face(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) -> bool {
+fn switch_face(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, dial: DialFacts<'_>) {
     let held = session.face.take();
     if let Some(held) = held.as_deref() {
         drop_face_subscriptions(client, session, held);
     }
     let left = leave_face(client, held, Leaving::between(&session.role, dial.role), monotonic_ms());
     session.retiring = carry_retirement(left, session.retiring.take());
-    let Some(identity) = dial.role.identity() else {
-        refilter_rule_topics(client, session, topics, None);
-        return true;
-    };
-    let face = FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms());
-    refilter_rule_topics(client, session, topics, Some(&*face));
-    match announce_face(client, Some(&*face)) {
-        Ok(sent) => {
-            sent.iter().for_each(|(filter, message_id)| session.subscriptions.sent(filter, *message_id));
-            session.retiring = session.retiring.take().and_then(|retiring| retiring.sparing(Some(identity.tag)));
-            session.face = Some(face);
-            true
-        }
-        Err(e) => {
-            log::warn!("mqtt: could not announce the cluster's face: {e:?}");
-            refilter_rule_topics(client, session, topics, None);
-            false
-        }
-    }
-}
-
-fn refilter_rule_topics(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTopics, face: Option<&FaceSync>) {
+    session.face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
     session.filters = BridgeFilters::of(topics);
-    if let Some(face) = face {
+    if let Some(face) = session.face.as_deref() {
         session.filters.add_face(&face.topics);
     }
     session.rule_topics.refilter(client, &mut session.subscriptions, &session.filters);

@@ -422,3 +422,30 @@ fn a_face_whose_announcement_failed_announces_again_in_the_same_session() {
     wait_until({ let mock = Arc::clone(&node.mock); move || cluster_filters(&mock) == face_filters() }, WAIT_S);
     assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
 }
+
+#[test]
+fn a_face_left_before_its_subscriptions_went_through_leaves_no_online_and_no_subscription_behind() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    node.mock.fail_next_subscribes(u32::MAX);
+    cluster.set_face(ClusterFace::Publishing);
+    wait_for_payload(&node.mock, &cluster_availability(), "online");
+    cluster.set_face(ClusterFace::Off);
+    wait_for_payload(&node.mock, &cluster_availability(), "offline");
+    node.mock.fail_next_subscribes(0);
+    let mock = Arc::clone(&node.mock);
+    assert!(remains_false_for(move || !cluster_filters(&mock).is_empty() || last_on(&mock, &cluster_availability()).as_deref() != Some("offline"), QUIET));
+}
+
+#[test]
+fn a_face_whose_subscriptions_failed_completes_them_in_the_same_session() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    node.mock.fail_next_subscribes(2);
+    cluster.set_face(ClusterFace::Publishing);
+    wait_until({ let mock = Arc::clone(&node.mock); move || cluster_filters(&mock) == face_filters() }, WAIT_S);
+    assert_eq!(node.mock.published_on(&cluster_availability()).len(), 1, "online is said once");
+    assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
+}

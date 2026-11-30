@@ -139,6 +139,7 @@ impl BridgeFilters {
 #[derive(Debug, Default)]
 pub(crate) struct RuleFollow {
     followed: Vec<String>,
+    subscribed: Vec<String>,
     own: Vec<String>,
 }
 
@@ -157,12 +158,17 @@ impl RuleFollow {
 
     pub(crate) fn refilter(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters) {
         self.own.retain(|topic| filters.owns(topic));
-        let (owned, kept): (Vec<String>, Vec<String>) = std::mem::take(&mut self.followed).into_iter().partition(|topic| filters.owns(topic));
-        for topic in &owned {
-            let _ = unfollow(client, subscriptions, topic);
+        for topic in std::mem::take(&mut self.followed) {
+            if filters.owns(&topic) {
+                let _ = self.release(client, subscriptions, &topic);
+                self.own.push(topic);
+            } else if filters.covers(&topic) {
+                let _ = self.release(client, subscriptions, &topic);
+                self.followed.push(topic);
+            } else if self.subscribed.contains(&topic) {
+                self.followed.push(topic);
+            }
         }
-        self.own.extend(owned);
-        self.followed = kept.into_iter().filter(|topic| subscriptions.holds(topic)).collect();
     }
 
     pub(crate) fn follow(
@@ -172,7 +178,9 @@ impl RuleFollow {
         wanted: &[String],
         filters: &BridgeFilters,
     ) -> u32 {
-        self.followed.retain(|topic| wanted.contains(topic) || !unfollow(client, subscriptions, topic));
+        let mut followed = std::mem::take(&mut self.followed);
+        followed.retain(|topic| wanted.contains(topic) || !self.release(client, subscriptions, topic));
+        self.followed = followed;
         self.own.retain(|topic| wanted.contains(topic));
         let mut refused = 0;
         for topic in wanted {
@@ -183,11 +191,26 @@ impl RuleFollow {
                 log::warn!("mqtt: rule topic {topic} is one this bridge publishes; not subscribed");
                 self.own.push(topic.clone());
                 refused += 1;
-            } else if filters.covers(topic) || subscribe(client, subscriptions, topic) {
+            } else if filters.covers(topic) {
+                self.followed.push(topic.clone());
+            } else if subscribe(client, subscriptions, topic) {
+                self.subscribed.push(topic.clone());
                 self.followed.push(topic.clone());
             }
         }
         refused
+    }
+
+    fn release(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, topic: &str) -> bool {
+        if !self.subscribed.iter().any(|held| held == topic) {
+            return true;
+        }
+        if client.unsubscribe(topic).is_err() {
+            return false;
+        }
+        subscriptions.forget(topic);
+        self.subscribed.retain(|held| held != topic);
+        true
     }
 }
 
@@ -196,16 +219,6 @@ fn subscribe(client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, top
         return false;
     };
     subscriptions.sent(topic, message_id);
-    true
-}
-
-fn unfollow(client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, topic: &str) -> bool {
-    if subscriptions.holds(topic) {
-        if client.unsubscribe(topic).is_err() {
-            return false;
-        }
-        subscriptions.forget(topic);
-    }
     true
 }
 
@@ -270,6 +283,31 @@ mod tests {
 
     fn bridge() -> BridgeFilters {
         BridgeFilters::of(&HaTopics::new("homeassistant", "dali", "ctl1"))
+    }
+
+    fn with_face() -> BridgeFilters {
+        let mut filters = bridge();
+        filters.add_face(&FaceTopics::new("homeassistant", "dali", 7));
+        filters
+    }
+
+    #[test]
+    fn a_switch_leaves_the_rule_subscriptions_a_fresh_session_with_that_role_would_hold() {
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = topics(&["dali/dali-cluster-00000007/ch/3/set", "other"]);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        assert_eq!(mock.active_subscriptions(), wanted);
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.active_subscriptions(), topics(&["other"]), "the face's filter carries the covered topic");
+        assert!(follow.complete(&wanted));
+        follow.refilter(&mut client, &mut subscriptions, &bridge());
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        let mut held = mock.active_subscriptions();
+        held.sort();
+        assert_eq!(held, wanted, "a topic the face no longer covers is subscribed again");
+        assert!(follow.complete(&wanted));
     }
 
     #[test]

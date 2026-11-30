@@ -5,11 +5,12 @@ use dali2rust_api::ha::face::{FaceDevice, FaceTopics};
 use dali2rust_api::http::cluster_info_state::{ClusterInfoSource, ClusterView};
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
-use dali2rust_platform::mqtt::{MqttClient, MqttError, MqttQos};
+use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{announce_online, PAYLOAD_ONLINE};
+use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::WORKER_STACK;
 
 mod channels;
@@ -48,6 +49,7 @@ pub(crate) struct FaceSync {
     checked_ms: Option<u32>,
     wake: bool,
     pub(crate) echo_online: bool,
+    online_said: bool,
     records: [Option<(ClusterInfoSource, Option<u32>)>; NODES],
     channels_due: u128,
     channels: HashMap<u8, ChannelMark>,
@@ -65,6 +67,7 @@ impl FaceSync {
             checked_ms: None,
             wake: true,
             echo_online: false,
+            online_said: false,
             records: [None; NODES],
             channels_due: 0,
             channels: HashMap::new(),
@@ -172,11 +175,17 @@ pub(in crate::runtime) fn wake_face(out: &mut HaOut<'_>) {
     }
 }
 
-pub(in crate::runtime) fn announce_face(client: &mut dyn MqttClient, face: Option<&FaceSync>) -> Result<Vec<(String, u32)>, MqttError> {
-    let Some(face) = face else {
-        return Ok(Vec::new());
-    };
-    announce_online(client, &face.topics.availability_topic())?;
-    let subscribe = |filter: String| client.subscribe(&filter, MqttQos::AtLeastOnce).map(|message_id| (filter, message_id));
-    face.topics.command_subscriptions().into_iter().map(subscribe).collect()
+pub(in crate::runtime) fn announce_face(client: &mut dyn MqttClient, face: &mut FaceSync, subscriptions: &mut Subscriptions) {
+    if !face.online_said {
+        face.online_said = announce_online(client, &face.topics.availability_topic()).is_ok();
+    }
+    for filter in face.topics.command_subscriptions() {
+        if subscriptions.holds(&filter) {
+            continue;
+        }
+        match client.subscribe(&filter, MqttQos::AtLeastOnce) {
+            Ok(message_id) => subscriptions.sent(&filter, message_id),
+            Err(e) => log::warn!("mqtt: could not subscribe the cluster's {filter}: {e:?}"),
+        }
+    }
 }

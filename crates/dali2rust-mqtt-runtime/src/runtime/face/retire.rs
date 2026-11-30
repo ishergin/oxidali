@@ -16,10 +16,8 @@ pub(in crate::runtime) enum Leaving {
 
 impl Leaving {
     pub(in crate::runtime) fn between(held: &Role, next: &Role) -> Self {
-        match (held.identity(), next.identity()) {
-            (Some(held), Some(next)) if held.tag == next.tag => Self::Handover,
-            (Some(_), Some(_)) => Self::Retire,
-            (Some(_), None) if matches!(next, Role::Own) => Self::Retire,
+        match held.identity() {
+            Some(held) if next.shown_tag() != Some(held.tag) => Self::Retire,
             _ => Self::Handover,
         }
     }
@@ -73,5 +71,25 @@ pub(in crate::runtime) fn advance_retirement(out: &mut HaOut<'_>, now_ms: u32) {
     }
     if !retiring.topics.is_empty() {
         out.session.retiring = Some(retiring);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dali2rust_domain::registry::ClusterIdentity;
+
+    fn face(tag: u32) -> Role {
+        Role::Face { identity: ClusterIdentity { tag, name: format!("cluster {tag}") } }
+    }
+
+    #[test]
+    fn leaving_the_face_retracts_nothing_only_for_a_live_face_of_the_same_cluster() {
+        assert_eq!(Leaving::between(&face(1), &Role::Beside { tag: Some(1) }), Leaving::Handover);
+        assert_eq!(Leaving::between(&face(1), &face(1)), Leaving::Handover);
+        for next in [Role::Beside { tag: Some(2) }, Role::Beside { tag: None }, face(2), Role::Own] {
+            assert_eq!(Leaving::between(&face(1), &next), Leaving::Retire, "{next:?}");
+        }
+        assert_eq!(Leaving::between(&Role::Own, &face(1)), Leaving::Handover, "a node that was not the face leaves nothing");
     }
 }

@@ -77,6 +77,12 @@ publishes the same channels under the same topics.
   subscribes to or unsubscribes from the cluster's command topics and never reconnects for
   it.
 - A Home Assistant installation shows each node as its own device and the cluster as one
-  more, the latter only while some node is the face.
+  more, the latter only while some node is the face. A node whose bridge is off or has no
+  broker is not in Home Assistant at all; no other node shows its lamps or inputs.
+- A channel or cluster-scene command sent while no node is subscribed to the cluster's
+  command topics is lost; the face's design bounds that gap during a handover.
+- Retained topics a broker holds for entities that no node publishes any more — another
+  node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
+  availability — stay there; the firmware does not clean them.
 - The design of the face is in
   [`home-assistant-face`](../../product-design/runtime-modules/cluster/home-assistant-face.md).
