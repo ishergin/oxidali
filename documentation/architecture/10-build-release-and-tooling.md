@@ -116,7 +116,8 @@ abort the boot where no `cargo check` sees it. Experiments layer on top
 | `LWIP_TCP_SND_BUF_DEFAULT`, `_WND_DEFAULT` | `23040` | 16 × MSS keeps fast retransmit reachable; no window scaling on a wired LAN; the buffers are in PSRAM ([ADR-029](decisions/ADR-029-network-buffers-in-psram-and-a-measured-receive-ring.md)) |
 | `LWIP_TCP_RECVMBOX_SIZE` | `18` | window / MSS + 2: a smaller mailbox refuses the rest of the window and the sender waits for a retransmit |
 | `LWIP_TCP_OOSEQ_MAX_PBUFS` | `4` | out-of-order segments held per connection; with lwIP in PSRAM ESP-IDF's default would be unbounded |
-| `LWIP_MAX_SOCKETS` | `16` | ≥ httpd's `max_open_sockets` ([02](02-runtime-and-threading.md)) + its 3 internal descriptors, or `httpd_start` fails and the boot aborts |
+| `LWIP_MAX_SOCKETS` | `20` | httpd's `max_open_sockets` ([02](02-runtime-and-threading.md)) + its 3 internal descriptors — below that `httpd_start` fails and the boot aborts — plus one each for MQTT, the cluster's datagram socket, the standby's config pull, the OTA client, the cluster relay and a cluster port change that binds the new socket before it closes the old, and one spare |
+| `LWIP_UDP_RECVMBOX_SIZE` | `32` | the cluster's socket holds a burst from seven neighbours — commands sent twice, info, lamp and input pages — until `cluster_rx` reads it; ESP-IDF's default of 6 drops the rest in silence ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md)) |
 | `FREERTOS_HZ` | `1000` | short sleeps park instead of spinning ([02](02-runtime-and-threading.md)) |
 | `ESP_MAIN_TASK_STACK_SIZE` | `12288` | `main` runs the composition boot and returns; the heartbeat runs on the census thread, and `main`'s stack is freed |
 | `ESP_SYSTEM_EVENT_TASK_STACK_SIZE` | `3072` | the event loop task runs the Ethernet and IP handlers, well under a kilobyte deep |

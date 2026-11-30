@@ -430,8 +430,8 @@ keeps its own input entities. The design is in
 
 - ADR-032's fourth decision changes: the cluster's sender is the board, whose MAC travels
   in the datagram header, and the bus envelope's `cluster_origin_id` is not stamped.
-- The UDP receive mailbox, today at the ESP-IDF default, and the socket count are raised in
-  `sdkconfig.p4.defaults`, which only a flash proves.
+- The UDP receive mailbox and the socket count are raised in `sdkconfig.p4.defaults`
+  ([10](../10-build-release-and-tooling.md) §sdkconfig), which only a flash proves.
 - The cluster's counters are a block in `/api/v1/stats`, and its worker one more command,
   event and confirmation subscriber in `/api/v1/diagnostics`, as the rules worker is one
   more confirmation subscriber for the refusals the cluster worker answers later. The
