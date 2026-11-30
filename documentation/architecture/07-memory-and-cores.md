@@ -50,6 +50,9 @@ flash, XIP and cache discipline → [08](08-dali-phy-and-transport.md); threadin
   next state and info sets in PSRAM as well. The input cache holds two sets of 32 devices
   × 32 instances and the last eight events of the board's run for each node slot, about
   37 KiB a node and under 300 KiB for all eight, a ceiling its size test holds.
+- The cluster sender's own state is placed in PSRAM when its thread starts, and the block
+  round keeps the offers of its take-back, one held record per number of the block, in a
+  PSRAM scratch it fills in place, so no turn of the sender holds either on its stack.
 - A relayed write is a fixed-size job of about 680 B — a path of at most 64 B and a body
   of at most 512 B, a longer one refused `413` — built on the httpd stack and boxed, so it
   lands in PSRAM; the queue holds at most eight. The request and the neighbour's answer are
@@ -145,7 +148,9 @@ unless named.
   budget taken from a run is the deepest seen, never the task's peak: a later breach by tens
   of bytes is first read as a deeper run, not as a change in the code.
 - `StackLowWater` (`dali2rust-bsp::stack_probe`) names the path the census cannot: the
-  registry worker samples once per turn, tagged with the payload kind that just ran.
+  registry worker samples once per turn, tagged with the payload kind that just ran, and
+  the WebSocket worker after each branch it ran: the event fan-out, the cluster frames, the
+  sniffer and log flushes and each snapshot, tagged with its channel.
 - The census line (`task stack hwm (B free…): <task>=<bytes> …`), the boot-stage lines
   (`boot heap [<stage>]: internal free=…`, `internal heap before httpd: free=…`) and the
   heap-census lines (`boot heap census|sizes|top|spans|rust|large [<stage>] …`) are parsed by the
@@ -195,10 +200,10 @@ unless named.
 - The display worker's stack is 6 KiB, so it never holds a registry view; a fat view is
   not made safe by being read quickly. It reads a small `Copy` sample: the registry's
   counts, the poller's settings and the adapter gate come from `display_sample_parts`
-  under one read lock, so one screen shows one instant; the cluster node comes from
-  `ClusterPresenceReadPort` as its mode, number, split-pair fault and heard-of-known
-  counts: an off cluster costs one own-status read, and the heard nodes are read only
-  while the node runs; everything else on the screen is an atomic load, assembled in
+  under one read lock, so one screen shows one instant; the cluster node comes from one
+  `glance()` of `ClusterPresenceReadPort`, its mode, number, split-pair fault and
+  heard-of-known counts read under one lock from one roster, never the whole own status
+  or a node view; everything else on the screen is an atomic load, assembled in
   `dali2rust-adapters/src/runtime/display_source.rs`, so the display crate depends on no
   other runtime.
 

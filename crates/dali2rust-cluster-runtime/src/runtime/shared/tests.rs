@@ -561,3 +561,43 @@ fn a_rebooted_neighbour_first_heard_through_its_hello_is_news_with_the_same_flag
     deliver(&presence, &counters, &hello_of_epoch(1, 8, 1, true), presence.link(), START_MS + 1);
     assert!(presence.take_hello_news(), "a new boot has heard nothing of this node");
 }
+
+fn pulse_from(sender_mac: [u8; 6], installation: &str, node: u8, seq: u32) -> Vec<u8> {
+    let header = Header { cluster_tag: cluster_tag(NAME), sender_mac, boot_epoch: 7, node_no: node, seq };
+    let frame = Frame::Pulse(Pulse { cluster_name: NAME, installation, claim: NodeClaim::Holding, wire: node, wire_protection: true, flags: None });
+    let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
+    let len = encode(&header, &frame, &mut buffer).expect("a pulse fits");
+    buffer[..len].to_vec()
+}
+
+fn glance_at(presence: &ClusterPresence, now_ms: u32) -> PresenceGlance {
+    let state = presence.lock();
+    let glance = state.glance(&state.roster(now_ms, TIMING));
+    glance
+}
+
+#[test]
+fn a_glance_counts_the_other_nodes_heard_out_of_those_known_and_never_its_own_number() {
+    let presence = ClusterPresence::new(TIMING, fixed_boot_epoch(1));
+    let counters = ClusterCounters::default();
+    assert!(presence.settle(identity(0), None, TIMING.listen_ms(), START_MS).entered_running);
+    deliver(&presence, &counters, &pulse_from([2, 0, 0, 0, 0, 2], BARN, 2, 1), presence.link(), START_MS);
+    let later = START_MS + TIMING.liveness_ms() + 1;
+    deliver(&presence, &counters, &pulse_from([2, 0, 0, 0, 0, 1], BARN, 1, 1), presence.link(), later);
+    deliver(&presence, &counters, &pulse_from([2, 0, 0, 0, 0, 7], BARN, 0, 1), presence.link(), later);
+    let glance = glance_at(&presence, later);
+    assert_eq!(glance, PresenceGlance { mode: OwnMode::Running, node: 0, heard: 1, known: 2, split_pair: false });
+}
+
+#[test]
+fn a_glance_carries_the_split_pair_the_status_reports() {
+    let presence = ClusterPresence::new(TIMING, fixed_boot_epoch(1));
+    let counters = ClusterCounters::default();
+    assert!(presence.settle(identity(0), None, TIMING.listen_ms(), START_MS).entered_running);
+    let later = START_MS + 1;
+    deliver(&presence, &counters, &pulse_from([2, 0, 0, 0, 0, 7], HOUSE, 0, 1), presence.link(), later);
+    let glance = glance_at(&presence, later);
+    let state = presence.lock();
+    assert!(state.roster(later, TIMING).faults().split_pair);
+    assert_eq!(glance, PresenceGlance { mode: OwnMode::Running, node: 0, heard: 0, known: 0, split_pair: true });
+}

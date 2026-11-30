@@ -1,3 +1,6 @@
+use core::mem::MaybeUninit;
+
+use dali2rust_bsp::psram::PsramBox;
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordTakeBackCommand, ClusterTakenRecord};
 use dali2rust_domain::registry::{cluster_block, ClusterRecordReadPort, CLUSTER_RECORD_KINDS};
 
@@ -21,8 +24,15 @@ enum Phase {
 }
 
 pub(crate) struct BlockRound {
+    steps: RoundSteps,
+    offers: PsramBox<SlotOffers>,
+}
+
+pub(crate) struct RoundSteps {
     phase: Phase,
 }
+
+pub(crate) type SlotOffers = [Offer; BLOCK_SLOTS];
 
 #[derive(Clone, Copy)]
 pub(crate) struct RoundReads<'a> {
@@ -52,6 +62,11 @@ pub(crate) struct Offer {
 }
 
 impl Offer {
+    fn clear(&mut self) {
+        self.best = None;
+        self.floor = 0;
+    }
+
     fn take(&mut self, copy: Option<&HeldRecord>, floor: u32, live: Option<ClusterBirthMark>) {
         self.floor = self.floor.max(floor);
         let Some(copy) = copy.filter(|copy| live.is_none_or(|mark| mark == copy.mark)) else {
@@ -65,28 +80,43 @@ impl Offer {
 }
 
 impl BlockRound {
+    pub(crate) fn new() -> Self {
+        Self { steps: RoundSteps::new(), offers: placed_offers() }
+    }
+
+    pub(crate) const fn settled(&self) -> bool {
+        self.steps.settled()
+    }
+
+    pub(crate) fn advance(&mut self, turn: RoundTurn, reads: RoundReads<'_>) -> Vec<ClusterRecordTakeBackCommand> {
+        let since_ms = match self.steps.phase {
+            Phase::Listening { since_ms } => since_ms,
+            _ => turn.now_ms,
+        };
+        let heard = turn.running && every_member_heard(turn, since_ms, reads);
+        let offers = &mut self.offers;
+        self.steps.step(turn, (heard, reads.timing), || take_back_intents(turn, reads, Refresh::Allowed, offers))
+    }
+
+    pub(crate) fn late(&mut self, turn: RoundTurn, reads: RoundReads<'_>) -> Vec<ClusterRecordTakeBackCommand> {
+        if !turn.running || !self.settled() {
+            return Vec::new();
+        }
+        take_back_intents(turn, reads, Refresh::Withheld, &mut self.offers)
+    }
+
+    pub(crate) fn deadline(&self, timing: PresenceTiming) -> Option<u32> {
+        self.steps.deadline(timing)
+    }
+}
+
+impl RoundSteps {
     pub(crate) const fn new() -> Self {
         Self { phase: Phase::Idle }
     }
 
     pub(crate) const fn settled(&self) -> bool {
         matches!(self.phase, Phase::Settled)
-    }
-
-    pub(crate) fn advance(&mut self, turn: RoundTurn, reads: RoundReads<'_>) -> Vec<ClusterRecordTakeBackCommand> {
-        let since_ms = match self.phase {
-            Phase::Listening { since_ms } => since_ms,
-            _ => turn.now_ms,
-        };
-        let heard = turn.running && every_member_heard(turn, since_ms, reads);
-        self.step(turn, (heard, reads.timing), || take_back_intents(turn, reads, Refresh::Allowed))
-    }
-
-    pub(crate) fn late(&self, turn: RoundTurn, reads: RoundReads<'_>) -> Vec<ClusterRecordTakeBackCommand> {
-        if !turn.running || !self.settled() {
-            return Vec::new();
-        }
-        take_back_intents(turn, reads, Refresh::Withheld)
     }
 
     pub(crate) fn step(
@@ -110,7 +140,7 @@ impl BlockRound {
         intents
     }
 
-    pub(crate) fn deadline(&self, timing: PresenceTiming) -> Option<u32> {
+    fn deadline(&self, timing: PresenceTiming) -> Option<u32> {
         match self.phase {
             Phase::Listening { since_ms } => Some(since_ms.wrapping_add(timing.block_round_ms())),
             Phase::Applying { sent_ms, .. } => Some(sent_ms.wrapping_add(timing.info_coalesce_ms())),
@@ -159,29 +189,28 @@ fn every_member_heard(turn: RoundTurn, since_ms: u32, reads: RoundReads<'_>) -> 
     })
 }
 
-fn offers(turn: RoundTurn, reads: RoundReads<'_>, kind: ClusterRecordKind) -> [Offer; BLOCK_SLOTS] {
+fn gather_offers(turn: RoundTurn, reads: RoundReads<'_>, kind: ClusterRecordKind, offers: &mut SlotOffers) {
     let first = *cluster_block(turn.own).start();
     let live: [Option<ClusterBirthMark>; BLOCK_SLOTS] =
         core::array::from_fn(|index| reads.records.cluster_record(kind, first.saturating_add(index as u8)).map(|view| view.mark));
-    let mut offers: [Offer; BLOCK_SLOTS] = Default::default();
+    offers.iter_mut().for_each(Offer::clear);
     for node in (0..NODE_COUNT).filter(|node| *node != turn.own) {
         let Some(view) = reads.presence.heard_node(node) else {
             continue;
         };
         reads.info.with_shown(node, turn.now_ms, |set, held| {
             if speaks_for_itself(&view, &held) {
-                offer_of(set, (turn.own, kind), &live, &mut offers);
+                offer_of(set, (turn.own, kind), &live, offers);
             }
         });
     }
-    offers
 }
 
 pub(crate) fn offer_of(
     set: &InfoSet,
     (own, kind): (u8, ClusterRecordKind),
     live: &[Option<ClusterBirthMark>; BLOCK_SLOTS],
-    offers: &mut [Offer; BLOCK_SLOTS],
+    offers: &mut SlotOffers,
 ) {
     if set.own() != own {
         return;
@@ -198,11 +227,17 @@ pub(crate) fn offer_of(
     }
 }
 
-fn take_back_intents(turn: RoundTurn, reads: RoundReads<'_>, refresh: Refresh) -> Vec<ClusterRecordTakeBackCommand> {
+fn take_back_intents(
+    turn: RoundTurn,
+    reads: RoundReads<'_>,
+    refresh: Refresh,
+    offers: &mut SlotOffers,
+) -> Vec<ClusterRecordTakeBackCommand> {
     let first = *cluster_block(turn.own).start();
     let mut intents = Vec::new();
     for kind in CLUSTER_RECORD_KINDS {
-        for (number, offer) in (first..).zip(offers(turn, reads, kind)) {
+        gather_offers(turn, reads, kind, offers);
+        for (number, offer) in (first..).zip(offers.iter()) {
             intents.extend(intent(reads.records, (kind, number), offer, refresh));
         }
     }
@@ -212,7 +247,7 @@ fn take_back_intents(turn: RoundTurn, reads: RoundReads<'_>, refresh: Refresh) -
 pub(crate) fn intent(
     records: &dyn ClusterRecordReadPort,
     (kind, number): (ClusterRecordKind, u8),
-    offer: Offer,
+    offer: &Offer,
     refresh: Refresh,
 ) -> Option<ClusterRecordTakeBackCommand> {
     let memory = records.cluster_generation(kind, number);
@@ -222,6 +257,18 @@ pub(crate) fn intent(
         (_, None) => false,
     };
     let raises = offer.floor > memory;
-    let record = offer.best.filter(|_| takes).map(|best| ClusterTakenRecord { mark: best.mark, revision: best.revision, name: best.name });
+    let record = offer.best.as_ref().filter(|_| takes).map(|best| ClusterTakenRecord { mark: best.mark, revision: best.revision, name: best.name.clone() });
     (takes || raises).then_some(ClusterRecordTakeBackCommand { kind, number, generation_floor: offer.floor, record })
+}
+
+fn placed_offers() -> PsramBox<SlotOffers> {
+    // SAFETY: the loop writes each of the `BLOCK_SLOTS` offers of the place once and reads none.
+    unsafe {
+        PsramBox::new_with(|place: &mut MaybeUninit<SlotOffers>| {
+            let first = place.as_mut_ptr().cast::<Offer>();
+            for index in 0..BLOCK_SLOTS {
+                first.add(index).write(Offer::default());
+            }
+        })
+    }
 }

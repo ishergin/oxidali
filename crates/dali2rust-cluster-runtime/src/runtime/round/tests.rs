@@ -5,6 +5,7 @@ use dali2rust_domain::registry::{ClusterRecordNumbers, ClusterRecordView};
 use super::*;
 use crate::frame::{ChannelPart, InfoElement, PartFlags, Record, RecordRef};
 use crate::info::placed_set;
+use crate::runtime::fixed_boot_epoch;
 
 const TIMING: PresenceTiming = PresenceTiming::every_ms(100);
 const KIND: ClusterRecordKind = ClusterRecordKind::Channel;
@@ -20,7 +21,7 @@ fn one_intent() -> Vec<ClusterRecordTakeBackCommand> {
 
 #[test]
 fn the_round_listens_until_every_member_was_heard_or_one_round_passed() {
-    let mut round = BlockRound::new();
+    let mut round = RoundSteps::new();
     assert!(round.step(turn(0), (false, TIMING), || panic!("nothing is offered while listening")).is_empty());
     assert!(!round.settled());
     assert_eq!(round.deadline(TIMING), Some(TIMING.block_round_ms()));
@@ -31,7 +32,7 @@ fn the_round_listens_until_every_member_was_heard_or_one_round_passed() {
 
 #[test]
 fn a_round_whose_members_were_all_heard_settles_before_its_bound() {
-    let mut round = BlockRound::new();
+    let mut round = RoundSteps::new();
     round.step(turn(0), (false, TIMING), Vec::new);
     assert!(round.step(turn(10), (true, TIMING), Vec::new).is_empty());
     assert!(round.settled());
@@ -39,7 +40,7 @@ fn a_round_whose_members_were_all_heard_settles_before_its_bound() {
 
 #[test]
 fn take_backs_are_sent_again_until_none_is_wanted_and_at_most_three_times() {
-    let mut round = BlockRound::new();
+    let mut round = RoundSteps::new();
     round.step(turn(0), (false, TIMING), Vec::new);
     assert_eq!(round.step(turn(5), (true, TIMING), one_intent).len(), 1);
     assert!(!round.settled(), "nothing is issued before the registry holds what was taken back");
@@ -53,7 +54,7 @@ fn take_backs_are_sent_again_until_none_is_wanted_and_at_most_three_times() {
 
 #[test]
 fn leaving_running_starts_the_round_again() {
-    let mut round = BlockRound::new();
+    let mut round = RoundSteps::new();
     round.step(turn(0), (true, TIMING), Vec::new);
     assert!(round.settled());
     round.step(RoundTurn { running: false, ..turn(1) }, (true, TIMING), || panic!("not running"));
@@ -88,7 +89,7 @@ impl ClusterRecordReadPort for Registry {
 }
 
 fn wanted_with(registry: &Registry, best: Option<HeldRecord>, floor: u32, refresh: Refresh) -> Option<(u32, Option<u32>)> {
-    let command = intent(registry, (KIND, NUMBER), Offer { best, floor }, refresh)?;
+    let command = intent(registry, (KIND, NUMBER), &Offer { best, floor }, refresh)?;
     Some((command.generation_floor, command.record.map(|record| record.mark.generation)))
 }
 
@@ -242,4 +243,15 @@ fn a_contested_node_takes_nothing_back() {
     assert!(takes_block(true, BlockState::Settled));
     assert!(!takes_block(true, BlockState::Contested));
     assert!(!takes_block(false, BlockState::Listening));
+}
+
+#[test]
+fn offers_left_from_an_earlier_kind_or_round_are_cleared_before_a_kind_is_gathered() {
+    let (presence, info) = (ClusterPresence::new(TIMING, fixed_boot_epoch(1)), ClusterInfo::new());
+    let registry = Registry { live: None, memory: 0 };
+    let reads = RoundReads { presence: &presence, info: &info, records: &registry, timing: TIMING };
+    let mut offers = placed_offers();
+    offers.iter_mut().for_each(|offer| *offer = Offer { best: Some(held(3, 1, 1)), floor: 3 });
+    let intents = take_back_intents(turn(0), reads, Refresh::Allowed, &mut offers);
+    assert!(intents.is_empty(), "no node is heard, so nothing is offered: {intents:?}");
 }

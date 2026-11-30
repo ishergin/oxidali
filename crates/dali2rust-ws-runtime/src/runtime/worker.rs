@@ -20,6 +20,8 @@ use dali2rust_api::http::stats_state::StatsHttpState;
 use dali2rust_bus::{BusFrame, BusSubscriberRx, EventInboxProbe};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject};
 use dali2rust_bsp::log_ring::LogRing;
+use dali2rust_bsp::stack_probe::StackLowWater;
+use dali2rust_bsp::std_thread_stack::EVENT_WORKER_STACK;
 use dali2rust_platform::dali::{SnifferRecord, SnifferTap};
 use dali2rust_platform::logs::{LogLevel, LogLine};
 
@@ -43,6 +45,8 @@ const LOGS_BATCH_MAX: usize = 16;
 const STATS_SNAPSHOT_INTERVAL: Duration = Duration::from_secs(5);
 const DIAGNOSTICS_SNAPSHOT_INTERVAL: Duration = Duration::from_secs(2);
 const HEALTH_SNAPSHOT_INTERVAL: Duration = Duration::from_secs(2);
+
+static WORKER_STACK: StackLowWater = StackLowWater::new("ws_worker", EVENT_WORKER_STACK);
 
 pub struct WsWorkerPorts {
     pub stats: Arc<dyn StatsHttpState>,
@@ -131,7 +135,7 @@ pub fn spawn_ws_worker(
 ) -> std::thread::JoinHandle<()> {
     dali2rust_bsp::esp_thread::spawn_named_stack_in(
         c"ws_worker",
-        dali2rust_bsp::std_thread_stack::EVENT_WORKER_STACK,
+        EVENT_WORKER_STACK,
         dali2rust_bsp::esp_thread::StackHome::ExternalOnXip,
         move || run(ev_rx, inbox, sniffer_rx, tap, hub, ports, clock_ms),
     )
@@ -254,6 +258,7 @@ fn drain_events(
         fan_out_envelope(hub, &envelope, now_ms);
     }
     burst.release_burst();
+    WORKER_STACK.note("events");
     broadcast_cluster(hub, ports, moved, now_ms);
 }
 
@@ -273,6 +278,7 @@ fn broadcast_cluster(hub: &WsHub, ports: &WsWorkerPorts, moved: ClusterMoved, no
     if moved.inputs {
         hub.broadcast(Channel::Cluster, &cluster_inputs_frame(ports.cluster_inputs.as_ref(), now_ms));
     }
+    WORKER_STACK.note("cluster");
 }
 
 fn push_event(burst: &mut BurstCoalescer, frame: BusFrame, moved: ClusterMoved) -> ClusterMoved {
@@ -319,9 +325,11 @@ fn tick(
     hub.reap_closed();
     if Timers::due(&mut timers.sniffer_flush, now, SNIFFER_FLUSH_INTERVAL) {
         flush_sniffer(hub, tap, sniffer_rx, decoder, clock_ms, &mut drains.last_tap_dropped);
+        WORKER_STACK.note("sniffer");
     }
     if Timers::due(&mut timers.logs_flush, now, LOGS_FLUSH_INTERVAL) {
         flush_logs(hub, &mut drains.logs, clock_ms);
+        WORKER_STACK.note("logs");
     }
     snapshot_if_due(hub, &mut timers.stats, now, STATS_SNAPSHOT_INTERVAL, Channel::Stats, || {
         stats_snapshot_frame(ports.stats.as_ref(), clock_ms())
@@ -344,6 +352,7 @@ fn snapshot_if_due(
 ) {
     if Timers::due(slot, now, every) && hub.any_subscriber(channel) {
         hub.broadcast(channel, &frame());
+        WORKER_STACK.note(channel.as_str());
     }
 }
 

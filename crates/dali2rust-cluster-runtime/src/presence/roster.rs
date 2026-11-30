@@ -185,10 +185,14 @@ impl<'a> Roster<'a> {
         self.names_a_chain(node, wire) || (wire != node && self.named_by_others(node))
     }
 
+    pub fn split_pair(&self) -> bool {
+        self.own.holds(self.own.node_no) && self.split_with_this_node()
+    }
+
     pub fn faults(&self) -> OwnFaults {
         let own = self.own;
         OwnFaults {
-            split_pair: own.holds(own.node_no) && self.split_with_this_node(),
+            split_pair: self.split_pair(),
             wire_chain: self.chained(own.node_no, own.wire),
             unprotected_wire: self.unprotected_wire(),
         }

@@ -186,7 +186,7 @@ struct Links {
 }
 
 fn run_sender(inbox: BusSubscriberRx, ports: &ClusterWorkerPorts, links: Links) {
-    let mut node = NodeSender::new(ports, links);
+    let mut node = placed_sender(ports, links);
     SENDER_STACK.note("start");
     loop {
         node.advance(monotonic_ms());
@@ -200,6 +200,11 @@ fn run_sender(inbox: BusSubscriberRx, ports: &ClusterWorkerPorts, links: Links) 
             return;
         }
     }
+}
+
+#[inline(never)]
+fn placed_sender(ports: &ClusterWorkerPorts, links: Links) -> PsramBox<NodeSender<'_>> {
+    PsramBox::new(NodeSender::new(ports, links))
 }
 
 struct Bound {

@@ -848,6 +848,7 @@ class _HomeAssistantSettings(_Namespace):
         "enabled", "broker_host", "broker_port", "broker_username",
         "discovery_prefix", "state_topic_prefix", "controller_id",
         "publish_qos", "retain_state", "retain_discovery", "expose_input_devices",
+        "show_cluster",
     )
 
     def get(self) -> dict:
