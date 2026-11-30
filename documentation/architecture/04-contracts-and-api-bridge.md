@@ -71,8 +71,9 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   flags — accepts single lamps, shares input events — is version 2, the flags after the
   version-1 body; a version-1 pulse decodes with the flags not known, never as yes. A node
   built before a kind's version 2 drops that kind's version-2 frames as an unknown version;
-  for the pulse that means it hears a node that announces its flags as silent, so the
-  nodes of one cluster move to the second pulse version together. Every kind has golden bytes in a
+  for the pulse that means it hears a node that announces its flags as silent. That is
+  accepted: every node of one cluster runs the same firmware version, and a cluster of
+  mixed versions is not supported (ADR-035). Every kind has golden bytes in a
   test and every enum on the wire its variant order, so a reused contract type that
   changes shape or order changes them too.
 - A value outside its range is refused by the encoder and rejects the frame in the
