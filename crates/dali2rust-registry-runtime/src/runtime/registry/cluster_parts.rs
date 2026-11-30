@@ -412,6 +412,7 @@ mod tests {
             accept_single_lamps: false,
             wire_protection: true,
             share_input_events: true,
+            leaves_contested_number: false,
         };
         body.patch(ClusterSettingsField::NodeNumber);
         ClusterPatch::Settings(body)

@@ -102,6 +102,7 @@ mod tests {
                 wire_chain: true,
                 unprotected_wire: true,
                 number_held_by: Some(WIDEST_BOARD.into()),
+                yields_number: true,
                 block: "contested",
                 home_assistant_face: ClusterFaceDto { state: ClusterFace::Elsewhere { node: u8::MAX }.rest_name(), node: Some(u8::MAX) },
             }

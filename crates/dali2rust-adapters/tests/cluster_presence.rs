@@ -12,7 +12,8 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{cluster_tag, decode, Frame, InfoElement};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
-use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink};
+use dali2rust_platform::slice_store::SliceStore;
+use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, UnreadableSlices};
 use serde_json::Value;
 
 const PULSE_PERIOD_MS: u32 = 250;
@@ -52,9 +53,19 @@ fn node_drawing(hub: &Arc<ClusterHub>, board: &Board, boot_epoch: EpochSource) -
 }
 
 fn node_timed(hub: &Arc<ClusterHub>, board: &Board, boot_epoch: EpochSource, timing: PresenceTiming) -> Node {
+    node_storing(hub, board, boot_epoch, timing, None)
+}
+
+fn node_storing(
+    hub: &Arc<ClusterHub>,
+    board: &Board,
+    boot_epoch: EpochSource,
+    timing: PresenceTiming,
+    slices: Option<Arc<dyn SliceStore>>,
+) -> Node {
     let binder = Arc::new(ClusterHubBinder::new(Arc::clone(hub), board.address));
     let cluster = ClusterComposition { binder, timing, boot_epoch, relay: RelayComposition::default() };
-    composed(MockNetworkLink::new(board.mac, Some(board.address), "cluster-node"), Some(cluster))
+    composed(MockNetworkLink::new(board.mac, Some(board.address), "cluster-node"), Some(cluster), slices)
 }
 
 fn next_pulse(hub: &ClusterHub) -> HubDatagram {
@@ -64,13 +75,13 @@ fn next_pulse(hub: &ClusterHub) -> HubDatagram {
         .expect("the node pulses")
 }
 
-fn composed(link: MockNetworkLink, cluster: Option<ClusterComposition>) -> Node {
+fn composed(link: MockNetworkLink, cluster: Option<ClusterComposition>, slices: Option<Arc<dyn SliceStore>>) -> Node {
     let (router, _hub, runtime) = build_http_test_stack(
         "0.1.0-test",
         Arc::new(Mutex::new(MockDaliTransport::new())),
         BusConfig::default(),
         DaliRuntimeConfig::default(),
-        None,
+        slices,
         &[],
         HttpTestPorts { network_link: Some(Arc::new(link)), cluster, ..HttpTestPorts::default() },
     );
@@ -215,7 +226,7 @@ fn a_switched_on_node_without_an_address_sends_nothing_and_says_why() {
         boot_epoch: fixed_boot_epoch(FIRST.epoch),
         relay: RelayComposition::default(),
     };
-    let node = composed(MockNetworkLink::new(FIRST.mac, None, "cluster-node"), Some(cluster));
+    let node = composed(MockNetworkLink::new(FIRST.mac, None, "cluster-node"), Some(cluster), None);
     node.join(0);
     assert!(try_wait_until(|| node.state() == "no_address", SETTLE), "state {}", node.state());
     assert!(node.status()["own"]["boot_epoch"].is_null(), "{:?}", node.status());
@@ -224,7 +235,7 @@ fn a_switched_on_node_without_an_address_sends_nothing_and_says_why() {
 
 #[test]
 fn a_composition_that_wires_no_cluster_port_shows_bind_failed() {
-    let node = composed(MockNetworkLink::new(FIRST.mac, Some(FIRST.address), "cluster-node"), None);
+    let node = composed(MockNetworkLink::new(FIRST.mac, Some(FIRST.address), "cluster-node"), None, None);
     node.join(0);
     assert!(try_wait_until(|| node.state() == "bind_failed", SETTLE), "state {}", node.state());
     assert!(node.status()["own"]["boot_epoch"].is_null(), "{:?}", node.status());
@@ -375,3 +386,72 @@ fn took_its_block_back(replaced: &Node, keeper: &Node, corridor: &Value) {
     let live = || keeper.part_link(1, 3) == "live";
     assert!(try_wait_until(live, ROUND), "{:?}", keeper.read("/api/v1/cluster/nodes/1/channel-parts"));
 }
+
+const ACCEPTED: u16 = 202;
+const INSTALLATION: &str = r#"{"controller_id":"site-a"}"#;
+const PAIR_SLICES: [&str; 2] = ["cluster_settings", "cluster_channel_parts"];
+
+fn pair_board(hub: &Arc<ClusterHub>, board: &Board) -> Node {
+    let slices: Arc<dyn SliceStore> = Arc::new(UnreadableSlices::default());
+    let node = node_storing(hub, board, fixed_boot_epoch(board.epoch), PresenceTiming::every_ms(QUICK_PULSE_MS), Some(slices));
+    node.send("PATCH", "/api/v1/settings/home-assistant", INSTALLATION);
+    node
+}
+
+impl Node {
+    fn stored_slice(&self, slice: &str) -> Vec<u8> {
+        let path = format!("/api/v1/config/slices/{slice}");
+        let stored = || {
+            let response = self.router.dispatch("GET", &path, &[]);
+            (response.status == OK).then(|| response.into_body_bytes())
+        };
+        assert!(try_wait_until(|| stored().is_some(), SETTLE), "{slice} was never stored");
+        stored().expect("stored")
+    }
+
+    fn import(&self, slice: &str, bytes: &[u8]) {
+        let response = self.router.dispatch("PUT", &format!("/api/v1/config/slices/{slice}"), bytes);
+        assert_eq!(response.status, ACCEPTED, "import of {slice}");
+        let accepted: Value = serde_json::from_slice(&response.into_body_bytes()).expect("JSON");
+        let path = format!("/api/v1/operations/{}", accepted["operation_id"].as_str().expect("an operation id"));
+        let done = || self.read(&path)["status"] == "succeeded";
+        assert!(try_wait_until(done, SETTLE), "{slice}: {:?}", self.read(&path));
+    }
+
+    fn own_field(&self, field: &str) -> Value {
+        self.status()["own"][field].clone()
+    }
+}
+
+fn split_pair_of(hub: &Arc<ClusterHub>) -> (Node, Node, Value) {
+    let (keeper, leaver) = (pair_board(hub, &FIRST), pair_board(hub, &SECOND));
+    keeper.join(0);
+    assert!(try_wait_until(|| keeper.block() == "settled", ROUND), "{:?}", keeper.status());
+    let corridor = keeper.send("POST", "/api/v1/cluster/channels", r#"{"name":"Corridor"}"#);
+    keeper.send("PUT", "/api/v1/cluster/channel-parts/0/3", &part_body(&corridor));
+    for slice in PAIR_SLICES {
+        leaver.import(slice, &keeper.stored_slice(slice));
+    }
+    let split = |node: &Node| node.own_field("split_pair") == true && node.block() == "contested";
+    assert!(try_wait_until(|| split(&keeper) && split(&leaver), ROUND), "{:?} {:?}", keeper.status(), leaver.status());
+    (keeper, leaver, corridor)
+}
+
+#[test]
+fn the_board_that_leaves_a_split_pair_takes_another_number_and_the_pair_s_records_stay_with_the_other() {
+    let hub = Arc::new(ClusterHub::new());
+    let (keeper, leaver, corridor) = split_pair_of(&hub);
+    assert_eq!((keeper.own_field("yields_number"), leaver.own_field("yields_number")), (Value::Bool(false), Value::Bool(true)));
+    let refused = leaver.router.dispatch("DELETE", "/api/v1/cluster/channels/0", br#"{"revision":1}"#).status;
+    assert_eq!(refused, CONFLICT, "a contested board edits no record");
+    leaver.patch(r#"{"node_number":1}"#);
+    let settled = |node: &Node| node.own_field("split_pair") == false && node.block() == "settled";
+    assert!(try_wait_until(|| settled(&keeper) && settled(&leaver), ROUND), "{:?} {:?}", keeper.status(), leaver.status());
+    let kept = keeper.read("/api/v1/cluster/channels/0");
+    assert_eq!((kept["source"].as_str(), &kept["birth_mark"]), (Some("own"), &corridor["birth_mark"]), "{kept:?}");
+    let heard = || leaver.read("/api/v1/cluster/channels/0")["source"] == "cached";
+    assert!(try_wait_until(heard, ROUND), "{:?}", leaver.read("/api/v1/cluster/channels/0"));
+    assert!(try_wait_until(|| leaver.stat("copies_stored_total") == 1, ROUND), "{:?}", leaver.read("/api/v1/stats"));
+    assert!(try_wait_until(|| leaver.part_link(1, 3) == "live", ROUND), "{:?}", leaver.read("/api/v1/cluster/nodes/1/channel-parts"));
+}
+

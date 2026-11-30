@@ -154,6 +154,7 @@ impl ClusterStatusHttpState for NullCluster {
             wire_chain: false,
             unprotected_wire: false,
             number_held_by: None,
+            yields_number: false,
             block: "off",
             home_assistant_face: ClusterFace::Off.into(),
         }

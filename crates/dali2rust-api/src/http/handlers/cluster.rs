@@ -28,6 +28,8 @@ type JsonObject = serde_json::Map<String, serde_json::Value>;
 const ONE_COMMIT: u32 = 1;
 const PORT_LIMIT: u64 = 1 << u16::BITS;
 
+const CONTESTED_BLOCK: &str = "contested";
+
 const READ_ONLY_KEYS: &[&str] = &["read_only", "block"];
 
 const WRITABLE_KEYS: &[&str] = &[
@@ -167,8 +169,9 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
         parse_cluster_patch(obj)
     }
 
-    fn execute(&self, data: ClusterPatchData) -> Result<(), HttpResponse> {
+    fn execute(&self, mut data: ClusterPatchData) -> Result<(), HttpResponse> {
         self.refuse_unprotecting_a_heard_wire(&data.settings)?;
+        data.settings.leaves_contested_number = leaves_contested_number(&data.settings, self.presence.own().block);
         let batch = self.build_batch(data);
         if batch.is_empty() {
             return Ok(());
@@ -189,6 +192,10 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
     }
 }
 
+fn leaves_contested_number(patch: &ClusterSettingsUpdateCommand, block: &str) -> bool {
+    patch.patches(Field::NodeNumber) && block == CONTESTED_BLOCK
+}
+
 fn invalid() -> HttpResponse {
     json_err(422, "invalid_value")
 }
@@ -207,6 +214,7 @@ const fn empty_settings() -> ClusterSettingsUpdateCommand {
         accept_single_lamps: false,
         wire_protection: false,
         share_input_events: false,
+        leaves_contested_number: false,
     }
 }
 
@@ -364,6 +372,16 @@ mod tests {
         let data = parsed(serde_json::json!({ "wire_same_as": null })).ok().expect("parses");
         assert!(data.settings.patches(Field::Wire));
         assert_eq!(data.settings.wire_same_as, None);
+    }
+
+    #[test]
+    fn only_a_new_node_number_on_a_contested_block_leaves_the_contested_number() {
+        let settings = |body| parsed(body).map(|data| data.settings).ok().expect("parsed");
+        let (renumbered, ported) = (settings(json!({ "node_number": 1 })), settings(json!({ "port": 47_900 })));
+        assert!(leaves_contested_number(&renumbered, "contested"));
+        assert!(!leaves_contested_number(&ported, "contested"));
+        assert!(!leaves_contested_number(&renumbered, "settled"));
+        assert!(!leaves_contested_number(&renumbered, "listening"));
     }
 
     #[test]

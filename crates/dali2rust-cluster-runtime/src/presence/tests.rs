@@ -234,6 +234,24 @@ fn a_board_of_this_installation_still_pulsing_after_this_node_started_is_a_split
 }
 
 #[test]
+fn of_a_split_pair_the_board_with_the_lower_hardware_address_keeps_the_number() {
+    let mut table = BoardTable::default();
+    let (mut lower, mut higher) = (Board::holding(LOW_MAC, 4, HOUSE), Board::holding(HIGH_MAC, 4, HOUSE));
+    higher.pulse_into(&mut table, START_MS);
+    let facts = own(4, Some(START_MS + 10));
+    higher.pulse_into(&mut table, START_MS + PERIOD_MS);
+    let view = roster(&table, &facts, START_MS + PERIOD_MS);
+    assert!(view.faults().split_pair && !view.split_partner_keeps_number(), "this board has the lower address");
+    lower.pulse_into(&mut table, START_MS + PERIOD_MS + 10);
+    assert!(roster(&table, &facts, START_MS + PERIOD_MS + 10).split_partner_keeps_number());
+    let mut table = BoardTable::default();
+    let mut other = Board::holding(LOW_MAC, 4, BARN);
+    other.pulse_into(&mut table, START_MS + PERIOD_MS);
+    let view = roster(&table, &facts, START_MS + PERIOD_MS);
+    assert!(!view.faults().split_pair && !view.split_partner_keeps_number(), "another installation is no partner");
+}
+
+#[test]
 fn the_claim_listens_first_then_starts_on_a_free_number() {
     let table = BoardTable::default();
     let facts = own(1, None);

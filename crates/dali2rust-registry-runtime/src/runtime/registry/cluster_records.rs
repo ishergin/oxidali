@@ -88,6 +88,11 @@ impl ClusterRecords {
         }
     }
 
+    pub(crate) fn give_up(&mut self) {
+        self.channels.entries.clear();
+        self.scenes.entries.clear();
+    }
+
     pub(crate) fn any_live(&self) -> bool {
         !self.channels.entries.is_empty() || !self.scenes.entries.is_empty()
     }
@@ -384,6 +389,23 @@ mod tests {
         })
     }
 
+    fn leaving_for(node: u8) -> ClusterPatch {
+        let ClusterPatch::Settings(body) = node_number(node) else {
+            unreachable!("a node number is a settings patch")
+        };
+        ClusterPatch::Settings(ClusterSettingsUpdateCommand { leaves_contested_number: true, ..body })
+    }
+
+    fn port(port: u16) -> ClusterPatch {
+        let ClusterPatch::Settings(mut body) = node_number(0) else {
+            unreachable!("a node number is a settings patch")
+        };
+        body.patch_mask = 0;
+        body.port = port;
+        body.patch(Field::Port);
+        ClusterPatch::Settings(ClusterSettingsUpdateCommand { leaves_contested_number: true, ..body })
+    }
+
     fn node_number(node: u8) -> ClusterPatch {
         let mut body = ClusterSettingsUpdateCommand {
             series: SERIES,
@@ -398,6 +420,7 @@ mod tests {
             accept_single_lamps: false,
             wire_protection: true,
             share_input_events: true,
+            leaves_contested_number: false,
         };
         body.patch(Field::NodeNumber);
         ClusterPatch::Settings(body)
@@ -545,6 +568,22 @@ mod tests {
         assert_eq!(store.cluster_settings_view().node_number, 1);
         commit(&store, vec![record(SCENE, ClusterRecordAction::Delete { number: 16, revision: 1 })]).expect("gone");
         commit(&store, vec![node_number(2)]).expect("moves once no record lives");
+    }
+
+    #[test]
+    fn a_board_that_leaves_a_contested_number_gives_up_its_records_and_keeps_their_generations() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create(CHANNEL, Some(3)), record_name("Corridor")]).expect("created");
+        commit(&store, vec![create(SCENE, Some(1))]).expect("created");
+        commit(&store, vec![port(47_900)]).expect("a contested board that keeps its number keeps its records");
+        assert_eq!(held(&store, CHANNEL, 3).name, "Corridor");
+        assert_eq!(commit(&store, vec![node_number(1)]), conflict(ClusterRecordConflict::NodeNumberPinned));
+        commit(&store, vec![leaving_for(1)]).expect("a board that leaves a contested number moves");
+        assert_eq!(store.cluster_settings_view().node_number, 1);
+        assert!(store.cluster_record(CHANNEL, 3).is_none() && store.cluster_record(SCENE, 1).is_none());
+        assert_eq!((store.cluster_record_numbers(CHANNEL).live, store.cluster_record_numbers(SCENE).live), (0, 0));
+        commit(&store, vec![create(CHANNEL, Some(19))]).expect("created in the new block");
+        assert_eq!(held(&store, CHANNEL, 19).mark.generation, 2);
     }
 
     #[test]

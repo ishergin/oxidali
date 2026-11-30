@@ -53,6 +53,7 @@ impl ClusterPresenceReadPort for Presence {
             wire_owner: WireOwner::Nobody,
             faults: OwnFaults::default(),
             held_by: None,
+            yields_number: false,
             block: crate::runtime::BlockState::Settled,
             face: dali2rust_domain::registry::ClusterFace::Off,
         }
