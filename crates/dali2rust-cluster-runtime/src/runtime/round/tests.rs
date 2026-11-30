@@ -5,6 +5,7 @@ use dali2rust_domain::registry::{ClusterRecordNumbers, ClusterRecordView};
 use super::*;
 use crate::frame::{ChannelPart, InfoElement, PartFlags, Record, RecordRef};
 use crate::info::placed_set;
+use crate::runtime::fixed_boot_epoch;
 
 const TIMING: PresenceTiming = PresenceTiming::every_ms(100);
 const KIND: ClusterRecordKind = ClusterRecordKind::Channel;
@@ -242,4 +243,15 @@ fn a_contested_node_takes_nothing_back() {
     assert!(takes_block(true, BlockState::Settled));
     assert!(!takes_block(true, BlockState::Contested));
     assert!(!takes_block(false, BlockState::Listening));
+}
+
+#[test]
+fn offers_left_from_an_earlier_kind_or_round_are_cleared_before_a_kind_is_gathered() {
+    let (presence, info) = (ClusterPresence::new(TIMING, fixed_boot_epoch(1)), ClusterInfo::new());
+    let registry = Registry { live: None, memory: 0 };
+    let reads = RoundReads { presence: &presence, info: &info, records: &registry, timing: TIMING };
+    let mut offers = placed_offers();
+    offers.iter_mut().for_each(|offer| *offer = Offer { best: Some(held(3, 1, 1)), floor: 3 });
+    let intents = take_back_intents(turn(0), reads, Refresh::Allowed, &mut offers);
+    assert!(intents.is_empty(), "no node is heard, so nothing is offered: {intents:?}");
 }

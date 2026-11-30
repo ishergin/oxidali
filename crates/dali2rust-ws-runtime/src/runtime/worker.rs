@@ -352,7 +352,7 @@ fn snapshot_if_due(
 ) {
     if Timers::due(slot, now, every) && hub.any_subscriber(channel) {
         hub.broadcast(channel, &frame());
-        WORKER_STACK.note("snapshot");
+        WORKER_STACK.note(channel.as_str());
     }
 }
 

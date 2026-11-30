@@ -150,7 +150,7 @@ unless named.
 - `StackLowWater` (`dali2rust-bsp::stack_probe`) names the path the census cannot: the
   registry worker samples once per turn, tagged with the payload kind that just ran, and
   the WebSocket worker after each branch it ran: the event fan-out, the cluster frames, the
-  sniffer and log flushes and a snapshot.
+  sniffer and log flushes and each snapshot, tagged with its channel.
 - The census line (`task stack hwm (B free…): <task>=<bytes> …`), the boot-stage lines
   (`boot heap [<stage>]: internal free=…`, `internal heap before httpd: free=…`) and the
   heap-census lines (`boot heap census|sizes|top|spans|rust|large [<stage>] …`) are parsed by the

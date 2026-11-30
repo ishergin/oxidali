@@ -28,9 +28,8 @@ ip-watch              8192   1712
 # the runs that accept that change, the sender's across four of them.
 ws-client             8192   1400
 ws-reader             8192   2384
-# The sender is measured with the cluster running and a neighbour's command arriving: its deepest
-# static path is that command forwarded and executed (take → forward → execute), the block round's
-# take-back now builds its offers in PSRAM.
+# Not measured yet: the sender's deepest static path is a neighbour's command taken, forwarded and
+# executed, and the first census with the cluster running and a command arriving sets the budget.
 cluster_tx            8192   -1
 # The deep path is a neighbour's datagram taken into the caches.
 cluster_rx            8192   2256
