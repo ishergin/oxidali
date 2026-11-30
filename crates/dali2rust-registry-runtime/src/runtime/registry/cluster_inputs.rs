@@ -42,7 +42,9 @@ fn instance_view(instance: &InstanceRecord) -> InputInstanceView {
 impl ClusterInputReadPort for RegistryStore {
     fn input_device_keys(&self) -> InputDeviceKeys {
         let mut keys = InputDeviceKeys::default();
-        for (adapter, short) in self.read_inner().input_devices.keys() {
+        let inner = self.read_inner();
+        let inputs = inner.input_devices.iter().filter(|(_, record)| record.declares_instances());
+        for ((adapter, short), _) in inputs {
             keys.insert(*adapter, *short);
         }
         keys
@@ -113,6 +115,17 @@ mod tests {
         assert_eq!(store.input_instance_view(0, 5, 2), None);
         assert_eq!(store.input_device_view(0, 6), None);
         assert_eq!(ClusterInputReadPort::input_instance_groups(&store, 0, 5, 1), [None, None, Some(9)]);
+    }
+
+    #[test]
+    fn a_control_device_that_declares_no_instance_is_no_input_of_the_cluster() {
+        let store = store_with_device();
+        let mut controller = InputDeviceRecord::empty(0, 61);
+        controller.present = true;
+        store.write_inner().input_devices.insert((0, 61), controller);
+        assert_eq!(store.input_device_keys().iter().collect::<Vec<_>>(), [(0, 5)]);
+        store.write_inner().input_devices.get_mut(&(0, 5)).expect("the panel").instance_count = 0;
+        assert_eq!(store.input_device_keys().iter().count(), 0);
     }
 
     #[test]

@@ -158,13 +158,18 @@ fn record_name(patch: &ClusterPatch) -> Option<&FixedText64> {
     }
 }
 
+fn leaves_contested_number(patches: &[ClusterPatch]) -> bool {
+    patches.iter().any(|patch| matches!(patch, ClusterPatch::Settings(body) if body.leaves_contested_number))
+}
+
 fn planned_record_edit(
     stored: &ClusterSettingsView,
     records: &ClusterRecords,
     settings: &ClusterSettingsView,
     patches: &[ClusterPatch],
 ) -> Result<Option<RecordEdit>, ClusterRefusal> {
-    if settings.node_number != stored.node_number && records.any_live() {
+    let moved = settings.node_number != stored.node_number;
+    if moved && records.any_live() && !leaves_contested_number(patches) {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::NodeNumberPinned));
     }
     record_request(patches)?
@@ -201,6 +206,9 @@ fn apply_patches(g: &mut Inner, patches: &[ClusterPatch]) -> Result<Written, Clu
     }
     let settings = merged(&g.cluster_settings.0, patches)?;
     let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, patches)?;
+    if settings.node_number != g.cluster_settings.0.node_number && leaves_contested_number(patches) {
+        g.cluster_records.give_up();
+    }
     g.cluster_settings = ClusterSettingsRecord(settings);
     if let Some(edit) = edit {
         g.cluster_records.apply(edit);
@@ -425,6 +433,7 @@ mod tests {
             accept_single_lamps: true,
             wire_protection: true,
             share_input_events: false,
+            leaves_contested_number: false,
         };
         for field in fields {
             body.patch(*field);
@@ -514,6 +523,7 @@ mod tests {
             accept_single_lamps: factory.accept_single_lamps,
             wire_protection: factory.wire_protection,
             share_input_events: factory.share_input_events,
+            leaves_contested_number: false,
         }
     }
 

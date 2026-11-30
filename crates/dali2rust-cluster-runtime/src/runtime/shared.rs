@@ -53,6 +53,7 @@ pub struct OwnStatus {
     pub wire_owner: WireOwner,
     pub faults: OwnFaults,
     pub held_by: Option<[u8; 6]>,
+    pub yields_number: bool,
     pub block: BlockState,
     pub face: ClusterFace,
 }
@@ -507,6 +508,7 @@ impl PresenceState {
             wire_owner: roster.wire_owner(),
             faults,
             held_by: roster.rival().filter(|_| waiting).map(|board| board.mac),
+            yields_number: waiting || (faults.split_pair && roster.split_partner_keeps_number()),
             block: block_state(self.mode, faults.split_pair, settled),
             face: self.face(roster),
         }

@@ -167,8 +167,10 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
         parse_cluster_patch(obj)
     }
 
-    fn execute(&self, data: ClusterPatchData) -> Result<(), HttpResponse> {
+    fn execute(&self, mut data: ClusterPatchData) -> Result<(), HttpResponse> {
         self.refuse_unprotecting_a_heard_wire(&data.settings)?;
+        let own = self.presence.own();
+        data.settings.leaves_contested_number = leaves_contested_number(&data.settings, own.split_pair, own.yields_number);
         let batch = self.build_batch(data);
         if batch.is_empty() {
             return Ok(());
@@ -189,6 +191,10 @@ impl MutatingHandler for ClusterSettingsPatchHandler {
     }
 }
 
+fn leaves_contested_number(patch: &ClusterSettingsUpdateCommand, split_pair: bool, yields_number: bool) -> bool {
+    patch.patches(Field::NodeNumber) && split_pair && yields_number
+}
+
 fn invalid() -> HttpResponse {
     json_err(422, "invalid_value")
 }
@@ -207,6 +213,7 @@ const fn empty_settings() -> ClusterSettingsUpdateCommand {
         accept_single_lamps: false,
         wire_protection: false,
         share_input_events: false,
+        leaves_contested_number: false,
     }
 }
 
@@ -364,6 +371,17 @@ mod tests {
         let data = parsed(serde_json::json!({ "wire_same_as": null })).ok().expect("parses");
         assert!(data.settings.patches(Field::Wire));
         assert_eq!(data.settings.wire_same_as, None);
+    }
+
+    #[test]
+    fn only_the_board_that_yields_a_split_pair_s_number_leaves_it_by_a_new_node_number() {
+        let settings = |body| parsed(body).map(|data| data.settings).ok().expect("parsed");
+        let (renumbered, ported) = (settings(json!({ "node_number": 1 })), settings(json!({ "port": 47_900 })));
+        assert!(leaves_contested_number(&renumbered, true, true));
+        assert!(!leaves_contested_number(&ported, true, true));
+        assert!(!leaves_contested_number(&renumbered, true, false), "the board that keeps the number");
+        assert!(!leaves_contested_number(&renumbered, false, true), "a board waiting on another installation");
+        assert!(!leaves_contested_number(&renumbered, false, false));
     }
 
     #[test]

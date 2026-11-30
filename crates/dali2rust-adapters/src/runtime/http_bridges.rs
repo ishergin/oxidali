@@ -1577,6 +1577,7 @@ fn own_dto(status: &OwnStatus) -> ClusterOwnDto {
         wire_chain: status.faults.wire_chain,
         unprotected_wire: status.faults.unprotected_wire,
         number_held_by: status.held_by.map(node_name),
+        yields_number: status.yields_number,
         block: block_name(status.block),
         home_assistant_face: status.face.into(),
     }

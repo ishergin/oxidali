@@ -289,6 +289,28 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 </div>
 
 <div class="page">
+  <div class="state-label"><span>Split pair — the way out, on the board that moves and on the one that stays</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>This node</h2>
+    <div class="body">
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="verdict err">take another number</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b01</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="verdict err">another board holds this number</span></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>This node</h2>
+    <div class="body">
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel locked">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="verdict err">the other board moves</span> <a class="btn" href="#">Open</a></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b00</div></div></div>
+    </div>
+  </div>
+  <p class="note">A split pair is two boards of one installation running one node number, which is what a redundancy pair taken apart becomes once its passive board is made active. <b>Number contested</b> says which board the cluster's rule moves — the one with the higher hardware address, the same rule that settles two installations on one number — and on the board that stays it opens the other board's page. Only on the board that moves is the node number open although the node is the home of channels and scenes: it gives up its copy of the pair's records, and they stay with the board that keeps the number, whose number stays fixed, so the pair never loses them to a move of both. A number another installation holds reads <b>number taken</b>, and its hint asks for another number on one of the two boards, while the node number stays fixed as long as this board is the home of channels or scenes: nothing else holds them. The row is absent while the block is not contested.</p>
+</div>
+
+<div class="page">
   <div class="state-label"><span>Forget — the second press</span><span class="ln"></span></div>
   <div class="panel">
     <h2>Nodes heard</h2>

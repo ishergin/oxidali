@@ -145,14 +145,21 @@ impl<'a> Roster<'a> {
         boards || (self.own.holds(node) && self.split_with_this_node())
     }
 
-    fn split_with_this_node(&self) -> bool {
-        let Some(run_started) = self.own.running_since_ms else {
-            return false;
-        };
-        self.live_holders(self.own.node_no).any(|board| {
-            board.pulse.installation == self.own.installation
-                && later(self.now_ms, board.last_heard_ms, run_started)
+    fn split_partners(&self) -> impl Iterator<Item = &'a HeardBoard> + '_ {
+        let run_started = self.own.running_since_ms;
+        self.live_holders(self.own.node_no).filter(move |board| {
+            run_started.is_some_and(|started| {
+                board.pulse.installation == self.own.installation && later(self.now_ms, board.last_heard_ms, started)
+            })
         })
+    }
+
+    fn split_with_this_node(&self) -> bool {
+        self.split_partners().next().is_some()
+    }
+
+    pub fn split_partner_keeps_number(&self) -> bool {
+        self.split_partners().any(|board| board.mac < self.own.mac)
     }
 
     pub fn rival(&self) -> Option<&'a HeardBoard> {

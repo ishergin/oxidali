@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use cucumber::{then, when};
 use dali2rust_cluster_runtime::frame::{
     decode, encode, DatagramBuffer, Frame, Header, InputAddress, InputDevice, InputEvent, InputInfoElement,
-    InputInfoWriter, InputInstance, InputOwner, InputValue, PagePlace,
+    InputInfoPage, InputInfoWriter, InputInstance, InputOwner, InputValue, PagePlace,
 };
 use dali2rust_contracts::msg::InputEventKind;
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
@@ -154,6 +155,45 @@ async fn hub_carries_inputs_in_order(world: &mut DaliWorld, json: String) {
 async fn hub_carries_no_input(world: &mut DaliWorld, window_ms: u64) {
     let sent = sent_inputs(rig(world), Duration::from_millis(window_ms), 1);
     assert!(sent.is_empty(), "this controller sent an input event: {:?}", sent.first().map(|(_, event, _)| event));
+}
+
+fn whole_set_devices(sets: &BTreeMap<u32, BTreeMap<u8, (bool, Vec<u8>)>>, set: u32) -> Option<Vec<u8>> {
+    let pages = sets.get(&set)?;
+    let last = pages.iter().find_map(|(page, (last, _))| last.then_some(*page))?;
+    let whole = (0..=last).all(|page| pages.contains_key(&page));
+    whole.then(|| pages.values().flat_map(|(_, devices)| devices.iter().copied()).collect())
+}
+
+fn page_devices(page: &InputInfoPage<'_>) -> Vec<u8> {
+    page.elements()
+        .filter_map(|element| match element {
+            InputInfoElement::Device(device) => Some(device.device),
+            _ => None,
+        })
+        .collect()
+}
+
+// CLU-366
+#[then(regex = r"^the cluster hub should carry from this controller a whole input info set listing the devices (\[.*\])$")]
+async fn hub_carries_input_set(world: &mut DaliWorld, json: String) {
+    let wanted: Vec<u8> = serde_json::from_str(&json).expect("a list of short addresses");
+    let rig = rig(world);
+    let deadline = Instant::now() + HUB_DEADLINE * 2;
+    let mut sets: BTreeMap<u32, BTreeMap<u8, (bool, Vec<u8>)>> = BTreeMap::new();
+    let mut seen = Vec::new();
+    while let Some(sent) = rig.sent_by_us(deadline.saturating_duration_since(Instant::now())) {
+        let Ok(decoded) = decode(&sent.bytes) else { continue };
+        let Frame::InputInfo(page) = decoded.frame else { continue };
+        let meta = page.meta();
+        sets.entry(meta.set).or_default().insert(meta.page, (meta.last, page_devices(&page)));
+        if let Some(devices) = whole_set_devices(&sets, meta.set) {
+            if devices == wanted {
+                return;
+            }
+            seen.push(devices);
+        }
+    }
+    panic!("no whole input info set listed the devices {wanted:?}; the whole sets listed {seen:?}");
 }
 
 // CLU-242 CLU-250

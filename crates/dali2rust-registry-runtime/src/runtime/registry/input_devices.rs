@@ -148,6 +148,10 @@ impl InputDeviceRecord {
         self.instance_mut(instance_number)
     }
 
+    pub(crate) const fn declares_instances(&self) -> bool {
+        self.instance_count > 0
+    }
+
     pub(crate) fn instance_mut(&mut self, instance_number: u8) -> Option<&mut InstanceRecord> {
         self.instances
             .iter_mut()

@@ -1248,6 +1248,7 @@ declare_bus_payloads! {
         pub accept_single_lamps: bool,
         pub wire_protection: bool,
         pub share_input_events: bool,
+        pub leaves_contested_number: bool,
     }
     budget = ClusterSettingsUpdateCommand {
         series: u64::MAX,
@@ -1262,6 +1263,7 @@ declare_bus_payloads! {
         accept_single_lamps: true,
         wire_protection: true,
         share_input_events: true,
+        leaves_contested_number: true,
     };
 
     pub struct ClusterTextUpdateCommand {

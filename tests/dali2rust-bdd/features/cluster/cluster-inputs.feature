@@ -219,3 +219,20 @@ Feature: Cluster — the input devices of every node
     When I send a DELETE request to "/api/v1/cluster/nodes/1"
     Then the response status should be 204
     And the JSON pointer "/nodes/1" at "/api/v1/cluster/inputs" should eventually be absent
+
+  @id:CLU-366
+  Scenario: A control device that declares no instance is no input of the cluster, neither announced nor listed
+    Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/devices/0/short_address" at "/api/v1/cluster/nodes/0/inputs" should eventually be "0"
+    And the cluster hub should carry from this controller a whole input info set listing the devices [0]
+    Given the mock bus answers a control-device scan with a device at address 0 that declares no instance
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/device_count" at "/api/v1/cluster/nodes/0/inputs" should eventually be "0"
+    And the JSON pointer "/devices" at "/api/v1/cluster/nodes/0/inputs" should eventually be "[]"
+    And the JSON pointer "/nodes/0/device_count" at "/api/v1/cluster/inputs" should eventually be "0"
+    And the cluster hub should carry from this controller a whole input info set listing the devices []
+    When I send a GET request to "/api/v1/adapters/0/input-devices/0"
+    Then the response status should be 200
+    And the JSON pointer "/instance_count" should be 0

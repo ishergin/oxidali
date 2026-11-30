@@ -224,7 +224,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <span class="glyph">◍</span>
       <span class="name">dali2rust</span>
     </div>
-    <a class="nodeline err" href="#"><span class="board">dali-9b07e4</span><span class="node">Pair split · see Redundancy</span></a>
+    <a class="nodeline err" href="#"><span class="board">dali-9b07e4</span><span class="node">Pair split · take another number</span></a>
     <div class="navitem active">Dashboard</div>
   </div>
   <p class="note">
@@ -233,8 +233,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     the other nodes this one has heard; a silent one turns it to warn. A number taken by
     another board, a number another board holds as well (the node's block is contested, so
     no channel or scene can be created, renamed or deleted), a split pair, a port that
-    would not bind are faults and read in err.
-    The line links to Settings → Cluster, or to Redundancy for a split pair. It reads the
+    would not bind are faults and read in err. A split pair says which board moves: this
+    one (<b>take another number</b>) or the other (<b>the other board moves</b>), by the
+    cluster's rule that the lower hardware address keeps the number.
+    The line links to Settings → Cluster, where the way out is. It reads the
     cluster status, pushed on the <span class="mono">cluster</span> channel of the
     WebSocket and polled while the socket is down.
   </p>

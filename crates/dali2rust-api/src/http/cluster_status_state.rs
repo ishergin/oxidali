@@ -38,6 +38,7 @@ pub struct ClusterOwnDto {
     pub wire_chain: bool,
     pub unprotected_wire: bool,
     pub number_held_by: Option<String>,
+    pub yields_number: bool,
     pub block: &'static str,
     pub home_assistant_face: ClusterFaceDto,
 }
