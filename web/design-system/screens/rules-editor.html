@@ -125,6 +125,13 @@
 * + .warnbar { margin-top: 14px; }
 .errline { position: absolute; left: 0; right: 0; height: 20px;
   background: var(--err-soft); border-bottom: 1px dotted var(--err); pointer-events: none; }
+.namemark { position: absolute; height: 0; border-bottom: 2px dotted var(--warn);
+  pointer-events: none; }
+.nametip { position: absolute; z-index: 2; max-width: 360px; padding: 4px 8px;
+  background: var(--raised); border: 1px solid var(--border); border-radius: 6px;
+  font-size: 12px; line-height: 16px; color: var(--text); pointer-events: none; }
+.nametip.stale { border-color: var(--warn); }
+.nametip.unknown { color: var(--text-faint); }
 .parse-msg { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px;
   color: var(--err); font-family: var(--mono); }
 .snips { padding: 6px 13px 11px; }
@@ -363,6 +370,29 @@
   or one several entries share, is offered by its id.
   The list reads the caret's surroundings and nothing more: what the text means is the device
   parser's call.</p>
+
+  <p class="hint"><b>Names beside the numbers of other nodes.</b> A cluster target of another node
+  is written by numbers, so the editor puts its name back: <b>Use in a rule</b> on Control →
+  Cluster writes the target's current name as a comment after the trigger, hovering an address
+  shows the target's current name from the cluster cache, and a target the cache does not know
+  says so. When the name in the comment is no longer the target's name — the neighbour renamed
+  it — the address gets a dotted <span class="badge">warn</span> underline and the hover names
+  both. It is a hint, never an error: the rule still saves and runs by number.</p>
+  <div class="editor" style="max-width: 640px;">
+    <div class="editwrap">
+      <div class="namemark" style="left: 67px; top: 69px; width: 136px;"></div>
+      <textarea class="code" spellcheck="false" wrap="off" style="height: 132px;"># from Control → Cluster
+rule "Кухня.Стол" {
+  when cluster.lamp(1, 0) turns on  # Кухня.Стол
+  do   cluster.channel(3).on()  # Вечер
+  if   cluster.lamp(1, 9) is on
+}</textarea>
+      <div class="nametip stale" style="left: 67px; top: 74px;">Кухня.Остров — now; the comment says “Кухня.Стол”. The rule runs by number.</div>
+    </div>
+  </div>
+  <p class="hint">A hovered address whose name matches shows the name alone; one the cache lacks
+  reads <span class="badge">Not known: node 1 has no lamp 9.</span> An address inside a string
+  or a comment is text, not a target, and gets neither.</p>
 </div>
 </body>
 </html>

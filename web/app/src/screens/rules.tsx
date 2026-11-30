@@ -65,6 +65,9 @@ import {
 } from '../rule-feed'
 import { errorMessage, mutate, notify, opCommitted, trackOp } from '../toast'
 import { takeRuleHandoff } from '../rule-handoff'
+import { addressHints, type AddressHint, clusterRefs, hintText } from '../rule-cluster-names'
+import { NEWLINE } from '../rule-lexis'
+import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
 
 const MAX_RULES_SOURCE_BYTES = 12_240
@@ -246,6 +249,76 @@ function suggestPlacement(
     viewWidth: ta.clientWidth,
     viewHeight: ta.clientHeight,
   })
+}
+
+interface Scroll {
+  top: number
+  left: number
+}
+
+interface MarkBox {
+  left: number
+  top: number
+  width: number
+}
+
+const TIP_ROOM_PX = 48
+
+function markBox(ta: HTMLTextAreaElement, lines: string[], hint: AddressHint, scroll: Scroll): MarkBox {
+  const { row, from, to } = hint.ref
+  const line = lines[row] ?? ''
+  return {
+    left: EDITOR_PAD_X_PX + textWidth(ta, line.slice(0, from)) - scroll.left,
+    top: EDITOR_PAD_PX + row * LINE_HEIGHT_PX - scroll.top,
+    width: textWidth(ta, line.slice(from, to)),
+  }
+}
+
+function hintUnder(
+  ta: HTMLTextAreaElement,
+  lines: string[],
+  hints: AddressHint[],
+  at: { x: number; y: number },
+  scroll: Scroll,
+): AddressHint | null {
+  const rect = ta.getBoundingClientRect()
+  const x = at.x - rect.left
+  const row = Math.floor((at.y - rect.top - EDITOR_PAD_PX + scroll.top) / LINE_HEIGHT_PX)
+  return (
+    hints.find((h) => {
+      if (h.ref.row !== row) return false
+      const box = markBox(ta, lines, h, scroll)
+      return x >= box.left && x < box.left + box.width
+    }) ?? null
+  )
+}
+
+function NameMarks({ ta, lines, hints, scroll }: { ta: HTMLTextAreaElement | null; lines: string[]; hints: AddressHint[]; scroll: Scroll }) {
+  if (ta === null) return null
+  return (
+    <>
+      {hints
+        .filter((h) => h.stale)
+        .map((h) => {
+          const box = markBox(ta, lines, h, scroll)
+          if (box.top < -LINE_HEIGHT_PX || box.top > ta.clientHeight) return null
+          return <div key={`${h.ref.row}:${h.ref.from}`} class="namemark" style={{ left: `${box.left}px`, top: `${box.top + LINE_HEIGHT_PX - 3}px`, width: `${box.width}px` }} />
+        })}
+    </>
+  )
+}
+
+function NameTip({ ta, lines, hint, scroll }: { ta: HTMLTextAreaElement | null; lines: string[]; hint: AddressHint | null; scroll: Scroll }) {
+  if (ta === null || hint === null) return null
+  const box = markBox(ta, lines, hint, scroll)
+  const up = box.top + LINE_HEIGHT_PX + TIP_ROOM_PX > ta.clientHeight
+  const cls = ['nametip', up ? 'up' : '', hint.stale ? 'stale' : '', hint.lookup.kind === 'named' ? '' : 'unknown']
+  const top = up ? box.top - 2 : box.top + LINE_HEIGHT_PX + 2
+  return (
+    <div class={cls.filter(Boolean).join(' ')} role="tooltip" style={{ left: `${Math.max(0, box.left)}px`, top: `${top}px` }}>
+      {hintText(hint)}
+    </div>
+  )
 }
 
 function caretContext(ta: HTMLTextAreaElement | null): CompletionContext | null {
@@ -451,6 +524,8 @@ export function RulesScreen() {
   }, [draft])
 
   const full = draft ?? doc.data?.text.source ?? ''
+  const clusterNames = useClusterNames(clusterRefs(full))
+  const [hovered, setHovered] = useState<{ row: number; from: number } | null>(null)
   const [handoff, setHandoff] = useState<string | null>(() => takeRuleHandoff())
   useEffect(() => {
     if (handoff === null || !doc.data) return
@@ -480,6 +555,15 @@ export function RulesScreen() {
   const rules = data.json.rules?.rules ?? null
   const source = text.source
   const shown = current === null ? full : ruleText(full, current.span)
+  const shownLines = shown.split(NEWLINE)
+  const hints = addressHints(shown, clusterNames.names)
+  const hoveredHint = hovered === null ? null : (hints.find((h) => h.ref.row === hovered.row && h.ref.from === hovered.from) ?? null)
+  const scroll = { top: scrollTop, left: scrollLeft }
+  const hover = (e: MouseEvent) => {
+    const ta = taRef.current
+    const hint = ta === null ? null : hintUnder(ta, shownLines, hints, { x: e.clientX, y: e.clientY }, scroll)
+    setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
+  }
   const dirty = draft !== null && draft !== source
   const drift = draft !== null && baseRev !== null && text.revision > baseRev
   const bytes = UTF8.encode(full).length
@@ -702,6 +786,7 @@ export function RulesScreen() {
                 style={{ top: `${EDITOR_PAD_PX + errRow * LINE_HEIGHT_PX - scrollTop}px` }}
               />
             )}
+            <NameMarks ta={taRef.current} lines={shownLines} hints={hints} scroll={scroll} />
             <textarea
               ref={taRef}
               class="code"
@@ -714,6 +799,7 @@ export function RulesScreen() {
               onFocus={() => {
                 caretTouched.current = true
                 names.refresh()
+                clusterNames.refreshOwn()
               }}
               onBlur={completion.close}
               onInput={(e) => {
@@ -726,11 +812,15 @@ export function RulesScreen() {
               }}
               onKeyUp={completion.follow}
               onClick={completion.follow}
+              onMouseMove={hover}
+              onMouseLeave={() => setHovered(null)}
               onScroll={(e) => {
+                setHovered(null)
                 setScrollTop(e.currentTarget.scrollTop)
                 setScrollLeft(e.currentTarget.scrollLeft)
               }}
             />
+            {!suggestAt && <NameTip ta={taRef.current} lines={shownLines} hint={hoveredHint} scroll={scroll} />}
             {suggestAt && completion.list && (
               <SuggestList
                 kind={completion.list.context.kind}

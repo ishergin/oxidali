@@ -15,14 +15,15 @@ test('Use in a rule names each cluster target in the rule language', () => {
 test('the skeleton carries a trigger the target accepts and a safe title', () => {
   assert.equal(
     ruleSkeleton({ kind: 'channel', number: 3 }, 'Hall "east"'),
-    '# from Control → Cluster\nrule "Hall east" {\n  when cluster.channel(3) becomes any_on\n  do   log("TODO")\n}\n',
+    '# from Control → Cluster\nrule "Hall east" {\n  when cluster.channel(3) becomes any_on  # Hall "east"\n  do   log("TODO")\n}\n',
   )
   assert.match(ruleSkeleton({ kind: 'scene', number: 1 }, ''), /rule "cluster.scene\(1\)" \{\n  when cluster.scene\(1\) recalled\n/)
-  assert.match(ruleSkeleton({ kind: 'lamp', node: 1, lamp: 6, adapter: 0 }, 'Desk'), /when cluster.lamp\(1, 6\) turns on\n/)
-  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 0, adapter: 0 }, 'Button'), /when cluster.input\(0, 3, 0\) is short_press\n/)
-  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 1, adapter: 0, type: 'occupancy' }, 'PIR'), /cluster.input\(0, 3, 1\) becomes occupied\n/)
-  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 2, adapter: 0, type: 'light_sensor' }, 'Lux'), /\.light crosses above 400\n/)
-  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 3, adapter: 0, type: 'absolute_input' }, 'Knob'), /\.position changes\n/)
+  assert.match(ruleSkeleton({ kind: 'channel', number: 4 }, ' Hall\n east '), /when cluster.channel\(4\) becomes any_on {2}# Hall east\n/)
+  assert.match(ruleSkeleton({ kind: 'lamp', node: 1, lamp: 6, adapter: 0 }, 'Desk'), /when cluster.lamp\(1, 6\) turns on {2}# Desk\n/)
+  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 0, adapter: 0 }, 'Button'), /when cluster.input\(0, 3, 0\) is short_press {2}# Button\n/)
+  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 1, adapter: 0, type: 'occupancy' }, 'PIR'), /cluster.input\(0, 3, 1\) becomes occupied {2}# PIR\n/)
+  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 2, adapter: 0, type: 'light_sensor' }, 'Lux'), /\.light crosses above 400 {2}# Lux\n/)
+  assert.match(ruleSkeleton({ kind: 'input', node: 0, device: 3, instance: 3, adapter: 0, type: 'absolute_input' }, 'Knob'), /\.position changes {2}# Knob\n/)
 })
 
 test('a handed-off rule is taken once', () => {

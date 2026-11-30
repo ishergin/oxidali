@@ -7,6 +7,7 @@ export type RuleTarget =
 const DEFAULT_ADAPTER = 0
 const HEADER = '# from Control → Cluster'
 const ACTION = '  do   log("TODO")'
+const NAME_GAP = '  '
 
 function adapterTail(adapter: number): string {
   return adapter === DEFAULT_ADAPTER ? '' : `, adapter=${adapter}`
@@ -43,10 +44,20 @@ function triggerOf(t: RuleTarget): string {
   return ` ${TRIGGER[t.kind]}`
 }
 
+export function commentName(name: string): string {
+  return name.replace(/\s+/g, ' ').trim()
+}
+
+function nameComment(name: string): string {
+  const text = commentName(name)
+  return text === '' ? '' : `${NAME_GAP}# ${text}`
+}
+
 export function ruleSkeleton(t: RuleTarget, name: string): string {
   const address = ruleAddress(t)
   const title = name.replace(/["\\\n]/g, ' ').replace(/\s+/g, ' ').trim() || address
-  return [HEADER, `rule "${title}" {`, `  when ${address}${triggerOf(t)}`, ACTION, '}', ''].join('\n')
+  const when = `  when ${address}${triggerOf(t)}${nameComment(name)}`
+  return [HEADER, `rule "${title}" {`, when, ACTION, '}', ''].join('\n')
 }
 
 let pending: string | null = null
