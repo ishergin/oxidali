@@ -1,9 +1,11 @@
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use dali2rust_bsp::slice_store_files::FileSliceStore;
 use dali2rust_cluster_runtime::relay::{HeardAddress, RelayComposition};
-use dali2rust_platform::cluster_link::{ClusterLinkBinder, LoopbackPairBinder, UdpClusterBinder};
+use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, ClusterLinkError, LoopbackPairBinder, UdpClusterLink};
 use dali2rust_platform::net::{node_name, LinkStats, LinkStatus, NetworkLink};
 
 use crate::runtime::{ClusterComposition, StackOptions};
@@ -23,11 +25,14 @@ const OCTET_DIGITS: usize = 2;
 const HOST_LINK_SPEED_MBPS: u16 = 1000;
 const IPV4_BYTES: usize = 4;
 const FIRST_MULTICAST_OCTET: u8 = 224;
+const SHORTEST_PREFIX: u8 = 8;
+const LONGEST_PREFIX: u8 = 30;
+const ANY_PORT: u16 = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostSegment {
     LoopbackPair { peer_port: u16 },
-    Broadcast { address: [u8; 4] },
+    Broadcast { address: [u8; 4], prefix: u8 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,14 +98,48 @@ impl HostSegment {
     pub fn address(self) -> [u8; 4] {
         match self {
             Self::LoopbackPair { .. } => HOST_NODE_ADDRESS,
-            Self::Broadcast { address } => address,
+            Self::Broadcast { address, .. } => address,
         }
+    }
+
+    #[must_use]
+    pub fn broadcast_address(self) -> Option<[u8; 4]> {
+        match self {
+            Self::LoopbackPair { .. } => None,
+            Self::Broadcast { address, prefix } => Some((u32::from_be_bytes(address) | host_bits(prefix)).to_be_bytes()),
+        }
+    }
+
+    #[must_use]
+    pub fn is_on_this_host(self) -> bool {
+        UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::from(self.address()), ANY_PORT)).is_ok()
     }
 
     fn binder(self) -> Arc<dyn ClusterLinkBinder> {
         match self {
             Self::LoopbackPair { peer_port } => Arc::new(LoopbackPairBinder::new(peer_port)),
-            Self::Broadcast { .. } => Arc::new(UdpClusterBinder),
+            Self::Broadcast { .. } => Arc::new(SegmentBinder { broadcast: self.broadcast_address().map(Ipv4Addr::from) }),
+        }
+    }
+}
+
+const fn host_bits(prefix: u8) -> u32 {
+    u32::MAX >> prefix
+}
+
+struct SegmentBinder {
+    broadcast: Option<Ipv4Addr>,
+}
+
+impl ClusterLinkBinder for SegmentBinder {
+    fn bind(&self, port: u16) -> Result<Arc<dyn ClusterLink>, ClusterLinkError> {
+        let Some(broadcast) = self.broadcast else {
+            return Err(ClusterLinkError::Io(ErrorKind::AddrNotAvailable));
+        };
+        let local = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port);
+        match UdpClusterLink::bind(local, SocketAddrV4::new(broadcast, port)) {
+            Ok(link) => Ok(Arc::new(link)),
+            Err(err) => Err(ClusterLinkError::Io(err.kind())),
         }
     }
 }
@@ -108,19 +147,26 @@ impl HostSegment {
 fn parse_segment(peer: Option<String>, address: Option<String>) -> Result<HostSegment, String> {
     match (peer, address) {
         (Some(peer), None) => Ok(HostSegment::LoopbackPair { peer_port: parse_port(&peer, CLUSTER_PEER_PORT_ENV)? }),
-        (None, Some(address)) => Ok(HostSegment::Broadcast { address: parse_address(&address)? }),
+        (None, Some(address)) => parse_address(&address),
         (Some(_), Some(_)) => Err(format!("{CLUSTER_PEER_PORT_ENV} and {NODE_ADDRESS_ENV} name two different segments: set one")),
         (None, None) => Err(format!("{NODE_MAC_ENV} needs {CLUSTER_PEER_PORT_ENV} or {NODE_ADDRESS_ENV}")),
     }
 }
 
-fn parse_address(raw: &str) -> Result<[u8; 4], String> {
-    let refused = || format!("{NODE_ADDRESS_ENV}: {raw:?} is not a unicast IPv4 address a.b.c.d");
-    let octets = raw.split('.').map(|part| decimal(part).and_then(|digits| digits.parse::<u8>().ok()).ok_or_else(refused));
-    let octets: Vec<u8> = octets.collect::<Result<_, _>>()?;
+fn parse_address(raw: &str) -> Result<HostSegment, String> {
+    let refused = || format!("{NODE_ADDRESS_ENV}: {raw:?} is not a host address with its prefix, a.b.c.d/{SHORTEST_PREFIX}-{LONGEST_PREFIX}");
+    let (host, prefix) = raw.split_once('/').ok_or_else(refused)?;
+    let prefix = number::<u8>(prefix).filter(|bits| (SHORTEST_PREFIX..=LONGEST_PREFIX).contains(bits)).ok_or_else(refused)?;
+    let octets: Vec<u8> = host.split('.').map(|part| number::<u8>(part).ok_or_else(refused)).collect::<Result<_, _>>()?;
     let address = <[u8; IPV4_BYTES]>::try_from(octets).map_err(|_| refused())?;
-    let unicast = address != [0; IPV4_BYTES] && address != [u8::MAX; IPV4_BYTES] && address[0] < FIRST_MULTICAST_OCTET;
-    unicast.then_some(address).ok_or_else(refused)
+    let host_part = u32::from_be_bytes(address) & host_bits(prefix);
+    let a_host = host_part != 0 && host_part != host_bits(prefix) && address[0] != 0 && address[0] < FIRST_MULTICAST_OCTET;
+    a_host.then_some(HostSegment::Broadcast { address, prefix }).ok_or_else(refused)
+}
+
+fn number<T: std::str::FromStr>(raw: &str) -> Option<T> {
+    let plain = decimal(raw).filter(|digits| digits.len() == 1 || !digits.starts_with('0'))?;
+    plain.parse().ok()
 }
 
 pub fn parse_mac(raw: &str) -> Result<[u8; 6], String> {
@@ -253,7 +299,7 @@ mod tests {
     #[test]
     fn the_host_link_reports_the_nodes_mac_on_its_segments_address() {
         let mac = [2, 0, 0, 0x0a, 0x0b, 0x0c];
-        for segment in [HostSegment::LoopbackPair { peer_port: 47_811 }, HostSegment::Broadcast { address: [10, 77, 0, 12] }] {
+        for segment in [HostSegment::LoopbackPair { peer_port: 47_811 }, HostSegment::Broadcast { address: [10, 77, 0, 12], prefix: 24 }] {
             let link = HostNodeLink { mac, address: segment.address() };
             assert_eq!((link.hardware_address(), link.status().ipv4), (Some(mac), Some(segment.address())));
         }
@@ -262,24 +308,47 @@ mod tests {
 
     #[test]
     fn a_node_address_puts_the_node_on_a_broadcast_segment_at_that_address() {
-        let parsed = options(&[(NODE_MAC_ENV, "3"), (NODE_ADDRESS_ENV, "10.77.0.13"), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
-        let node = HostNode { mac: [0x02, 0xda, 0x11, 0, 0, 3], segment: HostSegment::Broadcast { address: [10, 77, 0, 13] }, neighbour_http_port: 8080 };
+        let parsed = options(&[(NODE_MAC_ENV, "3"), (NODE_ADDRESS_ENV, "10.77.0.13/24"), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
+        let segment = HostSegment::Broadcast { address: [10, 77, 0, 13], prefix: 24 };
+        let node = HostNode { mac: [0x02, 0xda, 0x11, 0, 0, 3], segment, neighbour_http_port: 8080 };
         assert_eq!(parsed.expect("parsed").node, Some(node));
+    }
+
+    #[test]
+    fn a_segments_datagrams_go_to_its_own_broadcast_address_and_a_loopback_pair_has_none() {
+        let broadcast = |address, prefix| HostSegment::Broadcast { address, prefix }.broadcast_address();
+        assert_eq!(broadcast([10, 77, 0, 13], 24), Some([10, 77, 0, 255]));
+        assert_eq!(broadcast([10, 77, 0, 13], 8), Some([10, 255, 255, 255]));
+        assert_eq!(broadcast([223, 1, 2, 201], 30), Some([223, 1, 2, 203]));
+        assert_eq!(HostSegment::LoopbackPair { peer_port: 1 }.broadcast_address(), None);
+    }
+
+    #[test]
+    fn only_an_address_this_host_holds_is_on_this_host() {
+        assert!(HostSegment::Broadcast { address: HOST_NODE_ADDRESS, prefix: 8 }.is_on_this_host());
+        assert!(!HostSegment::Broadcast { address: [192, 0, 2, 77], prefix: 24 }.is_on_this_host());
     }
 
     #[test]
     fn a_node_on_both_segments_or_on_none_or_an_address_without_a_node_is_refused() {
         let http = (NEIGHBOUR_HTTP_PORT_ENV, "8080");
-        assert!(options(&[(NODE_MAC_ENV, "1"), (CLUSTER_PEER_PORT_ENV, "47811"), (NODE_ADDRESS_ENV, "10.77.0.11"), http]).is_err());
+        assert!(options(&[(NODE_MAC_ENV, "1"), (CLUSTER_PEER_PORT_ENV, "47811"), (NODE_ADDRESS_ENV, "10.77.0.11/24"), http]).is_err());
         assert!(options(&[(NODE_MAC_ENV, "1"), http]).is_err());
-        assert!(options(&[(NODE_ADDRESS_ENV, "10.77.0.11")]).is_err());
+        assert!(options(&[(NODE_ADDRESS_ENV, "10.77.0.11/24")]).is_err());
     }
 
     #[test]
-    fn an_address_that_is_not_one_unicast_ipv4_address_is_refused() {
-        for raw in ["0.0.0.0", "255.255.255.255", "224.0.0.1", "10.77.0", "10.77.0.1.2", "10.77.0.256", "host", "10.77.0.+1"] {
-            let refused = options(&[(NODE_MAC_ENV, "1"), (NODE_ADDRESS_ENV, raw), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
-            assert!(refused.is_err(), "{raw}");
+    fn an_address_that_is_not_a_host_of_its_own_subnet_is_refused() {
+        let node = |raw: &str| options(&[(NODE_MAC_ENV, "1"), (NODE_ADDRESS_ENV, raw), (NEIGHBOUR_HTTP_PORT_ENV, "8080")]);
+        for raw in [
+            "10.77.0.13", "10.77.0.0/24", "10.77.0.255/24", "10.77.0.13/7", "10.77.0.13/31", "10.77.0.13/", "10.77.0/24",
+            "10.77.0.1.2/24", "10.77.0.256/24", "224.0.0.1/24", "0.77.0.13/24", "host/24", "10.77.0.+1/24", "010.77.0.13/24",
+            "10.77.0.13/024",
+        ] {
+            assert!(node(raw).is_err(), "{raw}");
+        }
+        for raw in ["10.77.0.13/8", "10.77.0.13/30", "223.255.255.1/24", "10.77.0.254/24", "10.77.0.1/24"] {
+            assert!(node(raw).is_ok(), "{raw}");
         }
     }
 }

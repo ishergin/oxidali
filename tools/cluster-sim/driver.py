@@ -17,8 +17,9 @@ SETTLE_DEADLINE_S = 240
 OPERATION_DEADLINE_S = 300
 WIRE_DEADLINE_S = 20
 CLUSTER_NAME = "sim"
-FRAMES_LINE = re.compile(r"frames (\d+)\.\.(\d+): (.*)")
-LEVELS_LINE = re.compile(r"levels (.*)")
+FRAMES_LINE = re.compile(r"^  frames (\d+)\.\.(\d+): (.*)")
+LEVELS_LINE = re.compile(r"^  levels (.*)")
+STEADY_WINDOW_S = 30
 
 
 class Node:
@@ -42,9 +43,11 @@ class Node:
                 return error.code, json.loads(raw)
             except ValueError:
                 return error.code, raw.decode(errors="replace")
+        except OSError as error:
+            return 0, repr(error)
 
     def get(self, path):
-        return self.call("GET", path)[1]
+        return self.must("GET", path, ok=(200,))
 
     def must(self, method, path, body=None, ok=(200, 201, 202, 204)):
         status, answer = self.call(method, path, body)
@@ -122,9 +125,14 @@ def prepare(nodes, report):
         for lamp in range(LAMPS):
             node.must("PUT", "/api/v1/adapters/0/virtual-lamps/%d/binding" % lamp, {"physical_short_address": lamp})
         devices = len(node.get("/api/v1/adapters/0/physical-devices")["physical_devices"])
+        if scan["status"] != "succeeded" or devices != LAMPS:
+            raise RuntimeError("node %d: scan %s found %d gear of %d" % (node.index, scan["status"], devices, LAMPS))
         return {"node": node.index, "scan": scan["status"], "devices": devices, "seconds": round(time.time() - started, 1)}
 
     report["prepare"] = each(nodes, one)
+    started = time.time()
+    each(nodes, Node.levels)
+    report["levels_poll_seconds"] = round(time.time() - started, 3)
 
 
 def settled(node, others):
@@ -133,22 +141,22 @@ def settled(node, others):
     return status["own"]["block"] == "settled" and heard == others
 
 
-def join(nodes, report, shared_wire=False):
+def join(nodes, report):
     before = each(nodes, Node.cluster_stats)
     started = time.time()
     for node in nodes:
-        body = {"enabled": True, "cluster_name": CLUSTER_NAME, "node_number": node.index, "accept_single_lamps": True}
-        if shared_wire and node.index:
-            body["wire_same_as"] = 0
-        node.must("PATCH", "/api/v1/cluster", body)
+        node.must("PATCH", "/api/v1/cluster", {"enabled": True, "cluster_name": CLUSTER_NAME, "node_number": node.index, "accept_single_lamps": True})
     wait("every node settled and hearing the rest", lambda: all(settled(n, len(nodes) - 1) for n in nodes), SETTLE_DEADLINE_S)
     took = time.time() - started
-    time.sleep(30)
-    rate = stats_delta(nodes, before)
+    joining = stats_delta(nodes, before)
+    before = each(nodes, Node.cluster_stats)
+    time.sleep(STEADY_WINDOW_S)
+    steady = stats_delta(nodes, before)
     report["join"] = {
         "seconds_to_settle": round(took, 1),
-        "datagrams_sent_per_node_per_s": round(rate.get("datagrams_sent_total", 0) / len(nodes) / (took + 30), 2),
-        "counters": rate,
+        "counters_while_joining": joining,
+        "idle_datagrams_sent_per_node_per_s": round(steady.get("datagrams_sent_total", 0) / len(nodes) / STEADY_WINDOW_S, 2),
+        "idle_counters_per_%ds" % STEADY_WINDOW_S: steady,
     }
 
 
@@ -186,14 +194,17 @@ def command(nodes, origin, number, body, expect):
     started = time.time()
     status, answer = origin.call("PUT", "/api/v1/cluster/channels/%d/target-state" % number, body)
     outcome = {"request": body, "status": status, "answer": answer}
-    try:
-        outcome["seconds_to_last_lamp"] = round(wait("lamps reach %s" % body, lambda: all(expect(n.levels()) for n in nodes), WIRE_DEADLINE_S, 0.02), 3)
-    except RuntimeError as error:
-        outcome["error"] = str(error)
+    if status != 200:
+        outcome["error"] = "refused"
+    if expect is not None:
+        try:
+            wait("lamps reach %s" % body, lambda: all(expect(n.levels()) for n in nodes), WIRE_DEADLINE_S, 0.02)
+            outcome["seen_within_seconds"] = round(time.time() - started, 3)
+        except RuntimeError as error:
+            outcome["error"] = str(error)
     time.sleep(1.0)
     outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
     outcome["counters"] = stats_delta(nodes, before)
-    outcome["elapsed"] = round(time.time() - started, 2)
     return outcome
 
 
@@ -206,9 +217,11 @@ def scenario_one_group(nodes, report):
     steps.append(command(nodes, nodes[0], 0, {"power": "on"}, lit))
     steps.append(command(nodes, nodes[3 % len(nodes)], 0, {"level": 128}, all_at(128)))
     for _ in range(5):
-        steps.append(command(nodes, nodes[1 % len(nodes)], 0, {"dim": "step_up"}, lambda levels: True))
+        steps.append(command(nodes, nodes[1 % len(nodes)], 0, {"dim": "step_up"}, None))
     time.sleep(1)
     after_steps = sorted({level for node in nodes for level in node.levels().values()})
+    if after_steps != [133]:
+        report.setdefault("errors", {})["five steps"] = "levels %s, expected 133 on every lamp" % after_steps
     steps.append(command(nodes, nodes[-1], 0, {"power": "off"}, all_at(0)))
     report["one_group_of_all"] = {"lamps": LAMPS * len(nodes), "compose": composed, "commands": steps,
                                   "levels_after_five_steps": after_steps, "record": record}
@@ -236,10 +249,14 @@ def scenario_dozens(nodes, report):
         return all(levels.get(short) == 100 + channel["number"] % 50 for channel in channels for short in channel["lamps"])
 
     outcome = {"statuses": statuses}
+    started = time.time()
     try:
-        outcome["seconds_to_last_lamp"] = round(wait("six channels at their levels", lambda: all(reached(n) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
+        wait("six channels at their levels", lambda: all(reached(n) for n in nodes), WIRE_DEADLINE_S, 0.05)
+        outcome["seen_within_seconds"] = round(time.time() - started, 3)
     except RuntimeError as error:
         outcome["error"] = str(error)
+    if any(status != 200 for status in statuses):
+        outcome["error"] = "refused"
     outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
     outcome["counters"] = stats_delta(nodes, before)
 
@@ -255,8 +272,10 @@ def scenario_dozens(nodes, report):
         refused += status != 200
         time.sleep(0.04)
     slider = {"setpoints": 51, "refused": refused, "seconds_sending": round(time.time() - started, 2)}
+    if refused:
+        slider["error"] = "refused"
     try:
-        slider["seconds_to_final_level"] = round(wait("slider's last level everywhere", lambda: all(at_level(n, slider_channel["lamps"], 240) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
+        slider["final_level_seen_within_seconds"] = round(wait("slider's last level everywhere", lambda: all(at_level(n, slider_channel["lamps"], 240) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
     except RuntimeError as error:
         slider["error"] = str(error)
     slider["frames_per_wire"] = [len(n.frames()) for n in nodes]
@@ -277,8 +296,10 @@ def burst(nodes, origin, channel):
     started = time.time()
     statuses = [origin.call("PUT", "/api/v1/cluster/channels/%d/target-state" % channel["number"], {"level": level})[0] for level in range(10, 211, 2)]
     outcome = {"setpoints": len(statuses), "refused": sum(status != 200 for status in statuses), "seconds_sending": round(time.time() - started, 2)}
+    if outcome["refused"]:
+        outcome["error"] = "refused"
     try:
-        outcome["seconds_to_final_level"] = round(wait("burst's last level everywhere", lambda: all(at_level(n, channel["lamps"], 210) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
+        outcome["final_level_seen_within_seconds"] = round(wait("burst's last level everywhere", lambda: all(at_level(n, channel["lamps"], 210) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
     except RuntimeError as error:
         outcome["error"] = str(error)
     outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
@@ -291,9 +312,9 @@ def scenario_caches(nodes, report):
         rows = node.get("/api/v1/cluster/lamps")["nodes"]
         return sum(1 for row in rows if row["source"] == "cached" and row["lamps"] == LAMPS) == len(nodes) - 1
 
-    took = wait("every node caches every other node's 64 lamps", lambda: all(full(n) for n in nodes), 180, 1)
+    wait("every node caches every other node's 64 lamps", lambda: all(full(n) for n in nodes), 180, 1)
     sizes = each(nodes, lambda node: len(json.dumps(node.get("/api/v1/cluster/nodes/%d/lamps" % ((node.index + 1) % len(nodes))))))
-    report["caches"] = {"seconds_until_full_after_check": round(took, 1), "lamp_list_bytes": sizes,
+    report["caches"] = {"every_node_holds_every_other_nodes_lamps": True, "lamp_list_bytes": sizes,
                         "counters": {node.index: {k: v for k, v in node.cluster_stats().items() if k.startswith("info_") or k.startswith("lamp_") or "gap" in k} for node in nodes}}
 
 
@@ -307,9 +328,12 @@ def scenario_relay(nodes, report):
         started = time.time()
         status, answer = origin.call("PUT", "/api/v1/cluster/nodes/%d/channel-lamps" % target.index, body)
         if status != 202:
-            return {"node": target.index, "status": status, "answer": answer}
+            return {"node": target.index, "status": status, "answer": answer, "error": "refused"}
         view = origin.operation(answer)
-        return {"node": target.index, "operation": view["status"], "result": view.get("result"), "seconds": round(time.time() - started, 1)}
+        row = {"node": target.index, "operation": view["status"], "result": view.get("result"), "seconds": round(time.time() - started, 1)}
+        if (view.get("result") or {}).get("outcome") != "applied":
+            row["error"] = "not applied"
+        return row
 
     report["relay_to_every_node"] = each(nodes[1:], one)
 
@@ -320,11 +344,15 @@ def scenario_silent(nodes, report, args):
     subprocess.run([args.nodes_script, "stop-one", args.run_dir, str(victim.index)], check=True)
     row_of = lambda rows: next((row for row in rows if row["node"] == victim.index), None)
     heard = lambda: (row_of(watcher.get("/api/v1/cluster/status")["nodes"]) or {}).get("heard")
-    silent_after = wait("node %d seen silent" % victim.index, lambda: not heard(), 60)
-    listed = row_of(watcher.get("/api/v1/cluster/status")["nodes"]) is not None
-    stale = (row_of(watcher.get("/api/v1/cluster/lamps")["nodes"]) or {}).get("source")
-    refusal = watcher.call("PUT", "/api/v1/cluster/nodes/%d/lamps/0/target-state" % victim.index, {"level": 10})
-    subprocess.run([args.nodes_script, "start-one", args.binary, args.run_dir, str(victim.index)], check=True)
+    restart = lambda: subprocess.run([args.nodes_script, "start-one", args.binary, args.run_dir, str(victim.index)], check=True)
+    try:
+        silent_after = wait("node %d seen silent" % victim.index, lambda: not heard(), 60)
+        listed = row_of(watcher.get("/api/v1/cluster/status")["nodes"]) is not None
+        stale = (row_of(watcher.get("/api/v1/cluster/lamps")["nodes"]) or {}).get("source")
+        refusal = watcher.call("PUT", "/api/v1/cluster/nodes/%d/lamps/0/target-state" % victim.index, {"level": 10})
+    finally:
+        restart()
+    wait("node %d answers again" % victim.index, lambda: victim.call("GET", "/api/v1/health")[0] == 200, 60)
     back_after = wait("node %d heard again" % victim.index, lambda: bool(heard()), 120)
     wait("node %d settled again" % victim.index, lambda: settled(victim, len(nodes) - 1), SETTLE_DEADLINE_S)
     parts = victim.get("/api/v1/cluster/channel-parts")["channel_parts"]
@@ -343,11 +371,13 @@ def scenario_rules(nodes, report):
     for node in nodes:
         node.frames()
     before = each(nodes, Node.cluster_stats)
+    started = time.time()
     status, answer = author.call("POST", "/api/v1/rules/sim%20all/run", {})
     outcome = {"run": [status, answer]}
     everyone = list(range(LAMPS))
     try:
-        outcome["seconds_to_last_lamp"] = round(wait("rule's level on every lamp", lambda: all(at_level(n, everyone, 77) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
+        wait("rule's level on every lamp", lambda: all(at_level(n, everyone, 77) for n in nodes), WIRE_DEADLINE_S, 0.05)
+        outcome["seen_within_seconds"] = round(time.time() - started, 3)
     except RuntimeError as error:
         outcome["error"] = str(error)
     outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
@@ -360,19 +390,33 @@ def scenario_shared_wire(nodes, report):
     for node in nodes[1:]:
         node.must("PATCH", "/api/v1/cluster", {"wire_same_as": 0})
     owner = lambda node: (node.get("/api/v1/cluster/status")["own"]["wire_owner"] or {}).get("node")
-    wait("every node names node 0 as the wire's owner", lambda: all(owner(n) == 0 for n in nodes), 120)
     outcomes = []
-    for origin in (nodes[0], nodes[-1]):
-        for node in nodes:
-            node.frames()
-        before = each(nodes, Node.cluster_stats)
-        status, answer = origin.call("PUT", "/api/v1/cluster/channels/0/target-state", {"level": 50 + origin.index})
-        time.sleep(2)
-        outcomes.append({"origin": origin.index, "status": status, "answer": answer, "frames_per_wire": [len(n.frames()) for n in nodes],
-                         "counters": stats_delta(nodes, before)})
-    for node in nodes[1:]:
-        node.must("PATCH", "/api/v1/cluster", {"wire_same_as": None})
+    try:
+        wait("every node names node 0 as the wire's owner", lambda: all(owner(n) == 0 for n in nodes), 120)
+        for origin in (nodes[0], nodes[-1]):
+            for node in nodes:
+                node.frames()
+            before = each(nodes, Node.cluster_stats)
+            status, answer = origin.call("PUT", "/api/v1/cluster/channels/0/target-state", {"level": 50 + origin.index})
+            time.sleep(2)
+            frames = [len(n.frames()) for n in nodes]
+            row = {"origin": origin.index, "status": status, "answer": answer, "frames_per_wire": frames, "counters": stats_delta(nodes, before)}
+            if status != 200 or sum(frames) != 1:
+                row["error"] = "expected one frame on the one wire"
+            outcomes.append(row)
+    finally:
+        for node in nodes[1:]:
+            node.must("PATCH", "/api/v1/cluster", {"wire_same_as": None})
     report["all_on_one_wire"] = outcomes
+
+
+def errors_in(value, path=""):
+    if isinstance(value, dict):
+        found = [path + "/error: %s" % value["error"]] if "error" in value else []
+        return found + [hit for key, inner in value.items() if key != "errors" for hit in errors_in(inner, "%s/%s" % (path, key))]
+    if isinstance(value, list):
+        return [hit for index, inner in enumerate(value) if not isinstance(inner, str) for hit in errors_in(inner, "%s/%d" % (path, index))]
+    return []
 
 
 SCENARIOS = {
@@ -398,6 +442,7 @@ def main():
     nodes = [Node(index, args.subnet, args.run_dir) for index in range(args.nodes)]
     report = {"nodes": args.nodes}
     failed = False
+    seen = set()
     for name in args.scenarios:
         started = time.time()
         try:
@@ -409,13 +454,19 @@ def main():
                 scenario_silent(nodes, report, args)
             else:
                 SCENARIOS[name](nodes, report)
+            found = [hit for hit in errors_in(report) if hit not in seen] + [key for key in report.get("errors", {}) if key not in seen]
+            seen.update(found)
+            if found:
+                raise RuntimeError("; ".join(found))
             print("%-12s ok   %.1fs" % (name, time.time() - started), flush=True)
         except Exception as error:
             failed = True
             report.setdefault("errors", {})[name] = repr(error)
             print("%-12s FAIL %.1fs %r" % (name, time.time() - started, error), flush=True)
         pathlib.Path(args.report).write_text(json.dumps(report, indent=1, ensure_ascii=False))
-    report["final_counters"] = {node.index: {k: v for k, v in node.cluster_stats().items() if v} for node in nodes}
+    counters = each(nodes, lambda node: node.call("GET", "/api/v1/stats"))
+    report["final_counters"] = {node.index: {k: v for k, v in (answer or {}).get("cluster", {}).items() if v} if status == 200 else "no answer"
+                                for node, (status, answer) in zip(nodes, counters)}
     pathlib.Path(args.report).write_text(json.dumps(report, indent=1, ensure_ascii=False))
     sys.exit(1 if failed else 0)
 

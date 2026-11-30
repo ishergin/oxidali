@@ -10,8 +10,11 @@ usage() {
   exit 2
 }
 
-[[ $# -eq 2 ]] || usage
+MOST_NODES=200
+
+[[ $# -eq 2 && $2 =~ ^[0-9]+$ ]] || usage
 nodes=$2
+((nodes >= 1 && nodes <= MOST_NODES)) || usage
 
 bridged_traffic() {
   command -v iptables >/dev/null || return 0
@@ -32,13 +35,12 @@ up() {
     ip -n "$ns" link set lo up
     ip -n "$ns" addr add "$SUBNET.$((FIRST_HOST + i))/24" brd "$SUBNET.255" dev eth0
     ip -n "$ns" link set eth0 up
-    ip -n "$ns" route add 255.255.255.255 dev eth0
   done
 }
 
 down() {
-  for ((i = 0; i < nodes; i++)); do
-    ip netns del "dalisim$i" 2>/dev/null || true
+  for ns in $(ip netns list | awk '$1 ~ /^dalisim[0-9]+$/ { print $1 }'); do
+    ip netns del "$ns" 2>/dev/null || true
   done
   bridged_traffic -D
   ip link del "$BRIDGE" 2>/dev/null || true

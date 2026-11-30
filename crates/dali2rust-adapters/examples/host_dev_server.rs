@@ -172,11 +172,17 @@ fn sim_transport(bench_fleet: bool) -> SimDaliTransport {
     ))
 }
 
+fn refuse(refusal: &str) -> ! {
+    eprintln!("dali2rust host dev server: {refusal}");
+    std::process::exit(2);
+}
+
 fn host_options() -> HostOptions {
-    HostOptions::from_lookup(|key| std::env::var(key).ok()).unwrap_or_else(|refusal| {
-        eprintln!("dali2rust host dev server: {refusal}");
-        std::process::exit(2);
-    })
+    let host = HostOptions::from_lookup(|key| std::env::var(key).ok()).unwrap_or_else(|refusal| refuse(&refusal));
+    if host.node.is_some_and(|node| !node.segment.is_on_this_host()) {
+        refuse(&format!("{NODE_ADDRESS_ENV} names an address no interface of this host holds"));
+    }
+    host
 }
 
 fn announce_node(node: Option<HostNode>) {
@@ -187,7 +193,9 @@ fn announce_node(node: Option<HostNode>) {
     let address = ipv4_text(node.segment.address());
     let datagrams = match node.segment {
         HostSegment::LoopbackPair { peer_port } => format!("datagrams to {address}:{peer_port}"),
-        HostSegment::Broadcast { .. } => "datagrams broadcast on its segment".to_string(),
+        HostSegment::Broadcast { .. } => {
+            format!("datagrams to {}", node.segment.broadcast_address().map(ipv4_text).unwrap_or_default())
+        }
     };
     println!("  cluster node: mac {} at {address}, {datagrams}, neighbour REST on port {}", mac_text(node.mac), node.neighbour_http_port);
 }

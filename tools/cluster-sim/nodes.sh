@@ -15,24 +15,32 @@ start_one() {
   local dir="$run/n$i" address="$SUBNET.$((FIRST_HOST + i))"
   mkdir -p "$dir/data"
   [[ -p "$dir/ctl" ]] || mkfifo "$dir/ctl"
-  setsid nohup sleep infinity >"$dir/ctl" 2>/dev/null &
+  DALI_SIM_NODE_DIR="$dir" setsid nohup sleep infinity >"$dir/ctl" 2>/dev/null &
   echo $! >"$dir/holder.pid"
   setsid nohup ip netns exec "dalisim$i" env \
+    DALI_SIM_NODE_DIR="$dir" \
     DALI2RUST_DEV_SERVER_ADDR="$address:$HTTP_PORT" \
     DALI2RUST_DEV_SERVER_FLEET="${DALI_SIM_FLEET:-bench}" \
     DALI2RUST_DEV_DATA_DIR="$dir/data" \
     DALI2RUST_DEV_NODE_MAC="$i" \
-    DALI2RUST_DEV_NODE_ADDRESS="$address" \
+    DALI2RUST_DEV_NODE_ADDRESS="$address/24" \
     DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT="$HTTP_PORT" \
     "$binary" <"$dir/ctl" >>"$dir/log" 2>&1 &
   echo $! >"$dir/node.pid"
 }
 
+ours() {
+  local pid=$1 dir=$2
+  [[ -r "/proc/$pid/environ" ]] && tr '\0' '\n' <"/proc/$pid/environ" | grep -qx "DALI_SIM_NODE_DIR=$dir"
+}
+
 stop_one() {
-  local dir="$1/n$2"
-  for pid in node holder; do
-    [[ -f "$dir/$pid.pid" ]] && kill "$(cat "$dir/$pid.pid")" 2>/dev/null || true
-    rm -f "$dir/$pid.pid"
+  local dir="$1/n$2" pid
+  for kind in node holder; do
+    [[ -f "$dir/$kind.pid" ]] || continue
+    pid=$(cat "$dir/$kind.pid")
+    if ours "$pid" "$dir"; then kill "$pid" 2>/dev/null || true; fi
+    rm -f "$dir/$kind.pid"
   done
 }
 

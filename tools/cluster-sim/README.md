@@ -5,8 +5,8 @@ do: each is the composed product stack on a simulated DALI wire of 64 gear, with
 production broadcast link. What a host node is and its options:
 [10](../../documentation/architecture/10-build-release-and-tooling.md) §Host dev server.
 
-The segment is a Linux bridge with no uplink and one network namespace per node, so no
-datagram leaves the machine. It needs Linux and root; under Windows it runs inside WSL.
+The segment is a Linux bridge with no uplink and one network namespace per node, and a
+node sends only to its own subnet's broadcast address, so no datagram leaves the machine. It needs Linux and root; under Windows it runs inside WSL.
 
 | File | Does |
 |---|---|
