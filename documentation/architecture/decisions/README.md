@@ -41,8 +41,9 @@ Scope: why the system is built this way. How it works is in the
 | [032](ADR-032-installation-and-node-identity.md) | Installation and node identity | Amended by 035 | `controller_id` is the pair's installation; `node_id` and the hostname come from the node's MAC |
 | [033](ADR-033-mqtt-rule-trigger.md) | MQTT rule trigger | Accepted | Exact topics the bridge subscribes from a read port; one required event per message; a subscription's retained replay fires nothing |
 | [034](ADR-034-the-websocket-socket-belongs-to-a-worker.md) | The WebSocket socket belongs to a worker | Accepted | `for_async_req` takes the socket off the httpd task; our own frame codec; the last owner completes the request |
-| [035](ADR-035-cluster-of-installations-over-udp.md) | The cluster | Amended by 036 | UDP broadcast in one L2 segment, unsigned; a node is an installation; a channel is a record with a home node |
+| [035](ADR-035-cluster-of-installations-over-udp.md) | The cluster | Amended by 036 and 037 | UDP broadcast in one L2 segment, unsigned; a node is an installation; a channel is a record with a home node |
 | [036](ADR-036-cluster-targets-in-the-rule-language.md) | Cluster targets in the rule language | Accepted | `cluster.lamp`, `.channel`, `.scene`, `.input` by numbers; ranges at compile time, refusals with a cause at execution; this node's number is local |
+| [037](ADR-037-every-node-publishes-its-own.md) | Every node publishes its own | Accepted | A node's Home Assistant entities never depend on the cluster; the face publishes only channels and the cluster scene select; the will stays on the node's own topic |
 
 A new record takes the next number and the same sections (`Status`, `Date`, `Context`,
 `Decision`, `Consequences`). A later decision that changes an earlier one is merged into

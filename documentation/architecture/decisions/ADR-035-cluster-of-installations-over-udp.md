@@ -1,6 +1,6 @@
 # ADR-035: The cluster: installations on one Ethernet segment, channels as records
 
-Status: Accepted; amends ADR-032; amended by ADR-036
+Status: Accepted; amends ADR-032; amended by ADR-036 and ADR-037
 Date: 2026-11-26
 
 ## Context
@@ -406,30 +406,13 @@ Settings go through the registry worker; their changed-event only wakes the read
 
 ### Home Assistant sees one device
 
-One node, the face, publishes the whole cluster through the existing bridge from the
-cluster cache. A lamp is published under the `unique_id` and discovery topic it had, which
-is meant to keep its history and is proven on a real Home Assistant before a node moves; a
-channel is a new entity. When two nodes are set to be the face, the lower number publishes.
+Replaced by [ADR-037](ADR-037-every-node-publishes-its-own.md): every node publishes its
+own entities, and the face publishes only the cluster's channels and scene select.
 
 The wish to be the face is the Home Assistant setting `show_cluster`, off by default and
 pulled by a standby. It travels in the hello, which a node sends on entering running, on
 every change of the flag and in answer to a node heard anew; no new frame carries it. The
-face in force is the lowest live node whose flag is on. While any face is live or
-remembered silent, every other node withdraws its own lamps, groups and scene select, and
-no node falls back to its own discovery by itself when the face goes silent. The face
-publishes a lamp only once its node's info is whole, shows an unknown or stale lamp
-unavailable and never off, keeps a silent node's lamps unavailable, and withdraws a lamp
-only when its node's whole info drops it. Its lamp configuration is the node's own,
-byte for byte, but for the topics, the availability and the device, so the nodes of one
-cluster share `discovery_prefix`, `state_topic_prefix`, retain and QoS. Its last will is
-on one cluster availability topic, which it answers with `online` when an old face's will
-arrives late. Its publishes are paced by a named rate and burst through the bridge's one
-publish path. Its commands become cluster commands from `HomeAssistant`; its own lamps go
-down their own route. An input device instance follows the lamp's rule while its node
-shares its input events: the face publishes it under its node's identity and publishes the
-node's events on its own topic, and the node publishes neither; a node that does not share
-keeps its own input entities. The design is in
-[`home-assistant-face`](../../product-design/runtime-modules/cluster/home-assistant-face.md).
+face in force is the lowest live node whose flag is on.
 
 ## Consequences
 
