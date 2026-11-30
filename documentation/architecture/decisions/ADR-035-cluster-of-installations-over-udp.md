@@ -66,7 +66,8 @@ number. A board stays a board; `node_id` keeps naming it.
 
 Two boards that claim one node number are told apart by the installation their pulse
 carries. The same installation is a pair: the board that transmits is the node, and two
-transmitting boards are a split pair, which every peer shows. Another installation is a
+transmitting boards are a split pair, which every peer shows; of the two, the lower MAC
+keeps the number and the other is the one to move. Another installation is a
 configuration error: a board that hears its number held does not start, and when both
 already run the lower MAC stays, so every node decides alike. A number whose holder has
 missed three pulses is free, which is how a replacement board takes its place.
@@ -91,7 +92,9 @@ is what makes a number unique without a shared store. The record carries a birth
 generation and a random part, that travels in every command: a number deleted and issued
 again is another channel. A node number cannot change while the node is home to a record,
 and no number is issued while two boards hold one node number; without both a block would
-have two owners.
+have two owners. The one exception is a board leaving a contested number: it gives up the
+block's records to the board that keeps the number and takes copies back as any neighbour
+does, so a split pair comes apart without switching the cluster off.
 
 The home node keeps the record: that the channel exists, and its name with a revision.
 Every participating node keeps a part: one DALI group of its wire, the flags to send and to

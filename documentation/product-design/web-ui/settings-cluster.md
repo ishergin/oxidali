@@ -20,7 +20,18 @@
   списке номеров у номера, который держит услышанная плата, стоит её имя. Номер закрыт с
   причиной, пока узел — дом записей: число каналов и сцен берётся из строки `own`
   ресурса `/api/v1/cluster/info`; отказ `cluster_node_number_pinned` остаётся запасным
-  путём. Имя обрезается до 64 байт по целым символам. Пока `own.block` не `settled`,
+  путём. Пока `own.block` — `contested`, номер открыт: плата, которая уходит со
+  спорного номера, отдаёт свои записи плате, которая его сохраняет. Под номером тогда
+  стоит строка «Number contested» как `err`: «take another number», если
+  `own.yields_number`, иначе «the other board moves» со ссылкой «Open» на страницу платы
+  из строки `nodes` своего номера. Подсказка строки называет вторую плату и выход: на
+  уходящей плате — что записи пары останутся у той, что провод выбрать «same bus as node
+  n» тем же Apply, пока платы на одном проводе, и что после номера плате нужна своя
+  инсталляция на Settings → Home Assistant; на остающейся — что номер сохраняет плата с
+  меньшим аппаратным адресом, но уйти может любая. Для `waiting` подсказка говорит, что
+  номер держит другая плата и записи этого номера отдаются
+  ([`../rest-api/resources/cluster.md`](../rest-api/resources/cluster.md) §Пара,
+  разобранная на два узла). Имя обрезается до 64 байт по целым символам. Пока `own.block` не `settled`,
   строка «Channel and scene numbers» говорит, почему записи узла ждут: «listening to the
   neighbours» после старта, «another board holds this number» как `err`, простыми словами
   для резервной платы и выключенного кластера. Строка «Home Assistant» только для чтения
@@ -102,7 +113,7 @@
 | блок `contested` | «Node n · another board holds it too» | `err` |
 | `standby`, `listening` | «Node n · listening» | — |
 | `waiting` | «Node n is taken by <плата>» | `err` |
-| `split_pair` | «Pair split · see Redundancy», ссылка на Redundancy; важнее всего | `err` |
+| `split_pair` | «Pair split · take another number» при `yields_number`, иначе «Pair split · the other board moves»; важнее всего | `err` |
 | `bind_failed` | «Node n · port not bound» | `err` |
 | `no_address` | «Node n · no network address» | `warn` |
 
