@@ -261,8 +261,9 @@ value is an unset one, and a refused combination stops the server with exit code
 | `DALI2RUST_WEB_DIST_GZ` | Web UI bundle; default `web/app/dist-gz`, written by `scripts/build_web_ui.sh`. |
 | `DALI2RUST_DEV_SERVER_FLEET=bench` | 64 simulated gear instead of the demo bus. |
 | `DALI2RUST_DEV_DATA_DIR` | Persistence in this directory (`FileSliceStore`, one file per slice); without it nothing survives a restart. One directory per instance. |
-| `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC and the address `127.0.0.1` as its network link. Two nodes need two MACs. |
+| `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC as its network link, at `127.0.0.1` unless `DALI2RUST_DEV_NODE_ADDRESS` names another address. Two nodes need two MACs. |
 | `DALI2RUST_DEV_CLUSTER_PEER_PORT` | With the MAC, and only with it: the other node's cluster port on `127.0.0.1`. |
+| `DALI2RUST_DEV_NODE_ADDRESS` | With the MAC, in place of the peer port: this node's address and prefix on a real segment, `a.b.c.d/8`–`/30`. The node reports that address, binds the production `UdpClusterLink` and sends to that subnet's broadcast address only, never to the limited one; an address no interface of the host holds stops the server, and a prefix shorter than the interface's sends to a router rather than to the segment. Any number of nodes on one isolated segment then form a cluster ([`tools/cluster-sim`](../../tools/cluster-sim/README.md)). |
 | `DALI2RUST_DEV_NEIGHBOUR_HTTP_PORT` | With the MAC, and only with it: the port a relayed write reaches the neighbour's REST on (the board's relay uses `80`). |
 
 The stdin console plays the wire's other side

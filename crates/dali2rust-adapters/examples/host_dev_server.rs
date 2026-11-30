@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_adapters::host_node::{
-    HostNode, HostOptions, CLUSTER_PEER_PORT_ENV, DATA_DIR_ENV, HOST_NODE_ADDRESS, NEIGHBOUR_HTTP_PORT_ENV, NODE_MAC_ENV,
+    HostNode, HostOptions, HostSegment, CLUSTER_PEER_PORT_ENV, DATA_DIR_ENV, NEIGHBOUR_HTTP_PORT_ENV, NODE_ADDRESS_ENV,
+    NODE_MAC_ENV,
 };
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{
@@ -171,25 +172,32 @@ fn sim_transport(bench_fleet: bool) -> SimDaliTransport {
     ))
 }
 
+fn refuse(refusal: &str) -> ! {
+    eprintln!("dali2rust host dev server: {refusal}");
+    std::process::exit(2);
+}
+
 fn host_options() -> HostOptions {
-    HostOptions::from_lookup(|key| std::env::var(key).ok()).unwrap_or_else(|refusal| {
-        eprintln!("dali2rust host dev server: {refusal}");
-        std::process::exit(2);
-    })
+    let host = HostOptions::from_lookup(|key| std::env::var(key).ok()).unwrap_or_else(|refusal| refuse(&refusal));
+    if host.node.is_some_and(|node| !node.segment.is_on_this_host()) {
+        refuse(&format!("{NODE_ADDRESS_ENV} names an address no interface of this host holds"));
+    }
+    host
 }
 
 fn announce_node(node: Option<HostNode>) {
     let Some(node) = node else {
-        println!("  cluster: no node (set {NODE_MAC_ENV}, {CLUSTER_PEER_PORT_ENV} and {NEIGHBOUR_HTTP_PORT_ENV})");
+        println!("  cluster: no node (set {NODE_MAC_ENV}, {NEIGHBOUR_HTTP_PORT_ENV} and {CLUSTER_PEER_PORT_ENV} or {NODE_ADDRESS_ENV})");
         return;
     };
-    let address = ipv4_text(HOST_NODE_ADDRESS);
-    println!(
-        "  cluster node: mac {} at {address}, datagrams to {address}:{}, neighbour REST on port {}",
-        mac_text(node.mac),
-        node.cluster_peer_port,
-        node.neighbour_http_port
-    );
+    let address = ipv4_text(node.segment.address());
+    let datagrams = match node.segment {
+        HostSegment::LoopbackPair { peer_port } => format!("datagrams to {address}:{peer_port}"),
+        HostSegment::Broadcast { .. } => {
+            format!("datagrams to {}", node.segment.broadcast_address().map(ipv4_text).unwrap_or_default())
+        }
+    };
+    println!("  cluster node: mac {} at {address}, {datagrams}, neighbour REST on port {}", mac_text(node.mac), node.neighbour_http_port);
 }
 
 fn http_addr() -> String {
