@@ -176,7 +176,7 @@ impl InputDeviceRecord {
         let mut changed = !self.present;
         self.present = true;
         self.last_seen_ms = Some(now_ms);
-        if self.instance_count != progress.instance_count {
+        if !progress.presence_unproven && self.instance_count != progress.instance_count {
             self.instance_count = progress.instance_count;
             changed = true;
         }
@@ -259,6 +259,19 @@ mod tests {
         assert_eq!(record.instance_count, 2);
         assert!(record.instances.is_empty(), "an instance is known from its own answer");
         assert!(!record.apply_scan_progress(&progress(2), 600));
+    }
+
+    #[test]
+    fn a_garbled_presence_answer_keeps_the_declared_count() {
+        let mut record = InputDeviceRecord::empty(0, 3);
+        record.apply_scan_progress(&progress(4), 500);
+        let garbled = Dali103ScanProgressEvent { presence_unproven: true, ..progress(0) };
+        assert!(!record.apply_scan_progress(&garbled, 600));
+        assert_eq!(record.instance_count, 4);
+        assert!(record.declares_instances());
+        assert_eq!(record.last_seen_ms, Some(600));
+        assert!(record.apply_scan_progress(&progress(0), 700), "a clean answer of none is believed");
+        assert_eq!(record.instance_count, 0);
     }
 
     fn typed_readback(instance_type: u8) -> InstanceReadback {
