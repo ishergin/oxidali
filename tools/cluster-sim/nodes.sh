@@ -15,7 +15,7 @@ start_one() {
   local dir="$run/n$i" address="$SUBNET.$((FIRST_HOST + i))"
   mkdir -p "$dir/data"
   [[ -p "$dir/ctl" ]] || mkfifo "$dir/ctl"
-  DALI_SIM_NODE_DIR="$dir" setsid nohup sleep infinity >"$dir/ctl" 2>/dev/null &
+  setsid nohup env DALI_SIM_NODE_DIR="$dir" bash -c 'exec sleep infinity >"$1"' holder "$dir/ctl" 2>/dev/null &
   echo $! >"$dir/holder.pid"
   setsid nohup ip netns exec "dalisim$i" env \
     DALI_SIM_NODE_DIR="$dir" \
@@ -31,7 +31,7 @@ start_one() {
 
 ours() {
   local pid=$1 dir=$2
-  [[ -r "/proc/$pid/environ" ]] && tr '\0' '\n' <"/proc/$pid/environ" | grep -qx "DALI_SIM_NODE_DIR=$dir"
+  [[ -r "/proc/$pid/environ" ]] && grep -Fxq -- "DALI_SIM_NODE_DIR=$dir" < <(tr '\0' '\n' <"/proc/$pid/environ")
 }
 
 stop_one() {

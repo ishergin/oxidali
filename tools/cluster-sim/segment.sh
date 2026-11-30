@@ -40,7 +40,11 @@ up() {
 
 down() {
   for ns in $(ip netns list | awk '$1 ~ /^dalisim[0-9]+$/ { print $1 }'); do
+    ip netns pids "$ns" | xargs -r kill 2>/dev/null || true
     ip netns del "$ns" 2>/dev/null || true
+  done
+  for link in $(ip -o link show | awk -F': ' '$2 ~ /^dsim[0-9]+(@|$)/ { sub(/@.*/, "", $2); print $2 }'); do
+    ip link del "$link" 2>/dev/null || true
   done
   bridged_traffic -D
   ip link del "$BRIDGE" 2>/dev/null || true

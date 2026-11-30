@@ -131,7 +131,8 @@ def prepare(nodes, report):
 
     report["prepare"] = each(nodes, one)
     started = time.time()
-    each(nodes, Node.levels)
+    for node in nodes:
+        node.levels()
     report["levels_poll_seconds"] = round(time.time() - started, 3)
 
 
@@ -243,13 +244,13 @@ def scenario_dozens(nodes, report):
         origin, channel = pair
         return origin.call("PUT", "/api/v1/cluster/channels/%d/target-state" % channel["number"], {"level": 100 + channel["number"] % 50})[0]
 
+    started = time.time()
     statuses = each([(nodes[(i * 3) % len(nodes)], channel) for i, channel in enumerate(channels)], fire)
     def reached(node):
         levels = node.levels()
         return all(levels.get(short) == 100 + channel["number"] % 50 for channel in channels for short in channel["lamps"])
 
     outcome = {"statuses": statuses}
-    started = time.time()
     try:
         wait("six channels at their levels", lambda: all(reached(n) for n in nodes), WIRE_DEADLINE_S, 0.05)
         outcome["seen_within_seconds"] = round(time.time() - started, 3)
@@ -405,8 +406,9 @@ def scenario_shared_wire(nodes, report):
                 row["error"] = "expected one frame on the one wire"
             outcomes.append(row)
     finally:
-        for node in nodes[1:]:
-            node.must("PATCH", "/api/v1/cluster", {"wire_same_as": None})
+        restored = [node.call("PATCH", "/api/v1/cluster", {"wire_same_as": None})[0] for node in nodes[1:]]
+    if any(status != 200 for status in restored):
+        raise RuntimeError("wire_same_as not restored: %s" % restored)
     report["all_on_one_wire"] = outcomes
 
 
@@ -462,6 +464,7 @@ def main():
         except Exception as error:
             failed = True
             report.setdefault("errors", {})[name] = repr(error)
+            seen.update(errors_in(report), report["errors"])
             print("%-12s FAIL %.1fs %r" % (name, time.time() - started, error), flush=True)
         pathlib.Path(args.report).write_text(json.dumps(report, indent=1, ensure_ascii=False))
     counters = each(nodes, lambda node: node.call("GET", "/api/v1/stats"))
