@@ -165,9 +165,8 @@ impl SettingsCache {
     }
 }
 
-pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView, password: &str, role: &Role) -> u64 {
+pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView, password: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    role.hash(&mut hasher);
     settings.broker_host.hash(&mut hasher);
     settings.broker_port.hash(&mut hasher);
     settings.broker_username.hash(&mut hasher);

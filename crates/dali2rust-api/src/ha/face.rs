@@ -1,38 +1,27 @@
 use dali2rust_contracts::msg::{ClusterAction, ClusterBirthMark, ClusterRecallScope, ClusterRecordRef, ClusterTarget};
-use dali2rust_domain::registry::{CapabilityFlagsView, ColorTemperatureRangeView, HaLampView};
+use dali2rust_domain::registry::CapabilityFlagsView;
 use std::collections::HashMap;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
-use super::brightness::level_to_ha;
-use super::discovery::{entity_label, lamp_discovery_payload, light_entity_payload, EntityBase, HaDevice, LightTopics};
-use super::topics::HaTopics;
+use super::discovery::{entity_label, light_entity_payload, EntityBase, LightTopics};
 use super::{ha_light_command_to_request, SCENE_SELECT_NONE};
-use crate::http::cluster_info_state::ClusterInfoSource;
-use crate::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampHaDto};
 use crate::http::cluster_records_state::ClusterRecordDto;
 use crate::http::handlers::cluster_commands::light_verb;
-use crate::http::handlers::cluster_lamp_commands::{declined_refusal, lamp_light_action, stale_refusal, unbound_refusal};
-use crate::http::handlers::common::vl_cap_supports_color_mode;
-use crate::http::physical_device_state::PhysicalDeviceStateDto;
 use crate::http::target_state_request::GroupTargetRequest;
-
-pub mod inputs;
 
 #[cfg(test)]
 mod tests;
 
-pub const FACE_COMMAND_SUBSCRIPTIONS: usize = 4;
+pub const FACE_COMMAND_SUBSCRIPTIONS: usize = 3;
 
-pub const FACE_PUBLISHED_FILTERS: usize = 9;
+pub const FACE_PUBLISHED_FILTERS: usize = 4;
 
 pub const FACE_COMMAND_UNPARSED: &str = "invalid_command";
 
 const LIGHT: &str = "light";
 const SELECT: &str = "select";
 const SCENE_SELECT_OBJECT_ID: &str = "scene_select";
-const POWER_ON: &str = "on";
-const POWER_OFF: &str = "off";
 
 #[must_use]
 pub fn cluster_id(tag: u32) -> String {
@@ -46,17 +35,8 @@ pub struct FaceTopics {
     root: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct FaceInputAddress {
-    pub node: u8,
-    pub adapter: u8,
-    pub short_address: u8,
-    pub instance: u8,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaceCommandTarget {
-    Lamp(ClusterLampAddressDto),
     Channel(u8),
     SceneSelect,
     Availability,
@@ -73,33 +53,6 @@ impl FaceTopics {
     #[must_use]
     pub fn availability_topic(&self) -> String {
         format!("{}/availability", self.root)
-    }
-
-    #[must_use]
-    pub fn node_availability_topic(&self, node: u8) -> String {
-        format!("{}/n{node}/availability", self.root)
-    }
-
-    #[must_use]
-    pub fn lamp_availability_topic(&self, node: u8, lamp: u8) -> String {
-        format!("{}/n{node}/vl/{lamp}/availability", self.root)
-    }
-
-    #[must_use]
-    pub fn lamp_topic(&self, address: ClusterLampAddressDto, leaf: &str) -> String {
-        let ClusterLampAddressDto { node, adapter, lamp } = address;
-        format!("{}/n{node}/a{adapter}/vl/{lamp}/{leaf}", self.root)
-    }
-
-    #[must_use]
-    pub fn inputs_availability_topic(&self, node: u8) -> String {
-        format!("{}/n{node}/in/availability", self.root)
-    }
-
-    #[must_use]
-    pub fn input_topic(&self, address: FaceInputAddress, leaf: &str) -> String {
-        let FaceInputAddress { node, adapter, short_address, instance } = address;
-        format!("{}/n{node}/a{adapter}/in/{short_address}/{instance}/{leaf}", self.root)
     }
 
     #[must_use]
@@ -140,7 +93,7 @@ impl FaceTopics {
     #[must_use]
     pub fn command_subscriptions(&self) -> [String; FACE_COMMAND_SUBSCRIPTIONS] {
         let root = &self.root;
-        [format!("{root}/+/+/vl/+/set"), format!("{root}/ch/+/set"), format!("{root}/scene_select/set"), self.availability_topic()]
+        [format!("{root}/ch/+/set"), format!("{root}/scene_select/set"), self.availability_topic()]
     }
 
     #[must_use]
@@ -148,11 +101,6 @@ impl FaceTopics {
         let root = &self.root;
         [
             self.availability_topic(),
-            format!("{root}/+/availability"),
-            format!("{root}/+/+/vl/+/state"),
-            format!("{root}/+/vl/+/availability"),
-            format!("{root}/+/+/in/+/+/state"),
-            format!("{root}/+/in/availability"),
             format!("{root}/ch/+/state"),
             format!("{root}/scene_select/state"),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.cluster_id),
@@ -167,16 +115,9 @@ impl FaceTopics {
             ["availability"] => Some(FaceCommandTarget::Availability),
             ["scene_select", "set"] => Some(FaceCommandTarget::SceneSelect),
             ["ch", number, "set"] => number.parse().ok().map(FaceCommandTarget::Channel),
-            [node, adapter, "vl", lamp, "set"] => lamp_address(node, adapter, lamp).map(FaceCommandTarget::Lamp),
             _ => None,
         }
     }
-}
-
-fn lamp_address(node: &str, adapter: &str, lamp: &str) -> Option<ClusterLampAddressDto> {
-    let node = node.strip_prefix('n')?.parse().ok()?;
-    let adapter = adapter.strip_prefix('a')?.parse().ok()?;
-    Some(ClusterLampAddressDto { node, adapter, lamp: lamp.parse().ok()? })
 }
 
 pub struct FaceDevice<'a> {
@@ -192,76 +133,6 @@ impl FaceDevice<'_> {
             "manufacturer": "dali2rust",
             "model": "DALI-2 cluster",
         })
-    }
-}
-
-#[must_use]
-pub fn face_lamp_view(dto: &ClusterLampDto) -> HaLampView {
-    let range = dto.lamp.color_temperature_range.as_ref();
-    HaLampView {
-        virtual_lamp_id: dto.cluster_address.lamp,
-        name: dto.lamp.name.clone(),
-        ha_entity_enabled: dto.lamp.ha_entity_enabled,
-        capabilities: CapabilityFlagsView::from(&dto.lamp.capabilities),
-        color_temperature_range: range.map(|range| ColorTemperatureRangeView { min_kelvin: range.min_kelvin, max_kelvin: range.max_kelvin }),
-        unreachable: false,
-    }
-}
-
-#[must_use]
-pub fn face_lamp_discovery_json(topics: &FaceTopics, device: &FaceDevice<'_>, dto: &ClusterLampDto, ha: &ClusterLampHaDto) -> String {
-    let address = dto.cluster_address;
-    let shape = HaTopics::new("", "", "");
-    let shape_device = HaDevice { controller_id: "", version: "" };
-    let mut payload = lamp_discovery_payload(&shape, &shape_device, address.adapter, &face_lamp_view(dto));
-    if let Some(m) = payload.as_object_mut() {
-        m.insert("unique_id".into(), json!(ha.unique_id));
-        m.insert("state_topic".into(), json!(topics.lamp_topic(address, "state")));
-        m.insert("command_topic".into(), json!(topics.lamp_topic(address, "set")));
-        let availability = [topics.availability_topic(), topics.node_availability_topic(address.node), topics.lamp_availability_topic(address.node, address.lamp)];
-        m.insert("availability".into(), json!(availability.map(|topic| json!({ "topic": topic }))));
-        m.insert("device".into(), device.to_json());
-    }
-    payload.to_string()
-}
-
-fn power_known(state: &PhysicalDeviceStateDto) -> Option<bool> {
-    match state.power.as_str() {
-        POWER_ON => Some(true),
-        POWER_OFF => Some(false),
-        _ => None,
-    }
-}
-
-#[must_use]
-pub fn face_lamp_available(dto: &ClusterLampDto) -> bool {
-    let heard = matches!(dto.source, ClusterInfoSource::Own | ClusterInfoSource::Cached);
-    heard && dto.lamp.state.error.is_none() && power_known(&dto.lamp.state).is_some()
-}
-
-#[must_use]
-pub fn face_lamp_state_json(dto: &ClusterLampDto) -> Option<String> {
-    let state = &dto.lamp.state;
-    let on = power_known(state).filter(|_| face_lamp_available(dto))?;
-    let mut m = Map::new();
-    m.insert("state".into(), json!(if on { "ON" } else { "OFF" }));
-    if let Some(level) = state.level.filter(|level| on && *level > 0) {
-        m.insert("brightness".into(), json!(level_to_ha(level)));
-    }
-    insert_colour(&mut m, state);
-    Some(Value::Object(m).to_string())
-}
-
-fn insert_colour(m: &mut Map<String, Value>, state: &PhysicalDeviceStateDto) {
-    let colour = match state.color_mode.as_str() {
-        "cct" => state.color_temperature_kelvin.map(|kelvin| ("color_temp", "color_temp", json!(kelvin))),
-        "xy" => state.xy.map(|xy| ("xy", "color", json!({ "x": xy.x, "y": xy.y }))),
-        "rgb" | "rgbwaf" => state.rgb.as_ref().map(|rgb| ("rgb", "color", json!({ "r": rgb.r, "g": rgb.g, "b": rgb.b }))),
-        _ => None,
-    };
-    if let Some((mode, key, value)) = colour {
-        m.insert("color_mode".into(), json!(mode));
-        m.insert(key.into(), value);
     }
 }
 
@@ -315,18 +186,6 @@ pub fn face_scene_select_discovery_json(topics: &FaceTopics, device: &FaceDevice
     let options = core::iter::once(SCENE_SELECT_NONE.to_owned()).chain(face_scene_labels(scenes));
     m.insert("options".into(), json!(options.collect::<Vec<_>>()));
     Value::Object(m).to_string()
-}
-
-pub fn face_lamp_action(
-    dto: &ClusterLampDto,
-    (refusal, accepts): (Option<&'static str>, Option<bool>),
-    payload: &[u8],
-) -> Result<ClusterAction, &'static str> {
-    refusal.or_else(|| stale_refusal(dto)).map_or(Ok(()), Err)?;
-    let request = ha_light_command_to_request(payload, |mode| vl_cap_supports_color_mode(&dto.lamp, mode))
-        .map_err(|_| FACE_COMMAND_UNPARSED)?;
-    unbound_refusal(dto).or_else(|| declined_refusal(accepts)).map_or(Ok(()), Err)?;
-    Ok(lamp_light_action(dto, request))
 }
 
 pub fn face_channel_action(record: &ClusterRecordDto, payload: &[u8]) -> Result<ClusterAction, &'static str> {

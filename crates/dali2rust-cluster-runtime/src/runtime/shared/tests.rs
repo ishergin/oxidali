@@ -459,7 +459,7 @@ fn a_neighbour_that_booted_again_has_an_unheard_flag_until_its_next_hello() {
 }
 
 #[test]
-fn a_face_that_fell_silent_holds_the_others_withdrawn_and_a_forget_releases_them() {
+fn a_face_that_fell_silent_is_remembered_and_a_forget_releases_it() {
     let (presence, counters) = running_face(false);
     deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
     deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
@@ -521,7 +521,7 @@ fn a_neighbour_that_never_answers_stops_holding_the_face_and_stops_being_asked()
 }
 
 #[test]
-fn a_node_that_cannot_bind_or_whose_number_is_held_keeps_its_own_discovery() {
+fn a_node_that_cannot_bind_or_whose_number_is_held_has_no_face() {
     let presence = ClusterPresence::new(TIMING, fixed_boot_epoch(1));
     presence.settle(identity(2), Some(OwnMode::BindFailed), 0, START_MS);
     assert_eq!(presence.face(START_MS), ClusterFace::Off);

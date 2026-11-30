@@ -68,7 +68,7 @@ struct WorkerLoopState {
     config: SettingsCache,
     pacer: DialPacer,
     rules: RuleTopicCache,
-    role: Option<Role>,
+    role: Role,
 }
 
 #[inline(never)]
@@ -98,11 +98,8 @@ fn run(
             WORKER_STACK.note("stand-down");
             continue;
         }
-        *role = Role::read(ports.cluster.face.as_ref(), ports.cluster.settings.as_ref(), role.as_ref());
-        let Some(role) = role.as_ref() else {
-            park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);
-            continue;
-        };
+        *role = Role::read(ports.cluster.face.as_ref(), role);
+        let role = &*role;
         let dial = DialFacts { settings, password, role };
         if !ensure_session(&mut client, session, topics, job, dial, pacer, &ports, rules) {
             park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);

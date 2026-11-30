@@ -1,14 +1,10 @@
-#![allow(dead_code, reason = "one binary per test file; only the face's file reads the cluster")]
+#![allow(dead_code, reason = "one binary per test file; only the cluster's files read it")]
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
-use dali2rust_api::http::cluster_inputs_state::{
-    ClusterInputDeviceDto, ClusterInputInstanceDto, ClusterInputOwnerDto, ClusterInputRuntimeDto, ClusterInputsHttpState,
-    ClusterInputsNodeDto,
-};
 use dali2rust_api::http::cluster_lamps_state::{
     ha_identity_dto, ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
@@ -17,9 +13,8 @@ use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRec
 use dali2rust_api::http::virtual_lamp_state::virtual_lamp_view_to_dto;
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, PowerState};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterInputReadPort,
-    ClusterPartKeys, ClusterRecordNumbers, ClusterSettingsReadPort, ClusterSettingsView, InputDeviceKeys, InputDeviceView,
-    InputInstanceView, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE, INPUT_INSTANCE_GROUPS,
+    CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys,
+    ClusterRecordNumbers, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE,
 };
 use dali2rust_mqtt_runtime::ClusterHaPorts;
 
@@ -46,32 +41,6 @@ impl WorldLamp {
 }
 
 #[derive(Clone, Debug)]
-pub struct WorldInputDevice {
-    pub name: Option<String>,
-    pub ha_entity: bool,
-    pub instances: Vec<(u8, u8)>,
-}
-
-impl WorldInputDevice {
-    pub fn named(name: &str, instances: &[(u8, u8)]) -> Self {
-        Self { name: Some(name.to_owned()), ha_entity: true, instances: instances.to_vec() }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct WorldInputs {
-    pub source: ClusterInfoSource,
-    pub set: Option<u32>,
-    pub devices: BTreeMap<(u8, u8), WorldInputDevice>,
-}
-
-impl WorldInputs {
-    pub fn whole() -> Self {
-        Self { source: ClusterInfoSource::Cached, set: Some(1), devices: BTreeMap::new() }
-    }
-}
-
-#[derive(Clone, Debug)]
 pub struct WorldNode {
     pub controller_id: String,
     pub source: ClusterInfoSource,
@@ -80,7 +49,6 @@ pub struct WorldNode {
     pub lamps: BTreeMap<u8, WorldLamp>,
     pub channels: BTreeMap<u8, ClusterRecordDto>,
     pub scenes: BTreeMap<u8, ClusterRecordDto>,
-    pub inputs: Option<WorldInputs>,
 }
 
 impl WorldNode {
@@ -93,7 +61,6 @@ impl WorldNode {
             lamps: BTreeMap::new(),
             channels: BTreeMap::new(),
             scenes: BTreeMap::new(),
-            inputs: None,
         }
     }
 }
@@ -131,18 +98,17 @@ pub fn edit_node(world: &SharedWorld, node: u8, change: impl FnOnce(&mut WorldNo
 
 pub struct FakeCluster {
     own: u8,
-    shares_inputs: Mutex<bool>,
-    device_reads: AtomicU32,
-    list_ends: Mutex<BTreeMap<u8, u32>>,
     world: SharedWorld,
     face: Mutex<ClusterFace>,
+    face_cycle: Mutex<(Vec<ClusterFace>, u32)>,
+    face_reads: AtomicU32,
     identity: Mutex<ClusterIdentity>,
 }
 
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, shares_inputs: Mutex::new(true), device_reads: AtomicU32::new(0), list_ends: Mutex::default(), world: Arc::clone(world), face: Mutex::new(face), identity })
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -154,17 +120,14 @@ impl FakeCluster {
         *self.face.lock().unwrap_or_else(PoisonError::into_inner) = face;
     }
 
-    pub fn input_device_reads(&self) -> u32 {
-        self.device_reads.load(Ordering::Relaxed)
+    #[allow(dead_code, reason = "one binary per test file; only the wire record moves the face")]
+    pub fn cycle_faces(&self, faces: &[ClusterFace], every_reads: u32) {
+        *self.face_cycle.lock().unwrap_or_else(PoisonError::into_inner) = (faces.to_vec(), every_reads.max(1));
     }
 
-    #[allow(dead_code, reason = "one binary per test file; not every file reads a node's devices")]
-    pub fn input_list_ends(&self, node: u8) -> u32 {
-        self.list_ends.lock().unwrap_or_else(PoisonError::into_inner).get(&node).copied().unwrap_or(0)
-    }
-
-    pub fn set_shares_inputs(&self, shares: bool) {
-        *self.shares_inputs.lock().unwrap_or_else(PoisonError::into_inner) = shares;
+    #[allow(dead_code, reason = "one binary per test file; only the wire record moves the face")]
+    pub fn face_reads(&self) -> u32 {
+        self.face_reads.load(Ordering::Relaxed)
     }
 
     pub fn ports(self: &Arc<Self>) -> ClusterHaPorts {
@@ -172,23 +135,7 @@ impl FakeCluster {
             face: Arc::clone(self) as _,
             lamps: Arc::clone(self) as _,
             info: Arc::clone(self) as _,
-            inputs: Arc::clone(self) as _,
-            settings: Arc::clone(self) as _,
-            own_inputs: Arc::clone(self) as _,
         }
-    }
-
-    fn read_inputs<T>(&self, node: u8, read: impl FnOnce(&WorldNode, &WorldInputs, ClusterInfoSource) -> Option<T>) -> Option<T> {
-        self.read(node, |held, source| {
-            let inputs = held.inputs.as_ref()?;
-            let source = if source == ClusterInfoSource::Own { source } else { inputs.source };
-            read(held, inputs, source)
-        })
-        .flatten()
-    }
-
-    fn input_device_at(&self, node: u8, index: usize) -> Option<((u8, u8), WorldInputDevice, ClusterInfoSource)> {
-        self.read_inputs(node, |_, inputs, source| inputs.devices.iter().nth(index).map(|(key, device)| (*key, device.clone(), source)))
     }
 
     fn read<T>(&self, node: u8, read: impl FnOnce(&WorldNode, ClusterInfoSource) -> T) -> Option<T> {
@@ -229,7 +176,10 @@ fn lamp_dto(node: u8, lamp: u8, held: &WorldNode, world_lamp: &WorldLamp, source
 
 impl ClusterFaceReadPort for FakeCluster {
     fn cluster_face(&self) -> ClusterFace {
-        *self.face.lock().unwrap_or_else(PoisonError::into_inner)
+        let read = self.face_reads.fetch_add(1, Ordering::Relaxed);
+        let (cycle, every) = &*self.face_cycle.lock().unwrap_or_else(PoisonError::into_inner);
+        let turn = usize::try_from(read / (*every).max(1)).unwrap_or(0);
+        cycle.get(turn % cycle.len().max(1)).copied().unwrap_or_else(|| *self.face.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn cluster_identity(&self) -> Option<ClusterIdentity> {
@@ -314,84 +264,5 @@ impl ClusterInfoHttpState for FakeCluster {
 
     fn relay_home(&self) -> Option<u8> {
         None
-    }
-}
-
-impl ClusterInputsHttpState for FakeCluster {
-    fn inputs_node(&self, node: u8) -> Option<ClusterInputsNodeDto> {
-        self.read_inputs(node, |_, inputs, source| {
-            Some(ClusterInputsNodeDto {
-                node,
-                source,
-                set: inputs.set,
-                age_ms: None,
-                device_count: u8::try_from(inputs.devices.len()).unwrap_or(u8::MAX),
-            })
-        })
-    }
-
-    fn input_owner(&self, node: u8) -> Option<ClusterInputOwnerDto> {
-        self.read_inputs(node, |held, _, _| {
-            let known = !held.controller_id.is_empty();
-            known.then(|| ClusterInputOwnerDto { controller_id: held.controller_id.clone(), discovery_prefix: DISCOVERY_PREFIX.to_owned() })
-        })
-    }
-
-    fn input_device(&self, node: u8, index: usize) -> Option<ClusterInputDeviceDto> {
-        self.device_reads.fetch_add(1, Ordering::Relaxed);
-        let Some(((adapter_id, short_address), device, source)) = self.input_device_at(node, index) else {
-            *self.list_ends.lock().unwrap_or_else(PoisonError::into_inner).entry(node).or_default() += 1;
-            return None;
-        };
-        Some(ClusterInputDeviceDto {
-            node,
-            source,
-            adapter_id,
-            short_address,
-            name: device.name.clone(),
-            present: true,
-            instance_count: u8::try_from(device.instances.len()).unwrap_or(u8::MAX),
-            ha_entity: device.ha_entity,
-        })
-    }
-
-    fn input_instance(&self, node: u8, device_index: usize, index: usize) -> Option<ClusterInputInstanceDto> {
-        let (_, device, _) = self.input_device_at(node, device_index)?;
-        let (instance_number, instance_type) = *device.instances.get(index)?;
-        Some(ClusterInputInstanceDto {
-            instance_number,
-            instance_type: Some(instance_type),
-            instance_type_name: None,
-            instance_groups: [None; INPUT_INSTANCE_GROUPS],
-            runtime: ClusterInputRuntimeDto::new(None, None, None, None),
-        })
-    }
-}
-
-impl ClusterSettingsReadPort for FakeCluster {
-    fn cluster_settings_view(&self) -> ClusterSettingsView {
-        let shares = *self.shares_inputs.lock().unwrap_or_else(PoisonError::into_inner);
-        ClusterSettingsView { share_input_events: shares, node_number: self.own, ..ClusterSettingsView::default() }
-    }
-}
-
-impl ClusterInputReadPort for FakeCluster {
-    fn input_device_keys(&self) -> InputDeviceKeys {
-        let mut keys = InputDeviceKeys::default();
-        let own = self.read_inputs(self.own, |_, inputs, _| Some(inputs.devices.keys().copied().collect::<Vec<_>>()));
-        own.unwrap_or_default().into_iter().for_each(|(adapter, short)| keys.insert(adapter, short));
-        keys
-    }
-
-    fn input_device_view(&self, _adapter_id: u8, _short_address: u8) -> Option<InputDeviceView> {
-        None
-    }
-
-    fn input_instance_view(&self, _adapter_id: u8, _short_address: u8, _index: usize) -> Option<InputInstanceView> {
-        None
-    }
-
-    fn input_instance_groups(&self, _adapter_id: u8, _short_address: u8, _instance_number: u8) -> [Option<u8>; INPUT_INSTANCE_GROUPS] {
-        [None; INPUT_INSTANCE_GROUPS]
     }
 }

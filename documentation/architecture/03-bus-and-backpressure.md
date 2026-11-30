@@ -161,8 +161,6 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   the rules worker seeds its chain before the state change arrives. It is required on
   both sides (`CLUSTER_TX_REQUIRED_EVENTS`, `CLUSTER_RX_REQUIRED_EVENTS`): it is the only
   carrier of a received rule chain's depth and of a cluster scene recall.
-- The MQTT worker consumes `ClusterInputEventObservedEvent` and publishes it only while
-  its node is the face.
 - The rules worker consumes the hint, `ClusterInputEventObservedEvent` and
   `ClusterStateChangedEvent`; the last only wakes it to read the caches through its read
   port. It holds a confirmations inbox of its own and drains it after each wait, so a
@@ -181,8 +179,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   (`APPLY_ORCHESTRATOR_REQUIRED_EVENTS`); at most a few arrive per channel, one batch at a
   time.
 - The Home Assistant bridge that is the cluster's face consumes `ClusterStateChangedEvent`
-  only as a wake: it re-reads the cluster caches through their read ports. A Home Assistant
-  command to a neighbour's lamp, a channel or a cluster scene becomes one
+  only as a wake: it re-reads the cluster's records through their read port. A Home
+  Assistant command to a channel or a cluster scene becomes one
   `ClusterCommandCommand` from `HomeAssistant`, published as the bridge publishes a lamp
   command; a command the face refuses before the bus is logged and counted
   (`mqtt.cluster_commands_refused_total`). Commands come at the pace of the broker's

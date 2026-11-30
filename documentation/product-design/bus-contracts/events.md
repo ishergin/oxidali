@@ -40,7 +40,7 @@
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
 | Сообщения брокера | `MqttRuleMessageEvent` | MQTT bridge | правила (`when mqtt`) | **required** |
 | Кластер | `ClusterStateChangedEvent` | воркер кластера | WS, мост Home Assistant (лицо, только пробуждение) | best-effort |
-| Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS, правила, мост MQTT | **required** |
+| Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS, правила | **required** |
 | Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
 | Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |
 | Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
@@ -256,9 +256,7 @@
 - `ClusterInputEventObservedEvent` — событие входного устройства соседа, которое приёмник
   кластера взял: номер узла, адаптер, короткий адрес, экземпляр, тип, три группы
   экземпляра, схема, сырые 10 бит, вид и значение, монотонное время приёма. Перечитать его
-  неоткуда, поэтому оно идёт через `publish_required`. Его несёт WebSocket; правила и
-  Home Assistant его пока не читают, и в `OBSERVED_ONLY_EVENTS` его нет, потому что у него
-  есть потребитель.
+  неоткуда, поэтому оно идёт через `publish_required`. Его читают WebSocket и правила.
 - `ClusterRelayOutcomeEvent` — шаг записи, переданной другому узлу: корреляция операции,
   узел, исход (`sent`, `applied`, `refused`, `unreachable`, `unknown`, `not_applied`),
   HTTP-статус соседа и его `error` и `message` до 32 байт или причина. Единственный носитель

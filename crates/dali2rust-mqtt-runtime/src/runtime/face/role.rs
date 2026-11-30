@@ -1,43 +1,35 @@
-use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterSettingsReadPort};
+use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdentity};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Role {
     #[default]
     Own,
-    Withdrawn { shares_inputs: bool },
-    Face { identity: ClusterIdentity, shares_inputs: bool },
+    Beside { tag: Option<u32> },
+    Face { identity: ClusterIdentity },
 }
 
 impl Role {
-    pub(crate) fn read(face: &dyn ClusterFaceReadPort, settings: &dyn ClusterSettingsReadPort, held: Option<&Self>) -> Option<Self> {
-        let shares = || settings.cluster_settings_view().share_input_events;
+    pub(crate) fn read(face: &dyn ClusterFaceReadPort, held: &Self) -> Self {
         match face.cluster_face() {
-            ClusterFace::Off => Some(Self::Own),
-            ClusterFace::Publishing => {
-                Some(face.cluster_identity().map_or(Self::Own, |identity| Self::Face { identity, shares_inputs: shares() }))
-            }
-            ClusterFace::Pending => held.cloned(),
-            ClusterFace::Elsewhere { .. } | ClusterFace::Conflict { .. } | ClusterFace::Silent { .. } => {
-                Some(Self::Withdrawn { shares_inputs: shares() })
-            }
+            ClusterFace::Off | ClusterFace::Silent { .. } => Self::Own,
+            ClusterFace::Publishing => face.cluster_identity().map_or(Self::Own, |identity| Self::Face { identity }),
+            ClusterFace::Pending => held.clone(),
+            ClusterFace::Elsewhere { .. } | ClusterFace::Conflict { .. } => Self::Beside { tag: face.cluster_identity().map(|identity| identity.tag) },
         }
     }
 
-    pub(crate) const fn publishes_own(&self) -> bool {
-        matches!(self, Self::Own)
-    }
-
-    pub(crate) const fn leaves_own_inputs_to_the_face(&self) -> bool {
+    pub(crate) const fn shown_tag(&self) -> Option<u32> {
         match self {
-            Self::Own => false,
-            Self::Withdrawn { shares_inputs } | Self::Face { shares_inputs, .. } => *shares_inputs,
+            Self::Face { identity } => Some(identity.tag),
+            Self::Beside { tag } => *tag,
+            Self::Own => None,
         }
     }
 
     pub(crate) const fn identity(&self) -> Option<&ClusterIdentity> {
         match self {
-            Self::Face { identity, .. } => Some(identity),
-            Self::Own | Self::Withdrawn { .. } => None,
+            Self::Face { identity } => Some(identity),
+            Self::Own | Self::Beside { .. } => None,
         }
     }
 }
@@ -45,19 +37,10 @@ impl Role {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_domain::registry::ClusterSettingsView;
+
+    const BESIDE: Role = Role::Beside { tag: Some(7) };
 
     struct Standing(ClusterFace);
-
-    struct Sharing(bool);
-
-    impl ClusterSettingsReadPort for Sharing {
-        fn cluster_settings_view(&self) -> ClusterSettingsView {
-            ClusterSettingsView { share_input_events: self.0, ..ClusterSettingsView::default() }
-        }
-    }
-
-    const SHARES: Sharing = Sharing(true);
 
     impl ClusterFaceReadPort for Standing {
         fn cluster_face(&self) -> ClusterFace {
@@ -70,30 +53,25 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_standing_keeps_the_role_held_and_dials_nothing_before_one_is_known() {
-        let withdrawn = Role::Withdrawn { shares_inputs: true };
-        assert_eq!(Role::read(&Standing(ClusterFace::Pending), &SHARES, None), None);
-        assert_eq!(Role::read(&Standing(ClusterFace::Pending), &Sharing(false), Some(&withdrawn)), Some(withdrawn));
+    fn a_pending_standing_keeps_the_role_held_and_a_node_that_holds_none_is_its_own() {
+        assert_eq!(Role::read(&Standing(ClusterFace::Pending), &Role::Own), Role::Own);
+        assert_eq!(Role::read(&Standing(ClusterFace::Pending), &BESIDE), BESIDE);
     }
 
     #[test]
-    fn any_face_live_or_silent_withdraws_the_node_s_own_discovery() {
-        for face in [ClusterFace::Elsewhere { node: 1 }, ClusterFace::Conflict { node: 1 }, ClusterFace::Silent { node: 1 }] {
-            assert_eq!(Role::read(&Standing(face), &SHARES, Some(&Role::Own)), Some(Role::Withdrawn { shares_inputs: true }), "{face:?}");
+    fn only_a_live_face_elsewhere_puts_the_node_beside_it() {
+        for face in [ClusterFace::Elsewhere { node: 1 }, ClusterFace::Conflict { node: 1 }] {
+            assert_eq!(Role::read(&Standing(face), &Role::Own), BESIDE, "{face:?}");
         }
-        assert_eq!(Role::read(&Standing(ClusterFace::Off), &SHARES, Some(&Role::Withdrawn { shares_inputs: true })), Some(Role::Own));
-        let face = Role::read(&Standing(ClusterFace::Publishing), &SHARES, None).unwrap();
-        assert_eq!(face.identity().map(|identity| identity.tag), Some(7));
+        for face in [ClusterFace::Off, ClusterFace::Silent { node: 1 }] {
+            assert_eq!(Role::read(&Standing(face), &BESIDE), Role::Own, "{face:?}");
+        }
     }
 
     #[test]
-    fn a_node_leaves_its_input_devices_to_the_face_only_while_a_face_stands_and_it_shares() {
-        let elsewhere = Standing(ClusterFace::Elsewhere { node: 1 });
-        let read = |face: &Standing, sharing: bool| Role::read(face, &Sharing(sharing), None).unwrap().leaves_own_inputs_to_the_face();
-        assert!(read(&elsewhere, true));
-        assert!(!read(&elsewhere, false), "a node that does not share keeps its own input devices");
-        assert!(read(&Standing(ClusterFace::Publishing), true));
-        assert!(!read(&Standing(ClusterFace::Publishing), false), "a face that does not share keeps its own input devices on its own device");
-        assert!(!read(&Standing(ClusterFace::Off), true), "without a face sharing hands nothing over");
+    fn only_this_node_s_own_standing_as_the_face_carries_a_cluster_identity() {
+        let face = Role::read(&Standing(ClusterFace::Publishing), &Role::Own);
+        assert_eq!(face.identity().map(|identity| identity.tag), Some(7));
+        assert_eq!(BESIDE.identity(), None);
     }
 }

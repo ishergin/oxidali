@@ -34,11 +34,6 @@ impl ClusterFace {
     pub const fn publishes(self) -> bool {
         matches!(self, Self::Publishing)
     }
-
-    #[must_use]
-    pub const fn keeps_own_discovery(self) -> bool {
-        matches!(self, Self::Off)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn a_silent_face_keeps_the_others_withdrawn_until_a_live_one_takes_over() {
+    fn a_silent_face_is_shown_silent_until_a_live_one_takes_over() {
         assert_eq!(cluster_face(own(2, false), [heard(1, false, Some(true))]), ClusterFace::Silent { node: 1 });
         assert_eq!(cluster_face(own(2, true), [heard(1, false, Some(true))]), ClusterFace::Publishing);
         let both = [heard(1, false, Some(true)), heard(4, true, Some(true))];
@@ -167,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn nobody_with_the_setting_on_leaves_every_node_its_own_discovery() {
+    fn nobody_with_the_setting_on_leaves_the_face_off() {
         assert_eq!(cluster_face(own(2, false), [heard(1, true, Some(false))]), ClusterFace::Off);
         assert_eq!(cluster_face(own(2, false), []), ClusterFace::Off);
     }
