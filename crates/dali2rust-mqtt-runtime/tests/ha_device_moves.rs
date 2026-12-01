@@ -10,7 +10,8 @@ use dali2rust_contracts::msg::{
     HaHome, InputDeviceChangedEvent, VirtualLampChangedEvent,
 };
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaLampView, HaSceneView, HomeAssistantSettingsView,
+    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaInputInstanceView, HaInputView, HaLampView, HaSceneView,
+    HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
@@ -107,7 +108,7 @@ fn assert_moved(mock: &MockMqttClient, topic: &str, device: &str) {
 fn wait_for_moved(h: &Harness, entity: Placed, home: HaHome) {
     recv_command_matching(&h.cmd_rx, WAIT, |payload| {
         matches!(payload, BusCommandPayload::HomeAssistantDeviceMovedCommand(moved)
-            if moved.adapter_id == 0 && moved.entity == entity && moved.home == home)
+            if moved.adapter_id == 0 && moved.entity == entity && moved.home == Some(home))
     });
 }
 
@@ -237,7 +238,7 @@ fn a_reconnect_between_the_two_halves_ends_published_under_the_new_device() {
 }
 
 fn moved_ack(h: &Harness, within: Duration) -> bool {
-    try_recv_command_matching(&h.cmd_rx, within, |payload| matches!(payload, BusCommandPayload::HomeAssistantDeviceMovedCommand(_)))
+    try_recv_command_matching(&h.cmd_rx, within, |payload| matches!(payload, BusCommandPayload::HomeAssistantDeviceMovedCommand(moved) if moved.home.is_some()))
         .is_some()
 }
 
@@ -270,6 +271,86 @@ fn a_session_lost_right_after_the_pair_was_sent_moves_the_entity_again_in_the_ne
         since(&h.mock, LAMP_CONFIG, from).iter().map(|m| (m.payload.is_empty(), device_of(m))).collect();
     assert_eq!(again[..2], [(true, None), (false, Some(cluster_device()))], "the next session moves it again, never in place");
     wait_for_moved(&h, Placed::Lamp(LAMP), cluster_home());
+}
+
+fn reconnect(h: &Harness) {
+    let calls = h.mock.connect_calls();
+    h.mock.set_connected(false);
+    h.mock.release_subacks();
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.connect_calls() > calls, WAIT);
+}
+
+fn moved_since(mock: &MockMqttClient, topic: &str, from: usize, device: &str) -> bool {
+    let sent: Vec<(bool, Option<String>)> = since(mock, topic, from).iter().map(|m| (m.payload.is_empty(), device_of(m))).collect();
+    let retracted = sent.iter().position(|(empty, _)| *empty);
+    retracted.is_some_and(|at| sent[at..].iter().any(|(_, under)| under.as_deref() == Some(device)))
+        && sent.last().and_then(|(_, under)| under.as_deref()) == Some(device)
+        && sent.iter().take_while(|(empty, _)| !*empty).all(|(_, under)| under.as_deref() != Some(device))
+}
+
+fn wait_moved_since(mock: &Arc<MockMqttClient>, topic: &str, from: usize, device: &str) {
+    let (mock, topic, device) = (Arc::clone(mock), topic.to_owned(), device.to_owned());
+    wait_until(move || moved_since(&mock, &topic, from, &device), WAIT);
+}
+
+#[test]
+fn a_device_wanted_back_between_the_two_halves_ends_published_not_retracted() {
+    let port = world();
+    let h = bridge(&port);
+    wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
+    h.mock.refuse_payloads_on(LAMP_CONFIG);
+    port.place(0, Placed::Lamp(LAMP), Some(cluster()));
+    wake(&h, Placed::Lamp(LAMP));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || on(&mock, LAMP_CONFIG).last().is_some_and(|m| m.payload.is_empty()), WAIT);
+    port.place(0, Placed::Lamp(LAMP), None);
+    wake(&h, Placed::Lamp(LAMP));
+    h.mock.accept_payloads();
+    wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
+    wait_for_moved(&h, Placed::Lamp(LAMP), HaHome::Controller);
+}
+
+#[test]
+fn a_device_wanted_back_after_an_unproven_pair_moves_again_rather_than_in_place() {
+    let port = world();
+    let h = bridge(&port);
+    wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
+    h.mock.hold_subacks();
+    port.place(0, Placed::Lamp(LAMP), Some(cluster()));
+    wake(&h, Placed::Lamp(LAMP));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.subscriptions().iter().any(|topic| topic == PROOF), WAIT);
+    port.place(0, Placed::Lamp(LAMP), None);
+    let from = h.mock.published().len();
+    reconnect(&h);
+    wait_moved_since(&h.mock, LAMP_CONFIG, from, CONTROLLER_DEVICE);
+}
+
+#[test]
+fn an_input_device_whose_instances_change_mid_move_moves_every_remaining_instance() {
+    let port = world();
+    let instances = |numbers: &[u8]| HaInputView {
+        short_address: PANEL,
+        name: Some("Panel".to_owned()),
+        ha_expose: true,
+        instances: numbers.iter().map(|&instance_number| HaInputInstanceView { instance_number, instance_type: Some(1) }).collect(),
+    };
+    port.set_input_device(instances(&[0, 1, 2]));
+    let topic = |instance: u8| format!("homeassistant/event/ctl1/a0_in{PANEL}_{instance}/config");
+    let h = bridge(&port);
+    wait_ends_under(&h.mock, &[topic(1), topic(2)], CONTROLLER_DEVICE);
+    let from = h.mock.published().len();
+    h.mock.refuse_payloads_on(&topic(1));
+    port.place(0, Placed::InputDevice(PANEL), Some(cluster()));
+    wake(&h, Placed::InputDevice(PANEL));
+    let (mock, retracted) = (Arc::clone(&h.mock), topic(1));
+    wait_until(move || since(&mock, &retracted, from).iter().any(|m| m.payload.is_empty()), WAIT);
+    port.set_input_device(instances(&[1, 2]));
+    h.mock.accept_payloads();
+    for instance in [1, 2] {
+        wait_moved_since(&h.mock, &topic(instance), from, &cluster_device());
+    }
 }
 
 #[test]

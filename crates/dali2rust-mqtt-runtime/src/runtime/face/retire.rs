@@ -64,6 +64,10 @@ impl Retirement {
         !self.topics.is_empty() || !self.moves.is_empty() || !self.proving.is_empty()
     }
 
+    fn supersedes(&self, done: &Move) -> bool {
+        self.moves.iter().chain(&self.proving).any(|later| later.names(done))
+    }
+
     fn resend_unproven(&mut self, session: u32) {
         if self.probe.is_some_and(|probe| probe.session != session) {
             self.probe = None;
@@ -140,7 +144,12 @@ fn advance_moves(out: &mut HaOut<'_>, retiring: &mut Retirement) {
                 let delivered = retiring.moves.remove(0);
                 retiring.proving.push(delivered);
             }
-            Progress::Waiting | Progress::Failed => return,
+            Progress::Failed => {
+                let refused = retiring.moves.remove(0);
+                retiring.moves.push(refused);
+                return;
+            }
+            Progress::Waiting => return,
         }
     }
 }
@@ -148,7 +157,8 @@ fn advance_moves(out: &mut HaOut<'_>, retiring: &mut Retirement) {
 fn advance_proof(out: &mut HaOut<'_>, retiring: &mut Retirement) {
     match retiring.probe {
         Some(probe) if out.session.proof_answered(probe.message_id) => {
-            retiring.proving.drain(..probe.covered).for_each(|proven| acknowledge(out, &proven));
+            let proven: Vec<Move> = retiring.proving.drain(..probe.covered).collect();
+            proven.iter().filter(|done| !retiring.supersedes(done)).for_each(|done| acknowledge(out, done));
             retiring.probe = None;
             out.session.proof = None;
         }
@@ -200,5 +210,18 @@ mod tests {
         retiring.probe = Some(Probe { message_id: 8, session: 2, covered: 1 });
         retiring.resend_unproven(2);
         assert!(retiring.probe.is_some(), "a probe of this session stands");
+    }
+
+    #[test]
+    fn a_proof_does_not_record_a_move_a_later_move_of_the_same_entity_replaced() {
+        let mut retiring = Retirement::of(Vec::new(), 0);
+        let proven = Move::sent(Placed::Lamp(1), 1, 2);
+        assert!(!retiring.supersedes(&proven));
+        retiring.moves.push(Move::sent(Placed::Lamp(1), 1, 0));
+        assert!(retiring.supersedes(&proven), "a move still on its way");
+        retiring.moves.clear();
+        retiring.proving.push(Move::sent(Placed::Lamp(1), 1, 2));
+        assert!(retiring.supersedes(&proven), "a move sent after the probe");
+        assert!(!retiring.supersedes(&Move::sent(Placed::Lamp(2), 1, 2)), "another entity");
     }
 }

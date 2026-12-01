@@ -6,7 +6,7 @@ use dali2rust_bus::{
     PublishResult,
 };
 use dali2rust_contracts::msg::{
-    BusEventPayload, ClusterPlacementEntity, HaHome, HomeAssistantDiscoveryPublishCommand, LightSetpoint, Origin,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, HaHome, HomeAssistantDiscoveryPublishCommand, LightSetpoint, Origin,
     RuntimeObservation,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -123,7 +123,6 @@ impl StubHaReadPort {
         self.placement_slot((adapter_id, entity), |view| view.wanted = wanted);
     }
 
-    #[allow(dead_code, reason = "one binary per test file; only the placement files record moves")]
     pub fn record_delivered(&self, adapter_id: u8, entity: ClusterPlacementEntity, delivered: Option<HaHome>) {
         self.placement_slot((adapter_id, entity), |view| view.delivered = delivered);
     }
@@ -423,6 +422,7 @@ fn spawn_bridge_on(
             reg.subscribe_events(64, dali2rust_contracts::msg::EVENT_VARIANT_NAMES),
         )
     });
+    let cmd_rx = relay_ledger(cmd_rx, Arc::clone(&read_port));
     let (mock, bundle) = MockMqttClient::bundle();
     let link = bundle.client.link();
     let counters = Arc::new(MqttCounters::default());
@@ -459,6 +459,21 @@ fn spawn_bridge_on(
         _host: host,
         _worker: worker,
     }
+}
+
+fn relay_ledger(bus: std::sync::mpsc::Receiver<BusFrame>, port: Arc<StubHaReadPort>) -> std::sync::mpsc::Receiver<BusFrame> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(frame) = bus.recv() {
+            if let BusFrame::Command(command) = &frame {
+                if let BusCommandPayload::HomeAssistantDeviceMovedCommand(moved) = &command.payload {
+                    port.record_delivered(moved.adapter_id, moved.entity, moved.home);
+                }
+            }
+            let _ = tx.send(frame);
+        }
+    });
+    rx
 }
 
 #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]

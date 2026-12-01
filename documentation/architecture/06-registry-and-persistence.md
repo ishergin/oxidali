@@ -307,10 +307,11 @@ filtered: they address one device.
   controller: the other unit of a pair publishes the same `unique_id`s and may have
   delivered it under the cluster. So a missing or broken slot and a factory start move
   every entity once, and so does the first start of a build that brings the slice. A
-  record under a cluster of another tag reads as unknown. The bridge records an entity
-  through a registry command only once the broker has answered a SUBSCRIBE sent after
-  the move's last config on the same connection; the registry stores what it is told and
-  writes the slice only when a record changes it. The slice is not replicated: a change
+  record under a cluster of another tag reads as unknown. Before a move sends its empty
+  config the bridge records the entity as unknown, and that write is not debounced; it
+  records the new device only once the broker has answered a SUBSCRIBE sent after the
+  move's last config on the same connection. The registry stores what it is told through
+  that one command and writes the slice only when a record changes it. The slice is not replicated: a change
   of `application_active`, by a command or by the wire, empties it, so a unit that takes
   over moves every entity once. An out-of-range or duplicate adapter row or an entity in
   both maps breaks the slice. While it, the cluster settings or the placement is unread,

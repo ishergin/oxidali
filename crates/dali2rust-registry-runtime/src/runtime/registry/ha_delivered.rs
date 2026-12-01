@@ -14,6 +14,8 @@ use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
 const ENTITY_REFUSED: &str = "ha_entity_invalid";
 
+const ENTITY_ADDRESSES: u32 = u64::BITS;
+
 const HOLDING_SLICES: [SliceKey; 3] = [SliceKey::ClusterSettings, SliceKey::ClusterPlacement, SliceKey::HaDelivered];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -62,9 +64,9 @@ fn mark(entities: &mut PersistableHaEntities, entity: Entity, on: bool) {
     }
 }
 
-const fn names_one_entity(entity: Entity) -> bool {
+fn names_one_entity(entity: Entity) -> bool {
     match entity {
-        Entity::Lamp(address) | Entity::InputDevice(address) => address < 64,
+        Entity::Lamp(address) | Entity::InputDevice(address) => u32::from(address) < ENTITY_ADDRESSES,
         Entity::Group(group) => group < GROUP_COUNT,
         Entity::SceneSelect => true,
         Entity::NewEntities => false,
@@ -90,14 +92,14 @@ impl HaDelivered {
         self.tag = tag;
     }
 
-    fn record(&mut self, adapter_id: u8, entity: Entity, home: HaHome) -> bool {
+    fn record(&mut self, adapter_id: u8, entity: Entity, home: Option<HaHome>) -> bool {
         let before = self.clone();
-        if let HaHome::Cluster { tag } = home {
+        if let Some(HaHome::Cluster { tag }) = home {
             self.retag(tag);
         }
         let row = self.rows.entry(adapter_id).or_default();
-        mark(&mut row.controller, entity, home == HaHome::Controller);
-        mark(&mut row.cluster, entity, home != HaHome::Controller);
+        mark(&mut row.controller, entity, home == Some(HaHome::Controller));
+        mark(&mut row.cluster, entity, matches!(home, Some(HaHome::Cluster { .. })));
         self.rows.retain(|_, row| !row.is_empty());
         *self != before
     }

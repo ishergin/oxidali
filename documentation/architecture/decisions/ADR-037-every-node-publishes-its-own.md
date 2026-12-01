@@ -68,9 +68,10 @@ block, carried as one unit per entity — every entity of an input device togeth
 face's pace. The registry keeps what the bridge last delivered under which device, so a
 move survives a reconnect, a refused publish and a restart, and every cause of a
 difference — the setting, enabling, disabling or renaming the cluster, an import — is the
-same move. A move counts as delivered only when the broker has answered a SUBSCRIBE sent
-after its last config on the same connection; a session lost before that answer sends
-the whole move again. What a unit does not know it delivered — nothing recorded, a record
+same move. A move first makes the entity unknown in the registry, then sends the empty
+config; it counts as delivered only when the broker has answered a SUBSCRIBE sent after
+its last config on the same connection. A session lost before that answer, or a device
+wanted back meanwhile, therefore finds the entity unknown and moves it again. What a unit does not know it delivered — nothing recorded, a record
 under another cluster, or a unit that has just changed role — it moves, even to its
 controller, since the other unit of a pair publishes the same entities.
 

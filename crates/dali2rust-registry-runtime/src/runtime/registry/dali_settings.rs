@@ -562,7 +562,7 @@ mod bus_unit_evidence_tests {
         let moved = dali2rust_contracts::msg::HomeAssistantDeviceMovedCommand {
             adapter_id: 0,
             entity: lamp,
-            home: dali2rust_contracts::msg::HaHome::Controller,
+            home: Some(dali2rust_contracts::msg::HaHome::Controller),
         };
         store.apply_ha_device_moved(&moved).expect("recorded");
         store

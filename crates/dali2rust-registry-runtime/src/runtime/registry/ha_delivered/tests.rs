@@ -28,7 +28,7 @@ fn place(store: &RegistryStore, adapter_id: u8, entity: Entity, on: bool) {
 }
 
 fn moved(store: &RegistryStore, adapter_id: u8, entity: Entity, home: HaHome) -> bool {
-    store.apply_ha_device_moved(&HomeAssistantDeviceMovedCommand { adapter_id, entity, home }).expect("recorded")
+    store.apply_ha_device_moved(&HomeAssistantDeviceMovedCommand { adapter_id, entity, home: Some(home) }).expect("recorded")
 }
 
 fn cluster(name: &str) -> HaHome {
@@ -119,7 +119,7 @@ fn a_move_back_to_the_controller_is_recorded_as_the_controller() {
 fn a_record_that_names_no_single_entity_is_refused() {
     let store = store_in_cluster(HOME, &[]);
     for entity in [Entity::NewEntities, Entity::Group(16), Entity::Lamp(64), Entity::InputDevice(64)] {
-        let body = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity, home: cluster(HOME) };
+        let body = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity, home: Some(cluster(HOME)) };
         assert_eq!(store.apply_ha_device_moved(&body), Err((ErrorCode::InvalidValue, ENTITY_REFUSED)), "{entity:?}");
     }
     assert!(!store.dirty.take_ha_delivered_dirty());
@@ -148,6 +148,18 @@ fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_ol
     store.flush_dirty_slices(&slices);
     let writes = slices.written().iter().filter(|key| **key == SliceKey::HaDelivered).count();
     assert_eq!(writes, 1, "a record that changes no placement writes nothing");
+}
+
+#[test]
+fn a_move_that_begins_makes_the_entity_unknown_and_writes_at_once() {
+    let store = store_in_cluster(HOME, &[]);
+    moved(&store, 0, Entity::Group(4), cluster(HOME));
+    store.dirty.take_ha_delivered_dirty();
+    let begun = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity: Entity::Group(4), home: None };
+    assert_eq!(store.apply_ha_device_moved(&begun), Ok(true));
+    assert_eq!(store.ha_placement(0, Entity::Group(4)).delivered, None, "a lost proof leaves it unknown, never trusted");
+    assert!(store.dirty.deliberate_config_write(), "on flash before the retraction goes out");
+    assert_eq!(store.apply_ha_device_moved(&begun), Ok(false), "already unknown");
 }
 
 #[test]

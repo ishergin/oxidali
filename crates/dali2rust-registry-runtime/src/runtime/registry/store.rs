@@ -161,6 +161,7 @@ impl DirtyFlags {
             || self.writable(&self.hcl_schedules, withheld::HCL_SCHEDULES)
             || self.writable(&self.poller_settings, withheld::POLLER_SETTINGS)
             || self.writable(&self.home_assistant_settings, withheld::HOME_ASSISTANT_SETTINGS)
+            || self.writable(&self.ha_delivered, withheld::HA_DELIVERED)
     }
 
     fn writable_scenes(&self, adapter_id: u8) -> u16 {
