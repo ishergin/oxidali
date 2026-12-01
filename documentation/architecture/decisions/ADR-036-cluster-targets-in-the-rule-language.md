@@ -142,7 +142,9 @@ cache. The editor may offer a name and write the address.
 - A refusal names its cause, `RulesPartialCause`, in the rule's `last_error`, the
   activation event's `partial` code and the `rules` feed's `cause`, and the dry-run probe:
   the standby (`controller_passive`), a cluster that is off or has no address, a silent
-  node, an unknown target, an unknown state, a verb no frame carries. A refusal the cluster
+  node, an unknown target, an unknown state, a verb no frame carries, a neighbour's lamp
+  that is not a cluster lamp (`lamp_not_shared`; its trigger and condition still read
+  it). A refusal the cluster
   worker answers later — busy, no part, not running — reaches the rule's status and the
   feed when its confirmation arrives. None of them is a compile error.
 - Conditions and triggers read the caches through one narrow read port; the engine keeps

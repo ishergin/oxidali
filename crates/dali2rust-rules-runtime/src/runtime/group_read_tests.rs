@@ -58,6 +58,9 @@ impl RulesClusterPort for Port {
     fn lamp(&self, _node: u8, _adapter: u8, _lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
         Err(PartialReason::ClusterTargetUnknown)
     }
+    fn lamp_shared(&self, _node: u8, _adapter: u8, _lamp: u8) -> Option<bool> {
+        None
+    }
     fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
         let held = self.held();
         for (slot, &(number, reads)) in out.iter_mut().zip(wanted) {

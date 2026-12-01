@@ -56,6 +56,7 @@ pub(crate) fn light(env: &mut ExecEnv<'_>, job: &Job, action: &ClusterLightActio
 fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, hold_hcl: bool) -> Acted {
     let port = sender(env.world)?;
     let reading = remote_lamp(port, lamp)?;
+    shared(port, lamp)?;
     let Some(verb) = lamp_verb(env, job, op, reading)? else {
         return Ok(None);
     };
@@ -89,6 +90,12 @@ fn lamp_byte(id: u16) -> u8 {
 fn remote_lamp(port: &dyn RulesClusterPort, lamp: ClusterLampRef) -> Result<Option<ClusterLampReading>, PartialReason> {
     let at = lamp.lamp();
     port.lamp(lamp.node(), at.adapter_id, lamp_byte(at.id))
+}
+
+fn shared(port: &dyn RulesClusterPort, lamp: ClusterLampRef) -> Result<(), PartialReason> {
+    let at = lamp.lamp();
+    let shared = port.lamp_shared(lamp.node(), at.adapter_id, lamp_byte(at.id));
+    if shared == Some(false) { Err(PartialReason::LampNotShared) } else { Ok(()) }
 }
 
 fn known<T>(value: Option<T>) -> Result<T, Stop> {

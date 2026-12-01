@@ -4,7 +4,7 @@ use core::marker::PhantomData;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::codec::{put, write_head, DatagramBuffer, EncodeError, FrameKind, Rejection};
+use super::codec::{put, write_versioned_head, DatagramBuffer, EncodeError, FrameKind, Rejection, PROTOCOL_VERSION};
 use super::header::Header;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,7 @@ impl InRange for () {
 
 pub trait PageKind {
     const KIND: FrameKind;
+    const VERSION: u8 = PROTOCOL_VERSION;
     type Scope: Copy + Serialize + DeserializeOwned + InRange;
     type Element<'a>: Serialize + Deserialize<'a> + InRange;
 }
@@ -147,7 +148,7 @@ impl<'b, K: PageKind> PageWriter<'b, K> {
         if !header.in_range() || !place.scope.in_range() {
             return Err(EncodeError::OutOfRange);
         }
-        let meta_at = write_head(buffer, K::KIND, header)?;
+        let meta_at = write_versioned_head(buffer, K::VERSION, K::KIND, header)?;
         let meta = PageMeta { last: false, page: place.page, set: place.set };
         let at = meta_at + put(&meta, &mut buffer[meta_at..])?;
         let len = at + put(&place.scope, &mut buffer[at..])?;

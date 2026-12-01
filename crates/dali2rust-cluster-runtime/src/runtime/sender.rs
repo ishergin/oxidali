@@ -223,6 +223,7 @@ struct Reading {
     leased: bool,
     active: bool,
     ha_face: bool,
+    cluster_lamps: bool,
 }
 
 impl Reading {
@@ -236,6 +237,7 @@ impl Reading {
             mac: ports.network.as_ref().and_then(|link| link.hardware_address()),
             leased: status.is_some_and(|status| status.ipv4.is_some()),
             active: ports.role.dali_settings_view().application_active,
+            cluster_lamps: ports.lamps.cluster_shared_lamps(ANNOUNCED_ADAPTER) != 0,
         }
     }
 
@@ -657,7 +659,7 @@ fn pulse(reading: &Reading, mode: OwnMode) -> Pulse<'_> {
         wire: reading.wire(),
         wire_protection: reading.settings.wire_protection,
         flags: Some(NodeFlags {
-            accept_single_lamps: reading.settings.accept_single_lamps,
+            cluster_lamps: reading.cluster_lamps,
             share_input_events: reading.settings.share_input_events,
         }),
     }

@@ -27,6 +27,8 @@ pub struct VirtualLampDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub binding: Option<VirtualLampBindingDto>,
     pub ha_entity_enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cluster_lamp: Option<bool>,
     pub state: PhysicalDeviceStateDto,
     pub capabilities: CapabilityFlagsDto,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,6 +56,7 @@ pub fn virtual_lamp_view_to_dto(view: VirtualLampView) -> VirtualLampDto {
                 physical_short_address,
             }),
         ha_entity_enabled: view.ha_entity_enabled,
+        cluster_lamp: Some(view.cluster_lamp),
         state: state_view_to_dto(view.state),
         capabilities: capabilities_view_to_dto(&view.capabilities),
         color_temperature_range: view.color_temperature_range.map(|r| ColorTemperatureRangeDto {

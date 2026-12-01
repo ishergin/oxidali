@@ -87,7 +87,7 @@ fn rule_fire_count(port: u16, name: &str) -> Option<u64> {
         .as_u64()
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102 RULE-101 CLU-302 CLU-303 CLU-309 CLU-310
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102 RULE-101 CLU-302 CLU-303 CLU-391 CLU-392 CLU-309 CLU-310
 #[then(regex = r#"^the rule "([^"]+)" eventually has fired (\d+) times?$"#)]
 async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
@@ -130,14 +130,14 @@ fn rule_runtime_text(port: u16, name: &str, field: &str) -> (Option<String>, ser
     (text.map(str::to_owned), rule)
 }
 
-// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306
+// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306 CLU-391 CLU-392
 #[then(regex = r#"^the rule "([^"]+)" should have the last outcome "([a-z_]+)"$"#)]
 async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: String) {
     let (outcome, rule) = rule_runtime_text(world.server_port(), &name, "last_outcome");
     assert_eq!(outcome.as_deref(), Some(expected.as_str()), "{rule}");
 }
 
-// RULE-098 CLU-305 CLU-308
+// RULE-098 CLU-305 CLU-308 CLU-391
 #[then(regex = r#"^the rule "([^"]+)" should have the last error "([a-z_]+)"$"#)]
 async fn then_rule_last_error(world: &mut DaliWorld, name: String, expected: String) {
     let (error, rule) = rule_runtime_text(world.server_port(), &name, "last_error");

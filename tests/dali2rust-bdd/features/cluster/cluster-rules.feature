@@ -24,7 +24,7 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
     And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"},{"scene":17,"mark":[1,6],"name":"Evening"}]
-    And the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
+    And the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","shared":true}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
     Then the JSON pointer "/state/power" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "off"
     And the JSON pointer "/name" at "/api/v1/cluster/channels/16" should eventually be "Hall"

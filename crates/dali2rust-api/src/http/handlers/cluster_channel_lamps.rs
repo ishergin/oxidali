@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
     fixed_text_32, ClusterBirthMark, ClusterLampsExecuteCommand, ClusterLampsRequest, ClusterRecordKind,
-    ClusterRecordRef, OperationBeginCommand, OperationType, Origin,
+    ClusterRecordRef, OperationBeginCommand, OperationType, Origin, LAMP_NOT_SHARED,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
@@ -16,12 +16,13 @@ use serde_json::Value;
 use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps, RelayMethod, RELAY_LAMPS_CHANNELS};
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
-use crate::http::cluster_info_state::ClusterInfoHttpState;
+use crate::http::cluster_info_state::{record_ref, ClusterInfoHttpState};
+use crate::http::cluster_lamps_state::ClusterLampsHttpState;
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::types::HttpResponse;
 
-use super::cluster_relay::{request_key, wire_path, ClusterRelayDeps, RelayRequest};
+use super::cluster_relay::{relayed, request_key, wire_path, ClusterRelayDeps, RelayRequest};
 use super::common::{
     accepted_operation_response, check_body_keys, json_err, parse_body_object, parse_resource_id_param, serialize_or_log,
 };
@@ -51,6 +52,7 @@ pub struct ClusterChannelLampsDeps {
     pub correlation: Arc<CorrelationIdAllocator>,
     pub lamps: Arc<dyn ClusterLampsApplyReadPort>,
     pub operations: Arc<dyn OperationReadPort>,
+    pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
 }
 
 fn invalid() -> HttpResponse {
@@ -159,6 +161,18 @@ impl ClusterChannelLampsDeps {
         Ok(())
     }
 
+    fn own_members(&self, record: ClusterRecordRef) -> u64 {
+        let view = self.held(CLUSTER_LAMP_ADAPTER, record.number).filter(|view| view.record == record);
+        view.map_or(0, |view| view.lamps.desired)
+    }
+
+    fn refuse_not_shared(&self, node: u8, channels: &[ChannelLamps], members: impl Fn(ClusterRecordRef) -> u64) -> Answer<()> {
+        let added = channels.iter().fold(0_u64, |mask, channel| mask | channel.lamps & !members(channel.record));
+        let named = (0..VIRTUAL_LAMP_COUNT).filter(|lamp| added & 1 << lamp != 0);
+        let mut refused = named.filter(|lamp| self.cluster_lamps.lamp(node, *lamp).is_some_and(|dto| !dto.shared));
+        refused.next().map_or(Ok(()), |lamp| Err(conflict(LAMP_NOT_SHARED, serde_json::json!({ "virtual_lamp_id": lamp }))))
+    }
+
     pub fn apply(&self, channels: &[ChannelLamps]) -> HttpResponse {
         let launched = channels.iter().map(|channel| self.request(channel)).collect::<Answer<Vec<_>>>().and_then(|requests| {
             self.check_lamps(&requests)?;
@@ -202,15 +216,29 @@ impl ClusterChannelLampsHandler {
 }
 
 impl ApiHandler for ClusterChannelLampsHandler {
-    fn handle_request(&self, method: &str, _path: &str, body: &[u8], _params: &HashMap<String, String>) -> HttpResponse {
+    fn handle_request(&self, method: &str, _path: &str, body: &[u8], params: &HashMap<String, String>) -> HttpResponse {
         if method != "PUT" {
             return HttpResponse::method_not_allowed();
         }
-        match parse_channel_lamps(body) {
+        let own = self.deps.cluster_lamps.own_node();
+        let checked = parse_channel_lamps(body).and_then(|channels| {
+            if relayed(params) {
+                self.deps.refuse_not_shared(own, &channels, |record| self.deps.own_members(record))?;
+            }
+            Ok(channels)
+        });
+        match checked {
             Ok(channels) => self.deps.apply(&channels),
             Err(refusal) => refusal,
         }
     }
+}
+
+fn neighbour_members(cluster: &dyn ClusterInfoHttpState, node: u8, record: ClusterRecordRef) -> u64 {
+    let kind = ClusterRecordKind::Channel;
+    let parts = cluster.part_keys(node, kind).iter().filter_map(|(adapter, local)| cluster.part(node, kind, adapter, local));
+    let held = parts.filter(|part| part.adapter == CLUSTER_LAMP_ADAPTER && record_ref(part.record) == record);
+    held.fold(0, |mask, part| mask | part.lamps.0.desired)
 }
 
 pub struct ClusterNodeChannelLampsHandler {
@@ -230,6 +258,7 @@ impl ClusterNodeChannelLampsHandler {
         if channels.len() > RELAY_LAMPS_CHANNELS {
             return Err(json_err(413, "payload_too_large"));
         }
+        self.own.deps.refuse_not_shared(node, &channels, |record| neighbour_members(self.cluster.as_ref(), node, record))?;
         for (slot, channel) in expected.iter_mut().zip(&channels) {
             *slot = Some(RelayLamps { record: channel.record, lamps: channel.lamps });
         }

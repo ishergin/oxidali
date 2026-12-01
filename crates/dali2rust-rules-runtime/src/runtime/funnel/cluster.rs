@@ -247,6 +247,9 @@ mod tests {
         fn lamp(&self, _node: u8, _adapter: u8, _lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
             self.0.lock().expect("port").0
         }
+        fn lamp_shared(&self, _node: u8, _adapter: u8, _lamp: u8) -> Option<bool> {
+            None
+        }
         fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
             self.1.channels.fetch_add(1, Relaxed);
             self.1.wanted.fetch_add(u32::try_from(wanted.len()).unwrap_or(u32::MAX), Relaxed);

@@ -40,8 +40,8 @@ delivering a group after a few minutes. Multicast stays a later setting.
 
 The frame carries no signature and never will: the network is private and the cluster
 trusts its segment. What bounds an accident is elsewhere — the cluster is off until it is
-switched on, its name is required, accepting commands to all lamps and to single lamps are
-separate switches, and a datagram may change only what the section on datagram writes
+switched on, its name is required, accepting commands to all lamps is a switch of the node
+and accepting commands to one lamp a flag of that lamp, and a datagram may change only what the section on datagram writes
 allows.
 
 A datagram can be lost. A command is sent twice, and the receiver drops the copy by a

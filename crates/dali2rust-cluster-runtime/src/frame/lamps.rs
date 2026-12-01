@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::{ColorMode, DeviceType, PowerState, RuntimeSource}
 use dali2rust_domain::dali::device::MAX_ARC_POWER_LEVEL;
 use serde::{Deserialize, Serialize};
 
-use super::codec::FrameKind;
+use super::codec::{FrameKind, LAMP_SHARED_VERSION};
 use super::command::{is_record_ref, RecordRef};
 use super::limits::{is_adapter, is_group, is_lamp, MAX_INSTALLATION_BYTES, MAX_NAME_BYTES};
 use super::page::{InRange, Page, PageElements, PageKind, PageWriter};
@@ -100,6 +100,7 @@ pub struct LampInfo<'a> {
     pub kelvin_range: Option<KelvinRange>,
     pub bound: bool,
     pub ha_entity: bool,
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +144,7 @@ pub struct LampInfoKind;
 
 impl PageKind for LampInfoKind {
     const KIND: FrameKind = FrameKind::LampInfo;
+    const VERSION: u8 = LAMP_SHARED_VERSION;
     type Scope = AdapterScope;
     type Element<'a> = LampInfoElement<'a>;
 }

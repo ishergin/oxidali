@@ -1228,6 +1228,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .newrec .fielderr a { color: var(--info); text-decoration: none; }
 .table-wrap .rowerr td { padding-top: 0; font-size: 11.5px; color: var(--err); white-space: normal; }
 .rowerr a { color: var(--info); text-decoration: none; }
+.notshared a { color: var(--info); text-decoration: none; }
 .members .unit, .newrec .unit { font-size: 11px; color: var(--text-faint); }
 .members .txt, .newrec .txt { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); font-size: 12px; font-family: var(--font); width: 200px; }

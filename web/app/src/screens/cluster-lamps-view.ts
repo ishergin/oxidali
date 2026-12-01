@@ -7,7 +7,7 @@ import type {
   TargetStateRequest,
 } from '../api/types.js'
 import { addressMatches } from './cluster-inputs-view.js'
-import { ageText, refusalOf } from './cluster-view.js'
+import { ageText, nodeHref, refusalOf } from './cluster-view.js'
 
 export type LampsRead =
   | { kind: 'pending'; at: number }
@@ -21,14 +21,21 @@ export const LAMPS_NOT_READ = 'not read · the list could not be read from this 
 export const NO_LAMP_ANNOUNCED = 'no lamp announced'
 export const NO_OWN_LAMP = 'no virtual lamp'
 export const NO_CHANGE_MS = 4000
+export const NOT_SHARED_CHIP = 'read-only · not a cluster lamp'
+export const NOT_SHARED_HINT_TAIL = ' to make a lamp a cluster lamp.'
+const VIRTUAL_LAMPS_ROUTE = '#/lamps'
 
 export type LampShown =
   | { kind: 'state' }
   | { kind: 'unknown'; why: string }
   | { kind: 'unbound'; why: string }
 
+export type LampControl = 'controls' | 'unbound' | 'not_shared'
+
 export interface LampView {
   shown: LampShown
+  control: LampControl
+  ruleButton: boolean
   commandable: boolean
   level: number | null
   age: string | null
@@ -104,15 +111,22 @@ export interface ViewCtx {
   now: number
 }
 
+function controlOf(lamp: ClusterLamp, own: boolean): LampControl {
+  if (!lamp.bound) return 'unbound'
+  if (!own && !lamp.shared) return 'not_shared'
+  return 'controls'
+}
+
 export function lampView(lamp: ClusterLamp, ctx: ViewCtx): LampView {
   const stale = ctx.stale === true || lamp.source === 'stale'
   const shown = shownOf(lamp, ctx.silent, stale)
-  const commandable = !ctx.readOnly && lamp.bound && !ctx.silent && !stale
   const own = lamp.cluster_address.node === ctx.me
+  const control = controlOf(lamp, own)
+  const commandable = !ctx.readOnly && control === 'controls' && !ctx.silent && !stale
   const observed = lamp.observation_age_ms
   const age =
     own || shown.kind !== 'state' || observed === null ? null : ageText(observed + Math.max(0, ctx.now - ctx.readAt))
-  return { shown, commandable, level: knownLevel(lamp, shown), age }
+  return { shown, control, ruleButton: lamp.bound, commandable, level: knownLevel(lamp, shown), age }
 }
 
 function nodeHead(node: number, ctx: GroupCtx): string {
@@ -252,14 +266,17 @@ export function followOf(sent: Sent, lamp: ClusterLamp | undefined, readAt: numb
   return 'no_change'
 }
 
-export function nodeAccepts(status: ClusterStatus | null, node: number): boolean | null {
-  return status?.nodes.find((n) => n.node === node)?.accepts_lamps ?? null
+export function noChangeText(node: number): string {
+  return `Sent · no change seen on node ${node} yet.`
 }
 
-export function noChangeText(node: number, accepts: boolean | null): string {
-  if (accepts === true) return `Sent · no change seen on node ${node} yet.`
-  if (accepts === false) return `Sent · no change seen: node ${node} does not accept commands to single lamps.`
-  return `Sent · no change seen: node ${node} may not accept commands to single lamps.`
+export function openNodeText(node: number): string {
+  return `Open node ${node}`
+}
+
+export function nodeLampsHref(status: ClusterStatus | null, node: number): string | null {
+  const sn = status?.nodes.find((n) => n.node === node)
+  return sn ? `${nodeHref(sn)}${VIRTUAL_LAMPS_ROUTE}` : null
 }
 
 export interface ErrorShape {
@@ -367,6 +384,7 @@ export async function runSelection(
 
 export function skipWhy(row: LampRow): string {
   if (row.view.shown.kind === 'unbound') return `the lamp is ${row.view.shown.why}`
+  if (row.view.control === 'not_shared') return `the lamp is not a cluster lamp of node ${row.node}`
   if (row.view.shown.kind === 'unknown' && !row.view.commandable) {
     return `${row.view.shown.why.replace(/^node (\d+) /, 'node $1 is ')}, its lamps' state is not known`
   }

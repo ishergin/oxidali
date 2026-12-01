@@ -42,7 +42,6 @@ const WRITABLE_KEYS: &[&str] = &[
     "forward_foreign_master",
     "accept_all_lamps",
     "send_all_lamps",
-    "accept_single_lamps",
     "wire_protection",
     "share_input_events",
     "forward_rules",
@@ -50,7 +49,7 @@ const WRITABLE_KEYS: &[&str] = &[
 
 const WIRE_GUARD_FIELDS: [Field; 4] = [Field::Wire, Field::ForwardForeignMaster, Field::WireProtection, Field::NodeNumber];
 
-const FLAGS: [(&str, Field); 11] = [
+const FLAGS: [(&str, Field); 10] = [
     ("enabled", Field::Enabled),
     ("forward_operator", Field::ForwardOperator),
     ("forward_home_assistant", Field::ForwardHomeAssistant),
@@ -58,7 +57,6 @@ const FLAGS: [(&str, Field); 11] = [
     ("forward_foreign_master", Field::ForwardForeignMaster),
     ("accept_all_lamps", Field::AcceptAllLamps),
     ("send_all_lamps", Field::SendAllLamps),
-    ("accept_single_lamps", Field::AcceptSingleLamps),
     ("wire_protection", Field::WireProtection),
     ("share_input_events", Field::ShareInputEvents),
     ("forward_rules", Field::ForwardRules),
@@ -210,7 +208,6 @@ const fn empty_settings() -> ClusterSettingsUpdateCommand {
         forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: false, foreign_master: false, rules: false },
         accept_all_lamps: false,
         send_all_lamps: false,
-        accept_single_lamps: false,
         wire_protection: false,
         share_input_events: false,
         leaves_contested_number: false,
@@ -235,7 +232,6 @@ fn flag_slot(settings: &mut ClusterSettingsUpdateCommand, field: Field) -> Optio
         Field::ForwardForeignMaster => Some(&mut forwarding.foreign_master),
         Field::AcceptAllLamps => Some(&mut settings.accept_all_lamps),
         Field::SendAllLamps => Some(&mut settings.send_all_lamps),
-        Field::AcceptSingleLamps => Some(&mut settings.accept_single_lamps),
         Field::WireProtection => Some(&mut settings.wire_protection),
         Field::ShareInputEvents => Some(&mut settings.share_input_events),
         Field::ForwardRules => Some(&mut forwarding.rules),
@@ -305,7 +301,7 @@ mod tests {
 
     type Reader = fn(&ClusterSettingsUpdateCommand) -> bool;
 
-    const READERS: [(&str, Field, Reader); 11] = [
+    const READERS: [(&str, Field, Reader); 10] = [
         ("enabled", Field::Enabled, |c| c.enabled),
         ("forward_operator", Field::ForwardOperator, |c| c.forwarding.operator),
         ("forward_home_assistant", Field::ForwardHomeAssistant, |c| c.forwarding.home_assistant),
@@ -313,7 +309,6 @@ mod tests {
         ("forward_foreign_master", Field::ForwardForeignMaster, |c| c.forwarding.foreign_master),
         ("accept_all_lamps", Field::AcceptAllLamps, |c| c.accept_all_lamps),
         ("send_all_lamps", Field::SendAllLamps, |c| c.send_all_lamps),
-        ("accept_single_lamps", Field::AcceptSingleLamps, |c| c.accept_single_lamps),
         ("wire_protection", Field::WireProtection, |c| c.wire_protection),
         ("share_input_events", Field::ShareInputEvents, |c| c.share_input_events),
         ("forward_rules", Field::ForwardRules, |c| c.forwarding.rules),

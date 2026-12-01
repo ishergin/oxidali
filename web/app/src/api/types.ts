@@ -346,7 +346,6 @@ export interface ClusterSettings {
   forward_rules: boolean
   accept_all_lamps: boolean
   send_all_lamps: boolean
-  accept_single_lamps: boolean
   wire_protection: boolean
   share_input_events: boolean
   read_only: boolean
@@ -407,7 +406,7 @@ export interface ClusterNode {
   wire: number
   wire_protection: boolean
   home_assistant_face: boolean | null
-  accepts_lamps: boolean | null
+  cluster_lamps: boolean | null
   shares_inputs: boolean | null
   heard: boolean
   age_ms: number
@@ -630,6 +629,7 @@ export interface ClusterLampHomeAssistant {
 
 export interface ClusterLamp extends VirtualLamp {
   cluster_address: ClusterLampAddress
+  shared: boolean
   source: ClusterInfoSource
   bound: boolean
   observation_age_ms: number | null
@@ -959,6 +959,7 @@ export interface VirtualLamp {
   color_mode_source: OverrideSource
   binding?: { physical_short_address: number } | null
   ha_entity_enabled: boolean
+  cluster_lamp?: boolean
   state: RuntimeState
   capabilities: CapabilityFlags
   color_temperature_range?: ColorTemperatureRange | null
@@ -972,6 +973,7 @@ export interface VirtualLampList {
 export interface VirtualLampPatch {
   name?: string | null
   ha_entity_enabled?: boolean
+  cluster_lamp?: boolean
 }
 
 export interface Group {
@@ -1643,7 +1645,7 @@ export type StatsCluster = {
   input_events_unaddressed_total: number
   input_events_unsent_total: number
   input_events_dropped_total: number
-  lamp_commands_dropped_accept_off_total: number
+  lamp_commands_dropped_not_shared_total: number
   lamp_commands_refused_total: number
   relays_sent_total: number
   relays_refused_total: number

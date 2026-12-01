@@ -107,3 +107,28 @@ Feature: Virtual lamp PATCH metadata and inherited type/colour
     When I restart the host stack
     And I send a GET request to "/api/v1/adapters/0/virtual-lamps/1"
     Then the JSON field "name" should equal ""
+
+  @id:VL-120 @stage-I6
+  Scenario: A virtual lamp is no cluster lamp until a PATCH makes it one, beside its other metadata in one request
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    When I send a GET request to "/api/v1/adapters/0/virtual-lamps"
+    Then the JSON pointer "/virtual_lamps/0/cluster_lamp" should be false
+    When I PATCH JSON {"name":"Kitchen","cluster_lamp":true} to "/api/v1/adapters/0/virtual-lamps/1"
+    Then the response status should be 200
+    And the JSON field "name" should be "Kitchen"
+    And the JSON pointer "/cluster_lamp" should be true
+    When I send a GET request to "/api/v1/adapters/0/virtual-lamps/1"
+    Then the JSON pointer "/cluster_lamp" should be true
+    When I PATCH JSON {"cluster_lamp":false} to "/api/v1/adapters/0/virtual-lamps/1"
+    Then the response status should be 200
+    And the JSON pointer "/cluster_lamp" should be false
+    And the JSON field "name" should be "Kitchen"
+
+  @id:VL-121 @stage-I6
+  Scenario: PATCH refuses a cluster lamp flag that is not true or false, and one for a lamp that does not exist
+    When I PATCH JSON {"cluster_lamp":1} to "/api/v1/adapters/0/virtual-lamps/12"
+    Then the response status should be 422
+    And the JSON error should be "invalid_value"
+    When I PATCH JSON {"cluster_lamp":true} to "/api/v1/adapters/0/virtual-lamps/12"
+    Then the response status should be 404
+    And the JSON error should be "not_found"

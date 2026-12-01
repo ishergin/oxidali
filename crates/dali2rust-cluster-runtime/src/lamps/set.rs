@@ -37,6 +37,7 @@ pub struct HeldLampInfo {
     pub kelvin_range: Option<KelvinRange>,
     pub bound: bool,
     pub ha_entity: bool,
+    pub shared: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -188,6 +189,7 @@ impl HeldLampInfo {
             kelvin_range: lamp.kelvin_range,
             bound: lamp.bound,
             ha_entity: lamp.ha_entity,
+            shared: lamp.shared,
         }
     }
 
@@ -204,6 +206,7 @@ impl HeldLampInfo {
             kelvin_range: self.kelvin_range,
             bound: self.bound,
             ha_entity: self.ha_entity,
+            shared: self.shared,
         }
     }
 }

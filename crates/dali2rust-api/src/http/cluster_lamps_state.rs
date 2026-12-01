@@ -31,6 +31,7 @@ pub struct ClusterLampDto {
     #[serde(flatten)]
     pub lamp: VirtualLampDto,
     pub bound: bool,
+    pub shared: bool,
     pub observation_age_ms: Option<u32>,
     pub home_assistant: Option<ClusterLampHaDto>,
     pub channels: Vec<ClusterLampChannelDto>,
@@ -91,10 +92,6 @@ pub trait ClusterLampsHttpState: Send + Sync {
     fn own_node(&self) -> u8;
 
     fn command_refusal(&self) -> Option<&'static str>;
-
-    fn accepts_single_lamps(&self, _node: u8) -> Option<bool> {
-        None
-    }
 }
 
 pub fn ha_identity_dto(controller_id: &str, discovery_prefix: &str, adapter: u8, lamp: u8) -> ClusterLampHaDto {

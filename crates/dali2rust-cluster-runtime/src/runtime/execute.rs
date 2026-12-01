@@ -105,7 +105,7 @@ impl Outcome {
 pub(crate) enum LampOutcome {
     Unsupported,
     NotOurs,
-    AcceptOff,
+    NotShared,
     Refused,
     Executed { queued: bool },
 }
@@ -115,7 +115,7 @@ impl LampOutcome {
         let reason = match self {
             Self::Unsupported => &counters.commands_dropped_unsupported_total,
             Self::NotOurs => &counters.commands_dropped_no_part_total,
-            Self::AcceptOff => &counters.lamp_commands_dropped_accept_off_total,
+            Self::NotShared => &counters.lamp_commands_dropped_not_shared_total,
             Self::Refused => &counters.lamp_commands_refused_total,
             Self::Executed { .. } => return,
         };
@@ -292,18 +292,16 @@ impl ClusterExecution {
         if lamp.node != node {
             return LampOutcome::NotOurs;
         }
-        if !self.reads.settings.cluster_settings_view().accept_single_lamps {
-            return LampOutcome::AcceptOff;
+        let Some(info) = self.reads.lamps.cluster_lamp_info(lamp.adapter, lamp.lamp) else {
+            return LampOutcome::Refused;
+        };
+        if !info.shared {
+            return LampOutcome::NotShared;
         }
-        if !self.takes(lamp, &verb) {
+        if !info.bound || !verb.fits(info.capabilities) {
             return LampOutcome::Refused;
         }
         LampOutcome::Executed { queued: self.publish(verb.on_lamp(lamp, stamp.hold_hcl), stamp.origin) }
-    }
-
-    fn takes(&self, lamp: LampAddress, verb: &LampVerb) -> bool {
-        let info = self.reads.lamps.cluster_lamp_info(lamp.adapter, lamp.lamp);
-        info.is_some_and(|info| info.bound && verb.fits(info.capabilities))
     }
 
     fn on_all(&self, verb: &Verb, pass: Pass) -> Outcome {

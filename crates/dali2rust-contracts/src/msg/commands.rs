@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cluster::{
     ClusterAction, ClusterCopyAction, ClusterForwarding, ClusterLampsEntry, ClusterLampsRequest,
-    ClusterPartLink, ClusterRecordAction, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
+    ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
 use super::kinds::{
@@ -1245,7 +1245,6 @@ declare_bus_payloads! {
         pub forwarding: ClusterForwarding,
         pub accept_all_lamps: bool,
         pub send_all_lamps: bool,
-        pub accept_single_lamps: bool,
         pub wire_protection: bool,
         pub share_input_events: bool,
         pub leaves_contested_number: bool,
@@ -1260,7 +1259,6 @@ declare_bus_payloads! {
         forwarding: ClusterForwarding { operator: true, home_assistant: true, hcl: true, foreign_master: true, rules: true },
         accept_all_lamps: true,
         send_all_lamps: true,
-        accept_single_lamps: true,
         wire_protection: true,
         share_input_events: true,
         leaves_contested_number: true,
@@ -1448,6 +1446,19 @@ declare_bus_payloads! {
     budget = DaliGroupPresenceProbeCommand {
         registry_adapter_id: u8::MAX,
         group_id: u8::MAX,
+    };
+
+    pub struct ClusterPlacementUpdateCommand {
+        pub adapter_id: u8,
+        pub entity: ClusterPlacementEntity,
+        pub setting: ClusterPlacementSetting,
+        pub on: bool,
+    }
+    budget = ClusterPlacementUpdateCommand {
+        adapter_id: u8::MAX,
+        entity: ClusterPlacementEntity::InputDevice(u8::MAX),
+        setting: ClusterPlacementSetting::HaDevice,
+        on: true,
     };
 }
 
@@ -1727,7 +1738,6 @@ patch_fields! {
         ForwardForeignMaster = 7,
         AcceptAllLamps = 8,
         SendAllLamps = 9,
-        AcceptSingleLamps = 10,
         WireProtection = 11,
         ShareInputEvents = 12,
         ForwardRules = 13,

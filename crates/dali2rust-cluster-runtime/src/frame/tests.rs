@@ -3,7 +3,7 @@ use dali2rust_domain::registry::{GROUP_COUNT, SCENE_COUNT, VIRTUAL_LAMP_COUNT};
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use serde::Serialize;
 
-use super::codec::{put, write_head};
+use super::codec::{put, write_versioned_head};
 use super::*;
 
 const COMMAND_KIND: u8 = 0;
@@ -263,7 +263,7 @@ fn assert_wire_order<T: Serialize>(variants: &[T]) {
 
 fn unchecked(kind: FrameKind, body: &impl Serialize) -> Vec<u8> {
     let mut buffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
-    let at = write_head(&mut buffer, kind, &header()).expect("head");
+    let at = write_versioned_head(&mut buffer, PROTOCOL_VERSION, kind, &header()).expect("head");
     let len = at + put(body, &mut buffer[at..]).expect("body");
     buffer[..len].to_vec()
 }
@@ -303,7 +303,7 @@ fn a_pulse_has_its_golden_bytes() {
 }
 
 fn flagged_pulse() -> Pulse<'static> {
-    Pulse { flags: Some(NodeFlags { accept_single_lamps: true, share_input_events: false }), ..pulse() }
+    Pulse { flags: Some(NodeFlags { cluster_lamps: true, share_input_events: false }), ..pulse() }
 }
 
 #[test]

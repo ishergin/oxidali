@@ -265,6 +265,33 @@ filtered: they address one device.
   bump erases that kind's copies and nothing else: a record whose home is not heard is then
   not listed, and a replaced home node cannot take that record back until its home is
   heard again.
+- Where the node's own entities stand in the cluster lives in one slice of its own,
+  `cluster_placement`, at version 1, so a placement is not a reason to bump the
+  virtual-lamp, group or input-device slices: per adapter, the lamps that are cluster
+  lamps, and the lamps, groups, scene select and input devices published on the
+  cluster's Home Assistant device, with one node-wide default for new entities. Only the
+  cluster-lamp map is read; the Home Assistant fields are written by the registry
+  command, stored and replicated, and nothing reads them yet. A placement names a lamp
+  only while its record exists: the command refuses a lamp without one, deleting the
+  record clears its bits, a record made where none was starts with its bits clear —
+  unless its adapter's virtual-lamp slice is still unread, when the record may only be
+  waiting — and a reader sees a lamp's flag only while the lamp exists. A duplicate or
+  out-of-range adapter row breaks the slice. When the slot is missing — the first start
+  after the upgrade that introduced it — the node-wide `accept_single_lamps` that the
+  cluster settings slice still stores makes every existing lamp a cluster lamp, and so
+  does a slot that does not decode. The stored value is cleared only after a placement
+  write has succeeded, so a failed write carries it again on the next start and it
+  happens once, on a node without lamps too. A start that finds the placement stored
+  only forgets the value in memory, so a standby never rewrites a copy it pulled; a
+  value left stored beside a placement — power lost between the two writes, or an old
+  backup of the settings imported — is inert while the placement reads. While the
+  cluster settings slice or any virtual-lamp slice is unread, the carry-over waits and
+  the placement is held back like an unread slice: edits to it stay in memory unsaved,
+  and the re-read that settles those slices carries the value over on top of them. A
+  placement slot whose both banks fail their check reads as missing, like any slot: once
+  the value is spent that leaves every lamp without the flag, and while one is still
+  stored it is carried again onto every lamp, undoing any flag cleared since; nothing
+  counts either.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

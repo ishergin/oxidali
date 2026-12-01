@@ -73,6 +73,7 @@ export function lamp(node: number, id: number, over: Partial<ClusterLamp> = {}):
     bound: true,
     observation_age_ms: 2000,
     home_assistant: null,
+    shared: true,
     ...over,
   }
 }
@@ -117,7 +118,7 @@ export function clusterNode(node: number, over: Partial<ClusterNode> = {}): Clus
     wire: node,
     wire_protection: true,
     home_assistant_face: null,
-    accepts_lamps: null,
+    cluster_lamps: null,
     shares_inputs: null,
     heard: true,
     age_ms: 1_000,

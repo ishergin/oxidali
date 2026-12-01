@@ -33,6 +33,7 @@ pub struct VirtualLampView {
     pub color_mode_source: String,
     pub binding_short: Option<u8>,
     pub ha_entity_enabled: bool,
+    pub cluster_lamp: bool,
     pub state: PhysicalDeviceStateView,
     pub capabilities: CapabilityFlagsView,
     pub color_temperature_range: Option<ColorTemperatureRangeView>,

@@ -1,6 +1,6 @@
 use super::cluster::{
     CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
-    CONTROLLER_PASSIVE,
+    CONTROLLER_PASSIVE, LAMP_NOT_SHARED,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,10 +19,11 @@ pub enum RulesPartialCause {
     ClusterStateUnknown = 12,
     ClusterNodeSilent = 13,
     ClusterSendFailed = 14,
+    LampNotShared = 15,
 }
 
 impl RulesPartialCause {
-    const NAMED: [(Self, &'static str); 13] = [
+    const NAMED: [(Self, &'static str); 14] = [
         (Self::ConditionUnevaluable, "condition_unevaluable"),
         (Self::EffectBudget, "effect_budget"),
         (Self::ChainDepth, "chain_depth_exceeded"),
@@ -36,10 +37,11 @@ impl RulesPartialCause {
         (Self::ClusterStateUnknown, "cluster_state_unknown"),
         (Self::ClusterNodeSilent, "cluster_node_silent"),
         (Self::ClusterSendFailed, CLUSTER_SEND_FAILED),
+        (Self::LampNotShared, LAMP_NOT_SHARED),
     ];
 
-    pub const ALL: [Self; 13] = {
-        let mut all = [Self::ConditionUnevaluable; 13];
+    pub const ALL: [Self; 14] = {
+        let mut all = [Self::ConditionUnevaluable; 14];
         let mut at = 0;
         while at < all.len() {
             all[at] = Self::NAMED[at].0;

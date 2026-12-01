@@ -14,6 +14,7 @@ use crate::runtime::registry::input_devices::{
 };
 
 use super::cluster_copies::{decode_channel_copies, decode_scene_copies};
+use super::cluster_placement::{decode_cluster_placement, Carry};
 use super::cluster_parts::{decode_channel_parts, decode_scene_parts};
 use super::cluster_settings::decode_cluster_settings;
 use super::dali_settings::decode_dali_settings_slice;
@@ -33,6 +34,7 @@ use super::persistence_slices::{
     REDUNDANCY_SETTINGS_SLICE_VERSION,
     DISPLAY_SETTINGS_SLICE_VERSION, CLUSTER_SETTINGS_SLICE_VERSION, CLUSTER_CHANNEL_PARTS_SLICE_VERSION,
     CLUSTER_SCENE_PARTS_SLICE_VERSION, CLUSTER_CHANNEL_COPIES_SLICE_VERSION, CLUSTER_SCENE_COPIES_SLICE_VERSION,
+    CLUSTER_PLACEMENT_SLICE_VERSION,
     SCENES_SLICE_VERSION,
     VIRTUAL_LAMPS_SLICE_VERSION,
 };
@@ -342,6 +344,7 @@ impl crate::runtime::registry::store::RegistryStore {
         self.flush_dali_settings_if_dirty(slices);
         self.flush_redundancy_settings_if_dirty(slices);
         self.flush_display_settings_if_dirty(slices);
+        self.flush_cluster_placement_if_dirty(slices);
         self.flush_cluster_settings_if_dirty(slices);
         self.flush_cluster_channel_parts_if_dirty(slices);
         self.flush_cluster_scene_parts_if_dirty(slices);
@@ -421,19 +424,38 @@ impl crate::runtime::registry::store::RegistryStore {
         remark: impl FnOnce(),
         slice: GlobalSlice<'_>,
         snapshot: impl FnOnce(&Inner) -> T,
-    ) {
+    ) -> bool {
         if !taken {
-            return;
+            return false;
         }
         let GlobalSlice { key, version, name } = slice;
         if let Err(e) = self.flush_global_slice(slices, key, version, name, snapshot) {
             self.note_flush_failure(format_args!("{name}"), &e);
             remark();
-            return;
+            return false;
         }
         self.persist_counters
             .flush_success_total
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+
+    fn flush_cluster_placement_if_dirty(&self, slices: &dyn SliceStore) {
+        let slice = GlobalSlice {
+            key: SliceKey::ClusterPlacement,
+            version: CLUSTER_PLACEMENT_SLICE_VERSION,
+            name: "cluster_placement",
+        };
+        let written = self.flush_global_slice_if_dirty(
+            slices,
+            self.dirty.take_cluster_placement_dirty(),
+            || self.dirty.mark_cluster_placement_dirty(),
+            slice,
+            crate::runtime::registry::cluster_placement::persistable_snapshot,
+        );
+        if written {
+            self.spend_accept_single_lamps();
+        }
     }
 
     fn flush_global_slice<T: serde::Serialize>(
@@ -741,6 +763,7 @@ fn registry_kind(key: SliceKey) -> Option<PersistenceSliceKind> {
         SliceKey::ClusterSceneParts => PersistenceSliceKind::ClusterSceneParts,
         SliceKey::ClusterChannelCopies => PersistenceSliceKind::ClusterChannelCopies,
         SliceKey::ClusterSceneCopies => PersistenceSliceKind::ClusterSceneCopies,
+        SliceKey::ClusterPlacement => PersistenceSliceKind::ClusterPlacement,
         SliceKey::InputDevices { bank } => PersistenceSliceKind::InputDevices { bank },
         SliceKey::ControllerSettings | SliceKey::Rules { .. } => return None,
     })
@@ -782,6 +805,7 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
         PersistenceSliceKind::ClusterSceneParts => decode_scene_parts(bytes).map(drop),
         PersistenceSliceKind::ClusterChannelCopies => decode_channel_copies(bytes).map(drop),
         PersistenceSliceKind::ClusterSceneCopies => decode_scene_copies(bytes).map(drop),
+        PersistenceSliceKind::ClusterPlacement => decode_cluster_placement(bytes).map(drop),
         PersistenceSliceKind::InputDevices { .. } => {
             decodes::<PersistableInputDevicesSlice>(bytes, INPUT_DEVICES_SLICE_VERSION)
         }
@@ -892,6 +916,7 @@ fn key_of(kind: &PersistenceSliceKind) -> SliceKey {
         PersistenceSliceKind::ClusterSceneParts => SliceKey::ClusterSceneParts,
         PersistenceSliceKind::ClusterChannelCopies => SliceKey::ClusterChannelCopies,
         PersistenceSliceKind::ClusterSceneCopies => SliceKey::ClusterSceneCopies,
+        PersistenceSliceKind::ClusterPlacement => SliceKey::ClusterPlacement,
         PersistenceSliceKind::InputDevices { bank } => SliceKey::InputDevices { bank },
     }
 }
@@ -1019,6 +1044,7 @@ fn mark_slice_dirty(store: &RegistryStore, kind: &PersistenceSliceKind) {
         PersistenceSliceKind::ClusterSceneParts => store.dirty.mark_cluster_scene_parts_dirty(),
         PersistenceSliceKind::ClusterChannelCopies => store.dirty.mark_cluster_channel_copies_dirty(),
         PersistenceSliceKind::ClusterSceneCopies => store.dirty.mark_cluster_scene_copies_dirty(),
+        PersistenceSliceKind::ClusterPlacement => store.dirty.mark_cluster_placement_dirty(),
         PersistenceSliceKind::InputDevices { .. } => store.dirty.mark_input_devices_dirty(),
     }
 }
@@ -1154,9 +1180,40 @@ hydrate_wrappers! { decoded:
         crate::runtime::registry::cluster_copies::hydrate_scene_copies_inner;
 }
 
+fn hydrate_cluster_placement_slice(store: &RegistryStore, slices: &dyn SliceStore, sink: &mut HydrateSink<'_>) {
+    let outcome = hydrate_stored_slice(
+        store,
+        slices,
+        PersistenceSliceKind::ClusterPlacement,
+        sink,
+        decode_cluster_placement,
+        crate::runtime::registry::cluster_placement::hydrate_cluster_placement_inner,
+    );
+    match outcome {
+        SlotOutcome::Loaded => {
+            info!("persistence: loaded cluster placement");
+            store.forget_accept_single_lamps();
+        }
+        SlotOutcome::Missing | SlotOutcome::Rejected => carry_accept_single_lamps(store),
+        SlotOutcome::Unread => {}
+    }
+}
+
+fn carry_accept_single_lamps(store: &RegistryStore) {
+    match store.carry_accept_single_lamps() {
+        Carry::Carried => {
+            info!("persistence: no cluster placement stored; accept_single_lamps made every lamp a cluster lamp");
+        }
+        Carry::Waiting => {
+            info!("persistence: no cluster placement stored; accept_single_lamps waits for unread slices");
+        }
+        Carry::Nothing => info!("persistence: no cluster placement stored"),
+    }
+}
+
 type GlobalHydrate = fn(&RegistryStore, &dyn SliceStore, &mut HydrateSink<'_>);
 
-const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 12] = [
+const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 13] = [
     (SliceKey::HclSchedules, hydrate_hcl_schedules_slice),
     (SliceKey::PollerSettings, hydrate_poller_settings_slice),
     (SliceKey::DaliSettings, hydrate_dali_settings_slice),
@@ -1169,6 +1226,7 @@ const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 12] = [
     (SliceKey::ClusterSceneParts, hydrate_cluster_scene_parts_slice),
     (SliceKey::ClusterChannelCopies, hydrate_cluster_channel_copies_slice),
     (SliceKey::ClusterSceneCopies, hydrate_cluster_scene_copies_slice),
+    (SliceKey::ClusterPlacement, hydrate_cluster_placement_slice),
 ];
 
 hydrate_wrappers! { per_adapter:

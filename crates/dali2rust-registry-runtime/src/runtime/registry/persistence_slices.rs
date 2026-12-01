@@ -22,6 +22,7 @@ pub const CLUSTER_CHANNEL_PARTS_SLICE_VERSION: u32 = 2;
 pub const CLUSTER_SCENE_PARTS_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
+pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
 
 
 
@@ -176,6 +177,22 @@ pub struct PersistableDisplaySettingsSlice {
     pub upside_down: bool,
     pub screensaver_timeout_s: u32,
     pub pages_mask: u8,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableClusterPlacementRow {
+    pub adapter_id: u8,
+    pub cluster_lamps: u64,
+    pub ha_cluster_lamps: u64,
+    pub ha_cluster_groups: u16,
+    pub ha_cluster_scene_select: bool,
+    pub ha_cluster_input_devices: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableClusterPlacementSlice {
+    pub adapters: Vec<PersistableClusterPlacementRow>,
+    pub ha_cluster_new_entities: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

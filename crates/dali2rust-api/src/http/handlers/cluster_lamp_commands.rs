@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use dali2rust_contracts::msg::{ClusterAction, ClusterLampAddress, ClusterTarget};
+use dali2rust_contracts::msg::{ClusterAction, ClusterLampAddress, ClusterTarget, LAMP_NOT_SHARED};
 use dali2rust_domain::registry::{CLUSTER_NODE_COUNT, VIRTUAL_LAMP_COUNT};
 
 use crate::http::cluster_info_state::ClusterInfoSource;
@@ -25,7 +25,6 @@ const LAST_NODE: u16 = CLUSTER_NODE_COUNT as u16 - 1;
 const LAST_LAMP: u16 = VIRTUAL_LAMP_COUNT as u16 - 1;
 pub const CLUSTER_LAMP_STALE: &str = "cluster_lamp_stale";
 pub const CLUSTER_LAMP_UNBOUND: &str = "cluster_lamp_unbound";
-pub const CLUSTER_LAMP_NOT_ACCEPTED: &str = "cluster_lamp_not_accepted";
 
 pub struct ClusterLampTargetStateHandler {
     deps: Arc<ClusterCommandDeps>,
@@ -70,7 +69,7 @@ impl ClusterLampTargetStateHandler {
         let body = parse_typed_body::<TargetStateBody>(body)?;
         let request = parse_target_request(&body, |mode| vl_cap_supports_color_mode(&dto.lamp, mode))?;
         bound(&dto)?;
-        conflict(declined_refusal(self.lamps.accepts_single_lamps(node)))?;
+        conflict(not_shared_refusal(&dto))?;
         publish_cluster_command(&self.deps, lamp_light_action(&dto, request))
     }
 }
@@ -92,8 +91,8 @@ pub const fn unbound_refusal(dto: &ClusterLampDto) -> Option<&'static str> {
     if dto.bound { None } else { Some(CLUSTER_LAMP_UNBOUND) }
 }
 
-pub fn declined_refusal(accepts: Option<bool>) -> Option<&'static str> {
-    (accepts == Some(false)).then_some(CLUSTER_LAMP_NOT_ACCEPTED)
+pub const fn not_shared_refusal(dto: &ClusterLampDto) -> Option<&'static str> {
+    if dto.shared { None } else { Some(LAMP_NOT_SHARED) }
 }
 
 pub fn lamp_light_action(dto: &ClusterLampDto, request: TargetRequest) -> ClusterAction {

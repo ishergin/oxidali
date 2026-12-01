@@ -17,9 +17,13 @@ pub const CHAIN_DEPTH_VERSION: u8 = 2;
 
 pub const PULSE_FLAGS_VERSION: u8 = 2;
 
+pub const LAMP_SHARED_VERSION: u8 = 2;
+
 const NEWEST_VERSION: u8 = 2;
 
-const _: () = assert!(CHAIN_DEPTH_VERSION <= NEWEST_VERSION && PULSE_FLAGS_VERSION <= NEWEST_VERSION);
+const _: () = assert!(
+    CHAIN_DEPTH_VERSION <= NEWEST_VERSION && PULSE_FLAGS_VERSION <= NEWEST_VERSION && LAMP_SHARED_VERSION <= NEWEST_VERSION
+);
 
 pub const PREAMBLE_BYTES: usize = PROTOCOL_TAG.len() + 2;
 
@@ -115,6 +119,7 @@ impl<'a> Frame<'a> {
         match self {
             Self::Command(command) if command.carries_chain_depth() => CHAIN_DEPTH_VERSION,
             Self::Pulse(Pulse { flags: Some(_), .. }) => PULSE_FLAGS_VERSION,
+            Self::LampInfo(_) => LAMP_SHARED_VERSION,
             _ => PROTOCOL_VERSION,
         }
     }
@@ -213,19 +218,12 @@ const fn known_version(kind: FrameKind, version: u8) -> bool {
     match kind {
         FrameKind::Command => version == PROTOCOL_VERSION || version == CHAIN_DEPTH_VERSION,
         FrameKind::Pulse => version == PROTOCOL_VERSION || version == PULSE_FLAGS_VERSION,
+        FrameKind::LampInfo => version == LAMP_SHARED_VERSION,
         _ => version == PROTOCOL_VERSION,
     }
 }
 
-pub(crate) fn write_head(
-    buffer: &mut DatagramBuffer,
-    kind: FrameKind,
-    header: &Header,
-) -> Result<usize, EncodeError> {
-    write_versioned_head(buffer, PROTOCOL_VERSION, kind, header)
-}
-
-fn write_versioned_head(
+pub(crate) fn write_versioned_head(
     buffer: &mut DatagramBuffer,
     version: u8,
     kind: FrameKind,

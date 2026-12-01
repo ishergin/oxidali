@@ -22,7 +22,7 @@ Feature: Cluster — node settings
     And the JSON boolean field "forward_foreign_master" should be false
     And the JSON boolean field "accept_all_lamps" should be false
     And the JSON boolean field "send_all_lamps" should be false
-    And the JSON boolean field "accept_single_lamps" should be false
+    And the JSON pointer "/accept_single_lamps" should be absent
     And the JSON boolean field "wire_protection" should be true
     And the JSON boolean field "share_input_events" should be true
     And the JSON boolean field "read_only" should be false
@@ -31,7 +31,7 @@ Feature: Cluster — node settings
 
   @id:CLU-002
   Scenario: PATCH round-trips every field through a subsequent GET
-    When I PATCH JSON {"cluster_name":"dali-cluster","node_number":3,"port":47900,"wire_same_as":1,"forward_operator":false,"forward_home_assistant":false,"forward_hcl":true,"forward_foreign_master":true,"accept_all_lamps":true,"send_all_lamps":true,"accept_single_lamps":true,"share_input_events":false} to "/api/v1/cluster"
+    When I PATCH JSON {"cluster_name":"dali-cluster","node_number":3,"port":47900,"wire_same_as":1,"forward_operator":false,"forward_home_assistant":false,"forward_hcl":true,"forward_foreign_master":true,"accept_all_lamps":true,"send_all_lamps":true,"share_input_events":false} to "/api/v1/cluster"
     Then the response status should be 200
     And the JSON numeric field "node_number" should be 3
     When I send a GET request to "/api/v1/cluster"
@@ -45,7 +45,6 @@ Feature: Cluster — node settings
     And the JSON boolean field "forward_foreign_master" should be true
     And the JSON boolean field "accept_all_lamps" should be true
     And the JSON boolean field "send_all_lamps" should be true
-    And the JSON boolean field "accept_single_lamps" should be true
     And the JSON boolean field "wire_protection" should be true
     And the JSON boolean field "share_input_events" should be false
     And the JSON boolean field "enabled" should be false
@@ -110,6 +109,7 @@ Feature: Cluster — node settings
     Examples:
       | body                      | status | error             |
       | {"multicast":true}        | 400    | unknown_field     |
+      | {"accept_single_lamps":true} | 400 | unknown_field     |
       | {"read_only":true}        | 422    | unsupported_field |
       | {"block":{"first":16}}    | 422    | unsupported_field |
 

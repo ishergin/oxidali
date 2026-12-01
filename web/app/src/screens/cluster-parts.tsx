@@ -11,6 +11,7 @@ import {
   groupLocals,
   lampChips,
   pickMatches,
+  offered,
   pickRows,
 } from './cluster-editor-view'
 import { lampAddress } from './cluster-lamps-view'
@@ -189,7 +190,7 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   const rows = pickRows(aux.lamps ?? [], rec.number, shown, nameOf)
   const visible = rows.filter((r) => pickMatches(r, query))
   const free = freeGroups(aux.map, draftedTakes(ctx.draft, node, ctx.world.all.channel, ctx.world.records.channel))
-  const added = rows.filter((r) => ticked.has(r.id))
+  const added = rows.filter((r) => ticked.has(r.id) && offered(r))
   const flip = (id: number) => setTicked((now) => {
     const next = new Set(now)
     if (!next.delete(id)) next.add(id)
@@ -204,8 +205,8 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
       </div>
       <div class="plist">
         {visible.map((r) => (
-          <label key={r.id} class={r.state === 'unbound' ? 'prow off' : 'prow'}>
-            <input type="checkbox" checked={r.state === 'in' || ticked.has(r.id)} disabled={r.state === 'in' || r.state === 'unbound'}
+          <label key={r.id} class={r.state === 'unbound' || r.state === 'not_shared' ? 'prow off' : 'prow'}>
+            <input type="checkbox" checked={r.state === 'in' || ticked.has(r.id)} disabled={!offered(r)}
               onChange={() => flip(r.id)} />
             <span class="a">{r.address}</span>
             <span>{r.name}</span>

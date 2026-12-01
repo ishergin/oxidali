@@ -13,6 +13,7 @@ pub const CLUSTER_NOT_RUNNING: &str = "cluster_not_running";
 pub const CLUSTER_BUSY: &str = "cluster_busy";
 pub const CLUSTER_COMMAND_UNSUPPORTED: &str = "cluster_command_unsupported";
 pub const CLUSTER_SEND_FAILED: &str = "cluster_send_failed";
+pub const LAMP_NOT_SHARED: &str = "lamp_not_shared";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterForwarding {
@@ -194,6 +195,21 @@ pub struct ClusterLampsRequest {
     pub record: ClusterRecordRef,
     pub lamps: u64,
     pub release: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterPlacementEntity {
+    Lamp(u8),
+    Group(u8),
+    SceneSelect,
+    InputDevice(u8),
+    NewEntities,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClusterPlacementSetting {
+    ClusterLamp,
+    HaDevice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

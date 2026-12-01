@@ -101,6 +101,7 @@ fn named(lamp: u8, name: &str) -> LampInfoElement<'_> {
         kelvin_range: None,
         bound: true,
         ha_entity: true,
+        shared: true,
     })
 }
 

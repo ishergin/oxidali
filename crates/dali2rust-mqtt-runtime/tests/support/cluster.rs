@@ -10,7 +10,7 @@ use dali2rust_api::http::cluster_lamps_state::{
 };
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
-use dali2rust_api::http::virtual_lamp_state::virtual_lamp_view_to_dto;
+use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, PowerState};
 use dali2rust_domain::registry::{
     CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys,
@@ -166,8 +166,9 @@ fn lamp_dto(node: u8, lamp: u8, held: &WorldNode, world_lamp: &WorldLamp, source
     ClusterLampDto {
         cluster_address: ClusterLampAddressDto { node, adapter: 0, lamp },
         source,
-        lamp: virtual_lamp_view_to_dto(view),
+        lamp: VirtualLampDto { cluster_lamp: None, ..virtual_lamp_view_to_dto(view) },
         bound: true,
+        shared: true,
         observation_age_ms: None,
         home_assistant: Some(ha_identity_dto(&held.controller_id, DISCOVERY_PREFIX, 0, lamp)),
         channels: Vec::new(),

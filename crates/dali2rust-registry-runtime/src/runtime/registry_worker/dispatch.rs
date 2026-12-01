@@ -35,7 +35,7 @@ use super::display_settings::handle_display_settings_update;
 use super::runtime_apply::{handle_level_transition, handle_runtime_update};
 use super::scene::SceneMatrix;
 use super::virtual_lamp::{
-    handle_vl_bind, handle_vl_config, handle_vl_delete, handle_vl_rebind, handle_vl_unbind,
+    handle_cluster_placement, handle_vl_bind, handle_vl_config, handle_vl_delete, handle_vl_rebind, handle_vl_unbind,
 };
 use super::RegistryCommandCounters;
 
@@ -96,6 +96,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         handle_vl_unbind(ctx, body),
     VirtualLampDeleteCommand(body) =>
         handle_vl_delete(ctx, body),
+    ClusterPlacementUpdateCommand(body) =>
+        handle_cluster_placement(ctx, body),
     RegistryRuntimeUpdateCommand(reg) =>
         handle_runtime_update(ctx, reg),
     RegistryLevelTransitionCommand(cmd) =>

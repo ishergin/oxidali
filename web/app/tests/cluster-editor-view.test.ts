@@ -7,6 +7,7 @@ import {
   freeGroups,
   freeText,
   lampChips,
+  offered,
   pickMatches,
   pickRows,
 } from '../src/screens/cluster-editor-view.js'
@@ -15,6 +16,20 @@ import { CH2, CH5, lamp, part, taken } from './cluster-fixtures.js'
 
 const k2 = (node: number) => partKey('channel', CH2, node)
 const names = (n: number) => (n === 5 ? 'Hall' : '')
+
+test('Add lamps shows a neighbour lamp that is not a cluster lamp and does not offer it, unless it is already in', () => {
+  const lamps = [lamp(1, 4), lamp(1, 5, { shared: true }), lamp(1, 6, { shared: false }), lamp(0, 7, { shared: false })]
+  const rows = pickRows(lamps, 2, [4], names)
+  assert.deepEqual(rows.map((r) => [r.id, r.state, offered(r)]), [
+    [4, 'in', false],
+    [5, 'free', true],
+    [6, 'not_shared', false],
+    [7, 'free', true],
+  ])
+  assert.match(rows[2].also, /not a cluster lamp of node 1/)
+  const kept = pickRows([lamp(1, 6, { shared: false })], 2, [6], names)
+  assert.deepEqual(kept.map((r) => r.state), ['in'])
+})
 
 test('Add lamps lists lamps in the channel, in another channel, free and unbound', () => {
   const lamps = [

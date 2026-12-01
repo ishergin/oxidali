@@ -10,7 +10,7 @@ pub enum NodeClaim {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct NodeFlags {
-    pub accept_single_lamps: bool,
+    pub cluster_lamps: bool,
     pub share_input_events: bool,
 }
 

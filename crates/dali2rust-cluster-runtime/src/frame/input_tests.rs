@@ -3,7 +3,7 @@ use dali2rust_domain::registry::{CLUSTER_INPUT_DEVICES, CLUSTER_INPUT_INSTANCES,
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use serde::Serialize;
 
-use super::codec::{put, write_head};
+use super::codec::{put, write_versioned_head};
 use super::*;
 
 const INPUT_EVENT_KIND: u8 = 7;
@@ -131,7 +131,7 @@ fn wire<T: Serialize>(value: &T) -> Vec<u8> {
 
 fn unchecked(kind: FrameKind, body: &impl Serialize) -> Vec<u8> {
     let mut buffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
-    let at = write_head(&mut buffer, kind, &header()).expect("head");
+    let at = write_versioned_head(&mut buffer, PROTOCOL_VERSION, kind, &header()).expect("head");
     let len = at + put(body, &mut buffer[at..]).expect("body");
     buffer[..len].to_vec()
 }
@@ -315,7 +315,7 @@ fn an_info_element_out_of_range_is_refused_by_the_page_and_rejects_a_received_pa
         body.extend(wire(&()));
         body.extend(wire(&element));
         let mut buffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
-        let at = write_head(&mut buffer, FrameKind::InputInfo, &header()).expect("head");
+        let at = write_versioned_head(&mut buffer, PROTOCOL_VERSION, FrameKind::InputInfo, &header()).expect("head");
         buffer[at..at + body.len()].copy_from_slice(&body);
         assert_eq!(decode(&buffer[..at + body.len()]).map(|_| ()), Err(Rejection::Malformed), "{element:?}");
     }

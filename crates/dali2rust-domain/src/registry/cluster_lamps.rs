@@ -30,6 +30,7 @@ pub struct ClusterLampInfoView {
     pub kelvin_range: Option<ColorTemperatureRangeView>,
     pub bound: bool,
     pub ha_entity: bool,
+    pub shared: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +55,8 @@ pub trait ClusterLampReadPort: Send + Sync {
     fn cluster_lamp_state(&self, adapter: u8, lamp: u8) -> Option<ClusterLampStateView>;
 
     fn cluster_lamp_info(&self, adapter: u8, lamp: u8) -> Option<ClusterLampInfoView>;
+
+    fn cluster_shared_lamps(&self, adapter: u8) -> u64;
 
     fn cluster_group_lit(&self, adapter: u8, group: u8) -> ClusterGroupLitView;
 }

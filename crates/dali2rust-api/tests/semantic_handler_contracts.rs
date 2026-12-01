@@ -179,6 +179,7 @@ fn sample_vl(lamp_id: u8, binding_short: Option<u8>, cct: bool, xy: bool, rgb: b
             physical_short_address,
         }),
         ha_entity_enabled: true,
+        cluster_lamp: Some(false),
         state: base_state(),
         capabilities: base_caps(cct, xy, rgb),
         color_temperature_range: None,

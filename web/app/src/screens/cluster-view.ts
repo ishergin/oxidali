@@ -30,7 +30,6 @@ const FIELD_LABELS: [ClusterField, string][] = [
   ['forward_foreign_master', 'Forward foreign master'],
   ['send_all_lamps', 'Send “all lamps”'],
   ['accept_all_lamps', 'Accept “all lamps”'],
-  ['accept_single_lamps', 'Accept single lamps'],
   ['share_input_events', 'Share input events'],
   ['wire_same_as', 'DALI bus'],
   ['wire_protection', 'Loop protection'],
@@ -107,9 +106,9 @@ const CONFLICTS: Record<string, Refusal> = {
     field: null,
     text: 'The lamp is not bound to a device on its node; bind it on that node first.',
   },
-  cluster_lamp_not_accepted: {
+  lamp_not_shared: {
     field: null,
-    text: "The lamp's node does not accept commands to single lamps, so nothing was sent; turn that on in its Cluster settings.",
+    text: "The lamp is not a cluster lamp of its node, so nothing was sent; it is made one on that node's Virtual lamps screen.",
   },
   cluster_block_unsettled: {
     field: null,
@@ -214,6 +213,7 @@ const RULE_CAUSES: Record<string, string> = {
   cluster_command_unsupported: 'The cluster cannot carry that command.',
   cluster_target_unknown: 'The cluster does not know that target: no such channel, scene, lamp or input.',
   cluster_state_unknown: 'The state the rule reads is not known in the cluster.',
+  lamp_not_shared: 'The lamp is not a cluster lamp of its node: other nodes do not command it.',
   cluster_node_silent: 'A node of the cluster is silent: its lamps were not commanded.',
   cluster_send_failed: 'The cluster frame did not leave this node: the network send failed.',
 }

@@ -34,5 +34,6 @@ test('a handed-off rule is taken once', () => {
 test('a rule’s refusal cause is told in words; an unknown one is shown as it came', () => {
   assert.equal(ruleCauseText('cluster_off'), 'The cluster is off: turn it on in Cluster settings.')
   assert.equal(ruleCauseText('effect_budget'), 'The rule reached its limit of effects for one firing.')
+  assert.equal(ruleCauseText('lamp_not_shared'), 'The lamp is not a cluster lamp of its node: other nodes do not command it.')
   assert.equal(ruleCauseText('something_new'), 'something_new')
 })

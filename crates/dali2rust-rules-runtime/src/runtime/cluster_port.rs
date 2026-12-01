@@ -70,6 +70,7 @@ pub trait RulesClusterPort: Send + Sync {
     fn own_node(&self) -> u8;
     fn refusal(&self) -> Option<RulesPartialCause>;
     fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>>;
+    fn lamp_shared(&self, node: u8, adapter: u8, lamp: u8) -> Option<bool>;
     fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]);
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef>;
     fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading>;

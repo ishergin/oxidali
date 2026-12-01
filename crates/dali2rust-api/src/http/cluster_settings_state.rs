@@ -26,7 +26,6 @@ pub struct ClusterSettingsDto {
     pub forward_rules: bool,
     pub accept_all_lamps: bool,
     pub send_all_lamps: bool,
-    pub accept_single_lamps: bool,
     pub wire_protection: bool,
     pub share_input_events: bool,
     pub read_only: bool,
@@ -77,7 +76,6 @@ pub(crate) fn cluster_settings_view_to_dto(view: ClusterSettingsView, read_only:
         port: view.port,
         accept_all_lamps: view.accept_all_lamps,
         send_all_lamps: view.send_all_lamps,
-        accept_single_lamps: view.accept_single_lamps,
         wire_protection: view.wire_protection,
         share_input_events: view.share_input_events,
         read_only,
@@ -107,7 +105,7 @@ mod tests {
 
     type Flip = (&'static str, fn(&mut ClusterSettingsView));
 
-    const FLAGS: [&str; 11] = [
+    const FLAGS: [&str; 10] = [
         "enabled",
         "forward_operator",
         "forward_home_assistant",
@@ -115,13 +113,12 @@ mod tests {
         "forward_foreign_master",
         "accept_all_lamps",
         "send_all_lamps",
-        "accept_single_lamps",
         "wire_protection",
         "share_input_events",
         "forward_rules",
     ];
 
-    const FLIPS: [Flip; 11] = [
+    const FLIPS: [Flip; 10] = [
         ("enabled", |v| v.enabled = !v.enabled),
         ("forward_operator", |v| v.forwarding.operator = !v.forwarding.operator),
         ("forward_home_assistant", |v| v.forwarding.home_assistant = !v.forwarding.home_assistant),
@@ -129,13 +126,12 @@ mod tests {
         ("forward_foreign_master", |v| v.forwarding.foreign_master = !v.forwarding.foreign_master),
         ("accept_all_lamps", |v| v.accept_all_lamps = !v.accept_all_lamps),
         ("send_all_lamps", |v| v.send_all_lamps = !v.send_all_lamps),
-        ("accept_single_lamps", |v| v.accept_single_lamps = !v.accept_single_lamps),
         ("wire_protection", |v| v.wire_protection = !v.wire_protection),
         ("share_input_events", |v| v.share_input_events = !v.share_input_events),
         ("forward_rules", |v| v.forwarding.rules = !v.forwarding.rules),
     ];
 
-    fn flags(dto: &ClusterSettingsDto) -> [bool; 11] {
+    fn flags(dto: &ClusterSettingsDto) -> [bool; 10] {
         [
             dto.enabled,
             dto.forward_operator,
@@ -144,7 +140,6 @@ mod tests {
             dto.forward_foreign_master,
             dto.accept_all_lamps,
             dto.send_all_lamps,
-            dto.accept_single_lamps,
             dto.wire_protection,
             dto.share_input_events,
             dto.forward_rules,
