@@ -274,11 +274,6 @@ impl<'a> ClusterView<'a> {
     }
 
     #[must_use]
-    pub fn reachable_channel_state(&self, record: &ClusterRecordDto) -> ChannelStateView {
-        self.channel_view(record, true)
-    }
-
-    #[must_use]
     pub fn lamps_on(&self, record: &ClusterRecordDto, reachable_only: bool) -> Option<bool> {
         self.channel_view(record, reachable_only).lamps_on
     }

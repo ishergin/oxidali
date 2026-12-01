@@ -95,7 +95,7 @@ impl ClusterInfoHttpState for Nodes {
 fn on(nodes: &Nodes) -> (Option<bool>, Option<bool>) {
     let view = ClusterView::read(nodes);
     let record = view.record(ClusterRecordKind::Channel, RECORD).expect("the record");
-    (view.channel_state(&record).on, view.reachable_channel_state(&record).on)
+    (view.channel_state(&record).on, view.channel_view(&record, true).on)
 }
 
 #[test]

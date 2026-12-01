@@ -210,8 +210,8 @@ cache. The editor may offer a name and write the address.
 - A rule written for a local group reads the channel once its group is linked, without
   an edit, and the neighbours' parts count in it. A rule that must see only the own wire
   says `local`.
-- A channel can be `any_on` for rules while Home Assistant shows it off: a lamp lit
-  without a command lights the first and not the second.
+- A channel can be `any_on` for rules while Home Assistant shows its state unknown: a
+  lamp lit without a command lights the first and leaves the second unknown.
 - A rule can name a target that never exists; it is refused at each execution with its
   cause, not at the save.
 - The forms the language takes are in
