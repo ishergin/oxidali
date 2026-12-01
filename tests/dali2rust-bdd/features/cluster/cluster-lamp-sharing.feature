@@ -48,6 +48,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
     Then the JSON pointer "/state/power" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "off"
+    And the JSON pointer "/rules/rules/0/runtime/fire_count" at "/api/v1/rules?format=json" should stay "0" for 1000 ms
     When the cluster hub sets aside what this controller has sent so far
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 2 as the last page with [{"lamp":1,"power":"on","level":180}]
     Then the rule "follow" eventually has fired 1 time
@@ -67,6 +68,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","shared":true}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0}]
     Then the JSON pointer "/state/power" at "/api/v1/cluster/nodes/1/lamps/1" should eventually be "off"
+    And the JSON pointer "/rules/rules/0/runtime/fire_count" at "/api/v1/rules?format=json" should stay "0" for 1000 ms
     When the cluster hub sets aside what this controller has sent so far
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 2 as the last page with [{"lamp":1,"power":"on","level":180}]
     Then the rule "follow" eventually has fired 1 time
@@ -99,7 +101,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","shared":true},{"lamp":2,"name":"Desk"}]
-    Then the JSON pointer "/source" at "/api/v1/cluster/nodes/1/lamps/2" should eventually be "cached"
+    Then the JSON pointer "/shared" at "/api/v1/cluster/nodes/1/lamps/2" should eventually be "false"
     When I PUT JSON {"channels":[{"number":17,"birth_mark":{"generation":1,"nonce":5},"virtual_lamps":[1,2]}]} to "/api/v1/cluster/nodes/1/channel-lamps"
     Then the response status should be 409
     And the JSON error should be "conflict"
