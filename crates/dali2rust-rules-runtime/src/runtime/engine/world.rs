@@ -1,6 +1,8 @@
+use std::cell::OnceCell;
+
 use dali2rust_rules_model::LightTarget;
 
-use crate::runtime::cluster_port::{ClusterReader, RulesClusterPort};
+use crate::runtime::cluster_port::{ClusterReader, LinkedGroups, RulesClusterPort};
 
 pub type HclTargetKey = LightTarget;
 
@@ -89,7 +91,11 @@ pub struct WorldSnapshot {
     pub hcl: Vec<HclTargetState>,
     pub hcl_schedules: Vec<String>,
     pub cluster: Option<ClusterReader>,
+    pub linked: LinkedCache,
 }
+
+#[derive(Debug, Clone, Default)]
+pub struct LinkedCache(OnceCell<LinkedGroups>);
 
 impl WorldSnapshot {
     #[must_use]
@@ -131,6 +137,11 @@ impl WorldSnapshot {
 
     pub(crate) fn cluster(&self) -> Option<&dyn RulesClusterPort> {
         self.cluster.as_ref().map(|reader| &*reader.0)
+    }
+
+    pub(crate) fn linked_channel(&self, adapter_id: u8, group: u16) -> Option<u8> {
+        let port = self.cluster()?;
+        self.linked.0.get_or_init(|| port.linked_groups()).channel(adapter_id, group)
     }
 
     pub(crate) fn own_node(&self) -> Option<u8> {

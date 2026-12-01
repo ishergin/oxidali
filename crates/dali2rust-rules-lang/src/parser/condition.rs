@@ -108,9 +108,9 @@ pub(crate) fn lamp_condition_tail(c: &mut Cursor<'_>) -> Result<LampConditionTai
 }
 
 fn group_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
-    let group = refs::group_ref(c)?;
+    let (group, reads) = refs::group_read(c)?;
     let state = group_aggregate(c)?;
-    Ok(Condition::GroupState { group, state })
+    Ok(Condition::GroupState { group, state, reads })
 }
 
 fn input_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {

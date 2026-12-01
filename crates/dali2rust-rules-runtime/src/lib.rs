@@ -6,7 +6,7 @@ pub use runtime::engine::{
     PartialReason, SunTimes, WallTime, WorldSnapshot, MAX_CHAIN_DEPTH,
 };
 pub use runtime::cluster_port::{
-    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, OwnPart, OwnParts,
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, LinkedGroups, OwnPart, OwnParts,
     RulesClusterPort, MAX_OWN_PARTS,
 };
 pub use runtime::rule_runtime::{RuleOutcome, RuleRuntime};

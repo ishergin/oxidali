@@ -492,7 +492,8 @@ do   lamp("коридор", adapter=0).toggle()
 
 На одноадаптерной сборке `adapter=N` с непервичным `N` — ошибка разбора с
 координатами. Лампы, каналы, сцены и входы других узлов кластера — цели
-`cluster.lamp(…)`, `cluster.channel(…)`, `cluster.scene(…)`, `cluster.input(…)`
+`cluster.lamp(…)`, `cluster.channel(…)`, `cluster.scene(…)`, `cluster.input(…)`; группа
+с частью канала читается как канал, `group(N, local)` — свой провод
 ([`cluster-targets.md`](cluster-targets.md)).
 
 ---

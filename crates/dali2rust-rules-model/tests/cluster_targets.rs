@@ -6,8 +6,8 @@ use dali2rust_rules_model::rule::{default_cooldown_ms, DEFAULT_COOLDOWN_INPUT_MS
 use dali2rust_rules_model::{
     Action, ActionKind, ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef,
     ClusterLightAction, ClusterLightTarget, ClusterSceneAction, ClusterSceneRef, Cmp, Condition,
-    ConditionKind, CrossDirection, GroupAggregate, InputEventMatch, InputRef, InputSelector,
-    LightOp, OccupancyState, PowerTransition, Rule, RuleSet, Trigger, TriggerKind, ValueExpr,
+    ConditionKind, CrossDirection, GroupAggregate, GroupRef, InputEventMatch, InputRef, InputSelector,
+    LightOp, OccupancyState, PowerTransition, ReadScope, Rule, RuleSet, Trigger, TriggerKind, ValueExpr,
 };
 use serde_json::json;
 
@@ -32,7 +32,7 @@ fn cluster_triggers() -> Vec<Trigger> {
     let source = ClusterInputSelector::new(2, InputSelector::Instance(input().input())).expect("in range");
     vec![
         Trigger::ClusterLampTurns { lamp: lamp(), to: PowerTransition::On },
-        Trigger::ClusterChannelBecomes { channel: channel(), becomes: GroupAggregate::AllOff },
+        Trigger::ClusterChannelBecomes { channel: channel(), becomes: GroupAggregate::AllOff, reads: ReadScope::Reachable },
         Trigger::ClusterInputEvent { source, event: InputEventMatch::ShortPress },
         Trigger::ClusterInputLightCross { source: input(), direction: CrossDirection::Above, threshold: 1023 },
     ]
@@ -41,7 +41,7 @@ fn cluster_triggers() -> Vec<Trigger> {
 fn cluster_conditions() -> Vec<Condition> {
     vec![
         Condition::ClusterLampLevel { lamp: lamp(), cmp: Cmp::Ge, value: ValueExpr::Literal(100) },
-        Condition::ClusterChannelState { channel: channel(), state: GroupAggregate::AnyOn },
+        Condition::ClusterChannelState { channel: channel(), state: GroupAggregate::AnyOn, reads: ReadScope::Reachable },
         Condition::ClusterInputOccupied { input: input(), occupied: true },
         Condition::ClusterLampIs { lamp: lamp(), on: false },
     ]
@@ -157,4 +157,22 @@ fn the_projection_of_a_cluster_target_carries_its_whole_address_and_no_name() {
         serde_json::to_value(&occupied).expect("serialises"),
         json!({"kind": "cluster_input_occupancy", "node": 7, "adapter_id": 0, "device_short_address": 3, "instance_number": 0, "becomes": "occupied"})
     );
+}
+
+#[test]
+fn a_read_scope_is_projected_only_when_the_rule_names_one() {
+    let group = GroupRef { adapter_id: 0, id: 2 };
+    let plain = Trigger::GroupBecomes { group, becomes: GroupAggregate::AllOff, reads: ReadScope::Cluster };
+    assert_eq!(
+        serde_json::to_value(&plain).expect("serialises"),
+        json!({"kind": "group_becomes", "group": {"adapter_id": 0, "id": 2}, "becomes": "all_off"}),
+        "a saved rule without the argument projects as before"
+    );
+    let local = Condition::GroupState { group, state: GroupAggregate::AnyOn, reads: ReadScope::Local };
+    assert_eq!(serde_json::to_value(&local).expect("serialises")["reads"], json!("local"));
+    let reachable = Condition::ClusterChannelState { channel: channel(), state: GroupAggregate::AllOff, reads: ReadScope::Reachable };
+    assert_eq!(serde_json::to_value(&reachable).expect("serialises")["reads"], json!("reachable"));
+    let names: Vec<&str> = ReadScope::ALL.into_iter().map(ReadScope::name).collect();
+    assert_eq!(names, ["cluster", "local", "reachable"]);
+    assert_eq!(ReadScope::default(), ReadScope::Cluster);
 }

@@ -1,5 +1,5 @@
 use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef, ClusterSceneRef};
-use crate::refs::{DeviceRef, GroupRef, InputDeviceRef, InputRef, InputSelector, LampRef, LightTarget};
+use crate::refs::{DeviceRef, GroupRef, ReadScope, InputDeviceRef, InputRef, InputSelector, LampRef, LightTarget};
 use crate::time::{DaySet, DurationMs, SolarEvent, TimeOfDay};
 use serde::Serialize;
 
@@ -253,6 +253,8 @@ pub enum Trigger {
     GroupBecomes {
         group: GroupRef,
         becomes: GroupAggregate,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
     },
     SceneRecalled {
         adapter_id: u8,
@@ -292,6 +294,8 @@ pub enum Trigger {
     ClusterChannelBecomes {
         channel: ClusterChannelRef,
         becomes: GroupAggregate,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
     },
     ClusterSceneRecalled {
         scene: ClusterSceneRef,

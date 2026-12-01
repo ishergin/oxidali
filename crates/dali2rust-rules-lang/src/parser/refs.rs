@@ -7,7 +7,7 @@ use dali2rust_rules_model::limits::{
 };
 use dali2rust_rules_model::{
     CompileError, DeviceRef, GroupRef, InputDeviceRef, InputGroupSelector, InputRef,
-    InputSelector, LampRef, LightTarget,
+    InputSelector, LampRef, LightTarget, ReadScope,
 };
 
 pub enum NameOrId {
@@ -45,6 +45,10 @@ fn adapter_clause(c: &mut Cursor<'_>) -> Result<Option<u8>, CompileError> {
     if !c.accept(&TokenKind::Comma) {
         return Ok(None);
     }
+    adapter_value(c).map(Some)
+}
+
+fn adapter_value(c: &mut Cursor<'_>) -> Result<u8, CompileError> {
     c.expect_kw("adapter")?;
     c.expect(&TokenKind::Assign, "`=` after adapter")?;
     let (value, pos) = c.expect_int_in("adapter", 0, 255)?;
@@ -52,7 +56,7 @@ fn adapter_clause(c: &mut Cursor<'_>) -> Result<Option<u8>, CompileError> {
     if !c.resolver.adapter_exists(adapter) {
         return Err(pos.err(format!("unknown adapter {adapter}")));
     }
-    Ok(Some(adapter))
+    Ok(adapter)
 }
 
 fn scope_or_primary(c: &Cursor<'_>, explicit: Option<u8>) -> u8 {
@@ -118,11 +122,69 @@ pub fn lamp_ref(c: &mut Cursor<'_>) -> Result<LampRef, CompileError> {
     }
 }
 
+pub const GROUP_SCOPES: &str = "cluster, local or reachable";
+
+pub type ScopeAt = Option<(ReadScope, Pos)>;
+
+pub fn scope_only_where_read(what: &str, pos: Pos) -> CompileError {
+    pos.err(format!(
+        "cluster, local and reachable apply only where a rule reads {what}'s state \
+         (a trigger, a condition or a value); an action or an HCL target takes none"
+    ))
+}
+
+pub fn read_scope_word(c: &mut Cursor<'_>, list: &str) -> Result<(ReadScope, Pos), CompileError> {
+    let (word, pos) = c.expect_ident(list)?;
+    let scope = ReadScope::ALL.into_iter().find(|scope| scope.name() == word);
+    scope
+        .map(|scope| (scope, pos))
+        .ok_or_else(|| pos.err(format!("unknown reading \"{word}\": write {list}")))
+}
+
+pub fn put_scope(slot: &mut ScopeAt, scope: (ReadScope, Pos)) -> Result<(), CompileError> {
+    if slot.is_some() {
+        return Err(scope.1.err("the reading (cluster, local or reachable) given twice"));
+    }
+    *slot = Some(scope);
+    Ok(())
+}
+
+fn group_tail(c: &mut Cursor<'_>) -> Result<(Option<u8>, ScopeAt), CompileError> {
+    let (mut explicit, mut scope) = (None, None);
+    while c.accept(&TokenKind::Comma) {
+        if c.peek_kw("adapter") {
+            let pos = c.here();
+            if explicit.replace(adapter_value(c)?).is_some() {
+                return Err(pos.err("adapter given twice"));
+            }
+        } else {
+            put_scope(&mut scope, read_scope_word(c, GROUP_SCOPES)?)?;
+        }
+    }
+    Ok((explicit, scope))
+}
+
 pub fn group_ref(c: &mut Cursor<'_>) -> Result<GroupRef, CompileError> {
+    match group_args(c)? {
+        (_, Some((_, pos))) => Err(scope_only_where_read("a group", pos)),
+        (group, None) => Ok(group),
+    }
+}
+
+pub fn group_read(c: &mut Cursor<'_>) -> Result<(GroupRef, ReadScope), CompileError> {
+    let (group, scope) = group_args(c)?;
+    Ok((group, scope.map_or(ReadScope::Cluster, |(scope, _)| scope)))
+}
+
+pub fn group_args(c: &mut Cursor<'_>) -> Result<(GroupRef, ScopeAt), CompileError> {
     c.expect(&TokenKind::LParen, "`(` after group")?;
     let target = name_or_id(c, "group")?;
-    let explicit = adapter_clause(c)?;
+    let (explicit, scope) = group_tail(c)?;
     c.expect(&TokenKind::RParen, "`)`")?;
+    Ok((group_target(c, target, explicit)?, scope))
+}
+
+fn group_target(c: &Cursor<'_>, target: NameOrId, explicit: Option<u8>) -> Result<GroupRef, CompileError> {
     match target {
         NameOrId::Name(name, pos) => {
             let groups = c.resolver.resolve_group(&name);

@@ -2213,10 +2213,10 @@ use dali2rust_api::http::cluster_info_state::ClusterView;
 use dali2rust_cluster_runtime::inputs::{DEVICE_SLOTS, INSTANCE_SLOTS};
 use dali2rust_contracts::msg::{ClusterBirthMark, PowerState, RulesPartialCause};
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
-use dali2rust_rules_model::InputRef;
+use dali2rust_rules_model::{InputRef, ReadScope};
 use dali2rust_rules_runtime::{
-    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, OwnPart, OwnParts, RulesClusterPort,
-    MAX_OWN_PARTS,
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, LinkedGroups, OwnPart, OwnParts,
+    RulesClusterPort, MAX_OWN_PARTS,
 };
 
 pub(crate) fn heard_fresh(presence: &dyn ClusterPresenceReadPort, node: u8, mac: [u8; 6], fresh: bool) -> bool {
@@ -2229,6 +2229,10 @@ pub(crate) struct RulesClusterBridge {
     pub lamp_cache: Arc<dyn ClusterLampsReadPort>,
     pub input_cache: Arc<dyn ClusterInputsReadPort>,
     pub presence: Arc<dyn ClusterPresenceReadPort>,
+}
+
+const fn reads_channels(mode: dali2rust_cluster_runtime::presence::OwnMode) -> bool {
+    mode.bound()
 }
 
 const fn rules_record_ref(record: &ClusterRecordDto) -> ClusterRecordRef {
@@ -2294,11 +2298,11 @@ impl RulesClusterPort for RulesClusterBridge {
         Ok(rules_lamp_reading(&view).filter(|_| fresh))
     }
 
-    fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
+    fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
         let view = ClusterView::read(self.info.as_ref());
-        let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
-        let any_on = view.channel_state(&record).on;
-        Ok(ClusterChannelReading { record: rules_record_ref(&record), any_on })
+        for (slot, &(number, reads)) in out.iter_mut().zip(wanted) {
+            *slot = channel_reading(&view, number, reads);
+        }
     }
 
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
@@ -2327,6 +2331,22 @@ impl RulesClusterPort for RulesClusterBridge {
     fn part_nodes(&self, kind: ClusterRecordKind, number: u8) -> u8 {
         ClusterView::read(self.info.as_ref()).part_nodes(kind, number)
     }
+
+    fn linked_groups(&self) -> LinkedGroups {
+        let mut linked = LinkedGroups::default();
+        if reads_channels(self.presence.own_status().mode) {
+            for (adapter, group, channel) in ClusterView::read(self.info.as_ref()).own_group_channels() {
+                linked.link(adapter, group, channel);
+            }
+        }
+        linked
+    }
+}
+
+fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> ClusterRead<ClusterChannelReading> {
+    let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+    let on = view.lamps_on(&record, reads == ReadScope::Reachable);
+    Ok(ClusterChannelReading { record: rules_record_ref(&record), on })
 }
 
 #[cfg(test)]
@@ -2335,11 +2355,12 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::{
-        arbitration_dto, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
+        arbitration_dto, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
         ReplicationSinkBridge,
     };
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
+    use dali2rust_cluster_runtime::presence::OwnMode;
     use dali2rust_api::http::handlers::config_transfer::ConfigTransferPort;
     use dali2rust_bsp::slice_store_files::InMemorySliceStore;
     use dali2rust_platform::slice_store::{SliceKey, SliceStore};
@@ -2388,6 +2409,16 @@ mod tests {
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Unknown)), None);
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::Off)).map(|reading| reading.is_on), Some(false));
         assert_eq!(rules_lamp_reading(&cached_lamp(PowerState::On)).map(|reading| reading.is_on), Some(true));
+    }
+
+    #[test]
+    fn a_linked_group_reads_its_channel_only_while_the_cluster_socket_is_bound() {
+        for mode in [OwnMode::Off, OwnMode::NoAddress, OwnMode::BindFailed] {
+            assert!(!reads_channels(mode), "{mode:?} hears no neighbour: the group reads its own wire");
+        }
+        for mode in [OwnMode::Standby, OwnMode::Listening, OwnMode::Waiting, OwnMode::Running] {
+            assert!(reads_channels(mode), "{mode:?} hears or will hear the neighbours");
+        }
     }
 
     #[test]
