@@ -45,9 +45,11 @@ test('each standing reads as the publisher the screen shows', () => {
   assert.equal(publisherLine(face('another_node_publishes'))?.text, 'Another node')
 })
 
-test('the publisher line follows each new cluster status, and is absent while the cluster is off', () => {
+test('the publisher line follows each new cluster status, and is absent while this node hears no cluster', () => {
   assert.equal(ownPublisherLine(undefined), null)
   assert.equal(ownPublisherLine(own({ state: 'off', home_assistant_face: face('pending') })), null)
+  for (const state of ['no_address', 'bind_failed', 'waiting'] as const) assert.equal(ownPublisherLine(own({ state, home_assistant_face: face('off') })), null, state)
+  assert.equal(ownPublisherLine(own({ state: 'listening', home_assistant_face: face('pending') }))?.text, 'Waiting to hear the cluster')
   assert.equal(ownPublisherLine(own({ home_assistant_face: face('pending') }))?.text, 'Waiting to hear the cluster')
   assert.equal(ownPublisherLine(own({ home_assistant_face: face('publishing', 1) }))?.text, 'This controller')
   assert.equal(ownPublisherLine(own({ home_assistant_face: face('off') }))?.text, 'Nobody')

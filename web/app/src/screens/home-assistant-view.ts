@@ -1,4 +1,4 @@
-import type { ClusterFace, ClusterOwn, HomeAssistantSettings, HomeAssistantSettingsPatch } from '../api/types.js'
+import type { ClusterFace, ClusterOwn, ClusterOwnState, HomeAssistantSettings, HomeAssistantSettingsPatch } from '../api/types.js'
 import type { Verdict } from './cluster-view.js'
 import { fieldPatch, fieldsOnScreen, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
@@ -71,7 +71,7 @@ export function haUnsavedLine(patch: HomeAssistantSettingsPatch): string {
 }
 
 export const FACE_HINT =
-  'The live node with the lowest number that has this on publishes them as the device “DALI cluster”. Every node keeps publishing its own lamps, groups, scenes and inputs.'
+  'The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.'
 
 export const CLUSTER_OFF_REASON = 'The cluster is off on this node. Turn it on first under'
 
@@ -102,7 +102,9 @@ export function publisherLine(face: ClusterFace): Verdict {
   }
 }
 
+const HEARS_NO_CLUSTER: readonly ClusterOwnState[] = ['off', 'no_address', 'bind_failed', 'waiting']
+
 export function ownPublisherLine(own: ClusterOwn | null | undefined): Verdict | null {
-  if (!own || own.state === 'off') return null
+  if (!own || HEARS_NO_CLUSTER.includes(own.state)) return null
   return publisherLine(own.home_assistant_face)
 }
