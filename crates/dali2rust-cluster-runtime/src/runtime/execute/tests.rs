@@ -352,7 +352,7 @@ fn a_lamp_command_runs_only_on_the_node_it_names_and_only_on_a_cluster_lamp() {
     let not_shared = lamp_rig(LAMP.node, false);
     assert_eq!(take_lamp(&not_shared, LAMP.node, &action, true), LampOutcome::NotShared);
     assert_eq!(take_lamp(&not_shared, LAMP.node, &to_lamp(5, LightVerb::Setpoint(level(1))), true), LampOutcome::NotShared);
-    assert_eq!(not_shared.read(|c| &c.lamp_commands_dropped_accept_off_total), 2);
+    assert_eq!(not_shared.read(|c| &c.lamp_commands_dropped_not_shared_total), 2);
     not_shared.published(0);
     let shared_beside = take_lamp(&not_shared, LAMP.node, &to_lamp(7, LightVerb::Setpoint(level(200))), true);
     assert_eq!(shared_beside, LampOutcome::Executed { queued: true }, "the flag is the lamp's own, not the node's");

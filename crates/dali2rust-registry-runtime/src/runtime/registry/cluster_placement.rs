@@ -13,6 +13,7 @@ use super::persistence_slices::{
 };
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 use super::virtual_lamps::VlRecord;
+use super::withheld_slices::CLUSTER_SETTINGS;
 
 const INPUT_DEVICE_ADDRESSES: u8 = 64;
 
@@ -170,6 +171,17 @@ impl RegistryStore {
     }
 
     pub(crate) fn carry_accept_single_lamps(&self) -> Carry {
+        let carry = self.carry_once();
+        if carry == Carry::Waiting {
+            self.dirty.withheld.settle(SliceKey::ClusterPlacement, true);
+        }
+        carry
+    }
+
+    fn carry_once(&self) -> Carry {
+        if self.dirty.withheld.global(CLUSTER_SETTINGS) {
+            return Carry::Waiting;
+        }
         let mut g = self.write_inner();
         if !g.cluster_legacy_accept_single_lamps {
             return Carry::Nothing;
@@ -177,12 +189,17 @@ impl RegistryStore {
         if self.dirty.withheld.virtual_lamps() != 0 {
             return Carry::Waiting;
         }
-        g.cluster_legacy_accept_single_lamps = false;
         share_every_lamp(&mut g);
         drop(g);
         self.dirty.mark_cluster_placement_dirty();
-        self.dirty.mark_cluster_settings_dirty();
         Carry::Carried
+    }
+
+    pub(crate) fn spend_accept_single_lamps(&self) {
+        let spent = std::mem::take(&mut self.write_inner().cluster_legacy_accept_single_lamps);
+        if spent {
+            self.dirty.mark_cluster_settings_dirty();
+        }
     }
 
     pub(crate) fn forget_lamp_placement(&self, adapter_id: u8, lamp: u8) {
@@ -243,9 +260,11 @@ pub(crate) fn hydrate_cluster_placement_inner(inner: &mut Inner, slice: &Persist
 }
 
 fn share_every_lamp(inner: &mut Inner) {
-    let adapters: Vec<u8> = inner.lamps.keys().map(|(adapter_id, _)| *adapter_id).collect();
-    for adapter_id in adapters {
-        let lamps = lamps_of(inner, adapter_id);
+    let mut masks = BTreeMap::new();
+    for (adapter_id, lamp) in inner.lamps.keys() {
+        *masks.entry(*adapter_id).or_insert(0) |= lamp_bit(*lamp);
+    }
+    for (adapter_id, lamps) in masks {
         inner.cluster_placement.share(adapter_id, lamps);
     }
 }

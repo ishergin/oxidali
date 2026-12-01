@@ -89,7 +89,7 @@ const status = (nodes: [number, boolean][]): ClusterStatus => ({
     wire: n,
     wire_protection: true,
     home_assistant_face: null,
-    accepts_lamps: null,
+    cluster_lamps: null,
     shares_inputs: null,
     heard,
     age_ms: 240_000,
@@ -330,9 +330,9 @@ test('a command whose lamp has not followed after a few seconds reads no change 
 })
 
 test('the no-change note does not read the node pulse: only a cluster lamp is sent a command', () => {
-  const pulsing = (accepts_lamps: boolean | null): ClusterStatus => {
+  const pulsing = (cluster_lamps: boolean | null): ClusterStatus => {
     const heard = status([[1, true]])
-    return { ...heard, nodes: heard.nodes.map((n) => ({ ...n, accepts_lamps })) }
+    return { ...heard, nodes: heard.nodes.map((n) => ({ ...n, cluster_lamps })) }
   }
   const shared = lamp(1, 6)
   assert.equal(view(shared).commandable, true)

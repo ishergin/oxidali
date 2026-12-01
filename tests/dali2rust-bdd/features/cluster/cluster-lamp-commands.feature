@@ -70,7 +70,7 @@ Feature: Cluster — a command to one lamp of another node
 
     Examples:
       | shared | cluster | seen              | as            | command                                      | dropped                                | times |
-      | false  | hall    | /nodes/0/heard    | true          | {"lamp":[0,0,1],"level":200}                 | lamp_commands_dropped_accept_off_total | 1     |
+      | false  | hall    | /nodes/0/heard    | true          | {"lamp":[0,0,1],"level":200}                 | lamp_commands_dropped_not_shared_total | 1     |
       | true   | hall    | /nodes/0/heard    | true          | {"lamp":[3,0,1],"level":200}                 | commands_dropped_no_part_total         | 1     |
       | true   | hall    | /nodes/0/heard    | true          | {"lamp":[0,0,2],"level":200}                 | lamp_commands_refused_total            | 1     |
       | true   | hall    | /nodes/0/heard    | true          | {"lamp":[0,1,1],"level":200}                 | lamp_commands_refused_total            | 1     |
@@ -185,7 +185,7 @@ Feature: Cluster — a command to one lamp of another node
   Scenario: A command to another node's lamp that is not a cluster lamp is refused up front, whatever that node's pulse announced
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"cluster_lamps":true,"share_input_events":true}
-    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "true"
+    Then the JSON pointer "/nodes/0/cluster_lamps" at "/api/v1/cluster/status" should eventually be "true"
     And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "true"
     And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall"}]
@@ -203,7 +203,7 @@ Feature: Cluster — a command to one lamp of another node
   Scenario: A command to another node's cluster lamp is sent, and that node's pulse tells it has one
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"cluster_lamps":true,"share_input_events":false}
-    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "true"
+    Then the JSON pointer "/nodes/0/cluster_lamps" at "/api/v1/cluster/status" should eventually be "true"
     And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "false"
     And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","shared":true}]
@@ -221,7 +221,7 @@ Feature: Cluster — a command to one lamp of another node
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
     Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
-    And the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "null"
+    And the JSON pointer "/nodes/0/cluster_lamps" at "/api/v1/cluster/status" should eventually be "null"
     And the JSON pointer "/nodes/0/shares_inputs" at "/api/v1/cluster/status" should eventually be "null"
     And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","shared":true}]
@@ -316,7 +316,7 @@ Feature: Cluster — a command to one lamp of another node
   Scenario: A lamp that is not a cluster lamp is refused last, after the lamp, the body and the binding were checked
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" announcing {"cluster_lamps":false,"share_input_events":true}
-    Then the JSON pointer "/nodes/0/accepts_lamps" at "/api/v1/cluster/status" should eventually be "false"
+    Then the JSON pointer "/nodes/0/cluster_lamps" at "/api/v1/cluster/status" should eventually be "false"
     And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
     When the board "02:00:00:0a:0b:02" sends lamp info page 0 of set 1 as the last page with [{"lamp":1,"name":"Hall","cct":[2700,6500]},{"lamp":2,"name":"Spare","bound":false,"shared":true}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"lamp":1,"power":"off","level":0},{"lamp":2,"power":"unknown"}]

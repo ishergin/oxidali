@@ -412,7 +412,7 @@ declare_counter_mapping! {
         foreign_hold_full_total, wire_notes_sent_total, wire_notes_taken_total,
         copies_stored_total = 0, records_taken_back_total = 0, input_events_sent_total, input_events_received_total,
         input_events_unaddressed_total, input_events_unsent_total, input_events_dropped_total,
-        lamp_commands_dropped_accept_off_total, lamp_commands_refused_total, relays_sent_total,
+        lamp_commands_dropped_not_shared_total, lamp_commands_refused_total, relays_sent_total,
         relays_refused_total, relays_unreachable_total, relays_unknown_open,
     }
     dali_worker_dto(c: dali2rust_dali_runtime::DaliWorkerCounters) -> DaliWorkerDto {

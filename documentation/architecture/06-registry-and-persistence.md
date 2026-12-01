@@ -278,10 +278,15 @@ filtered: they address one device.
   waiting — and a reader sees a lamp's flag only while the lamp exists. A duplicate or
   out-of-range adapter row breaks the slice. When the slot is missing — the first start
   after the upgrade that introduced it — the node-wide `accept_single_lamps` that the
-  cluster settings slice still stores makes every existing lamp a cluster lamp; the
-  carry-over then clears the stored value and writes the placement before the settings,
-  so it happens once, on a node without lamps too. While any virtual-lamp slice is
-  unread the carry-over waits for a later start and spends nothing.
+  cluster settings slice still stores makes every existing lamp a cluster lamp. The
+  stored value is cleared only after a placement write has succeeded, or when a start
+  finds the placement stored, so a failed write carries it again on the next start and
+  it happens once, on a node without lamps too. While the cluster settings slice or any
+  virtual-lamp slice is unread, the carry-over waits and the placement is held back like
+  an unread slice: edits to it stay in memory unsaved, and the re-read that settles those
+  slices carries the value over on top of them. A placement slot whose both banks fail their
+  check reads as missing, like any slot; once the value is spent, that leaves every lamp
+  without the flag, and nothing counts it.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

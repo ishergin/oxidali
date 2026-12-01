@@ -357,7 +357,7 @@
 
 `nodes` — по одной строке на номер `0..7`, который кто-то держит или держал: `node`,
 `board`, `address` (IPv4 источника), `installation`, `wire`, `wire_protection`,
-`home_assistant_face` (`null`, пока плата не прислала hello), `accepts_lamps` — есть ли у
+`home_assistant_face` (`null`, пока плата не прислала hello), `cluster_lamps` — есть ли у
 узла хоть одна лампа кластера ([`virtual-lamps.md`](virtual-lamps.md) §Лампа кластера), и
 `shares_inputs` — его настройка `share_input_events`, как их несёт
 пульс платы (`null` у платы, чей пульс их не несёт, — узла первой версии кадра), `heard` — живая ли плата,

@@ -424,19 +424,38 @@ impl crate::runtime::registry::store::RegistryStore {
         remark: impl FnOnce(),
         slice: GlobalSlice<'_>,
         snapshot: impl FnOnce(&Inner) -> T,
-    ) {
+    ) -> bool {
         if !taken {
-            return;
+            return false;
         }
         let GlobalSlice { key, version, name } = slice;
         if let Err(e) = self.flush_global_slice(slices, key, version, name, snapshot) {
             self.note_flush_failure(format_args!("{name}"), &e);
             remark();
-            return;
+            return false;
         }
         self.persist_counters
             .flush_success_total
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+
+    fn flush_cluster_placement_if_dirty(&self, slices: &dyn SliceStore) {
+        let slice = GlobalSlice {
+            key: SliceKey::ClusterPlacement,
+            version: CLUSTER_PLACEMENT_SLICE_VERSION,
+            name: "cluster_placement",
+        };
+        let written = self.flush_global_slice_if_dirty(
+            slices,
+            self.dirty.take_cluster_placement_dirty(),
+            || self.dirty.mark_cluster_placement_dirty(),
+            slice,
+            crate::runtime::registry::cluster_placement::persistable_snapshot,
+        );
+        if written {
+            self.spend_accept_single_lamps();
+        }
     }
 
     fn flush_global_slice<T: serde::Serialize>(
@@ -571,13 +590,6 @@ impl crate::runtime::registry::store::RegistryStore {
             CLUSTER_SCENE_COPIES_SLICE_VERSION,
             "cluster_scene_copies",
             crate::runtime::registry::cluster_copies::persistable_scene_copies;
-        flush_cluster_placement_if_dirty =>
-            take_cluster_placement_dirty,
-            mark_cluster_placement_dirty,
-            SliceKey::ClusterPlacement,
-            CLUSTER_PLACEMENT_SLICE_VERSION,
-            "cluster_placement",
-            crate::runtime::registry::cluster_placement::persistable_snapshot;
         flush_policies_if_dirty =>
             take_policies_dirty,
             mark_policies_dirty,
@@ -1178,7 +1190,10 @@ fn hydrate_cluster_placement_slice(store: &RegistryStore, slices: &dyn SliceStor
         crate::runtime::registry::cluster_placement::hydrate_cluster_placement_inner,
     );
     match outcome {
-        SlotOutcome::Loaded => info!("persistence: loaded cluster placement"),
+        SlotOutcome::Loaded => {
+            info!("persistence: loaded cluster placement");
+            store.spend_accept_single_lamps();
+        }
         SlotOutcome::Missing => carry_accept_single_lamps(store),
         SlotOutcome::Rejected | SlotOutcome::Unread => {}
     }
@@ -1190,7 +1205,7 @@ fn carry_accept_single_lamps(store: &RegistryStore) {
             info!("persistence: no cluster placement stored; accept_single_lamps made every lamp a cluster lamp");
         }
         Carry::Waiting => {
-            info!("persistence: no cluster placement stored; accept_single_lamps waits for unread virtual lamps");
+            info!("persistence: no cluster placement stored; accept_single_lamps waits for unread slices");
         }
         Carry::Nothing => info!("persistence: no cluster placement stored"),
     }

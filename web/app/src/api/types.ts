@@ -406,7 +406,7 @@ export interface ClusterNode {
   wire: number
   wire_protection: boolean
   home_assistant_face: boolean | null
-  accepts_lamps: boolean | null
+  cluster_lamps: boolean | null
   shares_inputs: boolean | null
   heard: boolean
   age_ms: number
@@ -1645,7 +1645,7 @@ export type StatsCluster = {
   input_events_unaddressed_total: number
   input_events_unsent_total: number
   input_events_dropped_total: number
-  lamp_commands_dropped_accept_off_total: number
+  lamp_commands_dropped_not_shared_total: number
   lamp_commands_refused_total: number
   relays_sent_total: number
   relays_refused_total: number

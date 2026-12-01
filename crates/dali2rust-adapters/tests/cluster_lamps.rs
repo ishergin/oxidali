@@ -107,7 +107,7 @@ impl Node {
 
     fn hears_cluster_lamps(&self, node: u8) -> bool {
         let nodes = self.read("/api/v1/cluster/status")["nodes"].as_array().cloned().unwrap_or_default();
-        nodes.iter().any(|heard| heard["node"] == node && heard["accepts_lamps"] == true)
+        nodes.iter().any(|heard| heard["node"] == node && heard["cluster_lamps"] == true)
     }
 
     fn running(&self) -> bool {

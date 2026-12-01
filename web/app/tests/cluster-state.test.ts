@@ -73,7 +73,7 @@ const heard = (nodes: [number, boolean][]): ClusterStatus => ({
     wire: n,
     wire_protection: true,
     home_assistant_face: null,
-    accepts_lamps: null,
+    cluster_lamps: null,
     shares_inputs: null,
     heard: h,
     age_ms: 1000,

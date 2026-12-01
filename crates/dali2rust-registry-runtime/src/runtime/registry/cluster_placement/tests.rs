@@ -7,6 +7,7 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 use super::super::virtual_lamps::VlRecord;
+use crate::test_support::ProbeStore;
 use super::*;
 
 fn store_with_lamps(lamps: &[(u8, u8)]) -> RegistryStore {
@@ -116,17 +117,21 @@ fn the_earlier_node_wide_flag_shares_every_existing_lamp_and_nothing_else() {
     assert_eq!(store.cluster_shared_lamps(0), (1 << 1) | (1 << 5));
     assert_eq!(store.cluster_shared_lamps(1), 1 << 2);
     assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), (1 << 1) | (1 << 5));
-    assert!(!store.read_inner().cluster_legacy_accept_single_lamps, "the flag is carried once and cleared");
-    assert!(store.dirty.take_cluster_settings_dirty(), "the cleared flag is written back");
+    assert!(store.read_inner().cluster_legacy_accept_single_lamps, "the flag stays until its placement is written");
+    assert!(!store.dirty.take_cluster_settings_dirty());
     assert!(store.dirty.take_cluster_placement_dirty(), "the carried placement is written");
-    assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing, "a second carry changes nothing");
+    store.spend_accept_single_lamps();
+    assert!(!store.read_inner().cluster_legacy_accept_single_lamps);
+    assert!(store.dirty.take_cluster_settings_dirty(), "the spent flag is written back");
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing, "a spent flag carries nothing");
 }
 
 #[test]
 fn the_earlier_flag_on_a_node_without_lamps_is_spent_and_a_lamp_made_later_is_not_shared() {
     let store = store_with_lamps(&[]);
     store.write_inner().cluster_legacy_accept_single_lamps = true;
-    assert_eq!(store.carry_accept_single_lamps(), Carry::Carried, "the flag is spent with no lamp to carry it to");
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Carried, "the flag is carried with no lamp to carry it to");
+    store.spend_accept_single_lamps();
     store.apply_virtual_lamp_config_patch(0, 4, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
     assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing);
     assert_eq!(store.cluster_shared_lamps(0), 0);
@@ -174,4 +179,73 @@ fn a_reloaded_placement_announces_every_lamp_it_may_have_moved() {
     let watch = store.watch_reload(&[SliceKey::ClusterPlacement], 2);
     let replaced = store.replaced_entities(watch);
     assert_eq!((replaced.lamps_of(0), replaced.lamps_of(1)), ((1 << 1) | (1 << 9), 1 << 3));
+}
+
+fn upgraded_slices(lamps: &[(u8, u8)]) -> ProbeStore {
+    let slices = ProbeStore::default();
+    let earlier = store_with_lamps(lamps);
+    earlier.write_inner().cluster_legacy_accept_single_lamps = true;
+    (0..2).for_each(|adapter_id| earlier.dirty.mark_virtual_lamps_dirty(adapter_id));
+    earlier.dirty.mark_cluster_settings_dirty();
+    earlier.flush_dirty_slices(&slices);
+    assert!(!slices.written().contains(&SliceKey::ClusterPlacement), "an earlier firmware has no placement");
+    slices
+}
+
+fn boot(slices: &ProbeStore) -> RegistryStore {
+    let store = RegistryStore::with_adapter_count(2);
+    store.hydrate_from_store(slices, 2);
+    store
+}
+
+fn shared(store: &RegistryStore) -> (u64, u64) {
+    (store.cluster_shared_lamps(0), store.cluster_shared_lamps(1))
+}
+
+#[test]
+fn the_earlier_flag_is_spent_only_once_the_placement_it_became_is_written() {
+    let slices = upgraded_slices(&[(0, 1), (1, 2)]);
+    let first = boot(&slices);
+    assert_eq!(shared(&first), (1 << 1, 1 << 2));
+    slices.refuse_writes_to(Some(SliceKey::ClusterPlacement));
+    first.dirty.mark_cluster_settings_dirty();
+    first.flush_dirty_slices(&slices);
+    assert!(slices.written().contains(&SliceKey::ClusterSettings));
+
+    let second = boot(&slices);
+    assert_eq!(shared(&second), (1 << 1, 1 << 2), "a failed placement write keeps the flag for the next start");
+    slices.refuse_writes_to(None);
+    second.flush_dirty_slices(&slices);
+
+    let third = boot(&slices);
+    assert_eq!(shared(&third), (1 << 1, 1 << 2), "the written placement holds");
+    assert!(!third.read_inner().cluster_legacy_accept_single_lamps);
+    assert!(!third.dirty.take_cluster_settings_dirty(), "the spent flag was written after its placement");
+}
+
+fn read_held_again(store: &RegistryStore, slices: &ProbeStore) {
+    let (held, snapshot) = store.held_snapshot(slices, 2).expect("a held slice");
+    store.reread_held_from_store(&snapshot, 2, held);
+}
+
+#[test]
+fn a_placement_written_while_the_earlier_flag_waits_is_held_back_until_the_flag_is_carried() {
+    for unread in [SliceKey::VirtualLamps { adapter_id: 1 }, SliceKey::ClusterSettings] {
+        let label = unread.label();
+        let slices = upgraded_slices(&[(0, 1), (0, 2), (1, 2)]);
+        slices.fail_reads_of(Some(unread));
+        let store = boot(&slices);
+        assert_eq!(store.cluster_shared_lamps(0), 0, "carried while {label} is unread");
+        assert!(share(&store, 0, 1, true).is_ok());
+        store.flush_dirty_slices(&slices);
+        assert!(!slices.written().contains(&SliceKey::ClusterPlacement), "written while {label} is unread");
+
+        slices.fail_reads_of(None);
+        read_held_again(&store, &slices);
+        assert_eq!(shared(&store), ((1 << 1) | (1 << 2), 1 << 2), "{label}");
+        store.flush_dirty_slices(&slices);
+        let rebooted = boot(&slices);
+        assert_eq!(shared(&rebooted), ((1 << 1) | (1 << 2), 1 << 2), "{label}");
+        assert!(!rebooted.dirty.take_cluster_settings_dirty(), "{label}: the spent flag was written");
+    }
 }

@@ -115,7 +115,7 @@ impl LampOutcome {
         let reason = match self {
             Self::Unsupported => &counters.commands_dropped_unsupported_total,
             Self::NotOurs => &counters.commands_dropped_no_part_total,
-            Self::NotShared => &counters.lamp_commands_dropped_accept_off_total,
+            Self::NotShared => &counters.lamp_commands_dropped_not_shared_total,
             Self::Refused => &counters.lamp_commands_refused_total,
             Self::Executed { .. } => return,
         };
