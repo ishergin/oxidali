@@ -6,6 +6,7 @@ pub mod app;
 pub mod diagnostics_state;
 pub mod dispatcher;
 pub mod group_state;
+pub mod ha_device;
 pub mod hcl_state;
 pub mod handler;
 pub mod health_state;

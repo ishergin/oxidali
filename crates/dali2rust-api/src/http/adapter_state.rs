@@ -17,6 +17,7 @@ pub struct AdapterDto {
     pub enabled: bool,
     pub limits: AdapterLimitsDto,
     pub bus_status: String,
+    pub scene_select_ha_device: &'static str,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -101,5 +102,6 @@ pub(crate) fn adapter_view_to_dto(view: AdapterView) -> AdapterDto {
             scenes: 16,
         },
         bus_status: if view.enabled { "idle" } else { "disabled" }.to_string(),
+        scene_select_ha_device: super::ha_device::ha_device_name(view.scene_select_on_cluster),
     }
 }

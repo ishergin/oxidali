@@ -10,6 +10,8 @@ use dali2rust_domain::registry::{
 };
 use serde::Serialize;
 
+use crate::http::ha_device::ha_device_name;
+
 #[derive(Clone, Debug, Serialize)]
 pub struct VirtualLampBindingDto {
     pub physical_short_address: u8,
@@ -29,6 +31,8 @@ pub struct VirtualLampDto {
     pub ha_entity_enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster_lamp: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ha_device: Option<&'static str>,
     pub state: PhysicalDeviceStateDto,
     pub capabilities: CapabilityFlagsDto,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,6 +61,7 @@ pub fn virtual_lamp_view_to_dto(view: VirtualLampView) -> VirtualLampDto {
             }),
         ha_entity_enabled: view.ha_entity_enabled,
         cluster_lamp: Some(view.cluster_lamp),
+        ha_device: Some(ha_device_name(view.ha_on_cluster)),
         state: state_view_to_dto(view.state),
         capabilities: capabilities_view_to_dto(&view.capabilities),
         color_temperature_range: view.color_temperature_range.map(|r| ColorTemperatureRangeDto {

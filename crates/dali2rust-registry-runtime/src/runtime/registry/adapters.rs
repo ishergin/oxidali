@@ -1,5 +1,5 @@
-use crate::runtime::registry::store::RegistryStore;
-use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
+use crate::runtime::registry::store::{Inner, RegistryStore};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterPlacementEntity, FixedText64};
 use dali2rust_domain::registry::{AdapterEnabledReadPort, AdapterReadPort, AdapterView};
 
 #[derive(Clone, Debug, Default)]
@@ -9,11 +9,12 @@ pub(crate) struct AdapterRow {
 }
 
 impl AdapterRow {
-    pub(crate) fn to_view(&self, adapter_id: u8) -> AdapterView {
+    pub(crate) fn to_view(&self, adapter_id: u8, scene_select_on_cluster: bool) -> AdapterView {
         AdapterView {
             adapter_id,
             name: self.name.as_str().to_string(),
             enabled: self.enabled,
+            scene_select_on_cluster,
         }
     }
 }
@@ -62,6 +63,10 @@ impl RegistryStore {
     }
 }
 
+fn scene_select_on_cluster(inner: &Inner, adapter_id: u8) -> bool {
+    inner.cluster_placement.ha_on_cluster(adapter_id, ClusterPlacementEntity::SceneSelect)
+}
+
 impl AdapterReadPort for RegistryStore {
     fn adapter_count(&self) -> u8 {
         self.adapter_count_inner()
@@ -69,7 +74,7 @@ impl AdapterReadPort for RegistryStore {
 
     fn adapter_view(&self, id: u8) -> Option<AdapterView> {
         let g = self.read_inner();
-        g.adapters.get(id as usize).map(|r| r.to_view(id))
+        g.adapters.get(id as usize).map(|r| r.to_view(id, scene_select_on_cluster(&g, id)))
     }
 
     fn list_adapter_views(&self) -> Vec<AdapterView> {
@@ -77,7 +82,7 @@ impl AdapterReadPort for RegistryStore {
         g.adapters
             .iter()
             .enumerate()
-            .map(|(i, r)| r.to_view(i as u8))
+            .map(|(i, r)| r.to_view(i as u8, scene_select_on_cluster(&g, i as u8)))
             .collect()
     }
 }

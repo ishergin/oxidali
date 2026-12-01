@@ -15,13 +15,14 @@ use dali2rust_api::http::cluster_lamps_state::{
     ha_identity_dto, lamp_channels, ClusterLampAddressDto, ClusterLampChannelDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
 use dali2rust_api::http::physical_device_state::XY_FULL_SCALE;
+use dali2rust_api::http::ha_device::ha_device_name;
 use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
 use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
 use dali2rust_cluster_runtime::lamps::{observation_age_ms, CachedLampView, ClusterLampsReadPort, HeldLampInfo};
 use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::registry::{
     lamp_device_type_name, override_source_name, CapabilityFlagsView, ChannelPartLit, ClusterGroupLitView,
-    ClusterLampReadPort, ColorTemperatureRangeView, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
+    ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
 };
 use dali2rust_platform::liveness::monotonic_ms;
@@ -51,7 +52,7 @@ use dali2rust_api::http::diagnostics_state::{
 };
 use dali2rust_api::http::home_assistant_settings_state::{
     HomeAssistantSettingsApplyWatch, HomeAssistantSettingsApplyWatchBridge,
-    HomeAssistantSettingsHttpState, HomeAssistantSettingsHttpStateBridge,
+    HomeAssistantPlacementHttpStateBridge, HomeAssistantSettingsHttpState,
 };
 use dali2rust_api::http::policies_state::{
     PoliciesApplyWatch, PoliciesApplyWatchBridge, PoliciesHttpState, PoliciesHttpStateBridge,
@@ -308,6 +309,7 @@ pub(crate) fn wire_registry_http_ports(
     transfer: TransferSeams,
 ) -> RegistryHttpPorts {
     let (role_port, cluster) = role_and_cluster(&http_read, c);
+    let placement: Arc<dyn HaPlacementReadPort> = Arc::clone(&store) as _;
     RegistryHttpPorts {
         read_port: worker_read_port,
         config_transfer: transfer_port(&store, transfer),
@@ -321,9 +323,7 @@ pub(crate) fn wire_registry_http_ports(
         hcl_state: Arc::new(HclScheduleHttpStateBridge::new(http_read.hcl)),
         poller_state: Arc::new(PollerSettingsHttpStateBridge::new(http_read.poller)),
         dali_settings_state: Arc::new(DaliSettingsHttpStateBridge::new(http_read.dali_settings)),
-        home_assistant_state: Arc::new(HomeAssistantSettingsHttpStateBridge::new(
-            http_read.home_assistant,
-        )),
+        home_assistant_state: Arc::new(HomeAssistantPlacementHttpStateBridge::new(http_read.home_assistant, placement)),
         adapter_apply_watch: Arc::new(AdapterSettingsApplyWatchBridge::new(apply_watch(c))),
         group_metadata_watch: Arc::new(GroupMetadataApplyWatchBridge::new(apply_watch(c))),
         scene_metadata_watch: Arc::new(SceneMetadataApplyWatchBridge::new(apply_watch(c))),
@@ -1224,6 +1224,7 @@ fn summary_dto(s: InputDeviceSummary) -> InputDeviceSummaryDto {
         instance_count: s.instance_count,
         first_instance_type: s.first_instance_type,
         ha_expose: s.ha_expose,
+        ha_device: ha_device_name(s.ha_on_cluster),
         last_seen_ms: s.last_seen_ms,
         last_event_at_ms: s.last_event_at_ms,
     }
@@ -1928,7 +1929,7 @@ impl ClusterLampsBridge {
         Some(ClusterLampDto {
             cluster_address: ClusterLampAddressDto { node: view.node, adapter: view.adapter, lamp: view.lamp },
             source,
-            lamp: VirtualLampDto { cluster_lamp: None, ..virtual_lamp_view_to_dto(cached_virtual_lamp(&view, info, shown)) },
+            lamp: VirtualLampDto { cluster_lamp: None, ha_device: None, ..virtual_lamp_view_to_dto(cached_virtual_lamp(&view, info, shown)) },
             bound: info.bound,
             shared: info.shared,
             observation_age_ms: shown.and_then(|state| state.age_ms),
@@ -1964,6 +1965,7 @@ fn cached_virtual_lamp(view: &CachedLampView, info: &HeldLampInfo, shown: Option
         binding_short: None,
         ha_entity_enabled: info.ha_entity,
         cluster_lamp: info.shared,
+        ha_on_cluster: false,
         state: shown.map_or_else(unknown_lamp_state, cached_state_view),
         capabilities: cached_capabilities(info.capabilities),
         color_temperature_range: cached_kelvin_range(info),
@@ -2573,6 +2575,7 @@ mod tests {
             instance_count: 6,
             first_instance_type: Some(7),
             ha_expose: false,
+            ha_on_cluster: true,
             last_seen_ms: Some(8),
             last_event_at_ms: Some(9),
         });
@@ -2580,6 +2583,7 @@ mod tests {
         assert_eq!((dto.present, dto.ha_expose, dto.first_instance_type), (true, false, Some(7)));
         assert_eq!((dto.last_seen_ms, dto.last_event_at_ms), (Some(8), Some(9)));
         assert_eq!(dto.name.as_deref(), Some("hall"));
+        assert_eq!(dto.ha_device, "cluster");
     }
 
     #[test]

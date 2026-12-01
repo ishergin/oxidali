@@ -2,7 +2,7 @@ use crate::runtime::registry::physical_devices::{write_groups_membership_read, P
 use crate::runtime::registry::cluster_channel_lamps::{channel_groups, taken_groups};
 use crate::runtime::registry::store::{Inner, RegistryStore};
 use dali2rust_contracts::msg::{
-    fixed_text_64, FixedText64, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
+    fixed_text_64, ClusterPlacementEntity, FixedText64, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
 };
 use dali2rust_domain::registry::{
     CapabilityFlagsView, GroupApplyRowView, GroupApplySnapshot, GroupMatrixGroupView,
@@ -187,6 +187,7 @@ fn build_group_view(inner: &Inner, adapter_id: u8, group_id: u8) -> GroupView {
         group_id,
         name: record.name.as_str().to_string(),
         ha_entity_enabled: record.ha_entity_enabled,
+        ha_on_cluster: inner.cluster_placement.ha_on_cluster(adapter_id, ClusterPlacementEntity::Group(group_id)),
         capabilities_summary: group_capabilities(inner, adapter_id, group_id),
         dirty: group_dirty(inner, adapter_id, group_id),
         member_count_desired,

@@ -18,7 +18,7 @@ fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("payload on {topic} is not JSON: {e}"))
 }
 
-// CLU-350 CLU-351 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-370 CLU-371 MQTT-044 MQTT-045
+// CLU-350 CLU-351 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-370 CLU-371 MQTT-044 MQTT-045 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050 MQTT-051 MQTT-052
 #[given(regex = r#"^the Home Assistant bridge is enabled with controller id "([^"]*)"$"#)]
 async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     let body = format!(
@@ -98,7 +98,7 @@ async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     );
 }
 
-// COMM-100 MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 MQTT-025 MQTT-026 MQTT-035 RULE-025
+// COMM-100 MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 MQTT-025 MQTT-026 MQTT-035 RULE-025 MQTT-046 MQTT-048 MQTT-049
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string(world: &mut DaliWorld, topic: String, field: String, expected: String) {
     let mock = world.mqtt_mock().clone();
@@ -119,7 +119,7 @@ async fn payload_number(world: &mut DaliWorld, topic: String, field: String, exp
     assert_eq!(v[&field].as_u64(), Some(expected), "field {field}");
 }
 
-// MQTT-003 MQTT-004 MQTT-006 MQTT-012 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-027 RULE-025
+// MQTT-003 MQTT-004 MQTT-006 MQTT-012 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-027 RULE-025 MQTT-046
 #[when(regex = r#"^Home Assistant publishes (.+) on "([^"]*)"$"#)]
 async fn ha_publishes(world: &mut DaliWorld, payload: String, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -127,7 +127,7 @@ async fn ha_publishes(world: &mut DaliWorld, payload: String, topic: String) {
     world.mqtt_mock().deliver(&topic, payload.as_bytes());
 }
 
-// MQTT-003 MQTT-017
+// MQTT-003 MQTT-017 MQTT-046
 #[then(regex = r#"^the virtual lamp (\d+) level on adapter (\d+) should eventually be (\d+)$"#)]
 async fn lamp_level_eventually(world: &mut DaliWorld, lamp: u8, adapter: u8, level: u64) {
     let path = format!("/api/v1/adapters/{adapter}/virtual-lamps/{lamp}");
@@ -303,7 +303,7 @@ async fn broker_client_publishes(world: &mut DaliWorld, payload: String, topic: 
     world.mqtt_mock().broker_publish(&topic, payload.as_bytes());
 }
 
-// MQTT-035 MQTT-030 MQTT-042 MQTT-043 CLU-369
+// MQTT-035 MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should eventually have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string_eventually(world: &mut DaliWorld, topic: String, field: String, expected: String) {
     let mock = world.mqtt_mock().clone();
@@ -327,7 +327,7 @@ async fn every_publish_carries_the_same_bytes(world: &mut DaliWorld, topic: Stri
     assert!(published.iter().all(|m| m.payload == first.payload), "the payloads on {topic} differ: {published:?}");
 }
 
-// MQTT-030 MQTT-042 MQTT-043 CLU-369
+// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050
 #[when("the MQTT publishes so far are noted")]
 async fn note_publishes(world: &mut DaliWorld) {
     world.remembered_u64 = Some(world.mqtt_mock().published().len() as u64);
@@ -349,9 +349,37 @@ fn changed_configs(world: &DaliWorld, controller_id: &str) -> Vec<String> {
         .collect()
 }
 
-// MQTT-030 MQTT-042 MQTT-043 CLU-369
+// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-050
 #[then(regex = r#"^for (\d+) ms every discovery config of "([^"]*)" should carry the bytes it held when noted$"#)]
 async fn discovery_holds_its_bytes(world: &mut DaliWorld, window_ms: u64, controller_id: String) {
     let quiet = remains_false_for(|| !changed_configs(world, &controller_id).is_empty(), Duration::from_millis(window_ms));
     assert!(quiet, "a node's own discovery changed: {:?}", changed_configs(world, &controller_id));
+}
+
+fn since_noted(world: &DaliWorld, topic: &str) -> Vec<dali2rust_mqtt_runtime::PublishedMessage> {
+    let noted = usize::try_from(world.remembered_u64.expect("the publishes were noted")).unwrap_or(usize::MAX);
+    let published = world.mqtt_mock().published();
+    published.into_iter().skip(noted).filter(|m| m.topic == topic).collect()
+}
+
+fn device_of(message: &dali2rust_mqtt_runtime::PublishedMessage) -> Option<String> {
+    let config: serde_json::Value = serde_json::from_slice(&message.payload).ok()?;
+    config["device"]["identifiers"][0].as_str().map(str::to_owned)
+}
+
+// MQTT-046 MQTT-047 MQTT-048 MQTT-049
+#[then(regex = r#"^the MQTT config on "([^"]*)" should eventually move to device "([^"]*)" through an empty retained config$"#)]
+async fn config_moves_through_an_empty_retained_config(world: &mut DaliWorld, topic: String, device: String) {
+    let arrived = |world: &DaliWorld| since_noted(world, &topic).last().is_some_and(|m| device_of(m).as_deref() == Some(device.as_str()));
+    wait_until(|| arrived(world), FACE_FIRST_PASS_WAIT);
+    let shape: Vec<(bool, bool, Option<String>)> =
+        since_noted(world, &topic).iter().map(|m| (m.payload.is_empty(), m.retain, device_of(m))).collect();
+    assert_eq!(shape, vec![(true, true, None), (false, true, Some(device.clone()))], "{topic}: an empty retained config, then the config under {device}");
+}
+
+// MQTT-046 MQTT-047 MQTT-050
+#[then(regex = r#"^no MQTT publish on "([^"]*)" since noted should be empty$"#)]
+async fn no_empty_publish_since_noted(world: &mut DaliWorld, topic: String) {
+    let emptied = since_noted(world, &topic).iter().any(|m| m.payload.is_empty());
+    assert!(!emptied, "{topic} was emptied by a change of device");
 }

@@ -166,7 +166,7 @@ fn lamp_dto(node: u8, lamp: u8, held: &WorldNode, world_lamp: &WorldLamp, source
     ClusterLampDto {
         cluster_address: ClusterLampAddressDto { node, adapter: 0, lamp },
         source,
-        lamp: VirtualLampDto { cluster_lamp: None, ..virtual_lamp_view_to_dto(view) },
+        lamp: VirtualLampDto { cluster_lamp: None, ha_device: None, ..virtual_lamp_view_to_dto(view) },
         bound: true,
         shared: true,
         observation_age_ms: None,

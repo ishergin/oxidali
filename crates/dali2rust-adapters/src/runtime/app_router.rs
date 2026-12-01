@@ -420,6 +420,7 @@ fn wire_controller_and_adapters(
             Arc::clone(&bus.correlation),
             Arc::clone(&registry.adapter_state),
             Arc::clone(&registry.adapter_apply_watch),
+            bus.bus_id,
             bus.confirmation_timeout_ms,
         )))
 }

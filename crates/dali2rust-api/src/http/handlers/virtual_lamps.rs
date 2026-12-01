@@ -12,6 +12,7 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
+use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::resource_surface::{declare_handler_shell, declare_read_handler};
 use crate::http::types::HttpResponse;
 use crate::http::virtual_lamp_state::{
@@ -105,10 +106,12 @@ impl VirtualLampPatchHandler {
             setting: ClusterPlacementSetting::ClusterLamp,
             on,
         });
+        let ha_device = data.ha_device.map(|on| ha_device_placement(adapter_id, ClusterPlacementEntity::Lamp(lamp_id), on));
         metadata
             .map(BusCommandPayload::from)
             .into_iter()
             .chain(placement.map(BusCommandPayload::from))
+            .chain(ha_device.map(BusCommandPayload::from))
             .map(|payload| self.frame(payload))
             .collect()
     }
@@ -127,7 +130,7 @@ impl crate::http::handlers::common::MutatingHandler for VirtualLampPatchHandler 
         let value = parse_json_body(body)?;
         let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
         let data = parse_vl_patch_data(object)?;
-        if data.patch_mask == 0 && data.cluster_lamp.is_none() {
+        if data.patch_mask == 0 && data.cluster_lamp.is_none() && data.ha_device.is_none() {
             return Err(json_err(400, "empty_patch"));
         }
         Ok((aid, lid, data))
@@ -422,7 +425,7 @@ fn validate_vl_patch_keys(obj: &serde_json::Map<String, serde_json::Value>) -> R
         "binding",
         "color_temperature_range",
     ];
-    check_body_keys(obj, &["name", "ha_entity_enabled", "cluster_lamp"], RO)
+    check_body_keys(obj, &["name", "ha_entity_enabled", "cluster_lamp", "ha_device"], RO)
 }
 
 fn parse_vl_patch_data(
@@ -434,6 +437,7 @@ fn parse_vl_patch_data(
         name: None,
         ha_flag: None,
         cluster_lamp: None,
+        ha_device: None,
     };
 
     if let Some(val) = obj.get("name") {
@@ -450,6 +454,9 @@ fn parse_vl_patch_data(
     if let Some(val) = obj.get("cluster_lamp") {
         data.cluster_lamp = Some(val.as_bool().ok_or_else(|| json_err(422, "invalid_value"))?);
     }
+    if let Some(val) = obj.get("ha_device") {
+        data.ha_device = Some(parse_ha_device(val)?);
+    }
     Ok(data)
 }
 
@@ -458,5 +465,6 @@ pub struct VlPatchData {
     name: Option<String>,
     ha_flag: Option<bool>,
     cluster_lamp: Option<bool>,
+    ha_device: Option<bool>,
 }
 
