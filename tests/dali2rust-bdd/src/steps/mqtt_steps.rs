@@ -18,7 +18,7 @@ fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("payload on {topic} is not JSON: {e}"))
 }
 
-// CLU-350 CLU-351 CLU-352 CLU-353 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043
+// CLU-350 CLU-351 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043 CLU-368 CLU-369
 #[given(regex = r#"^the Home Assistant bridge is enabled with controller id "([^"]*)"$"#)]
 async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     let body = format!(
@@ -34,7 +34,7 @@ async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     assert_eq!(status, 200, "enabling the bridge");
 }
 
-// MQTT-011 CLU-353 MQTT-030 MQTT-042
+// MQTT-011 MQTT-030 MQTT-042 CLU-369
 #[then(regex = r#"^the MQTT session should carry a retained last will on "([^"]*)"$"#)]
 async fn will_registered(world: &mut DaliWorld, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -45,7 +45,7 @@ async fn will_registered(world: &mut DaliWorld, topic: String) {
     assert!(will.retain, "a non-retained will is invisible to a later client");
 }
 
-// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 CLU-353 MQTT-030 MQTT-035 MQTT-042
+// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 MQTT-030 MQTT-035 MQTT-042 CLU-368 CLU-369
 #[then(regex = r#"^MQTT should have a retained "([^"]*)" on "([^"]*)"$"#)]
 async fn retained_text(world: &mut DaliWorld, expected: String, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -85,7 +85,7 @@ async fn birth_precedes_discovery(world: &mut DaliWorld, topic: String) {
     }
 }
 
-// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-035 CLU-353 MQTT-042 MQTT-043
+// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-035 MQTT-042 MQTT-043 CLU-368 CLU-369
 #[then(regex = r#"^MQTT should have exactly (\d+) publish(?:es)? on "([^"]*)"$"#)]
 async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -290,7 +290,7 @@ async fn broker_client_publishes(world: &mut DaliWorld, payload: String, topic: 
     world.mqtt_mock().broker_publish(&topic, payload.as_bytes());
 }
 
-// MQTT-035 MQTT-030 MQTT-042 MQTT-043 CLU-353
+// MQTT-035 MQTT-030 MQTT-042 MQTT-043 CLU-369
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should eventually have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string_eventually(world: &mut DaliWorld, topic: String, field: String, expected: String) {
     let mock = world.mqtt_mock().clone();
@@ -314,7 +314,7 @@ async fn every_publish_carries_the_same_bytes(world: &mut DaliWorld, topic: Stri
     assert!(published.iter().all(|m| m.payload == first.payload), "the payloads on {topic} differ: {published:?}");
 }
 
-// MQTT-030 MQTT-042 MQTT-043 CLU-353
+// MQTT-030 MQTT-042 MQTT-043 CLU-369
 #[when("the MQTT publishes so far are noted")]
 async fn note_publishes(world: &mut DaliWorld) {
     world.remembered_u64 = Some(world.mqtt_mock().published().len() as u64);
@@ -336,7 +336,7 @@ fn changed_configs(world: &DaliWorld, controller_id: &str) -> Vec<String> {
         .collect()
 }
 
-// MQTT-030 MQTT-042 MQTT-043 CLU-353
+// MQTT-030 MQTT-042 MQTT-043 CLU-369
 #[then(regex = r#"^for (\d+) ms every discovery config of "([^"]*)" should carry the bytes it held when noted$"#)]
 async fn discovery_holds_its_bytes(world: &mut DaliWorld, window_ms: u64, controller_id: String) {
     let quiet = remains_false_for(|| !changed_configs(world, &controller_id).is_empty(), Duration::from_millis(window_ms));

@@ -7,7 +7,7 @@ use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::BusSubscriberRx;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::liveness::monotonic_ms;
-use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttLink};
+use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttLink, MqttQos};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{plan_discovery, DiscoveryJob};
@@ -16,7 +16,7 @@ use crate::runtime::intake::discard_bus;
 use crate::runtime::rule_topics::{BridgeFilters, RuleTopicCache};
 use crate::runtime::session::{
     announce_and_subscribe, announce_offline, session_config, session_settings_fingerprint,
-    topics_of, Session,
+    topics_of, Session, PAYLOAD_OFFLINE,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
@@ -45,6 +45,15 @@ impl DialFacts<'_> {
 
 pub(super) fn face_topics(settings: &HomeAssistantSettingsView, tag: u32) -> FaceTopics {
     FaceTopics::new(&settings.discovery_prefix, &settings.state_topic_prefix, tag)
+}
+
+fn state_vacancy(client: &mut dyn MqttClient, held: &Role, dial: DialFacts<'_>) {
+    if let Some(tag) = dial.role.entered_vacancy(held) {
+        let topic = face_topics(dial.settings, tag).availability_topic();
+        if let Err(e) = client.publish(&topic, PAYLOAD_OFFLINE.as_bytes(), MqttQos::AtLeastOnce, true) {
+            log::warn!("mqtt: could not state the silent face's cluster offline: {e:?}");
+        }
+    }
 }
 
 #[derive(Default)]
@@ -197,6 +206,7 @@ fn begin_session(
     };
     let leaving = Leaving::between(&session.role, dial.role);
     let left = leave_face(client.as_mut(), session.face.take(), leaving, monotonic_ms());
+    state_vacancy(client.as_mut(), &session.role, dial);
     let carried = carry_retirement(left, session.retiring.take());
     session.begin(link.session_generation(), &announced);
     session.retiring = carried.and_then(|retiring| retiring.sparing(dial.role.shown_tag()));
@@ -222,6 +232,7 @@ fn follow_role(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTo
     if session.role.identity() != dial.role.identity() {
         switch_face(client, session, topics, dial);
     }
+    state_vacancy(client, &session.role, dial);
     session.role = dial.role.clone();
     if let Some(face) = session.face.as_deref_mut() {
         announce_face(client, face, &mut session.subscriptions);

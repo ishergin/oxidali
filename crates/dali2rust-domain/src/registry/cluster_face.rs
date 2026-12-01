@@ -5,28 +5,25 @@ pub enum ClusterFace {
     Pending,
     Publishing,
     Elsewhere { node: u8 },
-    Conflict { node: u8 },
-    Silent { node: u8 },
+    FellSilent { node: u8 },
 }
 
 impl ClusterFace {
     #[must_use]
     pub const fn rest_name(self) -> &'static str {
         match self {
-            Self::Off => "off",
+            Self::Off | Self::FellSilent { .. } => "off",
             Self::Pending => "pending",
             Self::Publishing => "publishing",
             Self::Elsewhere { .. } => "another_node_publishes",
-            Self::Conflict { .. } => "conflict",
-            Self::Silent { .. } => "face_silent",
         }
     }
 
     #[must_use]
     pub const fn node(self) -> Option<u8> {
         match self {
-            Self::Elsewhere { node } | Self::Conflict { node } | Self::Silent { node } => Some(node),
-            Self::Off | Self::Pending | Self::Publishing => None,
+            Self::Elsewhere { node } => Some(node),
+            Self::Off | Self::Pending | Self::Publishing | Self::FellSilent { .. } => None,
         }
     }
 
@@ -91,10 +88,9 @@ pub fn cluster_face(own: OwnFace, heard: impl IntoIterator<Item = HeardFace>) ->
     let tally = heard.into_iter().filter(|heard| heard.node != own.node).fold(seed, FaceTally::count);
     match (tally.live, tally.silent) {
         (Some(node), _) if node == own.node => ClusterFace::Publishing,
-        (Some(node), _) if own.wanted => ClusterFace::Conflict { node },
         (Some(node), _) => ClusterFace::Elsewhere { node },
-        (None, Some(node)) => ClusterFace::Silent { node },
-        (None, None) if tally.unknown => ClusterFace::Pending,
+        (None, _) if tally.unknown => ClusterFace::Pending,
+        (None, Some(node)) => ClusterFace::FellSilent { node },
         (None, None) => ClusterFace::Off,
     }
 }
@@ -138,18 +134,32 @@ mod tests {
     #[test]
     fn the_lowest_live_number_with_the_setting_on_is_the_face_in_force() {
         assert_eq!(cluster_face(own(2, true), [heard(5, true, Some(true))]), ClusterFace::Publishing);
-        assert_eq!(cluster_face(own(2, true), [heard(1, true, Some(true))]), ClusterFace::Conflict { node: 1 });
+        assert_eq!(cluster_face(own(2, true), [heard(1, true, Some(true))]), ClusterFace::Elsewhere { node: 1 }, "a lower face wins over this node's setting");
         assert_eq!(cluster_face(own(2, false), [heard(5, true, Some(true))]), ClusterFace::Elsewhere { node: 5 });
         let two = [heard(6, true, Some(true)), heard(3, true, Some(true))];
         assert_eq!(cluster_face(own(2, false), two), ClusterFace::Elsewhere { node: 3 });
     }
 
     #[test]
-    fn a_silent_face_is_shown_silent_until_a_live_one_takes_over() {
-        assert_eq!(cluster_face(own(2, false), [heard(1, false, Some(true))]), ClusterFace::Silent { node: 1 });
+    fn a_silent_face_leaves_nobody_publishing_until_a_live_node_with_the_setting_takes_over() {
+        assert_eq!(cluster_face(own(2, false), [heard(1, false, Some(true))]), ClusterFace::FellSilent { node: 1 });
+        assert_eq!(ClusterFace::FellSilent { node: 1 }.rest_name(), "off");
+        assert_eq!(ClusterFace::FellSilent { node: 1 }.node(), None);
         assert_eq!(cluster_face(own(2, true), [heard(1, false, Some(true))]), ClusterFace::Publishing);
         let both = [heard(1, false, Some(true)), heard(4, true, Some(true))];
         assert_eq!(cluster_face(own(2, false), both), ClusterFace::Elsewhere { node: 4 });
+    }
+
+    #[test]
+    fn a_face_that_turned_its_setting_off_did_not_fall_silent() {
+        assert_eq!(cluster_face(own(2, false), [heard(1, true, Some(false))]), ClusterFace::Off);
+        assert_eq!(cluster_face(own(2, false), [heard(1, false, Some(false))]), ClusterFace::Off);
+    }
+
+    #[test]
+    fn a_live_node_whose_setting_is_not_yet_heard_holds_a_silent_face_pending() {
+        let silent_and_unknown = [heard(1, false, Some(true)), heard(4, true, None)];
+        assert_eq!(cluster_face(own(2, false), silent_and_unknown), ClusterFace::Pending);
     }
 
     #[test]

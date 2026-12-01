@@ -223,7 +223,7 @@ fn an_offline_found_on_the_cluster_topic_is_answered_with_online() {
 
 #[test]
 fn leaving_the_face_when_no_face_takes_over_retracts_the_cluster_s_entities_in_the_same_session() {
-    for next in [ClusterFace::Off, ClusterFace::Silent { node: NEIGHBOUR }] {
+    for next in [ClusterFace::Off, ClusterFace::FellSilent { node: NEIGHBOUR }] {
         let world = two_node_world();
         let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
         wait_for_any(&face.mock, CHANNEL_CONFIG);
@@ -396,6 +396,24 @@ fn a_rule_following_the_cluster_s_availability_does_not_cost_the_new_face_its_su
     node.mock.deliver(&availability, b"offline");
     wait_until({ let mock = Arc::clone(&node.mock); let topic = availability.clone(); move || mock.published_on(&topic).len() >= 2 }, WAIT_S);
     assert_eq!(last_on(&node.mock, &availability).as_deref(), Some("online"));
+}
+
+#[test]
+fn a_node_beside_a_face_that_fell_silent_states_the_cluster_offline_once_and_a_clean_leave_states_nothing() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    cluster.set_face(ClusterFace::FellSilent { node: NEIGHBOUR });
+    wait_for_payload(&node.mock, &cluster_availability(), "offline");
+    let mock = Arc::clone(&node.mock);
+    assert!(remains_false_for(move || mock.published_on(&cluster_availability()).len() > 1, QUIET), "the vacancy is stated once");
+    assert!(node.mock.published_on(&cluster_availability()).iter().all(|message| message.retain));
+    cluster.set_face(ClusterFace::Elsewhere { node: NEIGHBOUR });
+    cluster.set_face(ClusterFace::Off);
+    let mock = Arc::clone(&node.mock);
+    assert!(remains_false_for(move || mock.published_on(&cluster_availability()).len() > 1, QUIET), "a face that left cleanly states its own leave");
+    assert!(cluster_filters(&node.mock).is_empty(), "a node beside the cluster subscribes nothing of it");
+    assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
 }
 
 #[test]

@@ -34,7 +34,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And MQTT should have exactly 0 publishes on "dali/dali-cluster-d0bebf32/availability"
 
   @id:MQTT-042
-  Scenario: A node's discovery does not change when it enables the cluster and becomes its face
+  Scenario: A node's discovery does not change when it becomes the face, and a cluster without channels or scenes has no device
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And adapter 0 desired membership includes virtual lamp 1 in group 7
     And a successful target-state script for level 180 on short address 0
@@ -51,6 +51,8 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
     And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/availability"
     And for 3500 ms every discovery config of "ctl1" should carry the bytes it held when noted
+    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    And MQTT should have no discovery config of cluster "hall"
     And MQTT should have exactly 1 publish on "dali/ctl1/availability"
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
 

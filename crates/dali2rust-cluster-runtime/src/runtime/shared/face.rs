@@ -39,9 +39,8 @@ impl PresenceState {
 
     pub(crate) fn face(&self, roster: &Roster<'_>) -> ClusterFace {
         let own = OwnFace { node: self.own.node_no, wanted: self.own.ha_face, hearing: self.face_hearing(roster) };
-        let remembered = self.remembered_face.map(|node| HeardFace { node, live: false, face: Some(true) });
         let heard = self.others(roster).map(|board| Self::heard_face(roster, board));
-        cluster_face(own, heard.chain(remembered))
+        cluster_face(own, heard)
     }
 
     pub(crate) fn face_flag_unheard(&self, roster: &Roster<'_>) -> bool {
@@ -58,24 +57,5 @@ impl PresenceState {
         let board = self.table.iter().find(|board| board.mac == header.sender_mac);
         let since_ms = board.and_then(|board| board.holding_since_ms);
         since_ms.is_some_and(|since_ms| elapsed_ms(now_ms, since_ms) <= timing.pulse_period_ms())
-    }
-
-    pub(crate) fn remember_face(&mut self, now_ms: u32, timing: PresenceTiming) {
-        if self.mode == OwnMode::Off {
-            self.remembered_face = None;
-            return;
-        }
-        let roster = Roster::new(&self.table, &self.own, now_ms, timing);
-        let live_face = |board: &&HeardBoard| roster.live(board) && board.ha_face == Some(true);
-        let face_off = |node: u8| roster.displayed(node).is_some_and(|board| Self::heard_face(&roster, board).face == Some(false));
-        let lowest = self.others(&roster).filter(live_face).map(|board| board.node_no).min();
-        let remembered = lowest.or(self.remembered_face.filter(|node| !face_off(*node)));
-        self.remembered_face = remembered;
-    }
-
-    pub(crate) fn forget_face(&mut self, node: u8) {
-        if self.remembered_face == Some(node) {
-            self.remembered_face = None;
-        }
     }
 }
