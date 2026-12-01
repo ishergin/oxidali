@@ -5,9 +5,11 @@ use dali2rust_rules_model::limits::MAX_MQTT_TRIGGER_TOPICS;
 
 const SUBSCRIPTIONS_PER_SESSION: usize = COMMAND_SUBSCRIPTIONS + FACE_COMMAND_SUBSCRIPTIONS + MAX_MQTT_TRIGGER_TOPICS;
 
+const DELIVERY_PROBES: usize = 1;
+
 const _: () = assert!(
-    SUBACK_QUEUE_DEPTH >= 2 * SUBSCRIPTIONS_PER_SESSION,
-    "the link must hold a session's SUBACKs and those of a document change sent before them"
+    SUBACK_QUEUE_DEPTH >= 2 * SUBSCRIPTIONS_PER_SESSION + DELIVERY_PROBES,
+    "the link must hold a session's SUBACKs, those of a document change sent before them and the delivery probe"
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

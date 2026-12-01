@@ -308,8 +308,9 @@ filtered: they address one device.
   delivered it under the cluster. So a missing or broken slot and a factory start move
   every entity once, and so does the first start of a build that brings the slice. A
   record under a cluster of another tag reads as unknown. Before a move sends its empty
-  config the bridge records the entity as unknown, and that write is not debounced; it
-  records the new device only once the broker has answered a SUBSCRIBE sent after the
+  config the bridge records the entity as unknown and waits until the registry reads it
+  back; the slice write follows with the usual debounce, so a power loss inside that
+  window can still leave the old record behind. The bridge records the new device only once the broker has answered a SUBSCRIBE sent after the
   move's last config on the same connection. The registry stores what it is told through
   that one command and writes the slice only when a record changes it. The slice is not replicated: a change
   of `application_active`, by a command or by the wire, empties it, so a unit that takes

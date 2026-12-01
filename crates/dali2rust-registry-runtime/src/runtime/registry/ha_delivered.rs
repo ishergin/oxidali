@@ -34,6 +34,7 @@ impl Row {
 pub(crate) struct HaDelivered {
     tag: u32,
     rows: BTreeMap<u8, Row>,
+    forgotten: bool,
 }
 
 fn address_bit(address: u8) -> u64 {
@@ -107,6 +108,7 @@ impl HaDelivered {
     fn forget(&mut self) -> bool {
         let known = !self.rows.is_empty();
         self.rows.clear();
+        self.forgotten = true;
         known
     }
 }
@@ -199,7 +201,7 @@ fn stored_delivered(slice: &PersistableHaDeliveredSlice) -> Option<HaDelivered> 
         }
     }
     rows.retain(|_, row: &mut Row| !row.is_empty());
-    Some(HaDelivered { tag: slice.cluster_tag, rows })
+    Some(HaDelivered { tag: slice.cluster_tag, rows, forgotten: false })
 }
 
 pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDeliveredSlice, StoreError> {
@@ -211,6 +213,9 @@ pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDelivered
 }
 
 pub(crate) fn hydrate_ha_delivered_inner(inner: &mut Inner, slice: &PersistableHaDeliveredSlice) {
+    if inner.ha_delivered.forgotten {
+        return;
+    }
     inner.ha_delivered = stored_delivered(slice).unwrap_or_default();
 }
 

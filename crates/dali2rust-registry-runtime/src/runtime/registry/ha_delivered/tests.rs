@@ -151,15 +151,32 @@ fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_ol
 }
 
 #[test]
-fn a_move_that_begins_makes_the_entity_unknown_and_writes_at_once() {
+fn a_move_that_begins_makes_the_entity_unknown() {
     let store = store_in_cluster(HOME, &[]);
     moved(&store, 0, Entity::Group(4), cluster(HOME));
     store.dirty.take_ha_delivered_dirty();
     let begun = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity: Entity::Group(4), home: None };
     assert_eq!(store.apply_ha_device_moved(&begun), Ok(true));
     assert_eq!(store.ha_placement(0, Entity::Group(4)).delivered, None, "a lost proof leaves it unknown, never trusted");
-    assert!(store.dirty.deliberate_config_write(), "on flash before the retraction goes out");
+    assert!(store.dirty.take_ha_delivered_dirty());
     assert_eq!(store.apply_ha_device_moved(&begun), Ok(false), "already unknown");
+}
+
+#[test]
+fn a_role_changed_while_the_slice_was_unread_is_not_undone_by_its_late_read() {
+    let store = store_in_cluster(HOME, &[]);
+    moved(&store, 0, Entity::SceneSelect, cluster(HOME));
+    let slices = ProbeStore::default();
+    store.flush_dirty_slices(&slices);
+    store.dirty.withheld.settle(SliceKey::HaDelivered, true);
+    store.forget_ha_delivered_on_role_change(true);
+    store.hydrate_from_store(&slices, 2);
+    assert_eq!(store.ha_placement(0, Entity::SceneSelect).delivered, None, "the stored record predates the change of role");
+    store.dirty.withheld.settle(SliceKey::HaDelivered, false);
+    store.flush_dirty_slices(&slices);
+    let restarted = store_in_cluster(HOME, &[]);
+    restarted.hydrate_from_store(&slices, 2);
+    assert_eq!(restarted.ha_placement(0, Entity::SceneSelect).delivered, None, "and the forgetting reached flash");
 }
 
 #[test]
