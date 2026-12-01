@@ -6,6 +6,7 @@ use dali2rust_domain::registry::{
 use serde::Serialize;
 
 use super::adapter_state::AdapterHttpState;
+use super::ha_device::ha_device_name;
 use super::physical_device_state::{capabilities_view_to_dto, CapabilityFlagsDto};
 
 #[derive(Clone, Debug, Serialize)]
@@ -14,6 +15,7 @@ pub struct GroupDto {
     pub group_id: u8,
     pub name: String,
     pub ha_entity_enabled: bool,
+    pub ha_device: &'static str,
     pub capabilities_summary: CapabilityFlagsDto,
     pub dirty: bool,
     pub member_count_desired: u8,
@@ -55,6 +57,7 @@ pub fn group_view_to_dto(view: GroupView) -> GroupDto {
         group_id: view.group_id,
         name: view.name,
         ha_entity_enabled: view.ha_entity_enabled,
+        ha_device: ha_device_name(view.ha_on_cluster),
         capabilities_summary: capabilities_view_to_dto(&view.capabilities_summary),
         dirty: view.dirty,
         member_count_desired: view.member_count_desired,

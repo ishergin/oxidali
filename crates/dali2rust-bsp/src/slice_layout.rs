@@ -39,7 +39,7 @@ const COPY_BANK_BYTES: u32 = COPY_BANK_SECTORS * SECTOR_BYTES;
 const COPY_SLOT_COUNT: u32 = 2;
 const COPY_REGION_OFFSET: u32 = TAIL_REGION_OFFSET + TAIL_SLOT_COUNT * 2 * SMALL_BANK_BYTES;
 
-const PLACEMENT_SLOT_COUNT: u32 = 1;
+const PLACEMENT_SLOT_COUNT: u32 = 2;
 const PLACEMENT_REGION_OFFSET: u32 = COPY_REGION_OFFSET + COPY_SLOT_COUNT * 2 * COPY_BANK_BYTES;
 
 pub const LAYOUT_BYTES: u32 = PLACEMENT_REGION_OFFSET + PLACEMENT_SLOT_COUNT * 2 * SMALL_BANK_BYTES;
@@ -99,6 +99,10 @@ pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
         }
         SliceKey::ClusterPlacement => Some(SlotGeometry {
             offset: PLACEMENT_REGION_OFFSET,
+            bank_bytes: SMALL_BANK_BYTES,
+        }),
+        SliceKey::HaDelivered => Some(SlotGeometry {
+            offset: PLACEMENT_REGION_OFFSET + 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
         }),
         _ => small_slot_index(key).map(|index| SlotGeometry {
@@ -166,6 +170,7 @@ pub fn slot_index(key: SliceKey) -> Option<u32> {
         SliceKey::ClusterChannelCopies | SliceKey::ClusterSceneCopies => copy_slot_index(key)
             .map(|index| LARGE_SLOT_COUNT + SMALL_SLOT_COUNT + PD_BANK_SLOT_COUNT + TAIL_SLOT_COUNT + index),
         SliceKey::ClusterPlacement => Some(PLACEMENT_SLOT_INDEX),
+        SliceKey::HaDelivered => Some(PLACEMENT_SLOT_INDEX + 1),
         _ => small_slot_index(key).map(|index| LARGE_SLOT_COUNT + index),
     }
 }
@@ -260,6 +265,7 @@ mod tests {
             | SliceKey::ClusterChannelCopies
             | SliceKey::ClusterSceneCopies
             | SliceKey::ClusterPlacement
+            | SliceKey::HaDelivered
             | SliceKey::InputDevices { .. }
             | SliceKey::Rules { .. }
             | SliceKey::VirtualLamps { .. }
@@ -288,6 +294,7 @@ mod tests {
             SliceKey::ClusterChannelCopies,
             SliceKey::ClusterSceneCopies,
             SliceKey::ClusterPlacement,
+            SliceKey::HaDelivered,
             SliceKey::InputDevices { bank: 0 },
             SliceKey::InputDevices { bank: 1 },
             SliceKey::InputDevices { bank: 2 },
@@ -314,7 +321,7 @@ mod tests {
         keys
     }
 
-    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 16] = [
+    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 17] = [
         (SliceKey::PhysicalDevices { adapter_id: 0 }, 0, 8),
         (SliceKey::PhysicalDevices { adapter_id: 7 }, 112, 8),
         (SliceKey::Adapters, 128, 1),
@@ -331,10 +338,11 @@ mod tests {
         (SliceKey::ClusterChannelCopies, 712, 3),
         (SliceKey::ClusterSceneCopies, 718, 3),
         (SliceKey::ClusterPlacement, 724, 1),
+        (SliceKey::HaDelivered, 726, 1),
     ];
 
-    const INSTALLED_LAYOUT_SECTORS: u32 = 726;
-    const INSTALLED_LAYOUT_DIGEST: u64 = 0x7037_5dec_dc03_0cdc;
+    const INSTALLED_LAYOUT_SECTORS: u32 = 728;
+    const INSTALLED_LAYOUT_DIGEST: u64 = 0xe2e5_44a6_6a91_ea27;
     const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
     const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
     const MOVED: &str = "An installed slot keeps its offset for good, and a new slice gets a \

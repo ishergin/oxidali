@@ -20,7 +20,7 @@ pub use bounded::{
 pub use cluster::{
     ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
     ClusterLampsAction, ClusterLampsEntry, ClusterLampsRequest, ClusterLampsStage, ClusterLightVerb, ClusterPartLink,
-    ClusterPlacementEntity, ClusterPlacementSetting,
+    ClusterPlacementEntity, ClusterPlacementSetting, HaHome,
     ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome, ClusterSourceClass,
     ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField, GroupPresence,
 };
@@ -119,6 +119,7 @@ pub use commands::{
 pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
     ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand,
+    HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;
 pub use commands::DaliRecallLevelPresetCommand;

@@ -14,6 +14,8 @@ import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } f
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
+import { HaDeviceChoice, useClusterDevice } from './ha-device'
+import { haDeviceReason, haDeviceShown } from './ha-device-view'
 
 const DEV_CAPS: (readonly [number, string])[] = [
   [1 << 0, 'application controller'],
@@ -468,6 +470,7 @@ export function InputDeviceDetailScreen({
     { deps: [short] },
   )
   const [armed, confirmTap] = useConfirmTap<'forget'>()
+  const cluster = useClusterDevice()
   if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
   registerDeviceNow(d.now_ms)
 
@@ -603,6 +606,22 @@ export function InputDeviceDetailScreen({
               }
             />
           </Row>
+          {haDeviceShown(cluster, [d.ha_device]) && (
+            <Row
+              controls
+              k="HA device"
+              title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's."
+              hint={haDeviceReason(cluster) ?? undefined}
+            >
+              <HaDeviceChoice
+                value={d.ha_device}
+                cluster={cluster}
+                onPick={(next) =>
+                  void mutate('HA device', () => api.patchInputDevice(ADAPTER, short, { ha_device: next }), reload)
+                }
+              />
+            </Row>
+          )}
         </Card>
 
         <Card title="What the device declares">

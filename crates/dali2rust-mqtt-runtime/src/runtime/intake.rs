@@ -6,7 +6,7 @@ use dali2rust_bus::{BusFrame, BusSubscriberRx};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, CommandEnvelope};
 
 use crate::runtime::bus_out::refuse_command;
-use crate::runtime::discovery::{announce, plan_discovery, DiscoveryJob, Entity, Gate};
+use crate::runtime::discovery::{announce, plan_discovery, plan_rescan, DiscoveryJob, Entity, Gate};
 use crate::runtime::face::{wake_face, wake_face_records};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
@@ -81,6 +81,12 @@ dali2rust_contracts::dispatch_bus_events! {
     ClusterStateChangedEvent(body) => {
         if body.subject == ClusterSubject::Info { wake_face_records(out) } else { wake_face(out) }
     },
+    ClusterSettingsChangedEvent(_body) => {
+        out.session.replan = true;
+    },
+    AdapterSettingsChangedEvent(body) => {
+        announce(out, body.adapter_id, Entity::SceneSelect, Gate::IfAnnounced);
+    },
 }
 
 fn frame_tag(frame: &BusFrame) -> &'static str {
@@ -133,6 +139,14 @@ pub(super) fn drain_bus(
         WORKER_STACK.note(frame_tag(&frame));
     }
     fan_out(out, touched);
+    replan_if_asked(out, job);
+}
+
+fn replan_if_asked(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
+    if out.session.replan && job.is_none() {
+        out.session.replan = false;
+        *job = Some(plan_rescan(out.ports, out.ports.adapter_count));
+    }
 }
 
 fn take_command(

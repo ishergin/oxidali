@@ -5,11 +5,12 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
     fixed_text_32, fixed_text_48, fixed_text_64, HomeAssistantControllerIdUpdateCommand,
     HomeAssistantCredentialsUpdateCommand, HomeAssistantSettingsCommitCommand,
-    HomeAssistantSettingsUpdateCommand, HomeAssistantTopicsUpdateCommand,
+    HomeAssistantSettingsUpdateCommand, HomeAssistantTopicsUpdateCommand, ClusterPlacementEntity,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
+use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
@@ -35,7 +36,7 @@ const MAX_CONTROLLER_ID: usize = HomeAssistantControllerIdUpdateCommand::CONTROL
 const MAX_PUBLISH_QOS: u8 = 1;
 const ONE_COMMIT: u32 = 1;
 
-const READ_ONLY_KEYS: &[&str] = &["broker_password_set", "broker_url_view"];
+const READ_ONLY_KEYS: &[&str] = &["broker_password_set", "broker_url_view", "cluster_device"];
 
 const WRITABLE_KEYS: &[&str] = &[
     "enabled",
@@ -51,7 +52,10 @@ const WRITABLE_KEYS: &[&str] = &[
     "retain_discovery",
     "expose_input_devices",
     "show_cluster",
+    "new_entities_ha_device",
 ];
+
+const NODE_WIDE_ADAPTER: u8 = 0;
 
 declare_handler_shell! {
     HomeAssistantSettingsGetHandler {
@@ -102,6 +106,13 @@ pub struct HomeAssistantPatchData {
     discovery_prefix: String,
     state_topic_prefix: String,
     controller_id: Option<String>,
+    new_entities_ha_device: Option<bool>,
+}
+
+impl HomeAssistantPatchData {
+    const fn commits_settings(&self) -> bool {
+        self.settings_mask != 0 || self.credentials_mask != 0 || self.topics_mask != 0 || self.controller_id.is_some()
+    }
 }
 
 impl HomeAssistantSettingsPatchHandler {
@@ -193,6 +204,8 @@ impl HomeAssistantSettingsPatchHandler {
                 HomeAssistantSettingsCommitCommand { series, frames },
             ));
         }
+        let default = d.new_entities_ha_device.map(|on| ha_device_placement(NODE_WIDE_ADAPTER, ClusterPlacementEntity::NewEntities, on));
+        batch.extend(default.map(|command| self.frame(command)));
         batch
     }
 }
@@ -233,6 +246,9 @@ impl crate::http::handlers::common::MutatingHandler for HomeAssistantSettingsPat
             self.timeout_ms,
             batch,
         )?;
+        if !data.commits_settings() {
+            return Ok(());
+        }
         let watch = Arc::clone(&self.apply_watch);
         wait_apply_counter(
             move || watch.home_assistant_settings_applied_load(),
@@ -296,6 +312,7 @@ fn parse_ha_cluster_field(
         data.settings_mask |= HomeAssistantSettingsUpdateCommand::PATCH_SHOW_CLUSTER;
         data.show_cluster = v;
     }
+    data.new_entities_ha_device = obj.get("new_entities_ha_device").map(parse_ha_device).transpose()?;
     Ok(())
 }
 

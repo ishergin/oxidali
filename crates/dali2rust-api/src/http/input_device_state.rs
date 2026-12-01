@@ -12,6 +12,7 @@ pub struct InputDeviceSummaryDto {
     pub instance_count: u8,
     pub first_instance_type: Option<u8>,
     pub ha_expose: bool,
+    pub ha_device: &'static str,
     pub last_seen_ms: Option<u64>,
     pub last_event_at_ms: Option<u64>,
 }

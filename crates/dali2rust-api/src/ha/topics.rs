@@ -111,6 +111,10 @@ impl HaTopics {
         format!("{}/{}/availability", self.state_prefix, self.controller_id)
     }
 
+    pub fn delivery_proof_topic(&self) -> String {
+        format!("{}/{}/delivered", self.state_prefix, self.controller_id)
+    }
+
     pub fn lamp_availability_topic(&self, adapter_id: u8, virtual_lamp_id: u8) -> String {
         format!(
             "{}/{}/a{adapter_id}/vl/{virtual_lamp_id}/availability",

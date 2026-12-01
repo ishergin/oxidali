@@ -95,10 +95,36 @@ pub fn cluster_face(own: OwnFace, heard: impl IntoIterator<Item = HeardFace>) ->
     }
 }
 
+const FNV_OFFSET_BASIS: u32 = 0x811c_9dc5;
+const FNV_PRIME: u32 = 0x0100_0193;
+
+pub(crate) fn fnv1a(seed: u32, bytes: &[u8]) -> u32 {
+    bytes.iter().fold(seed, |hash, byte| (hash ^ u32::from(*byte)).wrapping_mul(FNV_PRIME))
+}
+
+#[must_use]
+pub fn cluster_tag(cluster_name: &str) -> u32 {
+    fnv1a(FNV_OFFSET_BASIS, cluster_name.as_bytes())
+}
+
+#[must_use]
+pub fn ha_delivery_identity(controller_id: &str, discovery_prefix: &str, broker_host: &str, broker_port: u16) -> u32 {
+    [controller_id.as_bytes(), discovery_prefix.as_bytes(), broker_host.as_bytes(), &broker_port.to_le_bytes()]
+        .iter()
+        .fold(FNV_OFFSET_BASIS, |hash, field| fnv1a(fnv1a(hash, field), &[0]))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ClusterIdentity {
     pub tag: u32,
     pub name: String,
+}
+
+impl ClusterIdentity {
+    #[must_use]
+    pub fn named(name: &str) -> Self {
+        Self { tag: cluster_tag(name), name: name.to_owned() }
+    }
 }
 
 pub trait ClusterFaceReadPort: Send + Sync {
@@ -122,6 +148,19 @@ impl ClusterFaceReadPort for NoClusterFace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cluster_tag_is_fnv_1a_32_over_the_name_bytes() {
+        assert_eq!(cluster_tag(""), 0x811c_9dc5);
+        assert_eq!(cluster_tag("a"), 0xe40c_292c);
+        assert_eq!(cluster_tag("foobar"), 0xbf9c_f968);
+    }
+
+    #[test]
+    fn the_cluster_tag_takes_the_name_as_it_is_written() {
+        assert_ne!(cluster_tag("Home"), cluster_tag("home"));
+        assert_ne!(cluster_tag("home "), cluster_tag("home"));
+    }
 
     const fn own(node: u8, wanted: bool) -> OwnFace {
         OwnFace { node, wanted, hearing: FaceHearing::Running }

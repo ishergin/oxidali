@@ -38,12 +38,13 @@ Feature: MQTT/HA — settings and capability changes reach the broker
   @id:MQTT-008
   Scenario: A colour-mode override republishes the bound lamp's discovery config
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    When the MQTT publishes so far are noted
     Given the Home Assistant bridge is enabled with controller id "ctl1"
     And a successful target-state script for level 180 on short address 0
     When I PUT JSON {"power":"on","level":180} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
-    And MQTT should have exactly 1 publish on "homeassistant/light/ctl1/a0_vl_1/config"
+    And the MQTT config on "homeassistant/light/ctl1/a0_vl_1/config" should eventually move to device "ctl1" through an empty retained config
     When I PATCH JSON {"color_mode_override":"rgb"} to "/api/v1/adapters/0/physical-devices/0"
     Then the response status should be 200
-    And MQTT should have exactly 2 publishes on "homeassistant/light/ctl1/a0_vl_1/config"
+    And MQTT should have exactly 3 publishes on "homeassistant/light/ctl1/a0_vl_1/config"
     And the MQTT payload on "homeassistant/light/ctl1/a0_vl_1/config" array field "supported_color_modes" should contain "rgb"

@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
-use dali2rust_contracts::msg::{VirtualLampConfigUpdateCommand};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, VirtualLampConfigUpdateCommand};
 use dali2rust_domain::registry::{
     AdapterSnapshot, VirtualLampCapabilityReadPort, VirtualLampCapabilityView, VirtualLampReadPort,
     VirtualLampSnapshot, VirtualLampView,
@@ -7,7 +7,13 @@ use dali2rust_domain::registry::{
 
 use crate::runtime::registry::store::RegistryStore;
 use crate::runtime::registry::cluster_placement::{is_cluster_lamp, lamp_record};
+use crate::runtime::registry::store::Inner;
 use crate::runtime::registry::views::virtual_lamp_view_from_parts;
+
+fn lamp_placement(inner: &Inner, adapter_id: u8, lamp: u8) -> (bool, bool) {
+    let ha_on_cluster = inner.cluster_placement.ha_on_cluster(adapter_id, ClusterPlacementEntity::Lamp(lamp));
+    (is_cluster_lamp(inner, adapter_id, lamp), ha_on_cluster)
+}
 
 #[derive(Clone)]
 pub(crate) struct VlRecord {
@@ -175,7 +181,7 @@ impl RegistryStore {
             .binding_short
             .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
             .map(|boxed| boxed.as_ref());
-        virtual_lamp_view_from_parts(adapter_id, lamp_id, &vl, physical_rec, is_cluster_lamp(&g, adapter_id, lamp_id))
+        virtual_lamp_view_from_parts(adapter_id, lamp_id, &vl, physical_rec, lamp_placement(&g, adapter_id, lamp_id))
     }
 
     pub(crate) fn collect_virtual_lamp_ids_for_adapter(&self, adapter_id: u8) -> Vec<u8> {
@@ -277,7 +283,7 @@ impl VirtualLampReadPort for RegistryStore {
                     .binding_short
                     .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
             .map(|boxed| boxed.as_ref());
-                virtual_lamp_view_from_parts(adapter_id, id, &vl, physical_rec, is_cluster_lamp(&g, adapter_id, id))
+                virtual_lamp_view_from_parts(adapter_id, id, &vl, physical_rec, lamp_placement(&g, adapter_id, id))
             })
             .collect()
     }

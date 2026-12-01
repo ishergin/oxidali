@@ -20,6 +20,7 @@ pub struct AdapterView {
     pub adapter_id: u8,
     pub name: String,
     pub enabled: bool,
+    pub scene_select_on_cluster: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,6 +35,7 @@ pub struct VirtualLampView {
     pub binding_short: Option<u8>,
     pub ha_entity_enabled: bool,
     pub cluster_lamp: bool,
+    pub ha_on_cluster: bool,
     pub state: PhysicalDeviceStateView,
     pub capabilities: CapabilityFlagsView,
     pub color_temperature_range: Option<ColorTemperatureRangeView>,
@@ -45,6 +47,7 @@ pub struct GroupView {
     pub group_id: u8,
     pub name: String,
     pub ha_entity_enabled: bool,
+    pub ha_on_cluster: bool,
     pub capabilities_summary: CapabilityFlagsView,
     pub dirty: bool,
     pub member_count_desired: u8,

@@ -212,6 +212,12 @@ pub enum ClusterPlacementSetting {
     HaDevice,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HaHome {
+    Controller,
+    Cluster { tag: u32 },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClusterLampsAction {
     Take { probed: bool },

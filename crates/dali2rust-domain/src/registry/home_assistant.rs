@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
-use dali2rust_contracts::msg::ColorMode;
+use dali2rust_contracts::msg::{ColorMode, HaHome};
+
+use super::cluster_face::{ha_delivery_identity, ClusterIdentity};
 
 use super::physical_device::{CapabilityFlagsView, ColorTemperatureRangeView};
 
@@ -15,6 +17,30 @@ pub struct HaInputView {
     pub name: Option<String>,
     pub ha_expose: bool,
     pub instances: Vec<HaInputInstanceView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HaPlacementView {
+    pub wanted: Option<ClusterIdentity>,
+    pub delivered: Option<HaHome>,
+    pub held: bool,
+}
+
+impl HaPlacementView {
+    #[must_use]
+    pub const fn on_controller() -> Self {
+        Self { wanted: None, delivered: Some(HaHome::Controller), held: false }
+    }
+
+    #[must_use]
+    pub fn wanted_home(&self) -> HaHome {
+        self.wanted.as_ref().map_or(HaHome::Controller, |cluster| HaHome::Cluster { tag: cluster.tag })
+    }
+
+    #[must_use]
+    pub fn moves(&self) -> bool {
+        self.delivered != Some(self.wanted_home())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -72,6 +98,11 @@ pub struct HomeAssistantSettingsView {
 }
 
 impl HomeAssistantSettingsView {
+    #[must_use]
+    pub fn delivery_identity(&self) -> u32 {
+        ha_delivery_identity(&self.controller_id, &self.discovery_prefix, &self.broker_host, self.broker_port)
+    }
+
     pub fn broker_url_view(&self) -> String {
         if self.broker_host.is_empty() {
             String::new()

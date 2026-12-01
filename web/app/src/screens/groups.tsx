@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
-import type { GroupMembershipMatrix } from '../api/types'
+import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Chip, EditableName, MatrixCell, Switch } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
 import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
 import { errorMessage, mutate, notify, saveThenApply, trackOp } from '../toast'
 import { applyBar, boundLamps } from './apply-bar'
+import { HaDeviceChoice, useClusterDevice } from './ha-device'
+import { haDeviceReason, haDeviceShown } from './ha-device-view'
 import {
   type GroupLock,
   LOCKS_UNREAD,
@@ -49,11 +51,31 @@ function useGroupLocks(): LocksRead {
   return data ?? NO_LOCKS
 }
 
+interface HeadDevice {
+  value: HaDevice | undefined
+  cluster: string | null | undefined
+  onPick: (next: HaDevice) => void
+}
+
+function DeviceRow({ device }: { device: HeadDevice }) {
+  if (!haDeviceShown(device.cluster, [device.value])) return null
+  const reason = haDeviceReason(device.cluster)
+  return (
+    <>
+      <span class="prow" onMouseDown={(e) => e.preventDefault()}>
+        <span class="pl">HA device</span>
+        <HaDeviceChoice value={device.value} cluster={device.cluster} onPick={device.onPick} />
+      </span>
+      {reason && <span class="pnote">{reason}</span>}
+    </>
+  )
+}
+
 function lampsLink(lock: GroupLock): string {
   return `Edit CH${lock.channel}'s lamps`
 }
 
-function LockedPop({ g, lock, ha, onHa }: { g: number; lock: GroupLock; ha: boolean; onHa: () => void }) {
+function LockedPop({ g, lock, ha, onHa, device }: { g: number; lock: GroupLock; ha: boolean; onHa: () => void; device: HeadDevice }) {
   return (
     <span class="pop" onClick={(e) => e.stopPropagation()}>
       <span class="ph">
@@ -70,6 +92,7 @@ function LockedPop({ g, lock, ha, onHa }: { g: number; lock: GroupLock; ha: bool
           <span class="pl">Home Assistant</span>
           <Switch on={ha} onToggle={onHa} />
         </span>
+        <DeviceRow device={device} />
       </span>
     </span>
   )
@@ -81,6 +104,7 @@ function LockedHead(p: {
   count: number
   open: boolean
   ha: boolean
+  device: HeadDevice
   onOpen: () => void
   onHa: () => void
 }) {
@@ -90,7 +114,7 @@ function LockedHead(p: {
       <span class="cnt">
         CH{p.lock.channel} · {p.count}
       </span>
-      {p.open && <LockedPop g={p.g} lock={p.lock} ha={p.ha} onHa={p.onHa} />}
+      {p.open && <LockedPop g={p.g} lock={p.lock} ha={p.ha} onHa={p.onHa} device={p.device} />}
     </th>
   )
 }
@@ -140,6 +164,7 @@ function OpenHead(p: {
   count: number
   open: boolean
   ha: boolean
+  device: HeadDevice
   onOpen: () => void
   onName: (name: string) => void
   onClose: () => void
@@ -167,6 +192,7 @@ function OpenHead(p: {
               <span class="pl">Home Assistant</span>
               <Switch on={p.ha} onToggle={p.onHa} />
             </span>
+            <DeviceRow device={p.device} />
           </span>
         </span>
       )}
@@ -189,7 +215,8 @@ export function Groups() {
         .map((l) => [l.virtual_lamp_id, l.binding!.physical_short_address]),
     )
     const haEnabled = new Map(groups.groups.map((g) => [g.group_id, g.ha_entity_enabled]))
-    return { matrix, bound, names, shorts, haEnabled }
+    const haDevices = new Map(groups.groups.map((g) => [g.group_id, g.ha_device]))
+    return { matrix, bound, names, shorts, haEnabled, haDevices }
   }, ['groups', 'virtual_lamps'], { intervalMs: MATRIX_POLL_MS })
   const [edits, setEdits] = useState<Map<string, boolean>>(new Map())
   const [filter, setFilter] = useState('')
@@ -197,11 +224,12 @@ export function Groups() {
   const [renaming, setRenaming] = useState<number | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const locksRead = useGroupLocks()
+  const cluster = useClusterDevice()
   const locks = locksRead.locks
   useEffect(() => setEdits((prev) => dropLocked(prev, locks)), [locks])
 
   if (!data) return <div class="empty">Loading group matrix…</div>
-  const { matrix, bound, names, shorts, haEnabled } = data
+  const { matrix, bound, names, shorts, haEnabled, haDevices } = data
 
   const desiredOf = (row: GroupMembershipMatrix['rows'][number], g: number) =>
     edits.get(editKey(row.virtual_lamp_id, g)) ?? row.desired[g]
@@ -259,6 +287,12 @@ export function Groups() {
 
   const toggleGroupHa = async (g: number, next: boolean) => {
     await mutate('Group Home Assistant', () => api.patchGroup(ADAPTER, g, { ha_entity_enabled: next }), () => {
+      void reload()
+    })
+  }
+
+  const pickGroupDevice = async (g: number, next: HaDevice) => {
+    await mutate('Group HA device', () => api.patchGroup(ADAPTER, g, { ha_device: next }), () => {
       void reload()
     })
   }
@@ -330,6 +364,7 @@ export function Groups() {
                   open: renaming === g,
                   ha: haEnabled.get(g) !== false,
                   onHa: () => void toggleGroupHa(g, haEnabled.get(g) === false),
+                  device: { value: haDevices.get(g), cluster, onPick: (next: HaDevice) => void pickGroupDevice(g, next) },
                 }
                 const lock = locks.get(g)
                 return lock ? (

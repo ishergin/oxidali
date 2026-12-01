@@ -28,8 +28,9 @@ Forces:
 
 Every node publishes its own lamps, groups, scene select and input devices as it does
 without a cluster: the same `unique_id`, discovery topic, state and command topics,
-availability, device and last will. Enabling the cluster, being the face, another node
-being the face and a face falling silent change none of these bytes. A Home Assistant
+availability and last will, under the device the operator chose for the entity. Enabling
+the cluster, being the face, another node being the face and a face falling silent
+change none of these bytes. A Home Assistant
 command to a lamp, group or scene select reaches that entity's own node on its own topic
 and takes the ordinary path of that node's bridge.
 
@@ -49,6 +50,37 @@ is one cluster topic there, and a command on them becomes a `ClusterCommandComma
 `HomeAssistant`. The face publishes nothing of another node's lamps or input devices, and
 nothing of its own beyond what any node publishes. A node that is the face publishes its
 own entities and the shared ones in one session.
+
+### An entity may be shown under the cluster's device
+
+Each lamp, group, input device and scene select carries a Home Assistant device setting:
+its controller, the default, or the cluster. An entity on the cluster's device is still
+published by its own node on its own topics with its own `unique_id`, availability and
+commands; only its config's device block is the cluster's, built by the face's builder, and
+a scene select there is named after its controller. A node whose stored cluster settings
+are off or unnamed shows everything under its controller. A node-wide default is written
+into an entity's setting when the entity is created, so changing it moves nothing.
+
+Home Assistant moves an entity to another device only when its config is first removed;
+a config republished with another device block leaves the entity where it was. A change
+of device is therefore an empty retained config, then the config with the new device
+block, carried as one unit per entity — every entity of an input device together — at the
+face's pace. The registry keeps what the bridge last delivered under which device, so a
+move survives a reconnect, a refused publish and a restart, and every cause of a
+difference — the setting, enabling, disabling or renaming the cluster, an import — is the
+same move. A move first makes the entity unknown in the registry, then sends the empty
+config; it counts as delivered only when the broker has answered a SUBSCRIBE sent after
+its last config on the same connection. A session lost before that answer, or a device
+wanted back meanwhile, therefore finds the entity unknown and moves it again. What a unit does not know it delivered — nothing recorded, a record
+under another cluster, a record made under another controller id, discovery prefix or
+broker, a unit that has just changed role, or, in a redundant pair, any record carried
+across a start — it moves, even to its controller, since the other unit of a pair
+publishes the same entities and may have moved one while this unit was off.
+
+The device block a node publishes for its own entity on the cluster is byte for byte the
+one the face publishes for the shared entities: one builder makes both, so Home Assistant
+shows one cluster device. That device therefore appears as soon as one node places an
+entity on it, whether or not any node is the face.
 
 ### One will, on the node's own topic
 
@@ -87,8 +119,10 @@ publishes the same channels under the same topics.
   subscribes to or unsubscribes from the cluster's command topics and never reconnects for
   it.
 - A Home Assistant installation shows each node as its own device and the cluster as one
-  more, the latter only while some node is the face and the cluster has a channel or a
-  scene. A node whose bridge is off or has no
+  more: with the face's channels and scene select while some node is the face and the
+  cluster has a channel or a scene, and with every node's entities placed on it while
+  their node is up; a cluster device holding only placed entities exists without a
+  face. A node whose bridge is off or has no
   broker is not in Home Assistant at all; no other node shows its lamps or inputs.
 - A channel or cluster-scene command sent while no node is subscribed to the cluster's
   command topics is lost; the face's design bounds that gap during a handover.
@@ -99,5 +133,8 @@ publishes the same channels under the same topics.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.
+- A move empties an entity's config for a moment; Home Assistant keeps its name, area
+  and history because the same `unique_id` comes back. An entity whose node dies in the
+  middle of a move stays removed until that node finishes it.
 - The design of the face is in
   [`home-assistant-face`](../../product-design/runtime-modules/cluster/home-assistant-face.md).

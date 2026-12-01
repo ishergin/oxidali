@@ -1,5 +1,10 @@
-use dali2rust_domain::registry::HomeAssistantSettingsView;
+use std::sync::Arc;
+
+use dali2rust_contracts::msg::ClusterPlacementEntity;
+use dali2rust_domain::registry::{HaPlacementReadPort, HomeAssistantSettingsReadPort, HomeAssistantSettingsView};
 use serde::Serialize;
+
+use crate::http::ha_device::ha_device_name;
 
 use crate::http::settings_surface::declare_settings_http_surface;
 
@@ -19,6 +24,8 @@ pub struct HomeAssistantSettingsDto {
     pub retain_discovery: bool,
     pub expose_input_devices: bool,
     pub show_cluster: bool,
+    pub new_entities_ha_device: &'static str,
+    pub cluster_device: Option<String>,
 }
 
 declare_settings_http_surface! {
@@ -54,6 +61,32 @@ pub(crate) fn home_assistant_settings_view_to_dto(
         retain_discovery: view.retain_discovery,
         expose_input_devices: view.expose_input_devices,
         show_cluster: view.show_cluster,
+        new_entities_ha_device: ha_device_name(false),
+        cluster_device: None,
+    }
+}
+
+pub struct HomeAssistantPlacementHttpStateBridge {
+    settings: Arc<dyn HomeAssistantSettingsReadPort>,
+    placement: Arc<dyn HaPlacementReadPort>,
+}
+
+impl HomeAssistantPlacementHttpStateBridge {
+    pub fn new(settings: Arc<dyn HomeAssistantSettingsReadPort>, placement: Arc<dyn HaPlacementReadPort>) -> Self {
+        Self { settings, placement }
+    }
+}
+
+const NODE_WIDE_ADAPTER: u8 = 0;
+
+impl HomeAssistantSettingsHttpState for HomeAssistantPlacementHttpStateBridge {
+    fn home_assistant_settings_dto(&self) -> HomeAssistantSettingsDto {
+        let default_on_cluster = self.placement.ha_on_cluster(NODE_WIDE_ADAPTER, ClusterPlacementEntity::NewEntities);
+        HomeAssistantSettingsDto {
+            new_entities_ha_device: ha_device_name(default_on_cluster),
+            cluster_device: self.placement.ha_cluster_device().map(|identity| identity.name),
+            ..home_assistant_settings_view_to_dto(self.settings.home_assistant_settings_view())
+        }
     }
 }
 

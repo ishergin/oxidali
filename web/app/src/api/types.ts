@@ -232,12 +232,15 @@ export interface Health {
   quiescent?: boolean
 }
 
+export type HaDevice = 'controller' | 'cluster'
+
 export interface Adapter {
   adapter_id: number
   name: string
   enabled: boolean
   limits: { virtual_lamps: number; groups: number; scenes: number }
   bus_status: string
+  scene_select_ha_device: HaDevice
 }
 
 export interface MemoryBankRange {
@@ -960,6 +963,7 @@ export interface VirtualLamp {
   binding?: { physical_short_address: number } | null
   ha_entity_enabled: boolean
   cluster_lamp?: boolean
+  ha_device?: HaDevice
   state: RuntimeState
   capabilities: CapabilityFlags
   color_temperature_range?: ColorTemperatureRange | null
@@ -974,6 +978,7 @@ export interface VirtualLampPatch {
   name?: string | null
   ha_entity_enabled?: boolean
   cluster_lamp?: boolean
+  ha_device?: HaDevice
 }
 
 export interface Group {
@@ -981,6 +986,7 @@ export interface Group {
   group_id: number
   name: string
   ha_entity_enabled: boolean
+  ha_device: HaDevice
   capabilities_summary: CapabilityFlags
   dirty: boolean
   member_count_desired: number
@@ -1661,6 +1667,7 @@ export type InputDeviceSummary = {
   instance_count: number
   first_instance_type: number | null
   ha_expose: boolean
+  ha_device: HaDevice
   last_seen_ms: number | null
   last_event_at_ms: number | null
 }
@@ -1816,10 +1823,12 @@ export interface HomeAssistantSettings {
   retain_discovery: boolean
   expose_input_devices: boolean
   show_cluster: boolean
+  new_entities_ha_device: HaDevice
+  cluster_device: string | null
 }
 
 export interface HomeAssistantSettingsPatch
-  extends Partial<Omit<HomeAssistantSettings, 'broker_password_set' | 'broker_url_view'>> {
+  extends Partial<Omit<HomeAssistantSettings, 'broker_password_set' | 'broker_url_view' | 'cluster_device'>> {
   broker_password?: string
 }
 

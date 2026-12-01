@@ -40,6 +40,7 @@ fn base_adapter() -> AdapterDto {
             scenes: 16,
         },
         bus_status: "ok".to_string(),
+        scene_select_ha_device: "controller",
     }
 }
 

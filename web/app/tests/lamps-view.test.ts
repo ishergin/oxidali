@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { VirtualLamp } from '../src/api/types.js'
-import { BASE_COLUMNS, CLUSTER_COLUMNS, clusterLampPatch, clusterNodeOf, lampColumns } from '../src/screens/lamps-view.js'
+import { BASE_COLUMNS, CLUSTER_COLUMNS, HA_DEVICE_COLUMNS, clusterLampPatch, clusterNodeOf, lampColumns } from '../src/screens/lamps-view.js'
 import { own } from './cluster-fixtures.js'
 
 test('the Cluster and Cluster lamp columns follow the cluster switch', () => {
@@ -11,9 +11,14 @@ test('the Cluster and Cluster lamp columns follow the cluster switch', () => {
   assert.equal(clusterNodeOf(own({ state: 'listening', node_number: 0 })), 0)
   assert.equal(clusterNodeOf(null), null)
   assert.equal(clusterNodeOf(undefined), null)
-  assert.equal(lampColumns(null), BASE_COLUMNS)
-  assert.equal(lampColumns(2), BASE_COLUMNS + CLUSTER_COLUMNS)
-  assert.equal(lampColumns(0), BASE_COLUMNS + CLUSTER_COLUMNS)
+  assert.equal(lampColumns(null, false), BASE_COLUMNS)
+  assert.equal(lampColumns(2, false), BASE_COLUMNS + CLUSTER_COLUMNS)
+  assert.equal(lampColumns(0, false), BASE_COLUMNS + CLUSTER_COLUMNS)
+})
+
+test('the HA device column adds to the count on its own and beside the cluster columns', () => {
+  assert.equal(lampColumns(null, true), BASE_COLUMNS + HA_DEVICE_COLUMNS)
+  assert.equal(lampColumns(1, true), BASE_COLUMNS + CLUSTER_COLUMNS + HA_DEVICE_COLUMNS)
 })
 
 test('the Cluster lamp toggle patches only the flag, to its opposite', () => {

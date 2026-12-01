@@ -1,5 +1,5 @@
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupView, HaLampView, HaSceneView,
+    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaLampView, HaSceneView,
 };
 use dali2rust_domain::dali::dev103::event::instance_type::{
     ABSOLUTE_INPUT, LIGHT_SENSOR, OCCUPANCY, PUSH_BUTTON,
@@ -12,10 +12,17 @@ use super::topics::HaTopics;
 pub struct HaDevice<'a> {
     pub controller_id: &'a str,
     pub version: &'a str,
+    pub cluster: Option<&'a ClusterIdentity>,
 }
+
+const SCENES: &str = "Scenes";
 
 impl HaDevice<'_> {
     pub(crate) fn to_json(&self) -> Value {
+        if let Some(cluster) = self.cluster {
+            let cluster_id = super::face::cluster_id(cluster.tag);
+            return super::face::FaceDevice { cluster_id: &cluster_id, name: &cluster.name }.to_json();
+        }
         json!({
             "identifiers": [self.controller_id],
             "name": format!("DALI controller {}", self.controller_id),
@@ -241,7 +248,11 @@ pub fn scene_select_discovery_payload(
     scenes: &[HaSceneView],
 ) -> Value {
     let object_id = HaTopics::scene_select_object_id(adapter_id);
-    let mut m = base_payload(topics, device, &object_id, "Scenes");
+    let name = match device.cluster {
+        Some(_) => format!("{SCENES} {}", device.controller_id),
+        None => SCENES.to_owned(),
+    };
+    let mut m = base_payload(topics, device, &object_id, &name);
     m.insert(
         "state_topic".into(),
         json!(topics.scene_select_state_topic(adapter_id)),
@@ -282,7 +293,37 @@ mod tests {
         HaDevice {
             controller_id: "ctl1",
             version: "0.1.0",
+            cluster: None,
         }
+    }
+
+    #[test]
+    fn an_entity_on_the_cluster_device_changes_only_its_device_block() {
+        let cluster = ClusterIdentity { tag: 0x00c0_ffee, name: "home".to_owned() };
+        let on_cluster = HaDevice { cluster: Some(&cluster), ..device() };
+        let mut moved = lamp_discovery_payload(&topics(), &on_cluster, 0, &lamp());
+        let mut kept = lamp_discovery_payload(&topics(), &device(), 0, &lamp());
+        assert_eq!(
+            moved["device"],
+            json!({
+                "identifiers": ["dali-cluster-00c0ffee"],
+                "name": "DALI cluster home",
+                "manufacturer": "dali2rust",
+                "model": "DALI-2 cluster",
+            })
+        );
+        moved.as_object_mut().expect("object").remove("device");
+        kept.as_object_mut().expect("object").remove("device");
+        assert_eq!(moved, kept, "unique_id, topics and availability stay the node's own");
+    }
+
+    #[test]
+    fn the_scene_select_on_the_cluster_device_names_its_controller() {
+        let scenes = [HaSceneView { scene_id: 1, name: "Evening".to_owned(), ha_select_enabled: true }];
+        let cluster = ClusterIdentity { tag: 1, name: "home".to_owned() };
+        let on_cluster = HaDevice { cluster: Some(&cluster), ..device() };
+        assert_eq!(scene_select_discovery_payload(&topics(), &device(), 0, &scenes)["name"], "Scenes");
+        assert_eq!(scene_select_discovery_payload(&topics(), &on_cluster, 0, &scenes)["name"], "Scenes ctl1");
     }
 
     fn caps(cct: bool, rgb: bool) -> CapabilityFlagsView {

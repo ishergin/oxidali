@@ -20,7 +20,7 @@ use super::state::{
 };
 use super::wire::DaliEventPayload;
 
-pub const MAX_PERSISTENCE_SLICES: usize = 158;
+pub const MAX_PERSISTENCE_SLICES: usize = 159;
 pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
@@ -50,6 +50,7 @@ pub enum PersistenceSliceKind {
     ClusterChannelCopies,
     ClusterSceneCopies,
     ClusterPlacement,
+    HaDelivered,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

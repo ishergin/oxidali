@@ -30,6 +30,7 @@ struct MockInner {
     disconnect_calls: u32,
     fail_publishes: u32,
     fail_topics: Vec<String>,
+    fail_payload_topics: Vec<String>,
     fail_subscribes: u32,
     last_message_id: u32,
     hold_subacks: bool,
@@ -41,7 +42,10 @@ struct MockInner {
 }
 
 impl MockInner {
-    fn refuses_publish_on(&mut self, topic: &str) -> bool {
+    fn refuses_publish_on(&mut self, topic: &str, payload: &[u8]) -> bool {
+        if !payload.is_empty() && self.fail_payload_topics.iter().any(|failing| failing == topic) {
+            return true;
+        }
         if self.fail_publishes > 0 {
             self.fail_publishes -= 1;
             return true;
@@ -189,6 +193,14 @@ impl MockMqttClient {
         self.lock().fail_topics.push(topic.to_string());
     }
 
+    pub fn refuse_payloads_on(&self, topic: &str) {
+        self.lock().fail_payload_topics.push(topic.to_string());
+    }
+
+    pub fn accept_payloads(&self) {
+        self.lock().fail_payload_topics.clear();
+    }
+
     pub fn fail_next_subscribes(&self, n: u32) {
         self.lock().fail_subscribes = n;
     }
@@ -274,7 +286,7 @@ impl MqttClient for MockMqttHandle {
         if !g.connected {
             return Err(MqttError::NotConnected);
         }
-        if g.refuses_publish_on(topic) {
+        if g.refuses_publish_on(topic, payload) {
             return Err(MqttError::Rejected(-1));
         }
         g.published.push(PublishedMessage {

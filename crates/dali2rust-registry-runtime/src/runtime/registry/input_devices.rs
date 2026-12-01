@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use dali2rust_contracts::msg::{
-    Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind,
+    ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind,
 };
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
 use dali2rust_domain::registry::HaInputInstanceView;
@@ -435,6 +435,7 @@ impl RegistryStore {
     ) -> bool {
         let key = (progress.registry_adapter_id, progress.short_address);
         let mut g = self.write_inner();
+        let born = !g.input_devices.contains_key(&key);
         let Some(record) = admit_input_device(&mut g.input_devices, key, progress.presence_unproven)
         else {
             return false;
@@ -443,8 +444,12 @@ impl RegistryStore {
             return false;
         }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
+        let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
         self.dirty.mark_input_devices_dirty();
+        if placed {
+            self.dirty.mark_cluster_placement_dirty();
+        }
         true
     }
 
@@ -503,7 +508,7 @@ impl RegistryStore {
             .input_devices
             .values()
             .filter(|record| record.adapter_id == adapter_id)
-            .map(InputDeviceSummary::from_record)
+            .map(|record| InputDeviceSummary::from_record(&g, record))
             .collect();
         insertion_sort_by(&mut out, |a, b| a.short_address > b.short_address);
         out
@@ -539,12 +544,14 @@ pub struct InputDeviceSummary {
     pub instance_count: u8,
     pub first_instance_type: Option<u8>,
     pub ha_expose: bool,
+    pub ha_on_cluster: bool,
     pub last_seen_ms: Option<u64>,
     pub last_event_at_ms: Option<u64>,
 }
 
 impl InputDeviceSummary {
-    fn from_record(record: &InputDeviceRecord) -> Self {
+    fn from_record(inner: &Inner, record: &InputDeviceRecord) -> Self {
+        let placed = ClusterPlacementEntity::InputDevice(record.short_address);
         Self {
             adapter_id: record.adapter_id,
             short_address: record.short_address,
@@ -556,6 +563,7 @@ impl InputDeviceSummary {
             version_number: record.version_number,
             first_instance_type: record.instances.first().and_then(|i| i.instance_type),
             ha_expose: record.ha_expose,
+            ha_on_cluster: inner.cluster_placement.ha_on_cluster(record.adapter_id, placed),
             last_seen_ms: record.last_seen_ms,
             last_event_at_ms: record
                 .instances
@@ -792,7 +800,7 @@ impl RegistryStore {
         let g = self.read_inner();
         let record = g.input_devices.get(&(adapter_id, short_address))?;
         Some(InputDeviceDetail {
-            summary: InputDeviceSummary::from_record(record),
+            summary: InputDeviceSummary::from_record(&g, record),
             notes: record.notes.clone(),
             nvm_settling_until_ms: record.nvm_settling_until_ms,
             manual_config_changed_at_ms: record.manual_config_changed_at_ms,

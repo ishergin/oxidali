@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use dali2rust_contracts::msg::{GroupMetadataUpdateCommand};
+use dali2rust_contracts::bus::command_envelope;
+use dali2rust_contracts::msg::{fixed_text_64, BusCommandPayload, ClusterPlacementEntity, GroupMetadataUpdateCommand, Origin};
 use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
@@ -12,24 +13,26 @@ use serde_json::Value;
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{
-    dispatch_and_wait_for_success, CorrelationIdAllocator,
+    dispatch_and_wait_for_success, publish_batch_and_wait_for_success, CorrelationIdAllocator,
 };
+use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::group_state::{
     GroupHttpState, GroupMembershipMatrixDto, GroupMetadataApplyWatch,
     GroupDto, GroupsListBody,
 };
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::{
-    declare_handler_shell, declare_matrix_write_handler, declare_metadata_patch_handler,
-    declare_read_handler,
+    declare_handler_shell, declare_matrix_write_handler, declare_read_handler,
 };
 use crate::http::handlers::common::{
     publish_matrix_series,
     accepted_correlation_response, accepted_operation_response, cap_accepts_color_mode, json_err,
     json_stream_dto, parse_adapter_id, parse_json_body, parse_resource_id_param, parse_typed_body,
     write_json_array_items,
-    parse_metadata_name,
+    parse_metadata_name, wait_apply_counter, APPLY_WATCH_BUDGET_MS,
 };
+
+const ONE_APPLY: u32 = 1;
 use crate::http::target_state_request::{GroupTargetRequest, TargetStateBody};
 use crate::http::types::HttpResponse;
 use crate::http::handlers::common::{check_body_keys, publish_apply_execute, reject_if_apply_active};
@@ -79,22 +82,84 @@ declare_read_handler! {
     },
 }
 
-declare_metadata_patch_handler! {
-    GroupPatchHandler,
-    state: GroupHttpState,
-    watch: GroupMetadataApplyWatch,
-    watch_load: group_metadata_applied_load,
-    data: GroupPatchData,
-    id: parse_group_id,
-    parse: parse_group_patch_data,
-    command: GroupMetadataUpdateCommand { group_id, ha_entity_enabled },
-    origin: Some(dali2rust_contracts::msg::Origin::Api),
-    echo: |state: &Arc<dyn GroupHttpState>, adapter_id, group_id| {
-        match state.group_dto(adapter_id, group_id) {
+declare_handler_shell! {
+    GroupPatchHandler {
+        publisher: BusPublisher,
+        slots: Arc<PendingConfirmationSlots>,
+        correlation: Arc<CorrelationIdAllocator>,
+        state: Arc<dyn GroupHttpState>,
+        apply_watch: Arc<dyn GroupMetadataApplyWatch>,
+        bus_id: BusId,
+        timeout_ms: u64,
+    }
+}
+
+pub struct GroupPatchData {
+    patch_mask: u8,
+    name: Option<String>,
+    ha_flag: Option<bool>,
+    ha_device: Option<bool>,
+}
+
+impl GroupPatchHandler {
+    fn frame(&self, payload: impl Into<BusCommandPayload>) -> (u64, BusFrame) {
+        let correlation_id = self.correlation.next_id();
+        let command = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(Origin::Api), payload);
+        (correlation_id, BusFrame::command(command))
+    }
+
+    fn build_batch(&self, adapter_id: u8, group_id: u8, data: &GroupPatchData) -> Vec<(u64, BusFrame)> {
+        let metadata = (data.patch_mask != 0).then(|| GroupMetadataUpdateCommand {
+            adapter_id,
+            group_id,
+            patch_mask: data.patch_mask,
+            name: fixed_text_64(data.name.as_deref().unwrap_or("")),
+            ha_entity_enabled: data.ha_flag.unwrap_or(false),
+        });
+        let ha_device = data.ha_device.map(|on| ha_device_placement(adapter_id, ClusterPlacementEntity::Group(group_id), on));
+        let metadata = metadata.map(BusCommandPayload::from).into_iter();
+        metadata.chain(ha_device.map(BusCommandPayload::from)).map(|payload| self.frame(payload)).collect()
+    }
+}
+
+impl crate::http::handlers::common::MutatingHandler for GroupPatchHandler {
+    type Validated = (u8, u8, GroupPatchData);
+    type Executed = (u8, u8);
+
+    fn expected_method(&self) -> &'static str {
+        "PATCH"
+    }
+
+    fn validate(&self, params: &HashMap<String, String>, body: &[u8]) -> Result<Self::Validated, HttpResponse> {
+        let adapter_id = parse_adapter_id(self.state.adapter_count(), params)?;
+        let group_id = parse_group_id(params)?;
+        let value = parse_json_body(body)?;
+        let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
+        let data = parse_group_patch_data(object)?;
+        if data.patch_mask == 0 && data.ha_device.is_none() {
+            return Err(json_err(400, "empty_patch"));
+        }
+        Ok((adapter_id, group_id, data))
+    }
+
+    fn execute(&self, (adapter_id, group_id, data): Self::Validated) -> Result<(u8, u8), HttpResponse> {
+        let before = self.apply_watch.group_metadata_applied_load();
+        let batch = self.build_batch(adapter_id, group_id, &data);
+        publish_batch_and_wait_for_success(&self.publisher, &self.slots, self.timeout_ms, batch)?;
+        if data.patch_mask != 0 {
+            let watch = Arc::clone(&self.apply_watch);
+            let budget_ms = APPLY_WATCH_BUDGET_MS.min(self.timeout_ms);
+            wait_apply_counter(move || watch.group_metadata_applied_load(), before, ONE_APPLY, budget_ms)?;
+        }
+        Ok((adapter_id, group_id))
+    }
+
+    fn respond(&self, (adapter_id, group_id): (u8, u8)) -> HttpResponse {
+        match self.state.group_dto(adapter_id, group_id) {
             Some(dto) => json_stream_dto(dto),
             None => json_err(404, "not_found"),
         }
-    },
+    }
 }
 
 declare_read_handler! {
@@ -298,8 +363,12 @@ fn parse_group_patch_data(
         patch_mask: 0,
         name: None,
         ha_flag: None,
+        ha_device: None,
     };
-    check_body_keys(object, &["name", "ha_entity_enabled"], GROUP_READ_ONLY_KEYS)?;
+    check_body_keys(object, &["name", "ha_entity_enabled", "ha_device"], GROUP_READ_ONLY_KEYS)?;
+    if let Some(value) = object.get("ha_device") {
+        data.ha_device = Some(parse_ha_device(value)?);
+    }
     if let Some(value) = object.get("name") {
         data.name = Some(parse_metadata_name(value)?);
         data.patch_mask |= GroupMetadataUpdateCommand::PATCH_NAME;

@@ -23,6 +23,7 @@ pub const CLUSTER_SCENE_PARTS_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
+pub const HA_DELIVERED_SLICE_VERSION: u32 = 1;
 
 
 
@@ -193,6 +194,28 @@ pub struct PersistableClusterPlacementRow {
 pub struct PersistableClusterPlacementSlice {
     pub adapters: Vec<PersistableClusterPlacementRow>,
     pub ha_cluster_new_entities: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PersistableHaEntities {
+    pub lamps: u64,
+    pub groups: u16,
+    pub scene_select: bool,
+    pub input_devices: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableHaDeliveredRow {
+    pub adapter_id: u8,
+    pub controller: PersistableHaEntities,
+    pub cluster: PersistableHaEntities,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableHaDeliveredSlice {
+    pub identity: u32,
+    pub cluster_tag: u32,
+    pub adapters: Vec<PersistableHaDeliveredRow>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

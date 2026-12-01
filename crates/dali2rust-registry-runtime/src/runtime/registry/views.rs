@@ -93,7 +93,7 @@ pub(crate) fn virtual_lamp_view_from_parts(
     virtual_lamp_id: u8,
     vl: &VlRecord,
     physical_rec: Option<&PhysicalDeviceRecord>,
-    cluster_lamp: bool,
+    (cluster_lamp, ha_on_cluster): (bool, bool),
 ) -> VirtualLampView {
     let (dt_eff, dt_src) = resolve_effective_device_type(physical_rec);
     let (cm_eff, cm_src) = resolve_effective_color_mode(physical_rec);
@@ -113,6 +113,7 @@ pub(crate) fn virtual_lamp_view_from_parts(
         binding_short: binding_sa,
         ha_entity_enabled: vl.ha_entity_enabled,
         cluster_lamp,
+        ha_on_cluster,
         state,
         capabilities,
         color_temperature_range: physical_rec.and_then(|pr| {

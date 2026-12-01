@@ -3,6 +3,7 @@ use std::sync::Arc;
 use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
+    ClusterPlacementEntity, ClusterPlacementUpdateCommand,
     Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
@@ -13,6 +14,7 @@ use serde_json::Value;
 use crate::http::handler::ApiHandler;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::publish_batch_and_wait_for_success;
+use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, json_err_with_message, json_stream_dto,
     check_body_keys, parse_adapter_id, parse_body_object, parse_resource_id_param,
@@ -317,13 +319,16 @@ impl InputDeviceActionHandler {
 
     fn patch_metadata(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
         let (short_address, _) = self.device(adapter_id, params)?;
-        let (meta, notes) = parse_metadata_patch(body, adapter_id, short_address)?;
-        let mut batch = Vec::with_capacity(2);
+        let MetadataPatch { meta, notes, ha_device } = parse_metadata_patch(body, adapter_id, short_address)?;
+        let mut batch = Vec::with_capacity(3);
         if meta.patch_mask != 0 {
             batch.push(self.frame(meta));
         }
         if let Some(notes) = notes {
             batch.push(self.frame(notes));
+        }
+        if let Some(ha_device) = ha_device {
+            batch.push(self.frame(ha_device));
         }
         self.publish_confirmed(batch)?;
         let (_, mut dto) = self.device(adapter_id, params)?;
@@ -648,13 +653,22 @@ fn parse_notes_patch(
     }))
 }
 
-fn parse_metadata_patch(
-    body: &[u8],
-    adapter_id: u8,
-    short_address: u8,
-) -> Result<(InputDeviceMetadataUpdateCommand, Option<InputDeviceNotesUpdateCommand>), HttpResponse>
-{
-    let writable = ["name", "ha_expose", "notes"];
+struct MetadataPatch {
+    meta: InputDeviceMetadataUpdateCommand,
+    notes: Option<InputDeviceNotesUpdateCommand>,
+    ha_device: Option<ClusterPlacementUpdateCommand>,
+}
+
+fn parse_ha_device_patch(json: &Value, adapter_id: u8, short_address: u8) -> Result<Option<ClusterPlacementUpdateCommand>, HttpResponse> {
+    let Some(value) = json.get("ha_device") else {
+        return Ok(None);
+    };
+    let on = parse_ha_device(value)?;
+    Ok(Some(ha_device_placement(adapter_id, ClusterPlacementEntity::InputDevice(short_address), on)))
+}
+
+fn parse_metadata_patch(body: &[u8], adapter_id: u8, short_address: u8) -> Result<MetadataPatch, HttpResponse> {
+    let writable = ["name", "ha_expose", "notes", "ha_device"];
     let json = Value::Object(parse_body_object(body, &writable, DEVICE_READ_ONLY_KEYS)?);
     let mut cmd = InputDeviceMetadataUpdateCommand {
         registry_adapter_id: adapter_id,
@@ -678,10 +692,11 @@ fn parse_metadata_patch(
         cmd.patch_mask |= PATCH_HA_EXPOSE;
     }
     let notes = parse_notes_patch(&json, adapter_id, short_address)?;
-    if cmd.patch_mask == 0 && notes.is_none() {
+    let ha_device = parse_ha_device_patch(&json, adapter_id, short_address)?;
+    if cmd.patch_mask == 0 && notes.is_none() && ha_device.is_none() {
         return Err(json_err(400, "empty_patch"));
     }
-    Ok((cmd, notes))
+    Ok(MetadataPatch { meta: cmd, notes, ha_device })
 }
 
 #[cfg(test)]
@@ -732,7 +747,7 @@ mod tests {
 
     #[test]
     fn notes_ride_their_own_command_because_of_the_wire_budget() {
-        let (meta, notes) = ok(parse_metadata_patch(
+        let MetadataPatch { meta, notes, .. } = ok(parse_metadata_patch(
             br#"{"name":"panel","notes":"hall"}"#,
             0,
             3,
@@ -744,8 +759,17 @@ mod tests {
 
     #[test]
     fn a_null_name_clears_rather_than_sets_empty() {
-        let (meta, _) = ok(parse_metadata_patch(br#"{"name":null}"#, 0, 3));
+        let MetadataPatch { meta, .. } = ok(parse_metadata_patch(br#"{"name":null}"#, 0, 3));
         assert_eq!(meta.patch_mask & PATCH_CLEAR_NAME, PATCH_CLEAR_NAME);
         assert_eq!(meta.patch_mask & PATCH_NAME, 0);
+    }
+
+    #[test]
+    fn the_home_assistant_device_alone_is_a_patch_of_its_own_command() {
+        let MetadataPatch { meta, notes, ha_device } = ok(parse_metadata_patch(br#"{"ha_device":"cluster"}"#, 1, 3));
+        assert_eq!((meta.patch_mask, notes), (0, None));
+        let expected = ha_device_placement(1, ClusterPlacementEntity::InputDevice(3), true);
+        assert_eq!(ha_device, Some(expected));
+        assert!(parse_metadata_patch(br#"{"ha_device":"elsewhere"}"#, 1, 3).is_err());
     }
 }

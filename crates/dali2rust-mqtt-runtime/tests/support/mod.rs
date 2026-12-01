@@ -6,13 +6,13 @@ use dali2rust_bus::{
     PublishResult,
 };
 use dali2rust_contracts::msg::{
-    BusEventPayload, HomeAssistantDiscoveryPublishCommand, LightSetpoint, Origin,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, HaHome, HomeAssistantDiscoveryPublishCommand, LightSetpoint, Origin,
     RuntimeObservation,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupView, HaInputInstanceView, HaInputView, HaLampView,
-    HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
+    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaInputInstanceView, HaInputView, HaLampView,
+    HaPlacementView, HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
 pub mod cluster;
@@ -75,6 +75,8 @@ pub struct StubHaReadPort {
     id_spans: Mutex<(u8, u8)>,
     active_scene: Mutex<Option<u8>>,
     served_adapters: Mutex<Vec<u8>>,
+    placements: Mutex<Vec<((u8, ClusterPlacementEntity), HaPlacementView)>>,
+    held: Mutex<bool>,
 }
 
 const LAMP_ID_SPAN: u8 = 64;
@@ -102,7 +104,32 @@ impl StubHaReadPort {
             id_spans: Mutex::new((LAMP_ID_SPAN, GROUP_ID_SPAN)),
             active_scene: Mutex::new(None),
             served_adapters: Mutex::new(vec![0]),
+            placements: Mutex::new(Vec::new()),
+            held: Mutex::new(false),
         })
+    }
+
+    fn placement_slot<T>(&self, key: (u8, ClusterPlacementEntity), edit: impl FnOnce(&mut HaPlacementView) -> T) -> T {
+        let mut placements = self.placements.lock().unwrap();
+        let at = placements.iter().position(|(held, _)| *held == key).unwrap_or_else(|| {
+            placements.push((key, HaPlacementView::on_controller()));
+            placements.len() - 1
+        });
+        edit(&mut placements[at].1)
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the placement files place entities")]
+    pub fn place(&self, adapter_id: u8, entity: ClusterPlacementEntity, wanted: Option<ClusterIdentity>) {
+        self.placement_slot((adapter_id, entity), |view| view.wanted = wanted);
+    }
+
+    pub fn record_delivered(&self, adapter_id: u8, entity: ClusterPlacementEntity, delivered: Option<HaHome>) {
+        self.placement_slot((adapter_id, entity), |view| view.delivered = delivered);
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the placement files hold slices")]
+    pub fn hold_placement(&self, held: bool) {
+        *self.held.lock().unwrap() = held;
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file recalls scenes")]
@@ -290,6 +317,12 @@ impl HaPublishReadPort for StubHaReadPort {
     fn ha_active_scene(&self, adapter_id: u8) -> Option<u8> {
         (*self.active_scene.lock().unwrap()).filter(|_| self.serves(adapter_id))
     }
+
+    fn ha_placement(&self, adapter_id: u8, entity: ClusterPlacementEntity) -> HaPlacementView {
+        let held = *self.held.lock().unwrap();
+        let view = self.placement_slot((adapter_id, entity), |view| view.clone());
+        HaPlacementView { held, ..view }
+    }
 }
 
 pub fn enabled_settings() -> HomeAssistantSettingsView {
@@ -389,6 +422,7 @@ fn spawn_bridge_on(
             reg.subscribe_events(64, dali2rust_contracts::msg::EVENT_VARIANT_NAMES),
         )
     });
+    let cmd_rx = relay_ledger(cmd_rx, Arc::clone(&read_port));
     let (mock, bundle) = MockMqttClient::bundle();
     let link = bundle.client.link();
     let counters = Arc::new(MqttCounters::default());
@@ -425,6 +459,21 @@ fn spawn_bridge_on(
         _host: host,
         _worker: worker,
     }
+}
+
+fn relay_ledger(bus: std::sync::mpsc::Receiver<BusFrame>, port: Arc<StubHaReadPort>) -> std::sync::mpsc::Receiver<BusFrame> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(frame) = bus.recv() {
+            if let BusFrame::Command(command) = &frame {
+                if let BusCommandPayload::HomeAssistantDeviceMovedCommand(moved) = &command.payload {
+                    port.record_delivered(moved.adapter_id, moved.entity, moved.home);
+                }
+            }
+            let _ = tx.send(frame);
+        }
+    });
+    rx
 }
 
 #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]
