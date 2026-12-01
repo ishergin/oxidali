@@ -170,7 +170,7 @@ apply групп адаптера `0` — `409 group_apply_in_progress`; apply �
 | Пустой состав канала без части | `409 conflict`, `message: cluster_part_empty`, `channel` |
 | Пустой состав связанной части | `409 conflict`, `message: cluster_part_empty`, `channel`, `adapter_id`, `group_id` |
 | Лампа не привязана | `409 conflict`, `message: cluster_lamp_unbound`, `adapter_id`, `virtual_lamp_id` |
-| Переданный пакет или пакет соседу называет лампу, которая не лампа кластера | `409 conflict`, `message: lamp_not_shared`, `virtual_lamp_id` |
+| Переданный пакет или пакет соседу добавляет в часть лампу, которая не лампа кластера (её член части остаётся) | `409 conflict`, `message: lamp_not_shared`, `virtual_lamp_id` |
 | Неприменённые правки групп | `409 conflict`, `message: cluster_group_edits_pending`, `group_id` |
 | Идёт другой пакет / apply групп | `409 conflict`, `message: cluster_lamps_in_progress` / `group_apply_in_progress` |
 | Имя или столбец матрицы группы канала на экране групп | `409 conflict`, `message: cluster_group_linked`, `channel`, `adapter_id`, `group_id` |

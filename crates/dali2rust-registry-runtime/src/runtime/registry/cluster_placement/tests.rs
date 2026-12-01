@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
     VirtualLampConfigUpdateCommand,
 };
 use dali2rust_domain::registry::ClusterLampReadPort;
-use dali2rust_platform::slice_store::SliceKey;
+use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 use super::super::virtual_lamps::VlRecord;
@@ -215,12 +215,53 @@ fn the_earlier_flag_is_spent_only_once_the_placement_it_became_is_written() {
     let second = boot(&slices);
     assert_eq!(shared(&second), (1 << 1, 1 << 2), "a failed placement write keeps the flag for the next start");
     slices.refuse_writes_to(None);
+    let before = slices.written().len();
     second.flush_dirty_slices(&slices);
+    assert_eq!(placement_then_settings(&slices, before), Some(true), "the spent flag is written after its placement");
 
     let third = boot(&slices);
     assert_eq!(shared(&third), (1 << 1, 1 << 2), "the written placement holds");
     assert!(!third.read_inner().cluster_legacy_accept_single_lamps);
-    assert!(!third.dirty.take_cluster_settings_dirty(), "the spent flag was written after its placement");
+}
+
+fn placement_then_settings(slices: &ProbeStore, from: usize) -> Option<bool> {
+    let written = slices.written().split_off(from);
+    let at = |key| written.iter().position(|written| *written == key);
+    Some(at(SliceKey::ClusterPlacement)? < at(SliceKey::ClusterSettings)?)
+}
+
+fn store_bytes(slices: &ProbeStore, key: SliceKey, bytes: &[u8]) {
+    let mut session = slices.inner.begin_write(key).expect("a session");
+    session.append(bytes).expect("appended");
+    session.commit().expect("committed");
+}
+
+#[test]
+fn a_placement_slot_that_does_not_decode_carries_the_earlier_flag_like_a_missing_one() {
+    let slices = upgraded_slices(&[(0, 1), (1, 2)]);
+    let row = PersistableClusterPlacementRow {
+        adapter_id: 0,
+        cluster_lamps: 0,
+        ha_cluster_lamps: 0,
+        ha_cluster_groups: 0,
+        ha_cluster_scene_select: false,
+        ha_cluster_input_devices: 0,
+    };
+    let twice = PersistableClusterPlacementSlice { adapters: vec![row.clone(), row], ha_cluster_new_entities: false };
+    store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&twice));
+    let store = boot(&slices);
+    assert_eq!(shared(&store), (1 << 1, 1 << 2));
+    assert!(store.read_inner().cluster_legacy_accept_single_lamps, "spent only once the placement is written");
+}
+
+#[test]
+fn a_stored_placement_makes_the_earlier_flag_inert_without_writing_the_settings_back() {
+    let slices = upgraded_slices(&[(0, 1)]);
+    store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&PersistableClusterPlacementSlice::default()));
+    let store = boot(&slices);
+    assert_eq!(shared(&store), (0, 0), "a stored placement is not carried over");
+    assert!(!store.read_inner().cluster_legacy_accept_single_lamps);
+    assert!(!store.dirty.take_cluster_settings_dirty(), "a pulled copy of the settings is not rewritten");
 }
 
 fn read_held_again(store: &RegistryStore, slices: &ProbeStore) {
@@ -243,9 +284,10 @@ fn a_placement_written_while_the_earlier_flag_waits_is_held_back_until_the_flag_
         slices.fail_reads_of(None);
         read_held_again(&store, &slices);
         assert_eq!(shared(&store), ((1 << 1) | (1 << 2), 1 << 2), "{label}");
+        let before = slices.written().len();
         store.flush_dirty_slices(&slices);
+        assert_eq!(placement_then_settings(&slices, before), Some(true), "{label}: the spent flag was written");
         let rebooted = boot(&slices);
         assert_eq!(shared(&rebooted), ((1 << 1) | (1 << 2), 1 << 2), "{label}");
-        assert!(!rebooted.dirty.take_cluster_settings_dirty(), "{label}: the spent flag was written");
     }
 }

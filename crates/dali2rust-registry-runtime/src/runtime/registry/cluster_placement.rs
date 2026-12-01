@@ -195,6 +195,10 @@ impl RegistryStore {
         Carry::Carried
     }
 
+    pub(crate) fn forget_accept_single_lamps(&self) {
+        self.write_inner().cluster_legacy_accept_single_lamps = false;
+    }
+
     pub(crate) fn spend_accept_single_lamps(&self) {
         let spent = std::mem::take(&mut self.write_inner().cluster_legacy_accept_single_lamps);
         if spent {

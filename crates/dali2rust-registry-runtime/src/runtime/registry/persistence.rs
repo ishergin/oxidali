@@ -1192,10 +1192,10 @@ fn hydrate_cluster_placement_slice(store: &RegistryStore, slices: &dyn SliceStor
     match outcome {
         SlotOutcome::Loaded => {
             info!("persistence: loaded cluster placement");
-            store.spend_accept_single_lamps();
+            store.forget_accept_single_lamps();
         }
-        SlotOutcome::Missing => carry_accept_single_lamps(store),
-        SlotOutcome::Rejected | SlotOutcome::Unread => {}
+        SlotOutcome::Missing | SlotOutcome::Rejected => carry_accept_single_lamps(store),
+        SlotOutcome::Unread => {}
     }
 }
 

@@ -107,7 +107,7 @@ fn reload_written(
     written: Written,
     adapter_count: u8,
 ) -> Imported {
-    let watch = store.watch_reload(&written.keys, adapter_count);
+    let watch = store.watch_reload(&watched(&written.keys), adapter_count);
     let reloaded = reload_on_hydration_stack(store, persistence.slices.as_ref(), adapter_count);
     written.keys.iter().for_each(|key| persistence.foreign.imported(*key));
     let Ok(counts) = reloaded else {
@@ -117,6 +117,11 @@ fn reload_written(
     };
     let replaced = store.replaced_entities(watch);
     Imported { written: true, counts: Some(counts), failure: written.failure, replaced }
+}
+
+fn watched(written: &[SliceKey]) -> Vec<SliceKey> {
+    let carries = written.contains(&SliceKey::ClusterSettings) && !written.contains(&SliceKey::ClusterPlacement);
+    written.iter().copied().chain(carries.then_some(SliceKey::ClusterPlacement)).collect()
 }
 
 fn validate_and_write(

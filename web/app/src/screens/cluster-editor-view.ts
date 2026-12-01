@@ -17,7 +17,7 @@ import { lampAddress } from './cluster-lamps-view.js'
 
 export const GROUPS_PER_BUS = 16
 
-export type PickState = 'in' | 'other' | 'free' | 'unbound'
+export type PickState = 'in' | 'other' | 'free' | 'unbound' | 'not_shared'
 
 export interface PickRow {
   id: number
@@ -32,6 +32,10 @@ export function channelsText(lamp: ClusterLamp, except: number, nameOf: (n: numb
   return others.map((c) => `${recordLabel('channel', c.number)}${nameOf(c.number) ? ` ${nameOf(c.number)}` : ''}`).join(', ')
 }
 
+export function offered(row: PickRow): boolean {
+  return row.state !== 'in' && row.state !== 'unbound' && row.state !== 'not_shared'
+}
+
 export function pickRows(lamps: ClusterLamp[], number: number, shown: number[], nameOf: (n: number) => string): PickRow[] {
   return lamps
     .filter((l) => l.cluster_address.adapter === ADAPTER)
@@ -44,6 +48,10 @@ export function pickRows(lamps: ClusterLamp[], number: number, shown: number[], 
         return { id, address, name, state: 'unbound' as const, also: why }
       }
       if (shown.includes(id)) return { id, address, name, state: 'in' as const, also: 'in this channel' }
+      if (l.source !== 'own' && !l.shared) {
+        const why = `not a cluster lamp of node ${l.cluster_address.node}: made one on its Virtual lamps screen`
+        return { id, address, name, state: 'not_shared' as const, also: why }
+      }
       const others = channelsText(l, number, nameOf)
       if (others) return { id, address, name, state: 'other' as const, also: `also ${others} · costs node ${l.cluster_address.node} one more group` }
       return { id, address, name, state: 'free' as const, also: '' }

@@ -131,7 +131,7 @@ async fn board_sends_state(world: &mut DaliWorld, mac: String, page: u8, set: u3
     rig(world).speaker(hardware_address(&mac)).speak(|header| state_datagram(header, at, &specs));
 }
 
-// CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-210 CLU-227 CLU-228 CLU-230 CLU-300 CLU-302 CLU-304 CLU-308 CLU-356 CLU-357 CLU-358 CLU-359 CLU-391 CLU-392 CLU-394
+// CLU-200 CLU-201 CLU-202 CLU-203 CLU-204 CLU-205 CLU-210 CLU-227 CLU-228 CLU-230 CLU-300 CLU-302 CLU-304 CLU-308 CLU-356 CLU-357 CLU-358 CLU-359 CLU-391 CLU-392 CLU-394 CLU-398
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends lamp info page (\d+) of set (\d+) as (the last page|a page before the last) with (\[.*\])$"#)]
 async fn board_sends_info(world: &mut DaliWorld, mac: String, page: u8, set: u32, last: String, json: String) {
     let specs: Vec<InfoSpec> = serde_json::from_str(&json).expect("a JSON array of lamp info elements");
