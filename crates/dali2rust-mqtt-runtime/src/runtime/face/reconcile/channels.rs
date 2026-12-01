@@ -5,7 +5,7 @@ use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
-use super::{digest, ChannelMark, FaceSync, SelectMark};
+use super::{digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
 
 const CHANNEL_PUBLISHES: u32 = 3;
@@ -86,28 +86,26 @@ impl FaceSync {
 
     fn show_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, scenes: &[ClusterRecordDto]) -> bool {
         let config = face_scene_select_discovery_json(&self.topics, &self.device(), scenes);
-        if self.scenes == SelectMark::Shown(digest(&config)) {
+        if self.scenes == Some(digest(&config)) {
             return true;
         }
-        let fresh = !matches!(self.scenes, SelectMark::Shown(_));
+        let fresh = self.scenes.is_none();
         if !self.spend_publish(out, topic, &config, true) {
             return false;
         }
-        self.scenes = SelectMark::Shown(digest(&config));
+        self.scenes = Some(digest(&config));
         let state_topic = self.topics.scene_select_topic("state");
         let retain = out.settings.retain_state;
         !fresh || self.spend_publish(out, &state_topic, SCENE_SELECT_NONE, retain)
     }
 
     fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str) -> bool {
-        match self.scenes {
-            SelectMark::Absent => return true,
-            SelectMark::Unknown if out.ports.cluster.info.record_write_block().is_err() => return false,
-            SelectMark::Unknown | SelectMark::Shown(_) => {}
+        if self.scenes.is_none() {
+            return true;
         }
         let retracted = self.spend_publish(out, topic, "", true);
         if retracted {
-            self.scenes = SelectMark::Absent;
+            self.scenes = None;
         }
         retracted
     }

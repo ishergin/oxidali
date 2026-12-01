@@ -16,6 +16,7 @@ use support::{enabled_settings, runtime_frame, spawn_bridge_in_cluster, Harness,
 
 const WAIT_S: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(2);
+const READS_TO_A_TURN_AFTER_THE_SET: u32 = 2;
 const NEIGHBOUR: u8 = 1;
 const NEIGHBOUR_LAMP: u8 = 12;
 const OWN_LAMP: u8 = 3;
@@ -206,23 +207,6 @@ fn a_cluster_scene_is_one_option_of_the_cluster_s_scene_select() {
     let topic = "homeassistant/select/dali-cluster-00c0ffee/scene_select/config";
     wait_for_any(&face.mock, topic);
     assert_eq!(json_on(&face.mock, topic)["options"], serde_json::json!(["None", "Evening"]));
-}
-
-#[test]
-fn a_face_without_scenes_retracts_the_scene_select_once_and_only_after_its_cluster_was_heard() {
-    let world = two_node_world();
-    edit_node(&world, NEIGHBOUR, |node| node.scenes.clear());
-    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
-    cluster.set_block_settled(false);
-    let face = spawn_bridge_in_cluster(StubSettings::new(settings_of("ctl1")), StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
-    wait_for_any(&face.mock, CHANNEL_CONFIG);
-    let mock = Arc::clone(&face.mock);
-    assert!(remains_false_for(move || !mock.published_on(SCENES_CONFIG).is_empty(), QUIET), "a cluster not yet heard keeps the select");
-    cluster.set_block_settled(true);
-    wait_for_payload(&face.mock, SCENES_CONFIG, "");
-    let mock = Arc::clone(&face.mock);
-    assert!(remains_false_for(move || mock.published_on(SCENES_CONFIG).len() > 1, QUIET), "the select is retracted once");
-    assert!(face.mock.published_on(SCENES_CONFIG).iter().all(|message| message.retain));
 }
 
 #[test]
@@ -424,7 +408,7 @@ fn a_rule_following_the_cluster_s_availability_does_not_cost_the_new_face_its_su
 }
 
 fn wait_for_a_turn_on_the_standing(cluster: &Arc<FakeCluster>) {
-    let after_set = cluster.face_reads() + 2;
+    let after_set = cluster.face_reads() + READS_TO_A_TURN_AFTER_THE_SET;
     wait_until({ let cluster = Arc::clone(cluster); move || cluster.face_reads() >= after_set }, WAIT_S);
 }
 

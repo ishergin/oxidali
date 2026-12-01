@@ -194,7 +194,7 @@ fn broker_configs(theirs: &MockMqttClient, ours: &MockMqttClient, cluster: &str)
 }
 
 // CLU-370 CLU-371
-#[then(regex = r#"^the broker shared with the second controller should eventually hold (\d+) discovery configs? of cluster "([^"]*)"$"#)]
+#[then(regex = r#"^the broker should eventually hold (\d+) discovery configs? of cluster "([^"]*)" once this controller has published over the second controller$"#)]
 async fn shared_broker_configs(world: &mut DaliWorld, count: usize, name: String) {
     let cluster = cluster_of(&name);
     let (theirs, ours) = (Arc::clone(&second(world).mqtt), Arc::clone(world.mqtt_mock()));
@@ -203,12 +203,9 @@ async fn shared_broker_configs(world: &mut DaliWorld, count: usize, name: String
 }
 
 // MQTT-042
-#[then(regex = r#"^MQTT should have no discovery config of cluster "([^"]*)" but the retracted scene select$"#)]
+#[then(regex = r#"^MQTT should have no discovery config of cluster "([^"]*)"$"#)]
 async fn no_cluster_config(world: &mut DaliWorld, name: String) {
     let cluster = cluster_of(&name);
-    let select = format!("/select/{cluster}/scene_select/config");
-    let published = world.mqtt_mock().published();
-    let configs: Vec<&PublishedMessage> = published.iter().filter(|message| is_cluster_config(&message.topic, &cluster)).collect();
-    let retraction = |message: &&PublishedMessage| message.topic.ends_with(&select) && message.payload.is_empty() && message.retain;
-    assert!(configs.iter().all(retraction), "a cluster without channels or scenes published {configs:?}");
+    let configs: Vec<String> = world.mqtt_mock().published().into_iter().map(|message| message.topic).filter(|topic| is_cluster_config(topic, &cluster)).collect();
+    assert!(configs.is_empty(), "a cluster without channels or scenes published {configs:?}");
 }

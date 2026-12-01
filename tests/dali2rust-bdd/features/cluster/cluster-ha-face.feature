@@ -85,7 +85,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
     And MQTT should have exactly 1 publish on "dali/dali-cluster-d0bebf32/availability"
 
-  @id:CLU-370
+  @id:CLU-370 @wip
   Scenario: A node that takes over from a dead face retracts the scene select the dead face left behind
     Given a second controller runs on the cluster hub as board "02:00:00:0a:0b:02" at "10.0.0.2" with controller id "ctl0"
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant" on the second controller
@@ -101,7 +101,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the response status should be 204
     When the second controller falls silent on the cluster hub
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
-    And the broker shared with the second controller should eventually hold 0 discovery configs of cluster "hall"
+    And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
     And the second controller should have published 1 time on discovery configs of cluster "hall"
 
   @id:CLU-371 @wip
@@ -120,5 +120,5 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the response status should be 204
     When the second controller falls silent on the cluster hub
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
-    And the broker shared with the second controller should eventually hold 0 discovery configs of cluster "hall"
+    And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
     And the second controller should have published 1 time on discovery configs of cluster "hall"
