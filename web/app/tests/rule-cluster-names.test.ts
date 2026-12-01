@@ -146,6 +146,7 @@ test('the cache rereads a node it never read or failed to read, not one it holds
   const held = names({ lamps: new Map([[1, read<ClusterLamp>([])], [2, { kind: 'failed', items: [] }]]), channels: 'failed' })
   assert.deepEqual(unreadOf(held, { lamps: [1, 2, 3], inputs: [1, 4], records: true }), { lamps: [2, 3], inputs: [4], records: true })
   assert.equal(unreadOf(names(), { lamps: [], inputs: [], records: true }).records, false)
+  assert.equal(unreadOf({ ...names(), scenes: 'failed' }, { lamps: [], inputs: [], records: true }).records, true)
 })
 
 test('name reads run one at a time, and a read already waiting is not queued twice', async () => {

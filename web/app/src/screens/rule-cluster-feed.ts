@@ -32,6 +32,7 @@ type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
 type NodeKind = 'lamps' | 'inputs'
 
 const HTTP_NOT_FOUND = 404
+const RECORDS_KEY = 'records'
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
 const LOADERS: Record<NodeKind, (node: number) => Promise<unknown[]>> = {
   lamps: async (node) => (await api.clusterNodeLamps(node)).lamps,
@@ -61,26 +62,38 @@ function keptRecords(got: ClusterRecord[] | null, before: RecordsRead): RecordsR
 }
 
 function nameReads(setNames: SetNames, enqueue: Enqueue) {
+  const epochs = new Map<string, number>()
+  const epochOf = (key: string) => epochs.get(key) ?? 0
+  const bump = (key: string) => epochs.set(key, epochOf(key) + 1)
+  const read = (key: string, task: (current: () => boolean) => Promise<void>) =>
+    enqueue(key, async () => {
+      const at = epochOf(key)
+      await task(() => epochOf(key) === at)
+    })
   const records = () =>
-    enqueue('records', async () => {
+    read(RECORDS_KEY, async (current) => {
       const channels = await settle(() => api.clusterRecords('channel'))
       const scenes = await settle(() => api.clusterRecords('scene'))
-      setNames((n) => ({ ...n, channels: keptRecords(channels, n.channels), scenes: keptRecords(scenes, n.scenes) }))
+      if (current()) setNames((n) => ({ ...n, channels: keptRecords(channels, n.channels), scenes: keptRecords(scenes, n.scenes) }))
     })
   const node = (kind: NodeKind, n: number) =>
-    enqueue(`${kind}:${n}`, async () => {
-      const read = await readNode(kind, n)
-      setNames((now) => ({ ...now, [kind]: new Map(now[kind] as Map<number, NodeNames<never>>).set(n, read) }))
+    read(`${kind}:${n}`, async (current) => {
+      const got = await readNode(kind, n)
+      if (current()) setNames((now) => ({ ...now, [kind]: new Map(now[kind] as Map<number, NodeNames<never>>).set(n, got) }))
     })
   const forget = (kind: NodeKind, nodes: number[]) => {
     if (nodes.length === 0) return
+    nodes.forEach((n) => bump(`${kind}:${n}`))
     setNames((now) => {
       const map = new Map(now[kind] as Map<number, NodeNames<never>>)
       nodes.forEach((n) => map.delete(n))
       return { ...now, [kind]: map }
     })
   }
-  const forgetRecords = () => setNames((now) => ({ ...now, channels: null, scenes: null }))
+  const forgetRecords = () => {
+    bump(RECORDS_KEY)
+    setNames((now) => ({ ...now, channels: null, scenes: null }))
+  }
   const wanted = (want: Wanted) => {
     if (want.records) records()
     want.lamps.forEach((n) => node('lamps', n))
@@ -125,20 +138,25 @@ function useOwnRefresh(wantRef: { current: Wanted }, frames: { current: Frames }
     const own = ownNode(frames.current)
     if (own !== null && wantRef.current.inputs.includes(own)) reads.node('inputs', own)
   }
-  const refresh = () => {
-    const now = Date.now()
-    if (now - lastAt.current < NAMES_FRESH_MS) return
-    lastAt.current = now
+  const sweep = () => {
     const own = ownNode(frames.current)
     if (wantRef.current.records) reads.records()
     if (own !== null && wantRef.current.lamps.includes(own)) reads.node('lamps', own)
     ownInputs()
   }
-  return { refresh, ownInputs }
+  const refresh = () => {
+    const now = Date.now()
+    if (now - lastAt.current < NAMES_FRESH_MS) return
+    lastAt.current = now
+    sweep()
+  }
+  return { refresh, sweep, ownInputs }
 }
 
 export function useClusterNames(refs: ClusterRef[]): { names: ClusterNames; refreshOwn: () => void } {
   const [names, setNames] = useState<ClusterNames>(EMPTY)
+  const namesRef = useRef(names)
+  namesRef.current = names
   const want = wantedOf(refs)
   const wantRef = useRef(want)
   wantRef.current = want
@@ -154,7 +172,11 @@ export function useClusterNames(refs: ClusterRef[]): { names: ClusterNames; refr
     else takeFrame(event, wantRef.current, frames.current, reads)
     return true
   }
-  useLive(async () => reads.wanted(wantRef.current), ['cluster', 'input'], { onEvent, intervalMs: RECONCILE_MS })
+  const reconcile = async () => {
+    reads.wanted(unreadOf(namesRef.current, wantRef.current))
+    own.sweep()
+  }
+  useLive(reconcile, ['cluster', 'input'], { onEvent, intervalMs: RECONCILE_MS })
   const key = `${want.lamps}|${want.inputs}|${want.records}`
   const firstKey = useRef(key)
   useEffect(() => {

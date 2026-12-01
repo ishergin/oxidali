@@ -244,7 +244,6 @@ export function lampNamesMoved(before: ClusterLampsNode[] | null, after: Cluster
     .map((n) => n.node)
 }
 
-
 export type Enqueue = (key: string, task: () => Promise<void>) => void
 
 export function serialQueue(): Enqueue {
@@ -275,6 +274,6 @@ export function unreadOf(names: ClusterNames, want: Wanted): Wanted {
   return {
     lamps: want.lamps.filter((n) => needsRead(names.lamps.get(n))),
     inputs: want.inputs.filter((n) => needsRead(names.inputs.get(n))),
-    records: want.records && !Array.isArray(names.channels),
+    records: want.records && !(Array.isArray(names.channels) && Array.isArray(names.scenes)),
   }
 }
