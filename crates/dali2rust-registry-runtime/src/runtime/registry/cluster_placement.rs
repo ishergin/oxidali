@@ -4,7 +4,7 @@ use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
 };
 use dali2rust_domain::registry::GROUP_COUNT;
-use dali2rust_platform::slice_store::StoreError;
+use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
 use super::groups::VIRTUAL_LAMP_COUNT;
 use super::persistence_slices::{
@@ -124,10 +124,17 @@ pub(crate) fn is_cluster_lamp(inner: &Inner, adapter_id: u8, lamp: u8) -> bool {
     inner.cluster_placement.cluster_lamps(adapter_id) & lamp_bit(lamp) != 0 && inner.lamps.contains_key(&(adapter_id, lamp))
 }
 
-pub(crate) fn lamp_record(inner: &mut Inner, adapter_id: u8, lamp: u8) -> (&mut VlRecord, bool) {
-    let born = !inner.lamps.contains_key(&(adapter_id, lamp));
+pub(crate) fn lamp_record(inner: &mut Inner, adapter_id: u8, lamp: u8, held: bool) -> (&mut VlRecord, bool) {
+    let born = !held && !inner.lamps.contains_key(&(adapter_id, lamp));
     let unplaced = born && inner.cluster_placement.forget_lamp(adapter_id, lamp);
     (inner.lamps.entry((adapter_id, lamp)).or_default(), unplaced)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Carry {
+    Nothing,
+    Waiting,
+    Carried,
 }
 
 pub(crate) struct PlacementApplied {
@@ -156,6 +163,26 @@ impl RegistryStore {
             self.dirty.mark_cluster_placement_dirty();
         }
         Ok(PlacementApplied { lamp: lamp.filter(|_| changed) })
+    }
+
+    pub(crate) fn lamps_held(&self, adapter_id: u8) -> bool {
+        self.dirty.held().holds(SliceKey::VirtualLamps { adapter_id })
+    }
+
+    pub(crate) fn carry_accept_single_lamps(&self) -> Carry {
+        let mut g = self.write_inner();
+        if !g.cluster_legacy_accept_single_lamps {
+            return Carry::Nothing;
+        }
+        if self.dirty.withheld.virtual_lamps() != 0 {
+            return Carry::Waiting;
+        }
+        g.cluster_legacy_accept_single_lamps = false;
+        share_every_lamp(&mut g);
+        drop(g);
+        self.dirty.mark_cluster_placement_dirty();
+        self.dirty.mark_cluster_settings_dirty();
+        Carry::Carried
     }
 
     pub(crate) fn forget_lamp_placement(&self, adapter_id: u8, lamp: u8) {
@@ -215,16 +242,12 @@ pub(crate) fn hydrate_cluster_placement_inner(inner: &mut Inner, slice: &Persist
     inner.cluster_placement = stored_placement(slice).unwrap_or_default();
 }
 
-pub(crate) fn carry_accept_single_lamps(inner: &mut Inner) -> bool {
-    if !std::mem::take(&mut inner.cluster_legacy_accept_single_lamps) {
-        return false;
-    }
+fn share_every_lamp(inner: &mut Inner) {
     let adapters: Vec<u8> = inner.lamps.keys().map(|(adapter_id, _)| *adapter_id).collect();
     for adapter_id in adapters {
         let lamps = lamps_of(inner, adapter_id);
         inner.cluster_placement.share(adapter_id, lamps);
     }
-    true
 }
 
 #[cfg(test)]

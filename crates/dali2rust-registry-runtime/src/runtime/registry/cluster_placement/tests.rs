@@ -56,6 +56,7 @@ fn a_lamp_that_does_not_exist_and_a_setting_that_does_not_fit_are_refused() {
     let group = command(0, Entity::Group(16), Setting::HaDevice, true);
     assert_eq!(store.apply_cluster_placement(&group).err(), Some((ErrorCode::InvalidValue, PLACEMENT_REFUSED)));
     assert!(!store.dirty.take_cluster_placement_dirty());
+    assert_eq!(store.read_inner().cluster_placement, ClusterPlacement::default(), "a refusal leaves no row behind");
 }
 
 #[test]
@@ -109,24 +110,51 @@ fn a_slice_naming_an_adapter_twice_or_out_of_range_does_not_decode() {
 #[test]
 fn the_earlier_node_wide_flag_shares_every_existing_lamp_and_nothing_else() {
     let store = store_with_lamps(&[(0, 1), (0, 5), (1, 2)]);
-    assert!(!carry_accept_single_lamps(&mut store.write_inner()), "without the flag nothing is carried");
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing, "without the flag nothing is carried");
     store.write_inner().cluster_legacy_accept_single_lamps = true;
-    assert!(carry_accept_single_lamps(&mut store.write_inner()));
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Carried);
     assert_eq!(store.cluster_shared_lamps(0), (1 << 1) | (1 << 5));
     assert_eq!(store.cluster_shared_lamps(1), 1 << 2);
     assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), (1 << 1) | (1 << 5));
     assert!(!store.read_inner().cluster_legacy_accept_single_lamps, "the flag is carried once and cleared");
-    assert!(!carry_accept_single_lamps(&mut store.write_inner()), "a second carry changes nothing");
+    assert!(store.dirty.take_cluster_settings_dirty(), "the cleared flag is written back");
+    assert!(store.dirty.take_cluster_placement_dirty(), "the carried placement is written");
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing, "a second carry changes nothing");
 }
 
 #[test]
 fn the_earlier_flag_on_a_node_without_lamps_is_spent_and_a_lamp_made_later_is_not_shared() {
     let store = store_with_lamps(&[]);
     store.write_inner().cluster_legacy_accept_single_lamps = true;
-    assert!(carry_accept_single_lamps(&mut store.write_inner()), "the flag is spent with no lamp to carry it to");
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Carried, "the flag is spent with no lamp to carry it to");
     store.apply_virtual_lamp_config_patch(0, 4, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
-    assert!(!carry_accept_single_lamps(&mut store.write_inner()));
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Nothing);
     assert_eq!(store.cluster_shared_lamps(0), 0);
+}
+
+#[test]
+fn the_earlier_flag_waits_while_a_virtual_lamp_slice_is_unread() {
+    let store = store_with_lamps(&[(0, 1)]);
+    store.write_inner().cluster_legacy_accept_single_lamps = true;
+    store.dirty.withheld.settle(SliceKey::VirtualLamps { adapter_id: 1 }, true);
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Waiting);
+    assert!(store.read_inner().cluster_legacy_accept_single_lamps, "the flag is kept for a start that reads every lamp");
+    assert_eq!(store.cluster_shared_lamps(0), 0);
+    assert!(!store.dirty.take_cluster_settings_dirty());
+    store.dirty.withheld.settle(SliceKey::VirtualLamps { adapter_id: 1 }, false);
+    assert_eq!(store.carry_accept_single_lamps(), Carry::Carried);
+    assert_eq!(store.cluster_shared_lamps(0), 1 << 1);
+}
+
+#[test]
+fn a_lamp_edited_while_its_slice_is_unread_keeps_its_stored_flag() {
+    let store = store_with_lamps(&[(0, 3)]);
+    assert!(share(&store, 0, 3, true).is_ok());
+    store.write_inner().lamps.remove(&(0, 3));
+    store.dirty.withheld.settle(SliceKey::VirtualLamps { adapter_id: 0 }, true);
+    store.apply_virtual_lamp_config_patch(0, 3, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
+    assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), 1 << 3);
+    assert!(is_cluster_lamp(&store.read_inner(), 0, 3));
 }
 
 #[test]

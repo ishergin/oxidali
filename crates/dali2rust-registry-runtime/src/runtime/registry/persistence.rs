@@ -14,7 +14,7 @@ use crate::runtime::registry::input_devices::{
 };
 
 use super::cluster_copies::{decode_channel_copies, decode_scene_copies};
-use super::cluster_placement::decode_cluster_placement;
+use super::cluster_placement::{decode_cluster_placement, Carry};
 use super::cluster_parts::{decode_channel_parts, decode_scene_parts};
 use super::cluster_settings::decode_cluster_settings;
 use super::dali_settings::decode_dali_settings_slice;
@@ -344,12 +344,12 @@ impl crate::runtime::registry::store::RegistryStore {
         self.flush_dali_settings_if_dirty(slices);
         self.flush_redundancy_settings_if_dirty(slices);
         self.flush_display_settings_if_dirty(slices);
+        self.flush_cluster_placement_if_dirty(slices);
         self.flush_cluster_settings_if_dirty(slices);
         self.flush_cluster_channel_parts_if_dirty(slices);
         self.flush_cluster_scene_parts_if_dirty(slices);
         self.flush_cluster_channel_copies_if_dirty(slices);
         self.flush_cluster_scene_copies_if_dirty(slices);
-        self.flush_cluster_placement_if_dirty(slices);
         self.flush_policies_if_dirty(slices);
         self.flush_home_assistant_settings_if_dirty(slices);
         self.flush_input_devices_if_dirty(slices);
@@ -1185,13 +1185,14 @@ fn hydrate_cluster_placement_slice(store: &RegistryStore, slices: &dyn SliceStor
 }
 
 fn carry_accept_single_lamps(store: &RegistryStore) {
-    let carried = crate::runtime::registry::cluster_placement::carry_accept_single_lamps(&mut store.write_inner());
-    if carried {
-        info!("persistence: no cluster placement stored; accept_single_lamps made every lamp a cluster lamp");
-        store.dirty.mark_cluster_placement_dirty();
-        store.dirty.mark_cluster_settings_dirty();
-    } else {
-        info!("persistence: no cluster placement stored");
+    match store.carry_accept_single_lamps() {
+        Carry::Carried => {
+            info!("persistence: no cluster placement stored; accept_single_lamps made every lamp a cluster lamp");
+        }
+        Carry::Waiting => {
+            info!("persistence: no cluster placement stored; accept_single_lamps waits for unread virtual lamps");
+        }
+        Carry::Nothing => info!("persistence: no cluster placement stored"),
     }
 }
 

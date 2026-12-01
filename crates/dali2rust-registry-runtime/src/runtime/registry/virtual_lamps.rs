@@ -68,6 +68,7 @@ impl RegistryStore {
         virtual_lamp_id: u8,
         physical_short_address: u8,
     ) -> bool {
+        let held = self.lamps_held(adapter_id);
         let mut g = self.write_inner();
         if !g
             .physical_devices
@@ -82,7 +83,7 @@ impl RegistryStore {
         }) {
             return false;
         }
-        let (e, unplaced) = lamp_record(&mut g, adapter_id, virtual_lamp_id);
+        let (e, unplaced) = lamp_record(&mut g, adapter_id, virtual_lamp_id, held);
         let previous_short = e.binding_short.replace(physical_short_address);
         let (groups_changed, scenes_changed) =
             readopt_for_binding(&mut g, adapter_id, virtual_lamp_id, previous_short, physical_short_address);
@@ -147,8 +148,9 @@ impl RegistryStore {
         name: Option<&str>,
         ha_entity_enabled: bool,
     ) {
+        let held = self.lamps_held(adapter_id);
         let mut g = self.write_inner();
-        let (e, unplaced) = lamp_record(&mut g, adapter_id, virtual_lamp_id);
+        let (e, unplaced) = lamp_record(&mut g, adapter_id, virtual_lamp_id, held);
         if patch_mask & VirtualLampConfigUpdateCommand::PATCH_NAME != 0 {
             if let Some(n) = name {
                 e.name = fixed_text_64(n);
