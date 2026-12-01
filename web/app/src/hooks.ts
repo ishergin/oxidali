@@ -6,7 +6,7 @@ import { mutateBusy, notify } from './toast'
 
 export const DEFAULT_POLL_MS = 5000
 
-const RECONCILE_MS = 60_000
+export const RECONCILE_MS = 60_000
 
 const REFETCH_DEBOUNCE_MS = 150
 
