@@ -58,8 +58,18 @@ the cluster's availability topic when it becomes the face and answers an `offlin
 there with `online`. Leaving the face for another face retracts nothing and publishes
 nothing on the cluster topic; leaving it while no node takes it over, or renaming the
 cluster, publishes `offline` there and retracts the channels and the scene select at the
-face's pace; a face whose bridge stops publishes `offline` there and retracts nothing. A
-face that dies without leaving leaves `online` on the cluster topic.
+face's pace; a face whose bridge stops publishes `offline` there and retracts nothing.
+
+A face that dies cannot leave, and its will is on its own topic. Every other node of the
+cluster sees it fall silent: the next live node with the setting on becomes the face and
+publishes the same entities on the same topics with the same bytes, `online` included;
+with no such node, a node that saw the face fall silent publishes `offline` on the cluster
+topic when it sees that and again in each new bridge session while it lasts. A node states
+only a silence; a face that turns its cluster off or becomes a standby stops sending
+datagrams, so its neighbours see it fall silent and repeat the retained `offline` its own
+leave publishes; so does a successor's clean leave while the dead face's board is still
+shown. A face that is in fact alive, cut off only from the cluster's datagrams,
+answers that `offline` with `online`.
 
 ### Shared prefixes
 
@@ -77,10 +87,15 @@ publishes the same channels under the same topics.
   subscribes to or unsubscribes from the cluster's command topics and never reconnects for
   it.
 - A Home Assistant installation shows each node as its own device and the cluster as one
-  more, the latter only while some node is the face. A node whose bridge is off or has no
+  more, the latter only while some node is the face and the cluster has a channel or a
+  scene. A node whose bridge is off or has no
   broker is not in Home Assistant at all; no other node shows its lamps or inputs.
 - A channel or cluster-scene command sent while no node is subscribed to the cluster's
   command topics is lost; the face's design bounds that gap during a handover.
+- The setting in hello does not say the node reaches the broker. A live node with the
+  setting on that has no broker session is the face nobody sees: its neighbours state
+  nothing, and the retained `online` of a face that died before it stays until a node with
+  a broker becomes the face.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

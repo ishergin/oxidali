@@ -345,7 +345,7 @@
 |---|---|
 | `state` | `off` — кластер выключен; `no_address` — нет аренды адреса или MAC; `bind_failed` — порт не привязан, попытка повторяется раз в период пульса; `standby` — резервная плата: слушает, не передаёт; `listening` — первые два периода после привязки, номер ещё не занят; `waiting` — номер держит плата другой инсталляции; `running` — узел держит номер. |
 | `node_number`, `wire` | Номер узла и номер провода, который узел называет в пульсе. |
-| `home_assistant_face` | Лицо кластера в Home Assistant: `{state, node}`, `state` — `off`, `pending`, `publishing`, `another_node_publishes`, `conflict` или `face_silent`, `node` — узел лица для трёх последних, иначе `null` ([`home-assistant-face.md`](../../runtime-modules/cluster/home-assistant-face.md)). |
+| `home_assistant_face` | Кто публикует общее кластера в Home Assistant: `{state, node}`, `state` — `off`, `pending`, `publishing` или `another_node_publishes`, `node` — его номер для последнего, иначе `null` ([`home-assistant-face.md`](../../runtime-modules/cluster/home-assistant-face.md)). |
 | `board` | Имя платы `dali-xxxxxx` по MAC; `null` без MAC. |
 | `boot_epoch` | Эпоха загрузки в заголовке каждого кадра этой платы; `null`, пока плата не отправила ни одного кадра. |
 | `wire_owner` | Хозяин провода — живой узел с наименьшими номером и MAC среди называющих этот провод, кроме узлов цепочки (`wire_chain`): `{node, board, this_node}`; `null` — никто. |

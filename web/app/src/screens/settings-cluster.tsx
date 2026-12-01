@@ -41,7 +41,7 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, sendFieldsOnFreshRead, withoutSent } from './field-edits'
-import { clusterPageFaceLine } from './home-assistant-view'
+import { ownPublisherLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
 
@@ -118,10 +118,18 @@ function StatusRows({ own, storedPort }: { own: ClusterOwn | undefined; storedPo
 }
 
 function FaceRow({ own }: { own: ClusterOwn | undefined }) {
-  const face = clusterPageFaceLine(own)
+  const face = ownPublisherLine(own)
   if (!face) return null
   return (
-    <FieldRow label="Home Assistant" hint={<a href="#/settings/home-assistant">Settings &rsaquo; Home Assistant</a>}>
+    <FieldRow
+      label="Home Assistant publisher"
+      hint={
+        <>
+          The node that publishes the cluster’s channels and scenes.{' '}
+          <a href="#/settings/home-assistant">Settings &rsaquo; Home Assistant</a>.
+        </>
+      }
+    >
       <VerdictChip v={face} />
     </FieldRow>
   )
@@ -217,7 +225,7 @@ function NodeRow({
         {nodeSummary(node, status.own).map((v) => (
           <VerdictChip key={v.text} v={v} />
         ))}
-        {showsHomeAssistant(node) && <span class="unit"> shows the cluster in Home Assistant</span>}
+        {showsHomeAssistant(node) && <span class="unit"> has cluster publishing on</span>}
       </td>
       <td class="acts-col">
         <RowActions node={node} readOnly={readOnly} armed={armed} onForget={onForget} />

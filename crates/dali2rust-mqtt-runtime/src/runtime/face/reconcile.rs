@@ -120,6 +120,11 @@ impl FaceSync {
         self.wake = true;
     }
 
+    fn note_records_moved(&mut self) {
+        self.note_channels_moved();
+        self.scenes_due = true;
+    }
+
     fn shown_channels(&self) -> u128 {
         self.channels.keys().fold(0, |mask, number| mask | 1_u128.checked_shl(u32::from(*number)).unwrap_or(0))
     }
@@ -141,10 +146,10 @@ impl FaceSync {
     fn sync_records(&mut self, out: &mut HaOut<'_>) {
         let mut reads = FACE_READS_PER_TURN;
         let view = ClusterView::read(out.ports.cluster.info.as_ref());
-        self.sync_channels(out, &view, &mut reads);
-        if self.channels_due == 0 && self.scenes_due && reads > 0 {
+        if self.scenes_due {
             self.sync_scenes(out, &view);
         }
+        self.sync_channels(out, &view, &mut reads);
     }
 }
 
@@ -172,6 +177,12 @@ pub(in crate::runtime) fn advance_face(out: &mut HaOut<'_>, now_ms: u32) {
 pub(in crate::runtime) fn wake_face(out: &mut HaOut<'_>) {
     if let Some(sync) = out.session.face.as_mut() {
         sync.note_channels_moved();
+    }
+}
+
+pub(in crate::runtime) fn wake_face_records(out: &mut HaOut<'_>) {
+    if let Some(sync) = out.session.face.as_mut() {
+        sync.note_records_moved();
     }
 }
 
