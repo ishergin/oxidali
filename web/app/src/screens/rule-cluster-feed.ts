@@ -120,7 +120,8 @@ export function useClusterNames(refs: ClusterRef[], queue: NameQueue): { names: 
   wantRef.current = want
   const frames = useRef<Frames>({ info: null, lamps: null, inputs: null })
   const reads = useNameReads(setNames, queue)
-  const [fresh] = useState(() => freshGate(Date.now, NAMES_FRESH_MS))
+  const [reconcileFresh] = useState(() => freshGate(Date.now, NAMES_FRESH_MS))
+  const [focusFresh] = useState(() => freshGate(Date.now, NAMES_FRESH_MS))
   const own = ownReads(wantRef, frames, reads)
   const onEvent = (event: WsEvent): boolean => {
     if (OWN_DEVICE_TYPES.has(event.type)) own.ownInputs()
@@ -128,7 +129,7 @@ export function useClusterNames(refs: ClusterRef[], queue: NameQueue): { names: 
     return true
   }
   const reconcile = async () => {
-    if (!fresh()) return
+    if (!reconcileFresh()) return
     reads.wanted(reconcileWant(namesRef.current, wantRef.current, connection.value === 'live'))
     own.sweep()
   }
@@ -139,7 +140,7 @@ export function useClusterNames(refs: ClusterRef[], queue: NameQueue): { names: 
     if (key !== firstKey.current) reads.wanted(unreadOf(names, want))
   }, [key])
   const refreshOwn = () => {
-    if (fresh()) own.sweep()
+    if (focusFresh()) own.sweep()
   }
   return { names, refreshOwn }
 }

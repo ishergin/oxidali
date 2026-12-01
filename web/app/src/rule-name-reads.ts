@@ -7,7 +7,9 @@ export type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
 
 export interface NameQueue {
   enqueue(key: string, task: () => Promise<void>): void
+  shared<T>(key: string, task: () => Promise<T>): Promise<T>
   run<T>(task: () => Promise<T>): Promise<T>
+  stop(): void
 }
 
 export interface NameLoaders {
@@ -17,23 +19,32 @@ export interface NameLoaders {
 
 const RECORDS_KEY = 'records'
 
+export const QUEUE_STOPPED = 'name reads stopped'
+
 export function nameQueue(): NameQueue {
-  const waiting = new Set<string>()
+  const waiting = new Map<string, Promise<unknown>>()
   let tail: Promise<unknown> = Promise.resolve()
+  let stopped = false
   const run = <T>(task: () => Promise<T>): Promise<T> => {
-    const done = tail.then(task)
+    const done = tail.then(() => (stopped ? Promise.reject(new Error(QUEUE_STOPPED)) : task()))
     tail = done.catch(() => undefined)
+    return done
+  }
+  const shared = <T>(key: string, task: () => Promise<T>): Promise<T> => {
+    const held = waiting.get(key)
+    if (held !== undefined) return held as Promise<T>
+    const done = run(async () => {
+      waiting.delete(key)
+      return task()
+    })
+    waiting.set(key, done)
     return done
   }
   const enqueue = (key: string, task: () => Promise<void>) => {
     if (waiting.has(key)) return
-    waiting.add(key)
-    void run(async () => {
-      waiting.delete(key)
-      await task()
-    }).catch(() => undefined)
+    void shared(key, task).catch(() => undefined)
   }
-  return { enqueue, run }
+  return { enqueue, shared, run, stop: () => void (stopped = true) }
 }
 
 export function freshGate(now: () => number, freshMs: number): () => boolean {

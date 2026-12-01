@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { ClusterLamp, ClusterRecord } from '../src/api/types.js'
 import type { ClusterNames, NodeNames } from '../src/rule-cluster-names.js'
-import { freshGate, nameQueue, type NameLoaders, nameReads, type NodeKind, reconcileWant } from '../src/rule-name-reads.js'
+import { freshGate, nameQueue, QUEUE_STOPPED, type NameLoaders, nameReads, type NodeKind, reconcileWant } from '../src/rule-name-reads.js'
 import { CH2, CS0, lamp } from './cluster-fixtures.js'
 
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
@@ -196,4 +196,48 @@ test('a fresh gate lets one read through per interval', () => {
   assert.equal(fresh(), false)
   now += 1
   assert.equal(fresh(), true)
+})
+
+test('a shared read that is still waiting is the answer to the next ask, not a second request', async () => {
+  const queue = nameQueue()
+  const held = gate()
+  const log: string[] = []
+  void queue.run(() => held.wait)
+  let runs = 0
+  const ask = () =>
+    queue.shared('registry', async () => {
+      runs += 1
+      log.push('registry')
+      return runs
+    })
+  const first = ask()
+  const second = ask()
+  assert.equal(first, second)
+  held.open()
+  assert.equal(await first, 1)
+  assert.equal(await ask(), 2)
+  assert.deepEqual(log, ['registry', 'registry'])
+})
+
+test('a stopped queue sends nothing more and says so to whoever waits', async () => {
+  const queue = nameQueue()
+  const held = gate()
+  const log: string[] = []
+  const first = queue.run(async () => {
+    log.push('first')
+    await held.wait
+    return 'first'
+  })
+  const later = queue.shared('registry', async () => {
+    log.push('registry')
+    return 'registry'
+  })
+  queue.enqueue('lamps:1', async () => void log.push('lamps:1'))
+  await tick()
+  queue.stop()
+  held.open()
+  assert.equal(await first, 'first')
+  await assert.rejects(later, new Error(QUEUE_STOPPED))
+  await tick()
+  assert.deepEqual(log, ['first'])
 })

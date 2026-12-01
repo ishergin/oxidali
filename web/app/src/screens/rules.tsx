@@ -220,10 +220,19 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
   )
 }
 
+const REGISTRY_NAMES_KEY = 'registry'
+
+function queuedRegistryNames(queue: NameQueue): () => Promise<RegistryNames> {
+  let latest: RegistryNames | null = null
+  return () =>
+    queue.shared(REGISTRY_NAMES_KEY, async () => {
+      latest = await fetchRegistryNames(latest)
+      return latest
+    })
+}
+
 function useRegistryNames(queue: NameQueue) {
-  const [source] = useState(() =>
-    freshSource((previous: RegistryNames | null) => queue.run(() => fetchRegistryNames(previous)), Date.now, NAMES_FRESH_MS),
-  )
+  const [source] = useState(() => freshSource(queuedRegistryNames(queue), Date.now, NAMES_FRESH_MS))
   const poll = usePoll(source, NAMES_RECONCILE_MS)
   return { data: poll.data, refresh: () => void poll.reload() }
 }
@@ -501,6 +510,7 @@ export function RulesScreen() {
   const taRef = useRef<HTMLTextAreaElement | null>(null)
   const caretTouched = useRef(false)
   const [nameReadQueue] = useState(nameQueue)
+  useEffect(() => () => nameReadQueue.stop(), [])
   const names = useRegistryNames(nameReadQueue)
   const completion = useNameCompletion(taRef, names.data, names.refresh)
 
