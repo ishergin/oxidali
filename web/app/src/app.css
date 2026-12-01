@@ -993,6 +993,14 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
   white-space: pre; overflow: auto; position: relative; z-index: 1; }
 .rules .errline { position: absolute; left: 0; right: 0; height: 20px;
   background: var(--err-soft); border-bottom: 1px dotted var(--err); pointer-events: none; }
+.rules .namemark { position: absolute; height: 0; border-bottom: 2px dotted var(--warn);
+  pointer-events: none; }
+.rules .nametip { position: absolute; z-index: 2; max-width: 360px; padding: 4px 8px;
+  background: var(--raised); border: 1px solid var(--border); border-radius: 6px;
+  font-size: 12px; line-height: 16px; color: var(--text); pointer-events: none; }
+.rules .nametip.up { transform: translateY(-100%); }
+.rules .nametip.stale { border-color: var(--warn); }
+.rules .nametip.unknown { color: var(--text-faint); }
 .rules .parse-msg { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px;
   color: var(--err); font-family: var(--mono); }
 
