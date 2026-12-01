@@ -6,7 +6,7 @@ use dali2rust_rules_model::{
 };
 
 use super::eval::{compare_i64, eval_value, EvalEnv, EvalResult, Unevaluable};
-use super::group_read::{channel_on, holds};
+use super::group_read::{channel_on, holds, read_channel};
 use super::exec::{clamp_kelvin, clamp_level, opt_level, prim_light, value_in, ExecEnv, Job};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::INPUT_VALUE_MASK_10BIT;
@@ -66,8 +66,8 @@ fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, 
 
 fn channel_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, channel: ClusterChannelRef, hold_hcl: bool) -> Acted {
     let port = sender(env.world)?;
-    let reading = port.channel(channel.number())?;
-    let verb = channel_verb(env, job, op, reading.any_on)?;
+    let reading = read_channel(port, channel.number(), ReadScope::Cluster)?;
+    let verb = channel_verb(env, job, op, reading.on)?;
     Ok(Some(Effect::ClusterLight { target: ClusterTarget::Channel(reading.record), verb, hold_hcl }))
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn scene(env: &ExecEnv<'_>, job: &Job, action: &ClusterSceneAction) -
     let record = port.scene(scene.number())?;
     let scope = match channel {
         None => ClusterRecallScope::Node,
-        Some(channel) => ClusterRecallScope::Channel(port.channel(channel.number())?.record),
+        Some(channel) => ClusterRecallScope::Channel(read_channel(port, channel.number(), ReadScope::Cluster)?.record),
     };
     Ok(Some(Effect::ClusterScene { scene: record, scope, hold_hcl: job.hold_hcl }))
 }

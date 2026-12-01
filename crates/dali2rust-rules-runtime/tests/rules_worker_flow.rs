@@ -54,9 +54,15 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
             .ok_or(dali2rust_rules_runtime::PartialReason::ClusterNodeSilent)
     }
 
-    fn channel(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterChannelReading> {
-        let record = dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK };
-        Ok(dali2rust_rules_runtime::ClusterChannelReading { record, any_on: None, reachable: None })
+    fn channels(
+        &self,
+        wanted: &[(u8, dali2rust_rules_model::ReadScope)],
+        out: &mut [dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterChannelReading>],
+    ) {
+        for (slot, &(number, _)) in out.iter_mut().zip(wanted) {
+            let record = dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK };
+            *slot = Ok(dali2rust_rules_runtime::ClusterChannelReading { record, on: None });
+        }
     }
 
     fn scene(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_contracts::msg::ClusterRecordRef> {
@@ -83,8 +89,8 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
         0
     }
 
-    fn group_channel(&self, _adapter: u8, _group: u8) -> Option<u8> {
-        None
+    fn linked_groups(&self) -> dali2rust_rules_runtime::LinkedGroups {
+        dali2rust_rules_runtime::LinkedGroups::default()
     }
 }
 

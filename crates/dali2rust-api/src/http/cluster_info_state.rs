@@ -300,6 +300,11 @@ impl<'a> ClusterView<'a> {
         (link != ClusterPartLink::Orphan).then_some(part.record.number)
     }
 
+    pub fn own_group_channels(&self) -> impl Iterator<Item = (u8, u8, u8)> + '_ {
+        let keys = self.state.part_keys(self.state.own_number(), ClusterRecordKind::Channel);
+        keys.iter().filter_map(|(adapter, group)| Some((adapter, group, self.own_group_channel(adapter, group)?)))
+    }
+
     fn counted_lit(&self, kind: ClusterRecordKind, held: ClusterNodePartDto) -> ChannelPartLit {
         let live = held.link == ClusterPartLink::Live;
         live.then(|| self.lit(kind, held).lit).flatten().unwrap_or(ChannelPartLit::UNHEARD)

@@ -5,8 +5,10 @@ use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{InputRef, RuleCompiler};
 
+use dali2rust_rules_model::ReadScope;
+
 use crate::runtime::cluster_port::{
-    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, OwnParts,
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, LinkedGroups, OwnParts,
     RulesClusterPort, MAX_OWN_PARTS,
 };
 use crate::runtime::engine::{Engine, EngineInput, GroupState, PartialReason, WorldSnapshot};
@@ -20,12 +22,13 @@ const MARK: ClusterBirthMark = ClusterBirthMark { generation: 1, nonce: 1 };
 struct Channel {
     linked: bool,
     number: u8,
+    mark: ClusterBirthMark,
     refusal: Option<PartialReason>,
     any_on: Option<bool>,
     reachable: Option<bool>,
 }
 
-const ALL_DARK: Channel = Channel { linked: true, number: CHANNEL, refusal: None, any_on: Some(false), reachable: Some(false) };
+const ALL_DARK: Channel = Channel { linked: true, number: CHANNEL, mark: MARK, refusal: None, any_on: Some(false), reachable: Some(false) };
 
 #[derive(Clone)]
 struct Port(Arc<Mutex<Channel>>);
@@ -55,10 +58,12 @@ impl RulesClusterPort for Port {
     fn lamp(&self, _node: u8, _adapter: u8, _lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
         Err(PartialReason::ClusterTargetUnknown)
     }
-    fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
+    fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
         let held = self.held();
-        let record = ClusterRecordRef { number, mark: MARK };
-        Ok(ClusterChannelReading { record, any_on: held.any_on, reachable: held.reachable })
+        for (slot, &(number, reads)) in out.iter_mut().zip(wanted) {
+            let on = if reads == ReadScope::Reachable { held.reachable } else { held.any_on };
+            *slot = Ok(ClusterChannelReading { record: ClusterRecordRef { number, mark: held.mark }, on });
+        }
     }
     fn scene(&self, _number: u8) -> ClusterRead<ClusterRecordRef> {
         Err(PartialReason::ClusterTargetUnknown)
@@ -72,9 +77,12 @@ impl RulesClusterPort for Port {
     fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
         0
     }
-    fn group_channel(&self, adapter: u8, group: u8) -> Option<u8> {
-        let held = self.held();
-        (held.linked && adapter == 0 && u16::from(group) == GROUP).then_some(held.number)
+    fn linked_groups(&self) -> LinkedGroups {
+        let (held, mut linked) = (self.held(), LinkedGroups::default());
+        if held.linked {
+            linked.link(0, u8::try_from(GROUP).unwrap_or(u8::MAX), held.number);
+        }
+        linked
     }
 }
 
@@ -83,6 +91,7 @@ struct Bench {
     engine: Engine,
     funnel: FunnelState,
     own_lit: bool,
+    active: bool,
     now_ms: u64,
 }
 
@@ -100,7 +109,7 @@ fn bench(channel: Channel) -> Bench {
     let mut funnel = FunnelState::default();
     funnel.set_cluster_watch(engine.cluster_watch());
     let port = Port(Arc::new(Mutex::new(channel)));
-    let mut bench = Bench { port, engine, funnel, own_lit: false, now_ms: 0 };
+    let mut bench = Bench { port, engine, funnel, own_lit: false, active: true, now_ms: 0 };
     bench.sweep();
     bench
 }
@@ -109,7 +118,7 @@ impl Bench {
     fn world(&self) -> WorldSnapshot {
         let group = GroupState { adapter_id: 0, id: GROUP, any_on: self.own_lit, all_off: !self.own_lit, member_count: 1 };
         let cluster = Some(ClusterReader(Arc::new(self.port.clone())));
-        WorldSnapshot { groups: vec![group], cluster, ..WorldSnapshot::empty(self.now_ms) }
+        WorldSnapshot { groups: vec![group], cluster, controller_active: self.active, ..WorldSnapshot::empty(self.now_ms) }
     }
 
     fn fired(&mut self, inputs: Vec<EngineInput<'_>>) -> Vec<String> {
@@ -165,6 +174,16 @@ fn a_linked_group_s_triggers_follow_the_channel_and_local_follows_the_own_wire()
     assert_eq!(b.own_wire(false), ["local off"], "a neighbour's part is still lit: the channel is not all off");
     b.port.set(Some(false), Some(false));
     assert_eq!(b.sweep(), ["cluster off", "reachable off"], "the neighbour's part goes dark");
+}
+
+#[test]
+fn the_standby_fires_no_group_trigger_read_from_the_channel() {
+    let mut b = bench(ALL_DARK);
+    b.active = false;
+    b.port.set(Some(true), Some(true));
+    assert_eq!(b.own_wire(true), ["local on"], "the own wire fires on the standby, the channel does not");
+    b.port.set(Some(false), Some(false));
+    assert_eq!(b.own_wire(false), ["local off"]);
 }
 
 #[test]
@@ -228,6 +247,20 @@ fn a_linking_or_an_unlinking_is_no_edge() {
     b.port.edit(|c| c.number = CHANNEL + 1);
     b.port.set(Some(false), Some(false));
     assert!(b.sweep().is_empty(), "a part moved to another channel starts a new baseline");
+}
+
+#[test]
+fn a_channel_recreated_under_the_same_number_starts_a_new_baseline() {
+    let source = format!("{RULES}rule \"channel on\" cooldown 0ms {{ when cluster.channel(9) becomes any_on do log(\"x\") }}");
+    let set = RulesLangV1.compile(&source, &StubResolver::permissive()).expect("fixture compiles");
+    let mut b = bench(ALL_DARK);
+    b.engine.set_rules(Some(set), 0);
+    b.funnel.set_cluster_watch(b.engine.cluster_watch());
+    b.sweep();
+    b.port.edit(|c| (c.mark, c.any_on, c.reachable) = (ClusterBirthMark { generation: 2, nonce: 7 }, Some(true), Some(true)));
+    assert!(b.sweep().is_empty(), "a deleted channel's dark is not the new record's baseline");
+    b.port.set(Some(false), Some(false));
+    assert_eq!(b.sweep(), ["cluster off", "reachable off"], "the new record moves from its own baseline");
 }
 
 #[test]

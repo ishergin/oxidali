@@ -6,7 +6,6 @@ mod counters;
 mod eval;
 mod exec;
 mod group_read;
-pub(crate) use group_read::{linked_channel, scoped_on};
 mod input;
 mod matching;
 mod outcome;
@@ -21,7 +20,7 @@ pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 pub use watch::ClusterWatch;
 pub use state::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
 pub use world::{
-    hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState,
+    hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState, LinkedCache,
     SunTimes, WallTime, WorldSnapshot,
 };
 

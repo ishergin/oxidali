@@ -10,7 +10,7 @@ use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{InputRef, LampRef, LightTarget, ReadScope, RuleCompiler};
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader,
-    Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, OwnPart, OwnParts, PartialReason,
+    Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, LinkedGroups, OwnPart, OwnParts, PartialReason,
     RulesClusterPort, WorldSnapshot, MAX_CHAIN_DEPTH, MAX_OWN_PARTS,
 };
 
@@ -64,10 +64,12 @@ impl RulesClusterPort for FakePort {
         held.lamps.get(&(node, adapter, lamp)).copied().ok_or(PartialReason::ClusterTargetUnknown)
     }
 
-    fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
+    fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
         let held = self.0.lock().expect("fake port");
-        let any_on = held.channels.get(&number).copied().ok_or(PartialReason::ClusterTargetUnknown)?;
-        Ok(ClusterChannelReading { record: record(number), any_on, reachable: any_on })
+        for (slot, &(number, _)) in out.iter_mut().zip(wanted) {
+            let on = held.channels.get(&number).copied().ok_or(PartialReason::ClusterTargetUnknown);
+            *slot = on.map(|on| ClusterChannelReading { record: record(number), on });
+        }
     }
 
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
@@ -98,8 +100,8 @@ impl RulesClusterPort for FakePort {
         self.0.lock().expect("fake port").part_nodes
     }
 
-    fn group_channel(&self, _adapter: u8, _group: u8) -> Option<u8> {
-        None
+    fn linked_groups(&self) -> LinkedGroups {
+        LinkedGroups::default()
     }
 }
 

@@ -209,7 +209,7 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"},{"channel_part":[0,5],"record":16,"mark":[1,5],"send":true,"accept":true}]
     And the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 1 as the last page with [{"part":5,"channel":16,"mark":[1,5],"commanded":true,"lit":1,"known":2,"members":2}]
     Then the JSON pointer "/state/on" at "/api/v1/cluster/channels/16" should eventually be "true"
-    When I PUT JSON {"base_revision":0,"source":"rule \"linked off\" {\n  when group(7) becomes all_off\n  do log(\"linked\")\n}\nrule \"linked on\" {\n  when group(7) becomes any_on\n  do log(\"linked on\")\n}\nrule \"own on\" {\n  when group(7, local) becomes any_on\n  do log(\"own on\")\n}\nrule \"own off\" {\n  when group(7, local) becomes all_off\n  do log(\"own off\")\n}\n"} to "/api/v1/rules"
+    When I PUT JSON {"base_revision":0,"source":"rule \"linked off\" {\n  when group(7) becomes all_off\n  do log(\"linked\")\n}\nrule \"linked on\" {\n  when group(7) becomes any_on\n  do log(\"linked on\")\n}\nrule \"own on\" {\n  when group(7, local) becomes any_on\n  do log(\"own on\")\n}\nrule \"own off\" {\n  when group(7, local) becomes all_off\n  do log(\"own off\")\n}\nrule \"barrier\" {\n  when http trigger\n  do log(\"barrier\")\n}\n"} to "/api/v1/rules"
     Then the response status should be 202
     And the last operation eventually succeeds
     When the board "02:00:00:0a:0b:02" sends lamp state page 0 of set 2 as the last page with [{"part":5,"channel":16,"mark":[1,5],"commanded":false,"lit":0,"known":2,"members":2}]
@@ -218,6 +218,8 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     And the rule "own off" should have fired 0 times
     When I PUT JSON {"power":"on","level":200} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
     Then the rule "own on" eventually has fired 1 time
+    When I POST JSON {} to "/api/v1/rules/barrier/run"
+    Then the rule "barrier" eventually has fired 1 time
     And the rule "linked off" should have fired 1 time
     And the rule "linked on" should have fired 0 times
 
@@ -240,7 +242,6 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     When the board "02:00:00:0a:0b:02" stops pulsing
     Then the JSON pointer "/state/known" at "/api/v1/cluster/channels/16" should eventually be "1"
     And the rule "reachable off" eventually has fired 1 time
-    And the rule "linked off" should have fired 0 times
     Given an open WebSocket connection
     And the WebSocket client is subscribed to "rules"
     When I POST JSON {} to "/api/v1/rules/check/run?dry=1"
@@ -250,3 +251,4 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     Then the response status should be 202
     And the rule "reach" eventually has fired 1 time
     And the rule "check" should have fired 0 times
+    And the rule "linked off" should have fired 0 times

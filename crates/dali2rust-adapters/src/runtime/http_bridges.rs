@@ -2213,10 +2213,10 @@ use dali2rust_api::http::cluster_info_state::ClusterView;
 use dali2rust_cluster_runtime::inputs::{DEVICE_SLOTS, INSTANCE_SLOTS};
 use dali2rust_contracts::msg::{ClusterBirthMark, PowerState, RulesPartialCause};
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
-use dali2rust_rules_model::InputRef;
+use dali2rust_rules_model::{InputRef, ReadScope};
 use dali2rust_rules_runtime::{
-    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, OwnPart, OwnParts, RulesClusterPort,
-    MAX_OWN_PARTS,
+    ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, LinkedGroups, OwnPart, OwnParts,
+    RulesClusterPort, MAX_OWN_PARTS,
 };
 
 pub(crate) fn heard_fresh(presence: &dyn ClusterPresenceReadPort, node: u8, mac: [u8; 6], fresh: bool) -> bool {
@@ -2298,12 +2298,11 @@ impl RulesClusterPort for RulesClusterBridge {
         Ok(rules_lamp_reading(&view).filter(|_| fresh))
     }
 
-    fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
+    fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
         let view = ClusterView::read(self.info.as_ref());
-        let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
-        let any_on = view.channel_state(&record).on;
-        let reachable = view.reachable_channel_state(&record).on;
-        Ok(ClusterChannelReading { record: rules_record_ref(&record), any_on, reachable })
+        for (slot, &(number, reads)) in out.iter_mut().zip(wanted) {
+            *slot = channel_reading(&view, number, reads);
+        }
     }
 
     fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
@@ -2333,10 +2332,24 @@ impl RulesClusterPort for RulesClusterBridge {
         ClusterView::read(self.info.as_ref()).part_nodes(kind, number)
     }
 
-    fn group_channel(&self, adapter: u8, group: u8) -> Option<u8> {
-        let reads = reads_channels(self.presence.own_status().mode);
-        reads.then(|| ClusterView::read(self.info.as_ref()).own_group_channel(adapter, group)).flatten()
+    fn linked_groups(&self) -> LinkedGroups {
+        let mut linked = LinkedGroups::default();
+        if reads_channels(self.presence.own_status().mode) {
+            for (adapter, group, channel) in ClusterView::read(self.info.as_ref()).own_group_channels() {
+                linked.link(adapter, group, channel);
+            }
+        }
+        linked
     }
+}
+
+fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> ClusterRead<ClusterChannelReading> {
+    let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+    let on = match reads {
+        ReadScope::Reachable => view.reachable_channel_state(&record).on,
+        ReadScope::Cluster | ReadScope::Local => view.channel_state(&record).on,
+    };
+    Ok(ClusterChannelReading { record: rules_record_ref(&record), on })
 }
 
 #[cfg(test)]

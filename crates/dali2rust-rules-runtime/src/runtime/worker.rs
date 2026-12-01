@@ -474,6 +474,7 @@ impl RulesWorker {
             hcl: crate::runtime::engine::hcl_per_target(self.world.hcl()),
             hcl_schedules: self.world.hcl_schedules(),
             cluster: self.cluster.clone(),
+            linked: crate::runtime::engine::LinkedCache::default(),
         }
     }
 

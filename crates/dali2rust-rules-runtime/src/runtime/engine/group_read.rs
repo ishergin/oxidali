@@ -2,25 +2,19 @@ use dali2rust_rules_model::{GroupAggregate, GroupRef, ReadScope};
 
 use super::outcome::PartialReason;
 use super::world::WorldSnapshot;
-use crate::runtime::cluster_port::{ClusterChannelReading, RulesClusterPort};
+use crate::runtime::cluster_port::{ClusterChannelReading, ClusterRead, RulesClusterPort};
 
 pub(crate) type Lit = Result<bool, PartialReason>;
 
-#[must_use]
-pub(crate) fn scoped_on(reading: ClusterChannelReading, reads: ReadScope) -> Option<bool> {
-    match reads {
-        ReadScope::Reachable => reading.reachable,
-        ReadScope::Cluster | ReadScope::Local => reading.any_on,
-    }
+pub(crate) fn read_channel(port: &dyn RulesClusterPort, number: u8, reads: ReadScope) -> ClusterRead<ClusterChannelReading> {
+    let mut out = [Err(PartialReason::ClusterTargetUnknown)];
+    port.channels(&[(number, reads)], &mut out);
+    let [reading] = out;
+    reading
 }
 
 pub(crate) fn channel_on(port: &dyn RulesClusterPort, number: u8, reads: ReadScope) -> Lit {
-    scoped_on(port.channel(number)?, reads).ok_or(PartialReason::ClusterStateUnknown)
-}
-
-#[must_use]
-pub(crate) fn linked_channel(port: Option<&dyn RulesClusterPort>, adapter: u8, group: u16) -> Option<u8> {
-    port?.group_channel(adapter, u8::try_from(group).ok()?)
+    read_channel(port, number, reads)?.on.ok_or(PartialReason::ClusterStateUnknown)
 }
 
 #[must_use]
@@ -28,9 +22,8 @@ pub(crate) fn channel_read(world: &WorldSnapshot, group: &GroupRef, reads: ReadS
     if reads == ReadScope::Local {
         return None;
     }
-    let port = world.cluster();
-    let number = linked_channel(port, group.adapter_id, group.id)?;
-    Some(port.map_or(Err(PartialReason::ClusterOff), |port| channel_on(port, number, reads)))
+    let number = world.linked_channel(group.adapter_id, group.id)?;
+    Some(channel_on(world.cluster()?, number, reads))
 }
 
 #[must_use]

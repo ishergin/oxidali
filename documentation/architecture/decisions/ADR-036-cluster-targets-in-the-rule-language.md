@@ -86,8 +86,8 @@ network, and the sender refuses a lamp command naming its own node.
 A group of this node that holds a part of a channel is that channel wherever a rule reads
 its state: a trigger (`becomes any_on`, `becomes all_off`), a condition (`any_on`,
 `all_off`) and a value (`.any_on`, `.all_off`). While the group holds a part and the
-cluster is on, the reading is the channel's aggregate; otherwise it is the own wire, as
-before. An optional second argument chooses the reading:
+cluster is on, the reading is the channel's aggregate; otherwise it is the own wire. An
+optional second argument chooses the reading:
 
 - `group(n)` is `group(n, cluster)`: every part of the channel. `any_on` holds once a
   known part is lit; `all_off` only when every part is known and dark; anything else is
@@ -117,8 +117,8 @@ channel is unknown, not lit, and `group(n, local)` is the reading that sees that
 An unknown reading makes the condition false, with `cluster_state_unknown` in the dry-run
 probe, and a value unevaluable. A trigger compares the reading with its last known value
 (see the engine below); its baseline is dropped when the group's part moves to another
-channel, the group is unlinked, the cluster stops reading channels or the channel's
-record cannot be found, so a change of source is no edge. A group read from its channel is a cluster trigger for the standby: it does not
+channel, the group is unlinked, the cluster stops reading channels, or the channel's
+record cannot be found or carries another birth mark, so a change of source is no edge. A group read from its channel is a cluster trigger for the standby: it does not
 fire there.
 
 The argument is an addition no stored text contains: saved documents compile to the
@@ -157,7 +157,7 @@ cache. The editor may offer a name and write the address.
   known value across an unknown gap, so the first known value after it is an edge when it
   differs: `all_off` under `cluster` fires when the silent neighbour is heard again dark,
   and a neighbour that returns with its part lit fires `any_on`; a record that cannot be
-  found drops it. A loaded rule takes the baselines of its groups and cluster targets when
+  found drops it, and a record recreated under the same number starts a new one. A loaded rule takes the baselines of its groups and cluster targets when
   it loads, so the first change after the load is an edge.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
   when that state is unknown; a channel's `toggle` decides by its lit members.

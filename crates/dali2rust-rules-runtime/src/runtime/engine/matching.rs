@@ -1,9 +1,8 @@
 use dali2rust_rules_model::{
-    CrossDirection, GroupAggregate, InputEventMatch, InputSelector, OccupancyState,
+    CrossDirection, GroupAggregate, GroupRef, InputEventMatch, InputSelector, OccupancyState,
     OnlineTransition, OverrideTransition, PowerTransition, ReadScope, Rule, Trigger, TriggerKind,
 };
 
-use super::group_read::linked_channel;
 use super::input::{EngineInput, InputEventKind};
 use super::state::{Volatile, INPUT_VALUE_MASK_10BIT};
 use super::world::WorldSnapshot;
@@ -272,21 +271,21 @@ fn group_matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldSnapsh
     let Trigger::GroupBecomes { group, becomes, reads } = trigger else {
         return false;
     };
-    let (adapter_id, group_id, any_on, was_any_on) = match *input {
-        EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on } => {
-            let channel_read = *reads != ReadScope::Local
-                && linked_channel(world.cluster(), group.adapter_id, group.id).is_some();
-            if channel_read {
-                return false;
-            }
-            (adapter_id, group_id, any_on, was_any_on)
-        }
+    let (adapter_id, group_id, any_on, was_any_on, from_channel) = match *input {
+        EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on } => (adapter_id, group_id, any_on, was_any_on, false),
         EngineInput::LinkedGroupChanged { adapter_id, group_id, reads: read, any_on, was_any_on, .. } if read == *reads => {
-            (adapter_id, group_id, any_on, was_any_on)
+            (adapter_id, group_id, any_on, was_any_on, true)
         }
         _ => return false,
     };
-    group.adapter_id == adapter_id && group.id == group_id && becomes_edge(*becomes, any_on, was_any_on)
+    group.adapter_id == adapter_id
+        && group.id == group_id
+        && (from_channel || !reads_its_channel(world, group, *reads))
+        && becomes_edge(*becomes, any_on, was_any_on)
+}
+
+fn reads_its_channel(world: &WorldSnapshot, group: &GroupRef, reads: ReadScope) -> bool {
+    reads != ReadScope::Local && world.linked_channel(group.adapter_id, group.id).is_some()
 }
 
 pub(crate) const fn becomes_edge(becomes: GroupAggregate, any_on: bool, was_any_on: bool) -> bool {

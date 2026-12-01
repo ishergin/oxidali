@@ -140,6 +140,8 @@ fn the_own_group_names_its_channel_unless_its_part_is_an_orphan() {
     let view = ClusterView::read(&nodes);
     assert_eq!(view.own_group_channel(0, GROUP), Some(RECORD));
     assert_eq!(view.own_group_channel(0, GROUP + 1), None, "a group without a part");
+    assert_eq!(view.own_group_channels().collect::<Vec<_>>(), [(0, GROUP, RECORD)]);
     let orphan = Nodes { orphan: true, ..Nodes::dark() };
     assert_eq!(ClusterView::read(&orphan).own_group_channel(0, GROUP), None, "a part whose channel is gone");
+    assert_eq!(ClusterView::read(&orphan).own_group_channels().count(), 0);
 }
