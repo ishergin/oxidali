@@ -159,7 +159,7 @@ function LampRow({
       <td>
         <Switch on={lamp.ha_entity_enabled} onToggle={() => void patchLamp('HA entity', { ha_entity_enabled: !lamp.ha_entity_enabled })} />
       </td>
-      <ClusterLampCell node={node} on={lamp.cluster_lamp} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
+      <ClusterLampCell node={node} on={lamp.cluster_lamp === true} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
       <td>
         <LampState state={lamp.state} />
       </td>

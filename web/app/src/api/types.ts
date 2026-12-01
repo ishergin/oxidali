@@ -629,7 +629,7 @@ export interface ClusterLampHomeAssistant {
   discovery_topic: string
 }
 
-export interface ClusterLamp extends Omit<VirtualLamp, 'cluster_lamp'> {
+export interface ClusterLamp extends VirtualLamp {
   cluster_address: ClusterLampAddress
   shared: boolean
   source: ClusterInfoSource
@@ -961,7 +961,7 @@ export interface VirtualLamp {
   color_mode_source: OverrideSource
   binding?: { physical_short_address: number } | null
   ha_entity_enabled: boolean
-  cluster_lamp: boolean
+  cluster_lamp?: boolean
   state: RuntimeState
   capabilities: CapabilityFlags
   color_temperature_range?: ColorTemperatureRange | null
