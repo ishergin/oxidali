@@ -73,18 +73,18 @@ function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: Na
 function takeFrame(event: WsEvent, w: Wanted, f: Frames, reads: NameReads): void {
   if (event.type === 'ClusterInfo' && event.payload) {
     const after = (event.payload as ClusterInfo).nodes
-    if (f.info !== null && infoMoved(f.info, after)) {
+    if (infoMoved(f.info, after)) {
       if (w.records) reads.records()
       else reads.forgetRecords()
     }
     f.info = after
   } else if (event.type === 'ClusterLamps' && event.payload) {
     const after = (event.payload as ClusterLamps).nodes
-    if (f.lamps !== null) nodesMoved('lamps', lampNamesMoved(f.lamps, after), w.lamps, reads)
+    nodesMoved('lamps', lampNamesMoved(f.lamps, after), w.lamps, reads)
     f.lamps = after
   } else if (event.type === 'ClusterInputs' && event.payload) {
     const after = (event.payload as ClusterInputs).nodes
-    if (f.inputs !== null) nodesMoved('inputs', movedNodes(f.inputs, after), w.inputs, reads)
+    nodesMoved('inputs', movedNodes(f.inputs, after), w.inputs, reads)
     f.inputs = after
   }
 }
