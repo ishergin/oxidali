@@ -15,7 +15,7 @@ use dali2rust_domain::registry::{
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
 use dali2rust_platform::mqtt::MqttQos;
-use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
+use dali2rust_test_support::{recv_command_matching, remains_false_for, try_recv_command_matching, wait_until};
 use serde_json::Value;
 use support::{enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
@@ -35,6 +35,7 @@ const CONTROLLER_AVAILABILITY: &str = "dali/ctl1/availability";
 const GROUP_CONFIG: &str = "homeassistant/light/ctl1/a0_group_5/config";
 const SELECT_CONFIG: &str = "homeassistant/select/ctl1/a0_scene_select/config";
 const LAMP_COUNT: u8 = 64;
+const PROOF: &str = "dali/ctl1/delivered";
 
 fn cluster() -> ClusterIdentity {
     ClusterIdentity::named(HOME)
@@ -232,6 +233,42 @@ fn a_reconnect_between_the_two_halves_ends_published_under_the_new_device() {
     wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], &cluster_device());
     let configs: Vec<Option<String>> = on(&h.mock, LAMP_CONFIG).iter().filter(|m| !m.payload.is_empty()).map(device_of).collect();
     assert_eq!(configs, vec![Some(cluster_device())], "never published under the controller again");
+    wait_for_moved(&h, Placed::Lamp(LAMP), cluster_home());
+}
+
+fn moved_ack(h: &Harness, within: Duration) -> bool {
+    try_recv_command_matching(&h.cmd_rx, within, |payload| matches!(payload, BusCommandPayload::HomeAssistantDeviceMovedCommand(_)))
+        .is_some()
+}
+
+fn since(mock: &MockMqttClient, topic: &str, from: usize) -> Vec<PublishedMessage> {
+    mock.published().into_iter().skip(from).filter(|m| m.topic == topic).collect()
+}
+
+#[test]
+fn a_session_lost_right_after_the_pair_was_sent_moves_the_entity_again_in_the_next() {
+    let port = world();
+    port.record_delivered(0, Placed::Lamp(LAMP), Some(HaHome::Controller));
+    let h = bridge(&port);
+    wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
+    h.mock.hold_subacks();
+    port.place(0, Placed::Lamp(LAMP), Some(cluster()));
+    h.mock.clear();
+    wake(&h, Placed::Lamp(LAMP));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.subscriptions().iter().any(|topic| topic == PROOF), WAIT);
+    assert_moved(&h.mock, LAMP_CONFIG, &cluster_device());
+    assert!(!moved_ack(&h, QUIET), "a pair the broker never answered for is not delivered");
+    let (calls, from) = (h.mock.connect_calls(), h.mock.published().len());
+    h.mock.set_connected(false);
+    h.mock.release_subacks();
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.connect_calls() > calls, WAIT);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || since(&mock, LAMP_CONFIG, from).len() >= 2, WAIT);
+    let again: Vec<(bool, Option<String>)> =
+        since(&h.mock, LAMP_CONFIG, from).iter().map(|m| (m.payload.is_empty(), device_of(m))).collect();
+    assert_eq!(again[..2], [(true, None), (false, Some(cluster_device()))], "the next session moves it again, never in place");
     wait_for_moved(&h, Placed::Lamp(LAMP), cluster_home());
 }
 

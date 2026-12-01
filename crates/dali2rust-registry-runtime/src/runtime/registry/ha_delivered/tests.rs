@@ -36,12 +36,14 @@ fn cluster(name: &str) -> HaHome {
 }
 
 #[test]
-fn an_entity_nobody_placed_is_wanted_and_delivered_on_the_controller() {
+fn an_entity_without_a_record_is_unknown_and_moves_even_to_the_controller() {
     let store = store_in_cluster(HOME, &[(0, 1)]);
     for entity in [Entity::Lamp(1), Entity::Group(15), Entity::SceneSelect, Entity::InputDevice(63)] {
         let view = store.ha_placement(0, entity);
-        assert_eq!(view, HaPlacementView::on_controller(), "{entity:?}");
-        assert!(!view.moves());
+        assert_eq!((&view.wanted, view.delivered), (&None, None), "{entity:?}");
+        assert!(view.moves(), "{entity:?}: the other unit may have delivered it under the cluster");
+        assert!(moved(&store, 0, entity, HaHome::Controller));
+        assert_eq!(store.ha_placement(0, entity), HaPlacementView::on_controller(), "{entity:?}");
     }
 }
 
@@ -51,14 +53,13 @@ fn a_placed_entity_wants_the_cluster_device_until_its_move_is_recorded() {
     place(&store, 0, Entity::Group(3), true);
     let view = store.ha_placement(0, Entity::Group(3));
     assert_eq!(view.wanted, Some(ClusterIdentity::named(HOME)));
-    assert_eq!(view.delivered, Some(HaHome::Controller));
     assert!(view.moves());
     assert!(moved(&store, 0, Entity::Group(3), cluster(HOME)));
     assert!(store.dirty.take_ha_delivered_dirty());
     assert!(!store.ha_placement(0, Entity::Group(3)).moves());
     assert!(!moved(&store, 0, Entity::Group(3), cluster(HOME)), "a repeated record changes nothing");
     assert!(!store.dirty.take_ha_delivered_dirty());
-    assert_eq!(store.ha_placement(1, Entity::Group(3)), HaPlacementView::on_controller(), "another adapter is its own");
+    assert_eq!(store.ha_placement(1, Entity::Group(3)).delivered, None, "another adapter is its own");
 }
 
 #[test]
@@ -101,7 +102,7 @@ fn a_renamed_cluster_leaves_every_entity_delivered_under_the_old_name_to_move() 
 }
 
 #[test]
-fn a_move_back_to_the_controller_clears_the_record() {
+fn a_move_back_to_the_controller_is_recorded_as_the_controller() {
     let store = store_in_cluster(HOME, &[]);
     place(&store, 0, Entity::InputDevice(7), true);
     moved(&store, 0, Entity::InputDevice(7), cluster(HOME));
@@ -109,7 +110,9 @@ fn a_move_back_to_the_controller_clears_the_record() {
     assert!(store.ha_placement(0, Entity::InputDevice(7)).moves());
     moved(&store, 0, Entity::InputDevice(7), HaHome::Controller);
     assert_eq!(store.ha_placement(0, Entity::InputDevice(7)), HaPlacementView::on_controller());
-    assert_eq!(store.read_inner().ha_delivered, HaDelivered { tag: cluster_tag(HOME), rows: BTreeMap::new() });
+    let row = store.read_inner().ha_delivered.rows[&0];
+    assert_eq!(row.cluster, PersistableHaEntities::default());
+    assert_eq!(row.controller.input_devices, 1 << 7);
 }
 
 #[test]
@@ -131,6 +134,7 @@ fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_ol
     let store = store_in_cluster(HOME, &[]);
     moved(&store, 1, Entity::Group(2), cluster(HOME));
     moved(&store, 1, Entity::SceneSelect, cluster("flat"));
+    moved(&store, 1, Entity::Lamp(9), HaHome::Controller);
     let slices = ProbeStore::default();
     store.flush_dirty_slices(&slices);
     let restarted = store_in_cluster("flat", &[]);
@@ -138,15 +142,39 @@ fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_ol
     assert_eq!(restarted.read_inner().ha_delivered, store.read_inner().ha_delivered);
     assert_eq!(restarted.ha_placement(1, Entity::Group(2)).delivered, None);
     assert_eq!(restarted.ha_placement(1, Entity::SceneSelect).delivered, Some(cluster("flat")));
+    assert_eq!(restarted.ha_placement(1, Entity::Lamp(9)).delivered, Some(HaHome::Controller));
+    moved(&store, 1, Entity::Lamp(9), HaHome::Controller);
+    moved(&store, 1, Entity::SceneSelect, cluster("flat"));
+    store.flush_dirty_slices(&slices);
+    let writes = slices.written().iter().filter(|key| **key == SliceKey::HaDelivered).count();
+    assert_eq!(writes, 1, "a record that changes no placement writes nothing");
+}
+
+#[test]
+fn a_change_of_role_forgets_what_this_unit_delivered() {
+    let store = store_in_cluster(HOME, &[]);
+    moved(&store, 0, Entity::Group(2), HaHome::Controller);
+    moved(&store, 0, Entity::SceneSelect, cluster(HOME));
+    store.dirty.take_ha_delivered_dirty();
+    store.forget_ha_delivered_on_role_change(false);
+    assert!(!store.dirty.take_ha_delivered_dirty(), "the same role keeps the record");
+    assert_eq!(store.ha_placement(0, Entity::Group(2)).delivered, Some(HaHome::Controller));
+    store.forget_ha_delivered_on_role_change(true);
+    assert!(store.dirty.take_ha_delivered_dirty());
+    for entity in [Entity::Group(2), Entity::SceneSelect] {
+        assert_eq!(store.ha_placement(0, entity).delivered, None, "{entity:?}: the other unit published while this one stood by");
+    }
+    store.forget_ha_delivered_on_role_change(true);
+    assert!(!store.dirty.take_ha_delivered_dirty(), "nothing known, nothing written");
 }
 
 #[test]
 fn a_stored_slice_with_a_bit_in_both_maps_or_a_repeated_adapter_is_refused() {
     let entities = PersistableHaEntities { groups: 1, ..PersistableHaEntities::default() };
-    let row = PersistableHaDeliveredRow { adapter_id: 0, cluster: entities, other_cluster: entities };
+    let row = PersistableHaDeliveredRow { adapter_id: 0, controller: entities, cluster: entities };
     let both = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row] };
     assert!(decode_ha_delivered(&encoded(&both)).is_err());
-    let row = PersistableHaDeliveredRow { adapter_id: 0, cluster: entities, other_cluster: PersistableHaEntities::default() };
+    let row = PersistableHaDeliveredRow { adapter_id: 0, controller: PersistableHaEntities::default(), cluster: entities };
     let twice = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row.clone(), row.clone()] };
     assert!(decode_ha_delivered(&encoded(&twice)).is_err());
     let beyond = PersistableHaDeliveredRow { adapter_id: u8::try_from(MAX_DIRTY_ADAPTERS).expect("fits"), ..row.clone() };

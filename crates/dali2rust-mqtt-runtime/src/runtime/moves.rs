@@ -14,6 +14,7 @@ pub(in crate::runtime) struct Move {
     adapter_id: u8,
     placed: Placed,
     home: HaHome,
+    session: u32,
     step: u16,
 }
 
@@ -21,6 +22,7 @@ pub(in crate::runtime) struct Move {
 pub(in crate::runtime) enum Progress {
     Spent,
     Done,
+    Delivered,
     Waiting,
     Failed,
 }
@@ -28,6 +30,19 @@ pub(in crate::runtime) enum Progress {
 impl Move {
     pub(in crate::runtime) fn names(&self, other: &Self) -> bool {
         (self.adapter_id, self.placed) == (other.adapter_id, other.placed)
+    }
+
+    pub(in crate::runtime) const fn sent_in(&self, session: u32) -> bool {
+        self.session == session
+    }
+
+    pub(in crate::runtime) const fn again(self) -> Self {
+        Self { step: 0, ..self }
+    }
+
+    #[cfg(test)]
+    pub(in crate::runtime) const fn sent(placed: Placed, session: u32, step: u16) -> Self {
+        Self { adapter_id: 0, placed, home: HaHome::Controller, session, step }
     }
 }
 
@@ -45,7 +60,7 @@ pub(in crate::runtime) fn known_home(session: &Session, key: EntityKey, placemen
 }
 
 pub(in crate::runtime) fn queue_move(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, home: HaHome) {
-    let queued = Move { adapter_id, placed: placed(entity), home, step: 0 };
+    let queued = Move { adapter_id, placed: placed(entity), home, session: out.session.generation, step: 0 };
     enqueue_move(&mut out.session.retiring, queued, monotonic_ms());
 }
 
@@ -73,19 +88,16 @@ pub(in crate::runtime) fn advance_move(out: &mut HaOut<'_>, queued: &mut Move) -
         return Progress::Waiting;
     }
     let members = members(out, queued.adapter_id, queued.placed);
-    if placement.wanted_home() != queued.home {
-        *queued = Move { home: placement.wanted_home(), step: 0, ..*queued };
+    let session = out.session.generation;
+    if placement.wanted_home() != queued.home || !queued.sent_in(session) {
+        *queued = Move { home: placement.wanted_home(), session, step: 0, ..*queued };
     }
     if queued.step == 0 && settled(out, queued.adapter_id, &members, &placement) {
-        if placement.moves() {
-            acknowledge(out, queued);
-        }
-        return Progress::Done;
+        return if placement.moves() { Progress::Delivered } else { Progress::Done };
     }
     loop {
         let Some(&entity) = members.get(usize::from(queued.step / 2)) else {
-            acknowledge(out, queued);
-            return Progress::Done;
+            return Progress::Delivered;
         };
         match take_step(out, queued, entity, &placement) {
             Some(progress) => return progress,
@@ -118,7 +130,7 @@ fn take_step(out: &mut HaOut<'_>, queued: &mut Move, entity: Entity, placement: 
     Some(Progress::Spent)
 }
 
-fn acknowledge(out: &mut HaOut<'_>, queued: &Move) {
+pub(in crate::runtime) fn acknowledge(out: &HaOut<'_>, queued: &Move) {
     publish_command(
         out.ports,
         HomeAssistantDeviceMovedCommand { adapter_id: queued.adapter_id, entity: queued.placed, home: queued.home },
@@ -133,7 +145,7 @@ mod tests {
     fn every_instance_of_an_input_device_is_one_move() {
         assert_eq!(placed(Entity::Input(5, 0)), placed(Entity::Input(5, 3)));
         assert_ne!(placed(Entity::Input(5, 0)), placed(Entity::Input(6, 0)));
-        let queued = |placed| Move { adapter_id: 0, placed, home: HaHome::Controller, step: 0 };
+        let queued = |placed| Move { adapter_id: 0, placed, home: HaHome::Controller, session: 1, step: 0 };
         let moved = Move { step: 3, home: HaHome::Cluster { tag: 1 }, ..queued(Placed::Lamp(2)) };
         assert!(queued(Placed::Lamp(2)).names(&moved), "one move per entity, whatever its progress");
         assert!(!queued(Placed::Lamp(2)).names(&queued(Placed::Group(2))));

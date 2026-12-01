@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { ClusterFaceState, HomeAssistantSettings } from '../src/api/types.js'
+import type { ClusterFaceState } from '../src/api/types.js'
 import {
   CLUSTER_OFF_REASON,
   FACE_HINT,
+  type HaRead,
+  NEW_ENTITIES_HINT,
+  NO_CLUSTER_DEVICE_REASON,
+  haDeviceRow,
   haEdit,
   haOnRead,
   haPatch,
   haShown,
+  haSplit,
   haUnsavedLine,
   haWithoutCluster,
   haWritable,
@@ -18,7 +23,7 @@ import {
 } from '../src/screens/home-assistant-view.js'
 import { own } from './cluster-fixtures.js'
 
-const stored: HomeAssistantSettings = {
+const stored: HaRead = {
   enabled: true,
   broker_host: 'mqtt.example.org',
   broker_port: 1883,
@@ -33,6 +38,9 @@ const stored: HomeAssistantSettings = {
   retain_discovery: true,
   expose_input_devices: true,
   show_cluster: false,
+  new_entities_ha_device: 'controller',
+  cluster_device: 'hall',
+  scene_select_ha_device: 'controller',
 }
 
 const face = (state: ClusterFaceState, node: number | null = null) => ({ state, node })
@@ -129,7 +137,38 @@ test('the cluster turning off takes the switch out of the draft and keeps every 
 
 test('what is sent never carries the read-only fields', () => {
   assert.deepEqual(haWritable({ ...stored, broker_password: 'x' }), {
-    ...Object.fromEntries(Object.entries(stored).filter(([k]) => k !== 'broker_password_set' && k !== 'broker_url_view')),
+    ...Object.fromEntries(
+      Object.entries(stored).filter(([k]) => !['broker_password_set', 'broker_url_view', 'cluster_device'].includes(k)),
+    ),
     broker_password: 'x',
   })
+})
+
+test('the device rows are offered only while the node names a cluster device, and say why otherwise', () => {
+  assert.deepEqual(haDeviceRow('hall', NEW_ENTITIES_HINT), { disabled: false, hint: NEW_ENTITIES_HINT, toCluster: false })
+  assert.deepEqual(haDeviceRow(null, NEW_ENTITIES_HINT), { disabled: true, hint: NO_CLUSTER_DEVICE_REASON, toCluster: true })
+  assert.match(NEW_ENTITIES_HINT, /moves nothing that exists/)
+})
+
+test('the scene select device goes to the adapter, every other field to the settings', () => {
+  const edits = haEdit(null, { scene_select_ha_device: 'cluster', new_entities_ha_device: 'cluster' }, stored, false, false)
+  const patch = haPatch(edits, stored, false)
+  assert.deepEqual(haSplit(patch), {
+    settings: { new_entities_ha_device: 'cluster' },
+    adapter: { scene_select_ha_device: 'cluster' },
+  })
+  assert.equal(haUnsavedLine(patch), '2 unsaved changes · Device for new entities, Scene select device')
+  assert.deepEqual(haSplit({ show_cluster: true }), { settings: { show_cluster: true }, adapter: {} })
+})
+
+test('a read without a cluster device takes the device choices out of the draft and keeps every other edit', () => {
+  const edits = haEdit(null, { scene_select_ha_device: 'cluster', broker_port: 8883 }, stored, false, false)
+  assert.deepEqual(haOnRead(edits, { ...stored, cluster_device: null }, false), { broker_port: 8883 })
+  const deviceOnly = haEdit(null, { new_entities_ha_device: 'cluster' }, stored, false, false)
+  assert.equal(haOnRead(deviceOnly, { ...stored, cluster_device: null }, false), null)
+  assert.equal(haOnRead(edits, stored, false), edits)
+})
+
+test('what is sent never carries the cluster device name', () => {
+  assert.equal('cluster_device' in haPatch(haEdit(null, { cluster_device: 'other' }, stored, false, false), stored, false), false)
 })

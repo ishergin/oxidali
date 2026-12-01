@@ -16,7 +16,7 @@ BDD — [`adapters`](../../../../tests/dali2rust-bdd/features/adapters/).
 |---|---|---|
 | `GET` | `/api/v1/adapters` | Список |
 | `GET` | `/api/v1/adapters/{adapter_id}` | Один адаптер |
-| `PATCH` | `/api/v1/adapters/{adapter_id}` | `name`, `enabled` |
+| `PATCH` | `/api/v1/adapters/{adapter_id}` | `name`, `enabled`, `scene_select_ha_device` |
 
 ## Чтение
 
@@ -29,9 +29,15 @@ BDD — [`adapters`](../../../../tests/dali2rust-bdd/features/adapters/).
 
 ## `PATCH`
 
-Merge-patch; пишутся только `name` (1..64 байта) и `enabled`. Запись с
-read-after-write (`AdapterSettingsUpdateCommand` → реестр → `AdapterSettingsChangedEvent`),
-ответ — обновлённый адаптер.
+Merge-patch; пишутся `name` (1..64 байта), `enabled` и `scene_select_ha_device`. Запись
+имени и включения с read-after-write (`AdapterSettingsUpdateCommand` → реестр →
+`AdapterSettingsChangedEvent`), ответ — обновлённый адаптер.
+
+`scene_select_ha_device` — `"controller"` (по умолчанию) или `"cluster"`: под каким
+устройством Home Assistant показан выбор сцены адаптера; под устройством кластера он
+называется `Scenes {controller_id}`, чтобы выборы разных узлов различались. Отдельная
+команда реестра под тем же сроком подтверждения; смена устройства — переезд сущности
+([`mqtt-home-assistant`](../../runtime-modules/mqtt-home-assistant/README.md#устройство-сущности)). Другое значение — `422 invalid_value`.
 
 - `limits`, `bus_status`, `adapter_id` в теле — `422 unsupported_field`;
   неизвестное поле — `400 unknown_field`; пустое или слишком длинное имя — `422

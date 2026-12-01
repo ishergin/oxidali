@@ -789,6 +789,10 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
 .selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.hadev .selchip { font-family: var(--font); }
+.hadev .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.hadev .selchip:disabled { opacity: .45; cursor: default; }
 
 .trow { display: flex; align-items: center; gap: 8px; padding: 7px 0;
   border-bottom: 1px solid rgba(42,51,64,.5); flex-wrap: wrap; }

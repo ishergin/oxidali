@@ -5,8 +5,8 @@ use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::face::reconcile::FaceSync;
 use crate::runtime::face::Role;
 use crate::runtime::ha_out::HaOut;
-use crate::runtime::moves::{advance_move, Move, Progress};
-use crate::runtime::session::PAYLOAD_OFFLINE;
+use crate::runtime::moves::{acknowledge, advance_move, Move, Progress};
+use crate::runtime::session::{Proof, PAYLOAD_OFFLINE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::runtime) enum Leaving {
@@ -24,15 +24,24 @@ impl Leaving {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Probe {
+    message_id: u32,
+    session: u32,
+    covered: usize,
+}
+
 pub(in crate::runtime) struct Retirement {
     topics: Vec<String>,
     moves: Vec<Move>,
+    proving: Vec<Move>,
+    probe: Option<Probe>,
     bucket: PublishBucket,
 }
 
 impl Retirement {
     fn of(topics: Vec<String>, now_ms: u32) -> Self {
-        Self { topics, moves: Vec::new(), bucket: PublishBucket::full(now_ms) }
+        Self { topics, moves: Vec::new(), proving: Vec::new(), probe: None, bucket: PublishBucket::full(now_ms) }
     }
 
     pub(in crate::runtime) fn sparing(mut self: Box<Self>, shown: Option<u32>) -> Option<Box<Self>> {
@@ -47,11 +56,21 @@ impl Retirement {
         if let Some(carried) = carried {
             self.topics.extend(carried.topics);
             carried.moves.into_iter().for_each(|queued| self.enqueue(queued));
+            carried.proving.into_iter().for_each(|queued| self.enqueue(queued.again()));
         }
     }
 
     fn holds_work(&self) -> bool {
-        !self.topics.is_empty() || !self.moves.is_empty()
+        !self.topics.is_empty() || !self.moves.is_empty() || !self.proving.is_empty()
+    }
+
+    fn resend_unproven(&mut self, session: u32) {
+        if self.probe.is_some_and(|probe| probe.session != session) {
+            self.probe = None;
+        }
+        let (kept, lost): (Vec<Move>, Vec<Move>) = self.proving.drain(..).partition(|queued| queued.sent_in(session));
+        self.proving = kept;
+        lost.into_iter().for_each(|queued| self.enqueue(queued.again()));
     }
 
     fn enqueue(&mut self, queued: Move) {
@@ -80,9 +99,11 @@ pub(in crate::runtime) fn advance_retirement(out: &mut HaOut<'_>, now_ms: u32) {
         return;
     };
     retiring.bucket.refill(now_ms);
+    retiring.resend_unproven(out.session.generation);
     if retire_topics(out, &mut retiring) {
         advance_moves(out, &mut retiring);
     }
+    advance_proof(out, &mut retiring);
     if let Some(arrived) = out.session.retiring.take() {
         retiring.absorb(Some(arrived));
     }
@@ -115,14 +136,42 @@ fn advance_moves(out: &mut HaOut<'_>, retiring: &mut Retirement) {
             Progress::Done => {
                 retiring.moves.remove(0);
             }
+            Progress::Delivered => {
+                let delivered = retiring.moves.remove(0);
+                retiring.proving.push(delivered);
+            }
             Progress::Waiting | Progress::Failed => return,
         }
     }
 }
 
+fn advance_proof(out: &mut HaOut<'_>, retiring: &mut Retirement) {
+    match retiring.probe {
+        Some(probe) if out.session.proof_answered(probe.message_id) => {
+            retiring.proving.drain(..probe.covered).for_each(|proven| acknowledge(out, &proven));
+            retiring.probe = None;
+            out.session.proof = None;
+        }
+        Some(_) => {}
+        None if !retiring.proving.is_empty() && retiring.bucket.holds(1) => send_probe(out, retiring),
+        None => {}
+    }
+}
+
+fn send_probe(out: &mut HaOut<'_>, retiring: &mut Retirement) {
+    let Ok(message_id) = out.client.subscribe(&out.topics.delivery_proof_topic(), MqttQos::AtLeastOnce) else {
+        return;
+    };
+    retiring.bucket.spend();
+    let session = out.session.generation;
+    retiring.probe = Some(Probe { message_id, session, covered: retiring.proving.len() });
+    out.session.proof = Some(Proof { message_id, answered: false });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_contracts::msg::ClusterPlacementEntity as Placed;
     use dali2rust_domain::registry::ClusterIdentity;
 
     fn face(tag: u32) -> Role {
@@ -137,5 +186,19 @@ mod tests {
             assert_eq!(Leaving::between(&face(1), &next), Leaving::Retire, "{next:?}");
         }
         assert_eq!(Leaving::between(&Role::Own, &face(1)), Leaving::Handover, "a node that was not the face leaves nothing");
+    }
+
+    #[test]
+    fn a_pair_sent_in_a_lost_session_is_sent_again_and_its_probe_forgotten() {
+        let mut retiring = Retirement::of(Vec::new(), 0);
+        retiring.proving = vec![Move::sent(Placed::Lamp(1), 1, 2), Move::sent(Placed::Lamp(2), 2, 2)];
+        retiring.probe = Some(Probe { message_id: 7, session: 1, covered: 1 });
+        retiring.resend_unproven(2);
+        assert_eq!(retiring.probe, None, "a probe of the lost session proves nothing");
+        assert_eq!(retiring.proving, vec![Move::sent(Placed::Lamp(2), 2, 2)], "a pair of this session still waits");
+        assert_eq!(retiring.moves, vec![Move::sent(Placed::Lamp(1), 1, 0)], "the lost pair starts again from its retraction");
+        retiring.probe = Some(Probe { message_id: 8, session: 2, covered: 1 });
+        retiring.resend_unproven(2);
+        assert!(retiring.probe.is_some(), "a probe of this session stands");
     }
 }

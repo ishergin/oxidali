@@ -791,9 +791,7 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
             RegistryStore::decode_physical_device_bank(bytes, adapter_id, bank).map(drop)
         }
         PersistenceSliceKind::Scenes { .. } => decodes::<PersistableSceneSlice>(bytes, SCENES_SLICE_VERSION),
-        PersistenceSliceKind::HclSchedules => {
-            decodes::<PersistableHclSchedulesSlice>(bytes, HCL_SCHEDULES_SLICE_VERSION)
-        }
+        PersistenceSliceKind::HclSchedules => decodes::<PersistableHclSchedulesSlice>(bytes, HCL_SCHEDULES_SLICE_VERSION),
         PersistenceSliceKind::PollerSettings => {
             decodes::<PersistablePollerSettingsSlice>(bytes, POLLER_SETTINGS_SLICE_VERSION)
         }

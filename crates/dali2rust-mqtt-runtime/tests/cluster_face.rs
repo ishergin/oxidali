@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dali2rust_bus::{BusChannel, BusFrame};
-use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterSourceClass};
-use dali2rust_domain::registry::{ClusterFace, HomeAssistantSettingsView};
+use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterPlacementEntity, ClusterSourceClass};
+use dali2rust_domain::registry::{ClusterFace, ClusterIdentity, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::{MockMqttClient, MqttCounters};
 use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
 use serde_json::Value;
-use support::cluster::{edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldLamp, WorldNode, CLUSTER_ROOT};
+use support::cluster::{edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldLamp, WorldNode, CLUSTER_ROOT, CLUSTER_TAG};
 use support::{enabled_settings, runtime_frame, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
 
 const WAIT_S: Duration = Duration::from_secs(10);
@@ -85,6 +85,36 @@ fn the_face_publishes_its_own_lamp_on_its_own_topics_and_no_lamp_of_a_neighbour(
     let mock = Arc::clone(&face.mock);
     let foreign = move || mock.published().iter().any(|m| m.topic.contains("/ctl2/"));
     assert!(remains_false_for(foreign, QUIET), "the face publishes nothing of another node's lamps");
+}
+
+fn device_block(payload: &str) -> &str {
+    let start = payload.find("\"device\":").expect("a device block") + "\"device\":".len();
+    let mut depth = 0usize;
+    for (at, byte) in payload.bytes().enumerate().skip(start) {
+        match byte {
+            b'{' => depth += 1,
+            b'}' if depth == 1 => return &payload[start..=at],
+            b'}' => depth -= 1,
+            _ => {}
+        }
+    }
+    panic!("an unclosed device block")
+}
+
+#[test]
+fn an_own_entity_on_the_cluster_device_carries_the_face_s_device_block_byte_for_byte() {
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    let port = StubHaReadPort::with_lamp(OWN_LAMP);
+    let identity = ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() };
+    port.place(0, ClusterPlacementEntity::Lamp(OWN_LAMP), Some(identity));
+    let face = spawn_bridge_in_cluster(StubSettings::new(settings_of("ctl1")), port, cluster.ports());
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    let mock = Arc::clone(&face.mock);
+    wait_until(move || json_on(&mock, OWN_CONFIG)["device"]["identifiers"][0] == "dali-cluster-00c0ffee", WAIT_S);
+    let (own, channel) = (last_on(&face.mock, OWN_CONFIG).unwrap(), last_on(&face.mock, CHANNEL_CONFIG).unwrap());
+    assert_eq!(device_block(&own), device_block(&channel), "one builder, one device in Home Assistant");
+    assert_eq!(json_on(&face.mock, OWN_CONFIG)["unique_id"], "ctl1_a0_vl_3", "still the node's own entity");
 }
 
 #[test]

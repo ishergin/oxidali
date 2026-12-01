@@ -321,7 +321,7 @@ mod tests {
         keys
     }
 
-    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 16] = [
+    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 17] = [
         (SliceKey::PhysicalDevices { adapter_id: 0 }, 0, 8),
         (SliceKey::PhysicalDevices { adapter_id: 7 }, 112, 8),
         (SliceKey::Adapters, 128, 1),
@@ -338,10 +338,11 @@ mod tests {
         (SliceKey::ClusterChannelCopies, 712, 3),
         (SliceKey::ClusterSceneCopies, 718, 3),
         (SliceKey::ClusterPlacement, 724, 1),
+        (SliceKey::HaDelivered, 726, 1),
     ];
 
-    const INSTALLED_LAYOUT_SECTORS: u32 = 726;
-    const INSTALLED_LAYOUT_DIGEST: u64 = 0x7037_5dec_dc03_0cdc;
+    const INSTALLED_LAYOUT_SECTORS: u32 = 728;
+    const INSTALLED_LAYOUT_DIGEST: u64 = 0xe2e5_44a6_6a91_ea27;
     const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
     const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
     const MOVED: &str = "An installed slot keeps its offset for good, and a new slice gets a \

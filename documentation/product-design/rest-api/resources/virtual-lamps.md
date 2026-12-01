@@ -38,7 +38,7 @@ BDD — [`virtual_lamps`](../../../../tests/dali2rust-bdd/features/virtual_lamps
 ## `PATCH`
 
 Merge-patch: `name` (1..64 байта; `null` очищает имя, пустая строка — `422
-invalid_value`), `ha_entity_enabled` и `cluster_lamp`. Всё остальное, что есть в
+invalid_value`), `ha_entity_enabled`, `cluster_lamp` и `ha_device`. Всё остальное, что есть в
 DTO, — `422 unsupported_field`; неизвестный ключ — `400 unknown_field`; пустое тело — `400
 empty_patch`. На провод
 ничего не уходит; мост Home Assistant переобъявляет сущность лампы по событию
@@ -59,6 +59,17 @@ empty_patch`. На провод
 её в канал, и команды этому каналу тогда ею управляют. Значение не `bool` — `422
 invalid_value`. Правка имени и флага в одном теле —
 две команды реестра под одним сроком подтверждения; отказ второй не откатывает первую.
+
+## Устройство в Home Assistant
+
+`ha_device` — `"controller"` (по умолчанию) или `"cluster"`: под каким устройством Home
+Assistant показана лампа — своего контроллера или кластера. Топики, `unique_id`,
+доступность и команды лампы от этого не меняются; смена устройства — переезд сущности в
+Home Assistant ([`mqtt-home-assistant`](../../runtime-modules/mqtt-home-assistant/README.md#устройство-сущности)). Узел вне кластера показывает лампу под контроллером при любом
+значении. Значение лежит в слайсе `cluster_placement`, как `cluster_lamp`: лампа без
+записи его не принимает (`404 not_found`), новая запись получает умолчание узла
+`new_entities_ha_device` ([`settings-home-assistant.md`](settings-home-assistant.md)).
+Другое значение — `422 invalid_value`.
 
 ## Привязка
 

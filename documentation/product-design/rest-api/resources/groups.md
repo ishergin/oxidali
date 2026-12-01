@@ -15,7 +15,7 @@ BDD — [`groups`](../../../../tests/dali2rust-bdd/features/groups/).
 |---|---|---|---|
 | `GET` | `groups` | Список групп | `200` |
 | `GET` | `groups/{group_id}` | Одна группа | `200` |
-| `PATCH` | `groups/{group_id}` | `name`, `ha_entity_enabled` | `200` |
+| `PATCH` | `groups/{group_id}` | `name`, `ha_entity_enabled`, `ha_device` | `200` |
 | `GET` | `group-membership-matrix` | Матрица членства | `200` |
 | `PATCH` | `group-membership-matrix` | Изменить затронутые строки `desired` | `202` `config_write` |
 | `PUT` | `group-membership-matrix` | Заменить `desired` целиком (64 строки) | `202` `config_write` |
@@ -74,8 +74,13 @@ Assistant.
 ## `PATCH groups/{group_id}`
 
 Merge-patch: `name` (1..64 байта; `null` очищает имя, пустая строка — `422
-invalid_value`) и `ha_entity_enabled`. Derived-поля и идентификаторы — `422
-unsupported_field`; пустое тело — `400 empty_patch`. Мост Home Assistant переобъявляет или отзывает сущность группы.
+invalid_value`), `ha_entity_enabled` и `ha_device` — `"controller"` (по умолчанию) или
+`"cluster"`, устройство Home Assistant, под которым показана группа; смена устройства —
+переезд сущности ([`mqtt-home-assistant`](../../runtime-modules/mqtt-home-assistant/README.md#устройство-сущности)), умолчание
+узла для новых сущностей к группам не относится: все 16 групп существуют всегда.
+Derived-поля и идентификаторы — `422 unsupported_field`; пустое тело — `400 empty_patch`.
+Правка метаданных и устройства в одном теле — две команды реестра под одним сроком
+подтверждения. Мост Home Assistant переобъявляет или отзывает сущность группы.
 
 ## `PUT groups/{group_id}/target-state`
 

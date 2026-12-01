@@ -234,10 +234,12 @@ impl RegistryStore {
         body: &DaliSettingsUpdateCommand,
     ) -> DaliSettingsRecord {
         let mut g = self.write_inner();
+        let was_active = g.dali_settings.application_active;
         g.dali_settings.apply_patch(body);
         let applied = g.dali_settings;
         drop(g);
         self.dirty.mark_dali_settings_dirty();
+        self.forget_ha_delivered_on_role_change(was_active != applied.application_active);
         self.publish_bus_unit();
         applied
     }
@@ -415,6 +417,7 @@ impl RegistryStore {
         if nvm_changed {
             self.dirty.mark_dali_settings_dirty();
         }
+        self.forget_ha_delivered_on_role_change(record.application_active != was_active);
         self.publish_bus_unit();
         Some(WireApplied {
             record,
@@ -551,6 +554,49 @@ mod bus_unit_evidence_tests {
         assert!(applied.application_active_moved);
         assert!(!row(&store).application_active);
         assert_eq!(row(&store).set_by.application_active, BusUnitSetter::Wire);
+    }
+
+    fn with_a_delivered_lamp() -> RegistryStore {
+        let store = RegistryStore::with_adapter_count(1);
+        let lamp = dali2rust_contracts::msg::ClusterPlacementEntity::Lamp(1);
+        let moved = dali2rust_contracts::msg::HomeAssistantDeviceMovedCommand {
+            adapter_id: 0,
+            entity: lamp,
+            home: dali2rust_contracts::msg::HaHome::Controller,
+        };
+        store.apply_ha_device_moved(&moved).expect("recorded");
+        store
+    }
+
+    fn delivered(store: &RegistryStore) -> Option<dali2rust_contracts::msg::HaHome> {
+        store.ha_placement_view(0, dali2rust_contracts::msg::ClusterPlacementEntity::Lamp(1)).delivered
+    }
+
+    fn role(application_active: bool) -> DaliSettingsUpdateCommand {
+        DaliSettingsUpdateCommand {
+            patch_mask: DaliSettingsUpdateCommand::PATCH_APPLICATION_ACTIVE,
+            dt8_auto_activation_repair: false,
+            dt8_rgbwaf_control_assert: false,
+            application_active,
+            device_short_address: 0,
+            power_cycle_notification: false,
+            by_redundancy: true,
+        }
+    }
+
+    #[test]
+    fn a_role_moved_by_the_wire_or_a_command_forgets_what_home_assistant_was_given() {
+        let store = with_a_delivered_lamp();
+        store.apply_bus_unit_evidence(&evidence(FACTORY, at(5), 1)).expect("newer");
+        assert!(delivered(&store).is_some(), "a wire report that keeps the role keeps the record");
+        let passive = BusUnitNvmRow { application_active: false, ..at(5) };
+        store.apply_bus_unit_evidence(&evidence(at(5), passive, 2)).expect("newer");
+        assert_eq!(delivered(&store), None, "moved by the wire");
+        let store = with_a_delivered_lamp();
+        store.apply_dali_settings_from_command(&role(true));
+        assert!(delivered(&store).is_some(), "a command that keeps the role keeps the record");
+        store.apply_dali_settings_from_command(&role(false));
+        assert_eq!(delivered(&store), None, "moved by a command");
     }
 
     #[test]

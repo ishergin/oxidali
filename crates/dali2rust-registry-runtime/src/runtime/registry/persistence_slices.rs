@@ -207,8 +207,8 @@ pub struct PersistableHaEntities {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PersistableHaDeliveredRow {
     pub adapter_id: u8,
+    pub controller: PersistableHaEntities,
     pub cluster: PersistableHaEntities,
-    pub other_cluster: PersistableHaEntities,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

@@ -18,8 +18,8 @@ const HOLDING_SLICES: [SliceKey; 3] = [SliceKey::ClusterSettings, SliceKey::Clus
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Row {
+    controller: PersistableHaEntities,
     cluster: PersistableHaEntities,
-    other_cluster: PersistableHaEntities,
 }
 
 impl Row {
@@ -73,13 +73,11 @@ const fn names_one_entity(entity: Entity) -> bool {
 
 impl HaDelivered {
     pub(crate) fn delivered(&self, adapter_id: u8, entity: Entity) -> Option<HaHome> {
-        let Some(row) = self.rows.get(&adapter_id) else {
-            return Some(HaHome::Controller);
-        };
+        let row = self.rows.get(&adapter_id)?;
         if holds(&row.cluster, entity) {
             return Some(HaHome::Cluster { tag: self.tag });
         }
-        (!holds(&row.other_cluster, entity)).then_some(HaHome::Controller)
+        holds(&row.controller, entity).then_some(HaHome::Controller)
     }
 
     fn retag(&mut self, tag: u32) {
@@ -87,11 +85,7 @@ impl HaDelivered {
             return;
         }
         for row in self.rows.values_mut() {
-            let moved = std::mem::take(&mut row.cluster);
-            row.other_cluster.lamps |= moved.lamps;
-            row.other_cluster.groups |= moved.groups;
-            row.other_cluster.scene_select |= moved.scene_select;
-            row.other_cluster.input_devices |= moved.input_devices;
+            row.cluster = PersistableHaEntities::default();
         }
         self.tag = tag;
     }
@@ -102,10 +96,16 @@ impl HaDelivered {
             self.retag(tag);
         }
         let row = self.rows.entry(adapter_id).or_default();
-        mark(&mut row.other_cluster, entity, false);
+        mark(&mut row.controller, entity, home == HaHome::Controller);
         mark(&mut row.cluster, entity, home != HaHome::Controller);
         self.rows.retain(|_, row| !row.is_empty());
         *self != before
+    }
+
+    fn forget(&mut self) -> bool {
+        let known = !self.rows.is_empty();
+        self.rows.clear();
+        known
     }
 }
 
@@ -148,6 +148,12 @@ impl RegistryStore {
         }
         Ok(changed)
     }
+
+    pub(crate) fn forget_ha_delivered_on_role_change(&self, moved: bool) {
+        if moved && self.write_inner().ha_delivered.forget() {
+            self.dirty.mark_ha_delivered_dirty();
+        }
+    }
 }
 
 impl HaPlacementReadPort for RegistryStore {
@@ -169,22 +175,22 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableHaDeliveredSlice
             .iter()
             .map(|(adapter_id, row)| PersistableHaDeliveredRow {
                 adapter_id: *adapter_id,
+                controller: row.controller,
                 cluster: row.cluster,
-                other_cluster: row.other_cluster,
             })
             .collect(),
     }
 }
 
 fn overlaps(row: &Row) -> bool {
-    let (a, b) = (&row.cluster, &row.other_cluster);
+    let (a, b) = (&row.controller, &row.cluster);
     a.lamps & b.lamps != 0 || a.groups & b.groups != 0 || (a.scene_select && b.scene_select) || a.input_devices & b.input_devices != 0
 }
 
 fn stored_delivered(slice: &PersistableHaDeliveredSlice) -> Option<HaDelivered> {
     let mut rows = BTreeMap::new();
     for stored in &slice.adapters {
-        let row = Row { cluster: stored.cluster, other_cluster: stored.other_cluster };
+        let row = Row { controller: stored.controller, cluster: stored.cluster };
         let fits = usize::from(stored.adapter_id) < MAX_DIRTY_ADAPTERS;
         if !fits || overlaps(&row) || rows.insert(stored.adapter_id, row).is_some() {
             return None;

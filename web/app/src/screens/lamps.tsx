@@ -6,6 +6,8 @@ import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { clusterStatus } from '../cluster-feed'
 import { errorMessage, mutate, notify } from '../toast'
+import { HaDeviceChoice, useClusterDevice } from './ha-device'
+import { HA_DEVICE_HINT, haDeviceReason, haDeviceShown } from './ha-device-view'
 import { CLUSTER_LAMP_HINT, clusterLampPatch, clusterNodeOf, lampColumns } from './lamps-view'
 
 const VL_ID_MAX = 63
@@ -40,15 +42,26 @@ function ClusterLampCell({ node, on, onToggle }: { node: number | null; on: bool
   )
 }
 
+function HaDeviceCell({ show, children }: { show: boolean; children: preact.ComponentChildren }) {
+  return show ? <td>{children}</td> : null
+}
+
+interface HaDeviceColumn {
+  show: boolean
+  cluster: string | null | undefined
+}
+
 function LampRow({
   lamp,
   freeDevices,
   node,
+  haDevice,
   onDone,
 }: {
   lamp: VirtualLamp
   freeDevices: FreeDevice[]
   node: number | null
+  haDevice: HaDeviceColumn
   onDone: () => void
 }) {
   const id = lamp.virtual_lamp_id
@@ -159,6 +172,13 @@ function LampRow({
       <td>
         <Switch on={lamp.ha_entity_enabled} onToggle={() => void patchLamp('HA entity', { ha_entity_enabled: !lamp.ha_entity_enabled })} />
       </td>
+      <HaDeviceCell show={haDevice.show}>
+        <HaDeviceChoice
+          value={lamp.ha_device}
+          cluster={haDevice.cluster}
+          onPick={(next) => void patchLamp('HA device', { ha_device: next })}
+        />
+      </HaDeviceCell>
       <ClusterLampCell node={node} on={lamp.cluster_lamp === true} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
       <td>
         <LampState state={lamp.state} />
@@ -287,7 +307,9 @@ export function Lamps() {
 
   const rowDone = () => void reload()
   const node = clusterNodeOf(clusterStatus.value?.status.own)
-  const columns = lampColumns(node)
+  const cluster = useClusterDevice()
+  const haDevice: HaDeviceColumn = { show: haDeviceShown(cluster, lamps.map((l) => l.ha_device)), cluster }
+  const columns = lampColumns(node, haDevice.show)
 
   return (
     <>
@@ -324,6 +346,11 @@ export function Lamps() {
           <b>Cluster lamp:</b> {CLUSTER_LAMP_HINT}
         </p>
       )}
+      {haDevice.show && (
+        <p class="hint">
+          <b>HA device:</b> {HA_DEVICE_HINT} {haDeviceReason(cluster)}
+        </p>
+      )}
 
       <div class="table-wrap">
         <table>
@@ -333,6 +360,7 @@ export function Lamps() {
             <col />
             <col style="width:88px" />
             <col style="width:96px" />
+            {haDevice.show && <col style="width:200px" />}
             {node !== null && <col style="width:110px" />}
             <col style="width:150px" />
             <col style="width:210px" />
@@ -345,6 +373,7 @@ export function Lamps() {
               <th>Name</th>
               <th>Binding</th>
               <th>HA entity</th>
+              {haDevice.show && <th>HA device</th>}
               {node !== null && <th>Cluster lamp</th>}
               <th>State</th>
               <th>Level</th>
@@ -370,6 +399,7 @@ export function Lamps() {
                 lamp={lamp}
                 freeDevices={freeDevices}
                 node={node}
+                haDevice={haDevice}
                 onDone={rowDone}
               />
             ))}
@@ -388,6 +418,7 @@ export function Lamps() {
                   lamp={lamp}
                   freeDevices={freeDevices}
                   node={node}
+                  haDevice={haDevice}
                   onDone={rowDone}
                 />
               ))}

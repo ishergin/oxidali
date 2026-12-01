@@ -5,7 +5,7 @@ use std::time::Duration;
 use dali2rust_api::ha::HaTopics;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{
-    MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig,
+    MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig, MqttSubAck,
 };
 
 use dali2rust_contracts::msg::HaHome;
@@ -105,6 +105,13 @@ pub(super) struct Session {
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) retiring: Option<Box<Retirement>>,
+    pub(super) proof: Option<Proof>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Proof {
+    pub(super) message_id: u32,
+    pub(super) answered: bool,
 }
 
 impl Session {
@@ -122,6 +129,7 @@ impl Session {
             role,
             face,
             retiring: _,
+            proof,
         } = self;
         *gen_slot = generation;
         *subscriptions = Subscriptions::default();
@@ -134,6 +142,19 @@ impl Session {
         *replan = false;
         *role = Role::Own;
         *face = None;
+        *proof = None;
+    }
+
+    pub(super) fn answer_proof(&mut self, ack: MqttSubAck) -> bool {
+        let Some(proof) = self.proof.as_mut().filter(|proof| proof.message_id == ack.message_id) else {
+            return false;
+        };
+        proof.answered = true;
+        true
+    }
+
+    pub(super) fn proof_answered(&self, message_id: u32) -> bool {
+        self.proof == Some(Proof { message_id, answered: true })
     }
 
     pub(super) fn is_announced(&self, key: EntityKey) -> bool {

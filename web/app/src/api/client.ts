@@ -29,6 +29,7 @@ import type {
   HclSchedule,
   HclScheduleList,
   Health,
+  HaDevice,
   HomeAssistantSettings,
   HomeAssistantSettingsPatch,
   MemoryLuminairePatch,
@@ -237,6 +238,8 @@ export const api = {
   controller: () => get<ControllerSummary>('/controller'),
   stats: () => get<StatsReportPayload>('/stats'),
   adapters: () => get<{ adapters: Adapter[] }>('/adapters'),
+  patchAdapter: (a: number, body: { scene_select_ha_device?: HaDevice }) =>
+    patch<Adapter>(`/adapters/${a}`, body),
 
   inputDevices: (a: number) =>
     get<InputDeviceList>(`/adapters/${a}/input-devices`),
@@ -309,7 +312,7 @@ export const api = {
     put<VirtualLamp>(`/adapters/${a}/virtual-lamps/${id}/target-state`, body),
 
   groups: (a: number) => get<GroupList>(`/adapters/${a}/groups`),
-  patchGroup: (a: number, id: number, body: { name?: string | null; ha_entity_enabled?: boolean }) =>
+  patchGroup: (a: number, id: number, body: { name?: string | null; ha_entity_enabled?: boolean; ha_device?: HaDevice }) =>
     patch<Group>(`/adapters/${a}/groups/${id}`, body),
   groupMatrix: (a: number) =>
     get<GroupMembershipMatrix>(`/adapters/${a}/group-membership-matrix`),

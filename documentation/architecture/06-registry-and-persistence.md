@@ -269,9 +269,12 @@ filtered: they address one device.
   `cluster_placement`, at version 1, so a placement is not a reason to bump the
   virtual-lamp, group or input-device slices: per adapter, the lamps that are cluster
   lamps, and the lamps, groups, scene select and input devices published on the
-  cluster's Home Assistant device, with one node-wide default for new entities. Only the
-  cluster-lamp map is read; the Home Assistant fields are written by the registry
-  command, stored and replicated, and nothing reads them yet. A placement names a lamp
+  cluster's Home Assistant device, with one node-wide default for new entities. The
+  default is applied when an entity is created — a virtual-lamp record made where none
+  was, an input device admitted by a scan — and written into its placement, so changing
+  the default moves nothing that exists; groups and the scene select always exist and
+  never take it. Readers get facts through ports (`HaPlacementReadPort`,
+  `HaPublishReadPort::ha_placement`), never the slice. A placement names a lamp
   only while its record exists: the command refuses a lamp without one, deleting the
   record clears its bits, a record made where none was starts with its bits clear —
   unless its adapter's virtual-lamp slice is still unread, when the record may only be
@@ -292,6 +295,21 @@ filtered: they address one device.
   the value is spent that leaves every lamp without the flag, and while one is still
   stored it is carried again onto every lamp, undoing any flag cleared since; nothing
   counts either.
+- What the Home Assistant bridge last delivered under which device lives in its own
+  slice, `ha_delivered`, at version 1: one cluster tag and, per adapter, the entities
+  delivered under the controller and those delivered under the cluster of that tag. An
+  entity in neither map is unknown, and the bridge moves an unknown entity even to its
+  controller: the other unit of a pair publishes the same `unique_id`s and may have
+  delivered it under the cluster. So a missing or broken slot and a factory start move
+  every entity once, and so does the first start of a build that brings the slice. A
+  record under a cluster of another tag reads as unknown. The bridge records an entity
+  through a registry command only once the broker has answered a SUBSCRIBE sent after
+  the move's last config on the same connection; the registry stores what it is told and
+  writes the slice only when a record changes it. The slice is not replicated: a change
+  of `application_active`, by a command or by the wire, empties it, so a unit that takes
+  over moves every entity once. An out-of-range or duplicate adapter row or an entity in
+  both maps breaks the slice. While it, the cluster settings or the placement is unread,
+  the bridge announces nothing, and the re-read that settles them wakes it.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

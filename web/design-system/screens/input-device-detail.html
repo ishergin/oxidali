@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, declared bytes, one tab per instance" -->
+<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -138,6 +138,14 @@ h2:first-of-type { margin-top: 0; }
    the label, never competing with it. */
 .k .rowhint { display: block; font-size: 10.5px; color: var(--text-faint); font-weight: 400; }
 
+/* HA device: the two-way choice shared with Virtual lamps and the group
+   popover, in the info tint of every Home Assistant affordance. */
+.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
+.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
+.selchip:disabled { opacity: .45; cursor: default; }
+
 .src { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text-faint);
   justify-self: end; white-space: nowrap; }
 .src .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
@@ -211,6 +219,13 @@ h2:first-of-type { margin-top: 0; }
       <div class="attr"><span class="k">Last event</span><span class="v">2 m ago<span class="unit"></span></span><span></span></div>
       <div class="attr"><span class="k" title="Per-device opt-in. The global switch lives in Settings · Home Assistant.">Home Assistant</span>
         <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+      <!-- HA device: where Home Assistant shows this device's entities. The row
+           is there while this node names a cluster device (the cluster on and
+           named), and the cluster chip carries that name; a click moves the
+           entities at once. A new device starts with the node's default from
+           Settings · Home Assistant. -->
+      <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device</span>
+        <span class="v"><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></span><span></span></div>
     </div>
 
     <div class="card">
@@ -298,6 +313,16 @@ h2:first-of-type { margin-top: 0; }
         <span class="v"><input value="20"><span class="unit">s</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
       <div class="attr"><span class="k">Events seen</span><span class="v">148<span class="unit"></span></span><span></span></div>
+    </div>
+
+    <!-- No cluster device, while the device is still stored on the cluster:
+         the row stays so the stored choice is shown as it is, both chips are
+         disabled, the cluster chip has no name to carry, and the rowhint says
+         why. A device on the controller with no cluster device has no row. -->
+    <div class="card">
+      <header><h3>Information · no cluster device</h3></header>
+      <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device<span class="rowhint">No cluster device: the cluster is off or unnamed on this node.</span></span>
+        <span class="v"><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span></span><span></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2">

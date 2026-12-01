@@ -325,6 +325,9 @@ fn end_rule_session(rules: &mut RuleTopicCache, ports: &MqttWorkerPorts) {
 #[inline(never)]
 fn settle_subacks(link: &MqttLink, session: &mut Session, ports: &MqttWorkerPorts) {
     for ack in link.take_subacks() {
+        if session.answer_proof(ack) {
+            continue;
+        }
         if let Some(filter) = session.subscriptions.settle(ack) {
             log::warn!("mqtt: the broker refused the subscription to {filter}");
             bump(&ports.counters.subscriptions_refused_total);

@@ -101,8 +101,8 @@
 |---|---|---|
 | `#/` | Dashboard | — |
 | `#/devices`, `#/devices/{sa}[/{tab}]` | Физические устройства: список и карточка с вкладками | [`commissioning.md`](commissioning.md) (секция Commissioning), [`lamp-state.md`](lamp-state.md) |
-| `#/lamps` | Виртуальные лампы; пока кластер включён, колонка Cluster даёт адрес лампы в кластере `N1·VL6`, а переключатель Cluster lamp (`cluster_lamp`) — разрешение другим узлам командовать лампой и брать её в свои правила | [`lamp-state.md`](lamp-state.md), [`cluster-control.md`](cluster-control.md) §Вкладка Lamps |
-| `#/input-devices`, `#/input-devices/{sa}[/{n}]` | Устройства ввода и их инстансы | [`rules.md`](rules.md) |
+| `#/lamps` | Виртуальные лампы; пока кластер включён, колонка Cluster даёт адрес лампы в кластере `N1·VL6`, а переключатель Cluster lamp (`cluster_lamp`) — разрешение другим узлам командовать лампой и брать её в свои правила; колонка HA device — устройство Home Assistant лампы | [`lamp-state.md`](lamp-state.md), [`cluster-control.md`](cluster-control.md) §Вкладка Lamps, [`settings-home-assistant.md`](settings-home-assistant.md) |
+| `#/input-devices`, `#/input-devices/{sa}[/{n}]` | Устройства ввода и их инстансы; строка HA device в карточке устройства | [`rules.md`](rules.md), [`settings-home-assistant.md`](settings-home-assistant.md) |
 | `#/groups` | Матрица групп; столбец группы в канале кластера закрыт | [`groups.md`](groups.md) |
 | `#/scenes`, `#/scenes/{id}` | Сцены и редактор матрицы | — |
 | `#/hcl`, `#/hcl/{id}` | Расписания HCL и редактор | [`hcl.md`](hcl.md) |

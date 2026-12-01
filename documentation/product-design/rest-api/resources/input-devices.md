@@ -19,7 +19,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 |---|---|---|---|
 | `GET` | `` (коллекция) | Список устройств (сводка) | `200` |
 | `GET` | `{short_address}` | Устройство с инстансами | `200` |
-| `PATCH` | `{short_address}` | `name`, `notes`, `ha_expose` | `200` |
+| `PATCH` | `{short_address}` | `name`, `notes`, `ha_expose`, `ha_device` | `200` |
 | `DELETE` | `{short_address}` | Забыть запись реестра | `200 {"forgotten": true}` |
 | `POST` | `scan` | Перечислить устройства на шине | `202` `discovery` |
 | `POST` | `commission` | Назначить адреса | `202` `commissioning_address_change` |
@@ -79,7 +79,11 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 ## `PATCH …` — метаданные
 
 `name` (`null` очищает; до 64 байт), `notes` (до 48 байт; отдельная команда шины:
-вместе поля не помещаются в кадр), `ha_expose`. Пустое тело — `400 empty_patch`; не
+вместе поля не помещаются в кадр), `ha_expose`, `ha_device` — `"controller"` (по
+умолчанию) или `"cluster"`, устройство Home Assistant всех сущностей устройства, тоже
+отдельной командой; смена устройства переносит все его сущности вместе
+([`mqtt-home-assistant`](../../runtime-modules/mqtt-home-assistant/README.md#устройство-сущности)), новое устройство получает
+умолчание узла `new_entities_ha_device` при первом допуске сканом. Пустое тело — `400 empty_patch`; не
 строка и не bool или текст длиннее лимита — `422 invalid_value` (отказ называет обе
 величины в байтах). PATCH и `DELETE` ждут подтверждения реестра: нет слота, полный
 ingress — `503`, запись исчезла до исполнения — `404`, таймаут — `504`. Ответ PATCH — деталь после применения с

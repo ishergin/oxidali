@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Group matrix" subtitle="Virtual lamps × 16 groups, desired vs applied, apply bar, a cluster channel's group closed whether taken or linked" -->
+<!-- @dsCard group="Screens" name="Group matrix" subtitle="Virtual lamps × 16 groups, desired vs applied, apply bar, a cluster channel's group closed whether taken or linked, the group's Home Assistant switch and HA device in its header popover" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -162,6 +162,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .pop .pb { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .pop .prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pop .prow .pl { font-size: 12px; color: var(--text-muted); }
+/* HA device: the same two-way choice as on Virtual lamps, in the info tint.
+   Buttons, not a select: the popover swallows mousedown so the name field's
+   blur cannot close it first, and a native select would not open. */
+.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
+.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
+.selchip:disabled { opacity: .45; cursor: default; }
 .name-edit-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .pop .name-edit-wrap { flex-direction: column; align-items: stretch; gap: 6px; }
 .name-edit { display: inline-flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: var(--radius-sm);
@@ -235,9 +243,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span></th>
           <th class="gname dirty" title="Click to rename">G1<span class="cnt">Kitchen · 3</span>
             <!-- Click a group header → rename popover. The HA opt-out lives
-                 here (`ha_entity_enabled`, default on): the entity toggle is
-                 group metadata, so it rides the metadata surface, not the
-                 matrix cells. -->
+                 here (`ha_entity_enabled`, default on) with the HA device
+                 choice (`ha_device`): both are group metadata, so they ride
+                 the metadata surface, not the matrix cells. -->
             <span class="pop">
               <span class="ph">Group G1</span>
               <span class="pb">
@@ -251,6 +259,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 <span class="prow">
                   <span class="pl">Home Assistant</span>
                   <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                </span>
+                <span class="prow">
+                  <span class="pl">HA device</span>
+                  <span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -386,6 +398,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                   <span class="pl">Home Assistant</span>
                   <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
                 </span>
+                <span class="prow">
+                  <span class="pl">HA device</span>
+                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                </span>
               </span>
             </span>
           </th>
@@ -407,6 +423,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                   <span class="pl">Home Assistant</span>
                   <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
                 </span>
+                <span class="prow">
+                  <span class="pl">HA device</span>
+                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                </span>
               </span>
             </span>
           </th>
@@ -414,6 +434,41 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       </thead>
     </table>
   </div>
+
+  <div class="state-label"><span>No cluster device — a group still on the cluster</span><span class="ln"></span></div>
+  <div class="matrix-wrap" style="max-height: none; padding-bottom: 240px;">
+    <table style="width: auto;">
+      <thead>
+        <tr>
+          <th class="lamp">Virtual lamp</th>
+          <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span>
+            <span class="pop">
+              <span class="ph">Group G0</span>
+              <span class="pb">
+                <span class="name-edit-wrap">
+                  <input class="name-edit" value="Hall" placeholder="unnamed">
+                  <span class="name-acts">
+                    <button class="namebtn ok" title="Apply">✓</button>
+                    <button class="namebtn no" title="Cancel">✕</button>
+                  </span>
+                </span>
+                <span class="prow">
+                  <span class="pl">Home Assistant</span>
+                  <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                </span>
+                <span class="prow">
+                  <span class="pl">HA device</span>
+                  <span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span>
+                </span>
+                <span class="pnote">No cluster device: the cluster is off or unnamed on this node.</span>
+              </span>
+            </span>
+          </th>
+        </tr>
+      </thead>
+    </table>
+  </div>
+  <p class="lockhint">The <b>HA device</b> row says where Home Assistant shows the group: under this controller’s device or under the cluster’s, whose name the cluster chip carries. A click moves it at once; a new group starts with the node’s default from Settings › Home Assistant. The row is there while this node names a cluster device — the cluster on and named in Settings › Cluster — or while the group is still stored on the cluster: then both chips are disabled, the stored choice stays lit, and the note under them says why. A group on the controller with no cluster device has no HA device row.</p>
 
   <div class="state-label"><span>Save and apply — one toast per operation</span><span class="ln"></span></div>
   <!--
