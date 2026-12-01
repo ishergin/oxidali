@@ -63,6 +63,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     When I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/1"
     Then the response status should be 204
     And this controller should eventually publish 0 discovery configs of cluster "hall"
+    And MQTT should have exactly 2 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
 
   @id:MQTT-043
   Scenario: A node's discovery does not change when a face appears and leaves

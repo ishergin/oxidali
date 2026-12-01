@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use dali2rust_api::coalesce::BurstCoalescer;
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::{BusFrame, BusSubscriberRx};
-use dali2rust_contracts::msg::{BusEventPayload, CommandEnvelope};
+use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, CommandEnvelope};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{announce, plan_discovery, DiscoveryJob, Entity, Gate};
@@ -78,8 +78,8 @@ dali2rust_contracts::dispatch_bus_events! {
     SceneChangedEvent(body) => {
         republish_scene_select(out, body.adapter_id);
     },
-    ClusterStateChangedEvent(_body) => {
-        wake_face_records(out);
+    ClusterStateChangedEvent(body) => {
+        if body.subject == ClusterSubject::Info { wake_face_records(out) } else { wake_face(out) }
     },
 }
 

@@ -28,6 +28,13 @@ impl Role {
         }
     }
 
+    pub(crate) fn restated(&self) -> Self {
+        match self {
+            Self::Vacated { .. } => Self::Own,
+            Self::Own | Self::Beside { .. } | Self::Face { .. } => self.clone(),
+        }
+    }
+
     pub(crate) fn entered_vacancy(&self, held: &Self) -> Option<u32> {
         match self {
             Self::Vacated { tag } if held != self && held.identity().is_none() => Some(*tag),

@@ -67,7 +67,8 @@ with no such node, a node that saw the face fall silent publishes `offline` on t
 topic when it sees that and again in each new bridge session while it lasts. A node states
 only a silence; a face that turns its cluster off or becomes a standby stops sending
 datagrams, so its neighbours see it fall silent and repeat the retained `offline` its own
-leave publishes. A face that is in fact alive, cut off only from the cluster's datagrams,
+leave publishes; so does a successor's clean leave while the dead face's board is still
+shown. A face that is in fact alive, cut off only from the cluster's datagrams,
 answers that `offline` with `online`.
 
 ### Shared prefixes

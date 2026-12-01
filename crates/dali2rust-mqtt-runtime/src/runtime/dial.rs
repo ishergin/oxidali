@@ -213,7 +213,7 @@ fn begin_session(
     };
     let leaving = Leaving::between(&session.role, dial.role);
     let left = leave_face(client.as_mut(), session.face.take(), leaving, monotonic_ms());
-    let stated = state_vacancy(client.as_mut(), &session.role, dial);
+    let stated = state_vacancy(client.as_mut(), &session.role.restated(), dial);
     let carried = carry_retirement(left, session.retiring.take());
     session.begin(link.session_generation(), &announced);
     session.retiring = carried.and_then(|retiring| retiring.sparing(dial.role.shown_tag()));

@@ -430,6 +430,19 @@ fn a_vacancy_whose_offline_failed_is_stated_again_in_the_same_session() {
 }
 
 #[test]
+fn a_vacancy_is_stated_again_in_a_new_session_after_the_link_dropped() {
+    let world = two_node_world();
+    let (node, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_any(&node.mock, OWN_CONFIG);
+    cluster.set_face(ClusterFace::FellSilent { node: NEIGHBOUR });
+    wait_for_payload(&node.mock, &cluster_availability(), "offline");
+    node.mock.set_connected(false);
+    wait_until({ let mock = Arc::clone(&node.mock); move || mock.published_on(&cluster_availability()).len() == 2 }, Duration::from_secs(20));
+    assert_eq!(last_on(&node.mock, &cluster_availability()).as_deref(), Some("offline"));
+    assert_eq!(MqttCounters::load(&node.counters.connects_total), 2);
+}
+
+#[test]
 fn a_retirement_stops_when_another_face_takes_the_cluster_over() {
     let (face, cluster) = many_channels_face();
     cluster.set_face(ClusterFace::Off);
