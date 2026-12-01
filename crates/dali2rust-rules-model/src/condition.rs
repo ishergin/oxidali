@@ -1,5 +1,5 @@
 use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef};
-use crate::refs::{DeviceRef, GroupRef, InputRef, LampRef, LightTarget};
+use crate::refs::{DeviceRef, GroupRef, ReadScope, InputRef, LampRef, LightTarget};
 use crate::time::{DurationMs, TimeBound, DaySet};
 use crate::trigger::GroupAggregate;
 use crate::value::{ValueExpr, VarValue};
@@ -157,6 +157,8 @@ pub enum Condition {
     GroupState {
         group: GroupRef,
         state: GroupAggregate,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
     },
     InputOccupancy {
         #[serde(flatten)]
@@ -209,6 +211,8 @@ pub enum Condition {
     ClusterChannelState {
         channel: ClusterChannelRef,
         state: GroupAggregate,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
     },
     ClusterInputOccupied {
         #[serde(flatten)]

@@ -5,7 +5,7 @@ use dali2rust_rules_model::{
     ClusterLightAction, ClusterLightTarget, ClusterSceneAction, ClusterSceneRef, Cmp, Condition,
     CrossDirection, DimDirection, GroupAggregate, InputEventMatch, InputGroupSelector, InputRef,
     InputSelector, LevelSpec, LightAction, LightOp, LightTarget, OccupancyState, PowerTransition,
-    Trigger, ValueExpr,
+    ReadScope, Trigger, ValueExpr,
 };
 use support::{compile_err, compile_ok, the_rule, wrap_action, wrap_condition, wrap_trigger};
 
@@ -74,11 +74,11 @@ fn a_cluster_lamp_takes_the_triggers_of_a_local_lamp() {
 fn a_cluster_channel_becomes_any_on_or_all_off() {
     assert_eq!(
         trigger_of("cluster.channel(3) becomes any_on"),
-        Trigger::ClusterChannelBecomes { channel: channel(3), becomes: GroupAggregate::AnyOn }
+        Trigger::ClusterChannelBecomes { channel: channel(3), becomes: GroupAggregate::AnyOn, reads: ReadScope::Cluster }
     );
     assert_eq!(
         trigger_of("cluster.channel(127) becomes all_off"),
-        Trigger::ClusterChannelBecomes { channel: channel(127), becomes: GroupAggregate::AllOff }
+        Trigger::ClusterChannelBecomes { channel: channel(127), becomes: GroupAggregate::AllOff, reads: ReadScope::Cluster }
     );
 }
 
@@ -143,7 +143,7 @@ fn the_conditions_of_a_lamp_a_group_and_an_input_have_cluster_twins() {
     );
     assert_eq!(
         condition_of("cluster.channel(9) all_off"),
-        Condition::ClusterChannelState { channel: channel(9), state: GroupAggregate::AllOff }
+        Condition::ClusterChannelState { channel: channel(9), state: GroupAggregate::AllOff, reads: ReadScope::Cluster }
     );
     assert_eq!(
         condition_of("cluster.input(3, 5, 0) is occupied"),

@@ -4,7 +4,7 @@ use crate::parser::action_light::light_call;
 use crate::parser::condition::{
     input_condition_tail, lamp_condition_tail, InputConditionTail, LampConditionTail,
 };
-use crate::parser::refs::input_type_value;
+use crate::parser::refs::{input_type_value, put_scope, read_scope_word, scope_only_where_read, ScopeAt};
 use crate::parser::trigger::{
     group_aggregate, input_tail, lamp_tail, require_instance, InputTail, LampTail,
 };
@@ -15,7 +15,7 @@ use dali2rust_rules_model::limits::{
 use dali2rust_rules_model::{
     Action, ActionKind, ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef,
     ClusterLightAction, ClusterLightTarget, ClusterSceneAction, ClusterSceneRef, CompileError,
-    Condition, ConditionKind, InputGroupSelector, InputRef, InputSelector, Trigger, TriggerKind,
+    Condition, ConditionKind, InputGroupSelector, InputRef, InputSelector, ReadScope, Trigger, TriggerKind,
 };
 
 pub const PARSED_CLUSTER_TRIGGER_KINDS: &[TriggerKind] = &[
@@ -55,6 +55,7 @@ struct Form {
     usage: &'static str,
     slots: &'static [(&'static str, u8)],
     named: &'static [&'static str],
+    scoped: bool,
 }
 
 const LAMP: Form = Form {
@@ -62,13 +63,15 @@ const LAMP: Form = Form {
     usage: "cluster.lamp(node, lamp[, adapter=N])",
     slots: &[("node", MAX_CLUSTER_NODE), ("lamp", MAX_LAMP_ID)],
     named: &["adapter"],
+    scoped: false,
 };
 
 const CHANNEL: Form = Form {
     call: "cluster.channel",
-    usage: "cluster.channel(channel)",
+    usage: "cluster.channel(channel[, reachable])",
     slots: &[("channel", MAX_CLUSTER_RECORD_NUMBER)],
     named: &[],
+    scoped: true,
 };
 
 const SCENE: Form = Form {
@@ -76,6 +79,7 @@ const SCENE: Form = Form {
     usage: "cluster.scene(scene)",
     slots: &[("scene", MAX_CLUSTER_RECORD_NUMBER)],
     named: &[],
+    scoped: false,
 };
 
 const INPUT: Form = Form {
@@ -83,6 +87,7 @@ const INPUT: Form = Form {
     usage: "cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])",
     slots: &[("node", MAX_CLUSTER_NODE), ("device", MAX_SHORT_ADDRESS), ("instance", MAX_INSTANCE_NUMBER)],
     named: &["adapter", "dev", "inst", "group", "type"],
+    scoped: false,
 };
 
 #[derive(Default)]
@@ -94,6 +99,7 @@ struct Address {
     group: Option<(i64, Pos)>,
     instance_type: Option<(u8, Pos)>,
     named_seen: bool,
+    scope: ScopeAt,
 }
 
 fn target(c: &mut Cursor<'_>) -> Result<(Target, Pos), CompileError> {
@@ -170,6 +176,12 @@ fn one_arg(c: &mut Cursor<'_>, form: &Form, a: &mut Address) -> Result<(), Compi
         _ => None,
     };
     let Some(key) = named_key else {
+        if form.scoped && matches!(c.peek().map(|t| &t.kind), Some(TokenKind::Ident(_))) {
+            if a.numbers.is_empty() {
+                return Err(c.err_here(format!("write the number before the reading: {}", form.usage)));
+            }
+            return put_scope(&mut a.scope, channel_scope(c)?);
+        }
         if a.named_seen {
             return Err(c.err_here(format!("write the numbers before the named arguments: {}", form.usage)));
         }
@@ -226,19 +238,43 @@ fn lamp_ref(c: &mut Cursor<'_>) -> Result<ClusterLampRef, CompileError> {
         .ok_or_else(|| close.err(format!("address out of range: write {}", LAMP.usage)))
 }
 
-fn record_number(c: &mut Cursor<'_>, form: &Form) -> Result<(u8, Pos), CompileError> {
+fn record_number(c: &mut Cursor<'_>, form: &Form) -> Result<(u8, Pos, ScopeAt), CompileError> {
     let (a, close) = address(c, form)?;
     let slots = take_slots(form, &a.numbers, close)?;
-    Ok((slots[0], close))
+    Ok((slots[0], close, a.scope))
+}
+
+const CHANNEL_SCOPES: &str = "cluster or reachable";
+
+fn channel_scope(c: &mut Cursor<'_>) -> Result<(ReadScope, Pos), CompileError> {
+    match read_scope_word(c, CHANNEL_SCOPES)? {
+        (ReadScope::Local, pos) => Err(pos.err(
+            "a cluster channel has no local reading: this node's own part is read as group(n, local)",
+        )),
+        scope => Ok(scope),
+    }
+}
+
+fn channel_args(c: &mut Cursor<'_>) -> Result<(ClusterChannelRef, ScopeAt), CompileError> {
+    let (number, close, scope) = record_number(c, &CHANNEL)?;
+    let channel = ClusterChannelRef::new(number).ok_or_else(|| close.err(format!("write {}", CHANNEL.usage)))?;
+    Ok((channel, scope))
 }
 
 fn channel_ref(c: &mut Cursor<'_>) -> Result<ClusterChannelRef, CompileError> {
-    let (number, close) = record_number(c, &CHANNEL)?;
-    ClusterChannelRef::new(number).ok_or_else(|| close.err(format!("write {}", CHANNEL.usage)))
+    match channel_args(c)? {
+        (_, Some((_, pos))) => Err(scope_only_where_read("a channel", pos)),
+        (channel, None) => Ok(channel),
+    }
+}
+
+fn channel_read(c: &mut Cursor<'_>) -> Result<(ClusterChannelRef, ReadScope), CompileError> {
+    let (channel, scope) = channel_args(c)?;
+    Ok((channel, scope.map_or(ReadScope::Cluster, |(scope, _)| scope)))
 }
 
 fn scene_ref(c: &mut Cursor<'_>) -> Result<ClusterSceneRef, CompileError> {
-    let (number, close) = record_number(c, &SCENE)?;
+    let (number, close, _) = record_number(c, &SCENE)?;
     ClusterSceneRef::new(number).ok_or_else(|| close.err(format!("write {}", SCENE.usage)))
 }
 
@@ -313,9 +349,9 @@ pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
             })
         }
         Target::Channel => {
-            let channel = channel_ref(c)?;
+            let (channel, reads) = channel_read(c)?;
             c.expect_kw("becomes")?;
-            Ok(Trigger::ClusterChannelBecomes { channel, becomes: group_aggregate(c)? })
+            Ok(Trigger::ClusterChannelBecomes { channel, becomes: group_aggregate(c)?, reads })
         }
         Target::Scene => {
             let scene = scene_ref(c)?;
@@ -369,8 +405,8 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
             })
         }
         Target::Channel => {
-            let channel = channel_ref(c)?;
-            Ok(Condition::ClusterChannelState { channel, state: group_aggregate(c)? })
+            let (channel, reads) = channel_read(c)?;
+            Ok(Condition::ClusterChannelState { channel, state: group_aggregate(c)?, reads })
         }
         Target::Scene => Err(at.err("cluster.scene(…) is not a condition: a scene has no state to test")),
         Target::Input => {

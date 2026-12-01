@@ -239,10 +239,10 @@ fn cross_direction(c: &mut Cursor<'_>) -> Result<CrossDirection, CompileError> {
 }
 
 fn group_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
-    let group = refs::group_ref(c)?;
+    let (group, reads) = refs::group_read(c)?;
     c.expect_kw("becomes")?;
     let becomes = group_aggregate(c)?;
-    Ok(Trigger::GroupBecomes { group, becomes })
+    Ok(Trigger::GroupBecomes { group, becomes, reads })
 }
 
 pub(crate) fn group_aggregate(c: &mut Cursor<'_>) -> Result<GroupAggregate, CompileError> {
