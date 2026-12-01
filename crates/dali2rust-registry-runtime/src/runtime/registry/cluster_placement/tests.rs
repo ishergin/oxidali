@@ -362,3 +362,19 @@ fn a_placement_written_while_the_earlier_flag_waits_is_held_back_until_the_flag_
         assert_eq!(shared(&rebooted), ((1 << 1) | (1 << 2), 1 << 2), "{label}");
     }
 }
+
+#[test]
+fn a_carried_flag_whose_placement_is_not_yet_written_survives_a_held_re_read() {
+    for unread in [SliceKey::ClusterSettings, SliceKey::Groups { adapter_id: 0 }] {
+        let label = unread.label();
+        let slices = upgraded_slices(&[(0, 1)]);
+        slices.fail_reads_of(Some(unread));
+        let store = boot(&slices);
+        slices.fail_reads_of(None);
+        slices.refuse_writes_to(Some(SliceKey::ClusterPlacement));
+        read_held_again(&store, &slices);
+        store.flush_dirty_slices(&slices);
+        assert!(store.read_inner().cluster_legacy_accept_single_lamps, "{label}: spent before its placement");
+        assert_eq!(shared(&boot(&slices)), (1 << 1, 0), "{label}: the next start carries it again");
+    }
+}

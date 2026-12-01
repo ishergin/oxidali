@@ -178,6 +178,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     Then the response status should be 409
     And the JSON field "message" should be "lamp_not_shared"
     And the JSON pointer "/virtual_lamp_id" should be 2
+    And the neighbours' REST should have seen 1 request for 300 ms
 
   @id:CLU-399
   Scenario: A relayed batch keeps a member of the channel part that is not a cluster lamp, its owner refuses only the lamp it adds, and a part of another record keeps nothing

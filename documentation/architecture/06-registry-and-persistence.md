@@ -283,19 +283,20 @@ filtered: they address one device.
   write has succeeded, so a failed write carries it again on the next start and it
   happens once, on a node without lamps too. A value left stored beside a placement —
   power lost between the two writes, a failed settings write, or an old backup of the
-  settings imported — is inert while the placement reads. A start that finds the
-  placement stored, or a later read of the settings beside a placement already read,
-  clears it: a node that pulls its settings from a peer (`should_pull`) clears it in
-  memory only and never rewrites the copy it pulled, every other node writes the settings
-  back with it cleared. A standby promoted at runtime keeps the stored value until a
-  start finds it active. While the
+  settings imported — is inert while the placement reads. Every hydration that finds the
+  placement stored — a start, an import or a pull — and a later read of the settings
+  beside a placement already read clear it: a node that pulls its settings from a peer
+  (`should_pull`, judged from its own redundancy and DALI settings, so a node that has
+  not read them counts as one that does not pull) clears it in memory only and leaves
+  the copy it pulled, every other node writes the settings back with it cleared. A
+  standby promoted at runtime keeps the stored value until such a hydration. While the
   cluster settings slice or any virtual-lamp slice is unread, the carry-over waits and
   the placement is held back like an unread slice: edits to it stay in memory unsaved,
   and the re-read that settles those slices carries the value over on top of them. A
   placement slot whose both banks fail their check reads as missing, like any slot: once
-  the value is spent that leaves every lamp without the flag, and on a standby that still
-  stores it the value is carried again onto every lamp, undoing any flag cleared since;
-  nothing counts either.
+  the value is spent that leaves every lamp without the flag, and while one is still
+  stored it is carried again onto every lamp, undoing any flag cleared since; nothing
+  counts either.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the
