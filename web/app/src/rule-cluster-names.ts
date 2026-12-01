@@ -64,32 +64,44 @@ const NAMED_KEYS: Record<RuleTarget['kind'], readonly string[]> = {
   input: ['adapter', 'dev', 'inst'],
 }
 const INPUT_SLOT_KEYS = ['', 'dev', 'inst']
+const WORD = /^[a-z_]+$/
+const SCOPES: Record<RuleTarget['kind'], readonly string[]> = {
+  channel: ['cluster', 'reachable'],
+  scene: [],
+  lamp: [],
+  input: [],
+}
 
 interface Args {
   numbers: number[]
   named: Map<string, number>
+  scope: string | null
 }
 
 function parseArgs(text: string): Args | null {
   const numbers: number[] = []
   const named = new Map<string, number>()
+  let scope: string | null = null
   const parts = text.trim() === '' ? [] : text.split(',').map((p) => p.trim())
   for (const part of parts) {
     const kv = NAMED.exec(part)
     if (kv !== null) {
       if (named.has(kv[1])) return null
       named.set(kv[1], Number(kv[2]))
-    } else if (INT.test(part) && named.size === 0) {
+    } else if (INT.test(part) && named.size === 0 && scope === null) {
       numbers.push(Number(part))
+    } else if (WORD.test(part) && scope === null) {
+      scope = part
     } else {
       return null
     }
   }
-  return { numbers, named }
+  return { numbers, named, scope }
 }
 
 function slotsOf(kind: RuleTarget['kind'], args: Args): number[] | null {
   if ([...args.named.keys()].some((k) => !NAMED_KEYS[kind].includes(k))) return null
+  if (args.scope !== null && !SCOPES[kind].includes(args.scope)) return null
   const slots = [...args.numbers]
   if (kind === 'input') {
     for (let i = slots.length; i < SLOTS.input; i += 1) {
