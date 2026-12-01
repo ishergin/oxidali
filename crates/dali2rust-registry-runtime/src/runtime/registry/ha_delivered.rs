@@ -106,10 +106,10 @@ impl HaDelivered {
     }
 
     fn forget(&mut self) -> bool {
-        let known = !self.rows.is_empty();
+        let changed = !self.rows.is_empty() || !self.forgotten;
         self.rows.clear();
         self.forgotten = true;
-        known
+        changed
     }
 }
 

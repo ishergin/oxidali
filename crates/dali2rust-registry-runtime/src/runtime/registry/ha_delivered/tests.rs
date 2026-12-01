@@ -164,10 +164,11 @@ fn a_move_that_begins_makes_the_entity_unknown() {
 
 #[test]
 fn a_role_changed_while_the_slice_was_unread_is_not_undone_by_its_late_read() {
-    let store = store_in_cluster(HOME, &[]);
-    moved(&store, 0, Entity::SceneSelect, cluster(HOME));
+    let before = store_in_cluster(HOME, &[]);
+    moved(&before, 0, Entity::SceneSelect, cluster(HOME));
     let slices = ProbeStore::default();
-    store.flush_dirty_slices(&slices);
+    before.flush_dirty_slices(&slices);
+    let store = store_in_cluster(HOME, &[]);
     store.dirty.withheld.settle(SliceKey::HaDelivered, true);
     store.forget_ha_delivered_on_role_change(true);
     store.hydrate_from_store(&slices, 2);
