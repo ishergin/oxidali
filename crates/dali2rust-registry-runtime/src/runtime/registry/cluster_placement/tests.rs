@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
+    VirtualLampConfigUpdateCommand,
 };
 use dali2rust_domain::registry::ClusterLampReadPort;
 use dali2rust_platform::slice_store::SliceKey;
@@ -114,7 +115,29 @@ fn the_earlier_node_wide_flag_shares_every_existing_lamp_and_nothing_else() {
     assert_eq!(store.cluster_shared_lamps(0), (1 << 1) | (1 << 5));
     assert_eq!(store.cluster_shared_lamps(1), 1 << 2);
     assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), (1 << 1) | (1 << 5));
+    assert!(!store.read_inner().cluster_legacy_accept_single_lamps, "the flag is carried once and cleared");
     assert!(!carry_accept_single_lamps(&mut store.write_inner()), "a second carry changes nothing");
+}
+
+#[test]
+fn the_earlier_flag_on_a_node_without_lamps_is_spent_and_a_lamp_made_later_is_not_shared() {
+    let store = store_with_lamps(&[]);
+    store.write_inner().cluster_legacy_accept_single_lamps = true;
+    assert!(carry_accept_single_lamps(&mut store.write_inner()), "the flag is spent with no lamp to carry it to");
+    store.apply_virtual_lamp_config_patch(0, 4, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
+    assert!(!carry_accept_single_lamps(&mut store.write_inner()));
+    assert_eq!(store.cluster_shared_lamps(0), 0);
+}
+
+#[test]
+fn a_lamp_made_again_where_a_stale_flag_was_left_is_not_a_cluster_lamp() {
+    let store = store_with_lamps(&[(0, 3)]);
+    assert!(share(&store, 0, 3, true).is_ok());
+    store.write_inner().lamps.remove(&(0, 3));
+    assert!(!is_cluster_lamp(&store.read_inner(), 0, 3), "a flag without its lamp is not read");
+    store.apply_virtual_lamp_config_patch(0, 3, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
+    assert!(!is_cluster_lamp(&store.read_inner(), 0, 3), "the new record starts without the flag");
+    assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), 0);
 }
 
 #[test]

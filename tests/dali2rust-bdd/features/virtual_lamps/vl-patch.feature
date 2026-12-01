@@ -125,7 +125,10 @@ Feature: Virtual lamp PATCH metadata and inherited type/colour
     And the JSON field "name" should be "Kitchen"
 
   @id:VL-121 @stage-I6
-  Scenario: PATCH refuses a cluster lamp flag that is not true or false
+  Scenario: PATCH refuses a cluster lamp flag that is not true or false, and one for a lamp that does not exist
     When I PATCH JSON {"cluster_lamp":1} to "/api/v1/adapters/0/virtual-lamps/12"
     Then the response status should be 422
     And the JSON error should be "invalid_value"
+    When I PATCH JSON {"cluster_lamp":true} to "/api/v1/adapters/0/virtual-lamps/12"
+    Then the response status should be 404
+    And the JSON error should be "not_found"

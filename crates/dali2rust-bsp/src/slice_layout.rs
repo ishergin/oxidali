@@ -62,6 +62,18 @@ impl SlotGeometry {
     }
 }
 
+fn pd_bank_geometry(adapter_id: u8, bank: u8) -> Option<SlotGeometry> {
+    let adapter = u32::from(adapter_id);
+    let bank = u32::from(bank);
+    (adapter < MAX_ADAPTERS && bank < PD_BANKS_PER_ADAPTER).then(|| {
+        let index = adapter * PD_BANKS_PER_ADAPTER + bank;
+        SlotGeometry {
+            offset: LARGE_REGION_BYTES + SMALL_SLOT_COUNT * 2 * SMALL_BANK_BYTES + index * 2 * PD_BANK_BYTES,
+            bank_bytes: PD_BANK_BYTES,
+        }
+    })
+}
+
 pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
     match key {
         SliceKey::PhysicalDevices { adapter_id } => {
@@ -71,19 +83,7 @@ pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
                 bank_bytes: LARGE_BANK_BYTES,
             })
         }
-        SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
-            let adapter = u32::from(adapter_id);
-            let bank = u32::from(bank);
-            (adapter < MAX_ADAPTERS && bank < PD_BANKS_PER_ADAPTER).then(|| {
-                let index = adapter * PD_BANKS_PER_ADAPTER + bank;
-                SlotGeometry {
-                    offset: LARGE_REGION_BYTES
-                        + SMALL_SLOT_COUNT * 2 * SMALL_BANK_BYTES
-                        + index * 2 * PD_BANK_BYTES,
-                    bank_bytes: PD_BANK_BYTES,
-                }
-            })
-        }
+        SliceKey::PhysicalDeviceBank { adapter_id, bank } => pd_bank_geometry(adapter_id, bank),
         SliceKey::DisplaySettings
         | SliceKey::ClusterSettings
         | SliceKey::ClusterChannelParts
@@ -333,8 +333,8 @@ mod tests {
         (SliceKey::ClusterPlacement, 724, 1),
     ];
 
-    const INSTALLED_LAYOUT_SECTORS: u32 = 724;
-    const INSTALLED_LAYOUT_DIGEST: u64 = 0x00fc_f712_bd50_e44e;
+    const INSTALLED_LAYOUT_SECTORS: u32 = 726;
+    const INSTALLED_LAYOUT_DIGEST: u64 = 0x7037_5dec_dc03_0cdc;
     const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
     const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
     const MOVED: &str = "An installed slot keeps its offset for good, and a new slice gets a \

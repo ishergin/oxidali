@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
 };
+use dali2rust_domain::registry::GROUP_COUNT;
 use dali2rust_platform::slice_store::StoreError;
 
 use super::groups::VIRTUAL_LAMP_COUNT;
@@ -11,8 +12,8 @@ use super::persistence_slices::{
     CLUSTER_PLACEMENT_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
+use super::virtual_lamps::VlRecord;
 
-const GROUP_COUNT: u8 = 16;
 const INPUT_DEVICE_ADDRESSES: u8 = 64;
 
 pub(crate) const PLACEMENT_REFUSED: &str = "cluster_placement_invalid";
@@ -57,12 +58,12 @@ fn lamp_bit(lamp: u8) -> u64 {
     1u64.checked_shl(u32::from(lamp)).unwrap_or(0)
 }
 
-fn in_range(entity: Entity) -> bool {
+fn in_range(entity: Entity, setting: Setting) -> bool {
     match entity {
         Entity::Lamp(lamp) => lamp < VIRTUAL_LAMP_COUNT,
-        Entity::Group(group) => group < GROUP_COUNT,
-        Entity::InputDevice(address) => address < INPUT_DEVICE_ADDRESSES,
-        Entity::SceneSelect | Entity::NewEntities => true,
+        Entity::Group(group) => group < GROUP_COUNT && setting == Setting::HaDevice,
+        Entity::InputDevice(address) => address < INPUT_DEVICE_ADDRESSES && setting == Setting::HaDevice,
+        Entity::SceneSelect | Entity::NewEntities => setting == Setting::HaDevice,
     }
 }
 
@@ -72,11 +73,11 @@ impl ClusterPlacement {
     }
 
     fn apply(&mut self, adapter_id: u8, entity: Entity, setting: Setting, on: bool) -> Option<bool> {
-        if !in_range(entity) {
+        if !in_range(entity, setting) {
             return None;
         }
         if entity == Entity::NewEntities {
-            return (setting == Setting::HaDevice).then(|| set_flag(&mut self.ha_new_entities, on));
+            return Some(set_flag(&mut self.ha_new_entities, on));
         }
         let row = self.rows.entry(adapter_id).or_default();
         let changed = match (entity, setting) {
@@ -120,7 +121,13 @@ pub(crate) fn shared_lamps(inner: &Inner, adapter_id: u8) -> u64 {
 }
 
 pub(crate) fn is_cluster_lamp(inner: &Inner, adapter_id: u8, lamp: u8) -> bool {
-    inner.cluster_placement.cluster_lamps(adapter_id) & lamp_bit(lamp) != 0
+    inner.cluster_placement.cluster_lamps(adapter_id) & lamp_bit(lamp) != 0 && inner.lamps.contains_key(&(adapter_id, lamp))
+}
+
+pub(crate) fn lamp_record(inner: &mut Inner, adapter_id: u8, lamp: u8) -> (&mut VlRecord, bool) {
+    let born = !inner.lamps.contains_key(&(adapter_id, lamp));
+    let unplaced = born && inner.cluster_placement.forget_lamp(adapter_id, lamp);
+    (inner.lamps.entry((adapter_id, lamp)).or_default(), unplaced)
 }
 
 pub(crate) struct PlacementApplied {
@@ -209,16 +216,15 @@ pub(crate) fn hydrate_cluster_placement_inner(inner: &mut Inner, slice: &Persist
 }
 
 pub(crate) fn carry_accept_single_lamps(inner: &mut Inner) -> bool {
-    if !inner.cluster_legacy_accept_single_lamps {
+    if !std::mem::take(&mut inner.cluster_legacy_accept_single_lamps) {
         return false;
     }
     let adapters: Vec<u8> = inner.lamps.keys().map(|(adapter_id, _)| *adapter_id).collect();
-    let mut changed = false;
     for adapter_id in adapters {
         let lamps = lamps_of(inner, adapter_id);
-        changed |= inner.cluster_placement.share(adapter_id, lamps);
+        inner.cluster_placement.share(adapter_id, lamps);
     }
-    changed
+    true
 }
 
 #[cfg(test)]

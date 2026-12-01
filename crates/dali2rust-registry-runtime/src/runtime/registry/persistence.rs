@@ -1189,6 +1189,7 @@ fn carry_accept_single_lamps(store: &RegistryStore) {
     if carried {
         info!("persistence: no cluster placement stored; accept_single_lamps made every lamp a cluster lamp");
         store.dirty.mark_cluster_placement_dirty();
+        store.dirty.mark_cluster_settings_dirty();
     } else {
         info!("persistence: no cluster placement stored");
     }

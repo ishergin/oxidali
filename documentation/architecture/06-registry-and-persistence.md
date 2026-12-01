@@ -273,12 +273,13 @@ filtered: they address one device.
   cluster-lamp map is read; the Home Assistant fields are written by the registry
   command, stored and replicated, and nothing reads them yet. A placement names a lamp
   only while its record exists: the command refuses a lamp without one, deleting the
-  record clears its bits, and a reader masks the map by the lamps that exist. A
-  duplicate or out-of-range adapter row breaks the slice. When the slot is missing —
-  the first start after the upgrade that introduced it — the node-wide
-  `accept_single_lamps` that the cluster settings slice still stores makes every
-  existing lamp a cluster lamp, once; a stored placement, even an empty one, is never
-  carried over again.
+  record clears its bits, a record made where none was starts with its bits clear, and a
+  reader sees a lamp's flag only while the lamp exists. A duplicate or out-of-range
+  adapter row breaks the slice. When the slot is missing — the first start after the
+  upgrade that introduced it — the node-wide `accept_single_lamps` that the cluster
+  settings slice still stores makes every existing lamp a cluster lamp; the carry-over
+  then clears the stored value and writes both slices, so it happens once, on a node
+  without lamps too.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the
