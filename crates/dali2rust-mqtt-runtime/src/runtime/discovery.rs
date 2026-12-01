@@ -6,10 +6,11 @@ use dali2rust_api::ha::{
 };
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ErrorCode, OperationWorkerSignalEvent};
-use dali2rust_domain::registry::{HaInputView, HaPublishReadPort, HomeAssistantSettingsView};
+use dali2rust_domain::registry::{ClusterIdentity, HaInputView, HaPublishReadPort, HomeAssistantSettingsView};
 
 use crate::runtime::bus_out::publish_event;
 use crate::runtime::ha_out::HaOut;
+use crate::runtime::moves::{known_home, placed, queue_move};
 use crate::runtime::state::{clear_lamp_retained, publish_lamp_availability};
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
@@ -21,6 +22,7 @@ const SELECT: &str = "select";
 
 pub(super) struct DiscoveryJob {
     pending: Vec<(u8, Entity)>,
+    gate: Gate,
     published: u16,
     failed: u16,
     pub(super) workflow: Option<u64>,
@@ -67,12 +69,18 @@ pub(super) fn plan_discovery(ports: &MqttWorkerPorts, adapter_count: u8, workflo
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
     pending.reverse();
+    let gate = if workflow.is_some() { Gate::Force } else { Gate::IfChanged };
     DiscoveryJob {
         pending,
+        gate,
         published: 0,
         failed: 0,
         workflow,
     }
+}
+
+pub(super) fn plan_rescan(ports: &MqttWorkerPorts, adapter_count: u8) -> DiscoveryJob {
+    DiscoveryJob { gate: Gate::IfAnnounced, ..plan_discovery(ports, adapter_count, None) }
 }
 
 fn plan_adapter(pending: &mut Vec<(u8, Entity)>, port: &dyn HaPublishReadPort, adapter_id: u8) {
@@ -114,7 +122,7 @@ pub(super) fn advance_job(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
 
 #[inline(never)]
 fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
-    let gate = if job.workflow.is_some() { Gate::Force } else { Gate::IfChanged };
+    let gate = job.gate;
     for _ in 0..DISCOVERY_BATCH {
         let Some((adapter_id, entity)) = job.pending.pop() else {
             return true;
@@ -168,12 +176,21 @@ fn terminal_signal(
 #[inline(never)]
 pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate: Gate) -> Announced {
     let key = (adapter_id, entity);
-    let Some(announcement) = build_discovery(out, adapter_id, entity) else {
+    let placement = out.ports.read_port.ha_placement(adapter_id, placed(entity));
+    if placement.held {
+        return Announced::Skipped;
+    }
+    let Some(announcement) = build_discovery(out, adapter_id, entity, placement.wanted.as_ref()) else {
         out.session.forget(key);
         return Announced::Skipped;
     };
     if announcement.retracts() {
         return retract(out, key, &announcement, gate);
+    }
+    let home = placement.wanted_home();
+    if known_home(out.session, key, &placement) != Some(home) {
+        queue_move(out, adapter_id, entity, home);
+        return Announced::Skipped;
     }
     let hash = config_hash(&announcement.payload);
     if gate != Gate::Force && out.session.announced.get(&key) == Some(&hash) {
@@ -182,6 +199,7 @@ pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate
     let delivered = deliver(out, key, &announcement);
     if delivered {
         out.session.announced.insert(key, hash);
+        out.session.homes.insert(key, home);
     }
     Announced::from(delivered)
 }
@@ -195,7 +213,7 @@ fn retract(out: &mut HaOut<'_>, key: EntityKey, retraction: &Announcement, gate:
     Announced::from(retracted && cleared)
 }
 
-fn deliver(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey, announcement: &Announcement) -> bool {
+pub(super) fn deliver(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey, announcement: &Announcement) -> bool {
     if !publish_config(out, announcement) {
         return false;
     }
@@ -219,9 +237,9 @@ fn clear_paired_topics(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey) -> 
     }
 }
 
-struct Announcement {
-    topic: String,
-    payload: String,
+pub(super) struct Announcement {
+    pub(super) topic: String,
+    pub(super) payload: String,
     lamp_unreachable: bool,
 }
 
@@ -234,19 +252,24 @@ impl Announcement {
         Self::config(topic, DISCOVERY_RETRACTION.to_string())
     }
 
-    fn retracts(&self) -> bool {
+    pub(super) fn retracts(&self) -> bool {
         self.payload == DISCOVERY_RETRACTION
     }
 }
 
-fn build_discovery(out: &HaOut<'_>, adapter_id: u8, entity: Entity) -> Option<Announcement> {
+pub(super) fn build_discovery(
+    out: &HaOut<'_>,
+    adapter_id: u8,
+    entity: Entity,
+    cluster: Option<&ClusterIdentity>,
+) -> Option<Announcement> {
     match entity {
-        Entity::Lamp(lamp_id) => Some(build_lamp(out, adapter_id, lamp_id)),
-        Entity::Group(group_id) => Some(build_group(out, adapter_id, group_id)),
+        Entity::Lamp(lamp_id) => Some(build_lamp(out, adapter_id, lamp_id, cluster)),
+        Entity::Group(group_id) => Some(build_group(out, adapter_id, group_id, cluster)),
         Entity::Input(short_address, instance_number) => {
-            build_input(out, adapter_id, short_address, instance_number)
+            build_input(out, adapter_id, (short_address, instance_number), cluster)
         }
-        Entity::SceneSelect => Some(build_scene_select(out, adapter_id)),
+        Entity::SceneSelect => Some(build_scene_select(out, adapter_id, cluster)),
     }
 }
 
@@ -259,41 +282,46 @@ fn scene_select_topic(topics: &HaTopics, adapter_id: u8) -> String {
 }
 
 #[inline(never)]
-fn build_lamp(out: &HaOut<'_>, adapter_id: u8, lamp_id: u8) -> Announcement {
+fn build_lamp(out: &HaOut<'_>, adapter_id: u8, lamp_id: u8, cluster: Option<&ClusterIdentity>) -> Announcement {
     let topic = out.topics.discovery_topic(LIGHT, &HaTopics::lamp_object_id(adapter_id, lamp_id));
     let Some(lamp) = out.ports.read_port.ha_lamp_view(adapter_id, lamp_id) else {
         return Announcement::retraction(topic);
     };
     Announcement {
         topic,
-        payload: lamp_discovery_json(out.topics, &out.device(), adapter_id, &lamp),
+        payload: lamp_discovery_json(out.topics, &out.device(cluster), adapter_id, &lamp),
         lamp_unreachable: lamp.unreachable,
     }
 }
 
 #[inline(never)]
-fn build_group(out: &HaOut<'_>, adapter_id: u8, group_id: u8) -> Announcement {
+fn build_group(out: &HaOut<'_>, adapter_id: u8, group_id: u8, cluster: Option<&ClusterIdentity>) -> Announcement {
     let topic = group_topic(out.topics, adapter_id, group_id);
     match out.ports.read_port.ha_group_view(adapter_id, group_id) {
         Some(group) => {
-            Announcement::config(topic, group_discovery_json(out.topics, &out.device(), adapter_id, &group))
+            Announcement::config(topic, group_discovery_json(out.topics, &out.device(cluster), adapter_id, &group))
         }
         None => Announcement::retraction(topic),
     }
 }
 
 #[inline(never)]
-fn build_scene_select(out: &HaOut<'_>, adapter_id: u8) -> Announcement {
+fn build_scene_select(out: &HaOut<'_>, adapter_id: u8, cluster: Option<&ClusterIdentity>) -> Announcement {
     let topic = scene_select_topic(out.topics, adapter_id);
     let scenes = out.ports.read_port.ha_scene_views(adapter_id);
     if scenes.is_empty() {
         return Announcement::retraction(topic);
     }
-    Announcement::config(topic, scene_select_discovery_json(out.topics, &out.device(), adapter_id, &scenes))
+    Announcement::config(topic, scene_select_discovery_json(out.topics, &out.device(cluster), adapter_id, &scenes))
 }
 
 #[inline(never)]
-fn build_input(out: &HaOut<'_>, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<Announcement> {
+fn build_input(
+    out: &HaOut<'_>,
+    adapter_id: u8,
+    (short_address, instance_number): (u8, u8),
+    cluster: Option<&ClusterIdentity>,
+) -> Option<Announcement> {
     let view = input_view(out.ports.read_port.as_ref(), adapter_id, short_address)?;
     let instance_type = view.instances.iter().find(|i| i.instance_number == instance_number)?.instance_type?;
     let component = input_component(instance_type)?;
@@ -306,7 +334,7 @@ fn build_input(out: &HaOut<'_>, adapter_id: u8, short_address: u8, instance_numb
     }
     let payload = input_instance_discovery_json(
         out.topics,
-        &out.device(),
+        &out.device(cluster),
         adapter_id,
         view.name.as_deref(),
         short_address,
@@ -320,7 +348,7 @@ fn retain_config(payload: &str, settings: &HomeAssistantSettingsView) -> bool {
     payload.is_empty() || settings.retain_discovery
 }
 
-fn config_hash(payload: &str) -> u64 {
+pub(super) fn config_hash(payload: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     payload.hash(&mut hasher);
     hasher.finish()

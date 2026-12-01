@@ -447,6 +447,13 @@ mod tests {
         fn ha_retracted_group_ids(&self, _adapter_id: u8) -> Vec<u8> {
             Vec::new()
         }
+        fn ha_placement(
+            &self,
+            _adapter_id: u8,
+            _entity: dali2rust_contracts::msg::ClusterPlacementEntity,
+        ) -> dali2rust_domain::registry::HaPlacementView {
+            dali2rust_domain::registry::HaPlacementView::on_controller()
+        }
         fn ha_retracted_input_views(
             &self,
             _adapter_id: u8,

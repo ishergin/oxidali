@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::cluster::{
     ClusterAction, ClusterCopyAction, ClusterForwarding, ClusterLampsEntry, ClusterLampsRequest,
-    ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
+    ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, HaHome, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
 use super::kinds::{
@@ -1459,6 +1459,17 @@ declare_bus_payloads! {
         entity: ClusterPlacementEntity::InputDevice(u8::MAX),
         setting: ClusterPlacementSetting::HaDevice,
         on: true,
+    };
+
+    pub struct HomeAssistantDeviceMovedCommand {
+        pub adapter_id: u8,
+        pub entity: ClusterPlacementEntity,
+        pub home: HaHome,
+    }
+    budget = HomeAssistantDeviceMovedCommand {
+        adapter_id: u8::MAX,
+        entity: ClusterPlacementEntity::InputDevice(u8::MAX),
+        home: HaHome::Cluster { tag: u32::MAX },
     };
 }
 

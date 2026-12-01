@@ -6,6 +6,7 @@ pub mod face;
 mod ha_out;
 mod inbound;
 mod intake;
+mod moves;
 pub mod rule_topics;
 mod rule_traffic;
 pub mod session;

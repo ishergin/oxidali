@@ -1,11 +1,15 @@
 use std::sync::atomic::Ordering;
 
 use dali2rust_contracts::msg::{
-    ClusterPlacementUpdateCommand, ErrorCode, VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampDeleteCommand,
+    ClusterPlacementEntity, ClusterPlacementUpdateCommand, ErrorCode, HomeAssistantDeviceMovedCommand, VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampDeleteCommand,
     VirtualLampRebindCommand, VirtualLampUnbindCommand,
 };
 
-use crate::runtime::registry::publish::publish_virtual_lamp_changed;
+use dali2rust_domain::registry::AdapterReadPort;
+
+use crate::runtime::registry::publish::{
+    publish_adapter_settings_changed, publish_group_changed, publish_input_device_changed, publish_virtual_lamp_changed,
+};
 
 use super::command_ctx::CommandCtx;
 
@@ -117,7 +121,35 @@ pub(super) fn handle_cluster_placement(ctx: &CommandCtx<'_>, body: &ClusterPlace
     };
     if let Some(lamp) = applied.lamp {
         publish_virtual_lamp_changed(ctx.publisher, ctx.corr, body.adapter_id, lamp);
+    } else if applied.changed {
+        publish_placement_changed(ctx, body.adapter_id, body.entity);
     }
     ctx.counters.config_updates_applied.fetch_add(1, Ordering::Relaxed);
     ctx.confirm_ok();
+}
+
+fn publish_placement_changed(ctx: &CommandCtx<'_>, adapter_id: u8, entity: ClusterPlacementEntity) {
+    let _ = match entity {
+        ClusterPlacementEntity::Group(group) => publish_group_changed(ctx.publisher, ctx.corr, adapter_id, group),
+        ClusterPlacementEntity::InputDevice(address) => {
+            publish_input_device_changed(ctx.publisher, ctx.corr, adapter_id, address)
+        }
+        ClusterPlacementEntity::SceneSelect => {
+            let Some(adapter) = ctx.store.adapter_view(adapter_id) else {
+                return;
+            };
+            publish_adapter_settings_changed(ctx.publisher, adapter_id, ctx.corr, &adapter.name, adapter.enabled)
+        }
+        ClusterPlacementEntity::Lamp(_) | ClusterPlacementEntity::NewEntities => return,
+    };
+}
+
+pub(super) fn handle_ha_device_moved(ctx: &CommandCtx<'_>, body: &HomeAssistantDeviceMovedCommand) {
+    if ctx.check_adapter_target(body.adapter_id).is_err() {
+        return;
+    }
+    match ctx.store.apply_ha_device_moved(body) {
+        Ok(_) => ctx.confirm_ok(),
+        Err((code, message)) => ctx.reject_with(code, message),
+    }
 }

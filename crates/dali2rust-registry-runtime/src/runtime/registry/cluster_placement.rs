@@ -95,6 +95,27 @@ impl ClusterPlacement {
         Some(changed)
     }
 
+    pub(crate) fn ha_on_cluster(&self, adapter_id: u8, entity: Entity) -> bool {
+        if entity == Entity::NewEntities {
+            return self.ha_new_entities;
+        }
+        let Some(row) = self.rows.get(&adapter_id) else {
+            return false;
+        };
+        match entity {
+            Entity::Lamp(lamp) => row.ha_lamps & lamp_bit(lamp) != 0,
+            Entity::Group(group) => group < GROUP_COUNT && row.ha_groups & (1u16 << group) != 0,
+            Entity::SceneSelect => row.ha_scene_select,
+            Entity::InputDevice(address) => row.ha_input_devices & lamp_bit(address) != 0,
+            Entity::NewEntities => false,
+        }
+    }
+
+    pub(crate) fn place_born(&mut self, adapter_id: u8, entity: Entity) -> bool {
+        let on = self.ha_new_entities;
+        self.apply(adapter_id, entity, Setting::HaDevice, on).unwrap_or(false)
+    }
+
     fn forget_lamp(&mut self, adapter_id: u8, lamp: u8) -> bool {
         let Some(row) = self.rows.get_mut(&adapter_id) else {
             return false;
@@ -128,7 +149,8 @@ pub(crate) fn is_cluster_lamp(inner: &Inner, adapter_id: u8, lamp: u8) -> bool {
 pub(crate) fn lamp_record(inner: &mut Inner, adapter_id: u8, lamp: u8, held: bool) -> (&mut VlRecord, bool) {
     let born = !held && !inner.lamps.contains_key(&(adapter_id, lamp));
     let unplaced = born && inner.cluster_placement.forget_lamp(adapter_id, lamp);
-    (inner.lamps.entry((adapter_id, lamp)).or_default(), unplaced)
+    let placed = born && inner.cluster_placement.place_born(adapter_id, Entity::Lamp(lamp));
+    (inner.lamps.entry((adapter_id, lamp)).or_default(), unplaced || placed)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +162,7 @@ pub(crate) enum Carry {
 
 pub(crate) struct PlacementApplied {
     pub(crate) lamp: Option<u8>,
+    pub(crate) changed: bool,
 }
 
 impl RegistryStore {
@@ -163,7 +186,7 @@ impl RegistryStore {
         if changed {
             self.dirty.mark_cluster_placement_dirty();
         }
-        Ok(PlacementApplied { lamp: lamp.filter(|_| changed) })
+        Ok(PlacementApplied { lamp: lamp.filter(|_| changed), changed })
     }
 
     pub(crate) fn lamps_held(&self, adapter_id: u8) -> bool {

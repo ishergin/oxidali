@@ -1,8 +1,8 @@
-use dali2rust_contracts::msg::{ColorMode, PowerState};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, ColorMode, PowerState};
 use dali2rust_domain::dali::device::MAX_ARC_POWER_LEVEL;
 use dali2rust_domain::registry::{
     ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputView, HaLampView,
-    HaPublishReadPort, HaSceneView,
+    HaPlacementView, HaPublishReadPort, HaSceneView,
 };
 use dali2rust_platform::small_sort::insertion_sort_by;
 
@@ -246,6 +246,10 @@ impl HaPublishReadPort for RegistryStore {
             .collect();
         insertion_sort_by(&mut out, |a, b| a.short_address > b.short_address);
         out
+    }
+
+    fn ha_placement(&self, adapter_id: u8, entity: ClusterPlacementEntity) -> HaPlacementView {
+        self.ha_placement_view(adapter_id, entity)
     }
 
     fn ha_active_scene(&self, adapter_id: u8) -> Option<u8> {

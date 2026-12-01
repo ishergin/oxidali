@@ -16,7 +16,7 @@ pub(in crate::runtime) use command::handle_face_command;
 pub use command::FACE_TARGET_UNKNOWN;
 pub use reconcile::{FACE_FIRST_PASS_HOLD_MS, FACE_READS_PER_TURN, FACE_RECHECK_MS};
 pub(in crate::runtime) use reconcile::{advance_face, announce_face, wake_face, wake_face_records, FaceSync};
-pub(in crate::runtime) use retire::{advance_retirement, leave_face, Leaving, Retirement};
+pub(in crate::runtime) use retire::{advance_retirement, enqueue_move, leave_face, Leaving, Retirement};
 pub(in crate::runtime) use role::Role;
 
 pub struct ClusterHaPorts {

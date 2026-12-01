@@ -8,6 +8,8 @@ use dali2rust_platform::mqtt::{
     MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig,
 };
 
+use dali2rust_contracts::msg::HaHome;
+
 use crate::runtime::discovery::EntityKey;
 use crate::runtime::face::{FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
@@ -96,8 +98,10 @@ pub(super) struct Session {
     pub(super) filters: BridgeFilters,
     pub(super) rule_topics: RuleFollow,
     pub(super) announced: HashMap<EntityKey, u64>,
+    pub(super) homes: HashMap<EntityKey, HaHome>,
     pub(super) lamp_availability: HashMap<(u8, u8), bool>,
     pub(super) groups_dirty: HashSet<u8>,
+    pub(super) replan: bool,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) retiring: Option<Box<Retirement>>,
@@ -111,8 +115,10 @@ impl Session {
             filters,
             rule_topics,
             announced,
+            homes,
             lamp_availability,
             groups_dirty,
+            replan,
             role,
             face,
             retiring: _,
@@ -122,8 +128,10 @@ impl Session {
         *filters = BridgeFilters::of(topics);
         *rule_topics = RuleFollow::default();
         announced.clear();
+        homes.clear();
         lamp_availability.clear();
         groups_dirty.clear();
+        *replan = false;
         *role = Role::Own;
         *face = None;
     }

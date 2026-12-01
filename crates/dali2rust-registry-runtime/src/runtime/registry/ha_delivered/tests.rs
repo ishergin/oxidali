@@ -1,0 +1,183 @@
+use dali2rust_contracts::msg::{
+    ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, VirtualLampConfigUpdateCommand,
+};
+use dali2rust_domain::registry::{cluster_tag, HaPublishReadPort};
+
+use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
+use super::super::virtual_lamps::VlRecord;
+use crate::test_support::ProbeStore;
+use super::*;
+
+const HOME: &str = "home";
+
+fn store_in_cluster(name: &str, lamps: &[(u8, u8)]) -> RegistryStore {
+    let store = RegistryStore::with_adapter_count(2);
+    let mut inner = store.write_inner();
+    inner.cluster_settings.0.enabled = true;
+    inner.cluster_settings.0.cluster_name = name.to_owned();
+    for key in lamps {
+        inner.lamps.insert(*key, VlRecord::default());
+    }
+    drop(inner);
+    store
+}
+
+fn place(store: &RegistryStore, adapter_id: u8, entity: Entity, on: bool) {
+    let command = ClusterPlacementUpdateCommand { adapter_id, entity, setting: Setting::HaDevice, on };
+    store.apply_cluster_placement(&command).expect("placed");
+}
+
+fn moved(store: &RegistryStore, adapter_id: u8, entity: Entity, home: HaHome) -> bool {
+    store.apply_ha_device_moved(&HomeAssistantDeviceMovedCommand { adapter_id, entity, home }).expect("recorded")
+}
+
+fn cluster(name: &str) -> HaHome {
+    HaHome::Cluster { tag: cluster_tag(name) }
+}
+
+#[test]
+fn an_entity_nobody_placed_is_wanted_and_delivered_on_the_controller() {
+    let store = store_in_cluster(HOME, &[(0, 1)]);
+    for entity in [Entity::Lamp(1), Entity::Group(15), Entity::SceneSelect, Entity::InputDevice(63)] {
+        let view = store.ha_placement(0, entity);
+        assert_eq!(view, HaPlacementView::on_controller(), "{entity:?}");
+        assert!(!view.moves());
+    }
+}
+
+#[test]
+fn a_placed_entity_wants_the_cluster_device_until_its_move_is_recorded() {
+    let store = store_in_cluster(HOME, &[]);
+    place(&store, 0, Entity::Group(3), true);
+    let view = store.ha_placement(0, Entity::Group(3));
+    assert_eq!(view.wanted, Some(ClusterIdentity::named(HOME)));
+    assert_eq!(view.delivered, Some(HaHome::Controller));
+    assert!(view.moves());
+    assert!(moved(&store, 0, Entity::Group(3), cluster(HOME)));
+    assert!(store.dirty.take_ha_delivered_dirty());
+    assert!(!store.ha_placement(0, Entity::Group(3)).moves());
+    assert!(!moved(&store, 0, Entity::Group(3), cluster(HOME)), "a repeated record changes nothing");
+    assert!(!store.dirty.take_ha_delivered_dirty());
+    assert_eq!(store.ha_placement(1, Entity::Group(3)), HaPlacementView::on_controller(), "another adapter is its own");
+}
+
+#[test]
+fn a_node_whose_cluster_is_off_or_unnamed_wants_the_controller_whatever_is_placed() {
+    let store = store_in_cluster(HOME, &[]);
+    place(&store, 0, Entity::SceneSelect, true);
+    store.write_inner().cluster_settings.0.enabled = false;
+    assert_eq!(store.ha_placement(0, Entity::SceneSelect).wanted, None);
+    let store = store_in_cluster("", &[]);
+    place(&store, 0, Entity::SceneSelect, true);
+    assert_eq!(store.ha_placement(0, Entity::SceneSelect).wanted, None, "an enabled node without a name has no device");
+    assert!(store.ha_on_cluster(0, Entity::SceneSelect), "the setting itself stays as stored");
+}
+
+#[test]
+fn a_lamp_is_wanted_on_the_cluster_only_while_it_exists() {
+    let store = store_in_cluster(HOME, &[(0, 5)]);
+    place(&store, 0, Entity::Lamp(5), true);
+    assert!(store.ha_placement(0, Entity::Lamp(5)).wanted.is_some());
+    store.write_inner().lamps.remove(&(0, 5));
+    assert_eq!(store.ha_placement(0, Entity::Lamp(5)).wanted, None);
+}
+
+#[test]
+fn a_renamed_cluster_leaves_every_entity_delivered_under_the_old_name_to_move() {
+    let store = store_in_cluster(HOME, &[(0, 1), (0, 2)]);
+    for lamp in [1, 2] {
+        place(&store, 0, Entity::Lamp(lamp), true);
+        moved(&store, 0, Entity::Lamp(lamp), cluster(HOME));
+    }
+    store.write_inner().cluster_settings.0.cluster_name = "flat".to_owned();
+    assert!(store.ha_placement(0, Entity::Lamp(1)).moves());
+    moved(&store, 0, Entity::Lamp(1), cluster("flat"));
+    assert_eq!(store.ha_placement(0, Entity::Lamp(1)).delivered, Some(cluster("flat")));
+    let behind = store.ha_placement(0, Entity::Lamp(2));
+    assert_eq!(behind.delivered, None, "delivered under a cluster whose name is no longer kept");
+    assert!(behind.moves());
+    store.write_inner().cluster_settings.0.cluster_name = HOME.to_owned();
+    assert!(store.ha_placement(0, Entity::Lamp(2)).moves(), "the old name back does not claim the entity is home");
+}
+
+#[test]
+fn a_move_back_to_the_controller_clears_the_record() {
+    let store = store_in_cluster(HOME, &[]);
+    place(&store, 0, Entity::InputDevice(7), true);
+    moved(&store, 0, Entity::InputDevice(7), cluster(HOME));
+    place(&store, 0, Entity::InputDevice(7), false);
+    assert!(store.ha_placement(0, Entity::InputDevice(7)).moves());
+    moved(&store, 0, Entity::InputDevice(7), HaHome::Controller);
+    assert_eq!(store.ha_placement(0, Entity::InputDevice(7)), HaPlacementView::on_controller());
+    assert_eq!(store.read_inner().ha_delivered, HaDelivered { tag: cluster_tag(HOME), rows: BTreeMap::new() });
+}
+
+#[test]
+fn a_record_that_names_no_single_entity_is_refused() {
+    let store = store_in_cluster(HOME, &[]);
+    for entity in [Entity::NewEntities, Entity::Group(16), Entity::Lamp(64), Entity::InputDevice(64)] {
+        let body = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity, home: cluster(HOME) };
+        assert_eq!(store.apply_ha_device_moved(&body), Err((ErrorCode::InvalidValue, ENTITY_REFUSED)), "{entity:?}");
+    }
+    assert!(!store.dirty.take_ha_delivered_dirty());
+}
+
+fn encoded(slice: &PersistableHaDeliveredSlice) -> Vec<u8> {
+    encode_persistence_blob(&PersistenceEnvelope { version: HA_DELIVERED_SLICE_VERSION, data: slice }).expect("encode")
+}
+
+#[test]
+fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_old_name() {
+    let store = store_in_cluster(HOME, &[]);
+    moved(&store, 1, Entity::Group(2), cluster(HOME));
+    moved(&store, 1, Entity::SceneSelect, cluster("flat"));
+    let slices = ProbeStore::default();
+    store.flush_dirty_slices(&slices);
+    let restarted = store_in_cluster("flat", &[]);
+    restarted.hydrate_from_store(&slices, 2);
+    assert_eq!(restarted.read_inner().ha_delivered, store.read_inner().ha_delivered);
+    assert_eq!(restarted.ha_placement(1, Entity::Group(2)).delivered, None);
+    assert_eq!(restarted.ha_placement(1, Entity::SceneSelect).delivered, Some(cluster("flat")));
+}
+
+#[test]
+fn a_stored_slice_with_a_bit_in_both_maps_or_a_repeated_adapter_is_refused() {
+    let entities = PersistableHaEntities { groups: 1, ..PersistableHaEntities::default() };
+    let row = PersistableHaDeliveredRow { adapter_id: 0, cluster: entities, other_cluster: entities };
+    let both = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row] };
+    assert!(decode_ha_delivered(&encoded(&both)).is_err());
+    let row = PersistableHaDeliveredRow { adapter_id: 0, cluster: entities, other_cluster: PersistableHaEntities::default() };
+    let twice = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row.clone(), row.clone()] };
+    assert!(decode_ha_delivered(&encoded(&twice)).is_err());
+    let beyond = PersistableHaDeliveredRow { adapter_id: u8::try_from(MAX_DIRTY_ADAPTERS).expect("fits"), ..row.clone() };
+    let beyond = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![beyond] };
+    assert!(decode_ha_delivered(&encoded(&beyond)).is_err());
+    let once = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row] };
+    assert!(decode_ha_delivered(&encoded(&once)).is_ok());
+}
+
+#[test]
+fn an_unread_slice_the_placement_depends_on_holds_every_entity() {
+    let store = store_in_cluster(HOME, &[]);
+    for key in HOLDING_SLICES {
+        store.dirty.withheld.settle(key, true);
+        assert!(store.ha_placement(0, Entity::SceneSelect).held, "{key:?}");
+        store.dirty.withheld.settle(key, false);
+        assert!(!store.ha_placement(0, Entity::SceneSelect).held, "{key:?}");
+    }
+}
+
+#[test]
+fn the_default_places_a_lamp_born_after_it_and_moves_no_lamp_that_existed() {
+    let store = store_in_cluster(HOME, &[(0, 1)]);
+    place(&store, 0, Entity::NewEntities, true);
+    store.dirty.take_cluster_placement_dirty();
+    assert!(!store.ha_on_cluster(0, Entity::Lamp(1)), "an existing lamp keeps its place");
+    store.apply_virtual_lamp_config_patch(0, 2, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, true);
+    assert!(store.ha_on_cluster(0, Entity::Lamp(2)), "a lamp born after the default takes it");
+    assert!(store.dirty.take_cluster_placement_dirty());
+    place(&store, 0, Entity::NewEntities, false);
+    assert!(store.ha_on_cluster(0, Entity::Lamp(2)), "a later default moves nothing that exists");
+    store.apply_virtual_lamp_config_patch(0, 2, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
+    assert!(store.ha_on_cluster(0, Entity::Lamp(2)), "an edit is not a birth");
+}

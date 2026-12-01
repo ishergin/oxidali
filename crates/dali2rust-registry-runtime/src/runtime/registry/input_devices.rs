@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use dali2rust_contracts::msg::{
+use dali2rust_contracts::msg::{ClusterPlacementEntity, 
     Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind,
 };
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
@@ -435,6 +435,7 @@ impl RegistryStore {
     ) -> bool {
         let key = (progress.registry_adapter_id, progress.short_address);
         let mut g = self.write_inner();
+        let born = !g.input_devices.contains_key(&key);
         let Some(record) = admit_input_device(&mut g.input_devices, key, progress.presence_unproven)
         else {
             return false;
@@ -443,8 +444,12 @@ impl RegistryStore {
             return false;
         }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
+        let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
         self.dirty.mark_input_devices_dirty();
+        if placed {
+            self.dirty.mark_cluster_placement_dirty();
+        }
         true
     }
 

@@ -1,14 +1,15 @@
 use std::borrow::Cow;
 
-use dali2rust_contracts::msg::{DeviceTypeSet, OperationType};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, OperationType};
 
 use crate::dali::banks::luminaire_write::Bank1Layout;
 use crate::dali::banks::IdentityRead;
 
 use super::apply_diff::{GroupApplySnapshot, SceneApplySnapshot};
 use super::attributes::{AttributeSectionKind, AttributeSectionView};
+use super::cluster_face::ClusterIdentity;
 use super::home_assistant::{
-    HaGroupView, HaInputView, HaLampView, HaSceneView, HomeAssistantSettingsView,
+    HaGroupView, HaInputView, HaLampView, HaPlacementView, HaSceneView, HomeAssistantSettingsView,
 };
 use super::limits::{GROUP_COUNT, VIRTUAL_LAMP_COUNT};
 use super::operations::OperationView;
@@ -166,6 +167,12 @@ pub trait HaPublishReadPort: Send + Sync {
     fn ha_retracted_group_ids(&self, adapter_id: u8) -> Vec<u8>;
     fn ha_retracted_input_views(&self, adapter_id: u8) -> Vec<HaInputView>;
     fn ha_active_scene(&self, adapter_id: u8) -> Option<u8>;
+    fn ha_placement(&self, adapter_id: u8, entity: ClusterPlacementEntity) -> HaPlacementView;
+}
+
+pub trait HaPlacementReadPort: Send + Sync {
+    fn ha_on_cluster(&self, adapter_id: u8, entity: ClusterPlacementEntity) -> bool;
+    fn ha_cluster_device(&self) -> Option<ClusterIdentity>;
 }
 
 pub trait HomeAssistantSecretReadPort: Send + Sync {

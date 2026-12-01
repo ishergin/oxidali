@@ -1,6 +1,6 @@
 use dali2rust_api::ha::{HaDevice, HaTopics};
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_domain::registry::HomeAssistantSettingsView;
+use dali2rust_domain::registry::{ClusterIdentity, HomeAssistantSettingsView};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
 use crate::runtime::session::{qos_of, Session};
@@ -33,10 +33,10 @@ impl<'a> HaOut<'a> {
         }
     }
 
-    pub(super) fn device(&self) -> HaDevice<'a> {
-        HaDevice {
-            controller_id: &self.settings.controller_id,
-            version: self.ports.version,
-        }
+    pub(super) fn device<'b>(&self, cluster: Option<&'b ClusterIdentity>) -> HaDevice<'b>
+    where
+        'a: 'b,
+    {
+        HaDevice { controller_id: &self.settings.controller_id, version: self.ports.version, cluster }
     }
 }

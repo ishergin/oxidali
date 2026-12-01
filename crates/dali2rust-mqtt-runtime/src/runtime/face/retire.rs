@@ -5,6 +5,7 @@ use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::face::reconcile::FaceSync;
 use crate::runtime::face::Role;
 use crate::runtime::ha_out::HaOut;
+use crate::runtime::moves::{advance_move, Move, Progress};
 use crate::runtime::session::PAYLOAD_OFFLINE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,23 +26,43 @@ impl Leaving {
 
 pub(in crate::runtime) struct Retirement {
     topics: Vec<String>,
+    moves: Vec<Move>,
     bucket: PublishBucket,
 }
 
 impl Retirement {
+    fn of(topics: Vec<String>, now_ms: u32) -> Self {
+        Self { topics, moves: Vec::new(), bucket: PublishBucket::full(now_ms) }
+    }
+
     pub(in crate::runtime) fn sparing(mut self: Box<Self>, shown: Option<u32>) -> Option<Box<Self>> {
         if let Some(tag) = shown {
             let device = format!("/{}/", cluster_id(tag));
             self.topics.retain(|topic| !topic.contains(&device));
         }
-        (!self.topics.is_empty()).then_some(self)
+        self.holds_work().then_some(self)
     }
 
     pub(in crate::runtime) fn absorb(&mut self, carried: Option<Box<Self>>) {
         if let Some(carried) = carried {
             self.topics.extend(carried.topics);
+            carried.moves.into_iter().for_each(|queued| self.enqueue(queued));
         }
     }
+
+    fn holds_work(&self) -> bool {
+        !self.topics.is_empty() || !self.moves.is_empty()
+    }
+
+    fn enqueue(&mut self, queued: Move) {
+        if !self.moves.iter().any(|held| held.names(&queued)) {
+            self.moves.push(queued);
+        }
+    }
+}
+
+pub(in crate::runtime) fn enqueue_move(retiring: &mut Option<Box<Retirement>>, queued: Move, now_ms: u32) {
+    retiring.get_or_insert_with(|| Box::new(Retirement::of(Vec::new(), now_ms))).enqueue(queued);
 }
 
 pub(in crate::runtime) fn leave_face(client: &mut dyn MqttClient, face: Option<Box<FaceSync>>, leaving: Leaving, now_ms: u32) -> Option<Box<Retirement>> {
@@ -50,7 +71,7 @@ pub(in crate::runtime) fn leave_face(client: &mut dyn MqttClient, face: Option<B
         let _ = client.publish(&face.topics.availability_topic(), PAYLOAD_OFFLINE.as_bytes(), MqttQos::AtLeastOnce, true);
     }
     let topics = face.retired_topics();
-    (leaving == Leaving::Retire && !topics.is_empty()).then(|| Box::new(Retirement { topics, bucket: PublishBucket::full(now_ms) }))
+    (leaving == Leaving::Retire && !topics.is_empty()).then(|| Box::new(Retirement::of(topics, now_ms)))
 }
 
 #[inline(never)]
@@ -59,18 +80,43 @@ pub(in crate::runtime) fn advance_retirement(out: &mut HaOut<'_>, now_ms: u32) {
         return;
     };
     retiring.bucket.refill(now_ms);
+    if retire_topics(out, &mut retiring) {
+        advance_moves(out, &mut retiring);
+    }
+    if let Some(arrived) = out.session.retiring.take() {
+        retiring.absorb(Some(arrived));
+    }
+    if retiring.holds_work() {
+        out.session.retiring = Some(retiring);
+    }
+}
+
+fn retire_topics(out: &mut HaOut<'_>, retiring: &mut Retirement) -> bool {
     while retiring.bucket.holds(1) {
         let Some(topic) = retiring.topics.last() else {
-            break;
+            return true;
         };
         retiring.bucket.spend();
         if !out.publish(topic, "", true) {
-            break;
+            return false;
         }
         retiring.topics.pop();
     }
-    if !retiring.topics.is_empty() {
-        out.session.retiring = Some(retiring);
+    false
+}
+
+fn advance_moves(out: &mut HaOut<'_>, retiring: &mut Retirement) {
+    while retiring.bucket.holds(1) {
+        let Some(head) = retiring.moves.first_mut() else {
+            return;
+        };
+        match advance_move(out, head) {
+            Progress::Spent => retiring.bucket.spend(),
+            Progress::Done => {
+                retiring.moves.remove(0);
+            }
+            Progress::Waiting | Progress::Failed => return,
+        }
     }
 }
 

@@ -192,7 +192,9 @@ impl ReplacedEntities {
                 for (adapter_id, lamp) in inner.lamps.keys() {
                     or_into(&mut self.lamps, *adapter_id, bit(*lamp));
                 }
+                self.records |= CLUSTER_SETTINGS;
             }
+            SliceKey::HaDelivered => self.records |= CLUSTER_SETTINGS,
             _ => {}
         }
     }
@@ -583,7 +585,7 @@ mod tests {
     use dali2rust_platform::slice_store::SliceKey;
     use dali2rust_test_support::{hold_the_events_ingress_full, wait_until};
 
-    use super::{
+    use super::{CLUSTER_SETTINGS,
         AnnouncementPacing, ReplacedEntities, ANNOUNCED_EVENTS, POLLER_SETTINGS, SETTINGS,
     };
     use crate::runtime::registry::RegistryStore;
@@ -765,6 +767,15 @@ mod tests {
             named |= replaced.records;
         }
         assert_eq!(named, SETTINGS.iter().fold(0, |mask, (bit, _)| mask | bit));
+    }
+
+    #[test]
+    fn a_reload_of_what_places_an_entity_in_home_assistant_names_the_cluster_record() {
+        let store = RegistryStore::with_adapter_count(1);
+        for key in [SliceKey::ClusterPlacement, SliceKey::HaDelivered] {
+            let replaced = store.replaced_entities(store.watch_reload(&[key], 1));
+            assert_eq!(replaced.records, CLUSTER_SETTINGS, "{key:?} wakes no reader of the placement");
+        }
     }
 
     #[test]

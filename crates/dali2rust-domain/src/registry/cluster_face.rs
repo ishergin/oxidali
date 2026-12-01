@@ -95,10 +95,27 @@ pub fn cluster_face(own: OwnFace, heard: impl IntoIterator<Item = HeardFace>) ->
     }
 }
 
+const FNV_OFFSET_BASIS: u32 = 0x811c_9dc5;
+const FNV_PRIME: u32 = 0x0100_0193;
+
+#[must_use]
+pub fn cluster_tag(cluster_name: &str) -> u32 {
+    cluster_name
+        .bytes()
+        .fold(FNV_OFFSET_BASIS, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ClusterIdentity {
     pub tag: u32,
     pub name: String,
+}
+
+impl ClusterIdentity {
+    #[must_use]
+    pub fn named(name: &str) -> Self {
+        Self { tag: cluster_tag(name), name: name.to_owned() }
+    }
 }
 
 pub trait ClusterFaceReadPort: Send + Sync {
@@ -122,6 +139,19 @@ impl ClusterFaceReadPort for NoClusterFace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cluster_tag_is_fnv_1a_32_over_the_name_bytes() {
+        assert_eq!(cluster_tag(""), 0x811c_9dc5);
+        assert_eq!(cluster_tag("a"), 0xe40c_292c);
+        assert_eq!(cluster_tag("foobar"), 0xbf9c_f968);
+    }
+
+    #[test]
+    fn the_cluster_tag_takes_the_name_as_it_is_written() {
+        assert_ne!(cluster_tag("Home"), cluster_tag("home"));
+        assert_ne!(cluster_tag("home "), cluster_tag("home"));
+    }
 
     const fn own(node: u8, wanted: bool) -> OwnFace {
         OwnFace { node, wanted, hearing: FaceHearing::Running }

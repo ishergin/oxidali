@@ -1,0 +1,141 @@
+use dali2rust_contracts::msg::{ClusterPlacementEntity as Placed, HaHome, HomeAssistantDeviceMovedCommand};
+use dali2rust_domain::registry::HaPlacementView;
+use dali2rust_platform::liveness::monotonic_ms;
+use dali2rust_platform::mqtt::MqttQos;
+
+use crate::runtime::bus_out::publish_command;
+use crate::runtime::discovery::{build_discovery, config_hash, deliver, input_entities, input_view, Entity, EntityKey};
+use crate::runtime::face::enqueue_move;
+use crate::runtime::ha_out::HaOut;
+use crate::runtime::session::Session;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::runtime) struct Move {
+    adapter_id: u8,
+    placed: Placed,
+    home: HaHome,
+    step: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::runtime) enum Progress {
+    Spent,
+    Done,
+    Waiting,
+    Failed,
+}
+
+impl Move {
+    pub(in crate::runtime) fn names(&self, other: &Self) -> bool {
+        (self.adapter_id, self.placed) == (other.adapter_id, other.placed)
+    }
+}
+
+pub(in crate::runtime) const fn placed(entity: Entity) -> Placed {
+    match entity {
+        Entity::Lamp(lamp) => Placed::Lamp(lamp),
+        Entity::Group(group) => Placed::Group(group),
+        Entity::Input(short_address, _) => Placed::InputDevice(short_address),
+        Entity::SceneSelect => Placed::SceneSelect,
+    }
+}
+
+pub(in crate::runtime) fn known_home(session: &Session, key: EntityKey, placement: &HaPlacementView) -> Option<HaHome> {
+    session.homes.get(&key).copied().or(placement.delivered)
+}
+
+pub(in crate::runtime) fn queue_move(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, home: HaHome) {
+    let queued = Move { adapter_id, placed: placed(entity), home, step: 0 };
+    enqueue_move(&mut out.session.retiring, queued, monotonic_ms());
+}
+
+fn members(out: &HaOut<'_>, adapter_id: u8, placed: Placed) -> Vec<Entity> {
+    match placed {
+        Placed::Lamp(lamp) => vec![Entity::Lamp(lamp)],
+        Placed::Group(group) => vec![Entity::Group(group)],
+        Placed::SceneSelect => vec![Entity::SceneSelect],
+        Placed::InputDevice(short_address) => input_view(out.ports.read_port.as_ref(), adapter_id, short_address)
+            .map(|view| input_entities(&view).collect())
+            .unwrap_or_default(),
+        Placed::NewEntities => Vec::new(),
+    }
+}
+
+fn settled(out: &HaOut<'_>, adapter_id: u8, members: &[Entity], placement: &HaPlacementView) -> bool {
+    let home = Some(placement.wanted_home());
+    members.iter().all(|entity| known_home(out.session, (adapter_id, *entity), placement) == home)
+}
+
+#[inline(never)]
+pub(in crate::runtime) fn advance_move(out: &mut HaOut<'_>, queued: &mut Move) -> Progress {
+    let placement = out.ports.read_port.ha_placement(queued.adapter_id, queued.placed);
+    if placement.held {
+        return Progress::Waiting;
+    }
+    let members = members(out, queued.adapter_id, queued.placed);
+    if placement.wanted_home() != queued.home {
+        *queued = Move { home: placement.wanted_home(), step: 0, ..*queued };
+    }
+    if queued.step == 0 && settled(out, queued.adapter_id, &members, &placement) {
+        if placement.moves() {
+            acknowledge(out, queued);
+        }
+        return Progress::Done;
+    }
+    loop {
+        let Some(&entity) = members.get(usize::from(queued.step / 2)) else {
+            acknowledge(out, queued);
+            return Progress::Done;
+        };
+        match take_step(out, queued, entity, &placement) {
+            Some(progress) => return progress,
+            None => queued.step = queued.step.saturating_add(1),
+        }
+    }
+}
+
+fn take_step(out: &mut HaOut<'_>, queued: &mut Move, entity: Entity, placement: &HaPlacementView) -> Option<Progress> {
+    let key = (queued.adapter_id, entity);
+    let announcement = build_discovery(out, queued.adapter_id, entity, placement.wanted.as_ref())?;
+    let retracting = queued.step % 2 == 0;
+    if !retracting && announcement.retracts() {
+        out.session.forget(key);
+        return None;
+    }
+    let sent = if retracting {
+        out.send(&announcement.topic, "", MqttQos::AtLeastOnce, true)
+    } else {
+        deliver(out, key, &announcement)
+    };
+    if !sent {
+        return Some(Progress::Failed);
+    }
+    if !retracting {
+        out.session.announced.insert(key, config_hash(&announcement.payload));
+        out.session.homes.insert(key, queued.home);
+    }
+    queued.step = queued.step.saturating_add(1);
+    Some(Progress::Spent)
+}
+
+fn acknowledge(out: &mut HaOut<'_>, queued: &Move) {
+    publish_command(
+        out.ports,
+        HomeAssistantDeviceMovedCommand { adapter_id: queued.adapter_id, entity: queued.placed, home: queued.home },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_instance_of_an_input_device_is_one_move() {
+        assert_eq!(placed(Entity::Input(5, 0)), placed(Entity::Input(5, 3)));
+        assert_ne!(placed(Entity::Input(5, 0)), placed(Entity::Input(6, 0)));
+        let queued = |placed| Move { adapter_id: 0, placed, home: HaHome::Controller, step: 0 };
+        let moved = Move { step: 3, home: HaHome::Cluster { tag: 1 }, ..queued(Placed::Lamp(2)) };
+        assert!(queued(Placed::Lamp(2)).names(&moved), "one move per entity, whatever its progress");
+        assert!(!queued(Placed::Lamp(2)).names(&queued(Placed::Group(2))));
+    }
+}
