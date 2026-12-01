@@ -1,6 +1,7 @@
 use dali2rust_api::ha::face::cluster_id;
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
+use crate::runtime::discovery::EntityKey;
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::face::reconcile::FaceSync;
 use crate::runtime::face::Role;
@@ -62,6 +63,10 @@ impl Retirement {
 
     fn holds_work(&self) -> bool {
         !self.topics.is_empty() || !self.moves.is_empty() || !self.proving.is_empty()
+    }
+
+    pub(in crate::runtime) fn moving(&self, (adapter_id, entity): EntityKey) -> bool {
+        self.moves.iter().chain(&self.proving).any(|queued| queued.carries(adapter_id, entity))
     }
 
     fn supersedes(&self, done: &Move) -> bool {

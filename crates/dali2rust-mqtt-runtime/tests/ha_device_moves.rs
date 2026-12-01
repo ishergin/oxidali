@@ -18,7 +18,7 @@ use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
 use dali2rust_platform::mqtt::MqttQos;
 use dali2rust_test_support::{recv_command_matching, remains_false_for, try_recv_command_matching, wait_until};
 use serde_json::Value;
-use support::{enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+use support::{enabled_settings, registry_event, runtime_frame, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(1);
@@ -351,6 +351,25 @@ fn an_input_device_whose_instances_change_mid_move_moves_every_remaining_instanc
     for instance in [1, 2] {
         wait_moved_since(&h.mock, &topic(instance), from, &cluster_device());
     }
+}
+
+#[test]
+fn a_state_committed_while_its_lamp_moves_is_published_on_its_own_topic() {
+    let port = world();
+    port.record_delivered(0, Placed::Lamp(LAMP), None);
+    port.hold_placement(true);
+    let h = bridge(&port);
+    h.mock.refuse_payloads_on(LAMP_CONFIG);
+    port.hold_placement(false);
+    event(&h, registry_event(ClusterSettingsChangedEvent { enabled: true }));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || on(&mock, LAMP_CONFIG).iter().any(|m| m.payload.is_empty()), WAIT);
+    assert!(on(&h.mock, LAMP_CONFIG).iter().all(|m| m.payload.is_empty()), "the lamp is between the halves of its move");
+    event(&h, runtime_frame(LAMP, 77));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || on(&mock, LAMP_STATE).iter().any(|m| String::from_utf8_lossy(&m.payload).contains("77")), WAIT);
+    h.mock.accept_payloads();
+    wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
 }
 
 #[test]

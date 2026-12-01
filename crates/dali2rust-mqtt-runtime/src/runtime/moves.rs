@@ -36,6 +36,10 @@ impl Move {
         (self.adapter_id, self.placed) == (other.adapter_id, other.placed)
     }
 
+    pub(in crate::runtime) fn carries(&self, adapter_id: u8, entity: Entity) -> bool {
+        (self.adapter_id, self.placed) == (adapter_id, placed(entity))
+    }
+
     pub(in crate::runtime) const fn sent_in(&self, session: u32) -> bool {
         self.session == session
     }
@@ -57,6 +61,10 @@ pub(in crate::runtime) const fn placed(entity: Entity) -> Placed {
         Entity::Input(short_address, _) => Placed::InputDevice(short_address),
         Entity::SceneSelect => Placed::SceneSelect,
     }
+}
+
+pub(in crate::runtime) fn shown(session: &Session, key: EntityKey) -> bool {
+    session.is_announced(key) || session.retiring.as_ref().is_some_and(|retiring| retiring.moving(key))
 }
 
 pub(in crate::runtime) fn known_home(session: &Session, key: EntityKey, placement: &HaPlacementView) -> Option<HaHome> {

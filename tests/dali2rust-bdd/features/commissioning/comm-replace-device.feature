@@ -48,8 +48,9 @@ Feature: Commissioning replace device
     Then the response status should be 200
     When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/1/binding"
     Then the response status should be 200
+    When the MQTT publishes so far are noted
     Given the Home Assistant bridge is enabled with controller id "ctl1"
-    Then MQTT should have exactly 1 publish on "homeassistant/light/ctl1/a0_vl_1/config"
+    Then the MQTT config on "homeassistant/light/ctl1/a0_vl_1/config" should eventually move to device "ctl1" through an empty retained config
     And the MQTT payload on "homeassistant/light/ctl1/a0_vl_1/config" should have string field "unique_id" = "ctl1_a0_vl_1"
     Given a replacement script in which short address 0 stays silent and short address 1 takes its address
     When I POST JSON {"failed_short_address":0,"replacement_short_address":1,"restore":{"metadata_and_overrides":true}} to "/api/v1/adapters/0/commissioning/replacements"
@@ -71,7 +72,7 @@ Feature: Commissioning replace device
     When I send a GET request to "/api/v1/adapters/0/virtual-lamps/1"
     Then the response status should be 200
     And the JSON pointer "/binding/physical_short_address" should be 0
-    And MQTT should have exactly 2 publishes on "homeassistant/light/ctl1/a0_vl_1/config"
+    And MQTT should have exactly 3 publishes on "homeassistant/light/ctl1/a0_vl_1/config"
     And the MQTT payload on "homeassistant/light/ctl1/a0_vl_1/config" should have string field "unique_id" = "ctl1_a0_vl_1"
     And the MQTT payload on "homeassistant/light/ctl1/a0_vl_1/config" array field "supported_color_modes" should contain "rgb"
 

@@ -319,15 +319,7 @@ async fn payload_string_eventually(world: &mut DaliWorld, topic: String, field: 
     assert_eq!(at.as_str(), Some(expected.as_str()), "field {field}");
 }
 
-// MQTT-035
-#[then(regex = r#"^every MQTT publish on "([^"]*)" should carry the same bytes$"#)]
-async fn every_publish_carries_the_same_bytes(world: &mut DaliWorld, topic: String) {
-    let published = world.mqtt_mock().published_on(&topic);
-    let first = published.first().unwrap_or_else(|| panic!("no publish on {topic}"));
-    assert!(published.iter().all(|m| m.payload == first.payload), "the payloads on {topic} differ: {published:?}");
-}
-
-// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050
+// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050 COMM-100 MQTT-008 MQTT-035
 #[when("the MQTT publishes so far are noted")]
 async fn note_publishes(world: &mut DaliWorld) {
     world.remembered_u64 = Some(world.mqtt_mock().published().len() as u64);
@@ -349,7 +341,7 @@ fn changed_configs(world: &DaliWorld, controller_id: &str) -> Vec<String> {
         .collect()
 }
 
-// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-050
+// MQTT-030 MQTT-042 MQTT-043 CLU-369 MQTT-050 MQTT-035
 #[then(regex = r#"^for (\d+) ms every discovery config of "([^"]*)" should carry the bytes it held when noted$"#)]
 async fn discovery_holds_its_bytes(world: &mut DaliWorld, window_ms: u64, controller_id: String) {
     let quiet = remains_false_for(|| !changed_configs(world, &controller_id).is_empty(), Duration::from_millis(window_ms));
@@ -367,7 +359,7 @@ fn device_of(message: &dali2rust_mqtt_runtime::PublishedMessage) -> Option<Strin
     config["device"]["identifiers"][0].as_str().map(str::to_owned)
 }
 
-// MQTT-046 MQTT-047 MQTT-048 MQTT-049
+// MQTT-046 MQTT-047 MQTT-048 MQTT-049 COMM-100 MQTT-008
 #[then(regex = r#"^the MQTT config on "([^"]*)" should eventually move to device "([^"]*)" through an empty retained config$"#)]
 async fn config_moves_through_an_empty_retained_config(world: &mut DaliWorld, topic: String, device: String) {
     let arrived = |world: &DaliWorld| since_noted(world, &topic).last().is_some_and(|m| device_of(m).as_deref() == Some(device.as_str()));
@@ -377,7 +369,7 @@ async fn config_moves_through_an_empty_retained_config(world: &mut DaliWorld, to
     assert_eq!(shape, vec![(true, true, None), (false, true, Some(device.clone()))], "{topic}: an empty retained config, then the config under {device}");
 }
 
-// MQTT-046 MQTT-047 MQTT-050
+// MQTT-046 MQTT-047 MQTT-050 MQTT-035
 #[then(regex = r#"^no MQTT publish on "([^"]*)" since noted should be empty$"#)]
 async fn no_empty_publish_since_noted(world: &mut DaliWorld, topic: String) {
     let emptied = since_noted(world, &topic).iter().any(|m| m.payload.is_empty());

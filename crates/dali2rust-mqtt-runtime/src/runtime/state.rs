@@ -5,6 +5,7 @@ use dali2rust_api::ha::{
 use crate::runtime::discovery::{announce, input_entities, input_view, Entity, Gate};
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
+use crate::runtime::moves::shown;
 use crate::runtime::session::{PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 
 pub(super) fn publish_runtime_state(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent) {
@@ -26,7 +27,7 @@ fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeSta
     let key = (adapter_id, Entity::Lamp(lamp_id));
     if !out.session.is_announced(key) {
         announce(out, adapter_id, Entity::Lamp(lamp_id), Gate::IfAnnounced);
-        if !out.session.is_announced(key) {
+        if !shown(out.session, key) {
             return;
         }
     }
@@ -111,7 +112,7 @@ pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &dali2rust_contract
     if !out.session.is_announced(key) {
         republish_input_configs(out, adapter_id, short_address);
     }
-    if !out.session.is_announced(key) {
+    if !shown(out.session, key) {
         return;
     }
     let retain = out.settings.retain_state
