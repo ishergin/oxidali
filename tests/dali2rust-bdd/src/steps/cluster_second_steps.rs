@@ -7,7 +7,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
-use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, HttpTestPorts, PollerConfig};
+use dali2rust_adapters::{build_http_test_stack, DaliRuntimeConfig, HttpTestPorts, PollerConfig};
 use dali2rust_api::ha::face::cluster_id;
 use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::cluster_tag;
@@ -17,7 +17,7 @@ use dali2rust_test_support::{try_wait_until, wait_for_tcp_ready, wait_until, Moc
 
 use crate::steps::cluster_steps::{hardware_address, ipv4, rig, ClusterRig};
 use crate::steps::polling::fetch_json;
-use crate::DaliWorld;
+use crate::{DaliWorld, StackKeepAlive};
 
 const SECOND_BOOT_EPOCH: u32 = 0x0C1A_0003;
 const SERVER_READY: Duration = Duration::from_secs(2);
@@ -30,7 +30,7 @@ pub(crate) struct SecondController {
     stop: Arc<AtomicBool>,
     server: Option<JoinHandle<()>>,
     mqtt: Arc<MockMqttClient>,
-    runtime: Option<Box<BusStackRuntime>>,
+    stack: Option<StackKeepAlive>,
 }
 
 impl SecondController {
@@ -61,7 +61,7 @@ impl SecondController {
             let _ = run_blocking(&server, router, ws_hub, &stopping);
         });
         wait_for_tcp_ready(port, SERVER_READY);
-        Self { port, address, stop, server: Some(thread), mqtt, runtime: Some(runtime) }
+        Self { port, address, stop, server: Some(thread), mqtt, stack: Some(StackKeepAlive::new(runtime)) }
     }
 
     fn send_ok(&self, method: &str, path: &str, body: &str) {
@@ -82,7 +82,7 @@ impl Drop for SecondController {
         if let Some(server) = self.server.take() {
             let _ = server.join();
         }
-        self.runtime = None;
+        self.stack = None;
     }
 }
 
