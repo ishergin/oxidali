@@ -274,6 +274,9 @@ impl crate::runtime::registry::store::RegistryStore {
                 hydrate(self, slices, sink);
             }
         }
+        if reading.reads(SliceKey::ClusterSettings) && !reading.reads(SliceKey::ClusterPlacement) {
+            self.settle_accept_single_lamps();
+        }
     }
 
     fn hydrate_adapter(

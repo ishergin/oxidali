@@ -166,6 +166,11 @@ pub struct RedundancySettingsView {
     pub peer_url: String,
 }
 
+#[must_use]
+pub fn should_pull(enabled: bool, application_active: bool, peer_url: &str) -> bool {
+    enabled && !application_active && !peer_url.is_empty()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct PoliciesView {
     pub system_failure_level: Option<u8>,

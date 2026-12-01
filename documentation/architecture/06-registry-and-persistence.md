@@ -283,10 +283,12 @@ filtered: they address one device.
   write has succeeded, so a failed write carries it again on the next start and it
   happens once, on a node without lamps too. A value left stored beside a placement —
   power lost between the two writes, a failed settings write, or an old backup of the
-  settings imported — is inert while the placement reads; a start that finds the
-  placement stored clears it, and on an active node writes the settings back with it
-  cleared, while a standby only clears it in memory and never rewrites a copy it pulled.
-  While the
+  settings imported — is inert while the placement reads. A start that finds the
+  placement stored, or a later read of the settings beside a placement already read,
+  clears it: a node that pulls its settings from a peer (`should_pull`) clears it in
+  memory only and never rewrites the copy it pulled, every other node writes the settings
+  back with it cleared. A standby promoted at runtime keeps the stored value until a
+  start finds it active. While the
   cluster settings slice or any virtual-lamp slice is unread, the carry-over waits and
   the placement is held back like an unread slice: edits to it stay in memory unsaved,
   and the re-read that settles those slices carries the value over on top of them. A

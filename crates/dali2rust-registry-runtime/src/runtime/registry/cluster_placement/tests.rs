@@ -254,22 +254,57 @@ fn a_placement_slot_that_does_not_decode_carries_the_earlier_flag_like_a_missing
     assert!(store.read_inner().cluster_legacy_accept_single_lamps, "spent only once the placement is written");
 }
 
-fn standby(slices: &ProbeStore) {
-    let standby = RegistryStore::with_adapter_count(2);
-    standby.write_inner().dali_settings.application_active = false;
-    standby.dirty.mark_dali_settings_dirty();
-    standby.flush_dirty_slices(slices);
+fn passive(slices: &ProbeStore, pulls: bool) {
+    let passive = RegistryStore::with_adapter_count(2);
+    {
+        let mut g = passive.write_inner();
+        g.dali_settings.application_active = false;
+        g.redundancy_settings.enabled = pulls;
+        g.redundancy_settings.peer_url = "http://peer".to_string();
+    }
+    passive.dirty.mark_dali_settings_dirty();
+    passive.dirty.mark_redundancy_settings_dirty();
+    passive.flush_dirty_slices(slices);
+}
+
+fn settings_written_by_flush(store: &RegistryStore, slices: &ProbeStore) -> bool {
+    let before = slices.written().len();
+    store.flush_dirty_slices(slices);
+    slices.written().split_off(before).contains(&SliceKey::ClusterSettings)
 }
 
 #[test]
 fn a_standby_that_finds_a_placement_stored_does_not_rewrite_the_settings_it_pulled() {
     let slices = upgraded_slices(&[(0, 1)]);
-    standby(&slices);
+    passive(&slices, true);
     store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&PersistableClusterPlacementSlice::default()));
     let store = boot(&slices);
     assert_eq!(shared(&store), (0, 0), "a stored placement is not carried over");
     assert!(!store.read_inner().cluster_legacy_accept_single_lamps);
-    assert!(!store.dirty.take_cluster_settings_dirty(), "a pulled copy of the settings is not rewritten");
+    assert!(!settings_written_by_flush(&store, &slices), "a pulled copy of the settings is not rewritten");
+}
+
+#[test]
+fn a_passive_node_that_pulls_from_no_peer_writes_the_earlier_flag_off() {
+    let slices = upgraded_slices(&[(0, 1)]);
+    passive(&slices, false);
+    store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&PersistableClusterPlacementSlice::default()));
+    let store = boot(&slices);
+    assert!(settings_written_by_flush(&store, &slices), "settings nobody pulls are its own to write");
+    assert!(!boot(&slices).read_inner().cluster_legacy_accept_single_lamps);
+}
+
+#[test]
+fn cluster_settings_read_after_a_stored_placement_write_the_earlier_flag_off() {
+    let slices = upgraded_slices(&[(0, 1)]);
+    store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&PersistableClusterPlacementSlice::default()));
+    slices.fail_reads_of(Some(SliceKey::ClusterSettings));
+    let store = boot(&slices);
+    slices.fail_reads_of(None);
+    read_held_again(&store, &slices);
+    assert_eq!(shared(&store), (0, 0), "a stored placement is not carried over");
+    assert!(!store.read_inner().cluster_legacy_accept_single_lamps);
+    assert!(settings_written_by_flush(&store, &slices), "the flag read late is written off");
 }
 
 #[test]
@@ -282,8 +317,7 @@ fn an_active_node_that_finds_a_placement_stored_writes_the_earlier_flag_off_so_a
     slices.refuse_writes_to(None);
 
     let second = boot(&slices);
-    assert!(second.dirty.any_dirty(), "the flag left on flash is written off");
-    second.flush_dirty_slices(&slices);
+    assert!(settings_written_by_flush(&second, &slices), "the flag left on flash is written off");
     assert!(second.apply_cluster_placement(&command(0, Entity::Lamp(1), Setting::ClusterLamp, false)).is_ok());
     second.flush_dirty_slices(&slices);
 
