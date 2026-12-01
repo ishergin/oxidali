@@ -47,13 +47,20 @@ pub(super) fn face_topics(settings: &HomeAssistantSettingsView, tag: u32) -> Fac
     FaceTopics::new(&settings.discovery_prefix, &settings.state_topic_prefix, tag)
 }
 
-fn state_vacancy(client: &mut dyn MqttClient, held: &Role, dial: DialFacts<'_>) {
-    if let Some(tag) = dial.role.entered_vacancy(held) {
-        let topic = face_topics(dial.settings, tag).availability_topic();
-        if let Err(e) = client.publish(&topic, PAYLOAD_OFFLINE.as_bytes(), MqttQos::AtLeastOnce, true) {
-            log::warn!("mqtt: could not state the silent face's cluster offline: {e:?}");
-        }
+fn state_vacancy(client: &mut dyn MqttClient, held: &Role, dial: DialFacts<'_>) -> bool {
+    let Some(tag) = dial.role.entered_vacancy(held) else {
+        return true;
+    };
+    let topic = face_topics(dial.settings, tag).availability_topic();
+    let stated = client.publish(&topic, PAYLOAD_OFFLINE.as_bytes(), MqttQos::AtLeastOnce, true);
+    if let Err(e) = &stated {
+        log::warn!("mqtt: could not state the silent face's cluster offline: {e:?}");
     }
+    stated.is_ok()
+}
+
+fn held_role(stated: bool, role: &Role) -> Role {
+    if stated { role.clone() } else { Role::Own }
 }
 
 #[derive(Default)]
@@ -206,11 +213,12 @@ fn begin_session(
     };
     let leaving = Leaving::between(&session.role, dial.role);
     let left = leave_face(client.as_mut(), session.face.take(), leaving, monotonic_ms());
-    state_vacancy(client.as_mut(), &session.role, dial);
+    let stated = state_vacancy(client.as_mut(), &session.role, dial);
     let carried = carry_retirement(left, session.retiring.take());
     session.begin(link.session_generation(), &announced);
     session.retiring = carried.and_then(|retiring| retiring.sparing(dial.role.shown_tag()));
     take_face(session, dial.role, face);
+    session.role = held_role(stated, dial.role);
     for (filter, message_id) in &sent {
         session.subscriptions.sent(filter, *message_id);
     }
@@ -232,8 +240,8 @@ fn follow_role(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTo
     if session.role.identity() != dial.role.identity() {
         switch_face(client, session, topics, dial);
     }
-    state_vacancy(client, &session.role, dial);
-    session.role = dial.role.clone();
+    let stated = state_vacancy(client, &session.role, dial);
+    session.role = held_role(stated, dial.role);
     if let Some(face) = session.face.as_deref_mut() {
         announce_face(client, face, &mut session.subscriptions);
     }

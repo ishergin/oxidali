@@ -1,7 +1,8 @@
 @stage-I6
-Feature: Cluster — which node shows the cluster to Home Assistant
+Feature: Cluster — which node publishes the cluster's channels and scenes to Home Assistant
 
-  The Home Assistant setting "show the cluster" is off by default. A node says
+  The Home Assistant setting "publish the cluster's channels and scenes"
+  (show_cluster) is off by default. A node says
   in its hello whether it is on: on every change, and in answer to a node heard
   anew. The face — the lowest live node with the setting on — publishes the
   cluster's channels and scene select; every other node shows which node that
@@ -61,6 +62,7 @@ Feature: Cluster — which node shows the cluster to Home Assistant
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
     And this controller should eventually publish every topic of cluster "hall" with the bytes the second controller published there
     And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/availability"
+    And MQTT should have exactly 1 publish on "dali/dali-cluster-d0bebf32/availability"
 
   @id:CLU-369
   Scenario: A face that falls silent with no successor is stated offline and this node keeps its own discovery

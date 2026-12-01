@@ -13,7 +13,7 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::cluster_tag;
 use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
 use dali2rust_platform::net::{node_name, NetworkLink};
-use dali2rust_test_support::{wait_for_tcp_ready, wait_until, MockNetworkLink};
+use dali2rust_test_support::{try_wait_until, wait_for_tcp_ready, wait_until, MockNetworkLink};
 
 use crate::steps::cluster_steps::{hardware_address, ipv4, rig, ClusterRig};
 use crate::steps::polling::fetch_json;
@@ -34,7 +34,7 @@ pub(crate) struct SecondController {
 }
 
 impl SecondController {
-    fn launch(rig: &ClusterRig, mac: [u8; 6], address: [u8; 4]) -> Self {
+    fn ports(rig: &ClusterRig, mac: [u8; 6], address: [u8; 4]) -> (Arc<MockMqttClient>, HttpTestPorts) {
         let (mqtt, bundle) = MockMqttClient::bundle();
         let link = Arc::new(MockNetworkLink::new(mac, Some(address), &node_name(mac))) as Arc<dyn NetworkLink>;
         let ports = HttpTestPorts {
@@ -44,6 +44,11 @@ impl SecondController {
             display_panel: None,
             cluster: Some(rig.composition_at(address, SECOND_BOOT_EPOCH)),
         };
+        (mqtt, ports)
+    }
+
+    fn launch(rig: &ClusterRig, mac: [u8; 6], address: [u8; 4]) -> Self {
+        let (mqtt, ports) = Self::ports(rig, mac, address);
         let transport = Arc::new(Mutex::new(MockDaliTransport::new()));
         let config = (BusConfig::default(), DaliRuntimeConfig::default());
         let (router, ws_hub, runtime) =
@@ -130,12 +135,14 @@ async fn second_pointer_eventually(world: &mut DaliWorld, pointer: String, path:
     assert_eq!(read().map(text).as_deref(), Some(expected.as_str()), "{path}{pointer} on the second controller");
 }
 
-// CLU-368
-#[then(regex = r#"^the second controller should eventually publish (\d+) discovery configs of cluster "([^"]*)"$"#)]
-async fn second_publishes_configs(world: &mut DaliWorld, count: usize, name: String) {
-    let (mqtt, cluster) = (Arc::clone(&second(world).mqtt), cluster_of(&name));
-    wait_until(|| shown_configs(&mqtt, &cluster) == count, FACE_DEADLINE);
-    assert_eq!(shown_configs(&mqtt, &cluster), count, "configs of {cluster}: {:?}", mqtt.published());
+// CLU-368, MQTT-042
+#[then(regex = r#"^(this|the second) controller should eventually publish (\d+) discovery configs? of cluster "([^"]*)"$"#)]
+async fn publishes_configs(world: &mut DaliWorld, controller: String, count: usize, name: String) {
+    let mqtt = if controller == "this" { Arc::clone(world.mqtt_mock()) } else { Arc::clone(&second(world).mqtt) };
+    let cluster = cluster_of(&name);
+    let shown = try_wait_until(|| shown_configs(&mqtt, &cluster) == count, FACE_DEADLINE);
+    let topics: Vec<String> = mqtt.published().into_iter().map(|message| message.topic).filter(|topic| topic.contains(&cluster)).collect();
+    assert!(shown, "{count} configs of {cluster}; published {topics:?}");
 }
 
 // CLU-368
@@ -152,8 +159,8 @@ async fn takes_over_byte_for_byte(world: &mut DaliWorld, name: String) {
     let theirs = last_payloads(&second(world).mqtt.published(), |topic| topic.contains(&marker));
     assert!(!theirs.is_empty(), "the second controller published nothing of {marker}");
     let mqtt = Arc::clone(world.mqtt_mock());
-    let ours = || last_payloads(&mqtt.published(), |topic| theirs.contains_key(topic));
-    wait_until(|| ours() == theirs, FACE_DEADLINE);
+    let ours = || last_payloads(&mqtt.published(), |topic| topic.contains(&marker));
+    try_wait_until(|| ours() == theirs, FACE_DEADLINE);
     assert_eq!(ours(), theirs, "this controller's publishes of {marker} differ from the second controller's");
 }
 

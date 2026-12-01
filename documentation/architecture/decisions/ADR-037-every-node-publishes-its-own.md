@@ -64,9 +64,11 @@ A face that dies cannot leave, and its will is on its own topic. Every other nod
 cluster sees it fall silent: the next live node with the setting on becomes the face and
 publishes the same entities on the same topics with the same bytes, `online` included;
 with no such node, a node that saw the face fall silent publishes `offline` on the cluster
-topic once. The face states its own clean leave and the others state only a silence, so
-the two never answer the same event; a face that is in fact alive, cut off only from the
-cluster's datagrams, answers that `offline` with `online`.
+topic when it sees that and again in each new bridge session while it lasts. A node states
+only a silence; a face that turns its cluster off or becomes a standby stops sending
+datagrams, so its neighbours see it fall silent and repeat the retained `offline` its own
+leave publishes. A face that is in fact alive, cut off only from the cluster's datagrams,
+answers that `offline` with `online`.
 
 ### Shared prefixes
 
@@ -89,6 +91,10 @@ publishes the same channels under the same topics.
   broker is not in Home Assistant at all; no other node shows its lamps or inputs.
 - A channel or cluster-scene command sent while no node is subscribed to the cluster's
   command topics is lost; the face's design bounds that gap during a handover.
+- The setting in hello does not say the node reaches the broker. A live node with the
+  setting on that has no broker session is the face nobody sees: its neighbours state
+  nothing, and the retained `online` of a face that died before it stays until a node with
+  a broker becomes the face.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

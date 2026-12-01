@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{BusEventPayload, CommandEnvelope};
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{announce, plan_discovery, DiscoveryJob, Entity, Gate};
-use crate::runtime::face::wake_face;
+use crate::runtime::face::{wake_face, wake_face_records};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
@@ -79,7 +79,7 @@ dali2rust_contracts::dispatch_bus_events! {
         republish_scene_select(out, body.adapter_id);
     },
     ClusterStateChangedEvent(_body) => {
-        wake_face(out);
+        wake_face_records(out);
     },
 }
 

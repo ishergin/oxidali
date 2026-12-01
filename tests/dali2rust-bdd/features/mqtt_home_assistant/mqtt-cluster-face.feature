@@ -4,7 +4,8 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
   Every node of a cluster publishes its own lamps, groups, scene select and
   input devices to Home Assistant exactly as it does without a cluster: the
   same unique_ids, topics, availability, device and last will. The face — the
-  lowest live node whose "show the cluster" setting is on — publishes only what
+  lowest live node whose setting "publish the cluster's channels and scenes"
+  is on — publishes only what
   no single node has: the cluster's channels and its scene select. The
   scenarios play the neighbours on the cluster hub in frames of the production
   codec and Home Assistant on the broker side of the mock client.
@@ -55,6 +56,13 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And MQTT should have no discovery config of cluster "hall"
     And MQTT should have exactly 1 publish on "dali/ctl1/availability"
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":1,"name":"Evening"} to "/api/v1/cluster/scenes"
+    Then the response status should be 201
+    And this controller should eventually publish 1 discovery config of cluster "hall"
+    When I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/1"
+    Then the response status should be 204
+    And this controller should eventually publish 0 discovery configs of cluster "hall"
 
   @id:MQTT-043
   Scenario: A node's discovery does not change when a face appears and leaves
