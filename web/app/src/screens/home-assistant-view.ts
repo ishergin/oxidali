@@ -8,7 +8,7 @@ export type HaEdits = Partial<HaShown>
 
 const FIELD_LABELS: [keyof HaShown, string][] = [
   ['enabled', 'Enabled'],
-  ['show_cluster', 'Show the cluster'],
+  ['show_cluster', 'Publish the cluster’s channels and scenes'],
   ['broker_host', 'Host'],
   ['broker_port', 'Port'],
   ['broker_username', 'Username'],
@@ -71,7 +71,7 @@ export function haUnsavedLine(patch: HomeAssistantSettingsPatch): string {
 }
 
 export const FACE_HINT =
-  'The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.'
+  'The live node with the lowest number that has this on publishes them as the device “DALI cluster”. Every node keeps publishing its own lamps, groups, scenes and inputs.'
 
 export const CLUSTER_OFF_REASON = 'The cluster is off on this node. Turn it on first under'
 
@@ -89,39 +89,20 @@ export function showClusterRow(own: ClusterOwn | null | undefined): ShowClusterR
   return { disabled: false, hint: FACE_HINT, toCluster: false }
 }
 
-const nodeName = (node: number | null, unknown: string) => (node === null ? unknown : `Node ${node}`)
-
-export function faceLine(face: ClusterFace): Verdict | null {
+export function publisherLine(face: ClusterFace): Verdict {
   switch (face.state) {
     case 'off':
-      return null
+      return { tone: 'plain', text: 'Nobody' }
     case 'pending':
       return { tone: 'plain', text: 'Waiting to hear the cluster' }
     case 'publishing':
-      return { tone: 'ok', text: 'This controller shows the cluster' }
+      return { tone: 'ok', text: 'This controller' }
     case 'another_node_publishes':
-      return { tone: 'plain', text: `${nodeName(face.node, 'Another node')} shows the cluster` }
-    case 'conflict':
-      return {
-        tone: 'warn',
-        text: `${nodeName(face.node, 'Another node')} already shows the cluster; this one is withdrawn`,
-      }
-    case 'face_silent':
-      return {
-        tone: 'warn',
-        text: `The face${face.node === null ? '' : ` (node ${face.node})`} is silent; own discovery stays withdrawn`,
-      }
+      return { tone: 'plain', text: face.node === null ? 'Another node' : `Node ${face.node}` }
   }
 }
 
-export function ownFaceLine(own: ClusterOwn | null | undefined): Verdict | null {
+export function ownPublisherLine(own: ClusterOwn | null | undefined): Verdict | null {
   if (!own || own.state === 'off') return null
-  return faceLine(own.home_assistant_face)
-}
-
-const NO_FACE: Verdict = { tone: 'plain', text: 'No node shows the cluster' }
-
-export function clusterPageFaceLine(own: ClusterOwn | null | undefined): Verdict | null {
-  if (!own || own.state === 'off') return null
-  return faceLine(own.home_assistant_face) ?? NO_FACE
+  return publisherLine(own.home_assistant_face)
 }
