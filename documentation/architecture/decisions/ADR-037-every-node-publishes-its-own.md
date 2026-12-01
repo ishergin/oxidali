@@ -72,8 +72,10 @@ same move. A move first makes the entity unknown in the registry, then sends the
 config; it counts as delivered only when the broker has answered a SUBSCRIBE sent after
 its last config on the same connection. A session lost before that answer, or a device
 wanted back meanwhile, therefore finds the entity unknown and moves it again. What a unit does not know it delivered — nothing recorded, a record
-under another cluster, or a unit that has just changed role — it moves, even to its
-controller, since the other unit of a pair publishes the same entities.
+under another cluster, a record made under another controller id, discovery prefix or
+broker, a unit that has just changed role, or, in a redundant pair, any record carried
+across a start — it moves, even to its controller, since the other unit of a pair
+publishes the same entities and may have moved one while this unit was off.
 
 The device block a node publishes for its own entity on the cluster is byte for byte the
 one the face publishes for the shared entities: one builder makes both, so Home Assistant

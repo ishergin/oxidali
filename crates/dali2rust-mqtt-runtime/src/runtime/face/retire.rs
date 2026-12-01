@@ -8,6 +8,7 @@ use crate::runtime::face::Role;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::{acknowledge, advance_move, Move, Progress};
 use crate::runtime::session::{Proof, PAYLOAD_OFFLINE};
+use crate::runtime::worker::WORKER_STACK;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::runtime) enum Leaving {
@@ -113,6 +114,7 @@ pub(in crate::runtime) fn advance_retirement(out: &mut HaOut<'_>, now_ms: u32) {
         advance_moves(out, &mut retiring);
     }
     advance_proof(out, &mut retiring);
+    WORKER_STACK.note("ha-moves");
     if let Some(arrived) = out.session.retiring.take() {
         retiring.absorb(Some(arrived));
     }

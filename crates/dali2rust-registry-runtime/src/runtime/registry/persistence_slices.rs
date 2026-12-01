@@ -213,6 +213,7 @@ pub struct PersistableHaDeliveredRow {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableHaDeliveredSlice {
+    pub identity: u32,
     pub cluster_tag: u32,
     pub adapters: Vec<PersistableHaDeliveredRow>,
 }

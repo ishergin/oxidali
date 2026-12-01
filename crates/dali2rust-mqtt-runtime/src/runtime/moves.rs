@@ -160,7 +160,8 @@ pub(in crate::runtime) fn acknowledge(out: &HaOut<'_>, queued: &Move) {
 }
 
 fn record(out: &HaOut<'_>, queued: &Move, home: Option<HaHome>) {
-    publish_command(out.ports, HomeAssistantDeviceMovedCommand { adapter_id: queued.adapter_id, entity: queued.placed, home });
+    let identity = out.settings.delivery_identity();
+    publish_command(out.ports, HomeAssistantDeviceMovedCommand { adapter_id: queued.adapter_id, entity: queued.placed, home, identity });
 }
 
 #[cfg(test)]

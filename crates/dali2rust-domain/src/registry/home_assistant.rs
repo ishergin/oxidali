@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use dali2rust_contracts::msg::{ColorMode, HaHome};
 
-use super::cluster_face::ClusterIdentity;
+use super::cluster_face::{ha_delivery_identity, ClusterIdentity};
 
 use super::physical_device::{CapabilityFlagsView, ColorTemperatureRangeView};
 
@@ -98,6 +98,11 @@ pub struct HomeAssistantSettingsView {
 }
 
 impl HomeAssistantSettingsView {
+    #[must_use]
+    pub fn delivery_identity(&self) -> u32 {
+        ha_delivery_identity(&self.controller_id, &self.discovery_prefix, &self.broker_host, self.broker_port)
+    }
+
     pub fn broker_url_view(&self) -> String {
         if self.broker_host.is_empty() {
             String::new()

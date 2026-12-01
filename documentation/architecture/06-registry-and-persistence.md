@@ -307,7 +307,9 @@ filtered: they address one device.
   controller: the other unit of a pair publishes the same `unique_id`s and may have
   delivered it under the cluster. So a missing or broken slot and a factory start move
   every entity once, and so does the first start of a build that brings the slice. A
-  record under a cluster of another tag reads as unknown. Before a move sends its empty
+  record under a cluster of another tag reads as unknown, and so does every record made
+  under another controller id, discovery prefix or broker host and port: the slice keeps
+  that identity, and a record under a new one starts the maps afresh. Before a move sends its empty
   config the bridge records the entity as unknown and waits until the registry reads it
   back; the slice write follows with the usual debounce, so a reset inside that window
   (power loss, panic, watchdog) can leave the old record, and a placement that is
@@ -316,8 +318,12 @@ filtered: they address one device.
   move's last config on the same connection. The registry stores what it is told through
   that one command and writes the slice only when a record changes it. The slice is not replicated: a change
   of `application_active`, by a command or by the wire, empties it, so a unit that takes
-  over moves every entity once. An out-of-range or duplicate adapter row or an entity in
-  both maps breaks the slice. While it, the cluster settings or the placement is unread,
+  over moves every entity once. A unit with redundancy enabled trusts nothing the slice
+  carried across a start, since a unit that starts straight into the active role sees no
+  change of role while the other unit may have moved an entity meanwhile; its first
+  record drops what was carried. An out-of-range or duplicate adapter row or an entity in
+  both maps breaks the slice. While it, the cluster settings, the placement or the
+  redundancy settings is unread,
   the bridge announces nothing, and the re-read that settles them wakes it.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory

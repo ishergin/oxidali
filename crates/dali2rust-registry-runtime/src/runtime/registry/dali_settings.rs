@@ -435,6 +435,7 @@ mod bus_unit_evidence_tests {
     use dali2rust_domain::dali::dev103::bus_unit::{IDENTIFY_MS, QUIESCENT_MS};
 
     use super::*;
+    use dali2rust_domain::registry::HomeAssistantSettingsReadPort;
     use crate::runtime::registry::persistence::validate_registry_slice;
     use crate::runtime::registry::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 
@@ -563,6 +564,7 @@ mod bus_unit_evidence_tests {
             adapter_id: 0,
             entity: lamp,
             home: Some(dali2rust_contracts::msg::HaHome::Controller),
+            identity: store.home_assistant_settings_view().delivery_identity(),
         };
         store.apply_ha_device_moved(&moved).expect("recorded");
         store

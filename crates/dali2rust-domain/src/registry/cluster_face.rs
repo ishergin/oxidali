@@ -98,11 +98,20 @@ pub fn cluster_face(own: OwnFace, heard: impl IntoIterator<Item = HeardFace>) ->
 const FNV_OFFSET_BASIS: u32 = 0x811c_9dc5;
 const FNV_PRIME: u32 = 0x0100_0193;
 
+pub(crate) fn fnv1a(seed: u32, bytes: &[u8]) -> u32 {
+    bytes.iter().fold(seed, |hash, byte| (hash ^ u32::from(*byte)).wrapping_mul(FNV_PRIME))
+}
+
 #[must_use]
 pub fn cluster_tag(cluster_name: &str) -> u32 {
-    cluster_name
-        .bytes()
-        .fold(FNV_OFFSET_BASIS, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME))
+    fnv1a(FNV_OFFSET_BASIS, cluster_name.as_bytes())
+}
+
+#[must_use]
+pub fn ha_delivery_identity(controller_id: &str, discovery_prefix: &str, broker_host: &str, broker_port: u16) -> u32 {
+    [controller_id.as_bytes(), discovery_prefix.as_bytes(), broker_host.as_bytes(), &broker_port.to_le_bytes()]
+        .iter()
+        .fold(FNV_OFFSET_BASIS, |hash, field| fnv1a(fnv1a(hash, field), &[0]))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

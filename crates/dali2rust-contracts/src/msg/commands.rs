@@ -1465,11 +1465,13 @@ declare_bus_payloads! {
         pub adapter_id: u8,
         pub entity: ClusterPlacementEntity,
         pub home: Option<HaHome>,
+        pub identity: u32,
     }
     budget = HomeAssistantDeviceMovedCommand {
         adapter_id: u8::MAX,
         entity: ClusterPlacementEntity::InputDevice(u8::MAX),
         home: Some(HaHome::Cluster { tag: u32::MAX }),
+        identity: u32::MAX,
     };
 }
 

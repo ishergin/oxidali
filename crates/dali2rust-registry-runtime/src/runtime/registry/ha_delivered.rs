@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use dali2rust_contracts::msg::{ClusterPlacementEntity as Entity, ErrorCode, HaHome, HomeAssistantDeviceMovedCommand};
 use dali2rust_domain::registry::{
-    ClusterIdentity, HaPlacementReadPort, HaPlacementView, GROUP_COUNT,
+    ha_delivery_identity, ClusterIdentity, HaPlacementReadPort, HaPlacementView, GROUP_COUNT,
 };
 use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
@@ -16,7 +16,8 @@ const ENTITY_REFUSED: &str = "ha_entity_invalid";
 
 const ENTITY_ADDRESSES: u32 = u64::BITS;
 
-const HOLDING_SLICES: [SliceKey; 3] = [SliceKey::ClusterSettings, SliceKey::ClusterPlacement, SliceKey::HaDelivered];
+const HOLDING_SLICES: [SliceKey; 4] =
+    [SliceKey::ClusterSettings, SliceKey::ClusterPlacement, SliceKey::HaDelivered, SliceKey::RedundancySettings];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Row {
@@ -32,9 +33,30 @@ impl Row {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct HaDelivered {
+    identity: u32,
     tag: u32,
     rows: BTreeMap<u8, Row>,
     forgotten: bool,
+    carried: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reading {
+    identity: u32,
+    distrust_carried: bool,
+}
+
+impl Reading {
+    fn of(inner: &Inner) -> Self {
+        let settings = &inner.home_assistant_settings;
+        let identity = ha_delivery_identity(
+            &settings.controller_id,
+            &settings.discovery_prefix,
+            &settings.broker_host,
+            settings.broker_port,
+        );
+        Self { identity, distrust_carried: inner.redundancy_settings.enabled }
+    }
 }
 
 fn address_bit(address: u8) -> u64 {
@@ -75,7 +97,14 @@ fn names_one_entity(entity: Entity) -> bool {
 }
 
 impl HaDelivered {
-    pub(crate) fn delivered(&self, adapter_id: u8, entity: Entity) -> Option<HaHome> {
+    fn trusted(&self, reading: Reading) -> bool {
+        self.identity == reading.identity && !(self.carried && reading.distrust_carried)
+    }
+
+    pub(crate) fn delivered(&self, adapter_id: u8, entity: Entity, reading: Reading) -> Option<HaHome> {
+        if !self.trusted(reading) {
+            return None;
+        }
         let row = self.rows.get(&adapter_id)?;
         if holds(&row.cluster, entity) {
             return Some(HaHome::Cluster { tag: self.tag });
@@ -93,8 +122,13 @@ impl HaDelivered {
         self.tag = tag;
     }
 
-    fn record(&mut self, adapter_id: u8, entity: Entity, home: Option<HaHome>) -> bool {
+    fn record(&mut self, adapter_id: u8, entity: Entity, home: Option<HaHome>, reading: Reading) -> bool {
         let before = self.clone();
+        if !self.trusted(reading) {
+            self.rows.clear();
+            self.carried = false;
+            self.identity = reading.identity;
+        }
         if let Some(HaHome::Cluster { tag }) = home {
             self.retag(tag);
         }
@@ -109,6 +143,7 @@ impl HaDelivered {
         let changed = !self.rows.is_empty() || !self.forgotten;
         self.rows.clear();
         self.forgotten = true;
+        self.carried = false;
         changed
     }
 }
@@ -128,7 +163,7 @@ fn on_cluster(inner: &Inner, adapter_id: u8, entity: Entity) -> bool {
 
 pub(crate) fn placement_view(inner: &Inner, adapter_id: u8, entity: Entity, held: bool) -> HaPlacementView {
     let wanted = if on_cluster(inner, adapter_id, entity) { cluster_device(inner) } else { None };
-    HaPlacementView { wanted, delivered: inner.ha_delivered.delivered(adapter_id, entity), held }
+    HaPlacementView { wanted, delivered: inner.ha_delivered.delivered(adapter_id, entity, Reading::of(inner)), held }
 }
 
 impl RegistryStore {
@@ -146,7 +181,10 @@ impl RegistryStore {
         if !names_one_entity(body.entity) {
             return Err((ErrorCode::InvalidValue, ENTITY_REFUSED));
         }
-        let changed = self.write_inner().ha_delivered.record(body.adapter_id, body.entity, body.home);
+        let mut inner = self.write_inner();
+        let reading = Reading { identity: body.identity, ..Reading::of(&inner) };
+        let changed = inner.ha_delivered.record(body.adapter_id, body.entity, body.home, reading);
+        drop(inner);
         if changed {
             self.dirty.mark_ha_delivered_dirty();
         }
@@ -173,6 +211,7 @@ impl HaPlacementReadPort for RegistryStore {
 pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableHaDeliveredSlice {
     let delivered = &inner.ha_delivered;
     PersistableHaDeliveredSlice {
+        identity: delivered.identity,
         cluster_tag: delivered.tag,
         adapters: delivered
             .rows
@@ -201,7 +240,7 @@ fn stored_delivered(slice: &PersistableHaDeliveredSlice) -> Option<HaDelivered> 
         }
     }
     rows.retain(|_, row: &mut Row| !row.is_empty());
-    Some(HaDelivered { tag: slice.cluster_tag, rows, forgotten: false })
+    Some(HaDelivered { identity: slice.identity, tag: slice.cluster_tag, rows, forgotten: false, carried: true })
 }
 
 pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDeliveredSlice, StoreError> {

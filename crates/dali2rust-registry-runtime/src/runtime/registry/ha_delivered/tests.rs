@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{
     ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, VirtualLampConfigUpdateCommand,
 };
-use dali2rust_domain::registry::{cluster_tag, HaPublishReadPort};
+use dali2rust_domain::registry::{cluster_tag, HaPublishReadPort, HomeAssistantSettingsReadPort};
 
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 use super::super::virtual_lamps::VlRecord;
@@ -28,7 +28,11 @@ fn place(store: &RegistryStore, adapter_id: u8, entity: Entity, on: bool) {
 }
 
 fn moved(store: &RegistryStore, adapter_id: u8, entity: Entity, home: HaHome) -> bool {
-    store.apply_ha_device_moved(&HomeAssistantDeviceMovedCommand { adapter_id, entity, home: Some(home) }).expect("recorded")
+    store.apply_ha_device_moved(&HomeAssistantDeviceMovedCommand { adapter_id, entity, home: Some(home), identity: identity(store) }).expect("recorded")
+}
+
+fn identity(store: &RegistryStore) -> u32 {
+    store.home_assistant_settings_view().delivery_identity()
 }
 
 fn cluster(name: &str) -> HaHome {
@@ -119,7 +123,7 @@ fn a_move_back_to_the_controller_is_recorded_as_the_controller() {
 fn a_record_that_names_no_single_entity_is_refused() {
     let store = store_in_cluster(HOME, &[]);
     for entity in [Entity::NewEntities, Entity::Group(16), Entity::Lamp(64), Entity::InputDevice(64)] {
-        let body = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity, home: Some(cluster(HOME)) };
+        let body = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity, home: Some(cluster(HOME)), identity: identity(&store) };
         assert_eq!(store.apply_ha_device_moved(&body), Err((ErrorCode::InvalidValue, ENTITY_REFUSED)), "{entity:?}");
     }
     assert!(!store.dirty.take_ha_delivered_dirty());
@@ -139,7 +143,7 @@ fn what_was_delivered_survives_a_restart_including_the_entities_left_under_an_ol
     store.flush_dirty_slices(&slices);
     let restarted = store_in_cluster("flat", &[]);
     restarted.hydrate_from_store(&slices, 2);
-    assert_eq!(restarted.read_inner().ha_delivered, store.read_inner().ha_delivered);
+    assert_eq!(persistable_snapshot(&restarted.read_inner()), persistable_snapshot(&store.read_inner()));
     assert_eq!(restarted.ha_placement(1, Entity::Group(2)).delivered, None);
     assert_eq!(restarted.ha_placement(1, Entity::SceneSelect).delivered, Some(cluster("flat")));
     assert_eq!(restarted.ha_placement(1, Entity::Lamp(9)).delivered, Some(HaHome::Controller));
@@ -155,7 +159,7 @@ fn a_move_that_begins_makes_the_entity_unknown() {
     let store = store_in_cluster(HOME, &[]);
     moved(&store, 0, Entity::Group(4), cluster(HOME));
     store.dirty.take_ha_delivered_dirty();
-    let begun = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity: Entity::Group(4), home: None };
+    let begun = HomeAssistantDeviceMovedCommand { adapter_id: 0, entity: Entity::Group(4), home: None, identity: identity(&store) };
     assert_eq!(store.apply_ha_device_moved(&begun), Ok(true));
     assert_eq!(store.ha_placement(0, Entity::Group(4)).delivered, None, "a lost proof leaves it unknown, never trusted");
     assert!(store.dirty.take_ha_delivered_dirty());
@@ -202,15 +206,15 @@ fn a_change_of_role_forgets_what_this_unit_delivered() {
 fn a_stored_slice_with_a_bit_in_both_maps_or_a_repeated_adapter_is_refused() {
     let entities = PersistableHaEntities { groups: 1, ..PersistableHaEntities::default() };
     let row = PersistableHaDeliveredRow { adapter_id: 0, controller: entities, cluster: entities };
-    let both = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row] };
+    let both = PersistableHaDeliveredSlice { identity: 0, cluster_tag: 1, adapters: vec![row] };
     assert!(decode_ha_delivered(&encoded(&both)).is_err());
     let row = PersistableHaDeliveredRow { adapter_id: 0, controller: PersistableHaEntities::default(), cluster: entities };
-    let twice = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row.clone(), row.clone()] };
+    let twice = PersistableHaDeliveredSlice { identity: 0, cluster_tag: 1, adapters: vec![row.clone(), row.clone()] };
     assert!(decode_ha_delivered(&encoded(&twice)).is_err());
     let beyond = PersistableHaDeliveredRow { adapter_id: u8::try_from(MAX_DIRTY_ADAPTERS).expect("fits"), ..row.clone() };
-    let beyond = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![beyond] };
+    let beyond = PersistableHaDeliveredSlice { identity: 0, cluster_tag: 1, adapters: vec![beyond] };
     assert!(decode_ha_delivered(&encoded(&beyond)).is_err());
-    let once = PersistableHaDeliveredSlice { cluster_tag: 1, adapters: vec![row] };
+    let once = PersistableHaDeliveredSlice { identity: 0, cluster_tag: 1, adapters: vec![row] };
     assert!(decode_ha_delivered(&encoded(&once)).is_ok());
 }
 
@@ -238,4 +242,58 @@ fn the_default_places_a_lamp_born_after_it_and_moves_no_lamp_that_existed() {
     assert!(store.ha_on_cluster(0, Entity::Lamp(2)), "a later default moves nothing that exists");
     store.apply_virtual_lamp_config_patch(0, 2, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
     assert!(store.ha_on_cluster(0, Entity::Lamp(2)), "an edit is not a birth");
+}
+
+fn restarted_from(slices: &ProbeStore, redundant: bool) -> RegistryStore {
+    let store = store_in_cluster(HOME, &[]);
+    store.write_inner().redundancy_settings.enabled = redundant;
+    store.hydrate_from_store(slices, 2);
+    store
+}
+
+#[test]
+fn a_unit_of_a_redundant_pair_trusts_no_record_it_carried_across_a_start() {
+    let before = store_in_cluster(HOME, &[]);
+    moved(&before, 0, Entity::Lamp(1), HaHome::Controller);
+    moved(&before, 0, Entity::Group(2), HaHome::Controller);
+    let slices = ProbeStore::default();
+    before.flush_dirty_slices(&slices);
+    let alone = restarted_from(&slices, false);
+    assert_eq!(alone.ha_placement(0, Entity::Lamp(1)).delivered, Some(HaHome::Controller), "a unit without a peer trusts its record");
+    let paired = restarted_from(&slices, true);
+    assert_eq!(paired.ha_placement(0, Entity::Lamp(1)).delivered, None, "the peer may have moved it while this unit was off");
+    moved(&paired, 0, Entity::Lamp(1), HaHome::Controller);
+    assert_eq!(paired.ha_placement(0, Entity::Lamp(1)).delivered, Some(HaHome::Controller), "what it delivered since the start");
+    assert_eq!(paired.ha_placement(0, Entity::Group(2)).delivered, None, "the carried record is dropped, not trusted again");
+    paired.flush_dirty_slices(&slices);
+    assert_eq!(restarted_from(&slices, false).ha_placement(0, Entity::Group(2)).delivered, None, "and its dropping reached flash");
+}
+
+#[test]
+fn a_redundancy_setting_still_unread_holds_the_bridge() {
+    let store = store_in_cluster(HOME, &[]);
+    store.dirty.withheld.settle(SliceKey::RedundancySettings, true);
+    assert!(store.ha_placement(0, Entity::SceneSelect).held);
+    store.dirty.withheld.settle(SliceKey::RedundancySettings, false);
+    assert!(!store.ha_placement(0, Entity::SceneSelect).held);
+}
+
+#[test]
+fn a_record_made_under_another_controller_id_prefix_or_broker_is_unknown() {
+    let changes: [fn(&mut Inner); 4] = [
+        |inner| inner.home_assistant_settings.controller_id = "ctl2".to_owned(),
+        |inner| inner.home_assistant_settings.discovery_prefix = "ha2".to_owned(),
+        |inner| inner.home_assistant_settings.broker_host = "10.0.0.9".to_owned(),
+        |inner| inner.home_assistant_settings.broker_port = 1884,
+    ];
+    for (field, change) in changes.iter().enumerate() {
+        let store = store_in_cluster(HOME, &[]);
+        let first = store.read_inner().home_assistant_settings.clone();
+        moved(&store, 0, Entity::Lamp(1), cluster(HOME));
+        change(&mut store.write_inner());
+        assert_eq!(store.ha_placement(0, Entity::Lamp(1)).delivered, None, "field {field}: nothing was delivered there");
+        moved(&store, 0, Entity::Lamp(1), HaHome::Controller);
+        store.write_inner().home_assistant_settings = first;
+        assert_eq!(store.ha_placement(0, Entity::Lamp(1)).delivered, None, "field {field}: the old record may be stale");
+    }
 }
