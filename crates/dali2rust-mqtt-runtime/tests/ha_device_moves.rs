@@ -368,8 +368,10 @@ fn a_state_committed_while_its_lamp_moves_is_published_on_its_own_topic() {
     event(&h, runtime_frame(LAMP, 77));
     let mock = Arc::clone(&h.mock);
     wait_until(move || on(&mock, LAMP_STATE).iter().any(|m| String::from_utf8_lossy(&m.payload).contains("77")), WAIT);
+    assert!(on(&h.mock, LAMP_AVAILABILITY).is_empty(), "availability goes out with the config, once");
     h.mock.accept_payloads();
     wait_ends_under(&h.mock, &[LAMP_CONFIG.to_owned()], CONTROLLER_DEVICE);
+    assert_eq!(on(&h.mock, LAMP_AVAILABILITY).len(), 1);
 }
 
 #[test]

@@ -31,8 +31,10 @@ fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeSta
             return;
         }
     }
-    let absent = body.state_observation.reports_absence();
-    publish_lamp_availability_if_changed(out, adapter_id, lamp_id, absent);
+    if out.session.is_announced(key) {
+        let absent = body.state_observation.reports_absence();
+        publish_lamp_availability_if_changed(out, adapter_id, lamp_id, absent);
+    }
     if !body.state_setpoint.states_a_value() {
         return;
     }
