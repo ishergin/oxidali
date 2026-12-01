@@ -109,7 +109,7 @@ fn shown_configs(mqtt: &MockMqttClient, cluster: &str) -> usize {
     configs.values().filter(|(payload, _)| !payload.is_empty()).count()
 }
 
-// CLU-368
+// CLU-368 CLU-370 CLU-371
 #[given(regex = r#"^a second controller runs on the cluster hub as board "([0-9a-f:]{17})" at "([0-9.]+)" with controller id "([^"]*)"$"#)]
 async fn second_controller_runs(world: &mut DaliWorld, mac: String, address: String, controller_id: String) {
     let rig = rig(world);
@@ -119,7 +119,7 @@ async fn second_controller_runs(world: &mut DaliWorld, mac: String, address: Str
     rig.second = Some(second);
 }
 
-// CLU-368
+// CLU-368 CLU-370 CLU-371
 #[when(regex = r#"^I PATCH JSON (.+?) to "([^"]+)" on the second controller$"#)]
 async fn patch_on_second(world: &mut DaliWorld, body: String, path: String) {
     second(world).send_ok("PATCH", &path, &body);
@@ -135,7 +135,7 @@ async fn second_pointer_eventually(world: &mut DaliWorld, pointer: String, path:
     assert_eq!(read().map(text).as_deref(), Some(expected.as_str()), "{path}{pointer} on the second controller");
 }
 
-// CLU-368, MQTT-042
+// CLU-368 MQTT-042 CLU-370 CLU-371 MQTT-044 MQTT-045
 #[then(regex = r#"^(this|the second) controller should eventually publish (\d+) discovery configs? of cluster "([^"]*)"$"#)]
 async fn publishes_configs(world: &mut DaliWorld, controller: String, count: usize, name: String) {
     let mqtt = if controller == "this" { Arc::clone(world.mqtt_mock()) } else { Arc::clone(&second(world).mqtt) };
@@ -145,7 +145,7 @@ async fn publishes_configs(world: &mut DaliWorld, controller: String, count: usi
     assert!(shown, "{count} configs of {cluster}; published {topics:?}");
 }
 
-// CLU-368
+// CLU-368 CLU-370 CLU-371
 #[when("the second controller falls silent on the cluster hub")]
 async fn second_falls_silent(world: &mut DaliWorld) {
     let address = second(world).address;
@@ -162,6 +162,44 @@ async fn takes_over_byte_for_byte(world: &mut DaliWorld, name: String) {
     let ours = || last_payloads(&mqtt.published(), |topic| topic.contains(&marker));
     try_wait_until(|| ours() == theirs, FACE_DEADLINE);
     assert_eq!(ours(), theirs, "this controller's publishes of {marker} differ from the second controller's");
+}
+
+// CLU-370 CLU-371
+#[when("the second controller loses its broker")]
+async fn second_loses_broker(world: &mut DaliWorld) {
+    let mqtt = &second(world).mqtt;
+    mqtt.fail_next_connects(u32::MAX);
+    mqtt.set_connected(false);
+}
+
+// CLU-370 CLU-371
+#[then(regex = r#"^the second controller should have published (\d+) times? on discovery configs of cluster "([^"]*)"$"#)]
+async fn second_config_publishes(world: &mut DaliWorld, count: usize, name: String) {
+    let cluster = cluster_of(&name);
+    let published = second(world).mqtt.published();
+    let configs: Vec<&PublishedMessage> = published.iter().filter(|message| is_cluster_config(&message.topic, &cluster)).collect();
+    assert_eq!(configs.len(), count, "the second controller's publishes on the configs of {cluster}: {configs:?}");
+}
+
+fn retained_configs(mqtt: &MockMqttClient, cluster: &str) -> BTreeMap<String, (Vec<u8>, bool)> {
+    let retained: Vec<PublishedMessage> = mqtt.published().into_iter().filter(|message| message.retain).collect();
+    last_payloads(&retained, |topic| is_cluster_config(topic, cluster))
+}
+
+fn broker_configs(theirs: &MockMqttClient, ours: &MockMqttClient, cluster: &str) -> BTreeMap<String, (Vec<u8>, bool)> {
+    let mut held = retained_configs(theirs, cluster);
+    held.extend(retained_configs(ours, cluster));
+    held.retain(|_, (payload, _)| !payload.is_empty());
+    held
+}
+
+// CLU-370 CLU-371
+#[then(regex = r#"^the broker should eventually hold (\d+) discovery configs? of cluster "([^"]*)" once this controller has published over the second controller$"#)]
+async fn shared_broker_configs(world: &mut DaliWorld, count: usize, name: String) {
+    let cluster = cluster_of(&name);
+    let (theirs, ours) = (Arc::clone(&second(world).mqtt), Arc::clone(world.mqtt_mock()));
+    let held = try_wait_until(|| broker_configs(&theirs, &ours, &cluster).len() == count, FACE_DEADLINE);
+    assert!(held, "the broker holds {count} configs of {cluster}; it holds {:?}", broker_configs(&theirs, &ours, &cluster).keys().collect::<Vec<_>>());
 }
 
 // MQTT-042
