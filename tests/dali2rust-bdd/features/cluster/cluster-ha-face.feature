@@ -84,3 +84,41 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And for 1500 ms every discovery config of "ctl1" should carry the bytes it held when noted
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
     And MQTT should have exactly 1 publish on "dali/dali-cluster-d0bebf32/availability"
+
+  @id:CLU-370 @wip
+  Scenario: A node that takes over from a dead face retracts the scene select the dead face left behind
+    Given a second controller runs on the cluster hub as board "02:00:00:0a:0b:02" at "10.0.0.2" with controller id "ctl0"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant" on the second controller
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster" on the second controller
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I POST JSON {"number":16,"name":"Evening"} to "/api/v1/cluster/scenes"
+    Then the response status should be 201
+    And the second controller should eventually publish 1 discovery config of cluster "hall"
+    When the second controller loses its broker
+    And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/16"
+    Then the response status should be 204
+    When the second controller falls silent on the cluster hub
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
+    And the second controller should have published 1 time on discovery configs of cluster "hall"
+
+  @id:CLU-371 @wip
+  Scenario: A node that takes over from a dead face retracts a channel the dead face left behind
+    Given a second controller runs on the cluster hub as board "02:00:00:0a:0b:02" at "10.0.0.2" with controller id "ctl0"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant" on the second controller
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster" on the second controller
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I POST JSON {"number":16,"name":"Hall"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    And the second controller should eventually publish 1 discovery config of cluster "hall"
+    When the second controller loses its broker
+    And I DELETE JSON {"revision":1} to "/api/v1/cluster/channels/16"
+    Then the response status should be 204
+    When the second controller falls silent on the cluster hub
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
+    And the second controller should have published 1 time on discovery configs of cluster "hall"
