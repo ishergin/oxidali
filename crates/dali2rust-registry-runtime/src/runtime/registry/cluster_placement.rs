@@ -195,8 +195,12 @@ impl RegistryStore {
         Carry::Carried
     }
 
-    pub(crate) fn forget_accept_single_lamps(&self) {
-        self.write_inner().cluster_legacy_accept_single_lamps = false;
+    pub(crate) fn settle_accept_single_lamps(&self) {
+        if self.read_inner().dali_settings.application_active {
+            self.spend_accept_single_lamps();
+        } else {
+            self.write_inner().cluster_legacy_accept_single_lamps = false;
+        }
     }
 
     pub(crate) fn spend_accept_single_lamps(&self) {

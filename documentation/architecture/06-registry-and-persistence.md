@@ -281,17 +281,19 @@ filtered: they address one device.
   cluster settings slice still stores makes every existing lamp a cluster lamp, and so
   does a slot that does not decode. The stored value is cleared only after a placement
   write has succeeded, so a failed write carries it again on the next start and it
-  happens once, on a node without lamps too. A start that finds the placement stored
-  only forgets the value in memory, so a standby never rewrites a copy it pulled; a
-  value left stored beside a placement — power lost between the two writes, or an old
-  backup of the settings imported — is inert while the placement reads. While the
+  happens once, on a node without lamps too. A value left stored beside a placement —
+  power lost between the two writes, a failed settings write, or an old backup of the
+  settings imported — is inert while the placement reads; a start that finds the
+  placement stored clears it, and on an active node writes the settings back with it
+  cleared, while a standby only clears it in memory and never rewrites a copy it pulled.
+  While the
   cluster settings slice or any virtual-lamp slice is unread, the carry-over waits and
   the placement is held back like an unread slice: edits to it stay in memory unsaved,
   and the re-read that settles those slices carries the value over on top of them. A
   placement slot whose both banks fail their check reads as missing, like any slot: once
-  the value is spent that leaves every lamp without the flag, and while one is still
-  stored it is carried again onto every lamp, undoing any flag cleared since; nothing
-  counts either.
+  the value is spent that leaves every lamp without the flag, and on a standby that still
+  stores it the value is carried again onto every lamp, undoing any flag cleared since;
+  nothing counts either.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

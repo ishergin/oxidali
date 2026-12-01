@@ -157,7 +157,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     And the JSON pointer "/cluster_lamp" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be "true"
 
   @id:CLU-398
-  Scenario: A batch for a neighbour keeps a member of the channel part that is not a cluster lamp, and only an added one is refused before it is relayed
+  Scenario: A batch for a neighbour keeps a member of the channel part that is not a cluster lamp, only an added one is refused before it is relayed, and a part of another record keeps nothing
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
     Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
@@ -174,9 +174,13 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     Given the neighbours' REST answers the next request with status 202 and {"operation_id":"op-1"}
     When I PUT JSON {"channels":[{"number":17,"birth_mark":{"generation":1,"nonce":5},"virtual_lamps":[1,2]}]} to "/api/v1/cluster/nodes/1/channel-lamps"
     Then the response should accept a relay to node 1
+    When I PUT JSON {"channels":[{"number":17,"birth_mark":{"generation":2,"nonce":9},"virtual_lamps":[2]}]} to "/api/v1/cluster/nodes/1/channel-lamps"
+    Then the response status should be 409
+    And the JSON field "message" should be "lamp_not_shared"
+    And the JSON pointer "/virtual_lamp_id" should be 2
 
   @id:CLU-399
-  Scenario: A relayed batch keeps a member of the channel part that is not a cluster lamp, and its owner refuses only the lamp it adds
+  Scenario: A relayed batch keeps a member of the channel part that is not a cluster lamp, its owner refuses only the lamp it adds, and a part of another record keeps nothing
     Given adapter 0 has discovered physical devices 0 and 1
     And virtual lamps 1 and 2 are bound to physical devices 0 and 1
     And a DALI mock transport with no response
@@ -196,3 +200,7 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1,2]}]} to "/api/v1/cluster/channel-lamps?relayed=1"
     Then the response status should be 202
     And the last operation eventually succeeds
+    When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":5,"nonce":1},"virtual_lamps":[1]}]} to "/api/v1/cluster/channel-lamps?relayed=1"
+    Then the response status should be 409
+    And the JSON field "message" should be "lamp_not_shared"
+    And the JSON pointer "/virtual_lamp_id" should be 1

@@ -254,14 +254,51 @@ fn a_placement_slot_that_does_not_decode_carries_the_earlier_flag_like_a_missing
     assert!(store.read_inner().cluster_legacy_accept_single_lamps, "spent only once the placement is written");
 }
 
+fn standby(slices: &ProbeStore) {
+    let standby = RegistryStore::with_adapter_count(2);
+    standby.write_inner().dali_settings.application_active = false;
+    standby.dirty.mark_dali_settings_dirty();
+    standby.flush_dirty_slices(slices);
+}
+
 #[test]
-fn a_stored_placement_makes_the_earlier_flag_inert_without_writing_the_settings_back() {
+fn a_standby_that_finds_a_placement_stored_does_not_rewrite_the_settings_it_pulled() {
     let slices = upgraded_slices(&[(0, 1)]);
+    standby(&slices);
     store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&PersistableClusterPlacementSlice::default()));
     let store = boot(&slices);
     assert_eq!(shared(&store), (0, 0), "a stored placement is not carried over");
     assert!(!store.read_inner().cluster_legacy_accept_single_lamps);
     assert!(!store.dirty.take_cluster_settings_dirty(), "a pulled copy of the settings is not rewritten");
+}
+
+#[test]
+fn an_active_node_that_finds_a_placement_stored_writes_the_earlier_flag_off_so_a_lost_slot_carries_nothing() {
+    let slices = upgraded_slices(&[(0, 1), (1, 2)]);
+    let first = boot(&slices);
+    slices.refuse_writes_to(Some(SliceKey::ClusterSettings));
+    first.flush_dirty_slices(&slices);
+    assert!(slices.written().contains(&SliceKey::ClusterPlacement));
+    slices.refuse_writes_to(None);
+
+    let second = boot(&slices);
+    assert!(second.dirty.any_dirty(), "the flag left on flash is written off");
+    second.flush_dirty_slices(&slices);
+    assert!(second.apply_cluster_placement(&command(0, Entity::Lamp(1), Setting::ClusterLamp, false)).is_ok());
+    second.flush_dirty_slices(&slices);
+
+    let row = PersistableClusterPlacementRow {
+        adapter_id: 1,
+        cluster_lamps: 1 << 2,
+        ha_cluster_lamps: 0,
+        ha_cluster_groups: 0,
+        ha_cluster_scene_select: false,
+        ha_cluster_input_devices: 0,
+    };
+    let twice = PersistableClusterPlacementSlice { adapters: vec![row.clone(), row], ha_cluster_new_entities: false };
+    store_bytes(&slices, SliceKey::ClusterPlacement, &encoded(&twice));
+    let third = boot(&slices);
+    assert_eq!(shared(&third), (0, 0), "a lost placement does not carry the spent flag over the operator's choice");
 }
 
 fn read_held_again(store: &RegistryStore, slices: &ProbeStore) {
