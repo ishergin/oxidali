@@ -52,18 +52,19 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
     And MQTT should have a retained "online" on "dali/dali-cluster-d0bebf32/availability"
     And for 3500 ms every discovery config of "ctl1" should carry the bytes it held when noted
-    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
-    And MQTT should have no discovery config of cluster "hall"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    And MQTT should have a retained "" on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    And MQTT should have no discovery config of cluster "hall" but the retracted scene select
     And MQTT should have exactly 1 publish on "dali/ctl1/availability"
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
-    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When I POST JSON {"number":1,"name":"Evening"} to "/api/v1/cluster/scenes"
     Then the response status should be 201
     And this controller should eventually publish 1 discovery config of cluster "hall"
     When I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/1"
     Then the response status should be 204
     And this controller should eventually publish 0 discovery configs of cluster "hall"
-    And MQTT should have exactly 2 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    And MQTT should have exactly 3 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
 
   @id:MQTT-043
   Scenario: A node's discovery does not change when a face appears and leaves
@@ -84,6 +85,42 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "off"
     And for 1500 ms every discovery config of "ctl1" should carry the bytes it held when noted
     And MQTT should have exactly 0 publishes on "dali/dali-cluster-d0bebf32/availability"
+
+  @id:MQTT-044
+  Scenario: A face whose scene was deleted while its broker session was down retracts the scene select in the next session
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    When I POST JSON {"number":1,"name":"Evening"} to "/api/v1/cluster/scenes"
+    Then the response status should be 201
+    And this controller should eventually publish 1 discovery config of cluster "hall"
+    When the MQTT broker drops the session and refuses new ones
+    And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/1"
+    Then the response status should be 204
+    When the MQTT broker accepts sessions again
+    Then the MQTT broker should eventually observe 2 connects
+    And this controller should eventually publish 0 discovery configs of cluster "hall"
+
+  @id:MQTT-045 @wip
+  Scenario: A face whose channel was deleted while its broker session was down retracts the channel in the next session
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    When I POST JSON {"number":1,"name":"Hall"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    And this controller should eventually publish 1 discovery config of cluster "hall"
+    When the MQTT broker drops the session and refuses new ones
+    And I DELETE JSON {"revision":1} to "/api/v1/cluster/channels/1"
+    Then the response status should be 204
+    When the MQTT broker accepts sessions again
+    Then the MQTT broker should eventually observe 2 connects
+    And this controller should eventually publish 0 discovery configs of cluster "hall"
 
   @id:MQTT-035
   Scenario: The face's own input device stays under its controller and publishes on its own topic

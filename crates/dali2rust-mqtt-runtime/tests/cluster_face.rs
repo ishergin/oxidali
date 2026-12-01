@@ -209,6 +209,23 @@ fn a_cluster_scene_is_one_option_of_the_cluster_s_scene_select() {
 }
 
 #[test]
+fn a_face_without_scenes_retracts_the_scene_select_once_and_only_after_its_cluster_was_heard() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| node.scenes.clear());
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    cluster.set_block_settled(false);
+    let face = spawn_bridge_in_cluster(StubSettings::new(settings_of("ctl1")), StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || !mock.published_on(SCENES_CONFIG).is_empty(), QUIET), "a cluster not yet heard keeps the select");
+    cluster.set_block_settled(true);
+    wait_for_payload(&face.mock, SCENES_CONFIG, "");
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || mock.published_on(SCENES_CONFIG).len() > 1, QUIET), "the select is retracted once");
+    assert!(face.mock.published_on(SCENES_CONFIG).iter().all(|message| message.retain));
+}
+
+#[test]
 fn an_offline_found_on_the_cluster_topic_is_answered_with_online() {
     let world = two_node_world();
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);

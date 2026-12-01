@@ -1,10 +1,10 @@
 #![allow(dead_code, reason = "one binary per test file; only the cluster's files read it")]
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
+use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource, CLUSTER_BLOCK_UNSETTLED};
 use dali2rust_api::http::cluster_lamps_state::{
     ha_identity_dto, ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
@@ -103,17 +103,23 @@ pub struct FakeCluster {
     face_cycle: Mutex<(Vec<ClusterFace>, u32)>,
     face_reads: AtomicU32,
     identity: Mutex<ClusterIdentity>,
+    block_unsettled: AtomicBool,
 }
 
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity })
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, block_unsettled: AtomicBool::new(false) })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
     pub fn set_identity(&self, tag: u32, name: &str) {
         *self.identity.lock().unwrap_or_else(PoisonError::into_inner) = ClusterIdentity { tag, name: name.to_owned() };
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the face tests hold the block unsettled")]
+    pub fn set_block_settled(&self, settled: bool) {
+        self.block_unsettled.store(!settled, Ordering::Relaxed);
     }
 
     pub fn set_face(&self, face: ClusterFace) {
@@ -255,6 +261,9 @@ impl ClusterInfoHttpState for FakeCluster {
     }
 
     fn record_write_block(&self) -> Result<u8, &'static str> {
+        if self.block_unsettled.load(Ordering::Relaxed) {
+            return Err(CLUSTER_BLOCK_UNSETTLED);
+        }
         Ok(self.own)
     }
 

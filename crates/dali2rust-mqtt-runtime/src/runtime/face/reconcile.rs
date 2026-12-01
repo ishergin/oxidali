@@ -34,6 +34,13 @@ fn digest(text: &str) -> u64 {
     hasher.finish()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelectMark {
+    Unknown,
+    Absent,
+    Shown(u64),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ChannelMark {
     topic: String,
@@ -54,7 +61,7 @@ pub(crate) struct FaceSync {
     channels_due: u128,
     channels: HashMap<u8, ChannelMark>,
     scenes_due: bool,
-    scenes: Option<u64>,
+    scenes: SelectMark,
 }
 
 impl FaceSync {
@@ -72,13 +79,14 @@ impl FaceSync {
             channels_due: 0,
             channels: HashMap::new(),
             scenes_due: true,
-            scenes: None,
+            scenes: SelectMark::Unknown,
         })
     }
 
     pub(crate) fn retired_topics(&self) -> Vec<String> {
         let channels = self.channels.values().map(|mark| mark.topic.clone());
-        channels.chain(self.scenes.map(|_| self.topics.scene_select_discovery_topic())).collect()
+        let shown = matches!(self.scenes, SelectMark::Shown(_));
+        channels.chain(shown.then(|| self.topics.scene_select_discovery_topic())).collect()
     }
 
     fn device(&self) -> FaceDevice<'_> {
