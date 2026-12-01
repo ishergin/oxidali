@@ -15,7 +15,7 @@ use dali2rust_api::http::cluster_lamps_state::{
     ha_identity_dto, lamp_channels, ClusterLampAddressDto, ClusterLampChannelDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
 use dali2rust_api::http::physical_device_state::XY_FULL_SCALE;
-use dali2rust_api::http::virtual_lamp_state::virtual_lamp_view_to_dto;
+use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
 use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
 use dali2rust_cluster_runtime::lamps::{observation_age_ms, CachedLampView, ClusterLampsReadPort, HeldLampInfo};
 use dali2rust_contracts::msg::ErrorCode;
@@ -1616,7 +1616,7 @@ fn node_dto(view: &NodeView) -> ClusterNodeDto {
         wire: view.wire,
         wire_protection: view.wire_protection,
         home_assistant_face: view.ha_face,
-        accept_single_lamps: view.flags.map(|flags| flags.accept_single_lamps),
+        cluster_lamps: view.flags.map(|flags| flags.cluster_lamps),
         share_input_events: view.flags.map(|flags| flags.share_input_events),
         heard: view.live,
         age_ms: view.age_ms,
@@ -1899,7 +1899,8 @@ impl ClusterLampsBridge {
 
     fn own_lamp(&self, node: u8, lamp: u8) -> Option<ClusterLampDto> {
         let state = self.own.lamps.cluster_lamp_state(LAMP_ADAPTER, lamp)?;
-        let dto = virtual_lamp_view_to_dto(self.own.virtual_lamps.virtual_lamp_view(LAMP_ADAPTER, lamp));
+        let mut dto = virtual_lamp_view_to_dto(self.own.virtual_lamps.virtual_lamp_view(LAMP_ADAPTER, lamp));
+        let shared = dto.cluster_lamp.take().unwrap_or(false);
         let identity = self.own.lamps.cluster_ha_identity();
         let home_assistant = dto.ha_entity_enabled.then(|| {
             ha_identity_dto(&identity.controller_id, &identity.discovery_prefix, LAMP_ADAPTER, lamp)
@@ -1908,6 +1909,7 @@ impl ClusterLampsBridge {
             cluster_address: ClusterLampAddressDto { node, adapter: LAMP_ADAPTER, lamp },
             source: ClusterInfoSource::Own,
             bound: dto.binding.is_some(),
+            shared,
             observation_age_ms: state.observed_at_ms.map(|at_ms| observation_age_ms(monotonic_ms(), at_ms)),
             home_assistant,
             lamp: dto,
@@ -1926,8 +1928,9 @@ impl ClusterLampsBridge {
         Some(ClusterLampDto {
             cluster_address: ClusterLampAddressDto { node: view.node, adapter: view.adapter, lamp: view.lamp },
             source,
-            lamp: virtual_lamp_view_to_dto(cached_virtual_lamp(&view, info, shown)),
+            lamp: VirtualLampDto { cluster_lamp: None, ..virtual_lamp_view_to_dto(cached_virtual_lamp(&view, info, shown)) },
             bound: info.bound,
+            shared: info.shared,
             observation_age_ms: shown.and_then(|state| state.age_ms),
             home_assistant,
             channels: self.channels(view.node, view.lamp),
@@ -1960,6 +1963,7 @@ fn cached_virtual_lamp(view: &CachedLampView, info: &HeldLampInfo, shown: Option
         color_mode_source: override_source_name(info.color_mode_overridden).to_owned(),
         binding_short: None,
         ha_entity_enabled: info.ha_entity,
+        cluster_lamp: info.shared,
         state: shown.map_or_else(unknown_lamp_state, cached_state_view),
         capabilities: cached_capabilities(info.capabilities),
         color_temperature_range: cached_kelvin_range(info),
@@ -2041,10 +2045,6 @@ impl ClusterLampsHttpState for ClusterLampsBridge {
 
     fn command_refusal(&self) -> Option<&'static str> {
         dali2rust_cluster_runtime::command_refusal(self.presence.own_status().mode)
-    }
-
-    fn accepts_single_lamps(&self, node: u8) -> Option<bool> {
-        self.presence.heard_node(node)?.flags.map(|flags| flags.accept_single_lamps)
     }
 }
 
@@ -2292,6 +2292,10 @@ impl RulesClusterPort for RulesClusterBridge {
         let view = self.lamp_cache.cached_lamp(node, adapter, lamp).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
         let fresh = heard_fresh(self.presence.as_ref(), node, view.mac, view.fresh);
         Ok(rules_lamp_reading(&view).filter(|_| fresh))
+    }
+
+    fn lamp_shared(&self, node: u8, adapter: u8, lamp: u8) -> Option<bool> {
+        Some(self.lamp_cache.cached_lamp(node, adapter, lamp)?.info?.shared)
     }
 
     fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {

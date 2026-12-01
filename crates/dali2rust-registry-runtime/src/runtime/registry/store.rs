@@ -79,6 +79,7 @@ pub(crate) struct DirtyFlags {
     pub cluster_scene_parts: AtomicBool,
     pub cluster_channel_copies: AtomicBool,
     pub cluster_scene_copies: AtomicBool,
+    pub cluster_placement: AtomicBool,
     pub policies: AtomicBool,
     pub home_assistant_settings: AtomicBool,
     pub input_devices: AtomicBool,
@@ -107,6 +108,7 @@ impl DirtyFlags {
             cluster_scene_parts: AtomicBool::new(false),
             cluster_channel_copies: AtomicBool::new(false),
             cluster_scene_copies: AtomicBool::new(false),
+            cluster_placement: AtomicBool::new(false),
             policies: AtomicBool::new(false),
             home_assistant_settings: AtomicBool::new(false),
             input_devices: AtomicBool::new(false),
@@ -135,6 +137,7 @@ impl DirtyFlags {
             (&self.cluster_scene_parts, withheld::CLUSTER_SCENE_PARTS),
             (&self.cluster_channel_copies, withheld::CLUSTER_CHANNEL_COPIES),
             (&self.cluster_scene_copies, withheld::CLUSTER_SCENE_COPIES),
+            (&self.cluster_placement, withheld::CLUSTER_PLACEMENT),
             (&self.policies, withheld::POLICIES),
             (&self.home_assistant_settings, withheld::HOME_ASSISTANT_SETTINGS),
             (&self.input_devices, withheld::INPUT_DEVICES),
@@ -283,6 +286,12 @@ impl DirtyFlags {
         cluster_scene_copies,
         withheld::CLUSTER_SCENE_COPIES
     );
+    global_dirty_flag!(
+        mark_cluster_placement_dirty,
+        take_cluster_placement_dirty,
+        cluster_placement,
+        withheld::CLUSTER_PLACEMENT
+    );
     global_dirty_flag!(mark_policies_dirty, take_policies_dirty, policies, withheld::POLICIES);
     global_dirty_flag!(
         mark_poller_settings_dirty,
@@ -417,6 +426,8 @@ pub(crate) struct Inner {
     pub(crate) cluster_records: super::cluster_records::ClusterRecords,
     pub(crate) cluster_parts: super::cluster_parts::ClusterParts,
     pub(crate) cluster_copies: super::cluster_copies::ClusterCopies,
+    pub(crate) cluster_placement: super::cluster_placement::ClusterPlacement,
+    pub(crate) cluster_legacy_accept_single_lamps: bool,
     pub(crate) policies: super::policies::PoliciesRecord,
     pub(crate) home_assistant_settings:
         super::home_assistant_settings::HomeAssistantSettingsRecord,

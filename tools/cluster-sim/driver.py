@@ -124,6 +124,7 @@ def prepare(nodes, report):
         scan = node.operation(node.must("POST", "/api/v1/adapters/0/discovery-runs", {"mode": "scan_known_short_addresses"}))
         for lamp in range(LAMPS):
             node.must("PUT", "/api/v1/adapters/0/virtual-lamps/%d/binding" % lamp, {"physical_short_address": lamp})
+            node.must("PATCH", "/api/v1/adapters/0/virtual-lamps/%d" % lamp, {"cluster_lamp": True})
         devices = len(node.get("/api/v1/adapters/0/physical-devices")["physical_devices"])
         if scan["status"] != "succeeded" or devices != LAMPS:
             raise RuntimeError("node %d: scan %s found %d gear of %d" % (node.index, scan["status"], devices, LAMPS))
@@ -146,7 +147,7 @@ def join(nodes, report):
     before = each(nodes, Node.cluster_stats)
     started = time.time()
     for node in nodes:
-        node.must("PATCH", "/api/v1/cluster", {"enabled": True, "cluster_name": CLUSTER_NAME, "node_number": node.index, "accept_single_lamps": True})
+        node.must("PATCH", "/api/v1/cluster", {"enabled": True, "cluster_name": CLUSTER_NAME, "node_number": node.index})
     wait("every node settled and hearing the rest", lambda: all(settled(n, len(nodes) - 1) for n in nodes), SETTLE_DEADLINE_S)
     took = time.time() - started
     joining = stats_delta(nodes, before)

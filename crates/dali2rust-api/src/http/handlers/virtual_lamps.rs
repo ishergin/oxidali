@@ -1,5 +1,9 @@
 use std::collections::HashMap;
-use dali2rust_contracts::msg::{VirtualLampConfigUpdateCommand};
+use dali2rust_contracts::bus::command_envelope;
+use dali2rust_contracts::msg::{
+    fixed_text_64, BusCommandPayload, ClusterPlacementEntity, ClusterPlacementSetting, ClusterPlacementUpdateCommand,
+    VirtualLampConfigUpdateCommand,
+};
 use std::io::Write;
 use std::sync::Arc;
 
@@ -7,24 +11,23 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::handlers::resource_surface::{
-    declare_handler_shell, declare_metadata_patch_handler, declare_read_handler,
-};
+use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
+use crate::http::handlers::resource_surface::{declare_handler_shell, declare_read_handler};
 use crate::http::types::HttpResponse;
 use crate::http::virtual_lamp_state::{
     VirtualLampBindingApplyWatch, VirtualLampHttpState, VirtualLampPatchWatch,
 };
 
 use super::common::{
-    check_body_keys, json_err, json_stream_dto, parse_adapter_id, parse_resource_id_param,
-    parse_typed_body, vl_cap_supports_color_mode, publish_and_await_apply, write_json_array_items,
+    check_body_keys, json_err, json_stream_dto, parse_adapter_id, parse_json_body, parse_resource_id_param,
+    parse_typed_body, wait_apply_counter, APPLY_WATCH_BUDGET_MS, vl_cap_supports_color_mode, publish_and_await_apply, write_json_array_items,
     MAX_SHORT_ADDRESS,
     parse_metadata_name,
 };
 use crate::http::target_state_request::{TargetRequest, TargetStateBody};
 
 const MAX_LAMP_ID: u16 = 63;
+const ONE_APPLY: u32 = 1;
 
 fn parse_lamp_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
     parse_resource_id_param(params, "lamp_id", MAX_LAMP_ID)
@@ -69,19 +72,82 @@ declare_read_handler! {
     },
 }
 
-declare_metadata_patch_handler! {
-    VirtualLampPatchHandler,
-    state: VirtualLampHttpState,
-    watch: VirtualLampPatchWatch,
-    watch_load: virtual_lamp_metadata_applied_load,
-    data: VlPatchData,
-    id: parse_lamp_id,
-    parse: parse_vl_patch_data,
-    command: VirtualLampConfigUpdateCommand { virtual_lamp_id, ha_entity_enabled },
-    origin: None,
-    echo: |state: &Arc<dyn VirtualLampHttpState>, aid, lid| {
-        json_stream_dto(state.virtual_lamp_dto(aid, lid))
-    },
+declare_handler_shell! {
+    VirtualLampPatchHandler {
+        publisher: BusPublisher,
+        slots: Arc<PendingConfirmationSlots>,
+        correlation: Arc<CorrelationIdAllocator>,
+        state: Arc<dyn VirtualLampHttpState>,
+        apply_watch: Arc<dyn VirtualLampPatchWatch>,
+        bus_id: BusId,
+        timeout_ms: u64,
+    }
+}
+
+impl VirtualLampPatchHandler {
+    fn frame(&self, payload: impl Into<BusCommandPayload>) -> (u64, BusFrame) {
+        let correlation_id = self.correlation.next_id();
+        let cmd = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, None, payload);
+        (correlation_id, BusFrame::command(cmd))
+    }
+
+    fn build_batch(&self, adapter_id: u8, lamp_id: u8, data: &VlPatchData) -> Vec<(u64, BusFrame)> {
+        let metadata = (data.patch_mask != 0).then(|| VirtualLampConfigUpdateCommand {
+            adapter_id,
+            virtual_lamp_id: lamp_id,
+            patch_mask: data.patch_mask,
+            name: fixed_text_64(data.name.as_deref().unwrap_or("")),
+            ha_entity_enabled: data.ha_flag.unwrap_or(false),
+        });
+        let placement = data.cluster_lamp.map(|on| ClusterPlacementUpdateCommand {
+            adapter_id,
+            entity: ClusterPlacementEntity::Lamp(lamp_id),
+            setting: ClusterPlacementSetting::ClusterLamp,
+            on,
+        });
+        metadata
+            .map(BusCommandPayload::from)
+            .into_iter()
+            .chain(placement.map(BusCommandPayload::from))
+            .map(|payload| self.frame(payload))
+            .collect()
+    }
+}
+
+impl crate::http::handlers::common::MutatingHandler for VirtualLampPatchHandler {
+    type Validated = (u8, u8, VlPatchData);
+    type Executed = (u8, u8);
+
+    fn expected_method(&self) -> &'static str {
+        "PATCH"
+    }
+
+    fn validate(&self, params: &HashMap<String, String>, body: &[u8]) -> Result<(u8, u8, VlPatchData), HttpResponse> {
+        let (aid, lid) = parse_adapter_and_lamp(self.state.adapter_count(), params)?;
+        let value = parse_json_body(body)?;
+        let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
+        let data = parse_vl_patch_data(object)?;
+        if data.patch_mask == 0 && data.cluster_lamp.is_none() {
+            return Err(json_err(400, "empty_patch"));
+        }
+        Ok((aid, lid, data))
+    }
+
+    fn execute(&self, (aid, lid, data): (u8, u8, VlPatchData)) -> Result<(u8, u8), HttpResponse> {
+        let before = self.apply_watch.virtual_lamp_metadata_applied_load();
+        let batch = self.build_batch(aid, lid, &data);
+        publish_batch_and_wait_for_success(&self.publisher, &self.slots, self.timeout_ms, batch)?;
+        if data.patch_mask != 0 {
+            let watch = Arc::clone(&self.apply_watch);
+            let budget_ms = APPLY_WATCH_BUDGET_MS.min(self.timeout_ms);
+            wait_apply_counter(move || watch.virtual_lamp_metadata_applied_load(), before, ONE_APPLY, budget_ms)?;
+        }
+        Ok((aid, lid))
+    }
+
+    fn respond(&self, (aid, lid): (u8, u8)) -> HttpResponse {
+        json_stream_dto(self.state.virtual_lamp_dto(aid, lid))
+    }
 }
 
 declare_handler_shell! {
@@ -356,7 +422,7 @@ fn validate_vl_patch_keys(obj: &serde_json::Map<String, serde_json::Value>) -> R
         "binding",
         "color_temperature_range",
     ];
-    check_body_keys(obj, &["name", "ha_entity_enabled"], RO)
+    check_body_keys(obj, &["name", "ha_entity_enabled", "cluster_lamp"], RO)
 }
 
 fn parse_vl_patch_data(
@@ -367,6 +433,7 @@ fn parse_vl_patch_data(
         patch_mask: 0,
         name: None,
         ha_flag: None,
+        cluster_lamp: None,
     };
 
     if let Some(val) = obj.get("name") {
@@ -380,6 +447,16 @@ fn parse_vl_patch_data(
                 .ok_or_else(|| json_err(422, "invalid_value"))?,
         );
     }
+    if let Some(val) = obj.get("cluster_lamp") {
+        data.cluster_lamp = Some(val.as_bool().ok_or_else(|| json_err(422, "invalid_value"))?);
+    }
     Ok(data)
+}
+
+pub struct VlPatchData {
+    patch_mask: u8,
+    name: Option<String>,
+    ha_flag: Option<bool>,
+    cluster_lamp: Option<bool>,
 }
 

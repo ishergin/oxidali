@@ -62,7 +62,12 @@ impl ClusterLampReadPort for Lamps {
             kelvin_range: None,
             bound: true,
             ha_entity: true,
+            shared: false,
         })
+    }
+
+    fn cluster_shared_lamps(&self, _adapter: u8) -> u64 {
+        0
     }
 
     fn cluster_group_lit(&self, _adapter: u8, _group: u8) -> ClusterGroupLitView {

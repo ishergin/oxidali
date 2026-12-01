@@ -188,6 +188,11 @@ impl ReplacedEntities {
                 self.input_devices.extend(inner.input_devices.keys().copied());
             }
             SliceKey::HclSchedules => self.schedules.extend(inner.hcl_schedules.keys().cloned()),
+            SliceKey::ClusterPlacement => {
+                for (adapter_id, lamp) in inner.lamps.keys() {
+                    or_into(&mut self.lamps, *adapter_id, bit(*lamp));
+                }
+            }
             _ => {}
         }
     }

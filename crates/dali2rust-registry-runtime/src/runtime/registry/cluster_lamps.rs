@@ -4,6 +4,7 @@ use dali2rust_domain::registry::{
     ClusterLampReadPort, ClusterLampStateView, ColorTemperatureRangeView,
 };
 
+use super::cluster_placement::{is_cluster_lamp, shared_lamps};
 use super::conversions::{effective_color_mode, unbound_capabilities_view};
 use super::groups::{applied_member_devices, VIRTUAL_LAMP_COUNT};
 use super::physical_devices::PhysicalDeviceRecord;
@@ -46,7 +47,7 @@ const UNBOUND_STATE: ClusterLampStateView = ClusterLampStateView {
     absent: false,
 };
 
-fn lamp_info(vl: &VlRecord, rec: Option<&PhysicalDeviceRecord>) -> ClusterLampInfoView {
+fn lamp_info(vl: &VlRecord, rec: Option<&PhysicalDeviceRecord>, shared: bool) -> ClusterLampInfoView {
     let (device_type, _) = resolve_effective_device_type(rec);
     let (color_mode, _) = resolve_effective_color_mode(rec);
     ClusterLampInfoView {
@@ -60,6 +61,7 @@ fn lamp_info(vl: &VlRecord, rec: Option<&PhysicalDeviceRecord>) -> ClusterLampIn
         kelvin_range: rec.and_then(|rec| ColorTemperatureRangeView::from_mirek(rec.tc_coolest_mirek, rec.tc_warmest_mirek)),
         bound: vl.binding_short.is_some(),
         ha_entity: vl.ha_entity_enabled,
+        shared,
     }
 }
 
@@ -106,7 +108,11 @@ impl ClusterLampReadPort for RegistryStore {
     fn cluster_lamp_info(&self, adapter_id: u8, lamp: u8) -> Option<ClusterLampInfoView> {
         let inner = self.read_inner();
         let vl = inner.lamps.get(&(adapter_id, lamp))?;
-        Some(lamp_info(vl, bound_record(&inner, adapter_id, vl)))
+        Some(lamp_info(vl, bound_record(&inner, adapter_id, vl), is_cluster_lamp(&inner, adapter_id, lamp)))
+    }
+
+    fn cluster_shared_lamps(&self, adapter_id: u8) -> u64 {
+        shared_lamps(&self.read_inner(), adapter_id)
     }
 
     fn cluster_group_lit(&self, adapter_id: u8, group_id: u8) -> ClusterGroupLitView {

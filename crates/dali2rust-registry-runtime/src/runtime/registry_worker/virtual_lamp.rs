@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 
 use dali2rust_contracts::msg::{
-    ErrorCode, VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampDeleteCommand,
+    ClusterPlacementUpdateCommand, ErrorCode, VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampDeleteCommand,
     VirtualLampRebindCommand, VirtualLampUnbindCommand,
 };
 
@@ -104,5 +104,20 @@ pub(super) fn handle_vl_delete(ctx: &CommandCtx<'_>, body: &VirtualLampDeleteCom
     ctx.counters
         .virtual_lamp_metadata_patches_applied
         .fetch_add(1, Ordering::Relaxed);
+    ctx.confirm_ok();
+}
+
+pub(super) fn handle_cluster_placement(ctx: &CommandCtx<'_>, body: &ClusterPlacementUpdateCommand) {
+    if ctx.check_adapter_target(body.adapter_id).is_err() {
+        return;
+    }
+    let applied = match ctx.store.apply_cluster_placement(body) {
+        Ok(applied) => applied,
+        Err((code, message)) => return ctx.reject_with(code, message),
+    };
+    if let Some(lamp) = applied.lamp {
+        publish_virtual_lamp_changed(ctx.publisher, ctx.corr, body.adapter_id, lamp);
+    }
+    ctx.counters.config_updates_applied.fetch_add(1, Ordering::Relaxed);
     ctx.confirm_ok();
 }

@@ -26,6 +26,7 @@ struct Cluster {
     refusal: Option<PartialReason>,
     silent: Vec<u8>,
     lamps: HashMap<(u8, u8, u8), Option<ClusterLampReading>>,
+    not_shared: Vec<(u8, u8, u8)>,
     channels: HashMap<u8, Option<bool>>,
     scenes: Vec<u8>,
     inputs: HashMap<(u8, u8, u8), ClusterInputReading>,
@@ -62,6 +63,11 @@ impl RulesClusterPort for FakePort {
             return Err(PartialReason::ClusterNodeSilent);
         }
         held.lamps.get(&(node, adapter, lamp)).copied().ok_or(PartialReason::ClusterTargetUnknown)
+    }
+
+    fn lamp_shared(&self, node: u8, adapter: u8, lamp: u8) -> Option<bool> {
+        let held = self.0.lock().expect("fake port");
+        held.lamps.contains_key(&(node, adapter, lamp)).then(|| !held.not_shared.contains(&(node, adapter, lamp)))
     }
 
     fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
@@ -336,6 +342,19 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
         let dry = eng.handle(EngineInput::RunRule { name: rule, dry: true }, &at);
         assert!(only(&dry).partial.is_some_and(PartialReason::names_the_cluster), "{rule}: {dry:?}");
     }
+}
+
+#[test]
+fn a_neighbour_s_lamp_that_is_not_a_cluster_lamp_refuses_a_rule_s_command_and_still_answers_its_condition() {
+    let port = known_cluster();
+    assert_eq!(lamp_verb("level(40)", &port), LightVerb::Level { level: 40 }, "positive control");
+    port.with(|c| c.not_shared.push((FAR, 0, LAMP)));
+    for action in ["cluster.lamp(2, 6).level(40)", "cluster.lamp(2, 6).off()", "cluster.lamp(2, 6).toggle()"] {
+        assert_eq!(refused(action, &port), Some(PartialReason::LampNotShared), "{action}");
+    }
+    let mut eng = engine("rule \"lit\" { when http trigger if cluster.lamp(2, 6) is on do log(\"x\") }");
+    let read = eng.handle(EngineInput::RunRule { name: "lit", dry: false }, &world(&port, 0));
+    assert_eq!(only(&read).partial, None, "a condition reads a lamp that is not a cluster lamp: {read:?}");
 }
 
 fn lamp_edge(node: u8, was_on: bool, is_on: bool) -> EngineInput<'static> {

@@ -334,7 +334,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_devices(builder, bus, registry, &op_read);
     let builder = wire_rules(builder, bus, &parts.rules);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
-    let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay));
+    let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
     let builder = wire_time(builder, parts.wall_clock, parts.persist_timezone);
     wire_web_ui(builder, parts.web_assets).build()
@@ -1034,11 +1034,13 @@ fn relay_deps(
     })
 }
 
+type ClusterWiring<'a> = (&'a Arc<dyn ClusterInfoHttpState>, &'a Arc<ClusterRelayDeps>, &'a Arc<dyn ClusterLampsHttpState>);
+
 fn wire_cluster_records(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     ports: &ClusterHttpPorts,
-    (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
+    (cluster, relay, cluster_lamps): ClusterWiring<'_>,
 ) -> AppBuilder {
     let deps = Arc::new(ClusterRecordDeps {
         publisher: bus.publisher.clone(),
@@ -1054,7 +1056,7 @@ fn wire_cluster_records(
     let builder = CLUSTER_RECORD_ROUTES.into_iter().fold(builder, |builder, (key, kind, route)| {
         builder.with_handler(key, Box::new(ClusterRecordHandler::new(Arc::clone(&deps), kind, route)))
     });
-    wire_cluster_parts(builder, bus, ports, (cluster, relay))
+    wire_cluster_parts(builder, bus, ports, (cluster, relay, cluster_lamps))
 }
 
 const CLUSTER_PART_ROUTES: [(RouteKey, ClusterRecordKind, ClusterPartRoute); 8] = [
@@ -1079,7 +1081,7 @@ fn wire_cluster_parts(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     ports: &ClusterHttpPorts,
-    (cluster, relay): (&Arc<dyn ClusterInfoHttpState>, &Arc<ClusterRelayDeps>),
+    (cluster, relay, cluster_lamps): ClusterWiring<'_>,
 ) -> AppBuilder {
     let lamps = Arc::new(ClusterChannelLampsDeps {
         publisher: bus.publisher.clone(),
@@ -1087,6 +1089,7 @@ fn wire_cluster_parts(
         correlation: Arc::clone(&bus.correlation),
         lamps: Arc::clone(&ports.lamps),
         operations: Arc::clone(&relay.operations),
+        cluster_lamps: Arc::clone(cluster_lamps),
     });
     let builder = wire_channel_lamps(builder, &lamps, (cluster, relay));
     let deps = Arc::new(ClusterPartDeps {

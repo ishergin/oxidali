@@ -28,6 +28,7 @@ pub fn transferable_slices(adapter_count: u8) -> Vec<SliceKey> {
     keys.push(SliceKey::ClusterSceneParts);
     keys.push(SliceKey::ClusterChannelCopies);
     keys.push(SliceKey::ClusterSceneCopies);
+    keys.push(SliceKey::ClusterPlacement);
     for bank in 0..SliceKey::INPUT_DEVICE_BANKS {
         keys.push(SliceKey::InputDevices { bank });
     }

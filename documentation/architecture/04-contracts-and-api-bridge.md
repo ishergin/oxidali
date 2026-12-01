@@ -68,8 +68,11 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   means something, and the decoder still reads every older version of that kind. A
   command of the rules class is version 2, which carries the chain depth after the
   version-1 body; every other command stays version 1. A pulse that carries its node's
-  flags — accepts single lamps, shares input events — is version 2, the flags after the
-  version-1 body; a version-1 pulse decodes with the flags not known, never as yes. A node
+  flags — has a cluster lamp, shares input events — is version 2, the flags after the
+  version-1 body; a version-1 pulse decodes with the flags not known, never as yes. Lamp
+  info is version 2, each lamp's cluster-lamp flag at the tail of its element, and only
+  version 2 is read: a lamp-info page is the only carrier of whether a neighbour may
+  command the lamp, so a page without it is dropped rather than read as no. A node
   built before a kind's version 2 drops that kind's version-2 frames as an unknown version;
   for the pulse that means it hears a node that announces its flags as silent. That is
   accepted: every node of one cluster runs the same firmware version, and a cluster of

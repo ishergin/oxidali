@@ -117,7 +117,7 @@ mod tests {
                 wire: u8::MAX,
                 wire_protection: false,
                 home_assistant_face: Some(false),
-                accept_single_lamps: Some(false),
+                cluster_lamps: Some(false),
                 share_input_events: Some(false),
                 heard: false,
                 age_ms: u32::MAX,

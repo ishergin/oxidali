@@ -20,8 +20,9 @@ pub(crate) const CLUSTER_CHANNEL_PARTS: u32 = CLUSTER_SETTINGS << 1;
 pub(crate) const CLUSTER_SCENE_PARTS: u32 = CLUSTER_SETTINGS << 2;
 pub(crate) const CLUSTER_CHANNEL_COPIES: u32 = CLUSTER_SETTINGS << 3;
 pub(crate) const CLUSTER_SCENE_COPIES: u32 = CLUSTER_SETTINGS << 4;
+pub(crate) const CLUSTER_PLACEMENT: u32 = CLUSTER_SETTINGS << 5;
 
-const GLOBALS: [(u32, SliceKey); 13] = [
+const GLOBALS: [(u32, SliceKey); 14] = [
     (ADAPTERS, SliceKey::Adapters),
     (HCL_SCHEDULES, SliceKey::HclSchedules),
     (POLLER_SETTINGS, SliceKey::PollerSettings),
@@ -35,6 +36,7 @@ const GLOBALS: [(u32, SliceKey); 13] = [
     (CLUSTER_SCENE_PARTS, SliceKey::ClusterSceneParts),
     (CLUSTER_CHANNEL_COPIES, SliceKey::ClusterChannelCopies),
     (CLUSTER_SCENE_COPIES, SliceKey::ClusterSceneCopies),
+    (CLUSTER_PLACEMENT, SliceKey::ClusterPlacement),
 ];
 
 fn bit(index: u8) -> u32 {
@@ -71,6 +73,7 @@ fn place(key: SliceKey) -> Option<(Word, u32)> {
         SliceKey::ClusterSceneParts => global(CLUSTER_SCENE_PARTS),
         SliceKey::ClusterChannelCopies => global(CLUSTER_CHANNEL_COPIES),
         SliceKey::ClusterSceneCopies => global(CLUSTER_SCENE_COPIES),
+        SliceKey::ClusterPlacement => global(CLUSTER_PLACEMENT),
         SliceKey::PhysicalDevices { .. }
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ControllerSettings

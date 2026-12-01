@@ -27,14 +27,16 @@ import {
   lampView,
   levelTarget,
   movedLampNodes,
-  nodeAccepts,
   noChangeText,
+  nodeLampsHref,
+  openNodeText,
   refusedOutcome,
   runSelection,
   sendLamp,
   skipWhy,
 } from '../src/screens/cluster-lamps-view.js'
 import { NO_REFRESH, addRefresh, withRefresh } from '../src/screens/cluster-state-refresh.js'
+import { refusalOf } from '../src/screens/cluster-view.js'
 import { own } from './cluster-fixtures.js'
 
 const ME = 0
@@ -73,6 +75,7 @@ const lamp = (node: number, id: number, over: Partial<ClusterLamp> = {}, state: 
   bound: true,
   observation_age_ms: 2000,
   home_assistant: null,
+  shared: true,
   ...over,
 })
 
@@ -323,21 +326,59 @@ test('a command whose lamp has not followed after a few seconds reads no change 
   assert.equal(followOf(sent, l, SENT_AT + 1000, SENT_AT + 1000), 'waiting')
   assert.equal(followOf(sent, l, SENT_AT + 1000, SENT_AT + NO_CHANGE_MS + 500), 'waiting')
   assert.equal(followOf(sent, l, SENT_AT + NO_CHANGE_MS + 250, SENT_AT + NO_CHANGE_MS + 500), 'no_change')
-  assert.equal(noChangeText(1, null), 'Sent · no change seen: node 1 may not accept commands to single lamps.')
+  assert.equal(noChangeText(1), 'Sent · no change seen on node 1 yet.')
 })
 
-test('the no-change note reads what the node announced about single lamps instead of guessing', () => {
-  assert.equal(noChangeText(1, true), 'Sent · no change seen on node 1 yet.')
-  assert.equal(noChangeText(1, false), 'Sent · no change seen: node 1 does not accept commands to single lamps.')
-  const announcing = (accepts_lamps: boolean | null): ClusterStatus => {
+test('the no-change note does not read the node pulse: only a cluster lamp is sent a command', () => {
+  const pulsing = (accepts_lamps: boolean | null): ClusterStatus => {
     const heard = status([[1, true]])
     return { ...heard, nodes: heard.nodes.map((n) => ({ ...n, accepts_lamps })) }
   }
-  assert.equal(nodeAccepts(announcing(false), 1), false)
-  assert.equal(nodeAccepts(announcing(true), 1), true)
-  assert.equal(nodeAccepts(announcing(null), 1), null, 'an older node announces nothing')
-  assert.equal(nodeAccepts(announcing(true), 2), null, 'a node not heard')
-  assert.equal(nodeAccepts(null, 1), null)
+  const shared = lamp(1, 6)
+  assert.equal(view(shared).commandable, true)
+  for (const accepts of [true, false, null]) {
+    const g = lampGroup(1, read(1, [shared]), ctx({ status: pulsing(accepts) }))
+    assert.equal(g.rows[0].view.commandable, true, `pulse ${accepts}`)
+  }
+  assert.equal(noChangeText(1), 'Sent · no change seen on node 1 yet.')
+})
+
+test('a lamp of another node that is not a cluster lamp is read-only and keeps Use in a rule', () => {
+  const v = view(lamp(1, 6, { shared: false }))
+  assert.deepEqual([v.control, v.commandable, v.ruleButton, v.shown.kind], ['not_shared', false, true, 'state'])
+  const row = lampGroup(1, read(1, [lamp(1, 6, { shared: false })]), ctx()).rows[0]
+  assert.equal(skipWhy(row), 'the lamp is not a cluster lamp of node 1')
+})
+
+test('a cluster lamp of another node and every lamp of this node keep their controls', () => {
+  const shared = view(lamp(1, 6, { shared: true }))
+  assert.deepEqual([shared.control, shared.commandable, shared.ruleButton], ['controls', true, true])
+  const own = view(lamp(ME, 2, { shared: false }))
+  assert.deepEqual([own.control, own.commandable, own.ruleButton], ['controls', true, true])
+})
+
+test('an unbound lamp says so before whether it is shared, and has no rule button', () => {
+  const v = view(lamp(1, 6, { shared: false, bound: false }))
+  assert.deepEqual([v.control, v.commandable, v.ruleButton], ['unbound', false, false])
+})
+
+test('the read-only row points to the Virtual lamps screen of the lamp node, when its address is heard', () => {
+  assert.equal(openNodeText(1), 'Open node 1')
+  assert.equal(nodeLampsHref(status([[1, true]]), 1), 'http://10.0.0.1/#/lamps')
+  assert.equal(nodeLampsHref(status([[1, true]]), 2), null)
+  assert.equal(nodeLampsHref(null, 1), null)
+})
+
+test('a command or a batch naming a lamp that is not shared is refused in words', () => {
+  const out = refusedOutcome({ status: 409, code: 'conflict', message: 'lamp_not_shared' })
+  assert.deepEqual(out, {
+    kind: 'refused',
+    text: "The lamp is not a cluster lamp of its node, so nothing was sent; it is made one on that node's Virtual lamps screen.",
+    settings: false,
+    gone: false,
+  })
+  const batch = refusalOf(409, 'conflict', 'lamp_not_shared', 'records')
+  assert.equal(batch.text, out.kind === 'refused' ? out.text : '')
 })
 
 test('a lamp that reached the target, or was observed after the command, has followed', () => {

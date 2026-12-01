@@ -53,7 +53,7 @@ pub struct ClusterNodeDto {
     pub wire_protection: bool,
     pub home_assistant_face: Option<bool>,
     #[serde(rename = "accepts_lamps")]
-    pub accept_single_lamps: Option<bool>,
+    pub cluster_lamps: Option<bool>,
     #[serde(rename = "shares_inputs")]
     pub share_input_events: Option<bool>,
     pub heard: bool,

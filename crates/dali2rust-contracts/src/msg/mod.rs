@@ -20,6 +20,7 @@ pub use bounded::{
 pub use cluster::{
     ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
     ClusterLampsAction, ClusterLampsEntry, ClusterLampsRequest, ClusterLampsStage, ClusterLightVerb, ClusterPartLink,
+    ClusterPlacementEntity, ClusterPlacementSetting,
     ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome, ClusterSourceClass,
     ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField, GroupPresence,
 };
@@ -28,7 +29,7 @@ pub use commands::{
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
-    CONTROLLER_PASSIVE,
+    CONTROLLER_PASSIVE, LAMP_NOT_SHARED,
 };
 pub use envelopes::{BusEnvelope, CommandEnvelope, ConfirmationEnvelope, EventEnvelope};
 pub use errors::{CompactErrorPayload, ErrorCode, ErrorPayload};
@@ -116,7 +117,9 @@ pub use commands::{
     RegistrySliceReloadCommand, MAX_POLICY_EXCEPTIONS,
 };
 pub use commands::DaliBusHealthProbeCommand;
-pub use commands::{ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, DaliGroupPresenceProbeCommand};
+pub use commands::{
+    ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand,
+};
 pub use commands::DaliStopFadeCommand;
 pub use commands::DaliRecallLevelPresetCommand;
 pub use commands::DaliDimCommand;

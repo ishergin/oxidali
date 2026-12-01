@@ -96,6 +96,7 @@ fn held_info(view: ClusterLampInfoView) -> HeldLampInfo {
         kelvin_range: view.kelvin_range.map(|range| KelvinRange { min: range.min_kelvin, max: range.max_kelvin }),
         bound: view.bound,
         ha_entity: view.ha_entity,
+        shared: view.shared,
     }
 }
 

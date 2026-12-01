@@ -98,7 +98,8 @@ do   cluster.lamp(1, 6).on(level=200)
 Причины: `controller_passive`, `cluster_off`, `cluster_no_address`,
 `cluster_not_running`, `cluster_busy`, `cluster_command_unsupported`,
 `cluster_target_unknown`, `cluster_state_unknown`, `cluster_node_silent`,
-`cluster_send_failed`. Ни одна не ошибка компиляции.
+`cluster_send_failed`, `lamp_not_shared` — действие лампе соседа, которая не лампа
+кластера; её триггер и условие работают. Ни одна не ошибка компиляции.
 
 - `GET /api/v1/rules?format=json`: `runtime.last_outcome` — `refused`, или `partial`, если
   рядом исполнились другие действия; `runtime.last_error` — причина.

@@ -105,7 +105,7 @@ impl Node {
         self.wire.lock().expect("the simulated wire").sent_frames().split_off(mark)
     }
 
-    fn hears_accepting_lamps(&self, node: u8) -> bool {
+    fn hears_cluster_lamps(&self, node: u8) -> bool {
         let nodes = self.read("/api/v1/cluster/status")["nodes"].as_array().cloned().unwrap_or_default();
         nodes.iter().any(|heard| heard["node"] == node && heard["accepts_lamps"] == true)
     }
@@ -357,10 +357,11 @@ fn a_channel_with_parts_on_both_nodes_is_on_when_one_node_s_member_is_lit() {
 #[test]
 fn a_lamp_command_put_on_one_node_lights_the_lamp_on_its_owner_s_wire_only_and_comes_back_as_its_state() {
     let (_hub, first, second) = running_pair();
-    second.send("PATCH", "/api/v1/cluster", r#"{"accept_single_lamps":true}"#);
+    second.send("PATCH", &format!("/api/v1/adapters/0/virtual-lamps/{LAMP}"), r#"{"cluster_lamp":true}"#);
     let path = format!("/api/v1/cluster/nodes/{SECOND_NODE}/lamps/{LAMP}");
     first.wait(&path, "/source", &json!("cached"));
-    assert!(try_wait_until(|| first.hears_accepting_lamps(SECOND_NODE), SETTLE), "{}", first.read("/api/v1/cluster/status"));
+    first.wait(&path, "/shared", &json!(true));
+    assert!(try_wait_until(|| first.hears_cluster_lamps(SECOND_NODE), SETTLE), "{}", first.read("/api/v1/cluster/status"));
     let marks = (first.frames_after(0).len(), second.frames_after(0).len());
     let answer = first.send("PUT", &format!("{path}/target-state"), &json!({ "power": "on", "level": LEVEL }).to_string());
     assert_eq!(answer["status"], "sent", "{answer}");

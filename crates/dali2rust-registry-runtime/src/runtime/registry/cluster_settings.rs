@@ -96,7 +96,6 @@ fn apply_settings(view: &mut ClusterSettingsView, body: &ClusterSettingsUpdateCo
     apply_forwarding(&mut view.forwarding, body);
     set(&mut view.accept_all_lamps, body.accept_all_lamps, on(Field::AcceptAllLamps));
     set(&mut view.send_all_lamps, body.send_all_lamps, on(Field::SendAllLamps));
-    set(&mut view.accept_single_lamps, body.accept_single_lamps, on(Field::AcceptSingleLamps));
     set(&mut view.wire_protection, body.wire_protection, on(Field::WireProtection));
     set(&mut view.share_input_events, body.share_input_events, on(Field::ShareInputEvents));
 }
@@ -294,7 +293,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableClusterSettingsS
         forward_foreign_master: row.forwarding.foreign_master,
         accept_all_lamps: row.accept_all_lamps,
         send_all_lamps: row.send_all_lamps,
-        accept_single_lamps: row.accept_single_lamps,
+        accept_single_lamps: inner.cluster_legacy_accept_single_lamps,
         wire_protection: row.wire_protection,
         channels: persistable_records(&inner.cluster_records.channels),
         channel_generations: inner.cluster_records.channels.generations,
@@ -321,7 +320,6 @@ fn stored_view(slice: &PersistableClusterSettingsSlice) -> ClusterSettingsView {
         },
         accept_all_lamps: slice.accept_all_lamps,
         send_all_lamps: slice.send_all_lamps,
-        accept_single_lamps: slice.accept_single_lamps,
         wire_protection: slice.wire_protection,
         share_input_events: slice.share_input_events,
     }
@@ -400,6 +398,7 @@ pub(crate) fn decode_cluster_settings(bytes: &[u8]) -> Result<PersistableCluster
 
 pub(crate) fn hydrate_cluster_settings_inner(inner: &mut Inner, slice: &PersistableClusterSettingsSlice) {
     inner.cluster_settings = ClusterSettingsRecord(stored_view(slice));
+    inner.cluster_legacy_accept_single_lamps = slice.accept_single_lamps;
     inner.cluster_records = stored_records(slice).unwrap_or_else(ClusterRecords::preallocated);
     for kind in CLUSTER_RECORD_KINDS {
         prune_copies(inner, kind);
@@ -430,7 +429,6 @@ mod tests {
             forwarding: ClusterForwarding { operator: false, home_assistant: false, hcl: true, foreign_master: true, rules: true },
             accept_all_lamps: true,
             send_all_lamps: true,
-            accept_single_lamps: true,
             wire_protection: true,
             share_input_events: false,
             leaves_contested_number: false,
@@ -480,7 +478,6 @@ mod tests {
             (Field::ForwardRules, f.0.rules != f.1.rules),
             (Field::AcceptAllLamps, before.accept_all_lamps != after.accept_all_lamps),
             (Field::SendAllLamps, before.send_all_lamps != after.send_all_lamps),
-            (Field::AcceptSingleLamps, before.accept_single_lamps != after.accept_single_lamps),
             (Field::WireProtection, before.wire_protection != after.wire_protection),
             (Field::ShareInputEvents, before.share_input_events != after.share_input_events),
         ]
@@ -491,7 +488,7 @@ mod tests {
 
     type Flip = fn(&mut ClusterSettingsUpdateCommand);
 
-    const FLIPS: [(Field, Flip); 14] = [
+    const FLIPS: [(Field, Flip); 13] = [
         (Field::Enabled, |b| b.enabled = true),
         (Field::NodeNumber, |b| b.node_number = 3),
         (Field::Port, |b| b.port = 47_900),
@@ -502,7 +499,6 @@ mod tests {
         (Field::ForwardForeignMaster, |b| b.forwarding.foreign_master = true),
         (Field::AcceptAllLamps, |b| b.accept_all_lamps = true),
         (Field::SendAllLamps, |b| b.send_all_lamps = true),
-        (Field::AcceptSingleLamps, |b| b.accept_single_lamps = true),
         (Field::WireProtection, |b| b.wire_protection = false),
         (Field::ShareInputEvents, |b| b.share_input_events = false),
         (Field::ForwardRules, |b| b.forwarding.rules = true),
@@ -520,7 +516,6 @@ mod tests {
             forwarding: factory.forwarding,
             accept_all_lamps: factory.accept_all_lamps,
             send_all_lamps: factory.send_all_lamps,
-            accept_single_lamps: factory.accept_single_lamps,
             wire_protection: factory.wire_protection,
             share_input_events: factory.share_input_events,
             leaves_contested_number: false,

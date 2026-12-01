@@ -166,6 +166,9 @@ mod tests {
         fn lamp(&self, _node: u8, _adapter: u8, _lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
             self.0.lock().expect("port").0
         }
+        fn lamp_shared(&self, _node: u8, _adapter: u8, _lamp: u8) -> Option<bool> {
+            None
+        }
         fn channel(&self, number: u8) -> ClusterRead<ClusterChannelReading> {
             let mark = ClusterBirthMark { generation: 1, nonce: 1 };
             let any_on = self.0.lock().expect("port").1;

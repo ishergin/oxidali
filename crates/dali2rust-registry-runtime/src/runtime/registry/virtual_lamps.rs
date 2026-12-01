@@ -6,6 +6,7 @@ use dali2rust_domain::registry::{
 };
 
 use crate::runtime::registry::store::RegistryStore;
+use crate::runtime::registry::cluster_placement::is_cluster_lamp;
 use crate::runtime::registry::views::virtual_lamp_view_from_parts;
 
 #[derive(Clone)]
@@ -122,6 +123,7 @@ impl RegistryStore {
             }
         }
         drop(g);
+        self.forget_lamp_placement(adapter_id, virtual_lamp_id);
         if !existed && !groups_changed && scenes_changed == 0 {
             return false;
         }
@@ -158,7 +160,7 @@ impl RegistryStore {
         self.dirty.mark_virtual_lamps_dirty(adapter_id);
     }
 
-    fn virtual_lamp_view_internal(&self, adapter_id: u8, lamp_id: u8) -> VirtualLampView {
+    pub(crate) fn virtual_lamp_view_internal(&self, adapter_id: u8, lamp_id: u8) -> VirtualLampView {
         let g = self.read_inner();
         let vl = g
             .lamps
@@ -169,7 +171,7 @@ impl RegistryStore {
             .binding_short
             .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
             .map(|boxed| boxed.as_ref());
-        virtual_lamp_view_from_parts(adapter_id, lamp_id, &vl, physical_rec)
+        virtual_lamp_view_from_parts(adapter_id, lamp_id, &vl, physical_rec, is_cluster_lamp(&g, adapter_id, lamp_id))
     }
 
     pub(crate) fn collect_virtual_lamp_ids_for_adapter(&self, adapter_id: u8) -> Vec<u8> {
@@ -271,7 +273,7 @@ impl VirtualLampReadPort for RegistryStore {
                     .binding_short
                     .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
             .map(|boxed| boxed.as_ref());
-                virtual_lamp_view_from_parts(adapter_id, id, &vl, physical_rec)
+                virtual_lamp_view_from_parts(adapter_id, id, &vl, physical_rec, is_cluster_lamp(&g, adapter_id, id))
             })
             .collect()
     }

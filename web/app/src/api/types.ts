@@ -346,7 +346,6 @@ export interface ClusterSettings {
   forward_rules: boolean
   accept_all_lamps: boolean
   send_all_lamps: boolean
-  accept_single_lamps: boolean
   wire_protection: boolean
   share_input_events: boolean
   read_only: boolean
@@ -630,8 +629,9 @@ export interface ClusterLampHomeAssistant {
   discovery_topic: string
 }
 
-export interface ClusterLamp extends VirtualLamp {
+export interface ClusterLamp extends Omit<VirtualLamp, 'cluster_lamp'> {
   cluster_address: ClusterLampAddress
+  shared: boolean
   source: ClusterInfoSource
   bound: boolean
   observation_age_ms: number | null
@@ -961,6 +961,7 @@ export interface VirtualLamp {
   color_mode_source: OverrideSource
   binding?: { physical_short_address: number } | null
   ha_entity_enabled: boolean
+  cluster_lamp: boolean
   state: RuntimeState
   capabilities: CapabilityFlags
   color_temperature_range?: ColorTemperatureRange | null
@@ -974,6 +975,7 @@ export interface VirtualLampList {
 export interface VirtualLampPatch {
   name?: string | null
   ha_entity_enabled?: boolean
+  cluster_lamp?: boolean
 }
 
 export interface Group {

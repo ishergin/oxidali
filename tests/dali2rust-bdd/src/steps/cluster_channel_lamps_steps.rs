@@ -19,13 +19,13 @@ fn answer(world: &DaliWorld, address: DaliAddress, answers: bool) {
     mock.answer_frame(presence_frame(address), answers.then_some(PRESENT));
 }
 
-// CLU-320 CLU-321 CLU-323 CLU-324 CLU-328 CLU-329
+// CLU-320 CLU-321 CLU-323 CLU-324 CLU-328 CLU-329 CLU-393
 #[given(regex = r"^gear in group (\d+) (answers|stays silent) to QUERY CONTROL GEAR PRESENT$")]
 async fn given_group_presence(world: &mut DaliWorld, group: u8, answers: String) {
     answer(world, DaliAddress::Group(group), answers == "answers");
 }
 
-// CLU-320 CLU-321 CLU-323 CLU-324 CLU-328 CLU-329
+// CLU-320 CLU-321 CLU-323 CLU-324 CLU-328 CLU-329 CLU-393
 #[given(regex = r"^the broadcast QUERY CONTROL GEAR PRESENT (is answered|stays silent)$")]
 async fn given_broadcast_presence(world: &mut DaliWorld, answered: String) {
     answer(world, DaliAddress::Broadcast, answered == "is answered");

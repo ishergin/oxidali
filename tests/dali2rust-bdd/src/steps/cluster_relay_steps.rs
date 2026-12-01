@@ -42,7 +42,7 @@ fn json(text: &str) -> Value {
     serde_json::from_str(text).expect("JSON")
 }
 
-// CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276 CLU-326 CLU-327 CLU-354 CLU-363
+// CLU-263 CLU-264 CLU-265 CLU-266 CLU-267 CLU-268 CLU-269 CLU-270 CLU-271 CLU-272 CLU-273 CLU-275 CLU-276 CLU-326 CLU-327 CLU-354 CLU-363 CLU-394
 #[then(regex = r"^the response should accept a relay to node (\d)$")]
 async fn accepts_a_relay(world: &mut DaliWorld, node: u64) {
     let status = world.last_response().map(|response| response.status);
@@ -86,7 +86,7 @@ async fn relayed_operation_pointer(world: &mut DaliWorld, pointer: String, expec
     }
 }
 
-// CLU-264 CLU-263 CLU-270 CLU-271 CLU-272 CLU-276 CLU-326 CLU-327 CLU-354 CLU-363
+// CLU-264 CLU-263 CLU-270 CLU-271 CLU-272 CLU-276 CLU-326 CLU-327 CLU-354 CLU-363 CLU-394
 #[given(regex = r"^the neighbours' REST answers the next request with status (\d+) and (\{.*\})$")]
 async fn neighbour_answers_with(world: &mut DaliWorld, status: u16, body: String) {
     rig(world).neighbour_rest.answer_with(status, &body);
@@ -117,7 +117,7 @@ async fn neighbour_saw_eventually(world: &mut DaliWorld, count: usize) {
     assert!(reached, "{:?}", seen(world));
 }
 
-// CLU-265 CLU-270 CLU-271 CLU-268 CLU-274 CLU-275
+// CLU-265 CLU-270 CLU-271 CLU-268 CLU-274 CLU-275 CLU-394
 #[then(regex = r"^the neighbours' REST should have seen (\d+) requests? for (\d+) ms$")]
 async fn neighbour_saw_for(world: &mut DaliWorld, count: usize, window_ms: u64) {
     let moved = || seen(world).len() != count;

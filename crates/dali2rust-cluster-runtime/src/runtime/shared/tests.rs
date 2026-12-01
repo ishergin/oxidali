@@ -260,6 +260,7 @@ fn lamp_info_page(node: u8, boot_epoch: u32, seq: u32) -> Vec<u8> {
         kelvin_range: None,
         bound: true,
         ha_entity: true,
+        shared: true,
     };
     writer.push(&LampInfoElement::Lamp(lamp)).expect("the lamp fits");
     let len = writer.finish(true);

@@ -73,6 +73,7 @@ export function lamp(node: number, id: number, over: Partial<ClusterLamp> = {}):
     bound: true,
     observation_age_ms: 2000,
     home_assistant: null,
+    shared: true,
     ...over,
   }
 }

@@ -23,10 +23,10 @@ const GOLDEN_STATE_BODY: [u8; 35] = [
     0x01, 0x00, 0x09, 0x00, 0x00, 0x06, 0x01, 0x01, 0xc8, 0x02, 0x01, 0x8c, 0x15, 0x00, 0x00, 0x00, 0x01, 0xe8,
     0x07, 0x01, 0x02, 0x00, 0x01, 0x05, 0x03, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x01, 0x02, 0x03, 0x04,
 ];
-const GOLDEN_INFO_BODY: [u8; 40] = [
+const GOLDEN_INFO_BODY: [u8; 41] = [
     0x01, 0x00, 0x09, 0x00, 0x00, 0x04, 0x63, 0x74, 0x6c, 0x31, 0x02, 0x68, 0x61, 0x01, 0x06, 0x04, 0x48, 0x61,
     0x6c, 0x6c, 0x09, 0x00, 0x82, 0x02, 0x02, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x8c, 0x15,
-    0xe4, 0x32, 0x01, 0x01,
+    0xe4, 0x32, 0x01, 0x01, 0x01,
 ];
 const OLDEST_SHOWN_AGE_MS: u32 = 180_000;
 
@@ -111,6 +111,7 @@ fn hall_info(name: &str) -> LampInfo<'_> {
         kelvin_range: Some(KelvinRange { min: 2700, max: 6500 }),
         bound: true,
         ha_entity: true,
+        shared: true,
     }
 }
 
@@ -128,12 +129,14 @@ fn widest_info(name: &str) -> LampInfo<'_> {
         kelvin_range: Some(KelvinRange { min: u16::MAX, max: u16::MAX }),
         bound: true,
         ha_entity: true,
+        shared: true,
     }
 }
 
 fn golden(kind: u8, body: &[u8]) -> Vec<u8> {
+    let version = if kind == LAMP_INFO_KIND { LAMP_SHARED_VERSION } else { PROTOCOL_VERSION };
     let mut bytes = PROTOCOL_TAG.to_vec();
-    bytes.extend_from_slice(&[PROTOCOL_VERSION, kind]);
+    bytes.extend_from_slice(&[version, kind]);
     bytes.extend_from_slice(&GOLDEN_HEADER);
     bytes.extend_from_slice(body);
     bytes
@@ -195,6 +198,15 @@ fn a_page_of_lamp_info_has_its_golden_bytes() {
     let owner = LampInfoElement::Owner(HaIdentity { controller_id: "ctl1", discovery_prefix: "ha" });
     let bytes = info_page(&header(), &[owner, LampInfoElement::Lamp(hall_info("Hall"))]);
     assert_eq!(bytes, golden(LAMP_INFO_KIND, &GOLDEN_INFO_BODY), "{:02x?}", &bytes[PREAMBLE_BYTES + GOLDEN_HEADER.len()..]);
+}
+
+#[test]
+fn a_page_of_lamp_info_without_the_cluster_lamp_flag_is_an_unknown_version() {
+    let owner = LampInfoElement::Owner(HaIdentity { controller_id: "ctl1", discovery_prefix: "ha" });
+    let mut bytes = info_page(&header(), &[owner, LampInfoElement::Lamp(hall_info("Hall"))]);
+    assert!(decode(&bytes).is_ok());
+    bytes[PROTOCOL_TAG.len()] = PROTOCOL_VERSION;
+    assert_eq!(decode(&bytes).err(), Some(Rejection::UnknownVersion(PROTOCOL_VERSION)));
 }
 
 #[test]

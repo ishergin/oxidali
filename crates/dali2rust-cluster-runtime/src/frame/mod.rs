@@ -18,7 +18,7 @@ mod tests;
 
 pub use codec::{
     decode, encode, DatagramBuffer, Decoded, EncodeError, Frame, FrameKind, Rejection,
-    CHAIN_DEPTH_VERSION, PREAMBLE_BYTES, PULSE_FLAGS_VERSION, PROTOCOL_TAG, PROTOCOL_VERSION,
+    CHAIN_DEPTH_VERSION, LAMP_SHARED_VERSION, PREAMBLE_BYTES, PULSE_FLAGS_VERSION, PROTOCOL_TAG, PROTOCOL_VERSION,
 };
 pub use command::{
     action_in_range, Action, BirthMark, Command, LampAddress, LightVerb, RecallScope, RecordRef, SourceClass,

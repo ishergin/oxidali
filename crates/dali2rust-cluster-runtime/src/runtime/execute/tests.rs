@@ -65,12 +65,16 @@ impl ClusterLampReadPort for Lamps {
         held.map(|(_, info)| info.clone())
     }
 
+    fn cluster_shared_lamps(&self, _adapter: u8) -> u64 {
+        self.0.iter().filter(|(_, info)| info.shared).fold(0, |ids, (lamp, _)| ids | 1 << lamp)
+    }
+
     fn cluster_group_lit(&self, _adapter: u8, _group: u8) -> ClusterGroupLitView {
         ClusterGroupLitView::default()
     }
 }
 
-fn lamp_info(bound: bool, capabilities: CapabilityFlagsView) -> ClusterLampInfoView {
+fn lamp_info(bound: bool, capabilities: CapabilityFlagsView, shared: bool) -> ClusterLampInfoView {
     ClusterLampInfoView {
         name: FixedText64::default(),
         device_type: DeviceType::Dt6Led,
@@ -82,6 +86,7 @@ fn lamp_info(bound: bool, capabilities: CapabilityFlagsView) -> ClusterLampInfoV
         kelvin_range: None,
         bound,
         ha_entity: false,
+        shared,
     }
 }
 
@@ -294,13 +299,14 @@ fn go_to_last_active_level_is_not_executed_on_a_channel_or_on_all_lamps() {
     rig.published(0);
 }
 
-fn single_lamps(node_number: u8, accept_single_lamps: bool) -> ClusterSettingsView {
-    ClusterSettingsView { node_number, accept_single_lamps, ..ClusterSettingsView::default() }
-}
-
-fn lamp_rig(node_number: u8, accept_single_lamps: bool) -> Rig {
-    let lamps = vec![(LAMP.lamp, lamp_info(true, TUNABLE)), (5, lamp_info(false, TUNABLE)), (6, lamp_info(true, DIMMABLE))];
-    rig_with_lamps(vec![group(0, 3, true)], single_lamps(node_number, accept_single_lamps), lamps)
+fn lamp_rig(node_number: u8, shared: bool) -> Rig {
+    let lamps = vec![
+        (LAMP.lamp, lamp_info(true, TUNABLE, shared)),
+        (5, lamp_info(false, TUNABLE, shared)),
+        (6, lamp_info(true, DIMMABLE, shared)),
+        (7, lamp_info(true, TUNABLE, !shared)),
+    ];
+    rig_with_lamps(vec![group(0, 3, true)], ClusterSettingsView { node_number, ..ClusterSettingsView::default() }, lamps)
 }
 
 fn to_lamp(lamp: u8, verb: LightVerb) -> Action {
@@ -337,16 +343,20 @@ fn the_owning_node_runs_a_neighbour_s_lamp_command_as_its_own_virtual_lamp_s_com
 }
 
 #[test]
-fn a_lamp_command_runs_only_on_the_node_it_names_and_only_while_that_node_accepts_single_lamps() {
+fn a_lamp_command_runs_only_on_the_node_it_names_and_only_on_a_cluster_lamp() {
     let action = to_lamp(LAMP.lamp, LightVerb::Setpoint(level(200)));
     let other_node = lamp_rig(LAMP.node + 1, true);
     assert_eq!(take_lamp(&other_node, LAMP.node + 1, &action, true), LampOutcome::NotOurs);
     assert_eq!(other_node.read(|c| &c.commands_dropped_no_part_total), 1);
     other_node.published(0);
-    let switched_off = lamp_rig(LAMP.node, false);
-    assert_eq!(take_lamp(&switched_off, LAMP.node, &action, true), LampOutcome::AcceptOff);
-    assert_eq!(switched_off.read(|c| &c.lamp_commands_dropped_accept_off_total), 1);
-    switched_off.published(0);
+    let not_shared = lamp_rig(LAMP.node, false);
+    assert_eq!(take_lamp(&not_shared, LAMP.node, &action, true), LampOutcome::NotShared);
+    assert_eq!(take_lamp(&not_shared, LAMP.node, &to_lamp(5, LightVerb::Setpoint(level(1))), true), LampOutcome::NotShared);
+    assert_eq!(not_shared.read(|c| &c.lamp_commands_dropped_accept_off_total), 2);
+    not_shared.published(0);
+    let shared_beside = take_lamp(&not_shared, LAMP.node, &to_lamp(7, LightVerb::Setpoint(level(200))), true);
+    assert_eq!(shared_beside, LampOutcome::Executed { queued: true }, "the flag is the lamp's own, not the node's");
+    not_shared.published(1);
 }
 
 #[test]

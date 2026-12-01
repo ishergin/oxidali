@@ -54,6 +54,10 @@ impl dali2rust_rules_runtime::RulesClusterPort for KnownCluster {
             .ok_or(dali2rust_rules_runtime::PartialReason::ClusterNodeSilent)
     }
 
+    fn lamp_shared(&self, _node: u8, _adapter: u8, _lamp: u8) -> Option<bool> {
+        None
+    }
+
     fn channel(&self, number: u8) -> dali2rust_rules_runtime::ClusterRead<dali2rust_rules_runtime::ClusterChannelReading> {
         let record = dali2rust_contracts::msg::ClusterRecordRef { number, mark: CLUSTER_MARK };
         Ok(dali2rust_rules_runtime::ClusterChannelReading { record, any_on: None })

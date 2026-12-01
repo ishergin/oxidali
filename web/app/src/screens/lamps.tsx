@@ -6,6 +6,7 @@ import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { clusterStatus } from '../cluster-feed'
 import { errorMessage, mutate, notify } from '../toast'
+import { CLUSTER_LAMP_HINT, clusterLampPatch, clusterNodeOf, lampColumns } from './lamps-view'
 
 const VL_ID_MAX = 63
 
@@ -19,13 +20,6 @@ function deviceOptionLabel(dev: PhysicalDeviceSummary): string {
   return `SA ${pad2(dev.short_address)} · ${dev.device_type_effective}${name}`
 }
 
-const BASE_COLUMNS = 7
-
-function clusterNode(): number | null {
-  const own = clusterStatus.value?.status.own
-  return own && own.state !== 'off' ? own.node_number : null
-}
-
 function ClusterCell({ node, id }: { node: number | null; id: number }) {
   if (node === null) return null
   return (
@@ -33,6 +27,15 @@ function ClusterCell({ node, id }: { node: number | null; id: number }) {
       <span class="vlid">
         N{node}·VL{id}
       </span>
+    </td>
+  )
+}
+
+function ClusterLampCell({ node, on, onToggle }: { node: number | null; on: boolean; onToggle: () => void }) {
+  if (node === null) return null
+  return (
+    <td>
+      <Switch on={on} onToggle={onToggle} />
     </td>
   )
 }
@@ -156,6 +159,7 @@ function LampRow({
       <td>
         <Switch on={lamp.ha_entity_enabled} onToggle={() => void patchLamp('HA entity', { ha_entity_enabled: !lamp.ha_entity_enabled })} />
       </td>
+      <ClusterLampCell node={node} on={lamp.cluster_lamp} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
       <td>
         <LampState state={lamp.state} />
       </td>
@@ -282,8 +286,8 @@ export function Lamps() {
   const unbound = lamps.filter((l) => l.binding == null)
 
   const rowDone = () => void reload()
-  const node = clusterNode()
-  const columns = node === null ? BASE_COLUMNS : BASE_COLUMNS + 1
+  const node = clusterNodeOf(clusterStatus.value?.status.own)
+  const columns = lampColumns(node)
 
   return (
     <>
@@ -315,6 +319,11 @@ export function Lamps() {
           lamp 6 — the name other nodes, their rules and the cluster's lamp list give it.
         </p>
       )}
+      {node !== null && (
+        <p class="hint">
+          <b>Cluster lamp:</b> {CLUSTER_LAMP_HINT}
+        </p>
+      )}
 
       <div class="table-wrap">
         <table>
@@ -324,6 +333,7 @@ export function Lamps() {
             <col />
             <col style="width:88px" />
             <col style="width:96px" />
+            {node !== null && <col style="width:110px" />}
             <col style="width:150px" />
             <col style="width:210px" />
             <col style="width:236px" />
@@ -335,6 +345,7 @@ export function Lamps() {
               <th>Name</th>
               <th>Binding</th>
               <th>HA entity</th>
+              {node !== null && <th>Cluster lamp</th>}
               <th>State</th>
               <th>Level</th>
               <th class="acts-col"></th>

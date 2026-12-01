@@ -24,6 +24,7 @@ pub(crate) mod cluster_copies;
 mod cluster_inputs;
 mod cluster_lamps;
 pub(crate) mod cluster_parts;
+pub(crate) mod cluster_placement;
 pub(crate) mod cluster_records;
 pub(crate) mod cluster_settings;
 pub(crate) mod display_settings;
@@ -40,12 +41,12 @@ mod withheld_slices;
 
 pub use persistence_slices::{
     decode_persistence_blob, decode_versioned_slice, encode_persistence_blob, PersistableAdapterRow,
-    PersistableAdapterSlice, PersistableDaliSettingsSlice, PersistableGroupMatrixRow,
+    PersistableAdapterSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableGroupMatrixRow,
     PersistableRedundancySettingsSlice,
     PersistableGroupRecord, PersistableGroupsSlice, PersistableHomeAssistantSettingsSlice,
     PersistablePhysicalDeviceRecord, PersistablePhysicalDevicesSlice, PersistablePollerSettingsSlice,
     PersistableSceneSlice, PersistableVirtualLampsSlice, PersistableVlRecord, PersistenceEnvelope,
-    ADAPTERS_SLICE_VERSION, DALI_SETTINGS_SLICE_VERSION, GROUPS_SLICE_VERSION,
+    ADAPTERS_SLICE_VERSION, CLUSTER_SETTINGS_SLICE_VERSION, DALI_SETTINGS_SLICE_VERSION, GROUPS_SLICE_VERSION,
     HCL_SCHEDULES_SLICE_VERSION, HOME_ASSISTANT_SETTINGS_SLICE_VERSION,
     PHYSICAL_DEVICES_SLICE_VERSION, POLLER_SETTINGS_SLICE_VERSION,
     REDUNDANCY_SETTINGS_SLICE_VERSION, SCENES_SLICE_VERSION,

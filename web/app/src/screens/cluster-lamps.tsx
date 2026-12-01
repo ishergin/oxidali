@@ -14,6 +14,8 @@ import {
   type LampsRead,
   LAMPS_PENDING,
   NO_CHANGE_MS,
+  NOT_SHARED_CHIP,
+  NOT_SHARED_HINT_TAIL,
   type Pick,
   type PickOutcome,
   type Sent,
@@ -24,8 +26,9 @@ import {
   lampTotals,
   levelTarget,
   movedLampNodes,
-  nodeAccepts,
   noChangeText,
+  nodeLampsHref,
+  openNodeText,
   runSelection,
   selectionLine,
   sendLamp,
@@ -122,7 +125,7 @@ interface Ctx {
   toggle: (key: string) => void
   command: (row: LampRow, body: TargetStateRequest) => Promise<boolean>
   channelName: (n: number) => string
-  accepts: (node: number) => boolean | null
+  lampsHref: (node: number) => string | null
 }
 
 const MARK_WORD = { written: '', waiting: 'waiting', leaving: 'leaving' } as const
@@ -189,8 +192,28 @@ function Level({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean }) 
   )
 }
 
+function NotShared({ ctx, node }: { ctx: Ctx; node: number }) {
+  const href = ctx.lampsHref(node)
+  return (
+    <>
+      <Chip cls="muted">{NOT_SHARED_CHIP}</Chip>{' '}
+      <span class="unit notshared">
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {openNodeText(node)}
+          </a>
+        ) : (
+          openNodeText(node)
+        )}
+        {NOT_SHARED_HINT_TAIL}
+      </span>
+    </>
+  )
+}
+
 function Control({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean }) {
-  if (row.view.shown.kind === 'unbound') return <span class="unit">bound on the node's Virtual lamps screen</span>
+  if (row.view.control === 'unbound') return <span class="unit">bound on the node's Virtual lamps screen</span>
+  if (row.view.control === 'not_shared') return <NotShared ctx={ctx} node={row.node} />
   const off = !row.view.commandable
   const send = (body: TargetStateRequest) => void ctx.command(row, body)
   return (
@@ -241,7 +264,7 @@ function RowNotes({ ctx, row, stuck }: { ctx: Ctx; row: LampRow; stuck: boolean 
         <tr class="rownote">
           <td />
           <td colSpan={COLUMNS - 1} role="status">
-            {noChangeText(row.node, ctx.accepts(row.node))}
+            {noChangeText(row.node)}
           </td>
         </tr>
       )}
@@ -274,7 +297,7 @@ function Row({ ctx, row, faded }: { ctx: Ctx; row: LampRow; faded: boolean }) {
         </td>
         <td class="acts-col">
           <Control ctx={ctx} row={row} stuck={stuck} />
-          {row.lamp.bound && (
+          {row.view.ruleButton && (
             <RuleButton target={{ kind: 'lamp', node: row.node, lamp: row.lamp.cluster_address.lamp, adapter: row.lamp.cluster_address.adapter }} name={row.name} />
           )}
         </td>
@@ -538,7 +561,7 @@ function LampsList({ me, readOnly, status, channels, addToChannel }: TabProps) {
   const sel = useSelection(groups.flatMap((g) => g.rows), me, c)
   const shown = filterLampGroups(groups, query)
   const channelName = (n: number) => channels.find((r) => r.number === n)?.name ?? ''
-  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command, channelName, accepts: (node: number) => nodeAccepts(status, node) }
+  const ctx: Ctx = { me, readOnly, now, reads: feed.reads, sent: c.sent, errs: c.errs, selected: sel.selected, toggle: sel.toggle, command: c.command, channelName, lampsHref: (node: number) => nodeLampsHref(status, node) }
   const rows = new Map(groups.flatMap((g) => g.rows.map((r) => [r.key, r.lamp] as const)))
   const lampsOf = (keys: string[]) => keys.flatMap((k) => (rows.has(k) ? [rows.get(k) as ClusterLamp] : []))
   return (
