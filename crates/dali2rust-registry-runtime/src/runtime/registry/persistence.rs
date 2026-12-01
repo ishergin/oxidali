@@ -274,6 +274,9 @@ impl crate::runtime::registry::store::RegistryStore {
                 hydrate(self, slices, sink);
             }
         }
+        if reading.reads(SliceKey::ClusterSettings) && !reading.reads(SliceKey::ClusterPlacement) {
+            self.settle_accept_single_lamps();
+        }
     }
 
     fn hydrate_adapter(
@@ -1192,7 +1195,7 @@ fn hydrate_cluster_placement_slice(store: &RegistryStore, slices: &dyn SliceStor
     match outcome {
         SlotOutcome::Loaded => {
             info!("persistence: loaded cluster placement");
-            store.forget_accept_single_lamps();
+            store.settle_accept_single_lamps();
         }
         SlotOutcome::Missing | SlotOutcome::Rejected => carry_accept_single_lamps(store),
         SlotOutcome::Unread => {}

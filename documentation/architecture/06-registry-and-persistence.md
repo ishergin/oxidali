@@ -281,10 +281,15 @@ filtered: they address one device.
   cluster settings slice still stores makes every existing lamp a cluster lamp, and so
   does a slot that does not decode. The stored value is cleared only after a placement
   write has succeeded, so a failed write carries it again on the next start and it
-  happens once, on a node without lamps too. A start that finds the placement stored
-  only forgets the value in memory, so a standby never rewrites a copy it pulled; a
-  value left stored beside a placement — power lost between the two writes, or an old
-  backup of the settings imported — is inert while the placement reads. While the
+  happens once, on a node without lamps too. A value left stored beside a placement —
+  power lost between the two writes, a failed settings write, or an old backup of the
+  settings imported — is inert while the placement reads. Every hydration that finds the
+  placement stored — a start, an import or a pull — and a later read of the settings
+  beside a placement already read clear it: a node that pulls its settings from a peer
+  (`should_pull`, judged from its own redundancy and DALI settings, so a node that has
+  not read them counts as one that does not pull) clears it in memory only and leaves
+  the copy it pulled, every other node writes the settings back with it cleared. A
+  standby promoted at runtime keeps the stored value until such a hydration. While the
   cluster settings slice or any virtual-lamp slice is unread, the carry-over waits and
   the placement is held back like an unread slice: edits to it stay in memory unsaved,
   and the re-read that settles those slices carries the value over on top of them. A

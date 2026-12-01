@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
 };
-use dali2rust_domain::registry::GROUP_COUNT;
+use dali2rust_domain::registry::{should_pull, GROUP_COUNT};
 use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
 use super::groups::VIRTUAL_LAMP_COUNT;
@@ -195,8 +195,18 @@ impl RegistryStore {
         Carry::Carried
     }
 
-    pub(crate) fn forget_accept_single_lamps(&self) {
-        self.write_inner().cluster_legacy_accept_single_lamps = false;
+    pub(crate) fn settle_accept_single_lamps(&self) {
+        if self.pulls_from_a_peer() {
+            self.write_inner().cluster_legacy_accept_single_lamps = false;
+        } else {
+            self.spend_accept_single_lamps();
+        }
+    }
+
+    fn pulls_from_a_peer(&self) -> bool {
+        let g = self.read_inner();
+        let redundancy = &g.redundancy_settings;
+        should_pull(redundancy.enabled, g.dali_settings.application_active, &redundancy.peer_url)
     }
 
     pub(crate) fn spend_accept_single_lamps(&self) {

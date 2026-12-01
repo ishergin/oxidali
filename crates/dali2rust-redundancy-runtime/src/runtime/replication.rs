@@ -1,6 +1,7 @@
 use dali2rust_api::http::handlers::config_transfer::{
     parse_slice_manifest, SliceManifestEntry,
 };
+pub use dali2rust_domain::registry::should_pull;
 use dali2rust_platform::http_fetch::{FetchError, HttpFetch};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,11 +23,6 @@ pub fn slices_to_pull(peer: &[SliceDigest], local: &[SliceDigest]) -> Vec<String
         })
         .map(|row| row.name.clone())
         .collect()
-}
-
-#[must_use]
-pub fn should_pull(enabled: bool, application_active: bool, peer_url: &str) -> bool {
-    enabled && !application_active && !peer_url.is_empty()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
