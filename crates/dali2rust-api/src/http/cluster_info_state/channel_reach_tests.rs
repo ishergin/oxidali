@@ -145,3 +145,16 @@ fn the_own_group_names_its_channel_unless_its_part_is_an_orphan() {
     assert_eq!(ClusterView::read(&orphan).own_group_channel(0, GROUP), None, "a part whose channel is gone");
     assert_eq!(ClusterView::read(&orphan).own_group_channels().count(), 0);
 }
+
+#[test]
+fn a_lamp_lit_without_a_group_command_lights_the_rules_reading_and_not_the_display() {
+    let self_lit = ClusterGroupLitView { commanded: false, ..LIT };
+    let nodes = Nodes { lit: [self_lit, DARK, DARK, DARK], ..Nodes::dark() };
+    let view = ClusterView::read(&nodes);
+    let record = view.record(ClusterRecordKind::Channel, RECORD).expect("the record");
+    assert_eq!(view.channel_state(&record).on, None, "the display needs a command");
+    assert_eq!((view.lamps_on(&record, false), view.lamps_on(&record, true)), (Some(true), Some(true)));
+    let silent_lit = Nodes { lit: [DARK, DARK, self_lit, DARK], ..Nodes::dark() };
+    let view = ClusterView::read(&silent_lit);
+    assert_eq!((view.lamps_on(&record, false), view.lamps_on(&record, true)), (None, Some(false)), "a silent node's lamps are not believed");
+}

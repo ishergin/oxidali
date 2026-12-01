@@ -197,7 +197,7 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     And the cluster hub should carry no command from this controller within 1000 ms
 
   @id:CLU-309
-  Scenario: A rule on a group linked to a channel fires on the channel's all_off, and group(n, local) on its own wire
+  Scenario: A rule on a group linked to a channel fires on the channel's all_off and on a member lit without a group command, and group(n, local) on its own wire
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And physical device 0 reports membership of group 7 read from the gear
     When I PUT JSON {"power":"off"} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
@@ -218,10 +218,11 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     And the rule "own off" should have fired 0 times
     When I PUT JSON {"power":"on","level":200} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
     Then the rule "own on" eventually has fired 1 time
+    And the rule "linked on" eventually has fired 1 time
     When I POST JSON {} to "/api/v1/rules/barrier/run"
     Then the rule "barrier" eventually has fired 1 time
     And the rule "linked off" should have fired 1 time
-    And the rule "linked on" should have fired 0 times
+    And the rule "linked on" should have fired 1 time
 
   @id:CLU-310
   Scenario: A group read as reachable does not wait for a silent neighbour, and the cluster reading says why it is unknown

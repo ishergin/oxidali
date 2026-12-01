@@ -104,7 +104,7 @@ pub fn ha_identity_dto(controller_id: &str, discovery_prefix: &str, adapter: u8,
 }
 
 pub const fn channel_state_dto(view: ChannelStateView) -> ClusterChannelStateDto {
-    let ChannelStateView { on, lit, known, members, parts_unknown } = view;
+    let ChannelStateView { on, lit, known, members, parts_unknown, .. } = view;
     ClusterChannelStateDto { on, lit, known, members, parts_unknown }
 }
 

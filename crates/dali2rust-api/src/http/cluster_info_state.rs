@@ -278,6 +278,11 @@ impl<'a> ClusterView<'a> {
         self.channel_view(record, true)
     }
 
+    #[must_use]
+    pub fn lamps_on(&self, record: &ClusterRecordDto, reachable_only: bool) -> Option<bool> {
+        self.channel_view(record, reachable_only).lamps_on
+    }
+
     fn channel_view(&self, record: &ClusterRecordDto, reachable_only: bool) -> ChannelStateView {
         let kind = ClusterRecordKind::Channel;
         let held = || self.record_parts(kind, record).filter(|held| held.link != ClusterPartLink::Orphan);

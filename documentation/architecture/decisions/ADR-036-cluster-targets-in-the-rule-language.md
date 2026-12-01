@@ -90,8 +90,8 @@ cluster is on, the reading is the channel's aggregate; otherwise it is the own w
 optional second argument chooses the reading:
 
 - `group(n)` is `group(n, cluster)`: every part of the channel. `any_on` holds once a
-  known part is lit; `all_off` only when every part is known and dark; anything else is
-  unknown.
+  fresh part has a lit member, whether or not its group was commanded; `all_off` only when
+  every part is known and dark; anything else is unknown.
 - `group(n, reachable)`: the parts of the nodes heard now, this node's own included. A
   silent neighbour's part leaves the reading, so `all_off` does not wait for it, and its
   last lit count is not believed.
@@ -110,9 +110,11 @@ address or failed to bind reads its own wire. A part proven an orphan is no part
 group reads its own wire. A part whose record cannot be found is not the own wire either:
 the part still says the group belongs to a channel, and the reading is refused with
 `cluster_target_unknown`. A node the presence has forgotten holds no parts, so its part
-leaves both readings. This node's part is lit only while its group was commanded on, as
-for every part: a member lamp switched on by itself leaves the part unknown, so the
-channel is unknown, not lit, and `group(n, local)` is the reading that sees that lamp.
+leaves both readings. Rules read a part from its four counts — commanded, lit, known and
+members — without the command: a member lamp switched on by itself, or through another
+group it belongs to, makes the channel `any_on`, as it makes an unlinked group `any_on`.
+The display of a channel keeps ADR-035's rule, which needs a command; the two verdicts
+read the same counts, and no frame, slice or setting carries the second.
 
 An unknown reading makes the condition false, with `cluster_state_unknown` in the dry-run
 probe, and a value unevaluable. A trigger compares the reading with its last known value
@@ -206,9 +208,10 @@ cache. The editor may offer a name and write the address.
   cluster lamps. The reading of a group or channel is a field of the group and channel
   kinds, not a kind of its own.
 - A rule written for a local group reads the channel once its group is linked, without
-  an edit; what it sees changes with that: the neighbours' parts count, and a member
-  lamp switched on by itself is unknown there. A rule that must see only the own wire
+  an edit, and the neighbours' parts count in it. A rule that must see only the own wire
   says `local`.
+- A channel can be `any_on` for rules while Home Assistant shows it off: a lamp lit
+  without a command lights the first and not the second.
 - A rule can name a target that never exists; it is refused at each execution with its
   cause, not at the save.
 - The forms the language takes are in

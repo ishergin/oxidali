@@ -2345,10 +2345,7 @@ impl RulesClusterPort for RulesClusterBridge {
 
 fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> ClusterRead<ClusterChannelReading> {
     let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
-    let on = match reads {
-        ReadScope::Reachable => view.reachable_channel_state(&record).on,
-        ReadScope::Cluster | ReadScope::Local => view.channel_state(&record).on,
-    };
+    let on = view.lamps_on(&record, reads == ReadScope::Reachable);
     Ok(ClusterChannelReading { record: rules_record_ref(&record), on })
 }
 
