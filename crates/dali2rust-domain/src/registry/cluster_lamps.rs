@@ -87,6 +87,7 @@ pub struct ChannelPartLit {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ChannelStateView {
     pub on: Option<bool>,
+    pub lamps_on: Option<bool>,
     pub lit: u8,
     pub known: u8,
     pub members: u8,
@@ -100,15 +101,34 @@ impl ChannelPartLit {
         Self { lit: Some(lit), fresh: true }
     }
 
-    fn verdict(self) -> Option<bool> {
+    fn verdict(self, lit_needs_command: bool) -> Option<bool> {
         let lit = self.lit.filter(|_| self.fresh)?;
-        if lit.commanded && lit.lit > 0 {
+        if (lit.commanded || !lit_needs_command) && lit.lit > 0 {
             Some(true)
         } else if lit.members > 0 && lit.lit == 0 && lit.known == lit.members {
             Some(false)
         } else {
             None
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Tally {
+    any_on: bool,
+    all_off: bool,
+}
+
+impl Tally {
+    const EMPTY: Self = Self { any_on: false, all_off: true };
+
+    fn add(&mut self, verdict: Option<bool>) {
+        self.any_on |= verdict == Some(true);
+        self.all_off &= verdict == Some(false);
+    }
+
+    fn on(self, any: bool) -> Option<bool> {
+        if self.any_on { Some(true) } else { (any && self.all_off).then_some(false) }
     }
 }
 
@@ -127,16 +147,17 @@ impl ChannelStateView {
 
 pub fn channel_state(parts: impl IntoIterator<Item = ChannelPartLit>) -> ChannelStateView {
     let mut view = ChannelStateView::default();
-    let (mut any_on, mut all_off, mut any) = (false, true, false);
+    let (mut display, mut lamps, mut any) = (Tally::EMPTY, Tally::EMPTY, false);
     for part in parts {
         any = true;
-        let verdict = part.verdict();
-        any_on |= verdict == Some(true);
-        all_off &= verdict == Some(false);
+        let verdict = part.verdict(true);
+        display.add(verdict);
+        lamps.add(part.verdict(false));
         view.parts_unknown = view.parts_unknown.saturating_add(u8::from(verdict.is_none()));
         view.count(part);
     }
-    view.on = if any_on { Some(true) } else { (any && all_off).then_some(false) };
+    view.on = display.on(any);
+    view.lamps_on = lamps.on(any);
     view
 }
 
@@ -164,6 +185,23 @@ mod tests {
         assert_eq!(channel_state([commanded_dark]).on, Some(false), "a command alone is not on");
         assert_eq!(channel_state([lit_uncommanded]).on, None, "a lit member alone is not on, nor off");
         assert_eq!(channel_state([commanded_dark, lit_uncommanded]).on, None, "nor are they across nodes");
+    }
+
+    #[test]
+    fn a_lit_member_without_a_command_lights_the_rules_reading_but_not_the_display() {
+        let lit_uncommanded = part(false, 1, 1, true);
+        let state = channel_state([lit_uncommanded, part(false, 0, MEMBERS, true)]);
+        assert_eq!((state.on, state.lamps_on), (None, Some(true)));
+        assert_eq!(channel_state([part(true, 1, 1, true)]).lamps_on, Some(true), "a commanded lit part too");
+    }
+
+    #[test]
+    fn the_rules_reading_needs_a_fresh_part_with_a_lit_member() {
+        assert_eq!(channel_state([part(false, 1, 1, false)]).lamps_on, None, "a stale lit part proves nothing");
+        assert_eq!(channel_state([part(true, 0, MEMBERS - 1, true)]).lamps_on, None, "a command without a lit member");
+        assert_eq!(channel_state([ChannelPartLit::UNHEARD, part(false, 0, MEMBERS, true)]).lamps_on, None, "a silent part");
+        assert_eq!(channel_state([part(false, 0, MEMBERS, true)]).lamps_on, Some(false), "every member known dark");
+        assert_eq!(channel_state([]).lamps_on, None);
     }
 
     #[test]

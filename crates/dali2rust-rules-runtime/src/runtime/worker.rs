@@ -204,6 +204,7 @@ impl RulesWorker {
         match self.try_commit(correlation_id, commit, staged) {
             Ok(()) => {
                 self.counters.commits_applied.fetch_add(1, Ordering::Relaxed);
+                self.reload_engine_if_moved();
                 self.signal(correlation_id, None);
                 self.publish_changed();
             }
@@ -326,6 +327,14 @@ impl RulesWorker {
         self.feed_cluster_edges();
         self.pending.expire(self.world.now_ms());
         self.feed(crate::runtime::engine::EngineInput::Tick, None);
+    }
+
+    fn take_state_baselines(&mut self) {
+        let edges = self.funnel.group_edges(self.world.as_ref());
+        for input in edges {
+            self.feed(input, None);
+        }
+        self.feed_cluster_edges();
     }
 
     fn feed_cluster_edges(&mut self) {
@@ -465,6 +474,7 @@ impl RulesWorker {
             hcl: crate::runtime::engine::hcl_per_target(self.world.hcl()),
             hcl_schedules: self.world.hcl_schedules(),
             cluster: self.cluster.clone(),
+            linked: crate::runtime::engine::LinkedCache::default(),
         }
     }
 
@@ -541,13 +551,13 @@ impl RulesWorker {
         self.store.retain_runtime(doc.compiled.as_ref());
         self.engine.set_rules(doc.compiled, self.world.now_ms());
         self.follow_engine_watches();
+        self.take_state_baselines();
         self.store_engine_cells();
     }
 
     fn follow_engine_watches(&mut self) {
         self.funnel.set_watch_groups(self.engine.watches_groups());
-        let (lamps, channels) = self.engine.cluster_watch();
-        self.funnel.set_cluster_watch(super::funnel::ClusterWatch { lamps, channels });
+        self.funnel.set_cluster_watch(self.engine.cluster_watch());
     }
 
     fn reload_engine_if_moved(&mut self) {
@@ -559,6 +569,7 @@ impl RulesWorker {
         self.store.retain_runtime(doc.compiled.as_ref());
         self.engine.set_rules(doc.compiled, self.world.now_ms());
         self.follow_engine_watches();
+        self.take_state_baselines();
         self.store_engine_cells();
     }
 

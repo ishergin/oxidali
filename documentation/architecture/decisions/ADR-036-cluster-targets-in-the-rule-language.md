@@ -81,6 +81,52 @@ the `NameResolver` never learn the node number. One document therefore compiles 
 renumbered node needs no recompile. A node does not receive its own events from the
 network, and the sender refuses a lamp command naming its own node.
 
+### A group linked to a channel reads the channel
+
+A group of this node that holds a part of a channel is that channel wherever a rule reads
+its state: a trigger (`becomes any_on`, `becomes all_off`), a condition (`any_on`,
+`all_off`) and a value (`.any_on`, `.all_off`). While the group holds a part and the
+cluster is on, the reading is the channel's aggregate; otherwise it is the own wire. An
+optional second argument chooses the reading:
+
+- `group(n)` is `group(n, cluster)`: every part of the channel. `any_on` holds once a
+  fresh part has a lit member, whether or not its group was commanded; `all_off` only when
+  every part is known and dark; anything else is unknown.
+- `group(n, reachable)`: the parts of the nodes heard now, this node's own included. A
+  silent neighbour's part leaves the reading, so `all_off` does not wait for it, and its
+  last lit count is not believed.
+- `group(n, local)`: the own wire, always.
+
+`cluster.channel(n)` takes `cluster` and `reachable`; `local` is refused there, since the
+own part is `group(n, local)`. The argument is written only where a rule reads state: an
+action target, an HCL target and `member_count`, which counts the own wire's members,
+refuse it. Actions do not change: a rule's action on a group reaches the channel only
+through the `Rules` source of forwarding.
+
+The group reads its channel while the cluster's socket is bound: enabled, with an
+address and bound, the standby included. A node still listening or waiting reads the
+channel, which is unknown until its neighbours are heard; a node that is off, has no
+address or failed to bind reads its own wire. A part proven an orphan is no part, and the
+group reads its own wire. A part whose record cannot be found is not the own wire either:
+the part still says the group belongs to a channel, and the reading is refused with
+`cluster_target_unknown`. A node the presence has forgotten holds no parts, so its part
+leaves both readings. Rules read a part from its four counts — commanded, lit, known and
+members — without the command: a member lamp switched on by itself, or through another
+group it belongs to, makes the channel `any_on`, as it makes an unlinked group `any_on`.
+The display of a channel keeps ADR-035's rule, which needs a command; the two verdicts
+read the same counts, and no frame, slice or setting carries the second.
+
+An unknown reading makes the condition false, with `cluster_state_unknown` in the dry-run
+probe, and a value unevaluable. A trigger compares the reading with its last known value
+(see the engine below); its baseline is dropped when the group's part moves to another
+channel, the group is unlinked, the cluster stops reading channels, or the channel's
+record cannot be found or carries another birth mark, so a change of source is no edge. A group read from its channel is a cluster trigger for the standby: it does not
+fire there.
+
+The argument is an addition no stored text contains: saved documents compile to the
+same rules, the projection names `reads` only when it is not `cluster`, rules persist as
+source text, so no slice version moves, and no node setting is added.
+
 ### No names in an address
 
 A cluster address is numbers only. Another node renames its lamps and devices without
@@ -109,8 +155,14 @@ cache. The editor may offer a name and write the address.
   first report being the baseline, as for a local sensor; a neighbour that falls silent
   loses that baseline and its last light value, so its return is a new baseline, while an
   instance missing from its announced inventory keeps them.
-- An unknown state wakes no trigger — the step from unknown to known after a boot, after
-  a node returns or at a refresh is not an edge — and makes a condition false.
+- An unknown state wakes no trigger and makes a condition false. For a lamp the step
+  from unknown to known after a boot, after a node returns or at a refresh is not an
+  edge. A channel's reading — `cluster.channel(n)` and a linked group's — keeps its last
+  known value across an unknown gap, so the first known value after it is an edge when it
+  differs: `all_off` under `cluster` fires when the silent neighbour is heard again dark,
+  and a neighbour that returns with its part lit fires `any_on`; a record that cannot be
+  found drops it, and a record recreated under the same number starts a new one. A loaded rule takes the baselines of its groups and cluster targets when
+  it loads, so the first change after the load is an edge.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
   when that state is unknown; a channel's `toggle` decides by its lit members.
 - The chain's depth travels in the command frame. A command of the rules class is
@@ -155,7 +207,13 @@ cache. The editor may offer a name and write the address.
   so the engine's frames do not grow. A test pins the sizes on the host.
 - Eight trigger kinds, six condition kinds and one action kind join the registries; a
   cluster light action reuses the local `LightOp`, so a verb added for lamps is a verb for
-  cluster lamps.
+  cluster lamps. The reading of a group or channel is a field of the group and channel
+  kinds, not a kind of its own.
+- A rule written for a local group reads the channel once its group is linked, without
+  an edit, and the neighbours' parts count in it. A rule that must see only the own wire
+  says `local`.
+- A channel can be `any_on` for rules while Home Assistant shows its state unknown: a
+  lamp lit without a command lights the first and leaves the second unknown.
 - A rule can name a target that never exists; it is refused at each execution with its
   cause, not at the save.
 - The forms the language takes are in

@@ -27,7 +27,7 @@ async fn given_two_discovered_devices(world: &mut DaliWorld) {
     wait_for_operation_status(world, "succeeded");
 }
 
-// VL-036 VL-102 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-100 CLU-209 CLU-211 CLU-306 CLU-307 CLU-362
+// VL-036 VL-102 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-100 CLU-209 CLU-211 CLU-306 CLU-307 CLU-362 CLU-309 CLU-310
 #[given(regex = r"^physical device (\d+) reports membership of group (\d+) read from the gear$")]
 async fn given_device_reports_group_membership(world: &mut DaliWorld, short: u8, group_id: u8) {
     read_groups_membership_from_gear(world, short, 1u16 << group_id);

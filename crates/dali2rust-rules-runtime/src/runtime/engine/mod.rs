@@ -5,23 +5,26 @@ mod cluster_match;
 mod counters;
 mod eval;
 mod exec;
+mod group_read;
 mod input;
 mod matching;
 mod outcome;
 mod state;
+mod watch;
 mod wheel;
 mod world;
 
 pub use counters::EngineCountersSnapshot;
 pub use input::{EngineInput, InputEventKind};
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
+pub use watch::ClusterWatch;
 pub use state::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
 pub use world::{
-    hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState,
+    hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState, LinkedCache,
     SunTimes, WallTime, WorldSnapshot,
 };
 
-use dali2rust_rules_model::{InputRef, RuleSet, Trigger, TriggerKind};
+use dali2rust_rules_model::{InputRef, RuleSet, TriggerKind};
 
 use activate::{activate, Mode};
 use counters::{bump, EngineCounters, EngineGauges};
@@ -116,26 +119,8 @@ impl Engine {
     }
 
     #[must_use]
-    pub fn cluster_watch(&self) -> (Vec<(u8, u8, u8)>, Vec<u8>) {
-        let mut lamps = Vec::new();
-        let mut channels = Vec::new();
-        let triggers = self.rules.iter().flat_map(|set| set.rules.iter()).flat_map(|rule| rule.triggers.iter());
-        for trigger in triggers {
-            match trigger {
-                Trigger::ClusterLampTurns { lamp, .. } | Trigger::ClusterLampLevelCross { lamp, .. } => {
-                    let at = lamp.lamp();
-                    let key = (lamp.node(), at.adapter_id, u8::try_from(at.id).unwrap_or(u8::MAX));
-                    if !lamps.contains(&key) {
-                        lamps.push(key);
-                    }
-                }
-                Trigger::ClusterChannelBecomes { channel, .. } if !channels.contains(&channel.number()) => {
-                    channels.push(channel.number());
-                }
-                _ => {}
-            }
-        }
-        (lamps, channels)
+    pub fn cluster_watch(&self) -> ClusterWatch {
+        ClusterWatch::of(self.rules.as_ref())
     }
 
     pub fn stat_counts(&self) -> impl Iterator<Item = (&str, u32)> + Clone {
@@ -181,9 +166,9 @@ fn on_external(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOu
     let depth = input_chain_depth(env, input);
     let ctx = event_ctx(input);
     for idx in wheel::name_order(env.rules) {
-        let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol, env.world.own_node());
+        let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol, env.world);
         let Some(kind) = hit else { continue };
-        if kind.is_cluster() && !env.world.controller_active {
+        if (kind.is_cluster() || input.comes_from_the_cluster()) && !env.world.controller_active {
             continue;
         }
         if !env.enabled.get(idx).copied().unwrap_or(false) {
@@ -279,7 +264,9 @@ fn event_ctx(input: &In<'_>) -> EventCtx {
     match input {
         In::ClusterInputEvent { .. } => event_ctx(&cluster_match::local_input(input)),
         In::ClusterLampChanged { level, .. } => EventCtx { value: level.map(i64::from), ..EventCtx::default() },
-        In::ClusterChannelChanged { any_on, .. } => EventCtx { value: Some(i64::from(*any_on)), ..EventCtx::default() },
+        In::ClusterChannelChanged { any_on, .. } | In::LinkedGroupChanged { any_on, .. } => {
+            EventCtx { value: Some(i64::from(*any_on)), ..EventCtx::default() }
+        }
         In::ClusterCommandSeen { target: dali2rust_contracts::msg::ClusterHintTarget::Scene { scene, .. }, .. } => {
             EventCtx { value: Some(i64::from(*scene)), ..EventCtx::default() }
         }

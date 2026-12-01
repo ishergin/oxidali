@@ -1,4 +1,4 @@
-use crate::refs::{GroupRef, InputRef, LampRef};
+use crate::refs::{GroupRef, InputRef, LampRef, ReadScope};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +95,16 @@ pub enum Reading {
     LampCct { lamp: LampRef },
     LampIsOn { lamp: LampRef },
     LampLastLevel { lamp: LampRef },
-    GroupAnyOn { group: GroupRef },
-    GroupAllOff { group: GroupRef },
+    GroupAnyOn {
+        group: GroupRef,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
+    },
+    GroupAllOff {
+        group: GroupRef,
+        #[serde(skip_serializing_if = "ReadScope::is_default")]
+        reads: ReadScope,
+    },
     GroupMemberCount { group: GroupRef },
     InputOccupied { input: InputRef },
     InputLight { input: InputRef },

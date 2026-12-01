@@ -1,7 +1,9 @@
 use dali2rust_rules_model::{
-    Cmp, Condition, GroupAggregate, HclState, Reading, RuleSet, SolarEvent, TimeBound, ValueExpr,
-    VarOperand, VarValue, Weekday,
+    Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, RuleSet, SolarEvent, TimeBound,
+    ValueExpr, VarOperand, VarValue, Weekday,
 };
+
+use super::group_read::{channel_read, holds};
 
 use super::outcome::PartialReason;
 use super::state::{EventCtx, Volatile, INPUT_VALUE_MASK_10BIT};
@@ -36,11 +38,9 @@ fn eval_reading(env: &EvalEnv<'_>, reading: &Reading) -> EvalResult<i64> {
         | Reading::LampCct { lamp }
         | Reading::LampIsOn { lamp }
         | Reading::LampLastLevel { lamp } => lamp_reading(env, reading, lamp.adapter_id, lamp.id),
-        Reading::GroupAnyOn { group }
-        | Reading::GroupAllOff { group }
-        | Reading::GroupMemberCount { group } => {
-            group_reading(env, reading, group.adapter_id, group.id)
-        }
+        Reading::GroupAnyOn { group, reads } => group_aggregate_reading(env, reading, group, *reads),
+        Reading::GroupAllOff { group, reads } => group_aggregate_reading(env, reading, group, *reads),
+        Reading::GroupMemberCount { group } => group_reading(env, reading, group.adapter_id, group.id),
         Reading::InputOccupied { input }
         | Reading::InputLight { input }
         | Reading::InputPosition { input }
@@ -65,6 +65,17 @@ fn lamp_reading(env: &EvalEnv<'_>, reading: &Reading, adapter: u8, id: u16) -> E
         Reading::LampIsOn { .. } => Ok(i64::from(lamp.is_on)),
         _ => lamp.last_level.map(i64::from).ok_or(Unevaluable),
     }
+}
+
+fn group_aggregate_reading(env: &EvalEnv<'_>, reading: &Reading, group: &GroupRef, reads: ReadScope) -> EvalResult<i64> {
+    let Some(lit) = channel_read(env.world, group, reads) else {
+        return group_reading(env, reading, group.adapter_id, group.id);
+    };
+    let state = match reading {
+        Reading::GroupAnyOn { .. } => GroupAggregate::AnyOn,
+        _ => GroupAggregate::AllOff,
+    };
+    lit.map(|lit| i64::from(holds(state, lit))).map_err(|_| Unevaluable)
 }
 
 fn group_reading(env: &EvalEnv<'_>, reading: &Reading, adapter: u8, id: u16) -> EvalResult<i64> {
@@ -196,7 +207,7 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         Condition::LampCct { lamp, cmp, value } => {
             reading_cmp(env, &Reading::LampCct { lamp: *lamp }, *cmp, value)
         }
-        Condition::GroupState { group, state } => group_state_cond(env, group, *state),
+        Condition::GroupState { group, state, reads } => group_state_cond(env, group, *state, *reads),
         Condition::InputOccupancy { input, occupied } => {
             let left = eval_reading(env, &Reading::InputOccupied { input: *input })?;
             Ok((left != 0) == *occupied)
@@ -226,6 +237,9 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
 }
 
 pub(crate) fn false_because(env: &EvalEnv<'_>, condition: &Condition) -> Option<PartialReason> {
+    if let Condition::GroupState { group, reads, .. } = condition {
+        return channel_read(env.world, group, *reads).and_then(Result::err);
+    }
     if !condition.names_a_cluster_target() {
         return None;
     }
@@ -268,11 +282,10 @@ fn reading_cmp(env: &EvalEnv<'_>, reading: &Reading, cmp: Cmp, value: &ValueExpr
     Ok(compare_i64(cmp, left, eval_value(env, value)?))
 }
 
-fn group_state_cond(
-    env: &EvalEnv<'_>,
-    group: &dali2rust_rules_model::GroupRef,
-    state: GroupAggregate,
-) -> EvalResult<bool> {
+fn group_state_cond(env: &EvalEnv<'_>, group: &GroupRef, state: GroupAggregate, reads: ReadScope) -> EvalResult<bool> {
+    if let Some(lit) = channel_read(env.world, group, reads) {
+        return Ok(lit.is_ok_and(|lit| holds(state, lit)));
+    }
     let g = env.world.group(group.adapter_id, group.id).ok_or(Unevaluable)?;
     Ok(match state {
         GroupAggregate::AnyOn => g.any_on,

@@ -212,6 +212,9 @@ impl FunnelState {
     }
 
     pub(crate) fn set_watch_groups(&mut self, on: bool) {
+        if !on {
+            self.groups.clear();
+        }
         self.watch_groups = on;
     }
 
