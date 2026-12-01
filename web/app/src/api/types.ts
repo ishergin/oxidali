@@ -390,8 +390,6 @@ export type ClusterFaceState =
   | 'pending'
   | 'publishing'
   | 'another_node_publishes'
-  | 'conflict'
-  | 'face_silent'
 
 export interface ClusterFace {
   state: ClusterFaceState

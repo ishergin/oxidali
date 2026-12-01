@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Home Assistant" subtitle="Broker endpoint, write-only password, the controller identity that roots every HA unique_id, and whether this node shows the cluster — unconfigured, connected with edits, each state of the cluster face, and the read-only standby" -->
+<!-- @dsCard group="Screens" name="Settings — Home Assistant" subtitle="Broker endpoint, write-only password, the controller identity that roots every HA unique_id, and whether this node may publish the cluster’s channels and scenes — unconfigured, connected with edits, each publisher the status can name, and the read-only standby" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -181,7 +181,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow">
         <div class="lbl">
-          <div class="n">Show the cluster</div>
+          <div class="n">Publish the cluster’s channels and scenes</div>
           <div class="d">The cluster is off on this node. Turn it on first under <a href="#">Settings › Cluster</a>.</div>
         </div>
         <div class="ctl"><span class="toggle dis"><i></i></span></div>
@@ -243,14 +243,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow">
         <div class="lbl">
-          <div class="n">Show the cluster</div>
-          <div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div>
+          <div class="n">Publish the cluster’s channels and scenes</div>
+          <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
         </div>
         <div class="ctl"><span class="toggle on"><i></i></span></div>
       </div>
       <div class="srow">
-        <div class="lbl"><div class="n">Face</div></div>
-        <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div>
+        <div class="lbl"><div class="n">Publisher</div></div>
+        <div class="ctl"><span class="verdict">Node 0</span></div>
       </div>
     </div>
   </div>
@@ -319,7 +319,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 
   <div class="footer-bar">
-    <span class="n"><b>4</b> unsaved changes · Show the cluster, Host, Username, Controller ID</span>
+    <span class="n"><b>4</b> unsaved changes · Publish the cluster’s channels and scenes, Host, Username, Controller ID</span>
     <span class="spacer"></span>
     <button class="btn ghost">Discard</button>
     <button class="btn primary" disabled title="Fix the highlighted field first">Apply</button>
@@ -327,7 +327,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Cluster face — every line the status can take</span><span class="ln"></span></div>
+  <div class="state-label"><span>Publisher — every line the status can take</span><span class="ln"></span></div>
   <div class="head">
     <h1>Home Assistant</h1>
     <span class="crumb">Settings</span>
@@ -338,34 +338,30 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow">
         <div class="lbl">
-          <div class="n">Show the cluster</div>
-          <div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div>
+          <div class="n">Publish the cluster’s channels and scenes</div>
+          <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
         </div>
         <div class="ctl"><span class="toggle on"><i></i></span></div>
       </div>
       <div class="srow">
-        <div class="lbl"><div class="n">Face</div><div class="d">publishing — this node is the face</div></div>
-        <div class="ctl"><span class="verdict ok">This controller shows the cluster</span></div>
+        <div class="lbl"><div class="n">Publisher</div><div class="d">publishing — this node publishes the cluster’s channels and scenes</div></div>
+        <div class="ctl"><span class="verdict ok">This controller</span></div>
       </div>
       <div class="srow">
-        <div class="lbl"><div class="n">Face</div><div class="d">another_node_publishes — a lower node is the face; own discovery is withdrawn</div></div>
-        <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div>
+        <div class="lbl"><div class="n">Publisher</div><div class="d">another_node_publishes — node 0 publishes them, whether or not this node has the switch on</div></div>
+        <div class="ctl"><span class="verdict">Node 0</span></div>
       </div>
       <div class="srow">
-        <div class="lbl"><div class="n">Face</div><div class="d">pending — just started, or a live neighbour’s flag not heard yet</div></div>
+        <div class="lbl"><div class="n">Publisher</div><div class="d">pending — just started, or a live neighbour’s switch not heard yet</div></div>
         <div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div>
       </div>
       <div class="srow">
-        <div class="lbl"><div class="n">Face</div><div class="d">conflict — this node wants to be the face, a lower one already is</div></div>
-        <div class="ctl"><span class="verdict warn">Node 0 already shows the cluster; this one is withdrawn</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Face</div><div class="d">face_silent — no live face; the last one went quiet</div></div>
-        <div class="ctl"><span class="verdict warn">The face (node 0) is silent; own discovery stays withdrawn</span></div>
+        <div class="lbl"><div class="n">Publisher</div><div class="d">off — no live node has the switch on, or the one that had fell silent</div></div>
+        <div class="ctl"><span class="verdict">Nobody</span></div>
       </div>
     </div>
   </div>
-  <p class="note">One <b>Face</b> row is shown at a time; the five above are its states. It follows the cluster status as it arrives, without a reload. In <b>off</b> — the cluster is not running or no node wants to be the face — the row is absent. The switch is disabled, with the reason as its description, while the cluster is off on this node; an unsaved turn of it leaves the draft when the cluster goes off.</p>
+  <p class="note">One <b>Publisher</b> row is shown at a time; the four above are its states. It follows the cluster status as it arrives, without a reload, and is absent while this node hears no cluster: the cluster is off here, or the node has no address, no port or a taken number. When the publisher falls silent, the next live node with the switch on publishes the same entities and this row names it. The switch is disabled, with the reason as its description, while the cluster is off on this node; an unsaved turn of it leaves the draft when the cluster goes off.</p>
 </div>
 
 <div class="page">
@@ -386,10 +382,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="panel">
       <h2>Cluster</h2>
       <div class="body">
-        <div class="srow"><div class="lbl"><div class="n">Show the cluster</div><div class="d">The face is the live node with the lowest number that has this on. It shows every node’s lamps, the cluster’s channels and its scenes in Home Assistant as one device.</div></div>
+        <div class="srow"><div class="lbl"><div class="n">Publish the cluster’s channels and scenes</div><div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div></div>
           <div class="ctl"><span class="toggle on"><i></i></span></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Face</div></div>
-          <div class="ctl"><span class="verdict">Node 0 shows the cluster</span></div></div>
+        <div class="srow"><div class="lbl"><div class="n">Publisher</div></div>
+          <div class="ctl"><span class="verdict">Node 0</span></div></div>
       </div>
     </div>
   </div>

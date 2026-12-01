@@ -109,10 +109,10 @@ fn assert_matches_own_golden(recorded: &str) {
 
 #[test]
 fn a_node_beside_a_face_publishes_what_it_publishes_without_a_cluster() {
-    for face in [ClusterFace::Elsewhere { node: 1 }, ClusterFace::Conflict { node: 1 }, ClusterFace::Silent { node: 1 }] {
-        let (_cluster, spawn) = spawn_in_cluster(face);
-        assert_matches_golden("ha_wire_retained", &record_session(retained_settings(), spawn), RETAINED_GOLDEN);
-    }
+    let (_cluster, spawn) = spawn_in_cluster(ClusterFace::Elsewhere { node: 1 });
+    assert_matches_golden("ha_wire_retained", &record_session(retained_settings(), spawn), RETAINED_GOLDEN);
+    let (_cluster, spawn) = spawn_in_cluster(ClusterFace::FellSilent { node: 1 });
+    assert_matches_own_golden(&record_session(retained_settings(), spawn));
 }
 
 #[test]
@@ -123,8 +123,8 @@ fn a_face_that_comes_and_goes_changes_nothing_a_node_publishes() {
         ClusterFace::Publishing,
         ClusterFace::Elsewhere { node: 1 },
         ClusterFace::Publishing,
-        ClusterFace::Silent { node: 1 },
-        ClusterFace::Conflict { node: 1 },
+        ClusterFace::FellSilent { node: 1 },
+        ClusterFace::Elsewhere { node: 1 },
     ];
     cluster.cycle_faces(&standings, STANDING_READS);
     assert_matches_own_golden(&record_session(face_settings(), spawn));

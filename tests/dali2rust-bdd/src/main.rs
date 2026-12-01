@@ -41,6 +41,16 @@ const WEB_TEST_ASSETS: &[StaticAsset] = &[
     },
 ];
 
+pub(crate) struct StackKeepAlive {
+    _runtime: Box<BusStackRuntime>,
+}
+
+impl StackKeepAlive {
+    pub(crate) fn new(runtime: Box<BusStackRuntime>) -> Self {
+        Self { _runtime: runtime }
+    }
+}
+
 #[derive(Debug, World)]
 #[world(init = Self::new)]
 pub struct DaliWorld {

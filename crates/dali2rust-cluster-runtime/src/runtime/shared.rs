@@ -113,7 +113,6 @@ pub struct PresenceState {
     pub(crate) mode: OwnMode,
     pub(crate) mac_known: bool,
     pub(crate) link: u32,
-    pub(crate) remembered_face: Option<u8>,
 }
 
 #[derive(Clone, Copy)]
@@ -402,7 +401,6 @@ impl ClusterPresence {
             state.table.marks(|board| !roster.keeps(board))
         };
         state.table.drop_marked(marks);
-        state.remember_face(now_ms, self.timing);
     }
 
     pub(crate) fn forget(&self, node: u8, now_ms: u32) -> Forgotten {
@@ -410,7 +408,6 @@ impl ClusterPresence {
         if state.roster(now_ms, self.timing).heard(node) {
             return Forgotten::StillHeard;
         }
-        state.forget_face(node);
         let timing = self.timing;
         state.table.retain(|board| board.node_no != node || board.is_live(now_ms, timing));
         Forgotten::Removed
@@ -663,7 +660,7 @@ fn hear_input(
 }
 
 fn placed_state() -> PsramBox<PresenceState> {
-    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`, `remembered_face`.
+    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`.
     unsafe {
         PsramBox::new_with(|place: &mut MaybeUninit<PresenceState>| {
             let state = place.as_mut_ptr();
@@ -675,7 +672,6 @@ fn placed_state() -> PsramBox<PresenceState> {
             ptr::addr_of_mut!((*state).mode).write(OwnMode::Off);
             ptr::addr_of_mut!((*state).mac_known).write(false);
             ptr::addr_of_mut!((*state).link).write(0);
-            ptr::addr_of_mut!((*state).remembered_face).write(None);
         })
     }
 }

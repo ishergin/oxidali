@@ -442,7 +442,7 @@ fn a_node_shows_no_face_until_it_has_run_a_liveness_window_and_then_yields_to_a_
     assert_eq!(presence.face(START_MS + TIMING.liveness_ms() - 1), ClusterFace::Pending);
     deliver(&presence, &counters, &pulse_of_epoch(1, 7, 3), presence.link(), SETTLED_MS);
     let settled_ms = START_MS + TIMING.liveness_ms();
-    assert_eq!(presence.face(settled_ms), ClusterFace::Conflict { node: 1 });
+    assert_eq!(presence.face(settled_ms), ClusterFace::Elsewhere { node: 1 });
     assert!(!presence.face_flag_unheard(settled_ms));
 }
 
@@ -460,13 +460,13 @@ fn a_neighbour_that_booted_again_has_an_unheard_flag_until_its_next_hello() {
 }
 
 #[test]
-fn a_face_that_fell_silent_is_remembered_and_a_forget_releases_it() {
+fn a_face_that_fell_silent_is_seen_fallen_until_it_is_forgotten() {
     let (presence, counters) = running_face(false);
     deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
     deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
     let silent_ms = START_MS + TIMING.liveness_ms() + 1;
     presence.prune(silent_ms);
-    assert_eq!(presence.face(silent_ms), ClusterFace::Silent { node: 1 });
+    assert_eq!(presence.face(silent_ms), ClusterFace::FellSilent { node: 1 });
     assert_eq!(presence.forget(1, silent_ms), Forgotten::Removed);
     assert_eq!(presence.face(silent_ms), ClusterFace::Off);
 }
@@ -481,19 +481,7 @@ fn the_flag_and_the_face_move_the_status_digest() {
 }
 
 #[test]
-fn a_silent_face_is_remembered_across_a_cleared_table() {
-    let (presence, counters) = running_face(false);
-    deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
-    deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);
-    presence.prune(START_MS);
-    presence.clear();
-    let silent_ms = START_MS + TIMING.liveness_ms() + 1;
-    presence.prune(silent_ms);
-    assert_eq!(presence.face(silent_ms), ClusterFace::Silent { node: 1 }, "a lost lease must not hand HA back to every node");
-}
-
-#[test]
-fn a_remembered_face_that_says_its_setting_is_off_is_released() {
+fn a_face_that_says_its_setting_is_off_has_not_fallen_silent() {
     let (presence, counters) = running_face(false);
     deliver(&presence, &counters, &pulse_of_epoch(1, 7, 1), presence.link(), START_MS);
     deliver(&presence, &counters, &hello_of_epoch(1, 7, 2, true), presence.link(), START_MS);

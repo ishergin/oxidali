@@ -18,7 +18,7 @@ import {
   haUnsavedLine,
   haWithoutCluster,
   haWritable,
-  ownFaceLine,
+  ownPublisherLine,
   showClusterRow,
 } from './home-assistant-view'
 
@@ -66,11 +66,11 @@ function Integration({ s, data, edit, readOnly }: FormProps & { data: HomeAssist
 
 function ClusterFaceCard({ s, edit, readOnly, own }: FormProps & { own: ClusterOwn | undefined }) {
   const row = showClusterRow(own)
-  const line = ownFaceLine(own)
+  const line = ownPublisherLine(own)
   return (
     <Card title="Cluster">
       <FieldRow
-        label="Show the cluster"
+        label="Publish the cluster’s channels and scenes"
         hint={
           row.toCluster ? (
             <>
@@ -88,7 +88,7 @@ function ClusterFaceCard({ s, edit, readOnly, own }: FormProps & { own: ClusterO
         />
       </FieldRow>
       {line && (
-        <FieldRow label="Face">
+        <FieldRow label="Publisher">
           <VerdictChip v={line} />
         </FieldRow>
       )}

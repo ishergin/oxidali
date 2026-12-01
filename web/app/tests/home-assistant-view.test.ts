@@ -5,8 +5,6 @@ import type { ClusterFaceState, HomeAssistantSettings } from '../src/api/types.j
 import {
   CLUSTER_OFF_REASON,
   FACE_HINT,
-  clusterPageFaceLine,
-  faceLine,
   haEdit,
   haOnRead,
   haPatch,
@@ -14,7 +12,8 @@ import {
   haUnsavedLine,
   haWithoutCluster,
   haWritable,
-  ownFaceLine,
+  ownPublisherLine,
+  publisherLine,
   showClusterRow,
 } from '../src/screens/home-assistant-view.js'
 import { own } from './cluster-fixtures.js'
@@ -38,36 +37,22 @@ const stored: HomeAssistantSettings = {
 
 const face = (state: ClusterFaceState, node: number | null = null) => ({ state, node })
 
-test('each face state reads as the line the screen shows', () => {
-  assert.equal(faceLine(face('off')), null)
-  assert.deepEqual(faceLine(face('pending')), { tone: 'plain', text: 'Waiting to hear the cluster' })
-  assert.deepEqual(faceLine(face('publishing', 1)), { tone: 'ok', text: 'This controller shows the cluster' })
-  assert.deepEqual(faceLine(face('another_node_publishes', 0)), { tone: 'plain', text: 'Node 0 shows the cluster' })
-  assert.deepEqual(faceLine(face('conflict', 2)), {
-    tone: 'warn',
-    text: 'Node 2 already shows the cluster; this one is withdrawn',
-  })
-  assert.deepEqual(faceLine(face('face_silent', 3)), {
-    tone: 'warn',
-    text: 'The face (node 3) is silent; own discovery stays withdrawn',
-  })
+test('each standing reads as the publisher the screen shows', () => {
+  assert.deepEqual(publisherLine(face('off')), { tone: 'plain', text: 'Nobody' })
+  assert.deepEqual(publisherLine(face('pending')), { tone: 'plain', text: 'Waiting to hear the cluster' })
+  assert.deepEqual(publisherLine(face('publishing', 1)), { tone: 'ok', text: 'This controller' })
+  assert.deepEqual(publisherLine(face('another_node_publishes', 0)), { tone: 'plain', text: 'Node 0' })
+  assert.equal(publisherLine(face('another_node_publishes'))?.text, 'Another node')
 })
 
-test('a state that names a node still reads when the node is not given', () => {
-  assert.equal(faceLine(face('another_node_publishes'))?.text, 'Another node shows the cluster')
-  assert.equal(faceLine(face('conflict'))?.text, 'Another node already shows the cluster; this one is withdrawn')
-  assert.equal(faceLine(face('face_silent'))?.text, 'The face is silent; own discovery stays withdrawn')
-})
-
-test('the face line follows each new cluster status, and is absent while the cluster is off', () => {
-  assert.equal(ownFaceLine(undefined), null)
-  assert.equal(ownFaceLine(own({ state: 'off', home_assistant_face: face('pending') })), null)
-  assert.equal(ownFaceLine(own({ home_assistant_face: face('pending') }))?.text, 'Waiting to hear the cluster')
-  assert.equal(
-    ownFaceLine(own({ home_assistant_face: face('publishing', 1) }))?.text,
-    'This controller shows the cluster',
-  )
-  assert.equal(ownFaceLine(own({ home_assistant_face: face('off') })), null)
+test('the publisher line follows each new cluster status, and is absent while this node hears no cluster', () => {
+  assert.equal(ownPublisherLine(undefined), null)
+  assert.equal(ownPublisherLine(own({ state: 'off', home_assistant_face: face('pending') })), null)
+  for (const state of ['no_address', 'bind_failed', 'waiting'] as const) assert.equal(ownPublisherLine(own({ state, home_assistant_face: face('off') })), null, state)
+  assert.equal(ownPublisherLine(own({ state: 'listening', home_assistant_face: face('pending') }))?.text, 'Waiting to hear the cluster')
+  assert.equal(ownPublisherLine(own({ home_assistant_face: face('pending') }))?.text, 'Waiting to hear the cluster')
+  assert.equal(ownPublisherLine(own({ home_assistant_face: face('publishing', 1) }))?.text, 'This controller')
+  assert.equal(ownPublisherLine(own({ home_assistant_face: face('off') }))?.text, 'Nobody')
 })
 
 test('the switch is offered only on a node whose cluster is on, and says why otherwise', () => {
@@ -76,12 +61,14 @@ test('the switch is offered only on a node whose cluster is on, and says why oth
   assert.deepEqual(showClusterRow(own({ state: 'off' })), { disabled: true, hint: CLUSTER_OFF_REASON, toCluster: true })
   assert.equal(showClusterRow(undefined).disabled, true)
   assert.match(FACE_HINT, /lowest number/)
+  assert.match(FACE_HINT, /Every node keeps publishing its own/)
+  assert.doesNotMatch(FACE_HINT, /every node’s lamps/)
 })
 
 test('turning the switch on is one unsaved change and reaches the patch', () => {
   const edits = haEdit(null, { show_cluster: true }, stored, false, false)
   assert.deepEqual(haPatch(edits, stored, false), { show_cluster: true })
-  assert.equal(haUnsavedLine(haPatch(edits, stored, false)), '1 unsaved change · Show the cluster')
+  assert.equal(haUnsavedLine(haPatch(edits, stored, false)), '1 unsaved change · Publish the cluster’s channels and scenes')
   assert.equal(haShown(edits, stored, false).show_cluster, true)
   assert.equal(haEdit(edits, { show_cluster: false }, stored, false, false), null)
 })
@@ -104,7 +91,7 @@ test('a draft the controller has caught up with is dropped', () => {
 test('the unsaved line counts every field the draft holds', () => {
   const one = haEdit(null, { show_cluster: true }, stored, false, false)
   const two = haEdit(one, { broker_port: 8883 }, stored, false, false)
-  assert.equal(haUnsavedLine(haPatch(two, stored, false)), '2 unsaved changes · Show the cluster, Port')
+  assert.equal(haUnsavedLine(haPatch(two, stored, false)), '2 unsaved changes · Publish the cluster’s channels and scenes, Port')
   assert.equal(haUnsavedLine({}), 'No unsaved changes')
 })
 
@@ -125,16 +112,6 @@ test('a standby takes no edit, keeps no draft and shows what the active board se
 test('an edit while Apply is in flight is not taken', () => {
   const edits = haEdit(null, { show_cluster: true }, stored, false, false)
   assert.equal(haEdit(edits, { retain_state: false }, stored, false, true), edits)
-})
-
-test('Settings → Cluster names the face, or that no node shows the cluster, while the cluster is on', () => {
-  assert.equal(clusterPageFaceLine(own({ state: 'off' })), null)
-  assert.equal(clusterPageFaceLine(undefined), null)
-  assert.deepEqual(clusterPageFaceLine(own()), { tone: 'plain', text: 'No node shows the cluster' })
-  assert.equal(
-    clusterPageFaceLine(own({ home_assistant_face: face('another_node_publishes', 0) }))?.text,
-    'Node 0 shows the cluster',
-  )
 })
 
 test('a poll that changes nothing in the draft keeps the same draft', () => {
