@@ -125,7 +125,7 @@ impl FakeCluster {
         *self.face_cycle.lock().unwrap_or_else(PoisonError::into_inner) = (faces.to_vec(), every_reads.max(1));
     }
 
-    #[allow(dead_code, reason = "one binary per test file; only the wire record moves the face")]
+    #[allow(dead_code, reason = "one binary per test file; only the wire record and the face tests count the reads")]
     pub fn face_reads(&self) -> u32 {
         self.face_reads.load(Ordering::Relaxed)
     }

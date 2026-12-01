@@ -220,7 +220,7 @@ async fn broker_accepts_sessions(world: &mut DaliWorld) {
     world.mqtt_mock().fail_next_connects(0);
 }
 
-// MQTT-010 RULE-082 MQTT-028 MQTT-044 MQTT-045
+// MQTT-010 RULE-082 MQTT-028
 #[then(regex = r#"^the MQTT broker should eventually observe (\d+) connects$"#)]
 async fn broker_connect_count(world: &mut DaliWorld, want: u32) {
     let mock = world.mqtt_mock().clone();

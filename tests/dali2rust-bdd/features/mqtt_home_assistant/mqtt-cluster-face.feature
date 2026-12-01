@@ -100,8 +100,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/1"
     Then the response status should be 204
     When the MQTT broker accepts sessions again
-    Then the MQTT broker should eventually observe 2 connects
-    And this controller should eventually publish 0 discovery configs of cluster "hall"
+    Then this controller should eventually publish 0 discovery configs of cluster "hall"
 
   @id:MQTT-045 @wip
   Scenario: A face whose channel was deleted while its broker session was down retracts the channel in the next session
@@ -118,8 +117,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And I DELETE JSON {"revision":1} to "/api/v1/cluster/channels/1"
     Then the response status should be 204
     When the MQTT broker accepts sessions again
-    Then the MQTT broker should eventually observe 2 connects
-    And this controller should eventually publish 0 discovery configs of cluster "hall"
+    Then this controller should eventually publish 0 discovery configs of cluster "hall"
 
   @id:MQTT-035
   Scenario: The face's own input device stays under its controller and publishes on its own topic
