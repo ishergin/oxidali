@@ -58,6 +58,9 @@ const COUNTERS_LINE: &str = "## counters:";
 const CLUSTER_DEVICE: &str = "dali-cluster-00c0ffee";
 const FACE_CHANNEL_CONFIG: &str = "homeassistant/light/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
 const EMPTY_PAYLOAD: &str = "<empty>";
+const FRESH_SESSION: &str = "## a fresh session announces everything";
+const RECONNECT: &str = "## a reconnect retracts the lamp again in the fresh session";
+const VACANCY_LINE: &str = "q1 retained dali/dali-cluster-00c0ffee/availability offline";
 const RETAINED_GOLDEN: &str = include_str!("golden/ha_wire_retained.txt");
 const UNRETAINED_GOLDEN: &str = include_str!("golden/ha_wire_unretained.txt");
 const HIDDEN_INPUTS_GOLDEN: &str = include_str!("golden/ha_wire_hidden_inputs.txt");
@@ -103,6 +106,19 @@ fn own_lines(recorded: &str) -> String {
     recorded.lines().filter(own).map(|line| format!("{line}\n")).collect()
 }
 
+fn cluster_lines(recorded: &str) -> Vec<(&str, &str)> {
+    let mut section = "";
+    let mut lines = Vec::new();
+    for line in recorded.lines() {
+        if line.starts_with("## ") {
+            section = line;
+        } else if line.contains(CLUSTER_DEVICE) {
+            lines.push((section, line));
+        }
+    }
+    lines
+}
+
 fn assert_matches_own_golden(recorded: &str) {
     assert_matches_golden("ha_wire_retained", &own_lines(recorded), &own_lines(RETAINED_GOLDEN));
 }
@@ -112,7 +128,10 @@ fn a_node_beside_a_face_publishes_what_it_publishes_without_a_cluster() {
     let (_cluster, spawn) = spawn_in_cluster(ClusterFace::Elsewhere { node: 1 });
     assert_matches_golden("ha_wire_retained", &record_session(retained_settings(), spawn), RETAINED_GOLDEN);
     let (_cluster, spawn) = spawn_in_cluster(ClusterFace::FellSilent { node: 1 });
-    assert_matches_own_golden(&record_session(retained_settings(), spawn));
+    let recorded = record_session(retained_settings(), spawn);
+    assert_matches_own_golden(&recorded);
+    let stated = [(FRESH_SESSION, VACANCY_LINE), (RECONNECT, VACANCY_LINE)];
+    assert_eq!(cluster_lines(&recorded), stated, "a node beside a silent face states only the cluster's offline, once a session");
 }
 
 #[test]

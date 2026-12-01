@@ -406,6 +406,11 @@ fn a_rule_following_the_cluster_s_availability_does_not_cost_the_new_face_its_su
     assert_eq!(last_on(&node.mock, &availability).as_deref(), Some("online"));
 }
 
+fn wait_for_a_turn_on_the_standing(cluster: &Arc<FakeCluster>) {
+    let after_set = cluster.face_reads() + 2;
+    wait_until({ let cluster = Arc::clone(cluster); move || cluster.face_reads() >= after_set }, WAIT_S);
+}
+
 #[test]
 fn a_node_beside_a_face_that_fell_silent_states_the_cluster_offline_once_and_a_clean_leave_states_nothing() {
     let world = two_node_world();
@@ -417,7 +422,9 @@ fn a_node_beside_a_face_that_fell_silent_states_the_cluster_offline_once_and_a_c
     assert!(remains_false_for(move || mock.published_on(&cluster_availability()).len() > 1, QUIET), "the vacancy is stated once");
     assert!(node.mock.published_on(&cluster_availability()).iter().all(|message| message.retain));
     cluster.set_face(ClusterFace::Elsewhere { node: NEIGHBOUR });
+    wait_for_a_turn_on_the_standing(&cluster);
     cluster.set_face(ClusterFace::Off);
+    wait_for_a_turn_on_the_standing(&cluster);
     let mock = Arc::clone(&node.mock);
     assert!(remains_false_for(move || mock.published_on(&cluster_availability()).len() > 1, QUIET), "a face that left cleanly states its own leave");
     assert!(cluster_filters(&node.mock).is_empty(), "a node beside the cluster subscribes nothing of it");
