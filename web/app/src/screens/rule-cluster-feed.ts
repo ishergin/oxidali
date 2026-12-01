@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { ClusterInfo, ClusterInfoNode, ClusterInputs, ClusterInputsNode, ClusterLamps, ClusterLampsNode, ClusterRecord } from '../api/types'
-import type { WsEvent } from '../api/ws'
+import { connection, type WsEvent } from '../api/ws'
 import { clusterStatus } from '../cluster-feed'
 import { settle } from '../fresh-source'
 import { RECONCILE_MS, useLive } from '../hooks'
@@ -139,6 +139,7 @@ function useOwnRefresh(wantRef: { current: Wanted }, frames: { current: Frames }
     if (own !== null && wantRef.current.inputs.includes(own)) reads.node('inputs', own)
   }
   const sweep = () => {
+    lastAt.current = Date.now()
     const own = ownNode(frames.current)
     if (wantRef.current.records) reads.records()
     if (own !== null && wantRef.current.lamps.includes(own)) reads.node('lamps', own)
@@ -147,7 +148,6 @@ function useOwnRefresh(wantRef: { current: Wanted }, frames: { current: Frames }
   const refresh = () => {
     const now = Date.now()
     if (now - lastAt.current < NAMES_FRESH_MS) return
-    lastAt.current = now
     sweep()
   }
   return { refresh, sweep, ownInputs }
@@ -173,7 +173,8 @@ export function useClusterNames(refs: ClusterRef[]): { names: ClusterNames; refr
     return true
   }
   const reconcile = async () => {
-    reads.wanted(unreadOf(namesRef.current, wantRef.current))
+    const framesCarry = connection.value === 'live'
+    reads.wanted(framesCarry ? unreadOf(namesRef.current, wantRef.current) : wantRef.current)
     own.sweep()
   }
   useLive(reconcile, ['cluster', 'input'], { onEvent, intervalMs: RECONCILE_MS })
