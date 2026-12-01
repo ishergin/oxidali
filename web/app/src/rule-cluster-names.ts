@@ -256,22 +256,6 @@ export function lampNamesMoved(before: ClusterLampsNode[] | null, after: Cluster
     .map((n) => n.node)
 }
 
-export type Enqueue = (key: string, task: () => Promise<void>) => void
-
-export function serialQueue(): Enqueue {
-  const waiting = new Set<string>()
-  let tail: Promise<void> = Promise.resolve()
-  return (key, task) => {
-    if (waiting.has(key)) return
-    waiting.add(key)
-    const run = async () => {
-      waiting.delete(key)
-      await task().catch(() => undefined)
-    }
-    tail = tail.then(run)
-  }
-}
-
 export interface Wanted {
   lamps: number[]
   inputs: number[]

@@ -67,6 +67,7 @@ import { errorMessage, mutate, notify, opCommitted, trackOp } from '../toast'
 import { takeRuleHandoff } from '../rule-handoff'
 import { addressHints, type AddressHint, clusterRefs, hintText } from '../rule-cluster-names'
 import { NEWLINE } from '../rule-lexis'
+import { nameQueue, type NameQueue } from '../rule-name-reads'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
 
@@ -219,8 +220,10 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
   )
 }
 
-function useRegistryNames() {
-  const [source] = useState(() => freshSource(fetchRegistryNames, Date.now, NAMES_FRESH_MS))
+function useRegistryNames(queue: NameQueue) {
+  const [source] = useState(() =>
+    freshSource((previous: RegistryNames | null) => queue.run(() => fetchRegistryNames(previous)), Date.now, NAMES_FRESH_MS),
+  )
   const poll = usePoll(source, NAMES_RECONCILE_MS)
   return { data: poll.data, refresh: () => void poll.reload() }
 }
@@ -497,7 +500,8 @@ export function RulesScreen() {
   const parseSeq = useRef(0)
   const taRef = useRef<HTMLTextAreaElement | null>(null)
   const caretTouched = useRef(false)
-  const names = useRegistryNames()
+  const [nameReadQueue] = useState(nameQueue)
+  const names = useRegistryNames(nameReadQueue)
   const completion = useNameCompletion(taRef, names.data, names.refresh)
 
   const parseErr = parse !== null && 'error' in parse ? parse : null
@@ -527,7 +531,7 @@ export function RulesScreen() {
   }, [draft])
 
   const full = draft ?? doc.data?.text.source ?? ''
-  const clusterNames = useClusterNames(clusterRefs(full))
+  const clusterNames = useClusterNames(clusterRefs(full), nameReadQueue)
   const [hovered, setHovered] = useState<{ row: number; from: number } | null>(null)
   const [handoff, setHandoff] = useState<string | null>(() => takeRuleHandoff())
   useEffect(() => {

@@ -12,12 +12,12 @@ import {
   nameOf,
   type NodeNames,
   referencedNodes,
-  serialQueue,
   targetOf,
   unreadOf,
   wantsRecords,
 } from '../src/rule-cluster-names.js'
 import { ruleSkeleton } from '../src/rule-handoff.js'
+import { NEWLINE } from '../src/rule-lexis.js'
 import { nodeGroup } from '../src/screens/cluster-inputs-view.js'
 import { CH2, CS0, lamp } from './cluster-fixtures.js'
 
@@ -149,33 +149,6 @@ test('the cache rereads a node it never read or failed to read, not one it holds
   assert.equal(unreadOf({ ...names(), scenes: 'failed' }, { lamps: [], inputs: [], records: true }).records, true)
 })
 
-test('name reads run one at a time, and a read already waiting is not queued twice', async () => {
-  const enqueue = serialQueue()
-  const log: string[] = []
-  let running = 0
-  let most = 0
-  const task = (key: string) => async () => {
-    running += 1
-    most = Math.max(most, running)
-    log.push(key)
-    await new Promise((r) => setTimeout(r, 1))
-    running -= 1
-  }
-  enqueue('a', task('a'))
-  enqueue('b', task('b'))
-  enqueue('b', task('b again'))
-  enqueue('c', async () => {
-    log.push('c')
-    throw new Error('refused')
-  })
-  enqueue('a', task('a skipped'))
-  await new Promise((r) => setTimeout(r, 0))
-  enqueue('a', task('a again'))
-  await new Promise((r) => setTimeout(r, 30))
-  assert.deepEqual(log, ['a', 'b', 'c', 'a again'])
-  assert.equal(most, 1)
-})
-
 test('only a known name that differs from the comment is a stale hint', () => {
   const source = [
     'when cluster.lamp(1, 6) turns on  # Кухня.Стол',
@@ -239,4 +212,23 @@ test('a reading word after a channel number keeps the address; a local group is 
   assert.equal(targetOf('scene', '1, reachable'), null)
   const refs = clusterRefs('when group(2, local) becomes any_on\nif cluster.channel(3, reachable) all_off  # Вечер')
   assert.deepEqual(refs.map((r) => [r.row, r.target, r.comment]), [[1, { kind: 'channel', number: 3 }, 'Вечер']])
+})
+
+test('the lowest numbers of every slot are addresses too', () => {
+  assert.deepEqual(targetOf('lamp', '0, 0'), { kind: 'lamp', node: 0, lamp: 0, adapter: 0 })
+  assert.deepEqual(targetOf('lamp', '0, 0, adapter=0'), { kind: 'lamp', node: 0, lamp: 0, adapter: 0 })
+  assert.deepEqual(targetOf('input', '0, 0, 0'), { kind: 'input', node: 0, device: 0, instance: 0, adapter: 0 })
+  assert.deepEqual(targetOf('channel', '0'), { kind: 'channel', number: 0 })
+})
+
+test('a name with a carriage return or a line separator stays on its line in the comment', () => {
+  for (const name of ['Кухня\r.Стол', 'Кухня\u2028.Стол', 'Кухня\u2029.Стол']) {
+    const skeleton = ruleSkeleton({ kind: 'lamp', node: 1, lamp: 6, adapter: 0 }, name)
+    assert.ok(!/[\r\u2028\u2029]/.test(skeleton), JSON.stringify(skeleton))
+    const lines = skeleton.split(NEWLINE)
+    const refs = clusterRefs(skeleton)
+    assert.equal(refs.length, 1)
+    assert.equal(refs[0].comment, 'Кухня .Стол')
+    assert.ok(lines[refs[0].row].includes('# Кухня .Стол'))
+  }
 })
