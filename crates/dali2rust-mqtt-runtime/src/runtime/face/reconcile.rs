@@ -146,10 +146,10 @@ impl FaceSync {
     fn sync_records(&mut self, out: &mut HaOut<'_>) {
         let mut reads = FACE_READS_PER_TURN;
         let view = ClusterView::read(out.ports.cluster.info.as_ref());
-        self.sync_channels(out, &view, &mut reads);
-        if self.channels_due == 0 && self.scenes_due && reads > 0 {
+        if self.scenes_due {
             self.sync_scenes(out, &view);
         }
+        self.sync_channels(out, &view, &mut reads);
     }
 }
 

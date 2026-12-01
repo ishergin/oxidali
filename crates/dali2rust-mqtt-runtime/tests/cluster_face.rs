@@ -288,6 +288,14 @@ fn many_channels_face() -> (Harness, Arc<FakeCluster>) {
     (face, cluster)
 }
 
+#[test]
+fn the_scene_select_does_not_wait_behind_the_channels() {
+    let (face, _cluster) = many_channels_face();
+    let published = face.mock.published();
+    let position = |topic: &str| published.iter().position(|message| message.topic == topic).expect(topic);
+    assert!(position(SCENES_CONFIG) < position(&channel_config(4 * PER_NODE - 1)), "the scene select waited for every channel");
+}
+
 fn retracted(mock: &MockMqttClient) -> usize {
     mock.published().iter().filter(|m| m.topic.contains("/dali-cluster-00c0ffee/ch") && m.payload.is_empty()).count()
 }
