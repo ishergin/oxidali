@@ -190,7 +190,7 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   const rows = pickRows(aux.lamps ?? [], rec.number, shown, nameOf)
   const visible = rows.filter((r) => pickMatches(r, query))
   const free = freeGroups(aux.map, draftedTakes(ctx.draft, node, ctx.world.all.channel, ctx.world.records.channel))
-  const added = rows.filter((r) => ticked.has(r.id))
+  const added = rows.filter((r) => ticked.has(r.id) && offered(r))
   const flip = (id: number) => setTicked((now) => {
     const next = new Set(now)
     if (!next.delete(id)) next.add(id)

@@ -176,18 +176,22 @@ Feature: Cluster — which of this node's lamps the other nodes may command
     Then the response should accept a relay to node 1
 
   @id:CLU-399
-  Scenario: A relayed batch keeps a member of the channel part that is not a cluster lamp, and its owner adds a cluster lamp beside it
+  Scenario: A relayed batch keeps a member of the channel part that is not a cluster lamp, and its owner refuses only the lamp it adds
     Given adapter 0 has discovered physical devices 0 and 1
     And virtual lamps 1 and 2 are bound to physical devices 0 and 1
     And a DALI mock transport with no response
-    When I PATCH JSON {"cluster_lamp":true} to "/api/v1/adapters/0/virtual-lamps/2"
-    Then the response status should be 200
-    Given gear in group 0 stays silent to QUERY CONTROL GEAR PRESENT
+    And gear in group 0 stays silent to QUERY CONTROL GEAR PRESENT
     And the broadcast QUERY CONTROL GEAR PRESENT is answered
     And adapter 0 group add for short 0 group 0 is scripted
     When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1]}]} to "/api/v1/cluster/channel-lamps"
     Then the response status should be 202
     And the last operation eventually succeeds
+    When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1,2]}]} to "/api/v1/cluster/channel-lamps?relayed=1"
+    Then the response status should be 409
+    And the JSON field "message" should be "lamp_not_shared"
+    And the JSON pointer "/virtual_lamp_id" should be 2
+    When I PATCH JSON {"cluster_lamp":true} to "/api/v1/adapters/0/virtual-lamps/2"
+    Then the response status should be 200
     Given adapter 0 group add for short 1 group 0 is scripted
     When I PUT JSON {"channels":[{"number":20,"birth_mark":{"generation":4,"nonce":77},"virtual_lamps":[1,2]}]} to "/api/v1/cluster/channel-lamps?relayed=1"
     Then the response status should be 202
