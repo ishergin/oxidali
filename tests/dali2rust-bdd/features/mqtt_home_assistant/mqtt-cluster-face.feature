@@ -85,7 +85,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     And for 1500 ms every discovery config of "ctl1" should carry the bytes it held when noted
     And MQTT should have exactly 0 publishes on "dali/dali-cluster-d0bebf32/availability"
 
-  @id:MQTT-044 @wip
+  @id:MQTT-044
   Scenario: A face whose scene was deleted while its broker session was down retracts the scene select in the next session
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
     And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
@@ -102,7 +102,7 @@ Feature: MQTT/HA — every node keeps its own entities beside the cluster's face
     When the MQTT broker accepts sessions again
     Then this controller should eventually publish 0 discovery configs of cluster "hall"
 
-  @id:MQTT-045 @wip
+  @id:MQTT-045
   Scenario: A face whose channel was deleted while its broker session was down retracts the channel in the next session
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
     And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"

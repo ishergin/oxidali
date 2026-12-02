@@ -64,7 +64,7 @@ pub(super) fn refuse_command(ports: &MqttWorkerPorts, workflow: u64) {
     );
 }
 
-pub(super) fn publish_command<P>(ports: &MqttWorkerPorts, payload: P)
+pub(super) fn publish_command<P>(ports: &MqttWorkerPorts, payload: P) -> bool
 where
     P: Into<dali2rust_contracts::msg::BusCommandPayload>,
 {
@@ -83,4 +83,5 @@ where
         log::warn!("mqtt: command dropped at bus ingress: {result:?}");
         bump(&ports.counters.commands_ingress_rejected_total);
     }
+    result == PublishResult::Queued
 }

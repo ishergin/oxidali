@@ -13,7 +13,7 @@ fn face_flag(word: &str) -> bool {
     word == "on"
 }
 
-// CLU-351 MQTT-030 MQTT-035 MQTT-042 MQTT-043 CLU-369 MQTT-044 MQTT-045
+// CLU-351 MQTT-030 MQTT-035 MQTT-042 MQTT-043 CLU-369 MQTT-044 MQTT-045 CLU-400 CLU-401 CLU-402 CLU-403 CLU-404 CLU-405 CLU-406 CLU-407 CLU-408 CLU-409 CLU-410 CLU-411 CLU-412 CLU-413
 #[when(regex = r#"^the board "([0-9a-f:]{17})" says hello with the Home Assistant face (on|off)$"#)]
 async fn board_says_face_hello(world: &mut DaliWorld, mac: String, flag: String) {
     let rig = rig(world);

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, FixedText64};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 use dali2rust_platform::liveness::monotonic_ms;
 
@@ -55,11 +55,39 @@ pub trait ClusterInfoReadPort: Send + Sync {
     fn info_group_name(&self, _node: u8, _adapter: u8, _group: u8) -> Option<FixedText64> {
         None
     }
+
+    fn info_tombstone(&self, _node: u8, _number: u8) -> Option<ClusterBirthMark> {
+        None
+    }
+
+    fn info_scene_select_homes(&self, _node: u8) -> u8 {
+        0
+    }
+
+    fn own_scene_select_homes(&self, _own_node: u8) -> u8 {
+        0
+    }
+
+    fn held_scene_select_homes(&self) -> u8 {
+        0
+    }
+
+    fn info_behind(&self, node: u8) -> bool;
 }
+
+pub(crate) trait HandOverProof {
+    fn opened(&self) -> u32;
+
+    fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8>;
+}
+
+const OWN_HOMES_HELD: u32 = 1 << 31;
 
 pub struct ClusterInfo {
     cache: Mutex<PsramBox<InfoCache>>,
     era: AtomicU32,
+    own_homes: AtomicU32,
+    held_homes: AtomicU32,
 }
 
 impl Default for ClusterInfo {
@@ -70,7 +98,7 @@ impl Default for ClusterInfo {
 
 impl ClusterInfo {
     pub fn new() -> Self {
-        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0) }
+        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0), own_homes: AtomicU32::new(0), held_homes: AtomicU32::new(0) }
     }
 
     fn lock(&self) -> MutexGuard<'_, PsramBox<InfoCache>> {
@@ -103,6 +131,15 @@ impl ClusterInfo {
         let mut cache = self.lock();
         self.era.fetch_add(1, Relaxed);
         cache.clear();
+        self.own_homes.store(0, Relaxed);
+    }
+
+    pub(crate) fn note_held_scene_select_homes(&self, homes: u8) {
+        self.held_homes.store(u32::from(homes), Relaxed);
+    }
+
+    pub(crate) fn note_own_scene_select_homes(&self, own_node: u8, homes: u8) {
+        self.own_homes.store(u32::from(own_node) << u8::BITS | u32::from(homes) | OWN_HOMES_HELD, Relaxed);
     }
 
     pub(crate) fn changes(&self, now_ms: u32) -> u32 {
@@ -151,5 +188,42 @@ impl ClusterInfoReadPort for ClusterInfo {
 
     fn info_group_name(&self, node: u8, adapter: u8, group: u8) -> Option<FixedText64> {
         self.lock().shown(node)?.group_name(adapter, group).cloned()
+    }
+
+    fn info_tombstone(&self, node: u8, number: u8) -> Option<ClusterBirthMark> {
+        self.lock().shown(node)?.tombstone(number)
+    }
+
+    fn info_scene_select_homes(&self, node: u8) -> u8 {
+        self.lock().shown(node).map_or(0, InfoSet::scene_select_homes)
+    }
+
+    fn own_scene_select_homes(&self, own_node: u8) -> u8 {
+        let held = self.own_homes.load(Relaxed);
+        let sent_as = u8::try_from(held >> u8::BITS & u32::from(u8::MAX)).ok();
+        let homes = u8::try_from(held & u32::from(u8::MAX)).unwrap_or(0);
+        if held & OWN_HOMES_HELD != 0 && sent_as == Some(own_node) {
+            homes
+        } else {
+            0
+        }
+    }
+
+    fn held_scene_select_homes(&self) -> u8 {
+        u8::try_from(self.held_homes.load(Relaxed)).unwrap_or(0)
+    }
+
+    fn info_behind(&self, node: u8) -> bool {
+        self.lock().behind(node)
+    }
+}
+
+impl HandOverProof for ClusterInfo {
+    fn opened(&self) -> u32 {
+        self.lock().opened()
+    }
+
+    fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8> {
+        self.lock().homes_opened_after(node, since)
     }
 }

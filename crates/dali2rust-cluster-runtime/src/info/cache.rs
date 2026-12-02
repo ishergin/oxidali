@@ -69,6 +69,7 @@ pub struct NodeInfo {
     shown_at: usize,
     shown: Option<Shown>,
     staging: Option<Staging>,
+    behind: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +106,7 @@ impl NodeInfo {
     fn open(&mut self, id: SetId, (node, own): (u8, u8), (opened_ms, ordinal): (u32, u32), tally: &mut PageTally) {
         tally.abandoned = self.staging.take().is_some();
         tally.opened = true;
+        self.behind = true;
         let at = self.staging_at();
         if let Some(set) = self.sets.get_mut(at) {
             set.clear_for(node, own);
@@ -123,6 +125,7 @@ impl NodeInfo {
             self.open(id, (at.node, at.own_node), (at.now_ms, ordinal), &mut tally);
         }
         let Some(staging) = self.staging.filter(|staging| staging.id == id && staging.next_page == meta.page) else {
+            self.behind |= self.admits_first_page(id);
             tally.stale = true;
             tally.abandoned |= self.staging.take_if(|staging| staging.id == id).is_some();
             return tally;
@@ -157,10 +160,12 @@ impl NodeInfo {
         let (opened_ms, ordinal) = (staging.opened_ms, staging.ordinal);
         self.shown = Some(Shown { id: staging.id, heard_ms: now_ms, opened_ms, ordinal });
         self.staging = None;
+        self.behind = false;
     }
 
     fn forget(&mut self) -> bool {
         self.staging = None;
+        self.behind = false;
         self.shown.take().is_some()
     }
 
@@ -210,6 +215,20 @@ impl InfoCache {
 
     pub fn shown(&self, node: u8) -> Option<&InfoSet> {
         self.nodes.get(usize::from(node))?.shown_set()
+    }
+
+    pub const fn opened(&self) -> u32 {
+        self.opened
+    }
+
+    pub fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8> {
+        let info = self.nodes.get(usize::from(node)).filter(|info| !info.behind)?;
+        info.shown.filter(|shown| opened_after(shown.ordinal, since))?;
+        info.shown_set().map(InfoSet::scene_select_homes)
+    }
+
+    pub fn behind(&self, node: u8) -> bool {
+        self.nodes.get(usize::from(node)).is_some_and(|info| info.behind)
     }
 
     pub fn held(&self, node: u8, now_ms: u32) -> Option<HeldNode> {
@@ -265,5 +284,6 @@ unsafe fn init_node(node: *mut NodeInfo) {
         ptr::addr_of_mut!((*node).shown_at).write(0);
         ptr::addr_of_mut!((*node).shown).write(None);
         ptr::addr_of_mut!((*node).staging).write(None);
+        ptr::addr_of_mut!((*node).behind).write(false);
     }
 }

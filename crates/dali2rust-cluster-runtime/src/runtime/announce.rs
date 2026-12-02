@@ -2,12 +2,13 @@ use core::hash::{Hash, Hasher};
 use std::collections::hash_map::DefaultHasher;
 
 use dali2rust_bsp::psram::PsramBox;
+use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::registry::{
-    ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
+    cluster_block, ClusterCopyReadPort, ClusterFace, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
 };
 
 use crate::frame::{DatagramBuffer, EncodeError, Header, PageCursor, NODE_COUNT};
-use crate::info::{placed_copy_set, placed_set, CopySet, InfoSet, OwnPorts};
+use crate::info::{placed_copy_set, placed_set, CopySet, HandOverProof, InfoSet, OwnPorts};
 use crate::presence::{in_reach, PresenceTiming, HALF_CLOCK_MS};
 
 #[cfg(test)]
@@ -34,6 +35,24 @@ pub(crate) struct Turn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FaceStanding {
+    Face,
+    Settling,
+    Beside { face: Option<u8> },
+}
+
+impl FaceStanding {
+    pub(crate) const fn of(face: ClusterFace) -> Self {
+        match face {
+            ClusterFace::Publishing => Self::Face,
+            ClusterFace::Pending => Self::Settling,
+            ClusterFace::Elsewhere { node } => Self::Beside { face: Some(node) },
+            ClusterFace::Off | ClusterFace::FellSilent { .. } => Self::Beside { face: None },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Paging {
     cursor: PageCursor,
     next_ms: u32,
@@ -50,6 +69,11 @@ pub(crate) struct Announcer {
     next_set: u32,
     sets_sent: [Option<u32>; 2],
     split: bool,
+    scene_select_homes: u8,
+    face: bool,
+    handing: bool,
+    stepped_aside: Option<u32>,
+    cluster: Option<u32>,
 }
 
 impl Announcer {
@@ -65,11 +89,71 @@ impl Announcer {
             next_set: 0,
             sets_sent: [None; 2],
             split: false,
+            scene_select_homes: 0,
+            face: false,
+            handing: false,
+            stepped_aside: None,
+            cluster: None,
         }
     }
 
     pub(crate) fn note_settings_changed(&mut self) {
         self.dirty = true;
+    }
+
+    pub(crate) fn note_scene_select_homes(&mut self, homes: u8) {
+        self.dirty |= self.scene_select_homes != homes;
+        self.scene_select_homes = homes;
+    }
+
+    pub(crate) fn note_standing(&mut self, standing: FaceStanding, proof: &dyn HandOverProof) {
+        let stated = self.stated_homes();
+        match standing {
+            FaceStanding::Face => {
+                self.face = true;
+                self.handing = false;
+                self.stepped_aside = None;
+            }
+            FaceStanding::Settling => {}
+            FaceStanding::Beside { face } => self.step_aside(face, proof),
+        }
+        self.dirty |= self.stated_homes() != stated;
+    }
+
+    fn step_aside(&mut self, face: Option<u8>, proof: &dyn HandOverProof) {
+        if self.face {
+            self.stepped_aside = Some(proof.opened());
+        }
+        let carried = face.zip(self.stepped_aside).and_then(|(node, since)| proof.homes_opened_after(node, since));
+        self.handing = (self.handing || self.face) && carried.is_none_or(|carried| self.scene_select_homes & !carried != 0);
+        self.face = false;
+        if !self.handing {
+            self.scene_select_homes = 0;
+            self.stepped_aside = None;
+        }
+    }
+
+    pub(crate) fn note_cluster(&mut self, tag: u32) {
+        if self.cluster.replace(tag).is_none_or(|held| held == tag) {
+            return;
+        }
+        self.dirty |= self.stated_homes() != 0;
+        self.face = false;
+        self.handing = false;
+        self.stepped_aside = None;
+        self.scene_select_homes = 0;
+    }
+
+    pub(crate) fn announced_homes(&self) -> u8 {
+        self.snapshot.scene_select_homes()
+    }
+
+    pub(crate) const fn stated_homes(&self) -> u8 {
+        if self.face || self.handing {
+            self.scene_select_homes
+        } else {
+            0
+        }
     }
 
     pub(crate) const fn announced(&self) -> Option<u64> {
@@ -106,7 +190,7 @@ impl Announcer {
             return;
         }
         self.dirty = false;
-        if self.announced != Some(fingerprint(turn.node, own)) {
+        if self.announced != Some(fingerprint(turn.node, own, self.stated_homes())) {
             self.schedule(turn.now_ms.wrapping_add(turn.timing.info_coalesce_ms()));
         }
     }
@@ -131,8 +215,10 @@ impl Announcer {
             return;
         }
         self.due_ms = None;
-        self.announced = Some(fingerprint(turn.node, own));
-        self.snapshot.fill(turn.node, &OwnPorts { records: own.records, parts: own.parts, groups: own.groups });
+        let homes = self.stated_homes();
+        self.announced = Some(fingerprint(turn.node, own, homes));
+        let ports = OwnPorts { records: own.records, parts: own.parts, groups: own.groups, scene_select_homes: homes };
+        self.snapshot.fill(turn.node, &ports);
         self.copies.fill(own.copies);
         self.paging = Some(Paging { cursor: PageCursor::new(self.next_set), next_ms: turn.now_ms });
         self.next_set = self.next_set.wrapping_add(1);
@@ -203,9 +289,12 @@ pub(crate) const fn hello_delay_ms(turn: Turn) -> u32 {
     turn.timing.info_coalesce_ms().saturating_mul(1 + turn.node as u32)
 }
 
-fn fingerprint(node: u8, own: OwnInfo<'_>) -> u64 {
+fn fingerprint(node: u8, own: OwnInfo<'_>, scene_select_homes: u8) -> u64 {
     let mut hasher = DefaultHasher::new();
-    node.hash(&mut hasher);
+    (node, scene_select_homes).hash(&mut hasher);
+    for number in cluster_block(node) {
+        own.records.cluster_tombstone(ClusterRecordKind::Channel, number).map(|mark| (mark.generation, mark.nonce)).hash(&mut hasher);
+    }
     for kind in CLUSTER_RECORD_KINDS {
         for number in own.records.cluster_record_numbers(kind).iter() {
             let record = own.records.cluster_record(kind, number);

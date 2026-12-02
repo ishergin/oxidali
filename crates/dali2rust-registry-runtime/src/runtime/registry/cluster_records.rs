@@ -9,7 +9,7 @@ use dali2rust_domain::registry::{
 };
 
 use super::cluster_settings::{ClusterRefusal, ClusterSettingsRecord};
-use super::persistence_slices::PersistableClusterRecord;
+use super::persistence_slices::{PersistableClusterRecord, PersistableClusterTombstone};
 use super::store::RegistryStore;
 
 const BLOCK_SIZE: usize = CLUSTER_NUMBERS_PER_NODE as usize;
@@ -26,11 +26,12 @@ pub(crate) struct ClusterRecordEntry {
 pub(crate) struct ClusterRecordBlock {
     pub entries: Vec<ClusterRecordEntry>,
     pub generations: [u32; BLOCK_SIZE],
+    pub tombstones: [Option<ClusterBirthMark>; BLOCK_SIZE],
 }
 
 impl ClusterRecordBlock {
     fn preallocated() -> Self {
-        Self { entries: Vec::with_capacity(BLOCK_SIZE), generations: [0; BLOCK_SIZE] }
+        Self { entries: Vec::with_capacity(BLOCK_SIZE), generations: [0; BLOCK_SIZE], tombstones: [None; BLOCK_SIZE] }
     }
 
     fn entry(&self, index: u8) -> Option<&ClusterRecordEntry> {
@@ -58,8 +59,16 @@ impl ClusterRecordBlock {
         self.entries.insert(at, entry);
     }
 
-    fn remove(&mut self, index: u8) {
+    fn remove(&mut self, index: u8, bury: bool) {
+        let mark = self.entry_mark(index).filter(|_| bury);
+        if let (Some(mark), Some(slot)) = (mark, self.tombstones.get_mut(usize::from(index))) {
+            *slot = Some(mark);
+        }
         self.entries.retain(|held| held.index != index);
+    }
+
+    pub(crate) fn tombstone(&self, index: u8) -> Option<ClusterBirthMark> {
+        self.tombstones.get(usize::from(index)).copied().flatten()
     }
 }
 
@@ -88,9 +97,12 @@ impl ClusterRecords {
         }
     }
 
-    pub(crate) fn give_up(&mut self) {
-        self.channels.entries.clear();
-        self.scenes.entries.clear();
+    pub(crate) fn leave_block(&mut self, contested: bool) {
+        self.channels.tombstones = [None; BLOCK_SIZE];
+        if contested {
+            self.channels.entries.clear();
+            self.scenes.entries.clear();
+        }
     }
 
     pub(crate) fn any_live(&self) -> bool {
@@ -100,7 +112,7 @@ impl ClusterRecords {
     pub(crate) fn apply(&mut self, edit: RecordEdit) {
         match edit {
             RecordEdit::Put { kind, entry } => self.block_mut(kind).put(entry),
-            RecordEdit::Remove { kind, index } => self.block_mut(kind).remove(index),
+            RecordEdit::Remove { kind, index } => self.block_mut(kind).remove(index, kind == ClusterRecordKind::Channel),
         }
     }
 }
@@ -302,6 +314,12 @@ impl ClusterRecordReadPort for RegistryStore {
         let first = *cluster_block(g.cluster_settings.0.node_number).start();
         ClusterRecordNumbers { first, live: g.cluster_records.block(kind).live() }
     }
+
+    fn cluster_tombstone(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterBirthMark> {
+        let g = self.read_inner();
+        let index = block_index(g.cluster_settings.0.node_number, number)?;
+        g.cluster_records.block(kind).tombstone(index)
+    }
 }
 
 pub(crate) fn persistable_records(block: &ClusterRecordBlock) -> Vec<PersistableClusterRecord> {
@@ -318,11 +336,28 @@ pub(crate) fn persistable_records(block: &ClusterRecordBlock) -> Vec<Persistable
         .collect()
 }
 
+pub(crate) fn persistable_tombstones(block: &ClusterRecordBlock) -> Vec<PersistableClusterTombstone> {
+    let indexed = block.tombstones.iter().zip(0_u8..);
+    let held = indexed.filter_map(|(slot, index)| slot.map(|mark| (index, mark)));
+    held.map(|(index, mark)| PersistableClusterTombstone { index, generation: mark.generation, nonce: mark.nonce }).collect()
+}
+
+pub(crate) fn bury_stored(block: &mut ClusterRecordBlock, tombstones: &[PersistableClusterTombstone]) {
+    for stored in tombstones {
+        let issued = block.generation(stored.index);
+        let mark = ClusterBirthMark { generation: stored.generation, nonce: stored.nonce };
+        let slot = block.tombstones.get_mut(usize::from(stored.index)).filter(|_| (1..=issued).contains(&mark.generation));
+        if let Some(slot) = slot {
+            *slot = Some(mark);
+        }
+    }
+}
+
 pub(crate) fn stored_block(
     records: &[PersistableClusterRecord],
     generations: [u32; BLOCK_SIZE],
 ) -> Option<ClusterRecordBlock> {
-    let mut block = ClusterRecordBlock { entries: Vec::with_capacity(BLOCK_SIZE), generations };
+    let mut block = ClusterRecordBlock { entries: Vec::with_capacity(BLOCK_SIZE), generations, tombstones: [None; BLOCK_SIZE] };
     for record in records {
         let issued = block.generations.get(usize::from(record.index)).copied()?;
         let fits = record.generation >= 1 && record.generation == issued && record.revision >= 1;
@@ -612,6 +647,61 @@ mod tests {
         let refused = commit(&store, vec![node_number(4), create(CHANNEL, Some(3))]);
         assert_eq!(refused, conflict(ClusterRecordConflict::NumberOfAnotherNode));
         assert_eq!(store.cluster_settings_view(), ClusterSettingsView::default());
+    }
+
+    fn delete(kind: ClusterRecordKind, number: u8) -> ClusterPatch {
+        record(kind, ClusterRecordAction::Delete { number, revision: 1 })
+    }
+
+    #[test]
+    fn a_deleted_channel_leaves_its_birth_mark_until_the_next_delete_of_its_number() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create_with(CHANNEL, Some(3), NONCE)]).expect("created");
+        assert_eq!(store.cluster_tombstone(CHANNEL, 3), None, "a live channel leaves nothing");
+        commit(&store, vec![delete(CHANNEL, 3)]).expect("gone");
+        let first = ClusterBirthMark { generation: 1, nonce: NONCE };
+        assert_eq!(store.cluster_tombstone(CHANNEL, 3), Some(first));
+        commit(&store, vec![create_with(CHANNEL, Some(3), NONCE + 1)]).expect("again");
+        assert_eq!(store.cluster_tombstone(CHANNEL, 3), Some(first), "a rebirth keeps the former channel's mark");
+        commit(&store, vec![delete(CHANNEL, 3)]).expect("gone again");
+        assert_eq!(store.cluster_tombstone(CHANNEL, 3), Some(ClusterBirthMark { generation: 2, nonce: NONCE + 1 }));
+    }
+
+    #[test]
+    fn a_deleted_scene_leaves_no_tombstone() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create(SCENE, Some(3))]).expect("created");
+        commit(&store, vec![delete(SCENE, 3)]).expect("gone");
+        assert_eq!(store.cluster_tombstone(SCENE, 3), None);
+    }
+
+    #[test]
+    fn a_node_that_changes_its_number_forgets_the_tombstones_of_its_former_block() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create(CHANNEL, Some(3))]).expect("created");
+        commit(&store, vec![delete(CHANNEL, 3)]).expect("gone");
+        commit(&store, vec![port(47_900)]).expect("the same number keeps them");
+        assert!(store.cluster_tombstone(CHANNEL, 3).is_some());
+        commit(&store, vec![node_number(1)]).expect("moved");
+        assert_eq!(store.cluster_tombstone(CHANNEL, 19), None, "a tombstone never names a number of the new block");
+        commit(&store, vec![node_number(0)]).expect("back");
+        assert_eq!(store.cluster_tombstone(CHANNEL, 3), None);
+    }
+
+    #[test]
+    fn tombstones_survive_the_stored_slice_and_a_broken_one_is_dropped_alone() {
+        let mut slice = stored_with_records();
+        assert_eq!(slice.channel_tombstones, vec![PersistableClusterTombstone { index: 1, generation: 1, nonce: slice.channel_tombstones[0].nonce }]);
+        let mut restored = Inner::default();
+        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("decodes"));
+        assert_eq!(restored.cluster_records.channels.tombstone(1).map(|mark| mark.generation), Some(1));
+        slice.channel_tombstones.push(PersistableClusterTombstone { index: 2, generation: 1, nonce: 7 });
+        slice.channel_tombstones.push(PersistableClusterTombstone { index: 16, generation: 1, nonce: 7 });
+        let mut restored = Inner::default();
+        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("a broken tombstone costs no record"));
+        assert_eq!(restored.cluster_records.channels.tombstone(2), None, "a generation never issued");
+        assert!(restored.cluster_records.channels.tombstone(1).is_some());
+        assert!(restored.cluster_records.channels.entry(1).is_some());
     }
 
     fn stored_with_records() -> PersistableClusterSettingsSlice {

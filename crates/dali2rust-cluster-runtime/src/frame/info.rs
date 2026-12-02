@@ -68,6 +68,8 @@ pub enum InfoElement<'a> {
     GroupMap(GroupMap),
     GroupName(#[serde(borrow)] LocalName<'a>),
     SceneName(#[serde(borrow)] LocalName<'a>),
+    ChannelTombstone(RecordRef),
+    SceneSelectHomes(u8),
 }
 
 impl InfoElement<'_> {
@@ -85,6 +87,8 @@ impl InfoElement<'_> {
             Self::GroupMap(map) => is_adapter(map.adapter),
             Self::GroupName(name) => name.in_range(is_group(name.number)),
             Self::SceneName(name) => name.in_range(is_node_scene(name.number)),
+            Self::ChannelTombstone(id) => is_record_ref(id),
+            Self::SceneSelectHomes(_) => true,
         }
     }
 }

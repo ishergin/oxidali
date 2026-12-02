@@ -1473,6 +1473,10 @@ declare_bus_payloads! {
         home: Some(HaHome::Cluster { tag: u32::MAX }),
         identity: u32::MAX,
     };
+    pub struct ClusterSceneSelectHomesCommand {
+        pub homes: u8,
+    }
+    budget = ClusterSceneSelectHomesCommand { homes: u8::MAX };
 }
 
 impl FirmwareUpdateBeginCommand {

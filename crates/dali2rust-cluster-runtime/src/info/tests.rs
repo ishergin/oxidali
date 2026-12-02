@@ -24,6 +24,8 @@ const OWN_NUMBER: u8 = 34;
 const FOREIGN_NUMBER: u8 = 3;
 const MARK: BirthMark = BirthMark { generation: 1, nonce: 0xfeed };
 const WIDEST_LAMPS: u64 = u64::MAX;
+const WIDEST_HOMES: u8 = u8::MAX;
+const BURIED: BirthMark = BirthMark { generation: u32::MAX, nonce: u32::MAX };
 const WIDEST_GROUP_NAME: &str = "A group name that fills all of the sixty-four bytes it may hold!";
 
 fn record(number: u8, name: &str, revision: u32) -> InfoElement<'_> {
@@ -255,6 +257,34 @@ fn forget_drops_one_node_and_clear_drops_all() {
 }
 
 #[test]
+fn a_node_is_behind_from_any_page_of_a_newer_set_until_a_newer_set_arrives_whole() {
+    let mut cache = placed_cache();
+    feed(&mut cache, &page_bytes(1, 0, true, &[record(OWN_NUMBER, "Hall", 1)]), EPOCH);
+    assert!(!cache.behind(NODE));
+    feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
+    assert!(!cache.behind(NODE), "a stray page of the shown set");
+    feed(&mut cache, &page_bytes(2, 1, true, &[]), EPOCH);
+    assert!(cache.behind(NODE), "page 1 of a newer set whose page 0 was lost");
+    feed(&mut cache, &page_bytes(3, 0, false, &[]), EPOCH);
+    assert!(cache.behind(NODE), "a newer set still arriving");
+    feed(&mut cache, &page_bytes(3, 1, true, &[]), EPOCH);
+    assert!(!cache.behind(NODE));
+}
+
+#[test]
+fn a_set_proves_a_hand_over_only_once_opened_after_the_mark_and_while_no_newer_set_lost_a_page() {
+    let mut cache = placed_cache();
+    let homes = [InfoElement::SceneSelectHomes(0b1010)];
+    feed(&mut cache, &page_bytes(1, 0, true, &homes), EPOCH);
+    let mark = cache.opened();
+    assert_eq!(cache.homes_opened_after(NODE, mark), None, "a set shown before the mark");
+    feed(&mut cache, &page_bytes(2, 0, true, &homes), EPOCH);
+    assert_eq!(cache.homes_opened_after(NODE, mark), Some(0b1010));
+    feed(&mut cache, &page_bytes(3, 1, true, &[]), EPOCH);
+    assert_eq!(cache.homes_opened_after(NODE, mark), None, "a newer set whose first page was lost");
+}
+
+#[test]
 fn a_page_of_a_set_never_opened_is_stale() {
     let mut cache = placed_cache();
     let tally = feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
@@ -291,6 +321,10 @@ impl ClusterRecordReadPort for OwnPorts {
 
     fn cluster_generation(&self, kind: ClusterRecordKind, number: u8) -> u32 {
         self.cluster_record(kind, number).map_or(0, |record| record.mark.generation)
+    }
+
+    fn cluster_tombstone(&self, kind: ClusterRecordKind, _number: u8) -> Option<BirthMark> {
+        (kind == Channel).then_some(BURIED)
     }
 }
 
@@ -331,7 +365,7 @@ impl ClusterGroupMapReadPort for OwnPorts {
 #[test]
 fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     let mut own = placed_set();
-    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts, scene_select_homes: WIDEST_HOMES });
     let mut cache = placed_cache();
     let mut cursor = PageCursor::new(1);
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
@@ -347,6 +381,18 @@ fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     assert_eq!(shown.group_map(7), Some(u16::MAX));
     assert_eq!(shown.group_name(7, 15).map(|name| name.as_str()), Some(WIDEST_GROUP_NAME));
     assert_eq!(shown.part_view(Channel, 7, 15).map(|part| part.lamps.desired), Some(WIDEST_LAMPS));
+    assert_eq!((shown.tombstone(32), shown.tombstone(47), shown.tombstone(48)), (Some(BURIED), Some(BURIED), None));
+    assert_eq!(shown.scene_select_homes(), WIDEST_HOMES);
+}
+
+#[test]
+fn a_tombstone_outside_the_sender_s_block_is_skipped() {
+    let mut cache = placed_cache();
+    let tombstone = |number| InfoElement::ChannelTombstone(RecordRef { number, mark: MARK });
+    let tally = feed(&mut cache, &page_bytes(1, 0, true, &[tombstone(OWN_NUMBER), tombstone(FOREIGN_NUMBER)]), EPOCH);
+    assert_eq!(tally.skipped, 1);
+    let shown = cache.shown(NODE).expect("held");
+    assert_eq!((shown.tombstone(OWN_NUMBER), shown.tombstone(FOREIGN_NUMBER)), (Some(MARK), None));
 }
 
 #[test]
@@ -385,7 +431,7 @@ impl ClusterCopyReadPort for EveryCopy {
 fn the_widest_set_with_every_copy_goes_out_whole_and_its_copies_reach_their_home_as_take_back_offers() {
     assert_eq!(COPY_NAME.len(), 64);
     let mut own = placed_set();
-    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts, scene_select_homes: WIDEST_HOMES });
     let mut copies = placed_copy_set();
     copies.fill(&EveryCopy);
     let mut cache = placed_cache();
@@ -513,4 +559,24 @@ fn a_record_seen_first_and_then_named_by_this_node_s_part_keeps_the_moment_it_wa
         cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Seen);
     }
     assert!(proven(&mut cache, record), "promoted to this node's slots, so the neighbours' namings cannot push it out");
+}
+
+#[test]
+fn the_own_announced_homes_count_only_for_the_node_number_they_were_sent_under() {
+    let info = ClusterInfo::new();
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0);
+    info.note_own_scene_select_homes(RECEIVER, 0b1010);
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0b1010);
+    assert_eq!(info.own_scene_select_homes(RECEIVER + 1), 0, "a set sent under the old number");
+    info.clear();
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0);
+}
+
+#[test]
+fn the_homes_the_announcer_holds_outlive_a_cleared_cache_and_a_new_node_number() {
+    let info = ClusterInfo::new();
+    info.note_own_scene_select_homes(RECEIVER, 0b1010);
+    info.note_held_scene_select_homes(0b1010);
+    info.clear();
+    assert_eq!((info.own_scene_select_homes(RECEIVER + 1), info.held_scene_select_homes()), (0, 0b1010));
 }

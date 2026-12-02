@@ -103,6 +103,44 @@ leave publishes; so does a successor's clean leave while the dead face's board i
 shown. A face that is in fact alive, cut off only from the cluster's datagrams,
 answers that `offline` with `online`.
 
+### What was deleted while no face held it
+
+A face retracts what the cluster no longer has, including what was deleted while no face
+existed or while the face's broker session was down.
+
+- A channel's topic carries its birth mark, which the home node's registry keeps only
+  while the channel lives. Deleting a channel therefore leaves a tombstone, the deleted
+  channel's birth mark, in the home node's block: stored in the cluster settings slice by
+  the same write as the delete and announced to the neighbours in the node's info set. A
+  tombstone is one per number: the next delete of that number replaces it, and a node that
+  changes its number forgets the tombstones of its former block. A face that holds the
+  home node's info set, heard live or shown from the cache, publishes one empty retained config on the tombstone's topic per bridge
+  session unless that topic is the live channel's. Two deletes of one number with no face
+  in between leave the first channel in Home Assistant.
+- The scene select's topic is fixed, so a tombstone cannot say whether a node not heard
+  yet still has scenes. The face keeps the mask of the nodes whose scenes its published
+  select held and retracts an empty select only when it holds that mask and hears every
+  node in it now: its own node, or a node it hears live, never a silent node shown from
+  the cache. A node of a taken mask counts only on an info set that arrived after the mask
+  was taken. A node leaves the mask only on that evidence. The face publishes a select
+  whose mask grew only once its own info set, sent under its present node number, shows
+  the grown mask, and states the mask again while it does not.
+- The mask travels in info sets. The face announces it, and a node in `pending` keeps
+  announcing what it announced before. A node that stops being the face keeps announcing
+  its last mask until an info set of the face it then sees shows every node of that mask,
+  and announces none after that; only a whole set that it began to receive after it
+  stepped aside counts, and none while a newer set of that face lost a page. While no node
+  is the face it keeps announcing it. A new cluster name or a restart drops the mask; a new
+  node number, a disabled cluster or a lost link keep it. Every other node announces none.
+- A node that becomes the face takes the mask every node announces and the mask its own
+  node holds to announce, whether or not its last sent info set showed it, and later takes the nodes another node's newer info set announces that its mask lacks. The
+  mask passes to the session that follows a lost connection under the same cluster tag.
+  While any node the face heard when it took over holds a newer info set in part (any
+  page of it arrived, the set did not arrive whole), the face retracts nothing, and it
+  takes that node's mask once such a set arrives whole. If that node is forgotten first,
+  the face does not retract the select until it stops being the face, reboots or the
+  cluster tag changes. With no mask the select is never retracted.
+
 ### Shared prefixes
 
 The face builds the cluster's topics from its own `discovery_prefix` and
@@ -130,6 +168,39 @@ publishes the same channels under the same topics.
   setting on that has no broker session is the face nobody sees: its neighbours state
   nothing, and the retained `online` of a face that died before it stays until a node with
   a broker becomes the face.
+- A tombstone costs no extra flash write, at most 16 entries in the cluster settings
+  slice and one info element per channel number. The face's record of retracted tombstones
+  lives in its session, so every new bridge session and every new face retracts every
+  known tombstone again: up to 128 empty publishes at the face's pace.
+- When in doubt the select stays. A face with no mask leaves an emptied select in Home
+  Assistant; a node removed with Forget stays in the mask, so an emptied select holding
+  its scenes stays too. A node that changes its number leaves its former number in the
+  mask: nothing is heard live under that number again, so an emptied select holding scenes
+  stays, and every later face takes that number with the mask. A former face whose
+  successor never states a mask (the successor's bridge is off) announces its mask until
+  its cluster name changes, it restarts or it is the face again; the extra nodes only keep
+  a select. A node the face heard when it took over that died in the middle of an info
+  set, or whose newer set lost a page before it died, holds every retraction back for the
+  face's whole tenure.
+- While the select waits for the face's own info set to show the grown mask, the face
+  checks it on every bridge worker turn and states the mask on the bus once a second; an
+  info set whose last page was not sent holds the select back until the next set, at the
+  latest the periodic refresh.
+- Two windows are known in which a live select is retracted. In both its config is
+  emptied, Home Assistant removes the entity, and the face publishes the select again
+  once the node of its scenes is heard, which Home Assistant creates anew.
+  - Info sets are not acknowledged. A node lacks the nodes that the latest info set of a
+    node announcing a mask (the face, or a former face handing it over) added when it
+    received no page of that set, or when that node was forgotten after part of the set
+    arrived and the face changed, rebooted or changed cluster tag since. If the announcing
+    node dies before its next set, and that node becomes or is the face without hearing
+    the node of the added scenes, it retracts the select that looks empty to it.
+  - A reboot loses a mask that no other node announces: after a site-wide power cut,
+    after the face reboots before another node took over, after a node reboots once the
+    face died and then becomes the face, or when a former face reboots before an info set
+    of the new face showed its mask. The face then publishes the select from what it
+    hears; if the user deletes every visible scene while a node with other scenes is still
+    down, the face retracts that select.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

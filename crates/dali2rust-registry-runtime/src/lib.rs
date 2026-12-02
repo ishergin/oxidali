@@ -11,7 +11,7 @@ pub use runtime::registry::{
     PersistenceEnvelope,
     HydrateCounts,
     PersistenceHydrateReport,
-    PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableHomeAssistantSettingsSlice,
+    ClusterSettingsBeforeTombstonesSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableHomeAssistantSettingsSlice,
     PersistablePollerSettingsSlice, PersistableRedundancySettingsSlice, PersistableSceneSlice,
     RegistryStore,
     ADAPTERS_SLICE_VERSION, CLUSTER_SETTINGS_SLICE_VERSION,

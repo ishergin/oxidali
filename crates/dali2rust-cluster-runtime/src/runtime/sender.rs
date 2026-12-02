@@ -36,7 +36,7 @@ use crate::inputs::ClusterInputs;
 use crate::lamps::{ClusterLamps, ClusterLampsReadPort};
 use crate::presence::{ListenWindow, OwnFacts, OwnMode, HALF_CLOCK_MS};
 
-use super::announce::{reached, Announcer, OwnInfo, Turn};
+use super::announce::{reached, Announcer, FaceStanding, OwnInfo, Turn};
 use super::page_slot::PageSlot;
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, ExecutionReads};
@@ -177,6 +177,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     ignored = {};
     ClusterForgetNodeCommand(forget) => node.on_forget(correlation_id, forget),
     ClusterCommandCommand(command) => node.on_command(correlation_id, command),
+    ClusterSceneSelectHomesCommand(stated) => node.announcer.note_scene_select_homes(stated.homes),
 }
 
 struct Links {
@@ -368,6 +369,7 @@ impl<'a> NodeSender<'a> {
         let ports = &self.ports;
         let own = OwnInfo { records: &*ports.records, parts: &*ports.parts, groups: &*ports.groups, copies: &*ports.copies };
         let slot_free = !self.page_slot.held(now_ms);
+        self.note_face_standing(reading, now_ms);
         self.announcer.plan(turn, own, slot_free);
         self.lamp_announcer.plan(turn, OwnLamps { lamps: &*self.ports.lamps, parts: &*self.ports.parts });
         self.plan_inputs(reading, turn);
@@ -383,12 +385,20 @@ impl<'a> NodeSender<'a> {
         }
     }
 
+    fn note_face_standing(&mut self, reading: &Reading, now_ms: u32) {
+        let (presence, info) = (&self.ports.presence, &self.ports.info);
+        self.announcer.note_cluster(cluster_tag(&reading.settings.cluster_name));
+        self.announcer.note_standing(FaceStanding::of(presence.face(now_ms)), &**info);
+        info.note_held_scene_select_homes(self.announcer.stated_homes());
+    }
+
     fn send_info_page(&mut self, reading: &Reading, now_ms: u32) {
         let header = self.next_header(reading);
         let written = self.announcer.write_page(&mut self.buffer, &header, now_ms);
         let closes_set = written.is_ok() && !self.announcer.paging();
         if self.transmit_page(written.ok()) && closes_set {
             bump(&self.ports.counters.info_sets_sent_total);
+            self.ports.info.note_own_scene_select_homes(header.node_no, self.announcer.announced_homes());
         }
     }
 

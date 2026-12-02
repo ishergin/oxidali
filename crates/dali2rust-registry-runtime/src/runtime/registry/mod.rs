@@ -41,7 +41,7 @@ mod virtual_lamps;
 mod withheld_slices;
 
 pub use persistence_slices::{
-    decode_persistence_blob, decode_versioned_slice, encode_persistence_blob, PersistableAdapterRow,
+    decode_persistence_blob, decode_versioned_slice, encode_persistence_blob, ClusterSettingsBeforeTombstonesSlice, PersistableAdapterRow,
     PersistableAdapterSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableGroupMatrixRow,
     PersistableRedundancySettingsSlice,
     PersistableGroupRecord, PersistableGroupsSlice, PersistableHomeAssistantSettingsSlice,

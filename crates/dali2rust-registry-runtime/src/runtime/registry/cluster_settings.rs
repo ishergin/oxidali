@@ -12,10 +12,12 @@ use dali2rust_platform::slice_store::StoreError;
 use super::cluster_copies::prune_copies;
 use super::cluster_parts::plan_part_edit;
 use super::cluster_records::{
-    persistable_records, plan_record_edit, stored_block, ClusterRecords, RecordEdit, RecordRequest,
+    bury_stored, persistable_records, persistable_tombstones, plan_record_edit, stored_block, ClusterRecords, RecordEdit,
+    RecordRequest,
 };
 use super::persistence_slices::{
-    decode_versioned_slice, ClusterSettingsBeforeInputsSlice, ClusterSettingsBeforeRulesSlice, PersistableClusterSettingsSlice,
+    decode_versioned_slice, ClusterSettingsBeforeInputsSlice, ClusterSettingsBeforeRulesSlice,
+    ClusterSettingsBeforeTombstonesSlice, PersistableClusterSettingsSlice,
     SliceDecodeError,
     CLUSTER_SETTINGS_SLICE_VERSION,
 };
@@ -205,8 +207,8 @@ fn apply_patches(g: &mut Inner, patches: &[ClusterPatch]) -> Result<Written, Clu
     }
     let settings = merged(&g.cluster_settings.0, patches)?;
     let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, patches)?;
-    if settings.node_number != g.cluster_settings.0.node_number && leaves_contested_number(patches) {
-        g.cluster_records.give_up();
+    if settings.node_number != g.cluster_settings.0.node_number {
+        g.cluster_records.leave_block(leaves_contested_number(patches));
     }
     g.cluster_settings = ClusterSettingsRecord(settings);
     if let Some(edit) = edit {
@@ -301,6 +303,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableClusterSettingsS
         scene_generations: inner.cluster_records.scenes.generations,
         share_input_events: row.share_input_events,
         forward_rules: row.forwarding.rules,
+        channel_tombstones: persistable_tombstones(&inner.cluster_records.channels),
     }
 }
 
@@ -326,23 +329,41 @@ fn stored_view(slice: &PersistableClusterSettingsSlice) -> ClusterSettingsView {
 }
 
 fn stored_records(slice: &PersistableClusterSettingsSlice) -> Option<ClusterRecords> {
-    Some(ClusterRecords {
-        channels: stored_block(&slice.channels, slice.channel_generations)?,
-        scenes: stored_block(&slice.scenes, slice.scene_generations)?,
-    })
+    let mut channels = stored_block(&slice.channels, slice.channel_generations)?;
+    bury_stored(&mut channels, &slice.channel_tombstones);
+    Some(ClusterRecords { channels, scenes: stored_block(&slice.scenes, slice.scene_generations)? })
 }
 
 fn decode_whole_or_older(bytes: &[u8]) -> Result<PersistableClusterSettingsSlice, SliceDecodeError> {
     decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).or_else(|whole| {
         decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION)
-            .or_else(|_| decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).map(with_factory_inputs))
-            .map(with_factory_rules)
+            .or_else(|_| decode_before_rules(bytes).map(with_factory_rules))
+            .map(without_tombstones)
             .map_err(|_| whole)
     })
 }
 
-fn with_factory_rules(before: ClusterSettingsBeforeRulesSlice) -> PersistableClusterSettingsSlice {
+fn decode_before_rules(bytes: &[u8]) -> Result<ClusterSettingsBeforeRulesSlice, SliceDecodeError> {
+    decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION)
+        .or_else(|_| decode_versioned_slice(bytes, CLUSTER_SETTINGS_SLICE_VERSION).map(with_factory_inputs))
+}
+
+fn without_tombstones(before: ClusterSettingsBeforeTombstonesSlice) -> PersistableClusterSettingsSlice {
+    let ClusterSettingsBeforeTombstonesSlice {
+        enabled, cluster_name, node_number, port, wire_same_as, forward_operator, forward_home_assistant, forward_hcl,
+        forward_foreign_master, accept_all_lamps, send_all_lamps, accept_single_lamps, wire_protection, channels,
+        channel_generations, scenes, scene_generations, share_input_events, forward_rules,
+    } = before;
     PersistableClusterSettingsSlice {
+        enabled, cluster_name, node_number, port, wire_same_as, forward_operator, forward_home_assistant, forward_hcl,
+        forward_foreign_master, accept_all_lamps, send_all_lamps, accept_single_lamps, wire_protection, channels,
+        channel_generations, scenes, scene_generations, share_input_events, forward_rules,
+        channel_tombstones: Vec::new(),
+    }
+}
+
+fn with_factory_rules(before: ClusterSettingsBeforeRulesSlice) -> ClusterSettingsBeforeTombstonesSlice {
+    ClusterSettingsBeforeTombstonesSlice {
         enabled: before.enabled,
         cluster_name: before.cluster_name,
         node_number: before.node_number,
@@ -413,7 +434,7 @@ mod tests {
     };
 
     use super::super::persistence_slices::encode_persistence_blob;
-    use super::super::persistence_slices::{PersistableClusterRecord, PersistenceEnvelope};
+    use super::super::persistence_slices::{PersistableClusterRecord, PersistableClusterTombstone, PersistenceEnvelope};
     use super::*;
 
     const SERIES: u64 = 7;
@@ -748,6 +769,35 @@ mod tests {
         assert_eq!(older, before_rules(written));
     }
 
+    fn before_tombstones(slice: PersistableClusterSettingsSlice) -> ClusterSettingsBeforeTombstonesSlice {
+        let forward_rules = slice.forward_rules;
+        ClusterSettingsBeforeTombstonesSlice { forward_rules, ..with_factory_rules(before_rules(slice)) }
+    }
+
+    #[test]
+    fn a_slice_written_before_the_tombstones_keeps_its_records_and_holds_none() {
+        let mut inner = Inner::default();
+        inner.cluster_settings.0.forwarding.rules = true;
+        let mut older = persistable_snapshot(&inner);
+        older.channel_generations[1] = 2;
+        older.channels = vec![PersistableClusterRecord { index: 1, generation: 2, nonce: 5, name: "hall".to_string(), revision: 1 }];
+        let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: before_tombstones(older.clone()) };
+        let bytes = encode_persistence_blob(&envelope).expect("encode");
+        let slice = decode_cluster_settings(&bytes).expect("the older layout decodes");
+        assert_eq!(slice, older);
+        assert!(slice.channel_tombstones.is_empty() && slice.forward_rules);
+        let written = PersistableClusterSettingsSlice {
+            channel_tombstones: vec![PersistableClusterTombstone { index: 1, generation: 1, nonce: 4 }],
+            ..older
+        };
+        let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: written.clone() };
+        let bytes = encode_persistence_blob(&envelope).expect("encode");
+        assert_eq!(decode_cluster_settings(&bytes).expect("decodes"), written);
+        let prefix: ClusterSettingsBeforeTombstonesSlice =
+            decode_versioned_slice(&bytes, CLUSTER_SETTINGS_SLICE_VERSION).expect("the prefix decodes");
+        assert_eq!(prefix, before_tombstones(written));
+    }
+
     #[test]
     fn an_older_image_reads_the_slice_this_one_writes() {
         let mut inner = Inner::default();
@@ -779,6 +829,9 @@ mod tests {
             channel_generations: generations,
             scenes: records,
             scene_generations: generations,
+            channel_tombstones: (0..CLUSTER_NUMBERS_PER_NODE)
+                .map(|index| PersistableClusterTombstone { index, generation: u32::MAX, nonce: u32::MAX })
+                .collect(),
             ..persistable_snapshot(&Inner::default())
         };
         let envelope = PersistenceEnvelope { version: u32::MAX, data: widest };

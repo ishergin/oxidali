@@ -78,6 +78,10 @@ impl ClusterPresenceReadPort for Home {
 }
 
 impl ClusterInfoReadPort for Home {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn info_held(&self, node: u8) -> Option<InfoHeldView> {
         let (channels, scenes, channel_parts, scene_parts) = (0, 0, 0, 0);
         let (set, skipped, mac, age_ms) = (1, 0, self.mac, self.set_age_ms);
@@ -141,6 +145,10 @@ struct Witness {
 }
 
 impl ClusterInfoReadPort for Witness {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn info_held(&self, node: u8) -> Option<InfoHeldView> {
         self.home.info_held(node)
     }

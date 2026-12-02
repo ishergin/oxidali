@@ -236,6 +236,10 @@ filtered: they address one device.
   block; a record whose generation was never issued, whose index repeats or leaves the
   block, or whose revision is `0` breaks the slice. A reset also erases the records and
   the generation memory: a record another node's part names is gone for it.
+- A deleted channel leaves its birth mark as a tombstone at the slice's tail, one per
+  number in the node's block, replaced by the next delete of that number and dropped when
+  the node number changes. A broken tombstone is dropped alone. The tail grows like the DALI settings slice's: a slice stored
+  before it decodes with no tombstones, and nothing is reset.
 - The node's parts — a group or a scene of one adapter linked to a channel or
   cluster-scene record — live in two slices of their own, `cluster_channel_parts` and
   `cluster_scene_parts`, so a part is not a reason to bump the settings slice. The

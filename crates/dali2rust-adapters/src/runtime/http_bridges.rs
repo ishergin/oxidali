@@ -1838,6 +1838,28 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
     fn part_lit(&self, node: u8, adapter: u8, group: u8, channel: ClusterRecordRef) -> ChannelPartLit {
         self.lamps.part_lit(node, adapter, group, channel)
     }
+
+    fn channel_tombstone(&self, node: u8, number: u8) -> Option<dali2rust_contracts::msg::ClusterBirthMark> {
+        match self.home(node) {
+            Home::Own => self.registry.records.cluster_tombstone(ClusterRecordKind::Channel, number),
+            Home::Other(_) => self.info.info_tombstone(node, number),
+        }
+    }
+
+    fn scene_select_homes(&self, node: u8) -> u8 {
+        match self.home(node) {
+            Home::Own => self.info.own_scene_select_homes(node),
+            Home::Other(_) => self.info.info_scene_select_homes(node),
+        }
+    }
+
+    fn held_scene_select_homes(&self) -> u8 {
+        self.info.held_scene_select_homes()
+    }
+
+    fn info_behind(&self, node: u8) -> bool {
+        node != self.own_node() && self.info.info_behind(node)
+    }
 }
 
 const fn record_write_block(block: BlockState, block_node: u8, numbered: u8) -> Result<u8, &'static str> {

@@ -3,17 +3,19 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use dali2rust_api::ha::face::{FaceDevice, FaceTopics};
 use dali2rust_api::http::cluster_info_state::{ClusterInfoSource, ClusterView};
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterSceneSelectHomesCommand};
 use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
+use crate::runtime::bus_out::publish_command;
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{announce_online, PAYLOAD_ONLINE};
 use crate::runtime::subscriptions::Subscriptions;
-use crate::runtime::worker::WORKER_STACK;
+use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
 mod channels;
+use channels::node_bit;
 pub(crate) use channels::scenes_by_number;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
@@ -55,6 +57,13 @@ pub(crate) struct FaceSync {
     channels: HashMap<u8, ChannelMark>,
     scenes_due: bool,
     scenes: Option<u64>,
+    scene_homes: u8,
+    homes_stated: Option<u8>,
+    adopt_due: bool,
+    adopting: u8,
+    inherited: [Option<Option<u32>>; NODES],
+    doubt: bool,
+    buried: HashMap<u8, ClusterBirthMark>,
 }
 
 impl FaceSync {
@@ -73,7 +82,25 @@ impl FaceSync {
             channels: HashMap::new(),
             scenes_due: true,
             scenes: None,
+            scene_homes: 0,
+            homes_stated: None,
+            adopt_due: true,
+            adopting: 0,
+            inherited: [None; NODES],
+            doubt: false,
+            buried: HashMap::new(),
         })
+    }
+
+    pub(crate) fn following(mut self: Box<Self>, held: Option<&Self>) -> Box<Self> {
+        if let Some(held) = held.filter(|held| held.identity.tag == self.identity.tag) {
+            self.scene_homes = held.scene_homes;
+            self.inherited = held.inherited;
+            self.doubt = held.doubt;
+            self.adopt_due = held.adopt_due;
+            self.adopting = held.adopting;
+        }
+        self
     }
 
     pub(crate) fn retired_topics(&self) -> Vec<String> {
@@ -97,11 +124,66 @@ impl FaceSync {
         }
         self.wake = false;
         self.checked_ms = Some(now_ms);
+        if due && announced_homes(out) != self.scene_homes {
+            self.homes_stated = None;
+        }
+        if core::mem::take(&mut self.adopt_due) {
+            self.adopt_all(out);
+        }
+        self.settle_awaited(out);
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_records(out, node);
         }
         if self.scenes_due || self.channels_due != 0 {
             self.channels_due |= channel_numbers(out) | self.shown_channels();
+        }
+    }
+
+    fn adopt_all(&mut self, out: &HaOut<'_>) {
+        (0..CLUSTER_NODE_COUNT).for_each(|node| self.adopt(out, node));
+        self.take_homes(out, out.ports.cluster.info.held_scene_select_homes());
+    }
+
+    fn adopt(&mut self, out: &HaOut<'_>, from: u8) {
+        let info = out.ports.cluster.info.as_ref();
+        if info.node_info(from).is_none() {
+            return;
+        }
+        if info.info_behind(from) {
+            self.adopting |= node_bit(from);
+        }
+        self.take_homes(out, info.scene_select_homes(from));
+    }
+
+    fn take_homes(&mut self, out: &HaOut<'_>, homes: u8) {
+        let info = out.ports.cluster.info.as_ref();
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| homes & node_bit(*node) != 0) {
+            let held = info.node_info(node).and_then(|held| held.set);
+            if let Some(slot) = self.inherited.get_mut(usize::from(node)) {
+                *slot = Some(held);
+            }
+        }
+        self.scene_homes |= homes;
+    }
+
+    fn settle_awaited(&mut self, out: &HaOut<'_>) {
+        let adopting = self.adopting;
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopting & node_bit(*node) != 0) {
+            let info = out.ports.cluster.info.as_ref();
+            if info.info_behind(node) {
+                continue;
+            }
+            self.adopting &= !node_bit(node);
+            self.doubt |= info.node_info(node).is_none();
+        }
+    }
+
+    fn state_homes(&mut self, ports: &MqttWorkerPorts) {
+        if self.homes_stated == Some(self.scene_homes) {
+            return;
+        }
+        if publish_command(ports, ClusterSceneSelectHomesCommand { homes: self.scene_homes }) {
+            self.homes_stated = Some(self.scene_homes);
         }
     }
 
@@ -112,6 +194,9 @@ impl FaceSync {
             self.records[index] = read;
             self.channels_due = u128::MAX;
             self.scenes_due = true;
+            if read.is_some_and(|(source, _)| source != ClusterInfoSource::Own) {
+                self.take_homes(out, out.ports.cluster.info.scene_select_homes(node) & !self.scene_homes);
+            }
         }
     }
 
@@ -153,6 +238,12 @@ impl FaceSync {
     }
 }
 
+fn announced_homes(out: &HaOut<'_>) -> u8 {
+    let info = out.ports.cluster.info.as_ref();
+    let own = (0..CLUSTER_NODE_COUNT).find(|node| info.node_info(*node).is_some_and(|held| held.source == ClusterInfoSource::Own));
+    own.map_or(0, |node| info.scene_select_homes(node))
+}
+
 fn channel_numbers(out: &HaOut<'_>) -> u128 {
     let view = ClusterView::read(out.ports.cluster.info.as_ref());
     let numbers = view.records(ClusterRecordKind::Channel).map(|record| record.number);
@@ -169,6 +260,7 @@ pub(in crate::runtime) fn advance_face(out: &mut HaOut<'_>, now_ms: u32) {
     if !sync.held(now_ms) {
         sync.recheck(out, now_ms);
         sync.sync_records(out);
+        sync.state_homes(out.ports);
     }
     out.session.face = Some(sync);
     WORKER_STACK.note("face");

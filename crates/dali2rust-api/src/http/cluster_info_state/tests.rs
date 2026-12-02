@@ -148,3 +148,10 @@ fn a_stale_neighbour_proves_no_wire_fault() {
     cluster.parts.insert((OWN, 0, 1), part(0, 1, 20, 2));
     assert_eq!(wire_faults(&cluster, OWN), [None]);
 }
+
+#[test]
+fn a_cluster_state_that_does_not_say_whether_a_node_is_behind_counts_it_behind() {
+    let cluster = Cluster::default();
+
+    assert!(cluster.info_behind(NEIGHBOUR));
+}
