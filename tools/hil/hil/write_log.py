@@ -15,6 +15,7 @@ FIELDWISE = (
     (re.compile(r"adapters/[0-9]+/physical-devices/([0-9]+)"), "device/%s"),
     (re.compile(r"adapters/[0-9]+/physical-devices/([0-9]+)/write-attributes"), "gear/%s"),
     (re.compile(r"adapters/[0-9]+/virtual-lamps/([0-9]+)"), "vl/%s"),
+    (re.compile(r"adapters/[0-9]+/input-devices/([0-9]+)"), "input/%s"),
     (re.compile(r"adapters/[0-9]+/groups/([0-9]+)"), "group/%s"),
     (re.compile(r"adapters/[0-9]+/scenes/([0-9]+)"), "scene/%s"),
     (re.compile(r"hcl-schedules/([^/]+)"), "hcl/%s"),

@@ -497,6 +497,9 @@ class Client:
     def input_devices(self):
         return self._req("GET", "adapters/%d/input-devices" % self.adapter)
 
+    def input_device_patch(self, short, body):
+        return self._req("PATCH", "adapters/%d/input-devices/%d" % (self.adapter, short), body)
+
     def input_device(self, short):
         return self._req("GET", "adapters/%d/input-devices/%d" % (self.adapter, short))
 
@@ -848,7 +851,7 @@ class _HomeAssistantSettings(_Namespace):
         "enabled", "broker_host", "broker_port", "broker_username",
         "discovery_prefix", "state_topic_prefix", "controller_id",
         "publish_qos", "retain_state", "retain_discovery", "expose_input_devices",
-        "show_cluster",
+        "show_cluster", "new_entities_ha_device",
     )
 
     def get(self) -> dict:

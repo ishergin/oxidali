@@ -1,0 +1,413 @@
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+DESCRIPTION = """Acceptance of the transparent cluster in Home Assistant (ADR-037).
+
+read       read-only tier: REST of every inspected node, the broker's retained discovery
+           configs and Home Assistant's registry; writes nothing anywhere.
+move E     write tier, HIL_ALLOW_HA_DEVICE_MOVE=1: moves the named entity E (vl:N,
+           group:N, input:N or scene-select) Controller -> Cluster -> Controller.
+handover   write tier, HIL_ALLOW_FACE_HANDOVER=1: show_cluster off on the face, the next
+           node takes it over, show_cluster back on, the face returns.
+restore    replays the restore file a killed write step left behind."""
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from hil import cluster_ha as ch
+from hil import config as config_mod
+from hil import durable
+from hil.api import ApiError, Client
+from hil.wait import wait_until
+
+MOVE_ENV = "HIL_ALLOW_HA_DEVICE_MOVE"
+HANDOVER_ENV = "HIL_ALLOW_FACE_HANDOVER"
+SNAPSHOT_GAP_S = 5.0
+REGISTRY_SETTLE_S = 60.0
+REGISTRY_POLL_S = 5.0
+MOVE_DEADLINE_S = 60.0
+CONSENSUS_DEADLINE_S = 30.0
+HANDOVER_DEADLINE_S = 120.0
+RESTORE_DEADLINE_S = 60.0
+TAP_ATTACH_S = 3.0
+GREEN, RED, INVALID = 0, 1, 2
+ENTITY = re.compile(r"(vl|group|input):(\d+)|scene-select")
+ROUTES = {"vl": "virtual-lamps", "group": "groups", "input": "input-devices"}
+OBJECT_IDS = {"vl": r"a%d_vl_%d", "group": r"a%d_group_%d", "input": r"a%d_in%d_\d+"}
+
+
+def client_for(cfg, base):
+    return Client(dataclasses.replace(cfg, base=base))
+
+
+def node_clients(cfg, extra):
+    bases = [cfg.base] + ([cfg.peer().base] if cfg.has_peer else []) + list(extra)
+    seen, out = set(), []
+    for base in bases:
+        if base and base.rstrip("/") not in seen:
+            seen.add(base.rstrip("/"))
+            out.append(client_for(cfg, base))
+    return out
+
+
+def observe(clients):
+    nodes = [ch.observe_node(ch.ReadOnlyRest(c)) for c in clients]
+    return ch.publishing_nodes(nodes)
+
+
+def config_filter(nodes):
+    return "%s/+/+/+/config" % nodes[0].ha["discovery_prefix"]
+
+
+def availability_topic(nodes):
+    return ch.face_root(nodes[0]) + "availability"
+
+
+def retained(broker, nodes):
+    found = broker.retained([config_filter(nodes), availability_topic(nodes)])
+    availability = found.pop(availability_topic(nodes), None)
+    return found, availability
+
+
+def settled_registry(registry, deadline_s=REGISTRY_SETTLE_S):
+    previous = registry.snapshot()
+    deadline = time.monotonic() + deadline_s
+    while time.monotonic() < deadline:
+        time.sleep(REGISTRY_POLL_S)
+        current = registry.snapshot()
+        if current == previous:
+            return current
+        previous = current
+    return None
+
+
+def settled_nodes(clients):
+    def unpending():
+        nodes = observe(clients)
+        return nodes if nodes and all(n.face.get("state") != ch.PENDING for n in nodes) else None
+
+    return wait_until(unpending, CONSENSUS_DEADLINE_S, interval_s=2.0)
+
+
+def read_tier(cfg, clients, broker, registry, sleep=time.sleep):
+    try:
+        nodes = settled_nodes(clients)
+    except (ApiError, requests.RequestException) as exc:
+        return INVALID, ["a node did not answer: %s" % exc], []
+    if not nodes:
+        return INVALID, ["no publishing node, or a face state still pending after %.0f s"
+                         % CONSENSUS_DEADLINE_S], []
+    first, availability = retained(broker, nodes)
+    sleep(SNAPSHOT_GAP_S)
+    second, _ = retained(broker, nodes)
+    invalid = ch.validity(nodes, first, second)
+    if invalid:
+        return INVALID, invalid, []
+    reg = settled_registry(registry)
+    if reg is None:
+        return INVALID, ["Home Assistant's registry kept changing for %.0f s"
+                         % REGISTRY_SETTLE_S], []
+    findings = [f for n in nodes for f in ch.check_own_entities(n, second)]
+    findings += ch.check_face(nodes, second, availability)
+    findings += ch.check_device_blocks(nodes, second)
+    orphans, unattributed = ch.check_orphans(nodes, second)
+    findings += orphans + ch.check_registry(nodes, second, reg)
+    return (RED if findings else GREEN), findings, unattributed
+
+
+def report(verdict, findings, unattributed, out=print):
+    out("cluster HA acceptance: %s" % {GREEN: "GREEN", RED: "RED", INVALID: "INVALID"}[verdict])
+    for line in findings:
+        out("  - %s" % line)
+    if unattributed:
+        out("INCONCLUSIVE for %d dali2rust config(s) of a node not inspected here: %s"
+            % (len(unattributed), unattributed))
+    return verdict if verdict != GREEN or not unattributed else INVALID
+
+
+@dataclasses.dataclass(frozen=True)
+class Entity:
+    kind: str
+    number: int
+
+    @classmethod
+    def parse(cls, spec):
+        match = ENTITY.fullmatch(spec)
+        if not match:
+            raise SystemExit("entity %r: expected vl:N, group:N, input:N or scene-select" % spec)
+        return cls("scene-select", 0) if match.group(1) is None else \
+            cls(match.group(1), int(match.group(2)))
+
+    def route(self, adapter):
+        if self.kind == "scene-select":
+            return "adapters/%d" % adapter
+        return "adapters/%d/%s/%d" % (adapter, ROUTES[self.kind], self.number)
+
+    @property
+    def field(self):
+        return "scene_select_ha_device" if self.kind == "scene-select" else "ha_device"
+
+    def object_id(self, adapter):
+        if self.kind == "scene-select":
+            return re.compile(r"a%d_scene_select" % adapter)
+        return re.compile(OBJECT_IDS[self.kind] % (adapter, self.number))
+
+
+class Pending:
+    def __init__(self, cfg):
+        self.path = Path(cfg.state_dir) / "cluster_ha" / "pending.json"
+
+    def load(self):
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return []
+
+    def hold(self, steps):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        durable.write_json(self.path, steps)
+
+    def clear(self):
+        self.path.unlink(missing_ok=True)
+
+
+def replay(cfg, steps, log=print):
+    failed = []
+    for step in steps:
+        try:
+            client_for(cfg, step["base"])._req("PATCH", step["path"], step["body"])
+            log("restored %s %s %s" % (step["base"], step["path"], step["body"]))
+        except Exception as exc:
+            failed.append("%s %s: %s" % (step["base"], step["path"], exc))
+    return failed
+
+
+def gate(env):
+    if os.environ.get(env) != "1":
+        raise SystemExit("this step changes the owner's Home Assistant: it runs only with %s=1 "
+                         "and the owner's go-ahead for this run (tools/hil/CLUSTER_HA.md)"
+                         % env)
+
+
+def entity_topics(node, configs, entity):
+    pattern = entity.object_id(node.adapter_id)
+    prefix = node.ha["discovery_prefix"]
+    return {t: p for t, p in configs.items()
+            if (lambda c: c is not None and c.node_id == node.controller_id
+                and pattern.fullmatch(c.object_id))(ch.parse_config_topic(t, prefix))}
+
+
+def watch_leg(tap, t0, topics, wanted):
+    def verdicts():
+        return {t: ch.moved(tap.since(t0, {t}), wanted) for t in topics}
+
+    wait_until(lambda: all(v in ("moved", "in_place") for v in verdicts().values()),
+               MOVE_DEADLINE_S)
+    return ["%s: %s towards %s" % (t, v, wanted) for t, v in verdicts().items() if v != "moved"]
+
+
+def registry_follows(registry, before, wanted):
+    def landed():
+        now = registry.snapshot()
+        return all(uid in now and now[uid].registry_id == e.registry_id
+                   and now[uid].entity_id == e.entity_id
+                   and set(wanted) <= now[uid].device_identifiers
+                   for uid, e in before.items()) and now
+
+    seen = wait_until(landed, MOVE_DEADLINE_S + REGISTRY_SETTLE_S, interval_s=REGISTRY_POLL_S)
+    if seen:
+        return []
+    now = registry.snapshot()
+    return ["Home Assistant %s: before %s, now %s, wanted under %s"
+            % (uid, e, now.get(uid), list(wanted)) for uid, e in before.items()]
+
+
+def move_leg(client, node, entity, setting, tap, topics, registry, before):
+    t0 = time.monotonic()
+    client._req("PATCH", entity.route(node.adapter_id), {entity.field: setting})
+    wanted = ch.wanted_ids(node, setting)
+    found = watch_leg(tap, t0, topics, wanted)
+    return found or registry_follows(registry, before, wanted)
+
+
+def move_preconditions(node, configs, entity, setting, before):
+    out = []
+    if not node.cluster.get("enabled") or not node.cluster.get("cluster_name"):
+        out.append("the node is in no named cluster, so there is no cluster device")
+    if setting != ch.CONTROLLER:
+        out.append("the entity starts on %r; this step starts from controller" % setting)
+    if not configs:
+        out.append("the entity has no retained discovery config: nothing to observe")
+    missing = sorted(set(json.loads(p)["unique_id"] for p in configs.values()) - set(before))
+    if missing:
+        out.append("Home Assistant's registry has no entity for %s" % missing)
+    return out
+
+
+def run_move(cfg, args, broker, registry, tap_factory, log=print):
+    gate(MOVE_ENV)
+    client = client_for(cfg, args.node or cfg.base)
+    node = ch.observe_node(ch.ReadOnlyRest(client))
+    entity = Entity.parse(args.entity)
+    setting = client._req("GET", entity.route(node.adapter_id)).get(entity.field)
+    configs = entity_topics(node, broker.retained([config_filter([node])]), entity)
+    reg = registry.snapshot()
+    before = {json.loads(p)["unique_id"]: reg[json.loads(p)["unique_id"]]
+              for p in configs.values() if json.loads(p)["unique_id"] in reg}
+    refused = move_preconditions(node, configs, entity, setting, before)
+    if refused:
+        return INVALID, refused
+    pending = Pending(cfg)
+    pending.hold([{"base": client.base, "path": entity.route(node.adapter_id),
+                   "body": {entity.field: setting}}])
+    findings = []
+    with tap_factory(cfg, [config_filter([node])]) as tap:
+        time.sleep(TAP_ATTACH_S)
+        try:
+            for leg in (ch.CLUSTER, ch.CONTROLLER):
+                log("move %s -> %s" % (args.entity, leg))
+                findings += move_leg(client, node, entity, leg, tap, set(configs), registry,
+                                     before)
+                if findings:
+                    break
+        finally:
+            findings += restore_entity(client, node, entity, setting, broker, configs)
+    pending.clear()
+    return (RED if findings else GREEN), findings
+
+
+def restore_entity(client, node, entity, setting, broker, configs):
+    route = entity.route(node.adapter_id)
+    if client._req("GET", route).get(entity.field) != setting:
+        client._req("PATCH", route, {entity.field: setting})
+
+    def back():
+        now = broker.retained([config_filter([node])])
+        return all(now.get(t) == p for t, p in configs.items())
+
+    if wait_until(back, RESTORE_DEADLINE_S, interval_s=2.0):
+        return []
+    return ["the retained configs %s did not come back byte for byte within %.0f s"
+            % (sorted(configs), RESTORE_DEADLINE_S)]
+
+
+def handover_plan(nodes):
+    face, disagreement = ch.face_consensus(nodes)
+    if disagreement or face is None:
+        return None, None, disagreement or ["no node publishes the cluster"]
+    by_number = {n.number: n for n in nodes}
+    if face not in by_number:
+        return None, None, ["the face, node %s, is not REST-reachable here" % face]
+    heard = by_number[face].status.get("nodes") or ()
+    wanting = sorted(h["node"] for h in heard
+                     if h.get("heard") and h.get("home_assistant_face") and h["node"] != face)
+    if not wanting:
+        return None, None, ["no other live node has show_cluster on to take the face over"]
+    if wanting[0] not in by_number:
+        return None, None, ["the next face, node %s, is not REST-reachable here" % wanting[0]]
+    return by_number[face], by_number[wanting[0]], []
+
+
+def face_is(clients, number):
+    face, disagreement = ch.face_consensus(observe(clients))
+    return not disagreement and face == number
+
+
+def handover_leg(clients, tap, t0, shared, availability, wanted):
+    reached = wait_until(lambda: face_is(clients, wanted), HANDOVER_DEADLINE_S, interval_s=2.0)
+    out = [] if reached else ["node %s did not become the face within %.0f s"
+                              % (wanted, HANDOVER_DEADLINE_S)]
+    out += ["%s retracted during the hand-over" % m.topic
+            for m in tap.since(t0, set(shared)) if m.empty]
+    out += ["the cluster availability went %r during the hand-over" % m.payload
+            for m in tap.since(t0, {availability}) if m.payload != ch.ONLINE]
+    return out
+
+
+def shared_restored(broker, nodes, shared):
+    now, availability = retained(broker, nodes)
+    face_now = ch.face_topics(nodes[0], now)
+    out = [] if availability == ch.ONLINE else ["cluster availability is %r" % availability]
+    if face_now != shared:
+        out.append("the cluster configs differ from before: %s"
+                   % sorted(set(face_now) ^ set(shared)
+                            | {t for t in set(face_now) & set(shared) if face_now[t] != shared[t]}))
+    return out
+
+
+def run_handover(cfg, args, broker, tap_factory, log=print):
+    gate(HANDOVER_ENV)
+    clients = node_clients(cfg, args.extra_node)
+    nodes = observe(clients)
+    face, successor, refused = handover_plan(nodes)
+    if refused:
+        return INVALID, refused
+    shared = ch.face_topics(nodes[0], retained(broker, nodes)[0])
+    pending = Pending(cfg)
+    pending.hold([{"base": face.base, "path": "settings/home-assistant",
+                   "body": {"show_cluster": True}}])
+    face_client = client_for(cfg, face.base)
+    findings = []
+    with tap_factory(cfg, [config_filter(nodes), availability_topic(nodes)]) as tap:
+        time.sleep(TAP_ATTACH_S)
+        try:
+            log("show_cluster off on node %s; node %s should take over"
+                % (face.number, successor.number))
+            t0 = time.monotonic()
+            face_client._req("PATCH", "settings/home-assistant", {"show_cluster": False})
+            findings += handover_leg(clients, tap, t0, shared, availability_topic(nodes),
+                                     successor.number)
+        finally:
+            log("show_cluster back on on node %s" % face.number)
+            t1 = time.monotonic()
+            face_client._req("PATCH", "settings/home-assistant", {"show_cluster": True})
+            findings += handover_leg(clients, tap, t1, shared, availability_topic(nodes),
+                                     face.number)
+    findings += shared_restored(broker, nodes, shared)
+    pending.clear()
+    return (RED if findings else GREEN), findings
+
+
+def tools(cfg):
+    registry = ch.HaRegistry(cfg, cfg.ha_config_dir)
+    return ch.BrokerReader(cfg), registry
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=DESCRIPTION,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("step", choices=("read", "move", "handover", "restore"))
+    parser.add_argument("entity", nargs="?", help="for move: vl:N, group:N, input:N, scene-select")
+    parser.add_argument("--node", help="for move: the node whose entity moves (default HIL_BASE)")
+    parser.add_argument("--extra-node", action="append", default=[],
+                        help="another cluster node's URL to inspect (repeatable)")
+    args = parser.parse_args(argv)
+    cfg = config_mod.load()
+    broker, registry = tools(cfg)
+    if args.step == "read":
+        verdict, findings, unattributed = read_tier(cfg, node_clients(cfg, args.extra_node),
+                                                    broker, registry)
+        return report(verdict, findings, unattributed)
+    if args.step == "restore":
+        failed = replay(cfg, Pending(cfg).load())
+        if not failed:
+            Pending(cfg).clear()
+        return report(RED if failed else GREEN, failed, [])
+    if args.step == "move":
+        if not args.entity:
+            parser.error("move needs an entity")
+        return report(*run_move(cfg, args, broker, registry, ch.LiveTap), [])
+    return report(*run_handover(cfg, args, broker, ch.LiveTap), [])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

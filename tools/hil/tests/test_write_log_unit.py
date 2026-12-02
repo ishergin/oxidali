@@ -18,6 +18,12 @@ GROUP_ROW = {"virtual_lamp_id": 7, "desired": [False] * 16}
 @pytest.mark.parametrize("method,path,body,keys", [
     ("PATCH", "settings/poller", {"enabled": False}, [("settings/poller", {"enabled"})]),
     ("PATCH", "adapters/0", {"name": "x"}, [("adapter/0", {"name"})]),
+    ("PATCH", "adapters/0", {"scene_select_ha_device": "cluster"},
+     [("adapter/0", {"scene_select_ha_device"})]),
+    ("PATCH", "adapters/0/input-devices/5", {"ha_device": "cluster"},
+     [("input/5", {"ha_device"})]),
+    ("PATCH", "adapters/0/virtual-lamps/3", {"cluster_lamp": True, "ha_device": "cluster"},
+     [("vl/3", {"cluster_lamp", "ha_device"})]),
     ("PATCH", "adapters/0/physical-devices/5", {"name": "x"}, [("device/5", {"name"})]),
     ("DELETE", "adapters/0/physical-devices/5", None,
      [("device/5", {ALL}), ("vl/*", {"binding"}), ("group_matrix/*", {ALL})]),
