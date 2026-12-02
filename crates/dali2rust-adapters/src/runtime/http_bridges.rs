@@ -1853,6 +1853,10 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
         }
     }
 
+    fn held_scene_select_homes(&self) -> u8 {
+        self.info.held_scene_select_homes()
+    }
+
     fn info_behind(&self, node: u8) -> bool {
         node != self.own_node() && self.info.info_behind(node)
     }

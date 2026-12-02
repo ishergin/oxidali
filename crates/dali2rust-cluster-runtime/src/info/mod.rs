@@ -68,7 +68,17 @@ pub trait ClusterInfoReadPort: Send + Sync {
         0
     }
 
+    fn held_scene_select_homes(&self) -> u8 {
+        0
+    }
+
     fn info_behind(&self, node: u8) -> bool;
+}
+
+pub(crate) trait HandOverProof {
+    fn opened(&self) -> u32;
+
+    fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8>;
 }
 
 const OWN_HOMES_HELD: u32 = 1 << 31;
@@ -77,6 +87,7 @@ pub struct ClusterInfo {
     cache: Mutex<PsramBox<InfoCache>>,
     era: AtomicU32,
     own_homes: AtomicU32,
+    held_homes: AtomicU32,
 }
 
 impl Default for ClusterInfo {
@@ -87,7 +98,7 @@ impl Default for ClusterInfo {
 
 impl ClusterInfo {
     pub fn new() -> Self {
-        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0), own_homes: AtomicU32::new(0) }
+        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0), own_homes: AtomicU32::new(0), held_homes: AtomicU32::new(0) }
     }
 
     fn lock(&self) -> MutexGuard<'_, PsramBox<InfoCache>> {
@@ -121,6 +132,10 @@ impl ClusterInfo {
         self.era.fetch_add(1, Relaxed);
         cache.clear();
         self.own_homes.store(0, Relaxed);
+    }
+
+    pub(crate) fn note_held_scene_select_homes(&self, homes: u8) {
+        self.held_homes.store(u32::from(homes), Relaxed);
     }
 
     pub(crate) fn note_own_scene_select_homes(&self, own_node: u8, homes: u8) {
@@ -194,7 +209,21 @@ impl ClusterInfoReadPort for ClusterInfo {
         }
     }
 
+    fn held_scene_select_homes(&self) -> u8 {
+        u8::try_from(self.held_homes.load(Relaxed)).unwrap_or(0)
+    }
+
     fn info_behind(&self, node: u8) -> bool {
         self.lock().behind(node)
+    }
+}
+
+impl HandOverProof for ClusterInfo {
+    fn opened(&self) -> u32 {
+        self.lock().opened()
+    }
+
+    fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8> {
+        self.lock().homes_opened_after(node, since)
     }
 }

@@ -388,7 +388,8 @@ impl<'a> NodeSender<'a> {
     fn note_face_standing(&mut self, reading: &Reading, now_ms: u32) {
         let (presence, info) = (&self.ports.presence, &self.ports.info);
         self.announcer.note_cluster(cluster_tag(&reading.settings.cluster_name));
-        self.announcer.note_standing(FaceStanding::of(presence.face(now_ms), |node| info.info_scene_select_homes(node)));
+        self.announcer.note_standing(FaceStanding::of(presence.face(now_ms)), &**info);
+        info.note_held_scene_select_homes(self.announcer.stated_homes());
     }
 
     fn send_info_page(&mut self, reading: &Reading, now_ms: u32) {

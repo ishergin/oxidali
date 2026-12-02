@@ -272,6 +272,19 @@ fn a_node_is_behind_from_any_page_of_a_newer_set_until_a_newer_set_arrives_whole
 }
 
 #[test]
+fn a_set_proves_a_hand_over_only_once_opened_after_the_mark_and_while_no_newer_set_lost_a_page() {
+    let mut cache = placed_cache();
+    let homes = [InfoElement::SceneSelectHomes(0b1010)];
+    feed(&mut cache, &page_bytes(1, 0, true, &homes), EPOCH);
+    let mark = cache.opened();
+    assert_eq!(cache.homes_opened_after(NODE, mark), None, "a set shown before the mark");
+    feed(&mut cache, &page_bytes(2, 0, true, &homes), EPOCH);
+    assert_eq!(cache.homes_opened_after(NODE, mark), Some(0b1010));
+    feed(&mut cache, &page_bytes(3, 1, true, &[]), EPOCH);
+    assert_eq!(cache.homes_opened_after(NODE, mark), None, "a newer set whose first page was lost");
+}
+
+#[test]
 fn a_page_of_a_set_never_opened_is_stale() {
     let mut cache = placed_cache();
     let tally = feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
@@ -557,4 +570,13 @@ fn the_own_announced_homes_count_only_for_the_node_number_they_were_sent_under()
     assert_eq!(info.own_scene_select_homes(RECEIVER + 1), 0, "a set sent under the old number");
     info.clear();
     assert_eq!(info.own_scene_select_homes(RECEIVER), 0);
+}
+
+#[test]
+fn the_homes_the_announcer_holds_outlive_a_cleared_cache_and_a_new_node_number() {
+    let info = ClusterInfo::new();
+    info.note_own_scene_select_homes(RECEIVER, 0b1010);
+    info.note_held_scene_select_homes(0b1010);
+    info.clear();
+    assert_eq!((info.own_scene_select_homes(RECEIVER + 1), info.held_scene_select_homes()), (0, 0b1010));
 }

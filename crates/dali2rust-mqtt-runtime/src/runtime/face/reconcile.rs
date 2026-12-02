@@ -128,15 +128,20 @@ impl FaceSync {
             self.homes_stated = None;
         }
         if core::mem::take(&mut self.adopt_due) {
-            (0..CLUSTER_NODE_COUNT).for_each(|node| self.adopt(out, node));
+            self.adopt_all(out);
         }
-        self.adopt_completed(out);
+        self.settle_awaited(out);
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_records(out, node);
         }
         if self.scenes_due || self.channels_due != 0 {
             self.channels_due |= channel_numbers(out) | self.shown_channels();
         }
+    }
+
+    fn adopt_all(&mut self, out: &HaOut<'_>) {
+        (0..CLUSTER_NODE_COUNT).for_each(|node| self.adopt(out, node));
+        self.take_homes(out, out.ports.cluster.info.held_scene_select_homes());
     }
 
     fn adopt(&mut self, out: &HaOut<'_>, from: u8) {
@@ -161,7 +166,7 @@ impl FaceSync {
         self.scene_homes |= homes;
     }
 
-    fn adopt_completed(&mut self, out: &HaOut<'_>) {
+    fn settle_awaited(&mut self, out: &HaOut<'_>) {
         let adopting = self.adopting;
         for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopting & node_bit(*node) != 0) {
             let info = out.ports.cluster.info.as_ref();
@@ -169,11 +174,7 @@ impl FaceSync {
                 continue;
             }
             self.adopting &= !node_bit(node);
-            if info.node_info(node).is_none() {
-                self.doubt = true;
-            } else {
-                self.adopt(out, node);
-            }
+            self.doubt |= info.node_info(node).is_none();
         }
     }
 

@@ -555,6 +555,21 @@ fn the_face_states_the_homes_of_its_scene_select_again_while_its_own_announcemen
 }
 
 #[test]
+fn a_face_takes_the_homes_its_own_announcer_holds_while_its_last_sent_set_does_not_show_them() {
+    const UNHEARD: u8 = 5;
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    cluster.announce_homes(0);
+    cluster.hold_homes(1 << UNHEARD);
+    let settings = StubSettings::new(settings_of("ctl1"));
+    let face = spawn_bridge_in_cluster(settings, StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    let held_kept = |payload: &BusCommandPayload| {
+        matches!(payload, BusCommandPayload::ClusterSceneSelectHomesCommand(stated) if stated.homes == 1 << NEIGHBOUR | 1 << UNHEARD)
+    };
+    recv_command_matching(&face.cmd_rx, WAIT_S, held_kept);
+}
+
+#[test]
 fn the_face_publishes_its_scene_select_only_once_its_own_announcement_shows_the_homes_of_its_scenes() {
     let world = two_node_world();
     let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);

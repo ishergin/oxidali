@@ -4,7 +4,7 @@ use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdenti
 pub(crate) enum Role {
     #[default]
     Own,
-    Beside { tag: Option<u32>, face: u8 },
+    Beside { tag: Option<u32> },
     Vacated { tag: u32 },
     Face { identity: ClusterIdentity },
 }
@@ -16,14 +16,14 @@ impl Role {
             ClusterFace::FellSilent { .. } => face.cluster_identity().map_or(Self::Own, |identity| Self::Vacated { tag: identity.tag }),
             ClusterFace::Publishing => face.cluster_identity().map_or(Self::Own, |identity| Self::Face { identity }),
             ClusterFace::Pending => held.clone(),
-            ClusterFace::Elsewhere { node } => Self::Beside { tag: face.cluster_identity().map(|identity| identity.tag), face: node },
+            ClusterFace::Elsewhere { .. } => Self::Beside { tag: face.cluster_identity().map(|identity| identity.tag) },
         }
     }
 
     pub(crate) const fn shown_tag(&self) -> Option<u32> {
         match self {
             Self::Face { identity } => Some(identity.tag),
-            Self::Beside { tag, .. } => *tag,
+            Self::Beside { tag } => *tag,
             Self::Own | Self::Vacated { .. } => None,
         }
     }
@@ -54,7 +54,7 @@ impl Role {
 mod tests {
     use super::*;
 
-    const BESIDE: Role = Role::Beside { tag: Some(7), face: 1 };
+    const BESIDE: Role = Role::Beside { tag: Some(7) };
 
     const VACATED: Role = Role::Vacated { tag: 7 };
 

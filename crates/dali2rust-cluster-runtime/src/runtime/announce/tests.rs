@@ -231,13 +231,36 @@ const fn hello_delay_ms_for(node: u8) -> u32 {
     TIMING.info_coalesce_ms() * (1 + node as u32)
 }
 
-fn stated(rig: &mut Rig, standing: FaceStanding, from_ms: u32) -> u8 {
-    rig.announcer.note_standing(standing);
+#[derive(Default)]
+struct Proof {
+    opened: u32,
+    shown: Option<(u32, u8)>,
+    behind: bool,
+}
+
+impl HandOverProof for Proof {
+    fn opened(&self) -> u32 {
+        self.opened
+    }
+
+    fn homes_opened_after(&self, _node: u8, since: u32) -> Option<u8> {
+        let (ordinal, homes) = self.shown?;
+        (ordinal > since && !self.behind).then_some(homes)
+    }
+}
+
+fn stated_with(rig: &mut Rig, (standing, proof): (FaceStanding, &Proof), from_ms: u32) -> u8 {
+    rig.announcer.note_standing(standing, proof);
     rig.run(from_ms, from_ms + WATCH_MS, &[]);
     rig.announcer.snapshot.scene_select_homes()
 }
 
+fn stated(rig: &mut Rig, standing: FaceStanding, from_ms: u32) -> u8 {
+    stated_with(rig, (standing, &Proof::default()), from_ms)
+}
+
 const HOMES: u8 = 0b1010;
+const NEW_FACE: ClusterFace = ClusterFace::Elsewhere { node: 2 };
 
 fn face_with_homes() -> Rig {
     let mut rig = Rig::new(0);
@@ -246,36 +269,61 @@ fn face_with_homes() -> Rig {
     rig
 }
 
+fn shown(opened: u32, ordinal: u32, homes: u8) -> Proof {
+    Proof { opened, shown: Some((ordinal, homes)), behind: false }
+}
+
 #[test]
 fn a_node_that_was_never_the_face_announces_no_homes_even_while_it_settles() {
     let mut rig = Rig::new(0);
     rig.announcer.note_scene_select_homes(HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending, |_| 0), 0), 0);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Off, |_| 0), WATCH_MS), 0);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending), 0), 0);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Off), WATCH_MS), 0);
 }
 
 #[test]
 fn a_face_that_settles_again_keeps_announcing_its_homes() {
     let mut rig = face_with_homes();
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending, |_| 0), WATCH_MS), HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Publishing, |_| 0), 2 * WATCH_MS), HOMES);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending), WATCH_MS), HOMES);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Publishing), 2 * WATCH_MS), HOMES);
 }
 
 #[test]
-fn a_former_face_announces_its_homes_until_the_new_face_carries_every_one_of_them() {
+fn a_former_face_announces_its_homes_until_a_set_of_the_new_face_carries_every_one_of_them() {
     let mut rig = face_with_homes();
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Elsewhere { node: 2 }, |_| 0), WATCH_MS), HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending, |_| 0), 2 * WATCH_MS), HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Elsewhere { node: 2 }, |_| 0b0010), 3 * WATCH_MS), HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Elsewhere { node: 2 }, |_| 0b1011), 4 * WATCH_MS), 0);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending, |_| 0), 5 * WATCH_MS), 0, "a released node settling again");
+    let beside = FaceStanding::of(NEW_FACE);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(4, 4, 0)), WATCH_MS), HOMES);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending), 2 * WATCH_MS), HOMES);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(5, 5, 0b0010)), 3 * WATCH_MS), HOMES);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(6, 6, 0b1011)), 4 * WATCH_MS), 0);
+    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Pending), 5 * WATCH_MS), 0, "a released node settling again");
+}
+
+#[test]
+fn a_former_face_takes_no_hand_over_from_a_set_it_held_before_it_stepped_aside() {
+    let mut rig = face_with_homes();
+    let beside = FaceStanding::of(NEW_FACE);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(4, 4, HOMES)), WATCH_MS), HOMES);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(9, 4, HOMES)), 2 * WATCH_MS), HOMES, "no newer set arrived");
+    assert_eq!(stated_with(&mut rig, (beside, &shown(9, 5, HOMES)), 3 * WATCH_MS), 0);
+}
+
+#[test]
+fn a_former_face_takes_no_hand_over_while_a_newer_set_of_the_new_face_lost_a_page() {
+    let mut rig = face_with_homes();
+    let beside = FaceStanding::of(NEW_FACE);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(4, 4, 0)), WATCH_MS), HOMES);
+    let behind = Proof { behind: true, ..shown(6, 5, HOMES) };
+    assert_eq!(stated_with(&mut rig, (beside, &behind), 2 * WATCH_MS), HOMES);
+    assert_eq!(stated_with(&mut rig, (beside, &shown(6, 6, HOMES)), 3 * WATCH_MS), 0);
 }
 
 #[test]
 fn a_former_face_keeps_announcing_its_homes_while_no_node_is_the_face() {
     let mut rig = face_with_homes();
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::Off, |_| HOMES), WATCH_MS), HOMES);
-    assert_eq!(stated(&mut rig, FaceStanding::of(ClusterFace::FellSilent { node: 2 }, |_| HOMES), 2 * WATCH_MS), HOMES);
+    assert_eq!(stated_with(&mut rig, (FaceStanding::of(ClusterFace::Off), &shown(1, 1, HOMES)), WATCH_MS), HOMES);
+    let silent = FaceStanding::of(ClusterFace::FellSilent { node: 2 });
+    assert_eq!(stated_with(&mut rig, (silent, &shown(2, 2, HOMES)), 2 * WATCH_MS), HOMES);
     assert_eq!(stated(&mut rig, FaceStanding::Face, 3 * WATCH_MS), HOMES, "a former face that is the face again");
 }
 

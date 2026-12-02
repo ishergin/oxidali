@@ -113,8 +113,8 @@ existed or while the face's broker session was down.
   channel's birth mark, in the home node's block: stored in the cluster settings slice by
   the same write as the delete and announced to the neighbours in the node's info set. A
   tombstone is one per number: the next delete of that number replaces it, and a node that
-  changes its number forgets the tombstones of its former block. A face that hears the
-  home node publishes one empty retained config on the tombstone's topic per bridge
+  changes its number forgets the tombstones of its former block. A face that holds the
+  home node's info set, heard live or shown from the cache, publishes one empty retained config on the tombstone's topic per bridge
   session unless that topic is the live channel's. Two deletes of one number with no face
   in between leave the first channel in Home Assistant.
 - The scene select's topic is fixed, so a tombstone cannot say whether a node not heard
@@ -128,11 +128,12 @@ existed or while the face's broker session was down.
 - The mask travels in info sets. The face announces it, and a node in `pending` keeps
   announcing what it announced before. A node that stops being the face keeps announcing
   its last mask until an info set of the face it then sees shows every node of that mask,
-  and announces none after that; while no node is the face it keeps announcing it. A
-  new cluster name drops the mask; a new node number, a disabled cluster or a lost link
-  keep it. Every other node announces none.
-- A node that becomes the face takes the mask every node announces, its own included, and
-  later takes the nodes another node's newer info set announces that its mask lacks. The
+  and announces none after that; only a whole set that it began to receive after it
+  stepped aside counts, and none while a newer set of that face lost a page. While no node
+  is the face it keeps announcing it. A new cluster name or a restart drops the mask; a new
+  node number, a disabled cluster or a lost link keep it. Every other node announces none.
+- A node that becomes the face takes the mask every node announces and the mask its own
+  node holds to announce, whether or not its last sent info set showed it, and later takes the nodes another node's newer info set announces that its mask lacks. The
   mask passes to the session that follows a lost connection under the same cluster tag.
   While any node the face heard when it took over holds a newer info set in part (any
   page of it arrived, the set did not arrive whole), the face retracts nothing, and it
@@ -173,16 +174,19 @@ publishes the same channels under the same topics.
   known tombstone again: up to 128 empty publishes at the face's pace.
 - When in doubt the select stays. A face with no mask leaves an emptied select in Home
   Assistant; a node removed with Forget stays in the mask, so an emptied select holding
-  its scenes stays too. A former face whose successor never states a mask (the
-  successor's bridge is off) announces its mask until its cluster name changes or it is
-  the face again; the extra nodes only keep a select. A node that died in the middle of
-  an info set, or whose newer set lost a page before it died, holds every retraction back
-  for the face's whole tenure.
+  its scenes stays too. A node that changes its number leaves its former number in the
+  mask: nothing is heard live under that number again, so an emptied select holding scenes
+  stays, and every later face takes that number with the mask. A former face whose
+  successor never states a mask (the successor's bridge is off) announces its mask until
+  its cluster name changes, it restarts or it is the face again; the extra nodes only keep
+  a select. A node the face heard when it took over that died in the middle of an info
+  set, or whose newer set lost a page before it died, holds every retraction back for the
+  face's whole tenure.
 - While the select waits for the face's own info set to show the grown mask, the face
   checks it on every bridge worker turn and states the mask on the bus once a second; an
   info set whose last page was not sent holds the select back until the next set, at the
   latest the periodic refresh.
-- A live select is retracted in two windows and no other way. In both its config is
+- Two windows are known in which a live select is retracted. In both its config is
   emptied, Home Assistant removes the entity, and the face publishes the select again
   once the node of its scenes is heard, which Home Assistant creates anew.
   - Info sets are not acknowledged. A node lacks the nodes that the latest info set of a

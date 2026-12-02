@@ -197,9 +197,9 @@ mod tests {
 
     #[test]
     fn leaving_the_face_retracts_nothing_only_for_a_live_face_of_the_same_cluster() {
-        assert_eq!(Leaving::between(&face(1), &Role::Beside { tag: Some(1), face: 0 }), Leaving::Handover);
+        assert_eq!(Leaving::between(&face(1), &Role::Beside { tag: Some(1) }), Leaving::Handover);
         assert_eq!(Leaving::between(&face(1), &face(1)), Leaving::Handover);
-        for next in [Role::Beside { tag: Some(2), face: 0 }, Role::Beside { tag: None, face: 0 }, face(2), Role::Own] {
+        for next in [Role::Beside { tag: Some(2) }, Role::Beside { tag: None }, face(2), Role::Own] {
             assert_eq!(Leaving::between(&face(1), &next), Leaving::Retire, "{next:?}");
         }
         assert_eq!(Leaving::between(&Role::Own, &face(1)), Leaving::Handover, "a node that was not the face leaves nothing");

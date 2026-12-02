@@ -8,7 +8,7 @@ use dali2rust_domain::registry::{
 };
 
 use crate::frame::{DatagramBuffer, EncodeError, Header, PageCursor, NODE_COUNT};
-use crate::info::{placed_copy_set, placed_set, CopySet, InfoSet, OwnPorts};
+use crate::info::{placed_copy_set, placed_set, CopySet, HandOverProof, InfoSet, OwnPorts};
 use crate::presence::{in_reach, PresenceTiming, HALF_CLOCK_MS};
 
 #[cfg(test)]
@@ -38,16 +38,16 @@ pub(crate) struct Turn {
 pub(crate) enum FaceStanding {
     Face,
     Settling,
-    Beside { carried: Option<u8> },
+    Beside { face: Option<u8> },
 }
 
 impl FaceStanding {
-    pub(crate) fn of(face: ClusterFace, homes_of: impl FnOnce(u8) -> u8) -> Self {
+    pub(crate) const fn of(face: ClusterFace) -> Self {
         match face {
             ClusterFace::Publishing => Self::Face,
             ClusterFace::Pending => Self::Settling,
-            ClusterFace::Elsewhere { node } => Self::Beside { carried: Some(homes_of(node)) },
-            ClusterFace::Off | ClusterFace::FellSilent { .. } => Self::Beside { carried: None },
+            ClusterFace::Elsewhere { node } => Self::Beside { face: Some(node) },
+            ClusterFace::Off | ClusterFace::FellSilent { .. } => Self::Beside { face: None },
         }
     }
 }
@@ -72,6 +72,7 @@ pub(crate) struct Announcer {
     scene_select_homes: u8,
     face: bool,
     handing: bool,
+    stepped_aside: Option<u32>,
     cluster: Option<u32>,
 }
 
@@ -91,6 +92,7 @@ impl Announcer {
             scene_select_homes: 0,
             face: false,
             handing: false,
+            stepped_aside: None,
             cluster: None,
         }
     }
@@ -104,25 +106,30 @@ impl Announcer {
         self.scene_select_homes = homes;
     }
 
-    pub(crate) fn note_standing(&mut self, standing: FaceStanding) {
+    pub(crate) fn note_standing(&mut self, standing: FaceStanding, proof: &dyn HandOverProof) {
         let stated = self.stated_homes();
         match standing {
             FaceStanding::Face => {
                 self.face = true;
                 self.handing = false;
+                self.stepped_aside = None;
             }
             FaceStanding::Settling => {}
-            FaceStanding::Beside { carried } => self.step_aside(carried),
+            FaceStanding::Beside { face } => self.step_aside(face, proof),
         }
         self.dirty |= self.stated_homes() != stated;
     }
 
-    fn step_aside(&mut self, carried: Option<u8>) {
-        let held = self.handing || self.face;
-        self.handing = held && carried.is_none_or(|carried| self.scene_select_homes & !carried != 0);
+    fn step_aside(&mut self, face: Option<u8>, proof: &dyn HandOverProof) {
+        if self.face {
+            self.stepped_aside = Some(proof.opened());
+        }
+        let carried = face.zip(self.stepped_aside).and_then(|(node, since)| proof.homes_opened_after(node, since));
+        self.handing = (self.handing || self.face) && carried.is_none_or(|carried| self.scene_select_homes & !carried != 0);
         self.face = false;
         if !self.handing {
             self.scene_select_homes = 0;
+            self.stepped_aside = None;
         }
     }
 
@@ -133,6 +140,7 @@ impl Announcer {
         self.dirty |= self.stated_homes() != 0;
         self.face = false;
         self.handing = false;
+        self.stepped_aside = None;
         self.scene_select_homes = 0;
     }
 
@@ -140,7 +148,7 @@ impl Announcer {
         self.snapshot.scene_select_homes()
     }
 
-    const fn stated_homes(&self) -> u8 {
+    pub(crate) const fn stated_homes(&self) -> u8 {
         if self.face || self.handing {
             self.scene_select_homes
         } else {

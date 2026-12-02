@@ -106,12 +106,13 @@ pub struct FakeCluster {
     face_reads: AtomicU32,
     identity: Mutex<ClusterIdentity>,
     announced_homes: AtomicU32,
+    held_homes: AtomicU32,
 }
 
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, announced_homes: AtomicU32::new(HOMES_OF_THE_WORLD_S_SCENES) })
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, announced_homes: AtomicU32::new(HOMES_OF_THE_WORLD_S_SCENES), held_homes: AtomicU32::new(0) })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -122,6 +123,11 @@ impl FakeCluster {
     #[allow(dead_code, reason = "one binary per test file; only the face tests hold the announcement back")]
     pub fn announce_homes(&self, homes: u8) {
         self.announced_homes.store(u32::from(homes), Ordering::Relaxed);
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the face tests hold homes the last set did not show")]
+    pub fn hold_homes(&self, homes: u8) {
+        self.held_homes.store(u32::from(homes), Ordering::Relaxed);
     }
 
     fn homes_of_the_world_s_scenes(&self) -> u8 {
@@ -247,6 +253,10 @@ impl ClusterInfoHttpState for FakeCluster {
         }
         let held_back = u8::try_from(self.announced_homes.load(Ordering::Relaxed)).ok();
         held_back.unwrap_or_else(|| self.homes_of_the_world_s_scenes())
+    }
+
+    fn held_scene_select_homes(&self) -> u8 {
+        u8::try_from(self.held_homes.load(Ordering::Relaxed)).unwrap_or(0)
     }
 
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {

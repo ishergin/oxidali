@@ -217,6 +217,16 @@ impl InfoCache {
         self.nodes.get(usize::from(node))?.shown_set()
     }
 
+    pub const fn opened(&self) -> u32 {
+        self.opened
+    }
+
+    pub fn homes_opened_after(&self, node: u8, since: u32) -> Option<u8> {
+        let info = self.nodes.get(usize::from(node)).filter(|info| !info.behind)?;
+        info.shown.filter(|shown| opened_after(shown.ordinal, since))?;
+        info.shown_set().map(InfoSet::scene_select_homes)
+    }
+
     pub fn behind(&self, node: u8) -> bool {
         self.nodes.get(usize::from(node)).is_some_and(|info| info.behind)
     }
