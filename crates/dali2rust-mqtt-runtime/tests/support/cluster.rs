@@ -103,17 +103,23 @@ pub struct FakeCluster {
     face_cycle: Mutex<(Vec<ClusterFace>, u32)>,
     face_reads: AtomicU32,
     identity: Mutex<ClusterIdentity>,
+    announced_homes: AtomicU32,
 }
 
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity })
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, announced_homes: AtomicU32::new(u32::from(u8::MAX)) })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
     pub fn set_identity(&self, tag: u32, name: &str) {
         *self.identity.lock().unwrap_or_else(PoisonError::into_inner) = ClusterIdentity { tag, name: name.to_owned() };
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the face tests hold the announcement back")]
+    pub fn announce_homes(&self, homes: u8) {
+        self.announced_homes.store(u32::from(homes), Ordering::Relaxed);
     }
 
     pub fn set_face(&self, face: ClusterFace) {
@@ -223,6 +229,14 @@ impl ClusterLampsHttpState for FakeCluster {
 }
 
 impl ClusterInfoHttpState for FakeCluster {
+    fn scene_select_homes(&self, node: u8) -> u8 {
+        if node == self.own {
+            u8::try_from(self.announced_homes.load(Ordering::Relaxed)).unwrap_or(u8::MAX)
+        } else {
+            0
+        }
+    }
+
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
         self.read(node, |held, source| ClusterInfoNodeDto {
             node,

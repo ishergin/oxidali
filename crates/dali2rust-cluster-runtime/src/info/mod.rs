@@ -63,11 +63,16 @@ pub trait ClusterInfoReadPort: Send + Sync {
     fn info_scene_select_homes(&self, _node: u8) -> u8 {
         0
     }
+
+    fn own_scene_select_homes(&self) -> u8 {
+        0
+    }
 }
 
 pub struct ClusterInfo {
     cache: Mutex<PsramBox<InfoCache>>,
     era: AtomicU32,
+    own_homes: AtomicU32,
 }
 
 impl Default for ClusterInfo {
@@ -78,7 +83,7 @@ impl Default for ClusterInfo {
 
 impl ClusterInfo {
     pub fn new() -> Self {
-        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0) }
+        Self { cache: Mutex::new(placed_cache()), era: AtomicU32::new(0), own_homes: AtomicU32::new(0) }
     }
 
     fn lock(&self) -> MutexGuard<'_, PsramBox<InfoCache>> {
@@ -111,6 +116,11 @@ impl ClusterInfo {
         let mut cache = self.lock();
         self.era.fetch_add(1, Relaxed);
         cache.clear();
+        self.own_homes.store(0, Relaxed);
+    }
+
+    pub(crate) fn note_own_scene_select_homes(&self, homes: u8) {
+        self.own_homes.store(u32::from(homes), Relaxed);
     }
 
     pub(crate) fn changes(&self, now_ms: u32) -> u32 {
@@ -167,5 +177,9 @@ impl ClusterInfoReadPort for ClusterInfo {
 
     fn info_scene_select_homes(&self, node: u8) -> u8 {
         self.lock().shown(node).map_or(0, InfoSet::scene_select_homes)
+    }
+
+    fn own_scene_select_homes(&self) -> u8 {
+        u8::try_from(self.own_homes.load(Relaxed)).unwrap_or(0)
     }
 }

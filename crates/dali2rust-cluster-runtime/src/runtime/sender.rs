@@ -24,7 +24,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
     ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterInputReadPort, ClusterLampReadPort, ClusterPartReadPort, ClusterRecordReadPort, ClusterSettingsReadPort,
-    ClusterSettingsView, ClusterWire, AdapterReadPort, DaliSettingsReadPort, HomeAssistantSettingsReadPort,
+    ClusterFace, ClusterSettingsView, ClusterWire, AdapterReadPort, DaliSettingsReadPort, HomeAssistantSettingsReadPort,
 };
 use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, MAX_CLUSTER_DATAGRAM_BYTES};
 use dali2rust_platform::liveness::monotonic_ms;
@@ -369,6 +369,7 @@ impl<'a> NodeSender<'a> {
         let ports = &self.ports;
         let own = OwnInfo { records: &*ports.records, parts: &*ports.parts, groups: &*ports.groups, copies: &*ports.copies };
         let slot_free = !self.page_slot.held(now_ms);
+        self.announcer.note_face(ports.presence.face(now_ms) == ClusterFace::Publishing);
         self.announcer.plan(turn, own, slot_free);
         self.lamp_announcer.plan(turn, OwnLamps { lamps: &*self.ports.lamps, parts: &*self.ports.parts });
         self.plan_inputs(reading, turn);
@@ -390,6 +391,7 @@ impl<'a> NodeSender<'a> {
         let closes_set = written.is_ok() && !self.announcer.paging();
         if self.transmit_page(written.ok()) && closes_set {
             bump(&self.ports.counters.info_sets_sent_total);
+            self.ports.info.note_own_scene_select_homes(self.announcer.announced_homes());
         }
     }
 

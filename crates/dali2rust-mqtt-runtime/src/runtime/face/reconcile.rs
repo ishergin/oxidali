@@ -59,6 +59,7 @@ pub(crate) struct FaceSync {
     scene_homes: u8,
     homes_stated: Option<u8>,
     adopt_from: Option<u8>,
+    inherited: [Option<Option<u32>>; NODES],
     buried: HashMap<u8, ClusterBirthMark>,
 }
 
@@ -81,6 +82,7 @@ impl FaceSync {
             scene_homes: 0,
             homes_stated: None,
             adopt_from: None,
+            inherited: [None; NODES],
             buried: HashMap::new(),
         })
     }
@@ -89,6 +91,7 @@ impl FaceSync {
         self.adopt_from = face_seen;
         if let Some(held) = held.filter(|held| held.identity.tag == self.identity.tag) {
             self.scene_homes = held.scene_homes;
+            self.inherited = held.inherited;
             self.adopt_from = self.adopt_from.or(held.adopt_from);
         }
         self
@@ -115,8 +118,11 @@ impl FaceSync {
         }
         self.wake = false;
         self.checked_ms = Some(now_ms);
+        if due && announced_homes(out) != self.scene_homes {
+            self.homes_stated = None;
+        }
         if let Some(node) = self.adopt_from.take() {
-            self.scene_homes |= out.ports.cluster.info.scene_select_homes(node);
+            self.adopt(out, node);
         }
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_records(out, node);
@@ -124,6 +130,17 @@ impl FaceSync {
         if self.scenes_due || self.channels_due != 0 {
             self.channels_due |= channel_numbers(out) | self.shown_channels();
         }
+    }
+
+    fn adopt(&mut self, out: &HaOut<'_>, face: u8) {
+        let adopted = out.ports.cluster.info.scene_select_homes(face);
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopted & 1_u8.checked_shl(u32::from(*node)).unwrap_or(0) != 0) {
+            let held = out.ports.cluster.info.node_info(node).and_then(|info| info.set);
+            if let Some(slot) = self.inherited.get_mut(usize::from(node)) {
+                *slot = Some(held);
+            }
+        }
+        self.scene_homes |= adopted;
     }
 
     fn state_homes(&mut self, ports: &MqttWorkerPorts) {
@@ -181,6 +198,12 @@ impl FaceSync {
         }
         self.sync_channels(out, &view, &mut reads);
     }
+}
+
+fn announced_homes(out: &HaOut<'_>) -> u8 {
+    let info = out.ports.cluster.info.as_ref();
+    let own = (0..CLUSTER_NODE_COUNT).find(|node| info.node_info(*node).is_some_and(|held| held.source == ClusterInfoSource::Own));
+    own.map_or(0, |node| info.scene_select_homes(node))
 }
 
 fn channel_numbers(out: &HaOut<'_>) -> u128 {

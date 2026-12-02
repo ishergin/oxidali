@@ -1,12 +1,12 @@
 use dali2rust_api::ha::face::{face_channel_discovery_json, face_channel_state_json, face_scene_select_discovery_json};
 use dali2rust_api::ha::SCENE_SELECT_NONE;
-use dali2rust_api::http::cluster_info_state::{home_node, ClusterView};
+use dali2rust_api::http::cluster_info_state::{home_node, ClusterInfoSource, ClusterView};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
-use super::{digest, ChannelMark, FaceSync};
+use super::{announced_homes, digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
 
 const CHANNEL_PUBLISHES: u32 = 4;
@@ -103,7 +103,10 @@ impl FaceSync {
     }
 
     fn show_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, scenes: &[ClusterRecordDto], view: &ClusterView<'_>) -> bool {
-        self.scene_homes = homes_of(scenes) | unheard(view, self.scene_homes);
+        self.scene_homes = homes_of(scenes) | self.unsettled(view, self.scene_homes);
+        if self.scene_homes & !announced_homes(out) != 0 {
+            return false;
+        }
         let config = face_scene_select_discovery_json(&self.topics, &self.device(), scenes);
         if self.scenes == Some(digest(&config)) {
             return true;
@@ -119,7 +122,7 @@ impl FaceSync {
     }
 
     fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, view: &ClusterView<'_>) -> bool {
-        if self.scene_homes == 0 || !heard_all(view, self.scene_homes) {
+        if self.scene_homes == 0 || self.unsettled(view, self.scene_homes) != 0 {
             return true;
         }
         let retracted = self.spend_publish(out, topic, "", true);
@@ -135,13 +138,28 @@ fn homes_of(scenes: &[ClusterRecordDto]) -> u8 {
     scenes.iter().fold(0, |homes, scene| homes | 1_u8.checked_shl(u32::from(home_node(scene.number))).unwrap_or(0))
 }
 
-fn heard_all(view: &ClusterView<'_>, homes: u8) -> bool {
-    unheard(view, homes) == 0
+impl FaceSync {
+    fn unsettled(&self, view: &ClusterView<'_>, homes: u8) -> u8 {
+        let open = |node: &u8| homes & node_bit(*node) != 0 && !self.settled(view, *node);
+        (0..CLUSTER_NODE_COUNT).filter(open).fold(0, |mask, node| mask | node_bit(node))
+    }
+
+    fn settled(&self, view: &ClusterView<'_>, node: u8) -> bool {
+        let index = usize::from(node);
+        let fresh = || match self.inherited.get(index).copied().flatten() {
+            Some(adopted) => self.records.get(index).copied().flatten().is_some_and(|(_, set)| set != adopted),
+            None => true,
+        };
+        match view.source(node) {
+            Some(ClusterInfoSource::Own) => true,
+            Some(ClusterInfoSource::Cached) => fresh(),
+            _ => false,
+        }
+    }
 }
 
-fn unheard(view: &ClusterView<'_>, homes: u8) -> u8 {
-    let silent = |node: &u8| homes & 1_u8.checked_shl(u32::from(*node)).unwrap_or(0) != 0 && view.source(*node).is_none();
-    (0..CLUSTER_NODE_COUNT).filter(silent).fold(0, |mask, node| mask | 1_u8.checked_shl(u32::from(node)).unwrap_or(0))
+fn node_bit(node: u8) -> u8 {
+    1_u8.checked_shl(u32::from(node)).unwrap_or(0)
 }
 
 pub(crate) fn scenes_by_number(view: &ClusterView<'_>) -> Vec<ClusterRecordDto> {

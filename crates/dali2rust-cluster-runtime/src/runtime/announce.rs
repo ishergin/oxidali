@@ -52,6 +52,7 @@ pub(crate) struct Announcer {
     sets_sent: [Option<u32>; 2],
     split: bool,
     scene_select_homes: u8,
+    face: bool,
 }
 
 impl Announcer {
@@ -68,6 +69,7 @@ impl Announcer {
             sets_sent: [None; 2],
             split: false,
             scene_select_homes: 0,
+            face: false,
         }
     }
 
@@ -78,6 +80,23 @@ impl Announcer {
     pub(crate) fn note_scene_select_homes(&mut self, homes: u8) {
         self.dirty |= self.scene_select_homes != homes;
         self.scene_select_homes = homes;
+    }
+
+    pub(crate) fn note_face(&mut self, face: bool) {
+        self.dirty |= self.face != face;
+        self.face = face;
+    }
+
+    pub(crate) fn announced_homes(&self) -> u8 {
+        self.snapshot.scene_select_homes()
+    }
+
+    const fn stated_homes(&self) -> u8 {
+        if self.face {
+            self.scene_select_homes
+        } else {
+            0
+        }
     }
 
     pub(crate) const fn announced(&self) -> Option<u64> {
@@ -114,7 +133,7 @@ impl Announcer {
             return;
         }
         self.dirty = false;
-        if self.announced != Some(fingerprint(turn.node, own, self.scene_select_homes)) {
+        if self.announced != Some(fingerprint(turn.node, own, self.stated_homes())) {
             self.schedule(turn.now_ms.wrapping_add(turn.timing.info_coalesce_ms()));
         }
     }
@@ -139,7 +158,7 @@ impl Announcer {
             return;
         }
         self.due_ms = None;
-        let homes = self.scene_select_homes;
+        let homes = self.stated_homes();
         self.announced = Some(fingerprint(turn.node, own, homes));
         let ports = OwnPorts { records: own.records, parts: own.parts, groups: own.groups, scene_select_homes: homes };
         self.snapshot.fill(turn.node, &ports);

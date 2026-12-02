@@ -539,3 +539,29 @@ fn a_face_whose_subscriptions_failed_completes_them_in_the_same_session() {
     assert_eq!(node.mock.published_on(&cluster_availability()).len(), 1, "online is said once");
     assert_eq!(MqttCounters::load(&node.counters.connects_total), 1);
 }
+
+#[test]
+fn the_face_states_the_homes_of_its_scene_select_again_while_it_stays_the_face() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, SCENES_CONFIG);
+    let neighbour_homes = |payload: &BusCommandPayload| {
+        matches!(payload, BusCommandPayload::ClusterSceneSelectHomesCommand(stated) if stated.homes == 1 << NEIGHBOUR)
+    };
+    recv_command_matching(&face.cmd_rx, WAIT_S, neighbour_homes);
+    recv_command_matching(&face.cmd_rx, WAIT_S, neighbour_homes);
+}
+
+#[test]
+fn the_face_publishes_its_scene_select_only_once_its_own_announcement_shows_the_homes_of_its_scenes() {
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    cluster.announce_homes(0);
+    let settings = StubSettings::new(settings_of("ctl1"));
+    let face = spawn_bridge_in_cluster(settings, StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || !mock.published_on(SCENES_CONFIG).is_empty(), QUIET), "the select waits for the announcement");
+    cluster.announce_homes(1 << NEIGHBOUR);
+    wait_for_any(&face.mock, SCENES_CONFIG);
+}

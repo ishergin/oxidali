@@ -230,3 +230,15 @@ fn a_node_that_is_not_running_announces_nothing() {
 const fn hello_delay_ms_for(node: u8) -> u32 {
     TIMING.info_coalesce_ms() * (1 + node as u32)
 }
+
+#[test]
+fn a_node_announces_the_homes_of_its_scene_select_only_while_it_is_the_face() {
+    let mut rig = Rig::new(0);
+    rig.announcer.note_scene_select_homes(0b110);
+    rig.announcer.note_face(true);
+    rig.run(0, WATCH_MS, &[]);
+    assert_eq!(rig.announcer.snapshot.scene_select_homes(), 0b110);
+    rig.announcer.note_face(false);
+    rig.run(WATCH_MS, 2 * WATCH_MS, &[]);
+    assert_eq!(rig.announcer.snapshot.scene_select_homes(), 0, "a node that is no longer the face announces no homes");
+}

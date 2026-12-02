@@ -120,12 +120,14 @@ existed or while the face's broker session was down.
 - The scene select's topic is fixed, so a tombstone cannot say whether a node not heard
   yet still has scenes. The face keeps the mask of the nodes whose scenes its published
   select held and retracts an empty select only when it holds that mask and hears every
-  node in it. A node leaves the mask only while the face hears it. The mask passes to the
-  session that follows a lost connection under the same cluster tag; the face
-  announces it in its info set, in memory only, and a node that becomes the face right
-  after seeing another node as the face takes that node's mask. With no mask the select is
-  never retracted: after a site-wide power cut a node holding scenes may come up later, and
-  a retraction would erase a live entity with the user's settings.
+  node in it now: its own node, or a node it hears live, never a silent node shown from
+  the cache. A node of an inherited mask counts only on an info set that arrived after
+  the mask was inherited. A node leaves the mask only on that evidence. The face publishes
+  a select whose mask grew only once its own sent info set shows the grown mask, and
+  states the mask again while it does not. Only the face in force announces a mask. The
+  mask passes to the session that follows a lost connection under the same cluster tag,
+  and a node that becomes the face right after seeing another node as the face takes that
+  node's mask. With no mask the select is never retracted.
 
 ### Shared prefixes
 
@@ -155,13 +157,17 @@ publishes the same channels under the same topics.
   nothing, and the retained `online` of a face that died before it stays until a node with
   a broker becomes the face.
 - A tombstone costs no extra flash write, at most 16 entries in the cluster settings
-  slice and one info element per channel number; the face spends at most one empty
-  publish per tombstone per session. A successor that rebooted after the face died, the
-  face itself after a reboot or a broker settings change, and a successor of a face that
-  died before announcing its latest mask hold no mask or an older one. With none they
-  leave an emptied select in Home Assistant; with an older one a successor may retract a
-  select whose newest scenes live on a node it has not heard yet, and the select returns
-  when that node is heard.
+  slice and one info element per channel number. The face's record of retracted tombstones
+  lives in its session, so every new bridge session and every new face retracts every
+  known tombstone again: up to 128 empty publishes at the face's pace.
+- When in doubt the select stays: a successor that rebooted after the face died, the face
+  itself after a reboot or a broker settings change hold no mask and leave an emptied
+  select in Home Assistant; a node removed with Forget stays in the mask, so an emptied select holding
+  its scenes stays too.
+- Info sets are not acknowledged. A neighbour that lost the face's page with a grown mask
+  holds the older mask until the face's next set; if the face dies in that window and the
+  successor does not hear the node of the new scenes, the successor retracts a select
+  that holds live scenes.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

@@ -144,7 +144,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
 
   @id:CLU-401
-  Scenario: A face keeps the nodes of its select's scenes it has not heard and drops a node it hears without scenes
+  Scenario: A face keeps unheard nodes in its select's homes and follows a same-named scene to another node while the select's options stay the same
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
     And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
     And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
@@ -166,4 +166,87 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And a board "02:00:00:0a:0b:05" at "10.0.0.5" pulses as node 4 of cluster "hall" for installation "site-e"
     And the board "02:00:00:0a:0b:05" sends info page 0 of set 1 as the last page with [{"scene":64,"mark":[1,11],"name":"Evening"}]
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":20} within 4000 ms
+    And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+
+  @id:CLU-402
+  Scenario: A node that takes over from a dead face keeps the scene select while the node of its scenes is silent
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:03" at "10.0.0.3" pulses as node 2 of cluster "hall" for installation "site-c"
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with []
+    Then the JSON pointer "/nodes/1/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:03" stops pulsing
+    Then the JSON pointer "/nodes/1/source" at "/api/v1/cluster/info" should eventually be "stale"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face on
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel_tombstone":3,"mark":[1,48879]},{"scene_select_homes":4}]
+    Then the JSON pointer "/nodes/0/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch3_1_0000beef/config"
+    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+
+  @id:CLU-403
+  Scenario: A node that takes over from a dead face retracts the emptied scene select only on a set its node sent after the takeover
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:03" at "10.0.0.3" pulses as node 2 of cluster "hall" for installation "site-c"
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with []
+    Then the JSON pointer "/nodes/1/set" at "/api/v1/cluster/info" should eventually be "1"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face on
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel_tombstone":3,"mark":[1,48879]},{"scene_select_homes":4}]
+    Then the JSON pointer "/nodes/0/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch3_1_0000beef/config"
+    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 2 as the last page with []
+    Then MQTT should have a retained "" on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+
+  @id:CLU-404
+  Scenario: The face empties the topic of a recreated channel's tombstone and keeps the new channel
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":0,"mark":[2,8],"name":"Hall"},{"channel_tombstone":0,"mark":[1,7]}]
+    Then MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch0_1_00000007/config"
+    And this controller should eventually publish 1 discovery config of cluster "hall"
+    And the MQTT payload on "homeassistant/light/dali-cluster-d0bebf32/ch0_2_00000008/config" should have string field "name" = "Hall"
+
+  @id:CLU-405
+  Scenario: The face keeps a live channel whose birth mark its home still holds as a tombstone
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":0,"mark":[1,7],"name":"Hall"},{"channel_tombstone":0,"mark":[1,7]}]
+    Then this controller should eventually publish 1 discovery config of cluster "hall"
+    And MQTT should have exactly 1 publish on "homeassistant/light/dali-cluster-d0bebf32/ch0_1_00000007/config"
+
+  @id:CLU-406
+  Scenario: A face keeps its scene select while the node of its scenes is silent even when that node's last set has no scenes
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"scene":16,"mark":[1,5],"name":"Evening"}]
+    Then this controller should eventually publish 1 discovery config of cluster "hall"
+    When the MQTT broker drops the session and refuses new ones
+    And the board "02:00:00:0a:0b:02" sends info page 0 of set 2 as the last page with [{"channel_tombstone":16,"mark":[1,7]}]
+    Then the JSON pointer "/nodes/1/set" at "/api/v1/cluster/info" should eventually be "2"
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/nodes/1/source" at "/api/v1/cluster/info" should eventually be "stale"
+    When the MQTT broker accepts sessions again
+    Then MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch16_1_00000007/config"
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
