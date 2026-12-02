@@ -131,11 +131,12 @@ existed or while the face's broker session was down.
   and announces none after that; while no node is the face it keeps announcing it. A
   new cluster name drops the mask; a new node number, a disabled cluster or a lost link
   keep it. Every other node announces none.
-- A node that becomes the face takes the mask every node announces, its own included,
-  and the mask passes to the session that follows a lost connection under the same
-  cluster tag. While a node it took a mask from holds a newer info set in part (any page
-  of it arrived, the set did not arrive whole), the face retracts nothing, and it takes
-  that node's mask again once such a set arrives whole. If that node is forgotten first,
+- A node that becomes the face takes the mask every node announces, its own included, and
+  later takes the nodes another node's newer info set announces that its mask lacks. The
+  mask passes to the session that follows a lost connection under the same cluster tag.
+  While any node the face heard when it took over holds a newer info set in part (any
+  page of it arrived, the set did not arrive whole), the face retracts nothing, and it
+  takes that node's mask once such a set arrives whole. If that node is forgotten first,
   the face does not retract the select until it stops being the face, reboots or the
   cluster tag changes. With no mask the select is never retracted.
 
@@ -174,7 +175,9 @@ publishes the same channels under the same topics.
   Assistant; a node removed with Forget stays in the mask, so an emptied select holding
   its scenes stays too. A former face whose successor never states a mask (the
   successor's bridge is off) announces its mask until its cluster name changes or it is
-  the face again; the extra nodes only keep a select.
+  the face again; the extra nodes only keep a select. A node that died in the middle of
+  an info set, or whose newer set lost a page before it died, holds every retraction back
+  for the face's whole tenure.
 - While the select waits for the face's own info set to show the grown mask, the face
   checks it on every bridge worker turn and states the mask on the bus once a second; an
   info set whose last page was not sent holds the select back until the next set, at the
@@ -182,10 +185,12 @@ publishes the same channels under the same topics.
 - A live select is retracted in two windows and no other way. In both its config is
   emptied, Home Assistant removes the entity, and the face publishes the select again
   once the node of its scenes is heard, which Home Assistant creates anew.
-  - Info sets are not acknowledged. A neighbour that received no page of the face's info
-    set with a grown mask holds the older mask until the face's next set. If the face dies
-    in that window, that neighbour becomes the face and does not hear the node of the new
-    scenes, it retracts the select that looks empty to it.
+  - Info sets are not acknowledged. A node lacks the nodes that the latest info set of a
+    node announcing a mask (the face, or a former face handing it over) added when it
+    received no page of that set, or when that node was forgotten after part of the set
+    arrived and the face changed, rebooted or changed cluster tag since. If the announcing
+    node dies before its next set, and that node becomes or is the face without hearing
+    the node of the added scenes, it retracts the select that looks empty to it.
   - A reboot loses a mask that no other node announces: after a site-wide power cut,
     after the face reboots before another node took over, after a node reboots once the
     face died and then becomes the face, or when a former face reboots before an info set

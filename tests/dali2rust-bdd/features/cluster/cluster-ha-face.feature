@@ -289,8 +289,11 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 4000 ms
     When I PATCH JSON {"show_cluster":false} to "/api/v1/settings/home-assistant"
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When the cluster hub sets aside what this controller has sent so far
-    Then the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 8000 ms
+    And I POST JSON {"number":16,"name":"Hall"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    And the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 4000 ms
     When the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with [{"scene_select_homes":8}]
     Then the cluster hub should carry an info set from this controller without a scene select's homes within 4000 ms
 
@@ -308,8 +311,11 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 4000 ms
     When the board "02:00:00:0a:0b:02" says hello with the Home Assistant face on
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When the cluster hub sets aside what this controller has sent so far
-    Then the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 8000 ms
+    And I POST JSON {"number":16,"name":"Hall"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    And the cluster hub should carry an info page from this controller with {"scene_select_homes":8} within 4000 ms
     When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"scene_select_homes":8}]
     Then the cluster hub should carry an info set from this controller without a scene select's homes within 4000 ms
 
@@ -326,8 +332,10 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "off"
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
     When I POST JSON {"number":16,"name":"Evening"} to "/api/v1/cluster/scenes"
-    Then the cluster hub should carry an info page from this controller with {"scene_select_homes":10} within 8000 ms
+    Then the response status should be 201
+    And the cluster hub should carry an info page from this controller with {"scene_select_homes":10} within 8000 ms
     And this controller should eventually publish 1 discovery config of cluster "hall"
     When the MQTT publishes so far are noted
     And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/16"
@@ -379,3 +387,25 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     When the board "02:00:00:0a:0b:03" sends info page 0 of set 2 as the last page with [{"channel_tombstone":32,"mark":[1,7]}]
     Then MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch32_1_00000007/config"
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+
+  @id:CLU-413
+  Scenario: A face takes the homes a former face announces in a set that arrives after it took over
+    When I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with []
+    Then the JSON pointer "/nodes/0/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:02" says hello with the Home Assistant face off
+    And I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":16,"name":"Evening"} to "/api/v1/cluster/scenes"
+    Then the response status should be 201
+    And the cluster hub should carry an info page from this controller with {"scene_select_homes":2} within 8000 ms
+    And this controller should eventually publish 1 discovery config of cluster "hall"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 2 as the last page with [{"scene_select_homes":8}]
+    Then the cluster hub should carry an info page from this controller with {"scene_select_homes":10} within 8000 ms
+    When the MQTT publishes so far are noted
+    And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/16"
+    Then the response status should be 204
+    And for 3000 ms every discovery config of "dali-cluster-d0bebf32" should carry the bytes it held when noted

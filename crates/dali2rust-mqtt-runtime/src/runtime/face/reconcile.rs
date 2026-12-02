@@ -147,14 +147,18 @@ impl FaceSync {
         if info.info_behind(from) {
             self.adopting |= node_bit(from);
         }
-        let adopted = info.scene_select_homes(from);
-        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopted & node_bit(*node) != 0) {
+        self.take_homes(out, info.scene_select_homes(from));
+    }
+
+    fn take_homes(&mut self, out: &HaOut<'_>, homes: u8) {
+        let info = out.ports.cluster.info.as_ref();
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| homes & node_bit(*node) != 0) {
             let held = info.node_info(node).and_then(|held| held.set);
             if let Some(slot) = self.inherited.get_mut(usize::from(node)) {
                 *slot = Some(held);
             }
         }
-        self.scene_homes |= adopted;
+        self.scene_homes |= homes;
     }
 
     fn adopt_completed(&mut self, out: &HaOut<'_>) {
@@ -189,6 +193,9 @@ impl FaceSync {
             self.records[index] = read;
             self.channels_due = u128::MAX;
             self.scenes_due = true;
+            if read.is_some_and(|(source, _)| source != ClusterInfoSource::Own) {
+                self.take_homes(out, out.ports.cluster.info.scene_select_homes(node) & !self.scene_homes);
+            }
         }
     }
 
