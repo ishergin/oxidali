@@ -60,6 +60,7 @@ pub(crate) struct FaceSync {
     homes_stated: Option<u8>,
     adopt_from: Option<u8>,
     inherited: [Option<Option<u32>>; NODES],
+    doubt: bool,
     buried: HashMap<u8, ClusterBirthMark>,
 }
 
@@ -83,6 +84,7 @@ impl FaceSync {
             homes_stated: None,
             adopt_from: None,
             inherited: [None; NODES],
+            doubt: false,
             buried: HashMap::new(),
         })
     }
@@ -92,6 +94,7 @@ impl FaceSync {
         if let Some(held) = held.filter(|held| held.identity.tag == self.identity.tag) {
             self.scene_homes = held.scene_homes;
             self.inherited = held.inherited;
+            self.doubt = held.doubt;
             self.adopt_from = self.adopt_from.or(held.adopt_from);
         }
         self
@@ -134,6 +137,7 @@ impl FaceSync {
 
     fn adopt(&mut self, out: &HaOut<'_>, face: u8) {
         let adopted = out.ports.cluster.info.scene_select_homes(face);
+        self.doubt |= adopted != 0 && out.ports.cluster.info.info_behind(face);
         for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopted & 1_u8.checked_shl(u32::from(*node)).unwrap_or(0) != 0) {
             let held = out.ports.cluster.info.node_info(node).and_then(|info| info.set);
             if let Some(slot) = self.inherited.get_mut(usize::from(node)) {

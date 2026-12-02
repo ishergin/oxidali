@@ -250,3 +250,24 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     When the MQTT broker accepts sessions again
     Then MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch16_1_00000007/config"
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+
+  @id:CLU-407
+  Scenario: A node that takes over from a dead face whose latest info set it did not receive whole keeps the emptied scene select
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:03" at "10.0.0.3" pulses as node 2 of cluster "hall" for installation "site-c"
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with []
+    Then the JSON pointer "/nodes/1/set" at "/api/v1/cluster/info" should eventually be "1"
+    When a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    And the board "02:00:00:0a:0b:02" says hello with the Home Assistant face on
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel_tombstone":3,"mark":[1,48879]},{"scene_select_homes":4}]
+    Then the JSON pointer "/nodes/0/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 2 as a page before the last with [{"scene_select_homes":12}]
+    And the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch3_1_0000beef/config"
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 2 as the last page with [{"channel_tombstone":32,"mark":[1,7]}]
+    Then MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch32_1_00000007/config"
+    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"

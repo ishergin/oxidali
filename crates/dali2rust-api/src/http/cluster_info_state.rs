@@ -140,6 +140,10 @@ pub trait ClusterInfoHttpState: Send + Sync {
     fn scene_select_homes(&self, _node: u8) -> u8 {
         0
     }
+
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

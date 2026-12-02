@@ -67,6 +67,10 @@ pub trait ClusterInfoReadPort: Send + Sync {
     fn own_scene_select_homes(&self) -> u8 {
         0
     }
+
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
 }
 
 pub struct ClusterInfo {
@@ -181,5 +185,9 @@ impl ClusterInfoReadPort for ClusterInfo {
 
     fn own_scene_select_homes(&self) -> u8 {
         u8::try_from(self.own_homes.load(Relaxed)).unwrap_or(0)
+    }
+
+    fn info_behind(&self, node: u8) -> bool {
+        self.lock().behind(node)
     }
 }

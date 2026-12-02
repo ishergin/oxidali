@@ -69,6 +69,7 @@ pub struct NodeInfo {
     shown_at: usize,
     shown: Option<Shown>,
     staging: Option<Staging>,
+    behind: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +106,7 @@ impl NodeInfo {
     fn open(&mut self, id: SetId, (node, own): (u8, u8), (opened_ms, ordinal): (u32, u32), tally: &mut PageTally) {
         tally.abandoned = self.staging.take().is_some();
         tally.opened = true;
+        self.behind = true;
         let at = self.staging_at();
         if let Some(set) = self.sets.get_mut(at) {
             set.clear_for(node, own);
@@ -157,10 +159,12 @@ impl NodeInfo {
         let (opened_ms, ordinal) = (staging.opened_ms, staging.ordinal);
         self.shown = Some(Shown { id: staging.id, heard_ms: now_ms, opened_ms, ordinal });
         self.staging = None;
+        self.behind = false;
     }
 
     fn forget(&mut self) -> bool {
         self.staging = None;
+        self.behind = false;
         self.shown.take().is_some()
     }
 
@@ -210,6 +214,10 @@ impl InfoCache {
 
     pub fn shown(&self, node: u8) -> Option<&InfoSet> {
         self.nodes.get(usize::from(node))?.shown_set()
+    }
+
+    pub fn behind(&self, node: u8) -> bool {
+        self.nodes.get(usize::from(node)).is_some_and(|info| info.behind)
     }
 
     pub fn held(&self, node: u8, now_ms: u32) -> Option<HeldNode> {
@@ -265,5 +273,6 @@ unsafe fn init_node(node: *mut NodeInfo) {
         ptr::addr_of_mut!((*node).shown_at).write(0);
         ptr::addr_of_mut!((*node).shown).write(None);
         ptr::addr_of_mut!((*node).staging).write(None);
+        ptr::addr_of_mut!((*node).behind).write(false);
     }
 }

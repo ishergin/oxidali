@@ -1852,6 +1852,10 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
             Home::Other(_) => self.info.info_scene_select_homes(node),
         }
     }
+
+    fn info_behind(&self, node: u8) -> bool {
+        node != self.own_node() && self.info.info_behind(node)
+    }
 }
 
 const fn record_write_block(block: BlockState, block_node: u8, numbered: u8) -> Result<u8, &'static str> {
