@@ -39,6 +39,10 @@ impl Nodes {
 }
 
 impl ClusterInfoHttpState for Nodes {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
         let source = self.source_of(node)?;
         let (set, age_ms, skipped) = (Some(1), Some(0), 0);

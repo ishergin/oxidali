@@ -40,6 +40,10 @@ impl ClusterLampsHttpState for Detached {
 }
 
 impl ClusterInfoHttpState for Detached {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn node_info(&self, _node: u8) -> Option<ClusterInfoNodeDto> {
         None
     }

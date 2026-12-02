@@ -125,6 +125,7 @@ impl NodeInfo {
             self.open(id, (at.node, at.own_node), (at.now_ms, ordinal), &mut tally);
         }
         let Some(staging) = self.staging.filter(|staging| staging.id == id && staging.next_page == meta.page) else {
+            self.behind |= self.admits_first_page(id);
             tally.stale = true;
             tally.abandoned |= self.staging.take_if(|staging| staging.id == id).is_some();
             return tally;

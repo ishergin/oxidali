@@ -96,6 +96,8 @@ pub fn edit_node(world: &SharedWorld, node: u8, change: impl FnOnce(&mut WorldNo
     edit(world, |w| change(w.nodes.get_mut(&node).expect("a node of the world")));
 }
 
+const HOMES_OF_THE_WORLD_S_SCENES: u32 = u32::MAX;
+
 pub struct FakeCluster {
     own: u8,
     world: SharedWorld,
@@ -109,7 +111,7 @@ pub struct FakeCluster {
 impl FakeCluster {
     pub fn new(own: u8, world: &SharedWorld, face: ClusterFace) -> Arc<Self> {
         let identity = Mutex::new(ClusterIdentity { tag: CLUSTER_TAG, name: "home".to_owned() });
-        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, announced_homes: AtomicU32::new(u32::from(u8::MAX)) })
+        Arc::new(Self { own, world: Arc::clone(world), face: Mutex::new(face), face_cycle: Mutex::default(), face_reads: AtomicU32::new(0), identity, announced_homes: AtomicU32::new(HOMES_OF_THE_WORLD_S_SCENES) })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file renames the cluster")]
@@ -120,6 +122,12 @@ impl FakeCluster {
     #[allow(dead_code, reason = "one binary per test file; only the face tests hold the announcement back")]
     pub fn announce_homes(&self, homes: u8) {
         self.announced_homes.store(u32::from(homes), Ordering::Relaxed);
+    }
+
+    fn homes_of_the_world_s_scenes(&self) -> u8 {
+        let world = self.world.lock().unwrap_or_else(PoisonError::into_inner);
+        let scenes = world.nodes.values().flat_map(|node| node.scenes.values());
+        scenes.fold(0, |homes, scene| homes | 1_u8.checked_shl(u32::from(scene.home_node)).unwrap_or(0))
     }
 
     pub fn set_face(&self, face: ClusterFace) {
@@ -229,12 +237,16 @@ impl ClusterLampsHttpState for FakeCluster {
 }
 
 impl ClusterInfoHttpState for FakeCluster {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn scene_select_homes(&self, node: u8) -> u8 {
-        if node == self.own {
-            u8::try_from(self.announced_homes.load(Ordering::Relaxed)).unwrap_or(u8::MAX)
-        } else {
-            0
+        if node != self.own {
+            return 0;
         }
+        let held_back = u8::try_from(self.announced_homes.load(Ordering::Relaxed)).ok();
+        held_back.unwrap_or_else(|| self.homes_of_the_world_s_scenes())
     }
 
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {

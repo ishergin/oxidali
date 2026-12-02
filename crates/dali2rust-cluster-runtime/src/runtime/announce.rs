@@ -4,7 +4,7 @@ use std::collections::hash_map::DefaultHasher;
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::registry::{
-    cluster_block, ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
+    cluster_block, ClusterCopyReadPort, ClusterFace, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
 };
 
 use crate::frame::{DatagramBuffer, EncodeError, Header, PageCursor, NODE_COUNT};
@@ -35,6 +35,24 @@ pub(crate) struct Turn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FaceStanding {
+    Face,
+    Settling,
+    Beside { carried: Option<u8> },
+}
+
+impl FaceStanding {
+    pub(crate) fn of(face: ClusterFace, homes_of: impl FnOnce(u8) -> u8) -> Self {
+        match face {
+            ClusterFace::Publishing => Self::Face,
+            ClusterFace::Pending => Self::Settling,
+            ClusterFace::Elsewhere { node } => Self::Beside { carried: Some(homes_of(node)) },
+            ClusterFace::Off | ClusterFace::FellSilent { .. } => Self::Beside { carried: None },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Paging {
     cursor: PageCursor,
     next_ms: u32,
@@ -53,6 +71,8 @@ pub(crate) struct Announcer {
     split: bool,
     scene_select_homes: u8,
     face: bool,
+    handing: bool,
+    cluster: Option<u32>,
 }
 
 impl Announcer {
@@ -70,6 +90,8 @@ impl Announcer {
             split: false,
             scene_select_homes: 0,
             face: false,
+            handing: false,
+            cluster: None,
         }
     }
 
@@ -82,9 +104,36 @@ impl Announcer {
         self.scene_select_homes = homes;
     }
 
-    pub(crate) fn note_face(&mut self, face: bool) {
-        self.dirty |= self.face != face;
-        self.face = face;
+    pub(crate) fn note_standing(&mut self, standing: FaceStanding) {
+        let stated = self.stated_homes();
+        match standing {
+            FaceStanding::Face => {
+                self.face = true;
+                self.handing = false;
+            }
+            FaceStanding::Settling => {}
+            FaceStanding::Beside { carried } => self.step_aside(carried),
+        }
+        self.dirty |= self.stated_homes() != stated;
+    }
+
+    fn step_aside(&mut self, carried: Option<u8>) {
+        let held = self.handing || self.face;
+        self.handing = held && carried.is_none_or(|carried| self.scene_select_homes & !carried != 0);
+        self.face = false;
+        if !self.handing {
+            self.scene_select_homes = 0;
+        }
+    }
+
+    pub(crate) fn note_cluster(&mut self, tag: u32) {
+        if self.cluster.replace(tag).is_none_or(|held| held == tag) {
+            return;
+        }
+        self.dirty |= self.stated_homes() != 0;
+        self.face = false;
+        self.handing = false;
+        self.scene_select_homes = 0;
     }
 
     pub(crate) fn announced_homes(&self) -> u8 {
@@ -92,7 +141,7 @@ impl Announcer {
     }
 
     const fn stated_homes(&self) -> u8 {
-        if self.face {
+        if self.face || self.handing {
             self.scene_select_homes
         } else {
             0

@@ -15,6 +15,7 @@ use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
 mod channels;
+use channels::node_bit;
 pub(crate) use channels::scenes_by_number;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
@@ -58,7 +59,8 @@ pub(crate) struct FaceSync {
     scenes: Option<u64>,
     scene_homes: u8,
     homes_stated: Option<u8>,
-    adopt_from: Option<u8>,
+    adopt_due: bool,
+    adopting: u8,
     inherited: [Option<Option<u32>>; NODES],
     doubt: bool,
     buried: HashMap<u8, ClusterBirthMark>,
@@ -82,20 +84,21 @@ impl FaceSync {
             scenes: None,
             scene_homes: 0,
             homes_stated: None,
-            adopt_from: None,
+            adopt_due: true,
+            adopting: 0,
             inherited: [None; NODES],
             doubt: false,
             buried: HashMap::new(),
         })
     }
 
-    pub(crate) fn following(mut self: Box<Self>, face_seen: Option<u8>, held: Option<&Self>) -> Box<Self> {
-        self.adopt_from = face_seen;
+    pub(crate) fn following(mut self: Box<Self>, held: Option<&Self>) -> Box<Self> {
         if let Some(held) = held.filter(|held| held.identity.tag == self.identity.tag) {
             self.scene_homes = held.scene_homes;
             self.inherited = held.inherited;
             self.doubt = held.doubt;
-            self.adopt_from = self.adopt_from.or(held.adopt_from);
+            self.adopt_due = held.adopt_due;
+            self.adopting = held.adopting;
         }
         self
     }
@@ -124,9 +127,10 @@ impl FaceSync {
         if due && announced_homes(out) != self.scene_homes {
             self.homes_stated = None;
         }
-        if let Some(node) = self.adopt_from.take() {
-            self.adopt(out, node);
+        if core::mem::take(&mut self.adopt_due) {
+            (0..CLUSTER_NODE_COUNT).for_each(|node| self.adopt(out, node));
         }
+        self.adopt_completed(out);
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_records(out, node);
         }
@@ -135,16 +139,38 @@ impl FaceSync {
         }
     }
 
-    fn adopt(&mut self, out: &HaOut<'_>, face: u8) {
-        let adopted = out.ports.cluster.info.scene_select_homes(face);
-        self.doubt |= adopted != 0 && out.ports.cluster.info.info_behind(face);
-        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopted & 1_u8.checked_shl(u32::from(*node)).unwrap_or(0) != 0) {
-            let held = out.ports.cluster.info.node_info(node).and_then(|info| info.set);
+    fn adopt(&mut self, out: &HaOut<'_>, from: u8) {
+        let info = out.ports.cluster.info.as_ref();
+        if info.node_info(from).is_none() {
+            return;
+        }
+        if info.info_behind(from) {
+            self.adopting |= node_bit(from);
+        }
+        let adopted = info.scene_select_homes(from);
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopted & node_bit(*node) != 0) {
+            let held = info.node_info(node).and_then(|held| held.set);
             if let Some(slot) = self.inherited.get_mut(usize::from(node)) {
                 *slot = Some(held);
             }
         }
         self.scene_homes |= adopted;
+    }
+
+    fn adopt_completed(&mut self, out: &HaOut<'_>) {
+        let adopting = self.adopting;
+        for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopting & node_bit(*node) != 0) {
+            let info = out.ports.cluster.info.as_ref();
+            if info.info_behind(node) {
+                continue;
+            }
+            self.adopting &= !node_bit(node);
+            if info.node_info(node).is_none() {
+                self.doubt = true;
+            } else {
+                self.adopt(out, node);
+            }
+        }
     }
 
     fn state_homes(&mut self, ports: &MqttWorkerPorts) {

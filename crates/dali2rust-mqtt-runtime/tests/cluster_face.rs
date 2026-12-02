@@ -541,10 +541,12 @@ fn a_face_whose_subscriptions_failed_completes_them_in_the_same_session() {
 }
 
 #[test]
-fn the_face_states_the_homes_of_its_scene_select_again_while_it_stays_the_face() {
+fn the_face_states_the_homes_of_its_scene_select_again_while_its_own_announcement_does_not_show_them() {
     let world = two_node_world();
-    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
-    wait_for_any(&face.mock, SCENES_CONFIG);
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    cluster.announce_homes(0);
+    let settings = StubSettings::new(settings_of("ctl1"));
+    let face = spawn_bridge_in_cluster(settings, StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
     let neighbour_homes = |payload: &BusCommandPayload| {
         matches!(payload, BusCommandPayload::ClusterSceneSelectHomesCommand(stated) if stated.homes == 1 << NEIGHBOUR)
     };

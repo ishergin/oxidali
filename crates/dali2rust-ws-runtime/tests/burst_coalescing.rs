@@ -64,6 +64,10 @@ impl HealthHttpState for NullHealth {
 struct NullCluster;
 
 impl ClusterInfoHttpState for NullCluster {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn node_info(&self, _node: u8) -> Option<ClusterInfoNodeDto> {
         None
     }

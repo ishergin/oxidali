@@ -42,13 +42,6 @@ impl Role {
         }
     }
 
-    pub(crate) const fn face_seen(&self) -> Option<u8> {
-        match self {
-            Self::Beside { face, .. } => Some(*face),
-            Self::Own | Self::Vacated { .. } | Self::Face { .. } => None,
-        }
-    }
-
     pub(crate) const fn identity(&self) -> Option<&ClusterIdentity> {
         match self {
             Self::Face { identity } => Some(identity),
@@ -105,12 +98,5 @@ mod tests {
         let face = Role::read(&Standing(ClusterFace::Publishing), &Role::Own);
         assert_eq!(face.identity().map(|identity| identity.tag), Some(7));
         assert_eq!(BESIDE.identity(), None);
-    }
-
-    #[test]
-    fn a_node_beside_the_face_knows_which_node_the_face_is() {
-        assert_eq!(Role::read(&Standing(ClusterFace::Elsewhere { node: 3 }), &Role::Own).face_seen(), Some(3));
-        assert_eq!(VACATED.face_seen(), None);
-        assert_eq!(Role::Own.face_seen(), None);
     }
 }

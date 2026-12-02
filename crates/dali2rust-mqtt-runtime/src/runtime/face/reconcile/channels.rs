@@ -122,7 +122,7 @@ impl FaceSync {
     }
 
     fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, view: &ClusterView<'_>) -> bool {
-        if self.doubt || self.scene_homes == 0 || self.unsettled(view, self.scene_homes) != 0 {
+        if self.doubt || self.adopting != 0 || self.scene_homes == 0 || self.unsettled(view, self.scene_homes) != 0 {
             return true;
         }
         let retracted = self.spend_publish(out, topic, "", true);
@@ -158,7 +158,7 @@ impl FaceSync {
     }
 }
 
-fn node_bit(node: u8) -> u8 {
+pub(super) fn node_bit(node: u8) -> u8 {
     1_u8.checked_shl(u32::from(node)).unwrap_or(0)
 }
 

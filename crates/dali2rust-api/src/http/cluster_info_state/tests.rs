@@ -31,6 +31,10 @@ struct Cluster {
 }
 
 impl ClusterInfoHttpState for Cluster {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
         let (source, _) = *self.sources.get(&node)?;
         let (channels, scenes, channel_parts, scene_parts) = (0, 0, 0, 0);

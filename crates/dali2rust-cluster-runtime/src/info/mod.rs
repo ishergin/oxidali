@@ -64,14 +64,14 @@ pub trait ClusterInfoReadPort: Send + Sync {
         0
     }
 
-    fn own_scene_select_homes(&self) -> u8 {
+    fn own_scene_select_homes(&self, _own_node: u8) -> u8 {
         0
     }
 
-    fn info_behind(&self, _node: u8) -> bool {
-        false
-    }
+    fn info_behind(&self, node: u8) -> bool;
 }
+
+const OWN_HOMES_HELD: u32 = 1 << 31;
 
 pub struct ClusterInfo {
     cache: Mutex<PsramBox<InfoCache>>,
@@ -123,8 +123,8 @@ impl ClusterInfo {
         self.own_homes.store(0, Relaxed);
     }
 
-    pub(crate) fn note_own_scene_select_homes(&self, homes: u8) {
-        self.own_homes.store(u32::from(homes), Relaxed);
+    pub(crate) fn note_own_scene_select_homes(&self, own_node: u8, homes: u8) {
+        self.own_homes.store(u32::from(own_node) << u8::BITS | u32::from(homes) | OWN_HOMES_HELD, Relaxed);
     }
 
     pub(crate) fn changes(&self, now_ms: u32) -> u32 {
@@ -183,8 +183,15 @@ impl ClusterInfoReadPort for ClusterInfo {
         self.lock().shown(node).map_or(0, InfoSet::scene_select_homes)
     }
 
-    fn own_scene_select_homes(&self) -> u8 {
-        u8::try_from(self.own_homes.load(Relaxed)).unwrap_or(0)
+    fn own_scene_select_homes(&self, own_node: u8) -> u8 {
+        let held = self.own_homes.load(Relaxed);
+        let sent_as = u8::try_from(held >> u8::BITS & u32::from(u8::MAX)).ok();
+        let homes = u8::try_from(held & u32::from(u8::MAX)).unwrap_or(0);
+        if held & OWN_HOMES_HELD != 0 && sent_as == Some(own_node) {
+            homes
+        } else {
+            0
+        }
     }
 
     fn info_behind(&self, node: u8) -> bool {

@@ -257,6 +257,21 @@ fn forget_drops_one_node_and_clear_drops_all() {
 }
 
 #[test]
+fn a_node_is_behind_from_any_page_of_a_newer_set_until_a_newer_set_arrives_whole() {
+    let mut cache = placed_cache();
+    feed(&mut cache, &page_bytes(1, 0, true, &[record(OWN_NUMBER, "Hall", 1)]), EPOCH);
+    assert!(!cache.behind(NODE));
+    feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
+    assert!(!cache.behind(NODE), "a stray page of the shown set");
+    feed(&mut cache, &page_bytes(2, 1, true, &[]), EPOCH);
+    assert!(cache.behind(NODE), "page 1 of a newer set whose page 0 was lost");
+    feed(&mut cache, &page_bytes(3, 0, false, &[]), EPOCH);
+    assert!(cache.behind(NODE), "a newer set still arriving");
+    feed(&mut cache, &page_bytes(3, 1, true, &[]), EPOCH);
+    assert!(!cache.behind(NODE));
+}
+
+#[test]
 fn a_page_of_a_set_never_opened_is_stale() {
     let mut cache = placed_cache();
     let tally = feed(&mut cache, &page_bytes(1, 1, true, &[]), EPOCH);
@@ -531,4 +546,15 @@ fn a_record_seen_first_and_then_named_by_this_node_s_part_keeps_the_moment_it_wa
         cache.absence_proven(NODE, (Scene, ClusterRecordRef { number: FOREIGN_NUMBER, mark }), Naming::Seen);
     }
     assert!(proven(&mut cache, record), "promoted to this node's slots, so the neighbours' namings cannot push it out");
+}
+
+#[test]
+fn the_own_announced_homes_count_only_for_the_node_number_they_were_sent_under() {
+    let info = ClusterInfo::new();
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0);
+    info.note_own_scene_select_homes(RECEIVER, 0b1010);
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0b1010);
+    assert_eq!(info.own_scene_select_homes(RECEIVER + 1), 0, "a set sent under the old number");
+    info.clear();
+    assert_eq!(info.own_scene_select_homes(RECEIVER), 0);
 }

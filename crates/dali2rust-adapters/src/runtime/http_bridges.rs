@@ -1848,7 +1848,7 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
 
     fn scene_select_homes(&self, node: u8) -> u8 {
         match self.home(node) {
-            Home::Own => self.info.own_scene_select_homes(),
+            Home::Own => self.info.own_scene_select_homes(node),
             Home::Other(_) => self.info.info_scene_select_homes(node),
         }
     }

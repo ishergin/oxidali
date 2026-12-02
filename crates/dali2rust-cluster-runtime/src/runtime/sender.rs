@@ -24,7 +24,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
     ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterInputReadPort, ClusterLampReadPort, ClusterPartReadPort, ClusterRecordReadPort, ClusterSettingsReadPort,
-    ClusterFace, ClusterSettingsView, ClusterWire, AdapterReadPort, DaliSettingsReadPort, HomeAssistantSettingsReadPort,
+    ClusterSettingsView, ClusterWire, AdapterReadPort, DaliSettingsReadPort, HomeAssistantSettingsReadPort,
 };
 use dali2rust_platform::cluster_link::{ClusterLink, ClusterLinkBinder, MAX_CLUSTER_DATAGRAM_BYTES};
 use dali2rust_platform::liveness::monotonic_ms;
@@ -36,7 +36,7 @@ use crate::inputs::ClusterInputs;
 use crate::lamps::{ClusterLamps, ClusterLampsReadPort};
 use crate::presence::{ListenWindow, OwnFacts, OwnMode, HALF_CLOCK_MS};
 
-use super::announce::{reached, Announcer, OwnInfo, Turn};
+use super::announce::{reached, Announcer, FaceStanding, OwnInfo, Turn};
 use super::page_slot::PageSlot;
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, ExecutionReads};
@@ -369,7 +369,7 @@ impl<'a> NodeSender<'a> {
         let ports = &self.ports;
         let own = OwnInfo { records: &*ports.records, parts: &*ports.parts, groups: &*ports.groups, copies: &*ports.copies };
         let slot_free = !self.page_slot.held(now_ms);
-        self.announcer.note_face(matches!(ports.presence.face(now_ms), ClusterFace::Publishing | ClusterFace::Pending));
+        self.note_face_standing(reading, now_ms);
         self.announcer.plan(turn, own, slot_free);
         self.lamp_announcer.plan(turn, OwnLamps { lamps: &*self.ports.lamps, parts: &*self.ports.parts });
         self.plan_inputs(reading, turn);
@@ -385,13 +385,19 @@ impl<'a> NodeSender<'a> {
         }
     }
 
+    fn note_face_standing(&mut self, reading: &Reading, now_ms: u32) {
+        let (presence, info) = (&self.ports.presence, &self.ports.info);
+        self.announcer.note_cluster(cluster_tag(&reading.settings.cluster_name));
+        self.announcer.note_standing(FaceStanding::of(presence.face(now_ms), |node| info.info_scene_select_homes(node)));
+    }
+
     fn send_info_page(&mut self, reading: &Reading, now_ms: u32) {
         let header = self.next_header(reading);
         let written = self.announcer.write_page(&mut self.buffer, &header, now_ms);
         let closes_set = written.is_ok() && !self.announcer.paging();
         if self.transmit_page(written.ok()) && closes_set {
             bump(&self.ports.counters.info_sets_sent_total);
-            self.ports.info.note_own_scene_select_homes(self.announcer.announced_homes());
+            self.ports.info.note_own_scene_select_homes(header.node_no, self.announcer.announced_homes());
         }
     }
 

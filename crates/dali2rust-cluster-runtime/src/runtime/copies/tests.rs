@@ -77,6 +77,10 @@ impl ClusterPresenceReadPort for World {
 }
 
 impl ClusterInfoReadPort for World {
+    fn info_behind(&self, _node: u8) -> bool {
+        false
+    }
+
     fn info_held(&self, node: u8) -> Option<InfoHeldView> {
         let (channels, scenes, channel_parts, scene_parts, skipped) = (0, 0, 0, 0, 0);
         (node == HOME)
