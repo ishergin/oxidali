@@ -23,6 +23,7 @@ MQTT_DOMAIN = "mqtt"
 DEVICE_KEY = '"device":'
 SUB_FORMAT = "%r %l %t %p"
 READ_COMMANDS = frozenset({"mosquitto_sub", "cat"})
+SSH_FAILED = 255
 RETAINED_WINDOW_S = 3
 SSH_SLACK_S = 15.0
 ENTITY_REGISTRY = ".storage/core.entity_registry"
@@ -106,6 +107,9 @@ class BrokerReader:
     def retained(self, filters, window_s=RETAINED_WINDOW_S):
         proc = self.run(ssh_argv(self.cfg, sub_command(filters, window_s)),
                         capture_output=True, timeout=window_s + SSH_SLACK_S)
+        if proc.returncode == SSH_FAILED:
+            raise InstrumentUnreadable("the broker over ssh: %s"
+                                       % proc.stderr.decode("utf-8", "replace").strip())
         out = {}
         for line in proc.stdout.decode("utf-8", "replace").splitlines():
             parsed = parse_sub_line(line)
@@ -183,14 +187,14 @@ class HaRegistry:
         command = "cat %s" % shlex.quote("%s/%s" % (self.config_dir, name))
         proc = self.run(ssh_argv(self.cfg, command), capture_output=True, timeout=SSH_SLACK_S)
         if proc.returncode != 0:
-            raise RegistryUnreadable("%s: %s" % (name, proc.stderr.decode("utf-8", "replace")))
+            raise InstrumentUnreadable("%s: %s" % (name, proc.stderr.decode("utf-8", "replace")))
         return json.loads(proc.stdout.decode("utf-8"))["data"]
 
     def snapshot(self):
         return registry_index(self._read(ENTITY_REGISTRY), self._read(DEVICE_REGISTRY))
 
 
-class RegistryUnreadable(RuntimeError):
+class InstrumentUnreadable(RuntimeError):
     pass
 
 
@@ -315,6 +319,10 @@ def own_config_count(node, configs):
                == node.controller_id)
 
 
+def announces_something(node):
+    return any(row.get("ha_entity_enabled") for row in node.lamps + node.groups)
+
+
 def face_topics(node, configs):
     cid = cluster_id(node.cluster["cluster_name"])
     prefix = node.ha["discovery_prefix"]
@@ -367,10 +375,11 @@ def check_face(nodes, configs, availability):
         if has_records and not shared:
             out.append("node %s publishes and the cluster has records, but no cluster "
                        "config is retained" % face)
+    elif shared and availability != OFFLINE:
+        out.append("no node publishes, cluster configs are retained, and the cluster "
+                   "availability is %r, not %r" % (availability, OFFLINE))
     elif availability not in (None, OFFLINE):
         out.append("no node publishes but the cluster availability is %r" % availability)
-    elif shared:
-        out.append("no node publishes but cluster configs are retained: %s" % sorted(shared))
     return out
 
 
@@ -437,7 +446,7 @@ def _owned_own(node, object_id):
     if group:
         return _field(node.groups, "group_id", int(group.group(2)), "group_id") is not None
     if select:
-        return bool(node.scenes)
+        return any(scene.get("ha_select_enabled") for scene in node.scenes)
     if inp:
         count = _field(node.inputs, "short_address", int(inp.group(2)), "instance_count")
         return count is not None and int(inp.group(3)) < count
@@ -519,6 +528,9 @@ def validity(nodes, first, second):
         out.append("the nodes are not one enabled cluster: %s"
                    % [(n.base, n.cluster.get("enabled"), n.cluster.get("cluster_name"))
                       for n in nodes])
+    out += ["%s: exposes entities but no retained config of %s is on the broker, so the "
+            "broker read is blind" % (n.base, n.controller_id)
+            for n in nodes if announces_something(n) and not own_config_count(n, second)]
     if first != second:
         changed = sorted(set(first) ^ set(second)
                          | {t for t in set(first) & set(second) if first[t] != second[t]})

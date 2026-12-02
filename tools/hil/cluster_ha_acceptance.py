@@ -5,6 +5,7 @@ import dataclasses
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -98,11 +99,19 @@ def settled_nodes(clients):
     return wait_until(unpending, CONSENSUS_DEADLINE_S, interval_s=2.0)
 
 
+UNREADABLE = (ApiError, requests.RequestException, ch.InstrumentUnreadable,
+              subprocess.TimeoutExpired, ValueError, KeyError)
+
+
 def read_tier(cfg, clients, broker, registry, sleep=time.sleep):
     try:
-        nodes = settled_nodes(clients)
-    except (ApiError, requests.RequestException) as exc:
-        return INVALID, ["a node did not answer: %s" % exc], []
+        return judged(clients, broker, registry, sleep)
+    except UNREADABLE as exc:
+        return INVALID, ["an instrument did not answer: %r" % exc], []
+
+
+def judged(clients, broker, registry, sleep):
+    nodes = settled_nodes(clients)
     if not nodes:
         return INVALID, ["no publishing node, or a face state still pending after %.0f s"
                          % CONSENSUS_DEADLINE_S], []
@@ -143,7 +152,7 @@ class Entity:
     def parse(cls, spec):
         match = ENTITY.fullmatch(spec)
         if not match:
-            raise SystemExit("entity %r: expected vl:N, group:N, input:N or scene-select" % spec)
+            raise Refused("entity %r: expected vl:N, group:N, input:N or scene-select" % spec)
         return cls("scene-select", 0) if match.group(1) is None else \
             cls(match.group(1), int(match.group(2)))
 
@@ -191,9 +200,13 @@ def replay(cfg, steps, log=print):
     return failed
 
 
+class Refused(Exception):
+    pass
+
+
 def gate(env):
     if os.environ.get(env) != "1":
-        raise SystemExit("this step changes the owner's Home Assistant: it runs only with %s=1 "
+        raise Refused("this step changes the owner's Home Assistant: it runs only with %s=1 "
                          "and the owner's go-ahead for this run (tools/hil/CLUSTER_HA.md)"
                          % env)
 
@@ -391,6 +404,16 @@ def main(argv=None) -> int:
     parser.add_argument("--extra-node", action="append", default=[],
                         help="another cluster node's URL to inspect (repeatable)")
     args = parser.parse_args(argv)
+    if args.step == "move" and not args.entity:
+        parser.error("move needs an entity")
+    try:
+        return run_step(args)
+    except (Refused,) + UNREADABLE as exc:
+        print("cluster HA acceptance: INVALID — %s" % (exc,), file=sys.stderr)
+        return INVALID
+
+
+def run_step(args):
     cfg = config_mod.load()
     broker, registry = tools(cfg)
     if args.step == "read":
@@ -403,8 +426,6 @@ def main(argv=None) -> int:
             Pending(cfg).clear()
         return report(RED if failed else GREEN, failed, [])
     if args.step == "move":
-        if not args.entity:
-            parser.error("move needs an entity")
         return report(*run_move(cfg, args, broker, registry, ch.LiveTap), [])
     return report(*run_handover(cfg, args, broker, ch.LiveTap), [])
 

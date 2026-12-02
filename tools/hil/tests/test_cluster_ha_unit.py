@@ -392,7 +392,8 @@ def test_home_assistant_keeping_an_entity_elsewhere_is_red(world):
 def test_an_unconnected_bridge_or_a_moving_broker_makes_the_read_invalid(world):
     nodes = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
     nodes[1].mqtt = {"connected": False}
-    assert ch.validity(nodes, {"a": "1"}, {"a": "2"}) == [
+    first = dict(world.retained, a="1")
+    assert ch.validity(nodes, first, dict(world.retained, a="2")) == [
         "http://peer: the bridge is not connected ({'connected': False})",
         "the retained configs changed between two reads: ['a']"]
 
@@ -404,10 +405,10 @@ def _move_args(entity="vl:1"):
 def test_a_write_step_without_its_gate_changes_nothing(world, monkeypatch):
     monkeypatch.delenv(ACCEPT.MOVE_ENV, raising=False)
     monkeypatch.delenv(ACCEPT.HANDOVER_ENV, raising=False)
-    with pytest.raises(SystemExit, match=ACCEPT.MOVE_ENV):
-        ACCEPT.main(["move", "vl:1"])
-    with pytest.raises(SystemExit, match=ACCEPT.HANDOVER_ENV):
-        ACCEPT.main(["handover"])
+    assert ACCEPT.main(["move", "vl:1"]) == ACCEPT.INVALID
+    assert ACCEPT.main(["handover"]) == ACCEPT.INVALID
+    with pytest.raises(ACCEPT.Refused, match=ACCEPT.MOVE_ENV):
+        ACCEPT.gate(ACCEPT.MOVE_ENV)
     assert {method for method, _url in world.http} <= {"GET"}
 
 
@@ -447,7 +448,7 @@ def test_an_entity_spec_names_its_route_field_and_object_ids():
     assert lamp.route(0) == "adapters/0/virtual-lamps/12" and lamp.field == "ha_device"
     assert select.route(1) == "adapters/1" and select.field == "scene_select_ha_device"
     assert ACCEPT.Entity.parse("input:5").object_id(0).fullmatch("a0_in5_2")
-    with pytest.raises(SystemExit):
+    with pytest.raises(ACCEPT.Refused):
         ACCEPT.Entity.parse("lamp 3")
 
 
@@ -492,3 +493,36 @@ def test_a_killed_step_is_put_back_from_its_restore_file(world):
     world.show[1] = False
     assert ACCEPT.main(["restore"]) == ACCEPT.GREEN
     assert world.show[1] is True and not pending.path.exists()
+
+
+def test_a_blind_broker_read_is_invalid_not_green(world):
+    for topic in [t for t in world.retained if t.endswith("/config")]:
+        del world.retained[topic]
+    assert ACCEPT.main(["read"]) == ACCEPT.INVALID
+
+
+def test_a_failed_ssh_or_an_unreadable_registry_is_invalid_not_red(world, monkeypatch):
+    real = world.run
+
+    def broken(argv, **kw):
+        if shlex.split(argv[-1])[0] == "cat":
+            return subprocess.CompletedProcess(argv, 1, b"", b"No such file")
+        return real(argv, **kw)
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert ACCEPT.main(["read"]) == ACCEPT.INVALID
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 255, b"", b"Connection refused"))
+    assert ACCEPT.main(["read"]) == ACCEPT.INVALID
+
+
+def test_a_dead_face_leaves_its_configs_under_offline_which_is_legal(world):
+    world.show = {0: False, 1: False}
+    nodes = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    configs = {t: p for t, p in world.retained.items() if t.endswith("/config")}
+    assert ch.check_face(nodes, configs, "offline") == []
+    assert ch.check_face(nodes, configs, "online") == [
+        "no node publishes, cluster configs are retained, and the cluster availability is "
+        "'online', not 'offline'"]
+    own = {t: p for t, p in configs.items() if FACE not in t}
+    assert ch.check_face(nodes, own, None) == []

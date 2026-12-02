@@ -26,7 +26,8 @@ HIL_ALLOW_FACE_HANDOVER=1 .venv/bin/python3 cluster_ha_acceptance.py handover [-
 .venv/bin/python3 cluster_ha_acceptance.py restore
 ```
 
-The exit code is `0` green, `1` red and `2` invalid or inconclusive.
+The exit code is `0` green, `1` red and `2` invalid or inconclusive; a refused step (no
+gate, an entity it cannot name) and an instrument that does not answer are `2`, never red.
 
 **`read`** writes nothing: it sends only `GET`, reads the broker only through
 `mosquitto_sub` and Home Assistant only through `cat` of its registry files
@@ -39,25 +40,28 @@ It asserts that:
 - the nodes agree on the face: at most one reports `publishing`, every other one names it
   in `another_node_publishes`, and it is the lowest live node with `show_cluster` on; while
   one publishes the cluster availability topic is `online` and a cluster with records has
-  cluster configs; while none does it is `offline` or absent and no cluster config is
-  retained;
+  cluster configs; while none does, retained cluster configs (a face that died or whose
+  bridge stopped retracts nothing) stand under `offline`, and without them the topic is
+  `offline` or absent;
 - every entity's `device` identifiers follow its `ha_device` (lamps, groups, input
   devices, the node's scene select), one node's controller block is the same bytes on all
   its entities, and the cluster block is the same bytes on the face's entities and on
   every node's entities placed on the cluster;
 - no retained config of an inspected node or of the cluster names an entity that does not
-  exist: a virtual lamp, group, input instance, channel (number and birth mark) or a scene
-  select without scenes;
+  exist: a virtual lamp, group, input instance, channel (number and birth mark), or a scene
+  select with no scene exposed to Home Assistant;
 - Home Assistant's registry holds an `mqtt` entity for each of these configs, under a
   device that carries the config's identifiers.
 
-A retained message does not say who published it, so the face is identified by the
-nodes' consensus, not by the broker. The run is **invalid** when a node does not answer,
-a bridge is not connected, the nodes do not share prefixes or one cluster name, a face
-state stays `pending`, the retained configs differ between two reads some seconds apart,
-or the registry keeps changing (Home Assistant writes it with a delay). A dali2rust config
-of a controller not inspected makes the run inconclusive, not green. The broker keeps no
-retained message across its own restart, so a read just after one sees an empty tree.
+A retained message does not say who published it, so the face is identified by the nodes'
+consensus, not by the broker. The run is **invalid** when a node, the broker's ssh or the
+registry does not answer, a bridge is not connected, a node exposes lamps or groups but
+none of its configs is on the broker (a blind read), the nodes do not share prefixes or
+one cluster name, a face state stays `pending`, the retained configs differ between two
+reads some seconds apart, or the registry keeps changing (Home Assistant writes it with a
+delay). A dali2rust config of a controller not inspected makes the run inconclusive, not
+green. The broker keeps no retained message across its own restart, so a read just after
+one sees an empty tree.
 
 **`move E`** (`vl:N`, `group:N`, `input:N`, `scene-select`) moves one entity the owner
 named Controller → Cluster → Controller on the owner's own discovery prefix. It refuses
