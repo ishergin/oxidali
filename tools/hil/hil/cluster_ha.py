@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from hil.sniffer import ssh_argv
+from hil.wait import wait_until
 
 FNV_OFFSET_BASIS = 0x811C9DC5
 FNV_PRIME = 0x01000193
@@ -21,7 +22,9 @@ ONLINE = "online"
 OFFLINE = "offline"
 MQTT_DOMAIN = "mqtt"
 DEVICE_KEY = '"device":'
-SUB_FORMAT = "%r %l %t %p"
+SUB_FORMAT = "%r %l %t %x"
+SUB_TIMED_OUT = 27
+SUB_TIMED_OUT_LINE = "Timed out"
 READ_COMMANDS = frozenset({"mosquitto_sub", "cat"})
 SSH_FAILED = 255
 RETAINED_WINDOW_S = 3
@@ -64,9 +67,9 @@ def raw_device_block(payload):
 def device_identifiers(payload):
     try:
         device = json.loads(payload).get("device") or {}
-    except (ValueError, AttributeError):
+        return tuple(device.get("identifiers") or ())
+    except (ValueError, AttributeError, TypeError):
         return None
-    return tuple(device.get("identifiers") or ())
 
 
 @dataclass(frozen=True)
@@ -84,11 +87,21 @@ def parse_config_topic(topic, discovery_prefix):
 
 
 def parse_sub_line(line):
-    fields = line.rstrip("\n").split(" ", 3)
-    if len(fields) < 3 or not fields[1].isdigit():
+    fields = line.strip().split(" ")
+    if len(fields) not in (3, 4) or fields[0] not in ("0", "1") or not fields[1].isdigit():
         return None
-    payload = fields[3] if len(fields) > 3 else ""
-    return fields[0] == "1", int(fields[1]), fields[2], payload
+    try:
+        raw = bytes.fromhex(fields[3] if len(fields) == 4 else "")
+    except ValueError:
+        return None
+    if len(raw) != int(fields[1]):
+        return None
+    return fields[0] == "1", len(raw), fields[2], raw.decode("utf-8", "replace")
+
+
+def sub_faults(stderr):
+    return [line for line in stderr.decode("utf-8", "replace").splitlines()
+            if line.strip() and line.strip() != SUB_TIMED_OUT_LINE]
 
 
 def sub_command(filters, window_s=None):
@@ -107,12 +120,15 @@ class BrokerReader:
     def retained(self, filters, window_s=RETAINED_WINDOW_S):
         proc = self.run(ssh_argv(self.cfg, sub_command(filters, window_s)),
                         capture_output=True, timeout=window_s + SSH_SLACK_S)
-        if proc.returncode == SSH_FAILED:
-            raise InstrumentUnreadable("the broker over ssh: %s"
-                                       % proc.stderr.decode("utf-8", "replace").strip())
+        faults = sub_faults(proc.stderr)
+        if proc.returncode not in (0, SUB_TIMED_OUT) or faults:
+            raise InstrumentUnreadable("the broker over ssh exited %s: %s"
+                                       % (proc.returncode, faults))
         out = {}
         for line in proc.stdout.decode("utf-8", "replace").splitlines():
             parsed = parse_sub_line(line)
+            if parsed is None and line.strip():
+                raise InstrumentUnreadable("the broker's subscriber printed %r" % line[:120])
             if parsed and parsed[0] and parsed[1] > 0:
                 out[parsed[2]] = parsed[3]
         return out
@@ -132,25 +148,60 @@ class Message:
 
 
 class LiveTap:
-    def __init__(self, cfg, filters, popen=None, clock=time.monotonic):
-        self.cfg, self.filters, self.clock = cfg, list(filters), clock
+    def __init__(self, cfg, filters, bound_s, popen=None, clock=time.monotonic):
+        self.cfg, self.filters, self.bound_s, self.clock = cfg, list(filters), bound_s, clock
         self.popen = popen or subprocess.Popen
-        self.messages, self.proc, self.reader = [], None, None
+        self.messages, self.faults, self.proc, self.readers = [], [], None, []
         self.lock = threading.Lock()
 
     def __enter__(self):
-        self.proc = self.popen(ssh_argv(self.cfg, sub_command(self.filters)),
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.reader = threading.Thread(target=self._read, daemon=True)
-        self.reader.start()
+        self.proc = self.popen(ssh_argv(self.cfg, sub_command(self.filters, self.bound_s)),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.readers = [threading.Thread(target=self._read, daemon=True),
+                        threading.Thread(target=self._read_errors, daemon=True)]
+        for reader in self.readers:
+            reader.start()
         return self
 
     def _read(self):
         for raw in self.proc.stdout:
-            parsed = parse_sub_line(raw.decode("utf-8", "replace"))
-            if parsed:
-                with self.lock:
+            line = raw.decode("utf-8", "replace")
+            parsed = parse_sub_line(line)
+            with self.lock:
+                if parsed:
                     self.messages.append(Message(self.clock(), *parsed))
+                elif line.strip():
+                    self.faults.append(line.strip()[:120])
+
+    def _read_errors(self):
+        for raw in self.proc.stderr:
+            faults = sub_faults(raw)
+            with self.lock:
+                self.faults += faults
+
+    def attach(self, topics, deadline_s, interval_s=0.2):
+        wanted = set(topics)
+
+        def shown():
+            with self.lock:
+                seen = {m.topic for m in self.messages if m.retained}
+            return wanted <= seen or self.proc.poll() is not None
+
+        wait_until(shown, deadline_s, interval_s)
+        with self.lock:
+            missing = wanted - {m.topic for m in self.messages if m.retained}
+        if missing:
+            raise InstrumentUnreadable("the live subscriber did not show the retained %s "
+                                       "within %.0f s: %s" % (sorted(missing), deadline_s,
+                                                              self.faults))
+        self.verify()
+
+    def verify(self):
+        code = self.proc.poll()
+        with self.lock:
+            faults = list(self.faults)
+        if code is not None or faults:
+            raise InstrumentUnreadable("the live subscriber exited with %s: %s" % (code, faults))
 
     def since(self, t0, topics=None):
         with self.lock:
@@ -163,7 +214,8 @@ class LiveTap:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
-        self.reader.join(timeout=10)
+        for reader in self.readers:
+            reader.join(timeout=10)
         return False
 
 
@@ -302,7 +354,10 @@ def check_own_entities(node, configs):
         parsed = parse_config_topic(topic, prefix)
         if parsed is None or parsed.node_id != cid:
             continue
-        config = json.loads(payload)
+        config = config_doc(payload)
+        if config is None:
+            out.append("%s: the config is not a JSON object" % topic)
+            continue
         if config.get("unique_id") != "%s_%s" % (cid, parsed.object_id):
             out.append("%s: unique_id %r is not %s_%s" % (topic, config.get("unique_id"), cid,
                                                          parsed.object_id))
@@ -319,8 +374,19 @@ def own_config_count(node, configs):
                == node.controller_id)
 
 
-def announces_something(node):
-    return any(row.get("ha_entity_enabled") for row in node.lamps + node.groups)
+def expects_own(node):
+    return (any(row.get("ha_entity_enabled") for row in node.lamps + node.groups)
+            or any((row.get("instance_count") or 0) > 0 for row in node.inputs)
+            or any(scene.get("ha_select_enabled") for scene in node.scenes))
+
+
+def expects_face(node):
+    return node.face.get("state") == PUBLISHING and bool(node.channels or node.cluster_scenes)
+
+
+def seen_configs(node, configs):
+    face = len(face_topics(node, configs)) if node.face.get("state") == PUBLISHING else 0
+    return own_config_count(node, configs) + face
 
 
 def face_topics(node, configs):
@@ -348,13 +414,29 @@ def face_consensus(nodes):
         return None, ["a node still reports pending: %s" % states]
     if len(publishers) > 1:
         return None, ["more than one node publishes the cluster: %s" % publishers]
-    face = publishers[0] if publishers else None
+    face = publishers[0] if publishers else uninspected_face(states)
     out = ["node %s reports %r, not %s naming node %s" % (k, f, ELSEWHERE, face)
            for k, f in states.items() if k != face and face is not None
            and (f.get("state") != ELSEWHERE or f.get("node") != face)]
     out += ["node %s reports %r while no node publishes" % (k, f)
             for k, f in states.items() if face is None and f.get("state") != OFF]
     return face, out
+
+
+def uninspected_face(states):
+    named = {f.get("node") for f in states.values() if f.get("state") == ELSEWHERE}
+    if len(named) != 1 or not all(f.get("state") == ELSEWHERE for f in states.values()):
+        return None
+    face = named.pop()
+    return face if face is not None and face not in states else None
+
+
+def config_doc(payload):
+    try:
+        doc = json.loads(payload)
+    except ValueError:
+        return None
+    return doc if isinstance(doc, dict) else None
 
 
 def check_face(nodes, configs, availability):
@@ -465,11 +547,8 @@ def _owned_face(node, object_id):
 
 
 def ours(payload):
-    try:
-        device = json.loads(payload).get("device") or {}
-    except (ValueError, AttributeError):
-        return False
-    return device.get("manufacturer") == "dali2rust"
+    device = (config_doc(payload) or {}).get("device")
+    return isinstance(device, dict) and device.get("manufacturer") == "dali2rust"
 
 
 def check_orphans(nodes, configs):
@@ -496,10 +575,9 @@ def check_orphans(nodes, configs):
 def check_registry(nodes, configs, registry):
     out = []
     for topic, payload in sorted(configs.items()):
-        config = json.loads(payload)
-        unique_id, ids = config.get("unique_id"), device_identifiers(payload)
         if not ours(payload) or not _attributed(nodes, topic):
             continue
+        unique_id, ids = config_doc(payload).get("unique_id"), device_identifiers(payload)
         entity = registry.get(unique_id)
         if entity is None:
             out.append("%s: Home Assistant has no mqtt entity %r" % (topic, unique_id))
@@ -530,7 +608,7 @@ def validity(nodes, first, second):
                       for n in nodes])
     out += ["%s: exposes entities but no retained config of %s is on the broker, so the "
             "broker read is blind" % (n.base, n.controller_id)
-            for n in nodes if announces_something(n) and not own_config_count(n, second)]
+            for n in nodes if (expects_own(n) or expects_face(n)) and not seen_configs(n, second)]
     if first != second:
         changed = sorted(set(first) ^ set(second)
                          | {t for t in set(first) & set(second) if first[t] != second[t]})

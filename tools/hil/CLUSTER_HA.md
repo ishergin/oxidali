@@ -10,8 +10,13 @@ owner's Home Assistant and run only with the owner's go-ahead for that run.
 | `HIL_ALLOW_HA_DEVICE_MOVE=1` | allow `move` (a go-ahead per run) | off |
 | `HIL_ALLOW_FACE_HANDOVER=1` | allow `handover` (a go-ahead per run) | off |
 
-The broker is read with `mosquitto_sub -F '%r %l %t %p'` over `HIL_WB_SSH`, so the payload
-length tells an empty retraction apart from a config.
+The broker is read with `mosquitto_sub -F '%r %l %t %x'` over `HIL_WB_SSH`: the payload
+comes in hex, so a line holds one message whatever it carries, and the length must match
+it, which tells an empty retraction apart from a config. A read accepts exit `0` and `27`
+(`MOSQ_ERR_TIMEOUT`, printed as `Timed out` when `-W` expires, as mosquitto 2.x does);
+any other exit, any other line on stderr or a line that does not parse makes the
+instrument unreadable. Neither the format codes nor the exit code is verified on the
+reference bench's broker yet.
 
 `cluster_ha_acceptance.py` checks what ADR-037 promises Home Assistant: every node
 publishes its own entities, one node (the face) publishes the cluster's channels and scene
@@ -27,7 +32,9 @@ HIL_ALLOW_FACE_HANDOVER=1 .venv/bin/python3 cluster_ha_acceptance.py handover [-
 ```
 
 The exit code is `0` green, `1` red and `2` invalid or inconclusive; a refused step (no
-gate, an entity it cannot name) and an instrument that does not answer are `2`, never red.
+gate, an entity it cannot name, a restore record still held), an instrument that does not
+answer and an unexpected error in the toolkit (printed with its traceback) are `2`, never
+red. A write step that fails still puts back what it changed.
 
 **`read`** writes nothing: it sends only `GET`, reads the broker only through
 `mosquitto_sub` and Home Assistant only through `cat` of its registry files
@@ -55,18 +62,21 @@ It asserts that:
 
 A retained message does not say who published it, so the face is identified by the nodes'
 consensus, not by the broker. The run is **invalid** when a node, the broker's ssh or the
-registry does not answer, a bridge is not connected, a node exposes lamps or groups but
-none of its configs is on the broker (a blind read), the nodes do not share prefixes or
-one cluster name, a face state stays `pending`, the retained configs differ between two
-reads some seconds apart, or the registry keeps changing (Home Assistant writes it with a
-delay). A dali2rust config of a controller not inspected makes the run inconclusive, not
-green. The broker keeps no retained message across its own restart, so a read just after
+registry does not answer within the deadline, a bridge is not connected, a node that
+should announce something (a lamp or group with an entity, an input instance, a scene in
+the select, or the face's channels and cluster scenes) has none of its configs on the
+broker (a blind read), the nodes do not share prefixes or one cluster name, a face state
+stays `pending`, the retained configs differ between two reads some seconds apart, or the
+registry has not stayed unchanged for 15 s within a minute (Home Assistant saves it about
+10 s after a change). A dali2rust config of a controller not inspected, and a face that
+is not among the inspected nodes, make the run inconclusive, not green. A config that is
+not dali2rust's, parsable or not, is ignored. The broker keeps no retained message across its own restart, so a read just after
 one sees an empty tree.
 
 **`move E`** (`vl:N`, `group:N`, `input:N`, `scene-select`) moves one entity the owner
 named Controller → Cluster → Controller on the owner's own discovery prefix. It refuses
-an entity that does not start on the controller, has no retained config or no registry
-entry. For each leg it asserts that the entity's config is first retracted (empty
+a standby node and an entity that does not start on the controller, has no retained
+config or no registry entry. For each leg it asserts that the entity's config is first retracted (empty
 retained) and then published under the wanted device — a config under the new device with
 no retraction before it is the in-place republish Home Assistant does not move — and that
 Home Assistant keeps the entity's registry id and `entity_id` and files it under the new
@@ -79,14 +89,27 @@ setting on to report `publishing` and every other node to name it, then turns it
 and waits for the face to return. Both the face and its successor must answer over REST.
 It asserts that no cluster config is retracted and the cluster availability never leaves
 `online` during either hand-over, and that the cluster's retained configs end byte for
-byte as they began.
+byte as they began. It refuses a cluster with no retained cluster config.
 
-Each write step first writes `state/cluster_ha/pending.json` with the value it will put
-back and removes it once put back; `restore` replays a file a killed step left. The step
-restores only what it wrote; bracket a run with `hil state save` and `hil --peer state
-save` and diff both afterwards. Their snapshots compare and restore `ha_device` (virtual
-lamps, groups, input devices), `cluster_lamp`, `scene_select_ha_device` and
-`new_entities_ha_device`.
+Both write steps watch the broker with a live `mosquitto_sub` bounded by `-W`, so a killed
+run leaves no subscriber behind on the broker's host. Before its first write a step waits
+until that subscriber has shown the retained configs it watches; a subscriber that never
+shows them, exits early or prints an error makes the run invalid. A REST, broker or
+registry error inside a wait is retried until its deadline.
+
+Before its first write a step records in `state/cluster_ha/pending.json` the node's
+`controller_id`, the route, the field and the value it will put back, and removes the
+file only after reading that value back from the node. While the file exists every write
+step refuses to start. After a killed run only `restore` puts the value back: these
+writes are not in a session's write log, so `hil state restore` leaves them as they are
+(`--all` writes a whole saved snapshot back instead).
+`restore` writes only to a node that still answers with the recorded `controller_id`,
+reads the value back, keeps the file when either fails, and says `nothing to restore`
+when there is no file. The file holds the value from before the killed run, so restoring
+it later undoes whatever the owner chose for that setting since; when that is so, delete
+the file instead. `hil state diff` on each written node shows what is left, since its
+snapshots compare `ha_device` (virtual lamps, groups, input devices), `cluster_lamp`,
+`scene_select_ha_device` and `new_entities_ha_device`.
 
 On a firmware with the delivery ledger (ADR-037), `ha_guard` (the `ha_bridge` tier) moves
 the bridge to `hiltest` and back, which changes the bridge's delivery identity twice: on
