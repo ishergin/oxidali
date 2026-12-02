@@ -10,6 +10,9 @@ const PUBLISH_WAIT: Duration = Duration::from_secs(6);
 const FACE_FIRST_PASS_WAIT: Duration = Duration::from_secs(20);
 
 fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
+    let mock = world.mqtt_mock().clone();
+    let stated = || mock.published_on(topic).last().is_some_and(|m| !m.payload.is_empty());
+    wait_until(stated, PUBLISH_WAIT);
     let messages = world.mqtt_mock().published_on(topic);
     let last = messages
         .last()
@@ -101,9 +104,6 @@ async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
 // COMM-100 MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-017 MQTT-018 MQTT-024 MQTT-025 MQTT-026 MQTT-035 RULE-025 MQTT-046 MQTT-048 MQTT-049
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string(world: &mut DaliWorld, topic: String, field: String, expected: String) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     let at = field.split('.').fold(&v, |node, key| &node[key]);
     assert_eq!(at.as_str(), Some(expected.as_str()), "field {field}");
@@ -112,9 +112,6 @@ async fn payload_string(world: &mut DaliWorld, topic: String, field: String, exp
 // MQTT-005 MQTT-007 MQTT-013
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have numeric field "([^"]*)" = (\d+)$"#)]
 async fn payload_number(world: &mut DaliWorld, topic: String, field: String, expected: u64) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     assert_eq!(v[&field].as_u64(), Some(expected), "field {field}");
 }
@@ -155,9 +152,6 @@ async fn unroutable_at_least(world: &mut DaliWorld, want: u64) {
 // MQTT-015
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have boolean field "([^"]*)" = (true|false)$"#)]
 async fn payload_boolean(world: &mut DaliWorld, topic: String, field: String, expected: String) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     assert_eq!(v[&field].as_bool(), Some(expected == "true"), "field {field}");
 }
@@ -165,9 +159,6 @@ async fn payload_boolean(world: &mut DaliWorld, topic: String, field: String, ex
 // MQTT-008 MQTT-015 COMM-100
 #[then(regex = r#"^the MQTT payload on "([^"]*)" array field "([^"]*)" should contain "([^"]*)"$"#)]
 async fn payload_array_contains(world: &mut DaliWorld, topic: String, field: String, want: String) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     let array = v[&field]
         .as_array()
@@ -181,9 +172,6 @@ async fn payload_array_contains(world: &mut DaliWorld, topic: String, field: Str
 // MQTT-007
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should list availability topic "([^"]*)"$"#)]
 async fn payload_lists_availability(world: &mut DaliWorld, topic: String, want: String) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     let sources = v["availability"]
         .as_array()
@@ -197,9 +185,6 @@ async fn payload_lists_availability(world: &mut DaliWorld, topic: String, want: 
 // MQTT-013
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should not have field "([^"]*)"$"#)]
 async fn payload_field_absent(world: &mut DaliWorld, topic: String, field: String) {
-    let mock = world.mqtt_mock().clone();
-    let t = topic.clone();
-    wait_until(move || !mock.published_on(&t).is_empty(), PUBLISH_WAIT);
     let v = payload_json(world, &topic);
     assert!(
         v.get(&field).is_none(),
