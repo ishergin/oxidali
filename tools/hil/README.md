@@ -280,7 +280,7 @@ hil-slow` wrap the cwd.
   controller's power mid-write), `HIL_BUS_SHORT=1` (short the bus; every lamp sees it).
 - The `ha_bridge` tier uses the WB's mosquitto under `hiltest*` prefixes; `ha_guard`
   restores the live settings, waits out the test session, then sweeps its topics, never
-  touching `broker_password`. Acceptance against the live Home Assistant is manual.
+  touching `broker_password`. The live Home Assistant: [CLUSTER_HA.md](CLUSTER_HA.md).
 - Artifacts land in `runs/<ts>/<test-id>/`.
 
 ## Run validity — how a red run is classified

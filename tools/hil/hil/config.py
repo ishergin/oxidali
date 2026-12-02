@@ -97,6 +97,10 @@ class HilConfig:
     def drives_lamps(self) -> bool:
         return bool(self.lamp_short_set()) and not self.lamps_read_only
     board: str = field(default_factory=lambda: _env("HIL_BOARD", "esp32p4"))
+    ha_config_dir: str = field(
+        default_factory=lambda: _env(
+            "HIL_HA_CONFIG_DIR",
+            "/mnt/data/.docker-compose/home-assistant/config/home-assistant"))
     peer_base: str = field(default_factory=lambda: _env("HIL_PEER_BASE", ""))
     peer_serial_port: str = field(
         default_factory=lambda: _env("HIL_PEER_SERIAL_PORT", ""))
