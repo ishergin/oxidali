@@ -40,10 +40,15 @@ SETTINGS = {
 }
 
 SETTING_ROUTES = {"ha": "home-assistant"}
-GROUP_FIELDS = ("name", "ha_entity_enabled")
+GROUP_FIELDS = ("name", "ha_entity_enabled", "ha_device")
 MATRIX_FIELDS = ("desired", "applied")
 SCENE_FIELDS = ("name", "ha_select_enabled")
-VL_FIELDS = ("name", "binding", "ha_entity_enabled")
+VL_FIELDS = ("name", "binding", "ha_entity_enabled", "cluster_lamp", "ha_device")
+VL_META_FIELDS = ("name", "ha_entity_enabled", "cluster_lamp", "ha_device")
+ADAPTER_FIELDS = ("enabled", "name", "scene_select_ha_device")
+INPUT_FIELDS = ("ha_device",)
+LATE_FIELDS = frozenset({"cluster_lamp", "ha_device", "scene_select_ha_device",
+                         "new_entities_ha_device"})
 RECORD_FIELDS = ("name", "notes", "device_type_source", "device_type_effective",
                  "color_mode_source", "color_mode_effective", "dt8_auto_activation_repair",
                  "dt8_rgbwaf_control_assert")
@@ -101,6 +106,7 @@ def capture(api, prime=True, log=print):
         "vl": api.vlamps.list_unfiltered(),
         "groups": api.groups.list()["groups"],
         "group_matrix": api.groups.matrix(),
+        "inputs": api.input_devices()["input_devices"],
         "scenes_meta": api.scenes.list()["scenes"],
         "scenes": api._scene_snapshot(),
         "policies": api._req("GET", "policies"),
@@ -251,11 +257,9 @@ def differences(before, after, shown_shorts=None):
         out.append(("rules", None, "rules source differs"))
     out += [("rule/%s" % name, "enabled", line) for name, line in
             toggle_differences(before.get("rule_toggles"), after.get("rule_toggles"))]
-    if before["adapter"].get("enabled") != after["adapter"].get("enabled"):
-        out.append(("adapter/%s" % before["adapter"].get("adapter_id", 0), "enabled",
-                    "adapter enabled %r -> %r" % (before["adapter"].get("enabled"),
-                                                 after["adapter"].get("enabled"))))
-    out += _diff_vl(before, after) + _diff_devices(before, after, shown_shorts)
+    out += _field_changes("adapter/%s" % before["adapter"].get("adapter_id", 0), "adapter",
+                          before["adapter"], after["adapter"], ("enabled",) + ADAPTER_FIELDS[2:])
+    out += _diff_inputs(before, after) + _diff_vl(before, after) + _diff_devices(before, after, shown_shorts)
     was, now = before.get("policies"), after.get("policies") or {}
     out += [("policies", k, "policies %s %r -> %r" % (k, v, now.get(k)))
             for k, v in sorted((was or {}).items()) if now.get(k) != v]
@@ -276,9 +280,13 @@ def _norm(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
+def _compared(was, fields):
+    return [f for f in fields if not (f in LATE_FIELDS and was and f not in was)]
+
+
 def _field_changes(key, label, was, now, fields):
     return [(key, f, "%s %s %r -> %r" % (label, f, was.get(f), now.get(f)))
-            for f in fields if was.get(f) != now.get(f)]
+            for f in _compared(was, fields) if was.get(f) != now.get(f)]
 
 
 def _diff_settings(before, after):
@@ -287,7 +295,7 @@ def _diff_settings(before, after):
         was, now = before["settings"][name], after["settings"][name]
         out += [("settings/%s" % SETTING_ROUTES.get(name, name), f,
                  "settings/%s.%s %r -> %r" % (name, f, was.get(f), now.get(f)))
-                for f in fields if was.get(f) != now.get(f)]
+                for f in _compared(was, fields) if was.get(f) != now.get(f)]
     return out
 
 
@@ -354,6 +362,20 @@ def _diff_vl(before, after):
             out.append(("vl/%d" % lid, None, "VL%d is not in the snapshot%s" % (
                 lid, " and is bound %r" % v["binding"] if v.get("binding") else "")))
     return out
+
+
+def _inputs_by_short(snap):
+    return {i["short_address"]: i for i in snap.get("inputs") or []}
+
+
+def _diff_inputs(before, after):
+    if "inputs" not in before:
+        return []
+    was, now = _inputs_by_short(before), _inputs_by_short(after)
+    return [line for short in sorted(set(was) | set(now))
+            for line in _field_changes("input/%d" % short, "input SA%d" % short,
+                                       was.get(short, {}), now.get(short, {}), INPUT_FIELDS)
+            if short in was]
 
 
 def _diff_devices(before, after, shown_shorts):
@@ -628,7 +650,7 @@ def _restore_steps(api, snap, writes, log, drive_lamps, lamp_shorts):
         _restore_shown(api_, snap_, log_, writes_, lamp_shorts)
 
     steps = (_restore_settings, _restore_policies, _restore_timezone, _restore_adapter,
-             _restore_rules, _restore_devices, _restore_vl, _restore_groups,
+             _restore_rules, _restore_devices, _restore_vl, _restore_groups, _restore_inputs,
              _restore_scenes, _restore_hcl, _restore_gear_config,
              _restore_gear_tables) + ((_restore_shown_permitted,) if drive_lamps else ())
     for step in steps:
@@ -693,7 +715,8 @@ def _null_clears_name(patch):
 
 
 def _patch_if_differs(label, current, wanted, fields, patch, log, owned):
-    differs = [f for f in fields if f in wanted and current.get(f) != wanted[f]]
+    differs = [f for f in fields if f in wanted and current.get(f) != wanted[f]
+               and not (f in LATE_FIELDS and wanted[f] is None)]
     body = {f: wanted[f] for f in differs if owned(f)}
     _left(log, label, [f for f in differs if f not in body])
     if body:
@@ -732,7 +755,7 @@ def _restore_timezone(api, snap, log, writes):
 
 
 def _restore_adapter(api, snap, log, writes):
-    _patch_if_differs("adapter", api.adapter_info(), snap["adapter"], ("enabled", "name"),
+    _patch_if_differs("adapter", api.adapter_info(), snap["adapter"], ADAPTER_FIELDS,
                       api.adapter_patch, log, _owner(writes, "adapter/%d" % api.adapter))
 
 
@@ -849,7 +872,7 @@ def _restore_vl(api, snap, log, writes):
             _attempt(log, "bind VL%d" % lid,
                      lambda lid=lid: api.vlamps.bind(lid, want[lid]))
         _attempt(log, "VL%d metadata" % lid, lambda lid=lid, have=have, v=v: _patch_if_differs(
-            "VL%d" % lid, have, v, ("name", "ha_entity_enabled"),
+            "VL%d" % lid, have, v, VL_META_FIELDS,
             _null_clears_name(lambda body: api.vlamps.patch(lid, body)), log,
             _owner(writes, "vl/%d" % lid)))
 
@@ -877,6 +900,15 @@ def _restore_groups(api, snap, log, writes):
     res = api.groups.apply()
     if "operation_id" in res:
         api.wait_op(res)
+
+
+def _restore_inputs(api, snap, log, writes):
+    now = _inputs_by_short({"inputs": api.input_devices()["input_devices"]})
+    for short, was in sorted(_inputs_by_short(snap).items()):
+        _attempt(log, "input SA%d" % short, lambda short=short, was=was: _patch_if_differs(
+            "input SA%d" % short, now.get(short, {}), was, INPUT_FIELDS,
+            lambda body: api.input_device_patch(short, body), log,
+            _owner(writes, "input/%d" % short)))
 
 
 def _restore_scenes(api, snap, log, writes):

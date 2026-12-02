@@ -1177,3 +1177,65 @@ def test_the_attr_guard_reads_each_attribute_under_its_section_key():
     assert hil_test_guards.guarded_value(extended, "extended_fade_time_ms") == 300_000
     assert hil_test_guards.guarded_value({"min_level": {"value": 40}}, "min_level") == 40
     assert hil_test_guards.guarded_value({}, "max_level") is None
+
+
+def _cluster_snap():
+    snap = _snap()
+    snap["settings"]["ha"]["new_entities_ha_device"] = "controller"
+    snap["adapter"]["scene_select_ha_device"] = "controller"
+    snap["vl"]["virtual_lamps"][0].update(cluster_lamp=False, ha_device="controller")
+    snap["groups"][0]["ha_device"] = "controller"
+    snap["inputs"] = [{"short_address": 5, "ha_device": "controller"}]
+    return snap
+
+
+def test_every_cluster_placement_setting_that_moved_is_named():
+    after = copy.deepcopy(_cluster_snap())
+    after["settings"]["ha"]["new_entities_ha_device"] = "cluster"
+    after["adapter"]["scene_select_ha_device"] = "cluster"
+    after["vl"]["virtual_lamps"][0].update(cluster_lamp=True, ha_device="cluster")
+    after["groups"][0]["ha_device"] = "cluster"
+    after["inputs"][0]["ha_device"] = "cluster"
+    found = {(key, field) for key, field, _line in prod_state.differences(_cluster_snap(),
+                                                                          after)}
+    assert found == {("settings/home-assistant", "new_entities_ha_device"),
+                     ("adapter/0", "scene_select_ha_device"), ("vl/10", "cluster_lamp"),
+                     ("vl/10", "ha_device"), ("group/1", "ha_device"), ("input/5", "ha_device")}
+
+
+def test_a_session_saved_before_the_cluster_settings_reports_none_of_them():
+    assert prod_state.diff(_snap(), _cluster_snap()) == []
+
+
+class _Placement:
+    def __init__(self, snap):
+        self.now, self.patches, self.adapter = copy.deepcopy(snap), [], 0
+
+    def input_devices(self):
+        return {"input_devices": self.now["inputs"]}
+
+    def input_device_patch(self, short, body):
+        self.patches.append(("input/%d" % short, body))
+
+    def adapter_info(self):
+        return self.now["adapter"]
+
+    def adapter_patch(self, body):
+        self.patches.append(("adapter", body))
+
+
+def test_the_placement_the_session_wrote_is_put_back_and_the_rest_is_left():
+    was = _cluster_snap()
+    api = _Placement(was)
+    api.now["inputs"] = [{"short_address": 5, "ha_device": "cluster"},
+                         {"short_address": 6, "ha_device": "cluster"}]
+    was["inputs"].append({"short_address": 6, "ha_device": "controller"})
+    api.now["adapter"] = dict(was["adapter"], scene_select_ha_device="cluster")
+    writes = write_log.WriteLog("t", "http://dut", touched={"input/5": {"ha_device"},
+                                                            "adapter/0": {"*"}})
+    log = []
+    prod_state._restore_inputs(api, was, log.append, writes)
+    prod_state._restore_adapter(api, was, log.append, writes)
+    assert api.patches == [("input/5", {"ha_device": "controller"}),
+                           ("adapter", {"scene_select_ha_device": "controller"})]
+    assert any("input SA6 ha_device differs" in line for line in log), log
