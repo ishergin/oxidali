@@ -44,8 +44,9 @@ HANDOVER_DEADLINE_S = 120.0
 RESTORE_DEADLINE_S = 60.0
 TAP_ATTACH_S = 30.0
 MOVE_TAP_BOUND_S = (TAP_ATTACH_S + 2 * (2 * MOVE_DEADLINE_S + REGISTRY_SETTLE_S)
-                    + RESTORE_DEADLINE_S)
-HANDOVER_TAP_BOUND_S = TAP_ATTACH_S + 2 * HANDOVER_DEADLINE_S + RESTORE_DEADLINE_S
+                    + RESTORE_DEADLINE_S + 4 * ch.SSH_SLACK_S)
+HANDOVER_TAP_BOUND_S = (TAP_ATTACH_S + 2 * HANDOVER_DEADLINE_S + RESTORE_DEADLINE_S
+                        + 4 * ch.SSH_SLACK_S)
 GREEN, RED, INVALID = 0, 1, 2
 ENTITY = re.compile(r"(vl|group|input):(\d+)|scene-select")
 ROUTES = {"vl": "virtual-lamps", "group": "groups", "input": "input-devices"}
@@ -103,22 +104,25 @@ TRANSIENT = (ApiError, requests.RequestException, ch.InstrumentUnreadable,
 UNREADABLE = TRANSIENT + (ValueError, KeyError)
 
 
-def patiently(predicate):
+def patiently(predicate, errors=None):
     def attempt():
         try:
             return predicate()
-        except TRANSIENT:
+        except TRANSIENT as exc:
+            if errors is not None:
+                errors[:] = [exc]
             return None
 
     return attempt
 
 
-def settled_nodes(clients):
+def settled_nodes(clients, errors=None):
     def unpending():
         nodes = observe(clients)
         return nodes if nodes and all(n.face.get("state") != ch.PENDING for n in nodes) else None
 
-    return wait_until(patiently(unpending), CONSENSUS_DEADLINE_S, interval_s=WAIT_POLL_S)
+    return wait_until(patiently(unpending, errors), CONSENSUS_DEADLINE_S,
+                      interval_s=WAIT_POLL_S)
 
 
 def read_tier(cfg, clients, broker, registry, sleep=time.sleep):
@@ -129,10 +133,12 @@ def read_tier(cfg, clients, broker, registry, sleep=time.sleep):
 
 
 def judged(clients, broker, registry, sleep):
-    nodes = settled_nodes(clients)
+    errors = []
+    nodes = settled_nodes(clients, errors)
     if not nodes:
-        return INVALID, ["no publishing node, or a face state still pending after %.0f s"
-                         % CONSENSUS_DEADLINE_S], []
+        return INVALID, ["no publishing node, or a face state still pending after %.0f s%s"
+                         % (CONSENSUS_DEADLINE_S,
+                            "; last error: %r" % errors[0] if errors else "")], []
     face, _ = ch.face_consensus(nodes)
     if face is not None and face not in {n.number for n in nodes}:
         return INVALID, ["INCONCLUSIVE: node %s publishes the cluster but was not inspected "

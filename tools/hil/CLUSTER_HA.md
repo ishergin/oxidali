@@ -10,11 +10,11 @@ owner's Home Assistant and run only with the owner's go-ahead for that run.
 | `HIL_ALLOW_HA_DEVICE_MOVE=1` | allow `move` (a go-ahead per run) | off |
 | `HIL_ALLOW_FACE_HANDOVER=1` | allow `handover` (a go-ahead per run) | off |
 
-The broker is read with `mosquitto_sub -F '%r %l %t %x'` over `HIL_WB_SSH`: the payload
-comes in hex, so a line holds one message whatever it carries, and the length must match
-it, which tells an empty retraction apart from a config. A read accepts exit `0` and `27`
+The broker is read with `mosquitto_sub -F '%r %l %x %t'` over `HIL_WB_SSH`: the payload
+comes in hex and the topic last, so a line holds one message whatever it carries, and the
+length must match the payload, which tells an empty retraction apart from a config. A read accepts exit `0` and `27`
 (`MOSQ_ERR_TIMEOUT`, printed as `Timed out` when `-W` expires, as mosquitto 2.x does);
-any other exit, any other line on stderr or a line that does not parse makes the
+any other exit, any other line on stderr (an ssh warning included) or a line that does not parse makes the
 instrument unreadable. Neither the format codes nor the exit code is verified on the
 reference bench's broker yet.
 

@@ -22,7 +22,7 @@ ONLINE = "online"
 OFFLINE = "offline"
 MQTT_DOMAIN = "mqtt"
 DEVICE_KEY = '"device":'
-SUB_FORMAT = "%r %l %t %x"
+SUB_FORMAT = "%r %l %x %t"
 SUB_TIMED_OUT = 27
 SUB_TIMED_OUT_LINE = "Timed out"
 READ_COMMANDS = frozenset({"mosquitto_sub", "cat"})
@@ -87,16 +87,17 @@ def parse_config_topic(topic, discovery_prefix):
 
 
 def parse_sub_line(line):
-    fields = line.strip().split(" ")
-    if len(fields) not in (3, 4) or fields[0] not in ("0", "1") or not fields[1].isdigit():
+    fields = line.rstrip("\r\n").split(" ", 3)
+    if len(fields) != 4 or fields[0] not in ("0", "1") or not fields[1].isdigit() \
+            or not fields[3]:
         return None
     try:
-        raw = bytes.fromhex(fields[3] if len(fields) == 4 else "")
+        raw = bytes.fromhex(fields[2])
     except ValueError:
         return None
     if len(raw) != int(fields[1]):
         return None
-    return fields[0] == "1", len(raw), fields[2], raw.decode("utf-8", "replace")
+    return fields[0] == "1", len(raw), fields[3], raw.decode("utf-8", "replace")
 
 
 def sub_faults(stderr):

@@ -76,7 +76,7 @@ def _matches(topic_filter, topic):
 
 def _sub_line(retained, topic, payload):
     raw = payload.encode()
-    return "%d %d %s %s" % (retained, len(raw), topic, raw.hex())
+    return "%d %d %s %s" % (retained, len(raw), raw.hex(), topic)
 
 
 class _Response:
@@ -272,13 +272,14 @@ def test_the_device_block_is_cut_from_the_payload_bytes_not_reserialised():
 def test_a_subscriber_line_carries_retain_length_topic_and_a_hex_payload():
     assert ch.parse_sub_line(_sub_line(True, "a/b/c", '{"x":\n 1}') + "\n") == (
         True, 9, "a/b/c", '{"x":\n 1}')
-    assert ch.parse_sub_line("0 0 a/b") == (False, 0, "a/b", "")
+    assert ch.parse_sub_line("0 0  a/b") == (False, 0, "a/b", "")
+    assert ch.parse_sub_line(_sub_line(True, "a/odd name", "{}")) == (True, 2, "a/odd name", "{}")
     assert ch.parse_sub_line("garbage") is None
 
 
 def test_a_line_whose_length_disagrees_with_its_payload_is_not_read():
-    assert ch.parse_sub_line("1 5 a/b %s" % b"{}".hex()) is None
-    assert ch.parse_sub_line("1 2 a/b {}") is None
+    assert ch.parse_sub_line("1 5 %s a/b" % b"{}".hex()) is None
+    assert ch.parse_sub_line("1 2 {} a/b") is None
 
 
 def test_the_subscriber_command_is_quoted_and_formats_the_length():
@@ -304,7 +305,7 @@ def test_the_retained_reader_keeps_only_retained_non_empty_messages():
     (1, b"", b"Error: Connection refused\n"),
     (0, b"", b"Error: Unknown format\n"),
     (255, b"", b"ssh: connect to host"),
-    (0, b"1 2 a/x {}\n", b""),
+    (0, b"1 2 {} a/x\n", b""),
 ])
 def test_a_subscriber_that_failed_or_printed_garbage_is_unreadable(code, out, err):
     with pytest.raises(ch.InstrumentUnreadable):
@@ -358,7 +359,7 @@ def test_a_tap_that_never_showed_the_retained_configs_is_unreadable():
 @pytest.mark.parametrize("proc", [
     _Proc([_sub_line(True, "t/c", "{}")], code=1),
     _Proc([_sub_line(True, "t/c", "{}")], errors=[b"Error: lost connection\n"]),
-    _Proc([_sub_line(True, "t/c", "{}"), "1 9 t/c {}"]),
+    _Proc([_sub_line(True, "t/c", "{}"), "1 9 7b7d t/c"]),
 ])
 def test_a_tap_that_died_or_complained_is_unreadable(proc):
     with _tap(proc) as tap:
@@ -669,6 +670,14 @@ def test_an_unexpected_toolkit_error_is_invalid_with_its_traceback(world, capsys
     assert "Traceback" in capsys.readouterr().err
 
 
+def test_a_node_that_never_answered_is_named_in_the_invalid_read(world):
+    real = world.node
+    world.node = lambda base: {} if base == PEER else real(base)
+    verdict, findings, _ = ACCEPT.read_tier(world.cfg, ACCEPT.node_clients(world.cfg, []),
+                                            *ACCEPT.tools(world.cfg))
+    assert verdict == ACCEPT.INVALID and "last error" in findings[0] and "404" in findings[0]
+
+
 def test_a_write_that_fails_midway_is_invalid_and_still_put_back(world, monkeypatch, capsys):
     monkeypatch.setenv(ACCEPT.MOVE_ENV, "1")
     original, calls = world.patch, []
@@ -726,7 +735,7 @@ def test_a_face_that_was_not_inspected_is_inconclusive_not_red(world, monkeypatc
     for node in nodes:
         node.status["own"]["home_assistant_face"] = {"state": ch.ELSEWHERE, "node": 2}
     assert ch.face_consensus(nodes) == (2, [])
-    monkeypatch.setattr(ACCEPT, "settled_nodes", lambda clients: nodes)
+    monkeypatch.setattr(ACCEPT, "settled_nodes", lambda clients, errors=None: nodes)
     verdict, findings, _ = ACCEPT.judged([], *ACCEPT.tools(world.cfg), sleep=lambda s: None)
     assert verdict == ACCEPT.INVALID and "INCONCLUSIVE" in findings[0]
 
