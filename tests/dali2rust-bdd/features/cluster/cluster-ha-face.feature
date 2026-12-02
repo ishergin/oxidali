@@ -139,7 +139,8 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch3_1_0000beef/config"
     And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
     When a board "02:00:00:0a:0b:03" at "10.0.0.3" pulses as node 2 of cluster "hall" for installation "site-c"
-    And the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with [{"scene":32,"mark":[1,7],"name":"Evening"}]
+    Then the cluster status should eventually show node 2 heard
+    When the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with [{"scene":32,"mark":[1,7],"name":"Evening"}]
     Then this controller should eventually publish 1 discovery config of cluster "hall"
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
 
@@ -159,12 +160,14 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":6} within 4000 ms
     When I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/16"
     And a board "02:00:00:0a:0b:04" at "10.0.0.4" pulses as node 3 of cluster "hall" for installation "site-d"
-    And the board "02:00:00:0a:0b:04" sends info page 0 of set 1 as the last page with [{"scene":48,"mark":[1,9],"name":"Evening"}]
+    Then the cluster status should eventually show node 3 heard
+    When the board "02:00:00:0a:0b:04" sends info page 0 of set 1 as the last page with [{"scene":48,"mark":[1,9],"name":"Evening"}]
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":12} within 4000 ms
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
     When the board "02:00:00:0a:0b:04" sends info page 0 of set 2 as the last page with []
     And a board "02:00:00:0a:0b:05" at "10.0.0.5" pulses as node 4 of cluster "hall" for installation "site-e"
-    And the board "02:00:00:0a:0b:05" sends info page 0 of set 1 as the last page with [{"scene":64,"mark":[1,11],"name":"Evening"}]
+    Then the cluster status should eventually show node 4 heard
+    When the board "02:00:00:0a:0b:05" sends info page 0 of set 1 as the last page with [{"scene":64,"mark":[1,11],"name":"Evening"}]
     Then the cluster hub should carry an info page from this controller with {"scene_select_homes":20} within 4000 ms
     And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
 

@@ -13,11 +13,12 @@ use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use dali2rust_platform::net::node_name;
 use dali2rust_cluster_runtime::relay::{HeardAddress, RelayComposition, RelayTiming};
-use dali2rust_test_support::{ClusterHub, ClusterHubBinder, HubDatagram, ScriptedFetch};
+use dali2rust_test_support::{wait_until, ClusterHub, ClusterHubBinder, HubDatagram, ScriptedFetch};
 use serde_json::{json, Value};
 
 use crate::steps::cluster_second_steps::SecondController;
 use crate::steps::last_json;
+use crate::steps::polling::fetch_json;
 use crate::DaliWorld;
 
 const PULSE_PERIOD_MS: u32 = 200;
@@ -386,6 +387,18 @@ async fn ws_cluster_status(world: &mut DaliWorld, node: u64, board: String) {
             && row["heard"] == Value::Bool(true)
     });
     assert!(frame.is_some(), "no ClusterStatus frame showed node {node} heard from {board}");
+}
+
+// CLU-400 CLU-401
+#[then(regex = r"^the cluster status should eventually show node (\d) heard$")]
+async fn status_shows_node_heard(world: &mut DaliWorld, node: u64) {
+    let port = world.server_port();
+    let heard = || {
+        let rows = fetch_json(port, "/api/v1/cluster/status").and_then(|json| json["nodes"].as_array().cloned());
+        rows.unwrap_or_default().iter().any(|row| row["node"] == node && row["heard"] == Value::Bool(true))
+    };
+    wait_until(heard, HUB_DEADLINE);
+    assert!(heard(), "the cluster status never showed node {node} heard");
 }
 
 // CLU-046 CLU-052 CLU-065 CLU-084 CLU-107 CLU-262
