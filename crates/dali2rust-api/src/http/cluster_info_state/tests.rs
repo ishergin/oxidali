@@ -31,10 +31,6 @@ struct Cluster {
 }
 
 impl ClusterInfoHttpState for Cluster {
-    fn info_behind(&self, _node: u8) -> bool {
-        false
-    }
-
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
         let (source, _) = *self.sources.get(&node)?;
         let (channels, scenes, channel_parts, scene_parts) = (0, 0, 0, 0);
@@ -151,4 +147,11 @@ fn a_stale_neighbour_proves_no_wire_fault() {
     cluster.sources.insert(NEIGHBOUR, (ClusterInfoSource::Stale, OWN));
     cluster.parts.insert((OWN, 0, 1), part(0, 1, 20, 2));
     assert_eq!(wire_faults(&cluster, OWN), [None]);
+}
+
+#[test]
+fn a_cluster_state_that_does_not_say_whether_a_node_is_behind_counts_it_behind() {
+    let cluster = Cluster::default();
+
+    assert!(cluster.info_behind(NEIGHBOUR));
 }

@@ -141,7 +141,9 @@ pub trait ClusterInfoHttpState: Send + Sync {
         0
     }
 
-    fn info_behind(&self, node: u8) -> bool;
+    fn info_behind(&self, _node: u8) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

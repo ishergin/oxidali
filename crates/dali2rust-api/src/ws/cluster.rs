@@ -161,10 +161,6 @@ mod tests {
     struct WorstInfo;
 
     impl ClusterInfoHttpState for WorstInfo {
-        fn info_behind(&self, _node: u8) -> bool {
-            false
-        }
-
         fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
             Some(ClusterInfoNodeDto {
                 node,

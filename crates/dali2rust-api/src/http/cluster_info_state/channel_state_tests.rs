@@ -24,10 +24,6 @@ struct Counted {
 }
 
 impl ClusterInfoHttpState for Counted {
-    fn info_behind(&self, _node: u8) -> bool {
-        false
-    }
-
     fn node_info(&self, node: u8) -> Option<ClusterInfoNodeDto> {
         (node < NODES).then_some(ClusterInfoNodeDto {
             node,
