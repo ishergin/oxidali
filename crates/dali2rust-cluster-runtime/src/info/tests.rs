@@ -24,6 +24,8 @@ const OWN_NUMBER: u8 = 34;
 const FOREIGN_NUMBER: u8 = 3;
 const MARK: BirthMark = BirthMark { generation: 1, nonce: 0xfeed };
 const WIDEST_LAMPS: u64 = u64::MAX;
+const WIDEST_HOMES: u8 = u8::MAX;
+const BURIED: BirthMark = BirthMark { generation: u32::MAX, nonce: u32::MAX };
 const WIDEST_GROUP_NAME: &str = "A group name that fills all of the sixty-four bytes it may hold!";
 
 fn record(number: u8, name: &str, revision: u32) -> InfoElement<'_> {
@@ -292,6 +294,10 @@ impl ClusterRecordReadPort for OwnPorts {
     fn cluster_generation(&self, kind: ClusterRecordKind, number: u8) -> u32 {
         self.cluster_record(kind, number).map_or(0, |record| record.mark.generation)
     }
+
+    fn cluster_tombstone(&self, kind: ClusterRecordKind, _number: u8) -> Option<BirthMark> {
+        (kind == Channel).then_some(BURIED)
+    }
 }
 
 impl ClusterPartReadPort for OwnPorts {
@@ -331,7 +337,7 @@ impl ClusterGroupMapReadPort for OwnPorts {
 #[test]
 fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     let mut own = placed_set();
-    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts, scene_select_homes: WIDEST_HOMES });
     let mut cache = placed_cache();
     let mut cursor = PageCursor::new(1);
     let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
@@ -347,6 +353,18 @@ fn a_node_s_own_info_goes_out_in_pages_and_comes_back_whole() {
     assert_eq!(shown.group_map(7), Some(u16::MAX));
     assert_eq!(shown.group_name(7, 15).map(|name| name.as_str()), Some(WIDEST_GROUP_NAME));
     assert_eq!(shown.part_view(Channel, 7, 15).map(|part| part.lamps.desired), Some(WIDEST_LAMPS));
+    assert_eq!((shown.tombstone(32), shown.tombstone(47), shown.tombstone(48)), (Some(BURIED), Some(BURIED), None));
+    assert_eq!(shown.scene_select_homes(), WIDEST_HOMES);
+}
+
+#[test]
+fn a_tombstone_outside_the_sender_s_block_is_skipped() {
+    let mut cache = placed_cache();
+    let tombstone = |number| InfoElement::ChannelTombstone(RecordRef { number, mark: MARK });
+    let tally = feed(&mut cache, &page_bytes(1, 0, true, &[tombstone(OWN_NUMBER), tombstone(FOREIGN_NUMBER)]), EPOCH);
+    assert_eq!(tally.skipped, 1);
+    let shown = cache.shown(NODE).expect("held");
+    assert_eq!((shown.tombstone(OWN_NUMBER), shown.tombstone(FOREIGN_NUMBER)), (Some(MARK), None));
 }
 
 #[test]
@@ -385,7 +403,7 @@ impl ClusterCopyReadPort for EveryCopy {
 fn the_widest_set_with_every_copy_goes_out_whole_and_its_copies_reach_their_home_as_take_back_offers() {
     assert_eq!(COPY_NAME.len(), 64);
     let mut own = placed_set();
-    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts });
+    own.fill(NODE, &set::OwnPorts { records: &OwnPorts, parts: &OwnPorts, groups: &OwnPorts, scene_select_homes: WIDEST_HOMES });
     let mut copies = placed_copy_set();
     copies.fill(&EveryCopy);
     let mut cache = placed_cache();

@@ -103,6 +103,29 @@ leave publishes; so does a successor's clean leave while the dead face's board i
 shown. A face that is in fact alive, cut off only from the cluster's datagrams,
 answers that `offline` with `online`.
 
+### What was deleted while no face held it
+
+A face retracts what the cluster no longer has, including what was deleted while no face
+existed or while the face's broker session was down.
+
+- A channel's topic carries its birth mark, which the home node's registry keeps only
+  while the channel lives. Deleting a channel therefore leaves a tombstone, the deleted
+  channel's birth mark, in the home node's block: stored in the cluster settings slice by
+  the same write as the delete and announced to the neighbours in the node's info set. A
+  tombstone is one per number: the next delete of that number replaces it, and a node that
+  changes its number forgets the tombstones of its former block. A face that hears the
+  home node publishes one empty retained config on the tombstone's topic per bridge
+  session unless that topic is the live channel's. Two deletes of one number with no face
+  in between leave the first channel in Home Assistant.
+- The scene select's topic is fixed, so a tombstone cannot say whether a node not heard
+  yet still has scenes. The face keeps the mask of the nodes whose scenes its published
+  select held and retracts an empty select only when it holds that mask and hears every
+  node in it. The mask passes to the next bridge session of the same cluster tag; the face
+  announces it in its info set, in memory only, and a node that becomes the face right
+  after seeing another node as the face takes that node's mask. With no mask the select is
+  never retracted: after a site-wide power cut a node holding scenes may come up later, and
+  a retraction would erase a live entity with the user's settings.
+
 ### Shared prefixes
 
 The face builds the cluster's topics from its own `discovery_prefix` and
@@ -130,6 +153,10 @@ publishes the same channels under the same topics.
   setting on that has no broker session is the face nobody sees: its neighbours state
   nothing, and the retained `online` of a face that died before it stays until a node with
   a broker becomes the face.
+- A tombstone costs no extra flash write, at most 16 entries in the cluster settings
+  slice and one info element per channel number; the face spends at most one empty
+  publish per tombstone per session. A successor that rebooted after the face died holds
+  no select mask and leaves an emptied select in Home Assistant.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

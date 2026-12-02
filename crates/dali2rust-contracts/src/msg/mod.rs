@@ -133,7 +133,7 @@ pub use commands::{
 pub use commands::PollerSettingsUpdateCommand;
 pub use commands::DisplaySettingsUpdateCommand;
 pub use commands::{
-    ClusterCommandCommand, ClusterForgetNodeCommand, ClusterPartUpdateCommand, ClusterRecordCopyCommand,
+    ClusterCommandCommand, ClusterForgetNodeCommand, ClusterPartUpdateCommand, ClusterRecordCopyCommand, ClusterSceneSelectHomesCommand,
     ClusterRecordTakeBackCommand, ClusterRecordUpdateCommand, ClusterSettingsCommitCommand, ClusterSettingsField,
     ClusterSettingsUpdateCommand, ClusterTextUpdateCommand,
 };

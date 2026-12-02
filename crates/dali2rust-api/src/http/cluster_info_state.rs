@@ -132,6 +132,14 @@ pub trait ClusterInfoHttpState: Send + Sync {
     fn group_name(&self, _node: u8, _adapter: u8, _group: u8) -> Option<FixedText64> {
         None
     }
+
+    fn channel_tombstone(&self, _node: u8, _number: u8) -> Option<ClusterBirthMark> {
+        None
+    }
+
+    fn scene_select_homes(&self, _node: u8) -> u8 {
+        0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +195,15 @@ impl<'a> ClusterView<'a> {
         })
         .flatten()
         .filter(|copy| self.source(copy.home_node).is_none())
+    }
+
+    pub fn channel_tombstone(&self, number: u8) -> Option<ClusterBirthMark> {
+        let home = home_node(number);
+        self.source(home).and_then(|_| self.state.channel_tombstone(home, number))
+    }
+
+    pub fn scene_select_homes(&self, node: u8) -> u8 {
+        self.source(node).map_or(0, |_| self.state.scene_select_homes(node))
     }
 
     pub fn record(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordDto> {

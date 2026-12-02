@@ -33,6 +33,8 @@ fn a_channel_is_named_by_its_number_and_birth_mark_and_is_unknown_rather_than_of
     assert_eq!(v["supported_color_modes"], json!(["color_temp", "rgb"]));
     assert_eq!(v["command_topic"], "dali/dali-cluster-00c0ffee/ch/5/set");
     assert_eq!(topics.channel_discovery_topic(&record(5, "Hall")), "homeassistant/light/dali-cluster-00c0ffee/ch5_4_deadbeef/config");
+    let buried = ClusterBirthMark { generation: 4, nonce: 0xdead_beef };
+    assert_eq!(topics.marked_channel_discovery_topic(5, buried), topics.channel_discovery_topic(&record(5, "Hall")));
     assert_eq!(face_channel_state_json(None), r#"{"state":null}"#);
     assert_eq!(face_channel_state_json(Some(false)), r#"{"state":"OFF"}"#);
 }

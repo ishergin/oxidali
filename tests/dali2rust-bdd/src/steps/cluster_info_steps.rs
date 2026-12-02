@@ -9,6 +9,7 @@ use dali2rust_platform::cluster_link::MAX_CLUSTER_DATAGRAM_BYTES;
 use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
 use serde::Deserialize;
 
+use crate::steps::cluster_second_steps::second_address;
 use crate::steps::cluster_steps::{hardware_address, rig};
 use crate::steps::polling::fetch_json;
 use crate::DaliWorld;
@@ -28,6 +29,8 @@ struct ElementSpec {
     group_map: Option<u8>,
     group_name: Option<[u8; 2]>,
     scene_name: Option<[u8; 2]>,
+    channel_tombstone: Option<u8>,
+    scene_select_homes: Option<u8>,
     record: Option<u8>,
     #[serde(default)]
     mark: [u32; 2],
@@ -83,6 +86,12 @@ impl ElementSpec {
         if let Some(key) = self.scene_name {
             return InfoElement::SceneName(name(key));
         }
+        if let Some(number) = self.channel_tombstone {
+            return InfoElement::ChannelTombstone(self.reference(number));
+        }
+        if let Some(homes) = self.scene_select_homes {
+            return InfoElement::SceneSelectHomes(homes);
+        }
         let adapter = self.group_map.expect("an element names its kind");
         InfoElement::GroupMap(GroupMap { adapter, occupied: 1 })
     }
@@ -115,7 +124,7 @@ fn page_datagram(header: &Header, (set, page, last): (u32, u8, bool), specs: &[E
     buffer.get(..len).expect("the encoded length").to_vec()
 }
 
-// CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-083 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-209 CLU-300 CLU-305 CLU-355 CLU-364 CLU-309 CLU-310 CLU-398
+// CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-083 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-209 CLU-300 CLU-305 CLU-355 CLU-364 CLU-309 CLU-310 CLU-398 CLU-400
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends info page (\d+) of set (\d+) as (the last page|a page before the last) with (\[.*\])$"#)]
 async fn board_sends_page(world: &mut DaliWorld, mac: String, page: u8, set: u32, last: String, json: String) {
     let specs = parse_elements(&json);
@@ -132,13 +141,17 @@ async fn board_says_hello(world: &mut DaliWorld, mac: String) {
 }
 
 fn carries(datagram: &[u8], mac: [u8; 6], wanted: &ElementSpec) -> bool {
+    decode(datagram).is_ok_and(|decoded| decoded.header.sender_mac == mac) && carries_element(datagram, wanted)
+}
+
+fn carries_element(datagram: &[u8], wanted: &ElementSpec) -> bool {
     let Ok(decoded) = decode(datagram) else {
         return false;
     };
     let Frame::ChannelSceneInfo(page) = decoded.frame else {
         return false;
     };
-    decoded.header.sender_mac == mac && page.elements().any(|element| same_entry(&element, &wanted.element()))
+    page.elements().any(|element| same_entry(&element, &wanted.element()))
 }
 
 fn same_entry(sent: &InfoElement<'_>, wanted: &InfoElement<'_>) -> bool {
@@ -155,6 +168,7 @@ fn same_entry(sent: &InfoElement<'_>, wanted: &InfoElement<'_>) -> bool {
             let key = |part: &ScenePart| (part.adapter, part.node_scene, part.scene.number, part.flags);
             key(sent) == key(wanted)
         }
+        (InfoElement::SceneSelectHomes(sent), InfoElement::SceneSelectHomes(wanted)) => sent == wanted,
         _ => false,
     }
 }
@@ -173,6 +187,18 @@ async fn hub_carries_info(world: &mut DaliWorld, json: String, window_ms: u64) {
     let found = std::iter::from_fn(|| rig.sent_by_us(deadline.saturating_duration_since(Instant::now())))
         .any(|sent| carries(&sent.bytes, mac, &wanted));
     assert!(found, "no info page from this controller carried {json} within {window_ms} ms");
+}
+
+// CLU-370
+#[then(regex = r#"^the cluster hub should carry an info page from the second controller with (\{.*\}) within (\d+) ms$"#)]
+async fn hub_carries_second_info(world: &mut DaliWorld, json: String, window_ms: u64) {
+    let wanted: ElementSpec = serde_json::from_str(&json).expect("a JSON info element");
+    let source = second_address(world);
+    let hub = rig(world).hub();
+    let deadline = Instant::now() + Duration::from_millis(window_ms);
+    let found = std::iter::from_fn(|| hub.next_sent(deadline.saturating_duration_since(Instant::now())))
+        .any(|sent| sent.source == source && carries_element(&sent.bytes, &wanted));
+    assert!(found, "no info page from the second controller carried {json} within {window_ms} ms");
 }
 
 // CLU-068 CLU-069

@@ -177,6 +177,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     ignored = {};
     ClusterForgetNodeCommand(forget) => node.on_forget(correlation_id, forget),
     ClusterCommandCommand(command) => node.on_command(correlation_id, command),
+    ClusterSceneSelectHomesCommand(stated) => node.announcer.note_scene_select_homes(stated.homes),
 }
 
 struct Links {

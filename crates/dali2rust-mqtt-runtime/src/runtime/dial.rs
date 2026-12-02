@@ -202,7 +202,7 @@ fn begin_session(
     ports: &MqttWorkerPorts,
 ) -> bool {
     let announced = topics_of(dial.settings);
-    let face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
+    let face = next_face(dial, &session.role, session.face.as_deref());
     let sent = match announce_and_subscribe(client.as_mut(), &announced) {
         Ok(sent) => sent,
         Err(e) => {
@@ -225,6 +225,12 @@ fn begin_session(
     *topics = announced;
     plan_session_reannounce(job, ports);
     true
+}
+
+fn next_face(dial: DialFacts<'_>, held: &Role, last_session: Option<&FaceSync>) -> Option<Box<FaceSync>> {
+    let identity = dial.role.identity()?;
+    let face = FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms());
+    Some(face.following(held.face_seen(), last_session))
 }
 
 fn take_face(session: &mut Session, role: &Role, face: Option<Box<FaceSync>>) {
@@ -257,7 +263,7 @@ fn switch_face(client: &mut dyn MqttClient, session: &mut Session, topics: &HaTo
     }
     let left = leave_face(client, held, Leaving::between(&session.role, dial.role), monotonic_ms());
     session.retiring = carry_retirement(left, session.retiring.take());
-    session.face = dial.role.identity().map(|identity| FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms()));
+    session.face = next_face(dial, &session.role, None);
     session.filters = BridgeFilters::of(topics);
     if let Some(face) = session.face.as_deref() {
         session.filters.add_face(&face.topics);

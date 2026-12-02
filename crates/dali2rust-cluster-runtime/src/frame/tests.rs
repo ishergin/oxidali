@@ -27,13 +27,13 @@ const GOLDEN_PULSE_BODY: [u8; 20] = [
     0x65, 0x34, 0x00, 0x03, 0x01,
 ];
 const GOLDEN_HELLO_BODY: [u8; 1] = [0x01];
-const GOLDEN_INFO_BODY: [u8; 77] = [
+const GOLDEN_INFO_BODY: [u8; 87] = [
     0x01, 0x00, 0x09, 0x00, 0x03, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x04, 0x48, 0x61, 0x6c,
     0x6c, 0x04, 0x01, 0x11, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x03, 0x45, 0x76, 0x65, 0x01,
     0x02, 0x01, 0x03, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x05, 0x00, 0x01, 0x00, 0x02, 0x0c,
     0x04, 0x03, 0x01, 0x11, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x02, 0x00, 0x01, 0x03, 0x04,
     0x01, 0x21, 0x05, 0x01, 0x05, 0x04, 0x48, 0x61, 0x6c, 0x6c, 0x06, 0x01, 0x02, 0x03, 0x45,
-    0x76, 0x65,
+    0x76, 0x65, 0x07, 0x03, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x08, 0x05,
 ];
 const GOLDEN_EVERY_COLOUR_FIELD: [u8; 17] = [
     0x01, 0x01, 0xc8, 0x01, 0x05, 0x8c, 0x15, 0xe8, 0x07, 0xd0, 0x0f, 0x01, 0x02, 0x03, 0x04,
@@ -165,7 +165,7 @@ fn round_trip(frame: &Frame<'_>) {
     assert_eq!(&decoded.frame, frame);
 }
 
-fn info_sample() -> [InfoElement<'static>; 7] {
+fn info_sample() -> [InfoElement<'static>; 9] {
     [
         InfoElement::ChannelRecord(Record { id: CHANNEL_3, name: "Hall", revision: 4 }),
         InfoElement::SceneRecord(Record {
@@ -197,6 +197,8 @@ fn info_sample() -> [InfoElement<'static>; 7] {
             name: "Hall",
         }),
         InfoElement::SceneName(LocalName { adapter: SAMPLE_ADAPTER, number: 2, name: "Eve" }),
+        InfoElement::ChannelTombstone(CHANNEL_3),
+        InfoElement::SceneSelectHomes(0b101),
     ]
 }
 
@@ -216,7 +218,7 @@ fn sample_page(buffer: &mut DatagramBuffer, last: bool) -> usize {
     writer.finish(last)
 }
 
-fn widest_elements(name: &str) -> [InfoElement<'_>; 7] {
+fn widest_elements(name: &str) -> [InfoElement<'_>; 9] {
     let flags = PartFlags { send: true, accept: true };
     [
         InfoElement::ChannelRecord(Record { id: WIDEST_RECORD, name, revision: u32::MAX }),
@@ -241,6 +243,8 @@ fn widest_elements(name: &str) -> [InfoElement<'_>; 7] {
         InfoElement::GroupMap(GroupMap { adapter: LAST_ADAPTER, occupied: u16::MAX }),
         InfoElement::GroupName(LocalName { adapter: LAST_ADAPTER, number: LAST_GROUP, name }),
         InfoElement::SceneName(LocalName { adapter: LAST_ADAPTER, number: LAST_SCENE, name }),
+        InfoElement::ChannelTombstone(WIDEST_RECORD),
+        InfoElement::SceneSelectHomes(u8::MAX),
     ]
 }
 
@@ -685,7 +689,7 @@ fn a_pulse_with_an_overlong_name_or_a_wire_past_the_last_node_is_refused_and_rej
 #[test]
 fn an_element_outside_its_range_is_refused_by_the_page() {
     let long_name = "x".repeat(MAX_NAME_BYTES + 1);
-    let [record, _, channel_part, scene_part, group_map, group_name, scene_name] = info_sample();
+    let [record, _, channel_part, scene_part, group_map, group_name, scene_name, ..] = info_sample();
     let InfoElement::ChannelRecord(record) = record else { panic!("record") };
     let InfoElement::ChannelPart(channel_part) = channel_part else { panic!("part") };
     let InfoElement::ScenePart(scene_part) = scene_part else { panic!("part") };
@@ -702,6 +706,7 @@ fn an_element_outside_its_range_is_refused_by_the_page() {
         InfoElement::ChannelPart(ChannelPart { channel: past_last_record, ..channel_part }),
         InfoElement::ScenePart(ScenePart { node_scene: SCENE_COUNT, ..scene_part }),
         InfoElement::ScenePart(ScenePart { scene: past_last_record, ..scene_part }),
+        InfoElement::ChannelTombstone(past_last_record),
         InfoElement::GroupName(LocalName { number: GROUP_COUNT, ..group_name }),
         InfoElement::GroupName(LocalName { name: &long_name, ..group_name }),
         InfoElement::SceneName(LocalName { name: &long_name, ..scene_name }),

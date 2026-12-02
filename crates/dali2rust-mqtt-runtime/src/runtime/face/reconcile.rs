@@ -3,15 +3,16 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use dali2rust_api::ha::face::{FaceDevice, FaceTopics};
 use dali2rust_api::http::cluster_info_state::{ClusterInfoSource, ClusterView};
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterSceneSelectHomesCommand};
 use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
+use crate::runtime::bus_out::publish_command;
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{announce_online, PAYLOAD_ONLINE};
 use crate::runtime::subscriptions::Subscriptions;
-use crate::runtime::worker::WORKER_STACK;
+use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
 mod channels;
 pub(crate) use channels::scenes_by_number;
@@ -55,6 +56,10 @@ pub(crate) struct FaceSync {
     channels: HashMap<u8, ChannelMark>,
     scenes_due: bool,
     scenes: Option<u64>,
+    scene_homes: u8,
+    homes_stated: Option<u8>,
+    adopt_from: Option<u8>,
+    buried: HashMap<u8, ClusterBirthMark>,
 }
 
 impl FaceSync {
@@ -73,7 +78,20 @@ impl FaceSync {
             channels: HashMap::new(),
             scenes_due: true,
             scenes: None,
+            scene_homes: 0,
+            homes_stated: None,
+            adopt_from: None,
+            buried: HashMap::new(),
         })
+    }
+
+    pub(crate) fn following(mut self: Box<Self>, face_seen: Option<u8>, held: Option<&Self>) -> Box<Self> {
+        self.adopt_from = face_seen;
+        if let Some(held) = held.filter(|held| held.identity.tag == self.identity.tag) {
+            self.scene_homes = held.scene_homes;
+            self.adopt_from = self.adopt_from.or(held.adopt_from);
+        }
+        self
     }
 
     pub(crate) fn retired_topics(&self) -> Vec<String> {
@@ -97,11 +115,23 @@ impl FaceSync {
         }
         self.wake = false;
         self.checked_ms = Some(now_ms);
+        if let Some(node) = self.adopt_from.take() {
+            self.scene_homes |= out.ports.cluster.info.scene_select_homes(node);
+        }
         for node in 0..CLUSTER_NODE_COUNT {
             self.recheck_records(out, node);
         }
         if self.scenes_due || self.channels_due != 0 {
             self.channels_due |= channel_numbers(out) | self.shown_channels();
+        }
+    }
+
+    fn state_homes(&mut self, ports: &MqttWorkerPorts) {
+        if self.homes_stated == Some(self.scene_homes) {
+            return;
+        }
+        if publish_command(ports, ClusterSceneSelectHomesCommand { homes: self.scene_homes }) {
+            self.homes_stated = Some(self.scene_homes);
         }
     }
 
@@ -169,6 +199,7 @@ pub(in crate::runtime) fn advance_face(out: &mut HaOut<'_>, now_ms: u32) {
     if !sync.held(now_ms) {
         sync.recheck(out, now_ms);
         sync.sync_records(out);
+        sync.state_homes(out.ports);
     }
     out.session.face = Some(sync);
     WORKER_STACK.note("face");

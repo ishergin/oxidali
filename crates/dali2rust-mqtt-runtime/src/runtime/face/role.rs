@@ -4,7 +4,7 @@ use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdenti
 pub(crate) enum Role {
     #[default]
     Own,
-    Beside { tag: Option<u32> },
+    Beside { tag: Option<u32>, face: u8 },
     Vacated { tag: u32 },
     Face { identity: ClusterIdentity },
 }
@@ -16,14 +16,14 @@ impl Role {
             ClusterFace::FellSilent { .. } => face.cluster_identity().map_or(Self::Own, |identity| Self::Vacated { tag: identity.tag }),
             ClusterFace::Publishing => face.cluster_identity().map_or(Self::Own, |identity| Self::Face { identity }),
             ClusterFace::Pending => held.clone(),
-            ClusterFace::Elsewhere { .. } => Self::Beside { tag: face.cluster_identity().map(|identity| identity.tag) },
+            ClusterFace::Elsewhere { node } => Self::Beside { tag: face.cluster_identity().map(|identity| identity.tag), face: node },
         }
     }
 
     pub(crate) const fn shown_tag(&self) -> Option<u32> {
         match self {
             Self::Face { identity } => Some(identity.tag),
-            Self::Beside { tag } => *tag,
+            Self::Beside { tag, .. } => *tag,
             Self::Own | Self::Vacated { .. } => None,
         }
     }
@@ -42,6 +42,13 @@ impl Role {
         }
     }
 
+    pub(crate) const fn face_seen(&self) -> Option<u8> {
+        match self {
+            Self::Beside { face, .. } => Some(*face),
+            Self::Own | Self::Vacated { .. } | Self::Face { .. } => None,
+        }
+    }
+
     pub(crate) const fn identity(&self) -> Option<&ClusterIdentity> {
         match self {
             Self::Face { identity } => Some(identity),
@@ -54,7 +61,7 @@ impl Role {
 mod tests {
     use super::*;
 
-    const BESIDE: Role = Role::Beside { tag: Some(7) };
+    const BESIDE: Role = Role::Beside { tag: Some(7), face: 1 };
 
     const VACATED: Role = Role::Vacated { tag: 7 };
 
@@ -98,5 +105,12 @@ mod tests {
         let face = Role::read(&Standing(ClusterFace::Publishing), &Role::Own);
         assert_eq!(face.identity().map(|identity| identity.tag), Some(7));
         assert_eq!(BESIDE.identity(), None);
+    }
+
+    #[test]
+    fn a_node_beside_the_face_knows_which_node_the_face_is() {
+        assert_eq!(Role::read(&Standing(ClusterFace::Elsewhere { node: 3 }), &Role::Own).face_seen(), Some(3));
+        assert_eq!(VACATED.face_seen(), None);
+        assert_eq!(Role::Own.face_seen(), None);
     }
 }

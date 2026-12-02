@@ -2,8 +2,9 @@ use core::hash::{Hash, Hasher};
 use std::collections::hash_map::DefaultHasher;
 
 use dali2rust_bsp::psram::PsramBox;
+use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::registry::{
-    ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
+    cluster_block, ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartReadPort, ClusterRecordReadPort, CLUSTER_RECORD_KINDS, MAX_CLUSTER_COPIES_PER_KIND,
 };
 
 use crate::frame::{DatagramBuffer, EncodeError, Header, PageCursor, NODE_COUNT};
@@ -50,6 +51,7 @@ pub(crate) struct Announcer {
     next_set: u32,
     sets_sent: [Option<u32>; 2],
     split: bool,
+    scene_select_homes: u8,
 }
 
 impl Announcer {
@@ -65,11 +67,17 @@ impl Announcer {
             next_set: 0,
             sets_sent: [None; 2],
             split: false,
+            scene_select_homes: 0,
         }
     }
 
     pub(crate) fn note_settings_changed(&mut self) {
         self.dirty = true;
+    }
+
+    pub(crate) fn note_scene_select_homes(&mut self, homes: u8) {
+        self.dirty |= self.scene_select_homes != homes;
+        self.scene_select_homes = homes;
     }
 
     pub(crate) const fn announced(&self) -> Option<u64> {
@@ -106,7 +114,7 @@ impl Announcer {
             return;
         }
         self.dirty = false;
-        if self.announced != Some(fingerprint(turn.node, own)) {
+        if self.announced != Some(fingerprint(turn.node, own, self.scene_select_homes)) {
             self.schedule(turn.now_ms.wrapping_add(turn.timing.info_coalesce_ms()));
         }
     }
@@ -131,8 +139,10 @@ impl Announcer {
             return;
         }
         self.due_ms = None;
-        self.announced = Some(fingerprint(turn.node, own));
-        self.snapshot.fill(turn.node, &OwnPorts { records: own.records, parts: own.parts, groups: own.groups });
+        let homes = self.scene_select_homes;
+        self.announced = Some(fingerprint(turn.node, own, homes));
+        let ports = OwnPorts { records: own.records, parts: own.parts, groups: own.groups, scene_select_homes: homes };
+        self.snapshot.fill(turn.node, &ports);
         self.copies.fill(own.copies);
         self.paging = Some(Paging { cursor: PageCursor::new(self.next_set), next_ms: turn.now_ms });
         self.next_set = self.next_set.wrapping_add(1);
@@ -203,9 +213,12 @@ pub(crate) const fn hello_delay_ms(turn: Turn) -> u32 {
     turn.timing.info_coalesce_ms().saturating_mul(1 + turn.node as u32)
 }
 
-fn fingerprint(node: u8, own: OwnInfo<'_>) -> u64 {
+fn fingerprint(node: u8, own: OwnInfo<'_>, scene_select_homes: u8) -> u64 {
     let mut hasher = DefaultHasher::new();
-    node.hash(&mut hasher);
+    (node, scene_select_homes).hash(&mut hasher);
+    for number in cluster_block(node) {
+        own.records.cluster_tombstone(ClusterRecordKind::Channel, number).map(|mark| (mark.generation, mark.nonce)).hash(&mut hasher);
+    }
     for kind in CLUSTER_RECORD_KINDS {
         for number in own.records.cluster_record_numbers(kind).iter() {
             let record = own.records.cluster_record(kind, number);

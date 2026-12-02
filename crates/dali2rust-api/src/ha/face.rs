@@ -67,7 +67,13 @@ impl FaceTopics {
 
     #[must_use]
     pub fn channel_object_id(record: &ClusterRecordDto) -> String {
-        format!("ch{}_{}_{:08x}", record.number, record.birth_mark.generation, record.birth_mark.nonce)
+        let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
+        Self::marked_channel_object_id(record.number, mark)
+    }
+
+    #[must_use]
+    pub fn marked_channel_object_id(number: u8, mark: ClusterBirthMark) -> String {
+        format!("ch{number}_{}_{:08x}", mark.generation, mark.nonce)
     }
 
     #[must_use]
@@ -83,6 +89,11 @@ impl FaceTopics {
     #[must_use]
     pub fn channel_discovery_topic(&self, record: &ClusterRecordDto) -> String {
         self.discovery_topic(LIGHT, &Self::channel_object_id(record))
+    }
+
+    #[must_use]
+    pub fn marked_channel_discovery_topic(&self, number: u8, mark: ClusterBirthMark) -> String {
+        self.discovery_topic(LIGHT, &Self::marked_channel_object_id(number, mark))
     }
 
     #[must_use]

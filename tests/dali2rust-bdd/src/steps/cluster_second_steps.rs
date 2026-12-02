@@ -90,6 +90,10 @@ fn second(world: &mut DaliWorld) -> &SecondController {
     rig(world).second.as_ref().expect("a second controller runs on the hub")
 }
 
+pub(crate) fn second_address(world: &mut DaliWorld) -> [u8; 4] {
+    second(world).address
+}
+
 fn is_cluster_config(topic: &str, cluster: &str) -> bool {
     let parts: Vec<&str> = topic.split('/').collect();
     matches!(parts.as_slice(), [_, _, owner, _, "config"] if *owner == cluster)
@@ -135,7 +139,7 @@ async fn second_pointer_eventually(world: &mut DaliWorld, pointer: String, path:
     assert_eq!(read().map(text).as_deref(), Some(expected.as_str()), "{path}{pointer} on the second controller");
 }
 
-// CLU-368 MQTT-042 CLU-370 CLU-371 MQTT-044 MQTT-045
+// CLU-368 MQTT-042 CLU-370 CLU-371 MQTT-044 MQTT-045 CLU-400
 #[then(regex = r#"^(this|the second) controller should eventually publish (\d+) discovery configs? of cluster "([^"]*)"$"#)]
 async fn publishes_configs(world: &mut DaliWorld, controller: String, count: usize, name: String) {
     let mqtt = if controller == "this" { Arc::clone(world.mqtt_mock()) } else { Arc::clone(&second(world).mqtt) };

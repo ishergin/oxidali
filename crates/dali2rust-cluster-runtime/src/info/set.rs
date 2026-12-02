@@ -40,6 +40,7 @@ pub struct OwnPorts<'a> {
     pub records: &'a dyn ClusterRecordReadPort,
     pub parts: &'a dyn ClusterPartReadPort,
     pub groups: &'a dyn ClusterGroupMapReadPort,
+    pub scene_select_homes: u8,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -60,6 +61,8 @@ pub struct InfoSet {
     pub(crate) group_maps: [Option<u16>; MAP_SLOTS],
     pub(crate) group_names: [Option<FixedText64>; PART_SLOTS],
     pub(crate) skipped: u16,
+    pub(crate) channel_tombstones: [Option<BirthMark>; BLOCK_SLOTS],
+    pub(crate) scene_select_homes: u8,
 }
 
 impl InfoSet {
@@ -77,6 +80,8 @@ impl InfoSet {
             write_empty(ptr::addr_of_mut!((*set).group_maps).cast::<Option<u16>>(), MAP_SLOTS);
             write_empty(ptr::addr_of_mut!((*set).group_names).cast::<Option<FixedText64>>(), PART_SLOTS);
             ptr::addr_of_mut!((*set).skipped).write(0);
+            write_empty(ptr::addr_of_mut!((*set).channel_tombstones).cast::<Option<BirthMark>>(), BLOCK_SLOTS);
+            ptr::addr_of_mut!((*set).scene_select_homes).write(0);
         }
     }
 
@@ -93,6 +98,8 @@ impl InfoSet {
         self.group_maps.iter_mut().for_each(|slot| *slot = None);
         self.group_names.iter_mut().for_each(|slot| *slot = None);
         self.skipped = 0;
+        self.channel_tombstones.iter_mut().for_each(|slot| *slot = None);
+        self.scene_select_homes = 0;
     }
 
     pub(crate) const fn records(&self, kind: ClusterRecordKind) -> &[Option<HeldRecord>; BLOCK_SLOTS] {
@@ -156,6 +163,11 @@ impl InfoSet {
                 Kept::default()
             }
             InfoElement::SceneName(_) => Kept { skipped: true },
+            InfoElement::ChannelTombstone(id) => self.take_tombstone(*id),
+            InfoElement::SceneSelectHomes(homes) => {
+                self.scene_select_homes = *homes;
+                Kept::default()
+            }
         };
         if kept.skipped {
             self.skipped = self.skipped.saturating_add(1);
@@ -178,6 +190,14 @@ impl InfoSet {
                 *slot = Some(held);
             }
         }
+        Kept::default()
+    }
+
+    fn take_tombstone(&mut self, id: RecordRef) -> Kept {
+        let Some(index) = block_index(self.node, id.number) else {
+            return Kept { skipped: true };
+        };
+        put(&mut self.channel_tombstones, usize::from(index), id.mark);
         Kept::default()
     }
 
@@ -209,6 +229,8 @@ impl InfoSet {
         let (records, parts) = (own.records, own.parts);
         self.clear(node);
         self.fill_groups(own.groups);
+        self.scene_select_homes = own.scene_select_homes;
+        self.fill_tombstones(node, records);
         for kind in CLUSTER_RECORD_KINDS {
             for number in records.cluster_record_numbers(kind).iter() {
                 let index = block_index(node, number).map(usize::from);
@@ -221,6 +243,12 @@ impl InfoSet {
                     put(self.parts_mut(kind), part_slot(adapter, local), held_part(&view));
                 }
             }
+        }
+    }
+
+    fn fill_tombstones(&mut self, node: u8, records: &dyn ClusterRecordReadPort) {
+        for (number, slot) in cluster_block(node).zip(self.channel_tombstones.iter_mut()) {
+            *slot = records.cluster_tombstone(ClusterRecordKind::Channel, number);
         }
     }
 
@@ -271,7 +299,24 @@ impl InfoSet {
                 ClusterRecordKind::Scene => InfoElement::SceneRecord(record),
             },
         );
-        records.chain(self.part_elements()).chain(self.group_elements())
+        let records = records.chain(self.tombstone_elements());
+        let homes = (self.scene_select_homes != 0).then_some(InfoElement::SceneSelectHomes(self.scene_select_homes));
+        records.chain(self.part_elements()).chain(self.group_elements()).chain(homes)
+    }
+
+    fn tombstone_elements(&self) -> impl Iterator<Item = InfoElement<'_>> + '_ {
+        let first = *cluster_block(self.node).start();
+        let held = self.channel_tombstones.iter().zip(first..);
+        held.filter_map(|(slot, number)| slot.map(|mark| InfoElement::ChannelTombstone(RecordRef { number, mark })))
+    }
+
+    pub(crate) fn tombstone(&self, number: u8) -> Option<BirthMark> {
+        let index = usize::from(block_index(self.node, number)?);
+        *self.channel_tombstones.get(index)?
+    }
+
+    pub(crate) const fn scene_select_homes(&self) -> u8 {
+        self.scene_select_homes
     }
 
     fn part_elements(&self) -> impl Iterator<Item = InfoElement<'_>> + '_ {

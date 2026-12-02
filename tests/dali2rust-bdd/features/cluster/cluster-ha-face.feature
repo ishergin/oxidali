@@ -85,7 +85,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And the MQTT session should carry a retained last will on "dali/ctl1/availability"
     And MQTT should have exactly 1 publish on "dali/dali-cluster-d0bebf32/availability"
 
-  @id:CLU-370 @wip
+  @id:CLU-370
   Scenario: A node that takes over from a dead face retracts the scene select the dead face left behind
     Given a second controller runs on the cluster hub as board "02:00:00:0a:0b:02" at "10.0.0.2" with controller id "ctl0"
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant" on the second controller
@@ -96,6 +96,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And I POST JSON {"number":16,"name":"Evening"} to "/api/v1/cluster/scenes"
     Then the response status should be 201
     And the second controller should eventually publish 1 discovery config of cluster "hall"
+    And the cluster hub should carry an info page from the second controller with {"scene_select_homes":2} within 4000 ms
     When the second controller loses its broker
     And I DELETE JSON {"revision":1} to "/api/v1/cluster/scenes/16"
     Then the response status should be 204
@@ -104,7 +105,7 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
     And the second controller should have published 1 time on discovery configs of cluster "hall"
 
-  @id:CLU-371 @wip
+  @id:CLU-371
   Scenario: A node that takes over from a dead face retracts a channel the dead face left behind
     Given a second controller runs on the cluster hub as board "02:00:00:0a:0b:02" at "10.0.0.2" with controller id "ctl0"
     When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant" on the second controller
@@ -122,3 +123,22 @@ Feature: Cluster — which node publishes the cluster's channels and scenes to H
     Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
     And the broker should eventually hold 0 discovery configs of cluster "hall" once this controller has published over the second controller
     And the second controller should have published 1 time on discovery configs of cluster "hall"
+
+  @id:CLU-400
+  Scenario: A node that takes over from a dead face keeps the scene select while the node of its scenes is not heard yet
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":1,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" says hello with the Home Assistant face on
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "another_node_publishes"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel_tombstone":3,"mark":[1,48879]},{"scene_select_homes":4}]
+    Then the JSON pointer "/nodes/0/set" at "/api/v1/cluster/info" should eventually be "1"
+    When the board "02:00:00:0a:0b:02" stops pulsing
+    Then the JSON pointer "/own/home_assistant_face/state" at "/api/v1/cluster/status" should eventually be "publishing"
+    And MQTT should have a retained "" on "homeassistant/light/dali-cluster-d0bebf32/ch3_1_0000beef/config"
+    And MQTT should have exactly 0 publishes on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"
+    When a board "02:00:00:0a:0b:03" at "10.0.0.3" pulses as node 2 of cluster "hall" for installation "site-c"
+    And the board "02:00:00:0a:0b:03" sends info page 0 of set 1 as the last page with [{"scene":32,"mark":[1,7],"name":"Evening"}]
+    Then this controller should eventually publish 1 discovery config of cluster "hall"
+    And MQTT should have exactly 1 publish on "homeassistant/select/dali-cluster-d0bebf32/scene_select/config"

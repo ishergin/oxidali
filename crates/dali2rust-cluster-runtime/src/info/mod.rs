@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, FixedText64};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 use dali2rust_platform::liveness::monotonic_ms;
 
@@ -54,6 +54,14 @@ pub trait ClusterInfoReadPort: Send + Sync {
 
     fn info_group_name(&self, _node: u8, _adapter: u8, _group: u8) -> Option<FixedText64> {
         None
+    }
+
+    fn info_tombstone(&self, _node: u8, _number: u8) -> Option<ClusterBirthMark> {
+        None
+    }
+
+    fn info_scene_select_homes(&self, _node: u8) -> u8 {
+        0
     }
 }
 
@@ -151,5 +159,13 @@ impl ClusterInfoReadPort for ClusterInfo {
 
     fn info_group_name(&self, node: u8, adapter: u8, group: u8) -> Option<FixedText64> {
         self.lock().shown(node)?.group_name(adapter, group).cloned()
+    }
+
+    fn info_tombstone(&self, node: u8, number: u8) -> Option<ClusterBirthMark> {
+        self.lock().shown(node)?.tombstone(number)
+    }
+
+    fn info_scene_select_homes(&self, node: u8) -> u8 {
+        self.lock().shown(node).map_or(0, InfoSet::scene_select_homes)
     }
 }

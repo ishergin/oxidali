@@ -2,13 +2,13 @@ use dali2rust_api::ha::face::{face_channel_discovery_json, face_channel_state_js
 use dali2rust_api::ha::SCENE_SELECT_NONE;
 use dali2rust_api::http::cluster_info_state::{home_node, ClusterView};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::{digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
 
-const CHANNEL_PUBLISHES: u32 = 3;
+const CHANNEL_PUBLISHES: u32 = 4;
 
 const SCENE_PUBLISHES: u32 = 2;
 
@@ -33,11 +33,28 @@ impl FaceSync {
         match view.record(ClusterRecordKind::Channel, number) {
             Some(record) => {
                 let on = view.with_state(ClusterRecordKind::Channel, record.clone()).state.and_then(|state| state.on);
-                self.show_channel(out, &record, on)
+                let live = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
+                self.bury(out, view, number, Some(live)) && self.show_channel(out, &record, on)
             }
-            None if view.source(home_node(number)).is_some() => self.retract_channel(out, number),
+            None if view.source(home_node(number)).is_some() => self.bury(out, view, number, None) && self.retract_channel(out, number),
             None => true,
         }
+    }
+
+    fn bury(&mut self, out: &mut HaOut<'_>, view: &ClusterView<'_>, number: u8, live: Option<ClusterBirthMark>) -> bool {
+        let Some(mark) = view.channel_tombstone(number).filter(|mark| Some(*mark) != live) else {
+            return true;
+        };
+        if self.buried.get(&number) == Some(&mark) {
+            return true;
+        }
+        let topic = self.topics.marked_channel_discovery_topic(number, mark);
+        let held = self.channels.get(&number).is_some_and(|shown| shown.topic == topic);
+        if !held && !self.spend_publish(out, &topic, "", true) {
+            return false;
+        }
+        self.buried.insert(number, mark);
+        true
     }
 
     #[inline(never)]
@@ -80,7 +97,7 @@ impl FaceSync {
         }
         let scenes = scenes_by_number(view);
         let topic = self.topics.scene_select_discovery_topic();
-        let settled = if scenes.is_empty() { self.retract_scenes(out, &topic) } else { self.show_scenes(out, &topic, &scenes) };
+        let settled = if scenes.is_empty() { self.retract_scenes(out, &topic, view) } else { self.show_scenes(out, &topic, &scenes) };
         self.scenes_due = !settled;
     }
 
@@ -94,21 +111,31 @@ impl FaceSync {
             return false;
         }
         self.scenes = Some(digest(&config));
+        self.scene_homes = homes_of(scenes);
         let state_topic = self.topics.scene_select_topic("state");
         let retain = out.settings.retain_state;
         !fresh || self.spend_publish(out, &state_topic, SCENE_SELECT_NONE, retain)
     }
 
-    fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str) -> bool {
-        if self.scenes.is_none() {
+    fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, view: &ClusterView<'_>) -> bool {
+        if self.scene_homes == 0 || !heard_all(view, self.scene_homes) {
             return true;
         }
         let retracted = self.spend_publish(out, topic, "", true);
         if retracted {
             self.scenes = None;
+            self.scene_homes = 0;
         }
         retracted
     }
+}
+
+fn homes_of(scenes: &[ClusterRecordDto]) -> u8 {
+    scenes.iter().fold(0, |homes, scene| homes | 1_u8.checked_shl(u32::from(home_node(scene.number))).unwrap_or(0))
+}
+
+fn heard_all(view: &ClusterView<'_>, homes: u8) -> bool {
+    (0..u8::BITS).filter(|node| homes & (1 << node) != 0).all(|node| u8::try_from(node).is_ok_and(|node| view.source(node).is_some()))
 }
 
 pub(crate) fn scenes_by_number(view: &ClusterView<'_>) -> Vec<ClusterRecordDto> {
