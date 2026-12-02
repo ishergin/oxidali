@@ -18,7 +18,7 @@ fn payload_json(world: &DaliWorld, topic: &str) -> serde_json::Value {
         .unwrap_or_else(|e| panic!("payload on {topic} is not JSON: {e}"))
 }
 
-// CLU-350 CLU-351 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-370 CLU-371 MQTT-044 MQTT-045 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050 MQTT-051 MQTT-052 CLU-400
+// CLU-350 CLU-351 COMM-100 MQTT-001 MQTT-002 MQTT-003 MQTT-004 MQTT-005 MQTT-006 MQTT-007 MQTT-008 MQTT-009 MQTT-010 MQTT-011 MQTT-012 MQTT-013 MQTT-014 MQTT-015 MQTT-016 MQTT-017 MQTT-018 MQTT-019 MQTT-020 MQTT-021 MQTT-022 MQTT-023 MQTT-024 MQTT-025 MQTT-026 MQTT-027 MQTT-028 MQTT-030 MQTT-035 RULE-025 RULE-040 RULE-080 RULE-081 RULE-082 RULE-083 RULE-084 RULE-085 SET-HA-020 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-370 CLU-371 MQTT-044 MQTT-045 MQTT-046 MQTT-047 MQTT-048 MQTT-049 MQTT-050 MQTT-051 MQTT-052 CLU-400 CLU-401
 #[given(regex = r#"^the Home Assistant bridge is enabled with controller id "([^"]*)"$"#)]
 async fn enable_bridge(world: &mut DaliWorld, controller_id: String) {
     let body = format!(
@@ -45,7 +45,7 @@ async fn will_registered(world: &mut DaliWorld, topic: String) {
     assert!(will.retain, "a non-retained will is invisible to a later client");
 }
 
-// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 MQTT-030 MQTT-035 MQTT-042 CLU-368 CLU-369 CLU-400
+// MQTT-010 MQTT-011 MQTT-014 MQTT-019 MQTT-001 RULE-040 MQTT-021 MQTT-022 MQTT-023 MQTT-026 MQTT-028 MQTT-030 MQTT-035 MQTT-042 CLU-368 CLU-369 CLU-400 CLU-401
 #[then(regex = r#"^MQTT should have a retained "([^"]*)" on "([^"]*)"$"#)]
 async fn retained_text(world: &mut DaliWorld, expected: String, topic: String) {
     let mock = world.mqtt_mock().clone();
@@ -85,7 +85,7 @@ async fn birth_precedes_discovery(world: &mut DaliWorld, topic: String) {
     }
 }
 
-// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-035 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-400
+// MQTT-002 MQTT-005 MQTT-007 MQTT-008 MQTT-010 MQTT-013 MQTT-018 COMM-100 MQTT-023 RULE-025 MQTT-028 MQTT-030 MQTT-035 MQTT-042 MQTT-043 CLU-368 CLU-369 CLU-400 CLU-401
 #[then(regex = r#"^MQTT should have exactly (\d+) publish(?:es)? on "([^"]*)"$"#)]
 async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     let mock = world.mqtt_mock().clone();

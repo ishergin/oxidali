@@ -120,7 +120,8 @@ existed or while the face's broker session was down.
 - The scene select's topic is fixed, so a tombstone cannot say whether a node not heard
   yet still has scenes. The face keeps the mask of the nodes whose scenes its published
   select held and retracts an empty select only when it holds that mask and hears every
-  node in it. The mask passes to the next bridge session of the same cluster tag; the face
+  node in it. A node leaves the mask only while the face hears it. The mask passes to the
+  session that follows a lost connection under the same cluster tag; the face
   announces it in its info set, in memory only, and a node that becomes the face right
   after seeing another node as the face takes that node's mask. With no mask the select is
   never retracted: after a site-wide power cut a node holding scenes may come up later, and
@@ -155,8 +156,12 @@ publishes the same channels under the same topics.
   a broker becomes the face.
 - A tombstone costs no extra flash write, at most 16 entries in the cluster settings
   slice and one info element per channel number; the face spends at most one empty
-  publish per tombstone per session. A successor that rebooted after the face died holds
-  no select mask and leaves an emptied select in Home Assistant.
+  publish per tombstone per session. A successor that rebooted after the face died, the
+  face itself after a reboot or a broker settings change, and a successor of a face that
+  died before announcing its latest mask hold no mask or an older one. With none they
+  leave an emptied select in Home Assistant; with an older one a successor may retract a
+  select whose newest scenes live on a node it has not heard yet, and the select returns
+  when that node is heard.
 - Retained topics a broker holds for entities that no node publishes any more — another
   node's lamps or inputs proxied under the cluster's device, their `n{k}/…` state and
   availability — stay there; the firmware does not clean them.

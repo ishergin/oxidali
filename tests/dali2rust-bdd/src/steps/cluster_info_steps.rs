@@ -124,7 +124,7 @@ fn page_datagram(header: &Header, (set, page, last): (u32, u8, bool), specs: &[E
     buffer.get(..len).expect("the encoded length").to_vec()
 }
 
-// CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-083 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-209 CLU-300 CLU-305 CLU-355 CLU-364 CLU-309 CLU-310 CLU-398 CLU-400
+// CLU-057 CLU-058 CLU-059 CLU-060 CLU-061 CLU-062 CLU-063 CLU-064 CLU-068 CLU-071 CLU-072 CLU-073 CLU-074 CLU-075 CLU-083 CLU-140 CLU-141 CLU-142 CLU-143 CLU-144 CLU-145 CLU-146 CLU-147 CLU-209 CLU-300 CLU-305 CLU-355 CLU-364 CLU-309 CLU-310 CLU-398 CLU-400 CLU-401
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends info page (\d+) of set (\d+) as (the last page|a page before the last) with (\[.*\])$"#)]
 async fn board_sends_page(world: &mut DaliWorld, mac: String, page: u8, set: u32, last: String, json: String) {
     let specs = parse_elements(&json);
@@ -177,7 +177,7 @@ fn is_info_page(datagram: &[u8]) -> bool {
     decode(datagram).is_ok_and(|decoded| matches!(decoded.frame, Frame::ChannelSceneInfo(_)))
 }
 
-// CLU-065 CLU-066 CLU-068 CLU-070
+// CLU-065 CLU-066 CLU-068 CLU-070 CLU-401
 #[then(regex = r#"^the cluster hub should carry an info page from this controller with (\{.*\}) within (\d+) ms$"#)]
 async fn hub_carries_info(world: &mut DaliWorld, json: String, window_ms: u64) {
     let wanted: ElementSpec = serde_json::from_str(&json).expect("a JSON info element");

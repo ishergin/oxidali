@@ -44,6 +44,7 @@
 | Лампы канала | `ClusterLampsExecuteCommand` (канал пакета: запись, лампы, снять ли часть) | apply orchestrator | HTTP | операция `cluster_lamps`, слушатель — operation tracker |
 | Запись ламп канала в реестр | `ClusterLampsUpdateCommand` (серия: взять, составить или снять часть) | registry worker | apply orchestrator | `ClusterLampsCommittedEvent`: весь пакет или ничего |
 | Опрос группы | `DaliGroupPresenceProbeCommand` (`QUERY CONTROL GEAR PRESENT` группе и широковещательно) | `DaliWorker` | apply orchestrator | фоновый приоритет; ответ — `DaliGroupPresenceProbedEvent` |
+| Узлы сцен выбора сцены лица | `ClusterSceneSelectHomesCommand` (маска узлов, на которых живут сцены опубликованного выбора) | воркер кластера | мост Home Assistant (лицо) | без подтверждения; лицо повторяет, пока шина не примет; маска уходит в сведения узла |
 | Забыть узел кластера | `ClusterForgetNodeCommand` | воркер кластера | HTTP | подтверждение запроса (`204`; слышимый узел — `409 node_heard`) |
 | Команда кластера | `ClusterCommandCommand` (уставка, пресет уровня, `UP`, `DOWN`, шаг, остановка фейда или вызов сцены каналу; вызов сцены на весь узел) | воркер кластера | HTTP, мост Home Assistant (лицо) | HTTP: подтверждение запроса — `200`, когда кадр ушёл в сеть, отказ до сети — `409` с причиной; лицо подтверждения не ждёт |
 | Чанковые записи | матрица групп и матрица сцены (patch/replace) + `ConfigWriteCommitCommand`; `HclScheduleUpsertCommand` | registry worker | HTTP | `202` + операция `config_write` |

@@ -3,6 +3,7 @@ use dali2rust_api::ha::SCENE_SELECT_NONE;
 use dali2rust_api::http::cluster_info_state::{home_node, ClusterView};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
+use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::{digest, ChannelMark, FaceSync};
@@ -97,11 +98,12 @@ impl FaceSync {
         }
         let scenes = scenes_by_number(view);
         let topic = self.topics.scene_select_discovery_topic();
-        let settled = if scenes.is_empty() { self.retract_scenes(out, &topic, view) } else { self.show_scenes(out, &topic, &scenes) };
+        let settled = if scenes.is_empty() { self.retract_scenes(out, &topic, view) } else { self.show_scenes(out, &topic, &scenes, view) };
         self.scenes_due = !settled;
     }
 
-    fn show_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, scenes: &[ClusterRecordDto]) -> bool {
+    fn show_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, scenes: &[ClusterRecordDto], view: &ClusterView<'_>) -> bool {
+        self.scene_homes = homes_of(scenes) | unheard(view, self.scene_homes);
         let config = face_scene_select_discovery_json(&self.topics, &self.device(), scenes);
         if self.scenes == Some(digest(&config)) {
             return true;
@@ -111,7 +113,6 @@ impl FaceSync {
             return false;
         }
         self.scenes = Some(digest(&config));
-        self.scene_homes = homes_of(scenes);
         let state_topic = self.topics.scene_select_topic("state");
         let retain = out.settings.retain_state;
         !fresh || self.spend_publish(out, &state_topic, SCENE_SELECT_NONE, retain)
@@ -135,7 +136,12 @@ fn homes_of(scenes: &[ClusterRecordDto]) -> u8 {
 }
 
 fn heard_all(view: &ClusterView<'_>, homes: u8) -> bool {
-    (0..u8::BITS).filter(|node| homes & (1 << node) != 0).all(|node| u8::try_from(node).is_ok_and(|node| view.source(node).is_some()))
+    unheard(view, homes) == 0
+}
+
+fn unheard(view: &ClusterView<'_>, homes: u8) -> u8 {
+    let silent = |node: &u8| homes & 1_u8.checked_shl(u32::from(*node)).unwrap_or(0) != 0 && view.source(*node).is_none();
+    (0..CLUSTER_NODE_COUNT).filter(silent).fold(0, |mask, node| mask | 1_u8.checked_shl(u32::from(node)).unwrap_or(0))
 }
 
 pub(crate) fn scenes_by_number(view: &ClusterView<'_>) -> Vec<ClusterRecordDto> {

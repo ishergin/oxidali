@@ -202,10 +202,6 @@ impl<'a> ClusterView<'a> {
         self.source(home).and_then(|_| self.state.channel_tombstone(home, number))
     }
 
-    pub fn scene_select_homes(&self, node: u8) -> u8 {
-        self.source(node).map_or(0, |_| self.state.scene_select_homes(node))
-    }
-
     pub fn record(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordDto> {
         let home = home_node(number);
         if self.source(home).is_some() {
