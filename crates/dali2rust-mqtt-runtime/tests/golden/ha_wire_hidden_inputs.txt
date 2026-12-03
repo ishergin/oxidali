@@ -36,14 +36,10 @@ q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/scene_select/state None
-## a changed input device is retracted again
-q1 retained homeassistant/event/ctl1/a0_in0_0/config <empty>
-q1 retained homeassistant/binary_sensor/ctl1/a0_in0_1/config <empty>
-q1 retained homeassistant/sensor/ctl1/a0_in0_2/config <empty>
-q1 retained homeassistant/sensor/ctl1/a0_in0_3/config <empty>
+## a changed input device, retracted already, publishes nothing
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":43,"state":"ON"}
 q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/scene_select/state None
-## counters: publishes 44 refused 0 discovery published 22 discovery failed 0
+## counters: publishes 40 refused 0 discovery published 22 discovery failed 0

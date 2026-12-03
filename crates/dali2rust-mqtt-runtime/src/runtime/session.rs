@@ -98,6 +98,7 @@ pub(super) struct Session {
     pub(super) filters: BridgeFilters,
     pub(super) rule_topics: RuleFollow,
     pub(super) announced: HashMap<EntityKey, u64>,
+    pub(super) retracted: HashSet<EntityKey>,
     pub(super) homes: HashMap<EntityKey, HaHome>,
     pub(super) lamp_availability: HashMap<(u8, u8), bool>,
     pub(super) groups_dirty: HashSet<u8>,
@@ -122,6 +123,7 @@ impl Session {
             filters,
             rule_topics,
             announced,
+            retracted,
             homes,
             lamp_availability,
             groups_dirty,
@@ -136,6 +138,7 @@ impl Session {
         *filters = BridgeFilters::of(topics);
         *rule_topics = RuleFollow::default();
         announced.clear();
+        retracted.clear();
         homes.clear();
         lamp_availability.clear();
         groups_dirty.clear();
@@ -163,6 +166,11 @@ impl Session {
 
     pub(super) fn forget(&mut self, key: EntityKey) -> bool {
         self.announced.remove(&key).is_some()
+    }
+
+    pub(super) fn note_announced(&mut self, key: EntityKey, hash: u64) {
+        self.announced.insert(key, hash);
+        self.retracted.remove(&key);
     }
 }
 

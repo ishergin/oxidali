@@ -182,6 +182,49 @@ fn an_ingress_refused_light_command_is_counted_as_ingress_rejected_not_unroutabl
     );
 }
 
+const HIDDEN_LAMP_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_2/config";
+const SHOWN_LAMP_STATE: &str = "dali/ctl1/a0/vl/1/state";
+
+fn retractions_of_the_hidden_lamp(h: &support::Harness) -> usize {
+    h.mock.published_on(HIDDEN_LAMP_CONFIG).iter().filter(|m| m.payload.is_empty()).count()
+}
+
+fn hidden_lamp_bridge() -> support::Harness {
+    let h = spawn_bridge(StubSettings::new(enabled_settings()), StubHaReadPort::with_lamp(1));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published_on(HIDDEN_LAMP_CONFIG).iter().any(|m| m.payload.is_empty()), WAIT_S);
+    h
+}
+
+fn touch_the_hidden_lamp_and_wait_for_the_shown_one(h: &support::Harness, level: u8) {
+    let changed = dali2rust_contracts::msg::VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: 2 };
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, registry_event(changed)), PublishResult::Queued);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(1, level)), PublishResult::Queued);
+    let mock = Arc::clone(&h.mock);
+    let wanted = format!("\"brightness\":{level}");
+    wait_until(move || mock.published_on(SHOWN_LAMP_STATE).iter().any(|m| String::from_utf8_lossy(&m.payload).contains(&wanted)), WAIT_S);
+}
+
+#[test]
+fn a_hidden_lamp_is_retracted_once_a_session_however_often_its_record_changes() {
+    let h = hidden_lamp_bridge();
+    let at_start = retractions_of_the_hidden_lamp(&h);
+    for level in [11, 12, 13] {
+        touch_the_hidden_lamp_and_wait_for_the_shown_one(&h, level);
+    }
+    assert_eq!(retractions_of_the_hidden_lamp(&h), at_start, "a record change of a lamp already retracted publishes nothing");
+}
+
+#[test]
+fn a_republish_retracts_a_hidden_lamp_again() {
+    let h = hidden_lamp_bridge();
+    touch_the_hidden_lamp_and_wait_for_the_shown_one(&h, 11);
+    let before = retractions_of_the_hidden_lamp(&h);
+    h.request_republish(REPUBLISH_RUN);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published_on(HIDDEN_LAMP_CONFIG).iter().filter(|m| m.payload.is_empty()).count() > before, WAIT_S);
+}
+
 #[test]
 fn a_group_matrix_change_reannounces_the_groups_config() {
     let settings = StubSettings::new(enabled_settings());

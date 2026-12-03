@@ -188,7 +188,7 @@ fn hidden_input_devices_are_retracted_and_their_events_publish_nothing() {
         l.event(button_press_frame(PANEL, 0));
         l.event(runtime_frame(1, 42));
     }, SELECT_STATE);
-    log.step("a changed input device is retracted again", |l| {
+    log.step("a changed input device, retracted already, publishes nothing", |l| {
         l.event(registry_event(InputDeviceChangedEvent { adapter_id: 0, short_address: PANEL }));
         l.event(runtime_frame(1, 43));
     }, SELECT_STATE);
