@@ -1,7 +1,7 @@
 import { api } from '../api/client'
 import type { HaDevice } from '../api/types'
 import { SelChip } from '../components/ui'
-import { useLive } from '../hooks'
+import { RECONCILE_MS, useLive } from '../hooks'
 import { haDeviceChoices, haDeviceReason } from './ha-device-view'
 
 async function readClusterDevice() {
@@ -10,7 +10,7 @@ async function readClusterDevice() {
 }
 
 export function useClusterDevice(): string | null | undefined {
-  const { data } = useLive(readClusterDevice, [])
+  const { data } = useLive(readClusterDevice, [], { intervalMs: RECONCILE_MS })
   return data?.device
 }
 

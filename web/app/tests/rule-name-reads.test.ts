@@ -3,7 +3,20 @@ import test from 'node:test'
 
 import type { ClusterLamp, ClusterRecord } from '../src/api/types.js'
 import type { ClusterNames, NodeNames } from '../src/rule-cluster-names.js'
-import { freshGate, nameQueue, QUEUE_STOPPED, type NameLoaders, nameReads, type NodeKind, reconcileWant } from '../src/rule-name-reads.js'
+import {
+  type Frames,
+  freshGate,
+  nameQueue,
+  QUEUE_STOPPED,
+  READ_TIMED_OUT,
+  type NameLoaders,
+  nameReads,
+  type NodeKind,
+  reconcileGate,
+  reconcileWant,
+  takeFrame,
+  wantsNothing,
+} from '../src/rule-name-reads.js'
 import { CH2, CS0, lamp } from './cluster-fixtures.js'
 
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
@@ -240,4 +253,153 @@ test('a stopped queue sends nothing more and says so to whoever waits', async ()
   await assert.rejects(later, new Error(QUEUE_STOPPED))
   await tick()
   assert.deepEqual(log, ['first'])
+})
+
+const lampsFrame = (node: number, infoSet: number) => ({
+  type: 'ClusterLamps',
+  payload: { nodes: [{ node, source: 'cached', lamps: 1, info_set: infoSet }] },
+})
+const inputsFrame = (node: number, set: number) => ({
+  type: 'ClusterInputs',
+  payload: { nodes: [{ node, source: 'cached', device_count: 1, set }] },
+})
+const infoFrame = (set: number) => ({
+  type: 'ClusterInfo',
+  payload: { nodes: [{ node: 1, source: 'cached', set, channels: 1, scenes: 1 }] },
+})
+const noFrames = (): Frames => ({ info: null, lamps: null, inputs: null })
+
+function reading(log: string[]) {
+  const names = store()
+  const reads = nameReads(names.setNames, nameQueue(), loaders(async () => lampsOf('Стол'), log), () => true)
+  return { names, reads }
+}
+
+test('the first frame after mount rereads a wanted node, and a later frame only when its set moved', async () => {
+  const log: string[] = []
+  const { reads } = reading(log)
+  const frames = noFrames()
+  const want = { lamps: [1], inputs: [1], records: true }
+  takeFrame(lampsFrame(1, 4), want, frames, reads)
+  takeFrame(inputsFrame(1, 7), want, frames, reads)
+  takeFrame(infoFrame(2), want, frames, reads)
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:1', 'inputs:1', 'channel', 'scene'])
+  takeFrame(lampsFrame(1, 4), want, frames, reads)
+  takeFrame(inputsFrame(1, 7), want, frames, reads)
+  takeFrame(infoFrame(2), want, frames, reads)
+  await tick()
+  assert.equal(log.length, 4, 'an unchanged frame reads nothing')
+  takeFrame(inputsFrame(1, 8), want, frames, reads)
+  await tick()
+  assert.deepEqual(log.slice(4), ['inputs:1'])
+})
+
+test('a frame about a node nobody names forgets what was read of it and reads nothing', async () => {
+  const log: string[] = []
+  const { names, reads } = reading(log)
+  reads.node('lamps', 3)
+  reads.records()
+  await tick()
+  await tick()
+  assert.equal(names.get().lamps.has(3), true)
+  log.length = 0
+  const frames = noFrames()
+  const want = { lamps: [], inputs: [], records: false }
+  takeFrame(lampsFrame(3, 9), want, frames, reads)
+  takeFrame(infoFrame(5), want, frames, reads)
+  await tick()
+  assert.deepEqual(log, [])
+  assert.equal(names.get().lamps.has(3), false)
+  assert.equal(names.get().channels, null)
+})
+
+test('a read forgotten while it still waits is not sent', async () => {
+  const log: string[] = []
+  const names = store()
+  const answer = gate()
+  const queue = nameQueue()
+  const reads = nameReads(
+    names.setNames,
+    queue,
+    loaders(async () => {
+      await answer.wait
+      return lampsOf('Стол')
+    }, log),
+    () => true,
+  )
+  reads.node('lamps', 1)
+  reads.node('lamps', 3)
+  await tick()
+  reads.forget('lamps', [3])
+  answer.open()
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:1'])
+  assert.equal(names.get().lamps.has(3), false)
+  reads.node('lamps', 3)
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:1', 'lamps:3'], 'a node wanted again is read')
+})
+
+test('a wanted node already being read is not asked a second time; a moved one is read again behind it', async () => {
+  const log: string[] = []
+  const names = store()
+  const answer = gate()
+  const reads = nameReads(
+    names.setNames,
+    nameQueue(),
+    loaders(async () => {
+      await answer.wait
+      return lampsOf('Стол')
+    }, log),
+    () => true,
+  )
+  const want = { lamps: [1], inputs: [], records: false }
+  reads.wanted(want)
+  await tick()
+  reads.wanted(want)
+  reads.wanted(want)
+  answer.open()
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:1'])
+  reads.node('lamps', 1)
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:1', 'lamps:1'])
+})
+
+test('a read that never answers gives the queue back after its deadline', async () => {
+  const queue = nameQueue(5)
+  const log: string[] = []
+  const stuck = queue.run(() => new Promise<void>(() => undefined))
+  const next = queue.run(async () => void log.push('next'))
+  await assert.rejects(stuck, new RegExp(READ_TIMED_OUT))
+  await next
+  assert.deepEqual(log, ['next'])
+})
+
+test('the first reconcile after the socket was lost rereads every named target, whatever the interval', () => {
+  let fresh = true
+  const gate = reconcileGate(() => fresh)
+  assert.deepEqual(gate.plan(true), { run: true, framesCarry: true })
+  fresh = false
+  assert.deepEqual(gate.plan(true), { run: false, framesCarry: true })
+  gate.lost()
+  assert.deepEqual(gate.plan(true), { run: true, framesCarry: false }, 'frames were missed while it was down')
+  assert.deepEqual(gate.plan(true), { run: false, framesCarry: true }, 'once')
+  assert.deepEqual(gate.plan(false), { run: false, framesCarry: false })
+  fresh = true
+  assert.deepEqual(gate.plan(false), { run: true, framesCarry: false })
+  fresh = false
+  assert.deepEqual(gate.plan(true), { run: true, framesCarry: false }, 'a poll without a socket also means frames were missed')
+})
+
+test('a document that names no cluster target wants nothing', () => {
+  assert.equal(wantsNothing({ lamps: [], inputs: [], records: false }), true)
+  assert.equal(wantsNothing({ lamps: [], inputs: [2], records: false }), false)
+  assert.equal(wantsNothing({ lamps: [], inputs: [], records: true }), false)
 })

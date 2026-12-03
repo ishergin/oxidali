@@ -1,5 +1,22 @@
-import type { ClusterRecord } from './api/types.js'
-import { type ClusterNames, type NodeNames, type RecordsRead, unreadOf, type Wanted } from './rule-cluster-names.js'
+import type {
+  ClusterInfo,
+  ClusterInfoNode,
+  ClusterInputs,
+  ClusterInputsNode,
+  ClusterLamps,
+  ClusterLampsNode,
+  ClusterRecord,
+} from './api/types.js'
+import {
+  type ClusterNames,
+  infoMoved,
+  lampNamesMoved,
+  type NodeNames,
+  type RecordsRead,
+  unreadOf,
+  type Wanted,
+} from './rule-cluster-names.js'
+import { movedNodes } from './screens/cluster-inputs-view.js'
 
 export type NodeKind = 'lamps' | 'inputs'
 export type RecordKind = 'channel' | 'scene'
@@ -9,7 +26,19 @@ export interface NameQueue {
   enqueue(key: string, task: () => Promise<void>): void
   shared<T>(key: string, task: () => Promise<T>): Promise<T>
   run<T>(task: () => Promise<T>): Promise<T>
+  drop(key: string): void
   stop(): void
+}
+
+export interface Frames {
+  info: ClusterInfoNode[] | null
+  lamps: ClusterLampsNode[] | null
+  inputs: ClusterInputsNode[] | null
+}
+
+export interface ClusterFrame {
+  type: string
+  payload?: unknown
 }
 
 export interface NameLoaders {
@@ -20,20 +49,32 @@ export interface NameLoaders {
 const RECORDS_KEY = 'records'
 
 export const QUEUE_STOPPED = 'name reads stopped'
+export const READ_DROPPED = 'name read dropped'
+export const READ_TIMED_OUT = 'name read timed out'
+export const READ_TIMEOUT_MS = 15_000
 
-export function nameQueue(): NameQueue {
+function within<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(READ_TIMED_OUT)), timeoutMs)
+  })
+  return Promise.race([task, late]).finally(() => clearTimeout(timer))
+}
+
+export function nameQueue(timeoutMs: number = READ_TIMEOUT_MS): NameQueue {
   const waiting = new Map<string, Promise<unknown>>()
   let tail: Promise<unknown> = Promise.resolve()
   let stopped = false
   const run = <T>(task: () => Promise<T>): Promise<T> => {
-    const done = tail.then(() => (stopped ? Promise.reject(new Error(QUEUE_STOPPED)) : task()))
+    const done = tail.then(() => (stopped ? Promise.reject(new Error(QUEUE_STOPPED)) : within(task(), timeoutMs)))
     tail = done.catch(() => undefined)
     return done
   }
   const shared = <T>(key: string, task: () => Promise<T>): Promise<T> => {
     const held = waiting.get(key)
     if (held !== undefined) return held as Promise<T>
-    const done = run(async () => {
+    const done: Promise<T> = run(async () => {
+      if (waiting.get(key) !== done) throw new Error(READ_DROPPED)
       waiting.delete(key)
       return task()
     })
@@ -44,7 +85,7 @@ export function nameQueue(): NameQueue {
     if (waiting.has(key)) return
     void shared(key, task).catch(() => undefined)
   }
-  return { enqueue, shared, run, stop: () => void (stopped = true) }
+  return { enqueue, shared, run, drop: (key) => void waiting.delete(key), stop: () => void (stopped = true) }
 }
 
 export function freshGate(now: () => number, freshMs: number): () => boolean {
@@ -61,6 +102,31 @@ export function reconcileWant(names: ClusterNames, want: Wanted, framesCarry: bo
   return framesCarry ? unreadOf(names, want) : want
 }
 
+export function wantsNothing(want: Wanted): boolean {
+  return !want.records && want.lamps.length === 0 && want.inputs.length === 0
+}
+
+export interface ReconcilePlan {
+  run: boolean
+  framesCarry: boolean
+}
+
+export function reconcileGate(fresh: () => boolean) {
+  let gap = false
+  const lost = () => void (gap = true)
+  const plan = (live: boolean): ReconcilePlan => {
+    if (!live) {
+      gap = true
+      return { run: fresh(), framesCarry: false }
+    }
+    if (!gap) return { run: fresh(), framesCarry: true }
+    gap = false
+    fresh()
+    return { run: true, framesCarry: false }
+  }
+  return { lost, plan }
+}
+
 function keptRecords(got: ClusterRecord[] | null, before: RecordsRead): RecordsRead {
   return got ?? (Array.isArray(before) ? before : 'failed')
 }
@@ -69,11 +135,17 @@ export function nameReads(setNames: SetNames, queue: NameQueue, load: NameLoader
   const epochs = new Map<string, number>()
   const epochOf = (key: string) => epochs.get(key) ?? 0
   const bump = (key: string) => epochs.set(key, epochOf(key) + 1)
+  const flying = new Set<string>()
   const read = (key: string, task: (current: () => boolean) => Promise<void>) =>
     queue.enqueue(key, async () => {
       if (!live()) return
       const at = epochOf(key)
-      await task(() => live() && epochOf(key) === at)
+      flying.add(key)
+      try {
+        await task(() => live() && epochOf(key) === at)
+      } finally {
+        flying.delete(key)
+      }
     })
   const records = () =>
     read(RECORDS_KEY, async (current) => {
@@ -88,7 +160,10 @@ export function nameReads(setNames: SetNames, queue: NameQueue, load: NameLoader
     })
   const forget = (kind: NodeKind, nodes: number[]) => {
     if (nodes.length === 0) return
-    nodes.forEach((n) => bump(`${kind}:${n}`))
+    nodes.forEach((n) => {
+      bump(`${kind}:${n}`)
+      queue.drop(`${kind}:${n}`)
+    })
     setNames((now) => {
       const map = new Map(now[kind] as Map<number, NodeNames<never>>)
       nodes.forEach((n) => map.delete(n))
@@ -97,14 +172,41 @@ export function nameReads(setNames: SetNames, queue: NameQueue, load: NameLoader
   }
   const forgetRecords = () => {
     bump(RECORDS_KEY)
+    queue.drop(RECORDS_KEY)
     setNames((now) => ({ ...now, channels: null, scenes: null }))
   }
+  const unread = (kind: NodeKind, nodes: number[]) =>
+    nodes.filter((n) => !flying.has(`${kind}:${n}`)).forEach((n) => node(kind, n))
   const wanted = (want: Wanted) => {
-    if (want.records) records()
-    want.lamps.forEach((n) => node('lamps', n))
-    want.inputs.forEach((n) => node('inputs', n))
+    if (want.records && !flying.has(RECORDS_KEY)) records()
+    unread('lamps', want.lamps)
+    unread('inputs', want.inputs)
   }
   return { records, node, forget, forgetRecords, wanted }
 }
 
 export type NameReads = ReturnType<typeof nameReads>
+
+function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: NameReads): void {
+  moved.filter((n) => wanted.includes(n)).forEach((n) => reads.node(kind, n))
+  reads.forget(kind, moved.filter((n) => !wanted.includes(n)))
+}
+
+export function takeFrame(event: ClusterFrame, w: Wanted, f: Frames, reads: NameReads): void {
+  if (event.type === 'ClusterInfo' && event.payload) {
+    const after = (event.payload as ClusterInfo).nodes
+    if (infoMoved(f.info, after)) {
+      if (w.records) reads.records()
+      else reads.forgetRecords()
+    }
+    f.info = after
+  } else if (event.type === 'ClusterLamps' && event.payload) {
+    const after = (event.payload as ClusterLamps).nodes
+    nodesMoved('lamps', lampNamesMoved(f.lamps, after), w.lamps, reads)
+    f.lamps = after
+  } else if (event.type === 'ClusterInputs' && event.payload) {
+    const after = (event.payload as ClusterInputs).nodes
+    nodesMoved('inputs', movedNodes(f.inputs, after), w.inputs, reads)
+    f.inputs = after
+  }
+}
