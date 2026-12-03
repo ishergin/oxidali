@@ -425,13 +425,17 @@ test('an answer that comes after its deadline does not land over a newer read, a
   assert.equal(held.items[0].name, 'Новое')
 })
 
+const SLOW_DEADLINE_MS = 200
+const SLOW_REQUEST_MS = 120
+const SLOW_PATIENCE_MS = 5_000
+
 test('a read of two requests has the queue for two deadlines, and nothing starts before it ends', async () => {
   const names = store()
   const log: string[] = []
   const load: NameLoaders = {
     records: async (kind) => {
       log.push(kind)
-      await new Promise((r) => setTimeout(r, 4))
+      await new Promise((r) => setTimeout(r, SLOW_REQUEST_MS))
       return (kind === 'channel' ? [CH2] : [CS0]) as ClusterRecord[]
     },
     node: async (kind, n) => {
@@ -439,10 +443,12 @@ test('a read of two requests has the queue for two deadlines, and nothing starts
       return lampsOf('Стол')
     },
   }
-  const reads = nameReads(names.setNames, nameQueue(5), load, () => true, 5)
+  const reads = nameReads(names.setNames, nameQueue(SLOW_DEADLINE_MS), load, () => true, SLOW_DEADLINE_MS)
   reads.records()
   reads.node('lamps', 1)
-  await new Promise((r) => setTimeout(r, 30))
+  const started = Date.now()
+  while (!log.includes('lamps:1') && Date.now() - started < SLOW_PATIENCE_MS) await new Promise((r) => setTimeout(r, 10))
+  await tick()
   assert.deepEqual(log, ['channel', 'scene', 'lamps:1'])
   assert.deepEqual(names.get().channels, [CH2])
 })
