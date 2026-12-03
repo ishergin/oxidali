@@ -399,9 +399,15 @@ def expects_face(node):
     return node.face.get("state") == PUBLISHING and bool(node.channels or node.cluster_scenes)
 
 
+def expects_lights(node):
+    return any(row.get("ha_entity_enabled") for row in node.lamps + node.groups)
+
+
 def blind(node, configs):
-    own = expects_own(node) and not own_config_count(node, configs)
-    return own or (expects_face(node) and not face_topics(node, configs))
+    own, face = own_config_count(node, configs), len(face_topics(node, configs))
+    if (expects_own(node) or expects_face(node)) and not own + face:
+        return True
+    return (expects_lights(node) and not own) or (expects_face(node) and not face)
 
 
 def face_topics(node, configs):
@@ -634,23 +640,35 @@ def object_ids(node_id, configs, prefix):
             if node_id_of(t, prefix) == node_id}
 
 
-def check_missing(nodes, configs):
-    out = []
-    for node in nodes:
-        have = object_ids(node.controller_id, configs, node.ha["discovery_prefix"])
-        wanted = {"a%d_vl_%d" % (node.adapter_id, row["virtual_lamp_id"])
-                  for row in node.lamps if row.get("ha_entity_enabled")}
+def wanted_lamps(node):
+    if not node.ha.get("retain_discovery", True):
+        return set()
+    return {"a%d_vl_%d" % (node.adapter_id, row["virtual_lamp_id"])
+            for row in node.lamps if row.get("ha_entity_enabled")}
+
+
+def wanted_face(node):
+    if node.face.get("state") != PUBLISHING:
+        return set()
+    marks = [(c.get("number"), c.get("birth_mark") or {}) for c in node.channels]
+    wanted = {"ch%d_%d_%08x" % (number, mark["generation"], mark["nonce"])
+              for number, mark in marks if mark}
+    return wanted | ({FACE_SELECT} if node.cluster_scenes else set())
+
+
+def check_missing(before, after, configs):
+    out, later = [], {n.base: n for n in after}
+    for node in before:
+        again = later.get(node.base)
+        if again is None:
+            continue
+        prefix = node.ha["discovery_prefix"]
+        lamps = wanted_lamps(node) & wanted_lamps(again)
+        have = object_ids(node.controller_id, configs, prefix)
         out += ["%s: lamp entity %s is enabled for Home Assistant but has no retained config"
-                % (node.base, oid) for oid in sorted(wanted - have)]
-    face = next((n for n in nodes if n.face.get("state") == PUBLISHING), None)
-    if face is not None:
-        have = object_ids(cluster_id(face.cluster["cluster_name"]), configs,
-                          face.ha["discovery_prefix"])
-        wanted = {"ch%d_%d_%08x" % (c.get("number"), (c.get("birth_mark") or {}).get("generation"),
-                                    (c.get("birth_mark") or {}).get("nonce"))
-                  for c in face.channels if c.get("birth_mark")}
-        if face.cluster_scenes:
-            wanted.add(FACE_SELECT)
+                % (node.base, oid) for oid in sorted(lamps - have)]
+        shared = wanted_face(node) & wanted_face(again)
+        have = object_ids(cluster_id(node.cluster["cluster_name"]), configs, prefix)
         out += ["node %s publishes the cluster, but %s has no retained config"
-                % (face.number, oid) for oid in sorted(wanted - have)]
+                % (node.number, oid) for oid in sorted(shared - have)]
     return out

@@ -57,10 +57,11 @@ It asserts that:
 - no retained config of an inspected node or of the cluster names an entity that does not
   exist: a virtual lamp, group, input instance, channel (number and birth mark), or a scene
   select with no scene exposed to Home Assistant;
-- every virtual lamp with an entity has its retained config, and while a node publishes
-  the cluster so do every channel record and, with a cluster scene, the cluster's scene
-  select; a group's and an input instance's config is not asked for, since REST does not
-  say which of them the bridge announces;
+- every virtual lamp with an entity has its retained config on a node that retains its
+  discovery, and while a node publishes the cluster so do every channel record and, with a
+  cluster scene, the cluster's scene select — for what REST names both before and after
+  the broker reads; a group's and an input instance's config is not asked for, since REST
+  does not say which of them the bridge announces;
 - Home Assistant's registry holds an `mqtt` entity for each of these configs, under a
   device that carries the config's identifiers.
 
@@ -106,7 +107,8 @@ shows them, exits early or prints an error makes the run invalid. A REST, broker
 registry error inside a wait is retried until its deadline.
 
 Before its first write a step records in `state/cluster_ha/pending.json` of the main
-checkout (a worktree shares it) the node's
+checkout (a worktree shares it; a step refuses when git cannot name that checkout, or
+while a record of the worktree's own is left) the node's
 `controller_id`, the route, the field and the value it will put back, and removes the
 file only after reading that value back from the node. While the file exists every write
 step refuses to start. After a killed run only `restore` puts the value back: these

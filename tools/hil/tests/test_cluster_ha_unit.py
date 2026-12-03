@@ -912,9 +912,14 @@ def test_the_restore_record_of_a_worktree_lives_in_the_main_checkout(tmp_path):
     assert ACCEPT.shared_state_dir(cfg, run=git) == main / "tools" / "hil" / "state"
 
     def no_git(argv, **kw):
-        return subprocess.CompletedProcess(argv, 128, b"", b"not a git repository")
+        return subprocess.CompletedProcess(argv, 69, b"", b"licence not agreed")
 
-    assert ACCEPT.shared_state_dir(cfg, run=no_git) == cfg.state_dir
+    def relative(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0, b"--path-format=absolute\n.git\n", b"")
+
+    for broken in (no_git, relative):
+        with pytest.raises(ACCEPT.Refused, match="main checkout"):
+            ACCEPT.shared_state_dir(cfg, run=broken)
     elsewhere = HilConfig(state_dir=tmp_path, base=DUT, serial_remote="", lamps_read_only=True)
     assert ACCEPT.shared_state_dir(elsewhere, run=git) == tmp_path
 
@@ -925,3 +930,62 @@ def test_the_live_tap_keeps_its_own_connection_alive():
     assert argv[:7] == ["ssh", "-o", "ControlPath=none", "-o", "ServerAliveInterval=5",
                         "-o", "ServerAliveCountMax=3"]
     assert argv[-1] == "mosquitto_sub"
+
+
+def test_a_record_left_in_the_worktree_s_own_state_refuses_a_write_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(ACCEPT.config_mod, "HIL_ROOT", tmp_path / "wt")
+    cfg = HilConfig(state_dir=tmp_path / "wt" / "state", base=DUT, serial_remote="",
+                    lamps_read_only=True)
+    main = tmp_path / "main"
+
+    def git(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0, ("%s/.git\n" % main).encode(), b"")
+
+    pending = ACCEPT.Pending(cfg, run=git)
+    assert pending.path == main / "tools" / "hil" / "state" / "cluster_ha" / "pending.json"
+    pending.refuse_if_held()
+    pending.local.parent.mkdir(parents=True)
+    pending.local.write_text("[]")
+    with pytest.raises(ACCEPT.Refused, match="this checkout"):
+        pending.refuse_if_held()
+
+
+def test_a_face_with_its_configs_and_an_unannounced_input_is_not_blind(world):
+    nodes = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    face = nodes[0]
+    face.lamps = []
+    face.inputs = [{"short_address": 5, "instance_count": 1, "ha_device": "controller"}]
+    configs = {t: p for t, p in world.retained.items()
+               if t.endswith("/config") and CID_A not in t}
+    assert not ch.blind(face, configs)
+    face.lamps = [{"virtual_lamp_id": 1, "ha_entity_enabled": True}]
+    assert ch.blind(face, configs), "a node whose lamps have no config is blind beside its face"
+
+
+def test_an_entity_that_changed_during_the_read_and_a_node_that_does_not_retain_are_not_missing(
+        world):
+    before = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    after = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    before[0].lamps.append({"virtual_lamp_id": 7, "ha_entity_enabled": True})
+    configs = {t: p for t, p in world.retained.items() if t.endswith("/config")}
+    assert ch.check_missing(before, after, configs) == []
+    after[0].lamps.append({"virtual_lamp_id": 7, "ha_entity_enabled": True})
+    assert len(ch.check_missing(before, after, configs)) == 1
+    before[0].ha["retain_discovery"] = False
+    assert ch.check_missing(before, after, configs) == []
+
+
+def test_a_move_that_cannot_be_put_back_names_its_held_record(world, monkeypatch, capsys):
+    monkeypatch.setenv(ACCEPT.MOVE_ENV, "1")
+    monkeypatch.setattr(ch, "LiveTap", FakeTap(world))
+    original, calls = world.patch, []
+
+    def dying(base, path, body):
+        calls.append(body)
+        if len(calls) > 1:
+            raise requests.ConnectionError("node gone")
+        original(base, path, body)
+
+    world.patch = dying
+    assert ACCEPT.main(["move", "vl:1"]) == ACCEPT.INVALID
+    assert str(ACCEPT.Pending(world.cfg).path) in capsys.readouterr().err

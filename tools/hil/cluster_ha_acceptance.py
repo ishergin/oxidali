@@ -49,6 +49,7 @@ MOVE_TAP_BOUND_S = (TAP_ATTACH_S + 2 * (2 * MOVE_DEADLINE_S + REGISTRY_SETTLE_S)
 HANDOVER_TAP_BOUND_S = (TAP_ATTACH_S + 2 * HANDOVER_DEADLINE_S + HANDOVER_SETTLE_S
                         + RESTORE_DEADLINE_S + 4 * ch.SSH_SLACK_S)
 STATE_SUBPATH = Path("tools") / "hil" / "state"
+PENDING_SUBPATH = Path("cluster_ha") / "pending.json"
 GIT_SLACK_S = 10.0
 GREEN, RED, INVALID = 0, 1, 2
 ENTITY = re.compile(r"(vl|group|input):(\d+)|scene-select")
@@ -160,7 +161,8 @@ def judged(clients, broker, registry, sleep):
         return INVALID, ["Home Assistant's registry kept changing for %.0f s"
                          % REGISTRY_SETTLE_S], []
     findings = [f for n in nodes for f in ch.check_own_entities(n, second)]
-    findings += ch.check_face(nodes, second, availability) + ch.check_missing(nodes, second)
+    findings += ch.check_face(nodes, second, availability)
+    findings += ch.check_missing(nodes, observe(clients), second)
     findings += ch.check_device_blocks(nodes, second)
     orphans, unattributed = ch.check_orphans(nodes, second)
     findings += orphans + ch.check_registry(nodes, second, reg)
@@ -212,17 +214,20 @@ def shared_state_dir(cfg, run=subprocess.run):
         proc = run(["git", "-C", str(config_mod.HIL_ROOT), "rev-parse",
                     "--path-format=absolute", "--git-common-dir"],
                    capture_output=True, timeout=GIT_SLACK_S)
-    except (OSError, subprocess.TimeoutExpired):
-        return Path(cfg.state_dir)
-    common = proc.stdout.decode("utf-8", "replace").strip()
-    if proc.returncode != 0 or not common:
-        return Path(cfg.state_dir)
-    return Path(common).parent / STATE_SUBPATH
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Refused("git did not name the main checkout, where the restore record "
+                      "lives: %r" % exc)
+    common = Path(proc.stdout.decode("utf-8", "replace").strip() or ".")
+    if proc.returncode != 0 or not common.is_absolute():
+        raise Refused("git did not name the main checkout, where the restore record "
+                      "lives: exit %s, %r" % (proc.returncode, proc.stderr[:200]))
+    return common.parent / STATE_SUBPATH
 
 
 class Pending:
-    def __init__(self, cfg):
-        self.path = shared_state_dir(cfg) / "cluster_ha" / "pending.json"
+    def __init__(self, cfg, run=subprocess.run):
+        self.path = shared_state_dir(cfg, run) / PENDING_SUBPATH
+        self.local = Path(cfg.state_dir) / PENDING_SUBPATH
 
     def load(self):
         try:
@@ -235,6 +240,10 @@ class Pending:
             raise Refused("%s holds what an earlier write step has not put back: run "
                           "`cluster_ha_acceptance.py restore` first (tools/hil/CLUSTER_HA.md)"
                           % self.path)
+        if self.local.exists():
+            raise Refused("%s holds what a write step of this checkout has not put back: "
+                          "move it to %s and run `cluster_ha_acceptance.py restore`"
+                          % (self.local, self.path))
 
     def hold(self, steps):
         self.refuse_if_held()
@@ -500,6 +509,9 @@ def handover_legs(cfg, plan, tap_factory, shared, io):
 
 def restore(cfg, log=print):
     pending = Pending(cfg)
+    if not pending.path.exists() and pending.local.exists():
+        raise Refused("%s holds a record of this checkout: move it to %s first"
+                      % (pending.local, pending.path))
     if not pending.path.exists():
         log("cluster HA acceptance: nothing to restore (%s is absent)" % pending.path)
         return GREEN
@@ -544,7 +556,10 @@ def main(argv=None) -> int:
 def note_held(step):
     if step not in ("move", "handover"):
         return
-    path = Pending(config_mod.load()).path
+    try:
+        path = Pending(config_mod.load()).path
+    except Refused:
+        return
     if path.exists():
         print("cluster HA acceptance: %s still holds what this step did not put back: run "
               "`cluster_ha_acceptance.py restore`" % path, file=sys.stderr)
