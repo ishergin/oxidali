@@ -429,6 +429,7 @@ fn a_rule_following_the_cluster_s_availability_does_not_cost_the_new_face_its_su
     let mock = Arc::clone(&node.mock);
     let topic = availability.clone();
     assert!(remains_false_for(move || !mock.active_subscriptions().contains(&topic), QUIET), "the face keeps its availability subscription");
+    assert!(!node.mock.unsubscriptions().contains(&availability), "the rule's subscription is handed to the face, not unsubscribed");
     node.mock.deliver(&availability, b"offline");
     wait_until({ let mock = Arc::clone(&node.mock); let topic = availability.clone(); move || mock.published_on(&topic).len() >= 2 }, WAIT_S);
     assert_eq!(last_on(&node.mock, &availability).as_deref(), Some("online"));

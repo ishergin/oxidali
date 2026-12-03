@@ -165,7 +165,7 @@ impl RuleFollow {
         for topic in std::mem::take(&mut self.followed) {
             if filters.owns(&topic) {
                 log::warn!("mqtt: rule topic {topic} is one this bridge publishes now; no longer followed");
-                self.release(client, subscriptions, &topic);
+                self.give_up(client, subscriptions, filters, &topic);
                 self.own.push(topic);
             } else if filters.covers(&topic) {
                 self.give_up(client, subscriptions, filters, &topic);
