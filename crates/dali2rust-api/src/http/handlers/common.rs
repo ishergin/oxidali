@@ -56,6 +56,8 @@ pub fn publish_matrix_series(
 }
 
 pub const APPLY_WATCH_BUDGET_MS: u64 = 200;
+
+const ONE_APPLY: u32 = 1;
 const APPLY_WATCH_POLL: Duration = Duration::from_millis(10);
 
 pub fn serialize_or_log(val: &impl serde::Serialize) -> Vec<u8> {
@@ -425,7 +427,25 @@ where
         timeout_ms,
         frame,
     )?;
-    wait_apply_counter(load, before, 1, APPLY_WATCH_BUDGET_MS.min(timeout_ms))
+    wait_apply_counter(load, before, ONE_APPLY, APPLY_WATCH_BUDGET_MS.min(timeout_ms))
+}
+
+pub fn publish_batch_and_await_apply<F>(
+    publisher: &dali2rust_bus::BusPublisher,
+    slots: &Arc<crate::confirmation_bridge::PendingConfirmationSlots>,
+    timeout_ms: u64,
+    batch: Vec<(u64, dali2rust_bus::BusFrame)>,
+    applied: Option<F>,
+) -> Result<(), HttpResponse>
+where
+    F: Fn() -> u32,
+{
+    let before = applied.as_ref().map(|load| load());
+    crate::http::dispatcher::publish_batch_and_wait_for_success(publisher, slots, timeout_ms, batch)?;
+    match (applied, before) {
+        (Some(load), Some(before)) => wait_apply_counter(load, before, ONE_APPLY, APPLY_WATCH_BUDGET_MS.min(timeout_ms)),
+        _ => Ok(()),
+    }
 }
 
 pub fn wait_apply_counter<F>(

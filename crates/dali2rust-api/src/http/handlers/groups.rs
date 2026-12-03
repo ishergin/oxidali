@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{
-    dispatch_and_wait_for_success, publish_batch_and_wait_for_success, CorrelationIdAllocator,
+    dispatch_and_wait_for_success, CorrelationIdAllocator,
 };
 use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::group_state::{
@@ -29,10 +29,9 @@ use crate::http::handlers::common::{
     accepted_correlation_response, accepted_operation_response, cap_accepts_color_mode, json_err,
     json_stream_dto, parse_adapter_id, parse_json_body, parse_resource_id_param, parse_typed_body,
     write_json_array_items,
-    parse_metadata_name, wait_apply_counter, APPLY_WATCH_BUDGET_MS,
+    parse_metadata_name, publish_batch_and_await_apply,
 };
 
-const ONE_APPLY: u32 = 1;
 use crate::http::target_state_request::{GroupTargetRequest, TargetStateBody};
 use crate::http::types::HttpResponse;
 use crate::http::handlers::common::{check_body_keys, publish_apply_execute, reject_if_apply_active};
@@ -143,14 +142,10 @@ impl crate::http::handlers::common::MutatingHandler for GroupPatchHandler {
     }
 
     fn execute(&self, (adapter_id, group_id, data): Self::Validated) -> Result<(u8, u8), HttpResponse> {
-        let before = self.apply_watch.group_metadata_applied_load();
         let batch = self.build_batch(adapter_id, group_id, &data);
-        publish_batch_and_wait_for_success(&self.publisher, &self.slots, self.timeout_ms, batch)?;
-        if data.patch_mask != 0 {
-            let watch = Arc::clone(&self.apply_watch);
-            let budget_ms = APPLY_WATCH_BUDGET_MS.min(self.timeout_ms);
-            wait_apply_counter(move || watch.group_metadata_applied_load(), before, ONE_APPLY, budget_ms)?;
-        }
+        let watch = Arc::clone(&self.apply_watch);
+        let applied = (data.patch_mask != 0).then_some(move || watch.group_metadata_applied_load());
+        publish_batch_and_await_apply(&self.publisher, &self.slots, self.timeout_ms, batch, applied)?;
         Ok((adapter_id, group_id))
     }
 

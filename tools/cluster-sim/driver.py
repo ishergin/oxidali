@@ -404,7 +404,7 @@ def scenario_shared_wire(nodes, report):
             status, answer = origin.call("PUT", "/api/v1/cluster/channels/0/target-state", {"level": 50 + origin.index})
             time.sleep(2)
             row = {"origin": origin.index, "status": status, "answer": answer, **measured(nodes, before)}
-            if status != 200 or sum(frames) != 1:
+            if status != 200 or sum(row["frames_per_wire"]) != 1:
                 row["error"] = "expected one frame on the one wire"
             outcomes.append(row)
     finally:

@@ -7,7 +7,7 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::adapter_state::{AdapterHttpState, AdapterSettingsApplyWatch, AdaptersListBody};
-use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
+use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
@@ -15,7 +15,7 @@ use crate::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_adapter_route_id, parse_json_body,
-    wait_apply_counter, APPLY_WATCH_BUDGET_MS, MAX_NAME_BYTES,
+    publish_batch_and_await_apply, MAX_NAME_BYTES,
 };
 use crate::http::handlers::common::{require_get};
 
@@ -89,8 +89,6 @@ pub struct AdapterPatchData {
     scene_select_ha_device: Option<bool>,
 }
 
-const ONE_APPLY: u32 = 1;
-
 impl AdapterPatchHandler {
     fn frame(&self, target: u16, payload: impl Into<BusCommandPayload>) -> (u64, BusFrame) {
         let correlation_id = self.correlation.next_id();
@@ -135,13 +133,9 @@ impl crate::http::handlers::common::MutatingHandler for AdapterPatchHandler {
         if batch.is_empty() {
             return Ok(data.adapter_id);
         }
-        let before = self.apply_watch.adapter_settings_applied_load();
-        publish_batch_and_wait_for_success(&self.publisher, &self.slots, self.timeout_ms, batch)?;
-        if data.patch_mask != 0 {
-            let watch = Arc::clone(&self.apply_watch);
-            let budget_ms = APPLY_WATCH_BUDGET_MS.min(self.timeout_ms);
-            wait_apply_counter(move || watch.adapter_settings_applied_load(), before, ONE_APPLY, budget_ms)?;
-        }
+        let watch = Arc::clone(&self.apply_watch);
+        let applied = (data.patch_mask != 0).then_some(move || watch.adapter_settings_applied_load());
+        publish_batch_and_await_apply(&self.publisher, &self.slots, self.timeout_ms, batch, applied)?;
         Ok(data.adapter_id)
     }
 

@@ -212,6 +212,7 @@ impl RuleFollow {
         let stale: Vec<String> = self.subscribed.iter().filter(carried).cloned().collect();
         for topic in stale {
             if filters.subscribes(&topic) {
+                subscriptions.forget(&topic);
                 self.subscribed.retain(|held| *held != topic);
             } else {
                 self.release(client, subscriptions, &topic);
@@ -344,6 +345,24 @@ mod tests {
         assert_eq!(mock.unsubscriptions(), wanted, "the subscription the face's filter carries is given up once the link takes it");
         follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
         assert_eq!(mock.unsubscriptions().len(), 1, "once");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn a_rule_subscription_the_face_subscribes_itself_is_handed_over_not_unsubscribed() {
+        let face = FaceTopics::new("homeassistant", "dali", 7);
+        let own_filter = face.command_subscriptions().into_iter().next().expect("the face subscribes something");
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = vec![own_filter.clone()];
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        assert!(subscriptions.holds(&own_filter));
+        mock.set_connected(false);
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        mock.set_connected(true);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert!(mock.unsubscriptions().is_empty(), "the face's own filter is never unsubscribed");
+        assert!(!subscriptions.holds(&own_filter), "so the face subscribes it afresh at its own quality of service");
         assert!(follow.complete(&wanted));
     }
 

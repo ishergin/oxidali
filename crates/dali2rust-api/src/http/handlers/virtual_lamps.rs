@@ -11,7 +11,7 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
+use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::resource_surface::{declare_handler_shell, declare_read_handler};
 use crate::http::types::HttpResponse;
@@ -21,14 +21,13 @@ use crate::http::virtual_lamp_state::{
 
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_adapter_id, parse_json_body, parse_resource_id_param,
-    parse_typed_body, wait_apply_counter, APPLY_WATCH_BUDGET_MS, vl_cap_supports_color_mode, publish_and_await_apply, write_json_array_items,
+    parse_typed_body, publish_batch_and_await_apply, vl_cap_supports_color_mode, publish_and_await_apply, write_json_array_items,
     MAX_SHORT_ADDRESS,
     parse_metadata_name,
 };
 use crate::http::target_state_request::{TargetRequest, TargetStateBody};
 
 const MAX_LAMP_ID: u16 = 63;
-const ONE_APPLY: u32 = 1;
 
 fn parse_lamp_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
     parse_resource_id_param(params, "lamp_id", MAX_LAMP_ID)
@@ -137,14 +136,10 @@ impl crate::http::handlers::common::MutatingHandler for VirtualLampPatchHandler 
     }
 
     fn execute(&self, (aid, lid, data): (u8, u8, VlPatchData)) -> Result<(u8, u8), HttpResponse> {
-        let before = self.apply_watch.virtual_lamp_metadata_applied_load();
         let batch = self.build_batch(aid, lid, &data);
-        publish_batch_and_wait_for_success(&self.publisher, &self.slots, self.timeout_ms, batch)?;
-        if data.patch_mask != 0 {
-            let watch = Arc::clone(&self.apply_watch);
-            let budget_ms = APPLY_WATCH_BUDGET_MS.min(self.timeout_ms);
-            wait_apply_counter(move || watch.virtual_lamp_metadata_applied_load(), before, ONE_APPLY, budget_ms)?;
-        }
+        let watch = Arc::clone(&self.apply_watch);
+        let applied = (data.patch_mask != 0).then_some(move || watch.virtual_lamp_metadata_applied_load());
+        publish_batch_and_await_apply(&self.publisher, &self.slots, self.timeout_ms, batch, applied)?;
         Ok((aid, lid))
     }
 
