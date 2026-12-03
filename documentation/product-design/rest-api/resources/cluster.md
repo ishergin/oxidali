@@ -303,7 +303,7 @@
 | Номер записи уже занят | `409 conflict`, `message: cluster_number_taken` |
 | Все 16 номеров блока заняты | `409 conflict`, `message: cluster_block_full` |
 | Ревизия в `PATCH` или `DELETE` записи не текущая | `409 conflict`, `message: cluster_stale_revision` |
-| Смена номера узла, пока узел держит записи (кроме ухода из пары) — сначала удалить записи | `409 conflict`, `message: cluster_node_number_pinned` |
+| Смена номера узла, пока узел держит записи — сначала удалить записи | `409 conflict`, `message: cluster_node_number_pinned`; уход из пары: `cluster_node_redundant` |
 | Случайное число новой записи совпало с числом живой записи того же вида; повтор `POST` берёт другое | `409 conflict`, `message: cluster_nonce_taken` |
 | Записи с таким номером нет ни в реестре, ни в сведениях её домашнего узла | `404 not_found` |
 | Номер записи в пути вне `0..127` | `400 invalid_resource_id` |

@@ -100,6 +100,7 @@ test('each conflict the controller names lands on its own field, in words', () =
     ['wire_names_this_node', 'wire_same_as', /own bus/],
     ['wire_protection_required', 'wire_protection', /foreign master/],
     ['cluster_node_number_pinned', 'node_number', /home of channels or scenes/],
+    ['cluster_node_redundant', 'node_number', /redundancy off/],
   ]
   for (const [message, field, words] of cases) {
     const r = refusalOf(409, 'conflict', message)

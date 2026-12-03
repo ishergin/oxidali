@@ -23,7 +23,7 @@ export type RecordKind = 'channel' | 'scene'
 export type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
 
 export interface NameQueue {
-  enqueue(key: string, task: () => Promise<void>): void
+  enqueue(key: string, task: () => Promise<void>, requests?: number): void
   shared<T>(key: string, task: () => Promise<T>, requests?: number): Promise<T>
   run<T>(task: () => Promise<T>, requests?: number): Promise<T>
   drop(key: string): void
@@ -82,9 +82,9 @@ export function nameQueue(timeoutMs: number = READ_TIMEOUT_MS): NameQueue {
     waiting.set(key, done)
     return done
   }
-  const enqueue = (key: string, task: () => Promise<void>) => {
+  const enqueue = (key: string, task: () => Promise<void>, requests = 1) => {
     if (waiting.has(key)) return
-    void shared(key, task).catch(() => undefined)
+    void shared(key, task, requests).catch(() => undefined)
   }
   return { enqueue, shared, run, drop: (key) => void waiting.delete(key), stop: () => void (stopped = true) }
 }
@@ -160,7 +160,7 @@ export function nameReads(
       } finally {
         flying.delete(key)
       }
-    })
+    }, requests)
   const records = () =>
     read(RECORDS_KEY, RECORD_KINDS, async (current) => {
       const channels = await load.records('channel')

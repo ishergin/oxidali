@@ -424,3 +424,25 @@ test('an answer that comes after its deadline does not land over a newer read, a
   const held = names.get().lamps.get(3) as unknown as { items: ClusterLamp[] }
   assert.equal(held.items[0].name, 'Новое')
 })
+
+test('a read of two requests has the queue for two deadlines, and nothing starts before it ends', async () => {
+  const names = store()
+  const log: string[] = []
+  const load: NameLoaders = {
+    records: async (kind) => {
+      log.push(kind)
+      await new Promise((r) => setTimeout(r, 4))
+      return (kind === 'channel' ? [CH2] : [CS0]) as ClusterRecord[]
+    },
+    node: async (kind, n) => {
+      log.push(`${kind}:${n}`)
+      return lampsOf('Стол')
+    },
+  }
+  const reads = nameReads(names.setNames, nameQueue(5), load, () => true, 5)
+  reads.records()
+  reads.node('lamps', 1)
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(log, ['channel', 'scene', 'lamps:1'])
+  assert.deepEqual(names.get().channels, [CH2])
+})

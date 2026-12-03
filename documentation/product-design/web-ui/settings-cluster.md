@@ -77,6 +77,7 @@
 | `wire_names_this_node` | провод DALI |
 | `wire_protection_required` | защита от петель |
 | `cluster_node_number_pinned` | номер узла |
+| `cluster_node_redundant` | номер узла |
 
 `422 invalid_value` и `controller_standby` поля не называют и остаются в полосе. Номер,
 порт и длина имени проверяются до отправки, поэтому `422` с экрана не приходит.
