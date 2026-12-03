@@ -64,7 +64,8 @@ class Node:
         while time.time() < deadline:
             with open(log, "rb") as handle:
                 handle.seek(before)
-                for text in handle.read().decode(errors="replace").splitlines():
+                whole = handle.read().decode(errors="replace").rpartition("\n")[0]
+                for text in whole.splitlines():
                     found = pattern.search(text)
                     if found:
                         return found
@@ -216,6 +217,7 @@ def scenario_one_group(nodes, report):
     all_at = lambda level: (lambda levels: all(levels.get(short) == level for short in everyone))
     lit = lambda levels: all(levels.get(short, 0) > 0 for short in everyone)
     steps = []
+    steps.append(command(nodes, nodes[0], 0, {"power": "off"}, all_at(0)))
     steps.append(command(nodes, nodes[0], 0, {"power": "on"}, lit))
     steps.append(command(nodes, nodes[3 % len(nodes)], 0, {"level": 128}, all_at(128)))
     for _ in range(5):

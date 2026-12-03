@@ -15,7 +15,7 @@ start_one() {
   local dir="$run/n$i" address="$SUBNET.$((FIRST_HOST + i))"
   mkdir -p "$dir/data"
   [[ -p "$dir/ctl" ]] || mkfifo "$dir/ctl"
-  setsid nohup env DALI_SIM_NODE_DIR="$dir" bash -c 'exec sleep infinity >"$1"' holder "$dir/ctl" 2>/dev/null &
+  setsid nohup env DALI_SIM_NODE_DIR="$dir" bash -c 'exec sleep infinity >"$1"' holder "$dir/ctl" >/dev/null 2>&1 &
   echo $! >"$dir/holder.pid"
   setsid nohup ip netns exec "dalisim$i" env \
     DALI_SIM_NODE_DIR="$dir" \

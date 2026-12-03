@@ -41,12 +41,15 @@ WAIT_POLL_S = 2.0
 MOVE_DEADLINE_S = 60.0
 CONSENSUS_DEADLINE_S = 30.0
 HANDOVER_DEADLINE_S = 120.0
+HANDOVER_SETTLE_S = 20.0
 RESTORE_DEADLINE_S = 60.0
 TAP_ATTACH_S = 30.0
 MOVE_TAP_BOUND_S = (TAP_ATTACH_S + 2 * (2 * MOVE_DEADLINE_S + REGISTRY_SETTLE_S)
                     + RESTORE_DEADLINE_S + 4 * ch.SSH_SLACK_S)
-HANDOVER_TAP_BOUND_S = (TAP_ATTACH_S + 2 * HANDOVER_DEADLINE_S + RESTORE_DEADLINE_S
-                        + 4 * ch.SSH_SLACK_S)
+HANDOVER_TAP_BOUND_S = (TAP_ATTACH_S + 2 * HANDOVER_DEADLINE_S + HANDOVER_SETTLE_S
+                        + RESTORE_DEADLINE_S + 4 * ch.SSH_SLACK_S)
+STATE_SUBPATH = Path("tools") / "hil" / "state"
+GIT_SLACK_S = 10.0
 GREEN, RED, INVALID = 0, 1, 2
 ENTITY = re.compile(r"(vl|group|input):(\d+)|scene-select")
 ROUTES = {"vl": "virtual-lamps", "group": "groups", "input": "input-devices"}
@@ -143,10 +146,13 @@ def judged(clients, broker, registry, sleep):
     if face is not None and face not in {n.number for n in nodes}:
         return INVALID, ["INCONCLUSIVE: node %s publishes the cluster but was not inspected "
                          "(--extra-node)" % face], []
-    first, availability = retained(broker, nodes)
+    first, earlier = retained(broker, nodes)
     sleep(SNAPSHOT_GAP_S)
-    second, _ = retained(broker, nodes)
+    second, availability = retained(broker, nodes)
     invalid = ch.validity(nodes, first, second)
+    if earlier != availability:
+        invalid.append("the cluster availability changed between two reads: %r, then %r"
+                       % (earlier, availability))
     if invalid:
         return INVALID, invalid, []
     reg = settled_registry(registry)
@@ -154,7 +160,7 @@ def judged(clients, broker, registry, sleep):
         return INVALID, ["Home Assistant's registry kept changing for %.0f s"
                          % REGISTRY_SETTLE_S], []
     findings = [f for n in nodes for f in ch.check_own_entities(n, second)]
-    findings += ch.check_face(nodes, second, availability)
+    findings += ch.check_face(nodes, second, availability) + ch.check_missing(nodes, second)
     findings += ch.check_device_blocks(nodes, second)
     orphans, unattributed = ch.check_orphans(nodes, second)
     findings += orphans + ch.check_registry(nodes, second, reg)
@@ -199,9 +205,24 @@ class Entity:
         return re.compile(OBJECT_IDS[self.kind] % (adapter, self.number))
 
 
+def shared_state_dir(cfg, run=subprocess.run):
+    if Path(cfg.state_dir) != config_mod.HIL_ROOT / "state":
+        return Path(cfg.state_dir)
+    try:
+        proc = run(["git", "-C", str(config_mod.HIL_ROOT), "rev-parse",
+                    "--path-format=absolute", "--git-common-dir"],
+                   capture_output=True, timeout=GIT_SLACK_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return Path(cfg.state_dir)
+    common = proc.stdout.decode("utf-8", "replace").strip()
+    if proc.returncode != 0 or not common:
+        return Path(cfg.state_dir)
+    return Path(common).parent / STATE_SUBPATH
+
+
 class Pending:
     def __init__(self, cfg):
-        self.path = Path(cfg.state_dir) / "cluster_ha" / "pending.json"
+        self.path = shared_state_dir(cfg) / "cluster_ha" / "pending.json"
 
     def load(self):
         try:
@@ -401,13 +422,16 @@ def face_is(clients, number):
     return not disagreement and face == number
 
 
-def handover_leg(clients, tap, t0, shared, availability, wanted):
+def handover_leg(clients, wanted):
     reached = wait_until(patiently(lambda: face_is(clients, wanted)), HANDOVER_DEADLINE_S,
                          interval_s=WAIT_POLL_S)
-    out = [] if reached else ["node %s did not become the face within %.0f s"
-                              % (wanted, HANDOVER_DEADLINE_S)]
-    out += ["%s retracted during the hand-over" % m.topic
-            for m in tap.since(t0, set(shared)) if m.empty]
+    return [] if reached else ["node %s did not become the face within %.0f s"
+                               % (wanted, HANDOVER_DEADLINE_S)]
+
+
+def tap_verdict(tap, t0, shared, availability):
+    out = ["%s retracted during the hand-over" % m.topic
+           for m in tap.since(t0, set(shared)) if m.empty]
     out += ["the cluster availability went %r during the hand-over" % m.payload
             for m in tap.since(t0, {availability}) if m.payload != ch.ONLINE]
     return out
@@ -419,12 +443,11 @@ def shared_restored(broker, nodes, shared):
     out = [] if availability == ch.ONLINE else ["cluster availability is %r" % availability]
     if face_now != shared:
         out.append("the cluster configs differ from before: %s"
-                   % sorted(set(face_now) ^ set(shared)
-                            | {t for t in set(face_now) & set(shared) if face_now[t] != shared[t]}))
+                   % ch.changed_topics(shared, face_now))
     return out
 
 
-def run_handover(cfg, args, broker, tap_factory, log=print):
+def run_handover(cfg, args, broker, tap_factory, log=print, sleep=time.sleep):
     gate(HANDOVER_ENV)
     pending = Pending(cfg)
     pending.refuse_if_held()
@@ -442,17 +465,19 @@ def run_handover(cfg, args, broker, tap_factory, log=print):
     findings = []
     try:
         findings += handover_legs(cfg, (clients, nodes, face, successor), tap_factory, shared,
-                                  log)
+                                  (log, sleep))
     finally:
         back = put_back(face_client, step, log)
         if not back:
             pending.clear()
         findings += back
-    return (RED if findings else GREEN), findings + shared_restored(broker, nodes, shared)
+    findings += shared_restored(broker, nodes, shared)
+    return (RED if findings else GREEN), findings
 
 
-def handover_legs(cfg, plan, tap_factory, shared, log):
+def handover_legs(cfg, plan, tap_factory, shared, io):
     clients, nodes, face, successor = plan
+    log, sleep = io
     face_client, availability = client_for(cfg, face.base), availability_topic(nodes)
     findings = []
     with tap_factory(cfg, [config_filter(nodes), availability], HANDOVER_TAP_BOUND_S) as tap:
@@ -462,13 +487,14 @@ def handover_legs(cfg, plan, tap_factory, shared, log):
                 % (face.number, successor.number))
             t0 = time.monotonic()
             face_client._req("PATCH", "settings/home-assistant", {"show_cluster": False})
-            findings += handover_leg(clients, tap, t0, shared, availability, successor.number)
+            findings += handover_leg(clients, successor.number)
         finally:
             log("show_cluster back on on node %s" % face.number)
-            t1 = time.monotonic()
             face_client._req("PATCH", "settings/home-assistant", {"show_cluster": True})
-            findings += handover_leg(clients, tap, t1, shared, availability, face.number)
+            findings += handover_leg(clients, face.number)
+        sleep(HANDOVER_SETTLE_S)
         tap.verify()
+        findings += tap_verdict(tap, t0, shared, availability)
     return findings
 
 
@@ -501,13 +527,27 @@ def main(argv=None) -> int:
         parser.error("move needs an entity")
     try:
         return run_step(args)
-    except (Refused,) + UNREADABLE as exc:
+    except Refused as exc:
         print("cluster HA acceptance: INVALID — %s" % (exc,), file=sys.stderr)
+        return INVALID
+    except UNREADABLE as exc:
+        print("cluster HA acceptance: INVALID — %s" % (exc,), file=sys.stderr)
+        note_held(args.step)
         return INVALID
     except Exception:
         print("cluster HA acceptance: INVALID — the toolkit failed:\n%s"
               % traceback.format_exc(), file=sys.stderr)
+        note_held(args.step)
         return INVALID
+
+
+def note_held(step):
+    if step not in ("move", "handover"):
+        return
+    path = Pending(config_mod.load()).path
+    if path.exists():
+        print("cluster HA acceptance: %s still holds what this step did not put back: run "
+              "`cluster_ha_acceptance.py restore`" % path, file=sys.stderr)
 
 
 def run_step(args):

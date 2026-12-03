@@ -444,12 +444,13 @@ def test_the_report_shows_used_against_the_stack(tmp_path):
 
 CENSUS_0_1_1167 = (
     "2026-11-08T05:52:05.000 I (55804817) dali2rust_firmware::composition: task stack "
-    "hwm (B free, 38 tasks): log-uart=1912 dali-sniff=5620 bus_task=6156 "
+    "hwm (B free, 40 tasks): log-uart=1912 dali-sniff=5620 bus_task=6156 "
     "dali_worker=6704 registry_worker=7572 mqtt_worker=5120 ota-worker=1740 "
     "arb-supervisor=1432 operation_tracker_worker=6640 apply_orchestrator=6544 "
     "fanout_projector_worker=6036 sniffer_translator_worker=6400 hcl-scheduler=5608 "
     "poller=5784 rules-worker=8192 arbitration=2380 replication=6344 "
-    "confirm-bridge=6868 display_worker=4464 ws_worker=5564 ip-watch=7060 "
+    "confirm-bridge=6868 display_worker=4464 cluster_rx=6004 cluster_tx=1984 "
+    "ws_worker=5564 ip-watch=7060 "
     "census=1340 ws-client=6800 ws-reader=6016 ws-client=6792 ws-reader=5912 "
     "ws-client=6812 ws-reader=6012 IDLE0=3588 IDLE1=3660 ipc0=604 ipc1=596 "
     "esp_timer=3596 Tmr Svc=1588 tiT=2508 sys_evt=2788 | observed: "
