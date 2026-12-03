@@ -65,11 +65,9 @@ pub trait ClusterRecordReadPort: Send + Sync {
 
     fn cluster_tombstone(
         &self,
-        _kind: dali2rust_contracts::msg::ClusterRecordKind,
-        _number: u8,
-    ) -> Option<dali2rust_contracts::msg::ClusterBirthMark> {
-        None
-    }
+        kind: dali2rust_contracts::msg::ClusterRecordKind,
+        number: u8,
+    ) -> Option<dali2rust_contracts::msg::ClusterBirthMark>;
 }
 
 pub trait ClusterCopyReadPort: Send + Sync {

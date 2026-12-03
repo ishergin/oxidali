@@ -213,6 +213,10 @@ impl ClusterRecordReadPort for Own {
     fn cluster_generation(&self, _kind: ClusterRecordKind, _number: u8) -> u32 {
         self.0.map_or(0, |mark| mark.generation)
     }
+
+    fn cluster_tombstone(&self, _kind: ClusterRecordKind, _number: u8) -> Option<dali2rust_contracts::msg::ClusterBirthMark> {
+        None
+    }
 }
 
 #[test]

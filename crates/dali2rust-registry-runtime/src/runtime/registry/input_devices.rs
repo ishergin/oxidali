@@ -434,8 +434,9 @@ impl RegistryStore {
         now_ms: u64,
     ) -> bool {
         let key = (progress.registry_adapter_id, progress.short_address);
+        let held = self.input_devices_held();
         let mut g = self.write_inner();
-        let born = !g.input_devices.contains_key(&key);
+        let born = !held && !g.input_devices.contains_key(&key);
         let Some(record) = admit_input_device(&mut g.input_devices, key, progress.presence_unproven)
         else {
             return false;

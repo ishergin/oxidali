@@ -270,6 +270,19 @@ fn a_unit_of_a_redundant_pair_trusts_no_record_it_carried_across_a_start() {
 }
 
 #[test]
+fn a_reload_after_an_import_leaves_what_a_redundant_unit_delivered_since_its_start() {
+    let slices = ProbeStore::default();
+    store_in_cluster(HOME, &[]).flush_dirty_slices(&slices);
+    let paired = restarted_from(&slices, true);
+    moved(&paired, 0, Entity::Lamp(1), HaHome::Controller);
+    paired.flush_dirty_slices(&slices);
+    paired.hydrate_from_store(&slices, 2);
+    assert_eq!(paired.ha_placement(0, Entity::Lamp(1)).delivered, Some(HaHome::Controller), "a reload is not a start");
+    moved(&paired, 0, Entity::Group(2), HaHome::Controller);
+    assert_eq!(paired.ha_placement(0, Entity::Lamp(1)).delivered, Some(HaHome::Controller), "and the next record drops nothing");
+}
+
+#[test]
 fn a_redundancy_setting_still_unread_holds_the_bridge() {
     let store = store_in_cluster(HOME, &[]);
     store.dirty.withheld.settle(SliceKey::RedundancySettings, true);

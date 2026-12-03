@@ -193,6 +193,11 @@ impl RegistryStore {
         self.dirty.held().holds(SliceKey::VirtualLamps { adapter_id })
     }
 
+    pub(crate) fn input_devices_held(&self) -> bool {
+        let held = self.dirty.held();
+        (0..SliceKey::INPUT_DEVICE_BANKS).any(|bank| held.holds(SliceKey::InputDevices { bank }))
+    }
+
     pub(crate) fn carry_accept_single_lamps(&self) -> Carry {
         let carry = self.carry_once();
         if carry == Carry::Waiting {

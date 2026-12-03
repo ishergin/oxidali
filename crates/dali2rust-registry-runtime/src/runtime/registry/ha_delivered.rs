@@ -38,6 +38,7 @@ pub(crate) struct HaDelivered {
     rows: BTreeMap<u8, Row>,
     forgotten: bool,
     carried: bool,
+    read: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +124,7 @@ impl HaDelivered {
     }
 
     fn record(&mut self, adapter_id: u8, entity: Entity, home: Option<HaHome>, reading: Reading) -> bool {
+        self.read = true;
         let before = self.clone();
         if !self.trusted(reading) {
             self.rows.clear();
@@ -240,7 +242,7 @@ fn stored_delivered(slice: &PersistableHaDeliveredSlice) -> Option<HaDelivered> 
         }
     }
     rows.retain(|_, row: &mut Row| !row.is_empty());
-    Some(HaDelivered { identity: slice.identity, tag: slice.cluster_tag, rows, forgotten: false, carried: true })
+    Some(HaDelivered { identity: slice.identity, tag: slice.cluster_tag, rows, forgotten: false, carried: true, read: true })
 }
 
 pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDeliveredSlice, StoreError> {
@@ -252,10 +254,11 @@ pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDelivered
 }
 
 pub(crate) fn hydrate_ha_delivered_inner(inner: &mut Inner, slice: &PersistableHaDeliveredSlice) {
-    if inner.ha_delivered.forgotten {
+    if inner.ha_delivered.forgotten || inner.ha_delivered.read {
         return;
     }
     inner.ha_delivered = stored_delivered(slice).unwrap_or_default();
+    inner.ha_delivered.read = true;
 }
 
 #[cfg(test)]
