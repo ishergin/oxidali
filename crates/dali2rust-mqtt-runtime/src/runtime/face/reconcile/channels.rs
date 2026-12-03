@@ -55,15 +55,16 @@ impl FaceSync {
         let held = self.channels.get(&number).is_some_and(|shown| shown.topic == topic);
         let loading = live.is_none() && out.ports.cluster.info.info_behind(home_node(number));
         let stateless = live.is_some() || loading;
-        let buried = held || (self.spend_publish(out, &topic, "", true) && (stateless || self.bury_state(out, number)));
+        let state = (!stateless).then(|| self.topics.channel_topic(number, "state"));
+        let buried = held || self.retract(out, &topic, state.as_deref());
         if buried && !loading {
             self.buried.insert(number, mark);
         }
         buried
     }
 
-    fn bury_state(&mut self, out: &mut HaOut<'_>, number: u8) -> bool {
-        self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
+    fn retract(&mut self, out: &mut HaOut<'_>, config: &str, state: Option<&str>) -> bool {
+        self.spend_publish(out, config, "", true) && state.is_none_or(|state| self.spend_publish(out, state, "", true))
     }
 
     #[inline(never)]
@@ -93,7 +94,7 @@ impl FaceSync {
             return true;
         };
         let state_topic = self.topics.channel_topic(number, "state");
-        let retracted = self.spend_publish(out, &mark.topic, "", true) && self.spend_publish(out, &state_topic, "", true);
+        let retracted = self.retract(out, &mark.topic, Some(&state_topic));
         if retracted {
             self.channels.remove(&number);
         }
@@ -112,8 +113,8 @@ impl FaceSync {
     }
 
     fn show_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, scenes: &[ClusterRecordDto], view: &ClusterView<'_>) -> bool {
-        self.scene_homes = homes_of(scenes) | self.unsettled(view, self.scene_homes);
-        if self.scene_homes & !announced_homes(out) != 0 {
+        self.mask.scene_homes = homes_of(scenes) | self.unsettled(view, self.mask.scene_homes);
+        if self.mask.scene_homes & !announced_homes(out) != 0 {
             return false;
         }
         let config = face_scene_select_discovery_json(&self.topics, &self.device(), scenes);
@@ -134,15 +135,15 @@ impl FaceSync {
     }
 
     fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, view: &ClusterView<'_>) -> bool {
-        if self.doubt || self.adopting != 0 || self.scene_homes == 0 || self.unsettled(view, self.scene_homes) != 0 {
+        if self.mask.doubt || self.mask.adopting != 0 || self.mask.scene_homes == 0 || self.unsettled(view, self.mask.scene_homes) != 0 {
             return true;
         }
         let state_topic = self.topics.scene_select_topic("state");
-        let retracted = self.spend_publish(out, topic, "", true) && self.spend_publish(out, &state_topic, "", true);
+        let retracted = self.retract(out, topic, Some(&state_topic));
         if retracted {
             self.scenes = None;
             self.scene_state_owed = false;
-            self.scene_homes = 0;
+            self.mask.scene_homes = 0;
         }
         retracted
     }
@@ -166,7 +167,7 @@ impl FaceSync {
 
     fn settled(&self, view: &ClusterView<'_>, node: u8) -> bool {
         let index = usize::from(node);
-        let fresh = || match self.inherited.get(index).copied().flatten() {
+        let fresh = || match self.mask.inherited.get(index).copied().flatten() {
             Some(adopted) => self.records.get(index).copied().flatten().is_some_and(|(_, set)| set != adopted),
             None => true,
         };

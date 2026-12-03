@@ -127,6 +127,10 @@ impl BridgeFilters {
         self.own.extend(face.published_topic_filters());
     }
 
+    fn subscribes(&self, topic: &str) -> bool {
+        self.commands.iter().any(|filter| filter == topic)
+    }
+
     fn covers(&self, topic: &str) -> bool {
         self.commands.iter().any(|filter| topic_filter_matches(filter, topic))
     }
@@ -160,10 +164,11 @@ impl RuleFollow {
         self.own.retain(|topic| filters.owns(topic));
         for topic in std::mem::take(&mut self.followed) {
             if filters.owns(&topic) {
-                let _ = self.release(client, subscriptions, &topic);
+                log::warn!("mqtt: rule topic {topic} is one this bridge publishes now; no longer followed");
+                self.release(client, subscriptions, &topic);
                 self.own.push(topic);
             } else if filters.covers(&topic) {
-                let _ = self.release(client, subscriptions, &topic);
+                self.release(client, subscriptions, &topic);
                 self.followed.push(topic);
             } else if self.subscribed.contains(&topic) {
                 self.followed.push(topic);
@@ -178,6 +183,7 @@ impl RuleFollow {
         wanted: &[String],
         filters: &BridgeFilters,
     ) -> u32 {
+        self.release_carried(client, subscriptions, filters);
         let mut followed = std::mem::take(&mut self.followed);
         followed.retain(|topic| wanted.contains(topic) || !self.release(client, subscriptions, topic));
         self.followed = followed;
@@ -199,6 +205,18 @@ impl RuleFollow {
             }
         }
         refused
+    }
+
+    fn release_carried(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters) {
+        let carried = |topic: &&String| filters.owns(topic) || filters.covers(topic);
+        let stale: Vec<String> = self.subscribed.iter().filter(carried).cloned().collect();
+        for topic in stale {
+            if filters.subscribes(&topic) {
+                self.subscribed.retain(|held| *held != topic);
+            } else {
+                self.release(client, subscriptions, &topic);
+            }
+        }
     }
 
     fn release(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, topic: &str) -> bool {
@@ -307,6 +325,25 @@ mod tests {
         let mut held = mock.active_subscriptions();
         held.sort();
         assert_eq!(held, wanted, "a topic the face no longer covers is subscribed again");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn an_unsubscribe_refused_at_a_switch_is_sent_again_on_the_next_pass() {
+        const COVERED: &str = "dali/dali-cluster-00000007/ch/3/set";
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = topics(&[COVERED]);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        mock.set_connected(false);
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert!(mock.unsubscriptions().is_empty(), "the link refused the unsubscribe");
+        mock.set_connected(true);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions(), wanted, "the subscription the face's filter carries is given up once the link takes it");
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions().len(), 1, "once");
         assert!(follow.complete(&wanted));
     }
 

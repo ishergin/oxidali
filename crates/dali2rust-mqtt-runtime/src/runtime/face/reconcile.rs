@@ -46,13 +46,22 @@ struct ChannelMark {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct FaceMemory {
-    tag: u32,
+struct SceneMask {
     scene_homes: u8,
     inherited: [Option<Option<u32>>; NODES],
     doubt: bool,
     adopt_due: bool,
     adopting: u8,
+}
+
+impl SceneMask {
+    const UNTAKEN: Self = Self { scene_homes: 0, inherited: [None; NODES], doubt: false, adopt_due: true, adopting: 0 };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FaceMemory {
+    tag: u32,
+    mask: SceneMask,
 }
 
 pub(crate) struct FaceSync {
@@ -74,12 +83,8 @@ pub(crate) struct FaceSync {
     scenes_due: bool,
     scenes: Option<u64>,
     scene_state_owed: bool,
-    scene_homes: u8,
+    mask: SceneMask,
     homes: HomesStatement,
-    adopt_due: bool,
-    adopting: u8,
-    inherited: [Option<Option<u32>>; NODES],
-    doubt: bool,
     buried: HashMap<u8, ClusterBirthMark>,
 }
 
@@ -104,34 +109,19 @@ impl FaceSync {
             scenes_due: true,
             scenes: None,
             scene_state_owed: false,
-            scene_homes: 0,
+            mask: SceneMask::UNTAKEN,
             homes: HomesStatement::default(),
-            adopt_due: true,
-            adopting: 0,
-            inherited: [None; NODES],
-            doubt: false,
             buried: HashMap::new(),
         })
     }
 
     pub(crate) fn memory(&self) -> FaceMemory {
-        FaceMemory {
-            tag: self.identity.tag,
-            scene_homes: self.scene_homes,
-            inherited: self.inherited,
-            doubt: self.doubt,
-            adopt_due: self.adopt_due,
-            adopting: self.adopting,
-        }
+        FaceMemory { tag: self.identity.tag, mask: self.mask }
     }
 
     pub(crate) fn following(mut self: Box<Self>, held: Option<FaceMemory>) -> Box<Self> {
         if let Some(held) = held.filter(|held| held.tag == self.identity.tag) {
-            self.scene_homes = held.scene_homes;
-            self.inherited = held.inherited;
-            self.doubt = held.doubt;
-            self.adopt_due = held.adopt_due;
-            self.adopting = held.adopting;
+            self.mask = held.mask;
         }
         self
     }
@@ -159,11 +149,11 @@ impl FaceSync {
         self.wake = false;
         if due {
             self.checked_ms = Some(now_ms);
-            if announced_homes(out) != self.scene_homes {
+            if announced_homes(out) != self.mask.scene_homes {
                 self.homes.forget();
             }
         }
-        if core::mem::take(&mut self.adopt_due) {
+        if core::mem::take(&mut self.mask.adopt_due) {
             self.adopt_all(out);
         }
         self.settle_awaited(out);
@@ -186,7 +176,7 @@ impl FaceSync {
             return;
         }
         if info.info_behind(from) {
-            self.adopting |= node_bit(from);
+            self.mask.adopting |= node_bit(from);
         }
         self.take_homes(out, info.scene_select_homes(from));
     }
@@ -195,31 +185,31 @@ impl FaceSync {
         let info = out.ports.cluster.info.as_ref();
         for node in (0..CLUSTER_NODE_COUNT).filter(|node| homes & node_bit(*node) != 0) {
             let held = info.node_info(node).and_then(|held| held.set);
-            if let Some(slot) = self.inherited.get_mut(usize::from(node)) {
+            if let Some(slot) = self.mask.inherited.get_mut(usize::from(node)) {
                 *slot = Some(held);
             }
         }
-        self.scene_homes |= homes;
+        self.mask.scene_homes |= homes;
     }
 
     fn settle_awaited(&mut self, out: &HaOut<'_>) {
-        let adopting = self.adopting;
+        let adopting = self.mask.adopting;
         for node in (0..CLUSTER_NODE_COUNT).filter(|node| adopting & node_bit(*node) != 0) {
             let info = out.ports.cluster.info.as_ref();
             if info.info_behind(node) {
                 continue;
             }
-            self.adopting &= !node_bit(node);
-            self.doubt |= info.node_info(node).is_none();
+            self.mask.adopting &= !node_bit(node);
+            self.mask.doubt |= info.node_info(node).is_none();
         }
     }
 
     fn state_homes(&mut self, ports: &MqttWorkerPorts, now_ms: u32) {
-        if !self.homes.due(self.scene_homes, now_ms) {
+        if !self.homes.due(self.mask.scene_homes, now_ms) {
             return;
         }
-        let queued = publish_command_unreported(ports, ClusterSceneSelectHomesCommand { homes: self.scene_homes });
-        if self.homes.note(self.scene_homes, queued, now_ms) {
+        let queued = publish_command_unreported(ports, ClusterSceneSelectHomesCommand { homes: self.mask.scene_homes });
+        if self.homes.note(self.mask.scene_homes, queued, now_ms) {
             log::warn!("mqtt: the scene select's homes wait for the bus ingress");
         }
     }
@@ -232,7 +222,7 @@ impl FaceSync {
             self.channels_due = u128::MAX;
             self.scenes_due = true;
             if read.is_some_and(|(source, _)| source != ClusterInfoSource::Own) {
-                self.take_homes(out, out.ports.cluster.info.scene_select_homes(node) & !self.scene_homes);
+                self.take_homes(out, out.ports.cluster.info.scene_select_homes(node) & !self.mask.scene_homes);
             }
         }
     }
