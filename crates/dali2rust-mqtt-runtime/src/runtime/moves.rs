@@ -22,6 +22,8 @@ pub(in crate::runtime) struct Move {
     step: u16,
 }
 
+const STEPS_PER_MEMBER: u16 = 2;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::runtime) enum Progress {
     Spent,
@@ -46,6 +48,14 @@ impl Move {
 
     pub(in crate::runtime) const fn again(self) -> Self {
         Self { step: 0, ..self }
+    }
+
+    fn member(&self) -> usize {
+        usize::from(self.step / STEPS_PER_MEMBER)
+    }
+
+    const fn retracts(&self) -> bool {
+        self.step % STEPS_PER_MEMBER == 0
     }
 
     #[cfg(test)]
@@ -118,7 +128,7 @@ pub(in crate::runtime) fn advance_move(out: &mut HaOut<'_>, queued: &mut Move) -
         return Progress::Waiting;
     }
     loop {
-        let Some(&entity) = members.get(usize::from(queued.step / 2)) else {
+        let Some(&entity) = members.get(queued.member()) else {
             return Progress::Delivered;
         };
         match take_step(out, queued, entity, &placement) {
@@ -131,7 +141,7 @@ pub(in crate::runtime) fn advance_move(out: &mut HaOut<'_>, queued: &mut Move) -
 fn take_step(out: &mut HaOut<'_>, queued: &mut Move, entity: Entity, placement: &HaPlacementView) -> Option<Progress> {
     let key = (queued.adapter_id, entity);
     let announcement = build_discovery(out, queued.adapter_id, entity, placement.wanted.as_ref())?;
-    let retracting = queued.step % 2 == 0;
+    let retracting = queued.retracts();
     if !retracting && announcement.retracts() {
         out.session.forget(key);
         return None;

@@ -53,16 +53,17 @@ impl FaceSync {
         }
         let topic = self.topics.marked_channel_discovery_topic(number, mark);
         let held = self.channels.get(&number).is_some_and(|shown| shown.topic == topic);
-        let buried = held || (self.spend_publish(out, &topic, "", true) && self.bury_state(out, number, live));
-        if buried {
+        let loading = live.is_none() && out.ports.cluster.info.info_behind(home_node(number));
+        let stateless = live.is_some() || loading;
+        let buried = held || (self.spend_publish(out, &topic, "", true) && (stateless || self.bury_state(out, number)));
+        if buried && !loading {
             self.buried.insert(number, mark);
         }
         buried
     }
 
-    fn bury_state(&mut self, out: &mut HaOut<'_>, number: u8, live: Option<ClusterBirthMark>) -> bool {
-        let kept = live.is_some() || out.ports.cluster.info.info_behind(home_node(number));
-        kept || self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
+    fn bury_state(&mut self, out: &mut HaOut<'_>, number: u8) -> bool {
+        self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
     }
 
     #[inline(never)]

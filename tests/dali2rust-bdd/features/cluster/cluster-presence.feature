@@ -219,7 +219,7 @@ Feature: Cluster — presence of the nodes
     And the JSON pointer "/own/yields_number" at "/api/v1/cluster/status" should eventually be "true"
     When I PATCH JSON {"node_number":1} to "/api/v1/cluster"
     Then the response status should be 409
-    And the JSON field "message" should be "cluster_node_number_pinned"
+    And the JSON field "message" should be "cluster_node_redundant"
     When I send a GET request to "/api/v1/cluster/channels/2"
     Then the response status should be 200
     When I PATCH JSON {"enabled":false} to "/api/v1/settings/redundancy"

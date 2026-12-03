@@ -11,14 +11,13 @@ use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RAT
 use dali2rust_mqtt_runtime::{MockMqttClient, MqttCounters};
 use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
 use serde_json::Value;
-use support::cluster::{edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldLamp, WorldNode, CLUSTER_ROOT, CLUSTER_TAG};
+use support::cluster::{edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldNode, CLUSTER_ROOT, CLUSTER_TAG};
 use support::{enabled_settings, runtime_frame, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
 
 const WAIT_S: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(2);
 const READS_TO_A_TURN_AFTER_THE_SET: u32 = 2;
 const NEIGHBOUR: u8 = 1;
-const NEIGHBOUR_LAMP: u8 = 12;
 const OWN_LAMP: u8 = 3;
 const OWN_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_3/config";
 const OWN_AVAILABILITY: &str = "dali/ctl1/availability";
@@ -37,10 +36,8 @@ fn settings_of(controller_id: &str) -> HomeAssistantSettingsView {
 fn two_node_world() -> SharedWorld {
     let world = shared_world();
     edit(&world, |w| {
-        let mut own = WorldNode::whole("ctl1");
-        own.lamps.insert(OWN_LAMP, WorldLamp::lit("Hall", 128));
+        let own = WorldNode::whole("ctl1");
         let mut neighbour = WorldNode::whole("ctl2");
-        neighbour.lamps.insert(NEIGHBOUR_LAMP, WorldLamp::lit("Kitchen", 200));
         neighbour.channels.insert(17, record(17, "Downstairs", 4));
         neighbour.scenes.insert(20, record(20, "Evening", 2));
         w.nodes.insert(0, own);
@@ -696,6 +693,25 @@ fn a_channel_deleted_while_no_face_held_it_loses_its_config_and_its_retained_sta
     wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
     wait_for_payload(&face.mock, &channel_state(), "");
     assert!(face.mock.published_on(&channel_state()).iter().all(|message| message.retain), "an empty retained message clears the topic");
+}
+
+#[test]
+fn a_buried_channel_keeps_its_state_while_its_home_node_s_set_is_arriving_and_loses_it_once_the_set_is_whole() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        w.nodes.get_mut(&NEIGHBOUR).expect("the neighbour").channels.clear();
+        w.tombstones.insert(17, ClusterBirthMark { generation: 4, nonce: 0xdead_beef });
+        w.behind = 1 << NEIGHBOUR;
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || !mock.published_on(&channel_state()).is_empty(), QUIET), "the arriving set may still hold the channel");
+    edit(&world, |w| {
+        w.behind = 0;
+        w.nodes.get_mut(&NEIGHBOUR).expect("the neighbour").info_set = Some(2);
+    });
+    wait_for_payload(&face.mock, &channel_state(), "");
 }
 
 #[test]

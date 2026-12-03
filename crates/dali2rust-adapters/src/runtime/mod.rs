@@ -736,7 +736,16 @@ fn mqtt_cluster_ports(booted: &BootedStack, seams: &ClusterSeams) -> dali2rust_m
     let store = &booted.diagnostics_store;
     let lamps = cluster_lamps_bridge(store, seams);
     let info = cluster_info_bridge(store, seams, Arc::clone(&lamps));
-    dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, lamps, info }
+    let commands = Arc::new(ClusterCommandGate(lamps));
+    dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, commands, info }
+}
+
+struct ClusterCommandGate(Arc<dyn dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState>);
+
+impl dali2rust_mqtt_runtime::ClusterCommandGate for ClusterCommandGate {
+    fn command_refusal(&self) -> Option<&'static str> {
+        self.0.command_refusal()
+    }
 }
 
 fn cluster_info_bridge(

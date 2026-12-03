@@ -625,7 +625,7 @@ mod tests {
         let store = RegistryStore::with_adapter_count(1);
         commit(&store, vec![create(CHANNEL, Some(3)), record_name("Corridor")]).expect("created");
         store.write_inner().redundancy_settings.enabled = true;
-        assert_eq!(commit(&store, vec![leaving_for(1)]), conflict(ClusterRecordConflict::NodeNumberPinned));
+        assert_eq!(commit(&store, vec![leaving_for(1)]), conflict(ClusterRecordConflict::NodeRedundant));
         assert_eq!(store.cluster_settings_view().node_number, 0);
         assert_eq!(held(&store, CHANNEL, 3).name, "Corridor", "replication would carry the emptied block to the other board");
         store.write_inner().redundancy_settings.enabled = false;

@@ -2,38 +2,17 @@ use std::sync::Arc;
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
-use dali2rust_api::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
 use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
-use dali2rust_domain::registry::{ChannelPartLit, ClusterPartKeys, ClusterRecordNumbers, NoClusterFace};
+use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_domain::registry::{ClusterPartKeys, ClusterRecordNumbers, NoClusterFace};
 
-use super::ClusterHaPorts;
+use super::{ClusterCommandGate, ClusterHaPorts};
 
 const DETACHED: &str = "cluster_not_running";
 
 struct Detached;
 
-impl ClusterLampsHttpState for Detached {
-    fn lamps_node(&self, _node: u8) -> Option<ClusterLampsNodeDto> {
-        None
-    }
-
-    fn lamp_ids(&self, _node: u8) -> u64 {
-        0
-    }
-
-    fn lamp(&self, _node: u8, _lamp: u8) -> Option<ClusterLampDto> {
-        None
-    }
-
-    fn part_lit(&self, _node: u8, _adapter: u8, _group: u8, _channel: ClusterRecordRef) -> ChannelPartLit {
-        ChannelPartLit::UNHEARD
-    }
-
-    fn own_node(&self) -> u8 {
-        0
-    }
-
+impl ClusterCommandGate for Detached {
     fn command_refusal(&self) -> Option<&'static str> {
         Some(DETACHED)
     }
@@ -77,7 +56,7 @@ pub(super) fn ports() -> ClusterHaPorts {
     let detached = Arc::new(Detached);
     ClusterHaPorts {
         face: Arc::new(NoClusterFace),
-        lamps: Arc::clone(&detached) as _,
+        commands: Arc::clone(&detached) as _,
         info: detached,
     }
 }

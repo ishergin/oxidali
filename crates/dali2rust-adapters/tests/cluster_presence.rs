@@ -215,10 +215,11 @@ fn a_node_that_takes_a_silent_node_s_number_drops_what_it_cached_under_it() {
     second.patch(r#"{"enabled":false}"#);
     assert!(try_wait_until(|| first.heard(1) == Some(false), SETTLE), "{:?}", first.status());
     assert_eq!(first.read("/api/v1/cluster/channels/17")["source"], "stale", "a silent node's record stays, stale");
-    first.patch(r#"{"node_number":1}"#);
-    first.settled();
-    first.patch(r#"{"node_number":0}"#);
-    first.settled();
+    for number in [1, 0] {
+        first.patch(&format!(r#"{{"node_number":{number}}}"#));
+        let held = || first.status()["own"]["node_number"] == number && first.block() == "settled";
+        assert!(try_wait_until(held, SETTLE), "{:?}", first.status());
+    }
     let row = first.read("/api/v1/cluster/channels/17");
     assert_ne!(row["name"], "Evening", "the row of the number this node held does not come back: {row:?}");
 }
