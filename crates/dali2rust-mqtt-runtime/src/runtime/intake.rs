@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::mpsc::TryRecvError;
 
 use dali2rust_api::coalesce::BurstCoalescer;
 use dali2rust_bus::worker_counters::bump;
@@ -97,8 +98,18 @@ fn frame_tag(frame: &BusFrame) -> &'static str {
     }
 }
 
-fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: &MqttWorkerPorts) {
-    while let Ok(frame) = ev_rx.try_recv() {
+fn bus_frames(ev_rx: &BusSubscriberRx, mut take: impl FnMut(BusFrame)) -> bool {
+    loop {
+        match ev_rx.try_recv() {
+            Ok(frame) => take(frame),
+            Err(TryRecvError::Empty) => return true,
+            Err(TryRecvError::Disconnected) => return false,
+        }
+    }
+}
+
+fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: &MqttWorkerPorts) -> bool {
+    let running = bus_frames(ev_rx, |frame| {
         let key = if burst.len() >= BRIDGE_COALESCE_FROM {
             match &frame {
                 BusFrame::Event(event) => dali2rust_api::ws::coalesce_key(event),
@@ -108,13 +119,14 @@ fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: 
             None
         };
         burst.push(key, frame);
-    }
+    });
     let backlog = u32::try_from(burst.len()).unwrap_or(u32::MAX);
     dali2rust_bus::worker_counters::raise(&ports.counters.bus_backlog_peak, backlog);
     let superseded = burst.take_superseded();
     if superseded > 0 {
         dali2rust_bus::worker_counters::bump_by(&ports.counters.bus_coalesced_total, superseded);
     }
+    running
 }
 
 #[inline(never)]
@@ -124,10 +136,11 @@ pub(super) fn drain_bus(
     out: &mut HaOut<'_>,
     job: &mut Option<DiscoveryJob>,
     rule_budget: &mut RulePublishBudget,
-) {
+) -> bool {
     let mut touched: HashSet<u8> = HashSet::new();
+    let mut running = true;
     loop {
-        intake(ev_rx, burst, out.ports);
+        running &= intake(ev_rx, burst, out.ports);
         let Some(frame) = burst.pop_front() else {
             break;
         };
@@ -140,6 +153,7 @@ pub(super) fn drain_bus(
     }
     fan_out(out, touched);
     replan_if_asked(out, job);
+    running
 }
 
 fn replan_if_asked(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
@@ -176,11 +190,11 @@ fn fan_out(out: &mut HaOut<'_>, touched: HashSet<u8>) {
 }
 
 #[inline(never)]
-pub(super) fn discard_bus(ev_rx: &BusSubscriberRx, ports: &MqttWorkerPorts) {
-    while let Ok(frame) = ev_rx.try_recv() {
+pub(super) fn discard_bus(ev_rx: &BusSubscriberRx, ports: &MqttWorkerPorts) -> bool {
+    bus_frames(ev_rx, |frame| {
         bump(&ports.counters.bus_discarded_total);
         if let BusFrame::Command(command) = &frame {
             refuse_command(ports, command.meta.correlation_id);
         }
-    }
+    })
 }

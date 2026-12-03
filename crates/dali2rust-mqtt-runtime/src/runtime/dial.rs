@@ -348,11 +348,14 @@ pub(super) fn park_after_failed_dial(
     pacer: &DialPacer,
     link: &Arc<MqttLink>,
     ports: &MqttWorkerPorts,
-) {
+) -> bool {
     fail_job_after_dial_streak(job, pacer, link, ports);
-    discard_bus(ev_rx, ports);
+    let running = discard_bus(ev_rx, ports);
     WORKER_STACK.note("dial");
-    link.wait_for_change(PARK);
+    if running {
+        link.wait_for_change(PARK);
+    }
+    running
 }
 
 #[inline(never)]

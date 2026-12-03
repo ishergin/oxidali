@@ -93,16 +93,21 @@ fn run(
             settings, password, ..
         } = &*config;
         if !ready(settings, ports.role.as_ref()) {
-            discard_bus(&ev_rx, &ports);
+            let running = discard_bus(&ev_rx, &ports);
             stand_down(&mut client, session, topics, &ports, &link, job, rules);
             WORKER_STACK.note("stand-down");
+            if !running {
+                return;
+            }
             continue;
         }
         *role = Role::read(ports.cluster.face.as_ref(), role);
         let role = &*role;
         let dial = DialFacts { settings, password, role };
         if !ensure_session(&mut client, session, topics, job, dial, pacer, &ports, rules) {
-            park_after_failed_dial(&ev_rx, job, pacer, &link, &ports);
+            if !park_after_failed_dial(&ev_rx, job, pacer, &link, &ports) {
+                return;
+            }
             continue;
         }
         WORKER_STACK.note("session");
@@ -142,8 +147,7 @@ fn serve_turn(
         &cx.ports.counters.commands_dropped_total,
         cx.link.dropped_incoming(),
     );
-    serve_bus(&cx, burst, client, session, topics, job, rule_budget);
-    true
+    serve_bus(&cx, burst, client, session, topics, job, rule_budget)
 }
 
 #[inline(never)]
@@ -155,10 +159,13 @@ fn serve_bus(
     topics: &HaTopics,
     job: &mut Option<DiscoveryJob>,
     rule_budget: &mut RulePublishBudget,
-) {
+) -> bool {
     let mut out = HaOut { client: client.as_mut(), session, topics, settings: cx.settings, ports: cx.ports };
-    drain_bus(cx.ev_rx, burst, &mut out, job, rule_budget);
+    if !drain_bus(cx.ev_rx, burst, &mut out, job, rule_budget) {
+        return false;
+    }
     advance_job(&mut out, job);
     advance_face(&mut out, monotonic_ms());
     advance_retirement(&mut out, monotonic_ms());
+    true
 }

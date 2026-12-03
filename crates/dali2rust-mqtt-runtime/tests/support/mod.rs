@@ -358,6 +358,13 @@ pub struct Harness {
 }
 
 impl Harness {
+    #[allow(dead_code, reason = "one binary per test file; one file stops the bus")]
+    pub fn stop_bus(self) -> (Arc<MockMqttClient>, std::thread::JoinHandle<()>) {
+        let Self { mock, _host, _worker, .. } = self;
+        drop(_host);
+        (mock, _worker)
+    }
+
     #[allow(dead_code, reason = "one binary per test file; not every file asks for a republish")]
     pub fn request_republish(&self, workflow: u64) {
         let envelope = dali2rust_contracts::bus::command_envelope(
