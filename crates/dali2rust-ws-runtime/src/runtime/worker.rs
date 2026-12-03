@@ -540,10 +540,10 @@ mod tests {
     #[test]
     fn a_ring_that_wrapped_before_the_drain_reports_the_gap_and_counts_it() {
         let ring: &'static LogRing = crate::runtime::hub::leaked_test_ring();
-        ring.set_min_level(LogLevel::Info);
         let (tap, _rx) = SnifferTap::new(4);
         let counters = Arc::new(WsCounters::default());
         let hub = WsHub::new(WsHubConfig::default(), Arc::clone(&counters), tap, ring);
+        ring.set_min_level(LogLevel::Info);
         let mut drain = LogDrain::new(ring);
 
         for index in 0..(dali2rust_bsp::log_ring::LOG_RING_LINES + 40) {

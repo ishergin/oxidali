@@ -68,6 +68,24 @@ pub(super) fn publish_command<P>(ports: &MqttWorkerPorts, payload: P) -> bool
 where
     P: Into<dali2rust_contracts::msg::BusCommandPayload>,
 {
+    let result = try_publish_command(ports, payload);
+    if result != PublishResult::Queued {
+        log::warn!("mqtt: command dropped at bus ingress: {result:?}");
+    }
+    result == PublishResult::Queued
+}
+
+pub(super) fn publish_command_unreported<P>(ports: &MqttWorkerPorts, payload: P) -> bool
+where
+    P: Into<dali2rust_contracts::msg::BusCommandPayload>,
+{
+    try_publish_command(ports, payload) == PublishResult::Queued
+}
+
+fn try_publish_command<P>(ports: &MqttWorkerPorts, payload: P) -> PublishResult
+where
+    P: Into<dali2rust_contracts::msg::BusCommandPayload>,
+{
     let corr = ports.correlation.next_id();
     let envelope = dali2rust_contracts::bus::command_envelope(
         SOURCE_ID_UNSPECIFIED,
@@ -80,8 +98,7 @@ where
         .publisher
         .try_publish(BusChannel::Commands, BusFrame::command(envelope));
     if result != PublishResult::Queued {
-        log::warn!("mqtt: command dropped at bus ingress: {result:?}");
         bump(&ports.counters.commands_ingress_rejected_total);
     }
-    result == PublishResult::Queued
+    result
 }
