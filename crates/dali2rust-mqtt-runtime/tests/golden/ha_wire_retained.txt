@@ -24,12 +24,19 @@ q1 retained homeassistant/light/ctl1/a0_vl_4/config <empty>
 q1 retained dali/ctl1/a0/vl/4/availability <empty>
 q1 retained dali/ctl1/a0/vl/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_0/config <empty>
+q1 retained dali/ctl1/a0/group/0/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_1/config <empty>
+q1 retained dali/ctl1/a0/group/1/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_2/config <empty>
+q1 retained dali/ctl1/a0/group/2/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_3/config <empty>
+q1 retained dali/ctl1/a0/group/3/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_4/config <empty>
+q1 retained dali/ctl1/a0/group/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_7/config <empty>
+q1 retained dali/ctl1/a0/group/7/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_9/config <empty>
+q1 retained dali/ctl1/a0/group/9/state <empty>
 ## a commit publishes the lamp, its groups and the select state
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":42,"state":"ON"}
 q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
@@ -43,9 +50,11 @@ q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
 ## a deleted group is retracted
 q1 retained homeassistant/light/ctl1/a0_group_6/config <empty>
+q1 retained dali/ctl1/a0/group/6/state <empty>
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
 ## a matrix change retracts only the groups this session announced
 q1 retained homeassistant/light/ctl1/a0_group_8/config <empty>
+q1 retained dali/ctl1/a0/group/8/state <empty>
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
 ## an added scene announces the select again
 q1 retained homeassistant/select/ctl1/a0_scene_select/config {"availability_topic":"dali/ctl1/availability","command_topic":"dali/ctl1/a0/scene_select/set","device":{"identifiers":["ctl1"],"manufacturer":"dali2rust","model":"DALI-2 controller","name":"DALI controller ctl1","sw_version":"test"},"name":"Scenes","object_id":"a0_scene_select","options":["None","Evening","Night"],"state_topic":"dali/ctl1/a0/scene_select/state","unique_id":"ctl1_a0_scene_select"}
@@ -57,6 +66,7 @@ q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/scene_select/state Night
 ## the last scene removed retracts the select
 q1 retained homeassistant/select/ctl1/a0_scene_select/config <empty>
+q1 retained dali/ctl1/a0/scene_select/state <empty>
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
 ## a commit with no scenes publishes no select
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":43,"state":"ON"}
@@ -114,6 +124,7 @@ q1 retained homeassistant/light/ctl1/a0_vl_1/config {"availability":[{"topic":"d
 q1 retained dali/ctl1/a0/vl/1/availability online
 q1 retained homeassistant/light/ctl1/a0_group_5/config {"availability_topic":"dali/ctl1/availability","brightness":true,"brightness_scale":254,"color_temp_kelvin":true,"command_topic":"dali/ctl1/a0/group/5/set","device":{"identifiers":["ctl1"],"manufacturer":"dali2rust","model":"DALI-2 controller","name":"DALI controller ctl1","sw_version":"test"},"effect":true,"effect_list":["max_level","min_level"],"name":"Hallway","object_id":"a0_group_5","schema":"json","state_topic":"dali/ctl1/a0/group/5/state","supported_color_modes":["color_temp"],"unique_id":"ctl1_a0_group_5"}
 q1 retained homeassistant/select/ctl1/a0_scene_select/config <empty>
+q1 retained dali/ctl1/a0/scene_select/state <empty>
 q1 retained homeassistant/light/ctl1/a0_vl_0/config <empty>
 q1 retained dali/ctl1/a0/vl/0/availability <empty>
 q1 retained dali/ctl1/a0/vl/0/state <empty>
@@ -127,14 +138,23 @@ q1 retained homeassistant/light/ctl1/a0_vl_4/config <empty>
 q1 retained dali/ctl1/a0/vl/4/availability <empty>
 q1 retained dali/ctl1/a0/vl/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_0/config <empty>
+q1 retained dali/ctl1/a0/group/0/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_1/config <empty>
+q1 retained dali/ctl1/a0/group/1/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_2/config <empty>
+q1 retained dali/ctl1/a0/group/2/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_3/config <empty>
+q1 retained dali/ctl1/a0/group/3/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_4/config <empty>
+q1 retained dali/ctl1/a0/group/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_6/config <empty>
+q1 retained dali/ctl1/a0/group/6/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_7/config <empty>
+q1 retained dali/ctl1/a0/group/7/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_8/config <empty>
+q1 retained dali/ctl1/a0/group/8/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_9/config <empty>
+q1 retained dali/ctl1/a0/group/9/state <empty>
 ## a lamp whose config is accepted and availability refused is not recorded
 q1 retained homeassistant/light/ctl1/a0_vl_3/config {"availability":[{"topic":"dali/ctl1/availability"},{"topic":"dali/ctl1/a0/vl/3/availability"}],"availability_mode":"all","brightness":true,"brightness_scale":254,"color_temp_kelvin":true,"command_topic":"dali/ctl1/a0/vl/3/set","device":{"identifiers":["ctl1"],"manufacturer":"dali2rust","model":"DALI-2 controller","name":"DALI controller ctl1","sw_version":"test"},"effect":true,"effect_list":["max_level","min_level"],"name":"Shelf","object_id":"a0_vl_3","schema":"json","state_topic":"dali/ctl1/a0/vl/3/state","supported_color_modes":["brightness"],"unique_id":"ctl1_a0_vl_3"}
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
@@ -179,21 +199,31 @@ q1 retained homeassistant/light/ctl1/a0_vl_3/config {"availability":[{"topic":"d
 q1 retained dali/ctl1/a0/vl/3/availability online
 q1 retained homeassistant/light/ctl1/a0_group_5/config {"availability_topic":"dali/ctl1/availability","brightness":true,"brightness_scale":254,"color_temp_kelvin":true,"command_topic":"dali/ctl1/a0/group/5/set","device":{"identifiers":["ctl1"],"manufacturer":"dali2rust","model":"DALI-2 controller","name":"DALI controller ctl1","sw_version":"test"},"effect":true,"effect_list":["max_level","min_level"],"name":"Hallway","object_id":"a0_group_5","schema":"json","state_topic":"dali/ctl1/a0/group/5/state","supported_color_modes":["color_temp"],"unique_id":"ctl1_a0_group_5"}
 q1 retained homeassistant/select/ctl1/a0_scene_select/config <empty>
+q1 retained dali/ctl1/a0/scene_select/state <empty>
 q1 retained dali/ctl1/a0/vl/2/availability <empty>
 q1 retained dali/ctl1/a0/vl/2/state <empty>
 q1 retained homeassistant/light/ctl1/a0_vl_4/config <empty>
 q1 retained dali/ctl1/a0/vl/4/availability <empty>
 q1 retained dali/ctl1/a0/vl/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_0/config <empty>
+q1 retained dali/ctl1/a0/group/0/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_1/config <empty>
+q1 retained dali/ctl1/a0/group/1/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_2/config <empty>
+q1 retained dali/ctl1/a0/group/2/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_3/config <empty>
+q1 retained dali/ctl1/a0/group/3/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_4/config <empty>
+q1 retained dali/ctl1/a0/group/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_6/config <empty>
+q1 retained dali/ctl1/a0/group/6/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_7/config <empty>
+q1 retained dali/ctl1/a0/group/7/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_8/config <empty>
+q1 retained dali/ctl1/a0/group/8/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_9/config <empty>
+q1 retained dali/ctl1/a0/group/9/state <empty>
 ## outcome: WorkerFailed discovery_publish_refused
 ## a last press closes the log
 q1 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
-## counters: publishes 164 refused 5 discovery published 65 discovery failed 1
+## counters: publishes 194 refused 5 discovery published 65 discovery failed 1

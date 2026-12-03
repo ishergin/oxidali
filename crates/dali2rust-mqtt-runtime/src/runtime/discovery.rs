@@ -238,7 +238,15 @@ fn publish_config(out: &mut HaOut<'_>, announcement: &Announcement) -> bool {
 fn clear_paired_topics(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey) -> bool {
     match entity {
         Entity::Lamp(lamp_id) => clear_lamp_retained(out, adapter_id, lamp_id),
-        _ => true,
+        Entity::Group(group_id) => {
+            let topic = out.topics.group_state_topic(adapter_id, group_id);
+            out.publish(&topic, "", true)
+        }
+        Entity::SceneSelect => {
+            let topic = out.topics.scene_select_state_topic(adapter_id);
+            out.publish(&topic, "", true)
+        }
+        Entity::Input(..) => true,
     }
 }
 

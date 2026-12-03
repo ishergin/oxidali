@@ -9,7 +9,7 @@ use dali2rust_platform::small_sort::insertion_sort_by;
 use super::{announced_homes, digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
 
-const CHANNEL_PUBLISHES: u32 = 4;
+const CHANNEL_PUBLISHES: u32 = 5;
 
 const SCENE_PUBLISHES: u32 = 2;
 
@@ -84,7 +84,8 @@ impl FaceSync {
         let Some(mark) = self.channels.get(&number).cloned() else {
             return true;
         };
-        let retracted = self.spend_publish(out, &mark.topic, "", true);
+        let state_topic = self.topics.channel_topic(number, "state");
+        let retracted = self.spend_publish(out, &mark.topic, "", true) && self.spend_publish(out, &state_topic, "", true);
         if retracted {
             self.channels.remove(&number);
         }
@@ -125,7 +126,8 @@ impl FaceSync {
         if self.doubt || self.adopting != 0 || self.scene_homes == 0 || self.unsettled(view, self.scene_homes) != 0 {
             return true;
         }
-        let retracted = self.spend_publish(out, topic, "", true);
+        let state_topic = self.topics.scene_select_topic("state");
+        let retracted = self.spend_publish(out, topic, "", true) && self.spend_publish(out, &state_topic, "", true);
         if retracted {
             self.scenes = None;
             self.scene_homes = 0;

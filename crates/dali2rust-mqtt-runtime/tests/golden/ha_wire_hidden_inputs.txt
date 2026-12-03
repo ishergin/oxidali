@@ -24,12 +24,19 @@ q1 retained homeassistant/light/ctl1/a0_vl_4/config <empty>
 q1 retained dali/ctl1/a0/vl/4/availability <empty>
 q1 retained dali/ctl1/a0/vl/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_0/config <empty>
+q1 retained dali/ctl1/a0/group/0/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_1/config <empty>
+q1 retained dali/ctl1/a0/group/1/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_2/config <empty>
+q1 retained dali/ctl1/a0/group/2/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_3/config <empty>
+q1 retained dali/ctl1/a0/group/3/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_4/config <empty>
+q1 retained dali/ctl1/a0/group/4/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_7/config <empty>
+q1 retained dali/ctl1/a0/group/7/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_9/config <empty>
+q1 retained dali/ctl1/a0/group/9/state <empty>
 ## a press publishes nothing ahead of the next commit
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":42,"state":"ON"}
 q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
@@ -42,4 +49,4 @@ q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
 q1 retained dali/ctl1/a0/scene_select/state None
-## counters: publishes 40 refused 0 discovery published 22 discovery failed 0
+## counters: publishes 47 refused 0 discovery published 22 discovery failed 0

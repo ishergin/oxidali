@@ -565,3 +565,42 @@ fn a_republish_retracts_an_input_device_whose_deletion_never_reached_the_bridge(
         wait_for_last_config(&h, topic, <[u8]>::is_empty);
     }
 }
+
+fn wait_for_cleared(h: &support::Harness, topic: &'static str) {
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published_on(topic).last().is_some_and(|m| m.payload.is_empty() && m.retain), WAIT_S);
+}
+
+#[test]
+fn a_deleted_group_takes_its_retained_state_with_it() {
+    let read_port = StubHaReadPort::with_lamp(1);
+    read_port.set_group(HaGroupView {
+        group_id: 5,
+        name: "Hall".to_string(),
+        ha_entity_enabled: true,
+        capabilities: CapabilityFlagsView { brightness: true, ..Default::default() },
+        state: Default::default(),
+    });
+    let h = spawn_bridge(StubSettings::new(enabled_settings()), Arc::clone(&read_port));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || !mock.published_on("homeassistant/light/ctl1/a0_group_5/config").is_empty(), WAIT_S);
+    read_port.remove_group(5);
+    let gone = registry_event(dali2rust_contracts::msg::GroupChangedEvent { adapter_id: 0, group_id: 5 });
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, gone), PublishResult::Queued);
+    wait_for_cleared(&h, "homeassistant/light/ctl1/a0_group_5/config");
+    wait_for_cleared(&h, "dali/ctl1/a0/group/5/state");
+}
+
+#[test]
+fn a_scene_select_with_no_scene_left_takes_its_retained_state_with_it() {
+    let read_port = StubHaReadPort::with_lamp(1);
+    read_port.set_scenes(vec![HaSceneView { scene_id: 3, name: "Evening".to_string(), ha_select_enabled: true }]);
+    let h = spawn_bridge(StubSettings::new(enabled_settings()), Arc::clone(&read_port));
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || !mock.published_on("homeassistant/select/ctl1/a0_scene_select/config").is_empty(), WAIT_S);
+    read_port.set_scenes(Vec::new());
+    let gone = registry_event(dali2rust_contracts::msg::SceneChangedEvent { adapter_id: 0, scene_id: 3 });
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, gone), PublishResult::Queued);
+    wait_for_cleared(&h, "homeassistant/select/ctl1/a0_scene_select/config");
+    wait_for_cleared(&h, "dali/ctl1/a0/scene_select/state");
+}
