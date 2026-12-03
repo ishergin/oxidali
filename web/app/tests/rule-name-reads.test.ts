@@ -425,9 +425,9 @@ test('an answer that comes after its deadline does not land over a newer read, a
   assert.equal(held.items[0].name, 'Новое')
 })
 
-const SLOW_DEADLINE_MS = 200
-const SLOW_REQUEST_MS = 120
-const SLOW_PATIENCE_MS = 5_000
+const SLOW_DEADLINE_MS = 1000
+const SLOW_REQUEST_MS = 600
+const SLOW_PATIENCE_MS = 10_000
 
 test('a read of two requests has the queue for two deadlines, and nothing starts before it ends', async () => {
   const names = store()

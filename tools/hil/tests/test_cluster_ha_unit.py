@@ -989,3 +989,16 @@ def test_a_move_that_cannot_be_put_back_names_its_held_record(world, monkeypatch
     world.patch = dying
     assert ACCEPT.main(["move", "vl:1"]) == ACCEPT.INVALID
     assert str(ACCEPT.Pending(world.cfg).path) in capsys.readouterr().err
+
+
+def test_a_step_that_cannot_look_for_its_record_says_one_may_be_held(monkeypatch, capsys):
+    def refusing(cfg, run=None):
+        raise ACCEPT.Refused("git did not name the main checkout")
+
+    monkeypatch.setattr(ACCEPT, "Pending", refusing)
+    monkeypatch.setattr(ACCEPT.config_mod, "load", lambda: None)
+    ACCEPT.note_held("move")
+    err = capsys.readouterr().err
+    assert "may be held" in err and "pending.json" in err and "git did not name" in err
+    ACCEPT.note_held("read")
+    assert capsys.readouterr().err == ""

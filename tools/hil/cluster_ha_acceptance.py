@@ -221,7 +221,8 @@ def shared_state_dir(cfg, run=subprocess.run):
     common = Path(proc.stdout.decode("utf-8", "replace").strip() or ".")
     if proc.returncode != 0 or not common.is_absolute():
         raise Refused("git did not name the main checkout, where the restore record "
-                      "lives: exit %s, %r" % (proc.returncode, proc.stderr[:200]))
+                      "lives: exit %s, %s" % (proc.returncode,
+                                              proc.stderr.decode("utf-8", "replace")[:200]))
     return common.parent / STATE_SUBPATH
 
 
@@ -560,7 +561,10 @@ def note_held(step):
         return
     try:
         path = Pending(config_mod.load()).path
-    except Refused:
+    except Refused as exc:
+        print("cluster HA acceptance: a restore record may be held under the main checkout's "
+              "%s, and it cannot be looked for: %s" % (STATE_SUBPATH / PENDING_SUBPATH, exc),
+              file=sys.stderr)
         return
     if path.exists():
         print("cluster HA acceptance: %s still holds what this step did not put back: run "
