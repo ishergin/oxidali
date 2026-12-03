@@ -217,6 +217,25 @@ struct Bound {
 
 type Claim = (u8, FixedText64);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Claimed {
+    Same,
+    Number(u8),
+    Cluster,
+}
+
+impl Claimed {
+    fn between(held: &Claim, next: &Claim) -> Self {
+        if held.1 != next.1 {
+            Self::Cluster
+        } else if held.0 != next.0 {
+            Self::Number(next.0)
+        } else {
+            Self::Same
+        }
+    }
+}
+
 struct Reading {
     settings: ClusterSettingsView,
     installation: FixedText32,
@@ -339,15 +358,11 @@ impl<'a> NodeSender<'a> {
     fn advance(&mut self, now_ms: u32) {
         let reading = Reading::of(self.ports);
         self.reconcile(&reading, now_ms);
-        let (listened_ms, renamed) = self.listened_ms(&reading, now_ms);
+        let (listened_ms, claimed) = self.listened_ms(&reading, now_ms);
         let base = self.base_mode(&reading);
         let settled = self.ports.presence.settle(reading.identity(), base, listened_ms, now_ms);
         self.mode = settled.mode;
-        if renamed {
-            self.ports.info.clear();
-            self.ports.lamp_cache.clear();
-            self.ports.input_cache.clear();
-        }
+        self.drop_caches(claimed);
         if settled.entered_running || self.slot_due(now_ms) {
             self.on_slot(&reading, settled, now_ms);
         }
@@ -408,17 +423,33 @@ impl<'a> NodeSender<'a> {
         self.transmit_page(written.ok());
     }
 
-    fn listened_ms(&mut self, reading: &Reading, now_ms: u32) -> (u32, bool) {
+    fn listened_ms(&mut self, reading: &Reading, now_ms: u32) -> (u32, Claimed) {
         let Some(bound) = self.link.as_mut() else {
-            return (0, false);
+            return (0, Claimed::Same);
         };
         let claim = reading.claim();
-        let renamed = bound.claim.1 != claim.1;
+        let claimed = Claimed::between(&bound.claim, &claim);
         if bound.claim != claim {
             bound.claim = claim;
             bound.listen = ListenWindow::opened_at(now_ms);
         }
-        (bound.listen.listened_ms(now_ms), renamed)
+        (bound.listen.listened_ms(now_ms), claimed)
+    }
+
+    fn drop_caches(&self, claimed: Claimed) {
+        match claimed {
+            Claimed::Same => {}
+            Claimed::Number(node) => {
+                self.ports.info.forget(node);
+                self.ports.lamp_cache.forget(node);
+                self.ports.input_cache.forget(node);
+            }
+            Claimed::Cluster => {
+                self.ports.info.clear();
+                self.ports.lamp_cache.clear();
+                self.ports.input_cache.clear();
+            }
+        }
     }
 
     fn base_mode(&self, reading: &Reading) -> Option<OwnMode> {

@@ -203,6 +203,27 @@ fn forget_waits_until_the_node_is_silent_and_then_drops_it() {
 }
 
 #[test]
+fn a_node_that_takes_a_silent_node_s_number_drops_what_it_cached_under_it() {
+    let hub = Arc::new(ClusterHub::new());
+    let (first, second) = (node_on(&hub, &FIRST), node_on(&hub, &SECOND));
+    first.join(0);
+    second.join(1);
+    second.settled();
+    second.send("POST", "/api/v1/cluster/channels", r#"{"number":17,"name":"Evening"}"#);
+    let cached = || first.read("/api/v1/cluster/channels/17")["name"] == "Evening";
+    assert!(try_wait_until(cached, SETTLE), "{:?}", first.read("/api/v1/cluster/info"));
+    second.patch(r#"{"enabled":false}"#);
+    assert!(try_wait_until(|| first.heard(1) == Some(false), SETTLE), "{:?}", first.status());
+    assert_eq!(first.read("/api/v1/cluster/channels/17")["source"], "stale", "a silent node's record stays, stale");
+    first.patch(r#"{"node_number":1}"#);
+    first.settled();
+    first.patch(r#"{"node_number":0}"#);
+    first.settled();
+    let row = first.read("/api/v1/cluster/channels/17");
+    assert_ne!(row["name"], "Evening", "the row of the number this node held does not come back: {row:?}");
+}
+
+#[test]
 fn a_node_moved_to_another_port_hears_its_neighbour_on_the_new_link() {
     let hub = Arc::new(ClusterHub::new());
     let (first, second) = (node_on(&hub, &FIRST), node_on(&hub, &SECOND));

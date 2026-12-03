@@ -621,6 +621,19 @@ mod tests {
     }
 
     #[test]
+    fn a_board_of_a_pair_still_redundant_keeps_its_contested_number_and_its_records() {
+        let store = RegistryStore::with_adapter_count(1);
+        commit(&store, vec![create(CHANNEL, Some(3)), record_name("Corridor")]).expect("created");
+        store.write_inner().redundancy_settings.enabled = true;
+        assert_eq!(commit(&store, vec![leaving_for(1)]), conflict(ClusterRecordConflict::NodeNumberPinned));
+        assert_eq!(store.cluster_settings_view().node_number, 0);
+        assert_eq!(held(&store, CHANNEL, 3).name, "Corridor", "replication would carry the emptied block to the other board");
+        store.write_inner().redundancy_settings.enabled = false;
+        commit(&store, vec![leaving_for(1)]).expect("a pair taken apart lets the board go");
+        assert!(store.cluster_record(CHANNEL, 3).is_none());
+    }
+
+    #[test]
     fn the_generation_of_an_index_is_kept_across_a_change_of_node_number() {
         let store = RegistryStore::with_adapter_count(1);
         commit(&store, vec![create(CHANNEL, Some(3))]).expect("created");

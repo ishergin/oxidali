@@ -48,8 +48,7 @@ impl FaceSync {
         let Some(mark) = view.channel_tombstone(number).filter(|mark| Some(*mark) != live) else {
             return true;
         };
-        let loading = live.is_none() && out.ports.cluster.info.info_behind(home_node(number));
-        if loading || self.buried.get(&number) == Some(&mark) {
+        if self.buried.get(&number) == Some(&mark) {
             return true;
         }
         let topic = self.topics.marked_channel_discovery_topic(number, mark);
@@ -62,7 +61,8 @@ impl FaceSync {
     }
 
     fn bury_state(&mut self, out: &mut HaOut<'_>, number: u8, live: Option<ClusterBirthMark>) -> bool {
-        live.is_some() || self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
+        let kept = live.is_some() || out.ports.cluster.info.info_behind(home_node(number));
+        kept || self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
     }
 
     #[inline(never)]

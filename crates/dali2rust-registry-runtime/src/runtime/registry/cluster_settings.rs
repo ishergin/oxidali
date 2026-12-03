@@ -167,10 +167,10 @@ fn planned_record_edit(
     stored: &ClusterSettingsView,
     records: &ClusterRecords,
     settings: &ClusterSettingsView,
-    patches: &[ClusterPatch],
+    (patches, leaves): (&[ClusterPatch], bool),
 ) -> Result<Option<RecordEdit>, ClusterRefusal> {
     let moved = settings.node_number != stored.node_number;
-    if moved && records.any_live() && !leaves_contested_number(patches) {
+    if moved && records.any_live() && !leaves {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::NodeNumberPinned));
     }
     record_request(patches)?
@@ -206,9 +206,10 @@ fn apply_patches(g: &mut Inner, patches: &[ClusterPatch]) -> Result<Written, Clu
         return Ok(Written::Parts(g.cluster_parts.apply(edit)));
     }
     let settings = merged(&g.cluster_settings.0, patches)?;
-    let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, patches)?;
+    let leaves = leaves_contested_number(patches) && !g.redundancy_settings.enabled;
+    let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, (patches, leaves))?;
     if settings.node_number != g.cluster_settings.0.node_number {
-        g.cluster_records.leave_block(leaves_contested_number(patches));
+        g.cluster_records.leave_block(leaves);
     }
     g.cluster_settings = ClusterSettingsRecord(settings);
     if let Some(edit) = edit {
