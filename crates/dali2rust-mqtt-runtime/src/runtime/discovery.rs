@@ -198,18 +198,23 @@ pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate
     }
     let delivered = deliver(out, key, &announcement);
     if delivered {
-        out.session.announced.insert(key, hash);
+        out.session.note_announced(key, hash);
         out.session.homes.insert(key, home);
     }
     Announced::from(delivered)
 }
 
 fn retract(out: &mut HaOut<'_>, key: EntityKey, retraction: &Announcement, gate: Gate) -> Announced {
-    if !out.session.forget(key) && gate == Gate::IfAnnounced {
+    let stood = out.session.forget(key);
+    let said = gate == Gate::IfChanged && out.session.retracted.contains(&key);
+    if !stood && (gate == Gate::IfAnnounced || said) {
         return Announced::Skipped;
     }
     let retracted = publish_config(out, retraction);
     let cleared = clear_paired_topics(out, key);
+    if retracted && cleared {
+        out.session.retracted.insert(key);
+    }
     Announced::from(retracted && cleared)
 }
 

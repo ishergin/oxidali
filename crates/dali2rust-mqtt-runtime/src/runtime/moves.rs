@@ -148,7 +148,7 @@ fn take_step(out: &mut HaOut<'_>, queued: &mut Move, entity: Entity, placement: 
         out.session.forget(key);
         out.session.homes.remove(&key);
     } else {
-        out.session.announced.insert(key, config_hash(&announcement.payload));
+        out.session.note_announced(key, config_hash(&announcement.payload));
         out.session.homes.insert(key, queued.home);
     }
     queued.step = queued.step.saturating_add(1);
