@@ -168,7 +168,7 @@ impl RuleFollow {
                 self.release(client, subscriptions, &topic);
                 self.own.push(topic);
             } else if filters.covers(&topic) {
-                self.release(client, subscriptions, &topic);
+                self.give_up(client, subscriptions, filters, &topic);
                 self.followed.push(topic);
             } else if self.subscribed.contains(&topic) {
                 self.followed.push(topic);
@@ -211,12 +211,16 @@ impl RuleFollow {
         let carried = |topic: &&String| filters.owns(topic) || filters.covers(topic);
         let stale: Vec<String> = self.subscribed.iter().filter(carried).cloned().collect();
         for topic in stale {
-            if filters.subscribes(&topic) {
-                subscriptions.forget(&topic);
-                self.subscribed.retain(|held| *held != topic);
-            } else {
-                self.release(client, subscriptions, &topic);
-            }
+            self.give_up(client, subscriptions, filters, &topic);
+        }
+    }
+
+    fn give_up(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters, topic: &str) {
+        if !filters.subscribes(topic) {
+            self.release(client, subscriptions, topic);
+        } else if self.subscribed.iter().any(|held| held == topic) {
+            subscriptions.forget(topic);
+            self.subscribed.retain(|held| held != topic);
         }
     }
 
@@ -363,6 +367,22 @@ mod tests {
         follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
         assert!(mock.unsubscriptions().is_empty(), "the face's own filter is never unsubscribed");
         assert!(!subscriptions.holds(&own_filter), "so the face subscribes it afresh at its own quality of service");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn on_a_live_link_too_the_face_s_own_filter_is_handed_over_without_an_unsubscribe() {
+        let face = FaceTopics::new("homeassistant", "dali", 7);
+        let own_filter = face.command_subscriptions().into_iter().next().expect("the face subscribes something");
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = vec![own_filter.clone(), "dali/dali-cluster-00000007/ch/3/set".to_string()];
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        assert_eq!(mock.unsubscriptions(), wanted[1..], "only the topic a wildcard of the face carries is unsubscribed");
+        assert!(!subscriptions.holds(&own_filter), "the face subscribes its own filter itself");
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions().len(), 1);
         assert!(follow.complete(&wanted));
     }
 
