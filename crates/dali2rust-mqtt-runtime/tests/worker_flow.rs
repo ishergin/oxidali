@@ -25,6 +25,20 @@ const REPUBLISH_RUN: u64 = 78;
 const COMMITS: u8 = 60;
 
 #[test]
+fn the_worker_ends_when_its_bus_stops_whether_the_bridge_is_enabled_or_not() {
+    for enabled in [true, false] {
+        let settings = StubSettings::new(dali2rust_domain::registry::HomeAssistantSettingsView { enabled, ..enabled_settings() });
+        let h = spawn_bridge(settings, StubHaReadPort::with_lamp(1));
+        if enabled {
+            let mock = Arc::clone(&h.mock);
+            wait_until(|| !mock.published().is_empty(), WAIT_S);
+        }
+        let (_broker_still_held, worker) = h.stop_bus();
+        wait_until(|| worker.is_finished(), WAIT_S);
+    }
+}
+
+#[test]
 fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
     let settings = StubSettings::new(dali2rust_domain::registry::HomeAssistantSettingsView {
         enabled: false,
