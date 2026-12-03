@@ -106,8 +106,9 @@ impl FaceSync {
     }
 
     pub(crate) fn retired_topics(&self) -> Vec<String> {
-        let channels = self.channels.values().map(|mark| mark.topic.clone());
-        channels.chain(self.scenes.map(|_| self.topics.scene_select_discovery_topic())).collect()
+        let channels = self.channels.iter().flat_map(|(number, mark)| [self.topics.channel_topic(*number, "state"), mark.topic.clone()]);
+        let scenes = self.scenes.into_iter().flat_map(|_| [self.topics.scene_select_topic("state"), self.topics.scene_select_discovery_topic()]);
+        channels.chain(scenes).collect()
     }
 
     fn device(&self) -> FaceDevice<'_> {

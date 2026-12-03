@@ -582,3 +582,40 @@ fn the_face_publishes_its_scene_select_only_once_its_own_announcement_shows_the_
     cluster.announce_homes(1 << NEIGHBOUR);
     wait_for_any(&face.mock, SCENES_CONFIG);
 }
+
+fn channel_state() -> String {
+    format!("{CLUSTER_ROOT}/ch/17/state")
+}
+
+fn scene_select_state() -> String {
+    format!("{CLUSTER_ROOT}/scene_select/state")
+}
+
+#[test]
+fn a_deleted_channel_and_an_emptied_scene_select_take_their_retained_state_with_them() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, &channel_state());
+    wait_for_any(&face.mock, &scene_select_state());
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.channels.clear();
+        node.scenes.clear();
+        node.info_set = Some(2);
+    });
+    wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
+    wait_for_payload(&face.mock, SCENES_CONFIG, "");
+    wait_for_payload(&face.mock, &channel_state(), "");
+    wait_for_payload(&face.mock, &scene_select_state(), "");
+}
+
+#[test]
+fn a_retiring_face_clears_the_retained_state_of_what_it_retracts() {
+    let world = two_node_world();
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, &channel_state());
+    wait_for_any(&face.mock, &scene_select_state());
+    cluster.set_face(ClusterFace::Off);
+    wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
+    wait_for_payload(&face.mock, &channel_state(), "");
+    wait_for_payload(&face.mock, &scene_select_state(), "");
+}
