@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import os
@@ -269,6 +270,18 @@ def put_back(client, step, log=print):
         % (step["base"], step["path"], step["field"], now, step["value"])]
 
 
+@contextlib.contextmanager
+def held_write(pending, client, step, findings, log):
+    pending.hold([step])
+    try:
+        yield
+    finally:
+        back = put_back(client, step, log)
+        if not back:
+            pending.clear()
+        findings += back
+
+
 def replay(cfg, steps, log=print):
     failed = []
     for step in steps:
@@ -371,16 +384,11 @@ def run_move(cfg, args, broker, registry, tap_factory, log=print):
     if refused:
         return INVALID, refused
     step = restore_step(client, node, entity.route(node.adapter_id), entity.field, setting)
-    pending.hold([step])
     findings = []
-    try:
+    with held_write(pending, client, step, findings, log):
         findings += move_legs(cfg, args, (client, node, entity), tap_factory, configs,
                               registry, before, log)
-    finally:
-        back = put_back(client, step, log)
-        if not back:
-            pending.clear()
-        findings += back + configs_back(broker, node, configs)
+    findings += configs_back(broker, node, configs)
     return (RED if findings else GREEN), findings
 
 
@@ -470,16 +478,10 @@ def run_handover(cfg, args, broker, tap_factory, log=print, sleep=time.sleep):
         return INVALID, ["no cluster config is retained, so a hand-over shows nothing"]
     face_client = client_for(cfg, face.base)
     step = restore_step(face_client, face, "settings/home-assistant", "show_cluster", True)
-    pending.hold([step])
     findings = []
-    try:
+    with held_write(pending, face_client, step, findings, log):
         findings += handover_legs(cfg, (clients, nodes, face, successor), tap_factory, shared,
                                   (log, sleep))
-    finally:
-        back = put_back(face_client, step, log)
-        if not back:
-            pending.clear()
-        findings += back
     findings += shared_restored(broker, nodes, shared)
     return (RED if findings else GREEN), findings
 
