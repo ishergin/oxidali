@@ -11,7 +11,7 @@ use dali2rust_api::http::cluster_lamps_state::{
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
 use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, PowerState};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, PowerState};
 use dali2rust_domain::registry::{
     CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys,
     ClusterRecordNumbers, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE,
@@ -80,6 +80,8 @@ pub fn record(number: u8, name: &str, generation: u32) -> ClusterRecordDto {
 pub struct World {
     pub nodes: BTreeMap<u8, WorldNode>,
     pub refusal: Option<&'static str>,
+    pub tombstones: BTreeMap<u8, ClusterBirthMark>,
+    pub behind: u8,
 }
 
 pub type SharedWorld = Arc<Mutex<World>>;
@@ -243,8 +245,12 @@ impl ClusterLampsHttpState for FakeCluster {
 }
 
 impl ClusterInfoHttpState for FakeCluster {
-    fn info_behind(&self, _node: u8) -> bool {
-        false
+    fn info_behind(&self, node: u8) -> bool {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner).behind & (1 << node) != 0
+    }
+
+    fn channel_tombstone(&self, _node: u8, number: u8) -> Option<ClusterBirthMark> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner).tombstones.get(&number).copied()
     }
 
     fn scene_select_homes(&self, node: u8) -> u8 {

@@ -1,11 +1,11 @@
 mod support;
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dali2rust_bus::{BusChannel, BusFrame};
-use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterPlacementEntity, ClusterSourceClass};
+use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterBirthMark, ClusterPlacementEntity, ClusterSourceClass};
 use dali2rust_domain::registry::{ClusterFace, ClusterIdentity, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::{MockMqttClient, MqttCounters};
@@ -618,4 +618,167 @@ fn a_retiring_face_clears_the_retained_state_of_what_it_retracts() {
     wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
     wait_for_payload(&face.mock, &channel_state(), "");
     wait_for_payload(&face.mock, &scene_select_state(), "");
+}
+
+const FLOOD_GAP: Duration = Duration::from_millis(50);
+const FAR_CHANNEL: u8 = 7 * PER_NODE + 8;
+
+struct Flood {
+    stop: Arc<AtomicBool>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Flood {
+    fn of_lamp_states(face: &Harness) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (publisher, stopped) = (face.publisher.clone(), Arc::clone(&stop));
+        let worker = std::thread::spawn(move || {
+            let mut level = 1_u8;
+            while !stopped.load(Ordering::Relaxed) {
+                let _ = publisher.try_publish(BusChannel::Events, runtime_frame(OWN_LAMP, level));
+                level = level % 200 + 1;
+                std::thread::park_timeout(FLOOD_GAP);
+            }
+        });
+        Self { stop, worker: Some(worker) }
+    }
+}
+
+impl Drop for Flood {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
+            let _ = worker.join();
+        }
+    }
+}
+
+#[test]
+fn a_channel_of_the_last_node_is_shown_while_lamp_states_keep_waking_the_face() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        let mut far = WorldNode::whole("ctl8");
+        far.channels.insert(FAR_CHANNEL, record(FAR_CHANNEL, "Attic", 4));
+        w.nodes.insert(7, far);
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    let flood = Flood::of_lamp_states(&face);
+    wait_for_any(&face.mock, &channel_config(FAR_CHANNEL));
+    let woken = MqttCounters::load(&face.counters.publishes_total);
+    drop(flood);
+    assert!(woken > u32::from(FAR_CHANNEL / PER_NODE), "the lamp states were published while the pass ran");
+}
+
+#[test]
+fn the_homes_are_stated_again_while_lamp_states_keep_waking_the_face() {
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    cluster.announce_homes(0);
+    let settings = StubSettings::new(settings_of("ctl1"));
+    let face = spawn_bridge_in_cluster(settings, StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    let _flood = Flood::of_lamp_states(&face);
+    let neighbour_homes = |payload: &BusCommandPayload| {
+        matches!(payload, BusCommandPayload::ClusterSceneSelectHomesCommand(stated) if stated.homes == 1 << NEIGHBOUR)
+    };
+    recv_command_matching(&face.cmd_rx, WAIT_S, neighbour_homes);
+    recv_command_matching(&face.cmd_rx, WAIT_S, neighbour_homes);
+}
+
+#[test]
+fn a_channel_deleted_while_no_face_held_it_loses_its_config_and_its_retained_state() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        w.nodes.get_mut(&NEIGHBOUR).expect("the neighbour").channels.clear();
+        w.tombstones.insert(17, ClusterBirthMark { generation: 4, nonce: 0xdead_beef });
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
+    wait_for_payload(&face.mock, &channel_state(), "");
+    assert!(face.mock.published_on(&channel_state()).iter().all(|message| message.retain), "an empty retained message clears the topic");
+}
+
+#[test]
+fn a_reborn_channel_keeps_the_state_its_number_shows_while_its_old_mark_is_buried() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        w.nodes.get_mut(&NEIGHBOUR).expect("the neighbour").channels.insert(17, record(17, "Downstairs", 5));
+        w.tombstones.insert(17, ClusterBirthMark { generation: 4, nonce: 0xdead_beef });
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, CHANNEL_CONFIG, "");
+    wait_for_any(&face.mock, "homeassistant/light/dali-cluster-00c0ffee/ch17_5_deadbeef/config");
+    wait_for_any(&face.mock, &channel_state());
+    let mock = Arc::clone(&face.mock);
+    let cleared = move || mock.published_on(&channel_state()).iter().any(|message| message.payload.is_empty());
+    assert!(remains_false_for(cleared, QUIET), "the live channel of that number owns the state topic");
+}
+
+#[test]
+fn the_scene_select_states_none_once_the_refused_state_goes_through() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    face.mock.fail_next_publish_on(&scene_select_state());
+    wait_for_any(&face.mock, SCENES_CONFIG);
+    wait_for_payload(&face.mock, &scene_select_state(), "None");
+    assert_eq!(face.mock.published_on(SCENES_CONFIG).len(), 1, "the config is not sent again for its state");
+}
+
+#[test]
+fn a_channel_whose_publish_is_refused_is_tried_once_a_recheck_and_does_not_hold_the_next_one_back() {
+    let world = two_node_world();
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.channels.insert(18, record(18, "Upstairs", 4));
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    face.mock.refuse_payloads_on(CHANNEL_CONFIG);
+    wait_for_any(&face.mock, &channel_config(18));
+    let refused = MqttCounters::load(&face.counters.publish_failures_total);
+    assert!(refused >= 1, "the refused channel was tried");
+    let counters = Arc::clone(&face.counters);
+    let paced = QUIET.as_millis() as u32 / dali2rust_mqtt_runtime::runtime::face::FACE_RECHECK_MS + 1;
+    let hammered = move || MqttCounters::load(&counters.publish_failures_total) > refused + paced;
+    assert!(remains_false_for(hammered, QUIET), "a refused publish waits one recheck");
+    face.mock.accept_payloads();
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+}
+
+#[test]
+fn a_face_whose_own_offline_was_refused_states_it_again() {
+    let world = two_node_world();
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_payload(&face.mock, &cluster_availability(), "online");
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    face.mock.fail_next_publish_on(&cluster_availability());
+    cluster.set_face(ClusterFace::Off);
+    wait_for_payload(&face.mock, &cluster_availability(), "offline");
+}
+
+const OWN_SCENE: u8 = 2;
+
+#[test]
+fn a_face_in_doubt_keeps_its_emptied_scene_select_across_a_change_of_broker_settings() {
+    let world = two_node_world();
+    edit(&world, |w| {
+        w.nodes.get_mut(&NEIGHBOUR).expect("the neighbour").scenes.clear();
+        w.nodes.get_mut(&0).expect("the face").scenes.insert(OWN_SCENE, record(OWN_SCENE, "Morning", 2));
+        w.behind = 1 << NEIGHBOUR;
+    });
+    let (face, cluster) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, SCENES_CONFIG);
+    edit(&world, |w| {
+        w.nodes.remove(&NEIGHBOUR);
+        w.behind = 0;
+    });
+    let retracted = |mock: &Arc<MockMqttClient>| {
+        let mock = Arc::clone(mock);
+        move || mock.published_on(SCENES_CONFIG).iter().any(|message| message.payload.is_empty())
+    };
+    assert!(remains_false_for(retracted(&face.mock), QUIET), "a forgotten node alone retracts nothing");
+    cluster.hold_homes(1);
+    edit_node(&world, 0, |node| node.scenes.clear());
+    assert!(remains_false_for(retracted(&face.mock), QUIET), "a face in doubt holds the select");
+    face.settings.set(HomeAssistantSettingsView { broker_username: "another".to_owned(), ..settings_of("ctl1") });
+    wait_until({ let counters = Arc::clone(&face.counters); move || MqttCounters::load(&counters.connects_total) == 2 }, WAIT_S);
+    assert!(remains_false_for(retracted(&face.mock), FIRST_PASS_HOLD + QUIET), "the doubt outlives the session");
 }

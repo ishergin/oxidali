@@ -11,7 +11,7 @@ use dali2rust_platform::mqtt::{MqttClient, MqttConnectionState, MqttLink, MqttQo
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{plan_discovery, DiscoveryJob};
-use crate::runtime::face::{announce_face, leave_face, FaceSync, Leaving, Retirement, Role};
+use crate::runtime::face::{announce_face, leave_face, FaceMemory, FaceSync, Leaving, Retirement, Role};
 use crate::runtime::intake::discard_bus;
 use crate::runtime::rule_topics::{BridgeFilters, RuleTopicCache};
 use crate::runtime::session::{
@@ -125,6 +125,7 @@ fn restart_if_settings_changed(
         return false;
     }
     let carried = session.retiring.take();
+    let memory = session.face.as_deref().map(FaceSync::memory).or(session.face_memory);
     let mut retiring = None;
     if session.generation == client.link().session_generation() {
         let leaving = Leaving::between(&session.role, dial.role);
@@ -132,6 +133,7 @@ fn restart_if_settings_changed(
     }
     client.disconnect();
     *session = Session::default();
+    session.face_memory = memory;
     session.retiring = carry_retirement(retiring, carried);
     true
 }
@@ -202,7 +204,7 @@ fn begin_session(
     ports: &MqttWorkerPorts,
 ) -> bool {
     let announced = topics_of(dial.settings);
-    let face = next_face(dial, session.face.as_deref());
+    let face = next_face(dial, session.face.as_deref().map(FaceSync::memory).or(session.face_memory));
     let sent = match announce_and_subscribe(client.as_mut(), &announced) {
         Ok(sent) => sent,
         Err(e) => {
@@ -227,7 +229,7 @@ fn begin_session(
     true
 }
 
-fn next_face(dial: DialFacts<'_>, last_session: Option<&FaceSync>) -> Option<Box<FaceSync>> {
+fn next_face(dial: DialFacts<'_>, last_session: Option<FaceMemory>) -> Option<Box<FaceSync>> {
     let identity = dial.role.identity()?;
     let face = FaceSync::new(face_topics(dial.settings, identity.tag), identity.clone(), monotonic_ms());
     Some(face.following(last_session))
@@ -391,11 +393,13 @@ pub(super) fn stand_down(
     }
     ports.counters.set_connected(false);
     if link.is_connected() {
-        if session.generation != 0 {
-            leave_session(client.as_mut(), session, topics, Leaving::StandDown);
-        }
+        let left = if session.generation != 0 {
+            leave_session(client.as_mut(), session, topics, Leaving::StandDown)
+        } else {
+            None
+        };
         client.disconnect();
-        let retiring = session.retiring.take();
+        let retiring = carry_retirement(left, session.retiring.take());
         *session = Session::default();
         session.retiring = retiring;
     } else if link.state() == MqttConnectionState::Disconnected {

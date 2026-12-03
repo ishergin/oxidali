@@ -11,7 +11,7 @@ use dali2rust_platform::mqtt::{
 use dali2rust_contracts::msg::HaHome;
 
 use crate::runtime::discovery::EntityKey;
-use crate::runtime::face::{FaceSync, Retirement, Role};
+use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::MqttWorkerPorts;
@@ -105,6 +105,7 @@ pub(super) struct Session {
     pub(super) replan: bool,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
+    pub(super) face_memory: Option<FaceMemory>,
     pub(super) retiring: Option<Box<Retirement>>,
     pub(super) proof: Option<Proof>,
 }
@@ -130,6 +131,7 @@ impl Session {
             replan,
             role,
             face,
+            face_memory,
             retiring: _,
             proof,
         } = self;
@@ -145,6 +147,7 @@ impl Session {
         *replan = false;
         *role = Role::Own;
         *face = None;
+        *face_memory = None;
         *proof = None;
     }
 

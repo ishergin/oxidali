@@ -246,7 +246,10 @@ fn clear_paired_topics(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey) -> 
             let topic = out.topics.scene_select_state_topic(adapter_id);
             out.publish(&topic, "", true)
         }
-        Entity::Input(..) => true,
+        Entity::Input(short_address, instance_number) => {
+            let topic = out.topics.input_state_topic(adapter_id, short_address, instance_number);
+            out.publish(&topic, "", true)
+        }
     }
 }
 

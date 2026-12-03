@@ -22,10 +22,12 @@ impl FaceSync {
                 return;
             }
             *reads -= 1;
-            let number = u8::try_from(self.channels_due.trailing_zeros()).unwrap_or(u8::MAX);
-            if self.sync_channel(out, view, number) {
-                self.channels_due &= !(1_u128 << (number & CHANNEL_NUMBER_MASK));
+            let number = next_due(self.channels_due, self.channel_cursor);
+            self.channel_cursor = number.wrapping_add(1) & CHANNEL_NUMBER_MASK;
+            if !self.sync_channel(out, view, number) {
+                return;
             }
+            self.channels_due &= !(1_u128 << (number & CHANNEL_NUMBER_MASK));
         }
     }
 
@@ -51,11 +53,15 @@ impl FaceSync {
         }
         let topic = self.topics.marked_channel_discovery_topic(number, mark);
         let held = self.channels.get(&number).is_some_and(|shown| shown.topic == topic);
-        if !held && !self.spend_publish(out, &topic, "", true) {
-            return false;
+        let buried = held || (self.spend_publish(out, &topic, "", true) && self.bury_state(out, number, live));
+        if buried {
+            self.buried.insert(number, mark);
         }
-        self.buried.insert(number, mark);
-        true
+        buried
+    }
+
+    fn bury_state(&mut self, out: &mut HaOut<'_>, number: u8, live: Option<ClusterBirthMark>) -> bool {
+        live.is_some() || self.spend_publish(out, &self.topics.channel_topic(number, "state"), "", true)
     }
 
     #[inline(never)]
@@ -109,17 +115,20 @@ impl FaceSync {
             return false;
         }
         let config = face_scene_select_discovery_json(&self.topics, &self.device(), scenes);
-        if self.scenes == Some(digest(&config)) {
-            return true;
+        if self.scenes != Some(digest(&config)) {
+            let fresh = self.scenes.is_none();
+            if !self.spend_publish(out, topic, &config, true) {
+                return false;
+            }
+            self.scenes = Some(digest(&config));
+            self.scene_state_owed |= fresh;
         }
-        let fresh = self.scenes.is_none();
-        if !self.spend_publish(out, topic, &config, true) {
-            return false;
+        if self.scene_state_owed {
+            let state_topic = self.topics.scene_select_topic("state");
+            let retain = out.settings.retain_state;
+            self.scene_state_owed = !self.spend_publish(out, &state_topic, SCENE_SELECT_NONE, retain);
         }
-        self.scenes = Some(digest(&config));
-        let state_topic = self.topics.scene_select_topic("state");
-        let retain = out.settings.retain_state;
-        !fresh || self.spend_publish(out, &state_topic, SCENE_SELECT_NONE, retain)
+        !self.scene_state_owed
     }
 
     fn retract_scenes(&mut self, out: &mut HaOut<'_>, topic: &str, view: &ClusterView<'_>) -> bool {
@@ -130,10 +139,17 @@ impl FaceSync {
         let retracted = self.spend_publish(out, topic, "", true) && self.spend_publish(out, &state_topic, "", true);
         if retracted {
             self.scenes = None;
+            self.scene_state_owed = false;
             self.scene_homes = 0;
         }
         retracted
     }
+}
+
+fn next_due(due: u128, cursor: u8) -> u8 {
+    let ahead = due & (u128::MAX << (cursor & CHANNEL_NUMBER_MASK));
+    let chosen = if ahead == 0 { due } else { ahead };
+    u8::try_from(chosen.trailing_zeros()).unwrap_or(u8::MAX) & CHANNEL_NUMBER_MASK
 }
 
 fn homes_of(scenes: &[ClusterRecordDto]) -> u8 {
@@ -168,4 +184,20 @@ pub(crate) fn scenes_by_number(view: &ClusterView<'_>) -> Vec<ClusterRecordDto> 
     let mut scenes: Vec<ClusterRecordDto> = view.records(ClusterRecordKind::Scene).collect();
     insertion_sort_by(&mut scenes, |before, after| before.number > after.number);
     scenes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_due_channel_is_the_first_at_or_after_the_cursor_and_wraps() {
+        let due = 1_u128 << 3 | 1_u128 << 40 | 1_u128 << 127;
+        assert_eq!(next_due(due, 0), 3);
+        assert_eq!(next_due(due, 3), 3);
+        assert_eq!(next_due(due, 4), 40);
+        assert_eq!(next_due(due, 41), 127);
+        assert_eq!(next_due(due & !(1_u128 << 127), 41), 3, "past the last due number the pass starts over");
+        assert_eq!(next_due(u128::MAX, 127), 127);
+    }
 }
