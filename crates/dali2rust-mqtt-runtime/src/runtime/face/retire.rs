@@ -34,7 +34,7 @@ struct Probe {
 }
 
 pub(in crate::runtime) struct Retirement {
-    offline: Option<String>,
+    offline: Vec<String>,
     topics: Vec<String>,
     moves: Vec<Move>,
     proving: Vec<Move>,
@@ -44,29 +44,34 @@ pub(in crate::runtime) struct Retirement {
 
 impl Retirement {
     fn of(topics: Vec<String>, now_ms: u32) -> Self {
-        Self { offline: None, topics, moves: Vec::new(), proving: Vec::new(), probe: None, bucket: PublishBucket::full(now_ms) }
+        Self { offline: Vec::new(), topics, moves: Vec::new(), proving: Vec::new(), probe: None, bucket: PublishBucket::full(now_ms) }
     }
 
     pub(in crate::runtime) fn sparing(mut self: Box<Self>, shown: Option<u32>) -> Option<Box<Self>> {
         if let Some(tag) = shown {
             let device = format!("/{}/", cluster_id(tag));
             self.topics.retain(|topic| !topic.contains(&device));
-            self.offline = self.offline.take().filter(|topic| !topic.contains(&device));
+            self.offline.retain(|topic| !topic.contains(&device));
         }
         self.holds_work().then_some(self)
     }
 
     pub(in crate::runtime) fn absorb(&mut self, carried: Option<Box<Self>>) {
         if let Some(carried) = carried {
-            self.offline = self.offline.take().or(carried.offline);
+            self.offline.extend(carried.offline);
             self.topics.extend(carried.topics);
             carried.moves.into_iter().for_each(|queued| self.enqueue(queued));
             carried.proving.into_iter().for_each(|queued| self.enqueue(queued.again()));
         }
     }
 
+    pub(in crate::runtime) fn on_another_broker(mut self: Box<Self>) -> Option<Box<Self>> {
+        self.offline.clear();
+        self.holds_work().then_some(self)
+    }
+
     fn holds_work(&self) -> bool {
-        self.offline.is_some() || !self.topics.is_empty() || !self.moves.is_empty() || !self.proving.is_empty()
+        !self.offline.is_empty() || !self.topics.is_empty() || !self.moves.is_empty() || !self.proving.is_empty()
     }
 
     pub(in crate::runtime) fn moving(&self, (adapter_id, entity): EntityKey) -> bool {
@@ -107,7 +112,7 @@ pub(in crate::runtime) fn leave_face(client: &mut dyn MqttClient, face: Option<B
         return None;
     }
     let mut retiring = Box::new(Retirement::of(topics, now_ms));
-    retiring.offline = (!stated).then_some(availability);
+    retiring.offline.extend((!stated).then_some(availability));
     Some(retiring)
 }
 
@@ -132,17 +137,17 @@ pub(in crate::runtime) fn advance_retirement(out: &mut HaOut<'_>, now_ms: u32) {
 }
 
 fn state_offline(out: &mut HaOut<'_>, retiring: &mut Retirement) -> bool {
-    let Some(topic) = retiring.offline.as_deref() else {
-        return true;
-    };
-    if !retiring.bucket.holds(1) {
-        return false;
+    while let Some(topic) = retiring.offline.last() {
+        if !retiring.bucket.holds(1) {
+            return false;
+        }
+        retiring.bucket.spend();
+        if !out.publish(topic, PAYLOAD_OFFLINE, true) {
+            return false;
+        }
+        retiring.offline.pop();
     }
-    retiring.bucket.spend();
-    if out.publish(topic, PAYLOAD_OFFLINE, true) {
-        retiring.offline = None;
-    }
-    retiring.offline.is_none()
+    true
 }
 
 fn retire_topics(out: &mut HaOut<'_>, retiring: &mut Retirement) -> bool {

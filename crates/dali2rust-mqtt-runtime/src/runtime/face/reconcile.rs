@@ -263,9 +263,7 @@ impl FaceSync {
     fn spend_publish(&mut self, out: &mut HaOut<'_>, topic: &str, payload: &str, retain: bool) -> bool {
         self.bucket.spend();
         let published = out.publish(topic, payload, retain);
-        if !published {
-            self.refused_ms = Some(self.now_ms);
-        }
+        self.refused_ms = (!published).then_some(self.now_ms);
         published
     }
 

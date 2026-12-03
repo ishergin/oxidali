@@ -48,7 +48,8 @@ impl FaceSync {
         let Some(mark) = view.channel_tombstone(number).filter(|mark| Some(*mark) != live) else {
             return true;
         };
-        if self.buried.get(&number) == Some(&mark) {
+        let loading = live.is_none() && out.ports.cluster.info.info_behind(home_node(number));
+        if loading || self.buried.get(&number) == Some(&mark) {
             return true;
         }
         let topic = self.topics.marked_channel_discovery_topic(number, mark);

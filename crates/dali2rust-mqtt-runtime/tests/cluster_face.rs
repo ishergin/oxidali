@@ -665,9 +665,9 @@ fn a_channel_of_the_last_node_is_shown_while_lamp_states_keep_waking_the_face() 
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
     let flood = Flood::of_lamp_states(&face);
     wait_for_any(&face.mock, &channel_config(FAR_CHANNEL));
-    let woken = MqttCounters::load(&face.counters.publishes_total);
+    let woken = face.mock.published_on("dali/ctl1/a0/vl/3/state").len();
     drop(flood);
-    assert!(woken > u32::from(FAR_CHANNEL / PER_NODE), "the lamp states were published while the pass ran");
+    assert!(woken >= 2, "{woken} lamp states were published while the pass ran");
 }
 
 #[test]

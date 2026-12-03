@@ -134,7 +134,7 @@ fn restart_if_settings_changed(
     client.disconnect();
     *session = Session::default();
     session.face_memory = memory;
-    session.retiring = carry_retirement(retiring, carried);
+    session.retiring = carry_retirement(retiring, carried).and_then(Retirement::on_another_broker);
     true
 }
 
