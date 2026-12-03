@@ -221,14 +221,19 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
 }
 
 const REGISTRY_NAMES_KEY = 'registry'
+const REGISTRY_NAME_REQUESTS = 4
 
 function queuedRegistryNames(queue: NameQueue): () => Promise<RegistryNames> {
   let latest: RegistryNames | null = null
   return () =>
-    queue.shared(REGISTRY_NAMES_KEY, async () => {
-      latest = await fetchRegistryNames(latest)
-      return latest
-    })
+    queue.shared(
+      REGISTRY_NAMES_KEY,
+      async () => {
+        latest = await fetchRegistryNames(latest)
+        return latest
+      },
+      REGISTRY_NAME_REQUESTS,
+    )
 }
 
 function useRegistryNames(queue: NameQueue) {

@@ -24,8 +24,8 @@ export type SetNames = (f: (n: ClusterNames) => ClusterNames) => void
 
 export interface NameQueue {
   enqueue(key: string, task: () => Promise<void>): void
-  shared<T>(key: string, task: () => Promise<T>): Promise<T>
-  run<T>(task: () => Promise<T>): Promise<T>
+  shared<T>(key: string, task: () => Promise<T>, requests?: number): Promise<T>
+  run<T>(task: () => Promise<T>, requests?: number): Promise<T>
   drop(key: string): void
   stop(): void
 }
@@ -53,7 +53,7 @@ export const READ_DROPPED = 'name read dropped'
 export const READ_TIMED_OUT = 'name read timed out'
 export const READ_TIMEOUT_MS = 15_000
 
-function within<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
+export function within<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(READ_TIMED_OUT)), timeoutMs)
@@ -65,19 +65,20 @@ export function nameQueue(timeoutMs: number = READ_TIMEOUT_MS): NameQueue {
   const waiting = new Map<string, Promise<unknown>>()
   let tail: Promise<unknown> = Promise.resolve()
   let stopped = false
-  const run = <T>(task: () => Promise<T>): Promise<T> => {
-    const done = tail.then(() => (stopped ? Promise.reject(new Error(QUEUE_STOPPED)) : within(task(), timeoutMs)))
+  const run = <T>(task: () => Promise<T>, requests = 1): Promise<T> => {
+    const budgetMs = requests * timeoutMs
+    const done = tail.then(() => (stopped ? Promise.reject(new Error(QUEUE_STOPPED)) : within(task(), budgetMs)))
     tail = done.catch(() => undefined)
     return done
   }
-  const shared = <T>(key: string, task: () => Promise<T>): Promise<T> => {
+  const shared = <T>(key: string, task: () => Promise<T>, requests = 1): Promise<T> => {
     const held = waiting.get(key)
     if (held !== undefined) return held as Promise<T>
     const done: Promise<T> = run(async () => {
       if (waiting.get(key) !== done) throw new Error(READ_DROPPED)
       waiting.delete(key)
       return task()
-    })
+    }, requests)
     waiting.set(key, done)
     return done
   }
@@ -131,30 +132,43 @@ function keptRecords(got: ClusterRecord[] | null, before: RecordsRead): RecordsR
   return got ?? (Array.isArray(before) ? before : 'failed')
 }
 
-export function nameReads(setNames: SetNames, queue: NameQueue, load: NameLoaders, live: () => boolean) {
+const RECORD_KINDS = 2
+
+export function nameReads(
+  setNames: SetNames,
+  queue: NameQueue,
+  load: NameLoaders,
+  live: () => boolean,
+  timeoutMs: number = READ_TIMEOUT_MS,
+) {
   const epochs = new Map<string, number>()
   const epochOf = (key: string) => epochs.get(key) ?? 0
-  const bump = (key: string) => epochs.set(key, epochOf(key) + 1)
+  const bump = (key: string) => {
+    epochs.set(key, epochOf(key) + 1)
+    return epochOf(key)
+  }
   const flying = new Set<string>()
-  const read = (key: string, task: (current: () => boolean) => Promise<void>) =>
+  const read = (key: string, requests: number, task: (current: () => boolean) => Promise<void>) =>
     queue.enqueue(key, async () => {
       if (!live()) return
-      const at = epochOf(key)
+      const at = bump(key)
       flying.add(key)
       try {
-        await task(() => live() && epochOf(key) === at)
+        await within(task(() => live() && epochOf(key) === at), requests * timeoutMs)
+      } catch {
+        bump(key)
       } finally {
         flying.delete(key)
       }
     })
   const records = () =>
-    read(RECORDS_KEY, async (current) => {
+    read(RECORDS_KEY, RECORD_KINDS, async (current) => {
       const channels = await load.records('channel')
       const scenes = await load.records('scene')
       if (current()) setNames((n) => ({ ...n, channels: keptRecords(channels, n.channels), scenes: keptRecords(scenes, n.scenes) }))
     })
   const node = (kind: NodeKind, n: number) =>
-    read(`${kind}:${n}`, async (current) => {
+    read(`${kind}:${n}`, 1, async (current) => {
       const got = await load.node(kind, n)
       if (current()) setNames((now) => ({ ...now, [kind]: new Map(now[kind] as Map<number, NodeNames<never>>).set(n, got) }))
     })

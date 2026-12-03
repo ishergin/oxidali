@@ -403,3 +403,24 @@ test('a document that names no cluster target wants nothing', () => {
   assert.equal(wantsNothing({ lamps: [], inputs: [2], records: false }), false)
   assert.equal(wantsNothing({ lamps: [], inputs: [], records: true }), false)
 })
+
+test('an answer that comes after its deadline does not land over a newer read, and its node is read again', async () => {
+  const names = store()
+  const log: string[] = []
+  const slow = gate()
+  const answers = [async () => (await slow.wait, lampsOf('Старое')), async () => lampsOf('Новое'), async () => lampsOf('Третье')]
+  const load = loaders(() => answers[log.filter((l) => l === 'lamps:3').length - 1](), log)
+  const reads = nameReads(names.setNames, nameQueue(5), load, () => true, 5)
+  reads.node('lamps', 3)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(names.get().lamps.has(3), false, 'the silent read left its node unread')
+  reads.wanted({ lamps: [3], inputs: [], records: false })
+  await tick()
+  await tick()
+  assert.deepEqual(log, ['lamps:3', 'lamps:3'], 'a node whose read timed out is not taken for one in flight')
+  slow.open()
+  await tick()
+  await tick()
+  const held = names.get().lamps.get(3) as unknown as { items: ClusterLamp[] }
+  assert.equal(held.items[0].name, 'Новое')
+})
