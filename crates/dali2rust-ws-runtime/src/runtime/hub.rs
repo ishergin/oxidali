@@ -159,6 +159,7 @@ impl WsHub {
         tap: Arc<SnifferTap>,
         log_ring: &'static LogRing,
     ) -> Arc<Self> {
+        log_ring.set_min_level(ARMED_LEVEL);
         Arc::new(Self {
             config,
             senders: sender_pool(config.max_clients),
@@ -959,6 +960,15 @@ mod tests {
         hub.handle_client_text(id, r#"{"op":"unsubscribe","channels":["sniffer"]}"#);
         let _ = next(&rx);
         assert!(!tap.is_enabled());
+    }
+
+    #[test]
+    fn a_new_hub_arms_a_ring_another_hub_left_at_a_subscriber_s_level() {
+        let ring = leaked_test_ring();
+        ring.set_min_level(LogLevel::Info);
+        let (tap, _sniffer_rx) = SnifferTap::new(4);
+        let _hub = WsHub::new(WsHubConfig::default(), Arc::new(WsCounters::default()), tap, ring);
+        assert_eq!(ring.min_level(), ARMED_LEVEL as u8, "a hub with no client keeps no line below the armed level");
     }
 
     #[test]

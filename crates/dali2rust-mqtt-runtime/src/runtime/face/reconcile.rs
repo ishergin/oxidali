@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterScene
 use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
-use crate::runtime::bus_out::publish_command;
+use crate::runtime::bus_out::publish_command_unreported;
 use crate::runtime::face::bucket::PublishBucket;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::session::{announce_online, PAYLOAD_ONLINE};
@@ -15,7 +15,9 @@ use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
 mod channels;
+mod homes;
 use channels::node_bit;
+use homes::HomesStatement;
 pub(crate) use channels::scenes_by_number;
 
 pub const FACE_FIRST_PASS_HOLD_MS: u32 = 3_000;
@@ -58,7 +60,7 @@ pub(crate) struct FaceSync {
     scenes_due: bool,
     scenes: Option<u64>,
     scene_homes: u8,
-    homes_stated: Option<u8>,
+    homes: HomesStatement,
     adopt_due: bool,
     adopting: u8,
     inherited: [Option<Option<u32>>; NODES],
@@ -83,7 +85,7 @@ impl FaceSync {
             scenes_due: true,
             scenes: None,
             scene_homes: 0,
-            homes_stated: None,
+            homes: HomesStatement::default(),
             adopt_due: true,
             adopting: 0,
             inherited: [None; NODES],
@@ -125,7 +127,7 @@ impl FaceSync {
         self.wake = false;
         self.checked_ms = Some(now_ms);
         if due && announced_homes(out) != self.scene_homes {
-            self.homes_stated = None;
+            self.homes.forget();
         }
         if core::mem::take(&mut self.adopt_due) {
             self.adopt_all(out);
@@ -178,12 +180,13 @@ impl FaceSync {
         }
     }
 
-    fn state_homes(&mut self, ports: &MqttWorkerPorts) {
-        if self.homes_stated == Some(self.scene_homes) {
+    fn state_homes(&mut self, ports: &MqttWorkerPorts, now_ms: u32) {
+        if !self.homes.due(self.scene_homes, now_ms) {
             return;
         }
-        if publish_command(ports, ClusterSceneSelectHomesCommand { homes: self.scene_homes }) {
-            self.homes_stated = Some(self.scene_homes);
+        let queued = publish_command_unreported(ports, ClusterSceneSelectHomesCommand { homes: self.scene_homes });
+        if self.homes.note(self.scene_homes, queued, now_ms) {
+            log::warn!("mqtt: the scene select's homes wait for the bus ingress");
         }
     }
 
@@ -260,7 +263,7 @@ pub(in crate::runtime) fn advance_face(out: &mut HaOut<'_>, now_ms: u32) {
     if !sync.held(now_ms) {
         sync.recheck(out, now_ms);
         sync.sync_records(out);
-        sync.state_homes(out.ports);
+        sync.state_homes(out.ports, now_ms);
     }
     out.session.face = Some(sync);
     WORKER_STACK.note("face");
