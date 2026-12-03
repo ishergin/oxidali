@@ -26,6 +26,10 @@ use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_domain::registry::{
     AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
+use dali2rust_test_support::bus::{recv_confirmation_for, recv_matching_frame};
+
+const CONFIRMATION_WAIT: Duration = Duration::from_secs(4);
+const FRAME_WAIT: Duration = Duration::from_secs(8);
 
 fn setpoint(level: u8) -> LightSetpoint {
     LightSetpoint {
@@ -255,18 +259,7 @@ impl WorkerHarness {
         &self,
         correlation_id: u64,
     ) -> std::sync::Arc<dali2rust_contracts::msg::ConfirmationEnvelope> {
-        for _ in 0..40 {
-            let frame = self
-                .conf_rx
-                .recv_timeout(Duration::from_millis(100))
-                .expect("confirmation");
-            if let BusFrame::Confirmation(conf) = frame {
-                if conf.meta.correlation_id == correlation_id {
-                    return conf;
-                }
-            }
-        }
-        panic!("no confirmation for correlation {correlation_id}");
+        recv_confirmation_for(&self.conf_rx, correlation_id, CONFIRMATION_WAIT)
     }
 
     fn recv_event_matching(
@@ -274,18 +267,10 @@ impl WorkerHarness {
         correlation_id: u64,
         pred: impl Fn(&BusEventPayload) -> bool,
     ) -> std::sync::Arc<dali2rust_contracts::msg::EventEnvelope> {
-        for _ in 0..80 {
-            let frame = self
-                .ev_rx
-                .recv_timeout(Duration::from_millis(100))
-                .expect("event");
-            if let BusFrame::Event(ev) = frame {
-                if ev.meta.correlation_id == correlation_id && pred(&ev.payload) {
-                    return ev;
-                }
-            }
-        }
-        panic!("no matching event for correlation {correlation_id}");
+        recv_matching_frame(&self.ev_rx, FRAME_WAIT, |frame| match frame {
+            BusFrame::Event(ev) if ev.meta.correlation_id == correlation_id && pred(&ev.payload) => Some(Arc::clone(ev)),
+            _ => None,
+        })
     }
 
     fn recv_command_matching(
@@ -293,18 +278,10 @@ impl WorkerHarness {
         correlation_id: u64,
         pred: impl Fn(&BusCommandPayload) -> bool,
     ) -> dali2rust_contracts::msg::CommandEnvelope {
-        for _ in 0..80 {
-            let frame = self
-                .cmd_tap_rx
-                .recv_timeout(Duration::from_millis(100))
-                .expect("command");
-            if let BusFrame::Command(cmd) = frame {
-                if cmd.meta.correlation_id == correlation_id && pred(&cmd.payload) {
-                    return cmd.as_ref().clone();
-                }
-            }
-        }
-        panic!("no matching command for correlation {correlation_id}");
+        recv_matching_frame(&self.cmd_tap_rx, FRAME_WAIT, |frame| match frame {
+            BusFrame::Command(cmd) if cmd.meta.correlation_id == correlation_id && pred(&cmd.payload) => Some(cmd.as_ref().clone()),
+            _ => None,
+        })
     }
 }
 

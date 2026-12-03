@@ -186,7 +186,7 @@ pub fn try_recv_event_matching_envelope(
     })
 }
 
-fn recv_matching_frame<T>(
+pub fn recv_matching_frame<T>(
     rx: &Receiver<BusFrame>,
     timeout: Duration,
     select: impl FnMut(&BusFrame) -> Option<T>,
