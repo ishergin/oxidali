@@ -19,6 +19,7 @@ pub use command::{
     Command103Metadata, Device103Command, Feedback332Command, FeedbackOpcodeMap,
     Instance103Command, LightSensor304Command, Manual333Command, Occupancy303Command,
     Special103Command,
-    FEEDBACK_COLOUR_MAX, FEEDBACK_COLOUR_MIN,
+    FEEDBACK_COLOUR_MAX, FEEDBACK_COLOUR_MIN, MANUAL_CONFIG_DEVICE_MAX,
+    MANUAL_CONFIG_DEVICE_SHORT_ADDRESS, MANUAL_CONFIG_INSTANCE_103_MAX,
 };
 pub use frame::ForwardFrame24;

@@ -193,7 +193,7 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 | `commissioning_identify` | `DaliIdentifyDeviceCommand`, `Dali103IdentifyCommand` |
 | `commissioning_address_change` | `DaliAddressingCommand`, `Dali103CommissionCommand` |
 | `commissioning_replace_device` | `DaliReplaceDeviceCommand` |
-| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения блока Part 103 |
+| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения и ручная настройка (Part 333) блока Part 103 |
 | `ha_discovery_publish` | `HomeAssistantDiscoveryPublishCommand` |
 | `firmware_update` | `FirmwareUpdateBeginCommand` |
 

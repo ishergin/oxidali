@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind,
+    MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
 use dali2rust_domain::registry::HaInputInstanceView;
@@ -36,6 +37,43 @@ impl<T> ReadValue<T> {
     }
 }
 
+// IEC 62386-333 §9.4
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ManualConfigRead {
+    pub part_103: Option<u8>,
+    pub part_3xx: Option<u8>,
+    pub feature: Option<u8>,
+}
+
+impl ManualConfigRead {
+    pub const UNREAD: Self = Self { part_103: None, part_3xx: None, feature: None };
+
+    #[must_use]
+    pub fn active(&self) -> Option<bool> {
+        let part_103 = self.part_103?;
+        if part_103 != 0 || self.feature.is_some_and(|held| held != 0) {
+            return Some(true);
+        }
+        self.part_3xx.map(|held| held != 0)
+    }
+
+    fn absorb(&mut self, read: &Self, written: u8) -> bool {
+        let before = *self;
+        for (slot, seen, bit) in [
+            (&mut self.part_103, read.part_103, MANUAL_CONFIG_WRITTEN_103),
+            (&mut self.part_3xx, read.part_3xx, MANUAL_CONFIG_WRITTEN_3XX),
+            (&mut self.feature, read.feature, MANUAL_CONFIG_WRITTEN_FEATURE),
+        ] {
+            if written & bit != 0 {
+                *slot = seen;
+            } else {
+                merge_if_answered(slot, seen);
+            }
+        }
+        before != *self
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct InstanceRecord {
     pub(crate) instance_number: u8,
@@ -45,7 +83,7 @@ pub(crate) struct InstanceRecord {
     pub(crate) event_priority: ReadValue<u8>,
     pub(crate) instance_groups: [ReadValue<Option<u8>>; 3],
     pub(crate) timers: [ReadValue<u8>; 4],
-    pub(crate) manual_config_active: Option<bool>,
+    pub(crate) manual_config: ManualConfigRead,
     pub(crate) instance_status: Option<u8>,
     pub(crate) resolution: Option<u8>,
     pub(crate) last_event_info: Option<u16>,
@@ -75,7 +113,7 @@ impl InstanceRecord {
             event_priority: ReadValue::unread(),
             instance_groups: [ReadValue::unread(); 3],
             timers: [ReadValue::unread(); 4],
-            manual_config_active: None,
+            manual_config: ManualConfigRead::UNREAD,
             last_event_info: None,
             last_event_at_ms: None,
             last_event_mono_ms: None,
@@ -105,6 +143,7 @@ pub(crate) struct InputDeviceRecord {
     pub(crate) device_status: Option<u8>,
     pub(crate) version_number: Option<u8>,
     pub(crate) instances: Vec<InstanceRecord>,
+    pub(crate) manual_config: ManualConfigRead,
     pub(crate) nvm_settling_until_ms: Option<u64>,
     pub(crate) manual_config_changed_at_ms: Option<u64>,
     pub(crate) present: bool,
@@ -125,6 +164,7 @@ impl InputDeviceRecord {
             device_status: None,
             version_number: None,
             instances: Vec::new(),
+            manual_config: ManualConfigRead::UNREAD,
             nvm_settling_until_ms: None,
             manual_config_changed_at_ms: None,
             present: false,
@@ -586,7 +626,6 @@ pub struct InstanceReadback {
     pub event_priority: Option<u8>,
     pub instance_groups: [Option<Option<u8>>; 3],
     pub timers: [Option<u8>; 4],
-    pub manual_config_active: Option<bool>,
     pub feedback_opcode_map: Option<u8>,
     pub feedback_capability: Option<u8>,
     pub feedback_colour_capability: Option<u8>,
@@ -651,7 +690,6 @@ fn apply_feedback_readback(instance: &mut InstanceRecord, readback: &InstanceRea
     merge_if_answered(&mut instance.instance_type, readback.instance_type);
     merge_if_answered(&mut instance.instance_status, readback.instance_status);
     merge_if_answered(&mut instance.resolution, readback.resolution);
-    merge_if_answered(&mut instance.manual_config_active, readback.manual_config_active);
     if let Some(map) = readback.feedback_opcode_map {
         instance.feedback_probe = Some(map);
     }
@@ -784,6 +822,35 @@ impl RegistryStore {
         true
     }
 
+    pub(crate) fn apply_manual_config_read(
+        &self,
+        target: (u8, u8, Option<u8>),
+        read: &ManualConfigRead,
+        written: u8,
+        now_ms: u64,
+    ) -> bool {
+        let (adapter_id, short_address, instance_number) = target;
+        let mut g = self.write_inner();
+        let Some(record) = g.input_devices.get_mut(&(adapter_id, short_address)) else {
+            return false;
+        };
+        let held = match instance_number {
+            None => &mut record.manual_config,
+            Some(number) => match record.instance_mut_or_declare(number) {
+                Some(instance) => &mut instance.manual_config,
+                None => return false,
+            },
+        };
+        let moved = held.absorb(read, written);
+        if written != 0 {
+            record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
+        }
+        if moved || written != 0 {
+            g.input_devices_revision = g.input_devices_revision.saturating_add(1);
+        }
+        moved || written != 0
+    }
+
     pub(crate) fn patch_input_device_metadata(
         &self,
         adapter_id: u8,
@@ -823,6 +890,7 @@ impl RegistryStore {
             notes: record.notes.clone(),
             nvm_settling_until_ms: record.nvm_settling_until_ms,
             manual_config_changed_at_ms: record.manual_config_changed_at_ms,
+            manual_config: record.manual_config,
             instances: record.instances.iter().map(InstanceView::of).collect(),
         })
     }
@@ -862,6 +930,7 @@ pub struct InputDeviceDetail {
     pub notes: Option<String>,
     pub nvm_settling_until_ms: Option<u64>,
     pub manual_config_changed_at_ms: Option<u64>,
+    pub manual_config: ManualConfigRead,
     pub instances: Vec<InstanceView>,
 }
 
@@ -877,6 +946,7 @@ pub struct InstanceView {
     pub instance_groups: [ReadValue<Option<u8>>; 3],
     pub timers: [ReadValue<u8>; 4],
     pub manual_config_active: Option<bool>,
+    pub manual_config: ManualConfigRead,
     pub last_event_info: Option<u16>,
     pub last_event_at_ms: Option<u64>,
     pub event_count: u32,
@@ -913,7 +983,8 @@ impl InstanceView {
             event_priority: record.event_priority,
             instance_groups: record.instance_groups,
             timers: record.timers,
-            manual_config_active: record.manual_config_active,
+            manual_config_active: record.manual_config.active(),
+            manual_config: record.manual_config,
             last_event_info: record.last_event_info,
             last_event_at_ms: record.last_event_at_ms,
             event_count: record.event_count,

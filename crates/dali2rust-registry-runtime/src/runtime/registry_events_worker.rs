@@ -199,7 +199,6 @@ dali2rust_contracts::dispatch_bus_events! {
             event_priority: body.event_priority,
             instance_groups: body.instance_groups,
             timers: body.timers,
-            manual_config_active: body.manual_config_active,
             feedback_opcode_map: body.feedback_opcode_map,
             feedback_capability: body.feedback_capability,
             feedback_colour_capability: body.feedback_colour_capability,
@@ -225,6 +224,19 @@ dali2rust_contracts::dispatch_bus_events! {
         let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
         let (adapter_id, short_address) = (body.registry_adapter_id, body.short_address);
         if store.apply_device_status_readback(adapter_id, short_address, body.device_status, now_ms) {
+            publish_input_device_changed(publisher, corr, adapter_id, short_address);
+        }
+    },
+    Dali103ManualConfigReadEvent(body) => {
+        let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
+        let (adapter_id, short_address) = (body.registry_adapter_id, body.short_address);
+        let read = crate::runtime::registry::input_devices::ManualConfigRead {
+            part_103: body.part_103,
+            part_3xx: body.part_3xx,
+            feature: body.feature,
+        };
+        let target = (adapter_id, short_address, body.instance_number);
+        if store.apply_manual_config_read(target, &read, body.written, now_ms) {
             publish_input_device_changed(publisher, corr, adapter_id, short_address);
         }
     },

@@ -4,11 +4,12 @@ use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
-    Dali103ApplicationControllerSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
+    Dali103ApplicationControllerSetCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationType,
 };
+use dali2rust_domain::dali::dev103::{MANUAL_CONFIG_DEVICE_MAX, MANUAL_CONFIG_INSTANCE_103_MAX};
 use serde_json::Value;
 
 use crate::http::handler::ApiHandler;
@@ -145,6 +146,8 @@ pub enum InputDeviceAction {
     Commission,
     Identify,
     SetApplicationController,
+    SetDeviceManualConfig,
+    SetInstanceManualConfig,
     ConfigureInstance,
     ConfigureFeedback,
     PatchMetadata,
@@ -218,6 +221,12 @@ impl InputDeviceActionHandler {
             InputDeviceAction::Identify => self.identify(adapter_id, params, body),
             InputDeviceAction::SetApplicationController => {
                 self.set_application_controller(adapter_id, params, body)
+            }
+            InputDeviceAction::SetDeviceManualConfig => {
+                self.set_device_manual_config(adapter_id, params, body)
+            }
+            InputDeviceAction::SetInstanceManualConfig => {
+                self.set_instance_manual_config(adapter_id, params, body)
             }
             InputDeviceAction::ConfigureInstance => self.configure(adapter_id, params, body),
             InputDeviceAction::ConfigureFeedback => {
@@ -321,6 +330,23 @@ impl InputDeviceActionHandler {
         Ok(self.wire_config_write(key, semantic))
     }
 
+    fn set_device_manual_config(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let (short_address, _) = self.device(adapter_id, params)?;
+        let cmd = parse_manual_config(body, &DEVICE_MANUAL_CONFIG, (adapter_id, short_address, None))?;
+        let (corr, semantic) = self.envelope(cmd);
+        let key = format!("inp-man-{adapter_id}-{short_address}-{corr}");
+        Ok(self.wire_config_write(key, semantic))
+    }
+
+    fn set_instance_manual_config(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let (short_address, instance_number, _) = self.instance(adapter_id, params)?;
+        let target = (adapter_id, short_address, Some(instance_number));
+        let cmd = parse_manual_config(body, &INSTANCE_MANUAL_CONFIG, target)?;
+        let (corr, semantic) = self.envelope(cmd);
+        let key = format!("inp-man-{adapter_id}-{short_address}-{instance_number}-{corr}");
+        Ok(self.wire_config_write(key, semantic))
+    }
+
     fn configure(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
         let (short_address, instance_number, _) = self.instance(adapter_id, params)?;
         let cmd = parse_instance_patch(body, adapter_id, short_address, instance_number)?;
@@ -408,6 +434,7 @@ const INSTANCE_READ_ONLY_KEYS: &[&str] = &[
     "resolution",
     "event_scheme_confirmed",
     "manual_config_active",
+    "manual_config",
     "feedback",
     "runtime",
 ];
@@ -427,6 +454,7 @@ const DEVICE_READ_ONLY_KEYS: &[&str] = &[
     "now_ms",
     "nvm_settling_until_ms",
     "manual_config_changed_at_ms",
+    "manual_config",
     "redundancy_peer",
     "instances",
 ];
@@ -570,6 +598,65 @@ const fn feedback_key(field: FeedbackPatchField) -> &'static str {
         FeedbackPatchField::InactiveBrightness => "inactive_brightness",
         FeedbackPatchField::InactiveColour => "inactive_colour",
     }
+}
+
+struct ManualConfigKeys {
+    part_103: (&'static str, u8),
+    part_3xx: Option<&'static str>,
+    allowed: &'static [&'static str],
+}
+
+const MANUAL_CONFIG_FEATURE_KEY: &str = "feature";
+const MANUAL_CONFIG_BYTE_MAX: u8 = 0xFE;
+
+// IEC 62386-333 Table 5
+const DEVICE_MANUAL_CONFIG: ManualConfigKeys = ManualConfigKeys {
+    part_103: ("device", MANUAL_CONFIG_DEVICE_MAX),
+    part_3xx: None,
+    allowed: &["device", MANUAL_CONFIG_FEATURE_KEY],
+};
+
+// IEC 62386-333 Table 6
+const INSTANCE_MANUAL_CONFIG: ManualConfigKeys = ManualConfigKeys {
+    part_103: ("instance_103", MANUAL_CONFIG_INSTANCE_103_MAX),
+    part_3xx: Some("instance_3xx"),
+    allowed: &["instance_103", "instance_3xx", MANUAL_CONFIG_FEATURE_KEY],
+};
+
+fn manual_config_byte(json: &Value, key: &str, max: u8) -> Result<Option<u8>, HttpResponse> {
+    let Some(value) = json.get(key) else {
+        return Ok(None);
+    };
+    let byte = value.as_u64().and_then(|raw| u8::try_from(raw).ok());
+    match byte {
+        Some(byte) if byte <= max => Ok(Some(byte)),
+        _ => Err(json_err(422, "invalid_value")),
+    }
+}
+
+fn parse_manual_config(
+    body: &[u8],
+    keys: &ManualConfigKeys,
+    (registry_adapter_id, short_address, instance_number): (u8, u8, Option<u8>),
+) -> Result<Dali103ManualConfigSetCommand, HttpResponse> {
+    let json = Value::Object(parse_body_object(body, keys.allowed, &[])?);
+    let part_103 = manual_config_byte(&json, keys.part_103.0, keys.part_103.1)?;
+    let part_3xx = match keys.part_3xx {
+        Some(key) => manual_config_byte(&json, key, MANUAL_CONFIG_BYTE_MAX)?,
+        None => None,
+    };
+    let feature = manual_config_byte(&json, MANUAL_CONFIG_FEATURE_KEY, MANUAL_CONFIG_BYTE_MAX)?;
+    if part_103.is_none() && part_3xx.is_none() && feature.is_none() {
+        return Err(json_err(400, "empty_patch"));
+    }
+    Ok(Dali103ManualConfigSetCommand {
+        registry_adapter_id,
+        short_address,
+        instance_number,
+        part_103,
+        part_3xx,
+        feature,
+    })
 }
 
 // IEC 62386-332 §9.5.3

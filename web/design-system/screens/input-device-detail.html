@@ -109,6 +109,14 @@ h2:first-of-type { margin-top: 0; }
   border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
   font-family: var(--font); font-size: 12.5px; cursor: pointer; }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.warnbar { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
+  padding: 9px 12px; font-size: 11.5px; color: var(--warn); margin: 0 0 14px; }
+/* A notice that FOLLOWS something gets a gap; one that opens a screen does
+   not. Flush against the card above, the two would read as stacked bands with
+   no separation. Must come after the shorthand: same specificity, and
+   `margin: 0 0 14px` resets `margin-top`. */
+* + .warnbar { margin-top: 14px; }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
 
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
@@ -259,6 +267,23 @@ h2:first-of-type { margin-top: 0; }
            handover is the only thing that may switch that controller. -->
       <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned.">Application controller</span>
         <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+      <!-- Shown when the device answered the Part 333 device-level query: which
+           device variables are set on the device itself, one chip per variable,
+           amber when held because a bus write to a held variable is discarded
+           silently. "Hand back to bus" appears when something beside the short
+           address is held, and leaves the short address bit as it is: a device
+           that releases its short address un-addresses itself. -->
+      <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Local control</span>
+        <span class="v"><span class="chips">
+          <span class="chip warn"><span class="dot"></span>short address</span>
+          <span class="chip idle"><span class="dot"></span>device groups</span>
+          <span class="chip idle"><span class="dot"></span>operating mode</span>
+          <span class="chip warn"><span class="dot"></span>application active</span>
+          <span class="chip idle"><span class="dot"></span>power cycle notification</span>
+          <span class="mono faint">0x09</span>
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k"></span>
+        <span class="v"><button class="btn sm" title="Hands every device-level variable back except the short address.">Hand back to bus</button></span><span></span></div>
     </div>
   </div>
 
@@ -353,6 +378,36 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip idle"><span class="dot"></span>audible</span>
           <span class="mono faint">0x07</span>
         </span></span><span></span></div>
+    </div>
+
+    <!-- Shown when the instance answered the Part 333 query, in place of a bare
+         warning: the three bytes the scan read, decoded. Type variables are
+         named by the instance type (the timers of a push button here), indicator
+         variables by Part 332. A part the device did not answer has no row. The
+         header action writes 0 to every part that holds a variable; it is absent
+         when nothing is held, and so is the warning bar. -->
+    <div class="card" style="grid-column: span 2">
+      <header><h3>Local control · Part 333</h3><button class="btn sm" title="SET MANUAL CONFIGURATION with 0 for every part that holds a variable: proved DTR0, a send-twice pair, read back.">Hand back to bus</button></header>
+      <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Part 103 variables</span>
+        <span class="v"><span class="chips">
+          <span class="chip idle"><span class="dot"></span>instance group 0</span>
+          <span class="chip idle"><span class="dot"></span>instance group 1</span>
+          <span class="chip idle"><span class="dot"></span>instance group 2</span>
+          <span class="chip idle"><span class="dot"></span>instance active</span>
+          <span class="chip idle"><span class="dot"></span>event priority</span>
+          <span class="chip warn"><span class="dot"></span>event filter</span>
+          <span class="chip warn"><span class="dot"></span>event scheme</span>
+          <span class="mono faint">0x60</span>
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k">Type variables</span>
+        <span class="v"><span class="chips">
+          <span class="chip warn"><span class="dot"></span>short timer</span>
+          <span class="chip idle"><span class="dot"></span>double timer</span>
+          <span class="chip idle"><span class="dot"></span>repeat timer</span>
+          <span class="chip idle"><span class="dot"></span>stuck timer</span>
+          <span class="mono faint">0x01</span>
+        </span></span><span></span></div>
+      <div class="warnbar">Variables under local control: the device discards bus writes to them, silently.</div>
     </div>
   </div>
 </div>

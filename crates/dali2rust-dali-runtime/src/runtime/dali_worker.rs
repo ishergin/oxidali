@@ -54,6 +54,7 @@ mod blocked;
 mod commissioning;
 mod counters;
 mod dev103;
+mod dev103_manual;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -418,6 +419,14 @@ dali2rust_contracts::dispatch_bus_commands! {
         counters,
     ),
     Dali103ApplicationControllerSetCommand(set) => dev103::handle_103_application_controller_set(
+        controller,
+        publisher,
+        adapter_id,
+        correlation_id,
+        set,
+        counters,
+    ),
+    Dali103ManualConfigSetCommand(set) => dev103_manual::handle_103_manual_config_set(
         controller,
         publisher,
         adapter_id,

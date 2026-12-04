@@ -257,6 +257,10 @@ export const api = {
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/identify`, {}),
   setInputApplicationController: (a: number, short: number, enabled: boolean) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/application-controller`, { enabled }),
+  setInputDeviceManualConfig: (a: number, short: number, body: Record<string, number>) =>
+    patch<OperationAccepted>(`/adapters/${a}/input-devices/${short}/manual-config`, body),
+  setInputInstanceManualConfig: (a: number, short: number, inst: number, body: Record<string, number>) =>
+    patch<OperationAccepted>(`/adapters/${a}/input-devices/${short}/instances/${inst}/manual-config`, body),
   configureInputInstance: (a: number, short: number, inst: number, body: Record<string, unknown>) =>
     patch<OperationAccepted>(`/adapters/${a}/input-devices/${short}/instances/${inst}`, body),
   configureInputFeedback: (a: number, short: number, inst: number, body: Record<string, unknown>) =>

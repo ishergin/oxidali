@@ -524,9 +524,23 @@ pub mod feedback_colour_capability {
 pub const FEEDBACK_COLOUR_MIN: u8 = 1;
 pub const FEEDBACK_COLOUR_MAX: u8 = 63;
 
+// IEC 62386-333 Table 6
+pub const MANUAL_CONFIG_INSTANCE_103_MAX: u8 = 0x7F;
+// IEC 62386-333 Table 5
+pub const MANUAL_CONFIG_DEVICE_MAX: u8 = 0x1F;
+// IEC 62386-333 §9.4.5.2
+pub const MANUAL_CONFIG_DEVICE_SHORT_ADDRESS: u8 = 1 << 0;
+
 // IEC 62386-333 Table 9
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Manual333Command {
+    SetManualConfig103,
+    SetManualConfig3xx,
+    SetManualConfigFeature3xx,
+    QueryCapabilityFeature3xx,
+    QueryManualConfigFeature3xx,
+    QueryCapability103,
+    QueryCapability3xx,
     QueryManualConfig103,
     QueryManualConfig3xx,
 }
@@ -534,15 +548,22 @@ pub enum Manual333Command {
 impl Manual333Command {
     #[must_use]
     pub const fn metadata(self) -> Command103Metadata {
-        let (opcode, expects_backward, send_twice, uses_dtr0) = match self {
-            Self::QueryManualConfig103 => (0x0E, true, false, false),
-            Self::QueryManualConfig3xx => (0x0F, true, false, false),
+        let (opcode, write) = match self {
+            Self::SetManualConfig103 => (0x00, true),
+            Self::SetManualConfig3xx => (0x01, true),
+            Self::SetManualConfigFeature3xx => (0x02, true),
+            Self::QueryCapabilityFeature3xx => (0x09, false),
+            Self::QueryManualConfigFeature3xx => (0x0A, false),
+            Self::QueryCapability103 => (0x0C, false),
+            Self::QueryCapability3xx => (0x0D, false),
+            Self::QueryManualConfig103 => (0x0E, false),
+            Self::QueryManualConfig3xx => (0x0F, false),
         };
         Command103Metadata {
             opcode,
-            expects_backward,
-            send_twice,
-            uses_dtr0,
+            expects_backward: !write,
+            send_twice: write,
+            uses_dtr0: write,
         }
     }
 
@@ -561,6 +582,7 @@ mod tests {
     use super::*;
     use crate::dali::dev103::address::MAX_SHORT_ADDRESS;
     use FeedbackOpcodeMap::{DiiaCorrected, Ed1};
+    use Manual333Command as M;
 
     #[test]
     fn the_opcode_map_codes_are_the_values_the_registry_and_the_commands_carry() {
@@ -816,13 +838,32 @@ mod tests {
     #[test]
     fn manual_configuration_queries_are_feature_commands_with_an_answer() {
         let instance = InstanceAddress::FeatureNumber(0);
-        let part_103 = Manual333Command::QueryManualConfig103;
-        let part_3xx = Manual333Command::QueryManualConfig3xx;
-        for (cmd, opcode) in [(part_103, 0x0E), (part_3xx, 0x0F)] {
+        for (cmd, opcode) in [
+            (M::QueryCapabilityFeature3xx, 0x09),
+            (M::QueryManualConfigFeature3xx, 0x0A),
+            (M::QueryCapability103, 0x0C),
+            (M::QueryCapability3xx, 0x0D),
+            (M::QueryManualConfig103, 0x0E),
+            (M::QueryManualConfig3xx, 0x0F),
+        ] {
             let frame = cmd.frame(Device103Address::Short(0), instance);
             assert_eq!(frame.as_bytes(), [0x01, 0x20, opcode], "{cmd:?}");
             let m = cmd.metadata();
             assert!(m.expects_backward && !m.send_twice && !m.uses_dtr0, "{cmd:?}");
+        }
+    }
+
+    #[test]
+    fn manual_configuration_writes_take_dtr0_and_are_sent_twice() {
+        for (cmd, opcode) in [
+            (M::SetManualConfig103, 0x00),
+            (M::SetManualConfig3xx, 0x01),
+            (M::SetManualConfigFeature3xx, 0x02),
+        ] {
+            let frame = cmd.frame(Device103Address::Short(0), InstanceAddress::FeatureDevice);
+            assert_eq!(frame.as_bytes(), [0x01, 0xFC, opcode], "{cmd:?}");
+            let m = cmd.metadata();
+            assert!(!m.expects_backward && m.send_twice && m.uses_dtr0, "{cmd:?}");
         }
     }
 }

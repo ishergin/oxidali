@@ -1160,29 +1160,15 @@ fn manual_config(
     }
 }
 
-fn instance_configured(manual: bool) -> dali2rust_contracts::msg::Dali103InstanceConfiguredEvent {
-    dali2rust_contracts::msg::Dali103InstanceConfiguredEvent {
+fn instance_configured(manual: bool) -> dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
+    dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
         registry_adapter_id: 0,
         short_address: 3,
-        instance_number: 0,
-        event_scheme: None,
-        event_filter: None,
-        event_priority: None,
-        instance_groups: [None; 3],
-        timers: [None; 4],
-        manual_config_active: Some(manual),
-        feedback_opcode_map: None,
-        feedback_capability: None,
-        feedback_colour_capability: None,
-        feedback_timing: None,
-        feedback_active_brightness: None,
-        feedback_active_colour: None,
-        feedback_inactive_brightness: None,
-        feedback_inactive_colour: None,
-        instance_status: None,
-        resolution: None,
-        instance_status_written: false,
-        instance_type: None,
+        instance_number: Some(0),
+        part_103: Some(u8::from(manual)),
+        part_3xx: Some(0),
+        feature: None,
+        written: 0,
     }
 }
 

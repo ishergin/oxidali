@@ -153,7 +153,7 @@ pub(super) fn handle_103_instance_configure(
     close_configuration(publisher, adapter_id, correlation_id, outcome, recorded, INSTANCE_CONFIGURED_LOST, counters);
 }
 
-fn close_configuration(
+pub(super) fn close_configuration(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,
@@ -455,7 +455,6 @@ fn configured_event_base(
         event_priority: None,
         instance_groups: [None; 3],
         timers: [None; 4],
-        manual_config_active: None,
         feedback_opcode_map: None,
         feedback_capability: None,
         feedback_colour_capability: None,
@@ -492,7 +491,6 @@ fn publish_scan_feedback(
         body.feedback_colour_capability = probe.colour_capability;
         body.instance_status = facts.status;
         body.resolution = facts.resolution;
-        body.manual_config_active = facts.manual_config_active;
         let ev = dali2rust_contracts::bus::event_envelope(
             SOURCE_ID_UNSPECIFIED,
             correlation_id,
@@ -502,6 +500,14 @@ fn publish_scan_feedback(
         );
         publish_event_required(publisher, ev, counters, PublishKind::Series, "input-scan-feedback");
     }
+    super::dev103_manual::publish_scan_manual_config(
+        publisher,
+        adapter_id,
+        correlation_id,
+        registry_adapter_id,
+        device,
+        counters,
+    );
 }
 
 fn publish_feedback_configured(
