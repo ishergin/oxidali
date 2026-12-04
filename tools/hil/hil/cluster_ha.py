@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from hil.sniffer import ssh_argv
+from hil.sniffer import SSH_OPTS, ssh_argv
 from hil.wait import wait_until
 
 FNV_OFFSET_BASIS = 0x811C9DC5
@@ -28,6 +28,8 @@ SUB_TIMED_OUT_LINE = "Timed out"
 READ_COMMANDS = frozenset({"mosquitto_sub", "cat"})
 SSH_FAILED = 255
 RETAINED_WINDOW_S = 3
+TAP_SSH_OPTS = ["-o", "ControlPath=none", "-o", "ServerAliveInterval=5",
+                "-o", "ServerAliveCountMax=3"]
 SSH_SLACK_S = 15.0
 ENTITY_REGISTRY = ".storage/core.entity_registry"
 DEVICE_REGISTRY = ".storage/core.device_registry"
@@ -84,6 +86,20 @@ def parse_config_topic(topic, discovery_prefix):
     if len(parts) != 5 or parts[0] != discovery_prefix or parts[4] != "config":
         return None
     return ConfigTopic(parts[1], parts[2], parts[3])
+
+
+def node_id_of(topic, discovery_prefix):
+    parsed = parse_config_topic(topic, discovery_prefix)
+    return parsed.node_id if parsed else ""
+
+
+def changed_topics(before, after):
+    return sorted(set(before) ^ set(after)
+                  | {t for t in set(before) & set(after) if before[t] != after[t]})
+
+
+def tap_argv(cfg, remote_cmd):
+    return ["ssh", *TAP_SSH_OPTS, *SSH_OPTS, cfg.wb_ssh, remote_cmd]
 
 
 def parse_sub_line(line):
@@ -156,7 +172,7 @@ class LiveTap:
         self.lock = threading.Lock()
 
     def __enter__(self):
-        self.proc = self.popen(ssh_argv(self.cfg, sub_command(self.filters, self.bound_s)),
+        self.proc = self.popen(tap_argv(self.cfg, sub_command(self.filters, self.bound_s)),
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.readers = [threading.Thread(target=self._read, daemon=True),
                         threading.Thread(target=self._read_errors, daemon=True)]
@@ -370,9 +386,7 @@ def check_own_entities(node, configs):
 
 def own_config_count(node, configs):
     prefix = node.ha["discovery_prefix"]
-    return sum(1 for t in configs
-               if (parse_config_topic(t, prefix) or ConfigTopic("", "", "")).node_id
-               == node.controller_id)
+    return sum(1 for t in configs if node_id_of(t, prefix) == node.controller_id)
 
 
 def expects_own(node):
@@ -385,16 +399,21 @@ def expects_face(node):
     return node.face.get("state") == PUBLISHING and bool(node.channels or node.cluster_scenes)
 
 
-def seen_configs(node, configs):
-    face = len(face_topics(node, configs)) if node.face.get("state") == PUBLISHING else 0
-    return own_config_count(node, configs) + face
+def expects_lights(node):
+    return any(row.get("ha_entity_enabled") for row in node.lamps + node.groups)
+
+
+def blind(node, configs):
+    own, face = own_config_count(node, configs), len(face_topics(node, configs))
+    if (expects_own(node) or expects_face(node)) and not own + face:
+        return True
+    return (expects_lights(node) and not own) or (expects_face(node) and not face)
 
 
 def face_topics(node, configs):
     cid = cluster_id(node.cluster["cluster_name"])
     prefix = node.ha["discovery_prefix"]
-    return {t: p for t, p in configs.items()
-            if (parse_config_topic(t, prefix) or ConfigTopic("", "", "")).node_id == cid}
+    return {t: p for t, p in configs.items() if node_id_of(t, prefix) == cid}
 
 
 def expected_face(nodes):
@@ -609,9 +628,47 @@ def validity(nodes, first, second):
                       for n in nodes])
     out += ["%s: exposes entities but no retained config of %s is on the broker, so the "
             "broker read is blind" % (n.base, n.controller_id)
-            for n in nodes if (expects_own(n) or expects_face(n)) and not seen_configs(n, second)]
+            for n in nodes if blind(n, second)]
     if first != second:
-        changed = sorted(set(first) ^ set(second)
-                         | {t for t in set(first) & set(second) if first[t] != second[t]})
-        out.append("the retained configs changed between two reads: %s" % changed)
+        out.append("the retained configs changed between two reads: %s"
+                   % changed_topics(first, second))
+    return out
+
+
+def object_ids(node_id, configs, prefix):
+    return {parse_config_topic(t, prefix).object_id for t in configs
+            if node_id_of(t, prefix) == node_id}
+
+
+def wanted_lamps(node):
+    if not node.ha.get("retain_discovery", True):
+        return set()
+    return {"a%d_vl_%d" % (node.adapter_id, row["virtual_lamp_id"])
+            for row in node.lamps if row.get("ha_entity_enabled")}
+
+
+def wanted_face(node):
+    if node.face.get("state") != PUBLISHING:
+        return set()
+    marks = [(c.get("number"), c.get("birth_mark") or {}) for c in node.channels]
+    wanted = {"ch%d_%d_%08x" % (number, mark["generation"], mark["nonce"])
+              for number, mark in marks if mark}
+    return wanted | ({FACE_SELECT} if node.cluster_scenes else set())
+
+
+def check_missing(before, after, configs):
+    out, later = [], {n.base: n for n in after}
+    for node in before:
+        again = later.get(node.base)
+        if again is None:
+            continue
+        prefix = node.ha["discovery_prefix"]
+        lamps = wanted_lamps(node) & wanted_lamps(again)
+        have = object_ids(node.controller_id, configs, prefix)
+        out += ["%s: lamp entity %s is enabled for Home Assistant but has no retained config"
+                % (node.base, oid) for oid in sorted(lamps - have)]
+        shared = wanted_face(node) & wanted_face(again)
+        have = object_ids(cluster_id(node.cluster["cluster_name"]), configs, prefix)
+        out += ["node %s publishes the cluster, but %s has no retained config"
+                % (node.number, oid) for oid in sorted(shared - have)]
     return out

@@ -205,6 +205,29 @@ Feature: Cluster — presence of the nodes
     When I send a GET request to "/api/v1/cluster/channels/2"
     Then the response status should be 404
 
+  @id:CLU-414
+  Scenario: A board of a pair whose redundancy is still on keeps its contested number and the pair's records
+    When I PATCH JSON {"controller_id":"site-a"} to "/api/v1/settings/home-assistant"
+    And I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    Then the JSON pointer "/own/block" at "/api/v1/cluster/status" should eventually be "settled"
+    When I POST JSON {"number":2,"name":"Corridor"} to "/api/v1/cluster/channels"
+    Then the response status should be 201
+    When I PATCH JSON {"enabled":true,"role":"primary"} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When a board "02:00:00:0a:0b:00" at "10.0.0.2" pulses as node 0 of cluster "hall" for installation "site-a"
+    Then the JSON pointer "/own/split_pair" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/own/yields_number" at "/api/v1/cluster/status" should eventually be "true"
+    When I PATCH JSON {"node_number":1} to "/api/v1/cluster"
+    Then the response status should be 409
+    And the JSON field "message" should be "cluster_node_redundant"
+    When I send a GET request to "/api/v1/cluster/channels/2"
+    Then the response status should be 200
+    When I PATCH JSON {"enabled":false} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When I PATCH JSON {"node_number":1} to "/api/v1/cluster"
+    Then the response status should be 200
+    And the JSON numeric field "node_number" should be 1
+
   @id:CLU-365
   Scenario: A running node that loses its number to another installation's lower board keeps it pinned while it holds records
     When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"

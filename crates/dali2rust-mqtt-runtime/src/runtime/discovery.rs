@@ -1,7 +1,7 @@
 use std::hash::{Hash, Hasher};
 
 use dali2rust_api::ha::{
-    group_discovery_json, input_component, input_instance_discovery_json, lamp_discovery_json,
+    group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, lamp_discovery_json,
     scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION,
 };
 use dali2rust_bus::worker_counters::bump;
@@ -211,7 +211,7 @@ fn retract(out: &mut HaOut<'_>, key: EntityKey, retraction: &Announcement, gate:
         return Announced::Skipped;
     }
     let retracted = publish_config(out, retraction);
-    let cleared = clear_paired_topics(out, key);
+    let cleared = retraction.stateless || clear_paired_topics(out, key);
     if retracted && cleared {
         out.session.retracted.insert(key);
     }
@@ -246,7 +246,10 @@ fn clear_paired_topics(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey) -> 
             let topic = out.topics.scene_select_state_topic(adapter_id);
             out.publish(&topic, "", true)
         }
-        Entity::Input(..) => true,
+        Entity::Input(short_address, instance_number) => {
+            let topic = out.topics.input_state_topic(adapter_id, short_address, instance_number);
+            out.publish(&topic, "", true)
+        }
     }
 }
 
@@ -254,11 +257,12 @@ pub(super) struct Announcement {
     pub(super) topic: String,
     pub(super) payload: String,
     lamp_unreachable: bool,
+    stateless: bool,
 }
 
 impl Announcement {
     fn config(topic: String, payload: String) -> Self {
-        Self { topic, payload, lamp_unreachable: false }
+        Self { topic, payload, lamp_unreachable: false, stateless: false }
     }
 
     fn retraction(topic: String) -> Self {
@@ -304,6 +308,7 @@ fn build_lamp(out: &HaOut<'_>, adapter_id: u8, lamp_id: u8, cluster: Option<&Clu
         topic,
         payload: lamp_discovery_json(out.topics, &out.device(cluster), adapter_id, &lamp),
         lamp_unreachable: lamp.unreachable,
+        stateless: false,
     }
 }
 
@@ -343,7 +348,8 @@ fn build_input(
         &HaTopics::input_object_id(adapter_id, short_address, instance_number),
     );
     if !(out.settings.expose_input_devices && view.ha_expose) {
-        return Some(Announcement::retraction(topic));
+        let stateless = !input_state_is_retained(instance_type);
+        return Some(Announcement { stateless, ..Announcement::retraction(topic) });
     }
     let payload = input_instance_discovery_json(
         out.topics,

@@ -35,7 +35,7 @@ pub(in crate::runtime) fn handle_face_command(ports: &MqttWorkerPorts, sync: &mu
 
 #[inline(never)]
 fn channel(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> Result<(), &'static str> {
-    ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
+    ports.cluster.commands.command_refusal().map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
     let record = view.record(ClusterRecordKind::Channel, number).ok_or(FACE_TARGET_UNKNOWN)?;
     send(ports, face_channel_action(&record, payload)?)
@@ -48,7 +48,7 @@ fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
     if wanted == SCENE_SELECT_NONE {
         return Ok(());
     }
-    ports.cluster.lamps.command_refusal().map_or(Ok(()), Err)?;
+    ports.cluster.commands.command_refusal().map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
     let scenes = scenes_by_number(&view);
     let labels = face_scene_labels(&scenes);

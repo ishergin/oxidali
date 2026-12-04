@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
-import type { ClusterInfo, ClusterInfoNode, ClusterInputs, ClusterInputsNode, ClusterLamps, ClusterLampsNode } from '../api/types'
 import { connection, type WsEvent } from '../api/ws'
 import { clusterStatus } from '../cluster-feed'
 import { settle } from '../fresh-source'
@@ -9,8 +8,6 @@ import { NAMES_FRESH_MS } from '../rule-completion'
 import {
   type ClusterNames,
   type ClusterRef,
-  infoMoved,
-  lampNamesMoved,
   type NodeNames,
   referencedNodes,
   unreadOf,
@@ -18,22 +15,20 @@ import {
   wantsRecords,
 } from '../rule-cluster-names'
 import {
+  type Frames,
   freshGate,
   type NameLoaders,
   type NameQueue,
   type NameReads,
   nameReads,
   type NodeKind,
+  reconcileGate,
   reconcileWant,
   type SetNames,
+  takeFrame,
+  wantsNothing,
 } from '../rule-name-reads'
-import { movedNodes, OWN_DEVICE_TYPES } from './cluster-inputs-view'
-
-interface Frames {
-  info: ClusterInfoNode[] | null
-  lamps: ClusterLampsNode[] | null
-  inputs: ClusterInputsNode[] | null
-}
+import { OWN_DEVICE_TYPES } from './cluster-inputs-view'
 
 const HTTP_NOT_FOUND = 404
 const EMPTY: ClusterNames = { channels: null, scenes: null, lamps: new Map(), inputs: new Map() }
@@ -63,30 +58,6 @@ function ownNode(f: Frames): number | null {
   const own = clusterStatus.value?.status.own.node_number
   if (own !== undefined) return own
   return f.lamps?.find((n) => n.source === 'own')?.node ?? f.inputs?.find((n) => n.source === 'own')?.node ?? null
-}
-
-function nodesMoved(kind: NodeKind, moved: number[], wanted: number[], reads: NameReads): void {
-  moved.filter((n) => wanted.includes(n)).forEach((n) => reads.node(kind, n))
-  reads.forget(kind, moved.filter((n) => !wanted.includes(n)))
-}
-
-function takeFrame(event: WsEvent, w: Wanted, f: Frames, reads: NameReads): void {
-  if (event.type === 'ClusterInfo' && event.payload) {
-    const after = (event.payload as ClusterInfo).nodes
-    if (infoMoved(f.info, after)) {
-      if (w.records) reads.records()
-      else reads.forgetRecords()
-    }
-    f.info = after
-  } else if (event.type === 'ClusterLamps' && event.payload) {
-    const after = (event.payload as ClusterLamps).nodes
-    nodesMoved('lamps', lampNamesMoved(f.lamps, after), w.lamps, reads)
-    f.lamps = after
-  } else if (event.type === 'ClusterInputs' && event.payload) {
-    const after = (event.payload as ClusterInputs).nodes
-    nodesMoved('inputs', movedNodes(f.inputs, after), w.inputs, reads)
-    f.inputs = after
-  }
 }
 
 function ownReads(wantRef: { current: Wanted }, frames: { current: Frames }, reads: NameReads) {
@@ -120,7 +91,7 @@ export function useClusterNames(refs: ClusterRef[], queue: NameQueue): { names: 
   wantRef.current = want
   const frames = useRef<Frames>({ info: null, lamps: null, inputs: null })
   const reads = useNameReads(setNames, queue)
-  const [reconcileFresh] = useState(() => freshGate(Date.now, NAMES_FRESH_MS))
+  const [gate] = useState(() => reconcileGate(freshGate(Date.now, NAMES_FRESH_MS)))
   const [focusFresh] = useState(() => freshGate(Date.now, NAMES_FRESH_MS))
   const own = ownReads(wantRef, frames, reads)
   const onEvent = (event: WsEvent): boolean => {
@@ -129,15 +100,17 @@ export function useClusterNames(refs: ClusterRef[], queue: NameQueue): { names: 
     return true
   }
   const reconcile = async () => {
-    if (!reconcileFresh()) return
-    reads.wanted(reconcileWant(namesRef.current, wantRef.current, connection.value === 'live'))
+    if (wantsNothing(wantRef.current)) return
+    const plan = gate.plan(connection.value === 'live')
+    if (!plan.run) return
+    reads.wanted(reconcileWant(namesRef.current, wantRef.current, plan.framesCarry))
     own.sweep()
   }
   useLive(reconcile, ['cluster', 'input'], { onEvent, intervalMs: RECONCILE_MS })
+  useEffect(() => connection.subscribe((state) => void (state !== 'live' && gate.lost())), [])
   const key = `${want.lamps}|${want.inputs}|${want.records}`
-  const firstKey = useRef(key)
   useEffect(() => {
-    if (key !== firstKey.current) reads.wanted(unreadOf(names, want))
+    reads.wanted(unreadOf(names, want))
   }, [key])
   const refreshOwn = () => {
     if (focusFresh()) own.sweep()

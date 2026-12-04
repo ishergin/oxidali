@@ -140,6 +140,11 @@ pub const fn input_component(instance_type: u8) -> Option<&'static str> {
     }
 }
 
+#[must_use]
+pub const fn input_state_is_retained(instance_type: u8) -> bool {
+    instance_type != PUSH_BUTTON
+}
+
 pub fn input_instance_discovery_payload(
     topics: &HaTopics,
     device: &HaDevice<'_>,

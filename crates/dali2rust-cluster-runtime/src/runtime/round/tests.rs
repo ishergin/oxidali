@@ -86,6 +86,10 @@ impl ClusterRecordReadPort for Registry {
     fn cluster_generation(&self, _kind: ClusterRecordKind, _number: u8) -> u32 {
         self.memory
     }
+
+    fn cluster_tombstone(&self, _kind: ClusterRecordKind, _number: u8) -> Option<dali2rust_contracts::msg::ClusterBirthMark> {
+        None
+    }
 }
 
 fn wanted_with(registry: &Registry, best: Option<HeldRecord>, floor: u32, refresh: Refresh) -> Option<(u32, Option<u32>)> {

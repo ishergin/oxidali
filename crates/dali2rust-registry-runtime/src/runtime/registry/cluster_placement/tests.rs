@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
     VirtualLampConfigUpdateCommand,
 };
-use dali2rust_domain::registry::ClusterLampReadPort;
+use dali2rust_domain::registry::{ClusterLampReadPort, HaPlacementReadPort};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
@@ -160,6 +160,29 @@ fn a_lamp_edited_while_its_slice_is_unread_keeps_its_stored_flag() {
     store.apply_virtual_lamp_config_patch(0, 3, VirtualLampConfigUpdateCommand::PATCH_HA_ENTITY_ENABLED, None, false);
     assert_eq!(store.read_inner().cluster_placement.cluster_lamps(0), 1 << 3);
     assert!(is_cluster_lamp(&store.read_inner(), 0, 3));
+}
+
+#[test]
+fn an_input_device_found_while_its_bank_is_unread_keeps_its_stored_placement() {
+    const PANEL: u8 = 5;
+    let found = dali2rust_contracts::msg::Dali103ScanProgressEvent {
+        registry_adapter_id: 0,
+        short_address: PANEL,
+        presence_unproven: false,
+        instance_count: 1,
+        device_capabilities: None,
+        device_status: None,
+        version_number: None,
+    };
+    let store = store_with_lamps(&[]);
+    assert!(store.apply_cluster_placement(&command(0, Entity::InputDevice(PANEL), Setting::HaDevice, true)).is_ok());
+    store.dirty.withheld.settle(SliceKey::InputDevices { bank: 0 }, true);
+    assert!(store.apply_input_scan_progress(&found, 1));
+    assert!(store.ha_on_cluster(0, Entity::InputDevice(PANEL)), "an unread bank may hold this device already");
+    store.write_inner().input_devices.clear();
+    store.dirty.withheld.settle(SliceKey::InputDevices { bank: 0 }, false);
+    assert!(store.apply_input_scan_progress(&found, 2));
+    assert!(!store.ha_on_cluster(0, Entity::InputDevice(PANEL)), "a device born with its bank read takes the default");
 }
 
 #[test]

@@ -282,7 +282,9 @@ filtered: they address one device.
   only while its record exists: the command refuses a lamp without one, deleting the
   record clears its bits, a record made where none was starts with its bits clear —
   unless its adapter's virtual-lamp slice is still unread, when the record may only be
-  waiting — and a reader sees a lamp's flag only while the lamp exists. A duplicate or
+  waiting — and a reader sees a lamp's flag only while the lamp exists. An input device
+  admitted while an input-device bank is still unread keeps the placement it has, for
+  the same reason. A duplicate or
   out-of-range adapter row breaks the slice. When the slot is missing — the first start
   after the upgrade that introduced it — the node-wide `accept_single_lamps` that the
   cluster settings slice still stores makes every existing lamp a cluster lamp, and so
@@ -325,7 +327,9 @@ filtered: they address one device.
   over moves every entity once. A unit with redundancy enabled trusts nothing the slice
   carried across a start, since a unit that starts straight into the active role sees no
   change of role while the other unit may have moved an entity meanwhile; its first
-  record drops what was carried. An out-of-range or duplicate adapter row or an entity in
+  record drops what was carried. The slice is read once a start: a later hydration — an
+  import's reload, a pull — leaves what this run has read or recorded, so a reload is
+  never taken for a start. An out-of-range or duplicate adapter row or an entity in
   both maps breaks the slice. While it, the cluster settings, the placement or the
   redundancy settings is unread,
   the bridge announces nothing, and the re-read that settles them wakes it.

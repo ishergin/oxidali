@@ -54,6 +54,7 @@ pub enum ClusterRecordConflict {
     NoFreeGroup,
     LampUnbound,
     PartEmpty,
+    NodeRedundant,
 }
 
 impl ClusterRecordConflict {
@@ -77,6 +78,7 @@ impl ClusterRecordConflict {
             Self::NoFreeGroup => "cluster_no_free_group",
             Self::LampUnbound => "cluster_lamp_unbound",
             Self::PartEmpty => "cluster_part_empty",
+            Self::NodeRedundant => "cluster_node_redundant",
         }
     }
 }

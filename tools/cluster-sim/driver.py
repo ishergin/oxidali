@@ -64,7 +64,8 @@ class Node:
         while time.time() < deadline:
             with open(log, "rb") as handle:
                 handle.seek(before)
-                for text in handle.read().decode(errors="replace").splitlines():
+                whole = handle.read().decode(errors="replace").rpartition("\n")[0]
+                for text in whole.splitlines():
                     found = pattern.search(text)
                     if found:
                         return found
@@ -116,6 +117,11 @@ def stats_delta(nodes, before):
             if moved:
                 total[key] = total.get(key, 0) + moved
     return total
+
+
+def measured(nodes, before):
+    frames = [len(n.frames()) for n in nodes]
+    return {"frames_per_wire": frames, "counters": stats_delta(nodes, before)}
 
 
 def prepare(nodes, report):
@@ -205,8 +211,7 @@ def command(nodes, origin, number, body, expect):
         except RuntimeError as error:
             outcome["error"] = str(error)
     time.sleep(1.0)
-    outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
-    outcome["counters"] = stats_delta(nodes, before)
+    outcome.update(measured(nodes, before))
     return outcome
 
 
@@ -216,6 +221,7 @@ def scenario_one_group(nodes, report):
     all_at = lambda level: (lambda levels: all(levels.get(short) == level for short in everyone))
     lit = lambda levels: all(levels.get(short, 0) > 0 for short in everyone)
     steps = []
+    steps.append(command(nodes, nodes[0], 0, {"power": "off"}, all_at(0)))
     steps.append(command(nodes, nodes[0], 0, {"power": "on"}, lit))
     steps.append(command(nodes, nodes[3 % len(nodes)], 0, {"level": 128}, all_at(128)))
     for _ in range(5):
@@ -259,8 +265,7 @@ def scenario_dozens(nodes, report):
         outcome["error"] = str(error)
     if any(status != 200 for status in statuses):
         outcome["error"] = "refused"
-    outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
-    outcome["counters"] = stats_delta(nodes, before)
+    outcome.update(measured(nodes, before))
 
     slider_channel = channels[0]
     before = each(nodes, Node.cluster_stats)
@@ -280,8 +285,7 @@ def scenario_dozens(nodes, report):
         slider["final_level_seen_within_seconds"] = round(wait("slider's last level everywhere", lambda: all(at_level(n, slider_channel["lamps"], 240) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
     except RuntimeError as error:
         slider["error"] = str(error)
-    slider["frames_per_wire"] = [len(n.frames()) for n in nodes]
-    slider["counters"] = stats_delta(nodes, before)
+    slider.update(measured(nodes, before))
     report["dozens_across_nodes"] = {"channels": channels, "six_at_once": outcome, "slider": slider,
                                      "burst": burst(nodes, origin, slider_channel)}
 
@@ -304,8 +308,7 @@ def burst(nodes, origin, channel):
         outcome["final_level_seen_within_seconds"] = round(wait("burst's last level everywhere", lambda: all(at_level(n, channel["lamps"], 210) for n in nodes), WIRE_DEADLINE_S, 0.05), 3)
     except RuntimeError as error:
         outcome["error"] = str(error)
-    outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
-    outcome["counters"] = stats_delta(nodes, before)
+    outcome.update(measured(nodes, before))
     return outcome
 
 
@@ -382,8 +385,7 @@ def scenario_rules(nodes, report):
         outcome["seen_within_seconds"] = round(time.time() - started, 3)
     except RuntimeError as error:
         outcome["error"] = str(error)
-    outcome["frames_per_wire"] = [len(n.frames()) for n in nodes]
-    outcome["counters"] = stats_delta(nodes, before)
+    outcome.update(measured(nodes, before))
     outcome["rules_stats"] = author.get("/api/v1/stats").get("rules")
     report["rule_on_one_node_drives_a_channel_of_all"] = outcome
 
@@ -401,9 +403,8 @@ def scenario_shared_wire(nodes, report):
             before = each(nodes, Node.cluster_stats)
             status, answer = origin.call("PUT", "/api/v1/cluster/channels/0/target-state", {"level": 50 + origin.index})
             time.sleep(2)
-            frames = [len(n.frames()) for n in nodes]
-            row = {"origin": origin.index, "status": status, "answer": answer, "frames_per_wire": frames, "counters": stats_delta(nodes, before)}
-            if status != 200 or sum(frames) != 1:
+            row = {"origin": origin.index, "status": status, "answer": answer, **measured(nodes, before)}
+            if status != 200 or sum(row["frames_per_wire"]) != 1:
                 row["error"] = "expected one frame on the one wire"
             outcomes.append(row)
     finally:

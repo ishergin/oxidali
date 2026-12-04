@@ -72,7 +72,7 @@ pub fn scene_select_state(active: Option<u8>, scenes: &[HaSceneView]) -> String 
 
 pub use brightness::{ha_to_level, level_to_ha, HA_BRIGHTNESS_SCALE};
 pub use discovery::{
-    group_discovery_payload, input_component, lamp_discovery_payload, scene_option_label,
+    group_discovery_payload, input_component, input_state_is_retained, lamp_discovery_payload, scene_option_label,
     scene_select_discovery_payload, supported_color_modes, HaDevice, DISCOVERY_RETRACTION,
     SCENE_SELECT_NONE,
 };

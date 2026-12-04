@@ -65,6 +65,10 @@ const CONFLICTS: Record<string, Refusal> = {
     field: 'node_number',
     text: 'The node number is fixed while this node is the home of channels or scenes.',
   },
+  cluster_node_redundant: {
+    field: 'node_number',
+    text: 'Turn redundancy off on this board first: a board of a pair gives up its records when it takes another number.',
+  },
   cluster_number_of_another_node: {
     field: 'record_number',
     text: 'That number is in the block of another node: create it on that node.',

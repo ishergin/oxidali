@@ -127,6 +127,10 @@ impl BridgeFilters {
         self.own.extend(face.published_topic_filters());
     }
 
+    fn subscribes(&self, topic: &str) -> bool {
+        self.commands.iter().any(|filter| filter == topic)
+    }
+
     fn covers(&self, topic: &str) -> bool {
         self.commands.iter().any(|filter| topic_filter_matches(filter, topic))
     }
@@ -160,10 +164,11 @@ impl RuleFollow {
         self.own.retain(|topic| filters.owns(topic));
         for topic in std::mem::take(&mut self.followed) {
             if filters.owns(&topic) {
-                let _ = self.release(client, subscriptions, &topic);
+                log::warn!("mqtt: rule topic {topic} is one this bridge publishes now; no longer followed");
+                self.give_up(client, subscriptions, filters, &topic);
                 self.own.push(topic);
             } else if filters.covers(&topic) {
-                let _ = self.release(client, subscriptions, &topic);
+                self.give_up(client, subscriptions, filters, &topic);
                 self.followed.push(topic);
             } else if self.subscribed.contains(&topic) {
                 self.followed.push(topic);
@@ -178,6 +183,7 @@ impl RuleFollow {
         wanted: &[String],
         filters: &BridgeFilters,
     ) -> u32 {
+        self.release_carried(client, subscriptions, filters);
         let mut followed = std::mem::take(&mut self.followed);
         followed.retain(|topic| wanted.contains(topic) || !self.release(client, subscriptions, topic));
         self.followed = followed;
@@ -199,6 +205,23 @@ impl RuleFollow {
             }
         }
         refused
+    }
+
+    fn release_carried(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters) {
+        let carried = |topic: &&String| filters.owns(topic) || filters.covers(topic);
+        let stale: Vec<String> = self.subscribed.iter().filter(carried).cloned().collect();
+        for topic in stale {
+            self.give_up(client, subscriptions, filters, &topic);
+        }
+    }
+
+    fn give_up(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, filters: &BridgeFilters, topic: &str) {
+        if !filters.subscribes(topic) {
+            self.release(client, subscriptions, topic);
+        } else if self.subscribed.iter().any(|held| held == topic) {
+            subscriptions.forget(topic);
+            self.subscribed.retain(|held| held != topic);
+        }
     }
 
     fn release(&mut self, client: &mut dyn MqttClient, subscriptions: &mut Subscriptions, topic: &str) -> bool {
@@ -307,6 +330,59 @@ mod tests {
         let mut held = mock.active_subscriptions();
         held.sort();
         assert_eq!(held, wanted, "a topic the face no longer covers is subscribed again");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn an_unsubscribe_refused_at_a_switch_is_sent_again_on_the_next_pass() {
+        const COVERED: &str = "dali/dali-cluster-00000007/ch/3/set";
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = topics(&[COVERED]);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        mock.set_connected(false);
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert!(mock.unsubscriptions().is_empty(), "the link refused the unsubscribe");
+        mock.set_connected(true);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions(), wanted, "the subscription the face's filter carries is given up once the link takes it");
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions().len(), 1, "once");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn a_rule_subscription_the_face_subscribes_itself_is_handed_over_not_unsubscribed() {
+        let face = FaceTopics::new("homeassistant", "dali", 7);
+        let own_filter = face.command_subscriptions().into_iter().next().expect("the face subscribes something");
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = vec![own_filter.clone()];
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        assert!(subscriptions.holds(&own_filter));
+        mock.set_connected(false);
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        mock.set_connected(true);
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert!(mock.unsubscriptions().is_empty(), "the face's own filter is never unsubscribed");
+        assert!(!subscriptions.holds(&own_filter), "so the face subscribes it afresh at its own quality of service");
+        assert!(follow.complete(&wanted));
+    }
+
+    #[test]
+    fn on_a_live_link_too_the_face_s_own_filter_is_handed_over_without_an_unsubscribe() {
+        let face = FaceTopics::new("homeassistant", "dali", 7);
+        let own_filter = face.command_subscriptions().into_iter().next().expect("the face subscribes something");
+        let (mock, mut client) = connected();
+        let (mut follow, mut subscriptions) = (RuleFollow::default(), Subscriptions::default());
+        let wanted = vec![own_filter.clone(), "dali/dali-cluster-00000007/ch/3/set".to_string()];
+        follow.follow(&mut client, &mut subscriptions, &wanted, &bridge());
+        follow.refilter(&mut client, &mut subscriptions, &with_face());
+        assert_eq!(mock.unsubscriptions(), wanted[1..], "only the topic a wildcard of the face carries is unsubscribed");
+        assert!(!subscriptions.holds(&own_filter), "the face subscribes its own filter itself");
+        follow.follow(&mut client, &mut subscriptions, &wanted, &with_face());
+        assert_eq!(mock.unsubscriptions().len(), 1);
         assert!(follow.complete(&wanted));
     }
 

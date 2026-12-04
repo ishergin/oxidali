@@ -1,20 +1,17 @@
 use std::collections::BTreeMap;
 
 use dali2rust_contracts::msg::{ClusterPlacementEntity as Entity, ErrorCode, HaHome, HomeAssistantDeviceMovedCommand};
-use dali2rust_domain::registry::{
-    ha_delivery_identity, ClusterIdentity, HaPlacementReadPort, HaPlacementView, GROUP_COUNT,
-};
+use dali2rust_domain::registry::{ha_delivery_identity, ClusterIdentity, HaPlacementReadPort, HaPlacementView};
 use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
 use super::persistence_slices::{
     decode_versioned_slice, PersistableHaDeliveredRow, PersistableHaDeliveredSlice, PersistableHaEntities,
     HA_DELIVERED_SLICE_VERSION,
 };
+use super::ha_entities::names_one_entity;
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
 const ENTITY_REFUSED: &str = "ha_entity_invalid";
-
-const ENTITY_ADDRESSES: u32 = u64::BITS;
 
 const HOLDING_SLICES: [SliceKey; 4] =
     [SliceKey::ClusterSettings, SliceKey::ClusterPlacement, SliceKey::HaDelivered, SliceKey::RedundancySettings];
@@ -38,6 +35,7 @@ pub(crate) struct HaDelivered {
     rows: BTreeMap<u8, Row>,
     forgotten: bool,
     carried: bool,
+    read: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,43 +57,6 @@ impl Reading {
     }
 }
 
-fn address_bit(address: u8) -> u64 {
-    1u64.checked_shl(u32::from(address)).unwrap_or(0)
-}
-
-fn holds(entities: &PersistableHaEntities, entity: Entity) -> bool {
-    match entity {
-        Entity::Lamp(lamp) => entities.lamps & address_bit(lamp) != 0,
-        Entity::Group(group) => group < GROUP_COUNT && entities.groups & (1u16 << group) != 0,
-        Entity::SceneSelect => entities.scene_select,
-        Entity::InputDevice(address) => entities.input_devices & address_bit(address) != 0,
-        Entity::NewEntities => false,
-    }
-}
-
-fn mark(entities: &mut PersistableHaEntities, entity: Entity, on: bool) {
-    let set = |word: u64, bit: u64| if on { word | bit } else { word & !bit };
-    match entity {
-        Entity::Lamp(lamp) => entities.lamps = set(entities.lamps, address_bit(lamp)),
-        Entity::Group(group) => {
-            let bit = 1u16 << group;
-            entities.groups = if on { entities.groups | bit } else { entities.groups & !bit };
-        }
-        Entity::SceneSelect => entities.scene_select = on,
-        Entity::InputDevice(address) => entities.input_devices = set(entities.input_devices, address_bit(address)),
-        Entity::NewEntities => {}
-    }
-}
-
-fn names_one_entity(entity: Entity) -> bool {
-    match entity {
-        Entity::Lamp(address) | Entity::InputDevice(address) => u32::from(address) < ENTITY_ADDRESSES,
-        Entity::Group(group) => group < GROUP_COUNT,
-        Entity::SceneSelect => true,
-        Entity::NewEntities => false,
-    }
-}
-
 impl HaDelivered {
     fn trusted(&self, reading: Reading) -> bool {
         self.identity == reading.identity && !(self.carried && reading.distrust_carried)
@@ -106,10 +67,10 @@ impl HaDelivered {
             return None;
         }
         let row = self.rows.get(&adapter_id)?;
-        if holds(&row.cluster, entity) {
+        if row.cluster.holds(entity) {
             return Some(HaHome::Cluster { tag: self.tag });
         }
-        holds(&row.controller, entity).then_some(HaHome::Controller)
+        row.controller.holds(entity).then_some(HaHome::Controller)
     }
 
     fn retag(&mut self, tag: u32) {
@@ -123,6 +84,7 @@ impl HaDelivered {
     }
 
     fn record(&mut self, adapter_id: u8, entity: Entity, home: Option<HaHome>, reading: Reading) -> bool {
+        self.read = true;
         let before = self.clone();
         if !self.trusted(reading) {
             self.rows.clear();
@@ -133,8 +95,8 @@ impl HaDelivered {
             self.retag(tag);
         }
         let row = self.rows.entry(adapter_id).or_default();
-        mark(&mut row.controller, entity, home == Some(HaHome::Controller));
-        mark(&mut row.cluster, entity, matches!(home, Some(HaHome::Cluster { .. })));
+        row.controller.set(entity, home == Some(HaHome::Controller));
+        row.cluster.set(entity, matches!(home, Some(HaHome::Cluster { .. })));
         self.rows.retain(|_, row| !row.is_empty());
         *self != before
     }
@@ -240,7 +202,7 @@ fn stored_delivered(slice: &PersistableHaDeliveredSlice) -> Option<HaDelivered> 
         }
     }
     rows.retain(|_, row: &mut Row| !row.is_empty());
-    Some(HaDelivered { identity: slice.identity, tag: slice.cluster_tag, rows, forgotten: false, carried: true })
+    Some(HaDelivered { identity: slice.identity, tag: slice.cluster_tag, rows, forgotten: false, carried: true, read: true })
 }
 
 pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDeliveredSlice, StoreError> {
@@ -252,10 +214,11 @@ pub(crate) fn decode_ha_delivered(bytes: &[u8]) -> Result<PersistableHaDelivered
 }
 
 pub(crate) fn hydrate_ha_delivered_inner(inner: &mut Inner, slice: &PersistableHaDeliveredSlice) {
-    if inner.ha_delivered.forgotten {
+    if inner.ha_delivered.forgotten || inner.ha_delivered.read {
         return;
     }
     inner.ha_delivered = stored_delivered(slice).unwrap_or_default();
+    inner.ha_delivered.read = true;
 }
 
 #[cfg(test)]

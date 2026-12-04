@@ -57,6 +57,11 @@ It asserts that:
 - no retained config of an inspected node or of the cluster names an entity that does not
   exist: a virtual lamp, group, input instance, channel (number and birth mark), or a scene
   select with no scene exposed to Home Assistant;
+- every virtual lamp with an entity has its retained config on a node that retains its
+  discovery, and while a node publishes the cluster so do every channel record and, with a
+  cluster scene, the cluster's scene select — for what REST names both before and after
+  the broker reads; a group's and an input instance's config is not asked for, since REST
+  does not say which of them the bridge announces;
 - Home Assistant's registry holds an `mqtt` entity for each of these configs, under a
   device that carries the config's identifiers.
 
@@ -66,7 +71,8 @@ registry does not answer within the deadline, a bridge is not connected, a node 
 should announce something (a lamp or group with an entity, an input instance, a scene in
 the select, or the face's channels and cluster scenes) has none of its configs on the
 broker (a blind read), the nodes do not share prefixes or one cluster name, a face state
-stays `pending`, the retained configs differ between two reads some seconds apart, or the
+stays `pending`, the retained configs or the cluster availability differ between two reads
+some seconds apart, or the
 registry has not stayed unchanged for 15 s within a minute (Home Assistant saves it about
 10 s after a change). A dali2rust config of a controller not inspected, and a face that
 is not among the inspected nodes, make the run inconclusive, not green. A config that is
@@ -87,17 +93,22 @@ device.
 **`handover`** turns `show_cluster` off on the face, waits for the next live node with the
 setting on to report `publishing` and every other node to name it, then turns it back on
 and waits for the face to return. Both the face and its successor must answer over REST.
-It asserts that no cluster config is retracted and the cluster availability never leaves
-`online` during either hand-over, and that the cluster's retained configs end byte for
-byte as they began. It refuses a cluster with no retained cluster config.
+Once the face is back it keeps watching for 20 s, then asserts over the whole run that no
+cluster config was retracted and the cluster availability never left `online`, and that
+the cluster's retained configs end byte for byte as they began. It refuses a cluster with
+no retained cluster config.
 
 Both write steps watch the broker with a live `mosquitto_sub` bounded by `-W`, so a killed
-run leaves no subscriber behind on the broker's host. Before its first write a step waits
+run leaves no subscriber behind on the broker's host; it runs on an ssh connection of its
+own with keepalives, so a stalled link ends the subscriber instead of looking like a
+quiet broker. Before its first write a step waits
 until that subscriber has shown the retained configs it watches; a subscriber that never
 shows them, exits early or prints an error makes the run invalid. A REST, broker or
 registry error inside a wait is retried until its deadline.
 
-Before its first write a step records in `state/cluster_ha/pending.json` the node's
+Before its first write a step records in `state/cluster_ha/pending.json` of the main
+checkout (a worktree shares it; a step refuses when git cannot name that checkout, or
+while a record of the worktree's own is left) the node's
 `controller_id`, the route, the field and the value it will put back, and removes the
 file only after reading that value back from the node. While the file exists every write
 step refuses to start. After a killed run only `restore` puts the value back: these
@@ -105,7 +116,7 @@ writes are not in a session's write log, so `hil state restore` leaves them as t
 (`--all` writes a whole saved snapshot back instead).
 `restore` writes only to a node that still answers with the recorded `controller_id`,
 reads the value back, keeps the file when either fails, and says `nothing to restore`
-when there is no file. The file holds the value from before the killed run, so restoring
+when there is no file. A write step that ends with the file still held names it. The file holds the value from before the killed run, so restoring
 it later undoes whatever the owner chose for that setting since; when that is so, delete
 the file instead. `hil state diff` on each written node shows what is left, since its
 snapshots compare `ha_device` (virtual lamps, groups, input devices), `cluster_lamp`,

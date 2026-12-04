@@ -3,29 +3,24 @@ use std::collections::BTreeMap;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand, ErrorCode,
 };
-use dali2rust_domain::registry::{should_pull, GROUP_COUNT};
+use dali2rust_domain::registry::should_pull;
 use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
-use super::groups::VIRTUAL_LAMP_COUNT;
+use super::ha_entities::{address_bit as lamp_bit, names_one_entity};
 use super::persistence_slices::{
-    decode_versioned_slice, PersistableClusterPlacementRow, PersistableClusterPlacementSlice,
+    decode_versioned_slice, PersistableClusterPlacementRow, PersistableClusterPlacementSlice, PersistableHaEntities,
     CLUSTER_PLACEMENT_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 use super::virtual_lamps::VlRecord;
 use super::withheld_slices::CLUSTER_SETTINGS;
 
-const INPUT_DEVICE_ADDRESSES: u8 = 64;
-
 pub(crate) const PLACEMENT_REFUSED: &str = "cluster_placement_invalid";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PlacementRow {
     cluster_lamps: u64,
-    ha_lamps: u64,
-    ha_groups: u16,
-    ha_scene_select: bool,
-    ha_input_devices: u64,
+    ha: PersistableHaEntities,
 }
 
 impl PlacementRow {
@@ -40,10 +35,7 @@ pub(crate) struct ClusterPlacement {
     ha_new_entities: bool,
 }
 
-fn set_bit<T>(word: &mut T, bit: T, on: bool) -> bool
-where
-    T: Copy + PartialEq + core::ops::BitOr<Output = T> + core::ops::BitAnd<Output = T> + core::ops::Not<Output = T>,
-{
+fn set_bit(word: &mut u64, bit: u64, on: bool) -> bool {
     let before = *word;
     *word = if on { before | bit } else { before & !bit };
     *word != before
@@ -55,16 +47,12 @@ fn set_flag(flag: &mut bool, on: bool) -> bool {
     changed
 }
 
-fn lamp_bit(lamp: u8) -> u64 {
-    1u64.checked_shl(u32::from(lamp)).unwrap_or(0)
-}
-
 fn in_range(entity: Entity, setting: Setting) -> bool {
-    match entity {
-        Entity::Lamp(lamp) => lamp < VIRTUAL_LAMP_COUNT,
-        Entity::Group(group) => group < GROUP_COUNT && setting == Setting::HaDevice,
-        Entity::InputDevice(address) => address < INPUT_DEVICE_ADDRESSES && setting == Setting::HaDevice,
-        Entity::SceneSelect | Entity::NewEntities => setting == Setting::HaDevice,
+    match (entity, setting) {
+        (Entity::Lamp(_), Setting::ClusterLamp) => names_one_entity(entity),
+        (Entity::NewEntities, Setting::HaDevice) => true,
+        (_, Setting::HaDevice) => names_one_entity(entity),
+        (_, Setting::ClusterLamp) => false,
     }
 }
 
@@ -83,13 +71,8 @@ impl ClusterPlacement {
         let row = self.rows.entry(adapter_id).or_default();
         let changed = match (entity, setting) {
             (Entity::Lamp(lamp), Setting::ClusterLamp) => set_bit(&mut row.cluster_lamps, lamp_bit(lamp), on),
-            (Entity::Lamp(lamp), Setting::HaDevice) => set_bit(&mut row.ha_lamps, lamp_bit(lamp), on),
-            (Entity::Group(group), Setting::HaDevice) => set_bit(&mut row.ha_groups, 1u16 << group, on),
-            (Entity::SceneSelect, Setting::HaDevice) => set_flag(&mut row.ha_scene_select, on),
-            (Entity::InputDevice(address), Setting::HaDevice) => {
-                set_bit(&mut row.ha_input_devices, lamp_bit(address), on)
-            }
-            _ => return None,
+            (_, Setting::HaDevice) => row.ha.set(entity, on),
+            (_, Setting::ClusterLamp) => return None,
         };
         self.rows.retain(|_, row| !row.is_empty());
         Some(changed)
@@ -99,16 +82,7 @@ impl ClusterPlacement {
         if entity == Entity::NewEntities {
             return self.ha_new_entities;
         }
-        let Some(row) = self.rows.get(&adapter_id) else {
-            return false;
-        };
-        match entity {
-            Entity::Lamp(lamp) => row.ha_lamps & lamp_bit(lamp) != 0,
-            Entity::Group(group) => group < GROUP_COUNT && row.ha_groups & (1u16 << group) != 0,
-            Entity::SceneSelect => row.ha_scene_select,
-            Entity::InputDevice(address) => row.ha_input_devices & lamp_bit(address) != 0,
-            Entity::NewEntities => false,
-        }
+        self.rows.get(&adapter_id).is_some_and(|row| row.ha.holds(entity))
     }
 
     pub(crate) fn place_born(&mut self, adapter_id: u8, entity: Entity) -> bool {
@@ -120,8 +94,7 @@ impl ClusterPlacement {
         let Some(row) = self.rows.get_mut(&adapter_id) else {
             return false;
         };
-        let changed = set_bit(&mut row.cluster_lamps, lamp_bit(lamp), false)
-            | set_bit(&mut row.ha_lamps, lamp_bit(lamp), false);
+        let changed = set_bit(&mut row.cluster_lamps, lamp_bit(lamp), false) | row.ha.set(Entity::Lamp(lamp), false);
         self.rows.retain(|_, row| !row.is_empty());
         changed
     }
@@ -193,6 +166,11 @@ impl RegistryStore {
         self.dirty.held().holds(SliceKey::VirtualLamps { adapter_id })
     }
 
+    pub(crate) fn input_devices_held(&self) -> bool {
+        let held = self.dirty.held();
+        (0..SliceKey::INPUT_DEVICE_BANKS).any(|bank| held.holds(SliceKey::InputDevices { bank }))
+    }
+
     pub(crate) fn carry_accept_single_lamps(&self) -> Carry {
         let carry = self.carry_once();
         if carry == Carry::Waiting {
@@ -256,10 +234,10 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableClusterPlacement
             .map(|(adapter_id, row)| PersistableClusterPlacementRow {
                 adapter_id: *adapter_id,
                 cluster_lamps: row.cluster_lamps,
-                ha_cluster_lamps: row.ha_lamps,
-                ha_cluster_groups: row.ha_groups,
-                ha_cluster_scene_select: row.ha_scene_select,
-                ha_cluster_input_devices: row.ha_input_devices,
+                ha_cluster_lamps: row.ha.lamps,
+                ha_cluster_groups: row.ha.groups,
+                ha_cluster_scene_select: row.ha.scene_select,
+                ha_cluster_input_devices: row.ha.input_devices,
             })
             .collect(),
         ha_cluster_new_entities: placement.ha_new_entities,
@@ -269,13 +247,13 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableClusterPlacement
 fn stored_placement(slice: &PersistableClusterPlacementSlice) -> Option<ClusterPlacement> {
     let mut rows = BTreeMap::new();
     for stored in &slice.adapters {
-        let row = PlacementRow {
-            cluster_lamps: stored.cluster_lamps,
-            ha_lamps: stored.ha_cluster_lamps,
-            ha_groups: stored.ha_cluster_groups,
-            ha_scene_select: stored.ha_cluster_scene_select,
-            ha_input_devices: stored.ha_cluster_input_devices,
+        let ha = PersistableHaEntities {
+            lamps: stored.ha_cluster_lamps,
+            groups: stored.ha_cluster_groups,
+            scene_select: stored.ha_cluster_scene_select,
+            input_devices: stored.ha_cluster_input_devices,
         };
+        let row = PlacementRow { cluster_lamps: stored.cluster_lamps, ha };
         let fits = usize::from(stored.adapter_id) < MAX_DIRTY_ADAPTERS;
         if !fits || rows.insert(stored.adapter_id, row).is_some() {
             return None;

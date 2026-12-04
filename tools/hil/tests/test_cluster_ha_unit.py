@@ -236,7 +236,8 @@ def world(monkeypatch, tmp_path):
                         lambda session, method, url, **kw: w.request(method, url, **kw))
     monkeypatch.setattr(subprocess, "run", w.run)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("no live tap here"))
-    for name in ("SNAPSHOT_GAP_S", "REGISTRY_POLL_S", "TAP_ATTACH_S", "WAIT_POLL_S"):
+    for name in ("SNAPSHOT_GAP_S", "REGISTRY_POLL_S", "TAP_ATTACH_S", "WAIT_POLL_S",
+                 "HANDOVER_SETTLE_S"):
         monkeypatch.setattr(ACCEPT, name, 0)
     monkeypatch.setattr(ACCEPT, "CONSENSUS_DEADLINE_S", 0.2)
     monkeypatch.setattr(ACCEPT, "MOVE_DEADLINE_S", 0.2)
@@ -796,3 +797,208 @@ def test_a_foreign_config_that_is_not_json_does_not_spoil_the_read(world):
     world.retained["%s/sensor/zigbee/x/config" % DISC] = "not json"
     world.retained["%s/sensor/other/y/config" % DISC] = "[1, 2]"
     assert ACCEPT.main(["read"]) == ACCEPT.GREEN
+
+
+def _handover(world, **kw):
+    return ACCEPT.run_handover(world.cfg, _move_args(), ACCEPT.tools(world.cfg)[0],
+                               FakeTap(world), log=lambda line: None, **kw)
+
+
+def test_a_hand_over_whose_cluster_configs_end_different_is_red(world, monkeypatch):
+    monkeypatch.setenv(ACCEPT.HANDOVER_ENV, "1")
+    topic = next(t for t in world.retained if "/%s/" % FACE in t and t.endswith("config"))
+    original = world.patch
+
+    def losing(base, path, body):
+        original(base, path, body)
+        if body.get("show_cluster") is True:
+            del world.retained[topic]
+
+    world.patch = losing
+    verdict, findings = _handover(world)
+    assert verdict == ACCEPT.RED, findings
+    assert any("differ from before" in f and topic in f for f in findings), findings
+
+
+def test_a_retraction_that_lands_after_the_face_returned_is_red(world, monkeypatch):
+    monkeypatch.setenv(ACCEPT.HANDOVER_ENV, "1")
+    topic = next(t for t in world.retained if "/%s/" % FACE in t and t.endswith("config"))
+    payload = world.retained[topic]
+
+    def late(seconds):
+        world.say(topic, "")
+        world.say(topic, payload)
+
+    verdict, findings = _handover(world, sleep=late)
+    assert verdict == ACCEPT.RED and any("retracted" in f for f in findings), findings
+
+
+def test_the_read_tier_is_red_when_an_enabled_lamp_has_no_config(world):
+    lamps = {"virtual_lamps": [
+        {"virtual_lamp_id": n, "ha_entity_enabled": n != 3, "ha_device": "controller"}
+        for n in (1, 2, 3)]}
+    real = world.node
+
+    def three_lamps(base):
+        doc = real(base)
+        if base == DUT:
+            doc["adapters/0/virtual-lamps"] = lamps
+        return doc
+
+    world.node = three_lamps
+    verdict, findings, _ = ACCEPT.read_tier(world.cfg, ACCEPT.node_clients(world.cfg, []),
+                                            *ACCEPT.tools(world.cfg))
+    assert verdict == ACCEPT.RED, findings
+    assert [f for f in findings if "no retained config" in f] == [
+        "%s: lamp entity a0_vl_2 is enabled for Home Assistant but has no retained config" % DUT]
+
+
+def test_the_read_tier_is_red_when_a_cluster_channel_has_no_config(world):
+    real = world.node
+
+    def two_channels(base):
+        doc = real(base)
+        doc["cluster/channels"]["channels"].append(
+            {"number": 4, "birth_mark": {"generation": 1, "nonce": 0x1234}})
+        return doc
+
+    world.node = two_channels
+    verdict, findings, _ = ACCEPT.read_tier(world.cfg, ACCEPT.node_clients(world.cfg, []),
+                                            *ACCEPT.tools(world.cfg))
+    assert verdict == ACCEPT.RED, findings
+    assert any("ch4_1_00001234 has no retained config" in f for f in findings), findings
+
+
+def test_an_availability_that_flips_between_the_two_reads_is_invalid(world):
+    availability = "%s/%s/availability" % (SP, FACE)
+
+    def flip(seconds):
+        world.retained[availability] = "offline"
+
+    verdict, findings, _ = ACCEPT.judged(ACCEPT.node_clients(world.cfg, []),
+                                         *ACCEPT.tools(world.cfg), sleep=flip)
+    assert verdict == ACCEPT.INVALID, findings
+    assert any("availability changed between two reads" in f for f in findings), findings
+
+
+def test_a_restore_that_cannot_reach_the_node_keeps_the_record_and_names_it(
+        world, monkeypatch, capsys):
+    monkeypatch.setenv(ACCEPT.HANDOVER_ENV, "1")
+    monkeypatch.setattr(ch, "LiveTap", FakeTap(world))
+    original, calls = world.patch, []
+
+    def dying(base, path, body):
+        calls.append(body)
+        if len(calls) > 1:
+            raise requests.ConnectionError("node gone")
+        original(base, path, body)
+
+    world.patch = dying
+    assert ACCEPT.main(["handover"]) == ACCEPT.INVALID
+    pending = ACCEPT.Pending(world.cfg)
+    assert pending.path.exists()
+    err = capsys.readouterr().err
+    assert str(pending.path) in err and "restore" in err
+
+
+def test_the_restore_record_of_a_worktree_lives_in_the_main_checkout(tmp_path):
+    cfg = HilConfig(base=DUT, serial_remote="", lamps_read_only=True)
+    main = tmp_path / "main"
+
+    def git(argv, **kw):
+        assert argv[-2:] == ["--path-format=absolute", "--git-common-dir"]
+        return subprocess.CompletedProcess(argv, 0, ("%s/.git\n" % main).encode(), b"")
+
+    assert ACCEPT.shared_state_dir(cfg, run=git) == main / "tools" / "hil" / "state"
+
+    def no_git(argv, **kw):
+        return subprocess.CompletedProcess(argv, 69, b"", b"licence not agreed")
+
+    def relative(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0, b"--path-format=absolute\n.git\n", b"")
+
+    for broken in (no_git, relative):
+        with pytest.raises(ACCEPT.Refused, match="main checkout"):
+            ACCEPT.shared_state_dir(cfg, run=broken)
+    elsewhere = HilConfig(state_dir=tmp_path, base=DUT, serial_remote="", lamps_read_only=True)
+    assert ACCEPT.shared_state_dir(elsewhere, run=git) == tmp_path
+
+
+def test_the_live_tap_keeps_its_own_connection_alive():
+    cfg = HilConfig(base=DUT, serial_remote="", lamps_read_only=True)
+    argv = ch.tap_argv(cfg, "mosquitto_sub")
+    assert argv[:7] == ["ssh", "-o", "ControlPath=none", "-o", "ServerAliveInterval=5",
+                        "-o", "ServerAliveCountMax=3"]
+    assert argv[-1] == "mosquitto_sub"
+
+
+def test_a_record_left_in_the_worktree_s_own_state_refuses_a_write_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(ACCEPT.config_mod, "HIL_ROOT", tmp_path / "wt")
+    cfg = HilConfig(state_dir=tmp_path / "wt" / "state", base=DUT, serial_remote="",
+                    lamps_read_only=True)
+    main = tmp_path / "main"
+
+    def git(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0, ("%s/.git\n" % main).encode(), b"")
+
+    pending = ACCEPT.Pending(cfg, run=git)
+    assert pending.path == main / "tools" / "hil" / "state" / "cluster_ha" / "pending.json"
+    pending.refuse_if_held()
+    pending.local.parent.mkdir(parents=True)
+    pending.local.write_text("[]")
+    with pytest.raises(ACCEPT.Refused, match="this checkout"):
+        pending.refuse_if_held()
+
+
+def test_a_face_with_its_configs_and_an_unannounced_input_is_not_blind(world):
+    nodes = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    face = nodes[0]
+    face.lamps = []
+    face.inputs = [{"short_address": 5, "instance_count": 1, "ha_device": "controller"}]
+    configs = {t: p for t, p in world.retained.items()
+               if t.endswith("/config") and CID_A not in t}
+    assert not ch.blind(face, configs)
+    face.lamps = [{"virtual_lamp_id": 1, "ha_entity_enabled": True}]
+    assert ch.blind(face, configs), "a node whose lamps have no config is blind beside its face"
+
+
+def test_an_entity_that_changed_during_the_read_and_a_node_that_does_not_retain_are_not_missing(
+        world):
+    before = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    after = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))
+    before[0].lamps.append({"virtual_lamp_id": 7, "ha_entity_enabled": True})
+    configs = {t: p for t, p in world.retained.items() if t.endswith("/config")}
+    assert ch.check_missing(before, after, configs) == []
+    after[0].lamps.append({"virtual_lamp_id": 7, "ha_entity_enabled": True})
+    assert len(ch.check_missing(before, after, configs)) == 1
+    before[0].ha["retain_discovery"] = False
+    assert ch.check_missing(before, after, configs) == []
+
+
+def test_a_move_that_cannot_be_put_back_names_its_held_record(world, monkeypatch, capsys):
+    monkeypatch.setenv(ACCEPT.MOVE_ENV, "1")
+    monkeypatch.setattr(ch, "LiveTap", FakeTap(world))
+    original, calls = world.patch, []
+
+    def dying(base, path, body):
+        calls.append(body)
+        if len(calls) > 1:
+            raise requests.ConnectionError("node gone")
+        original(base, path, body)
+
+    world.patch = dying
+    assert ACCEPT.main(["move", "vl:1"]) == ACCEPT.INVALID
+    assert str(ACCEPT.Pending(world.cfg).path) in capsys.readouterr().err
+
+
+def test_a_step_that_cannot_look_for_its_record_says_one_may_be_held(monkeypatch, capsys):
+    def refusing(cfg, run=None):
+        raise ACCEPT.Refused("git did not name the main checkout")
+
+    monkeypatch.setattr(ACCEPT, "Pending", refusing)
+    monkeypatch.setattr(ACCEPT.config_mod, "load", lambda: None)
+    ACCEPT.note_held("move")
+    err = capsys.readouterr().err
+    assert "may be held" in err and "pending.json" in err and "git did not name" in err
+    ACCEPT.note_held("read")
+    assert capsys.readouterr().err == ""

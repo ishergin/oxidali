@@ -1695,8 +1695,8 @@ impl ClusterInfoBridge {
         if node == self.own_node() {
             return Home::Own;
         }
-        let heard = self.presence.heard_node(node).is_some_and(|view| view.live);
-        Home::Other(if heard { ClusterInfoSource::Cached } else { ClusterInfoSource::Stale })
+        let heard = self.presence.heard_node(node).filter(|view| view.live).map(|view| view.mac);
+        Home::Other(neighbour_source(heard, self.info.info_held(node).map(|held| held.mac)))
     }
 
     fn own_info(&self, node: u8) -> ClusterInfoNodeDto {
@@ -1710,6 +1710,14 @@ impl ClusterInfoBridge {
         let records = self.registry.records.cluster_record_numbers(kind).iter().count();
         let parts = self.registry.parts.cluster_part_keys(kind).iter().count();
         (saturating_u8(records), saturating_u8(parts))
+    }
+}
+
+fn neighbour_source(heard: Option<[u8; 6]>, held: Option<[u8; 6]>) -> ClusterInfoSource {
+    match (heard, held) {
+        (Some(board), Some(sender)) if board != sender => ClusterInfoSource::Stale,
+        (Some(_), _) => ClusterInfoSource::Cached,
+        (None, _) => ClusterInfoSource::Stale,
     }
 }
 
@@ -2383,9 +2391,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::{
-        arbitration_dto, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto, ConfigTransferBridge,
-        ReplicationSinkBridge,
+        arbitration_dto, neighbour_source, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto,
+        ConfigTransferBridge, ReplicationSinkBridge,
     };
+    use dali2rust_api::http::cluster_info_state::ClusterInfoSource;
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
     use dali2rust_cluster_runtime::presence::OwnMode;
@@ -2447,6 +2456,16 @@ mod tests {
         for mode in [OwnMode::Standby, OwnMode::Listening, OwnMode::Waiting, OwnMode::Running] {
             assert!(reads_channels(mode), "{mode:?} hears or will hear the neighbours");
         }
+    }
+
+    #[test]
+    fn a_set_sent_by_another_board_than_the_one_heard_at_its_number_is_stale() {
+        const KEEPER: [u8; 6] = [2, 0, 0, 0, 0, 1];
+        const LEAVER: [u8; 6] = [2, 0, 0, 0, 0, 2];
+        assert_eq!(neighbour_source(Some(KEEPER), Some(KEEPER)), ClusterInfoSource::Cached);
+        assert_eq!(neighbour_source(Some(KEEPER), Some(LEAVER)), ClusterInfoSource::Stale, "the board that left for another number");
+        assert_eq!(neighbour_source(Some(KEEPER), None), ClusterInfoSource::Cached);
+        assert_eq!(neighbour_source(None, Some(KEEPER)), ClusterInfoSource::Stale);
     }
 
     #[test]

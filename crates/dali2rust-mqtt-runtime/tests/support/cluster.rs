@@ -5,48 +5,23 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
-use dali2rust_api::http::cluster_lamps_state::{
-    ha_identity_dto, ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
-};
 use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
-use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef, PowerState};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ChannelPartLit, ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys,
-    ClusterRecordNumbers, PhysicalDeviceStateView, VirtualLampView, CLUSTER_NUMBERS_PER_NODE,
+    ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NUMBERS_PER_NODE,
 };
-use dali2rust_mqtt_runtime::ClusterHaPorts;
+use dali2rust_mqtt_runtime::{ClusterCommandGate, ClusterHaPorts};
 
 pub const CLUSTER_TAG: u32 = 0x00c0_ffee;
 pub const CLUSTER_ROOT: &str = "dali/dali-cluster-00c0ffee";
 pub const DISCOVERY_PREFIX: &str = "homeassistant";
 
 #[derive(Clone, Debug)]
-pub struct WorldLamp {
-    pub name: String,
-    pub power: PowerState,
-    pub level: Option<u8>,
-    pub ha_entity: bool,
-}
-
-impl WorldLamp {
-    pub fn lit(name: &str, level: u8) -> Self {
-        Self { name: name.to_owned(), power: PowerState::On, level: Some(level), ha_entity: true }
-    }
-
-    pub fn unknown(name: &str) -> Self {
-        Self { name: name.to_owned(), power: PowerState::Unknown, level: None, ha_entity: true }
-    }
-}
-
-#[derive(Clone, Debug)]
 pub struct WorldNode {
     pub controller_id: String,
     pub source: ClusterInfoSource,
     pub info_set: Option<u32>,
-    pub state_set: Option<u32>,
-    pub lamps: BTreeMap<u8, WorldLamp>,
     pub channels: BTreeMap<u8, ClusterRecordDto>,
     pub scenes: BTreeMap<u8, ClusterRecordDto>,
 }
@@ -57,8 +32,6 @@ impl WorldNode {
             controller_id: controller_id.to_owned(),
             source: ClusterInfoSource::Cached,
             info_set: Some(1),
-            state_set: Some(1),
-            lamps: BTreeMap::new(),
             channels: BTreeMap::new(),
             scenes: BTreeMap::new(),
         }
@@ -80,6 +53,8 @@ pub fn record(number: u8, name: &str, generation: u32) -> ClusterRecordDto {
 pub struct World {
     pub nodes: BTreeMap<u8, WorldNode>,
     pub refusal: Option<&'static str>,
+    pub tombstones: BTreeMap<u8, ClusterBirthMark>,
+    pub behind: u8,
 }
 
 pub type SharedWorld = Arc<Mutex<World>>;
@@ -153,7 +128,7 @@ impl FakeCluster {
     pub fn ports(self: &Arc<Self>) -> ClusterHaPorts {
         ClusterHaPorts {
             face: Arc::clone(self) as _,
-            lamps: Arc::clone(self) as _,
+            commands: Arc::clone(self) as _,
             info: Arc::clone(self) as _,
         }
     }
@@ -173,28 +148,6 @@ impl FakeCluster {
     }
 }
 
-fn lamp_dto(node: u8, lamp: u8, held: &WorldNode, world_lamp: &WorldLamp, source: ClusterInfoSource) -> ClusterLampDto {
-    let view = VirtualLampView {
-        adapter_id: 0,
-        virtual_lamp_id: lamp,
-        name: world_lamp.name.clone(),
-        ha_entity_enabled: world_lamp.ha_entity,
-        state: PhysicalDeviceStateView { power: world_lamp.power.rest_name().to_owned(), level: world_lamp.level, ..PhysicalDeviceStateView::default() },
-        capabilities: CapabilityFlagsView { brightness: true, ..CapabilityFlagsView::default() },
-        ..VirtualLampView::default()
-    };
-    ClusterLampDto {
-        cluster_address: ClusterLampAddressDto { node, adapter: 0, lamp },
-        source,
-        lamp: VirtualLampDto { cluster_lamp: None, ha_device: None, ..virtual_lamp_view_to_dto(view) },
-        bound: true,
-        shared: true,
-        observation_age_ms: None,
-        home_assistant: Some(ha_identity_dto(&held.controller_id, DISCOVERY_PREFIX, 0, lamp)),
-        channels: Vec::new(),
-    }
-}
-
 impl ClusterFaceReadPort for FakeCluster {
     fn cluster_face(&self) -> ClusterFace {
         let read = self.face_reads.fetch_add(1, Ordering::Relaxed);
@@ -208,43 +161,19 @@ impl ClusterFaceReadPort for FakeCluster {
     }
 }
 
-impl ClusterLampsHttpState for FakeCluster {
-    fn lamps_node(&self, node: u8) -> Option<ClusterLampsNodeDto> {
-        self.read(node, |held, source| ClusterLampsNodeDto {
-            node,
-            source,
-            lamps: u8::try_from(held.lamps.len()).unwrap_or(u8::MAX),
-            state_set: held.state_set,
-            info_set: held.info_set,
-            age_ms: None,
-            sequence_gaps: None,
-        })
-    }
-
-    fn lamp_ids(&self, node: u8) -> u64 {
-        self.read(node, |held, _| held.lamps.keys().fold(0, |ids, lamp| ids | 1 << lamp)).unwrap_or(0)
-    }
-
-    fn lamp(&self, node: u8, lamp: u8) -> Option<ClusterLampDto> {
-        self.read(node, |held, source| held.lamps.get(&lamp).map(|l| lamp_dto(node, lamp, held, l, source))).flatten()
-    }
-
-    fn part_lit(&self, _node: u8, _adapter: u8, _group: u8, _channel: ClusterRecordRef) -> ChannelPartLit {
-        ChannelPartLit::UNHEARD
-    }
-
-    fn own_node(&self) -> u8 {
-        self.own
-    }
-
+impl ClusterCommandGate for FakeCluster {
     fn command_refusal(&self) -> Option<&'static str> {
         self.world.lock().unwrap_or_else(PoisonError::into_inner).refusal
     }
 }
 
 impl ClusterInfoHttpState for FakeCluster {
-    fn info_behind(&self, _node: u8) -> bool {
-        false
+    fn info_behind(&self, node: u8) -> bool {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner).behind & (1 << node) != 0
+    }
+
+    fn channel_tombstone(&self, _node: u8, number: u8) -> Option<ClusterBirthMark> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner).tombstones.get(&number).copied()
     }
 
     fn scene_select_homes(&self, node: u8) -> u8 {

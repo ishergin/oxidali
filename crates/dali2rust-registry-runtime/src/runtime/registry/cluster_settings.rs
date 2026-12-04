@@ -163,14 +163,34 @@ fn leaves_contested_number(patches: &[ClusterPatch]) -> bool {
     patches.iter().any(|patch| matches!(patch, ClusterPatch::Settings(body) if body.leaves_contested_number))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leave {
+    Stays,
+    Redundant,
+    Leaves,
+}
+
+impl Leave {
+    const fn of(leaves_contested_number: bool, redundant: bool) -> Self {
+        match (leaves_contested_number, redundant) {
+            (false, _) => Self::Stays,
+            (true, true) => Self::Redundant,
+            (true, false) => Self::Leaves,
+        }
+    }
+}
+
 fn planned_record_edit(
     stored: &ClusterSettingsView,
     records: &ClusterRecords,
     settings: &ClusterSettingsView,
-    patches: &[ClusterPatch],
+    (patches, leave): (&[ClusterPatch], Leave),
 ) -> Result<Option<RecordEdit>, ClusterRefusal> {
     let moved = settings.node_number != stored.node_number;
-    if moved && records.any_live() && !leaves_contested_number(patches) {
+    if moved && records.any_live() && leave == Leave::Redundant {
+        return Err(ClusterRefusal::Record(ClusterRecordConflict::NodeRedundant));
+    }
+    if moved && records.any_live() && leave == Leave::Stays {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::NodeNumberPinned));
     }
     record_request(patches)?
@@ -206,9 +226,10 @@ fn apply_patches(g: &mut Inner, patches: &[ClusterPatch]) -> Result<Written, Clu
         return Ok(Written::Parts(g.cluster_parts.apply(edit)));
     }
     let settings = merged(&g.cluster_settings.0, patches)?;
-    let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, patches)?;
+    let leave = Leave::of(leaves_contested_number(patches), g.redundancy_settings.enabled);
+    let edit = planned_record_edit(&g.cluster_settings.0, &g.cluster_records, &settings, (patches, leave))?;
     if settings.node_number != g.cluster_settings.0.node_number {
-        g.cluster_records.leave_block(leaves_contested_number(patches));
+        g.cluster_records.leave_block(leave == Leave::Leaves);
     }
     g.cluster_settings = ClusterSettingsRecord(settings);
     if let Some(edit) = edit {
