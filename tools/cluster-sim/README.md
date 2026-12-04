@@ -10,7 +10,7 @@ node sends only to its own subnet's broadcast address, so no datagram leaves the
 
 | File | Does |
 |---|---|
-| `segment.sh up\|down N` | the bridge `dalisim0` (`10.77.0.1`) and namespaces `dalisim0…N-1` at `10.77.0.10…` |
+| `segment.sh up\|down N`, `impair\|clear\|cut\|mend` | the bridge `dalisim0` (`10.77.0.1`) and namespaces `dalisim0…N-1` at `10.77.0.10…`; loss, delay and a cut link |
 | `nodes.sh start\|start-one\|stop-one\|stop` | a host dev server per namespace: its console on a FIFO `n<i>/ctl`, its output in `n<i>/log`, its slices in `n<i>/data` |
 | `driver.py` | the scenarios over REST and the consoles; writes `report.json` |
 | `run.sh BINARY RUN_DIR N [SCENARIO…]` | segment up, nodes up, driver, everything down |
@@ -24,9 +24,23 @@ Scenarios, in the default order: `prepare` (scan and bind 64 lamps per node), `j
 `one-group` (one channel holding every lamp of every node), `dozens` (six channels of ten
 lamps per node, commanded at once, and a slider), `caches`, `relay` (a lamp batch relayed
 to every node), `rules` (a rule on one node drives the channel of all), `shared-wire`
-(every node declared on node 0's wire) and `silent` (a node killed and returned). Each
-records what it measured and the cluster counters that moved; a scenario that times out
-is reported and the next one runs.
+(every node declared on node 0's wire), `records` (a channel made, renamed, deleted and
+born again, a stale revision refused), `limits` (a block of sixteen filled, the seventeenth
+refused), `scenes` (a cluster scene recalled on every wire), `lamp-command` (a neighbour's
+lamp commanded, and refused once it is not shared), `inputs` (a button of one node seen by
+all), `foreign` (a foreign master's group frame on one wire drives the rest),
+`number-contest` (a later board takes a held number and waits), `loss` (a fifth of the
+frames lost and delayed: a record still spreads, sequence gaps are counted, a command
+after it reaches everyone), `partition` (a node cut from the segment with its gear alive:
+the rest follow a command, the node is forgotten, returns and follows the next one),
+`silent` (a node killed and returned) and `counters` (the counters with no cause here
+stay at zero). Each records what it measured and the cluster counters that moved; a
+scenario that times out is reported and the next one runs.
+
+`segment.sh impair N LOSS_PERCENT DELAY_MS | clear N` puts `netem` on the bridge's side of
+every node's link, so each node loses its own share of what the others send, and takes it
+off; `cut NODE | mend NODE` takes one node's link down and up.
+The bench fleet carries the demo bus's two button devices, so a node can press one.
 
 The simulated gear is not persisted: a node that restarts finds empty gear, so `silent`
 judges presence and the stored parts, not the wire.

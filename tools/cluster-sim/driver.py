@@ -20,6 +20,38 @@ CLUSTER_NAME = "sim"
 FRAMES_LINE = re.compile(r"^  frames (\d+)\.\.(\d+): (.*)")
 LEVELS_LINE = re.compile(r"^  levels (.*)")
 STEADY_WINDOW_S = 30
+PRESS_LINE = re.compile(r"^  (press|release) dev=\d+ inst=\d+: (\d+) event frame")
+FOREIGN_LINE = re.compile(r"^  foreign 0x[0-9A-F]{4}: (.*)")
+NUMBERS_PER_NODE = 16
+LOSS_PERCENT = 20
+LOSS_DELAY_MS = 30
+LOSS_WINDOW_S = 20
+GO_TO_SCENE_4_FOR_ALL = "FF14"
+LOCAL_SCENE = 4
+BUTTON_DEVICE = 0
+BUTTON_INSTANCE = 2
+FEWEST_NODES = 3
+RECORDS_OFFSET = 9
+SCENE_OFFSET = 5
+LOSSY_OFFSET = 10
+NEIGHBOUR_LAMP = 7
+NEIGHBOUR_LAMP_LEVEL = 91
+FOREIGN_LEVEL = 150
+GROUP_ADDRESS = 0x80
+ADDRESS_SHIFT = 8
+LOSS_LEVEL = 111
+AFTER_LOSS_LEVEL = 112
+CUT_LEVEL = 120
+AFTER_CUT_LEVEL = 121
+LOSS_COMMAND_WINDOW_S = 3
+SPREAD_DEADLINE_S = 90
+SLOW_SPREAD_DEADLINE_S = 240
+SILENCE_DEADLINE_S = 60
+RETURN_DEADLINE_S = 120
+STALE_REVISION = "cluster_stale_revision"
+BLOCK_FULL = "cluster_block_full"
+LAMP_NOT_SHARED = "lamp_not_shared"
+ALWAYS_ZERO = ("bind_failures_total", "rejected_frames_total", "unknown_version_frames_total", "other_cluster_frames_total")
 
 
 class Node:
@@ -414,6 +446,305 @@ def scenario_shared_wire(nodes, report):
     report["all_on_one_wire"] = outcomes
 
 
+def refusal(answer):
+    status, body = answer
+    return "%s %s" % (status, body.get("message") if isinstance(body, dict) else body)
+
+
+def record_of(node, kind, number):
+    status, answer = node.call("GET", "/api/v1/cluster/%s/%d" % (kind, number))
+    return answer if status == 200 else None
+
+
+def needs_nodes(nodes, scenario):
+    if len(nodes) < FEWEST_NODES:
+        raise RuntimeError("%s needs at least %d nodes" % (scenario, FEWEST_NODES))
+
+
+def delete_record(home, kind, number):
+    held = record_of(home, kind, number)
+    if held is not None:
+        home.call("DELETE", "/api/v1/cluster/%s/%d" % (kind, number), {"revision": held["revision"]})
+
+
+def everywhere(nodes, what, holds, deadline_s=SPREAD_DEADLINE_S):
+    return round(wait(what, lambda: all(holds(node) for node in nodes), deadline_s), 2)
+
+
+def scenario_records(nodes, report):
+    home = nodes[6 % len(nodes)]
+    number = home.index * NUMBERS_PER_NODE + RECORDS_OFFSET
+    path = "/api/v1/cluster/channels/%d" % number
+    named = lambda name: (lambda node: (record_of(node, "channels", number) or {}).get("name") == name)
+    gone = lambda node: record_of(node, "channels", number) is None
+    first = home.must("POST", "/api/v1/cluster/channels", {"number": number, "name": "first"})
+    out = {"home": home.index, "number": number}
+    try:
+        out["known_everywhere_s"] = everywhere(nodes, "the new channel everywhere", named("first"))
+        home.must("PATCH", path, {"name": "second", "revision": first["revision"]})
+        out["renamed_everywhere_s"] = everywhere(nodes, "the rename everywhere", named("second"))
+        out["stale_revision"] = refusal(home.call("PATCH", path, {"name": "late", "revision": first["revision"]}))
+        if out["stale_revision"] != "409 %s" % STALE_REVISION:
+            out["error"] = "a stale revision was not refused as one"
+        delete_record(home, "channels", number)
+        out["gone_everywhere_s"] = everywhere(nodes, "the deletion everywhere", gone)
+        again = home.must("POST", "/api/v1/cluster/channels", {"number": number, "name": "third"})
+        out["generations"] = [first["birth_mark"]["generation"], again["birth_mark"]["generation"]]
+        if out["generations"][1] <= out["generations"][0]:
+            out["error"] = "a number born again kept its generation"
+        reborn = lambda node: (record_of(node, "channels", number) or {}).get("birth_mark") == again["birth_mark"]
+        out["reborn_everywhere_s"] = everywhere(nodes, "the reborn channel everywhere", reborn)
+    finally:
+        delete_record(home, "channels", number)
+    everywhere(nodes, "the reborn channel gone", gone)
+    report["record_made_renamed_deleted_reborn"] = out
+
+
+def block_numbers(node, home):
+    listed = node.get("/api/v1/cluster/channels")["channels"]
+    return sorted(row["number"] for row in listed if row["number"] // NUMBERS_PER_NODE == home)
+
+
+def scenario_limits(nodes, report):
+    home = nodes[-1]
+    block = list(range(home.index * NUMBERS_PER_NODE, (home.index + 1) * NUMBERS_PER_NODE))
+    made = [number for number in block if number not in block_numbers(home, home.index)]
+    started = time.time()
+    out = {"home": home.index, "created": len(made)}
+    try:
+        for number in made:
+            home.must("POST", "/api/v1/cluster/channels", {"number": number, "name": "full %d" % number})
+        out["seventeenth"] = refusal(home.call("POST", "/api/v1/cluster/channels", {"name": "one too many"}))
+        if out["seventeenth"] != "409 %s" % BLOCK_FULL:
+            out["error"] = "a seventeenth channel was not refused as a full block"
+        out["block_known_everywhere_s"] = everywhere(nodes, "a full block everywhere", lambda node: block_numbers(node, home.index) == block, SLOW_SPREAD_DEADLINE_S)
+        out["seconds"] = round(time.time() - started, 1)
+    finally:
+        for number in made:
+            delete_record(home, "channels", number)
+    out["block_emptied_everywhere_s"] = everywhere(nodes, "the emptied block everywhere", lambda node: not set(made) & set(block_numbers(node, home.index)), SLOW_SPREAD_DEADLINE_S)
+    report["full_block_of_sixteen"] = out
+
+
+def scenario_scenes(nodes, report):
+    home = nodes[2 % len(nodes)]
+    number = home.index * NUMBERS_PER_NODE + SCENE_OFFSET
+    record = record_ref(home.must("POST", "/api/v1/cluster/scenes", {"number": number, "name": "evening"}))
+    everywhere(nodes, "the scene everywhere", lambda node: record_of(node, "scenes", number) is not None)
+    part = "/api/v1/cluster/scene-parts/0/%d" % LOCAL_SCENE
+    for node in nodes:
+        node.must("PUT", part, {"record": record, "send": True, "accept": True})
+        node.frames()
+    before = each(nodes, Node.cluster_stats)
+    origin = nodes[-1]
+    status, answer = origin.call("POST", "/api/v1/cluster/scenes/%d/recall" % number, {})
+    recalled = set()
+
+    def all_recalled():
+        recalled.update(node.index for node in nodes if GO_TO_SCENE_4_FOR_ALL in node.frames())
+        return len(recalled) == len(nodes)
+
+    out = {"scene": number, "origin": origin.index, "recall": [status, answer]}
+    try:
+        out["recalled_everywhere_s"] = round(wait("the scene recalled on every wire", all_recalled, WIRE_DEADLINE_S, 0.1), 2)
+    except RuntimeError as error:
+        out["error"] = "%s; recalled on %s" % (error, sorted(recalled))
+    out["counters"] = stats_delta(nodes, before)
+    for node in nodes:
+        node.call("DELETE", part)
+    delete_record(home, "scenes", number)
+    report["cluster_scene_recalled_on_every_node"] = out
+
+
+def cached_lamp(node, owner, lamp):
+    rows = node.get("/api/v1/cluster/nodes/%d/lamps" % owner)["lamps"]
+    return next((row for row in rows if row["cluster_address"]["lamp"] == lamp), {})
+
+
+def scenario_lamp_command(nodes, report):
+    needs_nodes(nodes, "lamp-command")
+    origin, owner = nodes[0], nodes[4 % len(nodes)]
+    lamp, level = NEIGHBOUR_LAMP, NEIGHBOUR_LAMP_LEVEL
+    path = "/api/v1/cluster/nodes/%d/lamps/%d/target-state" % (owner.index, lamp)
+    setting = "/api/v1/adapters/0/virtual-lamps/%d" % lamp
+    sent = origin.call("PUT", path, {"power": "on", "level": level})
+    out = {"origin": origin.index, "owner": owner.index, "lamp": lamp, "command": list(sent)}
+    out["executed_s"] = round(wait("the neighbour's lamp at its level", lambda: owner.levels().get(lamp) == level, WIRE_DEADLINE_S, 0.05), 2)
+    if origin.levels().get(lamp) == level:
+        out["error"] = "the sender's own lamp of that number moved"
+    owner.must("PATCH", setting, {"cluster_lamp": False})
+    try:
+        out["withdrawal_seen_s"] = round(wait("the lamp no longer shared", lambda: cached_lamp(origin, owner.index, lamp).get("shared") is False, SPREAD_DEADLINE_S), 2)
+        refused = origin.call("PUT", path, {"power": "on", "level": level + 1})
+        out["command_to_a_lamp_not_shared"] = refusal(refused)
+        time.sleep(1)
+        if refusal(refused) != "409 %s" % LAMP_NOT_SHARED or owner.levels().get(lamp) != level:
+            out["error"] = "a lamp that is not shared took a neighbour's command"
+    finally:
+        owner.must("PATCH", setting, {"cluster_lamp": True})
+    out["shared_again_s"] = round(wait("the lamp shared again", lambda: cached_lamp(origin, owner.index, lamp).get("shared") is True, SPREAD_DEADLINE_S), 2)
+    report["command_to_a_neighbours_lamp"] = out
+
+
+def inventory(watcher, source):
+    status, answer = watcher.call("GET", "/api/v1/cluster/nodes/%d/inputs" % source)
+    return status == 200 and bool(answer.get("devices"))
+
+
+def last_event(watcher, source):
+    status, answer = watcher.call("GET", "/api/v1/cluster/nodes/%d/inputs" % source)
+    devices = answer.get("devices", []) if status == 200 else []
+    device = next((row for row in devices if row.get("short_address") == BUTTON_DEVICE), {})
+    instance = next((row for row in device.get("instances", []) if row.get("instance_number") == BUTTON_INSTANCE), {})
+    return (instance.get("runtime") or {}).get("last_event")
+
+
+def scenario_inputs(nodes, report):
+    needs_nodes(nodes, "inputs")
+    source, watchers = nodes[3 % len(nodes)], [node for node in nodes if node.index != 3 % len(nodes)]
+    scan = source.operation(source.must("POST", "/api/v1/adapters/0/input-devices/scan", {}))
+    found = len(source.get("/api/v1/adapters/0/input-devices")["input_devices"])
+    out = {"source": source.index, "scan": scan["status"], "input_devices": found}
+    if not found:
+        raise RuntimeError("node %d found no input device on its simulated wire" % source.index)
+    out["inventory_everywhere_s"] = everywhere(watchers, "the input inventory on every neighbour", lambda node: inventory(node, source.index), RETURN_DEADLINE_S)
+    for verb in ("press", "release"):
+        frames = source.console("%s %d %d" % (verb, BUTTON_DEVICE, BUTTON_INSTANCE), PRESS_LINE).group(2)
+        out["%s_frames" % verb] = int(frames)
+        out["%s_everywhere_s" % verb] = everywhere(watchers, "the %s on every neighbour" % verb, lambda node: last_event(node, source.index) == verb, SPREAD_DEADLINE_S)
+    report["button_of_one_node_seen_by_all"] = out
+
+
+def scenario_foreign(nodes, report):
+    needs_nodes(nodes, "foreign")
+    source = nodes[5 % len(nodes)]
+    others = [node for node in nodes if node is not source]
+    parts = source.get("/api/v1/cluster/channel-parts")["channel_parts"]
+    part = next((row for row in parts if row["record"]["number"] == 0 and row.get("group") is not None), None)
+    if part is None:
+        raise RuntimeError("node %d holds no part of channel 0: run one-group first" % source.index)
+    level = FOREIGN_LEVEL
+    address = GROUP_ADDRESS | part["group"] << 1
+    frame = address << ADDRESS_SHIFT | level
+    everyone = list(range(LAMPS))
+    source.must("PATCH", "/api/v1/cluster", {"forward_foreign_master": True})
+    try:
+        for node in nodes:
+            node.frames()
+        before = each(nodes, Node.cluster_stats)
+        heard = source.console("foreign %04X" % frame, FOREIGN_LINE).group(1)
+        out = {"source": source.index, "group": part["group"], "frame": "%04X" % frame, "console": heard, "part_sends": part.get("send")}
+        try:
+            out["followed_s"] = round(wait("every other node at the foreign level", lambda: all(at_level(node, everyone, level) for node in others), WIRE_DEADLINE_S, 0.05), 2)
+        except RuntimeError as error:
+            out["error"] = str(error)
+        time.sleep(1)
+        again = [sent for sent in source.frames() if int(sent, 16) >> ADDRESS_SHIFT in (address, address | 1)]
+        out["frames_to_the_group_on_the_source_wire"] = again
+        if again:
+            out["error"] = "the node that heard the foreign frame sent it to its own group again"
+        out["counters"] = stats_delta(nodes, before)
+        if not out["counters"].get("foreign_forwarded_total"):
+            out["error"] = "no foreign frame was counted as forwarded"
+    finally:
+        source.must("PATCH", "/api/v1/cluster", {"forward_foreign_master": False})
+    report["foreign_master_on_one_wire_drives_the_rest"] = out
+
+
+def own_status(node):
+    return node.get("/api/v1/cluster/status")["own"]
+
+
+def scenario_number_contest(nodes, report):
+    needs_nodes(nodes, "number-contest")
+    mover, holder = nodes[-1], nodes[1 % len(nodes)]
+    held = block_numbers(mover, mover.index)
+    if held:
+        raise RuntimeError("node %d still holds records %s: its number is pinned" % (mover.index, held))
+    mover.must("PATCH", "/api/v1/cluster", {"node_number": holder.index})
+    out = {"later_board": mover.index, "board_with_the_number": holder.index}
+    try:
+        out["waiting_s"] = round(wait("the later board waiting for the number", lambda: own_status(mover)["state"] == "waiting", RETURN_DEADLINE_S), 2)
+        yielding, keeping = own_status(mover), own_status(holder)
+        out["later_board_status"] = {key: yielding.get(key) for key in ("state", "number_held_by", "yields_number", "block")}
+        out["holder_status"] = {key: keeping.get(key) for key in ("state", "number_held_by", "yields_number", "block")}
+        if not yielding.get("number_held_by") or keeping.get("state") != "running":
+            out["error"] = "the board with the number did not keep it"
+    finally:
+        mover.must("PATCH", "/api/v1/cluster", {"node_number": mover.index})
+    back = lambda: (own_status(mover)["state"], own_status(mover)["node_number"]) == ("running", mover.index)
+    out["running_under_its_own_number_s"] = round(wait("the later board running under its own number", back, RETURN_DEADLINE_S), 2)
+    out["settled_again_s"] = everywhere(nodes, "every node settled and hearing the rest", lambda node: settled(node, len(nodes) - 1), SETTLE_DEADLINE_S)
+    report["two_boards_on_one_number"] = out
+
+
+def segment(args, *words):
+    subprocess.run([args.segment_script, *(str(word) for word in words)], check=True)
+
+
+def unheard(node):
+    return sum(1 for row in node.get("/api/v1/cluster/status")["nodes"] if not row.get("heard"))
+
+
+def scenario_loss(nodes, report, args):
+    home = nodes[1 % len(nodes)]
+    number = home.index * NUMBERS_PER_NODE + LOSSY_OFFSET
+    everyone = list(range(LAMPS))
+    before = each(nodes, Node.cluster_stats)
+    out = {"loss_percent": LOSS_PERCENT, "delay_ms": LOSS_DELAY_MS}
+    try:
+        segment(args, "impair", len(nodes), LOSS_PERCENT, LOSS_DELAY_MS)
+        home.must("POST", "/api/v1/cluster/channels", {"number": number, "name": "lossy"})
+        out["record_known_everywhere_s"] = everywhere(nodes, "a channel made under loss everywhere", lambda node: record_of(node, "channels", number) is not None, SLOW_SPREAD_DEADLINE_S)
+        time.sleep(LOSS_WINDOW_S)
+        out["neighbours_unheard_per_node"] = each(nodes, unheard)
+        nodes[2 % len(nodes)].call("PUT", "/api/v1/cluster/channels/0/target-state", {"level": LOSS_LEVEL})
+        time.sleep(LOSS_COMMAND_WINDOW_S)
+        out["nodes_that_followed_a_command_under_loss"] = sum(1 for node in nodes if at_level(node, everyone, LOSS_LEVEL))
+    finally:
+        segment(args, "clear", len(nodes))
+        delete_record(home, "channels", number)
+    out["heard_again_s"] = everywhere(nodes, "every node settled and hearing the rest", lambda node: settled(node, len(nodes) - 1), SETTLE_DEADLINE_S)
+    out["counters"] = stats_delta(nodes, before)
+    if not out["counters"].get("sequence_gaps_total"):
+        out["error"] = "no sequence gap was counted: the loss reached no frame"
+    out["command_after_loss"] = command(nodes, nodes[2 % len(nodes)], 0, {"level": AFTER_LOSS_LEVEL}, lambda levels: all(levels.get(short) == AFTER_LOSS_LEVEL for short in everyone))
+    report["a_fifth_of_the_frames_lost"] = out
+
+
+def scenario_partition(nodes, report, args):
+    needs_nodes(nodes, "partition")
+    cut, watcher = nodes[2 % len(nodes)], nodes[0]
+    rest = [node for node in nodes if node is not cut]
+    everyone = list(range(LAMPS))
+    row = lambda: next((r for r in watcher.get("/api/v1/cluster/status")["nodes"] if r["node"] == cut.index), None)
+    out = {"node": cut.index}
+    segment(args, "cut", cut.index)
+    try:
+        out["seen_silent_s"] = round(wait("node %d seen silent" % cut.index, lambda: not (row() or {}).get("heard"), SILENCE_DEADLINE_S), 2)
+        out["command_while_cut"] = command(rest, watcher, 0, {"level": CUT_LEVEL}, lambda levels: all(levels.get(short) == CUT_LEVEL for short in everyone))
+        if at_level(cut, everyone, CUT_LEVEL):
+            out["error"] = "a node cut from the segment followed the command"
+        out["forget"] = watcher.call("DELETE", "/api/v1/cluster/nodes/%d" % cut.index)[0]
+        if out["forget"] != 204 or row() is not None:
+            out["error"] = "a silent node was not forgotten"
+    finally:
+        segment(args, "mend", cut.index)
+    out["heard_again_s"] = round(wait("node %d heard again" % cut.index, lambda: bool((row() or {}).get("heard")), RETURN_DEADLINE_S), 2)
+    everywhere(nodes, "every node settled and hearing the rest", lambda node: settled(node, len(nodes) - 1), SETTLE_DEADLINE_S)
+    out["command_after_return"] = command(nodes, watcher, 0, {"level": AFTER_CUT_LEVEL}, lambda levels: all(levels.get(short) == AFTER_CUT_LEVEL for short in everyone))
+    report["node_cut_from_the_segment_and_back"] = out
+
+
+def scenario_counters(nodes, report):
+    stats = each(nodes, Node.cluster_stats)
+    loud = {node.index: {key: held[key] for key in ALWAYS_ZERO if held.get(key)} for node, held in zip(nodes, stats)}
+    loud = {index: moved for index, moved in loud.items() if moved}
+    report["counters_that_stay_zero"] = {"checked": list(ALWAYS_ZERO), "moved": loud}
+    if loud:
+        report["counters_that_stay_zero"]["error"] = "a counter that has no cause here moved"
+
+
 def errors_in(value, path=""):
     if isinstance(value, dict):
         found = [path + "/error: %s" % value["error"]] if "error" in value else []
@@ -430,6 +761,19 @@ SCENARIOS = {
     "relay": scenario_relay,
     "rules": scenario_rules,
     "shared-wire": scenario_shared_wire,
+    "records": scenario_records,
+    "limits": scenario_limits,
+    "scenes": scenario_scenes,
+    "lamp-command": scenario_lamp_command,
+    "inputs": scenario_inputs,
+    "foreign": scenario_foreign,
+    "number-contest": scenario_number_contest,
+}
+
+ON_THE_SEGMENT = {
+    "loss": scenario_loss,
+    "partition": scenario_partition,
+    "silent": scenario_silent,
 }
 
 
@@ -440,8 +784,9 @@ def main():
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--binary", default="")
     parser.add_argument("--nodes-script", default=str(pathlib.Path(__file__).with_name("nodes.sh")))
+    parser.add_argument("--segment-script", default=str(pathlib.Path(__file__).with_name("segment.sh")))
     parser.add_argument("--report", default="report.json")
-    parser.add_argument("scenarios", nargs="*", default=["prepare", "join", *SCENARIOS, "silent"])
+    parser.add_argument("scenarios", nargs="*", default=["prepare", "join", *SCENARIOS, *ON_THE_SEGMENT, "counters"])
     args = parser.parse_args()
     nodes = [Node(index, args.subnet, args.run_dir) for index in range(args.nodes)]
     report = {"nodes": args.nodes}
@@ -454,8 +799,10 @@ def main():
                 prepare(nodes, report)
             elif name == "join":
                 join(nodes, report)
-            elif name == "silent":
-                scenario_silent(nodes, report, args)
+            elif name == "counters":
+                scenario_counters(nodes, report)
+            elif name in ON_THE_SEGMENT:
+                ON_THE_SEGMENT[name](nodes, report, args)
             else:
                 SCENARIOS[name](nodes, report)
             found = [hit for hit in errors_in(report) if hit not in seen] + [key for key in report.get("errors", {}) if key not in seen]

@@ -6,15 +6,23 @@ SUBNET=10.77.0
 FIRST_HOST=10
 
 usage() {
-  echo "usage: segment.sh up NODES | down NODES" >&2
+  echo "usage: segment.sh up NODES | down NODES | impair NODES LOSS_PERCENT DELAY_MS | clear NODES | cut NODE | mend NODE" >&2
   exit 2
 }
 
 MOST_NODES=200
+MOST_LOSS_PERCENT=90
+MOST_DELAY_MS=1000
 
-[[ $# -eq 2 && $2 =~ ^[0-9]+$ ]] || usage
+numbers() {
+  local word
+  for word in "$@"; do [[ $word =~ ^(0|[1-9][0-9]*)$ ]] || usage; done
+}
+
+[[ $# -ge 2 ]] || usage
+numbers "${@:2}"
 nodes=$2
-((nodes >= 1 && nodes <= MOST_NODES)) || usage
+((nodes <= MOST_NODES)) || usage
 
 bridged_traffic() {
   command -v iptables >/dev/null || return 0
@@ -50,8 +58,26 @@ down() {
   ip link del "$BRIDGE" 2>/dev/null || true
 }
 
+impair() {
+  local loss=$1 delay=$2
+  ((loss <= MOST_LOSS_PERCENT && delay <= MOST_DELAY_MS)) || usage
+  for ((i = 0; i < nodes; i++)); do
+    tc qdisc replace dev "dsim$i" root netem loss "$loss%" delay "${delay}ms"
+  done
+}
+
+clear_impairment() {
+  for ((i = 0; i < nodes; i++)); do
+    tc qdisc del dev "dsim$i" root 2>/dev/null || true
+  done
+}
+
 case $1 in
-  up) up ;;
-  down) down ;;
+  up) [[ $# -eq 2 ]] && ((nodes >= 1)) || usage; up ;;
+  down) [[ $# -eq 2 ]] || usage; down ;;
+  impair) [[ $# -eq 4 ]] || usage; impair "$3" "$4" ;;
+  clear) [[ $# -eq 2 ]] || usage; clear_impairment ;;
+  cut) [[ $# -eq 2 ]] || usage; ip link set "dsim$2" down ;;
+  mend) [[ $# -eq 2 ]] || usage; ip link set "dsim$2" up ;;
   *) usage ;;
 esac

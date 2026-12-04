@@ -67,6 +67,12 @@ impl SimDaliTransport {
         }
     }
 
+    #[must_use]
+    pub fn with_demo_input_devices(mut self) -> Self {
+        self.input_fleet = demo_input_devices();
+        self
+    }
+
     pub fn demo_bus() -> Self {
         Self {
             fleet: GearFleet::demo_bus(),

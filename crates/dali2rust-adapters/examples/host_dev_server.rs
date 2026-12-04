@@ -170,6 +170,7 @@ fn sim_transport(bench_fleet: bool) -> SimDaliTransport {
         BENCH_FLEET_SEED,
         NO_RESERVED_SHORT_ADDRESSES,
     ))
+    .with_demo_input_devices()
 }
 
 fn refuse(refusal: &str) -> ! {
@@ -209,7 +210,7 @@ fn http_addr() -> String {
 fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host: &HostOptions) {
     println!("dali2rust host dev server listening on http://{addr}");
     if bench_fleet {
-        println!("  simulated bus: 64 gear (34x DT6, 20x DT8 CCT, 10x DT8 RGB) on shorts 0-63");
+        println!("  simulated bus: 64 gear (34x DT6, 20x DT8 CCT, 10x DT8 RGB) on shorts 0-63, 2 button devices");
     } else {
         println!("  simulated bus: 4x DT6 LED (short 0-3), DT8 CCT (4), DT8 RGB (5), DT8 RGBWAF 6ch (7),\n                  DT8 CCT + energy/diagnostics banks (8), DT8 + Part 251 luminaire (9),\n                  1 unaddressed");
         println!("  set {FLEET_ENV}={BENCH_FLEET} for a full 64-address segment");
