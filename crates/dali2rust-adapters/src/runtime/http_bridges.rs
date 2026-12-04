@@ -1217,6 +1217,7 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
             manual_config: DeviceManualConfigDto {
                 device: detail.manual_config.part_103,
                 feature: detail.manual_config.feature,
+                read_at_ms: detail.manual_config.read_at_ms,
             },
             redundancy_peer: self.is_redundancy_peer(adapter_id, short_address),
             instances: detail.instances.iter().map(instance_dto).collect(),
@@ -1259,6 +1260,17 @@ fn feedback_dto(view: &dali2rust_registry_runtime::InstanceView) -> FeedbackDto 
     }
 }
 
+const fn instance_manual_config_dto(
+    held: &dali2rust_registry_runtime::ManualConfigRead,
+) -> InstanceManualConfigDto {
+    InstanceManualConfigDto {
+        instance_103: held.part_103,
+        instance_3xx: held.part_3xx,
+        feature: held.feature,
+        read_at_ms: held.read_at_ms,
+    }
+}
+
 fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto {
     InstanceDto {
         instance_number: view.instance_number,
@@ -1287,11 +1299,7 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
             .map(|t| ReadValueDto::new(t.value, t.read_at_ms))
             .collect(),
         manual_config_active: view.manual_config_active,
-        manual_config: InstanceManualConfigDto {
-            instance_103: view.manual_config.part_103,
-            instance_3xx: view.manual_config.part_3xx,
-            feature: view.manual_config.feature,
-        },
+        manual_config: instance_manual_config_dto(&view.manual_config),
         feedback: feedback_dto(view),
         runtime: InstanceRuntimeDto {
             last_event_info: view.last_event_info,

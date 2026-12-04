@@ -514,7 +514,7 @@ fn with_instances(
         } else if feature {
             feedback_command(&mut device.instances, n, opcode, dtr[0], twice_armed)
         } else {
-            instance_command(device, n, opcode, dtr[0], twice_armed)
+            bus_instance_command(device, n, opcode, dtr[0], twice_armed)
         };
         match reply {
             Reply::Value(v) => answers.push(v),
@@ -527,6 +527,34 @@ fn with_instances(
         [only] => Reply::Value(*only),
         _ => Reply::Yes,
     }
+}
+
+// IEC 62386-333 §9.4.5.1, Table 6
+fn write_is_under_local_control(inst: &InstanceState, opcode: u8) -> bool {
+    let variable_bit = match opcode {
+        0x64 => 0,
+        0x65 => 1,
+        0x66 => 2,
+        0x62 | 0x63 => 3,
+        0x61 => 4,
+        0x68 => 5,
+        0x67 => 6,
+        _ => return false,
+    };
+    inst.manual.is_some_and(|manual| manual.part_103() & (1 << variable_bit) != 0)
+}
+
+fn bus_instance_command(
+    device: &mut DeviceState,
+    n: usize,
+    opcode: u8,
+    dtr0: u8,
+    twice_armed: bool,
+) -> Reply {
+    if twice_armed && write_is_under_local_control(&device.instances[n], opcode) {
+        return Reply::Silent;
+    }
+    instance_command(device, n, opcode, dtr0, twice_armed)
 }
 
 fn instance_command(
@@ -966,5 +994,33 @@ mod tests {
         fleet.exchange24(enable, false);
         assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceCapabilities), true), TransferOutcome::Answer(0x02));
         assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceStatus), true), TransferOutcome::Answer(0x00));
+    }
+
+    // IEC 62386-333 §9.4.5.1
+    #[test]
+    fn a_write_to_a_variable_under_local_control_is_discarded_until_it_is_handed_back() {
+        let spec = ManualConfigSpec { device: 0, instance_103: 0x10, instance_3xx: 0, feature: 0 };
+        let mut fleet = DeviceFleet::new(vec![InputDeviceSpec {
+            short_address: Some(0),
+            random_address: 1,
+            application_controller: false,
+            manual_config: Some(spec),
+            instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
+        }]);
+        let twice = |fleet: &mut DeviceFleet, bytes: [u8; 3]| {
+            fleet.exchange24(bytes, false);
+            fleet.exchange24(bytes, false);
+        };
+        let priority = |fleet: &mut DeviceFleet| fleet.exchange24([0x01, 0x00, 0x84], true);
+
+        fleet.exchange24([0xC1, 0x30, 0x04], false);
+        twice(&mut fleet, [0x01, 0x00, 0x61]);
+        assert_eq!(priority(&mut fleet), TransferOutcome::Answer(3), "held locally, the write is dropped");
+
+        fleet.exchange24([0xC1, 0x30, 0x00], false);
+        twice(&mut fleet, [0x01, 0x20, 0x00]);
+        fleet.exchange24([0xC1, 0x30, 0x04], false);
+        twice(&mut fleet, [0x01, 0x00, 0x61]);
+        assert_eq!(priority(&mut fleet), TransferOutcome::Answer(4));
     }
 }

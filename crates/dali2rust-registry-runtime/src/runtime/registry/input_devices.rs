@@ -43,21 +43,22 @@ pub struct ManualConfigRead {
     pub part_103: Option<u8>,
     pub part_3xx: Option<u8>,
     pub feature: Option<u8>,
+    pub read_at_ms: Option<u64>,
 }
 
 impl ManualConfigRead {
-    pub const UNREAD: Self = Self { part_103: None, part_3xx: None, feature: None };
+    pub const UNREAD: Self = Self { part_103: None, part_3xx: None, feature: None, read_at_ms: None };
 
     #[must_use]
     pub fn active(&self) -> Option<bool> {
-        let part_103 = self.part_103?;
-        if part_103 != 0 || self.feature.is_some_and(|held| held != 0) {
+        let holds = |part: Option<u8>| part.is_some_and(|held| held != 0);
+        if holds(self.part_103) || holds(self.part_3xx) || holds(self.feature) {
             return Some(true);
         }
-        self.part_3xx.map(|held| held != 0)
+        (self.part_103.is_some() && self.part_3xx.is_some()).then_some(false)
     }
 
-    fn absorb(&mut self, read: &Self, written: u8) -> bool {
+    fn absorb(&mut self, read: &Self, written: u8, now_ms: u64) -> bool {
         let before = *self;
         for (slot, seen, bit) in [
             (&mut self.part_103, read.part_103, MANUAL_CONFIG_WRITTEN_103),
@@ -69,6 +70,9 @@ impl ManualConfigRead {
             } else {
                 merge_if_answered(slot, seen);
             }
+        }
+        if written != 0 || read.part_103.is_some() {
+            self.read_at_ms = Some(now_ms);
         }
         before != *self
     }
@@ -841,14 +845,18 @@ impl RegistryStore {
                 None => return false,
             },
         };
-        let moved = held.absorb(read, written);
+        let moved = held.absorb(read, written, now_ms) || written != 0;
         if written != 0 {
             record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
         }
-        if moved || written != 0 {
+        if moved {
             g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         }
-        moved || written != 0
+        drop(g);
+        if instance_number.is_some() {
+            self.dirty.mark_input_devices_dirty();
+        }
+        moved
     }
 
     pub(crate) fn patch_input_device_metadata(

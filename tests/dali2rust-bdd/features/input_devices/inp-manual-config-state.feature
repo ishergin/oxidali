@@ -53,6 +53,7 @@ Feature: The scan reads which variables of an instance are under local control (
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/instances/0/feedback/probed" at "/api/v1/adapters/0/input-devices/0" should eventually be "true"
     And the mock transport 24-bit trace should include "01 20 0F"
+    And the JSON pointer "/instances/0/manual_config/instance_103" at "/api/v1/adapters/0/input-devices/0" should eventually be 0
     When I send a GET request to "/api/v1/adapters/0/input-devices/0"
     Then the JSON pointer "/instances/0/manual_config_active" should be null
 
@@ -73,15 +74,16 @@ Feature: The scan reads which variables of an instance are under local control (
     And the mock bus answers 24-bit query "01 FC 0E" with "03"
     And the mock bus answers 24-bit query "01 FC 0A" with "01"
     When input devices are scanned on adapter 0 and the scan succeeds
-    And I send a GET request to "/api/v1/adapters/0/input-devices/0"
-    Then the JSON pointer "/manual_config/device" should be 3
-    And the JSON pointer "/manual_config/feature" should be 1
+    Then the JSON pointer "/manual_config/device" at "/api/v1/adapters/0/input-devices/0" should eventually be 3
+    And the JSON pointer "/manual_config/feature" at "/api/v1/adapters/0/input-devices/0" should eventually be 1
 
   @id:INP-121
   Scenario: A device silent to the device-level query is unknown and is not asked about its feature
     Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
+    And the mock bus answers 24-bit query "01 20 0E" with "00"
     When input devices are scanned on adapter 0 and the scan succeeds
-    And I send a GET request to "/api/v1/adapters/0/input-devices/0"
+    Then the JSON pointer "/instances/0/manual_config/instance_103" at "/api/v1/adapters/0/input-devices/0" should eventually be 0
+    When I send a GET request to "/api/v1/adapters/0/input-devices/0"
     Then the JSON pointer "/manual_config/device" should be null
     And the JSON pointer "/manual_config/feature" should be null
     And the mock transport 24-bit trace should include "01 FC 0E"
@@ -90,7 +92,9 @@ Feature: The scan reads which variables of an instance are under local control (
   @id:INP-122
   Scenario: A device-level answer above the five defined bits is not a value
     Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
-    And the mock bus answers 24-bit query "01 FC 0E" with "FF"
+    And the mock bus answers 24-bit query "01 FC 0E" with "20"
+    And the mock bus answers 24-bit query "01 20 0E" with "00"
     When input devices are scanned on adapter 0 and the scan succeeds
-    And I send a GET request to "/api/v1/adapters/0/input-devices/0"
+    Then the JSON pointer "/instances/0/manual_config/instance_103" at "/api/v1/adapters/0/input-devices/0" should eventually be 0
+    When I send a GET request to "/api/v1/adapters/0/input-devices/0"
     Then the JSON pointer "/manual_config/device" should be null

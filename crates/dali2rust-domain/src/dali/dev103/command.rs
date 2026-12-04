@@ -530,6 +530,7 @@ pub const MANUAL_CONFIG_INSTANCE_103_MAX: u8 = 0x7F;
 pub const MANUAL_CONFIG_DEVICE_MAX: u8 = 0x1F;
 // IEC 62386-333 §9.4.5.2
 pub const MANUAL_CONFIG_DEVICE_SHORT_ADDRESS: u8 = 1 << 0;
+pub const MANUAL_CONFIG_BYTE_MAX: u8 = 0xFE;
 
 // IEC 62386-333 Table 9
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -67,9 +67,11 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   устройство промолчало, ответило вне кодировки или окно ответа было занято. Скан,
   не узнавший байт, прежнее значение не стирает; запись, чей read-back не ответил,
   стирает — значение на устройстве неизвестно.
-- `manual_config_active` — сводка байтов инстанса: `true` — хоть один прочитанный байт
-  не ноль; `false` — `instance_103` и `instance_3xx` прочитаны нулями, и `feature` не
-  прочитан ненулевым; `null` — не известно. Ручная настройка включена по умолчанию
+  `read_at_ms` объекта — когда байты последний раз читались; чтение раньше
+  `manual_config_changed_at_ms` могло устареть.
+- `manual_config_active` — сводка байтов инстанса: `true` — хоть один известный байт
+  не ноль; `false` — `instance_103` и `instance_3xx` известны нулями, и `feature` не
+  известен ненулевым; `null` — не известно. Ручная настройка включена по умолчанию
   (§9.4.3.2), так что у инстанса, который её умеет, `true` — обычное значение.
 - `manual_config_changed_at_ms` — когда устройство последний раз сообщило, что его
   настроили вручную (Part 333): значение, прочитанное раньше этой метки, могло
@@ -187,7 +189,8 @@ ingress — `503`, запись исчезла до исполнения — `40
 `422 invalid_value`. Что значит бит — в `manual_config` детали.
 
 Каждый байт пишется отдельно, в порядке 103 → 3xx → функция: вопрос о возможностях
-(`QUERY MANUAL CONFIGURATION CAPABILITY …`), DTR0 с read-back'ом, `SET MANUAL
+(`QUERY MANUAL CONFIGURATION CAPABILITY …`), у байта `device` — ещё и чтение текущего
+значения, DTR0 с read-back'ом, `SET MANUAL
 CONFIGURATION …` парой, чтение байта обратно. Первый отказ останавливает операцию; байты,
 чья пара ушла, попадают в запись такими, какими их прочитал read-back.
 
@@ -196,8 +199,16 @@ CONFIGURATION …` парой, чтение байта обратно. Перв�
 | `manual_config_unanswered` | Устройство не ответило на вопрос о возможностях или о текущем байте — Part 333 оно не знает | нет |
 | `manual_config_not_supported` | Тело ставит бит, которого нет в возможностях устройства | нет |
 | `manual_config_would_unaddress` | `device` снимает бит 0, пока он установлен: устройство, отдавшее короткий адрес шине, сбрасывает его в MASK (§9.4.5.2) и выпадает из реестра | нет |
-| `verify_failed` | DTR0 или байт после записи не равны записанному, либо ответ вне кодировки | после DTR0 — да |
-| `verify_unanswered`, `verify_contended` | Read-back не ответил или разрушен наложением | после DTR0 — да |
+| `manual_config_would_readdress` | `device` ставит бит 0, пока он снят: устройство берёт адрес со своего локального органа (§9.4.3.4) и уходит с адреса записи | нет |
+| `verify_failed` | Ответ о возможностях или о текущем байте вне кодировки; DTR0 не принял значение | нет |
+| `verify_failed` | Байт после записи не равен записанному или вне кодировки | да |
+| `verify_unanswered`, `verify_contended` | DTR0 или вопрос до пары не ответил либо разрушен наложением | нет |
+| `verify_unanswered`, `verify_contended` | То же у чтения байта после пары | да |
+
+Отказы гейта и транспорта — как у остальных записей на провод. `device` на адрес
+резервного пира отвергается `409 conflict` с `message = redundancy_peer`, как
+`application-controller`: бит `applicationActive` под локальным управлением заставил бы пира
+отбрасывать передачу роли.
 
 ## Ошибки
 
@@ -210,7 +221,7 @@ CONFIGURATION …` парой, чтение байта обратно. Перв�
 | `unknown_field` | 400 | Поле тела, которого у маршрута нет (у `scan` и `identify` полей нет) |
 | `unsupported_field` | 422 | Поле ответа устройства, инстанса или индикации, которое `PATCH` не пишет |
 | `empty_patch` | 400 | Тело без полей |
-| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`); `application-controller` на адрес резервного пира (`redundancy_peer`) |
+| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`); `application-controller` и `manual-config` устройства на адрес резервного пира (`redundancy_peer`) |
 | `missing_enabled` | 400 | `application-controller` без поля `enabled` |
 | `invalid_value`, `invalid_timer_range`, `invalid_feedback_colour`, `feedback_not_supported`, `feedback_unverifiable` | 422 | См. выше |
 

@@ -2,9 +2,9 @@ use dali2rust_contracts::msg::{
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
 use dali2rust_domain::dali::controller::DaliApplicationController;
-use dali2rust_domain::dali::dev103::bus_unit::ANSWER_MASK;
 use dali2rust_domain::dali::dev103::{
-    Device103Address, ForwardFrame24, InstanceAddress, Manual333Command, MANUAL_CONFIG_DEVICE_MAX,
+    Device103Address, ForwardFrame24, InstanceAddress, Manual333Command, MANUAL_CONFIG_BYTE_MAX,
+    MANUAL_CONFIG_DEVICE_MAX,
     MANUAL_CONFIG_DEVICE_SHORT_ADDRESS, MANUAL_CONFIG_INSTANCE_103_MAX,
 };
 use dali2rust_domain::dali::pres::DaliResponse;
@@ -15,8 +15,8 @@ use crate::runtime::executor::SemanticDaliError;
 pub const MANUAL_CONFIG_NOT_SUPPORTED: &str = "manual_config_not_supported";
 pub const MANUAL_CONFIG_UNANSWERED: &str = "manual_config_unanswered";
 pub const MANUAL_CONFIG_WOULD_UNADDRESS: &str = "manual_config_would_unaddress";
+pub const MANUAL_CONFIG_WOULD_READDRESS: &str = "manual_config_would_readdress";
 
-const HIGHEST_VALUE_BELOW_MASK: u8 = ANSWER_MASK - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManualConfigPart {
@@ -89,7 +89,7 @@ impl ManualConfigScope {
         match (self, part) {
             (Self::Device, ManualConfigPart::Part103) => MANUAL_CONFIG_DEVICE_MAX,
             (Self::Instance(_), ManualConfigPart::Part103) => MANUAL_CONFIG_INSTANCE_103_MAX,
-            _ => HIGHEST_VALUE_BELOW_MASK,
+            _ => MANUAL_CONFIG_BYTE_MAX,
         }
     }
 
@@ -171,7 +171,7 @@ pub fn set_manual_config_verified(
     let address = Device103Address::Short(short_address);
     let mut proof = ManualConfigProof { touched: 0, seen: ManualConfigBytes::default(), outcome: Ok(()) };
     for part in ManualConfigPart::ALL {
-        let Some(value) = wanted.get(part) else { continue };
+        let Some(value) = wanted.get(part).filter(|_| scope.holds(part)) else { continue };
         let step = write_part(controller, address, scope, part, value);
         if step.pair_left {
             proof.touched |= part.bit();
@@ -181,6 +181,7 @@ pub fn set_manual_config_verified(
             proof.outcome = step.outcome;
             break;
         }
+        controller.step_boundary();
     }
     proof
 }
@@ -201,14 +202,15 @@ fn write_part(
     if let Err(refusal) = admit_part(controller, address, scope, part, value) {
         return PartProof { pair_left: false, seen: None, outcome: Err(refusal) };
     }
-    let mut pair_reached = false;
+    let mut pairs_begun = 0_u32;
     let written = controller.unit(|c| {
         stage_dtr0(c, address, value)?;
-        pair_reached = true;
+        pairs_begun += 1;
         send_twice(c, scope.frame(part.set(), address))
     });
     if let Err(error) = written {
-        let pair_left = pair_reached && !matches!(error, SemanticDaliError::Conflict(_));
+        let refused_whole = matches!(error, SemanticDaliError::Conflict(_));
+        let pair_left = pairs_begun > u32::from(refused_whole);
         return PartProof { pair_left, seen: None, outcome: Err(error) };
     }
     let (seen, outcome) = match send(controller, scope.frame(part.query(), address), true) {
@@ -243,16 +245,22 @@ fn admit_part(
     if value & !capability != 0 {
         return Err(SemanticDaliError::OperationFailed(MANUAL_CONFIG_NOT_SUPPORTED));
     }
-    let releases_short_address = matches!((scope, part), (ManualConfigScope::Device, ManualConfigPart::Part103))
-        && value & MANUAL_CONFIG_DEVICE_SHORT_ADDRESS == 0;
-    if !releases_short_address {
+    if !matches!((scope, part), (ManualConfigScope::Device, ManualConfigPart::Part103)) {
         return Ok(());
     }
     let current = answered_byte(controller, scope.frame(part.query(), address), scope.ceiling(part))?;
-    if current & MANUAL_CONFIG_DEVICE_SHORT_ADDRESS != 0 {
-        return Err(SemanticDaliError::OperationFailed(MANUAL_CONFIG_WOULD_UNADDRESS));
+    short_address_stays(current, value)
+}
+
+// IEC 62386-333 §9.4.3.4, §9.4.5.2
+fn short_address_stays(current: u8, value: u8) -> Result<(), SemanticDaliError> {
+    let held = current & MANUAL_CONFIG_DEVICE_SHORT_ADDRESS != 0;
+    let wanted = value & MANUAL_CONFIG_DEVICE_SHORT_ADDRESS != 0;
+    match (held, wanted) {
+        (true, false) => Err(SemanticDaliError::OperationFailed(MANUAL_CONFIG_WOULD_UNADDRESS)),
+        (false, true) => Err(SemanticDaliError::OperationFailed(MANUAL_CONFIG_WOULD_READDRESS)),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn answered_byte(

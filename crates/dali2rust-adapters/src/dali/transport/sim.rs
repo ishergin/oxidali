@@ -282,7 +282,7 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
 const SWITCH_WITH_CONTROLLER: usize = 1;
 // IEC 62386-333 Table 5, Table 6
 const SWITCH_LOCAL_CONTROL: ManualConfigSpec =
-    ManualConfigSpec { device: 0x19, instance_103: 0x60, instance_3xx: 0x01, feature: 0x00 };
+    ManualConfigSpec { device: 0x10, instance_103: 0x10, instance_3xx: 0x01, feature: 0x00 };
 const EVENT_SCHEME_DEVICE_INSTANCE: u8 = 2;
 const EVENT_FILTER_BUTTON_EDGES: u8 = 0x03;
 

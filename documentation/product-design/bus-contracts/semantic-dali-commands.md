@@ -185,7 +185,7 @@ min/max — только когда ответы так и не устоялис
 | `Dali103InstanceConfigureCommand` | Схема событий, фильтр, группы, приоритет, таймеры, `instanceActive` — каждое поле отдельной записью с readback'ом; первый отказ проваливает операцию, доказанные поля публикуются | по шагу |
 | `Dali103IdentifyCommand` | Процедура опознания самого устройства | по кадру |
 | `Dali103ApplicationControllerSetCommand` | `ENABLE` / `DISABLE APPLICATION CONTROLLER` блоку со встроенным контроллером приложения: чтение `QUERY DEVICE CAPABILITIES`, пара, readback бита `applicationActive` в `QUERY DEVICE STATUS`; блок без контроллера отвергается `no_application_controller` до пары | по шагу |
-| `Dali103ManualConfigSetCommand` | Байты ручной настройки Part 333 устройства или инстанса: на каждый байт — вопрос о возможностях, DTR0 с readback'ом, `SET MANUAL CONFIGURATION …` парой, чтение байта; бит вне возможностей и снятие бита короткого адреса отвергаются до пары | по шагу |
+| `Dali103ManualConfigSetCommand` | Байты ручной настройки Part 333 устройства или инстанса, каждый отдельной записью с readback'ом; последовательность и отказы — [ресурс](../rest-api/resources/input-devices.md) §`PATCH …/manual-config` | по шагу |
 | `Dali103FeedbackConfigureCommand` | NVM-переменные видимой индикации Part 332; каждое поле с readback'ом | по шагу |
 | `Dali103FeedbackDriveCommand` | `ACTIVATE` / `STOP` / `SELECT FEEDBACK` одним кадром; REST-двери нет | по кадру |
 | `Dali103InstanceActionCommand` | Part 303 `CANCEL HOLD TIMER` / `CATCH MOVEMENT` одним кадром на адрес инстанса; инстанс, который реестр не знает как датчик присутствия, отвергается `input_instance_not_occupancy`; REST-двери нет | по кадру |

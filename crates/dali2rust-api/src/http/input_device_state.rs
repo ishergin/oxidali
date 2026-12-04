@@ -53,12 +53,14 @@ pub struct InstanceManualConfigDto {
     pub instance_103: Option<u8>,
     pub instance_3xx: Option<u8>,
     pub feature: Option<u8>,
+    pub read_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct DeviceManualConfigDto {
     pub device: Option<u8>,
     pub feature: Option<u8>,
+    pub read_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]

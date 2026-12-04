@@ -8,8 +8,10 @@ use dali2rust_contracts::msg::{
 use dali2rust_dali_runtime::runtime::controller::DaliController;
 use dali2rust_dali_runtime::runtime::executor::dev103_manual::{
     set_manual_config_verified, ManualConfigBytes, ManualConfigProof, ManualConfigScope,
-    MANUAL_CONFIG_NOT_SUPPORTED, MANUAL_CONFIG_UNANSWERED, MANUAL_CONFIG_WOULD_UNADDRESS,
+    MANUAL_CONFIG_NOT_SUPPORTED, MANUAL_CONFIG_UNANSWERED, MANUAL_CONFIG_WOULD_READDRESS,
+    MANUAL_CONFIG_WOULD_UNADDRESS,
 };
+use dali2rust_dali_runtime::runtime::executor::dev103::set_event_priority_verified;
 use dali2rust_dali_runtime::runtime::executor::helpers::{
     VERIFY_FAILED_MESSAGE, VERIFY_UNANSWERED_MESSAGE,
 };
@@ -147,50 +149,72 @@ fn a_failed_part_stops_the_parts_after_it() {
     assert!(!frames.contains(&[0x01, 0x20, 0x09]), "the feature part is never asked");
 }
 
-// IEC 62386-333 §9.4.5.2
+// IEC 62386-333 §9.4.3.4, §9.4.5.2
 #[test]
-fn releasing_the_short_address_is_refused_only_while_the_device_holds_it() {
-    let held = [(DEVICE_CAPABILITY, 0x1F), (DEVICE_HELD, 0x03)];
-    let (proof, frames) = write(DEVICE, only_103(0x02), &held);
-    assert_eq!(refusal(&proof), MANUAL_CONFIG_WOULD_UNADDRESS);
-    assert_eq!((proof.touched, frames), (0, vec![DEVICE_CAPABILITY, DEVICE_HELD]));
+fn a_write_never_moves_the_short_address_bit() {
+    let refused = [
+        (0x03, 0x02, MANUAL_CONFIG_WOULD_UNADDRESS, "released, the address becomes MASK"),
+        (0x01, 0x00, MANUAL_CONFIG_WOULD_UNADDRESS, "handing everything back releases it too"),
+        (0x02, 0x03, MANUAL_CONFIG_WOULD_READDRESS, "taken, the address becomes what the device's own means say"),
+        (0x00, 0x01, MANUAL_CONFIG_WOULD_READDRESS, "the bit alone"),
+    ];
+    for (held, value, message, why) in refused {
+        let (proof, frames) = write(DEVICE, only_103(value), &[(DEVICE_CAPABILITY, 0x1F), (DEVICE_HELD, held)]);
+        assert_eq!(refusal(&proof), message, "{why}");
+        assert_eq!((proof.touched, frames), (0, vec![DEVICE_CAPABILITY, DEVICE_HELD]), "{why}");
+    }
+}
 
+#[test]
+fn a_device_byte_nobody_could_read_is_not_written() {
     let (unknown, frames) = write(DEVICE, only_103(0x02), &[(DEVICE_CAPABILITY, 0x1F)]);
     assert_eq!(refusal(&unknown), MANUAL_CONFIG_UNANSWERED, "an unread byte is not a released one");
     assert!(!frames.contains(&DEVICE_SET));
 
-    let (kept, frames) = write(DEVICE, only_103(0x03), &[(DEVICE_CAPABILITY, 0x1F), (DTR0_READ, 0x03), (DEVICE_HELD, 0x03)]);
-    assert_eq!(kept.outcome, Ok(()));
-    let expected = [DEVICE_CAPABILITY, dtr0(0x03), DTR0_READ, DEVICE_SET, DEVICE_SET, DEVICE_HELD];
-    assert_eq!(frames, expected, "a value that keeps the bit asks nothing more");
+    let (reserved, frames) = write(DEVICE, only_103(0x02), &[(DEVICE_CAPABILITY, 0x1F), (DEVICE_HELD, 0x22)]);
+    assert_eq!(refusal(&reserved), VERIFY_FAILED_MESSAGE, "a byte outside Table 5 says nothing about bit 0");
+    assert!(!frames.contains(&DEVICE_SET));
 }
 
 #[test]
-fn a_device_already_on_the_bus_for_its_address_may_be_written_without_the_bit() {
-    let script = |held: u8| [(DEVICE_CAPABILITY, 0x1F), (DEVICE_HELD, held), (DTR0_READ, 0x00)];
-    let (proof, frames) = write(DEVICE, only_103(0x00), &script(0x00));
-    assert_eq!(proof.outcome, Ok(()));
-    assert_eq!(frames.iter().filter(|frame| **frame == DEVICE_SET).count(), 2);
+fn a_device_write_that_leaves_the_short_address_bit_alone_goes_out() {
+    for (held, value) in [(0x1F, 0x01), (0x03, 0x03), (0x1E, 0x00), (0x00, 0x1E)] {
+        let answers = [(DEVICE_CAPABILITY, 0x1F), (DEVICE_HELD, held), (DTR0_READ, value)];
+        let (proof, frames) = write(DEVICE, only_103(value), &answers);
+        let expected =
+            [DEVICE_CAPABILITY, DEVICE_HELD, dtr0(value), DTR0_READ, DEVICE_SET, DEVICE_SET, DEVICE_HELD];
+        assert_eq!(frames, expected, "held {held:#04X} → {value:#04X}");
+        let landed = held == value;
+        assert_eq!(proof.outcome.is_ok(), landed, "the static read-back still says {held:#04X}");
+        assert_eq!(proof.touched, MANUAL_CONFIG_WRITTEN_103);
+    }
 }
 
 const SIM_SWITCH_SHORT: u8 = 1;
+const SIM_INSTANCE: u8 = 2;
+const PRIORITY_HELD_LOCALLY: u8 = 0x10;
 
+// IEC 62386-333 §9.4.5.1
 #[test]
-fn a_stateful_unit_hands_its_variables_back_and_keeps_its_address() {
+fn a_stateful_unit_discards_a_write_until_the_variable_is_handed_back() {
     let transport = Arc::new(Mutex::new(SimDaliTransport::demo_bus()));
     let mut controller = DaliController::new(Arc::clone(&transport), Box::new(StoppedClock::at(0)));
-    let instance = ManualConfigScope::Instance(2);
-    let wanted = ManualConfigBytes { part_103: Some(0x20), part_3xx: Some(0), feature: None };
+    let instance = ManualConfigScope::Instance(SIM_INSTANCE);
 
-    let proof = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, instance, wanted);
-    assert_eq!(proof.outcome, Ok(()));
-    assert_eq!((proof.seen.part_103, proof.seen.part_3xx), (Some(0x20), Some(0)));
+    let discarded = set_event_priority_verified(&mut controller, SIM_SWITCH_SHORT, SIM_INSTANCE, 4);
+    assert_eq!(discarded.expect_err("held locally").message(), VERIFY_FAILED_MESSAGE);
 
     let beyond = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, instance, only_103(0x08));
     assert_eq!(refusal(&beyond), MANUAL_CONFIG_NOT_SUPPORTED);
+    let kept = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, instance, only_103(PRIORITY_HELD_LOCALLY));
+    assert_eq!((kept.outcome, kept.seen.part_103), (Ok(()), Some(PRIORITY_HELD_LOCALLY)));
 
-    let release = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, DEVICE, only_103(0x18));
-    assert_eq!(refusal(&release), MANUAL_CONFIG_WOULD_UNADDRESS);
-    let kept = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, DEVICE, only_103(0x01));
-    assert_eq!((kept.outcome, kept.seen.part_103), (Ok(()), Some(0x01)));
+    let wanted = ManualConfigBytes { part_103: Some(0), part_3xx: Some(0), feature: None };
+    let proof = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, instance, wanted);
+    assert_eq!(proof.outcome, Ok(()));
+    assert_eq!((proof.seen.part_103, proof.seen.part_3xx), (Some(0), Some(0)));
+    set_event_priority_verified(&mut controller, SIM_SWITCH_SHORT, SIM_INSTANCE, 4).expect("on the bus again");
+
+    let device = set_manual_config_verified(&mut controller, SIM_SWITCH_SHORT, DEVICE, only_103(0x00));
+    assert_eq!((device.outcome, device.seen.part_103), (Ok(()), Some(0x00)));
 }

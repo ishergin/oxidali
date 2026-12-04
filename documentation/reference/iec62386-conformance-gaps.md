@@ -222,9 +222,13 @@ the product writes them with `SET MANUAL CONFIGURATION` behind the capability qu
 - `QUERY ANY MANUAL CONFIGURATION ENABLED` is not sent — `ACCEPTED`: its NO is silence,
   which a lost frame also gives, and the per-part queries the scan sends say which
   variable.
-- Handing the short address back to the bus is refused — `ACCEPTED`: the device then sets
-  its short address to MASK (333 §9.4.5.2) and leaves the registry; re-addressing it is
-  commissioning's job.
+- A write that changes the short-address bit of `manualConfigDevice` is refused —
+  `ACCEPTED`: released, the device sets its short address to MASK (333 §9.4.5.2); taken,
+  it adopts the address its own means say (§9.4.3.4). Either way it leaves the address the
+  registry knows, and re-addressing is commissioning's job.
+- A type or feature part answering 0xFF reads as unknown and cannot be written —
+  `ACCEPTED`: MASK is never taken as a value, and no part published so far declares all
+  eight variables.
 
 ## 16. Control gear never speaks unbidden
 

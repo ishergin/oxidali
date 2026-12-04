@@ -1692,7 +1692,12 @@ export type InputInstance = {
   instance_groups: ReadValue<number | null>[]
   timers: ReadValue<number>[]
   manual_config_active: boolean | null
-  manual_config: { instance_103: number | null; instance_3xx: number | null; feature: number | null }
+  manual_config: {
+    instance_103: number | null
+    instance_3xx: number | null
+    feature: number | null
+    read_at_ms: number | null
+  }
   feedback: {
     probed: boolean
     present: boolean
@@ -1721,7 +1726,7 @@ export type InputDeviceDetail = InputDeviceSummary & {
   now_ms: number
   nvm_settling_until_ms: number | null
   manual_config_changed_at_ms: number | null
-  manual_config: { device: number | null; feature: number | null }
+  manual_config: { device: number | null; feature: number | null; read_at_ms: number | null }
   redundancy_peer: boolean
   instances: InputInstance[]
 }

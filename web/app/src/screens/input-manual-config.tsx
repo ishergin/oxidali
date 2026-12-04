@@ -89,7 +89,7 @@ export function InstanceManualConfig({
   reload: () => void
 }) {
   const held = inst.manual_config
-  if (held.instance_103 === null) return null
+  if (held.instance_103 === null && held.instance_3xx === null && held.feature === null) return null
   const body: Record<string, number> = {}
   if (nonZero(held.instance_103)) body.instance_103 = 0
   if (nonZero(held.instance_3xx)) body.instance_3xx = 0
@@ -133,18 +133,19 @@ export function DeviceManualConfig({
   reload: () => void
 }) {
   const held = d.manual_config
-  if (held.device === null) return null
-  const kept = held.device & DEVICE_SHORT_ADDRESS
+  if (held.device === null && held.feature === null) return null
   const body: Record<string, number> = {}
-  if (held.device !== kept) body.device = kept
+  const kept = (held.device ?? 0) & DEVICE_SHORT_ADDRESS
+  if (held.device !== null && held.device !== kept) body.device = kept
   if (nonZero(held.feature)) body.feature = 0
+  const offered = Object.keys(body).length > 0 && !d.redundancy_peer
   const send = () =>
     runOp('hand back to bus', () => api.setInputDeviceManualConfig(ADAPTER, short, body)).then(reload)
   return (
     <>
       <Held k="Local control" value={held.device} bits={DEVICE_BITS} />
       <Held k="Local indicator" value={held.feature} bits={FEATURE_BITS} />
-      {Object.keys(body).length > 0 && (
+      {offered && (
         <div class="attr controls">
           <span class="k" />
           <span class="v">

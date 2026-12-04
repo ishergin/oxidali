@@ -186,10 +186,9 @@
 Результаты команд Part 103 (`Dali103Scan*`, `Dali103InstanceConfiguredEvent`,
 `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`)
 реестр проецирует в записи устройств ввода. `Dali103ManualConfigReadEvent` несёт байты
-ручной настройки Part 333 устройства (`instance_number` — `None`) или инстанса: скан
-публикует прочитанное с `written = 0`, и байт `None` прежнее значение не стирает; запись
-называет в `written` части, чья пара ушла на провод, и их байты ложатся как есть, `None`
-включительно. Что значит байт — в [ресурсе](../rest-api/resources/input-devices.md).
+ручной настройки Part 333 устройства (`instance_number` — `None`) или инстанса; `written`
+называет части, чья пара ушла на провод, у скана он 0. Как реестр кладёт байты и что они
+значат — в [ресурсе](../rest-api/resources/input-devices.md).
 `Dali103DeviceConfiguredEvent` несёт байт `QUERY DEVICE STATUS`, прочитанный после записи
 переменной уровня устройства; реестр кладёт его в запись и отсчитывает окно NVM.
 

@@ -234,6 +234,7 @@ dali2rust_contracts::dispatch_bus_events! {
             part_103: body.part_103,
             part_3xx: body.part_3xx,
             feature: body.feature,
+            read_at_ms: None,
         };
         let target = (adapter_id, short_address, body.instance_number);
         if store.apply_manual_config_read(target, &read, body.written, now_ms) {

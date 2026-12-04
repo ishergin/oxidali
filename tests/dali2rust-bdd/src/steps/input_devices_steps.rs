@@ -185,7 +185,7 @@ async fn given_scan_with_ed1_feedback(world: &mut DaliWorld, types: String, capa
     seed_scan_with_feedback(world, &types, 0x2F, parse_hex_byte(&capability), None);
 }
 
-// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109 RULE-101 INP-110 INP-111 INP-114 INP-113 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-119 INP-120 INP-122 INP-123 INP-127 INP-128
+// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109 RULE-101 INP-110 INP-111 INP-114 INP-113 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-119 INP-120 INP-122 INP-123 INP-127 INP-128 INP-131 INP-121 INP-131
 #[when(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 #[given(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 async fn given_frame24_answer(
@@ -205,7 +205,7 @@ async fn given_frame24_answer(
     );
 }
 
-// INP-113 INP-114
+// INP-113 INP-114 INP-109 INP-120 INP-121 INP-122 INP-126
 #[then(regex = r#"^the JSON pointer "([^"]*)" at "([^"]+)" should eventually be (null|\d+)$"#)]
 async fn then_pointer_eventually_is(world: &mut DaliWorld, pointer: String, path: String, expected: String) {
     let expected: serde_json::Value = serde_json::from_str(&expected).expect("a JSON scalar");
@@ -245,7 +245,7 @@ fn detail_path_of(patch_path: &str) -> String {
         .map_or_else(|| patch_path.to_string(), |cut| patch_path[..cut].to_string())
 }
 
-// INP-019 INP-070 INP-076 INP-095 INP-096 INP-097 INP-084 RED-027 RED-035 INP-110 INP-111 INP-112 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128
+// INP-019 INP-070 INP-076 INP-095 INP-096 INP-097 INP-084 RED-027 RED-035 INP-110 INP-111 INP-112 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128 INP-126 INP-131
 #[then(regex = r#"^the mock transport 24-bit trace should be exactly "([0-9A-Fa-f ,]+)"$"#)]
 async fn then_frames24_trace_exactly(world: &mut DaliWorld, trace: String) {
     let expected = parse_frames24(&trace);
@@ -332,7 +332,7 @@ async fn given_next_frame24_collides(world: &mut DaliWorld) {
     guard.script_frame24_outcome(TransferOutcome::Collision);
 }
 
-// INP-010 INP-011 INP-013 INP-016 INP-017 INP-019 INP-030 INP-031 INP-032 INP-074 INP-075 INP-076 INP-077 INP-078 RULE-020 RULE-023 INP-083 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-090 INP-092 INP-098 INP-099 INP-006 INP-082 INP-084 INP-085 MQTT-025 MQTT-026 INP-105 INP-106 INP-107 INP-108 INP-109 MQTT-035 CLU-366 MQTT-049 INP-114 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130
+// INP-010 INP-011 INP-013 INP-016 INP-017 INP-019 INP-030 INP-031 INP-032 INP-074 INP-075 INP-076 INP-077 INP-078 RULE-020 RULE-023 INP-083 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-090 INP-092 INP-098 INP-099 INP-006 INP-082 INP-084 INP-085 MQTT-025 MQTT-026 INP-105 INP-106 INP-107 INP-108 INP-109 MQTT-035 CLU-366 MQTT-049 INP-114 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132
 #[given(regex = r#"^the mock bus answers a control-device scan with a device at address 0 holding instance types "([0-9,]+)"$"#)]
 async fn given_scan_answers(world: &mut DaliWorld, types: String) {
     let types: Vec<u8> = types
@@ -364,7 +364,7 @@ async fn given_empty_segment(world: &mut DaliWorld) {
     guard.clear_frame24_answers();
 }
 
-// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130
+// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132
 #[when("input devices are scanned on adapter 0 and the scan succeeds")]
 async fn when_scan_succeeds(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/input-devices/scan", None, "");
@@ -382,13 +382,13 @@ async fn when_scan_succeeds(world: &mut DaliWorld) {
     );
 }
 
-// INP-019 INP-030 INP-070 INP-072 INP-073 INP-076 INP-078 RULE-065 RULE-066 INP-095 INP-096 INP-089 INP-090 INP-092 INP-094 INP-097 INP-098 INP-084 INP-110 INP-111 INP-112 INP-115 INP-116 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128 INP-129
+// INP-019 INP-030 INP-070 INP-072 INP-073 INP-076 INP-078 RULE-065 RULE-066 INP-095 INP-096 INP-089 INP-090 INP-092 INP-094 INP-097 INP-098 INP-084 INP-110 INP-111 INP-112 INP-115 INP-116 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128 INP-129 INP-126 INP-131 INP-132
 #[when("the mock transport 24-bit trace is cleared")]
 async fn when_clear_frames24(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear_sent_frames24();
 }
 
-// INP-030 INP-072 INP-078 ADP-025 INP-087 INP-089 INP-090 INP-091 INP-092 INP-094 INP-098 INP-073 INP-115 INP-116 INP-129
+// INP-030 INP-072 INP-078 ADP-025 INP-087 INP-089 INP-090 INP-091 INP-092 INP-094 INP-098 INP-073 INP-115 INP-116 INP-129 INP-132
 #[then("the mock transport should have sent no 24-bit frames")]
 async fn then_no_frames24(world: &mut DaliWorld) {
     let mock = world.dali_mock();

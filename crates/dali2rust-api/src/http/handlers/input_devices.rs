@@ -9,7 +9,9 @@ use dali2rust_contracts::msg::{
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationType,
 };
-use dali2rust_domain::dali::dev103::{MANUAL_CONFIG_DEVICE_MAX, MANUAL_CONFIG_INSTANCE_103_MAX};
+use dali2rust_domain::dali::dev103::{
+    MANUAL_CONFIG_BYTE_MAX, MANUAL_CONFIG_DEVICE_MAX, MANUAL_CONFIG_INSTANCE_103_MAX,
+};
 use serde_json::Value;
 
 use crate::http::handler::ApiHandler;
@@ -331,8 +333,11 @@ impl InputDeviceActionHandler {
     }
 
     fn set_device_manual_config(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
-        let (short_address, _) = self.device(adapter_id, params)?;
+        let (short_address, device) = self.device(adapter_id, params)?;
         let cmd = parse_manual_config(body, &DEVICE_MANUAL_CONFIG, (adapter_id, short_address, None))?;
+        if device.redundancy_peer {
+            return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
+        }
         let (corr, semantic) = self.envelope(cmd);
         let key = format!("inp-man-{adapter_id}-{short_address}-{corr}");
         Ok(self.wire_config_write(key, semantic))
@@ -607,7 +612,6 @@ struct ManualConfigKeys {
 }
 
 const MANUAL_CONFIG_FEATURE_KEY: &str = "feature";
-const MANUAL_CONFIG_BYTE_MAX: u8 = 0xFE;
 
 // IEC 62386-333 Table 5
 const DEVICE_MANUAL_CONFIG: ManualConfigKeys = ManualConfigKeys {

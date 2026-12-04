@@ -1772,6 +1772,13 @@ fn a_written_part_lands_as_read_back_even_when_unknown_and_opens_the_settling_wi
 
     publish_manual_config_and_settle(&publisher, &store, 4, manual_config_read(Some(0), [Some(0), None, None], written_103));
     assert_eq!(detail().instances[0].manual_config.part_103, Some(0));
+
+    publish_manual_config_and_settle(&publisher, &store, 5, manual_config_read(Some(0), [Some(0), Some(4), None], 0));
+    publish_manual_config_and_settle(&publisher, &store, 6, manual_config_read(Some(0), [None, None, None], written_103));
+    let instance = detail().instances[0];
+    assert_eq!((instance.manual_config.part_103, instance.manual_config.part_3xx), (None, Some(4)));
+    assert_eq!(instance.manual_config_active, Some(true), "a part still known to hold a variable keeps the answer");
+    assert!(instance.manual_config.read_at_ms.is_some());
 }
 
 fn scan_progress(short_address: u8, presence_unproven: bool)

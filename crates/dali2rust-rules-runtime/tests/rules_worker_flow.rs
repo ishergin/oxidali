@@ -1125,8 +1125,8 @@ fn a_manual_configuration_event_fires_the_rule_of_each_address_it_names() {
     assert!(sig.error.is_none(), "the document must compile: {sig:?}");
     wait_revision(&h.store, 1);
 
-    publish_bus_event(&h, 132, instance_configured(false));
-    publish_bus_event(&h, 133, instance_configured(true));
+    publish_bus_event(&h, 132, manual_config_read(false));
+    publish_bus_event(&h, 133, manual_config_read(true));
     let elsewhere = ManualConfigSource::Device { variable_bit: 1 };
     publish_bus_event(&h, 134, manual_config(Some(4), elsewhere));
     publish_bus_event(
@@ -1160,7 +1160,7 @@ fn manual_config(
     }
 }
 
-fn instance_configured(manual: bool) -> dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
+fn manual_config_read(manual: bool) -> dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
     dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
         registry_adapter_id: 0,
         short_address: 3,
