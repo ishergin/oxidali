@@ -287,6 +287,12 @@ impl DeviceFleet {
         }
     }
 
+    pub fn set_application_active(&mut self, device: usize, active: bool) {
+        if let Some(device) = self.devices.get_mut(device) {
+            device.application_active = active && device.application_controller;
+        }
+    }
+
     pub fn commission_instance(
         &mut self,
         device: usize,

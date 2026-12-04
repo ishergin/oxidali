@@ -1720,6 +1720,7 @@ export type InputDeviceDetail = InputDeviceSummary & {
   now_ms: number
   nvm_settling_until_ms: number | null
   manual_config_changed_at_ms: number | null
+  redundancy_peer: boolean
   instances: InputInstance[]
 }
 

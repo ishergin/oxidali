@@ -35,6 +35,44 @@ const DEV_STATUS: (readonly [number, string, string])[] = [
 const CAP_APPLICATION_CONTROLLER = 1 << 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
 
+function ApplicationControllerRow({
+  short,
+  active,
+  redundancyPeer,
+  reload,
+}: {
+  short: number
+  active: boolean
+  redundancyPeer: boolean
+  reload: () => void
+}) {
+  if (redundancyPeer) {
+    return (
+      <Row
+        k="Application controller"
+        title="This unit is the redundancy peer. Its application controller is switched by the role handover in Redundancy, never from here."
+      >
+        <span class="faint">switched by redundancy handover</span>
+      </Row>
+    )
+  }
+  return (
+    <Row
+      k="Application controller"
+      title="103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned."
+    >
+      <Switch
+        on={active}
+        onToggle={() =>
+          void runOp('application controller', () =>
+            api.setInputApplicationController(ADAPTER, short, !active),
+          ).then(reload)
+        }
+      />
+    </Row>
+  )
+}
+
 const INSTANCE_ACTIVE = 1 << 1
 const INSTANCE_ERROR = 1 << 0
 
@@ -673,20 +711,12 @@ export function InputDeviceDetailScreen({
               {d.device_capabilities !== null &&
                 d.device_status !== null &&
                 (d.device_capabilities & CAP_APPLICATION_CONTROLLER) !== 0 && (
-                  <Row
-                    k="Application controller"
-                    title="103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3."
-                  >
-                    <Switch
-                      on={(d.device_status & STATUS_APPLICATION_ACTIVE) !== 0}
-                      onToggle={() => {
-                        const enabled = (d.device_status! & STATUS_APPLICATION_ACTIVE) === 0
-                        void runOp('application controller', () =>
-                          api.setInputApplicationController(ADAPTER, short, enabled),
-                        ).then(reload)
-                      }}
-                    />
-                  </Row>
+                  <ApplicationControllerRow
+                    short={short}
+                    active={(d.device_status & STATUS_APPLICATION_ACTIVE) !== 0}
+                    redundancyPeer={d.redundancy_peer}
+                    reload={reload}
+                  />
                 )}
             </>
           )}

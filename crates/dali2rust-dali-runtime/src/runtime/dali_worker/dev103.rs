@@ -9,7 +9,8 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::dev103::{instance_type, EventScheme};
 
 use crate::runtime::executor::dev103::{
-    set_application_controller_verified, set_instance_enabled_verified,
+    require_application_controller, set_application_controller_verified,
+    set_instance_enabled_verified,
     commission_control_devices, identify_device, run_instance_action, scan_control_devices,
     set_button_timer_verified, set_event_filter_verified, set_event_priority_verified,
     set_event_scheme_verified, set_instance_group_verified, ScannedDevice,
@@ -105,17 +106,19 @@ pub(super) fn handle_103_application_controller_set(
     cmd: &Dali103ApplicationControllerSetCommand,
     counters: &DaliWorkerCounters,
 ) {
-    let outcome = set_application_controller_verified(controller, cmd.short_address, cmd.enabled);
-    let recorded = outcome.is_ok_and(|device_status| {
-        let body = Dali103DeviceConfiguredEvent {
-            registry_adapter_id: cmd.registry_adapter_id,
-            short_address: cmd.short_address,
-            device_status,
-        };
-        publish_device_configured(publisher, adapter_id, correlation_id, body, counters)
-    });
-    let outcome = outcome.map(|_| ());
-    close_configuration(publisher, adapter_id, correlation_id, outcome, recorded, DEVICE_CONFIGURED_LOST, counters);
+    if let Err(error) = require_application_controller(controller, cmd.short_address) {
+        counters.input_config_rejected.fetch_add(1, Ordering::Relaxed);
+        return fail_operation(publisher, adapter_id, correlation_id, error, counters);
+    }
+    let proof = set_application_controller_verified(controller, cmd.short_address, cmd.enabled);
+    let body = Dali103DeviceConfiguredEvent {
+        registry_adapter_id: cmd.registry_adapter_id,
+        short_address: cmd.short_address,
+        device_status: proof.seen,
+    };
+    let recorded = proof.pair_left
+        && publish_device_configured(publisher, adapter_id, correlation_id, body, counters);
+    close_configuration(publisher, adapter_id, correlation_id, proof.outcome, recorded, DEVICE_CONFIGURED_LOST, counters);
 }
 
 fn publish_device_configured(

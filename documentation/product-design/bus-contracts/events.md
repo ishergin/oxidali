@@ -183,7 +183,8 @@
   отчёта. Срок и подтверждение живут так же, как у quiescent mode; экран —
   [`../runtime-modules/display/README.md`](../runtime-modules/display/README.md).
 
-Результаты команд Part 103 (`Dali103Scan*`, `Dali103InstanceConfiguredEvent`)
+Результаты команд Part 103 (`Dali103Scan*`, `Dali103InstanceConfiguredEvent`,
+`Dali103DeviceConfiguredEvent`)
 реестр проецирует в записи устройств ввода. `manual_config_active` в
 `Dali103InstanceConfiguredEvent` несёт скан; `None` — скан значения не узнал или событие
 его не несёт (событие настройки), и реестр оставляет прежнее значение. Что значит само

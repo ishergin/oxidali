@@ -32,7 +32,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 пустым телом адресует только устройства без адреса; `{"include_addressed": true}` —
 переадресация работающего сегмента, разрушительный вариант, который надо попросить
 явно; `include_addressed` не bool — `422 invalid_value`. Commissioning держит шину
-целиком, как и у control gear, и `commission` с `identify` подчиняются тому же
+целиком, как и у control gear, и `commission`, `identify` и `application-controller`
+подчиняются тому же
 [исключению на адаптер](commissioning.md#исключение-на-адаптер).
 
 ## Список и деталь
@@ -67,6 +68,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   настроили вручную (Part 333): значение, прочитанное раньше этой метки, могло
   устареть. Ставится и на прежний адрес устройства, сменившего адрес вручную; `null` —
   с загрузки не сообщало.
+- `redundancy_peer` — запись по адресу резервного пира; его контроллер приложения этим
+  ресурсом не переключается.
 - `nvm_settling_until_ms` — до этого момента последняя конфигурационная запись может не
   пережить передёргивания питания (выдержка NVM — модуль §Коммиссионинг и
   конфигурация). Сравнивать с `now_ms` ответа.
@@ -144,18 +147,29 @@ ingress — `503`, запись исчезла до исполнения — `40
 `instanceActive`. Значение хранится в NVM устройства.
 
 Операция читает `QUERY DEVICE CAPABILITIES`, шлёт команду парой и доказывает запись битом
-`applicationActive` (бит 3) в `QUERY DEVICE STATUS`; прочитанный статус попадает в
-`device_status`. Исходы операции:
+`applicationActive` (бит 3) в `QUERY DEVICE STATUS`. Байт с битами, которых в таблицах 14 и
+15 нет, доказательством не считается. После пары в `device_status` попадает то, что ответило
+устройство, а без ответа — `null`: значение на устройстве неизвестно. Исходы операции:
 
-| `message` | Когда |
-|---|---|
-| `no_application_controller` | Устройство не объявило контроллер приложения; команда не отправлена |
-| `verify_failed` | Статус после записи показывает прежнее значение |
-| `verify_unanswered` | Устройство не ответило на чтение |
+| `message` | Когда | Пара ушла |
+|---|---|---|
+| `capabilities_unanswered` | Устройство не ответило на вопрос о возможностях | нет |
+| `no_application_controller` | Устройство не объявило контроллер приложения | нет |
+| `verify_failed` | Статус после записи показывает прежнее значение, либо ответ не является байтом таблицы | да, кроме ответа о возможностях |
+| `verify_unanswered` | Устройство не ответило на чтение статуса | да |
+| `verify_contended` | Ответ разрушен наложением | да, кроме ответа о возможностях |
+
+Отказы гейта (`adapter_disabled`, `controller_passive`, `controller_quiescent`) — как у
+остальных записей на провод.
+
+Включённый контроллер приложения отвечает на широковещательный зонд арбитража
+([`redundancy`](redundancy.md)), как и любой чужой контроллер на шине: пока он включён,
+стэндбай считает шину занятой и не перехватывает её.
 
 Адрес резервного пира (`peer_device_short_address` в
-[`settings-redundancy`](settings-redundancy.md)) отвергается `409 redundancy_peer`: его
-контроллер переключает только передача роли.
+[`settings-redundancy`](settings-redundancy.md)) на адаптере пары отвергается `409 conflict`
+с `message = redundancy_peer`: его контроллер переключает только передача роли. Такую
+запись помечает `redundancy_peer: true` в детали устройства.
 
 ## Ошибки
 
@@ -168,8 +182,7 @@ ingress — `503`, запись исчезла до исполнения — `40
 | `unknown_field` | 400 | Поле тела, которого у маршрута нет (у `scan` и `identify` полей нет) |
 | `unsupported_field` | 422 | Поле ответа устройства, инстанса или индикации, которое `PATCH` не пишет |
 | `empty_patch` | 400 | Тело без полей |
-| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`) |
-| `redundancy_peer` | 409 | `application-controller` на адрес резервного пира |
+| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`); `application-controller` на адрес резервного пира (`redundancy_peer`) |
 | `missing_enabled` | 400 | `application-controller` без поля `enabled` |
 | `invalid_value`, `invalid_timer_range`, `invalid_feedback_colour`, `feedback_not_supported`, `feedback_unverifiable` | 422 | См. выше |
 

@@ -1276,7 +1276,7 @@ fn switchover_handler(
     ))
 }
 
-const REDUNDANCY_REGISTRY_ADAPTER_ID: u8 = 0;
+pub(crate) const REDUNDANCY_REGISTRY_ADAPTER_ID: u8 = 0;
 
 #[inline(never)]
 fn wire_settings_home_assistant(

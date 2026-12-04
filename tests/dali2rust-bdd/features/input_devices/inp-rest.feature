@@ -330,6 +330,7 @@ Feature: IEC 62386-103 input devices as a REST resource
       | path                                        |
       | /api/v1/adapters/0/input-devices/commission |
       | /api/v1/adapters/0/input-devices/0/identify |
+      | /api/v1/adapters/0/input-devices/0/application-controller |
 
   @id:INP-099
   Scenario Outline: A second Part 103 commissioning on the adapter is refused while the first runs
@@ -351,3 +352,4 @@ Feature: IEC 62386-103 input devices as a REST resource
       | running                                     | refused                                     |
       | /api/v1/adapters/0/input-devices/commission | /api/v1/adapters/0/input-devices/0/identify |
       | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/commission |
+      | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/0/application-controller |

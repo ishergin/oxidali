@@ -80,6 +80,7 @@ pub struct InputDeviceDto {
     pub now_ms: u64,
     pub nvm_settling_until_ms: Option<u64>,
     pub manual_config_changed_at_ms: Option<u64>,
+    pub redundancy_peer: bool,
     pub instances: Vec<InstanceDto>,
 }
 
@@ -131,5 +132,4 @@ pub trait InputDeviceHttpState: Send + Sync {
     fn list(&self, adapter_id: u8) -> Vec<InputDeviceSummaryDto>;
     fn detail(&self, adapter_id: u8, short_address: u8) -> Option<InputDeviceDto>;
     fn revision(&self) -> u32;
-    fn redundancy_peer_short_address(&self) -> Option<u8>;
 }

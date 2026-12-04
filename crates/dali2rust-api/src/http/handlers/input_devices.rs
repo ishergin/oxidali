@@ -17,7 +17,8 @@ use crate::http::dispatcher::publish_batch_and_wait_for_success;
 use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, json_err_with_message, json_stream_dto,
-    check_body_keys, parse_adapter_id, parse_body_object, parse_resource_id_param,
+    check_body_keys, parse_adapter_id, parse_body_object, parse_required_enabled,
+    parse_resource_id_param,
     reject_if_commissioning_active, MAX_SHORT_ADDRESS,
     MAX_NAME_BYTES,
 };
@@ -306,10 +307,10 @@ impl InputDeviceActionHandler {
 
     fn set_application_controller(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
         reject_if_commissioning_active(self.operations.as_ref(), adapter_id)?;
-        let (short_address, _) = self.device(adapter_id, params)?;
-        let enabled = parse_application_controller_body(body)?;
-        if self.state.redundancy_peer_short_address() == Some(short_address) {
-            return Err(json_err(409, "redundancy_peer"));
+        let (short_address, device) = self.device(adapter_id, params)?;
+        let enabled = parse_required_enabled(body, &[])?;
+        if device.redundancy_peer {
+            return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
         }
         let (corr, semantic) = self.envelope(Dali103ApplicationControllerSetCommand {
             registry_adapter_id: adapter_id,
@@ -390,14 +391,6 @@ fn parse_commission_body(body: &[u8]) -> Result<bool, HttpResponse> {
     }
 }
 
-fn parse_application_controller_body(body: &[u8]) -> Result<bool, HttpResponse> {
-    let json = parse_body_object(body, &["enabled"], &[])?;
-    match json.get("enabled") {
-        None => Err(json_err(400, "missing_enabled")),
-        Some(value) => value.as_bool().ok_or_else(|| json_err(422, "invalid_value")),
-    }
-}
-
 const INSTANCE_PATCH_KEYS: [&str; 6] = [
     "event_scheme",
     "event_priority",
@@ -434,6 +427,7 @@ const DEVICE_READ_ONLY_KEYS: &[&str] = &[
     "now_ms",
     "nvm_settling_until_ms",
     "manual_config_changed_at_ms",
+    "redundancy_peer",
     "instances",
 ];
 

@@ -211,6 +211,10 @@ impl MockDaliTransport {
             .insert(frame, answer);
     }
 
+    pub fn unscript_frame24_answer(&self, frame: [u8; 3]) {
+        self.inner.lock().unwrap().frame24_answers.remove(&frame);
+    }
+
     pub fn sent_frames24(&self) -> Vec<[u8; 3]> {
         self.inner.lock().unwrap().sent_frames24.clone()
     }

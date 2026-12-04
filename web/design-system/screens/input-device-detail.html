@@ -251,8 +251,10 @@ h2:first-of-type { margin-top: 0; }
            status byte has been read. The switch follows status bit 3 and is the
            one device-level bit the product writes: off, the unit stops driving
            gear by itself, still answers queries, and its instances keep sending
-           events. -->
-      <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3.">Application controller</span>
+           events. On the redundancy peer the row carries the muted text
+           "switched by redundancy handover" instead of the switch: the role
+           handover is the only thing that may switch that controller. -->
+      <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned.">Application controller</span>
         <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
     </div>
   </div>

@@ -266,6 +266,7 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
             instances: (0..4).map(|_| button(FeedbackDialect::Ed1)).collect(),
         },
     ]);
+    fleet.set_application_active(SWITCH_WITH_CONTROLLER, false);
     for (device, instances) in [(0usize, 8usize), (1, 4)] {
         for instance in 0..instances {
             fleet.commission_instance(device, instance, EVENT_SCHEME_DEVICE_INSTANCE,
@@ -275,6 +276,7 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
     fleet
 }
 
+const SWITCH_WITH_CONTROLLER: usize = 1;
 const EVENT_SCHEME_DEVICE_INSTANCE: u8 = 2;
 const EVENT_FILTER_BUTTON_EDGES: u8 = 0x03;
 

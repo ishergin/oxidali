@@ -362,6 +362,14 @@ pub fn parse_body_object(
     Ok(obj)
 }
 
+pub fn parse_required_enabled(body: &[u8], read_only: &[&str]) -> Result<bool, HttpResponse> {
+    let json = parse_body_object(body, &["enabled"], read_only)?;
+    match json.get("enabled") {
+        None => Err(json_err(400, "missing_enabled")),
+        Some(value) => value.as_bool().ok_or_else(|| json_err(422, "invalid_value")),
+    }
+}
+
 pub fn body_parse_error(
     error: &serde_json::Error,
     fallback_status: u16,
