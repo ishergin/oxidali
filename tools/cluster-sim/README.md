@@ -35,7 +35,8 @@ after it reaches everyone), `partition` (a node cut from the segment with its ge
 the rest follow a command, the node is forgotten, returns and follows the next one),
 `silent` (a node killed and returned) and `counters` (the counters with no cause here
 stay at zero). Each records what it measured and the cluster counters that moved; a
-scenario that times out is reported and the next one runs.
+scenario that times out is reported and the next one runs; one the fleet is too small for
+is reported as not applicable and fails nothing.
 
 `segment.sh impair N LOSS_PERCENT DELAY_MS | clear N` puts `netem` on the bridge's side of
 every node's link, so each node loses its own share of what the others send, and takes it

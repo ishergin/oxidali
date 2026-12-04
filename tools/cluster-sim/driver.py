@@ -456,9 +456,13 @@ def record_of(node, kind, number):
     return answer if status == 200 else None
 
 
+class NotApplicable(Exception):
+    pass
+
+
 def needs_nodes(nodes, scenario):
     if len(nodes) < FEWEST_NODES:
-        raise RuntimeError("%s needs at least %d nodes" % (scenario, FEWEST_NODES))
+        raise NotApplicable("%s needs at least %d nodes" % (scenario, FEWEST_NODES))
 
 
 def delete_record(home, kind, number):
@@ -563,7 +567,7 @@ def cached_lamp(node, owner, lamp):
 
 def scenario_lamp_command(nodes, report):
     needs_nodes(nodes, "lamp-command")
-    origin, owner = nodes[0], nodes[4 % len(nodes)]
+    origin, owner = nodes[0], nodes[len(nodes) // 2]
     lamp, level = NEIGHBOUR_LAMP, NEIGHBOUR_LAMP_LEVEL
     path = "/api/v1/cluster/nodes/%d/lamps/%d/target-state" % (owner.index, lamp)
     setting = "/api/v1/adapters/0/virtual-lamps/%d" % lamp
@@ -657,10 +661,11 @@ def own_status(node):
 
 def scenario_number_contest(nodes, report):
     needs_nodes(nodes, "number-contest")
-    mover, holder = nodes[-1], nodes[1 % len(nodes)]
-    held = block_numbers(mover, mover.index)
-    if held:
-        raise RuntimeError("node %d still holds records %s: its number is pinned" % (mover.index, held))
+    holder = nodes[1]
+    free = [node for node in nodes if node.index > holder.index and not block_numbers(node, node.index)]
+    if not free:
+        raise NotApplicable("every node after node %d holds records, so its number is pinned" % holder.index)
+    mover = free[-1]
     mover.must("PATCH", "/api/v1/cluster", {"node_number": holder.index})
     out = {"later_board": mover.index, "board_with_the_number": holder.index}
     try:
@@ -702,8 +707,10 @@ def scenario_loss(nodes, report, args):
         time.sleep(LOSS_COMMAND_WINDOW_S)
         out["nodes_that_followed_a_command_under_loss"] = sum(1 for node in nodes if at_level(node, everyone, LOSS_LEVEL))
     finally:
-        segment(args, "clear", len(nodes))
-        delete_record(home, "channels", number)
+        try:
+            segment(args, "clear", len(nodes))
+        finally:
+            delete_record(home, "channels", number)
     out["heard_again_s"] = everywhere(nodes, "every node settled and hearing the rest", lambda node: settled(node, len(nodes) - 1), SETTLE_DEADLINE_S)
     out["counters"] = stats_delta(nodes, before)
     if not out["counters"].get("sequence_gaps_total"):
@@ -810,6 +817,9 @@ def main():
             if found:
                 raise RuntimeError("; ".join(found))
             print("%-12s ok   %.1fs" % (name, time.time() - started), flush=True)
+        except NotApplicable as reason:
+            report.setdefault("not_applicable", {})[name] = str(reason)
+            print("%-12s n/a  %s" % (name, reason), flush=True)
         except Exception as error:
             failed = True
             report.setdefault("errors", {})[name] = repr(error)
