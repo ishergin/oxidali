@@ -24,6 +24,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `POST` | `scan` | Перечислить устройства на шине | `202` `discovery` |
 | `POST` | `commission` | Назначить адреса | `202` `commissioning_address_change` |
 | `POST` | `{short_address}/identify` | Опознать устройство | `202` `commissioning_identify` |
+| `POST` | `{short_address}/application-controller` | Включить или выключить встроенный контроллер приложения | `202` `config_write` |
 | `PATCH` | `{short_address}/instances/{n}` | Конфигурация инстанса на устройстве | `202` `config_write` |
 | `PATCH` | `{short_address}/instances/{n}/feedback` | Индикация (Part 332) | `202` `config_write` |
 
@@ -133,6 +134,29 @@ ingress — `503`, запись исчезла до исполнения — `40
 уметь). Надёжный способ опознать панель — «нажмите кнопку»: событие приходит с адресом
 источника.
 
+## `POST …/application-controller`
+
+Блок Part 103 может нести собственный контроллер приложения — автономный настенный
+выключатель, который сам управляет гирами (бит 0 `device_capabilities`). Тело
+`{"enabled": false}` шлёт ему `DISABLE APPLICATION CONTROLLER`, `{"enabled": true}` —
+`ENABLE APPLICATION CONTROLLER` (103 §9.9.1): выключенный контроллер не шлёт forward-кадров,
+но отвечает на запросы, а события его инстансов идут как прежде — ими управляет
+`instanceActive`. Значение хранится в NVM устройства.
+
+Операция читает `QUERY DEVICE CAPABILITIES`, шлёт команду парой и доказывает запись битом
+`applicationActive` (бит 3) в `QUERY DEVICE STATUS`; прочитанный статус попадает в
+`device_status`. Исходы операции:
+
+| `message` | Когда |
+|---|---|
+| `no_application_controller` | Устройство не объявило контроллер приложения; команда не отправлена |
+| `verify_failed` | Статус после записи показывает прежнее значение |
+| `verify_unanswered` | Устройство не ответило на чтение |
+
+Адрес резервного пира (`peer_device_short_address` в
+[`settings-redundancy`](settings-redundancy.md)) отвергается `409 redundancy_peer`: его
+контроллер переключает только передача роли.
+
 ## Ошибки
 
 | Код | HTTP | Когда |
@@ -144,7 +168,9 @@ ingress — `503`, запись исчезла до исполнения — `40
 | `unknown_field` | 400 | Поле тела, которого у маршрута нет (у `scan` и `identify` полей нет) |
 | `unsupported_field` | 422 | Поле ответа устройства, инстанса или индикации, которое `PATCH` не пишет |
 | `empty_patch` | 400 | Тело без полей |
-| `conflict` | 409 | `commission` или `identify`, пока на адаптере идёт commissioning (`commissioning_active`) |
+| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`) |
+| `redundancy_peer` | 409 | `application-controller` на адрес резервного пира |
+| `missing_enabled` | 400 | `application-controller` без поля `enabled` |
 | `invalid_value`, `invalid_timer_range`, `invalid_feedback_colour`, `feedback_not_supported`, `feedback_unverifiable` | 422 | См. выше |
 
 На транспорте без 24-битного пути операции Part 103 завершаются с

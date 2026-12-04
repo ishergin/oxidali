@@ -256,11 +256,13 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
         InputDeviceSpec {
             short_address: Some(0),
             random_address: 0x0A11CE,
+            application_controller: false,
             instances: (0..8).map(|_| button(FeedbackDialect::DiiaCorrected)).collect(),
         },
         InputDeviceSpec {
             short_address: Some(1),
             random_address: 0x0B0B00,
+            application_controller: true,
             instances: (0..4).map(|_| button(FeedbackDialect::Ed1)).collect(),
         },
     ]);

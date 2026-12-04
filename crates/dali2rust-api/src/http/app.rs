@@ -139,6 +139,7 @@ pub enum RouteKey {
     InputDevicesScan,
     InputDevicesCommission,
     InputDeviceIdentify,
+    InputDeviceApplicationController,
     Firmware,
     FirmwareUpdates,
     WebUiRoot,
@@ -608,6 +609,11 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/identify",
     ),
     (
+        RouteKey::InputDeviceApplicationController,
+        HttpMethod::Post,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/application-controller",
+    ),
+    (
         RouteKey::InputDeviceInstancePatch,
         HttpMethod::Patch,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/instances/{instance_number}",
@@ -714,7 +720,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 136, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 137, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

@@ -1184,6 +1184,11 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
         AdapterReadPort::adapter_count(self.store.as_ref())
     }
 
+    fn redundancy_peer_short_address(&self) -> Option<u8> {
+        dali2rust_domain::registry::RedundancySettingsReadPort::redundancy_settings_view(self.store.as_ref())
+            .peer_device_short_address
+    }
+
     fn list(&self, adapter_id: u8) -> Vec<InputDeviceSummaryDto> {
         self.store
             .input_device_summaries(adapter_id)

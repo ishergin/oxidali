@@ -232,9 +232,9 @@ h2:first-of-type { margin-top: 0; }
       <header><h3>What the device declares</h3></header>
       <div class="attr controls"><span class="k" title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only.">Capabilities</span>
         <span class="v"><span class="chips">
-          <span class="chip idle"><span class="dot"></span>application controller</span>
+          <span class="chip ok"><span class="dot"></span>application controller</span>
           <span class="chip ok"><span class="dot"></span>has instances</span>
-          <span class="mono faint">0x02</span>
+          <span class="mono faint">0x03</span>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan.">Status</span>
         <span class="v"><span class="chips">
@@ -247,6 +247,13 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip idle"><span class="dot"></span>reset state</span>
           <span class="mono faint">0x28</span>
         </span></span><span></span></div>
+      <!-- Shown only when Capabilities declares an application controller and a
+           status byte has been read. The switch follows status bit 3 and is the
+           one device-level bit the product writes: off, the unit stops driving
+           gear by itself, still answers queries, and its instances keep sending
+           events. -->
+      <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3.">Application controller</span>
+        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
     </div>
   </div>
 
@@ -276,7 +283,7 @@ h2:first-of-type { margin-top: 0; }
   <div class="grid2">
     <div class="card">
       <header><h3>Behaviour</h3></header>
-      <div class="attr"><span class="k" title="103 Table 16 bit 1 — the one bit in either status table a controller can write.">Instance active</span>
+      <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
         <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
       <div class="attr controls"><span class="k" title="A rule bound to a disabled event can never fire.">Events sent<span class="rowhint">double_press delays every single click by 0.2–2 s</span></span>
         <span class="v"><span class="evs">

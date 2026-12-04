@@ -417,6 +417,14 @@ dali2rust_contracts::dispatch_bus_commands! {
         id,
         counters,
     ),
+    Dali103ApplicationControllerSetCommand(set) => dev103::handle_103_application_controller_set(
+        controller,
+        publisher,
+        adapter_id,
+        correlation_id,
+        set,
+        counters,
+    ),
 }
 
 fn handle_bus_health_probe(

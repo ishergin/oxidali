@@ -805,6 +805,10 @@ fn wire_input_device_actions(
             action(InputDeviceAction::Identify),
         )
         .with_handler(
+            RouteKey::InputDeviceApplicationController,
+            action(InputDeviceAction::SetApplicationController),
+        )
+        .with_handler(
             RouteKey::InputDeviceInstancePatch,
             action(InputDeviceAction::ConfigureInstance),
         )

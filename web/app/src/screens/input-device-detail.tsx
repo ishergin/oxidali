@@ -32,6 +32,9 @@ const DEV_STATUS: (readonly [number, string, string])[] = [
   [1 << 6, 'reset state', 'warn'],
 ]
 
+const CAP_APPLICATION_CONTROLLER = 1 << 0
+const STATUS_APPLICATION_ACTIVE = 1 << 3
+
 const INSTANCE_ACTIVE = 1 << 1
 const INSTANCE_ERROR = 1 << 0
 
@@ -217,7 +220,7 @@ function InstancePanel({
       <Card title="Behaviour">
         <Row
           k="Instance active"
-          title="103 Table 16 bit 1 — the one bit in either status table a controller can write (ENABLE / DISABLE INSTANCE). A disabled instance answers every query exactly as a live one does and simply never emits an event, which is the only explanation for a button that is present, healthy and silent."
+          title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE. A disabled instance answers every query exactly as a live one does and simply never emits an event, which is the only explanation for a button that is present, healthy and silent."
         >
           {inst.instance_status === null ? (
             <>
@@ -667,6 +670,24 @@ export function InputDeviceDetailScreen({
                   </span>
                 </Row>
               )}
+              {d.device_capabilities !== null &&
+                d.device_status !== null &&
+                (d.device_capabilities & CAP_APPLICATION_CONTROLLER) !== 0 && (
+                  <Row
+                    k="Application controller"
+                    title="103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3."
+                  >
+                    <Switch
+                      on={(d.device_status & STATUS_APPLICATION_ACTIVE) !== 0}
+                      onToggle={() => {
+                        const enabled = (d.device_status! & STATUS_APPLICATION_ACTIVE) === 0
+                        void runOp('application controller', () =>
+                          api.setInputApplicationController(ADAPTER, short, enabled),
+                        ).then(reload)
+                      }}
+                    />
+                  </Row>
+                )}
             </>
           )}
         </Card>

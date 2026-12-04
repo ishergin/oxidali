@@ -4,7 +4,7 @@ use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
-    Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
+    Dali103ApplicationControllerSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationType,
@@ -143,6 +143,7 @@ pub enum InputDeviceAction {
     Scan,
     Commission,
     Identify,
+    SetApplicationController,
     ConfigureInstance,
     ConfigureFeedback,
     PatchMetadata,
@@ -214,6 +215,9 @@ impl InputDeviceActionHandler {
             InputDeviceAction::Scan => self.scan(adapter_id, body),
             InputDeviceAction::Commission => self.commission(adapter_id, body),
             InputDeviceAction::Identify => self.identify(adapter_id, params, body),
+            InputDeviceAction::SetApplicationController => {
+                self.set_application_controller(adapter_id, params, body)
+            }
             InputDeviceAction::ConfigureInstance => self.configure(adapter_id, params, body),
             InputDeviceAction::ConfigureFeedback => {
                 self.configure_feedback(adapter_id, params, body)
@@ -300,6 +304,22 @@ impl InputDeviceActionHandler {
         Ok(self.operation(key, semantic, OperationType::CommissioningIdentify))
     }
 
+    fn set_application_controller(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        reject_if_commissioning_active(self.operations.as_ref(), adapter_id)?;
+        let (short_address, _) = self.device(adapter_id, params)?;
+        let enabled = parse_application_controller_body(body)?;
+        if self.state.redundancy_peer_short_address() == Some(short_address) {
+            return Err(json_err(409, "redundancy_peer"));
+        }
+        let (corr, semantic) = self.envelope(Dali103ApplicationControllerSetCommand {
+            registry_adapter_id: adapter_id,
+            short_address,
+            enabled,
+        });
+        let key = format!("inp-app-{adapter_id}-{short_address}-{corr}");
+        Ok(self.wire_config_write(key, semantic))
+    }
+
     fn configure(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
         let (short_address, instance_number, _) = self.instance(adapter_id, params)?;
         let cmd = parse_instance_patch(body, adapter_id, short_address, instance_number)?;
@@ -366,6 +386,14 @@ fn parse_commission_body(body: &[u8]) -> Result<bool, HttpResponse> {
     let json = parse_body_object(body, &["include_addressed"], &[])?;
     match json.get("include_addressed") {
         None => Ok(false),
+        Some(value) => value.as_bool().ok_or_else(|| json_err(422, "invalid_value")),
+    }
+}
+
+fn parse_application_controller_body(body: &[u8]) -> Result<bool, HttpResponse> {
+    let json = parse_body_object(body, &["enabled"], &[])?;
+    match json.get("enabled") {
+        None => Err(json_err(400, "missing_enabled")),
         Some(value) => value.as_bool().ok_or_else(|| json_err(422, "invalid_value")),
     }
 }

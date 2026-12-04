@@ -21,6 +21,7 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103ScanProgressEvent",
     "Dali103ScanStartedEvent",
     "Dali103InstanceConfiguredEvent",
+    "Dali103DeviceConfiguredEvent",
 ];
 
 pub(super) fn publish_event_typed(publisher: &BusPublisher, env: EventEnvelope) {

@@ -1081,6 +1081,17 @@ declare_bus_payloads! {
         stage: ClusterLampsStage::NoFreeGroup,
     };
 
+    pub struct Dali103DeviceConfiguredEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub device_status: u8,
+    }
+    budget = Dali103DeviceConfiguredEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        device_status: u8::MAX,
+    };
+
 }
 
 impl DaliInputManualConfigEvent {

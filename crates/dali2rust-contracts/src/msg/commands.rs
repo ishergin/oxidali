@@ -1477,6 +1477,17 @@ declare_bus_payloads! {
         pub homes: u8,
     }
     budget = ClusterSceneSelectHomesCommand { homes: u8::MAX };
+
+    pub struct Dali103ApplicationControllerSetCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub enabled: bool,
+    }
+    budget = Dali103ApplicationControllerSetCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        enabled: true,
+    };
 }
 
 impl FirmwareUpdateBeginCommand {

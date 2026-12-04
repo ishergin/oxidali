@@ -221,6 +221,13 @@ dali2rust_contracts::dispatch_bus_events! {
                 .fetch_add(1, Ordering::Relaxed);
         }
     },
+    Dali103DeviceConfiguredEvent(body) => {
+        let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
+        let (adapter_id, short_address) = (body.registry_adapter_id, body.short_address);
+        if store.apply_device_status_readback(adapter_id, short_address, body.device_status, now_ms) {
+            publish_input_device_changed(publisher, corr, adapter_id, short_address);
+        }
+    },
     Dali103ScanStartedEvent(body) => {
         let cleared = store.clear_input_presence(body.registry_adapter_id);
         if cleared > 0 {

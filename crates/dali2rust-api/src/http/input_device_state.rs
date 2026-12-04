@@ -131,4 +131,5 @@ pub trait InputDeviceHttpState: Send + Sync {
     fn list(&self, adapter_id: u8) -> Vec<InputDeviceSummaryDto>;
     fn detail(&self, adapter_id: u8, short_address: u8) -> Option<InputDeviceDto>;
     fn revision(&self) -> u32;
+    fn redundancy_peer_short_address(&self) -> Option<u8>;
 }
