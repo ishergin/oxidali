@@ -35,6 +35,30 @@ const DEV_STATUS: (readonly [number, string, string])[] = [
 const CAP_APPLICATION_CONTROLLER = 1 << 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
 
+const APPLICATION_CONTROLLER_TITLE =
+  "103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned."
+
+function ApplicationControllerControl({
+  active,
+  set,
+}: {
+  active: boolean | null
+  set: (enabled: boolean) => void
+}) {
+  if (active !== null) return <Switch on={active} onToggle={() => set(!active)} />
+  return (
+    <span class="chips">
+      <span class="faint">state unknown</span>
+      <button class="btn sm" onClick={() => set(true)}>
+        Enable
+      </button>
+      <button class="btn sm" onClick={() => set(false)}>
+        Disable
+      </button>
+    </span>
+  )
+}
+
 function ApplicationControllerRow({
   short,
   active,
@@ -42,7 +66,7 @@ function ApplicationControllerRow({
   reload,
 }: {
   short: number
-  active: boolean
+  active: boolean | null
   redundancyPeer: boolean
   reload: () => void
 }) {
@@ -56,19 +80,13 @@ function ApplicationControllerRow({
       </Row>
     )
   }
+  const set = (enabled: boolean) =>
+    void runOp('application controller', () =>
+      api.setInputApplicationController(ADAPTER, short, enabled),
+    ).then(reload)
   return (
-    <Row
-      k="Application controller"
-      title="103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned."
-    >
-      <Switch
-        on={active}
-        onToggle={() =>
-          void runOp('application controller', () =>
-            api.setInputApplicationController(ADAPTER, short, !active),
-          ).then(reload)
-        }
-      />
+    <Row k="Application controller" title={APPLICATION_CONTROLLER_TITLE}>
+      <ApplicationControllerControl active={active} set={set} />
     </Row>
   )
 }
@@ -709,11 +727,14 @@ export function InputDeviceDetailScreen({
                 </Row>
               )}
               {d.device_capabilities !== null &&
-                d.device_status !== null &&
                 (d.device_capabilities & CAP_APPLICATION_CONTROLLER) !== 0 && (
                   <ApplicationControllerRow
                     short={short}
-                    active={(d.device_status & STATUS_APPLICATION_ACTIVE) !== 0}
+                    active={
+                      d.device_status === null
+                        ? null
+                        : (d.device_status & STATUS_APPLICATION_ACTIVE) !== 0
+                    }
                     redundancyPeer={d.redundancy_peer}
                     reload={reload}
                   />

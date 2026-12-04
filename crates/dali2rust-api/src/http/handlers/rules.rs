@@ -293,7 +293,6 @@ impl RulesHandler {
     }
 }
 
-
 fn attach_runtime(rules: &mut Value, runtime: &[RuleRuntimeView]) {
     let Some(list) = rules.get_mut("rules").and_then(Value::as_array_mut) else {
         return;

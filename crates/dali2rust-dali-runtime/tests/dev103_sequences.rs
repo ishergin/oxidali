@@ -883,17 +883,32 @@ fn switch_frame(command: Device103Command) -> [u8; 3] {
 
 #[test]
 fn an_answer_outside_the_declared_bits_proves_nothing() {
-    let (mut controller, transport) = controller();
-    let capabilities = switch_frame(Device103Command::QueryDeviceCapabilities);
-    transport.lock().unwrap().script_frame24_answer(capabilities, 0xFF);
-    let garbled = require_application_controller(&mut controller, DEMO_SWITCH_SHORT).expect_err("mask");
-    assert_eq!(garbled.message(), VERIFY_FAILED_MESSAGE);
+    for reserved in [0xFF_u8, 0x04, 0x07] {
+        let (mut controller, transport) = controller();
+        let capabilities = switch_frame(Device103Command::QueryDeviceCapabilities);
+        transport.lock().unwrap().script_frame24_answer(capabilities, reserved);
+        let garbled = require_application_controller(&mut controller, DEMO_SWITCH_SHORT)
+            .expect_err("a reserved capability bit");
+        assert_eq!(garbled.message(), VERIFY_FAILED_MESSAGE, "capabilities {reserved:#04X}");
+    }
+    for reserved in [0xFF_u8, 0x80, 0x88] {
+        let (mut controller, transport) = controller();
+        let status = switch_frame(Device103Command::QueryDeviceStatus);
+        transport.lock().unwrap().script_frame24_answer(status, reserved);
+        let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, true);
+        assert_eq!(proof.outcome.expect_err("a reserved status bit").message(), VERIFY_FAILED_MESSAGE);
+        assert_eq!(proof.seen, None, "status {reserved:#04X} is not a status");
+    }
+}
 
+#[test]
+fn every_defined_status_bit_beside_the_proved_one_is_accepted() {
+    let (mut controller, transport) = controller();
     let status = switch_frame(Device103Command::QueryDeviceStatus);
-    transport.lock().unwrap().script_frame24_answer(status, 0xFF);
+    transport.lock().unwrap().script_frame24_answer(status, 0x7F);
     let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, true);
-    assert_eq!(proof.outcome.expect_err("mask").message(), VERIFY_FAILED_MESSAGE);
-    assert_eq!(proof.seen, None, "MASK is never a status");
+    assert_eq!(proof.outcome, Ok(()));
+    assert_eq!(proof.seen, Some(0x7F));
 }
 
 #[test]

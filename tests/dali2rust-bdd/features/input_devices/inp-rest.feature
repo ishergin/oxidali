@@ -317,7 +317,7 @@ Feature: IEC 62386-103 input devices as a REST resource
     When I POST JSON {"short_address":0} to "/api/v1/adapters/0/commissioning/identify"
     Then the response status should be 202
     And the last operation eventually runs
-    When I POST JSON {} to "<path>"
+    When I POST JSON <body> to "<path>"
     Then the response status should be 409
     And the JSON error should be "conflict"
     And the JSON pointer "/message" should be "commissioning_active"
@@ -327,10 +327,10 @@ Feature: IEC 62386-103 input devices as a REST resource
     And the mock transport should have sent no 24-bit frames
 
     Examples:
-      | path                                        |
-      | /api/v1/adapters/0/input-devices/commission |
-      | /api/v1/adapters/0/input-devices/0/identify |
-      | /api/v1/adapters/0/input-devices/0/application-controller |
+      | path                                                      | body              |
+      | /api/v1/adapters/0/input-devices/commission               | {}                |
+      | /api/v1/adapters/0/input-devices/0/identify               | {}                |
+      | /api/v1/adapters/0/input-devices/0/application-controller | {"enabled":false} |
 
   @id:INP-099
   Scenario Outline: A second Part 103 commissioning on the adapter is refused while the first runs
@@ -340,7 +340,7 @@ Feature: IEC 62386-103 input devices as a REST resource
     When I POST JSON {} to "<running>"
     Then the response status should be 202
     And the last operation eventually becomes active
-    When I POST JSON {} to "<refused>"
+    When I POST JSON <body> to "<refused>"
     Then the response status should be 409
     And the JSON error should be "conflict"
     And the JSON pointer "/message" should be "commissioning_active"
@@ -349,7 +349,7 @@ Feature: IEC 62386-103 input devices as a REST resource
     Then every operation eventually finishes
 
     Examples:
-      | running                                     | refused                                     |
-      | /api/v1/adapters/0/input-devices/commission | /api/v1/adapters/0/input-devices/0/identify |
-      | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/commission |
-      | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/0/application-controller |
+      | running                                     | refused                                                   | body              |
+      | /api/v1/adapters/0/input-devices/commission | /api/v1/adapters/0/input-devices/0/identify               | {}                |
+      | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/commission               | {}                |
+      | /api/v1/adapters/0/input-devices/0/identify | /api/v1/adapters/0/input-devices/0/application-controller | {"enabled":false} |
