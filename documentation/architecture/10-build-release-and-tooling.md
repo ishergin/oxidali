@@ -259,7 +259,7 @@ value is an unset one, and a refused combination stops the server with exit code
 |---|---|
 | `DALI2RUST_DEV_SERVER_ADDR` / `PORT` | HTTP address; default `127.0.0.1:8080`, `PORT` alone binds `127.0.0.1:<PORT>`. |
 | `DALI2RUST_WEB_DIST_GZ` | Web UI bundle; default `web/app/dist-gz`, written by `scripts/build_web_ui.sh`. |
-| `DALI2RUST_DEV_SERVER_FLEET=bench` | 64 simulated gear instead of the demo bus. |
+| `DALI2RUST_DEV_SERVER_FLEET=bench` | 64 simulated gear instead of the demo bus's; its two button devices stay. |
 | `DALI2RUST_DEV_DATA_DIR` | Persistence in this directory (`FileSliceStore`, one file per slice); without it nothing survives a restart. One directory per instance. |
 | `DALI2RUST_DEV_NODE_MAC` | Makes the server a cluster node: a decimal node index `0`–`255`, which becomes the last octet of `02:da:11:00:00:xx`, or a unicast MAC `aa:bb:cc:dd:ee:ff`. The node reports that MAC as its network link, at `127.0.0.1` unless `DALI2RUST_DEV_NODE_ADDRESS` names another address. Two nodes need two MACs. |
 | `DALI2RUST_DEV_CLUSTER_PEER_PORT` | With the MAC, and only with it: the other node's cluster port on `127.0.0.1`. |
