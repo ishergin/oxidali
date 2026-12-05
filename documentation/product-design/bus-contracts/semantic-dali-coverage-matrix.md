@@ -21,7 +21,7 @@
 | REST | чтение атрибутов | `DaliReadAttributesCommand` (с пресетом банков) |
 | REST | identify / смена адреса / замена / экспертный шаг | `DaliIdentifyDeviceCommand` / `DaliAddressingCommand` / `DaliReplaceDeviceCommand` / `DaliCommissioningStepCommand` |
 | REST | устройства ввода: скан, коммиссионинг, identify | `Dali103ScanCommand`, `Dali103CommissionCommand`, `Dali103IdentifyCommand` |
-| REST | устройства ввода: инстанс, индикация | `Dali103InstanceConfigureCommand`, `Dali103FeedbackConfigureCommand` |
+| REST | устройства ввода: инстанс, индикация, контроллер приложения | `Dali103InstanceConfigureCommand`, `Dali103FeedbackConfigureCommand`, `Dali103ApplicationControllerSetCommand` |
 | REST | применить политики ко всем | `PolicyApplyExecuteCommand` |
 | REST | плановое переключение роли | `Dali103HandoverCommand` |
 | REST | диагностика `/api/v1/dali/*` | `DaliCommandPayload` с `raw_mode` — **диагностическое исключение** |

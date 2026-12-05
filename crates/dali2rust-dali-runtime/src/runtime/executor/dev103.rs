@@ -22,6 +22,17 @@ const RANDOMISE_SETTLE_MS: u64 = 100;
 
 const INSTANCE_STATUS_ACTIVE: u8 = 1 << 1;
 
+// IEC 62386-103 Table 14
+const CAPABILITY_APPLICATION_CONTROLLER: u8 = 1 << 0;
+const CAPABILITIES_DEFINED: u8 = 0x03;
+
+// IEC 62386-103 Table 15
+const DEVICE_STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
+const DEVICE_STATUS_DEFINED: u8 = 0x7F;
+
+const NO_APPLICATION_CONTROLLER: &str = "no_application_controller";
+const CAPABILITIES_UNANSWERED: &str = "capabilities_unanswered";
+
 // IEC 62386-333 Table 6
 const MANUAL_CONFIG_103_MAX: u8 = 0x7F;
 
@@ -493,6 +504,70 @@ pub fn set_instance_enabled_verified(
     verify_readback(seen, |status| {
         (status & INSTANCE_STATUS_ACTIVE != 0) == enabled
     })
+}
+
+// IEC 62386-103 Table 14
+pub fn require_application_controller(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+) -> Result<(), SemanticDaliError> {
+    let address = Device103Address::Short(short_address);
+    let declared = send(controller, Device103Command::QueryDeviceCapabilities.frame(address), true)?;
+    let capabilities = match declared {
+        DaliResponse::NoAnswer => {
+            return Err(SemanticDaliError::OperationFailed(CAPABILITIES_UNANSWERED));
+        }
+        answered => verify_readback(answered, |seen| seen & !CAPABILITIES_DEFINED == 0)?,
+    };
+    if capabilities & CAPABILITY_APPLICATION_CONTROLLER == 0 {
+        return Err(SemanticDaliError::OperationFailed(NO_APPLICATION_CONTROLLER));
+    }
+    Ok(())
+}
+
+pub struct DeviceStatusProof {
+    pub pair_left: bool,
+    pub seen: Option<u8>,
+    pub outcome: Result<(), SemanticDaliError>,
+}
+
+// IEC 62386-103 §9.9.1, §11.5.6, §11.5.7
+pub fn set_application_controller_verified(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    enabled: bool,
+) -> DeviceStatusProof {
+    let address = Device103Address::Short(short_address);
+    let set = if enabled {
+        Device103Command::EnableApplicationController
+    } else {
+        Device103Command::DisableApplicationController
+    };
+    if let Err(error) = send_twice(controller, set.frame(address)) {
+        let pair_left = !matches!(error, SemanticDaliError::Conflict(_));
+        return DeviceStatusProof { pair_left, seen: None, outcome: Err(error) };
+    }
+    let (seen, outcome) =
+        match send(controller, Device103Command::QueryDeviceStatus.frame(address), true) {
+            Err(error) => (None, Err(error)),
+            Ok(answer) => application_active_proof(answer, enabled),
+        };
+    DeviceStatusProof { pair_left: true, seen, outcome }
+}
+
+// IEC 62386-103 Table 15
+fn application_active_proof(
+    answer: DaliResponse,
+    enabled: bool,
+) -> (Option<u8>, Result<(), SemanticDaliError>) {
+    match answer {
+        DaliResponse::Answer(status) if status & !DEVICE_STATUS_DEFINED == 0 => {
+            let held = (status & DEVICE_STATUS_APPLICATION_ACTIVE != 0) == enabled;
+            let refused = SemanticDaliError::OperationFailed(VERIFY_FAILED_MESSAGE);
+            (Some(status), if held { Ok(()) } else { Err(refused) })
+        }
+        other => (None, verify_readback(other, |_| false).map(|_| ())),
+    }
 }
 
 pub fn set_event_priority_verified(

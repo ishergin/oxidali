@@ -265,6 +265,14 @@ const WIRE_CLASSES: &[WireClass] = &[
         false,
         TransactionPriority::Configuration,
     ),
+    // IEC 62386-103 §9.9.1
+    class(
+        "Dali103ApplicationControllerSetCommand",
+        WirePriority::Attended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
     // IEC 62386-103 §9.13.1
     class(
         "Dali103IdentifyCommand",

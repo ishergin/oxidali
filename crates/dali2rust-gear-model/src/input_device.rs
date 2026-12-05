@@ -27,6 +27,7 @@ pub struct InstanceSpec {
 pub struct InputDeviceSpec {
     pub short_address: Option<u8>,
     pub random_address: u32,
+    pub application_controller: bool,
     pub instances: Vec<InstanceSpec>,
 }
 
@@ -94,6 +95,8 @@ struct DeviceState {
     initialise: bool,
     withdrawn: bool,
     device_groups: u32,
+    application_controller: bool,
+    application_active: bool,
     instances: Vec<InstanceState>,
 }
 
@@ -117,6 +120,8 @@ impl DeviceFleet {
                 initialise: false,
                 withdrawn: false,
                 device_groups: 0,
+                application_controller: spec.application_controller,
+                application_active: spec.application_controller,
                 instances: spec.instances.iter().map(InstanceState::new).collect(),
             })
             .collect();
@@ -282,6 +287,12 @@ impl DeviceFleet {
         }
     }
 
+    pub fn set_application_active(&mut self, device: usize, active: bool) {
+        if let Some(device) = self.devices.get_mut(device) {
+            device.application_active = active && device.application_controller;
+        }
+    }
+
     pub fn commission_instance(
         &mut self,
         device: usize,
@@ -371,7 +382,7 @@ fn device_or_instance(
 ) -> Reply {
     match instance {
         InstanceAddress::FeatureDevice => Reply::Silent,
-        InstanceAddress::Device => on_device_command(device, opcode, dtr),
+        InstanceAddress::Device => on_device_command(device, opcode, dtr, twice_armed),
         InstanceAddress::Number(n) => {
             with_instances(device, |i| i.0 == usize::from(n), opcode, dtr, twice_armed, false)
         }
@@ -407,16 +418,39 @@ fn device_or_instance(
     }
 }
 
-fn on_device_command(device: &mut DeviceState, opcode: u8, dtr: [u8; 3]) -> Reply {
+const STATUS_SHORT_ADDRESS_MASK: u8 = 1 << 2;
+const STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
+
+// IEC 62386-103 Table 15
+fn device_status(device: &DeviceState) -> u8 {
+    let unaddressed = if device.short_address.is_none() { STATUS_SHORT_ADDRESS_MASK } else { 0 };
+    let active = if device.application_active { STATUS_APPLICATION_ACTIVE } else { 0 };
+    unaddressed | active
+}
+
+// IEC 62386-103 §11.5.6, §11.5.7
+fn set_application_active(device: &mut DeviceState, active: bool, twice_armed: bool) -> Reply {
+    if twice_armed && device.application_controller {
+        device.application_active = active;
+    }
+    Reply::Silent
+}
+
+fn on_device_command(device: &mut DeviceState, opcode: u8, dtr: [u8; 3], twice_armed: bool) -> Reply {
     match opcode {
-        0x30 => Reply::Value(if device.short_address.is_none() { 1 << 2 } else { 0 }),
+        0x16 => set_application_active(device, true, twice_armed),
+        0x17 => set_application_active(device, false, twice_armed),
+        0x3D if device.application_active => Reply::Value(0xFF),
+        0x30 => Reply::Value(device_status(device)),
         0x34 => Reply::Value(2 << 2),
         0x35 => Reply::Value(u8::try_from(device.instances.len()).unwrap_or(u8::MAX)),
         0x36 => Reply::Value(dtr[0]),
         0x37 => Reply::Value(dtr[1]),
         0x38 => Reply::Value(dtr[2]),
         0x3A if device.short_address.is_none() => Reply::Value(0xFF),
-        0x46 => Reply::Value(u8::from(!device.instances.is_empty()) << 1),
+        0x46 => Reply::Value(
+            u8::from(!device.instances.is_empty()) << 1 | u8::from(device.application_controller),
+        ),
         _ => Reply::Silent,
     }
 }
@@ -684,12 +718,15 @@ fn encode_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_domain::dali::dev103::{decode_event, EventScheme, Feedback332Command, FeedbackOpcodeMap};
+    use dali2rust_domain::dali::dev103::{
+        decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap,
+    };
 
     fn panel(dialect: FeedbackDialect) -> DeviceFleet {
         DeviceFleet::new(vec![InputDeviceSpec {
             short_address: Some(0),
             random_address: 0x123456,
+            application_controller: false,
             instances: vec![
                 InstanceSpec {
                     instance_type: 1,
@@ -720,6 +757,7 @@ mod tests {
         let mut fleet = DeviceFleet::new(vec![InputDeviceSpec {
             short_address: Some(5),
             random_address: 1,
+            application_controller: false,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }]);
         fleet.devices[0].instances[0].filter[0] = 0x03;
@@ -823,6 +861,7 @@ mod tests {
         let mut fleet = DeviceFleet::new(vec![InputDeviceSpec {
             short_address: Some(0),
             random_address: 1,
+            application_controller: false,
             instances: (0..2)
                 .map(|_| InstanceSpec {
                     instance_type: 1,
@@ -840,5 +879,49 @@ mod tests {
         fleet.exchange24(set, false);
         fleet.exchange24(set, false);
         assert_eq!(fleet.devices[0].instances[1].feedback.unwrap().active_brightness, 200);
+    }
+
+    fn wall_switch(application_controller: bool) -> DeviceFleet {
+        DeviceFleet::new(vec![InputDeviceSpec {
+            short_address: Some(0),
+            random_address: 1,
+            application_controller,
+            instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
+        }])
+    }
+
+    fn device_frame(command: Device103Command) -> [u8; 3] {
+        command.frame(Device103Address::Short(0)).as_bytes()
+    }
+
+    #[test]
+    fn a_built_in_application_controller_is_switched_by_a_pair_and_shows_in_status() {
+        let mut fleet = wall_switch(true);
+        let status = device_frame(Device103Command::QueryDeviceStatus);
+        let enabled = device_frame(Device103Command::QueryApplicationControlEnabled);
+        let disable = device_frame(Device103Command::DisableApplicationController);
+        assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceCapabilities), true), TransferOutcome::Answer(0x03));
+        assert_eq!(fleet.exchange24(status, true), TransferOutcome::Answer(0x08));
+        fleet.exchange24(disable, false);
+        assert_eq!(fleet.exchange24(status, true), TransferOutcome::Answer(0x08), "one frame of the pair changes nothing");
+        fleet.exchange24(disable, false);
+        fleet.exchange24(disable, false);
+        assert_eq!(fleet.exchange24(status, true), TransferOutcome::Answer(0x00));
+        assert_eq!(fleet.exchange24(enabled, true), TransferOutcome::NoAnswer);
+        let enable = device_frame(Device103Command::EnableApplicationController);
+        fleet.exchange24(enable, false);
+        fleet.exchange24(enable, false);
+        assert_eq!(fleet.exchange24(status, true), TransferOutcome::Answer(0x08));
+        assert!(matches!(fleet.exchange24(enabled, true), TransferOutcome::Answer(_)));
+    }
+
+    #[test]
+    fn a_unit_without_an_application_controller_ignores_the_pair() {
+        let mut fleet = wall_switch(false);
+        let enable = device_frame(Device103Command::EnableApplicationController);
+        fleet.exchange24(enable, false);
+        fleet.exchange24(enable, false);
+        assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceCapabilities), true), TransferOutcome::Answer(0x02));
+        assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceStatus), true), TransferOutcome::Answer(0x00));
     }
 }

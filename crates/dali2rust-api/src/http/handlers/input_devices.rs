@@ -4,7 +4,7 @@ use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
-    Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
+    Dali103ApplicationControllerSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationType,
@@ -17,7 +17,8 @@ use crate::http::dispatcher::publish_batch_and_wait_for_success;
 use crate::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, json_err_with_message, json_stream_dto,
-    check_body_keys, parse_adapter_id, parse_body_object, parse_resource_id_param,
+    check_body_keys, parse_adapter_id, parse_body_object, parse_required_enabled,
+    parse_resource_id_param,
     reject_if_commissioning_active, MAX_SHORT_ADDRESS,
     MAX_NAME_BYTES,
 };
@@ -143,6 +144,7 @@ pub enum InputDeviceAction {
     Scan,
     Commission,
     Identify,
+    SetApplicationController,
     ConfigureInstance,
     ConfigureFeedback,
     PatchMetadata,
@@ -214,6 +216,9 @@ impl InputDeviceActionHandler {
             InputDeviceAction::Scan => self.scan(adapter_id, body),
             InputDeviceAction::Commission => self.commission(adapter_id, body),
             InputDeviceAction::Identify => self.identify(adapter_id, params, body),
+            InputDeviceAction::SetApplicationController => {
+                self.set_application_controller(adapter_id, params, body)
+            }
             InputDeviceAction::ConfigureInstance => self.configure(adapter_id, params, body),
             InputDeviceAction::ConfigureFeedback => {
                 self.configure_feedback(adapter_id, params, body)
@@ -298,6 +303,22 @@ impl InputDeviceActionHandler {
         });
         let key = format!("inp-id-{adapter_id}-{short_address}-{corr}");
         Ok(self.operation(key, semantic, OperationType::CommissioningIdentify))
+    }
+
+    fn set_application_controller(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        reject_if_commissioning_active(self.operations.as_ref(), adapter_id)?;
+        let (short_address, device) = self.device(adapter_id, params)?;
+        let enabled = parse_required_enabled(body, &[])?;
+        if device.redundancy_peer {
+            return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
+        }
+        let (corr, semantic) = self.envelope(Dali103ApplicationControllerSetCommand {
+            registry_adapter_id: adapter_id,
+            short_address,
+            enabled,
+        });
+        let key = format!("inp-app-{adapter_id}-{short_address}-{corr}");
+        Ok(self.wire_config_write(key, semantic))
     }
 
     fn configure(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
@@ -406,6 +427,7 @@ const DEVICE_READ_ONLY_KEYS: &[&str] = &[
     "now_ms",
     "nvm_settling_until_ms",
     "manual_config_changed_at_ms",
+    "redundancy_peer",
     "instances",
 ];
 

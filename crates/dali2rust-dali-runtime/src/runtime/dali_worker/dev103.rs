@@ -1,6 +1,7 @@
 use super::*;
 
 use dali2rust_contracts::msg::{
+    Dali103ApplicationControllerSetCommand, Dali103DeviceConfiguredEvent,
     Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceActionCommand,
     Dali103InstanceConfigureCommand, Dali103ScanCommand, Dali103ScanProgressEvent, ErrorCode,
     InstancePatchField,
@@ -8,6 +9,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::dev103::{instance_type, EventScheme};
 
 use crate::runtime::executor::dev103::{
+    require_application_controller, set_application_controller_verified,
     set_instance_enabled_verified,
     commission_control_devices, identify_device, run_instance_action, scan_control_devices,
     set_button_timer_verified, set_event_filter_verified, set_event_priority_verified,
@@ -16,6 +18,7 @@ use crate::runtime::executor::dev103::{
 
 const NOT_AN_OCCUPANCY_SENSOR: &str = "input_instance_not_occupancy";
 const INSTANCE_CONFIGURED_LOST: &str = "instance_configured_event_lost";
+const DEVICE_CONFIGURED_LOST: &str = "device_configured_event_lost";
 const FEEDBACK_CONFIGURED_LOST: &str = "feedback_configured_event_lost";
 use crate::runtime::executor::dev103_feedback::{
     configure_feedback, drive_feedback, ConfiguredFeedback,
@@ -93,6 +96,46 @@ pub(super) fn handle_103_identify(
         Ok(()) => publish_worker_succeeded(publisher, adapter_id, correlation_id, counters),
         Err(error) => fail_operation(publisher, adapter_id, correlation_id, error, counters),
     }
+}
+
+pub(super) fn handle_103_application_controller_set(
+    controller: &mut impl DaliApplicationController,
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    cmd: &Dali103ApplicationControllerSetCommand,
+    counters: &DaliWorkerCounters,
+) {
+    if let Err(error) = require_application_controller(controller, cmd.short_address) {
+        counters.input_config_rejected.fetch_add(1, Ordering::Relaxed);
+        return fail_operation(publisher, adapter_id, correlation_id, error, counters);
+    }
+    let proof = set_application_controller_verified(controller, cmd.short_address, cmd.enabled);
+    let body = Dali103DeviceConfiguredEvent {
+        registry_adapter_id: cmd.registry_adapter_id,
+        short_address: cmd.short_address,
+        device_status: proof.seen,
+    };
+    let recorded = proof.pair_left
+        && publish_device_configured(publisher, adapter_id, correlation_id, body, counters);
+    close_configuration(publisher, adapter_id, correlation_id, proof.outcome, recorded, DEVICE_CONFIGURED_LOST, counters);
+}
+
+fn publish_device_configured(
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    body: Dali103DeviceConfiguredEvent,
+    counters: &DaliWorkerCounters,
+) -> bool {
+    let ev = dali2rust_contracts::bus::event_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        correlation_id,
+        adapter_id.0,
+        Some(dali2rust_contracts::msg::Origin::Api),
+        body,
+    );
+    publish_event_required(publisher, ev, counters, PublishKind::Series, "input-device-configured")
 }
 
 pub(super) fn handle_103_instance_configure(

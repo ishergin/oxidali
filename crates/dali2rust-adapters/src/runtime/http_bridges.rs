@@ -1177,6 +1177,14 @@ impl InputDeviceHttpStateBridge {
     pub(crate) fn new(store: Arc<RegistryStore>) -> Self {
         Self { store }
     }
+
+    fn is_redundancy_peer(&self, adapter_id: u8, short_address: u8) -> bool {
+        let peer = dali2rust_domain::registry::RedundancySettingsReadPort::redundancy_settings_view(
+            self.store.as_ref(),
+        )
+        .peer_device_short_address;
+        adapter_id == super::app_router::REDUNDANCY_REGISTRY_ADAPTER_ID && peer == Some(short_address)
+    }
 }
 
 impl InputDeviceHttpState for InputDeviceHttpStateBridge {
@@ -1206,6 +1214,7 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
             now_ms: 0,
             nvm_settling_until_ms: detail.nvm_settling_until_ms,
             manual_config_changed_at_ms: detail.manual_config_changed_at_ms,
+            redundancy_peer: self.is_redundancy_peer(adapter_id, short_address),
             instances: detail.instances.iter().map(instance_dto).collect(),
         })
     }

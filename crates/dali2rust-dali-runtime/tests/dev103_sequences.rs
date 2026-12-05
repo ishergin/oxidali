@@ -6,7 +6,8 @@ use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_dali_runtime::runtime::controller::DaliController;
 use dali2rust_dali_runtime::runtime::executor::arbitration::probe_application_controller;
 use dali2rust_dali_runtime::runtime::executor::dev103::{
-    commission_control_devices, identify_device, scan_control_devices, set_event_filter_verified,
+    commission_control_devices, identify_device, require_application_controller,
+    scan_control_devices, set_application_controller_verified, set_event_filter_verified,
     set_event_scheme_verified, Scan103Summary, ScannedDevice,
 };
 use dali2rust_dali_runtime::runtime::executor::helpers::{
@@ -845,4 +846,79 @@ fn a_violation_that_repeats_is_still_a_device() {
          withhold the Home Assistant entity — publishing the address while \
          silently calling its presence proven announces a phantom device"
     );
+}
+
+const DEMO_SWITCH_SHORT: u8 = 1;
+const STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
+
+#[test]
+fn the_application_controller_switch_is_proved_by_the_unit_that_holds_it() {
+    let transport = Arc::new(Mutex::new(SimDaliTransport::demo_bus()));
+    let mut controller = DaliController::new(Arc::clone(&transport), Box::new(StoppedClock::at(0)));
+
+    require_application_controller(&mut controller, DEMO_SWITCH_SHORT).expect("declared");
+    for enabled in [true, false, true] {
+        let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, enabled);
+        assert_eq!(proof.outcome, Ok(()), "enabled = {enabled}");
+        let status = proof.seen.expect("a proved write carries the status it read");
+        assert_eq!(status & STATUS_APPLICATION_ACTIVE != 0, enabled);
+    }
+}
+
+#[test]
+fn a_unit_without_a_controller_is_refused_and_one_that_ignores_the_pair_fails_the_proof() {
+    let transport = Arc::new(Mutex::new(SimDaliTransport::demo_bus()));
+    let mut controller = DaliController::new(Arc::clone(&transport), Box::new(StoppedClock::at(0)));
+
+    let refused = require_application_controller(&mut controller, 0).expect_err("no controller");
+    assert_eq!(refused.message(), "no_application_controller");
+    let proof = set_application_controller_verified(&mut controller, 0, true);
+    assert_eq!(proof.outcome.expect_err("ignored").message(), VERIFY_FAILED_MESSAGE);
+    assert_eq!(proof.seen, Some(0), "the status the unit answered is still reported");
+}
+
+fn switch_frame(command: Device103Command) -> [u8; 3] {
+    command.frame(Device103Address::Short(DEMO_SWITCH_SHORT)).as_bytes()
+}
+
+#[test]
+fn an_answer_outside_the_declared_bits_proves_nothing() {
+    for reserved in [0xFF_u8, 0x04, 0x07] {
+        let (mut controller, transport) = controller();
+        let capabilities = switch_frame(Device103Command::QueryDeviceCapabilities);
+        transport.lock().unwrap().script_frame24_answer(capabilities, reserved);
+        let garbled = require_application_controller(&mut controller, DEMO_SWITCH_SHORT)
+            .expect_err("a reserved capability bit");
+        assert_eq!(garbled.message(), VERIFY_FAILED_MESSAGE, "capabilities {reserved:#04X}");
+    }
+    for reserved in [0xFF_u8, 0x80, 0x88] {
+        let (mut controller, transport) = controller();
+        let status = switch_frame(Device103Command::QueryDeviceStatus);
+        transport.lock().unwrap().script_frame24_answer(status, reserved);
+        let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, true);
+        assert_eq!(proof.outcome.expect_err("a reserved status bit").message(), VERIFY_FAILED_MESSAGE);
+        assert_eq!(proof.seen, None, "status {reserved:#04X} is not a status");
+    }
+}
+
+#[test]
+fn every_defined_status_bit_beside_the_proved_one_is_accepted() {
+    let (mut controller, transport) = controller();
+    let status = switch_frame(Device103Command::QueryDeviceStatus);
+    transport.lock().unwrap().script_frame24_answer(status, 0x7F);
+    let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, true);
+    assert_eq!(proof.outcome, Ok(()));
+    assert_eq!(proof.seen, Some(0x7F));
+}
+
+#[test]
+fn silence_before_the_pair_and_after_it_are_different_failures() {
+    let (mut controller, transport) = controller();
+    let silent = require_application_controller(&mut controller, DEMO_SWITCH_SHORT).expect_err("silent");
+    assert_eq!(silent.message(), "capabilities_unanswered");
+    assert_eq!(frames24(&transport).len(), 1, "nothing follows an unanswered declaration");
+
+    let proof = set_application_controller_verified(&mut controller, DEMO_SWITCH_SHORT, false);
+    assert_eq!(proof.outcome.expect_err("silent").message(), VERIFY_UNANSWERED_MESSAGE);
+    assert!(proof.pair_left && proof.seen.is_none());
 }

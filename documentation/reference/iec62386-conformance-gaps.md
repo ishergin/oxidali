@@ -207,16 +207,6 @@ supersedes both.
 
 ## 15. Input devices
 
-### 15.3 Coexistence with a built-in application controller — `GAP`
-
-A Part 103 bus unit may contain an application controller that drives gear itself —
-standalone DALI-2 wall switches, whose button-to-action mapping is vendor-specific.
-103 §9.9.1 lets another controller switch it off with `DISABLE APPLICATION CONTROLLER`;
-it then sends no forward frames but still answers and monitors. The input-device scan
-reads `QUERY DEVICE CAPABILITIES` (bit 0 `applicationControllerPresent`) and
-`QUERY DEVICE STATUS`, so such a unit is visible, but no product path sends it
-`DISABLE APPLICATION CONTROLLER`: it keeps driving gear beside this controller.
-
 ### 15.4 Part 333 manual configuration is heard and read, not managed — `GAP`
 
 The manual configuration event (333 §9.3) is decoded, fires the rules trigger

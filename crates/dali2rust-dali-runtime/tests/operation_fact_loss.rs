@@ -2,7 +2,8 @@ mod support;
 
 use dali2rust_bus::{BusFrame, BusId};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, Dali103InstanceConfigureCommand, DaliAddressingCommand,
+    BusCommandPayload, Dali103ApplicationControllerSetCommand, Dali103InstanceConfigureCommand,
+    DaliAddressingCommand,
     InstancePatchField, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -13,6 +14,7 @@ const OPERATION_CORRELATION: u64 = 6_000;
 const DEMO_GEAR_SHORT: u8 = 3;
 const FREE_SHORT: u8 = 40;
 const DEMO_PANEL_SHORT: u8 = 0;
+const DEMO_SWITCH_SHORT: u8 = 1;
 const DEMO_INSTANCE: u8 = 0;
 
 fn operation_frame(payload: impl Into<BusCommandPayload>) -> BusFrame {
@@ -67,5 +69,23 @@ fn a_lost_configured_fact_fails_the_instance_configuration() {
         correlation_id: OPERATION_CORRELATION,
         announces_start: false,
         lost: "instance_configured_event_lost",
+    });
+}
+
+fn application_controller_enable() -> BusFrame {
+    operation_frame(Dali103ApplicationControllerSetCommand {
+        registry_adapter_id: 0,
+        short_address: DEMO_SWITCH_SHORT,
+        enabled: true,
+    })
+}
+
+#[test]
+fn a_lost_device_fact_fails_the_application_controller_switch() {
+    assert_a_lost_fact_fails_the_operation(&DemoBusOperation {
+        frame: application_controller_enable,
+        correlation_id: OPERATION_CORRELATION,
+        announces_start: false,
+        lost: "device_configured_event_lost",
     });
 }

@@ -80,6 +80,7 @@ pub struct InputDeviceDto {
     pub now_ms: u64,
     pub nvm_settling_until_ms: Option<u64>,
     pub manual_config_changed_at_ms: Option<u64>,
+    pub redundancy_peer: bool,
     pub instances: Vec<InstanceDto>,
 }
 

@@ -805,6 +805,10 @@ fn wire_input_device_actions(
             action(InputDeviceAction::Identify),
         )
         .with_handler(
+            RouteKey::InputDeviceApplicationController,
+            action(InputDeviceAction::SetApplicationController),
+        )
+        .with_handler(
             RouteKey::InputDeviceInstancePatch,
             action(InputDeviceAction::ConfigureInstance),
         )
@@ -1272,7 +1276,7 @@ fn switchover_handler(
     ))
 }
 
-const REDUNDANCY_REGISTRY_ADAPTER_ID: u8 = 0;
+pub(crate) const REDUNDANCY_REGISTRY_ADAPTER_ID: u8 = 0;
 
 #[inline(never)]
 fn wire_settings_home_assistant(
