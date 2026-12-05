@@ -209,9 +209,7 @@ fn write_part(
         send_twice(c, scope.frame(part.set(), address))
     });
     if let Err(error) = written {
-        let refused_whole = matches!(error, SemanticDaliError::Conflict(_));
-        let pair_left = pairs_begun > u32::from(refused_whole);
-        return PartProof { pair_left, seen: None, outcome: Err(error) };
+        return PartProof { pair_left: pairs_begun > 0, seen: None, outcome: Err(error) };
     }
     let (seen, outcome) = match send(controller, scope.frame(part.query(), address), true) {
         Err(error) => (None, Err(error)),

@@ -15,6 +15,7 @@ use dali2rust_dali_runtime::runtime::executor::dev103::set_event_priority_verifi
 use dali2rust_dali_runtime::runtime::executor::helpers::{
     VERIFY_FAILED_MESSAGE, VERIFY_UNANSWERED_MESSAGE,
 };
+use dali2rust_platform::dali::TransferOutcome;
 use dali2rust_test_support::StoppedClock;
 
 const SHORT: u8 = 0;
@@ -128,6 +129,40 @@ fn a_byte_the_device_did_not_take_fails_and_carries_what_it_holds() {
     let (proof, _) = write(INSTANCE, only_103(0x00), &reserved);
     assert_eq!(refusal(&proof), VERIFY_FAILED_MESSAGE);
     assert_eq!(proof.seen.part_103, None, "a byte outside Table 6 is not a value");
+}
+
+// IEC 62386-101 §9.2
+#[test]
+fn a_pair_destroyed_on_the_wire_counts_even_when_the_rerun_stops_before_its_own() {
+    let transport = Arc::new(Mutex::new(MockDaliTransport::new()));
+    let mut controller = DaliController::new(Arc::clone(&transport), Box::new(StoppedClock::at(0)));
+    for outcome in [
+        TransferOutcome::Answer(0x7F),
+        TransferOutcome::NoAnswer,
+        TransferOutcome::Answer(0x00),
+        TransferOutcome::NoAnswer,
+        TransferOutcome::Collision,
+        TransferOutcome::NoAnswer,
+        TransferOutcome::Answer(0x55),
+    ] {
+        transport.lock().expect("mock lock").script_frame24_outcome(outcome);
+    }
+    let proof = set_manual_config_verified(&mut controller, SHORT, INSTANCE, only_103(0x00));
+    assert_eq!(refusal(&proof), VERIFY_FAILED_MESSAGE);
+    assert_eq!((proof.touched, proof.seen.part_103), (MANUAL_CONFIG_WRITTEN_103, None));
+    let frames = transport.lock().expect("mock lock").sent_frames24();
+    let expected = [
+        INSTANCE_CAPABILITY_103, dtr0(0x00), DTR0_READ, INSTANCE_SET_103, INSTANCE_SET_103, dtr0(0x00), DTR0_READ,
+    ];
+    assert_eq!(frames, expected);
+}
+
+#[test]
+fn the_device_has_no_3xx_byte_and_none_is_sent() {
+    let wanted = ManualConfigBytes { part_103: None, part_3xx: Some(0), feature: None };
+    let (proof, frames) = write(DEVICE, wanted, &[]);
+    assert_eq!((proof.outcome, proof.touched), (Ok(()), 0));
+    assert_eq!(frames, Vec::<[u8; 3]>::new());
 }
 
 #[test]

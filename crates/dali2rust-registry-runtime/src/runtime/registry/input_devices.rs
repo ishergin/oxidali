@@ -59,7 +59,7 @@ impl ManualConfigRead {
     }
 
     fn absorb(&mut self, read: &Self, written: u8, now_ms: u64) -> bool {
-        let before = *self;
+        let before = self.bytes();
         for (slot, seen, bit) in [
             (&mut self.part_103, read.part_103, MANUAL_CONFIG_WRITTEN_103),
             (&mut self.part_3xx, read.part_3xx, MANUAL_CONFIG_WRITTEN_3XX),
@@ -74,7 +74,11 @@ impl ManualConfigRead {
         if written != 0 || read.part_103.is_some() {
             self.read_at_ms = Some(now_ms);
         }
-        before != *self
+        before != self.bytes()
+    }
+
+    const fn bytes(&self) -> [Option<u8>; 3] {
+        [self.part_103, self.part_3xx, self.feature]
     }
 }
 
@@ -838,6 +842,7 @@ impl RegistryStore {
         let Some(record) = g.input_devices.get_mut(&(adapter_id, short_address)) else {
             return false;
         };
+        let instances_before = record.instances.len();
         let held = match instance_number {
             None => &mut record.manual_config,
             Some(number) => match record.instance_mut_or_declare(number) {
@@ -849,14 +854,15 @@ impl RegistryStore {
         if written != 0 {
             record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
         }
+        let declared = record.instances.len() != instances_before;
         if moved {
             g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         }
         drop(g);
-        if instance_number.is_some() {
+        if declared {
             self.dirty.mark_input_devices_dirty();
         }
-        moved
+        moved || declared
     }
 
     pub(crate) fn patch_input_device_metadata(
