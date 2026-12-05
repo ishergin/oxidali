@@ -694,7 +694,6 @@ declare_bus_payloads! {
         pub event_priority: Option<u8>,
         pub instance_groups: [Option<Option<u8>>; 3],
         pub timers: [Option<u8>; 4],
-        pub manual_config_active: Option<bool>,
         pub feedback_opcode_map: Option<u8>,
         pub feedback_capability: Option<u8>,
         pub feedback_colour_capability: Option<u8>,
@@ -717,7 +716,6 @@ declare_bus_payloads! {
         event_priority: Some(5),
         instance_groups: [Some(Some(31)); 3],
         timers: [Some(u8::MAX); 4],
-        manual_config_active: Some(true),
         feedback_opcode_map: Some(2),
         feedback_capability: Some(u8::MAX),
         feedback_colour_capability: Some(63),
@@ -1092,6 +1090,25 @@ declare_bus_payloads! {
         device_status: Some(u8::MAX),
     };
 
+    pub struct Dali103ManualConfigReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub instance_number: Option<u8>,
+        pub part_103: Option<u8>,
+        pub part_3xx: Option<u8>,
+        pub feature: Option<u8>,
+        pub written: u8,
+    }
+    budget = Dali103ManualConfigReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        instance_number: Some(31),
+        part_103: Some(u8::MAX),
+        part_3xx: Some(u8::MAX),
+        feature: Some(u8::MAX),
+        written: u8::MAX,
+    };
+
 }
 
 impl DaliInputManualConfigEvent {
@@ -1106,6 +1123,10 @@ impl DaliInputManualConfigEvent {
         [self.short_address, previous]
     }
 }
+
+pub const MANUAL_CONFIG_WRITTEN_103: u8 = 1 << 0;
+pub const MANUAL_CONFIG_WRITTEN_3XX: u8 = 1 << 1;
+pub const MANUAL_CONFIG_WRITTEN_FEATURE: u8 = 1 << 2;
 
 pub const APPLICATION_ACTIVE_UNMOVED: u8 = 0;
 pub const APPLICATION_ACTIVE_MOVED_BY_COMMAND: u8 = 1;

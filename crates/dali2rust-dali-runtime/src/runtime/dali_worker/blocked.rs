@@ -240,6 +240,7 @@ fn is_untallied_operation(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103IdentifyCommand(_)
             | BusCommandPayload::Dali103FeedbackConfigureCommand(_)
             | BusCommandPayload::Dali103ApplicationControllerSetCommand(_)
+            | BusCommandPayload::Dali103ManualConfigSetCommand(_)
             | BusCommandPayload::DaliGroupPresenceProbeCommand(_)
     )
 }
@@ -307,6 +308,7 @@ fn bus_unit_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::Dali103InstanceConfigureCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103IdentifyCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103ApplicationControllerSetCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103ManualConfigSetCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103FeedbackConfigureCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103FeedbackDriveCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103InstanceActionCommand(cmd) => Some(cmd.registry_adapter_id),

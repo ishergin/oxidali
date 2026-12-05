@@ -54,7 +54,7 @@ pub use state::{
 pub use wire::{DaliCommandPayload, DaliConfirmationPayload, DaliEventPayload};
 
 pub use commands::{
-    Dali103ApplicationControllerSetCommand,
+    Dali103ApplicationControllerSetCommand, Dali103ManualConfigSetCommand,
     Dali103CommissionCommand, Dali103FeedbackConfigureCommand, Dali103FeedbackDriveCommand,
     Dali103IdentifyCommand, Dali103InstanceActionCommand, Dali103InstanceConfigureCommand,
     FeedbackPatchField, InstancePatchField,
@@ -153,7 +153,8 @@ pub use events::{
     BusHealthVerdict, BusUnitIdentificationObservedEvent, BusUnitNvmObservedEvent,
     BusUnitQuiescenceObservedEvent, DaliLevelTransitionAppliedEvent,
     Dali103ApplicationControlObservedEvent,
-    Dali103DeviceConfiguredEvent,
+    Dali103DeviceConfiguredEvent, Dali103ManualConfigReadEvent,
+    MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
     Dali103InstanceConfiguredEvent,
     Dali103ScanProgressEvent,
     Dali103ScanStartedEvent,

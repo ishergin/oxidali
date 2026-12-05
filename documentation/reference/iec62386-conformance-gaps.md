@@ -207,21 +207,28 @@ supersedes both.
 
 ## 15. Input devices
 
-### 15.4 Part 333 manual configuration is heard and read, not managed — `GAP`
+### 15.4 Part 333 manual configuration: what is not managed — `MINOR`
 
-The manual configuration event (333 §9.3) is decoded, fires the rules trigger
-`manual config changed` and dates the record of every address it names. The scan reads
-each instance's `manualConfigInstance103` and, when that is 0, `manualConfigInstance3xx`
-(`manual_config_active`). Not read or sent:
-- `manualConfigDevice` (device feature addressing), so a device-level variable under
-  local control — the short address, the device groups — is not shown;
-- `QUERY MANUAL CONFIGURATION FEATURE 3xx`, the feature variables of an instance, among
-  them the Part 332 indication the product writes;
-- `SET MANUAL CONFIGURATION`, so the product cannot hand a variable back to the bus;
-- the capability queries and `QUERY ANY MANUAL CONFIGURATION ENABLED`.
+The scan reads the manual configuration bytes of the device and of each instance, and
+the product writes them with `SET MANUAL CONFIGURATION` behind the capability query
+([input devices](../product-design/rest-api/resources/input-devices.md)). What is left:
 
-A write to a variable under local control is still sent; the device discards it
-(§9.4.5.1), and the product's read-back reports the value did not land.
+- A write to a variable under local control is still sent; the device discards it
+  (333 §9.4.5.1), and the product's read-back reports the value did not land. The
+  product does not refuse the write beforehand from the bytes it holds, which may be
+  stale.
+- The manual configuration event (333 §9.3) dates the record and fires the rules
+  trigger; it does not re-read the bytes, which stay as the last scan or write left them.
+- `QUERY ANY MANUAL CONFIGURATION ENABLED` is not sent — `ACCEPTED`: its NO is silence,
+  which a lost frame also gives, and the per-part queries the scan sends say which
+  variable.
+- A write that changes the short-address bit of `manualConfigDevice` is refused —
+  `ACCEPTED`: released, the device sets its short address to MASK (333 §9.4.5.2); taken,
+  it adopts the address its own means say (§9.4.3.4). Either way it leaves the address the
+  registry knows, and re-addressing is commissioning's job.
+- A type or feature part answering 0xFF reads as unknown and cannot be written —
+  `ACCEPTED`: MASK is never taken as a value, and no part published so far declares all
+  eight variables.
 
 ## 16. Control gear never speaks unbidden
 

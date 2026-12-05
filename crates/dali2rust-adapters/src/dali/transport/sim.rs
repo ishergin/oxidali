@@ -20,6 +20,7 @@ pub use dali2rust_gear_model::{GearSpec, DEFAULT_RESERVED_SHORT_ADDRESSES};
 use dali2rust_gear_model::input_device::{
     DeviceFleet, FeedbackDialect, FeedbackSpec, InputDeviceSpec, InstanceSpec,
 };
+use dali2rust_gear_model::manual_config::ManualConfigSpec;
 
 const HOST_RNG_SEED: u32 = 0x00C0_FFEE;
 
@@ -257,12 +258,14 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
             short_address: Some(0),
             random_address: 0x0A11CE,
             application_controller: false,
+            manual_config: None,
             instances: (0..8).map(|_| button(FeedbackDialect::DiiaCorrected)).collect(),
         },
         InputDeviceSpec {
             short_address: Some(1),
             random_address: 0x0B0B00,
             application_controller: true,
+            manual_config: Some(SWITCH_LOCAL_CONTROL),
             instances: (0..4).map(|_| button(FeedbackDialect::Ed1)).collect(),
         },
     ]);
@@ -277,6 +280,9 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
 }
 
 const SWITCH_WITH_CONTROLLER: usize = 1;
+// IEC 62386-333 Table 5, Table 6
+const SWITCH_LOCAL_CONTROL: ManualConfigSpec =
+    ManualConfigSpec { device: 0x10, instance_103: 0x10, instance_3xx: 0x01, feature: 0x00 };
 const EVENT_SCHEME_DEVICE_INSTANCE: u8 = 2;
 const EVENT_FILTER_BUTTON_EDGES: u8 = 0x03;
 

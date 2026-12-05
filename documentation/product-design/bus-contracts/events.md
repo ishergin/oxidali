@@ -34,7 +34,7 @@
 | Результаты DALI | [ниже](#результаты-dali) | `DaliWorker`; recall сцены — и sniffer translator; синтетический исход ячейки применения с ошибкой — оркестратор | по виду | по виду |
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
-| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent` | `DaliWorker` | реестр | **required** |
+| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent` | `DaliWorker` | реестр | **required** |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
@@ -184,11 +184,11 @@
   [`../runtime-modules/display/README.md`](../runtime-modules/display/README.md).
 
 Результаты команд Part 103 (`Dali103Scan*`, `Dali103InstanceConfiguredEvent`,
-`Dali103DeviceConfiguredEvent`)
-реестр проецирует в записи устройств ввода. `manual_config_active` в
-`Dali103InstanceConfiguredEvent` несёт скан; `None` — скан значения не узнал или событие
-его не несёт (событие настройки), и реестр оставляет прежнее значение. Что значит само
-значение — в [ресурсе](../rest-api/resources/input-devices.md).
+`Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`)
+реестр проецирует в записи устройств ввода. `Dali103ManualConfigReadEvent` несёт байты
+ручной настройки Part 333 устройства (`instance_number` — `None`) или инстанса; `written`
+называет части, чья пара ушла на провод, у скана он 0. Как реестр кладёт байты и что они
+значат — в [ресурсе](../rest-api/resources/input-devices.md).
 `Dali103DeviceConfiguredEvent` несёт байт `QUERY DEVICE STATUS`, прочитанный после записи
 переменной уровня устройства; реестр кладёт его в запись и отсчитывает окно NVM.
 

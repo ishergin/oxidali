@@ -150,6 +150,9 @@ REFUSED_ROUTES = (
     (POST, re.compile(r"adapters/[0-9]+/input-devices/[0-9]+/application-controller"),
      "switching a unit's application controller rewrites its NVM, which no restore writes "
      "back, and a disabled wall switch stops driving its lamps"),
+    (PATCH, re.compile(r"adapters/[0-9]+/input-devices/[0-9]+(/instances/[0-9]+)?/manual-config"),
+     "a manual-configuration write rewrites which variables a control device keeps under "
+     "local control, in its NVM, which no restore writes back"),
     (PUT, re.compile(r"config/slices/.+"),
      "a slice import replaces a persisted part of the installation's configuration whole"),
     (PATCH, re.compile(r"adapters/[0-9]+/physical-devices/[0-9]+/memory-luminaire"),

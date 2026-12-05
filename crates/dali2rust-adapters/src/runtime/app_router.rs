@@ -794,34 +794,23 @@ fn wire_input_device_actions(
         };
         Box::new(InputDeviceActionHandler::new(bus, Arc::clone(state), Arc::clone(op_read), kind))
     };
-    builder
-        .with_handler(RouteKey::InputDevicesScan, action(InputDeviceAction::Scan))
-        .with_handler(
-            RouteKey::InputDevicesCommission,
-            action(InputDeviceAction::Commission),
-        )
-        .with_handler(
-            RouteKey::InputDeviceIdentify,
-            action(InputDeviceAction::Identify),
-        )
-        .with_handler(
-            RouteKey::InputDeviceApplicationController,
-            action(InputDeviceAction::SetApplicationController),
-        )
-        .with_handler(
-            RouteKey::InputDeviceInstancePatch,
-            action(InputDeviceAction::ConfigureInstance),
-        )
-        .with_handler(
-            RouteKey::InputDeviceFeedbackPatch,
-            action(InputDeviceAction::ConfigureFeedback),
-        )
-        .with_handler(
-            RouteKey::InputDevicePatch,
-            action(InputDeviceAction::PatchMetadata),
-        )
-        .with_handler(RouteKey::InputDeviceDelete, action(InputDeviceAction::Forget))
+    INPUT_DEVICE_ACTION_ROUTES
+        .iter()
+        .fold(builder, |builder, (route, kind)| builder.with_handler(*route, action(*kind)))
 }
+
+const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 10] = [
+    (RouteKey::InputDevicesScan, InputDeviceAction::Scan),
+    (RouteKey::InputDevicesCommission, InputDeviceAction::Commission),
+    (RouteKey::InputDeviceIdentify, InputDeviceAction::Identify),
+    (RouteKey::InputDeviceApplicationController, InputDeviceAction::SetApplicationController),
+    (RouteKey::InputDeviceManualConfig, InputDeviceAction::SetDeviceManualConfig),
+    (RouteKey::InputDeviceInstanceManualConfig, InputDeviceAction::SetInstanceManualConfig),
+    (RouteKey::InputDeviceInstancePatch, InputDeviceAction::ConfigureInstance),
+    (RouteKey::InputDeviceFeedbackPatch, InputDeviceAction::ConfigureFeedback),
+    (RouteKey::InputDevicePatch, InputDeviceAction::PatchMetadata),
+    (RouteKey::InputDeviceDelete, InputDeviceAction::Forget),
+];
 
 pub(crate) struct RulesHttpDeps {
     pub state: Arc<dyn dali2rust_api::http::rules_state::RulesHttpState>,

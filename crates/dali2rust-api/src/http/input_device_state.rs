@@ -43,8 +43,24 @@ pub struct InstanceDto {
     pub instance_groups: Vec<ReadValueDto<Option<u8>>>,
     pub timers: Vec<ReadValueDto<u8>>,
     pub manual_config_active: Option<bool>,
+    pub manual_config: InstanceManualConfigDto,
     pub feedback: FeedbackDto,
     pub runtime: InstanceRuntimeDto,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct InstanceManualConfigDto {
+    pub instance_103: Option<u8>,
+    pub instance_3xx: Option<u8>,
+    pub feature: Option<u8>,
+    pub read_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct DeviceManualConfigDto {
+    pub device: Option<u8>,
+    pub feature: Option<u8>,
+    pub read_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -80,6 +96,7 @@ pub struct InputDeviceDto {
     pub now_ms: u64,
     pub nvm_settling_until_ms: Option<u64>,
     pub manual_config_changed_at_ms: Option<u64>,
+    pub manual_config: DeviceManualConfigDto,
     pub redundancy_peer: bool,
     pub instances: Vec<InstanceDto>,
 }

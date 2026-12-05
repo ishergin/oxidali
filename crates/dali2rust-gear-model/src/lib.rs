@@ -5,6 +5,7 @@ pub mod metering;
 pub mod rng;
 pub mod switching;
 pub mod input_device;
+pub mod manual_config;
 
 #[cfg(test)]
 mod tests;

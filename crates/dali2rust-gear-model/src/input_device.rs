@@ -4,6 +4,8 @@ use dali2rust_domain::dali::dev103::{
 };
 use dali2rust_platform::dali::TransferOutcome;
 
+use crate::manual_config::{ManualConfigSpec, ManualConfigState};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeedbackDialect {
     DiiaCorrected,
@@ -28,6 +30,7 @@ pub struct InputDeviceSpec {
     pub short_address: Option<u8>,
     pub random_address: u32,
     pub application_controller: bool,
+    pub manual_config: Option<ManualConfigSpec>,
     pub instances: Vec<InstanceSpec>,
 }
 
@@ -67,14 +70,16 @@ struct InstanceState {
     timers: [u8; 4],
     feedback: Option<FeedbackState>,
     occupancy: u8,
+    manual: Option<ManualConfigState>,
 }
 
 pub const T_SHORT_MIN_UNITS: u8 = 5;
 pub const T_DOUBLE_MIN_UNITS: u8 = 5;
 
 impl InstanceState {
-    fn new(spec: &InstanceSpec) -> Self {
+    fn new(spec: &InstanceSpec, manual: Option<ManualConfigSpec>) -> Self {
         Self {
+            manual: manual.map(ManualConfigState::of_instance),
             instance_type: spec.instance_type,
             enabled: true,
             scheme: 0,
@@ -97,6 +102,7 @@ struct DeviceState {
     device_groups: u32,
     application_controller: bool,
     application_active: bool,
+    manual: Option<ManualConfigState>,
     instances: Vec<InstanceState>,
 }
 
@@ -122,7 +128,12 @@ impl DeviceFleet {
                 device_groups: 0,
                 application_controller: spec.application_controller,
                 application_active: spec.application_controller,
-                instances: spec.instances.iter().map(InstanceState::new).collect(),
+                manual: spec.manual_config.map(ManualConfigState::of_device),
+                instances: spec
+                    .instances
+                    .iter()
+                    .map(|instance| InstanceState::new(instance, spec.manual_config))
+                    .collect(),
             })
             .collect();
         Self {
@@ -381,7 +392,7 @@ fn device_or_instance(
     twice_armed: bool,
 ) -> Reply {
     match instance {
-        InstanceAddress::FeatureDevice => Reply::Silent,
+        InstanceAddress::FeatureDevice => manual_device_command(device, opcode, dtr[0], twice_armed),
         InstanceAddress::Device => on_device_command(device, opcode, dtr, twice_armed),
         InstanceAddress::Number(n) => {
             with_instances(device, |i| i.0 == usize::from(n), opcode, dtr, twice_armed, false)
@@ -416,6 +427,32 @@ fn device_or_instance(
             with_instances(device, |_| true, opcode, dtr, twice_armed, true)
         }
     }
+}
+
+// IEC 62386-333 Table 9
+const MANUAL_CONFIG_LAST_OPCODE: u8 = 0x0F;
+const MANUAL_SHORT_ADDRESS: u8 = 1 << 0;
+
+fn manual_reply(
+    manual: Option<&mut ManualConfigState>,
+    opcode: u8,
+    dtr0: u8,
+    twice_armed: bool,
+) -> Reply {
+    manual
+        .and_then(|state| state.command(opcode, dtr0, twice_armed))
+        .map_or(Reply::Silent, Reply::Value)
+}
+
+// IEC 62386-333 §9.4.5.2
+fn manual_device_command(device: &mut DeviceState, opcode: u8, dtr0: u8, twice_armed: bool) -> Reply {
+    let held = |device: &DeviceState| device.manual.is_some_and(|m| m.part_103() & MANUAL_SHORT_ADDRESS != 0);
+    let before = held(device);
+    let reply = manual_reply(device.manual.as_mut(), opcode, dtr0, twice_armed);
+    if before && !held(device) {
+        device.short_address = None;
+    }
+    reply
 }
 
 const STATUS_SHORT_ADDRESS_MASK: u8 = 1 << 2;
@@ -472,10 +509,12 @@ fn with_instances(
         .collect();
     let mut answers: Vec<u8> = Vec::new();
     for n in selected {
-        let reply = if feature {
+        let reply = if feature && opcode <= MANUAL_CONFIG_LAST_OPCODE {
+            manual_reply(device.instances[n].manual.as_mut(), opcode, dtr[0], twice_armed)
+        } else if feature {
             feedback_command(&mut device.instances, n, opcode, dtr[0], twice_armed)
         } else {
-            instance_command(device, n, opcode, dtr[0], twice_armed)
+            bus_instance_command(device, n, opcode, dtr[0], twice_armed)
         };
         match reply {
             Reply::Value(v) => answers.push(v),
@@ -488,6 +527,34 @@ fn with_instances(
         [only] => Reply::Value(*only),
         _ => Reply::Yes,
     }
+}
+
+// IEC 62386-333 §9.4.5.1, Table 6
+fn write_is_under_local_control(inst: &InstanceState, opcode: u8) -> bool {
+    let variable_bit = match opcode {
+        0x64 => 0,
+        0x65 => 1,
+        0x66 => 2,
+        0x62 | 0x63 => 3,
+        0x61 => 4,
+        0x68 => 5,
+        0x67 => 6,
+        _ => return false,
+    };
+    inst.manual.is_some_and(|manual| manual.part_103() & (1 << variable_bit) != 0)
+}
+
+fn bus_instance_command(
+    device: &mut DeviceState,
+    n: usize,
+    opcode: u8,
+    dtr0: u8,
+    twice_armed: bool,
+) -> Reply {
+    if twice_armed && write_is_under_local_control(&device.instances[n], opcode) {
+        return Reply::Silent;
+    }
+    instance_command(device, n, opcode, dtr0, twice_armed)
 }
 
 fn instance_command(
@@ -727,6 +794,7 @@ mod tests {
             short_address: Some(0),
             random_address: 0x123456,
             application_controller: false,
+            manual_config: None,
             instances: vec![
                 InstanceSpec {
                     instance_type: 1,
@@ -758,6 +826,7 @@ mod tests {
             short_address: Some(5),
             random_address: 1,
             application_controller: false,
+            manual_config: None,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }]);
         fleet.devices[0].instances[0].filter[0] = 0x03;
@@ -862,6 +931,7 @@ mod tests {
             short_address: Some(0),
             random_address: 1,
             application_controller: false,
+            manual_config: None,
             instances: (0..2)
                 .map(|_| InstanceSpec {
                     instance_type: 1,
@@ -886,6 +956,7 @@ mod tests {
             short_address: Some(0),
             random_address: 1,
             application_controller,
+            manual_config: None,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }])
     }
@@ -923,5 +994,33 @@ mod tests {
         fleet.exchange24(enable, false);
         assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceCapabilities), true), TransferOutcome::Answer(0x02));
         assert_eq!(fleet.exchange24(device_frame(Device103Command::QueryDeviceStatus), true), TransferOutcome::Answer(0x00));
+    }
+
+    // IEC 62386-333 §9.4.5.1
+    #[test]
+    fn a_write_to_a_variable_under_local_control_is_discarded_until_it_is_handed_back() {
+        let spec = ManualConfigSpec { device: 0, instance_103: 0x10, instance_3xx: 0, feature: 0 };
+        let mut fleet = DeviceFleet::new(vec![InputDeviceSpec {
+            short_address: Some(0),
+            random_address: 1,
+            application_controller: false,
+            manual_config: Some(spec),
+            instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
+        }]);
+        let twice = |fleet: &mut DeviceFleet, bytes: [u8; 3]| {
+            fleet.exchange24(bytes, false);
+            fleet.exchange24(bytes, false);
+        };
+        let priority = |fleet: &mut DeviceFleet| fleet.exchange24([0x01, 0x00, 0x84], true);
+
+        fleet.exchange24([0xC1, 0x30, 0x04], false);
+        twice(&mut fleet, [0x01, 0x00, 0x61]);
+        assert_eq!(priority(&mut fleet), TransferOutcome::Answer(3), "held locally, the write is dropped");
+
+        fleet.exchange24([0xC1, 0x30, 0x00], false);
+        twice(&mut fleet, [0x01, 0x20, 0x00]);
+        fleet.exchange24([0xC1, 0x30, 0x04], false);
+        twice(&mut fleet, [0x01, 0x00, 0x61]);
+        assert_eq!(priority(&mut fleet), TransferOutcome::Answer(4));
     }
 }

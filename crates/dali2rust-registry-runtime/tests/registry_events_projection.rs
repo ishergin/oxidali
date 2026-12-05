@@ -1681,6 +1681,46 @@ fn instance_facts_reach_the_read_model_and_only_a_write_stamps_settling() {
     );
 }
 
+fn manual_config_read(
+    instance_number: Option<u8>,
+    bytes: [Option<u8>; 3],
+    written: u8,
+) -> dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
+    dali2rust_contracts::msg::Dali103ManualConfigReadEvent {
+        registry_adapter_id: 0,
+        short_address: 4,
+        instance_number,
+        part_103: bytes[0],
+        part_3xx: bytes[1],
+        feature: bytes[2],
+        written,
+    }
+}
+
+fn publish_manual_config_and_settle(
+    publisher: &dali2rust_bus::BusPublisher,
+    store: &RegistryStore,
+    corr: u64,
+    event: dali2rust_contracts::msg::Dali103ManualConfigReadEvent,
+) {
+    let origin = Some(dali2rust_contracts::msg::Origin::Api);
+    publish_event(publisher, dali2rust_contracts::bus::event_envelope(
+        SOURCE_ID_UNSPECIFIED, corr, BUS_TID, origin, event));
+    let marker = dali2rust_contracts::msg::Dali103InstanceConfiguredEvent {
+        instance_status: Some(u8::try_from(corr).expect("small correlation")),
+        ..configured_base(4, 0)
+    };
+    publish_event(publisher, dali2rust_contracts::bus::event_envelope(
+        SOURCE_ID_UNSPECIFIED, corr, BUS_TID, origin, marker));
+    wait_until(
+        || store.input_device_detail(0, 4).is_some_and(|d| {
+            d.instances.first().is_some_and(|i| u64::from(i.instance_status.unwrap_or(0)) == corr)
+        }),
+        Duration::from_millis(500),
+    );
+}
+
+// IEC 62386-333 §9.4.3.2
 #[test]
 fn the_manual_configuration_state_lands_only_when_the_device_answered() {
     let store = Arc::new(RegistryStore::with_adapter_count(1));
@@ -1692,31 +1732,60 @@ fn the_manual_configuration_state_lands_only_when_the_device_answered() {
             .input_device_detail(0, 4)
             .and_then(|d| d.instances.first().map(|i| i.manual_config_active))
     };
-    let probe = |corr, manual_config_active, instance_status| {
-        let event = dali2rust_contracts::msg::Dali103InstanceConfiguredEvent {
-            manual_config_active,
-            instance_status: Some(instance_status),
-            ..configured_base(4, 0)
-        };
-        let origin = Some(dali2rust_contracts::msg::Origin::Api);
-        publish_event(&publisher, dali2rust_contracts::bus::event_envelope(
-            SOURCE_ID_UNSPECIFIED, corr, BUS_TID, origin, event));
-        wait_until(
-            || store.input_device_detail(0, 4).is_some_and(|d| {
-                d.instances.first().is_some_and(|i| i.instance_status == Some(instance_status))
-            }),
-            Duration::from_millis(500),
-        );
+    let scanned = |corr, bytes| {
+        publish_manual_config_and_settle(&publisher, &store, corr, manual_config_read(Some(0), bytes, 0));
     };
 
-    probe(2, None, 1);
+    scanned(2, [None, None, None]);
     assert_eq!(state(), Some(None), "never answered reads unknown, never false");
-    probe(3, Some(true), 2);
-    assert_eq!(state(), Some(Some(true)));
-    probe(4, None, 3);
+    scanned(3, [Some(0), None, None]);
+    assert_eq!(state(), Some(None), "a 103 part of 0 says nothing about a 3xx part nobody read");
+    scanned(4, [Some(0), Some(0), None]);
+    assert_eq!(state(), Some(Some(false)), "an unread feature part does not hold the answer back");
+    scanned(5, [Some(0), Some(0), Some(2)]);
+    assert_eq!(state(), Some(Some(true)), "a feature variable alone");
+    scanned(6, [None, None, None]);
     assert_eq!(state(), Some(Some(true)), "a scan the device stayed silent to keeps what it said");
-    probe(5, Some(false), 4);
-    assert_eq!(state(), Some(Some(false)));
+    scanned(7, [Some(8), Some(0), Some(0)]);
+    assert_eq!(state(), Some(Some(true)), "a 103 variable alone");
+    scanned(8, [Some(0), Some(4), Some(0)]);
+    assert_eq!(state(), Some(Some(true)), "a 3xx variable alone");
+}
+
+#[test]
+fn a_written_part_lands_as_read_back_even_when_unknown_and_opens_the_settling_window() {
+    let store = Arc::new(RegistryStore::with_adapter_count(1));
+    let counters = Arc::new(RegistryWorkerCounters::default());
+    let (publisher, _ev, _host) = spawn_registry_stack(Arc::clone(&store), Arc::clone(&counters));
+    publish_scan(&publisher, scan_progress(4, false));
+    let detail = || store.input_device_detail(0, 4).expect("scanned");
+    let written_103 = dali2rust_contracts::msg::MANUAL_CONFIG_WRITTEN_103;
+
+    publish_manual_config_and_settle(&publisher, &store, 2, manual_config_read(None, [Some(3), None, Some(1)], 0));
+    assert_eq!((detail().manual_config.part_103, detail().manual_config.feature), (Some(3), Some(1)));
+    assert_eq!(detail().nvm_settling_until_ms, None, "a read opens no window");
+
+    publish_manual_config_and_settle(&publisher, &store, 3, manual_config_read(None, [None, None, None], written_103));
+    assert_eq!(detail().manual_config.part_103, None, "a write nobody read back is unknown, not as it was");
+    assert_eq!(detail().manual_config.feature, Some(1), "a part the write did not touch stays");
+    assert!(detail().nvm_settling_until_ms.is_some());
+
+    publish_manual_config_and_settle(&publisher, &store, 4, manual_config_read(Some(0), [Some(0), None, None], written_103));
+    assert_eq!(detail().instances[0].manual_config.part_103, Some(0));
+
+    publish_manual_config_and_settle(&publisher, &store, 5, manual_config_read(Some(0), [Some(0), Some(4), None], 0));
+    publish_manual_config_and_settle(&publisher, &store, 6, manual_config_read(Some(0), [None, None, None], written_103));
+    let instance = detail().instances[0];
+    assert_eq!((instance.manual_config.part_103, instance.manual_config.part_3xx), (None, Some(4)));
+    assert_eq!(instance.manual_config_active, Some(true), "a part still known to hold a variable keeps the answer");
+    assert!(instance.manual_config.read_at_ms.is_some());
+
+    publish_manual_config_and_settle(&publisher, &store, 7, manual_config_read(Some(0), [Some(0), Some(0), None], 0));
+    assert_eq!(detail().instances[0].manual_config_active, Some(false));
+    publish_manual_config_and_settle(&publisher, &store, 8, manual_config_read(Some(0), [None, None, None], written_103));
+    let instance = detail().instances[0];
+    assert_eq!((instance.manual_config.part_103, instance.manual_config.part_3xx), (None, Some(0)));
+    assert_eq!(instance.manual_config_active, None, "an unknown 103 byte may hold a variable");
 }
 
 fn scan_progress(short_address: u8, presence_unproven: bool)
@@ -1908,7 +1977,6 @@ fn configured_base(short_address: u8, instance_number: u8) -> dali2rust_contract
         event_priority: None,
         instance_groups: [None; 3],
         timers: [None; 4],
-        manual_config_active: None,
         feedback_opcode_map: None,
         feedback_capability: None,
         feedback_colour_capability: None,

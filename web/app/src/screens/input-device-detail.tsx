@@ -14,6 +14,7 @@ import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } f
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
+import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
 
@@ -500,12 +501,7 @@ function InstancePanel({
           )}
         </Card>
       )}
-      {inst.manual_config_active && (
-        <div class="warnbar span2">
-          Manual configuration is active on this instance (Part 333) — writes to these
-          variables are discarded by the device, silently.
-        </div>
-      )}
+      <InstanceManualConfig short={short} inst={inst} reload={refresh} />
       {schemeBad && (
         <div class="warnbar span2">
           The event scheme reverted on the device: its events no longer name it, so no rule
@@ -739,6 +735,7 @@ export function InputDeviceDetailScreen({
                     reload={reload}
                   />
                 )}
+              <DeviceManualConfig short={short} d={d} reload={reload} />
             </>
           )}
         </Card>

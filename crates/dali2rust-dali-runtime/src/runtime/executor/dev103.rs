@@ -1,9 +1,8 @@
 use dali2rust_domain::dali::controller::{DaliApplicationController, Frame24Fault};
 use dali2rust_contracts::msg::Dali103InstanceAction;
-use dali2rust_domain::dali::dev103::bus_unit::ANSWER_MASK;
 use dali2rust_domain::dali::dev103::{
     instance_type, Button301Command, Device103Address, Device103Command, EventScheme,
-    InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress, Manual333Command,
+    InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress,
     Occupancy303Command, ShortAddressOperand, Special103Command, MAX_INSTANCE_INDEX,
     MAX_SHORT_ADDRESS,
 };
@@ -13,6 +12,7 @@ use crate::runtime::executor::helpers::{
     PREEMPTED_MESSAGE, TRANSPORT_ERROR_MESSAGE, VERIFY_CONTENDED_MESSAGE, VERIFY_FAILED_MESSAGE,
     VERIFY_UNANSWERED_MESSAGE,
 };
+use super::dev103_manual::{read_manual_config, ManualConfigBytes, ManualConfigScope};
 use crate::runtime::executor::SemanticDaliError;
 
 pub const TRANSPORT_UNSUPPORTED_24BIT: &str = "transport_unsupported_24bit";
@@ -32,9 +32,6 @@ const DEVICE_STATUS_DEFINED: u8 = 0x7F;
 
 const NO_APPLICATION_CONTROLLER: &str = "no_application_controller";
 const CAPABILITIES_UNANSWERED: &str = "capabilities_unanswered";
-
-// IEC 62386-333 Table 6
-const MANUAL_CONFIG_103_MAX: u8 = 0x7F;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedDevice {
@@ -208,13 +205,14 @@ pub struct DeviceDeclarations {
     pub capabilities: Option<u8>,
     pub status: Option<u8>,
     pub version_number: Option<u8>,
+    pub manual_config: ManualConfigBytes,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct InstanceFacts {
     pub status: Option<u8>,
     pub resolution: Option<u8>,
-    pub manual_config_active: Option<bool>,
+    pub manual_config: ManualConfigBytes,
 }
 
 fn read_device_facts(
@@ -237,14 +235,16 @@ fn read_device_facts(
         Device103Command::QueryVersionNumber.frame(address),
         contended,
     )?;
+    let manual_config = read_manual_config(controller, address, ManualConfigScope::Device, contended)?;
     Ok(DeviceDeclarations {
         capabilities,
         status,
         version_number,
+        manual_config,
     })
 }
 
-fn read_declared(
+pub(super) fn read_declared(
     controller: &mut impl DaliApplicationController,
     frame: ForwardFrame24,
     contended: &mut bool,
@@ -281,32 +281,13 @@ fn read_instance_facts(
     } else {
         None
     };
-    let manual_config_active = read_manual_config(controller, address, instance_number, contended)?;
+    let scope = ManualConfigScope::Instance(instance_number);
+    let manual_config = read_manual_config(controller, address, scope, contended)?;
     Ok(InstanceFacts {
         status,
         resolution,
-        manual_config_active,
+        manual_config,
     })
-}
-
-// IEC 62386-333 §11.12.5, §11.12.6
-fn read_manual_config(
-    controller: &mut impl DaliApplicationController,
-    address: Device103Address,
-    instance_number: u8,
-    contended: &mut bool,
-) -> Result<Option<bool>, SemanticDaliError> {
-    let feature = InstanceAddress::FeatureNumber(instance_number);
-    let query_103 = Manual333Command::QueryManualConfig103.frame(address, feature);
-    let part_103 = read_declared(controller, query_103, contended)?
-        .filter(|variables| *variables <= MANUAL_CONFIG_103_MAX);
-    if part_103 != Some(0) {
-        return Ok(part_103.map(|_| true));
-    }
-    let query_3xx = Manual333Command::QueryManualConfig3xx.frame(address, feature);
-    let part_3xx = read_declared(controller, query_3xx, contended)?
-        .filter(|variables| *variables != ANSWER_MASK);
-    Ok(part_3xx.map(|variables| variables != 0))
 }
 
 const fn instance_type_reports_a_value(instance_type: u8) -> bool {

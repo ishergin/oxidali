@@ -10,6 +10,7 @@ use dali2rust_dali_runtime::runtime::executor::dev103::{
     scan_control_devices, set_application_controller_verified, set_event_filter_verified,
     set_event_scheme_verified, Scan103Summary, ScannedDevice,
 };
+use dali2rust_dali_runtime::runtime::executor::dev103_manual::ManualConfigBytes;
 use dali2rust_dali_runtime::runtime::executor::helpers::{
     VERIFY_CONTENDED_MESSAGE, VERIFY_FAILED_MESSAGE, VERIFY_UNANSWERED_MESSAGE,
 };
@@ -550,29 +551,53 @@ fn scan_push_buttons(
     (device, summary, frames24(&transport))
 }
 
-// IEC 62386-333 §9.4.3.2, §11.12.5, §11.12.6, Table 6
+const fn manual_bytes(part_103: Option<u8>, part_3xx: Option<u8>, feature: Option<u8>) -> ManualConfigBytes {
+    ManualConfigBytes { part_103, part_3xx, feature }
+}
+
+// IEC 62386-333 §11.12.4, §11.12.5, §11.12.6, Table 6
 #[test]
-fn an_instance_is_under_local_control_when_either_part_holds_a_variable() {
+fn the_scan_reads_each_part_an_instance_holds_once_its_103_part_answered() {
     let part_103 = manual_config_frame(Manual333Command::QueryManualConfig103, 0);
     let part_3xx = manual_config_frame(Manual333Command::QueryManualConfig3xx, 0);
+    let feature = manual_config_frame(Manual333Command::QueryManualConfigFeature3xx, 0);
     let scan = |answers: ScriptedAnswers<'_>| {
         let (device, _, frames) = scan_push_buttons(1, answers, &[]);
-        (device.instance_facts[0].manual_config_active, frames.contains(&part_3xx))
+        let asked = frames.contains(&part_3xx) && frames.contains(&feature);
+        (device.instance_facts[0].manual_config, asked)
     };
-    let cases: &[(ScriptedAnswers<'_>, Option<bool>, bool, &str)] = &[
-        (&[(part_103, 0x08)], Some(true), false, "a 103 variable settles it, 3xx is not asked"),
-        (&[(part_103, 0x7F)], Some(true), false, "the top of Table 6's range"),
-        (&[(part_103, 0x00), (part_3xx, 0x04)], Some(true), true, "a 3xx variable alone"),
-        (&[(part_103, 0x00), (part_3xx, 0x00)], Some(false), true, "neither part"),
-        (&[(part_103, 0x00)], None, true, "silence on 3xx is no answer, not an answer of 0"),
-        (&[(part_103, 0x80)], None, false, "bit 7 of manualConfigInstance103 is reserved"),
-        (&[(part_103, 0x00), (part_3xx, 0x80)], Some(true), true, "a 3xx part owns all 8 bits"),
-        (&[(part_103, 0xFF)], None, false, "MASK is never a value"),
-        (&[(part_103, 0x00), (part_3xx, 0xFF)], None, true, "MASK is never a value"),
+    let cases: &[(ScriptedAnswers<'_>, ManualConfigBytes, bool, &str)] = &[
+        (&[(part_103, 0x08)], manual_bytes(Some(8), None, None), true, "the other parts are asked and silent"),
+        (&[(part_103, 0x7F)], manual_bytes(Some(0x7F), None, None), true, "the top of Table 6's range"),
+        (&[(part_103, 0x00), (part_3xx, 0x04)], manual_bytes(Some(0), Some(4), None), true, "a 3xx variable"),
+        (&[(part_103, 0x00), (feature, 0x02)], manual_bytes(Some(0), None, Some(2)), true, "a feature variable"),
+        (&[(part_103, 0x80)], manual_bytes(None, None, None), false, "bit 7 of manualConfigInstance103 is reserved"),
+        (&[(part_103, 0x00), (part_3xx, 0x80)], manual_bytes(Some(0), Some(0x80), None), true, "a 3xx part owns all 8 bits"),
+        (&[(part_103, 0xFF)], manual_bytes(None, None, None), false, "MASK is never a value"),
+        (&[(part_103, 0x00), (part_3xx, 0xFF), (feature, 0xFF)], manual_bytes(Some(0), None, None), true, "MASK is never a value"),
     ];
-    for (answers, state, asks_3xx, why) in cases {
-        assert_eq!(scan(answers), (*state, *asks_3xx), "{why}");
+    for (answers, bytes, asked, why) in cases {
+        assert_eq!(scan(answers), (*bytes, *asked), "{why}");
     }
+}
+
+// IEC 62386-333 §11.12.4, §11.12.6, Table 5
+#[test]
+fn the_device_level_bytes_are_read_with_device_feature_addressing() {
+    let device_frame = |command: Manual333Command| {
+        command.frame(Device103Address::Short(0), InstanceAddress::FeatureDevice).as_bytes()
+    };
+    let part_103 = device_frame(Manual333Command::QueryManualConfig103);
+    let part_3xx = device_frame(Manual333Command::QueryManualConfig3xx);
+    let feature = device_frame(Manual333Command::QueryManualConfigFeature3xx);
+    let scan = |answers: ScriptedAnswers<'_>| {
+        let (device, _, frames) = scan_push_buttons(1, answers, &[]);
+        assert!(!frames.contains(&part_3xx), "a device holds no 3xx part");
+        (device.declarations.manual_config, frames.contains(&feature))
+    };
+    assert_eq!(scan(&[(part_103, 0x1F), (feature, 0x01)]), (manual_bytes(Some(0x1F), None, Some(1)), true));
+    assert_eq!(scan(&[(part_103, 0x20)]), (manual_bytes(None, None, None), false), "five bits are defined");
+    assert_eq!(scan(&[]), (manual_bytes(None, None, None), false), "a silent device is not asked further");
 }
 
 #[test]
@@ -584,11 +609,11 @@ fn each_instance_is_asked_about_its_own_variables() {
         (frame(Manual333Command::QueryManualConfig3xx, 1), 0x00),
     ];
     let (device, _, _) = scan_push_buttons(2, &answers, &[]);
-    let states: Vec<Option<bool>> =
-        device.instance_facts.iter().map(|facts| facts.manual_config_active).collect();
+    let states: Vec<ManualConfigBytes> =
+        device.instance_facts.iter().map(|facts| facts.manual_config).collect();
     assert_eq!(
         states,
-        [Some(true), Some(false)],
+        [manual_bytes(Some(8), None, None), manual_bytes(Some(0), Some(0), None)],
         "instance feature addressing names the instance the answer belongs to"
     );
 }
@@ -596,7 +621,7 @@ fn each_instance_is_asked_about_its_own_variables() {
 #[test]
 fn a_device_silent_to_part_333_is_unknown_and_never_asked_about_3xx() {
     let (device, summary, frames) = scan_push_buttons(1, &[], &[]);
-    assert_eq!(device.instance_facts[0].manual_config_active, None);
+    assert_eq!(device.instance_facts[0].manual_config, manual_bytes(None, None, None));
     assert!(frames.contains(&manual_config_frame(Manual333Command::QueryManualConfig103, 0)));
     assert!(
         !frames.contains(&manual_config_frame(Manual333Command::QueryManualConfig3xx, 0)),
@@ -619,7 +644,7 @@ fn a_contended_103_answer_leaves_the_state_unknown_and_is_counted() {
         manual_config_frame(Manual333Command::QueryManualConfig103, 0),
         "the fourth frame is the 103 query the violation lands on"
     );
-    assert_eq!(device.instance_facts[0].manual_config_active, None);
+    assert_eq!(device.instance_facts[0].manual_config, manual_bytes(None, None, None));
     assert!(
         !frames.contains(&manual_config_frame(Manual333Command::QueryManualConfig3xx, 0)),
         "a window nobody can be attributed in is not an answer of 0"
@@ -643,7 +668,7 @@ fn a_contended_3xx_answer_leaves_the_state_unknown_and_is_counted() {
         "the fifth frame is the 3xx query the violation lands on"
     );
     assert_eq!(
-        device.instance_facts[0].manual_config_active, None,
+        device.instance_facts[0].manual_config, manual_bytes(Some(0), None, None),
         "a 103 answer of 0 says nothing about a 3xx variable nobody could read"
     );
     assert_eq!(summary.addresses_contended, 1);

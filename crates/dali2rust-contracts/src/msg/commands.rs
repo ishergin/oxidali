@@ -1488,6 +1488,23 @@ declare_bus_payloads! {
         short_address: 63,
         enabled: true,
     };
+
+    pub struct Dali103ManualConfigSetCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub instance_number: Option<u8>,
+        pub part_103: Option<u8>,
+        pub part_3xx: Option<u8>,
+        pub feature: Option<u8>,
+    }
+    budget = Dali103ManualConfigSetCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        instance_number: Some(31),
+        part_103: Some(u8::MAX),
+        part_3xx: Some(u8::MAX),
+        feature: Some(u8::MAX),
+    };
 }
 
 impl FirmwareUpdateBeginCommand {
@@ -2007,7 +2024,7 @@ mod operation_ttl_tests {
         let instance_types = MAX_INSTANCES;
         let feedback_probe = 2 * MAX_INSTANCES;
         let instance_facts = 2 * MAX_INSTANCES;
-        let manual_config = 2 * MAX_INSTANCES;
+        let manual_config = 3 * MAX_INSTANCES + 2;
         let declarations = 3;
         let per_device = presence
             + instance_types
