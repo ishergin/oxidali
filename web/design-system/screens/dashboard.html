@@ -60,8 +60,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    the sidebar folds into a strip along the top and .grid2 collapses to one column. */
 .shell { display: flex; max-width: 1680px; margin: 0 auto; min-height: 100vh; }
 
-/* Sidebar */
-.side { width: 200px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 18px 10px; }
+/* Sidebar. It is as tall as the window and stays in place while the page scrolls. The
+   nav scrolls inside it, and the footer (connection state, theme) sits in flow under the
+   nav, above a hairline: the three nav groups outgrow a laptop window, and a footer
+   pinned over the list would cover its last entries. */
+.side { width: 200px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 18px 10px;
+  display: flex; flex-direction: column; box-sizing: border-box; position: sticky; top: 0; height: 100vh; }
+.side .nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.side-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
+  margin: 8px 10px 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.conn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 7px;
+  border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); }
+.conn .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.conn.live { color: var(--ok); }
 .side .brand { display: flex; align-items: baseline; gap: 7px; padding: 0 10px 16px; }
 .side .brand .name { font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
 .side .brand .glyph { color: var(--accent-strong); font-size: 15px; }
@@ -93,6 +104,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 
 /* Cards grid */
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
@@ -171,10 +184,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .busload .empty { font-size: 11px; color: var(--text-faint); padding: 18px 0; text-align: center; }
 @media (max-width: 900px) {
   .shell { flex-direction: column; }
-  .side { width: auto; display: flex; align-items: center; gap: 10px; border-right: none;
-    border-bottom: 1px solid var(--border); padding: 8px 12px; overflow-x: auto; }
+  .side { width: auto; flex-direction: row; align-items: center; gap: 10px; border-right: none;
+    border-bottom: 1px solid var(--border); padding: 8px 12px; overflow-x: auto; height: auto;
+    z-index: 20; background: var(--bg); }
   .side .brand { padding: 0 6px 0 0; flex: none; }
-  .nav { display: flex; gap: 4px; }
+  .side .nav { display: flex; gap: 4px; overflow: visible; }
+  .side-foot { border-top: none; padding: 0; margin: 0; }
   .nav .grp { display: none; }
   .nav a { margin-bottom: 0; white-space: nowrap; }
   .main { padding: 16px 14px 60px; }
@@ -199,6 +214,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <a href="#"><span class="ic">✦</span>Scenes</a>
       <a href="#"><span class="ic">◐</span>HCL schedules</a>
       <a href="#"><span class="ic">∴</span>Rules</a>
+      <a href="#"><span class="ic">⁂</span>Cluster</a>
       <div class="grp">System</div>
       <a href="#"><span class="ic">≡</span>Operations</a>
       <a href="#"><span class="ic">▤</span>Stats</a>
@@ -209,12 +225,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <a href="#"><span class="ic">⇧</span>Firmware</a>
       <div class="grp">Settings</div>
       <a href="#"><span class="ic">⟳</span>Poller</a>
+      <a href="#"><span class="ic">▭</span>Display</a>
       <a href="#"><span class="ic">◈</span>DALI</a>
       <a href="#"><span class="ic">◷</span>Time</a>
       <a href="#"><span class="ic">⌂</span>Home Assistant</a>
       <a href="#"><span class="ic">⇄</span>Redundancy</a>
+      <a href="#"><span class="ic">⁘</span>Cluster</a>
       <a href="#"><span class="ic">⛨</span>Policies</a>
     </nav>
+    <div class="side-foot">
+      <span class="conn live" title="Live — updates arrive over WebSocket"><span class="dot"></span>Live</span>
+      <button class="btn ghost sm">☾ Dark</button>
+    </div>
   </aside>
 
   <div class="main">
