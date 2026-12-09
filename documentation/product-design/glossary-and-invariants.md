@@ -21,7 +21,7 @@ state-DTO — [`rest-api/contracts/state-contracts.md`](rest-api/contracts/state
 - **Cluster node / channel** — узел кластера — установка с номером `0..7`: один
   контроллер или пара, плата при этом остаётся платой; канал — группа шире одного сегмента
   DALI: запись с номером `0..127` и именем, в которую узел входит одной своей группой.
-  Запланировано, стадия `I6`
+  Стадия `I6`
   ([ADR-035](../architecture/decisions/ADR-035-cluster-of-installations-over-udp.md)).
 - **Adapter** — физическая шина DALI со своим транспортом; адресное пространство
   адаптера — 64 коротких адреса gear, 64 виртуальные лампы, 16 групп, 16 сцен и
@@ -57,8 +57,8 @@ state-DTO — [`rest-api/contracts/state-contracts.md`](rest-api/contracts/state
 ## Инварианты
 
 - **Один писатель.** Registry worker — единственный владелец изменяемого состояния
-  (документ правил — у rules worker); HTTP, мост Home Assistant, WebSocket, HCL, правила
-  и будущие кластер и adapter proxy реестр напрямую не мутируют. Все читают через
+  (документ правил — у rules worker); HTTP, мост Home Assistant, WebSocket, HCL, правила,
+  кластер и запланированный adapter proxy реестр напрямую не мутируют. Все читают через
   read-порты без методов записи.
 - **Один владелец провода.** Только `DaliWorker` вызывает транспорт DALI; приоритет,
   прерывание, транзакции и гейты живут там.
