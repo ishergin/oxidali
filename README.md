@@ -71,7 +71,7 @@ Inside the code the project keeps its working name, `dali2rust`: in crate names,
   compiled on the device and can be dry-run.
 - Gear policies: the power-on and system-failure levels, which decide what the light
   does without a controller, are written to every gear on request and, once that is
-  switched on, after every scan, with exceptions per device.
+  switched on, after every successful scan, with exceptions per device.
 - Active/standby redundancy. The two units arbitrate roles on the DALI line (DiiA Part
   351) and replicate configuration over HTTP.
 - Firmware updates over Ethernet: the controller pulls the image from a URL and rolls
@@ -91,9 +91,10 @@ Inside the code the project keeps its working name, `dali2rust`: in crate names,
   cluster scene's parts are their DALI scenes. A command to either reaches every node,
   and each node with a part executes it on its own line. What one node executes — a
   command to a group whose part sends, to all lamps when the node sends to all, or a
-  scene recall — is forwarded to the cluster for each source the node forwards: the
-  operator and Home Assistant by default, and HCL, rules and a foreign master's commands
-  once enabled.
+  recall of a scene whose part sends — is forwarded to the cluster for each source the
+  node forwards: the operator and Home Assistant by default, HCL and rules once enabled.
+  Once the foreign master is enabled, the wire's owner forwards what it hears another
+  master send.
 - A virtual lamp marked as a cluster lamp can be commanded from any node. Lamp and
   channel state and input-device events travel between nodes.
 - Control → Cluster edits channels and scenes, with their parts and lamps on every node,
