@@ -56,7 +56,7 @@ events, bounded batches, or consumer-side coalescing.
 | State fan-out | coalescing per tick; a group or broadcast expansion paces itself in batches of eight under one shared retry budget |
 | Chunked config writes | a series of fixed maximum length, committed by a closing bracket ([ADR-012](ADR-012-async-chunked-config-writes.md)) |
 | Discovery | each device published as the wire describes it ([ADR-021](ADR-021-required-event-delivery.md)) |
-| Cluster | a ceiling per target; a later setpoint replaces one still waiting; at most four relative verbs wait per target, and one beyond them is dropped and counted ([ADR-035](ADR-035-cluster-of-installations-over-udp.md) §Loops) |
+| Cluster | a ceiling per target and a bounded waiting line per target ([ADR-035](ADR-035-cluster-of-installations-over-udp.md) §Loops) |
 | Adapter proxy (not built) | per-adapter pacing and loop prevention |
 
 ### Rejected alternatives
