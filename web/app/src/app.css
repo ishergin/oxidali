@@ -83,9 +83,8 @@ body {
 
 .shell { display: flex; max-width: 1680px; margin: 0 auto; min-height: 100vh; }
 .side { width: 200px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 18px 10px;
-  display: flex; flex-direction: column; }
-.side .nav { flex: 1; }
-.side .themebtn { margin: 10px 10px 0; align-self: flex-start; position: sticky; bottom: 14px; }
+  display: flex; flex-direction: column; box-sizing: border-box; position: sticky; top: 0; height: 100vh; }
+.side .nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .side .brand { display: flex; align-items: baseline; gap: 7px; padding: 0 10px 16px; }
 .side .brand .name { font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
 .side .brand .glyph { color: var(--accent-strong); font-size: 15px; }
@@ -872,9 +871,9 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .footer-bar.idle { position: static; background: transparent; border-color: transparent; box-shadow: none; }
 .footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
 
-.side-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin: 10px 10px 0; position: sticky; bottom: 14px; }
-.side-foot .themebtn { margin: 0; position: static; }
+.side-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
+  margin: 8px 10px 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.side-foot .themebtn { flex: none; }
 .conn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 7px;
   border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); cursor: default; }
 .conn:hover { background: var(--hover); }
@@ -1098,15 +1097,14 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
   .side { width: auto; flex-direction: row; align-items: center; gap: 10px;
     border-right: none; border-bottom: 1px solid var(--border); padding: 8px 12px;
     position: sticky; top: 0; z-index: 20; background: var(--bg); overflow-x: auto;
-    scrollbar-width: none; }
+    scrollbar-width: none; height: auto; }
   .side::-webkit-scrollbar { display: none; }
   .side .brand { padding: 0 6px 0 0; flex: none; }
-  .side .nav { display: flex; gap: 4px; flex: 1; }
+  .side .nav { display: flex; gap: 4px; flex: 1; overflow: visible; }
   .nav .navgroup { display: flex; gap: 4px; margin-bottom: 0; }
   .nav .gh { display: none; }
   .nav a { margin-bottom: 0; white-space: nowrap; }
   .side .side-foot { flex: none; border-top: none; padding: 0; margin: 0; }
-  .side .themebtn { position: static; margin: 0; }
   .main { padding: 16px 14px 60px; }
   .grid2 { grid-template-columns: 1fr; }
   .grid2 .span2 { grid-column: span 1; }
