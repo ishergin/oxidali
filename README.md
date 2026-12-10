@@ -210,7 +210,7 @@ The pin map lives in
 ### The system
 
 <p align="center">
-  <img src="documentation/images/system-overview.excalidraw.svg" alt="System overview: clients on the local network, the Oxidali controller, and the DALI line with gear, input devices, other masters and an optional standby" width="100%">
+  <img src="documentation/images/system-overview.excalidraw.svg" alt="System overview: clients on the local network, the Oxidali controller, the DALI line with gear, input devices, other masters and an optional standby, and the other Oxidali nodes of a cluster, reached over UDP in one Ethernet segment" width="100%">
 </p>
 
 ### Inside the controller: components and what they do
@@ -220,7 +220,7 @@ bus. Exactly one worker owns each command kind: only `DaliWorker` touches the wi
 only the registry worker writes the registry.
 
 <p align="center">
-  <img src="documentation/images/firmware-components.excalidraw.svg" alt="Firmware components: ingress modules publish typed commands on a bounded bus; workers own the DALI wire, the registry, operations, state fan-out and the display; the PHY interrupt drives the Pico-DALI2" width="100%">
+  <img src="documentation/images/firmware-components.excalidraw.svg" alt="Firmware components: ingress modules, the cluster among them, publish typed commands on a bounded bus; the cluster reaches other Oxidali nodes over UDP and HTTP; workers own the DALI wire, the registry, operations, state fan-out and the display; the PHY interrupt drives the Pico-DALI2" width="100%">
 </p>
 
 The cluster sits on the same bus as one more module. Its sender and receiver carry
