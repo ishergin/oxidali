@@ -42,7 +42,7 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-rules-runtime` | Rules document store and worker, its persistence, the engine |
 | `dali2rust-redundancy-runtime` | Controller redundancy: arbitration lease, supervisor, arbitration and replication workers ([ADR-018](decisions/ADR-018-controller-redundancy.md)) |
 | `dali2rust-ota-runtime` | Firmware update over the network ([ADR-024](decisions/ADR-024-ota-over-ethernet.md)) |
-| `dali2rust-cluster-runtime` | The cluster's datagram frames, their codec, the per-sender duplicate window and the presence worker: pulse, hello and the table of heard boards ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md)) |
+| `dali2rust-cluster-runtime` | The cluster's datagram frames, their codec, the per-sender duplicate window, presence (pulse, hello and the table of heard boards), the caches of other nodes' records, lamps and inputs, the sender and receiver workers and the relay ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md)) |
 | `dali2rust-bsp` | Board support: thread spawner, stack classes, task registry, PSRAM box, heap stats, slice-store flash binding |
 | `dali2rust-test-support` | Shared host-side test helpers and port doubles |
 | `dali2rust-firmware` | The binary and the only production composition root |
@@ -57,15 +57,15 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
   `MockDaliTransport` and `SimDaliTransport`, so every test runs the production wiring.
 - Adapters wire and bind; business rules never live there. A worker's logic and its
   spawn function belong to the runtime crate that owns the slice.
-- The API layer never holds a mutex around the DALI transport. HTTP, MQTT, HCL and
-  rules code publish typed commands on the bus; none of them calls `DaliTransport` or
+- The API layer never holds a mutex around the DALI transport. HTTP, MQTT, HCL, rules
+  and cluster code publish typed commands on the bus; none of them calls `DaliTransport` or
   mutates the registry directly ([03](03-bus-and-backpressure.md)).
 - One DALI adapter is composed (registry adapter 0); the multi-adapter model is designed
   but not wired.
 
 ```mermaid
 flowchart LR
-  Ingress[HTTP / MQTT / HCL / rules / poller] --> Bus[Typed bus]
+  Ingress[HTTP / MQTT / HCL / rules / poller / cluster] --> Bus[Typed bus]
   Bus --> DaliWorker[DaliWorker]
   DaliWorker --> Transport[DaliTransport]
   Transport --> Sniffer[Sniffer translator]
@@ -116,10 +116,9 @@ flowchart LR
 
 Composed: DALI worker, registry, operations and apply orchestrator, state fan-out and
 sniffer translator, display, HCL scheduler, poller, WebSocket, Home Assistant MQTT
-bridge, statistics, rules engine, controller redundancy, OTA, and the cluster's presence:
-pulse, hello and the table of heard boards. Not composed: the cluster's commands, records
-and parts, which travel over no route yet, and the adapter proxy, which is designed only
-([`../product-design/runtime-modules/`](../product-design/runtime-modules/README.md)).
+bridge, statistics, rules engine, controller redundancy, OTA, and the cluster: presence,
+its sender and receiver, and the relay. Not composed: the adapter proxy, which is designed
+only ([`../product-design/runtime-modules/`](../product-design/runtime-modules/README.md)).
 Stage status: [`../product-design/status.md`](../product-design/status.md).
 
 ## System-wide properties

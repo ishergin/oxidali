@@ -10,7 +10,8 @@ DIN-rail enclosure, and the tooling to build, simulate and test it. The controll
 drives one DALI line through its own interrupt-driven PHY. It keeps a registry of
 control gear and input devices, and serves a REST and WebSocket API, an embedded web UI
 and a Home Assistant bridge. Scheduling covers human-centric lighting (HCL) and a small
-rules engine. Two controllers can share one line as an active/standby pair.
+rules engine. Two controllers can share one line as an active/standby pair, and several
+controllers on one Ethernet segment work together as a cluster.
 
 Inside the code the project keeps its working name, `dali2rust`: in crate names, the
 `DALI2RUST_*` variables and the Home Assistant manufacturer string.
@@ -31,12 +32,22 @@ Inside the code the project keeps its working name, `dali2rust`: in crate names,
   sniffer decodes foreign frames and keeps the registry in step with them.
 - IEC 62386-101 transactions and frame priorities: background reads never delay an
   operator's command.
-- Control gear per IEC 62386-102: DT6 LED gear, and DT8 colour gear (colour temperature
-  and RGBWAF). Memory bank 0 and the DiiA banks of Parts 251–253 (luminaire data,
-  energy, diagnostics) are read.
+- Control gear per IEC 62386-102: DT6 LED gear, DT7 switching gear (Part 208; its
+  thresholds and error hold-off over REST) and DT8 colour gear (colour temperature and
+  RGBWAF). Memory bank 0 and the DiiA banks of Parts
+  251–253 (luminaire data, energy, diagnostics) are read; the luminaire data in bank 1
+  is also written, once the gear has proved its identity.
 - Input devices per IEC 62386-103: push buttons (301), absolute inputs (302),
   occupancy sensors (303), light sensors (304) and panel indicators (332). The
-  controller receives and types their 24-bit events.
+  controller receives and types their 24-bit events, reads and writes a device's manual
+  configuration (Part 333) and switches a unit's built-in application controller on or
+  off.
+- The controller is itself a partial Part 103 bus unit: it answers device queries,
+  takes part in another controller's commissioning, announces its start with
+  `POWER NOTIFICATION` once that is enabled, sends no forward frame while another
+  controller holds quiescent mode and answers `IDENTIFY DEVICE` on its screen. What is
+  missing is in the
+  [conformance gaps](documentation/reference/iec62386-conformance-gaps.md) (§8).
 - Commissioning: three scan modes, random addressing, `IDENTIFY DEVICE`, readdressing
   and gear replacement.
 
@@ -45,54 +56,89 @@ Inside the code the project keeps its working name, `dali2rust`: in crate names,
   and scene changes are applied as tracked operations.
 - A REST API (`/api/v1/*`) and a WebSocket push channel (`/api/v1/ws`). A long job
   answers `202` with an operation id that the client can poll.
-- An embedded web UI (Preact + TypeScript) served from flash. Its screens include the
-  dashboard, lamps, devices, input devices, groups, scenes, HCL, rules, a bus console,
-  a sniffer, logs, operations, statistics, diagnostics, firmware and settings.
+- An embedded web UI (Preact + TypeScript) served from flash. Its screens cover the
+  dashboard, physical devices, virtual lamps, input devices, groups, scenes, HCL, rules
+  and the cluster; operations, statistics, a DALI console and sniffer, the log,
+  diagnostics and firmware; the settings of the poller, display, DALI, time, Home
+  Assistant, redundancy and the cluster; and gear policies.
 - Home Assistant over MQTT discovery: lights, groups, a scene selector and input-device
-  events.
+  events, each under the controller's device or the cluster's device.
 - HCL schedules: colour-temperature and level curves, sunrise and sunset, SNTP time and
   time zones, and manual override tracking.
 - A rules engine with its own small language. Rules react to input-device events, time
   of day and the sun, lamp, group and scene changes, timers, HTTP calls and MQTT
-  messages; they are compiled on the device and can be dry-run.
+  messages, and reach the cluster's lamps, channels, scenes and inputs; they are
+  compiled on the device and can be dry-run.
+- Gear policies: the power-on and system-failure levels, which decide what the light
+  does without a controller, are written to every gear on request and, once that is
+  switched on, after every successful scan, with exceptions per device.
 - Active/standby redundancy. The two units arbitrate roles on the DALI line (DiiA Part
   351) and replicate configuration over HTTP.
 - Firmware updates over Ethernet: the controller pulls the image from a URL and rolls
   back if the new image does not prove itself healthy.
 - A status screen on an SSD1306 OLED with four pages, rotation and a screen saver,
-  set at runtime, and runtime counters (DALI, bus, network, memory, MQTT, WebSocket)
-  at `/api/v1/stats`.
+  set at runtime, and runtime counters (DALI, bus, network, memory, operations, input
+  devices, HCL, rules, MQTT, WebSocket, cluster) at `/api/v1/stats`.
+
+**Cluster**
+- Up to eight nodes on one Ethernet segment, each a controller or an active/standby
+  pair, act as one lighting system. They talk directly over UDP broadcast, with no
+  broker between them
+  ([ADR-035](documentation/architecture/decisions/ADR-035-cluster-of-installations-over-udp.md)).
+  The cluster is off until a node is given a cluster name and switched on, and every
+  node must run the same firmware version.
+- A channel is a numbered record whose parts are DALI groups on the nodes' lines; a
+  cluster scene's parts are their DALI scenes. A command to either reaches every node,
+  and each node with a part executes it on its own line. What one node executes — a
+  command to a group whose part sends, to all lamps when the node sends to all, or a
+  recall of a scene whose part sends — is forwarded to the cluster for each source the
+  node forwards: the operator and Home Assistant by default, HCL and rules once enabled.
+  Once the foreign master is enabled, the wire's owner forwards what it hears another
+  master send.
+- A virtual lamp marked as a cluster lamp can be commanded from any node. Lamp and
+  channel state and input-device events travel between nodes.
+- Control → Cluster edits channels and scenes, with their parts and lamps on every node,
+  as one draft with one Apply; an edit to another node's record, parts or lamps is
+  relayed to that node over HTTP and tracked as an operation.
+- In Home Assistant each node publishes its own entities. One node, the face, also
+  publishes the cluster's channels and scene selector, and the next live node set to
+  show the cluster takes over when it falls silent
+  ([ADR-037](documentation/architecture/decisions/ADR-037-every-node-publishes-its-own.md)).
+- What is built is in [`status.md`](documentation/product-design/status.md) (stage I6,
+  in Russian).
 
 **Engineering**
 - The whole product stack runs on a desktop against a simulated DALI line, through the
-  same composition code as the firmware.
+  same composition code as the firmware. Two such hosts form a cluster over loopback,
+  and a whole cluster runs on an isolated Linux network segment
+  ([`tools/cluster-sim`](tools/cluster-sim/README.md)).
 - There are unit tests, crate integration tests on the real bus path, and a black-box
-  BDD suite of more than 500 cucumber scenarios that drive the host stack over HTTP and
-  WebSocket.
+  BDD suite of more than a thousand cucumber scenarios that drive the host stack over
+  HTTP, WebSocket and the MQTT broker.
 - A hardware-in-the-loop toolkit (`tools/hil`) validates the firmware on real boards,
   including optical tests in which a calibrated USB camera checks what each lamp really
   shows ([below](#hardware-in-the-loop-and-bench-instruments)).
 
 ## Web UI
 
-The controller serves this UI from its flash. The screenshots come from the host dev
-server running the same stack on a simulated line.
+The controller serves this UI from its flash. The screenshots come from two host dev
+servers joined as a cluster, each running the same stack on a simulated line.
 
 <table>
   <tr>
     <td width="50%"><img src="documentation/images/ui-dashboard.webp" alt="Dashboard with DALI bus health, bus load and adapter counters"></td>
-    <td width="50%"><img src="documentation/images/ui-virtual-lamps.webp" alt="Virtual lamps with live state, level and colour"></td>
+    <td width="50%"><img src="documentation/images/ui-virtual-lamps.webp" alt="Virtual lamps with their bindings, Home Assistant and cluster switches, level and colour"></td>
   </tr>
   <tr>
     <td align="center">Dashboard: bus health, load and counters</td>
-    <td align="center">Virtual lamps: live state, level and colour</td>
+    <td align="center">Virtual lamps: bindings, cluster flag, live state</td>
   </tr>
   <tr>
-    <td width="50%"><img src="documentation/images/ui-device.webp" alt="Device card of a DT8 colour-temperature gear"></td>
+    <td width="50%"><img src="documentation/images/ui-device.webp" alt="Device card of a DT8 colour-temperature gear with its level, colour temperature and status"></td>
     <td width="50%"><img src="documentation/images/ui-scene.webp" alt="Scene matrix with per-lamp level and colour temperature"></td>
   </tr>
   <tr>
-    <td align="center">A device card: DT8 colour temperature, banks, commissioning</td>
+    <td align="center">A device card: DT8 colour temperature, level, status</td>
     <td align="center">A scene: per-lamp level and colour, desired against applied</td>
   </tr>
   <tr>
@@ -102,6 +148,14 @@ server running the same stack on a simulated line.
   <tr>
     <td align="center">HCL schedules</td>
     <td align="center">An HCL day curve anchored to sunrise and sunset</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="documentation/images/ui-cluster.webp" alt="Control → Cluster with a channel open: its group parts on two controllers, their lamps and how many are lit"></td>
+    <td width="50%"><img src="documentation/images/ui-rules.webp" alt="Rules editor: a rule document, the list of rules with when each last fired, and the live input-events panel"></td>
+  </tr>
+  <tr>
+    <td align="center">A cluster channel: its parts on two controllers</td>
+    <td align="center">Rules: one text document, compiled on the device</td>
   </tr>
 </table>
 
@@ -168,6 +222,13 @@ only the registry worker writes the registry.
 <p align="center">
   <img src="documentation/images/firmware-components.excalidraw.svg" alt="Firmware components: ingress modules publish typed commands on a bounded bus; workers own the DALI wire, the registry, operations, state fan-out and the display; the PHY interrupt drives the Pico-DALI2" width="100%">
 </p>
+
+The cluster sits on the same bus as one more module. Its sender and receiver carry
+commands, records, state and input events between controllers over UDP, and its relay
+hands an edit to the node that owns the record. Each runtime slice is a crate of its
+own: the DALI worker, registry, operations, state fan-out, display, HCL, poller,
+WebSocket hub, MQTT bridge, rules, redundancy, OTA and cluster. The crates and their
+roles are listed in [01 §Crates](documentation/architecture/01-overview.md#crates).
 
 ### One request, end to end
 
@@ -247,8 +308,10 @@ curl http://127.0.0.1:8080/api/v1/health
 
 The server's stdin is a console that plays a foreign master and a wall panel: `press`,
 `release`, `foreign`, `occupancy`. Set `DALI2RUST_DEV_SERVER_FLEET=bench` for a full
-64-address line. To work on the UI with hot reload, see
-[`web/app/README.md`](web/app/README.md):
+64-address line. Two such servers on one machine form a cluster over loopback; the
+variables are in
+[10 §Host dev server](documentation/architecture/10-build-release-and-tooling.md#host-dev-server).
+To work on the UI with hot reload, see [`web/app/README.md`](web/app/README.md):
 
 ```bash
 cd web/app && npm ci && npm run dev    # http://localhost:5173, proxies /api to :8080
@@ -292,7 +355,10 @@ firmware's own report:
   rises strictly with the level, that RGB primaries and 2700 K / 6500 K come out as
   commanded, and that a group recall, a scene, an HCL schedule or a Home Assistant
   command reaches the light itself;
-- the second controller of an active/standby pair.
+- the second controller of an active/standby pair;
+- outside the pytest suite, a live Home Assistant, which a script checks for the
+  cluster's acceptance and, with a go-ahead per run, changes
+  ([`CLUSTER_HA.md`](tools/hil/CLUSTER_HA.md)).
 
 Each tier needs only its own instruments, and the runbook says how to run without each
 one. Every session snapshots the controller's configuration and the light and restores
@@ -320,13 +386,14 @@ decoder.
 Open work, stage by stage, is in
 [`roadmap.md`](documentation/product-design/roadmap.md) (in Russian).
 
-- **Cluster.** Several controllers act as one system: channels wider than one DALI
-  segment, lamps commanded from any controller and one device in Home Assistant, over UDP
-  between the controllers, with loop suppression
-  ([design](documentation/product-design/runtime-modules/cluster/README.md), in Russian).
+- **The cluster on hardware**: the acceptance of stage I6 on two boards on a real line
+  ([roadmap](documentation/product-design/roadmap.md), in Russian).
 - **Several DALI adapters** on one controller, each with its own `DaliWorker`.
 - **Adapter proxy**: permitted commands forwarded between the adapters of one controller
   ([design](documentation/product-design/runtime-modules/dali-proxy/README.md), in Russian).
+
+Beyond the roadmap:
+
 - **A Linux service with a Pico DALI endpoint, deferred.** The same stack as a Linux
   daemon (it already runs on a host), attached over USB or Ethernet to a DALI
   coprocessor: an RP2350 (Pico 2) with PIO on the Pico-DALI2. The coprocessor keeps bit
@@ -342,12 +409,13 @@ Open work, stage by stage, is in
 | Path | What it holds |
 | --- | --- |
 | `crates/` | The Cargo workspace; `dali2rust-firmware` is the only production composition root |
-| `tests/dali2rust-bdd/` | The cucumber BDD suite, black-box over HTTP against the composed host stack |
+| `tests/dali2rust-bdd/` | The cucumber BDD suite, black-box over HTTP, WebSocket and the MQTT broker against the composed host stack |
 | `web/app/` | The web UI embedded in the firmware |
 | `web/design-system/` | A design card for every screen and component |
 | `hardware/enclosure/` | The DIN-rail enclosure: the FreeCAD model and its exports |
 | `tools/hil/` | The hardware-in-the-loop test toolkit |
 | `tools/dali-gear-sim/`, `tools/dali-arbiter/` | The gear emulator (the pair's second ESP32-P4) and the specification of a wire witness (ESP32-C6, not ported; no board exists) |
+| `tools/cluster-sim/`, `tools/debug/` | Cluster scenarios on host nodes over an isolated Linux network segment; a core-dump decoder |
 | `scripts/` | The merge-gate scripts `just verify` runs and their budgets, plus build, release and measurement helpers |
 | `documentation/` | Architecture, decision records and the product design |
 
