@@ -323,6 +323,7 @@ fn tick(
 ) {
     let now = Instant::now();
     hub.reap_closed();
+    hub.announce_owed_losses();
     if Timers::due(&mut timers.sniffer_flush, now, SNIFFER_FLUSH_INTERVAL) {
         flush_sniffer(hub, tap, sniffer_rx, decoder, clock_ms, &mut drains.last_tap_dropped);
         WORKER_STACK.note("sniffer");

@@ -299,6 +299,15 @@ impl WsHub {
         }
     }
 
+    pub fn announce_owed_losses(&self) {
+        let mut clients = self.lock();
+        for client in clients.iter_mut() {
+            if notify_inbox_loss(client) {
+                let _ = V1_CHANNELS.iter().all(|channel| notify_channel_loss(client, *channel));
+            }
+        }
+    }
+
     pub fn broadcast(&self, channel: Channel, frame: &str) {
         self.broadcast_counting(channel, frame, 1);
     }
@@ -1222,6 +1231,47 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn a_loss_on_a_channel_that_falls_quiet_is_still_announced() {
+        let (tap, _tap_rx) = SnifferTap::new(8);
+        let hub = WsHub::new(
+            WsHubConfig {
+                max_clients: 1,
+                queue_depth: 2,
+            },
+            Arc::new(WsCounters::default()),
+            tap,
+            leaked_test_ring(),
+        );
+        let frames = Arc::new(Mutex::new(Vec::new()));
+        let hold = Arc::new((Mutex::new(true), Condvar::new()));
+        let id = hub
+            .register(Box::new(PausedSink {
+                frames: Arc::clone(&frames),
+                hold: Arc::clone(&hold),
+            }))
+            .expect("register");
+        hub.handle_client_text(id, r#"{"op":"subscribe","channels":["groups"]}"#);
+        for _ in 0..OVERFILL_BROADCASTS {
+            hub.broadcast(Channel::Groups, "EVENT");
+        }
+        assert!(WsCounters::load(&hub.counters().events_dropped_total) > 0, "precondition: a frame was lost");
+
+        *hold.0.lock().unwrap() = false;
+        hold.1.notify_all();
+        wait_until(
+            || {
+                hub.announce_owed_losses();
+                find(&frames, "\"channel\":\"groups\"").is_some()
+            },
+            Duration::from_secs(2),
+        );
+        assert!(
+            find(&frames, "DropNotice").is_some(),
+            "the last frame of a quiet channel was lost; the client must hear of it without another frame"
+        );
+    }
 
     #[test]
     fn a_batch_never_outgrows_its_own_bound_however_much_is_queued() {
