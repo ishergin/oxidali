@@ -72,6 +72,7 @@ pub struct RedundancyStateDto {
     pub role_publish_failed: u32,
     pub ignored_events: u32,
     pub replication: RedundancyReplicationDto,
+    pub peer_version: Option<String>,
     pub transitions: Vec<RedundancyTransitionDto>,
 }
 

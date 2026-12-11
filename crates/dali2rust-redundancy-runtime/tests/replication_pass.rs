@@ -42,6 +42,7 @@ struct FakePeer {
     bodies: Vec<(String, Vec<u8>)>,
     asked: Mutex<Vec<String>>,
     unreachable: AtomicBool,
+    health: Mutex<Option<Vec<u8>>>,
 }
 
 impl HttpFetch for FakePeer {
@@ -54,6 +55,9 @@ impl HttpFetch for FakePeer {
         self.asked.lock().unwrap().push(path.to_string());
         if self.unreachable.load(Ordering::Relaxed) {
             return Err(FetchError::Connect("peer down".to_string()));
+        }
+        if let Some(body) = self.health.lock().unwrap().clone().filter(|_| path == "/api/v1/health") {
+            return Ok(FetchResponse { status: 200, body });
         }
         if path == "/api/v1/config/slices" {
             return Ok(FetchResponse { status: 200, body: self.manifest.lock().unwrap().clone().into_bytes() });
@@ -144,6 +148,7 @@ fn rig_serving(
             .collect(),
         asked: Mutex::new(Vec::new()),
         unreachable: AtomicBool::new(false),
+        health: Mutex::new(None),
     });
     let sink = Arc::new(FakeSink {
         local: Mutex::new(local),
@@ -241,7 +246,7 @@ fn a_matching_standby_fetches_no_bodies_and_asks_for_no_reload() {
         Vec::new(),
     );
     assert!(matches!(run_pass(&rig.deps), PassOutcome::UpToDate));
-    assert_eq!(rig.peer.asked.lock().unwrap().len(), 1);
+    assert_eq!(*rig.peer.asked.lock().unwrap(), ["/api/v1/config/slices", "/api/v1/health"]);
     assert_eq!(drain_reloads(&rig, 0), 0);
 }
 
@@ -251,7 +256,30 @@ fn a_refused_slice_does_not_hold_back_the_others() {
     let outcome = run_pass(&rig.deps);
     assert!(matches!(outcome, PassOutcome::Pulled(ref v) if v.len() == 2));
     assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 1);
-    assert_eq!(rig.peer.asked.lock().unwrap().len(), 3, "a slice this build refuses is not fetched");
+    assert_eq!(
+        *rig.peer.asked.lock().unwrap(),
+        [
+            "/api/v1/config/slices",
+            "/api/v1/health",
+            "/api/v1/config/slices/physical_devices_a0",
+            "/api/v1/config/slices/poller_settings",
+        ],
+        "a slice this build refuses is not fetched"
+    );
+}
+
+#[test]
+fn a_pass_holds_the_version_the_peer_reports_and_forgets_it_when_the_peer_stops_saying() {
+    let health: &[u8] = br#"{"status":"ok","version":"0.1.9+peer"}"#;
+    let rig = rig_serving(Vec::new(), Vec::new(), "[]", &[]);
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.peer_version.get(), None);
+    *rig.peer.health.lock().unwrap() = Some(health.to_vec());
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.peer_version.get(), Some("0.1.9+peer".to_string()));
+    *rig.peer.health.lock().unwrap() = None;
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.peer_version.get(), None);
 }
 
 const PHYS: (&str, usize, u32) = ("physical_devices_a0", 9, 1);

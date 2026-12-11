@@ -795,6 +795,7 @@ export interface RedundancyState {
   role_publish_failed: number
   ignored_events: number
   replication: RedundancyReplication
+  peer_version: string | null
   transitions: RedundancyTransition[]
 }
 

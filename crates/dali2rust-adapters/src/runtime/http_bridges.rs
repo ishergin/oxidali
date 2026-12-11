@@ -1054,6 +1054,7 @@ impl dali2rust_api::http::redundancy_state::RedundancyHttpState for RedundancyBr
             role_publish_failed: worker.role_publish_failed.load(Relaxed),
             ignored_events: worker.ignored_events.load(Relaxed),
             replication: self.replication_row(),
+            peer_version: self.counters.replication.peer_version.get(),
             transitions: self.transition_rows(),
         }
     }

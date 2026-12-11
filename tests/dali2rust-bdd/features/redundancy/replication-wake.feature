@@ -46,3 +46,13 @@ Feature: Redundancy — the wake that starts replication early
     Then the response status should be 200
     When I export "/api/v1/config/slices/poller_settings" once it is stored and keep the body
     Then the peer should have received 0 "POST /api/v1/redundancy/config-changed" and no more for 1000 ms
+
+  @id:RED-038
+  Scenario: A passive controller shows which firmware its peer runs
+    Given a peer controller is listening
+    And this controller has stood down
+    When I send a GET request to "/api/v1/redundancy"
+    Then the JSON pointer "/peer_version" should be null
+    When I PATCH JSON {"enabled":true,"role":"primary"} to "/api/v1/settings/redundancy" naming the peer
+    Then the response status should be 200
+    And the JSON pointer "/peer_version" at "/api/v1/redundancy" should eventually be "0.9.9+peer"

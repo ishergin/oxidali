@@ -8,6 +8,8 @@ use std::time::Duration;
 const MANIFEST_REQUEST: &str = "GET /api/v1/config/slices";
 const EMPTY_MANIFEST: &[u8] =
     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]";
+const HEALTH_REQUEST: &str = "GET /api/v1/health";
+const HEALTH: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 38\r\nConnection: close\r\n\r\n{\"status\":\"ok\",\"version\":\"0.9.9+peer\"}";
 const NO_CONTENT: &[u8] = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
 const NOT_FOUND: &[u8] = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(2);
@@ -102,6 +104,8 @@ fn request_line(stream: &mut TcpStream) -> String {
 fn answer_to(line: &str) -> &'static [u8] {
     if line == MANIFEST_REQUEST {
         EMPTY_MANIFEST
+    } else if line == HEALTH_REQUEST {
+        HEALTH
     } else if line.starts_with("POST ") {
         NO_CONTENT
     } else {
