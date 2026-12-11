@@ -695,7 +695,7 @@ impl AppBuilder {
         for (key, method, path) in ROUTE_TABLE {
             let Some(handler) = self.handlers.remove(key) else {
                 log::info!("route {method:?} {path} has no handler and answers 404");
-                router.note_unwired(path);
+                router.note_unwired(*method, path);
                 continue;
             };
             router
