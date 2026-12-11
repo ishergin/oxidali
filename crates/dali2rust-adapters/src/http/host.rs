@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 
+use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
 use dali2rust_ws_runtime::WsHub;
 
@@ -75,9 +76,17 @@ fn handle_one_request(router: &Router, mut req: Request) {
     let method = wire_method(req.method()).to_string();
     let url = req.url().to_string();
     let declared_len = declared_content_length(&req);
-    let res = match read_body(declared_len, req.as_reader()) {
-        Ok(body) => router.dispatch(&method, &url, &body),
-        Err(refusal) => router.refuse_body(refusal),
+    let res = if origin::request_refused(&method, header(&req, "Origin"), header(&req, "Host")) {
+        router.refuse_cross_origin()
+    } else {
+        match read_body(declared_len, req.as_reader()) {
+            Ok(body) => {
+                let res = router.dispatch(&method, &url, &body);
+                log::debug!("{}", super::access::access_line(&method, &url, res.status, &body));
+                res
+            }
+            Err(refusal) => router.refuse_body(refusal),
+        }
     };
     let body_vec = res.body.into_bytes();
     let mut r = Response::from_data(body_vec).with_status_code(StatusCode(res.status));
@@ -92,11 +101,15 @@ fn handle_one_request(router: &Router, mut req: Request) {
     let _ = req.respond(r);
 }
 
-fn declared_content_length(req: &Request) -> Option<usize> {
+fn header<'r>(req: &'r Request, name: &'static str) -> Option<&'r str> {
     req.headers()
         .iter()
-        .find(|h| h.field.equiv("Content-Length"))
-        .and_then(|h| h.value.as_str().parse::<usize>().ok())
+        .find(|h| h.field.equiv(name))
+        .map(|h| h.value.as_str())
+}
+
+fn declared_content_length(req: &Request) -> Option<usize> {
+    header(req, "Content-Length").and_then(|v| v.parse::<usize>().ok())
 }
 
 fn read_body(

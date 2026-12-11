@@ -521,6 +521,13 @@ async fn one_forward_frame_priority(world: &mut DaliWorld, frame_hex: String, ex
     );
 }
 
+// SYS-256 SYS-257
+#[when(regex = r#"^I send a (GET|POST|PUT|DELETE|PATCH) request with JSON (.+?) to "([^"]+)" from origin "([^"]+)"$"#)]
+async fn send_from_origin(world: &mut DaliWorld, method: String, body: String, path: String, origin: String) {
+    let body = (method != "GET").then_some(body.as_bytes());
+    world.send_http_request_from_origin(&method, &path, body, &origin);
+}
+
 // SYS-255
 #[when(regex = r#"^I POST a body declared as (\d+) bytes but carrying (\d+) to "([^"]+)"$"#)]
 async fn post_declared_body(world: &mut DaliWorld, declared: usize, carried: usize, path: String) {

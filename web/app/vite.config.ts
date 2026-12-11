@@ -7,7 +7,13 @@ export default defineConfig({
   plugins: [preact()],
   server: {
     proxy: {
-      '/api': { target: apiTarget, changeOrigin: true, ws: true, rewriteWsOrigin: true },
+      '/api': {
+        target: apiTarget,
+        changeOrigin: true,
+        ws: true,
+        rewriteWsOrigin: true,
+        configure: (proxy) => proxy.on('proxyReq', (request) => request.removeHeader('origin')),
+      },
     },
   },
   build: {

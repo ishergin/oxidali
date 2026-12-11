@@ -156,7 +156,7 @@ fn refuse_before_handover(server: httpd_handle_t, fd: i32, reason: RegisterRejec
 fn refuse_reason(req: *mut httpd_req_t) -> Option<RegisterRejected> {
     let origin = header(req, c"Origin");
     let host = header(req, c"Host");
-    if !dali2rust_ws_runtime::origin_allowed(origin.as_deref(), host.as_deref()) {
+    if !dali2rust_api::http::origin::origin_allowed(origin.as_deref(), host.as_deref()) {
         log::warn!("ws: refused upgrade from origin {origin:?} (host {host:?})");
         return Some(RegisterRejected::OriginRejected);
     }

@@ -53,21 +53,6 @@ pub const fn close_code(reason: RegisterRejected) -> u16 {
     }
 }
 
-pub fn origin_allowed(origin: Option<&str>, host: Option<&str>) -> bool {
-    let Some(origin) = origin else {
-        return true;
-    };
-    let Some(host) = host else {
-        return false;
-    };
-    let Some((scheme, authority)) = origin.split_once("://") else {
-        return false;
-    };
-    !scheme.is_empty()
-        && !authority.is_empty()
-        && !authority.contains('/')
-        && authority.eq_ignore_ascii_case(host)
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct WsHubConfig {
@@ -1126,33 +1111,6 @@ mod tests {
             after_reap,
             "a socket nobody holds cannot fall behind"
         );
-    }
-
-    #[test]
-    fn origin_is_checked_only_when_the_client_states_one() {
-        assert!(origin_allowed(None, Some("192.168.11.41")));
-        assert!(origin_allowed(None, None));
-        assert!(origin_allowed(
-            Some("http://192.168.11.41"),
-            Some("192.168.11.41")
-        ));
-        assert!(origin_allowed(
-            Some("https://dali.local:8443"),
-            Some("dali.local:8443")
-        ));
-        assert!(origin_allowed(Some("http://DALI.local"), Some("dali.local")));
-        assert!(!origin_allowed(Some("http://evil.example"), Some("dali.local")));
-        assert!(!origin_allowed(Some("null"), Some("dali.local")));
-        assert!(!origin_allowed(Some("http://dali.local"), None));
-        assert!(!origin_allowed(
-            Some("http://evil//dali.local"),
-            Some("dali.local")
-        ));
-        assert!(!origin_allowed(
-            Some("http://evil.example/dali.local"),
-            Some("dali.local")
-        ));
-        assert!(!origin_allowed(Some("dali.local"), Some("dali.local")));
     }
 
     #[test]

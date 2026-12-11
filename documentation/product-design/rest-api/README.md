@@ -28,9 +28,13 @@ Rust DTO в `crates/dali2rust-api` (они канон); шинная сторо�
 - Роль контроллера в каждом ответе и отказ записи на стэндбае —
   [`resources/redundancy.md`](resources/redundancy.md).
 - Безопасность: `/api/v1` и `/api/v1/ws` — trusted-local, аутентификации нет;
-  секреты (пароль брокера MQTT) ресурсы настроек не отдают, но экспорт слайса
-  `home_assistant_settings` несёт их
-  ([`resources/config-transfer.md`](resources/config-transfer.md)).
+  секреты (пароль брокера MQTT) ресурсы настроек не отдают и журнал доступа не пишет
+  (тело — только длиной), но экспорт слайса `home_assistant_settings` несёт их
+  ([`resources/config-transfer.md`](resources/config-transfer.md)). Доверен тот, кто
+  открыл соединение, а не страница в его браузере: запрос с методом кроме `GET` и `HEAD`,
+  чей `Origin` назван и не совпадает с `Host`, получает `403 cross_origin_refused` до
+  маршрута; клиент без `Origin` (curl, тулкит HIL, пир) проходит. Тот же предикат
+  проверяет апгрейд WebSocket.
 - `GET /` и любой другой не-API `GET` отдают встроенный web UI из флеша.
 
 ## Ресурсы

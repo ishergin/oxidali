@@ -56,7 +56,7 @@ impl RequestHead {
     }
 
     fn origin_allowed(&self) -> bool {
-        dali2rust_ws_runtime::origin_allowed(
+        dali2rust_api::http::origin::origin_allowed(
             self.header("Origin"),
             self.header("Host"),
         )
