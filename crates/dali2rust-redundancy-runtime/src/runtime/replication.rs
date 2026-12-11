@@ -267,12 +267,14 @@ impl ReplicationLedger {
             let now = local.iter().find(|row| row.name == landing.sent.name);
             if now == Some(&landing.sent) {
                 counters.slices_pulled.fetch_add(1, Ordering::Relaxed);
-                rows.refusals.retain(|r| r.row != landing.sent);
             } else if now == landing.before.as_ref() && peer.contains(&landing.sent) {
                 rows.strike(landing.sent, pass, counters);
             }
         }
-        rows.refusals.retain(|r| peer.contains(&r.row) && pass.wrapping_sub(r.at) < REFUSED_RETRY_PASSES);
+        rows.refusals.retain(|r| {
+            let live = r.at == pass || (r.strikes >= REFUSAL_STRIKES && pass.wrapping_sub(r.at) < REFUSED_RETRY_PASSES);
+            live && peer.contains(&r.row)
+        });
     }
 
     fn held(&self, digest: &SliceDigest) -> bool {
@@ -322,14 +324,10 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
 }
 
 fn wanted_now(deps: &ReplicationDeps, peer: &[SliceDigest], local: &[SliceDigest]) -> Vec<String> {
-    let held: Vec<String> = peer
-        .iter()
-        .filter(|row| deps.ledger.held(row))
-        .map(|row| deps.sink.family(&row.name))
-        .collect();
-    let mut wanted = slices_to_pull(peer, local);
-    wanted.retain(|name| !held.contains(&deps.sink.family(name)));
-    wanted
+    let wanted = slices_to_pull(peer, local);
+    let held = |name: &String| peer.iter().any(|row| row.name == *name && deps.ledger.held(row));
+    let moved: Vec<String> = wanted.iter().filter(|name| !held(name)).map(|name| deps.sink.family(name)).collect();
+    wanted.into_iter().filter(|name| moved.contains(&deps.sink.family(name))).collect()
 }
 
 fn land(

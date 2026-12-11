@@ -327,7 +327,7 @@ fn a_refused_slice_is_tried_again_after_its_quiet_passes() {
 }
 
 #[test]
-fn a_held_bank_holds_back_its_whole_family() {
+fn a_family_whose_banks_are_all_held_is_not_fetched_and_one_new_bank_brings_them_all() {
     let manifest = r#"[
             {"name":"rules_b0","bytes":4,"crc32":1},
             {"name":"rules_b3","bytes":4,"crc32":2}
@@ -337,11 +337,31 @@ fn a_held_bank_holds_back_its_whole_family() {
     for _ in 0..=REFUSAL_STRIKES {
         run_pass(&rig.deps);
     }
-    let fetched = fetches_of(&rig, "rules_b0");
-    let changed = rig.peer.manifest.lock().unwrap().replace(r#""crc32":1"#, r#""crc32":9"#);
+    let (b0, b3) = (fetches_of(&rig, "rules_b0"), fetches_of(&rig, "rules_b3"));
+    run_pass(&rig.deps);
+    assert_eq!((fetches_of(&rig, "rules_b0"), fetches_of(&rig, "rules_b3")), (b0, b3), "a refused text waits");
+    let changed = rig.peer.manifest.lock().unwrap().replace(r#""crc32":2"#, r#""crc32":9"#);
     *rig.peer.manifest.lock().unwrap() = changed;
     run_pass(&rig.deps);
-    assert_eq!(fetches_of(&rig, "rules_b0"), fetched, "one bank without its held sibling is a torn text");
+    assert_eq!(
+        (fetches_of(&rig, "rules_b0"), fetches_of(&rig, "rules_b3")),
+        (b0 + 1, b3 + 1),
+        "the peer's fixed text comes whole: the held bank travels with the new one"
+    );
+}
+
+#[test]
+fn a_single_failure_does_not_count_toward_a_later_one() {
+    let rig = rig(Vec::new(), Vec::new());
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL]);
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL, (LAMPS.0, LAMPS.1, 99)]);
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL]);
+    run_pass(&rig.deps);
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 0, "two failures with a pass between are not a refusal");
 }
 
 #[test]
