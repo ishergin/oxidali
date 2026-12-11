@@ -578,14 +578,18 @@ impl RulesWorker {
 
     fn on_enable(&mut self, correlation_id: u64, toggle: &RuleEnableCommand) {
         let name = toggle.name.as_str();
-        let Some(revision) = self.store.set_enabled(name, toggle.enabled) else {
+        let Some(next) = self.store.toggled(name, toggle.enabled) else {
             self.counters.ignored_commands.fetch_add(1, Ordering::Relaxed);
             self.confirm(correlation_id, Err((ErrorCode::NotFound, "rule_not_found")));
             return;
         };
+        if let Err(refused) = self.persist(&next, write_manifest) {
+            self.confirm(correlation_id, Err((ErrorCode::OperationFailed, refused)));
+            return;
+        }
+        let revision = self.store.set_enabled(name, toggle.enabled).unwrap_or(next.revision);
         self.counters.enable_toggles.fetch_add(1, Ordering::Relaxed);
         self.flip_engine_bit(name, toggle.enabled, revision);
-        let _ = self.persist(&self.store.document(), write_manifest);
         self.publish_changed();
         self.confirm(correlation_id, Ok(()));
     }

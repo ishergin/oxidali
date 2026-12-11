@@ -548,6 +548,31 @@ fn a_commit_the_flash_refused_fails_and_leaves_the_standing_document_everywhere(
     assert_eq!(hydrated.compiled.as_ref().map(|s| s.rules.len()), Some(1));
 }
 
+#[test]
+fn a_toggle_the_flash_refused_changes_nothing() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-toggle-refused"));
+    let raw: Arc<dyn SliceStore> = slices.clone();
+    let failing = Arc::new(FailingSliceWrite::over(raw));
+    let store: Arc<dyn SliceStore> = failing.clone();
+    let h = harness_spawn_through(slices, store, empty_world(), Arc::new(StubResolver::permissive()));
+    publish_document(&h, 71, DOC, 0);
+    assert!(recv_signal(&h, 71).error.is_none());
+    failing.fail_next_write_of(RULES_MANIFEST_KEY);
+    disable_rule(&h, 72, "ночь");
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    while h.counters.persist_failed.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        assert!(std::time::Instant::now() < deadline, "the refused write was never attempted");
+        std::thread::yield_now();
+    }
+    let doc = h.store.document();
+    assert_eq!(doc.revision, 1, "a toggle the flash refused is not a new revision");
+    assert_eq!(
+        doc.compiled.as_ref().and_then(|s| s.rule("ночь")).map(|r| r.enabled),
+        Some(true),
+        "the running bit must match the stored one"
+    );
+}
+
 const MANIFEST_HOLD: Duration = Duration::from_secs(1);
 
 #[test]
