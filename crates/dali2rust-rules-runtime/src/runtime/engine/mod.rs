@@ -65,6 +65,9 @@ impl Engine {
         self.vol
             .retain_rule_names(&|name| next.rules.iter().any(|r| r.name == name));
         self.vol.keep_stats(&dali2rust_rules_model::stat_names(next));
+        if set.is_some() {
+            self.vol.keep_vars(&dali2rust_rules_model::var_names(next));
+        }
         wheel::rebuild_every(&mut self.vol, next, now_ms);
         self.enabled = next.rules.iter().map(|r| r.enabled).collect();
         self.rules = set;

@@ -126,6 +126,10 @@ impl Volatile {
         self.cycle_pos.retain(|name, _| survives(name));
     }
 
+    pub fn keep_vars(&mut self, names: &[&str]) {
+        self.vars.retain(|name, _| names.contains(&name.as_str()));
+    }
+
     pub fn keep_stats(&mut self, names: &[&str]) {
         let kept = std::mem::take(&mut self.stats);
         for name in names {

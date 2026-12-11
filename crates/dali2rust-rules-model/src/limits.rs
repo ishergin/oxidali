@@ -474,6 +474,25 @@ fn stat_names_with_owners(set: &RuleSet) -> Vec<(&str, &str)> {
     names
 }
 
+pub fn var_names(set: &RuleSet) -> Vec<&str> {
+    let actions = set
+        .rules
+        .iter()
+        .map(|rule| rule.actions.as_slice())
+        .chain(set.blocks.iter().map(|block| block.actions.as_slice()));
+    let mut names: Vec<&str> = Vec::new();
+    for list in actions {
+        visit_nested(list, &mut |action| {
+            if let Action::State(StateAction::VarSet { name, .. } | StateAction::VarAdd { name, .. }) = action {
+                if !names.contains(&name.as_str()) {
+                    names.push(name.as_str());
+                }
+            }
+        });
+    }
+    names
+}
+
 pub fn stat_name_is_printable(name: &str) -> bool {
     !name.chars().any(char::is_control)
 }

@@ -24,7 +24,7 @@ pub use cluster::{
 pub use compiler::{NameResolver, RuleCompiler};
 pub use condition::{Cmp, Condition, ConditionKind, HclState, VarOperand};
 pub use error::{CompileError, ModelError};
-pub use limits::{expanded_action_count, stat_names, validate};
+pub use limits::{expanded_action_count, stat_names, validate, var_names};
 pub use refs::{
     DeviceRef, GroupRef, InputDeviceRef, InputGroupSelector, InputRef, InputSelector, LampRef,
     LightTarget, ReadScope, SceneRef,
