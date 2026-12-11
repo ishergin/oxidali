@@ -13,7 +13,7 @@ use dali2rust_contracts::msg::MemoryBankReadPreset;
 
 use crate::runtime::executor::helpers::{
     dali_short_address, send_raw_query_once_response, send_special, send_standard_response,
-    SemanticDaliError, READ_MEMORY_LOCATION_OPCODE,
+    SemanticDaliError, BUS_CONTENDED_MESSAGE, READ_MEMORY_LOCATION_OPCODE,
 };
 
 const BANK0_IDENTITY_LAST_OFFSET: u16 =
@@ -29,7 +29,6 @@ pub(crate) const MEMORY_MISALIGNED: &str = "memory_bank_read_misaligned";
 const MEMORY_POINTER_UNCONFIRMED: &str = "memory_bank_pointer_unconfirmed";
 pub(crate) const MEMORY_LATCH_LOST: &str = "memory_bank_latch_lost";
 pub(crate) const MEMORY_LOCATION_UNANSWERED: &str = "memory_bank_location_unanswered";
-const BUS_CONTENDED: &str = "bus_contended";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryReadExecution {
@@ -143,7 +142,7 @@ impl PointerProof {
     const fn failure(self) -> SemanticDaliError {
         SemanticDaliError::OperationFailed(match self {
             Self::Moved { .. } => MEMORY_MISALIGNED,
-            Self::Contended => BUS_CONTENDED,
+            Self::Contended => BUS_CONTENDED_MESSAGE,
             Self::Held | Self::Unanswered => MEMORY_POINTER_UNCONFIRMED,
         })
     }
@@ -458,7 +457,7 @@ impl ChunkCursor {
 // DiiA 252 §9.2.2
 fn give_up(evidence: ResumeEvidence) -> SemanticDaliError {
     match evidence {
-        ResumeEvidence { contended: true, .. } => SemanticDaliError::OperationFailed(BUS_CONTENDED),
+        ResumeEvidence { contended: true, .. } => SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE),
         ResumeEvidence { transport: Some(error), .. } => error,
         ResumeEvidence { first_byte_answered: true, .. } => SemanticDaliError::OperationFailed(MEMORY_LATCH_LOST),
         _ => SemanticDaliError::OperationFailed(MEMORY_LOCATION_UNANSWERED),

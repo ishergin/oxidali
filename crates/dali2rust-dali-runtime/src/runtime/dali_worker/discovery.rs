@@ -187,7 +187,7 @@ fn discover_scan_all(
         }
     }
     Err(crate::runtime::executor::SemanticDaliError::OperationFailed(
-        "bus_contended",
+        crate::runtime::executor::BUS_CONTENDED_MESSAGE,
     ))
 }
 
@@ -210,7 +210,7 @@ fn commission_unaddressed_loop(
         }
     }
     Err(crate::runtime::executor::SemanticDaliError::OperationFailed(
-        "bus_contended",
+        crate::runtime::executor::BUS_CONTENDED_MESSAGE,
     ))
 }
 

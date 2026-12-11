@@ -8,7 +8,7 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 use crate::runtime::executor::discovery::{detect_device, DiscoveredDevice};
 use crate::runtime::executor::helpers::{
     send_special, send_special_response, send_standard, send_standard_query,
-    send_standard_response, SemanticDaliError, RANDOMISE_SETTLE_MS,
+    send_standard_response, SemanticDaliError, BUS_CONTENDED_MESSAGE, RANDOMISE_SETTLE_MS,
 };
 
 const MAX_RANDOM_ADDRESS: u32 = 0x00FF_FFFF;
@@ -70,11 +70,11 @@ pub fn commission_next_unaddressed_with_retry_budget(
             Err(AttemptFailure::SearchRepeatable(error)) if error.is_held() => return Err(error),
             Err(AttemptFailure::SearchRepeatable(_)) if attempt + 1 < attempts => continue,
             Err(AttemptFailure::SearchRepeatable(_)) => {
-                return Err(SemanticDaliError::OperationFailed("bus_contended"))
+                return Err(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE))
             }
         }
     }
-    Err(SemanticDaliError::OperationFailed("bus_contended"))
+    Err(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE))
 }
 
 fn commission_next_unaddressed_once(

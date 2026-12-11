@@ -686,7 +686,7 @@ fn a_latched_value_broken_by_a_transport_error_then_silence_is_the_transport_err
 // IEC 62386-101 §8.2.5
 #[test]
 fn a_latched_value_whose_later_byte_was_not_silent_is_not_a_lost_latch() {
-    for (failure, error) in [(Violated, BUS_CONTENDED), (BusBusy, BUS_CONTENDED), (TransportFailed, TRANSPORT_FAILED)] {
+    for (failure, error) in [(Violated, BUS_CONTENDED_MESSAGE), (BusBusy, BUS_CONTENDED_MESSAGE), (TransportFailed, TRANSPORT_FAILED)] {
         let mock = MockDaliTransport::new();
         expect_latch_broken_by(&mock, 3, failure);
 
@@ -747,7 +747,7 @@ fn violations_at_one_location_are_contended_not_an_end_of_bank() {
 
     assert_eq!(
         execution.error,
-        Some(SemanticDaliError::OperationFailed(BUS_CONTENDED)),
+        Some(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE)),
         "a violating frame is an answer, never the silence that ends a bank"
     );
     assert_script_consumed(&transport);
@@ -829,7 +829,7 @@ fn an_offset_that_answered_under_contention_is_no_end_of_bank() {
 
         assert_eq!(
             execution.error,
-            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED)),
+            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE)),
             "something answered at the offset, so its last silence does not end the bank"
         );
         assert_script_consumed(&transport);
@@ -864,7 +864,7 @@ fn one_clean_silence_among_contended_reads_is_no_end_of_bank() {
 
         assert_eq!(
             execution.error,
-            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED)),
+            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE)),
             "one silence may be a lost READ; the bus never let the others through"
         );
         assert_script_consumed(&transport);
@@ -885,7 +885,7 @@ fn contention_seen_at_a_location_outranks_a_transport_error_there() {
 
         assert_eq!(
             execution.error,
-            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED)),
+            Some(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE)),
             "another master showed itself there: {attempts:?}"
         );
         assert_script_consumed(&transport);
@@ -1162,9 +1162,9 @@ fn expect_proof(mock: &MockDaliTransport, short: u8, (bank, offset): (ProofAnswe
 fn a_later_proof_names_silence_and_a_violation_apart_from_a_moved_pointer() {
     let expectations = [
         ((Quiet, Says(7)), MEMORY_POINTER_UNCONFIRMED),
-        ((Garbled, Says(7)), BUS_CONTENDED),
+        ((Garbled, Says(7)), BUS_CONTENDED_MESSAGE),
         ((Garbled, Says(9)), MEMORY_MISALIGNED),
-        ((Quiet, Garbled), BUS_CONTENDED),
+        ((Quiet, Garbled), BUS_CONTENDED_MESSAGE),
     ];
     for (proof, error) in expectations {
         let mock = MockDaliTransport::new();
@@ -1193,7 +1193,7 @@ fn a_later_proof_names_silence_and_a_violation_apart_from_a_moved_pointer() {
 #[test]
 fn a_closing_check_names_silence_and_a_violation() {
     let expectations = [
-        ((Says(0), Garbled), BUS_CONTENDED),
+        ((Says(0), Garbled), BUS_CONTENDED_MESSAGE),
         ((Quiet, Says(4)), MEMORY_POINTER_UNCONFIRMED),
     ];
     for (proof, error) in expectations {
@@ -1228,7 +1228,7 @@ fn an_arm_whose_proof_stays_violated_is_contended() {
 
     assert_eq!(
         execution.error,
-        Some(SemanticDaliError::OperationFailed(BUS_CONTENDED))
+        Some(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE))
     );
     assert_script_consumed(&transport);
 }
