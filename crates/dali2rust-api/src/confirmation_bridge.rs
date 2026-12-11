@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use dali2rust_bus::{BusFrame, BusSubscriberRx, DEFAULT_CONFIRMATION_SLOTS};
-use dali2rust_contracts::msg::ConfirmationEnvelope;
+use dali2rust_contracts::msg::{ConfirmationEnvelope, DaliConfirmationPayload, DeliveryStatus, ErrorCode};
 
 const SLOT_COUNT: usize = DEFAULT_CONFIRMATION_SLOTS;
 
@@ -22,6 +22,40 @@ const BRIDGE_STACK_SIZE: usize = 8 * 1024;
 
 pub type ReplyFormatter = fn(&ConfirmationEnvelope) -> Option<Vec<u8>>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub status: DeliveryStatus,
+    pub confirmation: DaliConfirmationPayload,
+}
+
+impl Verdict {
+    #[must_use]
+    pub fn of(ce: &ConfirmationEnvelope) -> Self {
+        Self { status: ce.status, confirmation: ce.confirmation.clone() }
+    }
+
+    #[must_use]
+    pub fn succeeded(&self) -> bool {
+        self.status == DeliveryStatus::Ok
+    }
+
+    #[must_use]
+    pub fn error_code(&self) -> Option<ErrorCode> {
+        self.confirmation.error.as_ref().map(|error| error.code)
+    }
+
+    #[must_use]
+    pub fn message(&self) -> &str {
+        self.confirmation.error.as_ref().map_or("", |error| error.message.as_str())
+    }
+}
+
+#[derive(Debug)]
+pub struct Confirmed {
+    pub verdict: Verdict,
+    pub body: Vec<u8>,
+}
+
 struct ConfirmationWaiter {
     state: Mutex<WaiterState>,
     ready: Condvar,
@@ -30,7 +64,7 @@ struct ConfirmationWaiter {
 #[derive(Default)]
 struct WaiterState {
     generation: u32,
-    body: Option<Vec<u8>>,
+    body: Option<Confirmed>,
 }
 
 impl ConfirmationWaiter {
@@ -48,7 +82,7 @@ impl ConfirmationWaiter {
         Some(st.generation)
     }
 
-    fn deliver(&self, generation: u32, body: Vec<u8>) -> bool {
+    fn deliver(&self, generation: u32, body: Confirmed) -> bool {
         let Ok(mut st) = self.state.lock() else {
             return false;
         };
@@ -60,7 +94,7 @@ impl ConfirmationWaiter {
         true
     }
 
-    fn take(&self, generation: u32) -> Option<Vec<u8>> {
+    fn take(&self, generation: u32) -> Option<Confirmed> {
         let mut st = self.state.lock().ok()?;
         if st.generation != generation {
             return None;
@@ -68,7 +102,7 @@ impl ConfirmationWaiter {
         st.body.take()
     }
 
-    fn wait(&self, generation: u32, timeout: Duration) -> Option<Vec<u8>> {
+    fn wait(&self, generation: u32, timeout: Duration) -> Option<Confirmed> {
         let st = self.state.lock().ok()?;
         let (mut st, _) = self
             .ready
@@ -89,13 +123,13 @@ pub struct ConfirmationHandle {
 }
 
 impl ConfirmationHandle {
-    pub fn recv_timeout(&self, timeout: Duration) -> Result<Vec<u8>, RecvTimeoutError> {
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<Confirmed, RecvTimeoutError> {
         self.waiter
             .wait(self.generation, timeout)
             .ok_or(RecvTimeoutError::Timeout)
     }
 
-    pub fn try_recv(&self) -> Result<Vec<u8>, TryRecvError> {
+    pub fn try_recv(&self) -> Result<Confirmed, TryRecvError> {
         self.waiter
             .take(self.generation)
             .ok_or(TryRecvError::Empty)
@@ -212,7 +246,8 @@ impl PendingConfirmationSlots {
                 );
                 FORMATTER_FAILED_BODY.to_vec()
             });
-            return self.waiters[idx].deliver(s.generation, body);
+            let confirmed = Confirmed { verdict: Verdict::of(ce.as_ref()), body };
+            return self.waiters[idx].deliver(s.generation, confirmed);
         }
         let total = self.unmatched.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
         if total == 1 || total % UNMATCHED_LOG_EVERY == 0 {
@@ -279,8 +314,9 @@ mod tests {
         let rx = slots.try_register(42, no_body).expect("register");
 
         assert!(slots.dispatch_confirmation(&confirmation_frame(42)));
-        let body = rx.try_recv().expect("formatter failed body");
-        let text = std::str::from_utf8(&body).expect("utf-8 body");
+        let confirmed = rx.try_recv().expect("formatter failed body");
+        assert!(confirmed.verdict.succeeded(), "the verdict is the envelope's, whatever the formatter did");
+        let text = std::str::from_utf8(&confirmed.body).expect("utf-8 body");
         assert!(text.contains("\"success\":false"));
         assert!(text.contains("formatter_failed"));
 
@@ -331,11 +367,11 @@ mod tests {
         let t = std::thread::spawn(move || {
             writer.dispatch_confirmation(&confirmation_frame(7))
         });
-        let body = handle
+        let confirmed = handle
             .recv_timeout(Duration::from_secs(2))
             .expect("confirmation body");
         assert!(t.join().expect("writer thread"));
-        assert!(!body.is_empty());
+        assert!(!confirmed.body.is_empty());
     }
 
     #[test]

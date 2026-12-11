@@ -4,7 +4,7 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
 
 use crate::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
-use crate::confirmation_bridge::{PendingConfirmationSlots, ReplyFormatter};
+use crate::confirmation_bridge::{Confirmed, PendingConfirmationSlots, ReplyFormatter};
 use crate::http::handlers::common::refusal_before_the_wire;
 use crate::http::types::{HttpBody, HttpResponse, NO_EXTRA_HEADERS};
 use dali2rust_contracts::bus::command_envelope;
@@ -123,32 +123,29 @@ impl BusCommandDispatcher {
             return HttpResponse::json(503, br#"{"error":"commands_ingress_overload"}"#.to_vec());
         }
 
-        match recv_confirmation_bytes(wait, self.timeout_ms, &self.slots, correlation_id) {
-            Ok(bytes) => self.wire_outcome(bytes),
+        match recv_confirmation(wait, self.timeout_ms, &self.slots, correlation_id) {
+            Ok(confirmed) => self.wire_outcome(confirmed),
             Err(resp) => resp,
         }
     }
 
-    fn wire_outcome(&self, bytes: Vec<u8>) -> HttpResponse {
-        let refusal = serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
-            .and_then(|confirmation| refusal_before_the_wire(&confirmation));
-        refusal.unwrap_or(HttpResponse {
+    fn wire_outcome(&self, confirmed: Confirmed) -> HttpResponse {
+        refusal_before_the_wire(&confirmed.verdict).unwrap_or(HttpResponse {
             status: 200,
             content_type: self.success_content_type,
             extra_headers: NO_EXTRA_HEADERS,
-            body: HttpBody::Buffered(bytes),
+            body: HttpBody::Buffered(confirmed.body),
         })
     }
 }
 
-pub(crate) fn recv_confirmation_bytes(
+pub(crate) fn recv_confirmation(
     wait: crate::confirmation_bridge::ConfirmationHandle,
     timeout_ms: u64,
     slots: &PendingConfirmationSlots,
     correlation_id: u64,
-) -> Result<Vec<u8>, HttpResponse> {
-    recv_confirmation_bytes_until(
+) -> Result<Confirmed, HttpResponse> {
+    recv_confirmation_until(
         wait,
         std::time::Instant::now() + Duration::from_millis(timeout_ms),
         slots,
@@ -156,21 +153,21 @@ pub(crate) fn recv_confirmation_bytes(
     )
 }
 
-pub(crate) fn recv_confirmation_bytes_until(
+pub(crate) fn recv_confirmation_until(
     wait: crate::confirmation_bridge::ConfirmationHandle,
     deadline: std::time::Instant,
     slots: &PendingConfirmationSlots,
     correlation_id: u64,
-) -> Result<Vec<u8>, HttpResponse> {
+) -> Result<Confirmed, HttpResponse> {
     let remaining = deadline.saturating_duration_since(std::time::Instant::now());
     match wait.recv_timeout(remaining) {
-        Ok(bytes) => Ok(bytes),
+        Ok(confirmed) => Ok(confirmed),
         Err(_) => match wait.try_recv() {
-            Ok(bytes) => Ok(bytes),
+            Ok(confirmed) => Ok(confirmed),
             Err(_) => {
                 slots.cancel(correlation_id);
                 match wait.try_recv() {
-                    Ok(bytes) => Ok(bytes),
+                    Ok(confirmed) => Ok(confirmed),
                     Err(_) => {
                         slots.note_confirmation_timeout();
                         Err(HttpResponse::json(
@@ -184,13 +181,13 @@ pub(crate) fn recv_confirmation_bytes_until(
     }
 }
 
-pub fn publish_command_and_wait_json_confirmation(
+pub fn publish_command_and_wait_confirmation(
     publisher: &BusPublisher,
     slots: &Arc<PendingConfirmationSlots>,
     correlation_id: u64,
     timeout_ms: u64,
     frame: BusFrame,
-) -> Result<Vec<u8>, HttpResponse> {
+) -> Result<Confirmed, HttpResponse> {
     let wait = match slots.try_register(correlation_id, confirmation_to_json_body) {
         Ok(rx) => rx,
         Err(()) => {
@@ -208,7 +205,7 @@ pub fn publish_command_and_wait_json_confirmation(
             br#"{"error":"commands_ingress_overload"}"#.to_vec(),
         ));
     }
-    recv_confirmation_bytes(wait, timeout_ms, slots, correlation_id)
+    recv_confirmation(wait, timeout_ms, slots, correlation_id)
 }
 
 pub fn dispatch_and_wait_for_success(
@@ -218,14 +215,14 @@ pub fn dispatch_and_wait_for_success(
     timeout_ms: u64,
     frame: dali2rust_bus::BusFrame,
 ) -> Result<(), crate::http::types::HttpResponse> {
-    let conf_body = publish_command_and_wait_json_confirmation(
+    let confirmed = publish_command_and_wait_confirmation(
         publisher,
         slots,
         correlation_id,
         timeout_ms,
         frame,
     )?;
-    crate::http::handlers::common::ensure_confirmation_success(&conf_body)
+    crate::http::handlers::common::ensure_confirmation_success(&confirmed.verdict)
 }
 
 pub fn publish_batch_and_wait_for_success(
@@ -300,8 +297,8 @@ fn collect_batch_confirmations(
     batch: &[(u64, dali2rust_bus::BusFrame)],
 ) -> Result<(), HttpResponse> {
     for (index, (wait, (correlation_id, _))) in waits.into_iter().zip(batch.iter()).enumerate() {
-        let outcome = recv_confirmation_bytes_until(wait, deadline, slots, *correlation_id)
-            .and_then(|body| crate::http::handlers::common::ensure_confirmation_success(&body));
+        let outcome = recv_confirmation_until(wait, deadline, slots, *correlation_id)
+            .and_then(|confirmed| crate::http::handlers::common::ensure_confirmation_success(&confirmed.verdict));
         if let Err(resp) = outcome {
             cancel_batch(slots, &batch[index + 1..]);
             return Err(resp);
@@ -532,7 +529,7 @@ mod tests {
 
         let dummy_cmd = BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, 99, BusId(1).0, None, dali2rust_contracts::msg::DaliCommandPayload { wire_address: 0, command: 0xFE, repeat_count: 1, raw_mode: false, raw_expects_backward: false }));
         let err =
-            publish_command_and_wait_json_confirmation(&publisher, &slots, 2u64, 1000, dummy_cmd)
+            publish_command_and_wait_confirmation(&publisher, &slots, 2u64, 1000, dummy_cmd)
                 .expect_err("second register should fail");
 
         assert_eq!(err.status, 503);
