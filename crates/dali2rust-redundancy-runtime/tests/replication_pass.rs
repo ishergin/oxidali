@@ -260,9 +260,9 @@ fn a_refused_slice_does_not_hold_back_the_others() {
         *rig.peer.asked.lock().unwrap(),
         [
             "/api/v1/config/slices",
-            "/api/v1/health",
             "/api/v1/config/slices/physical_devices_a0",
             "/api/v1/config/slices/poller_settings",
+            "/api/v1/health",
         ],
         "a slice this build refuses is not fetched"
     );
@@ -280,6 +280,22 @@ fn a_pass_holds_the_version_the_peer_reports_and_forgets_it_when_the_peer_stops_
     *rig.peer.health.lock().unwrap() = None;
     run_pass(&rig.deps);
     assert_eq!(rig.deps.counters.peer_version.get(), None);
+}
+
+#[test]
+fn a_node_that_stops_pulling_or_loses_its_peer_shows_no_peer_version() {
+    let rig = rig_serving(Vec::new(), Vec::new(), "[]", &[]);
+    *rig.peer.health.lock().unwrap() = Some(br#"{"version":"0.1.9+peer"}"#.to_vec());
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.peer_version.get(), Some("0.1.9+peer".to_string()));
+    rig.peer.unreachable.store(true, Ordering::Relaxed);
+    assert!(matches!(run_pass(&rig.deps), PassOutcome::PeerUnreachable(_)));
+    assert_eq!(rig.deps.counters.peer_version.get(), None, "an unreachable peer named nothing");
+    rig.peer.unreachable.store(false, Ordering::Relaxed);
+    run_pass(&rig.deps);
+    rig.settings.active.store(true, Ordering::Relaxed);
+    assert!(matches!(run_pass(&rig.deps), PassOutcome::Idle));
+    assert_eq!(rig.deps.counters.peer_version.get(), None, "an active node pulls from no one");
 }
 
 const PHYS: (&str, usize, u32) = ("physical_devices_a0", 9, 1);

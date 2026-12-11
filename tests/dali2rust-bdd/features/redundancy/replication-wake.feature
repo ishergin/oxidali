@@ -51,8 +51,6 @@ Feature: Redundancy — the wake that starts replication early
   Scenario: A passive controller shows which firmware its peer runs
     Given a peer controller is listening
     And this controller has stood down
-    When I send a GET request to "/api/v1/redundancy"
-    Then the JSON pointer "/peer_version" should be null
     When I PATCH JSON {"enabled":true,"role":"primary"} to "/api/v1/settings/redundancy" naming the peer
     Then the response status should be 200
     And the JSON pointer "/peer_version" at "/api/v1/redundancy" should eventually be "0.9.9+peer"

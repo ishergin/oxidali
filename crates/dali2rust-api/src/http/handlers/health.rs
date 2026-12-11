@@ -48,13 +48,6 @@ impl ApiHandler for HealthHandler {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_health_body_yields_its_version_and_an_oversized_one_none() {
-        assert_eq!(parse_health_version(br#"{"status":"ok","version":"0.1.7+abc"}"#), Some("0.1.7+abc".to_string()));
-        let long = format!(r#"{{"version":"{}"}}"#, "v".repeat(PEER_VERSION_MAX_LEN + 1));
-        assert_eq!(parse_health_version(long.as_bytes()), None);
-        assert_eq!(parse_health_version(b"[]"), None);
-    }
     use crate::http::health_state::HealthView;
     use dali2rust_domain::health::HealthService;
     use dali2rust_platform::clock::{Clock, Uptime};
@@ -104,5 +97,13 @@ mod tests {
         let r1: serde_json::Value =
             serde_json::from_slice(&resp1.into_body_bytes()).expect("parse");
         assert_eq!(r1["uptime_seconds"].as_u64().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_health_body_yields_its_version_and_an_oversized_one_none() {
+        assert_eq!(parse_health_version(br#"{"status":"ok","version":"0.1.7+abc"}"#), Some("0.1.7+abc".to_string()));
+        let long = format!(r#"{{"version":"{}"}}"#, "v".repeat(PEER_VERSION_MAX_LEN + 1));
+        assert_eq!(parse_health_version(long.as_bytes()), None);
+        assert_eq!(parse_health_version(b"[]"), None);
     }
 }

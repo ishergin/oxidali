@@ -224,13 +224,13 @@ mod tests {
     use dali2rust_platform::slice_store::SliceKey;
 
     use super::{WithheldSlices, ADAPTERS, GLOBALS, POLICIES};
-    use crate::runtime::registry::slice_table::{keys_where, labels, Owner, Shape};
+    use crate::runtime::registry::slice_table::{keys_where, labels, Owner, Shape, TABLE_ADAPTER_COUNT};
 
     #[test]
     fn every_single_registry_slice_has_a_withheld_bit() {
         assert_eq!(
             labels(GLOBALS.map(|(_, key)| key)),
-            keys_where(2, |facts| facts.owner == Owner::Registry && facts.shape == Shape::Single),
+            keys_where(TABLE_ADAPTER_COUNT, |facts| facts.owner == Owner::Registry && facts.shape == Shape::Single),
         );
     }
 

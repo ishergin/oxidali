@@ -1,5 +1,11 @@
 use dali2rust_platform::slice_store::SliceKey;
 
+use self::Owner::{Controller, Registry, Rules};
+use self::Reach::{ThisUnit, Transferred};
+use self::Shape::{Banked, PerAdapter, Single};
+
+pub(crate) const TABLE_ADAPTER_COUNT: u8 = 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Owner {
     Registry,
@@ -32,9 +38,6 @@ const fn of(owner: Owner, reach: Reach, shape: Shape) -> SliceFacts {
 }
 
 pub(crate) const fn facts(key: SliceKey) -> SliceFacts {
-    use Owner::{Controller, Registry, Rules};
-    use Reach::{ThisUnit, Transferred};
-    use Shape::{Banked, PerAdapter, Single};
     match key {
         SliceKey::Adapters
         | SliceKey::DaliSettings
@@ -75,7 +78,7 @@ mod tests {
     use super::*;
     use crate::runtime::registry::transfer::transferable_slices;
 
-    const ADAPTER_COUNT: u8 = 2;
+    const ADAPTER_COUNT: u8 = TABLE_ADAPTER_COUNT;
 
     #[test]
     fn the_transferred_slices_are_the_ones_the_table_does_not_bind_to_this_unit() {

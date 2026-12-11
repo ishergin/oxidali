@@ -323,22 +323,31 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     let settings = deps.redundancy.redundancy_settings_view();
     let active = deps.dali.dali_settings_view().application_active;
     if !should_pull(settings.enabled, active, &settings.peer_url) {
+        deps.counters.peer_version.set(None);
         return PassOutcome::Idle;
     }
+    let outcome = pull_from(deps, &settings.peer_url);
+    let reported = match outcome {
+        PassOutcome::PeerUnreachable(_) => None,
+        _ => deps.fetch.get(&settings.peer_url, HEALTH_PATH).ok(),
+    };
+    deps.counters.peer_version.set(reported.and_then(|body| parse_health_version(&body)));
+    outcome
+}
+
+fn pull_from(deps: &ReplicationDeps, peer_url: &str) -> PassOutcome {
     let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-    let peer = match fetch_manifest(deps.fetch.as_ref(), &settings.peer_url) {
+    let peer = match fetch_manifest(deps.fetch.as_ref(), peer_url) {
         Ok(rows) => rows,
         Err(e) => {
             deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
             return PassOutcome::PeerUnreachable(e);
         }
     };
-    let reported = deps.fetch.get(&settings.peer_url, HEALTH_PATH).ok();
-    deps.counters.peer_version.set(reported.and_then(|body| parse_health_version(&body)));
     let local = deps.sink.local_digests();
     deps.ledger.settle(&peer, &local, pass, &deps.counters);
     let wanted = wanted_now(deps, &peer, &local);
-    let pulled = pull_each(deps, &settings.peer_url, &wanted);
+    let pulled = pull_each(deps, peer_url, &wanted);
     if pulled.is_empty() {
         return PassOutcome::UpToDate;
     }
