@@ -603,6 +603,21 @@ fn an_unsynced_wall_clock_fires_nothing_and_is_counted() {
 }
 
 #[test]
+fn a_clock_set_back_replays_nothing_and_a_step_forward_catches_up() {
+    let src = r#"rule "утро" { when at 09:30 do log("у") }"#;
+    let mut eng = engine(src, 0);
+    assert!(eng.handle(EngineInput::Tick, &night_world(1_000, 604, 2)).is_empty());
+    let back = eng.handle(EngineInput::Tick, &night_world(2_000, 603, 2));
+    assert!(back.is_empty(), "10:04 set back to 10:03 must not fire 09:30 again");
+    assert!(eng.handle(EngineInput::Tick, &night_world(3_000, 604, 2)).is_empty());
+
+    let mut eng = engine(src, 0);
+    assert!(eng.handle(EngineInput::Tick, &night_world(1_000, 560, 2)).is_empty());
+    let ahead = eng.handle(EngineInput::Tick, &night_world(2_000, 580, 2));
+    assert_eq!(ahead.len(), 1, "a step forward over 09:30 still fires it");
+}
+
+#[test]
 fn sunrise_offset_fires_from_the_solar_table() {
     let src = r#"rule "рассвет" { when at sunrise-15m do log("р") }"#;
     let mut eng = engine(src, 0);
