@@ -397,10 +397,6 @@ impl MutatingHandler for CommissioningStepHandler {
 
     fn execute(&self, validated: Self::Validated) -> Result<Self::Executed, HttpResponse> {
         let correlation_id = self.correlation.next_id();
-        let wait = self
-            .slots
-            .try_register(correlation_id, crate::bus_codec::confirmation_to_json_body)
-            .map_err(|()| json_err(503, "confirmation_slots_exhausted"))?;
         let frame = dali2rust_bus::BusFrame::command(dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,
             correlation_id,
@@ -414,19 +410,12 @@ impl MutatingHandler for CommissioningStepHandler {
                 search_address: validated.search_address,
             },
         ));
-        if self
-            .publisher
-            .try_publish(dali2rust_bus::BusChannel::Commands, frame)
-            != dali2rust_bus::PublishResult::Queued
-        {
-            self.slots.cancel(correlation_id);
-            return Err(json_err(503, "commands_ingress_overload"));
-        }
-        let confirmed = crate::http::dispatcher::recv_confirmation(
-            wait,
-            self.timeout_ms,
+        let confirmed = crate::http::dispatcher::publish_command_and_wait_confirmation(
+            &self.publisher,
             &self.slots,
             correlation_id,
+            self.timeout_ms,
+            frame,
         )?;
         Self::step_response(validated.step, &confirmed.verdict)
     }
