@@ -53,7 +53,7 @@ impl Verdict {
 #[derive(Debug)]
 pub struct Confirmed {
     pub verdict: Verdict,
-    pub body: Vec<u8>,
+    pub body: Option<Vec<u8>>,
 }
 
 struct ConfirmationWaiter {
@@ -240,12 +240,12 @@ impl PendingConfirmationSlots {
 
             let s = g[idx].take().expect("slot checked above");
             drop(g);
-            let body = (s.reply_formatter)(ce.as_ref()).unwrap_or_else(|| {
+            let body = (s.reply_formatter)(ce.as_ref());
+            if body.is_none() {
                 log::error!(
                     "confirmation_bridge: reply formatter returned None for correlation_id {correlation_id}"
                 );
-                FORMATTER_FAILED_BODY.to_vec()
-            });
+            }
             let confirmed = Confirmed { verdict: Verdict::of(ce.as_ref()), body };
             return self.waiters[idx].deliver(s.generation, confirmed);
         }
@@ -314,11 +314,9 @@ mod tests {
         let rx = slots.try_register(42, no_body).expect("register");
 
         assert!(slots.dispatch_confirmation(&confirmation_frame(42)));
-        let confirmed = rx.try_recv().expect("formatter failed body");
+        let confirmed = rx.try_recv().expect("a delivery without a body");
         assert!(confirmed.verdict.succeeded(), "the verdict is the envelope's, whatever the formatter did");
-        let text = std::str::from_utf8(&confirmed.body).expect("utf-8 body");
-        assert!(text.contains("\"success\":false"));
-        assert!(text.contains("formatter_failed"));
+        assert!(confirmed.body.is_none(), "a formatter that failed leaves no body to send");
 
         assert!(slots.try_register(43, passthrough).is_ok());
     }
@@ -371,7 +369,7 @@ mod tests {
             .recv_timeout(Duration::from_secs(2))
             .expect("confirmation body");
         assert!(t.join().expect("writer thread"));
-        assert!(!confirmed.body.is_empty());
+        assert!(confirmed.body.is_some_and(|body| !body.is_empty()));
     }
 
     #[test]

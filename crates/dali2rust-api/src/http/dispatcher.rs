@@ -4,7 +4,7 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
 
 use crate::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
-use crate::confirmation_bridge::{Confirmed, PendingConfirmationSlots, ReplyFormatter};
+use crate::confirmation_bridge::{Confirmed, PendingConfirmationSlots, ReplyFormatter, FORMATTER_FAILED_BODY};
 use crate::http::handlers::common::refusal_before_the_wire;
 use crate::http::types::{HttpBody, HttpResponse, NO_EXTRA_HEADERS};
 use dali2rust_contracts::bus::command_envelope;
@@ -130,12 +130,18 @@ impl BusCommandDispatcher {
     }
 
     fn wire_outcome(&self, confirmed: Confirmed) -> HttpResponse {
-        refusal_before_the_wire(&confirmed.verdict).unwrap_or(HttpResponse {
+        if let Some(refusal) = refusal_before_the_wire(&confirmed.verdict) {
+            return refusal;
+        }
+        let Some(body) = confirmed.body else {
+            return HttpResponse::json(503, FORMATTER_FAILED_BODY.to_vec());
+        };
+        HttpResponse {
             status: 200,
             content_type: self.success_content_type,
             extra_headers: NO_EXTRA_HEADERS,
-            body: HttpBody::Buffered(confirmed.body),
-        })
+            body: HttpBody::Buffered(body),
+        }
     }
 }
 
@@ -434,6 +440,13 @@ mod tests {
     fn answer_one_dali_command(
         confirm: impl FnOnce(u64) -> dali2rust_contracts::msg::ConfirmationEnvelope,
     ) -> HttpResponse {
+        answer_one_dali_command_formatted(confirm, confirmation_to_json_body)
+    }
+
+    fn answer_one_dali_command_formatted(
+        confirm: impl FnOnce(u64) -> dali2rust_contracts::msg::ConfirmationEnvelope,
+        formatter: ReplyFormatter,
+    ) -> HttpResponse {
         let (_host, publisher, (cmd_rx, conf_rx)) = BusHost::spawn(BusConfig::default(), |reg| {
             (
                 reg.subscribe_commands(4, dali2rust_contracts::msg::COMMAND_VARIANT_NAMES),
@@ -446,7 +459,7 @@ mod tests {
             publisher.clone(),
             slots,
             Arc::new(CorrelationIdAllocator::new()),
-            confirmation_to_json_body,
+            formatter,
             "application/json",
             BusId(1),
             1000,
@@ -465,6 +478,16 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(&response.into_body_bytes()).expect("a JSON body");
         json["error"].clone()
+    }
+
+    #[test]
+    fn a_confirmation_whose_body_could_not_be_built_is_a_503_formatter_failed() {
+        let response = answer_one_dali_command_formatted(
+            |correlation| build_confirmation_envelope(correlation, DeliveryStatus::Ok, 0, SOURCE_ID_UNSPECIFIED),
+            |_| None,
+        );
+        assert_eq!(response.status, 503);
+        assert_eq!(error_of(response), "formatter_failed");
     }
 
     #[test]
