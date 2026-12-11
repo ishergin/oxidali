@@ -1469,7 +1469,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
     }
 
     fn devices(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::DeviceState> {
-        let now = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
+        let now = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
         self.store
             .rules_device_rows(now)
             .into_iter()
