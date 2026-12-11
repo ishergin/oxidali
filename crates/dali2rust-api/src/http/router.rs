@@ -83,6 +83,7 @@ impl RouteSpec {
 pub struct Router {
     routers: HashMap<HttpMethod, matchit::Router<Route>>,
     role: Option<std::sync::Arc<dyn crate::http::role::ControllerRolePort>>,
+    unwired: Vec<(HttpMethod, &'static str)>,
 }
 
 impl Router {
@@ -90,7 +91,16 @@ impl Router {
         Self {
             routers: HashMap::new(),
             role: None,
+            unwired: Vec::new(),
         }
+    }
+
+    pub fn unwired_routes(&self) -> &[(HttpMethod, &'static str)] {
+        &self.unwired
+    }
+
+    pub(crate) fn note_unwired(&mut self, method: HttpMethod, path: &'static str) {
+        self.unwired.push((method, path));
     }
 
     pub fn with_role_port(

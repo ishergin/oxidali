@@ -5,10 +5,7 @@ use cucumber::{given, then, when};
 use dali2rust_domain::dali::commands::is_query_opcode;
 use serde_json::Value;
 
-use dali2rust_api::contracts::dali::{
-    DaliCommandRequestBuffer, DaliLevelRequestBuffer, DaliRawFrameRequestBuffer,
-};
-use dali2rust_api::contracts::BufferBytes;
+use dali2rust_api::http::handlers::json_command::{DaliCommandRequest, LevelRequest, RawFrameRequest};
 
 use crate::steps::wire::{assert_frame_before, assert_nothing_between_frames};
 use dali2rust_adapters::dali::transport::mock::{BusFrameSource, NO_HELD_SEND};
@@ -35,7 +32,7 @@ async fn given_mock_transport_no_response(world: &mut DaliWorld) {
 }
 
 fn json_command_body(wire_address: u8, command: u8) -> Vec<u8> {
-    DaliCommandRequestBuffer::new(wire_address, command, 1).to_vec()
+    serde_json::to_vec(&DaliCommandRequest { wire_address, command, repeat_count: 1 }).expect("a command body")
 }
 
 fn wire_for_address_command(address: u8, command: u8) -> u8 {
@@ -333,7 +330,8 @@ async fn when_transport_unblocks(world: &mut DaliWorld) {
 // DIAG-120 DIAG-121 DIAG-122 DIAG-123
 #[when(regex = r"I send a JSON level command with wire_address (\d+) and level (\d+)")]
 async fn send_json_level_command(world: &mut DaliWorld, wire_address: u64, level: u64) {
-    let body = DaliLevelRequestBuffer::new(wire_address as u8, level as u8).to_vec();
+    let request = LevelRequest { wire_address: wire_address as u8, level: level as u8 };
+    let body = serde_json::to_vec(&request).expect("a level body");
     world.send_http_request(
         "POST",
         "/api/v1/dali/level",
@@ -360,7 +358,7 @@ async fn json_response_success(world: &mut DaliWorld, expected: String) {
 #[when(regex = r"I send a JSON raw command with frame (\d+) and expects_backward (true|false)")]
 async fn send_json_raw_command(world: &mut DaliWorld, frame: u64, expects_backward: String) {
     let expects = expects_backward == "true";
-    let body = DaliRawFrameRequestBuffer::new(frame as u16, expects).to_vec();
+    let body = serde_json::to_vec(&RawFrameRequest { frame: frame as u16, expects_backward: expects }).expect("a raw body");
     world.send_http_request("POST", "/api/v1/dali/raw", Some(&body), "application/json");
 }
 
@@ -390,7 +388,7 @@ async fn when_send_command_missing_fields(world: &mut DaliWorld) {
 // SYS-050
 #[when("I send a DALI command in background")]
 async fn when_send_dali_command_background(world: &mut DaliWorld) {
-    let body = DaliCommandRequestBuffer::new(2, 254, 1).to_vec();
+    let body = json_command_body(2, 254);
     world.send_http_request_background(
         "POST",
         "/api/v1/dali/command",
@@ -423,8 +421,8 @@ async fn when_send_two_concurrent(world: &mut DaliWorld, path: String) {
     world.stored_responses.clear();
     let port = world.server_port;
     let p1 = path.clone();
-    let body1 = DaliCommandRequestBuffer::new(3, 144, 1).to_vec();
-    let body2 = DaliCommandRequestBuffer::new(3, 145, 1).to_vec();
+    let body1 = json_command_body(3, 144);
+    let body2 = json_command_body(3, 145);
     let h1 = thread::spawn(move || {
         DaliWorld::send_http_request_raw(port, "POST", &p1, Some(&body1), "application/json")
     });
@@ -469,7 +467,7 @@ async fn then_both_backward_0x42(world: &mut DaliWorld) {
 #[when("I send 5 DALI commands in sequence without delay")]
 async fn when_send_5_commands(world: &mut DaliWorld) {
     world.stored_responses.clear();
-    let body = DaliCommandRequestBuffer::new(2, 200, 1).to_vec();
+    let body = json_command_body(2, 200);
     for _ in 0..5 {
         let resp = DaliWorld::send_http_request_raw(
             world.server_port,

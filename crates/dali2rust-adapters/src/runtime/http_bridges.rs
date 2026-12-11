@@ -253,7 +253,7 @@ fn transfer_port(
     store: &Arc<RegistryStore>,
     transfer: TransferSeams,
 ) -> Arc<dyn dali2rust_api::http::handlers::config_transfer::ConfigTransferPort> {
-    Arc::new(ConfigTransferBridge::new(
+    Arc::new(SliceTransferBridge::new(
         Arc::clone(store),
         transfer.slices,
         transfer.adapter_count,
@@ -834,13 +834,13 @@ fn manifest_entries(
         .collect()
 }
 
-pub(crate) struct ConfigTransferBridge {
+pub(crate) struct SliceTransferBridge {
     store: Arc<RegistryStore>,
     slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
     adapter_count: u8,
 }
 
-impl ConfigTransferBridge {
+impl SliceTransferBridge {
     pub(crate) fn new(
         store: Arc<RegistryStore>,
         slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
@@ -853,12 +853,22 @@ impl ConfigTransferBridge {
         }
     }
 
-    fn key(&self, name: &str) -> Option<dali2rust_platform::slice_store::SliceKey> {
+    fn key(&self, name: &str) -> Option<SliceKey> {
         dali2rust_registry_runtime::slice_key_from_name(name, self.adapter_count)
+    }
+
+    fn accepted_key(&self, name: &str) -> Option<SliceKey> {
+        self.slices.as_ref()?;
+        self.key(name)
+    }
+
+    fn staged(&self, slice: dali2rust_redundancy_runtime::PulledSlice) -> Option<StagedSlice> {
+        let key = self.accepted_key(&slice.name)?;
+        Some(StagedSlice { key, bytes: slice.bytes })
     }
 }
 
-impl dali2rust_api::http::handlers::config_transfer::ConfigTransferPort for ConfigTransferBridge {
+impl dali2rust_api::http::handlers::config_transfer::ConfigTransferPort for SliceTransferBridge {
     fn slice_manifest(&self) -> Vec<SliceManifestEntry> {
         manifest_entries(&self.store, self.slices.as_ref(), self.adapter_count)
     }
@@ -890,41 +900,7 @@ impl dali2rust_api::http::handlers::config_transfer::ConfigTransferPort for Conf
     }
 }
 
-pub(crate) struct ReplicationSinkBridge {
-    store: Arc<RegistryStore>,
-    slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
-    adapter_count: u8,
-}
-
-impl ReplicationSinkBridge {
-    pub(crate) fn new(
-        store: Arc<RegistryStore>,
-        slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
-        adapter_count: u8,
-    ) -> Self {
-        Self {
-            store,
-            slices,
-            adapter_count,
-        }
-    }
-
-    fn key(&self, name: &str) -> Option<SliceKey> {
-        dali2rust_registry_runtime::slice_key_from_name(name, self.adapter_count)
-    }
-
-    fn accepted_key(&self, name: &str) -> Option<SliceKey> {
-        self.slices.as_ref()?;
-        self.key(name)
-    }
-
-    fn staged(&self, slice: dali2rust_redundancy_runtime::PulledSlice) -> Option<StagedSlice> {
-        let key = self.accepted_key(&slice.name)?;
-        Some(StagedSlice { key, bytes: slice.bytes })
-    }
-}
-
-impl dali2rust_redundancy_runtime::ReplicationSink for ReplicationSinkBridge {
+impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     fn local_digests(&self) -> Vec<dali2rust_redundancy_runtime::SliceDigest> {
         manifest_entries(&self.store, self.slices.as_ref(), self.adapter_count)
             .into_iter()
@@ -2403,7 +2379,7 @@ mod tests {
 
     use super::{
         arbitration_dto, neighbour_source, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto,
-        ConfigTransferBridge, ReplicationSinkBridge,
+        SliceTransferBridge,
     };
     use dali2rust_api::http::cluster_info_state::ClusterInfoSource;
     use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
@@ -2564,9 +2540,9 @@ mod tests {
         assert_eq!(got, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     }
 
-    fn sink_over(slices: Option<Arc<dyn SliceStore>>) -> (ReplicationSinkBridge, Arc<RegistryStore>) {
+    fn sink_over(slices: Option<Arc<dyn SliceStore>>) -> (SliceTransferBridge, Arc<RegistryStore>) {
         let store = Arc::new(RegistryStore::with_adapter_count(ADAPTERS));
-        (ReplicationSinkBridge::new(Arc::clone(&store), slices, ADAPTERS), store)
+        (SliceTransferBridge::new(Arc::clone(&store), slices, ADAPTERS), store)
     }
 
     fn pulled(name: &str) -> PulledSlice {
@@ -2644,7 +2620,7 @@ mod tests {
         write_slice(&*backing, SliceKey::PollerSettings, &SLICE_BYTES);
         let slices: Arc<dyn SliceStore> = backing;
         let (sink, store) = sink_over(Some(Arc::clone(&slices)));
-        let transfer = ConfigTransferBridge::new(store, Some(slices), ADAPTERS);
+        let transfer = SliceTransferBridge::new(store, Some(slices), ADAPTERS);
 
         let digests = sink.local_digests();
         let served = transfer.slice_manifest();
