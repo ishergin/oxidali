@@ -488,6 +488,16 @@ fn scene_seen(node: u8, source: ClusterSourceClass, depth: u8) -> EngineInput<'s
 }
 
 #[test]
+fn with_no_rules_loaded_only_a_rules_hint_needs_a_view_of_the_world() {
+    let empty = Engine::new(0);
+    assert!(!empty.reads_the_world(&EngineInput::Tick));
+    assert!(!empty.reads_the_world(&scene_seen(FAR, ClusterSourceClass::Operator, 1)));
+    assert!(empty.reads_the_world(&scene_seen(FAR, ClusterSourceClass::Rules, 1)));
+    let loaded = engine("rule \"x\" { when group(5) becomes any_on do log(\"x\") }");
+    assert!(loaded.reads_the_world(&EngineInput::Tick));
+}
+
+#[test]
 fn a_received_rules_depth_seeds_the_chain_so_the_fifth_activation_is_cut() {
     let port = known_cluster();
     let source = "rule \"answer\" { when cluster.scene(1) recalled do cluster.channel(3).on() }";

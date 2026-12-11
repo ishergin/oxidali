@@ -97,6 +97,10 @@ fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iter
     (0..CLUSTER_NODE_COUNT).filter(move |node| held & (1 << node) != 0 && own != Some(*node))
 }
 
+pub(crate) fn seeds_a_hint(input: &EngineInput<'_>) -> bool {
+    matches!(input, EngineInput::ClusterCommandSeen { source: ClusterSourceClass::Rules, .. })
+}
+
 pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &EngineInput<'_>) -> bool {
     let EngineInput::ClusterCommandSeen { node, outgoing, source: ClusterSourceClass::Rules, depth, target } = input
     else {
