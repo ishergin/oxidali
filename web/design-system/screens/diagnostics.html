@@ -601,7 +601,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            pair's own resource, on the same 2 s cadence, and their change
            column keys on that resource's now_ms. `Role` and `Arbitration
            table` are gauges, and the arbitration table is the resource's
-           `answering`. `Worker stale` may be non-zero right after a boot: a
+           `answering`. `Peer firmware` heads the replication card as a
+           gauge with no change column: the version the peer named on the
+           last pass, `—` when this node pulls from no one, so a pair on two
+           builds shows here. `Worker stale` may be non-zero right after a boot: a
            supervisor tick can land before a watched worker first turns, and
            that is not a fault. Their own states are drawn at the foot of the
            page. -->
@@ -635,6 +638,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
       <div class="card">
         <header><h3>Redundancy · replication</h3></header>
+        <div class="attr"><span class="k">Peer firmware</span><span class="v mono">0.1.1692+ac634cab</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Passes</span><span class="v">0</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Peer unreachable</span><span class="v">0</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Pulled</span><span class="v">0</span><span class="delta"></span></div>
@@ -747,6 +751,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <h3>Redundancy · replication</h3>
           <span class="chip warn" title="Failed to fetch"><span class="dot"></span>stale — last poll failed</span>
         </header>
+        <div class="attr"><span class="k">Peer firmware</span><span class="v mono">0.1.1692+ac634cab</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Passes</span><span class="v">0</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Peer unreachable</span><span class="v">0</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Pulled</span><span class="v">0</span><span class="delta"></span></div>
