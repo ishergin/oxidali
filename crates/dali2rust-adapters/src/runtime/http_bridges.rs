@@ -380,22 +380,54 @@ macro_rules! declare_counter_mapping {
         $(
             $(#[$meta:meta])*
             $name:ident ( $c:ident : $src:ty ) -> $dto:ident {
-                $( $field:ident $( = $expr:expr )? ),* $(,)?
+                $( $field:ident $( <- $from:ident )? $( = $expr:expr )? ),* $(,)?
             }
         )*
     ) => {
         $(
             $(#[$meta])*
             fn $name($c: &$src) -> $dto {
-                $dto { $( $field: declare_counter_mapping!(@v $c $field $($expr)?), )* }
+                $dto { $( $field: declare_counter_mapping!(@v $c $field $(<- $from)? $(= $expr)?), )* }
             }
         )*
     };
-    (@v $c:ident $field:ident $expr:expr) => { $expr };
+    (@v $c:ident $field:ident = $expr:expr) => { $expr };
+    (@v $c:ident $field:ident <- $from:ident) => { $c.$from.load(Relaxed) };
     (@v $c:ident $field:ident) => { $c.$field.load(Relaxed) };
 }
 
 declare_counter_mapping! {
+    stats_mqtt_dto(c: MqttCounters) -> StatsMqttDto {
+        connected = c.is_connected(), publishes_total, publish_failures_total, rule_messages_total,
+        rule_messages_coalesced_total, rule_messages_lost_total, subscriptions_refused_total,
+        own_topics_refused_total, cluster_commands_refused_total,
+    }
+
+    stats_hcl_dto(c: dali2rust_hcl_runtime::HclSchedulerCounters) -> StatsHclDto {
+        ticks_cut_total <- ticks_cut,
+    }
+
+    stats_websocket_dto(c: WsCounters) -> StatsWebSocketDto {
+        clients, events_sent_total, events_dropped_total,
+    }
+
+    stats_backward_dto(c: dali2rust_platform::dali::PhySnifferCounters) -> StatsDaliBackwardDto {
+        backward_undecodable_total <- backward_undecodable,
+        backward_frame_size_total <- backward_frame_size,
+        backward_incomplete_total <- backward_incomplete,
+        backward_early_rejected_total <- backward_early_rejected,
+        backward_late_rejected_total <- backward_late_rejected,
+        backward_multi_answer_total <- backward_multi_answer,
+        backward_resolved_late_total <- backward_resolved_late,
+    }
+
+    stats_readback_dto(c: dali2rust_platform::dali::DaliWireCounters) -> StatsDaliReadbackDto {
+        readback_groups_corrected_total <- readback_groups_corrected,
+        readback_colour_features_corrected_total <- readback_colour_features_corrected,
+        readback_extended_fade_corrected_total <- readback_extended_fade_corrected,
+        program_repairs_total <- program_repairs,
+    }
+
     stats_cluster_dto(c: ClusterCounters) -> StatsClusterDto {
         datagrams_sent_total, send_failures_total, bind_failures_total, datagrams_received_total,
         receive_failures_total, own_frames_dropped_total, other_cluster_frames_total,
@@ -559,24 +591,6 @@ impl dali2rust_api::http::handlers::controller::ControllerSummarySource for Cont
     }
 }
 
-fn stats_mqtt_dto(c: &MqttCounters) -> StatsMqttDto {
-    StatsMqttDto {
-        connected: c.is_connected(),
-        publishes_total: MqttCounters::load(&c.publishes_total),
-        publish_failures_total: MqttCounters::load(&c.publish_failures_total),
-        rule_messages_total: MqttCounters::load(&c.rule_messages_total),
-        rule_messages_coalesced_total: MqttCounters::load(&c.rule_messages_coalesced_total),
-        rule_messages_lost_total: MqttCounters::load(&c.rule_messages_lost_total),
-        subscriptions_refused_total: MqttCounters::load(&c.subscriptions_refused_total),
-        own_topics_refused_total: MqttCounters::load(&c.own_topics_refused_total),
-        cluster_commands_refused_total: MqttCounters::load(&c.cluster_commands_refused_total),
-    }
-}
-
-fn stats_hcl_dto(counters: &dali2rust_hcl_runtime::HclSchedulerCounters) -> StatsHclDto {
-    StatsHclDto { ticks_cut_total: counters.ticks_cut.load(Relaxed) }
-}
-
 fn stats_rules_dto(counters: &RuntimeCounterHandles) -> StatsRulesDto {
     let c = &counters.rules_engine;
     StatsRulesDto {
@@ -631,14 +645,6 @@ fn stats_input_dto(counters: &RuntimeCounterHandles) -> StatsInputDto {
         addresses_contended: load(&worker.input_addresses_contended),
         presence_reprobed: load(&worker.input_presence_reprobed),
         readbacks_applied: load(&registry.events.input_instance_readbacks_applied),
-    }
-}
-
-fn stats_websocket_dto(c: &WsCounters) -> StatsWebSocketDto {
-    StatsWebSocketDto {
-        clients: WsCounters::load(&c.clients),
-        events_sent_total: WsCounters::load(&c.events_sent_total),
-        events_dropped_total: WsCounters::load(&c.events_dropped_total),
     }
 }
 
@@ -742,18 +748,6 @@ fn stats_dali_dto(h: &RuntimeCounterHandles) -> StatsDaliDto {
     }
 }
 
-fn stats_backward_dto(s: &dali2rust_platform::dali::PhySnifferCounters) -> StatsDaliBackwardDto {
-    StatsDaliBackwardDto {
-        backward_undecodable_total: s.backward_undecodable.load(Relaxed),
-        backward_frame_size_total: s.backward_frame_size.load(Relaxed),
-        backward_incomplete_total: s.backward_incomplete.load(Relaxed),
-        backward_early_rejected_total: s.backward_early_rejected.load(Relaxed),
-        backward_late_rejected_total: s.backward_late_rejected.load(Relaxed),
-        backward_multi_answer_total: s.backward_multi_answer.load(Relaxed),
-        backward_resolved_late_total: s.backward_resolved_late.load(Relaxed),
-    }
-}
-
 fn stats_console_dto() -> StatsDaliConsoleDto {
     let console = crate::log::console_counters();
     StatsDaliConsoleDto {
@@ -762,15 +756,6 @@ fn stats_console_dto() -> StatsDaliConsoleDto {
         console_log_truncated_total: console.truncated.load(Relaxed),
         console_log_unavailable_total: console.unavailable.load(Relaxed),
         console_uart_errors_total: console.uart_errors.load(Relaxed),
-    }
-}
-
-fn stats_readback_dto(w: &dali2rust_platform::dali::DaliWireCounters) -> StatsDaliReadbackDto {
-    StatsDaliReadbackDto {
-        readback_groups_corrected_total: w.readback_groups_corrected.load(Relaxed),
-        readback_colour_features_corrected_total: w.readback_colour_features_corrected.load(Relaxed),
-        readback_extended_fade_corrected_total: w.readback_extended_fade_corrected.load(Relaxed),
-        program_repairs_total: w.program_repairs.load(Relaxed),
     }
 }
 
