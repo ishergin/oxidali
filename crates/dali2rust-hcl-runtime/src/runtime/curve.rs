@@ -1,3 +1,4 @@
+use dali2rust_platform::civil_time::minute_of_day_wrapping;
 use dali2rust_contracts::msg::{HclAlgorithm, HclLevelMode, HclSchedulePointRow, HclTimeRef};
 use dali2rust_domain::registry::kelvin_to_mirek;
 use dali2rust_platform::small_sort::insertion_sort_by;
@@ -67,7 +68,7 @@ fn effective_minutes(point: &HclSchedulePointRow, events: SolarEvents) -> Option
         HclTimeRef::Sunrise => events.sunrise_minutes?,
         HclTimeRef::Sunset => events.sunset_minutes?,
     };
-    Some((anchor + i32::from(point.offset_minutes)).rem_euclid(MINUTES_PER_DAY))
+    Some(i32::from(minute_of_day_wrapping(anchor + i32::from(point.offset_minutes))))
 }
 
 pub fn evaluate(

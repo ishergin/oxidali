@@ -57,6 +57,7 @@ mod tests {
         assert_eq!(ring_step(560, 580, WEEK_MINUTES), RingStep::Forward(20));
         assert_eq!(ring_step(7, 7, WEEK_MINUTES), RingStep::Still);
         assert_eq!(ring_step(365, 0, 366), RingStep::Forward(1), "a year day ring");
+        assert_eq!(ring_step(0, WEEK_MINUTES / 2, WEEK_MINUTES), RingStep::Forward(WEEK_MINUTES / 2), "a tie reads forward");
     }
 
     #[test]
