@@ -106,6 +106,11 @@ impl Engine {
     }
 
     #[must_use]
+    pub fn reads_the_world(&self, input: &EngineInput<'_>) -> bool {
+        self.rules.is_some() || cluster_chain::seeds_a_hint(input)
+    }
+
+    #[must_use]
     pub fn next_deadline_ms(&self) -> Option<u64> {
         wheel::next_deadline(&self.vol, self.rules.as_ref(), &self.enabled, self.now_ms)
     }
