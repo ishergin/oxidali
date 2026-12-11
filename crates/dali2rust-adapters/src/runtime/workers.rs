@@ -569,7 +569,7 @@ fn replication_deps(
 ) -> ReplicationDepsIn {
     ReplicationDepsIn {
         fetch: Arc::new(dali2rust_platform::http_fetch::TcpHttpFetch),
-        sink: Arc::new(crate::runtime::http_bridges::ReplicationSinkBridge::new(
+        sink: Arc::new(crate::runtime::http_bridges::SliceTransferBridge::new(
             Arc::clone(store),
             transfer.slices.clone(),
             transfer.adapter_count,
