@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use dali2rust_contracts::msg::{ColorMode, DeliveryStatus, DeviceType, ErrorCode, OperationType, PowerState};
 use dali2rust_domain::registry::OperationReadPort;
 
-use crate::bus_codec::{delivery_error_name, EXECUTION_FAILED};
+use crate::bus_codec::delivery_error_name;
 use crate::confirmation_bridge::Verdict;
 use crate::http::physical_device_state::CapabilityFlagsDto;
 use crate::http::types::HttpResponse;
@@ -188,17 +188,16 @@ fn refusal_naming(code: ErrorCode, message: &str) -> Option<HttpResponse> {
 fn delivery_failure(status: DeliveryStatus) -> HttpResponse {
     match status {
         DeliveryStatus::TimedOut => json_err(504, ErrorCode::ConfirmationTimeout.rest_name()),
-        _ => json_err(503, delivery_error_name(status).unwrap_or(EXECUTION_FAILED)),
+        _ => json_err(503, delivery_error_name(status).unwrap_or(ErrorCode::ExecutionFailed.rest_name())),
     }
 }
 
 const CONTROLLER_PASSIVE: &str = "controller_passive";
 const CONTROLLER_QUIESCENT: &str = "controller_quiescent";
-const DELIVERY_REJECTED: &str = "delivery_rejected";
 
 pub fn refusal_before_the_wire(verdict: &Verdict) -> Option<HttpResponse> {
     if verdict.status == DeliveryStatus::DeliveryRejected {
-        return Some(json_err(503, DELIVERY_REJECTED));
+        return Some(delivery_failure(verdict.status));
     }
     (verdict.error_code() == Some(ErrorCode::Conflict)).then(|| gate_refusal(verdict.message()))
 }
@@ -528,7 +527,7 @@ pub fn publish_apply_execute(
         publisher,
         bus_id,
         workflow,
-        &dali2rust_contracts::msg::OperationKey::whole(operation_id.clone()),
+        &dali2rust_contracts::msg::OperationKey::whole(&operation_id),
         operation_type,
         execute,
     )?;

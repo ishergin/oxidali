@@ -122,7 +122,7 @@ impl ConfigSliceHandler {
             &self.publisher,
             self.bus_id,
             workflow,
-            &dali2rust_contracts::msg::OperationKey::whole(op_key.to_owned()),
+            &dali2rust_contracts::msg::OperationKey::whole(op_key),
             OperationType::ConfigWrite,
             commit,
         )

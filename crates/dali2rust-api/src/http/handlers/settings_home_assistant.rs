@@ -436,7 +436,7 @@ impl ApiHandler for HomeAssistantDiscoveryPublishHandler {
             return e;
         }
         accepted_operation_response(
-            op_key.into_string(),
+            op_key.as_str().to_owned(),
             dali2rust_contracts::msg::OperationType::HaDiscoveryPublish,
         )
     }

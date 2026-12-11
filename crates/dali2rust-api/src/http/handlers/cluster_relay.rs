@@ -99,7 +99,7 @@ impl ClusterRelayDeps {
     }
 
     fn begin(&self, workflow: u64, operation: &str) -> bool {
-        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(operation.to_owned()), OperationType::ClusterRelay);
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(operation), OperationType::ClusterRelay);
         let envelope = dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,
             workflow,

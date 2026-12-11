@@ -118,20 +118,25 @@ impl ConfirmationWaiter {
 }
 
 pub struct ConfirmationHandle {
-    waiter: Arc<ConfirmationWaiter>,
+    waiters: Arc<[ConfirmationWaiter]>,
+    index: usize,
     generation: u32,
 }
 
 impl ConfirmationHandle {
+    fn waiter(&self) -> Option<&ConfirmationWaiter> {
+        self.waiters.get(self.index)
+    }
+
     pub fn recv_timeout(&self, timeout: Duration) -> Result<Confirmed, RecvTimeoutError> {
-        self.waiter
-            .wait(self.generation, timeout)
+        self.waiter()
+            .and_then(|waiter| waiter.wait(self.generation, timeout))
             .ok_or(RecvTimeoutError::Timeout)
     }
 
     pub fn try_recv(&self) -> Result<Confirmed, TryRecvError> {
-        self.waiter
-            .take(self.generation)
+        self.waiter()
+            .and_then(|waiter| waiter.take(self.generation))
             .ok_or(TryRecvError::Empty)
     }
 }
@@ -144,7 +149,7 @@ struct Slot {
 
 pub struct PendingConfirmationSlots {
     slots: Mutex<Vec<Option<Slot>>>,
-    waiters: Vec<Arc<ConfirmationWaiter>>,
+    waiters: Arc<[ConfirmationWaiter]>,
     unmatched: AtomicU32,
     confirmation_timeouts: AtomicU32,
 }
@@ -164,9 +169,7 @@ impl PendingConfirmationSlots {
         let capacity = capacity.max(1);
         Self {
             slots: Mutex::new((0..capacity).map(|_| None).collect()),
-            waiters: (0..capacity)
-                .map(|_| Arc::new(ConfirmationWaiter::new()))
-                .collect(),
+            waiters: (0..capacity).map(|_| ConfirmationWaiter::new()).collect(),
             unmatched: AtomicU32::new(0),
             confirmation_timeouts: AtomicU32::new(0),
         }
@@ -197,14 +200,13 @@ impl PendingConfirmationSlots {
             return Err(());
         }
         let idx = g.iter().position(Option::is_none).ok_or(())?;
-        let waiter = Arc::clone(&self.waiters[idx]);
-        let generation = waiter.begin().ok_or(())?;
+        let generation = self.waiters.get(idx).and_then(ConfirmationWaiter::begin).ok_or(())?;
         g[idx] = Some(Slot {
             correlation_id,
             reply_formatter,
             generation,
         });
-        Ok(ConfirmationHandle { waiter, generation })
+        Ok(ConfirmationHandle { waiters: Arc::clone(&self.waiters), index: idx, generation })
     }
 
     pub fn cancel(&self, correlation_id: u64) {
@@ -247,7 +249,7 @@ impl PendingConfirmationSlots {
                 );
             }
             let confirmed = Confirmed { verdict: Verdict::of(ce.as_ref()), body };
-            return self.waiters[idx].deliver(s.generation, confirmed);
+            return self.waiters.get(idx).is_some_and(|waiter| waiter.deliver(s.generation, confirmed));
         }
         let total = self.unmatched.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
         if total == 1 || total % UNMATCHED_LOG_EVERY == 0 {

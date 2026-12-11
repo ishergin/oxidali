@@ -199,7 +199,7 @@ impl ClusterChannelLampsDeps {
                 dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(Origin::Api), command);
             BusFrame::command(envelope)
         });
-        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(key.clone()), OperationType::ClusterLamps);
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(&key), OperationType::ClusterLamps);
         publish_begin_then_operation_series(&self.publisher, self.bus_id, workflow, begin, frames.collect())?;
         Ok(accepted_operation_response(key, OperationType::ClusterLamps))
     }

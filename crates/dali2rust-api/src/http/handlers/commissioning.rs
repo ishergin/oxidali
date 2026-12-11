@@ -48,7 +48,7 @@ fn accept_commissioning_workflow(
         publisher,
         bus_id,
         workflow,
-        &dali2rust_contracts::msg::OperationKey::whole(op_key.clone()),
+        &dali2rust_contracts::msg::OperationKey::whole(&op_key),
         operation_type,
         command,
     )?;

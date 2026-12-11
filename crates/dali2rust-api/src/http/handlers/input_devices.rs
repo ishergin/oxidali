@@ -196,7 +196,7 @@ impl InputDeviceActionHandler {
         {
             return response;
         }
-        accepted_operation_response(key.into_string(), operation_type)
+        accepted_operation_response(key.as_str().to_owned(), operation_type)
     }
 }
 

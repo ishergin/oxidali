@@ -151,7 +151,7 @@ impl MutatingHandler for PhysicalDeviceMemoryLuminaireHandler {
         );
         let kind = OperationType::AttributeWrite;
         publish_begin_then_semantic_command_pair(&self.publisher, self.bus_id, workflow, &op_key, kind, envelope)?;
-        Ok(op_key.into_string())
+        Ok(op_key.as_str().to_owned())
     }
 
     fn respond(&self, op_key: String) -> HttpResponse {

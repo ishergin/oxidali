@@ -29,14 +29,12 @@ fn confirmation_json_body_from_native(ce: &ConfirmationEnvelope) -> Option<Vec<u
     serde_json::to_vec(&serde_json::Value::Object(response)).ok()
 }
 
-pub const EXECUTION_FAILED: &str = "execution_failed";
-
 #[must_use]
 pub const fn delivery_error_name(status: DeliveryStatus) -> Option<&'static str> {
     match status {
         DeliveryStatus::Ok => None,
         DeliveryStatus::DeliveryRejected => Some("delivery_rejected"),
-        DeliveryStatus::ExecutionFailed => Some(EXECUTION_FAILED),
+        DeliveryStatus::ExecutionFailed => Some(ErrorCode::ExecutionFailed.rest_name()),
         DeliveryStatus::TimedOut => Some("timeout"),
     }
 }

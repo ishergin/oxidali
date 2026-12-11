@@ -331,7 +331,7 @@ impl crate::http::handlers::common::MutatingHandler for PhysicalDeviceWriteAttri
             OperationType::AttributeWrite,
             cmd,
         )?;
-        Ok(op_key.into_string())
+        Ok(op_key.as_str().to_owned())
     }
 
     fn respond(&self, op_key: String) -> HttpResponse {
@@ -575,7 +575,7 @@ impl ApiHandler for AdapterDiscoveryRunsHandler {
         ) {
             return e;
         }
-        accepted_operation_response(op_key.into_string(), OperationType::Discovery)
+        accepted_operation_response(op_key.as_str().to_owned(), OperationType::Discovery)
     }
 }
 
@@ -620,7 +620,7 @@ impl ApiHandler for PhysicalDeviceAttributeReadsHandler {
         ) {
             return e;
         }
-        accepted_operation_response(op_key.into_string(), OperationType::AttributeRead)
+        accepted_operation_response(op_key.as_str().to_owned(), OperationType::AttributeRead)
     }
 }
 
