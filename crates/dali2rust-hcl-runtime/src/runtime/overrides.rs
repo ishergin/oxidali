@@ -1,3 +1,4 @@
+use dali2rust_platform::civil_time::{ring_step, RingStep};
 use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{
@@ -130,12 +131,11 @@ impl OverrideLedger {
     pub fn roll_over_to(&mut self, year_day: u16) -> Option<usize> {
         let rolled_forward = match self.day {
             None => true,
-            Some(prev) if prev == year_day => return None,
-            Some(prev) => {
-                let forward = (year_day + YEAR_DAY_RING - prev) % YEAR_DAY_RING;
-                let backward = (prev + YEAR_DAY_RING - year_day) % YEAR_DAY_RING;
-                forward <= backward
-            }
+            Some(prev) => match ring_step(u32::from(prev), u32::from(year_day), u32::from(YEAR_DAY_RING)) {
+                RingStep::Still => return None,
+                RingStep::Forward(_) => true,
+                RingStep::Backward(_) => false,
+            },
         };
         if !rolled_forward {
             return None;
