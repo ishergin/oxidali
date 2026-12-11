@@ -1,14 +1,6 @@
-use std::sync::OnceLock;
-use std::time::Instant;
-
-fn anchor() -> &'static Instant {
-    static ANCHOR: OnceLock<Instant> = OnceLock::new();
-    ANCHOR.get_or_init(Instant::now)
-}
-
 #[inline]
 pub fn monotonic_millis() -> u64 {
-    anchor().elapsed().as_millis() as u64
+    dali2rust_platform::liveness::monotonic_millis()
 }
 
 #[inline]

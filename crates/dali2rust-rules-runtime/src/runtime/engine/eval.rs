@@ -9,6 +9,8 @@ use super::outcome::PartialReason;
 use super::state::{EventCtx, Volatile, INPUT_VALUE_MASK_10BIT};
 use super::world::WorldSnapshot;
 
+const MS_PER_MINUTE: i32 = 60_000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Unevaluable;
 
@@ -159,8 +161,7 @@ pub(crate) fn solar_minute(sun: &super::world::SunTimes, event: SolarEvent, offs
         SolarEvent::Sunrise => i32::from(sun.sunrise_min),
         SolarEvent::Sunset => i32::from(sun.sunset_min),
     };
-    let minute = (base + offset_ms / 60_000).rem_euclid(1_440);
-    minute as u16
+    dali2rust_platform::civil_time::minute_of_day_wrapping(base + offset_ms / MS_PER_MINUTE)
 }
 
 fn minute_in_range(t: u16, start: u16, end: u16) -> bool {

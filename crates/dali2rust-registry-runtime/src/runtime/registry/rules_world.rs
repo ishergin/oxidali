@@ -51,7 +51,7 @@ pub struct RulesInputRow {
     pub last_event_age_ms: Option<u32>,
 }
 
-const ONLINE_WINDOW_MS: u64 = 15 * 60 * 1_000;
+const ONLINE_WINDOW_MS: u32 = 15 * 60 * 1_000;
 
 const STAMP_HALF_RANGE: u32 = u32::MAX / 2;
 
@@ -132,7 +132,7 @@ impl RegistryStore {
         rows
     }
 
-    pub fn rules_device_rows(&self, now_ms: u64) -> Vec<RulesDeviceRow> {
+    pub fn rules_device_rows(&self, now_mono_ms: u32) -> Vec<RulesDeviceRow> {
         let g = self.read_inner();
         let mut rows: Vec<RulesDeviceRow> = g
             .physical_devices
@@ -140,8 +140,8 @@ impl RegistryStore {
             .map(|((adapter, short), pd)| {
                 let online = pd
                     .runtime
-                    .last_seen_ms
-                    .is_some_and(|seen| now_ms.saturating_sub(seen) < ONLINE_WINDOW_MS);
+                    .seen_at_mono_ms
+                    .is_some_and(|seen| age_since(now_mono_ms, seen) < ONLINE_WINDOW_MS);
                 RulesDeviceRow { adapter_id: *adapter, short_address: *short, online }
             })
             .collect();

@@ -1,3 +1,4 @@
+use dali2rust_platform::civil_time::{ring_forward, ring_step, week_minute, RingStep, WEEK_MINUTES};
 use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{Rule, RuleSet, SolarEvent, Trigger, TriggerKind};
 
@@ -8,7 +9,6 @@ use super::exec::{run_steps, ExecEnv, Job};
 use super::outcome::ActivationOutcome;
 use super::state::{Continuation, EventCtx, EverySlot, Volatile};
 
-const WEEK_MINUTES: u32 = 7 * 24 * 60;
 const WALL_CATCHUP_CAP_MIN: u32 = 60;
 pub(crate) const WALL_POLL_MS: u64 = 1_000;
 
@@ -151,11 +151,11 @@ pub(crate) fn rebuild_every(vol: &mut Volatile, rules: &RuleSet, now_ms: u64) {
 }
 
 fn week_min(wall: &super::world::WallTime) -> u32 {
-    u32::from(wall.weekday) * 24 * 60 + u32::from(wall.minutes_of_day)
+    week_minute(wall.weekday, wall.minutes_of_day)
 }
 
 fn cyclic_dist(from: u32, to: u32) -> u32 {
-    (to + WEEK_MINUTES - from) % WEEK_MINUTES
+    ring_forward(from, to, WEEK_MINUTES)
 }
 
 fn fire_wall_schedules(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
@@ -174,10 +174,9 @@ fn fire_wall_schedules(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) 
     if !has_wall_triggers(env) {
         return;
     }
-    let forward = cyclic_dist(prev, now_min);
-    if forward == 0 || cyclic_dist(now_min, prev) < forward {
+    let RingStep::Forward(forward) = ring_step(prev, now_min, WEEK_MINUTES) else {
         return;
-    }
+    };
     let window = forward.min(WALL_CATCHUP_CAP_MIN);
     let base = (now_min + WEEK_MINUTES - window) % WEEK_MINUTES;
     fire_due_wall_rules(env, base, window, out);
@@ -223,7 +222,7 @@ fn due_wall_kind(
                 let due = dali2rust_rules_model::Weekday::ALL
                     .into_iter()
                     .filter(|d| days.contains(*d))
-                    .map(|d| u32::from(d.index()) * 24 * 60 + minute)
+                    .map(|d| week_minute(d.index(), 0) + minute)
                     .any(|target| in_window(base, window, target));
                 if due {
                     return Some(TriggerKind::AtTime);
@@ -232,8 +231,8 @@ fn due_wall_kind(
             Trigger::AtSolar { event, offset_ms } => {
                 match solar_target_minute(env, *event, *offset_ms) {
                     Some(minute) => {
-                        let due = (0..7u32)
-                            .map(|d| d * 24 * 60 + minute)
+                        let due = (0..dali2rust_platform::civil_time::DAYS_PER_WEEK)
+                            .map(|d| week_minute(d, 0) + minute)
                             .any(|target| in_window(base, window, target));
                         if due {
                             return Some(TriggerKind::AtSolar);

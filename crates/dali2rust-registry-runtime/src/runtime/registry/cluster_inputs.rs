@@ -8,11 +8,14 @@ use super::input_devices::{InputDeviceRecord, InstanceRecord};
 use super::store::RegistryStore;
 
 impl RegistryStore {
-    pub(crate) fn hold_input_stamps_in_reach(&self, now_ms: u32) {
+    pub(crate) fn hold_stamps_in_reach(&self, now_ms: u32) {
         let mut g = self.write_inner();
         let instances = g.input_devices.values_mut().flat_map(|record| record.instances.iter_mut());
         for instance in instances {
             instance.last_event_mono_ms = instance.last_event_mono_ms.map(|at_ms| in_reach(now_ms, at_ms));
+        }
+        for device in g.physical_devices.values_mut() {
+            device.runtime.seen_at_mono_ms = device.runtime.seen_at_mono_ms.map(|at_ms| in_reach(now_ms, at_ms));
         }
     }
 }
@@ -136,7 +139,7 @@ mod tests {
         for steps in 1..=7_u32 {
             let since_ms = steps * step_ms;
             let now_ms = pressed_at_ms.wrapping_add(since_ms);
-            store.hold_input_stamps_in_reach(now_ms);
+            store.hold_stamps_in_reach(now_ms);
             let at_ms = store.input_instance_view(0, 5, 0).and_then(|view| view.last_event_mono_ms).expect("a stamp");
             assert_eq!(elapsed_ms(now_ms, at_ms), since_ms.min(AGE_CAP_MS), "{steps} half caps after the press");
         }

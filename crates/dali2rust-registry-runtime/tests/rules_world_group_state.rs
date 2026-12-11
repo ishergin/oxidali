@@ -18,6 +18,7 @@ const LIT: (u8, u8, u8) = (11, 12, 1);
 const DARK: (u8, u8, u8) = (12, 11, 2);
 
 const SEEN_AT_BASE_MS: u64 = 5_000;
+const SEEN_AT_MONO_BASE_MS: u32 = 2_000_000_000;
 
 fn any_on(stack: &support::RegistryTestStack, group_id: u8) -> bool {
     stack
@@ -66,7 +67,10 @@ fn commit_setpoint(
             Some(dali2rust_contracts::msg::Origin::Internal),
             dali2rust_contracts::msg::RegistryRuntimeUpdateCommand::internal(
                 0,
-                RuntimeRegistryUpdateEntry::api_virtual_lamp_and_short(lamp.0, lamp.1, setpoint, SEEN_AT_BASE_MS + correlation_id),
+                RuntimeRegistryUpdateEntry {
+                    observed_at_mono_ms: Some(SEEN_AT_MONO_BASE_MS + correlation_id as u32),
+                    ..RuntimeRegistryUpdateEntry::api_virtual_lamp_and_short(lamp.0, lamp.1, setpoint, SEEN_AT_BASE_MS + correlation_id)
+                },
             ),
         ),
     );
@@ -169,9 +173,9 @@ const NAMED_ONLY: u8 = 13;
 
 const LIT_COMMIT: u64 = 30;
 const DARK_COMMIT: u64 = 31;
-const LIT_SEEN_AT_MS: u64 = SEEN_AT_BASE_MS + LIT_COMMIT;
-const DARK_SEEN_AT_MS: u64 = SEEN_AT_BASE_MS + DARK_COMMIT;
-const ONLINE_WINDOW_MS: u64 = 15 * 60 * 1_000;
+const LIT_SEEN_AT_MS: u32 = SEEN_AT_MONO_BASE_MS + LIT_COMMIT as u32;
+const DARK_SEEN_AT_MS: u32 = SEEN_AT_MONO_BASE_MS + DARK_COMMIT as u32;
+const ONLINE_WINDOW_MS: u32 = 15 * 60 * 1_000;
 const DIM_LEVEL: u8 = 200;
 
 fn lamp_row(stack: &support::RegistryTestStack, lamp_id: u8) -> Option<RulesLampRow> {
@@ -276,13 +280,13 @@ fn an_unbound_lamp_row_has_no_level() {
 }
 
 #[test]
-fn device_rows_are_ordered_and_online_for_fifteen_minutes_after_the_last_sighting() {
+fn device_rows_are_ordered_and_online_for_fifteen_minutes_after_the_last_sighting_on_the_monotonic_clock() {
     let stack = spawn_registry_stack(1, 32);
     seed_bound_group_member(&stack, LIT.0, LIT.1, LIT.2, 10);
     seed_bound_group_member(&stack, DARK.0, DARK.1, DARK.2, 20);
     commit_power(&stack, LIT_COMMIT, LIT, true);
     commit_power(&stack, DARK_COMMIT, DARK, false);
-    let seen = |now: u64| -> Vec<(u8, bool)> {
+    let seen = |now: u32| -> Vec<(u8, bool)> {
         stack
             .store
             .rules_device_rows(now)

@@ -112,7 +112,7 @@ fn hold_stamps_in_reach_when_due(store: &RegistryStore, clock: &mut FlushClock) 
         return;
     }
     clock.last_reach = Instant::now();
-    store.hold_input_stamps_in_reach(monotonic_ms());
+    store.hold_stamps_in_reach(monotonic_ms());
 }
 
 fn flush_paced(
@@ -392,6 +392,8 @@ mod tests {
         HclTargetList, HclTargetRow, HclTargetScope, HclTimeRef, RegistrySliceReloadCommand,
     };
     use crate::runtime::registry::import_stage::StagedSlice;
+    use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
+    use dali2rust_bsp::psram::PsramBox;
     use dali2rust_contracts::msg::BusEventPayload;
     use dali2rust_test_support::{recv_event_matching, wait_until};
     use dali2rust_domain::registry::{AdapterReadPort, HclScheduleReadPort};
@@ -645,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn an_idle_turn_holds_input_event_stamps_in_reach_once_its_interval_passes() {
+    fn an_idle_turn_holds_input_and_sighting_stamps_in_reach_once_its_interval_passes() {
         let slices = Arc::new(CountingStore::default());
         let (deps, _host) = worker_on(&slices);
         let long_ago_ms = monotonic_ms().wrapping_sub(AGE_CAP_MS).wrapping_sub(STAMP_HELD_BY_MS);
@@ -653,6 +655,9 @@ mod tests {
         record.instance_count = 1;
         record.instance_mut_or_declare(0).expect("declared").last_event_mono_ms = Some(long_ago_ms);
         deps.store.write_inner().input_devices.insert((0, 5), record);
+        let mut device = PsramBox::new(PhysicalDeviceRecord::empty(5));
+        device.runtime.seen_at_mono_ms = Some(long_ago_ms);
+        deps.store.write_inner().physical_devices.insert((0, 5), device);
         let mut clock = FlushClock::new(HCL_SWITCH_WRITE_INTERVAL);
         idle_turn(&deps, &mut clock);
         assert_eq!(input_stamp(&deps.store), Some(long_ago_ms), "the hold waits for its interval");
@@ -660,6 +665,11 @@ mod tests {
         idle_turn(&deps, &mut clock);
         let held_ms = input_stamp(&deps.store).expect("a stamp");
         assert!(held_ms.wrapping_sub(long_ago_ms) >= STAMP_HELD_BY_MS, "the stamp moved into reach");
+        let seen_ms = deps.store.read_inner().physical_devices.get(&(0, 5)).and_then(|pd| pd.runtime.seen_at_mono_ms);
+        assert!(
+            seen_ms.expect("a sighting").wrapping_sub(long_ago_ms) >= STAMP_HELD_BY_MS,
+            "a device's last sighting is held in reach too, or it would read as new after half the clock"
+        );
     }
 
     #[test]

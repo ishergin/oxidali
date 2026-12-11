@@ -41,12 +41,14 @@ pub(crate) struct RuntimeObservationData {
     pub last_dapc_source: LastDapcSource,
     pub error: Option<ErrorCode>,
     pub observed_at_mono_ms: Option<u32>,
+    pub seen_at_mono_ms: Option<u32>,
 }
 
 impl Default for RuntimeObservationData {
     fn default() -> Self {
         Self {
             observed_at_mono_ms: None,
+            seen_at_mono_ms: None,
             has_observation: false,
             power: dali2rust_contracts::msg::PowerState::Unknown,
             color_mode: ColorMode::Unknown,

@@ -158,6 +158,9 @@ fn commit_physical_runtime(
     rec.runtime.observed_at_mono_ms = commit
         .observed_at_mono_ms
         .or(rec.runtime.observed_at_mono_ms);
+    if commit.observation.last_seen_ms.is_some() && commit.observed_at_mono_ms.is_some() {
+        rec.runtime.seen_at_mono_ms = commit.observed_at_mono_ms;
+    }
     power_cycled
 }
 

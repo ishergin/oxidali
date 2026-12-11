@@ -26,10 +26,15 @@ pub const fn in_reach(now_ms: u32, since_ms: u32) -> u32 {
 }
 
 #[must_use]
-pub fn monotonic_ms() -> u32 {
+pub fn monotonic_millis() -> u64 {
     static BASE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     let base = BASE.get_or_init(std::time::Instant::now);
-    base.elapsed().as_millis() as u32
+    u64::try_from(base.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+#[must_use]
+pub fn monotonic_ms() -> u32 {
+    monotonic_millis() as u32
 }
 
 #[derive(Debug)]
