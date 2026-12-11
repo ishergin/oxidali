@@ -8,7 +8,7 @@ use dali2rust_domain::registry::OperationReadPort;
 use serde::Deserialize;
 
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
-use crate::confirmation_bridge::PendingConfirmationSlots;
+use crate::confirmation_bridge::{PendingConfirmationSlots, Verdict};
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
@@ -48,7 +48,7 @@ fn accept_commissioning_workflow(
         publisher,
         bus_id,
         workflow,
-        &op_key,
+        &dali2rust_contracts::msg::OperationKey::whole(&op_key),
         operation_type,
         command,
     )?;
@@ -268,58 +268,41 @@ declare_handler_shell! {
 
 impl CommissioningStepHandler {
 
-    fn step_response(step: CommissioningStep, confirmation: &[u8]) -> Result<HttpResponse, HttpResponse> {
-        let base: serde_json::Value =
-            serde_json::from_slice(confirmation).unwrap_or(serde_json::Value::Null);
-        if let Some(refusal) = refusal_before_the_wire(&base) {
+    fn step_response(step: CommissioningStep, verdict: &Verdict) -> Result<HttpResponse, HttpResponse> {
+        if let Some(refusal) = refusal_before_the_wire(verdict) {
             return Err(refusal);
         }
-        Ok(HttpResponse::json(200, Self::typed_result(step, &base)))
+        Ok(HttpResponse::json(200, Self::typed_result(step, verdict)))
     }
 
-    fn typed_result(step: CommissioningStep, base: &serde_json::Value) -> Vec<u8> {
-        let success = base.get("success").and_then(serde_json::Value::as_bool).unwrap_or(false);
-        let backward = base.get("backward_frame").and_then(serde_json::Value::as_u64);
-        let violation = base
-            .get("backward_violation")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
+    fn typed_result(step: CommissioningStep, verdict: &Verdict) -> Vec<u8> {
+        let backward = verdict.confirmation.backward_frame;
         let mut out = serde_json::Map::new();
-        out.insert("success".into(), success.into());
-        if let Some(b) = backward {
-            out.insert("backward_frame".into(), b.into());
+        out.insert("success".into(), verdict.succeeded().into());
+        out.insert("backward_frame".into(), backward.into());
+        if let Some(error) = verdict.confirmation.error.as_ref() {
+            out.insert("error_code".into(), error.code.rest_name().into());
+            out.insert("message".into(), error.message.as_str().into());
         }
-        Self::carry_named_cause(base, &mut out);
-        if success {
-            Self::insert_step_reading(step, backward, violation, &mut out);
+        if verdict.succeeded() {
+            Self::insert_step_reading(step, backward, verdict.confirmation.backward_violation, &mut out);
         }
         serde_json::to_vec(&serde_json::Value::Object(out)).unwrap_or_default()
     }
 
-    fn carry_named_cause(base: &serde_json::Value, out: &mut serde_json::Map<String, serde_json::Value>) {
-        for key in ["error_code", "message"] {
-            if let Some(value) = base.get(key).filter(|v| !v.is_null()) {
-                out.insert(key.into(), value.clone());
-            }
-        }
-    }
-
     fn insert_step_reading(
         step: CommissioningStep,
-        backward: Option<u64>,
+        backward: u8,
         violation: bool,
         out: &mut serde_json::Map<String, serde_json::Value>,
     ) {
         match step {
             // IEC 62386-101 §8.2.5
             CommissioningStep::Compare | CommissioningStep::VerifyShortAddress => {
-                out.insert("match".into(), (violation || backward.unwrap_or(0) != 0).into());
+                out.insert("match".into(), (violation || backward != 0).into());
             }
             CommissioningStep::QueryShortAddress => {
-                let answer = QueryShortAddressAnswer::decode(
-                    backward.and_then(|raw| u8::try_from(raw).ok()),
-                    violation,
-                );
+                let answer = QueryShortAddressAnswer::decode(Some(backward), violation);
                 out.insert(
                     "short_address".into(),
                     answer.address().map_or(serde_json::Value::Null, |s| s.into()),
@@ -439,13 +422,13 @@ impl MutatingHandler for CommissioningStepHandler {
             self.slots.cancel(correlation_id);
             return Err(json_err(503, "commands_ingress_overload"));
         }
-        let bytes = crate::http::dispatcher::recv_confirmation_bytes(
+        let confirmed = crate::http::dispatcher::recv_confirmation(
             wait,
             self.timeout_ms,
             &self.slots,
             correlation_id,
         )?;
-        Self::step_response(validated.step, &bytes)
+        Self::step_response(validated.step, &confirmed.verdict)
     }
 
     fn respond(&self, executed: Self::Executed) -> HttpResponse {
@@ -575,16 +558,27 @@ impl MutatingHandler for CommissioningReplacementHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_contracts::msg::{DaliConfirmationPayload, DeliveryStatus, ErrorCode, ErrorPayload};
 
     fn body(response: HttpResponse) -> serde_json::Value {
         serde_json::from_slice(&response.body.into_bytes()).expect("a JSON body")
     }
 
-    fn respond(step: CommissioningStep, confirmation: serde_json::Value) -> Result<HttpResponse, HttpResponse> {
-        CommissioningStepHandler::step_response(step, confirmation.to_string().as_bytes())
+    fn verdict(status: DeliveryStatus, backward_frame: u8, error: Option<(ErrorCode, &str)>) -> Verdict {
+        let error = error.map(|(code, message)| ErrorPayload::new(code, message));
+        let confirmation = DaliConfirmationPayload { backward_frame, backward_violation: false, error };
+        Verdict { status, confirmation }
     }
 
-    fn answered(step: CommissioningStep, confirmation: serde_json::Value) -> HttpResponse {
+    fn refused(cause: (ErrorCode, &str)) -> Verdict {
+        verdict(DeliveryStatus::ExecutionFailed, 0, Some(cause))
+    }
+
+    fn respond(step: CommissioningStep, confirmation: Verdict) -> Result<HttpResponse, HttpResponse> {
+        CommissioningStepHandler::step_response(step, &confirmation)
+    }
+
+    fn answered(step: CommissioningStep, confirmation: Verdict) -> HttpResponse {
         let Ok(response) = respond(step, confirmation) else {
             panic!("a confirmation the wire produced answers 200");
         };
@@ -593,7 +587,7 @@ mod tests {
 
     #[test]
     fn a_step_the_bus_rejected_is_a_503_not_a_wire_reading() {
-        let rejected = serde_json::json!({"success": false, "backward_frame": 0, "error": "delivery_rejected"});
+        let rejected = verdict(DeliveryStatus::DeliveryRejected, 0, None);
         for step in [CommissioningStep::QueryShortAddress, CommissioningStep::Compare] {
             let Err(response) = respond(step, rejected.clone()) else {
                 panic!("a frame that never reached the wire must not read as silence");
@@ -605,11 +599,8 @@ mod tests {
 
     #[test]
     fn a_step_a_gate_refused_is_a_409_naming_its_cause() {
-        let refused = serde_json::json!({
-            "success": false, "backward_frame": 0, "error": "execution_failed",
-            "error_code": "conflict", "message": "adapter_disabled",
-        });
-        let Err(response) = respond(CommissioningStep::QueryShortAddress, refused) else {
+        let gated = refused((ErrorCode::Conflict, "adapter_disabled"));
+        let Err(response) = respond(CommissioningStep::QueryShortAddress, gated) else {
             panic!("a step the gate refused before the wire must not answer 200");
         };
         assert_eq!(response.status, 409);
@@ -620,10 +611,7 @@ mod tests {
 
     #[test]
     fn a_step_on_a_standby_controller_is_the_standby_refusal() {
-        let passive = serde_json::json!({
-            "success": false, "backward_frame": 0, "error": "execution_failed",
-            "error_code": "conflict", "message": "controller_passive",
-        });
+        let passive = refused((ErrorCode::Conflict, "controller_passive"));
         let Err(response) = respond(CommissioningStep::Terminate, passive) else {
             panic!("a passive controller refuses the step");
         };
@@ -634,10 +622,7 @@ mod tests {
 
     #[test]
     fn a_failed_step_carries_its_cause_and_no_reading() {
-        let failed = serde_json::json!({
-            "success": false, "backward_frame": 0, "error": "execution_failed",
-            "error_code": "preempted", "message": "preempted",
-        });
+        let failed = refused((ErrorCode::Preempted, "preempted"));
         let response = answered(CommissioningStep::QueryShortAddress, failed);
         let json = body(response);
         assert_eq!(json["success"], false);
@@ -648,10 +633,11 @@ mod tests {
 
     #[test]
     fn a_completed_step_still_reports_what_the_wire_said() {
-        let silent = serde_json::json!({"success": true, "backward_frame": null, "error": null});
+        let silent = verdict(DeliveryStatus::Ok, 0, None);
         let json = body(answered(CommissioningStep::QueryShortAddress, silent));
         assert_eq!(json["answer"], "none");
-        let violating = serde_json::json!({"success": true, "backward_frame": 0, "error": null, "backward_violation": true});
+        let mut violating = verdict(DeliveryStatus::Ok, 0, None);
+        violating.confirmation.backward_violation = true;
         let json = body(answered(CommissioningStep::Compare, violating));
         assert_eq!(json["match"], true);
     }

@@ -2,7 +2,7 @@ use super::*;
 
 use dali2rust_contracts::msg::DaliCommandPayload;
 
-use crate::runtime::executor::held_cause_of;
+use dali2rust_domain::dali::controller::WireFault;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WireFailure {
@@ -12,8 +12,8 @@ enum WireFailure {
 }
 
 impl WireFailure {
-    fn of(error: &impl core::fmt::Debug) -> Self {
-        held_cause_of(error).map_or(Self::Failed, Self::Held)
+    fn of(error: &impl WireFault) -> Self {
+        error.held().map_or(Self::Failed, Self::Held)
     }
 }
 

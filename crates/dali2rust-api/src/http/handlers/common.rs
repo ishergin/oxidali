@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dali2rust_contracts::msg::{ColorMode, DeviceType, OperationType, PowerState};
+use dali2rust_contracts::msg::{ColorMode, DeliveryStatus, DeviceType, ErrorCode, OperationType, PowerState};
 use dali2rust_domain::registry::OperationReadPort;
 
+use crate::bus_codec::delivery_error_name;
+use crate::confirmation_bridge::Verdict;
 use crate::http::physical_device_state::CapabilityFlagsDto;
 use crate::http::types::HttpResponse;
 use crate::http::virtual_lamp_state::VirtualLampDto;
@@ -161,56 +163,43 @@ pub fn parse_resource_id_param(
     Ok(id as u8)
 }
 
-pub fn ensure_confirmation_success(body: &[u8]) -> Result<(), HttpResponse> {
-    let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(body) else {
-        return Err(json_err(503, "execution_failed"));
-    };
-    if parsed
-        .get("success")
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false)
-    {
+pub fn ensure_confirmation_success(verdict: &Verdict) -> Result<(), HttpResponse> {
+    if verdict.succeeded() {
         return Ok(());
     }
-    let code = parsed
-        .get("error_code")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let coarse = parsed
-        .get("error")
-        .and_then(|value| value.as_str())
-        .unwrap_or("execution_failed");
-    let message = parsed.get("message").and_then(|v| v.as_str()).unwrap_or("");
-    Err(match code {
-        "superseded" => json_err(409, "superseded"),
-        "vl_unbound" => json_err(422, "vl_unbound"),
-        "unknown_device" => json_err(422, "unknown_device"),
-        "confirmation_timeout" => json_err(504, "confirmation_timeout"),
-        "conflict" => gate_refusal(message),
-        "not_found" => json_err(404, "not_found"),
-        "invalid_value" => json_err(422, "invalid_value"),
-        "invalid_resource_id" => json_err(400, "invalid_resource_id"),
-        "formatter_failed" => json_err(503, "formatter_failed"),
-        _ => {
-            if coarse == "timeout" {
-                json_err(504, "confirmation_timeout")
-            } else {
-                json_err(503, coarse)
-            }
-        }
+    Err(verdict
+        .error_code()
+        .and_then(|code| refusal_naming(code, verdict.message()))
+        .unwrap_or_else(|| delivery_failure(verdict.status)))
+}
+
+fn refusal_naming(code: ErrorCode, message: &str) -> Option<HttpResponse> {
+    Some(match code {
+        ErrorCode::Superseded => json_err(409, code.rest_name()),
+        ErrorCode::VlUnbound | ErrorCode::UnknownDevice | ErrorCode::InvalidValue => json_err(422, code.rest_name()),
+        ErrorCode::ConfirmationTimeout => json_err(504, code.rest_name()),
+        ErrorCode::Conflict => gate_refusal(message),
+        ErrorCode::NotFound => json_err(404, code.rest_name()),
+        ErrorCode::InvalidResourceId => json_err(400, code.rest_name()),
+        _ => return None,
     })
+}
+
+fn delivery_failure(status: DeliveryStatus) -> HttpResponse {
+    match status {
+        DeliveryStatus::TimedOut => json_err(504, ErrorCode::ConfirmationTimeout.rest_name()),
+        _ => json_err(503, delivery_error_name(status).unwrap_or(ErrorCode::ExecutionFailed.rest_name())),
+    }
 }
 
 const CONTROLLER_PASSIVE: &str = "controller_passive";
 const CONTROLLER_QUIESCENT: &str = "controller_quiescent";
-const DELIVERY_REJECTED: &str = "delivery_rejected";
 
-pub fn refusal_before_the_wire(confirmation: &serde_json::Value) -> Option<HttpResponse> {
-    let field = |key: &str| confirmation.get(key).and_then(serde_json::Value::as_str);
-    if field("error") == Some(DELIVERY_REJECTED) {
-        return Some(json_err(503, DELIVERY_REJECTED));
+pub fn refusal_before_the_wire(verdict: &Verdict) -> Option<HttpResponse> {
+    if verdict.status == DeliveryStatus::DeliveryRejected {
+        return Some(delivery_failure(verdict.status));
     }
-    (field("error_code") == Some("conflict")).then(|| gate_refusal(field("message").unwrap_or("")))
+    (verdict.error_code() == Some(ErrorCode::Conflict)).then(|| gate_refusal(verdict.message()))
 }
 
 pub(crate) fn gate_refusal(message: &str) -> HttpResponse {
@@ -538,7 +527,7 @@ pub fn publish_apply_execute(
         publisher,
         bus_id,
         workflow,
-        &operation_id,
+        &dali2rust_contracts::msg::OperationKey::whole(&operation_id),
         operation_type,
         execute,
     )?;
@@ -657,6 +646,39 @@ mod tests {
 
     fn name_refusal(value: serde_json::Value) -> Option<(u16, String)> {
         parse_metadata_name(&value).err().map(status_and_error)
+    }
+
+    fn failed(status: DeliveryStatus, code: Option<ErrorCode>, message: &str) -> (u16, String) {
+        let error = code.map(|code| dali2rust_contracts::msg::ErrorPayload::new(code, message));
+        let confirmation = dali2rust_contracts::msg::DaliConfirmationPayload {
+            backward_frame: 0,
+            backward_violation: false,
+            error,
+        };
+        let verdict = Verdict { status, confirmation };
+        status_and_error(ensure_confirmation_success(&verdict).expect_err("a failed confirmation"))
+    }
+
+    #[test]
+    fn a_failed_confirmation_answers_by_its_typed_cause() {
+        let executed = DeliveryStatus::ExecutionFailed;
+        let cases = [
+            (executed, Some(ErrorCode::Superseded), "", (409, "superseded")),
+            (executed, Some(ErrorCode::VlUnbound), "", (422, "vl_unbound")),
+            (executed, Some(ErrorCode::UnknownDevice), "", (422, "unknown_device")),
+            (executed, Some(ErrorCode::InvalidValue), "", (422, "invalid_value")),
+            (executed, Some(ErrorCode::ConfirmationTimeout), "", (504, "confirmation_timeout")),
+            (executed, Some(ErrorCode::NotFound), "", (404, "not_found")),
+            (executed, Some(ErrorCode::InvalidResourceId), "", (400, "invalid_resource_id")),
+            (executed, Some(ErrorCode::Conflict), "adapter_disabled", (409, "conflict")),
+            (executed, Some(ErrorCode::Conflict), "controller_passive", (409, "controller_standby")),
+            (executed, Some(ErrorCode::Preempted), "preempted", (503, "execution_failed")),
+            (DeliveryStatus::TimedOut, None, "", (504, "confirmation_timeout")),
+            (DeliveryStatus::DeliveryRejected, None, "", (503, "delivery_rejected")),
+        ];
+        for (status, code, message, (http, word)) in cases {
+            assert_eq!(failed(status, code, message), (http, word.to_string()), "{status:?} {code:?} {message}");
+        }
     }
 
     #[test]

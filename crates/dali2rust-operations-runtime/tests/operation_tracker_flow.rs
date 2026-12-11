@@ -137,7 +137,15 @@ fn begin_envelope_full(
     finished_retention_ms: u32,
     target_adapter_id: u16,
 ) -> BusFrame {
-    BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, target_adapter_id, Some(dali2rust_contracts::msg::Origin::Internal), dali2rust_contracts::msg::OperationBeginCommand { operation_key: dali2rust_contracts::msg::fixed_text_32(key), operation_type: op_type, ttl_ms, finished_retention_ms }))
+    let (resource, _serial) = key.rsplit_once('-').expect("a test key is <resource>-<serial>");
+    let begin = dali2rust_contracts::msg::OperationBeginCommand {
+        operation_key: dali2rust_contracts::msg::fixed_text_32(key),
+        operation_type: op_type,
+        ttl_ms,
+        finished_retention_ms,
+        resource_len: u8::try_from(resource.len()).expect("a short resource"),
+    };
+    BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, target_adapter_id, Some(dali2rust_contracts::msg::Origin::Internal), begin))
 }
 
 fn begin_envelope(correlation_id: u64, key: &str, op_type: OperationType, ttl_ms: u32) -> BusFrame {
@@ -413,6 +421,30 @@ fn second_begin_supersedes_prior_active_operation_op004() {
     );
     assert_eq!(tail_for(&tracker, "op-a").last().copied(), Some(OperationStatus::Cancelled));
     assert_eq!(last_error_for(&tracker, "op-a"), Some(ErrorCode::Superseded));
+}
+
+#[test]
+fn a_coalescing_begin_given_whole_supersedes_only_its_own_key() {
+    let (publisher, tracker, _host) = spawn_harness();
+    let whole = |corr, key: &str| {
+        let begin = dali2rust_contracts::msg::OperationBeginCommand::with_defaults(
+            &dali2rust_contracts::msg::OperationKey::whole(key),
+            OperationType::FirmwareUpdate,
+        );
+        BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), begin))
+    };
+    publish(&publisher, BusChannel::Commands, whole(9600, "firmware-update"));
+    publish(&publisher, BusChannel::Commands, whole(9601, "firmware-rollback"));
+    publish(&publisher, BusChannel::Commands, whole(9602, "firmware-update"));
+    wait_until(
+        || tail_for(&tracker, "firmware-update").contains(&OperationStatus::Cancelled),
+        Duration::from_millis(500),
+    );
+    assert_eq!(
+        tail_for(&tracker, "firmware-rollback"),
+        vec![OperationStatus::Accepted],
+        "a key given whole is its own resource; a sibling sharing its prefix is not superseded"
+    );
 }
 
 #[test]

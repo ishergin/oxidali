@@ -1,6 +1,8 @@
 use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
-use dali2rust_domain::dali::controller::{DaliApplicationController, ReadbackWorkaround};
+use dali2rust_domain::dali::controller::{
+    DaliApplicationController, ReadbackWorkaround, WireFault, WireFaultKind,
+};
 use dali2rust_domain::dali::devices::dt8_color::{
     Dt8Command, opcode_requires_repeat as dt8_opcode_requires_repeat,
 };
@@ -79,7 +81,7 @@ impl SemanticDaliError {
     }
 
     pub fn is_bus_contended(self) -> bool {
-        matches!(self, Self::OperationFailed("bus_contended"))
+        matches!(self, Self::OperationFailed(BUS_CONTENDED_MESSAGE))
     }
 
     pub fn is_preempted(self) -> bool {
@@ -115,34 +117,19 @@ pub const READ_CONTENDED_MESSAGE: &str = "read_contended";
 
 pub const TRANSPORT_ERROR_MESSAGE: &str = "dali_transport_error";
 
-const CONTENDED_ERROR_TAGS: [&str; 4] =
-    ["Collision", "BusBusy", "ContendedNoAnswer", "PairSplit"];
+pub const BUS_CONTENDED_MESSAGE: &str = "bus_contended";
 
 // IEC 62386-102 §11.7.5
 // IEC 62386-103 §11.10.4
 pub const RANDOMISE_SETTLE_MS: u64 = 100;
 
-fn map_transport_error(error: &impl core::fmt::Debug) -> SemanticDaliError {
-    let rendered = format!("{error:?}");
-    if let Some(cause) = held_cause_in(&rendered) {
-        SemanticDaliError::Conflict(cause.message())
-    } else if rendered.contains("Preempted") {
-        SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE)
-    } else if CONTENDED_ERROR_TAGS.iter().any(|tag| rendered.contains(tag)) {
-        SemanticDaliError::OperationFailed("bus_contended")
-    } else {
-        SemanticDaliError::OperationFailed(TRANSPORT_ERROR_MESSAGE)
+fn map_transport_error(error: &impl WireFault) -> SemanticDaliError {
+    match error.kind() {
+        WireFaultKind::Held(cause) => SemanticDaliError::Conflict(cause.message()),
+        WireFaultKind::Preempted => SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE),
+        WireFaultKind::Contended => SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE),
+        WireFaultKind::Failed => SemanticDaliError::OperationFailed(TRANSPORT_ERROR_MESSAGE),
     }
-}
-
-pub(crate) fn held_cause_of(error: &impl core::fmt::Debug) -> Option<HoldCause> {
-    held_cause_in(&format!("{error:?}"))
-}
-
-fn held_cause_in(rendered: &str) -> Option<HoldCause> {
-    [HoldCause::Passive, HoldCause::Quiescent]
-        .into_iter()
-        .find(|cause| rendered.contains(&format!("Held({cause:?})")))
 }
 
 pub fn dali_short_address(short_address: u8) -> Result<DaliAddress, SemanticDaliError> {

@@ -16,7 +16,7 @@ use crate::runtime::executor::helpers::{
     send_special_response,
     send_standard_query_once, send_standard_query_stable,
     send_standard_response,
-    SemanticDaliError, DT8_DEVICE_TYPE, READ_CONTENDED_MESSAGE,
+    SemanticDaliError, BUS_CONTENDED_MESSAGE, DT8_DEVICE_TYPE, READ_CONTENDED_MESSAGE,
     DT8_QUERY_COLOUR_STATUS, DT8_QUERY_COLOUR_TYPE_FEATURES,
 };
 use crate::runtime::executor::majority::majority_byte_from_u32_samples;
@@ -301,7 +301,7 @@ fn verify_short_random_pair(
         }
     }
     Ok(VerifyPairOutcome::Skipped(last_skip.unwrap_or(
-        SemanticDaliError::OperationFailed("bus_contended"),
+        SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE),
     )))
 }
 
@@ -656,7 +656,7 @@ fn query_supported_device_types_with_policy(
             }
         }
         Err(SemanticDaliError::OperationFailed(if contended {
-            "bus_contended"
+            BUS_CONTENDED_MESSAGE
         } else {
             DEVICE_TYPE_ENUM_INCOMPLETE
         }))
@@ -726,7 +726,7 @@ fn walk_mask_sequence(
                 }
             }
             Err(error) if error.is_preempted() => return Err(error),
-            Err(SemanticDaliError::OperationFailed("bus_contended")) => {
+            Err(SemanticDaliError::OperationFailed(BUS_CONTENDED_MESSAGE)) => {
                 return Ok(MaskWalk::Broken { contended: true })
             }
             Err(error) => return Err(error),

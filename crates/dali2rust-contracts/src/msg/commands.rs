@@ -274,12 +274,14 @@ declare_bus_payloads! {
         pub operation_type: OperationType,
         pub ttl_ms: u32,
         pub finished_retention_ms: u32,
+        pub resource_len: u8,
     }
     budget = OperationBeginCommand {
         operation_key: crate::msg::payload_test_samples::worst_text32(),
         operation_type: OperationType::CommissioningReplaceDevice,
         ttl_ms: u32::MAX,
         finished_retention_ms: u32::MAX,
+        resource_len: u8::MAX,
     };
 
     #[derive(Default)]
@@ -1540,17 +1542,53 @@ pub const fn operation_ttl_ms(operation_type: OperationType) -> u32 {
 pub const FIRMWARE_UPDATE_TTL_MS: u32 = 300_000;
 pub const OPERATION_FINISHED_RETENTION_MS: u32 = 60_000;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OperationKey {
+    text: FixedText32,
+    resource_len: u8,
+}
+
+impl OperationKey {
+    #[must_use]
+    pub fn of(resource: &str, serial: u64) -> Self {
+        let text = super::bounded::fixed_text_32(&format!("{resource}-{serial}"));
+        Self { resource_len: stored_len(&text, resource), text }
+    }
+
+    #[must_use]
+    pub fn whole(text: &str) -> Self {
+        let text = super::bounded::fixed_text_32(text);
+        Self { resource_len: u8::try_from(text.as_str().len()).unwrap_or(u8::MAX), text }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.text.as_str()
+    }
+}
+
+fn stored_len(text: &FixedText32, resource: &str) -> u8 {
+    u8::try_from(resource.len().min(text.as_str().len())).unwrap_or(u8::MAX)
+}
+
 impl OperationBeginCommand {
-    pub fn with_defaults(operation_key: &str, operation_type: OperationType) -> Self {
+    pub fn with_defaults(operation_key: &OperationKey, operation_type: OperationType) -> Self {
         Self {
-            operation_key: super::bounded::fixed_text_32(operation_key),
+            operation_key: operation_key.text.clone(),
             operation_type,
             ttl_ms: operation_ttl_ms(operation_type),
             finished_retention_ms: OPERATION_FINISHED_RETENTION_MS,
+            resource_len: operation_key.resource_len,
         }
     }
 
-    pub fn wire_config_write(operation_key: &str) -> Self {
+    #[must_use]
+    pub fn resource(&self) -> &str {
+        let key = self.operation_key.as_str();
+        key.get(..usize::from(self.resource_len)).unwrap_or(key)
+    }
+
+    pub fn wire_config_write(operation_key: &OperationKey) -> Self {
         Self {
             ttl_ms: OPERATION_TTL_MS,
             ..Self::with_defaults(operation_key, OperationType::ConfigWrite)
@@ -2048,15 +2086,26 @@ mod operation_ttl_tests {
         assert_eq!(operation_ttl_ms(OperationType::ConfigWrite), CONFIG_WRITE_TTL_MS);
         assert_eq!(operation_ttl_ms(OperationType::GroupApply), OPERATION_TTL_MS);
         assert_eq!(
-            OperationBeginCommand::with_defaults("k", OperationType::Discovery).ttl_ms,
+            OperationBeginCommand::with_defaults(&OperationKey::whole("k"), OperationType::Discovery).ttl_ms,
             DISCOVERY_TTL_MS,
             "the begin command must carry the kind's budget, not the generic one"
         );
     }
 
     #[test]
+    fn a_begin_names_its_resource_by_length_not_by_its_last_dash() {
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::of("pd-attr-0-17", 42), OperationType::AttributeRead);
+        assert_eq!((begin.operation_key.as_str(), begin.resource()), ("pd-attr-0-17-42", "pd-attr-0-17"));
+        let whole = OperationBeginCommand::with_defaults(&OperationKey::whole("ha-disc"), OperationType::HaDiscoveryPublish);
+        assert_eq!(whole.resource(), "ha-disc", "a key given whole is its own resource");
+        let long = OperationKey::of("inp-man-0-63-31-and-a-long-tail", u64::MAX);
+        let begin = OperationBeginCommand::with_defaults(&long, OperationType::ConfigWrite);
+        assert!(begin.resource().len() <= begin.operation_key.as_str().len(), "a resource past the stored text is clamped");
+    }
+
+    #[test]
     fn a_config_write_done_on_the_wire_waits_as_long_as_wire_work() {
-        let begin = OperationBeginCommand::wire_config_write("k");
+        let begin = OperationBeginCommand::wire_config_write(&OperationKey::whole("k"));
         assert_eq!(begin.operation_type, OperationType::ConfigWrite);
         assert_eq!(
             begin.ttl_ms, OPERATION_TTL_MS,

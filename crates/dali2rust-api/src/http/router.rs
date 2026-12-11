@@ -244,6 +244,8 @@ impl Default for Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::confirmation_bridge::Verdict;
+    use dali2rust_contracts::msg::{DaliConfirmationPayload, DeliveryStatus, ErrorCode, ErrorPayload};
 
     struct OkHandler;
     impl ApiHandler for OkHandler {
@@ -290,8 +292,14 @@ mod tests {
             _body: &[u8],
             _params: &HashMap<String, String>,
         ) -> HttpResponse {
-            let confirmation = serde_json::json!({"error_code": "conflict", "message": "controller_quiescent"});
-            crate::http::handlers::common::refusal_before_the_wire(&confirmation).expect("a refusal before the wire")
+            let error = ErrorPayload::new(ErrorCode::Conflict, "controller_quiescent");
+            let confirmation = DaliConfirmationPayload {
+                backward_frame: 0,
+                backward_violation: false,
+                error: Some(error),
+            };
+            let verdict = Verdict { status: DeliveryStatus::ExecutionFailed, confirmation };
+            crate::http::handlers::common::refusal_before_the_wire(&verdict).expect("a refusal before the wire")
         }
     }
 

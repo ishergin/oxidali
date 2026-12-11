@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{
     Dali103ApplicationControllerSetCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
-    OperationBeginCommand, OperationType,
+    OperationBeginCommand, OperationKey, OperationType,
 };
 use dali2rust_domain::dali::dev103::{
     MANUAL_CONFIG_BYTE_MAX, MANUAL_CONFIG_DEVICE_MAX, MANUAL_CONFIG_INSTANCE_103_MAX,
@@ -176,18 +176,18 @@ impl InputDeviceActionHandler {
         }
     }
 
-    fn operation(&self, key: String, semantic: dali2rust_contracts::msg::CommandEnvelope,
+    fn operation(&self, key: OperationKey, semantic: dali2rust_contracts::msg::CommandEnvelope,
                  operation_type: OperationType) -> HttpResponse {
         let begin = OperationBeginCommand::with_defaults(&key, operation_type);
         self.begin_then(key, semantic, begin)
     }
 
-    fn wire_config_write(&self, key: String, semantic: dali2rust_contracts::msg::CommandEnvelope) -> HttpResponse {
+    fn wire_config_write(&self, key: OperationKey, semantic: dali2rust_contracts::msg::CommandEnvelope) -> HttpResponse {
         let begin = OperationBeginCommand::wire_config_write(&key);
         self.begin_then(key, semantic, begin)
     }
 
-    fn begin_then(&self, key: String, semantic: dali2rust_contracts::msg::CommandEnvelope,
+    fn begin_then(&self, key: OperationKey, semantic: dali2rust_contracts::msg::CommandEnvelope,
                   begin: OperationBeginCommand) -> HttpResponse {
         let workflow = semantic.meta.correlation_id;
         let operation_type = begin.operation_type;
@@ -196,7 +196,7 @@ impl InputDeviceActionHandler {
         {
             return response;
         }
-        accepted_operation_response(key, operation_type)
+        accepted_operation_response(key.as_str().to_owned(), operation_type)
     }
 }
 
@@ -289,7 +289,7 @@ impl InputDeviceActionHandler {
         let (corr, semantic) = self.envelope(Dali103ScanCommand {
             registry_adapter_id: adapter_id,
         });
-        let key = format!("inp-scan-{adapter_id}-{corr}");
+        let key = OperationKey::of(&format!("inp-scan-{adapter_id}"), corr);
         Ok(self.operation(key, semantic, OperationType::Discovery))
     }
 
@@ -300,7 +300,7 @@ impl InputDeviceActionHandler {
             registry_adapter_id: adapter_id,
             include_addressed,
         });
-        let key = format!("inp-comm-{adapter_id}-{corr}");
+        let key = OperationKey::of(&format!("inp-comm-{adapter_id}"), corr);
         Ok(self.operation(key, semantic, OperationType::CommissioningAddressChange))
     }
 
@@ -312,7 +312,7 @@ impl InputDeviceActionHandler {
             registry_adapter_id: adapter_id,
             short_address,
         });
-        let key = format!("inp-id-{adapter_id}-{short_address}-{corr}");
+        let key = OperationKey::of(&format!("inp-id-{adapter_id}-{short_address}"), corr);
         Ok(self.operation(key, semantic, OperationType::CommissioningIdentify))
     }
 
@@ -328,7 +328,7 @@ impl InputDeviceActionHandler {
             short_address,
             enabled,
         });
-        let key = format!("inp-app-{adapter_id}-{short_address}-{corr}");
+        let key = OperationKey::of(&format!("inp-app-{adapter_id}-{short_address}"), corr);
         Ok(self.wire_config_write(key, semantic))
     }
 
@@ -339,7 +339,7 @@ impl InputDeviceActionHandler {
             return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
         }
         let (corr, semantic) = self.envelope(cmd);
-        let key = format!("inp-man-{adapter_id}-{short_address}-{corr}");
+        let key = OperationKey::of(&format!("inp-man-{adapter_id}-{short_address}"), corr);
         Ok(self.wire_config_write(key, semantic))
     }
 
@@ -348,7 +348,7 @@ impl InputDeviceActionHandler {
         let target = (adapter_id, short_address, Some(instance_number));
         let cmd = parse_manual_config(body, &INSTANCE_MANUAL_CONFIG, target)?;
         let (corr, semantic) = self.envelope(cmd);
-        let key = format!("inp-man-{adapter_id}-{short_address}-{instance_number}-{corr}");
+        let key = OperationKey::of(&format!("inp-man-{adapter_id}-{short_address}-{instance_number}"), corr);
         Ok(self.wire_config_write(key, semantic))
     }
 
@@ -356,7 +356,7 @@ impl InputDeviceActionHandler {
         let (short_address, instance_number, _) = self.instance(adapter_id, params)?;
         let cmd = parse_instance_patch(body, adapter_id, short_address, instance_number)?;
         let (corr, semantic) = self.envelope(cmd);
-        let key = format!("inp-cfg-{adapter_id}-{short_address}-{instance_number}-{corr}");
+        let key = OperationKey::of(&format!("inp-cfg-{adapter_id}-{short_address}-{instance_number}"), corr);
         Ok(self.wire_config_write(key, semantic))
     }
 
@@ -365,7 +365,7 @@ impl InputDeviceActionHandler {
         let mut cmd = parse_feedback_patch(body, adapter_id, short_address, instance_number)?;
         cmd.opcode_map = feedback_dialect(&device, instance_number)?;
         let (corr, semantic) = self.envelope(cmd);
-        let key = format!("inp-fb-{adapter_id}-{short_address}-{instance_number}-{corr}");
+        let key = OperationKey::of(&format!("inp-fb-{adapter_id}-{short_address}-{instance_number}"), corr);
         Ok(self.wire_config_write(key, semantic))
     }
 

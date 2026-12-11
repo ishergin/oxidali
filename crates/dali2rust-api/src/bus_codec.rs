@@ -8,16 +8,7 @@ fn confirmation_json_body_from_native(ce: &ConfirmationEnvelope) -> Option<Vec<u
     let status = ce.status;
     let backward = ce.confirmation.backward_frame;
     let success = status == DeliveryStatus::Ok;
-    let error: Option<&str> = if success {
-        None
-    } else {
-        Some(match status {
-            DeliveryStatus::DeliveryRejected => "delivery_rejected",
-            DeliveryStatus::ExecutionFailed => "execution_failed",
-            DeliveryStatus::TimedOut => "timeout",
-            _ => "unknown_error",
-        })
-    };
+    let error = delivery_error_name(status);
     let product = ce.confirmation.error.as_ref();
     let error_code = product.map(|e| product_error_code_snake(e.code));
     let message = product.map(|e| e.message.as_str());
@@ -36,6 +27,16 @@ fn confirmation_json_body_from_native(ce: &ConfirmationEnvelope) -> Option<Vec<u
         response.insert("message".into(), msg.into());
     }
     serde_json::to_vec(&serde_json::Value::Object(response)).ok()
+}
+
+#[must_use]
+pub const fn delivery_error_name(status: DeliveryStatus) -> Option<&'static str> {
+    match status {
+        DeliveryStatus::Ok => None,
+        DeliveryStatus::DeliveryRejected => Some("delivery_rejected"),
+        DeliveryStatus::ExecutionFailed => Some(ErrorCode::ExecutionFailed.rest_name()),
+        DeliveryStatus::TimedOut => Some("timeout"),
+    }
 }
 
 pub fn product_error_code_snake(code: ErrorCode) -> &'static str {

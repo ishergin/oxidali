@@ -1,5 +1,5 @@
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
-use dali2rust_contracts::msg::{CommandEnvelope, ErrorCode, OperationBeginCommand, OperationType};
+use dali2rust_contracts::msg::{CommandEnvelope, ErrorCode, OperationBeginCommand, OperationKey, OperationType};
 
 use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::http::handlers::common::json_err;
@@ -44,7 +44,7 @@ pub fn publish_begin_then_chunk_series(
     op_key: &str,
     frames: Vec<BusFrame>,
 ) -> Result<(), HttpResponse> {
-    let begin = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, bus_id.0, Some(dali2rust_contracts::msg::Origin::Internal), dali2rust_contracts::msg::OperationBeginCommand::with_defaults(op_key, OperationType::ConfigWrite));
+    let begin = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, bus_id.0, Some(dali2rust_contracts::msg::Origin::Internal), dali2rust_contracts::msg::OperationBeginCommand::with_defaults(&OperationKey::whole(op_key), OperationType::ConfigWrite));
     if publisher.try_publish(BusChannel::Commands, BusFrame::command(begin)) != PublishResult::Queued
     {
         return Err(json_err(503, "commands_ingress_overload"));
@@ -65,7 +65,7 @@ pub fn publish_begin_then_paced_series(
     op_key: &str,
     frames: Vec<BusFrame>,
 ) -> Result<(), HttpResponse> {
-    let begin = OperationBeginCommand::with_defaults(op_key, OperationType::ConfigWrite);
+    let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(op_key), OperationType::ConfigWrite);
     publish_begin_then_operation_series(publisher, bus_id, workflow, begin, frames)
 }
 
@@ -108,7 +108,7 @@ pub fn publish_begin_then_semantic_command_pair(
     publisher: &BusPublisher,
     bus_id: BusId,
     workflow: u64,
-    op_key: &str,
+    op_key: &OperationKey,
     op_type: OperationType,
     semantic: CommandEnvelope,
 ) -> Result<(), HttpResponse> {

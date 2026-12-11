@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
-use dali2rust_contracts::msg::{OperationBeginCommand, OperationType, Origin};
+use dali2rust_contracts::msg::{OperationBeginCommand, OperationKey, OperationType, Origin};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::cluster_relay::{
     relay_key, relay_operation_key, ClusterRelayPort, RelayAdmission, RelayBytes, RelayExpect, RelayJob, RelayMethod,
@@ -99,7 +99,7 @@ impl ClusterRelayDeps {
     }
 
     fn begin(&self, workflow: u64, operation: &str) -> bool {
-        let begin = OperationBeginCommand::with_defaults(operation, OperationType::ClusterRelay);
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(operation), OperationType::ClusterRelay);
         let envelope = dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,
             workflow,

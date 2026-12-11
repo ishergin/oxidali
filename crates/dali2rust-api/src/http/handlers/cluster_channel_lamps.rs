@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
     fixed_text_32, ClusterBirthMark, ClusterLampsExecuteCommand, ClusterLampsRequest, ClusterRecordKind,
-    ClusterRecordRef, OperationBeginCommand, OperationType, Origin, LAMP_NOT_SHARED,
+    ClusterRecordRef, OperationBeginCommand, OperationKey, OperationType, Origin, LAMP_NOT_SHARED,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
@@ -199,7 +199,7 @@ impl ClusterChannelLampsDeps {
                 dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(Origin::Api), command);
             BusFrame::command(envelope)
         });
-        let begin = OperationBeginCommand::with_defaults(&key, OperationType::ClusterLamps);
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(&key), OperationType::ClusterLamps);
         publish_begin_then_operation_series(&self.publisher, self.bus_id, workflow, begin, frames.collect())?;
         Ok(accepted_operation_response(key, OperationType::ClusterLamps))
     }

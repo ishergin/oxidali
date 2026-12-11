@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
     DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStopFadeCommand, DaliTargetScope,
     ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, DimDirection, ErrorCode, FixedText32,
     LevelTransition, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
-    HclScheduleEnableCommand, LevelPreset, LightSetpoint, MqttPublishCommand, OperationBeginCommand,
+    HclScheduleEnableCommand, LevelPreset, LightSetpoint, MqttPublishCommand, OperationBeginCommand, OperationKey,
     OperationType, OperationWorkerSignalEvent, Origin, PowerState, SceneApplyExecuteCommand,
 };
 use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
@@ -416,7 +416,7 @@ impl EffectExecutor<'_> {
     fn scene_apply(&self, scene: u8) -> bool {
         let workflow = self.correlation.next_id();
         let operation_key = format!("scn-apply-0-{scene}-{workflow}");
-        let begin = OperationBeginCommand::with_defaults(&operation_key, OperationType::SceneApply);
+        let begin = OperationBeginCommand::with_defaults(&OperationKey::whole(&operation_key), OperationType::SceneApply);
         if !self.send(workflow, begin) {
             return self.note(false);
         }

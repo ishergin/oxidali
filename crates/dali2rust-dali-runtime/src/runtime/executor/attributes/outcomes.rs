@@ -82,7 +82,7 @@ pub fn classify_read_abort(error: SemanticDaliError) -> AttributeGroupReadOutcom
     }
     match error {
         SemanticDaliError::OperationFailed(
-            "bus_contended" | crate::runtime::executor::memory_bank::MEMORY_MISALIGNED,
+            crate::runtime::executor::BUS_CONTENDED_MESSAGE | crate::runtime::executor::memory_bank::MEMORY_MISALIGNED,
         ) => AttributeGroupReadOutcome::ContendedAbort,
         SemanticDaliError::OperationFailed(
             crate::runtime::executor::discovery::DEVICE_TYPE_ENUM_INCOMPLETE,

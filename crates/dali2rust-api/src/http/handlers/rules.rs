@@ -236,7 +236,7 @@ impl RulesHandler {
                 &self.shared.publisher,
                 self.shared.bus_id,
                 corr,
-                &key,
+                &dali2rust_contracts::msg::OperationKey::whole(&key),
                 OperationType::ConfigWrite,
                 semantic,
             )

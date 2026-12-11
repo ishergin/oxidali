@@ -164,17 +164,4 @@ mod tests {
         assert_ne!(FrameError::Collision, FrameError::BusBusy);
     }
 
-    #[test]
-    fn frame_error_debug_includes_variant_name() {
-        let s = format!("{:?}", FrameError::Collision);
-        assert!(s.contains("Collision"));
-        let s = format!("{:?}", FrameError::BusBusy);
-        assert!(s.contains("BusBusy"));
-        let s = format!("{:?}", FrameError::TransportError);
-        assert!(s.contains("TransportError"));
-        let s = format!("{:?}", FrameError::ContendedNoAnswer);
-        assert!(s.contains("ContendedNoAnswer"));
-        let s = format!("{:?}", FrameError::PairSplit);
-        assert!(s.contains("PairSplit"));
-    }
 }

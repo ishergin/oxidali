@@ -3,7 +3,7 @@ use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::ses::TransactionPriority;
 use dali2rust_domain::dali::DaliApplicationController;
 
-use crate::runtime::executor::held_cause_of;
+use dali2rust_domain::dali::controller::WireFault;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TestFrameFailed(pub Option<HoldCause>);
@@ -35,11 +35,11 @@ fn send_one(
     bits: TestFrameBits,
 ) -> Result<(), TestFrameFailed> {
     let sent = match bits {
-        TestFrameBits::Forward24(frame) => controller.send_frame24(frame, false).map(drop).map_err(|e| held_cause_of(&e)),
+        TestFrameBits::Forward24(frame) => controller.send_frame24(frame, false).map(drop).map_err(|e| e.held()),
         TestFrameBits::Forward16([address, opcode]) => controller
             .send_raw(ForwardFrame::new(address, opcode), false)
             .map(drop)
-            .map_err(|e| held_cause_of(&e)),
+            .map_err(|e| e.held()),
     };
     sent.map_err(TestFrameFailed)
 }

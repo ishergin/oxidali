@@ -95,7 +95,7 @@ fn publish_policy_apply_if_armed(scan: &Scan<'_>) {
     let workflow = correlation.next_id();
     let operation_id = format!("policy-apply-{reg_aid}-{workflow}");
     let begin = dali2rust_contracts::msg::OperationBeginCommand::with_defaults(
-        &operation_id,
+        &dali2rust_contracts::msg::OperationKey::whole(&operation_id),
         dali2rust_contracts::msg::OperationType::PolicyApply,
     );
     if !publish_internal_command(publisher, adapter_id, workflow, begin) {
@@ -187,7 +187,7 @@ fn discover_scan_all(
         }
     }
     Err(crate::runtime::executor::SemanticDaliError::OperationFailed(
-        "bus_contended",
+        crate::runtime::executor::BUS_CONTENDED_MESSAGE,
     ))
 }
 
@@ -210,7 +210,7 @@ fn commission_unaddressed_loop(
         }
     }
     Err(crate::runtime::executor::SemanticDaliError::OperationFailed(
-        "bus_contended",
+        crate::runtime::executor::BUS_CONTENDED_MESSAGE,
     ))
 }
 

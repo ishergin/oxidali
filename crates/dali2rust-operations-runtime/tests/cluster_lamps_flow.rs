@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{
     fixed_text_32, BusCommandPayload, ClusterBirthMark, ClusterLampsAction, ClusterLampsCommittedEvent,
     ClusterLampsEntry, ClusterLampsExecuteCommand, ClusterLampsRequest, ClusterRecordKind, ClusterRecordRef,
     CommandEnvelope, DaliGroupMembershipProgrammedEvent, DaliGroupPresenceProbedEvent, DaliProgramTarget,
-    FixedText64, GroupMembershipAction, GroupPresence, OperationBeginCommand, OperationType, Origin,
+    FixedText64, GroupMembershipAction, GroupPresence, OperationBeginCommand, OperationKey, OperationType, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
@@ -276,7 +276,7 @@ fn publish_command(publisher: &BusPublisher, workflow: u64, payload: impl Into<B
 
 fn run(harness: &Harness, workflow: u64, lamps: u64, release: bool) -> OperationView {
     let key = format!("cl-lamps-{ADAPTER}-{workflow}");
-    publish_command(&harness.publisher, workflow, OperationBeginCommand::with_defaults(&key, OperationType::ClusterLamps));
+    publish_command(&harness.publisher, workflow, OperationBeginCommand::with_defaults(&OperationKey::whole(&key), OperationType::ClusterLamps));
     let request = ClusterLampsRequest { adapter: ADAPTER, record: record(), lamps, release };
     let execute = ClusterLampsExecuteCommand { operation_key: fixed_text_32(&key), index: 0, entries: 1, request };
     publish_command(&harness.publisher, workflow, execute);

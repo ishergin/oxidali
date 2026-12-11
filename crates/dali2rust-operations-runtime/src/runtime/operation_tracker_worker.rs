@@ -301,6 +301,7 @@ impl ClusterLampsAccumulator {
 struct TrackedOp {
     workflow_correlation_id: u64,
     operation_key: String,
+    resource_len: u8,
     op_type: OperationType,
     adapter_id: u32,
     status: OperationStatus,
@@ -308,6 +309,12 @@ struct TrackedOp {
     finished_retention_ms: u32,
     started_at_unix_ms: u64,
     detail: OperationDetailState,
+}
+
+impl TrackedOp {
+    fn resource(&self) -> &str {
+        self.operation_key.get(..usize::from(self.resource_len)).unwrap_or(&self.operation_key)
+    }
 }
 
 pub struct HttpOpRow {
@@ -677,7 +684,7 @@ fn clear_active_entry(
     inner.active.remove(&workflow_correlation_id);
     inner.closed.note(workflow_correlation_id);
     inner.for_each_pending_buffer(|buf| buf.remove_correlation(workflow_correlation_id));
-    let k = coalesce_key(op.op_type, op.adapter_id, &op.operation_key);
+    let k = coalesce_key(op.op_type, op.adapter_id, op.resource());
     if inner.coalesce.get(&k).copied() == Some(workflow_correlation_id) {
         inner.coalesce.remove(&k);
     }
@@ -807,7 +814,7 @@ fn handle_operation_begin(
     let op_type = body.operation_type;
     let deadline = Instant::now() + Duration::from_millis(u64::from(body.ttl_ms.max(1)));
     let mut guard = lock_tracker(state);
-    let key = coalesce_key(op_type, adapter_id, body.operation_key.as_str());
+    let key = coalesce_key(op_type, adapter_id, body.resource());
     let coalesces = op_type.coalesces_per_resource();
     if coalesces {
         supersede_stale_operation(out, &mut guard, &key, corr);
@@ -816,6 +823,7 @@ fn handle_operation_begin(
     let op = TrackedOp {
         workflow_correlation_id: corr,
         operation_key: body.operation_key.as_str().to_string(),
+        resource_len: body.resource_len,
         op_type,
         adapter_id,
         status: OperationStatus::Accepted,
@@ -834,10 +842,7 @@ fn handle_operation_begin(
 
 type CoalesceKey = (u8, u32, String);
 
-fn coalesce_key(op_type: OperationType, adapter_id: u32, operation_key: &str) -> CoalesceKey {
-    let resource = operation_key
-        .rsplit_once('-')
-        .map_or(operation_key, |(resource, _serial)| resource);
+fn coalesce_key(op_type: OperationType, adapter_id: u32, resource: &str) -> CoalesceKey {
     (op_type as u8, adapter_id, resource.to_owned())
 }
 

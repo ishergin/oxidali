@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use dali2rust_bus::{BusFrame, BusSubscriberRx, DEFAULT_CONFIRMATION_SLOTS};
-use dali2rust_contracts::msg::ConfirmationEnvelope;
+use dali2rust_contracts::msg::{ConfirmationEnvelope, DaliConfirmationPayload, DeliveryStatus, ErrorCode};
 
 const SLOT_COUNT: usize = DEFAULT_CONFIRMATION_SLOTS;
 
@@ -22,6 +22,40 @@ const BRIDGE_STACK_SIZE: usize = 8 * 1024;
 
 pub type ReplyFormatter = fn(&ConfirmationEnvelope) -> Option<Vec<u8>>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub status: DeliveryStatus,
+    pub confirmation: DaliConfirmationPayload,
+}
+
+impl Verdict {
+    #[must_use]
+    pub fn of(ce: &ConfirmationEnvelope) -> Self {
+        Self { status: ce.status, confirmation: ce.confirmation.clone() }
+    }
+
+    #[must_use]
+    pub fn succeeded(&self) -> bool {
+        self.status == DeliveryStatus::Ok
+    }
+
+    #[must_use]
+    pub fn error_code(&self) -> Option<ErrorCode> {
+        self.confirmation.error.as_ref().map(|error| error.code)
+    }
+
+    #[must_use]
+    pub fn message(&self) -> &str {
+        self.confirmation.error.as_ref().map_or("", |error| error.message.as_str())
+    }
+}
+
+#[derive(Debug)]
+pub struct Confirmed {
+    pub verdict: Verdict,
+    pub body: Option<Vec<u8>>,
+}
+
 struct ConfirmationWaiter {
     state: Mutex<WaiterState>,
     ready: Condvar,
@@ -30,7 +64,7 @@ struct ConfirmationWaiter {
 #[derive(Default)]
 struct WaiterState {
     generation: u32,
-    body: Option<Vec<u8>>,
+    body: Option<Confirmed>,
 }
 
 impl ConfirmationWaiter {
@@ -48,7 +82,7 @@ impl ConfirmationWaiter {
         Some(st.generation)
     }
 
-    fn deliver(&self, generation: u32, body: Vec<u8>) -> bool {
+    fn deliver(&self, generation: u32, body: Confirmed) -> bool {
         let Ok(mut st) = self.state.lock() else {
             return false;
         };
@@ -60,7 +94,7 @@ impl ConfirmationWaiter {
         true
     }
 
-    fn take(&self, generation: u32) -> Option<Vec<u8>> {
+    fn take(&self, generation: u32) -> Option<Confirmed> {
         let mut st = self.state.lock().ok()?;
         if st.generation != generation {
             return None;
@@ -68,7 +102,7 @@ impl ConfirmationWaiter {
         st.body.take()
     }
 
-    fn wait(&self, generation: u32, timeout: Duration) -> Option<Vec<u8>> {
+    fn wait(&self, generation: u32, timeout: Duration) -> Option<Confirmed> {
         let st = self.state.lock().ok()?;
         let (mut st, _) = self
             .ready
@@ -84,20 +118,25 @@ impl ConfirmationWaiter {
 }
 
 pub struct ConfirmationHandle {
-    waiter: Arc<ConfirmationWaiter>,
+    waiters: Arc<[ConfirmationWaiter]>,
+    index: usize,
     generation: u32,
 }
 
 impl ConfirmationHandle {
-    pub fn recv_timeout(&self, timeout: Duration) -> Result<Vec<u8>, RecvTimeoutError> {
-        self.waiter
-            .wait(self.generation, timeout)
+    fn waiter(&self) -> Option<&ConfirmationWaiter> {
+        self.waiters.get(self.index)
+    }
+
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<Confirmed, RecvTimeoutError> {
+        self.waiter()
+            .and_then(|waiter| waiter.wait(self.generation, timeout))
             .ok_or(RecvTimeoutError::Timeout)
     }
 
-    pub fn try_recv(&self) -> Result<Vec<u8>, TryRecvError> {
-        self.waiter
-            .take(self.generation)
+    pub fn try_recv(&self) -> Result<Confirmed, TryRecvError> {
+        self.waiter()
+            .and_then(|waiter| waiter.take(self.generation))
             .ok_or(TryRecvError::Empty)
     }
 }
@@ -110,7 +149,7 @@ struct Slot {
 
 pub struct PendingConfirmationSlots {
     slots: Mutex<Vec<Option<Slot>>>,
-    waiters: Vec<Arc<ConfirmationWaiter>>,
+    waiters: Arc<[ConfirmationWaiter]>,
     unmatched: AtomicU32,
     confirmation_timeouts: AtomicU32,
 }
@@ -130,9 +169,7 @@ impl PendingConfirmationSlots {
         let capacity = capacity.max(1);
         Self {
             slots: Mutex::new((0..capacity).map(|_| None).collect()),
-            waiters: (0..capacity)
-                .map(|_| Arc::new(ConfirmationWaiter::new()))
-                .collect(),
+            waiters: (0..capacity).map(|_| ConfirmationWaiter::new()).collect(),
             unmatched: AtomicU32::new(0),
             confirmation_timeouts: AtomicU32::new(0),
         }
@@ -163,14 +200,13 @@ impl PendingConfirmationSlots {
             return Err(());
         }
         let idx = g.iter().position(Option::is_none).ok_or(())?;
-        let waiter = Arc::clone(&self.waiters[idx]);
-        let generation = waiter.begin().ok_or(())?;
+        let generation = self.waiters.get(idx).and_then(ConfirmationWaiter::begin).ok_or(())?;
         g[idx] = Some(Slot {
             correlation_id,
             reply_formatter,
             generation,
         });
-        Ok(ConfirmationHandle { waiter, generation })
+        Ok(ConfirmationHandle { waiters: Arc::clone(&self.waiters), index: idx, generation })
     }
 
     pub fn cancel(&self, correlation_id: u64) {
@@ -206,13 +242,14 @@ impl PendingConfirmationSlots {
 
             let s = g[idx].take().expect("slot checked above");
             drop(g);
-            let body = (s.reply_formatter)(ce.as_ref()).unwrap_or_else(|| {
+            let body = (s.reply_formatter)(ce.as_ref());
+            if body.is_none() {
                 log::error!(
                     "confirmation_bridge: reply formatter returned None for correlation_id {correlation_id}"
                 );
-                FORMATTER_FAILED_BODY.to_vec()
-            });
-            return self.waiters[idx].deliver(s.generation, body);
+            }
+            let confirmed = Confirmed { verdict: Verdict::of(ce.as_ref()), body };
+            return self.waiters.get(idx).is_some_and(|waiter| waiter.deliver(s.generation, confirmed));
         }
         let total = self.unmatched.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
         if total == 1 || total % UNMATCHED_LOG_EVERY == 0 {
@@ -279,10 +316,9 @@ mod tests {
         let rx = slots.try_register(42, no_body).expect("register");
 
         assert!(slots.dispatch_confirmation(&confirmation_frame(42)));
-        let body = rx.try_recv().expect("formatter failed body");
-        let text = std::str::from_utf8(&body).expect("utf-8 body");
-        assert!(text.contains("\"success\":false"));
-        assert!(text.contains("formatter_failed"));
+        let confirmed = rx.try_recv().expect("a delivery without a body");
+        assert!(confirmed.verdict.succeeded(), "the verdict is the envelope's, whatever the formatter did");
+        assert!(confirmed.body.is_none(), "a formatter that failed leaves no body to send");
 
         assert!(slots.try_register(43, passthrough).is_ok());
     }
@@ -331,11 +367,11 @@ mod tests {
         let t = std::thread::spawn(move || {
             writer.dispatch_confirmation(&confirmation_frame(7))
         });
-        let body = handle
+        let confirmed = handle
             .recv_timeout(Duration::from_secs(2))
             .expect("confirmation body");
         assert!(t.join().expect("writer thread"));
-        assert!(!body.is_empty());
+        assert!(confirmed.body.is_some_and(|body| !body.is_empty()));
     }
 
     #[test]

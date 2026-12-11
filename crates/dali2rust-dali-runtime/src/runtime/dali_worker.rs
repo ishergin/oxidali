@@ -19,7 +19,7 @@ use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::commands::dali_command_from_wire;
 use dali2rust_domain::dali::commands::DaliResponse;
 use dali2rust_domain::dali::ses::command_priority;
-use dali2rust_domain::dali::controller::{DaliApplicationController, WireHold};
+use dali2rust_domain::dali::controller::{DaliApplicationController, WireFault, WireHold};
 use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
@@ -33,7 +33,6 @@ use dali2rust_domain::dali::dev103::bus_unit::TestFrame;
 use crate::runtime::required_publish::Kind as PublishKind;
 use crate::runtime::executor::arbitration;
 use crate::runtime::executor::bus_unit;
-use crate::runtime::executor::held_cause_of;
 use dali2rust_domain::dali::dev103::event::power_notification;
 use crate::runtime::executor::bus_health::probe_bus_health;
 use crate::runtime::executor::group_presence::probe_group_presence;
@@ -615,7 +614,7 @@ fn handle_power_notification(
     counters: &DaliWorkerCounters,
 ) {
     let frame = power_notification(cmd.short_address, cmd.device_groups).as_bytes();
-    let sent = controller.send_frame24(frame, false).map(drop).map_err(|error| held_cause_of(&error));
+    let sent = controller.send_frame24(frame, false).map(drop).map_err(|error| error.held());
     confirm_sent(sent, publisher, correlation_id, counters);
 }
 

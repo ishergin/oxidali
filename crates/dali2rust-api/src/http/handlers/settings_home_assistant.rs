@@ -416,7 +416,7 @@ impl ApiHandler for HomeAssistantDiscoveryPublishHandler {
             return json_err(405, "method_not_allowed");
         }
         let op_serial = self.correlation.next_id();
-        let op_key = format!("ha-disc-{op_serial}");
+        let op_key = dali2rust_contracts::msg::OperationKey::of("ha-disc", op_serial);
         let workflow = self.correlation.next_id();
         let cmd = dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,
@@ -436,7 +436,7 @@ impl ApiHandler for HomeAssistantDiscoveryPublishHandler {
             return e;
         }
         accepted_operation_response(
-            op_key,
+            op_key.as_str().to_owned(),
             dali2rust_contracts::msg::OperationType::HaDiscoveryPublish,
         )
     }

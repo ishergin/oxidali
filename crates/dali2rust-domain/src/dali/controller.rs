@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dali2rust_platform::dali::WireLease;
 
 use crate::dali::commands::{DaliCommand, DaliResponse};
-use crate::dali::frame::{ForwardFrame, HoldCause};
+use crate::dali::frame::{ForwardFrame, FrameError, HoldCause};
 use crate::dali::ses::{DaliSession, TransactionPriority};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +37,53 @@ impl Frame24Contention {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireFaultKind {
+    Held(HoldCause),
+    Preempted,
+    Contended,
+    Failed,
+}
+
+pub trait WireFault: core::fmt::Debug {
+    fn kind(&self) -> WireFaultKind;
+
+    fn held(&self) -> Option<HoldCause> {
+        match self.kind() {
+            WireFaultKind::Held(cause) => Some(cause),
+            _ => None,
+        }
+    }
+}
+
+impl WireFault for FrameError {
+    fn kind(&self) -> WireFaultKind {
+        match *self {
+            Self::Held(cause) => WireFaultKind::Held(cause),
+            Self::Preempted => WireFaultKind::Preempted,
+            Self::Collision | Self::BusBusy | Self::ContendedNoAnswer | Self::PairSplit => WireFaultKind::Contended,
+            Self::BackwardTimeout | Self::BackwardNack | Self::TransportError => WireFaultKind::Failed,
+        }
+    }
+}
+
+impl WireFault for Frame24Fault {
+    fn kind(&self) -> WireFaultKind {
+        match *self {
+            Self::Held(cause) => WireFaultKind::Held(cause),
+            Self::Preempted => WireFaultKind::Preempted,
+            Self::Contended(_) => WireFaultKind::Contended,
+            Self::Unsupported | Self::Transport => WireFaultKind::Failed,
+        }
+    }
+}
+
+impl WireFault for () {
+    fn kind(&self) -> WireFaultKind {
+        WireFaultKind::Failed
+    }
+}
+
 pub trait WireHold: Send + Sync {
     fn held(&self) -> Option<HoldCause>;
 }
@@ -50,7 +97,7 @@ pub enum ReadbackWorkaround {
 }
 
 pub trait DaliProductController {
-    type Error: core::fmt::Debug;
+    type Error: WireFault;
 
     fn send_command(&mut self, cmd: &DaliCommand) -> Result<DaliResponse, Self::Error>;
 
@@ -197,6 +244,17 @@ mod tests {
         (Frame24Contention::ContendedNoAnswer, "frame24_contended_no_answer"),
         (Frame24Contention::PairSplit, "frame24_pair_split"),
     ];
+
+    #[test]
+    fn a_fault_is_classified_by_its_variant() {
+        assert_eq!(FrameError::Held(HoldCause::Quiescent).held(), Some(HoldCause::Quiescent));
+        assert_eq!(FrameError::Preempted.kind(), WireFaultKind::Preempted);
+        assert_eq!(FrameError::PairSplit.kind(), WireFaultKind::Contended);
+        assert_eq!(FrameError::BackwardNack.kind(), WireFaultKind::Failed);
+        assert_eq!(Frame24Fault::Contended(Frame24Contention::ForeignInWindow).kind(), WireFaultKind::Contended);
+        assert_eq!(Frame24Fault::Held(HoldCause::Passive).held(), Some(HoldCause::Passive));
+        assert_eq!(Frame24Fault::Transport.held(), None);
+    }
 
     #[test]
     fn every_wire_fact_behind_a_contention_has_its_own_word() {

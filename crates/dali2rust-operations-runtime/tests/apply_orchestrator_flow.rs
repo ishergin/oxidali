@@ -378,7 +378,7 @@ fn open_operation(
         workflow,
         BusId::default().0,
         Some(Origin::Api),
-        dali2rust_contracts::msg::OperationBeginCommand::with_defaults(operation_key, operation_type),
+        dali2rust_contracts::msg::OperationBeginCommand::with_defaults(&dali2rust_contracts::msg::OperationKey::whole(operation_key), operation_type),
     );
     assert_eq!(
         publisher.try_publish(BusChannel::Commands, BusFrame::command(begin)),
