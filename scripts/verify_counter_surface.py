@@ -122,9 +122,10 @@ def macro_mapped_fields(bridge_source):
     for src, body in re.findall(pattern, "\n" + block.group(1), re.S):
         fields = out.setdefault(src.rsplit("::", 1)[-1], set())
         for entry in body.split(","):
-            entry = entry.strip()
-            if entry and IDENTIFIER.match(entry.split("=")[0].strip()):
-                fields.add(entry.split("=")[0].strip())
+            entry = entry.split("=")[0].strip()
+            source = entry.split("<-")[-1].strip()
+            if source and IDENTIFIER.match(source):
+                fields.add(source)
     return out
 
 
