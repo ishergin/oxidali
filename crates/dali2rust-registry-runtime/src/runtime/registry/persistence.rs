@@ -1584,7 +1584,8 @@ mod tests {
     use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
     use crate::test_support::{scan_input_device, CountingStore, ProbeStore};
-    use super::{key_of, mark_slice_dirty, registry_kind, validate_registry_slice};
+    use super::{key_of, mark_slice_dirty, registry_kind, validate_registry_slice, LATE_GLOBAL_SLICES};
+    use super::super::slice_table::{facts, keys_where, labels, Owner, Shape};
     use super::super::input_devices::{InputDeviceRecord, INPUT_DEVICES_PER_BANK};
     use super::super::physical_devices::PhysicalDeviceRecord;
     use super::super::scenes::SceneDesiredRowRecord;
@@ -1660,6 +1661,21 @@ mod tests {
                 assert_eq!(written.contains(&key), expected, "{} with {label} unread", key.label());
             }
         }
+    }
+
+    #[test]
+    fn the_registry_persists_exactly_the_slices_the_table_gives_it() {
+        for key in SliceKey::every(ADAPTER_COUNT) {
+            let owned = facts(key).owner == Owner::Registry;
+            assert_eq!(registry_kind(key).is_some(), owned, "{}", key.label());
+        }
+    }
+
+    #[test]
+    fn every_single_registry_slice_but_the_adapters_hydrates_late() {
+        let mut expected = keys_where(ADAPTER_COUNT, |facts| facts.owner == Owner::Registry && facts.shape == Shape::Single);
+        expected.remove(&SliceKey::Adapters.label());
+        assert_eq!(labels(LATE_GLOBAL_SLICES.map(|(key, _)| key)), expected);
     }
 
     #[test]

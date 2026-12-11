@@ -130,7 +130,18 @@ fn record_bit(key: SliceKey) -> Option<u8> {
         | SliceKey::ClusterSceneParts
         | SliceKey::ClusterChannelCopies
         | SliceKey::ClusterSceneCopies => Some(CLUSTER_SETTINGS),
-        _ => None,
+        SliceKey::Adapters
+        | SliceKey::VirtualLamps { .. }
+        | SliceKey::Groups { .. }
+        | SliceKey::PhysicalDevices { .. }
+        | SliceKey::Scene { .. }
+        | SliceKey::ControllerSettings
+        | SliceKey::HclSchedules
+        | SliceKey::InputDevices { .. }
+        | SliceKey::Rules { .. }
+        | SliceKey::PhysicalDeviceBank { .. }
+        | SliceKey::ClusterPlacement
+        | SliceKey::HaDelivered => None,
     }
 }
 
@@ -195,7 +206,21 @@ impl ReplacedEntities {
                 self.records |= CLUSTER_SETTINGS;
             }
             SliceKey::HaDelivered => self.records |= CLUSTER_SETTINGS,
-            _ => {}
+            SliceKey::PhysicalDevices { .. }
+            | SliceKey::PhysicalDeviceBank { .. }
+            | SliceKey::ControllerSettings
+            | SliceKey::PollerSettings
+            | SliceKey::Rules { .. }
+            | SliceKey::HomeAssistantSettings
+            | SliceKey::DaliSettings
+            | SliceKey::RedundancySettings
+            | SliceKey::Policies
+            | SliceKey::DisplaySettings
+            | SliceKey::ClusterSettings
+            | SliceKey::ClusterChannelParts
+            | SliceKey::ClusterSceneParts
+            | SliceKey::ClusterChannelCopies
+            | SliceKey::ClusterSceneCopies => {}
         }
     }
 

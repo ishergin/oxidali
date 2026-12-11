@@ -181,6 +181,11 @@ function RedundancyCards() {
         <CounterRows block={pair.probes} path="probes" deltas={shown} isFault={isFault} />
       </Card>
       <Card title="Redundancy · replication" action={stale}>
+        <div class="attr">
+          <span class="k">Peer firmware</span>
+          <span class="v mono">{pair.peer_version ?? '—'}</span>
+          <span class="delta" />
+        </div>
         <CounterRows block={pair.replication} path="replication" deltas={shown} isFault={isFault} />
       </Card>
     </>

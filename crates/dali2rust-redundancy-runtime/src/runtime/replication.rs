@@ -177,11 +177,30 @@ use dali2rust_bus::{
 use dali2rust_contracts::msg::{BusEventPayload, RegistrySliceReloadCommand};
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPort};
+use dali2rust_api::http::handlers::health::parse_health_version;
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};
 
 pub const REPLICATION_INTERVAL_MS: u64 = 30_000;
+
+pub const HEALTH_PATH: &str = "/api/v1/health";
+
+#[derive(Debug, Default)]
+pub struct PeerVersion {
+    held: std::sync::Mutex<Option<String>>,
+}
+
+impl PeerVersion {
+    #[must_use]
+    pub fn get(&self) -> Option<String> {
+        self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    fn set(&self, version: Option<String>) {
+        *self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = version;
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct ReplicationCounters {
@@ -193,6 +212,7 @@ pub struct ReplicationCounters {
     pub wakes_sent: AtomicU32,
     pub wakes_failed: AtomicU32,
     pub wakes_received: AtomicU32,
+    pub peer_version: PeerVersion,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,10 +323,21 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     let settings = deps.redundancy.redundancy_settings_view();
     let active = deps.dali.dali_settings_view().application_active;
     if !should_pull(settings.enabled, active, &settings.peer_url) {
+        deps.counters.peer_version.set(None);
         return PassOutcome::Idle;
     }
+    let outcome = pull_from(deps, &settings.peer_url);
+    let reported = match outcome {
+        PassOutcome::PeerUnreachable(_) => None,
+        _ => deps.fetch.get(&settings.peer_url, HEALTH_PATH).ok(),
+    };
+    deps.counters.peer_version.set(reported.and_then(|body| parse_health_version(&body)));
+    outcome
+}
+
+fn pull_from(deps: &ReplicationDeps, peer_url: &str) -> PassOutcome {
     let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-    let peer = match fetch_manifest(deps.fetch.as_ref(), &settings.peer_url) {
+    let peer = match fetch_manifest(deps.fetch.as_ref(), peer_url) {
         Ok(rows) => rows,
         Err(e) => {
             deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
@@ -316,7 +347,7 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     let local = deps.sink.local_digests();
     deps.ledger.settle(&peer, &local, pass, &deps.counters);
     let wanted = wanted_now(deps, &peer, &local);
-    let pulled = pull_each(deps, &settings.peer_url, &wanted);
+    let pulled = pull_each(deps, peer_url, &wanted);
     if pulled.is_empty() {
         return PassOutcome::UpToDate;
     }
