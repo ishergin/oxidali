@@ -174,10 +174,11 @@ fn fire_wall_schedules(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) 
     if !has_wall_triggers(env) {
         return;
     }
-    let window = cyclic_dist(prev, now_min).min(WALL_CATCHUP_CAP_MIN);
-    if window == 0 {
+    let forward = cyclic_dist(prev, now_min);
+    if forward == 0 || cyclic_dist(now_min, prev) < forward {
         return;
     }
+    let window = forward.min(WALL_CATCHUP_CAP_MIN);
     let base = (now_min + WEEK_MINUTES - window) % WEEK_MINUTES;
     fire_due_wall_rules(env, base, window, out);
 }

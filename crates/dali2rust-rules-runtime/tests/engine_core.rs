@@ -603,6 +603,21 @@ fn an_unsynced_wall_clock_fires_nothing_and_is_counted() {
 }
 
 #[test]
+fn a_clock_set_back_replays_nothing_and_a_step_forward_catches_up() {
+    let src = r#"rule "утро" { when at 09:30 do log("у") }"#;
+    let mut eng = engine(src, 0);
+    assert!(eng.handle(EngineInput::Tick, &night_world(1_000, 604, 2)).is_empty());
+    let back = eng.handle(EngineInput::Tick, &night_world(2_000, 603, 2));
+    assert!(back.is_empty(), "10:04 set back to 10:03 must not fire 09:30 again");
+    assert!(eng.handle(EngineInput::Tick, &night_world(3_000, 604, 2)).is_empty());
+
+    let mut eng = engine(src, 0);
+    assert!(eng.handle(EngineInput::Tick, &night_world(1_000, 560, 2)).is_empty());
+    let ahead = eng.handle(EngineInput::Tick, &night_world(2_000, 580, 2));
+    assert_eq!(ahead.len(), 1, "a step forward over 09:30 still fires it");
+}
+
+#[test]
 fn sunrise_offset_fires_from_the_solar_table() {
     let src = r#"rule "рассвет" { when at sunrise-15m do log("р") }"#;
     let mut eng = engine(src, 0);
@@ -830,6 +845,30 @@ fn scene_cycle_advances_per_wet_run_and_a_dry_run_peeks_without_moving() {
     assert_eq!(scene_of(&dry), 7, "a dry run previews the next scene");
     assert_eq!(scene_of(&eng.handle(run("цикл"), &world(3))), 7, "…without advancing");
     assert_eq!(scene_of(&eng.handle(run("цикл"), &world(4))), 1, "and the list wraps");
+}
+
+#[test]
+fn a_variable_no_rule_writes_any_more_frees_its_slot() {
+    let mut eng = engine("", 0);
+    for edit in 0..=dali2rust_rules_runtime::runtime::engine::MAX_VARS {
+        let src = format!(
+            "rule \"пишет\" {{ when http trigger do var(\"в{edit}\").set(1) }}\nrule \"читает\" {{ when http trigger if var(\"в{edit}\") >= 1 do log(\"ok\") }}\n"
+        );
+        eng.set_rules(Some(compile(&src)), 0);
+        eng.handle(run("пишет"), &world(0));
+        let out = eng.handle(run("читает"), &world(1));
+        assert_eq!(out.len(), 1, "edit {edit}: a fresh variable must still take a value");
+    }
+}
+
+#[test]
+fn a_document_that_stops_compiling_keeps_its_variables() {
+    let src = "rule \"пишет\" { when http trigger do var(\"в\").set(1) }\nrule \"читает\" { when http trigger if var(\"в\") >= 1 do log(\"ok\") }\n";
+    let mut eng = engine(src, 0);
+    eng.handle(run("пишет"), &world(0));
+    eng.set_rules(None, 1);
+    eng.set_rules(Some(compile(src)), 2);
+    assert_eq!(eng.handle(run("читает"), &world(3)).len(), 1, "a window without a rule set is not an edit");
 }
 
 #[test]

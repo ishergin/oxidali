@@ -108,15 +108,20 @@ impl SliceStore for HeldSliceWrite {
 pub struct FailingSliceWrite {
     inner: Arc<dyn SliceStore>,
     armed: Mutex<Option<SliceKey>>,
+    broken: Mutex<Option<SliceKey>>,
 }
 
 impl FailingSliceWrite {
     pub fn over(inner: Arc<dyn SliceStore>) -> Self {
-        Self { inner, armed: Mutex::new(None) }
+        Self { inner, armed: Mutex::new(None), broken: Mutex::new(None) }
     }
 
     pub fn fail_next_write_of(&self, key: SliceKey) {
         *self.armed.lock().expect("armed lock") = Some(key);
+    }
+
+    pub fn fail_every_write_of(&self, key: SliceKey) {
+        *self.broken.lock().expect("broken lock") = Some(key);
     }
 }
 
@@ -133,11 +138,14 @@ impl SliceStore for FailingSliceWrite {
 
     fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {
         let mut armed = self.armed.lock().expect("armed lock");
-        if *armed == Some(key) {
+        let once = *armed == Some(key);
+        if once {
             *armed = None;
-            return Err(StoreError::Backend(format!("{}: flash write failed", key.label())));
         }
         drop(armed);
+        if once || *self.broken.lock().expect("broken lock") == Some(key) {
+            return Err(StoreError::Backend(format!("{}: flash write failed", key.label())));
+        }
         self.inner.begin_write(key)
     }
 }

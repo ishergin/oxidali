@@ -66,6 +66,7 @@ const STORE_FAILED: ImportFailure = (ErrorCode::OperationFailed, "store_failed")
 const NO_RELOAD_STACK: ImportFailure = (ErrorCode::Conflict, "reload_stack_unavailable");
 const RELOAD_JOB_LOST: ImportFailure = (ErrorCode::OperationFailed, "reload_job_lost");
 const NOT_RELOADED: ImportFailure = (ErrorCode::OperationFailed, "written_not_reloaded");
+const UNSAVED_CHANGES: ImportFailure = (ErrorCode::OperationFailed, "unsaved_changes");
 
 struct Imported {
     written: bool,
@@ -94,6 +95,10 @@ fn import_then_reload(
     let Some(persistence) = persistence else {
         return Imported::refused(PERSISTENCE_DISABLED);
     };
+    if let Some(failure) = unsaved_local_change(store) {
+        store.discard_import(corr);
+        return Imported::refused(failure);
+    }
     let written = match validate_and_write(store, persistence, corr) {
         Ok(written) => written,
         Err(failure) => return Imported::refused(failure),
@@ -117,6 +122,16 @@ fn reload_written(
     };
     let replaced = store.replaced_entities(watch);
     Imported { written: true, counts: Some(counts), failure: written.failure, replaced }
+}
+
+fn unsaved_local_change(store: &RegistryStore) -> Option<ImportFailure> {
+    if !store.dirty.any_dirty() {
+        return None;
+    }
+    if dali2rust_platform::flash_gate::firmware_write_open() {
+        return Some(FLASH_BUSY);
+    }
+    Some(UNSAVED_CHANGES)
 }
 
 fn validate_and_write(

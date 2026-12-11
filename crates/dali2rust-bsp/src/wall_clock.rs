@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
 
@@ -11,12 +11,26 @@ const MAX_TZ_BYTES: usize = 64;
 
 pub struct SystemWallClock {
     state: Mutex<ClockState>,
+    system_ms: fn() -> u64,
 }
 
 struct ClockState {
-    offset_ms: i64,
+    manual: Option<ManualAnchor>,
     source: TimeSource,
     timezone: String,
+}
+
+#[derive(Clone, Copy)]
+struct ManualAnchor {
+    unix_ms: u64,
+    at: Instant,
+}
+
+impl ManualAnchor {
+    fn now_ms(self) -> u64 {
+        let elapsed = u64::try_from(self.at.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.unix_ms.saturating_add(elapsed)
+    }
 }
 
 impl Default for SystemWallClock {
@@ -27,12 +41,17 @@ impl Default for SystemWallClock {
 
 impl SystemWallClock {
     pub fn new() -> Self {
+        Self::reading(Self::raw_now_ms)
+    }
+
+    fn reading(system_ms: fn() -> u64) -> Self {
         let clock = Self {
             state: Mutex::new(ClockState {
-                offset_ms: 0,
+                manual: None,
                 source: TimeSource::Unset,
                 timezone: DEFAULT_TZ.to_string(),
             }),
+            system_ms,
         };
         install_tz(DEFAULT_TZ);
         clock
@@ -40,7 +59,7 @@ impl SystemWallClock {
 
     pub fn adopt_sntp(&self) {
         let mut state = self.lock();
-        state.offset_ms = 0;
+        state.manual = None;
         state.source = TimeSource::Sntp;
     }
 
@@ -59,21 +78,20 @@ impl SystemWallClock {
             .unwrap_or(0)
     }
 
-    fn anchored_ms(state: &ClockState) -> Option<u64> {
-        let now = Self::raw_now_ms() as i64 + state.offset_ms;
-        let now = u64::try_from(now).ok()?;
+    fn anchored_ms(&self, state: &ClockState) -> Option<u64> {
+        let now = state.manual.map_or_else(self.system_ms, ManualAnchor::now_ms);
         (now >= MIN_PLAUSIBLE_UNIX_MS).then_some(now)
     }
 }
 
 impl WallClock for SystemWallClock {
     fn now_ms(&self) -> Option<u64> {
-        Self::anchored_ms(&self.lock())
+        self.anchored_ms(&self.lock())
     }
 
     fn source(&self) -> TimeSource {
         let state = self.lock();
-        if state.source == TimeSource::Unset && Self::anchored_ms(&state).is_some() {
+        if state.source == TimeSource::Unset && self.anchored_ms(&state).is_some() {
             return TimeSource::Sntp;
         }
         state.source
@@ -84,7 +102,7 @@ impl WallClock for SystemWallClock {
             return Err(TimeError::NotPlausible);
         }
         let mut state = self.lock();
-        state.offset_ms = unix_ms as i64 - Self::raw_now_ms() as i64;
+        state.manual = Some(ManualAnchor { unix_ms, at: Instant::now() });
         state.source = TimeSource::Manual;
         Ok(())
     }
@@ -175,14 +193,29 @@ mod tests {
 
     const SUNDAY_NOON_UTC_MS: u64 = 1_785_067_200_000;
 
+    static SYSTEM_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    fn fake_system_ms() -> u64 {
+        SYSTEM_MS.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     #[test]
     fn an_unanchored_clock_reports_no_time() {
-        let clock = SystemWallClock::new();
-        clock
-            .lock()
-            .offset_ms = -(SystemWallClock::raw_now_ms() as i64);
+        let clock = SystemWallClock::reading(|| 0);
         assert_eq!(clock.now_ms(), None);
         assert!(clock.local().is_none());
+    }
+
+    #[test]
+    fn a_manual_time_does_not_follow_a_step_of_the_system_clock() {
+        SYSTEM_MS.store(0, std::sync::atomic::Ordering::Relaxed);
+        let clock = SystemWallClock::reading(fake_system_ms);
+        clock.set_manual_ms(SUNDAY_NOON_UTC_MS).expect("plausible");
+        SYSTEM_MS.store(SUNDAY_NOON_UTC_MS, std::sync::atomic::Ordering::Relaxed);
+        let now = clock.now_ms().expect("anchored");
+        assert!(now.abs_diff(SUNDAY_NOON_UTC_MS) < 2_000, "SNTP stepping the system clock moved the manual time to {now}");
+        clock.adopt_sntp();
+        assert_eq!(clock.now_ms(), Some(SUNDAY_NOON_UTC_MS));
     }
 
     #[test]

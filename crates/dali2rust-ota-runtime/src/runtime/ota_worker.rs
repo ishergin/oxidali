@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_bus::{
     publish_required, BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx,
@@ -17,6 +17,8 @@ use crate::runtime::state::{OtaPhase, OtaState};
 const SOURCE_ID_UNSPECIFIED: u16 = 0;
 
 const REBOOT_GRACE: Duration = Duration::from_secs(3);
+
+const DOWNLOAD_BUDGET: Duration = Duration::from_secs(600);
 
 pub const OTA_WORKER_REQUIRED_EVENTS: &[&str] = &["OperationWorkerSignalEvent"];
 
@@ -45,6 +47,7 @@ struct SlotSink<'a> {
     port: &'a dyn FirmwareUpdatePort,
     state: &'a OtaState,
     opened: bool,
+    deadline: Instant,
 }
 
 impl SlotSink<'_> {
@@ -67,6 +70,9 @@ impl FirmwareSink for SlotSink<'_> {
     }
 
     fn chunk(&mut self, data: &[u8]) -> Result<(), FirmwareError> {
+        if Instant::now() >= self.deadline {
+            return Err(FirmwareError::Cancelled);
+        }
         self.open(None)?;
         self.port.write(data)?;
         self.state.add_downloaded(data.len() as u32);
@@ -109,7 +115,8 @@ impl OtaWorker {
             c"ota-run",
             dali2rust_bsp::std_thread_stack::OTA_UPDATE_STACK,
             move || {
-                let _ = tx.send(run(port.as_ref(), source.as_ref(), state.as_ref(), &url));
+                let deadline = Instant::now() + DOWNLOAD_BUDGET;
+                let _ = tx.send(run(port.as_ref(), source.as_ref(), state.as_ref(), &url, deadline));
             },
         ) {
             Ok(handle) => handle,
@@ -172,11 +179,13 @@ fn run(
     source: &dyn FirmwareImageSource,
     state: &OtaState,
     url: &str,
+    deadline: Instant,
 ) -> Result<u32, FirmwareError> {
     let mut sink = SlotSink {
         port,
         state,
         opened: false,
+        deadline,
     };
     let written = source.fetch(url, &mut sink)?;
     state.set_phase(OtaPhase::Finishing);
@@ -218,4 +227,72 @@ pub fn spawn_ota_worker(
             }
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use dali2rust_platform::firmware::FirmwareSlot;
+
+    use super::*;
+
+    const CHUNK: [u8; 4] = [1, 2, 3, 4];
+    const ENOUGH_CHUNKS: u32 = 1_000;
+
+    #[derive(Default)]
+    struct CountingPort {
+        writes: AtomicU32,
+    }
+
+    impl FirmwareUpdatePort for CountingPort {
+        fn slot(&self) -> FirmwareSlot {
+            FirmwareSlot::new("test", false, true)
+        }
+        fn begin(&self, _total_bytes: Option<u32>) -> Result<(), FirmwareError> {
+            Ok(())
+        }
+        fn write(&self, _chunk: &[u8]) -> Result<(), FirmwareError> {
+            self.writes.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+        fn finish(&self) -> Result<(), FirmwareError> {
+            Ok(())
+        }
+        fn abort(&self) {}
+        fn mark_valid(&self) -> Result<(), FirmwareError> {
+            Ok(())
+        }
+        fn reboot(&self) {}
+    }
+
+    struct TricklingSource;
+
+    impl FirmwareImageSource for TricklingSource {
+        fn fetch(&self, _url: &str, sink: &mut dyn FirmwareSink) -> Result<u32, FirmwareError> {
+            sink.total(None)?;
+            for _ in 0..ENOUGH_CHUNKS {
+                sink.chunk(&CHUNK)?;
+            }
+            Ok(ENOUGH_CHUNKS * CHUNK.len() as u32)
+        }
+    }
+
+    #[test]
+    fn a_download_past_its_budget_is_given_up() {
+        let port = CountingPort::default();
+        let state = OtaState::default();
+        let outcome = run(&port, &TricklingSource, &state, "http://peer/fw.bin", Instant::now());
+        assert_eq!(outcome, Err(FirmwareError::Cancelled));
+        assert_eq!(port.writes.load(Ordering::Relaxed), 0, "nothing is written after the budget ran out");
+    }
+
+    #[test]
+    fn a_download_within_its_budget_is_written_whole() {
+        let port = CountingPort::default();
+        let state = OtaState::default();
+        let outcome = run(&port, &TricklingSource, &state, "http://peer/fw.bin", Instant::now() + DOWNLOAD_BUDGET);
+        assert_eq!(outcome, Ok(ENOUGH_CHUNKS * CHUNK.len() as u32));
+        assert_eq!(port.writes.load(Ordering::Relaxed), ENOUGH_CHUNKS);
+    }
 }
