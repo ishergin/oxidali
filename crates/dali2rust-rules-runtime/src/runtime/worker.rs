@@ -405,15 +405,15 @@ impl RulesWorker {
             }
         }
         self.store_engine_cells();
-        if from_failure {
-            return;
+        if !from_failure {
+            self.feed_failures(&outcomes, failed_rules);
         }
-        for index in failed_rules {
+    }
+
+    fn feed_failures(&mut self, outcomes: &[crate::runtime::engine::ActivationOutcome], failed: Vec<usize>) {
+        for index in failed {
             let name = outcomes[index].rule.clone();
-            self.feed(
-                crate::runtime::engine::EngineInput::RuleFailed { name: &name },
-                None,
-            );
+            self.feed(crate::runtime::engine::EngineInput::RuleFailed { name: &name }, None);
         }
     }
 
