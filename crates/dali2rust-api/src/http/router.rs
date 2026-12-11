@@ -105,6 +105,13 @@ impl Router {
         self.stamped(crate::http::handlers::common::json_err(refusal.status(), refusal.code()))
     }
 
+    pub fn refuse_cross_origin(&self) -> HttpResponse {
+        self.stamped(crate::http::handlers::common::json_err(
+            crate::http::origin::CROSS_ORIGIN_STATUS,
+            crate::http::origin::CROSS_ORIGIN_REFUSED,
+        ))
+    }
+
     fn stamped(&self, mut response: HttpResponse) -> HttpResponse {
         if let Some(role) = self.role.as_ref() {
             response.extra_headers =

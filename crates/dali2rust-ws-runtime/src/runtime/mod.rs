@@ -7,7 +7,7 @@ pub mod sink;
 pub mod worker;
 
 pub use hub::{
-    close_code, origin_allowed, ClientId, RegisterRejected, WsHub, WsHubConfig, MAX_WS_CLIENTS,
+    close_code, ClientId, RegisterRejected, WsHub, WsHubConfig, MAX_WS_CLIENTS,
     SENDER_BATCH_FRAMES,
 };
 pub use connection::{ReadError, ReadOutcome, WireError, WsConnection, WsWire};

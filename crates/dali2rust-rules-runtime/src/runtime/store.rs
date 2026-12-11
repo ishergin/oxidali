@@ -71,13 +71,11 @@ impl RulesStore {
         self.generation.fetch_add(1, Ordering::Release);
     }
 
-    pub(crate) fn set_enabled(&self, name: &str, enabled: bool) -> Option<u32> {
-        let mut g = self.inner.write().expect("rules store poisoned");
-        let set = g.compiled.as_mut()?;
-        set.set_rule_enabled(name, enabled)?;
-        record_enabled(&mut g.enable_table, name, enabled);
-        g.revision = g.revision.wrapping_add(1);
-        self.generation.fetch_add(1, Ordering::Release);
-        Some(g.revision)
+    pub(crate) fn toggled(&self, name: &str, enabled: bool) -> Option<RulesDocument> {
+        let mut doc = self.document();
+        doc.compiled.as_mut()?.set_rule_enabled(name, enabled)?;
+        record_enabled(&mut doc.enable_table, name, enabled);
+        doc.revision = doc.revision.wrapping_add(1);
+        Some(doc)
     }
 }

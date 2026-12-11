@@ -24,7 +24,9 @@ use dali2rust_domain::dali::dev103::{
     decode_event, type_event, EventSource, ForwardFrame24, InputEvent, TypedInputEvent,
 };
 use dali2rust_domain::registry::InputInstanceTypeReadPort;
-use dali2rust_domain::dali::devices::dt8_color::{dim_level_to_srgb_channel, Dt8Command};
+use dali2rust_domain::dali::devices::dt8_color::{
+    dim_level_to_srgb_channel, Dt8Command, COLOUR_VALUE_LEVEL_MASK, COLOUR_VALUE_MASK,
+};
 use dali2rust_domain::dali::devices::DeviceType;
 use dali2rust_domain::dali::net::address::{decode_wire_address, DaliAddress};
 use dali2rust_domain::dali::frame::{send_twice_span_ms, ForwardFrame};
@@ -680,11 +682,15 @@ fn activate_color(state: &mut DecoderState, wire_address: u8, address: DaliAddre
     }
     match staged_colour(&stage) {
         Some(color) => color_fact(address, color),
+        None if stages_only_masks(&stage) => Dt8Outcome::Consumed,
         None => Dt8Outcome::Ambiguous,
     }
 }
 
 fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
+    if stages_a_mask(stage) {
+        return None;
+    }
     match (stage.x, stage.y, stage.rgb, stage.waf) {
         (Some(x), Some(y), None, None) => Some(ColorValue {
             x,
@@ -697,8 +703,26 @@ fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
     }
 }
 
+fn stages_a_mask(stage: &ColourStage) -> bool {
+    let pair_masked = |pair: Option<u16>| pair == Some(COLOUR_VALUE_MASK);
+    let channel_masked =
+        |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
+    pair_masked(stage.x) || pair_masked(stage.y) || channel_masked(stage.rgb) || channel_masked(stage.waf)
+}
+
+fn stages_only_masks(stage: &ColourStage) -> bool {
+    let pair = |value: Option<u16>| value.is_none_or(|v| v == COLOUR_VALUE_MASK);
+    let levels = |value: Option<[u8; 3]>| value.is_none_or(|l| l == [COLOUR_VALUE_LEVEL_MASK; 3]);
+    let staged = stage.x.is_some() || stage.y.is_some() || stage.rgb.is_some() || stage.waf.is_some();
+    staged && pair(stage.x) && pair(stage.y) && levels(stage.rgb) && levels(stage.waf)
+}
+
 fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
-    let Some(kelvin) = state.dtr_pair().filter(|m| *m != 0).and_then(mirek_to_kelvin) else {
+    let tc = state.dtr_pair();
+    if tc == Some(COLOUR_VALUE_MASK) {
+        return Dt8Outcome::Consumed;
+    }
+    let Some(kelvin) = tc.filter(|m| *m != 0).and_then(mirek_to_kelvin) else {
         return Dt8Outcome::Ambiguous;
     };
     let mut color = sniffer_color(ColorMode::Cct);

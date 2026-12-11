@@ -265,6 +265,7 @@ pub(crate) fn next_deadline(
     enabled: &[bool],
     now_ms: u64,
 ) -> Option<u64> {
+    let rules = rules?;
     let mut next: Option<u64> = None;
     let mut consider = |candidate: u64| {
         next = Some(next.map_or(candidate, |cur| cur.min(candidate)));
@@ -278,10 +279,8 @@ pub(crate) fn next_deadline(
     for e in &vol.every {
         consider(e.due_ms);
     }
-    if let Some(rules) = rules {
-        if wall_triggers_exist(rules, enabled) {
-            consider(now_ms.saturating_add(WALL_POLL_MS));
-        }
+    if wall_triggers_exist(rules, enabled) {
+        consider(now_ms.saturating_add(WALL_POLL_MS));
     }
     next
 }

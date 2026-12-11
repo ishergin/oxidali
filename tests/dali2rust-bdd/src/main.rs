@@ -252,6 +252,17 @@ impl DaliWorld {
         body: Option<&[u8]>,
         content_type: &str,
     ) -> TestResponse {
+        Self::send_http_request_with_headers(port, method, path, body, content_type, "")
+    }
+
+    fn send_http_request_with_headers(
+        port: u16,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        content_type: &str,
+        extra_headers: &str,
+    ) -> TestResponse {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("tcp connect");
         let body_content = body.map(|b| b.to_vec()).unwrap_or_default();
         let content_length = body_content.len();
@@ -260,6 +271,7 @@ impl DaliWorld {
             format!(
                 "{method} {path} HTTP/1.1\r\n\
                  Host: 127.0.0.1\r\n\
+                 {extra_headers}\
                  Content-Type: {content_type}\r\n\
                  Content-Length: {content_length}\r\n\
                  Connection: close\r\n\r\n"
@@ -268,6 +280,7 @@ impl DaliWorld {
             format!(
                 "{method} {path} HTTP/1.1\r\n\
                  Host: 127.0.0.1\r\n\
+                 {extra_headers}\
                  Connection: close\r\n\r\n"
             )
         };
@@ -277,6 +290,19 @@ impl DaliWorld {
             stream.write_all(&body_content).expect("write body");
         }
         Self::read_test_response(stream)
+    }
+
+    pub fn send_http_request_from_origin(&mut self, method: &str, path: &str, body: Option<&[u8]>, origin: &str) {
+        let origin_header = format!("Origin: {origin}\r\n");
+        let response = Self::send_http_request_with_headers(
+            self.server_port,
+            method,
+            path,
+            body,
+            "application/json",
+            &origin_header,
+        );
+        self.last_response = Some(response);
     }
 
     pub fn send_declared_body(&mut self, path: &str, declared: usize, carried: usize) {

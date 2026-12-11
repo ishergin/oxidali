@@ -30,7 +30,7 @@ pub use ingress_hold::{
 pub use net::MockNetworkLink;
 pub use peer::FakePeerController;
 pub use relay::{NeighbourTable, ScriptedAnswer, ScriptedFetch, SeenRequest};
-pub use slices::{HeldSliceWrite, UnreadableSlices};
+pub use slices::{FailingSliceWrite, HeldSliceWrite, UnreadableSlices};
 pub use wire::{SharedWire, Speaker, WireFrame, WireTap};
 pub use sync::{
     await_counter_u32, await_counter_u64, recv_with_deadline, remains_false_for,

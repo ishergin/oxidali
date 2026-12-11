@@ -255,7 +255,7 @@ impl RulesWorker {
             compiled: Some(compiled),
             diagnostic: None,
         };
-        self.persist(&doc, write_banks);
+        self.persist_or_restore(&doc)?;
         self.store.replace(doc);
         Ok(())
     }
@@ -575,14 +575,19 @@ impl RulesWorker {
 
     fn on_enable(&mut self, correlation_id: u64, toggle: &RuleEnableCommand) {
         let name = toggle.name.as_str();
-        let Some(revision) = self.store.set_enabled(name, toggle.enabled) else {
+        let Some(next) = self.store.toggled(name, toggle.enabled) else {
             self.counters.ignored_commands.fetch_add(1, Ordering::Relaxed);
             self.confirm(correlation_id, Err((ErrorCode::NotFound, "rule_not_found")));
             return;
         };
+        if self.persist(&next, write_manifest).is_err() {
+            self.confirm(correlation_id, Err((ErrorCode::OperationFailed, RULE_STORE_FAILED)));
+            return;
+        }
+        let revision = next.revision;
+        self.store.replace(next);
         self.counters.enable_toggles.fetch_add(1, Ordering::Relaxed);
         self.flip_engine_bit(name, toggle.enabled, revision);
-        self.persist(&self.store.document(), write_manifest);
         self.publish_changed();
         self.confirm(correlation_id, Ok(()));
     }
@@ -662,11 +667,21 @@ impl RulesWorker {
         publish_signal(&self.publisher, self.bus_id, &self.liveness, Origin::Api, signal);
     }
 
-    fn persist(&self, doc: &RulesDocument, write: BankWriter) {
-        let Some(slices) = &self.slices else { return };
-        if write(slices.as_ref(), doc).is_err() {
+    fn persist(&self, doc: &RulesDocument, write: BankWriter) -> Result<(), usize> {
+        let Some(slices) = &self.slices else { return Ok(()) };
+        write(slices.as_ref(), doc).inspect_err(|_| {
             self.counters.persist_failed.fetch_add(1, Ordering::Relaxed);
+        })
+    }
+
+    fn persist_or_restore(&self, doc: &RulesDocument) -> Result<(), &'static str> {
+        let Err(written) = self.persist(doc, write_banks) else {
+            return Ok(());
+        };
+        if written > 0 && self.store.revision() != 0 {
+            let _ = self.persist(&self.store.document(), write_banks);
         }
+        Err(RULE_STORE_FAILED)
     }
 
     fn hydrate(&mut self) {
@@ -735,19 +750,23 @@ pub(crate) fn publish_signal(
     });
 }
 
-type BankWriter = fn(&dyn SliceStore, &RulesDocument) -> Result<(), ()>;
+const RULE_STORE_FAILED: &str = "rule_store_failed";
 
-fn write_banks(slices: &dyn SliceStore, doc: &RulesDocument) -> Result<(), ()> {
+type BankWriter = fn(&dyn SliceStore, &RulesDocument) -> Result<(), usize>;
+
+fn write_banks(slices: &dyn SliceStore, doc: &RulesDocument) -> Result<(), usize> {
+    let mut written = 0;
     for (key, bytes) in text_banks(doc.source.as_bytes()) {
         if bytes.is_empty() && slices.load(key).map_or(true, |held| held.is_empty()) {
             continue;
         }
-        write_one(slices, key, &bytes)?;
+        write_one(slices, key, &bytes).map_err(|()| written)?;
+        written += 1;
     }
-    write_manifest(slices, doc)
+    write_manifest(slices, doc).map_err(|_| written)
 }
 
-fn write_manifest(slices: &dyn SliceStore, doc: &RulesDocument) -> Result<(), ()> {
+fn write_manifest(slices: &dyn SliceStore, doc: &RulesDocument) -> Result<(), usize> {
     let entries = doc.enable_table.clone();
     let manifest = RulesManifest {
         version: RULES_MANIFEST_VERSION,
@@ -757,8 +776,8 @@ fn write_manifest(slices: &dyn SliceStore, doc: &RulesDocument) -> Result<(), ()
         revision: doc.revision,
         entries,
     };
-    let bytes = postcard::to_allocvec(&manifest).map_err(|_| ())?;
-    write_one(slices, RULES_MANIFEST_KEY, &bytes)
+    let bytes = postcard::to_allocvec(&manifest).map_err(|_| 0_usize)?;
+    write_one(slices, RULES_MANIFEST_KEY, &bytes).map_err(|()| 0)
 }
 
 fn write_one(slices: &dyn SliceStore, key: SliceKey, bytes: &[u8]) -> Result<(), ()> {

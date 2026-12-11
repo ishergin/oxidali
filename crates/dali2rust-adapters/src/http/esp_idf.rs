@@ -11,6 +11,7 @@ use esp_idf_svc::sys::{
     MALLOC_CAP_INTERNAL,
 };
 
+use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
 use dali2rust_api::http::types::{HttpBody, HttpResponse};
 use dali2rust_platform::heap::HeapStatsPort;
@@ -133,8 +134,6 @@ pub fn mount(
     Ok(server)
 }
 
-const ACCESS_BODY_PREVIEW_BYTES: usize = 256;
-
 fn heap_free_and_largest_at_boot() -> (usize, usize) {
     let h = dali2rust_bsp::heap_stats::EspHeapStats.snapshot();
     (
@@ -225,22 +224,8 @@ fn read_body(req: &mut Request<&mut EspHttpConnection<'_>>) -> Result<Vec<u8>, B
     }
 }
 
-fn body_preview(body: &[u8]) -> String {
-    let take = body.len().min(ACCESS_BODY_PREVIEW_BYTES);
-    let preview = String::from_utf8_lossy(&body[..take]);
-    let suffix = if body.len() > take { "..." } else { "" };
-    format!("{preview:?}{suffix} ({} bytes)", body.len())
-}
-
 fn log_access(method: &str, uri: &str, body: &[u8], status: u16) {
-    if body.is_empty() {
-        log::info!("HTTP access: {method} {uri} -> {status}");
-        return;
-    }
-    log::info!(
-        "HTTP access: {method} {uri} -> {status}; body={}",
-        body_preview(body)
-    );
+    log::info!("{}", super::access::access_line(method, uri, status, body));
 }
 
 fn log_access_error(method: &str, uri: &str, status: u16, detail: &str) {
@@ -355,6 +340,10 @@ fn handle_request(
     note_socket_pressure(req.connection());
     let method = wire_method(req.method());
     let uri = req.uri().to_string();
+    if origin::request_refused(method, |name| req.header(name)) {
+        let res = router.refuse_cross_origin();
+        return respond_refusal(req, method, &uri, res, origin::CROSS_ORIGIN_REFUSED);
+    }
     match read_body(&mut req) {
         Ok(body) => serve(router, req, method, &uri, &body),
         Err(refusal) => respond_read_error(router, req, method, &uri, refusal),
@@ -368,8 +357,17 @@ fn respond_read_error(
     uri: &str,
     refusal: BodyRefusal,
 ) -> Result<(), EspIOError> {
-    log_access_error(method, uri, refusal.status(), refusal.code());
-    let res = router.refuse_body(refusal);
+    respond_refusal(req, method, uri, router.refuse_body(refusal), refusal.code())
+}
+
+fn respond_refusal(
+    req: Request<&mut EspHttpConnection<'_>>,
+    method: &str,
+    uri: &str,
+    res: HttpResponse,
+    code: &str,
+) -> Result<(), EspIOError> {
+    log_access_error(method, uri, res.status, code);
     let mut w = req.into_response(res.status, None, &response_headers(&res))?;
     w.write_all(&res.body.into_bytes())?;
     Ok(())

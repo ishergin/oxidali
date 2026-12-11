@@ -154,6 +154,7 @@ fn pair_with(active: bool, persisted: Arc<PersistedConfigMark>) -> Pair {
             dali: Arc::clone(&role) as Arc<dyn DaliSettingsReadPort>,
             counters: Arc::clone(&counters),
             persisted: Arc::clone(&persisted),
+            ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
         },
     );
     Pair {
