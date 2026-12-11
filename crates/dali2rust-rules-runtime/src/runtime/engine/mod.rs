@@ -60,6 +60,9 @@ impl Engine {
             .counters
             .continuations_dropped
             .saturating_add(dropped as u32);
+        if set.is_none() {
+            self.vol.timers.clear();
+        }
         let empty = RuleSet::empty(0);
         let next = set.as_ref().unwrap_or(&empty);
         self.vol

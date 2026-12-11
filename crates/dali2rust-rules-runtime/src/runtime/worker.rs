@@ -255,7 +255,10 @@ impl RulesWorker {
             compiled: Some(compiled),
             diagnostic: None,
         };
-        self.persist(&doc, write_banks);
+        if let Err(refused) = self.persist(&doc, write_banks) {
+            let _ = self.persist(&self.store.document(), write_banks);
+            return Err(refused);
+        }
         self.store.replace(doc);
         Ok(())
     }
@@ -582,7 +585,7 @@ impl RulesWorker {
         };
         self.counters.enable_toggles.fetch_add(1, Ordering::Relaxed);
         self.flip_engine_bit(name, toggle.enabled, revision);
-        self.persist(&self.store.document(), write_manifest);
+        let _ = self.persist(&self.store.document(), write_manifest);
         self.publish_changed();
         self.confirm(correlation_id, Ok(()));
     }
@@ -662,11 +665,12 @@ impl RulesWorker {
         publish_signal(&self.publisher, self.bus_id, &self.liveness, Origin::Api, signal);
     }
 
-    fn persist(&self, doc: &RulesDocument, write: BankWriter) {
-        let Some(slices) = &self.slices else { return };
-        if write(slices.as_ref(), doc).is_err() {
+    fn persist(&self, doc: &RulesDocument, write: BankWriter) -> Result<(), &'static str> {
+        let Some(slices) = &self.slices else { return Ok(()) };
+        write(slices.as_ref(), doc).map_err(|()| {
             self.counters.persist_failed.fetch_add(1, Ordering::Relaxed);
-        }
+            "rule_store_failed"
+        })
     }
 
     fn hydrate(&mut self) {

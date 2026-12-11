@@ -11,7 +11,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::HeldSliceWrite;
+use dali2rust_test_support::{FailingSliceWrite, HeldSliceWrite};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_runtime::runtime::persistence::{fnv1a32, RULES_MANIFEST_KEY};
 use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounters};
@@ -523,6 +523,29 @@ fn an_enable_toggle_bumps_the_revision_and_survives_hydration() {
         Some(false),
         "the manifest bit outlives the reboot"
     );
+}
+
+#[test]
+fn a_commit_the_flash_refused_fails_and_leaves_the_standing_document_everywhere() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-store-refused"));
+    let raw: Arc<dyn SliceStore> = slices.clone();
+    let failing = Arc::new(FailingSliceWrite::over(raw));
+    let store: Arc<dyn SliceStore> = failing.clone();
+    let h = harness_spawn_through(slices.clone(), store, empty_world(), Arc::new(StubResolver::permissive()));
+    publish_document(&h, 61, DOC, 0);
+    assert!(recv_signal(&h, 61).error.is_none());
+    failing.fail_next_write_of(RULES_MANIFEST_KEY);
+    publish_document(&h, 62, "rule \"x\" {\n  when every 5m\n  do log(\"y\")\n}\n", 1);
+    let error = recv_signal(&h, 62).error.expect("a commit the flash refused is not a success");
+    assert_eq!(error.message.as_str(), "rule_store_failed");
+    assert_eq!(h.store.document().source, DOC, "the running set stays the stored one");
+    assert_eq!(h.store.revision(), 1);
+
+    let h2 = harness_on(slices);
+    wait_revision(&h2.store, 1);
+    let hydrated = h2.store.document();
+    assert_eq!(hydrated.source, DOC, "the next boot finds the standing document, not torn banks");
+    assert_eq!(hydrated.compiled.as_ref().map(|s| s.rules.len()), Some(1));
 }
 
 const MANIFEST_HOLD: Duration = Duration::from_secs(1);

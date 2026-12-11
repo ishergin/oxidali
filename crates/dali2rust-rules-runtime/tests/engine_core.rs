@@ -788,6 +788,18 @@ rule "старт" { when http trigger do timer("б").start(1s) }
 }
 
 #[test]
+fn a_document_that_no_longer_compiles_leaves_no_deadline_behind() {
+    let src = r#"rule "старт" { when http trigger do timer("х").start(5s) }"#;
+    let mut eng = engine(src, 0);
+    eng.handle(run("старт"), &world(0));
+    assert_eq!(eng.next_deadline_ms(), Some(5_000));
+    eng.set_rules(None, 1_000);
+    assert_eq!(eng.next_deadline_ms(), None, "nothing can fire, so the worker must park");
+    assert!(eng.handle(EngineInput::Tick, &world(6_000)).is_empty());
+    assert_eq!(eng.next_deadline_ms(), None);
+}
+
+#[test]
 fn timer_start_keeps_a_running_deadline_and_restart_rearms_it() {
     let src = r#"
 rule "старт" { when http trigger do timer("х").start(5s) }
