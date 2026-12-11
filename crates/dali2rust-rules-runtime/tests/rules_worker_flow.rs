@@ -549,6 +549,27 @@ fn a_commit_the_flash_refused_fails_and_leaves_the_standing_document_everywhere(
 }
 
 #[test]
+fn a_first_commit_the_flash_refused_leaves_a_clean_first_boot() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-first-refused"));
+    let raw: Arc<dyn SliceStore> = slices.clone();
+    let failing = Arc::new(FailingSliceWrite::over(raw));
+    let store: Arc<dyn SliceStore> = failing.clone();
+    let h = harness_spawn_through(slices.clone(), store, empty_world(), Arc::new(StubResolver::permissive()));
+    failing.fail_next_write_of(RULES_MANIFEST_KEY);
+    publish_document(&h, 81, DOC, 0);
+    assert!(recv_signal(&h, 81).error.is_some());
+
+    let h2 = harness_on(slices);
+    publish_document(&h2, 82, DOC, 0);
+    assert!(recv_signal(&h2, 82).error.is_none(), "the next boot starts from no document");
+    assert_eq!(
+        h2.counters.hydrate_failed.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "a refused first commit must not leave a manifest nobody can hydrate"
+    );
+}
+
+#[test]
 fn a_toggle_the_flash_refused_changes_nothing() {
     let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-toggle-refused"));
     let raw: Arc<dyn SliceStore> = slices.clone();
@@ -559,11 +580,7 @@ fn a_toggle_the_flash_refused_changes_nothing() {
     assert!(recv_signal(&h, 71).error.is_none());
     failing.fail_next_write_of(RULES_MANIFEST_KEY);
     disable_rule(&h, 72, "ночь");
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
-    while h.counters.persist_failed.load(std::sync::atomic::Ordering::Relaxed) == 0 {
-        assert!(std::time::Instant::now() < deadline, "the refused write was never attempted");
-        std::thread::yield_now();
-    }
+    dali2rust_test_support::await_counter_u32(&h.counters.persist_failed, |n| n > 0, Duration::from_secs(3));
     let doc = h.store.document();
     assert_eq!(doc.revision, 1, "a toggle the flash refused is not a new revision");
     assert_eq!(

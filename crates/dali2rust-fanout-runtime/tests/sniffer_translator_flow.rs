@@ -414,6 +414,28 @@ fn a_masked_colour_temperature_is_understood_not_unknown() {
     assert_eq!(harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed), 0);
 }
 
+fn unknown_after(write: impl Fn(&Harness)) -> u32 {
+    let harness = spawn_harness();
+    write(&harness);
+    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
+    let _ = recv_observed(&harness);
+    harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[test]
+fn an_all_mask_activation_is_understood_and_a_partial_one_is_not() {
+    let all = unknown_after(|h| {
+        stage_channels(h, 17, 235, [255, 255, 255]);
+        activate(h, 17);
+    });
+    assert_eq!(all, 0, "every channel left as it was is a frame we understood");
+    let partial = unknown_after(|h| {
+        stage_channels(h, 17, 235, [255, 10, 255]);
+        activate(h, 17);
+    });
+    assert_eq!(partial, 1, "a colour that moved to a value we cannot know is counted unknown");
+}
+
 #[test]
 fn a_masked_colour_value_is_not_an_observed_colour() {
     assert_mask_is_not_a_colour("Tc MASK", |h| stage_pair(h, 17, 231, 0xFFFF));

@@ -797,6 +797,8 @@ fn a_document_that_no_longer_compiles_leaves_no_deadline_behind() {
     assert_eq!(eng.next_deadline_ms(), None, "nothing can fire, so the worker must park");
     assert!(eng.handle(EngineInput::Tick, &world(6_000)).is_empty());
     assert_eq!(eng.next_deadline_ms(), None);
+    eng.set_rules(Some(compile(src)), 7_000);
+    assert_eq!(eng.next_deadline_ms(), Some(5_000), "a recompile finds the timer it left armed");
 }
 
 #[test]
