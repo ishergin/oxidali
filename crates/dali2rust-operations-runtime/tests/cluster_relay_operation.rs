@@ -65,6 +65,7 @@ impl Tracker {
             operation_type: OperationType::ClusterRelay,
             ttl_ms,
             finished_retention_ms: RETENTION_MS,
+            resource_len: u8::try_from(key.len()).expect("a short key"),
         };
         let envelope = dali2rust_contracts::bus::command_envelope(
             SOURCE_ID_UNSPECIFIED,

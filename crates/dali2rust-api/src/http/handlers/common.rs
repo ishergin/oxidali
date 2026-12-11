@@ -528,7 +528,7 @@ pub fn publish_apply_execute(
         publisher,
         bus_id,
         workflow,
-        &operation_id,
+        &dali2rust_contracts::msg::OperationKey::whole(operation_id.clone()),
         operation_type,
         execute,
     )?;

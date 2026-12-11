@@ -69,7 +69,7 @@ pub use commands::{
     DaliSetTargetStateCommand, DaliWriteAttributesCommand, GroupMatrixDesiredPatchCommand,
     GroupMatrixDesiredReplaceCommand, GroupMatrixDesiredRow, GroupMatrixDesiredRowList,
     GroupMembershipAction, GroupMetadataUpdateCommand, MAX_GROUP_MATRIX_ROWS_PER_COMMAND,
-    GroupApplyExecuteCommand, OperationBeginCommand, OperationRegistryResetCommand,
+    GroupApplyExecuteCommand, OperationBeginCommand, OperationKey, OperationRegistryResetCommand,
     PhysicalDeviceDeleteCommand, PhysicalDeviceNotesUpdateCommand, PhysicalDeviceOverrideCommand,
     RegistryRuntimeUpdateCommand,
     RuntimeRegistryUpdateEntry,

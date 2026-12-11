@@ -92,7 +92,7 @@ impl FirmwareUpdateHandler {
             &self.publisher,
             self.bus_id,
             workflow,
-            OPERATION_KEY,
+            &dali2rust_contracts::msg::OperationKey::whole(OPERATION_KEY.to_owned()),
             OperationType::FirmwareUpdate,
             command,
         )?;

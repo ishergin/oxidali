@@ -134,7 +134,7 @@ impl MutatingHandler for PhysicalDeviceMemoryLuminaireHandler {
     }
 
     fn execute(&self, (aid, short, patch): (u8, u8, LuminairePatch)) -> Result<String, HttpResponse> {
-        let op_key = format!("pd-memlum-{aid}-{short}-{}", self.correlation.next_id());
+        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-memlum-{aid}-{short}"), self.correlation.next_id());
         let workflow = self.correlation.next_id();
         let command = DaliWriteMemoryLuminaireCommand {
             registry_adapter_id: aid,
@@ -151,7 +151,7 @@ impl MutatingHandler for PhysicalDeviceMemoryLuminaireHandler {
         );
         let kind = OperationType::AttributeWrite;
         publish_begin_then_semantic_command_pair(&self.publisher, self.bus_id, workflow, &op_key, kind, envelope)?;
-        Ok(op_key)
+        Ok(op_key.into_string())
     }
 
     fn respond(&self, op_key: String) -> HttpResponse {

@@ -137,7 +137,15 @@ fn begin_envelope_full(
     finished_retention_ms: u32,
     target_adapter_id: u16,
 ) -> BusFrame {
-    BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, target_adapter_id, Some(dali2rust_contracts::msg::Origin::Internal), dali2rust_contracts::msg::OperationBeginCommand { operation_key: dali2rust_contracts::msg::fixed_text_32(key), operation_type: op_type, ttl_ms, finished_retention_ms }))
+    let (resource, _serial) = key.rsplit_once('-').expect("a test key is <resource>-<serial>");
+    let begin = dali2rust_contracts::msg::OperationBeginCommand {
+        operation_key: dali2rust_contracts::msg::fixed_text_32(key),
+        operation_type: op_type,
+        ttl_ms,
+        finished_retention_ms,
+        resource_len: u8::try_from(resource.len()).expect("a short resource"),
+    };
+    BusFrame::command(dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, target_adapter_id, Some(dali2rust_contracts::msg::Origin::Internal), begin))
 }
 
 fn begin_envelope(correlation_id: u64, key: &str, op_type: OperationType, ttl_ms: u32) -> BusFrame {

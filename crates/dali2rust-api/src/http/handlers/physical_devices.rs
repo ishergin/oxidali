@@ -320,7 +320,7 @@ impl crate::http::handlers::common::MutatingHandler for PhysicalDeviceWriteAttri
     fn execute(&self, args: (u8, u8, PdWriteAttrData)) -> Result<String, HttpResponse> {
         let (aid, short, data) = args;
         let op_serial = self.correlation.next_id();
-        let op_key = format!("pd-wattr-{aid}-{short}-{op_serial}");
+        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-wattr-{aid}-{short}"), op_serial);
         let workflow = self.correlation.next_id();
         let cmd = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(dali2rust_contracts::msg::Origin::Api), dali2rust_contracts::msg::DaliWriteAttributesCommand { short_address: short, fade_time_ms: data.fade_time_ms, fade_rate: data.fade_rate, power_on_level: data.power_on_level, system_failure_level: data.system_failure_level, extended_fade_time_ms: data.extended_fade_time_ms, registry_adapter_id: aid, tc_coolest_mirek: data.tc_coolest_mirek, tc_warmest_mirek: data.tc_warmest_mirek, min_level: data.min_level, max_level: data.max_level, dimming_curve: data.dimming_curve, switching: data.switching, signals_operation: true, known_device_types: self.state.physical_device_known_types(aid, short), refusal_fails: false });
         publish_begin_then_semantic_command_pair(
@@ -331,7 +331,7 @@ impl crate::http::handlers::common::MutatingHandler for PhysicalDeviceWriteAttri
             OperationType::AttributeWrite,
             cmd,
         )?;
-        Ok(op_key)
+        Ok(op_key.into_string())
     }
 
     fn respond(&self, op_key: String) -> HttpResponse {
@@ -562,7 +562,7 @@ impl ApiHandler for AdapterDiscoveryRunsHandler {
             return json_err(422, "invalid_enum");
         };
         let op_serial = self.correlation.next_id();
-        let op_key = format!("pd-disc-{adapter_id}-{op_serial}");
+        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-disc-{adapter_id}"), op_serial);
         let workflow = self.correlation.next_id();
         let disc = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(dali2rust_contracts::msg::Origin::Api), dali2rust_contracts::msg::DaliDiscoverDevicesCommand { mode, registry_adapter_id: adapter_id });
         if let Err(e) = publish_begin_then_semantic_command_pair(
@@ -575,7 +575,7 @@ impl ApiHandler for AdapterDiscoveryRunsHandler {
         ) {
             return e;
         }
-        accepted_operation_response(op_key, OperationType::Discovery)
+        accepted_operation_response(op_key.into_string(), OperationType::Discovery)
     }
 }
 
@@ -607,7 +607,7 @@ impl ApiHandler for PhysicalDeviceAttributeReadsHandler {
             Err(e) => return e,
         };
         let op_serial = self.correlation.next_id();
-        let op_key = format!("pd-attr-{adapter_id}-{short}-{op_serial}");
+        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-attr-{adapter_id}-{short}"), op_serial);
         let workflow = self.correlation.next_id();
         let cmd = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(dali2rust_contracts::msg::Origin::Api), dali2rust_contracts::msg::DaliReadAttributesCommand { registry_adapter_id: aid, short_address: short, attribute_groups_mask: groups_mask, memory_banks });
         if let Err(e) = publish_begin_then_semantic_command_pair(
@@ -620,7 +620,7 @@ impl ApiHandler for PhysicalDeviceAttributeReadsHandler {
         ) {
             return e;
         }
-        accepted_operation_response(op_key, OperationType::AttributeRead)
+        accepted_operation_response(op_key.into_string(), OperationType::AttributeRead)
     }
 }
 
