@@ -32,6 +32,8 @@ pub(crate) mod cluster_settings;
 pub(crate) mod display_settings;
 pub mod publish;
 pub(crate) mod replaced_slices;
+#[cfg(test)]
+pub(crate) mod slice_table;
 mod resolve;
 pub(crate) mod rules_world;
 mod runtime_fields;

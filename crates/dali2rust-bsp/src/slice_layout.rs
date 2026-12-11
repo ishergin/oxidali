@@ -248,77 +248,8 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    fn exhaustive(key: SliceKey) {
-        match key {
-            SliceKey::Adapters
-            | SliceKey::ControllerSettings
-            | SliceKey::HclSchedules
-            | SliceKey::PollerSettings
-            | SliceKey::HomeAssistantSettings
-            | SliceKey::DaliSettings
-            | SliceKey::RedundancySettings
-            | SliceKey::Policies
-            | SliceKey::DisplaySettings
-            | SliceKey::ClusterSettings
-            | SliceKey::ClusterChannelParts
-            | SliceKey::ClusterSceneParts
-            | SliceKey::ClusterChannelCopies
-            | SliceKey::ClusterSceneCopies
-            | SliceKey::ClusterPlacement
-            | SliceKey::HaDelivered
-            | SliceKey::InputDevices { .. }
-            | SliceKey::Rules { .. }
-            | SliceKey::VirtualLamps { .. }
-            | SliceKey::Groups { .. }
-            | SliceKey::PhysicalDevices { .. }
-            | SliceKey::PhysicalDeviceBank { .. }
-            | SliceKey::Scene { .. } => {}
-        }
-    }
-
     fn every_key() -> Vec<SliceKey> {
-        exhaustive(SliceKey::Adapters);
-        let mut keys = vec![
-            SliceKey::Adapters,
-            SliceKey::ControllerSettings,
-            SliceKey::HclSchedules,
-            SliceKey::PollerSettings,
-            SliceKey::HomeAssistantSettings,
-            SliceKey::DaliSettings,
-            SliceKey::RedundancySettings,
-            SliceKey::Policies,
-            SliceKey::DisplaySettings,
-            SliceKey::ClusterSettings,
-            SliceKey::ClusterChannelParts,
-            SliceKey::ClusterSceneParts,
-            SliceKey::ClusterChannelCopies,
-            SliceKey::ClusterSceneCopies,
-            SliceKey::ClusterPlacement,
-            SliceKey::HaDelivered,
-            SliceKey::InputDevices { bank: 0 },
-            SliceKey::InputDevices { bank: 1 },
-            SliceKey::InputDevices { bank: 2 },
-            SliceKey::InputDevices { bank: 3 },
-            SliceKey::Rules { bank: 0 },
-            SliceKey::Rules { bank: 1 },
-            SliceKey::Rules { bank: 2 },
-            SliceKey::Rules { bank: 3 },
-        ];
-        for adapter_id in 0..MAX_ADAPTERS as u8 {
-            keys.extend(adapter_keys(adapter_id));
-        }
-        keys
-    }
-
-    fn adapter_keys(adapter_id: u8) -> Vec<SliceKey> {
-        let mut keys = vec![
-            SliceKey::VirtualLamps { adapter_id },
-            SliceKey::Groups { adapter_id },
-            SliceKey::PhysicalDevices { adapter_id },
-        ];
-        keys.extend((0..PD_BANKS_PER_ADAPTER as u8).map(|bank| SliceKey::PhysicalDeviceBank { adapter_id, bank }));
-        keys.extend((0..SCENES_PER_ADAPTER as u8).map(|scene_id| SliceKey::Scene { adapter_id, scene_id }));
-        keys
+        SliceKey::every(MAX_ADAPTERS as u8).collect()
     }
 
     const INSTALLED_SLOTS: [(SliceKey, u32, u32); 17] = [
