@@ -234,12 +234,16 @@ struct Harness {
 }
 
 fn spawn_harness() -> Harness {
+    spawn_harness_with(WsHubConfig::default(), |frames| Box::new(RecordingSink { frames }))
+}
+
+fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<String>>>) -> Box<dyn WsSink>) -> Harness {
     let (_host, publisher, (ev_rx, index)) = BusHost::spawn(BusConfig::default(), |reg| {
         reg.subscribe_events_indexed(128, dali2rust_api::ws::WS_PROJECTED_EVENTS)
     });
     let (tap, tap_rx) = SnifferTap::new(8);
     let counters = Arc::new(WsCounters::default());
-    let hub = WsHub::new(WsHubConfig::default(), Arc::clone(&counters), tap.clone(), dali2rust_bsp::log_ring::global());
+    let hub = WsHub::new(config, Arc::clone(&counters), tap.clone(), dali2rust_bsp::log_ring::global());
     let _worker = spawn_ws_worker(
         ev_rx,
         publisher.event_inbox_probe(index),
@@ -259,11 +263,7 @@ fn spawn_harness() -> Harness {
     );
 
     let frames = Arc::new(Mutex::new(Vec::new()));
-    let client_id = hub
-        .register(Box::new(RecordingSink {
-            frames: Arc::clone(&frames),
-        }))
-        .expect("register");
+    let client_id = hub.register(sink(Arc::clone(&frames))).expect("register");
     Harness {
         _host,
         _worker,
@@ -447,4 +447,46 @@ fn a_neighbour_s_presses_reach_the_client_one_frame_each_in_order() {
 fn number_after(frame: &str, key: &str) -> Option<u16> {
     let rest = &frame[frame.find(key)? + key.len()..];
     rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+struct HeldSink {
+    frames: Arc<Mutex<Vec<String>>>,
+    held: Arc<(Mutex<bool>, std::sync::Condvar)>,
+}
+
+impl WsSink for HeldSink {
+    fn send_batch(&self, frames: &[Arc<str>]) -> Result<(), WsSinkError> {
+        let (lock, released) = &*self.held;
+        let mut held = lock.lock().expect("hold");
+        while *held {
+            held = released.wait(held).expect("hold");
+        }
+        drop(held);
+        self.frames.lock().expect("frames").extend(frames.iter().map(|frame| frame.to_string()));
+        Ok(())
+    }
+    fn close(&self) {}
+}
+
+const QUIET_QUEUE_DEPTH: usize = 2;
+const QUIET_OVERFILL: usize = 16;
+
+#[test]
+fn the_worker_announces_a_loss_on_a_channel_that_then_falls_quiet() {
+    let held = Arc::new((Mutex::new(true), std::sync::Condvar::new()));
+    let config = WsHubConfig { queue_depth: QUIET_QUEUE_DEPTH, ..WsHubConfig::default() };
+    let sink_hold = Arc::clone(&held);
+    let h = spawn_harness_with(config, move |frames| Box::new(HeldSink { frames, held: sink_hold }));
+    h.hub.handle_client_text(h.client_id, r#"{"op":"subscribe","channels":["groups"]}"#);
+    for _ in 0..QUIET_OVERFILL {
+        h.hub.broadcast(dali2rust_api::ws::protocol::Channel::Groups, "EVENT");
+    }
+    assert!(WsCounters::load(&h.counters.events_dropped_total) > 0, "precondition: a groups frame was lost");
+
+    *held.0.lock().expect("hold") = false;
+    held.1.notify_all();
+    wait_until(
+        || h.frames.lock().expect("frames").iter().any(|f| f.contains("DropNotice") && f.contains("\"channel\":\"groups\"")),
+        Duration::from_secs(3),
+    );
 }

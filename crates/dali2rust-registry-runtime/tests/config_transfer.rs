@@ -217,6 +217,10 @@ fn an_import_does_not_roll_back_a_local_change_the_flash_has_not_taken() {
     let error = signal.error.as_ref().expect("the refusal names its cause");
     assert_eq!((error.code, error.message.as_str()), (ErrorCode::OperationFailed, "unsaved_changes"));
     assert!(failing.load(SliceKey::PollerSettings).is_err(), "nothing was written");
+    assert!(
+        stack.store.stage_import(IMPORT_WORKFLOW + 2, Vec::new()).is_ok(),
+        "the refused import gave its slot back, so a retry is not busy"
+    );
 }
 
 const IMPORT_WORKFLOW: u64 = 41;

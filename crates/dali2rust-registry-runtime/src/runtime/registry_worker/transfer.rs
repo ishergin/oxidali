@@ -95,8 +95,9 @@ fn import_then_reload(
     let Some(persistence) = persistence else {
         return Imported::refused(PERSISTENCE_DISABLED);
     };
-    if store.dirty.any_dirty() {
-        return Imported::refused(UNSAVED_CHANGES);
+    if let Some(failure) = unsaved_local_change(store) {
+        store.discard_import(corr);
+        return Imported::refused(failure);
     }
     let written = match validate_and_write(store, persistence, corr) {
         Ok(written) => written,
@@ -121,6 +122,16 @@ fn reload_written(
     };
     let replaced = store.replaced_entities(watch);
     Imported { written: true, counts: Some(counts), failure: written.failure, replaced }
+}
+
+fn unsaved_local_change(store: &RegistryStore) -> Option<ImportFailure> {
+    if !store.dirty.any_dirty() {
+        return None;
+    }
+    if dali2rust_platform::flash_gate::firmware_write_open() {
+        return Some(FLASH_BUSY);
+    }
+    Some(UNSAVED_CHANGES)
 }
 
 fn validate_and_write(
