@@ -710,8 +710,11 @@ fn stages_a_mask(stage: &ColourStage) -> bool {
 }
 
 fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
-    let tc = state.dtr_pair().filter(|m| *m != 0 && *m != COLOUR_VALUE_MASK);
-    let Some(kelvin) = tc.and_then(mirek_to_kelvin) else {
+    let tc = state.dtr_pair();
+    if tc == Some(COLOUR_VALUE_MASK) {
+        return Dt8Outcome::Consumed;
+    }
+    let Some(kelvin) = tc.filter(|m| *m != 0).and_then(mirek_to_kelvin) else {
         return Dt8Outcome::Ambiguous;
     };
     let mut color = sniffer_color(ColorMode::Cct);

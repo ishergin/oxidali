@@ -405,6 +405,16 @@ fn assert_mask_is_not_a_colour(label: &str, write: impl Fn(&Harness)) {
 }
 
 #[test]
+fn a_masked_colour_temperature_is_understood_not_unknown() {
+    let harness = spawn_harness();
+    stage_pair(&harness, 17, 231, 0xFFFF);
+    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
+    let (_, body) = recv_observed(&harness);
+    assert!(body.dapc_observed);
+    assert_eq!(harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed), 0);
+}
+
+#[test]
 fn a_masked_colour_value_is_not_an_observed_colour() {
     assert_mask_is_not_a_colour("Tc MASK", |h| stage_pair(h, 17, 231, 0xFFFF));
     assert_mask_is_not_a_colour("x MASK", |h| {
