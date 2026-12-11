@@ -53,7 +53,6 @@ pub const fn close_code(reason: RegisterRejected) -> u16 {
     }
 }
 
-
 #[derive(Debug, Clone, Copy)]
 pub struct WsHubConfig {
     pub max_clients: usize,

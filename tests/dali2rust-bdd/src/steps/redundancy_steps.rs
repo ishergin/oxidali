@@ -139,7 +139,7 @@ async fn put_earlier_cluster_settings(world: &mut DaliWorld, path: String) {
 }
 
 
-// RED-021 RED-023 RED-024 RED-030 SYS-255 SET-DALI-010 CLU-013 CLU-043 CLU-054 SYS-256 SYS-257
+// RED-021 RED-023 RED-024 RED-030 SYS-255 SET-DALI-010 CLU-013 CLU-043 CLU-054 SYS-256
 #[then(regex = r#"^the response header "([^"]+)" should be "([^"]*)"$"#)]
 async fn response_header_is(world: &mut DaliWorld, name: String, expected: String) {
     let response = world.last_response().expect("last response");

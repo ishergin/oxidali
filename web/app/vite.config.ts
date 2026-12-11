@@ -12,7 +12,10 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
         rewriteWsOrigin: true,
-        configure: (proxy) => proxy.on('proxyReq', (request) => request.removeHeader('origin')),
+        configure: (proxy) =>
+          proxy.on('proxyReq', (request, incoming) => {
+            if (incoming.headers.origin === `http://${incoming.headers.host}`) request.removeHeader('origin')
+          }),
       },
     },
   },

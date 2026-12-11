@@ -18,12 +18,8 @@ pub fn origin_allowed(origin: Option<&str>, host: Option<&str>) -> bool {
         && authority.eq_ignore_ascii_case(host)
 }
 
-pub fn request_refused(method: &str, origin: Option<&str>, host: Option<&str>) -> bool {
-    !reads_only(method) && !origin_allowed(origin, host)
-}
-
-fn reads_only(method: &str) -> bool {
-    method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD")
+pub fn request_refused<'h>(method: &str, header: impl Fn(&'static str) -> Option<&'h str>) -> bool {
+    !method.eq_ignore_ascii_case("GET") && !origin_allowed(header("Origin"), header("Host"))
 }
 
 #[cfg(test)]
@@ -45,23 +41,31 @@ mod tests {
         assert!(!origin_allowed(Some("dali.local"), Some("dali.local")));
     }
 
+    fn headers<'h>(origin: Option<&'h str>, host: Option<&'h str>) -> impl Fn(&'static str) -> Option<&'h str> {
+        move |name| if name == "Origin" { origin } else { host }
+    }
+
     #[test]
     fn a_foreign_page_may_read_but_not_change() {
-        let foreign = Some("http://evil.example");
-        let host = Some("192.168.13.116");
-        assert!(!request_refused("GET", foreign, host));
-        assert!(!request_refused("head", foreign, host));
-        for method in ["POST", "PUT", "PATCH", "DELETE", "post"] {
-            assert!(request_refused(method, foreign, host), "{method}");
+        let foreign = headers(Some("http://evil.example"), Some("192.168.13.116"));
+        assert!(!request_refused("GET", &foreign));
+        for method in ["POST", "PUT", "PATCH", "DELETE", "post", "OTHER"] {
+            assert!(request_refused(method, &foreign), "{method}");
         }
+    }
+
+    #[test]
+    fn a_read_never_looks_at_its_headers() {
+        let untouched = |name: &'static str| -> Option<&'static str> { panic!("{name} read for a GET") };
+        assert!(!request_refused("GET", untouched));
     }
 
     #[test]
     fn clients_that_state_no_origin_and_the_own_page_pass() {
         let host = Some("192.168.13.116");
-        assert!(!request_refused("POST", None, host));
-        assert!(!request_refused("POST", None, None));
-        assert!(!request_refused("PATCH", Some("http://192.168.13.116"), host));
-        assert!(request_refused("POST", Some("null"), host));
+        assert!(!request_refused("POST", headers(None, host)));
+        assert!(!request_refused("POST", headers(None, None)));
+        assert!(!request_refused("PATCH", headers(Some("http://192.168.13.116"), host)));
+        assert!(request_refused("POST", headers(Some("null"), host)));
     }
 }

@@ -340,8 +340,9 @@ fn handle_request(
     note_socket_pressure(req.connection());
     let method = wire_method(req.method());
     let uri = req.uri().to_string();
-    if origin::request_refused(method, req.header("Origin"), req.header("Host")) {
-        return respond_cross_origin(router, req, method, &uri);
+    if origin::request_refused(method, |name| req.header(name)) {
+        let res = router.refuse_cross_origin();
+        return respond_refusal(req, method, &uri, res, origin::CROSS_ORIGIN_REFUSED);
     }
     match read_body(&mut req) {
         Ok(body) => serve(router, req, method, &uri, &body),
@@ -356,21 +357,17 @@ fn respond_read_error(
     uri: &str,
     refusal: BodyRefusal,
 ) -> Result<(), EspIOError> {
-    log_access_error(method, uri, refusal.status(), refusal.code());
-    let res = router.refuse_body(refusal);
-    let mut w = req.into_response(res.status, None, &response_headers(&res))?;
-    w.write_all(&res.body.into_bytes())?;
-    Ok(())
+    respond_refusal(req, method, uri, router.refuse_body(refusal), refusal.code())
 }
 
-fn respond_cross_origin(
-    router: &Router,
+fn respond_refusal(
     req: Request<&mut EspHttpConnection<'_>>,
     method: &str,
     uri: &str,
+    res: HttpResponse,
+    code: &str,
 ) -> Result<(), EspIOError> {
-    let res = router.refuse_cross_origin();
-    log_access_error(method, uri, res.status, origin::CROSS_ORIGIN_REFUSED);
+    log_access_error(method, uri, res.status, code);
     let mut w = req.into_response(res.status, None, &response_headers(&res))?;
     w.write_all(&res.body.into_bytes())?;
     Ok(())

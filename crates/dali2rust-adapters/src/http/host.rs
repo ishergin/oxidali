@@ -7,6 +7,7 @@ use tiny_http::{Header, Request, Response, Server, StatusCode};
 
 use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
+use dali2rust_api::http::types::HttpResponse;
 use dali2rust_ws_runtime::WsHub;
 
 use super::host_ws;
@@ -73,21 +74,7 @@ fn serve_http(
 }
 
 fn handle_one_request(router: &Router, mut req: Request) {
-    let method = wire_method(req.method()).to_string();
-    let url = req.url().to_string();
-    let declared_len = declared_content_length(&req);
-    let res = if origin::request_refused(&method, header(&req, "Origin"), header(&req, "Host")) {
-        router.refuse_cross_origin()
-    } else {
-        match read_body(declared_len, req.as_reader()) {
-            Ok(body) => {
-                let res = router.dispatch(&method, &url, &body);
-                log::debug!("{}", super::access::access_line(&method, &url, res.status, &body));
-                res
-            }
-            Err(refusal) => router.refuse_body(refusal),
-        }
-    };
+    let res = response_for(router, &mut req);
     let body_vec = res.body.into_bytes();
     let mut r = Response::from_data(body_vec).with_status_code(StatusCode(res.status));
     let ct = Header::from_bytes(&b"Content-Type"[..], res.content_type.as_bytes())
@@ -101,7 +88,24 @@ fn handle_one_request(router: &Router, mut req: Request) {
     let _ = req.respond(r);
 }
 
-fn header<'r>(req: &'r Request, name: &'static str) -> Option<&'r str> {
+fn response_for(router: &Router, req: &mut Request) -> HttpResponse {
+    let method = wire_method(req.method()).to_string();
+    let url = req.url().to_string();
+    if origin::request_refused(&method, |name| header_value(req, name)) {
+        return router.refuse_cross_origin();
+    }
+    let declared_len = declared_content_length(req);
+    match read_body(declared_len, req.as_reader()) {
+        Ok(body) => {
+            let res = router.dispatch(&method, &url, &body);
+            log::debug!("{}", super::access::access_line(&method, &url, res.status, &body));
+            res
+        }
+        Err(refusal) => router.refuse_body(refusal),
+    }
+}
+
+fn header_value<'r>(req: &'r Request, name: &'static str) -> Option<&'r str> {
     req.headers()
         .iter()
         .find(|h| h.field.equiv(name))
@@ -109,7 +113,7 @@ fn header<'r>(req: &'r Request, name: &'static str) -> Option<&'r str> {
 }
 
 fn declared_content_length(req: &Request) -> Option<usize> {
-    header(req, "Content-Length").and_then(|v| v.parse::<usize>().ok())
+    header_value(req, "Content-Length").and_then(|v| v.parse::<usize>().ok())
 }
 
 fn read_body(
