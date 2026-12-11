@@ -5,17 +5,17 @@ use std::sync::Arc;
 use dali2rust_bus::BusId;
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_32, BusEventPayload, ErrorCode, OperationWorkerSignal, OperationWorkerSignalEvent,
-    Origin, RegistrySliceReloadCommand,
+    fixed_text_32, BusEventPayload, DisplaySettingsUpdateCommand, ErrorCode, OperationWorkerSignal,
+    OperationWorkerSignalEvent, Origin, RegistrySliceReloadCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
-use dali2rust_domain::registry::PollerSettingsReadPort;
+use dali2rust_domain::registry::{DisplaySettingsReadPort, PollerSettingsReadPort};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_registry_runtime::{
     encode_persistence_blob, slice_key_from_name, PersistablePollerSettingsSlice,
     PersistenceEnvelope, RegistryStore, StagedSlice, POLLER_SETTINGS_SLICE_VERSION,
 };
-use dali2rust_test_support::{recv_event_matching, temp_slice_store, write_slice};
+use dali2rust_test_support::{recv_event_matching, temp_slice_store, wait_until, write_slice, FailingSliceWrite};
 use support::{
     publish_cmd, spawn_registry_stack_with, RegistryStackOptions, RegistryTestStack,
     CONFIRMATION_DEADLINE,
@@ -163,6 +163,60 @@ fn a_commit_with_nothing_staged_under_its_workflow_writes_nothing() {
     let error = signal.error.as_ref().expect("a refusal names its cause");
     assert_eq!((error.code, error.message.as_str()), (ErrorCode::InvalidValue, "import_no_stage"));
     assert!(target_slices.load(SliceKey::PollerSettings).is_err());
+}
+
+const LOCAL_SCREENSAVER_S: u32 = 777;
+const FLASHED_SCREENSAVER_S: u32 = 30;
+
+fn set_screensaver(stack: &RegistryTestStack, correlation: u64, seconds: u32) {
+    publish_cmd(
+        &stack.publisher,
+        command_envelope(
+            SOURCE_ID_UNSPECIFIED,
+            correlation,
+            BusId::default().0,
+            Some(Origin::Api),
+            DisplaySettingsUpdateCommand {
+                patch_mask: DisplaySettingsUpdateCommand::PATCH_SCREENSAVER_TIMEOUT_S,
+                enabled: true,
+                i2c_address: 0,
+                upside_down: false,
+                screensaver_timeout_s: seconds,
+                pages_mask: 0,
+            },
+        ),
+    );
+}
+
+#[test]
+fn an_import_does_not_roll_back_a_local_change_the_flash_has_not_taken() {
+    let (source, source_slices) = store_with_poller_settings("transfer-unflushed-source");
+    let exported = source
+        .export_slice(&source_slices, SliceKey::PollerSettings)
+        .expect("exported");
+    let failing = Arc::new(FailingSliceWrite::over(Arc::new(temp_slice_store("transfer-unflushed"))));
+    let stack = spawn_registry_stack_with(RegistryStackOptions {
+        slices: Some(Arc::clone(&failing) as Arc<dyn SliceStore>),
+        ..RegistryStackOptions::default()
+    });
+    set_screensaver(&stack, IMPORT_WORKFLOW + 6, FLASHED_SCREENSAVER_S);
+    wait_until(|| failing.load(SliceKey::DisplaySettings).is_ok(), CONFIRMATION_DEADLINE);
+    failing.fail_every_write_of(SliceKey::DisplaySettings);
+    set_screensaver(&stack, IMPORT_WORKFLOW + 7, LOCAL_SCREENSAVER_S);
+    wait_until(
+        || stack.store.display_settings_view().screensaver_timeout_s == LOCAL_SCREENSAVER_S,
+        CONFIRMATION_DEADLINE,
+    );
+
+    let signal = import(&stack, IMPORT_WORKFLOW, &exported);
+    assert_eq!(
+        stack.store.display_settings_view().screensaver_timeout_s,
+        LOCAL_SCREENSAVER_S,
+        "the import re-read the old display slice over an unsaved change: {signal:?}"
+    );
+    let error = signal.error.as_ref().expect("the refusal names its cause");
+    assert_eq!((error.code, error.message.as_str()), (ErrorCode::OperationFailed, "unsaved_changes"));
+    assert!(failing.load(SliceKey::PollerSettings).is_err(), "nothing was written");
 }
 
 const IMPORT_WORKFLOW: u64 = 41;
