@@ -8,7 +8,7 @@ use dali2rust_domain::registry::{
 use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_redundancy_runtime::{
     run_pass, PassOutcome, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps,
-    ReplicationLedger, ReplicationSink, SliceDigest, REFUSED_RETRY_PASSES,
+    ReplicationLedger, ReplicationSink, SliceDigest, REFUSAL_STRIKES, REFUSED_RETRY_PASSES,
 };
 
 struct FakeSettings {
@@ -278,34 +278,81 @@ fn a_slice_counts_as_pulled_once_the_registry_holds_it() {
 }
 
 #[test]
-fn a_slice_the_registry_refused_is_counted_once_and_not_fetched_again_while_the_peer_holds_it() {
+fn a_copy_that_failed_to_land_once_is_fetched_again_on_the_next_pass() {
     let rig = rig(Vec::new(), Vec::new());
     run_pass(&rig.deps);
     lands(&rig, &[PHYS, POLL]);
+    run_pass(&rig.deps);
+    assert_eq!(fetches_of(&rig, LAMPS.0), 2, "a flash busy with an update is not a refusal");
+    assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 0);
+}
+
+fn refuse_lamps_twice(rig: &Rig) {
+    run_pass(&rig.deps);
+    lands(rig, &[PHYS, POLL]);
+    for _ in 0..REFUSAL_STRIKES {
+        run_pass(&rig.deps);
+    }
+}
+
+#[test]
+fn a_slice_the_registry_refused_is_counted_once_and_not_fetched_again_while_the_peer_holds_it() {
+    let rig = rig(Vec::new(), Vec::new());
+    refuse_lamps_twice(&rig);
+    let fetched = fetches_of(&rig, LAMPS.0);
     for _ in 0..3 {
         run_pass(&rig.deps);
     }
     assert_eq!(rig.deps.counters.slices_pulled.load(Ordering::Relaxed), 2);
     assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 1, "counted once, not per pass");
-    assert_eq!(fetches_of(&rig, LAMPS.0), 1, "a refused copy is not fetched every pass");
+    assert_eq!(fetches_of(&rig, LAMPS.0), fetched, "a refused copy is not fetched every pass");
 
     let changed = rig.peer.manifest.lock().unwrap().replace(r#""crc32":2"#, r#""crc32":7"#);
     *rig.peer.manifest.lock().unwrap() = changed;
     run_pass(&rig.deps);
-    assert_eq!(fetches_of(&rig, LAMPS.0), 2, "the peer's new copy is fetched");
+    assert_eq!(fetches_of(&rig, LAMPS.0), fetched + 1, "the peer's new copy is fetched");
 }
 
 #[test]
 fn a_refused_slice_is_tried_again_after_its_quiet_passes() {
     let rig = rig(Vec::new(), Vec::new());
-    run_pass(&rig.deps);
-    lands(&rig, &[PHYS, POLL]);
-    for _ in 0..REFUSED_RETRY_PASSES {
+    refuse_lamps_twice(&rig);
+    let fetched = fetches_of(&rig, LAMPS.0);
+    for _ in 1..REFUSED_RETRY_PASSES {
         run_pass(&rig.deps);
     }
-    assert_eq!(fetches_of(&rig, LAMPS.0), 1);
+    assert_eq!(fetches_of(&rig, LAMPS.0), fetched);
     run_pass(&rig.deps);
-    assert_eq!(fetches_of(&rig, LAMPS.0), 2, "a refusal does not hold forever");
+    assert_eq!(fetches_of(&rig, LAMPS.0), fetched + 1, "a refusal does not hold forever");
+}
+
+#[test]
+fn a_held_bank_holds_back_its_whole_family() {
+    let manifest = r#"[
+            {"name":"rules_b0","bytes":4,"crc32":1},
+            {"name":"rules_b3","bytes":4,"crc32":2}
+        ]"#;
+    let bodies = [("rules_b0", &b"rule"[..]), ("rules_b3", &b"more"[..])];
+    let rig = rig_serving(Vec::new(), Vec::new(), manifest, &bodies);
+    for _ in 0..=REFUSAL_STRIKES {
+        run_pass(&rig.deps);
+    }
+    let fetched = fetches_of(&rig, "rules_b0");
+    let changed = rig.peer.manifest.lock().unwrap().replace(r#""crc32":1"#, r#""crc32":9"#);
+    *rig.peer.manifest.lock().unwrap() = changed;
+    run_pass(&rig.deps);
+    assert_eq!(fetches_of(&rig, "rules_b0"), fetched, "one bank without its held sibling is a torn text");
+}
+
+#[test]
+fn a_slice_rewritten_here_before_the_settle_is_not_a_refusal() {
+    let rig = rig(Vec::new(), Vec::new());
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL, (LAMPS.0, LAMPS.1, 99)]);
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL, (LAMPS.0, LAMPS.1, 98)]);
+    run_pass(&rig.deps);
+    assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 0);
 }
 
 #[test]

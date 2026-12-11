@@ -3,6 +3,15 @@ import preact from '@preact/preset-vite'
 
 const apiTarget = process.env.DALI2RUST_API_TARGET ?? 'http://127.0.0.1:8080'
 
+function ownPage(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin || !host) return false
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
 export default defineConfig({
   plugins: [preact()],
   server: {
@@ -14,7 +23,7 @@ export default defineConfig({
         rewriteWsOrigin: true,
         configure: (proxy) =>
           proxy.on('proxyReq', (request, incoming) => {
-            if (incoming.headers.origin === `http://${incoming.headers.host}`) request.removeHeader('origin')
+            if (ownPage(incoming.headers.origin, incoming.headers.host)) request.removeHeader('origin')
           }),
       },
     },
