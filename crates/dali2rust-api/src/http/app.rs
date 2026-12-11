@@ -694,6 +694,8 @@ impl AppBuilder {
             .expect("health route registration");
         for (key, method, path) in ROUTE_TABLE {
             let Some(handler) = self.handlers.remove(key) else {
+                log::info!("route {method:?} {path} has no handler and answers 404");
+                router.note_unwired(path);
                 continue;
             };
             router
