@@ -209,6 +209,43 @@ pub trait ReplicationSink: Send + Sync {
     fn discard_staged(&self);
 }
 
+pub const REFUSED_RETRY_PASSES: u32 = 20;
+
+#[derive(Debug, Default)]
+pub struct ReplicationLedger {
+    held: std::sync::Mutex<LedgerRows>,
+}
+
+#[derive(Debug, Default)]
+struct LedgerRows {
+    landing: Vec<SliceDigest>,
+    refused: Vec<(SliceDigest, u32)>,
+}
+
+impl ReplicationLedger {
+    fn settle(&self, peer: &[SliceDigest], local: &[SliceDigest], pass: u32, counters: &ReplicationCounters) {
+        let mut rows = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for sent in std::mem::take(&mut rows.landing) {
+            if local.contains(&sent) {
+                counters.slices_pulled.fetch_add(1, Ordering::Relaxed);
+            } else if peer.contains(&sent) {
+                counters.slices_rejected.fetch_add(1, Ordering::Relaxed);
+                rows.refused.push((sent, pass));
+            }
+        }
+        rows.refused.retain(|(row, at)| peer.contains(row) && pass.wrapping_sub(*at) < REFUSED_RETRY_PASSES);
+    }
+
+    fn refused(&self, digest: &SliceDigest) -> bool {
+        let rows = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        rows.refused.iter().any(|(row, _)| row == digest)
+    }
+
+    fn landing(&self, sent: Vec<SliceDigest>) {
+        self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).landing = sent;
+    }
+}
+
 pub struct ReplicationDeps {
     pub publisher: BusPublisher,
     pub bus_id: BusId,
@@ -218,6 +255,7 @@ pub struct ReplicationDeps {
     pub dali: Arc<dyn DaliSettingsReadPort>,
     pub counters: Arc<ReplicationCounters>,
     pub persisted: Arc<PersistedConfigMark>,
+    pub ledger: ReplicationLedger,
 }
 
 pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
@@ -226,7 +264,7 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     if !should_pull(settings.enabled, active, &settings.peer_url) {
         return PassOutcome::Idle;
     }
-    deps.counters.passes.fetch_add(1, Ordering::Relaxed);
+    let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let peer = match fetch_manifest(deps.fetch.as_ref(), &settings.peer_url) {
         Ok(rows) => rows,
         Err(e) => {
@@ -234,7 +272,10 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
             return PassOutcome::PeerUnreachable(e);
         }
     };
-    let wanted = slices_to_pull(&peer, &deps.sink.local_digests());
+    let local = deps.sink.local_digests();
+    deps.ledger.settle(&peer, &local, pass, &deps.counters);
+    let wanted = slices_to_pull(&peer, &local);
+    let wanted: Vec<String> = wanted.into_iter().filter(|name| !refused(deps, &peer, name)).collect();
     if wanted.is_empty() {
         return PassOutcome::UpToDate;
     }
@@ -242,10 +283,14 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     if pulled.is_empty() {
         return PassOutcome::UpToDate;
     }
-    land(deps, pulled)
+    land(deps, &peer, pulled)
 }
 
-fn land(deps: &ReplicationDeps, pulled: Vec<PulledSlice>) -> PassOutcome {
+fn refused(deps: &ReplicationDeps, peer: &[SliceDigest], name: &str) -> bool {
+    peer.iter().find(|row| row.name == name).is_some_and(|row| deps.ledger.refused(row))
+}
+
+fn land(deps: &ReplicationDeps, peer: &[SliceDigest], pulled: Vec<PulledSlice>) -> PassOutcome {
     let names: Vec<String> = pulled.iter().map(|slice| slice.name.clone()).collect();
     let count = u32::try_from(names.len()).unwrap_or(u32::MAX);
     if !deps.sink.stage(pulled) {
@@ -257,7 +302,8 @@ fn land(deps: &ReplicationDeps, pulled: Vec<PulledSlice>) -> PassOutcome {
         deps.counters.slices_rejected.fetch_add(count, Ordering::Relaxed);
         return PassOutcome::NotLanded;
     }
-    deps.counters.slices_pulled.fetch_add(count, Ordering::Relaxed);
+    let sent = peer.iter().filter(|row| names.contains(&row.name)).cloned().collect();
+    deps.ledger.landing(sent);
     PassOutcome::Pulled(names)
 }
 
@@ -265,8 +311,9 @@ fn pull_each(deps: &ReplicationDeps, peer_url: &str, wanted: &[String]) -> Vec<P
     let mut pulled = Vec::new();
     let mut missed = Vec::new();
     for name in wanted {
-        match deps.fetch.get(peer_url, &slice_path(name)) {
-            Ok(bytes) if deps.sink.accepts(name) => pulled.push(PulledSlice {
+        let fetched = deps.sink.accepts(name).then(|| deps.fetch.get(peer_url, &slice_path(name)));
+        match fetched {
+            Some(Ok(bytes)) => pulled.push(PulledSlice {
                 name: name.clone(),
                 bytes,
             }),
@@ -399,7 +446,7 @@ fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration) ->
 fn log_outcome(outcome: PassOutcome) {
     match outcome {
         PassOutcome::Pulled(slices) => {
-            log::info!("replication: pulled {} slice(s) from the peer: {slices:?}", slices.len());
+            log::info!("replication: {} slice(s) from the peer handed to the registry: {slices:?}", slices.len());
         }
         PassOutcome::NotLanded => log::warn!("replication: the pass could not reach the registry"),
         _ => {}

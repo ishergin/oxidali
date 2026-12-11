@@ -12,7 +12,8 @@ pub use runtime::peer_wake::{
 };
 pub use runtime::replication::{
     run_pass, should_pull, slices_to_pull, spawn_replication_worker, wake_peer_when_quiet,
-    PassOutcome, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationSink, SliceDigest,
+    PassOutcome, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger, ReplicationSink,
+    SliceDigest, REFUSED_RETRY_PASSES,
     REPLICATION_HANDLED_EVENTS,
     REPLICATION_INTERVAL_MS,
 };

@@ -540,6 +540,7 @@ fn spawn_replication(
             dali: deps.dali,
             counters: Arc::clone(&counters),
             persisted: deps.persisted,
+            ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
         },
     );
     ReplicationWorker { handle, counters }

@@ -8,7 +8,7 @@ use dali2rust_domain::registry::{
 use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_redundancy_runtime::{
     run_pass, PassOutcome, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps,
-    ReplicationSink, SliceDigest,
+    ReplicationLedger, ReplicationSink, SliceDigest, REFUSED_RETRY_PASSES,
 };
 
 struct FakeSettings {
@@ -38,7 +38,7 @@ impl DaliSettingsReadPort for FakeSettings {
 }
 
 struct FakePeer {
-    manifest: String,
+    manifest: Mutex<String>,
     bodies: Vec<(String, Vec<u8>)>,
     asked: Mutex<Vec<String>>,
     unreachable: AtomicBool,
@@ -56,7 +56,7 @@ impl HttpFetch for FakePeer {
             return Err(FetchError::Connect("peer down".to_string()));
         }
         if path == "/api/v1/config/slices" {
-            return Ok(FetchResponse { status: 200, body: self.manifest.clone().into_bytes() });
+            return Ok(FetchResponse { status: 200, body: self.manifest.lock().unwrap().clone().into_bytes() });
         }
         Ok(self
             .bodies
@@ -70,7 +70,7 @@ impl HttpFetch for FakePeer {
 }
 
 struct FakeSink {
-    local: Vec<SliceDigest>,
+    local: Mutex<Vec<SliceDigest>>,
     refuse: Vec<&'static str>,
     busy: AtomicBool,
     written: Mutex<Vec<(String, usize)>>,
@@ -78,7 +78,7 @@ struct FakeSink {
 
 impl ReplicationSink for FakeSink {
     fn local_digests(&self) -> Vec<SliceDigest> {
-        self.local.clone()
+        self.local.lock().unwrap().clone()
     }
 
     fn accepts(&self, name: &str) -> bool {
@@ -137,7 +137,7 @@ fn rig_serving(
     let (host, publisher, cmd_rx) =
         BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, WATCHED));
     let peer = Arc::new(FakePeer {
-        manifest: manifest.to_string(),
+        manifest: Mutex::new(manifest.to_string()),
         bodies: bodies
             .iter()
             .map(|(name, body)| (format!("/api/v1/config/slices/{name}"), body.to_vec()))
@@ -146,7 +146,7 @@ fn rig_serving(
         unreachable: AtomicBool::new(false),
     });
     let sink = Arc::new(FakeSink {
-        local,
+        local: Mutex::new(local),
         refuse,
         busy: AtomicBool::new(false),
         written: Mutex::new(Vec::new()),
@@ -166,6 +166,7 @@ fn rig_serving(
             dali: Arc::clone(&settings) as Arc<dyn DaliSettingsReadPort>,
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::new(PersistedConfigMark::default()),
+            ledger: ReplicationLedger::default(),
         },
         peer,
         sink,
@@ -219,7 +220,7 @@ fn an_empty_standby_pulls_every_slice_in_the_peers_order() {
         written,
         vec!["physical_devices_a0", "virtual_lamps_a0", "poller_settings"]
     );
-    assert_eq!(rig.deps.counters.slices_pulled.load(Ordering::Relaxed), 3);
+    assert_eq!(rig.deps.counters.slices_pulled.load(Ordering::Relaxed), 0, "handed over is not landed");
 }
 
 #[test]
@@ -250,7 +251,61 @@ fn a_refused_slice_does_not_hold_back_the_others() {
     let outcome = run_pass(&rig.deps);
     assert!(matches!(outcome, PassOutcome::Pulled(ref v) if v.len() == 2));
     assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 1);
+    assert_eq!(rig.peer.asked.lock().unwrap().len(), 3, "a slice this build refuses is not fetched");
+}
+
+const PHYS: (&str, usize, u32) = ("physical_devices_a0", 9, 1);
+const LAMPS: (&str, usize, u32) = ("virtual_lamps_a0", 5, 2);
+const POLL: (&str, usize, u32) = ("poller_settings", 4, 3);
+
+fn lands(rig: &Rig, rows: &[(&str, usize, u32)]) {
+    *rig.sink.local.lock().unwrap() = rows.iter().map(|(n, b, c)| digest(n, *b, *c)).collect();
+}
+
+fn fetches_of(rig: &Rig, name: &str) -> usize {
+    let path = format!("/api/v1/config/slices/{name}");
+    rig.peer.asked.lock().unwrap().iter().filter(|asked| **asked == path).count()
+}
+
+#[test]
+fn a_slice_counts_as_pulled_once_the_registry_holds_it() {
+    let rig = rig(Vec::new(), Vec::new());
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, LAMPS, POLL]);
+    assert!(matches!(run_pass(&rig.deps), PassOutcome::UpToDate));
+    assert_eq!(rig.deps.counters.slices_pulled.load(Ordering::Relaxed), 3);
+    assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_slice_the_registry_refused_is_counted_once_and_not_fetched_again_while_the_peer_holds_it() {
+    let rig = rig(Vec::new(), Vec::new());
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL]);
+    for _ in 0..3 {
+        run_pass(&rig.deps);
+    }
     assert_eq!(rig.deps.counters.slices_pulled.load(Ordering::Relaxed), 2);
+    assert_eq!(rig.deps.counters.slices_rejected.load(Ordering::Relaxed), 1, "counted once, not per pass");
+    assert_eq!(fetches_of(&rig, LAMPS.0), 1, "a refused copy is not fetched every pass");
+
+    let changed = rig.peer.manifest.lock().unwrap().replace(r#""crc32":2"#, r#""crc32":7"#);
+    *rig.peer.manifest.lock().unwrap() = changed;
+    run_pass(&rig.deps);
+    assert_eq!(fetches_of(&rig, LAMPS.0), 2, "the peer's new copy is fetched");
+}
+
+#[test]
+fn a_refused_slice_is_tried_again_after_its_quiet_passes() {
+    let rig = rig(Vec::new(), Vec::new());
+    run_pass(&rig.deps);
+    lands(&rig, &[PHYS, POLL]);
+    for _ in 0..REFUSED_RETRY_PASSES {
+        run_pass(&rig.deps);
+    }
+    assert_eq!(fetches_of(&rig, LAMPS.0), 1);
+    run_pass(&rig.deps);
+    assert_eq!(fetches_of(&rig, LAMPS.0), 2, "a refusal does not hold forever");
 }
 
 #[test]
