@@ -1063,14 +1063,6 @@ impl DaliTransport for EspIdfDaliTransport {
         res
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        // SAFETY: `inner` lives as long as the transport; task code reads it only through atomics.
-        let idle = unsafe {
-            (*self.inner).isr.idle_ticks() >= settle_us_to_idle_ticks(DEFAULT_IDLE_SETTLE_US)
-        };
-        Ok(idle)
-    }
-
     fn set_observed_frame_sender(&mut self, sender: dali2rust_platform::dali::ObservedFrameSender) {
         // SAFETY: `inner` lives as long as the transport; `OnceLock::set` is task-side and the ISR never reads it.
         let _ = unsafe { (*self.inner).observed_tx.set(sender) };

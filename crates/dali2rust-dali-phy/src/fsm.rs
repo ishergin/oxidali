@@ -7,7 +7,7 @@ use crate::manchester::IsrDecode;
 
 pub const DALI_RX_SAMPLE_BUF_LEN: usize = 64;
 const MAX_RX_IDX: usize = DALI_RX_SAMPLE_BUF_LEN - 1;
-pub const PHY_TICK_US: u32 = 104;
+pub use dali2rust_platform::dali::PHY_TICK_US;
 
 pub const RX_IDLE_LINE_HIGH_TICKS: u8 = 16;
 
@@ -19,7 +19,7 @@ pub const BUS_POWER_DOWN_TICKS: u16 = 433;
 pub const LINE_HELD_TICKS: u16 = 24;
 pub const SYSTEM_FAILURE_TICKS: u16 = 5_288;
 
-pub const TX_ARM_LEAD_TICKS: u8 = 3;
+pub use dali2rust_platform::dali::TX_ARM_LEAD_TICKS;
 
 // IEC 62386-101 Table 25
 const COLLISION_BREAK_MIN_US: u32 = 1_200;
