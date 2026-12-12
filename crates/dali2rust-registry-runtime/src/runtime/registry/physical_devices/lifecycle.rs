@@ -1,5 +1,9 @@
+use dali2rust_domain::registry::{colour_mode_fits_declared, device_type_fits_declared};
+
 use super::*;
+use crate::runtime::registry::scenes::forget_scene_echoes;
 use crate::runtime::registry::store::Inner;
+use crate::runtime::registry::virtual_lamps::unbind_lamp;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct ForgetOutcome {
@@ -28,7 +32,7 @@ fn unbind_lamps_of(
     outcome: &mut ForgetOutcome,
 ) {
     for lamp_id in lamps_bound_to(inner, adapter_id, short_address) {
-        outcome.groups_changed |= crate::runtime::registry::virtual_lamps::unbind_lamp(inner, adapter_id, lamp_id);
+        outcome.groups_changed |= unbind_lamp(inner, adapter_id, lamp_id);
         outcome.unbound_lamps.push(lamp_id);
     }
 }
@@ -240,7 +244,7 @@ fn hand_over_lamps(
     let mut unbound = ForgetOutcome::default();
     unbind_lamps_of(inner, adapter_id, replacement, &mut unbound);
     for lamp_id in &kept_lamps {
-        crate::runtime::registry::scenes::forget_scene_echoes(inner, adapter_id, *lamp_id);
+        forget_scene_echoes(inner, adapter_id, *lamp_id);
     }
     ReplacementOutcome { kept_lamps, unbound, ..ReplacementOutcome::default() }
 }

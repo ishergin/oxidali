@@ -21,7 +21,7 @@ use dali2rust_domain::dali::banks::luminaire_write::Bank1Layout;
 use dali2rust_domain::dali::banks::{IdentityRead, BANK_LUMINAIRE_INFO, IDENTITY_BANK};
 use dali2rust_domain::dali::level_transition::{LevelContext, TransitionOutcome};
 use dali2rust_domain::registry::{
-    colour_mode_fits_declared, device_type_fits_declared, known_device_types,
+    known_device_types,
     AttributeSectionKind, AttributeSectionSource, AttributeSectionView, AttributeSource,
     BoxedInPlace, CapabilityFlagsView, ColorTemperatureRangeView, Common102AttributesView,
     Dt6LedAttributesView, Dt7SwitchingAttributesView, Dt8ColorAttributesView, ExtendedAttributesView,
@@ -38,11 +38,11 @@ mod lifecycle;
 mod read_port;
 
 use attr_merge::*;
-pub(crate) use lifecycle::{ForgetOutcome, ReplacementOutcome};
 pub(crate) use attr_merge::{
     forget_scene_level, merge_read_attr_opt, write_groups_membership_read,
     write_scene_level_read, write_scene_level_written,
 };
+pub(crate) use lifecycle::{ForgetOutcome, ReplacementOutcome};
 pub(crate) use read_port::registered_identity;
 
 pub const DISCOVERY_EVICT_MISS_THRESHOLD: u8 = 3;
