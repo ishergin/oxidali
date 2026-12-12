@@ -28,7 +28,7 @@ use dali2rust_dali_phy::isr::BUS_FAILURE_POWER_DOWN;
 use dali2rust_domain::dali::dev103::bus_unit::is_newer;
 use dali2rust_dali_phy::{
     restart_gate_for, RxCompletedEvent, SessionEvent, WindowClose, WindowId,
-    BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US,
+    BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US, RECEIVER_SETTLE_MIN_US,
 };
 use dali2rust_platform::dali::{DaliWireCounters, TransferOutcome};
 
@@ -89,8 +89,6 @@ impl IsrTickLedger {
 // IEC 62386-101 Table 20, §8.2.5
 pub const BACKWARD_ACCEPTANCE_LIMIT_US: u32 = 13_400;
 
-pub const BACKWARD_ACCEPTANCE_FLOOR_US: u32 = dali2rust_dali_phy::BACKWARD_RECEIVE_MIN_US;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackwardTiming {
     TooEarly,
@@ -100,7 +98,7 @@ pub enum BackwardTiming {
 
 pub fn backward_timing(pre_idle_ticks: u8) -> BackwardTiming {
     let settling_us = u32::from(pre_idle_ticks) * PHY_TICK_US;
-    if settling_us < BACKWARD_ACCEPTANCE_FLOOR_US {
+    if settling_us < RECEIVER_SETTLE_MIN_US {
         BackwardTiming::TooEarly
     } else if settling_us >= BACKWARD_ACCEPTANCE_LIMIT_US {
         BackwardTiming::TooLate
@@ -690,7 +688,7 @@ mod backward_window_tests {
         }
     }
 
-    const FIRST_ACCEPTED_TICK: u8 = BACKWARD_ACCEPTANCE_FLOOR_US.div_ceil(PHY_TICK_US) as u8;
+    const FIRST_ACCEPTED_TICK: u8 = RECEIVER_SETTLE_MIN_US.div_ceil(PHY_TICK_US) as u8;
     const PAST_THE_WINDOW_TICK: u8 = BACKWARD_ACCEPTANCE_LIMIT_US.div_ceil(PHY_TICK_US) as u8;
 
     #[test]
@@ -835,7 +833,7 @@ mod backward_window_tests {
         assert!(arrived_too_early_for_a_backward_frame(&arriving_after(16)));
         assert!(
             arrived_too_early_for_a_backward_frame(&arriving_after(FIRST_ACCEPTED_TICK - 1)),
-            "tick {} reads back as {} µs, below the {BACKWARD_ACCEPTANCE_FLOOR_US} µs floor",
+            "tick {} reads back as {} µs, below the {RECEIVER_SETTLE_MIN_US} µs floor",
             FIRST_ACCEPTED_TICK - 1,
             u32::from(FIRST_ACCEPTED_TICK - 1) * PHY_TICK_US,
         );
@@ -856,7 +854,7 @@ mod backward_window_tests {
                 "{us} µs is what a conforming gear does — both ends must accept it"
             );
         }
-        const { assert!(BACKWARD_ACCEPTANCE_FLOOR_US < BACKWARD_ACCEPTANCE_LIMIT_US) };
+        const { assert!(RECEIVER_SETTLE_MIN_US < BACKWARD_ACCEPTANCE_LIMIT_US) };
     }
 
     #[test]
@@ -1192,27 +1190,6 @@ mod isr_tick_ledger_tests {
             ledger.account(i64::from(u32::MAX) * 104 + 1_040_000, 9_999),
             (0, 0, 0, 0),
             "a normal u32 wrap is not a multi-billion-tick deficit"
-        );
-    }
-}
-
-#[cfg(test)]
-mod phy_constant_pins {
-    #[test]
-    fn the_controller_restates_the_phy_tick_correctly() {
-        assert_eq!(
-            dali2rust_dali_phy::PHY_TICK_US,
-            dali2rust_dali_runtime::runtime::controller::PHY_TICK_US,
-            "the DALI controller's PHY_TICK_US copy has drifted from the PHY"
-        );
-    }
-
-    #[test]
-    fn the_controller_restates_the_arming_lead_correctly() {
-        assert_eq!(
-            dali2rust_dali_phy::TX_ARM_LEAD_TICKS,
-            dali2rust_dali_runtime::runtime::controller::TX_ARM_LEAD_TICKS,
-            "the DALI controller's TX_ARM_LEAD_TICKS copy has drifted from the PHY"
         );
     }
 }

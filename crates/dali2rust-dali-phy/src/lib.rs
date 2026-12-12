@@ -35,7 +35,7 @@ pub use answer_table::{
 pub use backward_window::{
     answer_gate, AnswerGate, ANSWER_ARM_LEAD_TICKS, ANSWER_ARM_MAX_IDLE_TICKS,
     ANSWER_ARM_TARGET_IDLE_TICKS, BACKWARD_DATA_BITS, BACKWARD_MAX_US, BACKWARD_MIN_US,
-    BACKWARD_RECEIVE_MIN_TICKS, BACKWARD_RECEIVE_MIN_US, BACKWARD_TARGET_US,
+    BACKWARD_RECEIVE_MIN_TICKS, BACKWARD_TARGET_US, RECEIVER_SETTLE_MIN_US,
 };
 pub use command::{AtomicCommandCell, ExchangeId, TxCommand, TxGates, WindowClose, WindowId};
 pub use cpu::{isr_core_id, ISR_CORE_ID};

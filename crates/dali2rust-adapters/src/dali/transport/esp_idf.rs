@@ -26,8 +26,8 @@ use dali2rust_dali_phy::{
     dali_phy_alarm_isr, frame_length_class, settle_ticks_on_wire, ExchangeId, FrameLengthClass,
     HalfBitBuffer, PhyIsrCore, RegisterGpio, RxCompletedEvent, SessionEvent, TxGates,
     WindowClose, WindowId,
-    BUS_POWER_DOWN_TICKS, MIN_SAMPLES_FOR_DECODE, PHY_TICK_US, RX_RING_CAP, TABLE_MAX_AGE_TICKS,
-    TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS,
+    BUS_POWER_DOWN_TICKS, MIN_SAMPLES_FOR_DECODE, PHY_TICK_US, RECEIVER_SETTLE_MIN_US, RX_RING_CAP,
+    TABLE_MAX_AGE_TICKS, TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS,
 };
 
 use super::bus_unit_wire::{sniffed_unit_frame, Capture, TickClock, UnitReports, UnitTap};
@@ -41,7 +41,7 @@ use crate::dali::transport::{
     classify_tx_event, classify_undecodable_in_window, collision_restart_gate,
     foreign_forward_outcome, settle_then_close, sniffed_is_new_foreign_activity, BackwardCause,
     BackwardTiming, BackwardWindow, BusyCause, GiveUp, busy_cause_of_backward, note_busy_cause,
-    TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally, BACKWARD_ACCEPTANCE_FLOOR_US,
+    TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally,
     BACKWARD_ACCEPTANCE_LIMIT_US,
 };
 use dali2rust_dali_codec::codec::{encode_forward16_raw, encode_forward24_raw};
@@ -696,7 +696,7 @@ impl EspIdfDaliTransport {
                 "DALI PHY RX: frame arrived {} ticks after ours — below the \
                  IEC 62386-101 Table 20 floor ({} us), counted as foreign",
                 ev.pre_idle_ticks,
-                BACKWARD_ACCEPTANCE_FLOOR_US
+                RECEIVER_SETTLE_MIN_US
             );
             return Some(TransferOutcome::ForeignInWindow);
         }

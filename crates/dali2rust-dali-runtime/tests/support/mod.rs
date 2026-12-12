@@ -15,7 +15,6 @@ use dali2rust_contracts::msg::{
     DaliTargetScope, ErrorCode, LightSetpoint, MemoryBankReadPreset, OperationWorkerSignal,
     OperationWorkerSignalEvent, Origin, PowerState,
 };
-use dali2rust_dali_runtime::runtime::controller::{PHY_TICK_US, TX_ARM_LEAD_TICKS};
 use dali2rust_dali_runtime::{
     spawn_dali_worker, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
     DALI_WORKER_HANDLED_COMMANDS,
@@ -27,7 +26,7 @@ use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::{
     AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
-use dali2rust_platform::dali::{DaliTransport, WireActivity};
+use dali2rust_platform::dali::{DaliTransport, WireActivity, PHY_TICK_US, TX_ARM_LEAD_TICKS};
 use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_test_support::{hold_the_events_ingress_full, try_wait_until};
 
