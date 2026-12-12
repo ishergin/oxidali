@@ -25,6 +25,7 @@ pub mod phy_interrupt;
 
 use dali2rust_dali_codec::rx_decode::{RxDecode, SniffedFrame};
 use dali2rust_dali_phy::isr::BUS_FAILURE_POWER_DOWN;
+use dali2rust_domain::dali::dev103::bus_unit::is_newer;
 use dali2rust_dali_phy::{
     restart_gate_for, RxCompletedEvent, SessionEvent, WindowClose, WindowId,
     BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US,
@@ -229,10 +230,16 @@ fn left_by_the_interrupt(window: &mut impl BackwardWindow) -> GiveUp {
     window.take_late_outcome().map_or(GiveUp::Silent, GiveUp::Named)
 }
 
-pub fn sniffed_is_new_foreign_activity(ev: &RxCompletedEvent, frame: SniffedFrame) -> bool {
+pub fn sniffed_is_new_foreign_activity(
+    ev: &RxCompletedEvent,
+    frame: SniffedFrame,
+    exchange_floor: u32,
+) -> bool {
     !ev.reported_to_session
+        && is_newer(ev.sniff_seq, exchange_floor)
         && matches!(frame, SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_))
 }
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxAttemptOutcome {
@@ -573,18 +580,32 @@ mod settle_then_close_tests {
 
     #[test]
     fn a_sniffed_forward_frame_is_foreign_activity_once() {
-        let fresh = RxCompletedEvent::new();
-        let reported = RxCompletedEvent { reported_to_session: true, ..RxCompletedEvent::new() };
+        let fresh = RxCompletedEvent { sniff_seq: 1, ..RxCompletedEvent::new() };
+        let reported = RxCompletedEvent { reported_to_session: true, ..fresh.clone() };
         for frame in [SniffedFrame::Forward16(0x1390), SniffedFrame::Forward24([0xFF, 0xFE, 0x3D])] {
-            assert!(sniffed_is_new_foreign_activity(&fresh, frame));
+            assert!(sniffed_is_new_foreign_activity(&fresh, frame, 0));
             assert!(
-                !sniffed_is_new_foreign_activity(&reported, frame),
+                !sniffed_is_new_foreign_activity(&reported, frame, 0),
                 "the session that saw it in its window has already counted it"
             );
         }
         for frame in [SniffedFrame::Backward8(0xFF), SniffedFrame::DecodeFailed] {
-            assert!(!sniffed_is_new_foreign_activity(&fresh, frame));
+            assert!(!sniffed_is_new_foreign_activity(&fresh, frame, 0));
         }
+    }
+
+    #[test]
+    fn a_frame_that_ended_before_the_exchange_opened_is_not_its_foreign_activity() {
+        let frame = SniffedFrame::Forward16(0x1390);
+        let capture = |sniff_seq| RxCompletedEvent { sniff_seq, ..RxCompletedEvent::new() };
+        assert!(
+            !sniffed_is_new_foreign_activity(&capture(7), frame, 7),
+            "captured before the exchange opened, however late the sniffer decodes it"
+        );
+        assert!(!sniffed_is_new_foreign_activity(&capture(6), frame, 7));
+        assert!(sniffed_is_new_foreign_activity(&capture(8), frame, 7), "captured during it");
+        assert!(sniffed_is_new_foreign_activity(&capture(0), frame, u32::MAX), "across the wrap");
+        assert!(!sniffed_is_new_foreign_activity(&capture(u32::MAX), frame, 0), "behind the wrap");
     }
 
     #[test]

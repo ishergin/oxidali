@@ -168,6 +168,7 @@ struct TransportInner {
     _tx_pin: PinDriver<'static, Output>,
     _rx_pin: PinDriver<'static, Input>,
     foreign_activity: AtomicU32,
+    exchange_floor: AtomicU32,
     last_tx_settle_ticks: AtomicU32,
     last_tx_sniff_seq: AtomicU32,
     captures_between_last_two_tx: AtomicU32,
@@ -415,6 +416,7 @@ impl EspIdfDaliTransport {
     }
 
     fn prepare_session_exchange(p: Inner) -> Result<ExchangeId, EspIdfDaliError> {
+        p.get().exchange_floor.store(p.get().isr.latest_capture(), Ordering::Release);
         let pending = p.get().cancel_unacknowledged.load(Ordering::Acquire);
         if pending != 0 {
             let cancelled = ExchangeId(pending);
@@ -882,6 +884,7 @@ impl EspIdfDaliTransport {
                 _tx_pin: tx,
                 _rx_pin: rx,
                 foreign_activity: AtomicU32::new(0),
+                exchange_floor: AtomicU32::new(0),
                 last_tx_settle_ticks: AtomicU32::new(TX_SETTLE_UNMEASURED),
                 last_tx_sniff_seq: AtomicU32::new(0),
                 captures_between_last_two_tx: AtomicU32::new(0),
@@ -1552,7 +1555,8 @@ fn dispatch_sniffed_capture(
     decoded: SniffedDecode,
     diagnostics: &mut SnifferDiagnostics,
 ) {
-    if sniffed_is_new_foreign_activity(ev, decoded.frame) {
+    let floor = inner.get().exchange_floor.load(Ordering::Acquire);
+    if sniffed_is_new_foreign_activity(ev, decoded.frame, floor) {
         note_foreign_activity(inner);
     }
     match decoded.frame {
