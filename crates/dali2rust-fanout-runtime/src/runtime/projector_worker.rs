@@ -34,6 +34,25 @@ pub struct ProjectorCounters {
     pub transitions_expanded: AtomicU32,
     pub publish_failed: AtomicU32,
     pub ignored_events: AtomicU32,
+    pub ignored_nothing_to_project: AtomicU32,
+    pub ignored_unresolved: AtomicU32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IgnoredCause {
+    NothingToProject,
+    Unresolved,
+}
+
+impl ProjectorCounters {
+    pub fn note_ignored(&self, cause: IgnoredCause) {
+        let part = match cause {
+            IgnoredCause::NothingToProject => &self.ignored_nothing_to_project,
+            IgnoredCause::Unresolved => &self.ignored_unresolved,
+        };
+        part.fetch_add(1, Ordering::Relaxed);
+        self.ignored_events.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 const PENDING_OBSERVED_FACTS: usize = 4;
@@ -194,7 +213,7 @@ dali2rust_contracts::dispatch_bus_events! {
         corr: u64,
     );
     payload = payload;
-    ignored = { counters.ignored_events.fetch_add(1, Ordering::Relaxed); };
+    ignored = { counters.note_ignored(IgnoredCause::NothingToProject); };
     DaliTargetStateAppliedEvent(body) =>
         handle_target_state_applied(publisher, bus_id, read_port, counters, corr, body),
     DaliSceneRecalledEvent(body) =>
@@ -416,7 +435,7 @@ fn handle_target_state_applied(
                 observed_at_mono_ms: Some(body.applied_at_mono_ms),
             }),
             None => {
-                counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+                counters.note_ignored(IgnoredCause::Unresolved);
             }
         },
         DaliTargetScope::Broadcast => {
@@ -431,7 +450,7 @@ fn handle_target_state_applied(
             });
         }
         DaliTargetScope::AddressRange => {
-            counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+            counters.note_ignored(IgnoredCause::Unresolved);
         }
     }
 }
@@ -483,11 +502,11 @@ fn expand_group(
     exp: GroupExpansion<'_>,
 ) {
     let Some(snapshot) = read_port.group_apply_snapshot(exp.registry_adapter_id) else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::Unresolved);
         return;
     };
     let Some(bit) = group_mask_bit(exp.group_id) else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::Unresolved);
         return;
     };
     let mut pace = ExpansionPace::new();
@@ -586,7 +605,7 @@ fn expand_scene_recall(
 ) {
     let Some(snapshot) = read_port.scene_apply_snapshot(exp.registry_adapter_id, exp.scene_id)
     else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::Unresolved);
         return;
     };
     let Ok(member_mask) =
@@ -652,7 +671,7 @@ fn resolve_member_mask(
             match applied_group_members(read_port, registry_adapter_id, group_id) {
                 Some(members) => Ok(Some(members)),
                 None => {
-                    counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+                    counters.note_ignored(IgnoredCause::Unresolved);
                     Err(())
                 }
             }
@@ -699,7 +718,7 @@ fn handle_scene_recalled(
         return;
     }
     let Some((group_id, short_address)) = recalled_reach(body) else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::Unresolved);
         return;
     };
     expand_scene_recall(
@@ -788,38 +807,31 @@ struct TransitionFact {
 fn transition_members(
     read_port: &dyn ProjectorReadPort,
     body: &TransitionTarget,
-) -> Vec<(Option<u8>, Option<u8>)> {
+) -> Option<Vec<(Option<u8>, Option<u8>)>> {
     let aid = body.registry_adapter_id;
     match body.scope {
-        DaliTargetScope::Short => match body.short_address {
-            Some(short) => vec![(None, Some(short))],
-            None => Vec::new(),
-        },
-        DaliTargetScope::Group => match body.group_id.and_then(group_mask_bit) {
-            Some(bit) => read_port
-                .group_apply_snapshot(aid)
-                .map(|snapshot| {
-                    snapshot
-                        .rows
-                        .iter()
-                        .filter(|row| row.applied_groups_mask & bit != 0)
-                        .map(|row| (Some(row.virtual_lamp_id), None))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            None => Vec::new(),
-        },
-        DaliTargetScope::Broadcast => read_port
-            .list_virtual_lamp_capability_views(aid)
-            .into_iter()
-            .filter(|view| view.binding_short.is_some())
-            .map(|view| (Some(view.virtual_lamp_id), None))
-            .collect(),
-        DaliTargetScope::VirtualLamp => body
-            .virtual_lamp_id
-            .map(|vl| vec![(Some(vl), body.short_address)])
-            .unwrap_or_default(),
-        DaliTargetScope::AddressRange => Vec::new(),
+        DaliTargetScope::Short => body.short_address.map(|short| vec![(None, Some(short))]),
+        DaliTargetScope::Group => {
+            let bit = body.group_id.and_then(group_mask_bit)?;
+            read_port.group_apply_snapshot(aid).map(|snapshot| {
+                snapshot
+                    .rows
+                    .iter()
+                    .filter(|row| row.applied_groups_mask & bit != 0)
+                    .map(|row| (Some(row.virtual_lamp_id), None))
+                    .collect()
+            })
+        }
+        DaliTargetScope::Broadcast => Some(
+            read_port
+                .list_virtual_lamp_capability_views(aid)
+                .into_iter()
+                .filter(|view| view.binding_short.is_some())
+                .map(|view| (Some(view.virtual_lamp_id), None))
+                .collect(),
+        ),
+        DaliTargetScope::VirtualLamp => body.virtual_lamp_id.map(|vl| vec![(Some(vl), body.short_address)]),
+        DaliTargetScope::AddressRange => None,
     }
 }
 
@@ -832,7 +844,7 @@ fn handle_observed_level_transition(
     body: &DaliObservedFrameEvent,
 ) {
     let Some(transition) = body.level_transition else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     };
     expand_transition(publisher, bus_id, read_port, counters, TransitionFact {
@@ -886,9 +898,12 @@ fn expand_transition(
     counters: &Arc<ProjectorCounters>,
     fact: TransitionFact,
 ) {
-    let members = transition_members(read_port, &fact.target);
+    let Some(members) = transition_members(read_port, &fact.target) else {
+        counters.note_ignored(IgnoredCause::Unresolved);
+        return;
+    };
     if members.is_empty() {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     }
     let mut pace = ExpansionPace::new();
@@ -917,7 +932,7 @@ fn handle_observed_target_state(
     body: &DaliObservedFrameEvent,
 ) {
     let Some(setpoint) = body.setpoint.as_ref() else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     };
     match body.scope {
@@ -926,14 +941,14 @@ fn handle_observed_target_state(
                 observed_short_fact(publisher, bus_id, read_port, counters, body, short, setpoint)
             }
             None => {
-                counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+                counters.note_ignored(IgnoredCause::Unresolved);
             }
         },
         DaliTargetScope::Group | DaliTargetScope::Broadcast => {
             observed_mass_fact(publisher, bus_id, read_port, counters, body, setpoint);
         }
         DaliTargetScope::VirtualLamp | DaliTargetScope::AddressRange => {
-            counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+            counters.note_ignored(IgnoredCause::Unresolved);
         }
     }
 }
@@ -949,7 +964,7 @@ fn observed_mass_fact(
     let last_dapc_source = body.dapc_observed.then_some(LastDapcSource::Group);
     if body.scope == DaliTargetScope::Group {
         let Some(group_id) = body.group_id else {
-            counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+            counters.note_ignored(IgnoredCause::Unresolved);
             return;
         };
         expand_group(publisher, bus_id, read_port, counters, GroupExpansion {
@@ -1016,7 +1031,7 @@ fn handle_read_outcomes(
     body: &DaliAttributeReadOutcomesEvent,
 ) {
     if !body.any_section_absent() {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     }
     publish_fact(
@@ -1050,7 +1065,7 @@ fn handle_runtime_status_chunk(
     read_started_mono_ms: u32,
 ) {
     let Some(setpoint) = setpoint else {
-        counters.ignored_events.fetch_add(1, Ordering::Relaxed);
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     };
     publish_fact(
@@ -1070,4 +1085,23 @@ fn handle_runtime_status_chunk(
             observed_at_mono_ms: Some(read_started_mono_ms),
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_ignored_cause_adds_to_its_own_part_and_the_parts_sum_to_the_total() {
+        for (cause, expected) in [(IgnoredCause::NothingToProject, (1, 0)), (IgnoredCause::Unresolved, (0, 1))] {
+            let counters = ProjectorCounters::default();
+            counters.note_ignored(cause);
+            let parts = (
+                counters.ignored_nothing_to_project.load(Ordering::Relaxed),
+                counters.ignored_unresolved.load(Ordering::Relaxed),
+            );
+            assert_eq!(parts, expected, "{cause:?}");
+            assert_eq!(counters.ignored_events.load(Ordering::Relaxed), parts.0 + parts.1, "{cause:?}");
+        }
+    }
 }

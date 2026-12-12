@@ -12,6 +12,7 @@ pub enum RouteKey {
     TimeSet,
     Diagnostics,
     Stats,
+    StatsCauses,
     AdaptersList,
     AdapterGet,
     DaliCommand,
@@ -154,6 +155,7 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::TimeSet, HttpMethod::Put, "/api/v1/time"),
     (RouteKey::Diagnostics, HttpMethod::Get, "/api/v1/diagnostics"),
     (RouteKey::Stats, HttpMethod::Get, "/api/v1/stats"),
+    (RouteKey::StatsCauses, HttpMethod::Get, "/api/v1/stats/causes"),
     (RouteKey::AdaptersList, HttpMethod::Get, "/api/v1/adapters"),
     (RouteKey::AdapterGet, HttpMethod::Get, "/api/v1/adapters/{id}"),
     (RouteKey::DaliCommand, HttpMethod::Post, "/api/v1/dali/command"),
@@ -735,7 +737,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 139, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 140, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

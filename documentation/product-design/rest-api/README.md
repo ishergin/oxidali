@@ -70,6 +70,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Config transfer](resources/config-transfer.md) | `/config/slices[/{slice}]` |
 | [Firmware](resources/firmware.md) | `/firmware`, `/firmware/updates` |
 | [Stats](resources/stats.md) | `/stats` |
+| [Stats — causes](resources/stats-causes.md) | `/stats/causes` |
 | [Diagnostics](resources/diagnostics.md) | `/diagnostics` |
 | [Diagnostic DALI](resources/diagnostic-dali.md) | `/dali/command`, `/dali/level`, `/dali/raw` |
 | [WebSocket](resources/websocket.md) ([payloads](resources/websocket-payloads.md)) | `/ws` |

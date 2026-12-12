@@ -1,13 +1,16 @@
 # Модуль stats
 
 Продуктовая статистика `GET /api/v1/stats`: компактный снимок поверх счётчиков,
-которые рантаймы ведут в памяти. Отдельного потока нет, на шину ничего не публикуется.
+которые рантаймы ведут в памяти, и `GET /api/v1/stats/causes` — части тех из них, что
+разбиты по причинам. Отдельного потока нет, на шину ничего не публикуется.
 
-Границы: блоки, DTO и правила чтения — [`../../rest-api/resources/stats.md`](../../rest-api/resources/stats.md);
+Границы: блоки, DTO и правила чтения — [`../../rest-api/resources/stats.md`](../../rest-api/resources/stats.md)
+и [`../../rest-api/resources/stats-causes.md`](../../rest-api/resources/stats-causes.md);
 сырые счётчики по путям — [`../../rest-api/resources/diagnostics.md`](../../rest-api/resources/diagnostics.md);
 как счётчик доходит до поверхности и куда идёт новый —
 [`../../../architecture/04-contracts-and-api-bridge.md`](../../../architecture/04-contracts-and-api-bridge.md)
-§Counter surface. Код — хендлер в `dali2rust-api`, DTO в `dali2rust-views` (`stats_state`), мост к
+§Counter surface. Код — хендлеры в `dali2rust-api`, DTO в `dali2rust-views` (`stats_state`,
+`stats_causes_state`), мост к
 счётчикам — композиция `dali2rust-adapters`.
 
 ## Правила
@@ -16,6 +19,9 @@
   шина его не несёт, и объявленный `StatsReportedEvent` издателя не имеет.
   WebSocket-канал `stats` — тот же снимок по таймеру.
 - **Инкремент без блокировок** (`AtomicU32`), снимок — relaxed-чтение.
+- **Счётчик с причинами считается одной функцией** его рантайма, которая прибавляет к
+  родителю и ровно к одной части. Исключение — занятость линии: родителя считает
+  контроллер, причину знает только транспорт, и он отмечает её на границе обмена.
 - Статистика волатильна: не персистится, историей не хранится и реестр не мутирует.
 
 ## Тесты

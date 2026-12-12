@@ -1599,6 +1599,42 @@ export type StatsHcl = {
   ticks_cut_total: number
 }
 
+export type StatsBusBusyCauses = {
+  rejected_total: number
+  voided_total: number
+  acquire_deadline_total: number
+  power_down_total: number
+}
+
+export type StatsRunAbortCauses = {
+  ended_total: number
+  deadline_total: number
+  closed_total: number
+}
+
+export type StatsOperationFailureCauses = {
+  undelivered_total: number
+  reported_total: number
+}
+
+export type StatsProbeEndingCauses = {
+  refused_total: number
+  no_verdict_total: number
+}
+
+export type StatsIgnoredEventCauses = {
+  nothing_to_project_total: number
+  unresolved_total: number
+}
+
+export interface StatsCauses {
+  dali_bus_busy: StatsBusBusyCauses
+  apply_runs_aborted: StatsRunAbortCauses
+  operations_failed: StatsOperationFailureCauses
+  health_probes: StatsProbeEndingCauses
+  projector_ignored: StatsIgnoredEventCauses
+}
+
 export type StatsCluster = {
   datagrams_sent_total: number
   send_failures_total: number

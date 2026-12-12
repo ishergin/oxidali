@@ -156,6 +156,10 @@ pub struct DaliWireCounters {
     pub bus_releases: core::sync::atomic::AtomicU32,
 
     pub bus_acquire_timeout: core::sync::atomic::AtomicU32,
+    pub bus_busy_rejected: core::sync::atomic::AtomicU32,
+    pub bus_busy_voided: core::sync::atomic::AtomicU32,
+    pub bus_busy_acquire_deadline: core::sync::atomic::AtomicU32,
+    pub bus_busy_power_down: core::sync::atomic::AtomicU32,
     pub collisions: core::sync::atomic::AtomicU32,
     // IEC 62386-101 §9.1.4
     pub collision_restarts: core::sync::atomic::AtomicU32,

@@ -40,7 +40,7 @@ use crate::dali::transport::{
     arrived_too_early_for_a_backward_frame, arrived_too_late_for_a_backward_frame, backward_timing,
     classify_tx_event, classify_undecodable_in_window, collision_restart_gate,
     foreign_forward_outcome, settle_then_close, sniffed_is_new_foreign_activity, BackwardCause,
-    BackwardTiming, BackwardWindow, GiveUp,
+    BackwardTiming, BackwardWindow, BusyCause, GiveUp, busy_cause_of_backward, note_busy_cause,
     TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally, BACKWARD_ACCEPTANCE_FLOOR_US,
     BACKWARD_ACCEPTANCE_LIMIT_US,
 };
@@ -470,7 +470,7 @@ impl EspIdfDaliTransport {
                 || !Self::wait_for_notification_or_deadline(p, deadline)
             {
                 Self::cancel_keeping_verdict(p);
-                return Ok(TxAttemptOutcome::BusBusy);
+                return Ok(TxAttemptOutcome::BusBusy(BusyCause::AcquireDeadline));
             }
         }
     }
@@ -540,6 +540,22 @@ impl EspIdfDaliTransport {
         let previous = p.get().last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel);
         p.get().captures_between_last_two_tx
             .store(sniff_seq.wrapping_sub(previous), Ordering::Release);
+    }
+
+    fn bus_busy(p: Inner, cause: BusyCause) -> TransferOutcome {
+        if let Some(w) = p.get().wire_counters.get() {
+            note_busy_cause(w, cause);
+        }
+        TransferOutcome::BusBusy
+    }
+
+    fn exchange_backward_outcome(
+        p: Inner,
+        forward_frame: Option<u16>,
+        window: WindowId,
+    ) -> Result<TransferOutcome, EspIdfDaliError> {
+        let outcome = Self::do_receive_backward_outcome(p, forward_frame, window)?;
+        Ok(busy_cause_of_backward(outcome).map_or(outcome, |cause| Self::bus_busy(p, cause)))
     }
 
     fn backward_window_has_closed(p: Inner) -> bool {
@@ -925,12 +941,12 @@ impl DaliTransport for EspIdfDaliTransport {
         )
         .map_err(Frame24Error::Transport)?;
         match attempt {
-            TxAttemptOutcome::BusBusy => Ok(TransferOutcome::BusBusy),
+            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
             TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
                 if expects_backward {
-                    Self::do_receive_backward_outcome(p, None, window)
+                    Self::exchange_backward_outcome(p, None, window)
                         .map_err(Frame24Error::Transport)
                 } else {
                     Ok(TransferOutcome::NoAnswer)
@@ -1020,12 +1036,12 @@ impl DaliTransport for EspIdfDaliTransport {
             expects_backward,
             min_idle_ticks,
         )? {
-            TxAttemptOutcome::BusBusy => Ok(TransferOutcome::BusBusy),
+            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
             TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
                 if expects_backward {
-                    Self::do_receive_backward_outcome(p, Some(frame), window)
+                    Self::exchange_backward_outcome(p, Some(frame), window)
                 } else {
                     Ok(TransferOutcome::NoAnswer)
                 }

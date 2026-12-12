@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 use crate::DaliWorld;
 use dali2rust_bus::BusConfig;
 
-// BUS-013 BUS-014 BUS-016 CONT-001 SYS-247 DIAG-102 DIAG-104 DIAG-108 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-117 DIAG-150 DIAG-031 SYS-001 SYS-002 SYS-003 SYS-004 SYS-005 SYS-007 SYS-011 SYS-012 SYS-017 DIAG-120 DIAG-121 DIAG-122 DIAG-130 DIAG-131 DIAG-132 DIAG-140 DIAG-400 DIAG-401 DIAG-404 STATS-003 STATS-010 WS-044
+// BUS-013 BUS-014 BUS-016 CONT-001 SYS-247 DIAG-102 DIAG-104 DIAG-108 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-117 DIAG-150 DIAG-031 SYS-001 SYS-002 SYS-003 SYS-004 SYS-005 SYS-007 SYS-011 SYS-012 SYS-017 DIAG-120 DIAG-121 DIAG-122 DIAG-130 DIAG-131 DIAG-132 DIAG-140 DIAG-400 DIAG-401 DIAG-404 STATS-003 STATS-010 WS-044 STATS-011
 #[given(regex = r"a DALI mock transport with response (\d+)")]
 async fn given_mock_transport_with_response(world: &mut DaliWorld, response: u64) {
     world.dali_mock().lock().unwrap().clear();
@@ -363,7 +363,7 @@ async fn json_response_success(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044 DIAG-408
+// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044 DIAG-408 STATS-011
 #[when(regex = r"I send a JSON raw command with frame (\d+) and expects_backward (true|false)")]
 async fn send_json_raw_command(world: &mut DaliWorld, frame: u64, expects_backward: String) {
     let expects = expects_backward == "true";

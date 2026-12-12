@@ -26,9 +26,33 @@ pub struct ApplyOrchestratorCounters {
     pub outcome_timeouts: AtomicU32,
     pub ingress_backoffs: AtomicU32,
     pub runs_aborted: AtomicU32,
+    pub runs_aborted_ended: AtomicU32,
+    pub runs_aborted_deadline: AtomicU32,
+    pub runs_aborted_closed: AtomicU32,
     pub ignored_commands: AtomicU32,
     pub terminal_signal_publish_failed: AtomicU32,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbortCause {
+    Ended,
+    Deadline,
+    Closed,
+}
+
+impl ApplyOrchestratorCounters {
+    pub fn note_aborted(&self, cause: AbortCause) {
+        let part = match cause {
+            AbortCause::Ended => &self.runs_aborted_ended,
+            AbortCause::Deadline => &self.runs_aborted_deadline,
+            AbortCause::Closed => &self.runs_aborted_closed,
+        };
+        part.fetch_add(1, Ordering::Relaxed);
+        self.runs_aborted.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub(crate) type Failure = Option<(ErrorCode, String)>;
 
 pub(crate) trait PacedCell: Copy {
     const OUTCOME_EVENT: &'static str;
@@ -49,7 +73,7 @@ pub(crate) trait PacedCell: Copy {
 pub(crate) enum CellWait {
     Done { hard_error: Option<(ErrorCode, String)> },
     TimedOut,
-    Aborted,
+    Aborted(AbortCause),
 }
 
 pub(crate) enum WaitStep {
@@ -110,15 +134,15 @@ pub(crate) fn execute_apply<C: PacedCell>(run: &RunState<'_>, diff: Option<Vec<C
         return;
     };
     if run.operation_is_terminal() {
-        run.counters.runs_aborted.fetch_add(1, Ordering::Relaxed);
-        return;
+        return run.counters.note_aborted(AbortCause::Ended);
     }
-    if let Some(hard_error) = pace_cells(run, &diff) {
-        publish_terminal_signal(run, hard_error);
+    match pace_cells(run, &diff) {
+        Ok(hard_error) => publish_terminal_signal(run, hard_error),
+        Err(cause) => run.counters.note_aborted(cause),
     }
 }
 
-pub(crate) fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Option<Option<(ErrorCode, String)>> {
+pub(crate) fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Result<Failure, AbortCause> {
     debug_assert!(
         super::apply_orchestrator_worker::APPLY_ORCHESTRATOR_HANDLED_EVENTS
             .contains(&C::OUTCOME_EVENT),
@@ -144,16 +168,13 @@ pub(crate) fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Option
                 }
                 i += advance;
             }
-            CellWait::Aborted => {
-                run.counters.runs_aborted.fetch_add(1, Ordering::Relaxed);
-                return None;
-            }
+            CellWait::Aborted(cause) => return Err(cause),
             CellWait::TimedOut => {
                 i += advance;
             }
         }
     }
-    Some(hard_error)
+    Ok(hard_error)
 }
 
 fn pace_skip_batch<C: PacedCell>(run: &RunState<'_>, cells: &[C]) -> CellWait {
@@ -242,7 +263,7 @@ fn synthesize_failed_outcome<C: PacedCell>(
         );
     }
     match wait_for_cell_outcome(run, cell) {
-        CellWait::Aborted => CellWait::Aborted,
+        CellWait::Aborted(cause) => CellWait::Aborted(cause),
         _ => CellWait::Done {
             hard_error: Some((ErrorCode::ExecutionFailed, message.to_string())),
         },
@@ -275,10 +296,10 @@ pub(crate) fn pump_events_until(
 ) -> CellWait {
     loop {
         if Instant::now() >= run.deadline {
-            return CellWait::Aborted;
+            return CellWait::Aborted(AbortCause::Deadline);
         }
         if run.operation_is_terminal() {
-            return CellWait::Aborted;
+            return CellWait::Aborted(AbortCause::Ended);
         }
         let remaining = wait_deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -292,7 +313,9 @@ pub(crate) fn pump_events_until(
                 }
                 continue;
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return CellWait::Aborted,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return CellWait::Aborted(AbortCause::Closed)
+            }
         };
         let BusFrame::Event(ev_arc) = frame else {
             continue;
@@ -369,6 +392,35 @@ pub(crate) fn publish_with_backoff(run: &RunState<'_>, channel: BusChannel, fram
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ABORT_CAUSES: [AbortCause; 3] = [AbortCause::Ended, AbortCause::Deadline, AbortCause::Closed];
+
+    fn abort_parts(counters: &ApplyOrchestratorCounters) -> [u32; 3] {
+        [&counters.runs_aborted_ended, &counters.runs_aborted_deadline, &counters.runs_aborted_closed]
+            .map(|part| part.load(Ordering::Relaxed))
+    }
+
+    #[test]
+    fn each_abort_cause_adds_to_its_own_part_and_once_to_the_total() {
+        for (index, cause) in ABORT_CAUSES.into_iter().enumerate() {
+            let counters = ApplyOrchestratorCounters::default();
+            counters.note_aborted(cause);
+            let mut expected = [0; 3];
+            expected[index] = 1;
+            assert_eq!(abort_parts(&counters), expected, "{cause:?}");
+            assert_eq!(counters.runs_aborted.load(Ordering::Relaxed), 1, "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn the_abort_parts_sum_to_the_total() {
+        let counters = ApplyOrchestratorCounters::default();
+        for (repeats, cause) in [(1, AbortCause::Ended), (2, AbortCause::Deadline), (4, AbortCause::Closed)] {
+            (0..repeats).for_each(|_| counters.note_aborted(cause));
+        }
+        assert_eq!(abort_parts(&counters), [1, 2, 4]);
+        assert_eq!(counters.runs_aborted.load(Ordering::Relaxed), abort_parts(&counters).iter().sum::<u32>());
+    }
 
     #[test]
     fn terminal_signal_drop_is_counted() {

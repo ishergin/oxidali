@@ -56,7 +56,7 @@ async fn given_attribute_read_vendor_bank1_script(world: &mut DaliWorld) {
 
 const VENDOR_FORMAT_ID_OFFSET: u8 = 0x11;
 
-// OP-100 PD-150 PD-197 SYS-217 PD-195 PD-196 PD-220 PD-221 PD-230 PERS-005
+// OP-100 PD-150 PD-197 SYS-217 PD-195 PD-196 PD-220 PD-221 PD-230 PERS-005 STATS-012
 #[given("a golden attribute-read identity script for short address 0")]
 async fn given_golden_attribute_read_script(world: &mut DaliWorld) {
     let mock = world.dali_mock().lock().expect("mock lock");
@@ -324,7 +324,7 @@ async fn when_start_attribute_read_profile(world: &mut DaliWorld) {
     );
 }
 
-// OP-100 PD-150 PD-155 PD-197 SYS-217 PD-163 PD-195 PD-196 PD-220 PD-221 PD-230 PERS-005
+// OP-100 PD-150 PD-155 PD-197 SYS-217 PD-163 PD-195 PD-196 PD-220 PD-221 PD-230 PERS-005 STATS-012
 #[when(r#"I start an attribute read for adapter 0 physical device 0 with memory_banks "identity""#)]
 async fn when_start_attribute_read(world: &mut DaliWorld) {
     let body = br#"{"attribute_groups":["runtime_status","common_102","dt8_color"],"memory_banks":"identity"}"#;

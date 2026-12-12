@@ -65,6 +65,10 @@ use dali2rust_views::http::redundancy_settings_state::{
     RedundancySettingsApplyWatch, RedundancySettingsApplyWatchBridge, RedundancySettingsHttpState,
     RedundancySettingsHttpStateBridge,
 };
+use dali2rust_views::http::stats_causes_state::{
+    StatsBusBusyCausesDto, StatsCausesDto, StatsCausesHttpState, StatsIgnoredEventCausesDto,
+    StatsOperationFailureCausesDto, StatsProbeEndingCausesDto, StatsRunAbortCausesDto,
+};
 use dali2rust_views::http::stats_state::{
     StatsBusDto, StatsClusterDto, StatsControllerDto, StatsDaliBackwardDto, StatsDaliConsoleDto, StatsDaliDto,
     StatsDaliReadbackDto, StatsDaliTaskTimingDto, StatsHclDto, StatsHttpState, StatsInputDto,
@@ -535,6 +539,34 @@ declare_counter_mapping! {
         sniffer_dropped_total, logs_lines_total, logs_dropped_total,
     }
 
+    stats_bus_busy_causes_dto(c: dali2rust_platform::dali::DaliWireCounters) -> StatsBusBusyCausesDto {
+        rejected_total <- bus_busy_rejected,
+        voided_total <- bus_busy_voided,
+        acquire_deadline_total <- bus_busy_acquire_deadline,
+        power_down_total <- bus_busy_power_down,
+    }
+
+    stats_run_abort_causes_dto(c: ApplyOrchestratorCounters) -> StatsRunAbortCausesDto {
+        ended_total <- runs_aborted_ended,
+        deadline_total <- runs_aborted_deadline,
+        closed_total <- runs_aborted_closed,
+    }
+
+    stats_operation_failure_causes_dto(c: OperationTrackerCounters) -> StatsOperationFailureCausesDto {
+        undelivered_total <- failed_undelivered,
+        reported_total <- failed_reported,
+    }
+
+    stats_probe_ending_causes_dto(c: dali2rust_poller_runtime::PollerCounters) -> StatsProbeEndingCausesDto {
+        refused_total <- health_probes_refused,
+        no_verdict_total <- health_probes_no_verdict,
+    }
+
+    stats_ignored_event_causes_dto(c: dali2rust_fanout_runtime::ProjectorCounters) -> StatsIgnoredEventCausesDto {
+        nothing_to_project_total <- ignored_nothing_to_project,
+        unresolved_total <- ignored_unresolved,
+    }
+
     mqtt_dto(c: dali2rust_mqtt_runtime::MqttCounters) -> MqttBridgeDto {
         connected = c.is_connected(), connects_total,
         publish_failures_total, commands_received_total, commands_dropped_total,
@@ -816,6 +848,29 @@ impl StatsHttpState for StatsBridge {
         out.cluster.copies_stored_total = registry.cluster_copies_stored.load(Relaxed);
         out.cluster.records_taken_back_total = registry.cluster_records_taken_back.load(Relaxed);
         out.network = self.link.as_ref().map(|l| stats_network_dto(l.stats()));
+    }
+}
+
+pub(crate) struct StatsCausesBridge {
+    counters: RuntimeCounterHandles,
+}
+
+impl StatsCausesBridge {
+    pub(crate) fn new(counters: RuntimeCounterHandles) -> Self {
+        Self { counters }
+    }
+}
+
+impl StatsCausesHttpState for StatsCausesBridge {
+    fn stats_causes_dto(&self) -> StatsCausesDto {
+        let c = &self.counters;
+        StatsCausesDto {
+            dali_bus_busy: stats_bus_busy_causes_dto(&c.dali_wire),
+            apply_runs_aborted: stats_run_abort_causes_dto(&c.apply_orchestrator),
+            operations_failed: stats_operation_failure_causes_dto(&c.operation_tracker),
+            health_probes: stats_probe_ending_causes_dto(&c.poller),
+            projector_ignored: stats_ignored_event_causes_dto(&c.projector),
+        }
     }
 }
 
@@ -2407,6 +2462,49 @@ mod tests {
     const SHORT: u8 = 4;
     const GROUP: u8 = 3;
     const ADAPTERS: u8 = 1;
+
+    #[test]
+    fn every_stats_cause_reads_its_own_part() {
+        let handles = super::RuntimeCounterHandles::default();
+        let parts = [
+            &handles.dali_wire.bus_busy_rejected,
+            &handles.dali_wire.bus_busy_voided,
+            &handles.dali_wire.bus_busy_acquire_deadline,
+            &handles.dali_wire.bus_busy_power_down,
+            &handles.apply_orchestrator.runs_aborted_ended,
+            &handles.apply_orchestrator.runs_aborted_deadline,
+            &handles.apply_orchestrator.runs_aborted_closed,
+            &handles.operation_tracker.failed_undelivered,
+            &handles.operation_tracker.failed_reported,
+            &handles.poller.health_probes_refused,
+            &handles.poller.health_probes_no_verdict,
+            &handles.projector.ignored_nothing_to_project,
+            &handles.projector.ignored_unresolved,
+        ];
+        for (value, part) in (1..).zip(parts) {
+            part.store(value, Relaxed);
+        }
+        let dto = dali2rust_views::http::stats_causes_state::StatsCausesHttpState::stats_causes_dto(
+            &super::StatsCausesBridge::new(handles),
+        );
+        let (busy, aborted, failed) = (dto.dali_bus_busy, dto.apply_runs_aborted, dto.operations_failed);
+        let read = [
+            busy.rejected_total,
+            busy.voided_total,
+            busy.acquire_deadline_total,
+            busy.power_down_total,
+            aborted.ended_total,
+            aborted.deadline_total,
+            aborted.closed_total,
+            failed.undelivered_total,
+            failed.reported_total,
+            dto.health_probes.refused_total,
+            dto.health_probes.no_verdict_total,
+            dto.projector_ignored.nothing_to_project_total,
+            dto.projector_ignored.unresolved_total,
+        ];
+        assert_eq!(read, core::array::from_fn(|index| index as u32 + 1));
+    }
 
     fn cached_lamp(power: PowerState) -> dali2rust_cluster_runtime::lamps::CachedLampView {
         let state = dali2rust_cluster_runtime::frame::LampState {

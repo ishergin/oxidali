@@ -195,13 +195,13 @@ async fn stats_operations_running_is(world: &mut DaliWorld, expected: u64) {
     );
 }
 
-// STATS-010
+// STATS-010 STATS-011
 #[given("I remember the diagnostics bus publish totals")]
 async fn remember_bus_publish_totals(world: &mut DaliWorld) {
     world.remembered_pair = Some(bus_publish_totals(world));
 }
 
-// STATS-010
+// STATS-010 STATS-011
 #[then("the diagnostics bus publish totals should be unchanged")]
 async fn bus_publish_totals_unchanged(world: &mut DaliWorld) {
     let before = world.remembered_pair.expect("remembered publish totals");
@@ -271,4 +271,60 @@ async fn readback_counters_grew(world: &mut DaliWorld, groups: u64, features: u6
         Some(want),
         "each read-back counter grows by what its own workaround did, in its own field: {READBACK_COUNTERS:?}"
     );
+}
+
+const STATS_CAUSES: &str = "/api/v1/stats/causes";
+
+const STATS_CAUSE_FIELDS: [&str; 13] = [
+    "/dali_bus_busy/rejected_total",
+    "/dali_bus_busy/voided_total",
+    "/dali_bus_busy/acquire_deadline_total",
+    "/dali_bus_busy/power_down_total",
+    "/apply_runs_aborted/ended_total",
+    "/apply_runs_aborted/deadline_total",
+    "/apply_runs_aborted/closed_total",
+    "/operations_failed/undelivered_total",
+    "/operations_failed/reported_total",
+    "/health_probes/refused_total",
+    "/health_probes/no_verdict_total",
+    "/projector_ignored/nothing_to_project_total",
+    "/projector_ignored/unresolved_total",
+];
+
+const NOTHING_TO_PROJECT: &str = "/projector_ignored/nothing_to_project_total";
+const UNRESOLVED: &str = "/projector_ignored/unresolved_total";
+
+fn projector_ignored(json: &Value) -> (u64, u64) {
+    (pointer_u64(json, NOTHING_TO_PROJECT), pointer_u64(json, UNRESOLVED))
+}
+
+// STATS-011
+#[then("the JSON response should have every stats cause block")]
+async fn stats_cause_blocks_present(world: &mut DaliWorld) {
+    let json = last_json(world);
+    for field in STATS_CAUSE_FIELDS {
+        assert!(
+            json.pointer(field).map(Value::is_u64).unwrap_or(false),
+            "stats cause {field} must be a number: {json}"
+        );
+    }
+}
+
+// STATS-012
+#[given("I remember the projector's ignored causes")]
+async fn remember_projector_ignored(world: &mut DaliWorld) {
+    let json = super::get_json(world, STATS_CAUSES);
+    world.remembered_pair = Some(projector_ignored(&json));
+}
+
+// STATS-012
+#[then("the projector's ignored events should have grown as nothing to project and not as unresolved")]
+async fn projector_ignored_as_nothing_to_project(world: &mut DaliWorld) {
+    let (nothing_before, unresolved_before) = world.remembered_pair.expect("remembered ignored causes");
+    let port = world.server_port();
+    let read = || crate::steps::polling::fetch_json(port, STATS_CAUSES).map(|json| projector_ignored(&json));
+    try_wait_until(|| read().is_some_and(|(nothing, _)| nothing > nothing_before), STATS_TIMEOUT);
+    let (nothing, unresolved) = read().expect("stats causes");
+    assert!(nothing > nothing_before, "an attribute read with nothing absent has nothing to project: {nothing_before} -> {nothing}");
+    assert_eq!(unresolved, unresolved_before, "the golden gear answered every section; nothing may count as unresolved");
 }

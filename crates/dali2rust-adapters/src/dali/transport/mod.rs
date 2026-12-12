@@ -30,7 +30,7 @@ use dali2rust_dali_phy::{
     restart_gate_for, RxCompletedEvent, SessionEvent, WindowClose, WindowId,
     BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US,
 };
-use dali2rust_platform::dali::TransferOutcome;
+use dali2rust_platform::dali::{DaliWireCounters, TransferOutcome};
 
 pub const WIRE_LOAD_WINDOW_TICKS: u32 = 1_000_000 / PHY_TICK_US;
 
@@ -245,7 +245,30 @@ pub fn sniffed_is_new_foreign_activity(
 pub enum TxAttemptOutcome {
     Sent { pre_idle_ticks: u16, sniff_seq: u32, window: WindowId },
     Collision,
-    BusBusy,
+    BusBusy(BusyCause),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BusyCause {
+    Rejected,
+    Voided,
+    AcquireDeadline,
+    PowerDown,
+}
+
+pub fn note_busy_cause(counters: &DaliWireCounters, cause: BusyCause) {
+    let part = match cause {
+        BusyCause::Rejected => &counters.bus_busy_rejected,
+        BusyCause::Voided => &counters.bus_busy_voided,
+        BusyCause::AcquireDeadline => &counters.bus_busy_acquire_deadline,
+        BusyCause::PowerDown => &counters.bus_busy_power_down,
+    };
+    part.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+// IEC 62386-101 §8.2.1, Table 18
+pub fn busy_cause_of_backward(outcome: TransferOutcome) -> Option<BusyCause> {
+    (outcome == TransferOutcome::BusBusy).then_some(BusyCause::PowerDown)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,8 +291,12 @@ pub fn classify_tx_event(event: &SessionEvent) -> (Option<TxAttemptOutcome>, TxE
             TxEventCause::Completed,
         ),
         SessionEvent::TxCollision => (Some(TxAttemptOutcome::Collision), TxEventCause::Collision),
-        SessionEvent::TxRejected => (Some(TxAttemptOutcome::BusBusy), TxEventCause::Rejected),
-        SessionEvent::TxVoided => (Some(TxAttemptOutcome::BusBusy), TxEventCause::Voided),
+        SessionEvent::TxRejected => {
+            (Some(TxAttemptOutcome::BusBusy(BusyCause::Rejected)), TxEventCause::Rejected)
+        }
+        SessionEvent::TxVoided => {
+            (Some(TxAttemptOutcome::BusBusy(BusyCause::Voided)), TxEventCause::Voided)
+        }
         SessionEvent::RxComplete(_) | SessionEvent::ForeignForward { .. } => {
             (None, TxEventCause::UnexpectedBackward)
         }
@@ -958,12 +985,50 @@ mod outcome_classification_tests {
     fn a_rejected_start_and_a_voided_frame_are_both_bus_busy_for_different_reasons() {
         assert_eq!(
             classified_tx(SessionEvent::TxRejected),
-            (Some(TxAttemptOutcome::BusBusy), TxEventCause::Rejected)
+            (Some(TxAttemptOutcome::BusBusy(BusyCause::Rejected)), TxEventCause::Rejected)
         );
         assert_eq!(
             classified_tx(SessionEvent::TxVoided),
-            (Some(TxAttemptOutcome::BusBusy), TxEventCause::Voided)
+            (Some(TxAttemptOutcome::BusBusy(BusyCause::Voided)), TxEventCause::Voided)
         );
+    }
+
+    const BUSY_CAUSES: [BusyCause; 4] =
+        [BusyCause::Rejected, BusyCause::Voided, BusyCause::AcquireDeadline, BusyCause::PowerDown];
+
+    fn busy_parts(counters: &DaliWireCounters) -> [u32; 4] {
+        [
+            &counters.bus_busy_rejected,
+            &counters.bus_busy_voided,
+            &counters.bus_busy_acquire_deadline,
+            &counters.bus_busy_power_down,
+        ]
+        .map(|part| part.load(core::sync::atomic::Ordering::Relaxed))
+    }
+
+    #[test]
+    fn each_busy_cause_adds_to_its_own_part_and_to_no_other() {
+        for (index, cause) in BUSY_CAUSES.into_iter().enumerate() {
+            let counters = DaliWireCounters::default();
+            note_busy_cause(&counters, cause);
+            let mut expected = [0; 4];
+            expected[index] = 1;
+            assert_eq!(busy_parts(&counters), expected, "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_busy_backward_outcome_names_a_cause_and_it_is_a_power_down() {
+        assert_eq!(busy_cause_of_backward(TransferOutcome::BusBusy), Some(BusyCause::PowerDown));
+        for other in [
+            TransferOutcome::NoAnswer,
+            TransferOutcome::Answer(0),
+            TransferOutcome::Collision,
+            TransferOutcome::ForeignInWindow,
+            TransferOutcome::CorruptedInWindow,
+        ] {
+            assert_eq!(busy_cause_of_backward(other), None, "{other:?}");
+        }
     }
 
     #[test]

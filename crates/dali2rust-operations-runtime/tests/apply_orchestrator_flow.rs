@@ -582,6 +582,11 @@ fn a_run_aborts_when_its_operation_ends_even_with_no_event_to_hear() {
         1,
         "the run must abandon an operation nobody is waiting on"
     );
+    assert_eq!(
+        harness.orchestrator_counters.runs_aborted_ended.load(Ordering::Relaxed),
+        1,
+        "its operation ended: the abort's cause is the ending"
+    );
     let published = harness
         .orchestrator_counters
         .cells_published

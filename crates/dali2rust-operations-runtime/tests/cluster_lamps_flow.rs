@@ -7,7 +7,8 @@ use dali2rust_contracts::msg::{
     fixed_text_32, BusCommandPayload, ClusterBirthMark, ClusterLampsAction, ClusterLampsCommittedEvent,
     ClusterLampsEntry, ClusterLampsExecuteCommand, ClusterLampsRequest, ClusterRecordKind, ClusterRecordRef,
     CommandEnvelope, DaliGroupMembershipProgrammedEvent, DaliGroupPresenceProbedEvent, DaliProgramTarget,
-    FixedText64, GroupMembershipAction, GroupPresence, OperationBeginCommand, OperationKey, OperationType, Origin,
+    ErrorCode, FixedText64, GroupMembershipAction, GroupPresence, OperationBeginCommand, OperationKey, OperationType,
+    OperationWorkerSignalEvent, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
@@ -45,6 +46,7 @@ struct World {
     refusal: Option<&'static str>,
     no_snapshot: bool,
     probe_unanswered: bool,
+    end_on_membership: bool,
     committed: Vec<ClusterLampsEntry>,
     probes: Vec<u8>,
     programmed: Vec<(u8, u8, GroupMembershipAction)>,
@@ -173,6 +175,7 @@ struct Harness {
     publisher: BusPublisher,
     read: OperationTrackerHttpRead,
     stub: Stub,
+    counters: Arc<ApplyOrchestratorCounters>,
 }
 
 fn spawn(world: World) -> Harness {
@@ -192,6 +195,7 @@ fn spawn(world: World) -> Harness {
     let counters = Arc::new(OperationTrackerCounters::default());
     let _ = spawn_operation_tracker_worker(tracker_cmd, tracker_ev, tracker_conf, publisher.clone(), BusId::default(), Arc::clone(&tracker), counters);
     let stub = Stub(Arc::new(Mutex::new(world)));
+    let orchestrator = Arc::new(ApplyOrchestratorCounters::default());
     let ports = ApplyOrchestratorPorts {
         publisher: publisher.clone(),
         bus_id: BusId::default(),
@@ -199,11 +203,11 @@ fn spawn(world: World) -> Harness {
         operations: Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker))),
         lamps: Arc::new(stub.clone()),
         wire: Arc::new(stub.clone()),
-        counters: Arc::new(ApplyOrchestratorCounters::default()),
+        counters: Arc::clone(&orchestrator),
     };
     let _ = spawn_apply_orchestrator_worker(orch_cmd, orch_ev, ports);
     spawn_fakes(fake_cmd, publisher.clone(), stub.clone());
-    Harness { _host: host, publisher, read: OperationTrackerHttpRead(tracker), stub }
+    Harness { _host: host, publisher, read: OperationTrackerHttpRead(tracker), stub, counters: orchestrator }
 }
 
 fn spawn_fakes(rx: BusSubscriberRx, publisher: BusPublisher, stub: Stub) {
@@ -241,6 +245,10 @@ fn answer(publisher: &BusPublisher, stub: &Stub, ce: &CommandEnvelope) {
             let DaliProgramTarget::VirtualLamp { virtual_lamp_id } = program.target else {
                 return;
             };
+            if stub.world().end_on_membership {
+                let ended = OperationWorkerSignalEvent::failed(correlation, ErrorCode::ExecutionFailed, "ended_elsewhere");
+                return publish_event(publisher, correlation, ended);
+            }
             stub.world().programmed.push((virtual_lamp_id, program.group_id, program.action));
             let event = DaliGroupMembershipProgrammedEvent {
                 registry_adapter_id: program.registry_adapter_id,
@@ -403,4 +411,18 @@ fn an_existing_part_is_composed_without_a_probe_and_releasing_it_clears_its_grou
     assert!(world.probes.is_empty());
     let actions: Vec<_> = world.committed.iter().map(|entry| (entry.group, entry.action)).collect();
     assert_eq!(actions, vec![(6, ClusterLampsAction::Compose), (6, ClusterLampsAction::Release)]);
+}
+
+#[test]
+fn a_run_that_ends_while_its_membership_is_written_counts_one_abort() {
+    let harness = spawn(World { end_on_membership: true, ..World::default() });
+    let ended = run(&harness, 9112, LAMPS, false);
+    assert_eq!(ended.status, "failed", "{ended:?}");
+    harness.stub.world().end_on_membership = false;
+    let next = run(&harness, 9113, LAMPS, false);
+    assert_eq!(next.status, "succeeded", "the worker has finished the first run before it starts the second: {next:?}");
+    let aborted = harness.counters.runs_aborted.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(aborted, 1, "one run ended mid-write: one abort, not one per layer it unwound");
+    let ended = harness.counters.runs_aborted_ended.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(ended, 1, "it ended because its operation ended");
 }

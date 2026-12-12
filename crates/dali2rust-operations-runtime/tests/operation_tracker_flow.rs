@@ -267,6 +267,12 @@ fn an_operation_counts_as_in_flight_from_its_acceptance_to_its_ending() {
     wait_until(|| counters.totals().failed == 1, Duration::from_millis(500));
     let totals = counters.totals();
     assert_eq!((totals.accepted, totals.failed, totals.in_flight()), (1, 1, 0));
+    assert_eq!(failed_parts(&counters), (0, 1), "a worker's failure is reported, not undelivered");
+}
+
+fn failed_parts(counters: &OperationTrackerCounters) -> (u32, u32) {
+    let load = |part: &std::sync::atomic::AtomicU32| part.load(std::sync::atomic::Ordering::Acquire);
+    (load(&counters.failed_undelivered), load(&counters.failed_reported))
 }
 
 #[test]
@@ -292,7 +298,7 @@ fn operation_failed_with_worker_error_op002() {
 
 #[test]
 fn a_rejected_delivery_fails_the_operation_instead_of_waiting_out_the_ttl() {
-    let (publisher, tracker, _host) = spawn_harness();
+    let (publisher, tracker, counters, _host) = spawn_harness_with_counters();
     let workflow = 9101;
     publish(
         &publisher,
@@ -348,11 +354,13 @@ fn a_rejected_delivery_fails_the_operation_instead_of_waiting_out_the_ttl() {
         last_error_for(&tracker, "op-rejected"),
         Some(ErrorCode::CommandsIngressOverload)
     );
+    assert_eq!(failed_parts(&counters), (1, 0), "nobody accepted the command: undelivered");
+    assert_eq!(counters.totals().failed, 1);
 }
 
 #[test]
 fn a_rejection_that_arrives_before_the_begin_still_fails_the_operation() {
-    let (publisher, tracker, _host) = spawn_harness();
+    let (publisher, tracker, counters, _host) = spawn_harness_with_counters();
     let workflow = 9111;
     let execute = dali2rust_contracts::bus::command_envelope(
         SOURCE_ID_UNSPECIFIED,
@@ -381,6 +389,7 @@ fn a_rejection_that_arrives_before_the_begin_still_fails_the_operation() {
         "a full orchestrator inbox must not leave the apply accepted for its TTL, \
          holding the 409 gate shut"
     );
+    assert_eq!(failed_parts(&counters), (2, 0), "the sentinel and the parked rejection: both undelivered");
 }
 
 #[test]

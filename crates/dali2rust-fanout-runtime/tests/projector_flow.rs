@@ -408,6 +408,22 @@ fn a_group_level_recall_expands_to_its_members_and_answers_none_of_them() {
 }
 
 #[test]
+fn a_level_recall_on_a_group_without_members_has_nothing_to_project_and_one_without_a_snapshot_is_unresolved() {
+    for (missing, expected, why) in [
+        (false, (1, 0), "the group resolves, it just holds no lamp"),
+        (true, (0, 1), "without the group snapshot the members cannot be named"),
+    ] {
+        let h = spawn_harness(FakeReadPort { group_snapshot_missing: missing, ..FakeReadPort::default() });
+        let mut body = level_recall(DaliTargetScope::Group, RuntimeSource::Api, true);
+        body.group_id = Some(7);
+        publish_event(&h.publisher, 84, body);
+        let counters = Arc::clone(&h.counters);
+        wait_until(move || ignored_parts(&counters) != (0, 0), Duration::from_millis(500));
+        assert_eq!(ignored_parts(&h.counters), expected, "{why}");
+    }
+}
+
+#[test]
 fn applied_color_only_keeps_last_dapc_source_fan015() {
     let h = spawn_harness(FakeReadPort::default());
     let (publisher, tap, _) = (h.publisher.clone(), &h.tap, &h.counters);
@@ -1159,6 +1175,12 @@ fn a_recall_that_names_a_lamp_instead_of_an_address_is_ignored() {
         0,
         "the DALI worker names the address a recall went to; a lamp scope must not read as broadcast"
     );
+    assert_eq!(ignored_parts(counters), (0, 1), "a lamp scope names no address: unresolved");
+}
+
+fn ignored_parts(counters: &ProjectorCounters) -> (u32, u32) {
+    let load = |part: &std::sync::atomic::AtomicU32| part.load(Ordering::Relaxed);
+    (load(&counters.ignored_nothing_to_project), load(&counters.ignored_unresolved))
 }
 
 fn foreign_recall(scope: DaliTargetScope, short_address: u8, group_id: u8) -> DaliSceneRecalledEvent {
@@ -1419,6 +1441,7 @@ fn group_recall_without_a_group_snapshot_is_ignored_not_a_success() {
         Duration::from_millis(500),
     );
     assert_eq!(counters.scene_expansions.load(Ordering::Relaxed), 0);
+    assert_eq!(ignored_parts(counters), (0, 1), "no group snapshot: the members are unresolved");
 }
 
 struct QueuedBurst {
@@ -2003,4 +2026,14 @@ fn only_absence_projects_a_fault_not_a_preempt_or_a_success_fan071() {
             "{outcome:?} must not project a runtime fact"
         );
     }
+}
+
+#[test]
+fn a_read_with_nothing_absent_is_ignored_as_nothing_to_project() {
+    let h = spawn_harness(FakeReadPort::default());
+    let (publisher, tap, counters) = (h.publisher.clone(), &h.tap, &h.counters);
+    publish_event(&publisher, 99, outcomes(17, AttributeGroupReadOutcome::Success));
+    wait_until(|| counters.ignored_events.load(Ordering::Relaxed) >= 1, Duration::from_millis(500));
+    assert_no_more_updates(tap);
+    assert_eq!(ignored_parts(counters), (1, 0), "every section answered: nothing to project");
 }
