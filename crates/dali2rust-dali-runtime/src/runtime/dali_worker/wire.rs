@@ -17,6 +17,23 @@ impl WireFailure {
     }
 }
 
+#[derive(Clone, Copy)]
+enum WireReading {
+    Value(u8),
+    Silent,
+    Violation,
+    Done,
+}
+
+fn reading(response: DaliResponse, expects_backward: bool) -> WireReading {
+    match response {
+        DaliResponse::Answer(value) => WireReading::Value(value),
+        DaliResponse::Violation => WireReading::Violation,
+        DaliResponse::NoAnswer if expects_backward => WireReading::Silent,
+        DaliResponse::NoAnswer => WireReading::Done,
+    }
+}
+
 pub(super) fn process_wire_payload(
     controller: &mut impl DaliApplicationController,
     publisher: &BusPublisher,
@@ -24,20 +41,11 @@ pub(super) fn process_wire_payload(
     pl: &DaliCommandPayload,
     counters: &DaliWorkerCounters,
 ) {
-    let Some((backward_u8, status)) = run_wire_payload(controller, publisher, correlation_id, pl, counters)
-    else {
+    let Some(reading) = run_wire_payload(controller, publisher, correlation_id, pl, counters) else {
         return;
     };
 
-    publish_wire_payload_results(
-        publisher,
-        correlation_id,
-        pl.wire_address,
-        pl.command,
-        backward_u8,
-        status,
-        counters,
-    );
+    publish_wire_payload_results(publisher, correlation_id, pl.wire_address, pl.command, reading, counters);
 }
 
 fn run_wire_payload(
@@ -46,7 +54,7 @@ fn run_wire_payload(
     correlation_id: u64,
     pl: &DaliCommandPayload,
     counters: &DaliWorkerCounters,
-) -> Option<(u8, DeliveryStatus)> {
+) -> Option<WireReading> {
     let result = if pl.raw_mode {
         process_raw_payload(
             controller,
@@ -82,7 +90,7 @@ fn process_raw_payload(
     command: u8,
     repeat_count: u8,
     raw_expects_backward: bool,
-) -> Result<(u8, DeliveryStatus), WireFailure> {
+) -> Result<WireReading, WireFailure> {
     let frame = ForwardFrame::new(wire_address, command);
     let n = repeat_count.max(1);
     let answer = match n {
@@ -104,14 +112,9 @@ fn process_raw_payload(
             })?,
     };
     if raw_expects_backward {
-        match answer {
-            DaliResponse::Answer(value) => Ok((value, DeliveryStatus::Ok)),
-            DaliResponse::Violation | DaliResponse::NoAnswer => {
-                Ok((0, DeliveryStatus::ExecutionFailed))
-            }
-        }
+        Ok(reading(answer, true))
     } else {
-        Ok((0, DeliveryStatus::Ok))
+        Ok(WireReading::Done)
     }
 }
 
@@ -120,21 +123,14 @@ fn process_typed_payload(
     wire_address: u8,
     command: u8,
     repeat_count: u8,
-) -> Result<(u8, DeliveryStatus), WireFailure> {
+) -> Result<WireReading, WireFailure> {
     let cmd = dali_command_from_wire(wire_address, command, repeat_count)
         .map_err(|_| WireFailure::Invalid)?;
 
     let response = controller
         .with_wire_class(Some(command_priority(&cmd)), |c| c.send_command(&cmd))
         .map_err(|error| WireFailure::of(&error))?;
-    let expects_backward = cmd.is_query();
-
-    match response {
-        DaliResponse::Answer(v) => Ok((v, DeliveryStatus::Ok)),
-        DaliResponse::Violation => Ok((0, DeliveryStatus::ExecutionFailed)),
-        DaliResponse::NoAnswer if expects_backward => Ok((0, DeliveryStatus::ExecutionFailed)),
-        DaliResponse::NoAnswer => Ok((0, DeliveryStatus::Ok)),
-    }
+    Ok(reading(response, cmd.is_query()))
 }
 
 fn publish_wire_payload_results(
@@ -142,14 +138,21 @@ fn publish_wire_payload_results(
     correlation_id: u64,
     wire_address: u8,
     command: u8,
-    backward_u8: u8,
-    status: DeliveryStatus,
+    reading: WireReading,
     counters: &DaliWorkerCounters,
 ) {
-    let conf =
-        build_confirmation_envelope(correlation_id, status, backward_u8, SOURCE_ID_UNSPECIFIED);
-    publish_confirmation_typed(publisher, conf, counters);
+    publish_confirmation_typed(publisher, wire_confirmation(correlation_id, reading), counters);
 
     let ev = dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, 0, Some(dali2rust_contracts::msg::Origin::Internal), dali2rust_contracts::msg::DaliEventPayload { wire_address, command, repeat_count: 1 });
     publish_event_typed(publisher, ev);
+}
+
+fn wire_confirmation(correlation_id: u64, reading: WireReading) -> ConfirmationEnvelope {
+    let failed = DeliveryStatus::ExecutionFailed;
+    match reading {
+        WireReading::Value(value) => build_confirmation_envelope(correlation_id, DeliveryStatus::Ok, value, SOURCE_ID_UNSPECIFIED),
+        WireReading::Done => build_confirmation_envelope(correlation_id, DeliveryStatus::Ok, 0, SOURCE_ID_UNSPECIFIED),
+        WireReading::Silent => build_confirmation_envelope(correlation_id, failed, 0, SOURCE_ID_UNSPECIFIED),
+        WireReading::Violation => build_confirmation_envelope_violation(correlation_id, failed, SOURCE_ID_UNSPECIFIED),
+    }
 }

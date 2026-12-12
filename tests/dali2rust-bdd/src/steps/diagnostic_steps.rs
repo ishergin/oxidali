@@ -31,6 +31,15 @@ async fn given_mock_transport_no_response(world: &mut DaliWorld) {
     world.dali_mock().lock().unwrap().clear();
 }
 
+// DIAG-408 DIAG-409
+#[given(regex = r"^the DALI mock transport answers frame 0x([0-9A-Fa-f]{4}) with a violating backward frame$")]
+async fn given_mock_answers_with_a_violating_frame(world: &mut DaliWorld, hex: String) {
+    let frame = u16::from_str_radix(&hex, 16).expect("a 16-bit forward frame");
+    let mock = world.dali_mock().lock().expect("mock lock");
+    mock.clear();
+    mock.expect_forward_frame_corrupted_in_window(frame);
+}
+
 fn json_command_body(wire_address: u8, command: u8) -> Vec<u8> {
     serde_json::to_vec(&DaliCommandRequest { wire_address, command, repeat_count: 1 }).expect("a command body")
 }
@@ -44,7 +53,7 @@ fn wire_for_address_command(address: u8, command: u8) -> u8 {
     }
 }
 
-// CONT-001 SYS-247 DIAG-102 DIAG-103 DIAG-104 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-116 DIAG-117 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-012 SYS-017 SYS-018 BUS-013 BUS-014 BUS-016 DIAG-141
+// CONT-001 SYS-247 DIAG-102 DIAG-103 DIAG-104 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-116 DIAG-117 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-012 SYS-017 SYS-018 BUS-013 BUS-014 BUS-016 DIAG-141 DIAG-409
 #[when(regex = r"I send a JSON DALI command with address (\d+) and command (\d+)")]
 async fn send_dali_command(world: &mut DaliWorld, address: u64, command: u64) {
     let command = command as u8;
@@ -86,7 +95,7 @@ fn parse_json_response(world: &DaliWorld) -> Value {
     serde_json::from_slice(&resp.body).expect("failed to parse JSON response")
 }
 
-// BUS-014 DIAG-102 DIAG-103 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-115 DIAG-116 DIAG-117 DIAG-151 DIAG-152 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-017 SYS-018 DIAG-140 DIAG-150 DIAG-154
+// BUS-014 DIAG-102 DIAG-103 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-115 DIAG-116 DIAG-117 DIAG-151 DIAG-152 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-017 SYS-018 DIAG-140 DIAG-150 DIAG-154 DIAG-409
 #[then(regex = r"the JSON DaliCommandResponse success should be (true|false)")]
 async fn dali_response_success(world: &mut DaliWorld, expected: String) {
     let val = parse_json_response(world);
@@ -100,7 +109,7 @@ async fn dali_response_success(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// DIAG-115 DIAG-117 DIAG-407 DIAG-140
+// DIAG-115 DIAG-117 DIAG-407 DIAG-140 DIAG-409
 #[then(regex = r"the JSON DaliCommandResponse backward_frame should be (\d+)")]
 async fn dali_response_backward_frame(world: &mut DaliWorld, expected: u64) {
     let val = parse_json_response(world);
@@ -340,7 +349,7 @@ async fn send_json_level_command(world: &mut DaliWorld, wire_address: u64, level
     );
 }
 
-// DIAG-120 DIAG-121 DIAG-130 DIAG-131 DIAG-407
+// DIAG-120 DIAG-121 DIAG-130 DIAG-131 DIAG-407 DIAG-408
 #[then(regex = r"the JSON response success should be (true|false)")]
 async fn json_response_success(world: &mut DaliWorld, expected: String) {
     let val = parse_json_response(world);
@@ -354,7 +363,7 @@ async fn json_response_success(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044
+// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044 DIAG-408
 #[when(regex = r"I send a JSON raw command with frame (\d+) and expects_backward (true|false)")]
 async fn send_json_raw_command(world: &mut DaliWorld, frame: u64, expects_backward: String) {
     let expects = expects_backward == "true";
