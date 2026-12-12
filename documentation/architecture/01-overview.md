@@ -92,7 +92,8 @@ flowchart LR
   host ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)).
 - **`ws-runtime`, `mqtt-runtime`, `redundancy-runtime` and `cluster-runtime` depend on
   `views`, not on `api`.** Their JSON is built or parsed in `dali2rust-views` only
-  (`src/ws/`, `src/ha/`, the slice manifest, a relayed request's error answer);
+  (`src/ws/`, `src/ha/`, the slice manifest, a relayed request's error answer, a peer's
+  health version);
   the runtime crates carry pre-serialized strings and typed rows
   ([04](04-contracts-and-api-bridge.md)).
 - **The rule language is three crates.** `rules-model` is the stable contract,
@@ -109,7 +110,7 @@ flowchart LR
 ## Trait placement
 
 - HAL traits → `platform`; DALI and domain traits → `domain`; bus channel traits →
-  `bus`; HTTP traits → `api`; rule-language traits → `rules-model`.
+  `bus`; a view's read ports → `views`; handler traits → `api`; rule-language traits → `rules-model`.
 - No ESP-IDF types in `platform` or `domain`; ESP-only code sits behind
   `#[cfg(target_os = "espidf")]`.
 

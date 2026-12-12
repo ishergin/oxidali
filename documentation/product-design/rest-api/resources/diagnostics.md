@@ -5,7 +5,7 @@
 
 **Границы:** продуктовая сводка — [`stats.md`](stats.md); смысл отдельного счётчика —
 у его воркера в [`../../runtime-modules/`](../../runtime-modules/) и в коде. Форма —
-`DiagnosticsDto` в `dali2rust-api`; её блоки, зеркало TypeScript, чтения HIL/BDD и
+`DiagnosticsDto` в `dali2rust-views`; её блоки, зеркало TypeScript, чтения HIL/BDD и
 таблица ниже сверяются `scripts/verify_counter_surface.py` (по **именам блоков**), а
 наличие каждого блока на экране — `scripts/verify_read_surface.py`. BDD —
 [`diagnostic`](../../../../tests/dali2rust-bdd/features/diagnostic/).

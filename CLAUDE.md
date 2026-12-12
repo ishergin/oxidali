@@ -86,8 +86,8 @@ Composition:
   `MockDaliTransport` / `SimDaliTransport`. Adapters only wire: a worker's logic and
   spawn function live in the runtime crate that owns the slice.
 - The API layer never holds a mutex around the DALI transport.
-- Traits: HAL → `platform`; DALI and domain → `domain`; bus channels → `bus`; HTTP →
-  `api`; rule language → `rules-model`. No ESP-IDF types in `platform` or `domain`;
+- Traits: HAL → `platform`; DALI and domain → `domain`; bus channels → `bus`; read
+  ports of a view → `views`; handlers → `api`; rule language → `rules-model`. No ESP-IDF types in `platform` or `domain`;
   ESP-only code sits behind `#[cfg(target_os = "espidf")]`.
 - There is no input-device runtime: Part 103 commands execute inside `DaliWorker`. A new
   rule language is a new crate and `lang_id`, never an engine change (ADR-016).

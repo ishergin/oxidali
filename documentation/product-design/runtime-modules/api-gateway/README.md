@@ -6,7 +6,8 @@ HTTP-слой контроллера для web UI, внешних клиент�
 Границы: публичный контракт маршрутов — [`../../rest-api/README.md`](../../rest-api/README.md);
 мост подтверждений и корреляция — [`../../../architecture/04-contracts-and-api-bridge.md`](../../../architecture/04-contracts-and-api-bridge.md);
 единственная задача httpd и её стек — [`../../../architecture/02-runtime-and-threading.md`](../../../architecture/02-runtime-and-threading.md).
-Код — `dali2rust-api` (хендлеры, `bus_codec`, JSON), подключение — композиция в
+Код — `dali2rust-api` (маршруты, диспетчер, хендлеры, мост подтверждений) поверх
+`dali2rust-views` (виды ресурсов, `bus_codec`, JSON), подключение — композиция в
 `dali2rust-adapters`.
 
 ## Входы и выходы

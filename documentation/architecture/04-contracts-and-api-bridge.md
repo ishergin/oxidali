@@ -181,8 +181,8 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 ## Counter surface
 
 - A counter is spelled in several places: the `AtomicU32` in its runtime crate, the DTO
-  in `api`, the mapping in `adapters`, the worst-case sample in the DTO's
-  `declare_widest_dtos!` block (measured by `api/src/ws/snapshot.rs`),
+  in `views`, the mapping in `adapters`, the worst-case sample in the DTO's
+  `declare_widest_dtos!` block (measured by `views/src/ws/snapshot.rs`),
   the TypeScript mirror in `web/app/src/api/types.ts`, string keys in the HIL suite and
   BDD steps, and the product-design documents of the resource that carries it. The
   compiler holds only DTO → mapping → sample; `scripts/verify_ts_dto_mirror.py` holds the

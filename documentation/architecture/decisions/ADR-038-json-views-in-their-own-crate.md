@@ -32,10 +32,10 @@ Forces:
   confirmation bridge and the request origin. It depends on `dali2rust-views`; nothing in
   `dali2rust-views` depends on it.
 - The WebSocket hub, the Home Assistant bridge, the cluster and the redundancy runtimes
-  depend on `dali2rust-views` only. The adapters and the firmware, which compose the
-  server, depend on both.
-- Only these two crates depend on `serde_json` outside dev-dependencies; the guardrail
-  names both.
+  depend on `dali2rust-views` only. The adapters, which compose the server, depend on
+  both; the firmware names only the router.
+- Among the host crates and the firmware, only these two depend on `serde_json` outside
+  dev-dependencies; the guardrail names both.
 
 ## Consequences
 

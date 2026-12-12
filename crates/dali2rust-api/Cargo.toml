@@ -1,6 +1,6 @@
 [package]
 name = "dali2rust-api"
-description = "JSON bus codec and HTTP layer"
+description = "HTTP router, dispatcher, handlers and the confirmation bridge"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

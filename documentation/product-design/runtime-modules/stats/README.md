@@ -7,7 +7,7 @@
 сырые счётчики по путям — [`../../rest-api/resources/diagnostics.md`](../../rest-api/resources/diagnostics.md);
 как счётчик доходит до поверхности и куда идёт новый —
 [`../../../architecture/04-contracts-and-api-bridge.md`](../../../architecture/04-contracts-and-api-bridge.md)
-§Counter surface. Код — хендлер и DTO в `dali2rust-api` (`stats_state`), мост к
+§Counter surface. Код — хендлер в `dali2rust-api`, DTO в `dali2rust-views` (`stats_state`), мост к
 счётчикам — композиция `dali2rust-adapters`.
 
 ## Правила

@@ -23,7 +23,7 @@ runtime-состояние. Всё остальное читает его чер
   каждую запись, которую перечитка заменила, объявляет её событием изменения, с
   темпом ([`../../../architecture/06-registry-and-persistence.md`](../../../architecture/06-registry-and-persistence.md)
   §Hydration).
-- **Предоставляет** `RegistryReadPort` и узкие read-порты, поверх которых `dali2rust-api`
+- **Предоставляет** `RegistryReadPort` и узкие read-порты, поверх которых `dali2rust-views`
   и композиция строят мосты `*HttpState`, и счётчики применения (apply-watch) для
   хендлеров настроек и моста Home Assistant.
 

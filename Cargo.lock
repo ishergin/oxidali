@@ -825,7 +825,6 @@ dependencies = [
  "dali2rust-mqtt-runtime",
  "dali2rust-ota-runtime",
  "dali2rust-platform",
- "dali2rust-views",
  "embassy-executor",
  "embuild",
  "esp-idf-svc",
@@ -994,14 +993,12 @@ dependencies = [
 name = "dali2rust-views"
 version = "0.1.0"
 dependencies = [
- "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
  "dali2rust-rules-model",
  "dali2rust-test-support",
- "log",
  "serde",
  "serde_json",
 ]
