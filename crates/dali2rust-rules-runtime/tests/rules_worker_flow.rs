@@ -11,11 +11,15 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::{FailingSliceWrite, HeldSliceWrite};
+use dali2rust_test_support::{
+    recv_event_matching, recv_matching_frame, FailingSliceWrite, HeldSliceWrite,
+};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_runtime::runtime::persistence::{fnv1a32, RULES_MANIFEST_KEY};
 use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounters};
 use dali2rust_rules_model::action::ActionKind;
+
+const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
 struct EmptyWorld {
     started: std::time::Instant,
@@ -401,37 +405,19 @@ fn disable_rule(h: &Harness, corr: u64, name: &str) {
 }
 
 fn recv_signal(h: &Harness, corr: u64) -> dali2rust_contracts::msg::OperationWorkerSignalEvent {
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
-    while std::time::Instant::now() < deadline {
-        let Ok(frame) = h.ev_rx.recv_timeout(Duration::from_millis(100)) else {
-            continue;
-        };
-        if let BusFrame::Event(ev) = frame {
-            if ev.meta.correlation_id == corr {
-                if let BusEventPayload::OperationWorkerSignalEvent(body) = &ev.payload {
-                    return body.clone();
-                }
-            }
-        }
-    }
-    panic!("no worker signal for {corr}");
+    recv_matching_frame(&h.ev_rx, EVENT_DEADLINE, |frame| match frame {
+        BusFrame::Event(ev) if ev.meta.correlation_id == corr => match &ev.payload {
+            BusEventPayload::OperationWorkerSignalEvent(body) => Some(body.clone()),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 fn recv_changed(h: &Harness, revision: u32) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(3);
-    while std::time::Instant::now() < deadline {
-        let Ok(frame) = h.ev_rx.recv_timeout(Duration::from_millis(100)) else {
-            continue;
-        };
-        if let BusFrame::Event(ev) = frame {
-            if let BusEventPayload::RulesChangedEvent(body) = &ev.payload {
-                if body.revision == revision {
-                    return;
-                }
-            }
-        }
-    }
-    panic!("no RulesChangedEvent at revision {revision}");
+    recv_event_matching(&h.ev_rx, EVENT_DEADLINE, |payload| {
+        matches!(payload, BusEventPayload::RulesChangedEvent(body) if body.revision == revision)
+    });
 }
 
 fn wait_revision(store: &RulesStore, at_least: u32) {

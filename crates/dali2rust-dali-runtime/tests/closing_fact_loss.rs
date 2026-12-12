@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_bus::{
-    BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx,
-    PublishResult,
+    await_frame, Awaited, BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher,
+    BusSubscriberRx, PublishResult,
 };
 use dali2rust_contracts::msg::{
     BusCommandPayload, ConfirmationEnvelope, DaliProgramGroupMembershipCommand,
@@ -89,13 +89,14 @@ fn publish_command(publisher: &BusPublisher, correlation_id: u64, payload: BusCo
 
 fn next_confirmation(confirmations: &BusSubscriberRx) -> Option<Arc<ConfirmationEnvelope>> {
     let deadline = Instant::now() + STEP_DEADLINE;
-    loop {
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())?;
-        if let Ok(BusFrame::Confirmation(confirmation)) = confirmations.recv_timeout(remaining) {
-            return Some(confirmation);
-        }
+    let any_confirmation = |frame: &BusFrame| match frame {
+        BusFrame::Confirmation(confirmation) => Some(Arc::clone(confirmation)),
+        _ => None,
+    };
+    let recv = |slice| confirmations.recv_timeout(slice);
+    match await_frame(deadline, STEP_DEADLINE, recv, any_confirmation) {
+        Awaited::Found(confirmation) => Some(confirmation),
+        Awaited::TimedOut | Awaited::Disconnected => None,
     }
 }
 

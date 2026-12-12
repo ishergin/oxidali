@@ -134,7 +134,8 @@ pub fn recv_confirmation_for(
     correlation_id: u64,
     timeout: Duration,
 ) -> Arc<ConfirmationEnvelope> {
-    recv_matching_frame(rx, timeout, |frame| confirmation_of(frame, correlation_id))
+    try_recv_matching_frame(rx, timeout, |frame| confirmation_of(frame, correlation_id))
+        .unwrap_or_else(|| panic!("no confirmation for {correlation_id} within {timeout:?}"))
 }
 
 pub fn recv_event_matching(

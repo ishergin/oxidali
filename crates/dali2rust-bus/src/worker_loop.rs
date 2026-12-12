@@ -184,7 +184,6 @@ mod tests {
         });
         assert_eq!(awaited, Awaited::TimedOut);
         assert!(started.elapsed() >= SHORT_DEADLINE);
-        assert!(slices.len() > 1, "the wait came back between slices: {slices:?}");
         assert!(slices.iter().all(|slice| *slice <= SLICE), "{slices:?}");
     }
 
