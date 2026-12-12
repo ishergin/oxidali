@@ -308,7 +308,7 @@ mod tests {
                 backward_violation: false,
                 error: Some(error),
             };
-            let verdict = Verdict { status: DeliveryStatus::ExecutionFailed, confirmation };
+            let verdict = Verdict::new(DeliveryStatus::ExecutionFailed, confirmation);
             crate::http::handlers::common::refusal_before_the_wire(&verdict).expect("a refusal before the wire")
         }
     }

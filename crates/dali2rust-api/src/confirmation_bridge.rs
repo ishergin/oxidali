@@ -23,30 +23,43 @@ const BRIDGE_STACK_SIZE: usize = 8 * 1024;
 pub type ReplyFormatter = fn(&ConfirmationEnvelope) -> Option<Vec<u8>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Verdict {
-    pub status: DeliveryStatus,
-    pub confirmation: DaliConfirmationPayload,
-}
+pub struct Verdict(Arc<ConfirmationEnvelope>);
 
 impl Verdict {
     #[must_use]
-    pub fn of(ce: &ConfirmationEnvelope) -> Self {
-        Self { status: ce.status, confirmation: ce.confirmation.clone() }
+    pub fn of(ce: &Arc<ConfirmationEnvelope>) -> Self {
+        Self(Arc::clone(ce))
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn new(status: DeliveryStatus, confirmation: DaliConfirmationPayload) -> Self {
+        Self(Arc::new(ConfirmationEnvelope { meta: dali2rust_contracts::msg::BusEnvelope::default(), status, confirmation }))
+    }
+
+    #[must_use]
+    pub fn status(&self) -> DeliveryStatus {
+        self.0.status
+    }
+
+    #[must_use]
+    pub fn confirmation(&self) -> &DaliConfirmationPayload {
+        &self.0.confirmation
     }
 
     #[must_use]
     pub fn succeeded(&self) -> bool {
-        self.status == DeliveryStatus::Ok
+        self.status() == DeliveryStatus::Ok
     }
 
     #[must_use]
     pub fn error_code(&self) -> Option<ErrorCode> {
-        self.confirmation.error.as_ref().map(|error| error.code)
+        self.confirmation().error.as_ref().map(|error| error.code)
     }
 
     #[must_use]
     pub fn message(&self) -> &str {
-        self.confirmation.error.as_ref().map_or("", |error| error.message.as_str())
+        self.confirmation().error.as_ref().map_or("", |error| error.message.as_str())
     }
 }
 
@@ -248,7 +261,7 @@ impl PendingConfirmationSlots {
                     "confirmation_bridge: reply formatter returned None for correlation_id {correlation_id}"
                 );
             }
-            let confirmed = Confirmed { verdict: Verdict::of(ce.as_ref()), body };
+            let confirmed = Confirmed { verdict: Verdict::of(ce), body };
             return self.waiters.get(idx).is_some_and(|waiter| waiter.deliver(s.generation, confirmed));
         }
         let total = self.unmatched.fetch_add(1, Ordering::Relaxed).wrapping_add(1);

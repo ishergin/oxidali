@@ -276,16 +276,16 @@ impl CommissioningStepHandler {
     }
 
     fn typed_result(step: CommissioningStep, verdict: &Verdict) -> Vec<u8> {
-        let backward = verdict.confirmation.backward_frame;
+        let backward = verdict.confirmation().backward_frame;
         let mut out = serde_json::Map::new();
         out.insert("success".into(), verdict.succeeded().into());
         out.insert("backward_frame".into(), backward.into());
-        if let Some(error) = verdict.confirmation.error.as_ref() {
+        if let Some(error) = verdict.confirmation().error.as_ref() {
             out.insert("error_code".into(), error.code.rest_name().into());
             out.insert("message".into(), error.message.as_str().into());
         }
         if verdict.succeeded() {
-            Self::insert_step_reading(step, backward, verdict.confirmation.backward_violation, &mut out);
+            Self::insert_step_reading(step, backward, verdict.confirmation().backward_violation, &mut out);
         }
         serde_json::to_vec(&serde_json::Value::Object(out)).unwrap_or_default()
     }
@@ -556,7 +556,7 @@ mod tests {
     fn verdict(status: DeliveryStatus, backward_frame: u8, error: Option<(ErrorCode, &str)>) -> Verdict {
         let error = error.map(|(code, message)| ErrorPayload::new(code, message));
         let confirmation = DaliConfirmationPayload { backward_frame, backward_violation: false, error };
-        Verdict { status, confirmation }
+        Verdict::new(status, confirmation)
     }
 
     fn refused(cause: (ErrorCode, &str)) -> Verdict {
@@ -625,8 +625,8 @@ mod tests {
         let silent = verdict(DeliveryStatus::Ok, 0, None);
         let json = body(answered(CommissioningStep::QueryShortAddress, silent));
         assert_eq!(json["answer"], "none");
-        let mut violating = verdict(DeliveryStatus::Ok, 0, None);
-        violating.confirmation.backward_violation = true;
+        let confirmation = DaliConfirmationPayload { backward_frame: 0, backward_violation: true, error: None };
+        let violating = Verdict::new(DeliveryStatus::Ok, confirmation);
         let json = body(answered(CommissioningStep::Compare, violating));
         assert_eq!(json["match"], true);
     }

@@ -170,7 +170,7 @@ pub fn ensure_confirmation_success(verdict: &Verdict) -> Result<(), HttpResponse
     Err(verdict
         .error_code()
         .and_then(|code| refusal_naming(code, verdict.message()))
-        .unwrap_or_else(|| delivery_failure(verdict.status)))
+        .unwrap_or_else(|| delivery_failure(verdict.status())))
 }
 
 fn refusal_naming(code: ErrorCode, message: &str) -> Option<HttpResponse> {
@@ -196,8 +196,8 @@ const CONTROLLER_PASSIVE: &str = "controller_passive";
 const CONTROLLER_QUIESCENT: &str = "controller_quiescent";
 
 pub fn refusal_before_the_wire(verdict: &Verdict) -> Option<HttpResponse> {
-    if verdict.status == DeliveryStatus::DeliveryRejected {
-        return Some(delivery_failure(verdict.status));
+    if verdict.status() == DeliveryStatus::DeliveryRejected {
+        return Some(delivery_failure(verdict.status()));
     }
     (verdict.error_code() == Some(ErrorCode::Conflict)).then(|| gate_refusal(verdict.message()))
 }
@@ -655,7 +655,7 @@ mod tests {
             backward_violation: false,
             error,
         };
-        let verdict = Verdict { status, confirmation };
+        let verdict = Verdict::new(status, confirmation);
         status_and_error(ensure_confirmation_success(&verdict).expect_err("a failed confirmation"))
     }
 
