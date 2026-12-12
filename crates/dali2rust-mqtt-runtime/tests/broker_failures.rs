@@ -113,6 +113,13 @@ fn moved_settings() -> dali2rust_domain::registry::HomeAssistantSettingsView {
     }
 }
 
+fn wait_until_the_worker_parks_on_its_dial(h: &Harness) {
+    let discarded = h.counters.bus_discarded_total.load(Ordering::Relaxed);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 1)), PublishResult::Queued);
+    let counters = std::sync::Arc::clone(&h.counters);
+    wait_until(move || counters.bus_discarded_total.load(Ordering::Relaxed) > discarded, RECOVERY_WAIT);
+}
+
 fn settings_moved_under_a_dial_in_flight() -> (Harness, u32) {
     let settings = StubSettings::new(dali2rust_domain::registry::HomeAssistantSettingsView {
         enabled: false,
@@ -124,8 +131,7 @@ fn settings_moved_under_a_dial_in_flight() -> (Harness, u32) {
     let mock = std::sync::Arc::clone(&h.mock);
     wait_until(move || mock.connect_calls() >= 1, RECOVERY_WAIT);
     settings.set(moved_settings());
-    let read_before = settings.reads();
-    wait_until(move || settings.reads() > read_before, RECOVERY_WAIT);
+    wait_until_the_worker_parks_on_its_dial(&h);
     let disconnects = h.mock.disconnect_calls();
     h.mock.set_connected(true);
     (h, disconnects)

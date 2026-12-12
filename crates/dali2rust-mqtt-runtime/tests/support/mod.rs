@@ -24,37 +24,30 @@ use dali2rust_mqtt_runtime::{
     MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
 };
 
-pub struct StubSettings(Mutex<HomeAssistantSettingsView>, AtomicU32);
+pub struct StubSettings(Mutex<HomeAssistantSettingsView>);
 
 impl StubSettings {
     pub fn new(view: HomeAssistantSettingsView) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(view), AtomicU32::new(0)))
+        Arc::new(Self(Mutex::new(view)))
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file flips settings")]
     pub fn set(&self, view: HomeAssistantSettingsView) {
         *self.0.lock().unwrap() = view;
     }
-
-    #[allow(dead_code, reason = "one binary per test file; not every file waits for a read")]
-    pub fn reads(&self) -> u32 {
-        self.1.load(Ordering::Relaxed)
-    }
 }
 
 impl HomeAssistantSettingsReadPort for StubSettings {
     fn home_assistant_settings_view(&self) -> HomeAssistantSettingsView {
-        let view = self.0.lock().unwrap();
-        self.1.fetch_add(1, Ordering::Relaxed);
-        view.clone()
+        self.0.lock().unwrap().clone()
     }
 }
 
-struct StubSettingsWatch(std::sync::atomic::AtomicU32);
+struct StubSettingsWatch(AtomicU32);
 
 impl dali2rust_domain::registry::HomeAssistantSettingsApplyWatchPort for StubSettingsWatch {
     fn home_assistant_settings_applied_load(&self) -> u32 {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        self.0.fetch_add(1, Ordering::Relaxed)
     }
 }
 
@@ -446,7 +439,7 @@ fn spawn_bridge_on(
             correlation: Arc::new(CorrelationIdAllocator::new()),
             read_port,
             settings: Arc::clone(&settings) as Arc<dyn HaSettingsPortAlias>,
-            settings_watch: Arc::new(StubSettingsWatch(std::sync::atomic::AtomicU32::new(0))),
+            settings_watch: Arc::new(StubSettingsWatch(AtomicU32::new(0))),
             secret: Arc::new(StubSecret),
             counters: Arc::clone(&counters),
             version: "test",
