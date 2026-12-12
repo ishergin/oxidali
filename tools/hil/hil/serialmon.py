@@ -82,6 +82,16 @@ def log_path(cfg) -> Path:
 
 
 MS_PER_S = 1000
+ROTATE_AT_BYTES = 512 * 1024 * 1024
+
+
+def rotate_if_large(log: Path, now=None):
+    if not log.exists() or log.stat().st_size < ROTATE_AT_BYTES:
+        return None
+    moment = time.time() if now is None else now
+    kept = log.with_name("%s.%s%s" % (log.stem, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(moment)), log.suffix))
+    log.rename(kept)
+    return kept
 
 
 def stamp(now):
@@ -145,6 +155,10 @@ def start(cfg, log=None):
         return 1
     log = Path(log or cfg.persist_serial_log)
     log.parent.mkdir(parents=True, exist_ok=True)
+    kept = rotate_if_large(log)
+    if kept:
+        print("serial log over %d MiB moved aside, kept whole: %s"
+              % (ROTATE_AT_BYTES // (1024 * 1024), kept))
     hil_bin = Path(sys.executable).parent / "hil"
     with open(log, "ab") as fh:
         proc = subprocess.Popen(

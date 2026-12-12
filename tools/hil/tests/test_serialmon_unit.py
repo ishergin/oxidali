@@ -121,3 +121,21 @@ def test_serial_lines_are_stamped_in_utc_like_the_run_directories(local_time_is_
                                          RUN_DIR_STAMP)
     assert stamped.replace(microsecond=0) == run_dir
     assert time.localtime(now).tm_hour != time.gmtime(now).tm_hour, "the premise: TZ moved"
+
+
+def test_a_log_over_the_ceiling_is_moved_aside_at_start_and_never_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(serialmon, "ROTATE_AT_BYTES", 8)
+    log = tmp_path / "serial.log"
+    log.write_bytes(b"0123456789")
+    kept = serialmon.rotate_if_large(log, now=0)
+    assert kept == tmp_path / "serial.19700101T000000Z.log"
+    assert kept.read_bytes() == b"0123456789"
+    assert not log.exists()
+
+
+def test_a_log_under_the_ceiling_stays_where_it_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(serialmon, "ROTATE_AT_BYTES", 8)
+    log = tmp_path / "serial.log"
+    log.write_bytes(b"0123")
+    assert serialmon.rotate_if_large(log, now=0) is None
+    assert log.read_bytes() == b"0123"
