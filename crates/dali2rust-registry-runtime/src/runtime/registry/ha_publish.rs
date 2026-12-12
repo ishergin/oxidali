@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterPlacementEntity, ColorMode, PowerState};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, ColorMode, LightSetpoint, PowerState};
 use dali2rust_domain::dali::device::MAX_ARC_POWER_LEVEL;
 use dali2rust_domain::registry::{
     ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputView, HaLampView,
@@ -10,6 +10,7 @@ use super::groups::{
     applied_member_devices, group_capabilities, group_members, group_record, GROUP_COUNT,
     VIRTUAL_LAMP_COUNT,
 };
+use super::physical_devices::light_setpoint_from_physical_record;
 use super::scenes::{scene_record, SCENE_COUNT};
 use super::runtime_fields::RuntimeObservationData;
 use super::store::{Inner, RegistryStore};
@@ -188,6 +189,13 @@ impl HaPublishReadPort for RegistryStore {
 
     fn ha_lamp_view(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLampView> {
         lamp_view(&self.read_inner(), adapter_id, virtual_lamp_id)
+    }
+
+    fn ha_lamp_state(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<LightSetpoint> {
+        let g = self.read_inner();
+        let lamp = g.lamps.get(&(adapter_id, virtual_lamp_id)).filter(|lamp| lamp.ha_entity_enabled)?;
+        let short = lamp.binding_short?;
+        g.physical_devices.get(&(adapter_id, short)).map(|rec| light_setpoint_from_physical_record(rec))
     }
 
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8> {

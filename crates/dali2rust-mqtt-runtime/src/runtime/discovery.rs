@@ -11,7 +11,7 @@ use dali2rust_domain::registry::{ClusterIdentity, HaInputView, HaPublishReadPort
 use crate::runtime::bus_out::publish_event;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::{known_home, placed, queue_move};
-use crate::runtime::state::{clear_lamp_retained, publish_lamp_availability};
+use crate::runtime::state::{clear_lamp_retained, clear_state, publish_lamp_availability, republish_state, StateGate};
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
 const DISCOVERY_BATCH: usize = 4;
@@ -21,7 +21,7 @@ const LIGHT: &str = "light";
 const SELECT: &str = "select";
 
 pub(super) struct DiscoveryJob {
-    pending: Vec<(u8, Entity)>,
+    pending: Vec<(u8, Step)>,
     gate: Gate,
     published: u16,
     failed: u16,
@@ -37,6 +37,12 @@ pub(super) enum Entity {
 }
 
 pub(super) type EntityKey = (u8, Entity);
+
+#[derive(Clone, Copy)]
+enum Step {
+    Announce(Entity),
+    State(Entity),
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Gate {
@@ -64,27 +70,36 @@ impl From<bool> for Announced {
 
 #[inline(never)]
 pub(super) fn plan_discovery(ports: &MqttWorkerPorts, adapter_count: u8, workflow: Option<u64>) -> DiscoveryJob {
+    let gate = if workflow.is_some() { Gate::Force } else { Gate::IfChanged };
+    let mut job = plan_announcements(ports, adapter_count, gate, workflow);
+    let port = ports.read_port.as_ref();
+    let states: Vec<_> = (0..adapter_count).flat_map(|adapter_id| plan_states(port, adapter_id)).collect();
+    job.pending.splice(0..0, states.into_iter().rev());
+    job
+}
+
+pub(super) fn plan_rescan(ports: &MqttWorkerPorts, adapter_count: u8) -> DiscoveryJob {
+    plan_announcements(ports, adapter_count, Gate::IfAnnounced, None)
+}
+
+fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, workflow: Option<u64>) -> DiscoveryJob {
     let mut pending = Vec::new();
     for adapter_id in 0..adapter_count {
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
     pending.reverse();
-    let gate = if workflow.is_some() { Gate::Force } else { Gate::IfChanged };
-    DiscoveryJob {
-        pending,
-        gate,
-        published: 0,
-        failed: 0,
-        workflow,
-    }
+    DiscoveryJob { pending, gate, published: 0, failed: 0, workflow }
 }
 
-pub(super) fn plan_rescan(ports: &MqttWorkerPorts, adapter_count: u8) -> DiscoveryJob {
-    DiscoveryJob { gate: Gate::IfAnnounced, ..plan_discovery(ports, adapter_count, None) }
+fn plan_states(port: &dyn HaPublishReadPort, adapter_id: u8) -> Vec<(u8, Step)> {
+    let lamps = port.ha_lamp_views(adapter_id).into_iter().map(|lamp| Entity::Lamp(lamp.virtual_lamp_id));
+    let groups = port.ha_group_views(adapter_id).into_iter().map(|group| Entity::Group(group.group_id));
+    let entities = lamps.chain(groups).chain(std::iter::once(Entity::SceneSelect));
+    entities.map(|entity| (adapter_id, Step::State(entity))).collect()
 }
 
-fn plan_adapter(pending: &mut Vec<(u8, Entity)>, port: &dyn HaPublishReadPort, adapter_id: u8) {
-    let mut plan = |entity| pending.push((adapter_id, entity));
+fn plan_adapter(pending: &mut Vec<(u8, Step)>, port: &dyn HaPublishReadPort, adapter_id: u8) {
+    let mut plan = |entity| pending.push((adapter_id, Step::Announce(entity)));
     port.ha_input_views(adapter_id).iter().flat_map(input_entities).for_each(&mut plan);
     port.ha_lamp_views(adapter_id).iter().for_each(|lamp| plan(Entity::Lamp(lamp.virtual_lamp_id)));
     port.ha_group_views(adapter_id).iter().for_each(|group| plan(Entity::Group(group.group_id)));
@@ -122,24 +137,37 @@ pub(super) fn advance_job(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
 
 #[inline(never)]
 fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
-    let gate = job.gate;
     for _ in 0..DISCOVERY_BATCH {
-        let Some((adapter_id, entity)) = job.pending.pop() else {
+        let Some((adapter_id, step)) = job.pending.pop() else {
             return true;
         };
-        match announce(out, adapter_id, entity, gate) {
-            Announced::Skipped => {}
-            Announced::Published => {
-                job.published = job.published.saturating_add(1);
-                bump(&out.ports.counters.discovery_published_total);
+        match step {
+            Step::Announce(entity) => {
+                let announced = announce(out, adapter_id, entity, job.gate);
+                tally(out.ports, job, announced);
             }
-            Announced::Refused => {
-                job.failed = job.failed.saturating_add(1);
-                bump(&out.ports.counters.discovery_failed_total);
-            }
+            Step::State(entity) => republish_state(out, adapter_id, entity, state_gate(job.gate)),
         }
     }
     job.pending.is_empty()
+}
+
+fn state_gate(gate: Gate) -> StateGate {
+    if gate == Gate::Force { StateGate::Always } else { StateGate::IfMoved }
+}
+
+fn tally(ports: &MqttWorkerPorts, job: &mut DiscoveryJob, announced: Announced) {
+    match announced {
+        Announced::Skipped => {}
+        Announced::Published => {
+            job.published = job.published.saturating_add(1);
+            bump(&ports.counters.discovery_published_total);
+        }
+        Announced::Refused => {
+            job.failed = job.failed.saturating_add(1);
+            bump(&ports.counters.discovery_failed_total);
+        }
+    }
 }
 
 #[inline(never)]
@@ -235,21 +263,10 @@ fn publish_config(out: &mut HaOut<'_>, announcement: &Announcement) -> bool {
     out.publish(&announcement.topic, &announcement.payload, retain)
 }
 
-fn clear_paired_topics(out: &mut HaOut<'_>, (adapter_id, entity): EntityKey) -> bool {
-    match entity {
-        Entity::Lamp(lamp_id) => clear_lamp_retained(out, adapter_id, lamp_id),
-        Entity::Group(group_id) => {
-            let topic = out.topics.group_state_topic(adapter_id, group_id);
-            out.publish(&topic, "", true)
-        }
-        Entity::SceneSelect => {
-            let topic = out.topics.scene_select_state_topic(adapter_id);
-            out.publish(&topic, "", true)
-        }
-        Entity::Input(short_address, instance_number) => {
-            let topic = out.topics.input_state_topic(adapter_id, short_address, instance_number);
-            out.publish(&topic, "", true)
-        }
+fn clear_paired_topics(out: &mut HaOut<'_>, key: EntityKey) -> bool {
+    match key {
+        (adapter_id, Entity::Lamp(lamp_id)) => clear_lamp_retained(out, adapter_id, lamp_id),
+        _ => clear_state(out, key),
     }
 }
 

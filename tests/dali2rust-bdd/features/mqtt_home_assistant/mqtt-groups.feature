@@ -16,7 +16,7 @@ Feature: MQTT/HA — group commands and the group tile's meaning
     When Home Assistant publishes {"state":"ON","brightness":128} on "dali/ctl1/a0/group/7/set"
     Then the virtual lamp 1 level on adapter 0 should eventually be 128
     And the scripted DALI exchanges should eventually be consumed
-    And the MQTT payload on "dali/ctl1/a0/group/7/state" should have string field "state" = "ON"
+    And the MQTT payload on "dali/ctl1/a0/group/7/state" should eventually have string field "state" = "ON"
 
   @id:MQTT-018
   Scenario: A tile lights only for the commanded group, not for every group sharing a lamp

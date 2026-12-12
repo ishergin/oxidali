@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, OperationType};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, LightSetpoint, OperationType};
 
 use crate::dali::banks::luminaire_write::Bank1Layout;
 use crate::dali::banks::IdentityRead;
@@ -167,6 +167,7 @@ pub trait HaPublishReadPort: Send + Sync {
     fn ha_group_views(&self, adapter_id: u8) -> Vec<HaGroupView>;
     fn ha_scene_views(&self, adapter_id: u8) -> Vec<HaSceneView>;
     fn ha_lamp_view(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLampView>;
+    fn ha_lamp_state(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<LightSetpoint>;
     fn ha_group_view(&self, adapter_id: u8, group_id: u8) -> Option<HaGroupView>;
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8>;
     fn ha_retracted_lamp_ids(&self, adapter_id: u8) -> Vec<u8>;

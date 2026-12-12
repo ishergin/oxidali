@@ -11,7 +11,7 @@ use dali2rust_contracts::msg::{
     SceneChangedEvent, VirtualLampChangedEvent,
 };
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ClusterFace, ColorTemperatureRangeView, HaGroupView, HaInputInstanceView, HaInputView,
+    CapabilityFlagsView, ClusterFace, ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputView,
     HaLampView, HaSceneView, HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
@@ -40,16 +40,23 @@ const ADAPTER_COUNT: u8 = 2;
 const SMALL_ID_SPAN: u8 = 2;
 const SMALL_GROUP: u8 = 1;
 const MANUAL_RUN: u64 = 77;
-const LAST_PLANNED: &str = "homeassistant/light/ctl1/a0_group_9/config";
 const DOORBELL_STATE: &str = "dali/ctl1/a0/in/2/0/state";
 const PANEL_STATE: &str = "dali/ctl1/a0/in/0/0/state";
 const SELECT_STATE: &str = "dali/ctl1/a0/scene_select/state";
 const HALL_STATE: &str = "dali/ctl1/a0/group/5/state";
+const HALL_CONFIG: &str = "homeassistant/light/ctl1/a0_group_5/config";
+const LAMP_STATE: &str = "dali/ctl1/a0/vl/1/state";
+const LAMP_AVAILABILITY: &str = "dali/ctl1/a0/vl/1/availability";
+const SHELF_STATE: &str = "dali/ctl1/a0/vl/3/state";
+const STRIP_STATE: &str = "dali/ctl1/a0/vl/0/state";
+const SEEDED_LEVEL: u8 = 30;
+const SECOND_ADAPTER_SEEDED_LEVEL: u8 = 31;
+const HALL_LEVEL: u8 = 42;
 const DESK_STATE: &str = "dali/ctl1/a0/vl/4/state";
 const PORCH_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_2/config";
 const SHELF_AVAILABILITY: &str = "dali/ctl1/a0/vl/3/availability";
-const SECOND_ADAPTER_LAST_PLANNED: &str = "homeassistant/light/ctl1/a1_group_0/config";
 const SECOND_ADAPTER_GROUP_STATE: &str = "dali/ctl1/a1/group/1/state";
+const SECOND_ADAPTER_LAMP_STATE: &str = "dali/ctl1/a1/vl/1/state";
 const CONTROLLER_AVAILABILITY: &str = "dali/ctl1/availability";
 const STANDING_READS: u32 = 5;
 const FACE_CHANNEL: u8 = 17;
@@ -183,15 +190,15 @@ fn hidden_input_devices_are_retracted_and_their_events_publish_nothing() {
     };
     let port = seeded_registry();
     let mut log = WireLog::new(spawn_bridge(StubSettings::new(settings), Arc::clone(&port)), port);
-    log.step("a fresh session retracts every input instance", |_| {}, LAST_PLANNED);
+    log.step("a fresh session retracts every input instance", |_| {}, SELECT_STATE);
     log.step("a press publishes nothing ahead of the next commit", |l| {
         l.event(button_press_frame(PANEL, 0));
-        l.event(runtime_frame(1, 42));
-    }, SELECT_STATE);
+        l.commit(1, 42);
+    }, LAMP_STATE);
     log.step("a changed input device, retracted already, publishes nothing", |l| {
         l.event(registry_event(InputDeviceChangedEvent { adapter_id: 0, short_address: PANEL }));
-        l.event(runtime_frame(1, 43));
-    }, SELECT_STATE);
+        l.commit(1, 43);
+    }, LAMP_STATE);
     assert_matches_golden("ha_wire_hidden_inputs", &log.finish(), HIDDEN_INPUTS_GOLDEN);
 }
 
@@ -201,12 +208,14 @@ fn a_second_adapter_announces_and_commits_under_its_own_topics() {
     port.limit_ids(SMALL_ID_SPAN, SMALL_ID_SPAN);
     port.set_group(group(SMALL_GROUP, "Hall", brightness()));
     port.serve_adapters(&[0, SECOND_ADAPTER]);
+    port.set_lamp_state(0, 1, LightSetpoint::from_level(SEEDED_LEVEL, None));
+    port.set_lamp_state(SECOND_ADAPTER, 1, LightSetpoint::from_level(SECOND_ADAPTER_SEEDED_LEVEL, None));
     let settings = StubSettings::new(enabled_settings());
     let mut log = WireLog::new(spawn_bridge_for_adapters(settings, Arc::clone(&port), ADAPTER_COUNT), port);
-    log.step("a fresh session announces both adapters", |_| {}, SECOND_ADAPTER_LAST_PLANNED);
+    log.step("a fresh session announces both adapters, then states both", |_| {}, SECOND_ADAPTER_GROUP_STATE);
     log.step("a commit on the second adapter publishes only its own topics", |l| {
-        l.event(commit_frame(SECOND_ADAPTER, 1, LightSetpoint::from_level(42, None)));
-    }, SECOND_ADAPTER_GROUP_STATE);
+        l.commit_setpoint(SECOND_ADAPTER, 1, LightSetpoint::from_level(42, None));
+    }, SECOND_ADAPTER_LAMP_STATE);
     assert_matches_golden("ha_wire_two_adapters", &log.finish(), TWO_ADAPTERS_GOLDEN);
 }
 
@@ -219,7 +228,7 @@ fn record_session(
 }
 
 fn play_session(mut log: WireLog) -> String {
-    log.step("a fresh session announces everything", |_| {}, LAST_PLANNED);
+    log.step("a fresh session announces everything", |_| {}, SELECT_STATE);
     group_changes(&mut log);
     scene_changes(&mut log);
     lamp_changes(&mut log);
@@ -229,16 +238,17 @@ fn play_session(mut log: WireLog) -> String {
     log.step("a manual republish sends everything again and clears a lamp whose retraction is refused", |l| {
         l.bridge.mock.fail_next_publish_on(PORCH_CONFIG);
         l.manual_republish();
-    }, LAST_PLANNED);
+    }, HALL_STATE);
     log.outcome(MANUAL_RUN);
     log.step("a last press closes the log", |l| l.event(button_press_frame(DOORBELL, 0)), DOORBELL_STATE);
     log.finish()
 }
 
 fn group_changes(log: &mut WireLog) {
-    log.step("a commit publishes the lamp, its groups and the select state", |l| {
-        l.event(runtime_frame(1, 42));
-    }, SELECT_STATE);
+    log.step("a commit publishes the lamp and the group whose state moved", |l| {
+        l.port.set_group(HaGroupView { state: lit(HALL_LEVEL), ..group(5, "Hall", brightness()) });
+        l.commit(1, HALL_LEVEL);
+    }, HALL_STATE);
     log.fenced("a renamed group is announced again", |l| {
         l.port.set_group(group(5, "Hallway", brightness()));
         l.event(registry_event(GroupChangedEvent { adapter_id: 0, group_id: 5 }));
@@ -263,15 +273,13 @@ fn scene_changes(log: &mut WireLog) {
     });
     log.step("a commit while a scene is active names it in the select state", |l| {
         l.port.set_active_scene(Some(NIGHT));
-        l.event(runtime_frame(1, 44));
+        l.commit(1, 44);
     }, SELECT_STATE);
     log.fenced("the last scene removed retracts the select", |l| {
         l.port.set_scenes(Vec::new());
         l.event(registry_event(SceneChangedEvent { adapter_id: 0, scene_id: 3 }));
     });
-    log.step("a commit with no scenes publishes no select", |l| {
-        l.event(runtime_frame(1, 43));
-    }, HALL_STATE);
+    log.step("a commit with no scenes publishes no select", |l| l.commit(1, 43), LAMP_STATE);
 }
 
 fn lamp_changes(log: &mut WireLog) {
@@ -280,16 +288,12 @@ fn lamp_changes(log: &mut WireLog) {
         l.port.set_group(group(5, "Hallway", tunable()));
         l.event(registry_event(PhysicalDeviceChangedEvent { adapter_id: 0, short_address: BOUND_SHORT }));
     });
-    log.step("the next commit announces the marked groups again", |l| {
-        l.event(runtime_frame(1, 50));
-    }, HALL_STATE);
-    log.step("an absent gear takes its lamps offline", |l| l.event(absence_frame(BOUND_SHORT)), HALL_STATE);
-    log.step("a commit from the gear brings its lamp back online", |l| {
-        l.event(runtime_frame(1, 60));
-    }, HALL_STATE);
-    log.step("a commit for a lamp that neither exists nor was announced sends nothing for it", |l| {
+    log.step("the next commit announces the marked groups again", |l| l.commit(1, 50), HALL_CONFIG);
+    log.step("an absent gear takes its lamps offline", |l| l.event(absence_frame(BOUND_SHORT)), LAMP_AVAILABILITY);
+    log.step("a commit from the gear brings its lamp back online", |l| l.commit(1, 60), LAMP_STATE);
+    log.fenced("a commit for a lamp that neither exists nor was announced sends nothing", |l| {
         l.event(runtime_frame(3, 10));
-    }, HALL_STATE);
+    });
     log.fenced("a removed lamp is retracted with its retained topics", |l| {
         l.port.remove_lamp(PORCH);
         l.event(registry_event(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: PORCH }));
@@ -297,12 +301,12 @@ fn lamp_changes(log: &mut WireLog) {
 }
 
 fn refused_publishes(log: &mut WireLog) {
-    log.step("a refused lamp announce is not recorded and holds its state back", |l| {
+    log.fenced("a refused lamp announce is not recorded and holds its state back", |l| {
         l.port.set_lamp(lamp(DESK, "Desk", brightness(), false));
         l.bridge.mock.fail_next_publishes(1);
-        l.event(runtime_frame(DESK, 10));
-    }, HALL_STATE);
-    log.step("the next commit announces the lamp", |l| l.event(runtime_frame(DESK, 11)), HALL_STATE);
+        l.commit(DESK, 10);
+    });
+    log.step("the next commit announces the lamp", |l| l.commit(DESK, 11), DESK_STATE);
     log.fenced("a refused lamp retraction still clears the lamp's retained topics", |l| refuse_retraction(l, DESK));
     log.fenced("the lamp created again in the same session inherits no state", |l| {
         l.port.set_lamp(lamp(DESK, "Desk", brightness(), false));
@@ -312,7 +316,7 @@ fn refused_publishes(log: &mut WireLog) {
     log.fenced("a second refused retraction of the lamp", |l| refuse_retraction(l, DESK));
     log.step("a reconnect retracts the lamp again in the fresh session", |l| {
         l.bridge.mock.set_connected(false);
-    }, LAST_PLANNED);
+    }, HALL_STATE);
 }
 
 fn new_lamps(log: &mut WireLog) {
@@ -321,16 +325,14 @@ fn new_lamps(log: &mut WireLog) {
         l.bridge.mock.fail_next_publish_on(SHELF_AVAILABILITY);
         l.event(registry_event(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: SHELF }));
     });
-    log.step("the next commit announces it again with its availability", |l| {
-        l.event(runtime_frame(SHELF, 20));
-    }, HALL_STATE);
+    log.step("the next commit announces it again with its availability", |l| l.commit(SHELF, 20), SHELF_STATE);
     log.fenced("a colour lamp is announced with its colour mode", |l| {
         l.port.set_lamp(lamp(STRIP, "Strip", colour(), false));
         l.event(registry_event(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: STRIP }));
     });
     log.step("a colour commit publishes its colour", |l| {
-        l.event(commit_frame(0, STRIP, LightSetpoint::from_level(120, Some(amber()))));
-    }, HALL_STATE);
+        l.commit_setpoint(0, STRIP, LightSetpoint::from_level(120, Some(amber())));
+    }, STRIP_STATE);
 }
 
 fn amber() -> ColorValue {
@@ -359,6 +361,7 @@ fn seeded_registry() -> Arc<StubHaReadPort> {
     let port = StubHaReadPort::with_lamp(1);
     port.limit_ids(LAMP_IDS, GROUP_IDS);
     port.bind_to_short(BOUND_SHORT);
+    port.set_lamp_state(0, 1, LightSetpoint::from_level(SEEDED_LEVEL, None));
     port.set_lamp(lamp(PORCH, "Porch", tunable(), true));
     for (group_id, name) in [(5, "Hall"), (6, "Kitchen"), (8, "Stairs")] {
         port.set_group(group(group_id, name, brightness()));
@@ -422,6 +425,10 @@ fn group(group_id: u8, name: &str, capabilities: CapabilityFlagsView) -> HaGroup
     }
 }
 
+fn lit(level: u8) -> HaGroupStateView {
+    HaGroupStateView { commanded: true, any_on: true, brightness: Some(level), ..Default::default() }
+}
+
 fn scene(scene_id: u8, name: &str) -> HaSceneView {
     HaSceneView { scene_id, name: name.to_string(), ha_select_enabled: true }
 }
@@ -440,6 +447,15 @@ impl WireLog {
 
     fn event(&self, frame: BusFrame) {
         assert_eq!(self.bridge.publisher.try_publish(BusChannel::Events, frame), PublishResult::Queued);
+    }
+
+    fn commit(&self, virtual_lamp_id: u8, level: u8) {
+        self.commit_setpoint(0, virtual_lamp_id, LightSetpoint::from_level(level, None));
+    }
+
+    fn commit_setpoint(&self, adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) {
+        self.port.set_lamp_state(adapter_id, virtual_lamp_id, setpoint.clone());
+        self.event(commit_frame(adapter_id, virtual_lamp_id, setpoint));
     }
 
     fn manual_republish(&mut self) {

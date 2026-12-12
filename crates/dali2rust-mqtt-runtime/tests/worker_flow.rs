@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusConfig, PublishResult};
+use dali2rust_contracts::msg::LightSetpoint;
 use dali2rust_domain::registry::{
     CapabilityFlagsView, HaGroupView, HaInputInstanceView, HaInputView, HaSceneView,
 };
@@ -23,6 +24,7 @@ const PANEL_OCCUPANCY_CONFIG: &str = "homeassistant/binary_sensor/ctl1/a0_in0_1/
 const PANEL_CONFIGS: [&str; 2] = [PANEL_BUTTON_CONFIG, PANEL_OCCUPANCY_CONFIG];
 const REPUBLISH_RUN: u64 = 78;
 const COMMITS: u8 = 60;
+const REGISTRY_LEVEL: u8 = 77;
 
 #[test]
 fn the_worker_ends_when_its_bus_stops_whether_the_bridge_is_enabled_or_not() {
@@ -45,6 +47,7 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
         ..enabled_settings()
     });
     let read_port = StubHaReadPort::with_lamp(1);
+    read_port.set_lamp_state(0, 1, LightSetpoint::from_level(REGISTRY_LEVEL, None));
     let h = spawn_bridge(Arc::clone(&settings) as Arc<StubSettings>, read_port);
 
     for level in 1..=10u8 {
@@ -64,15 +67,21 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
     );
 
     settings.set(enabled_settings());
-    let counters = Arc::clone(&h.counters);
-    wait_until(move || counters.is_connected(), WAIT_S);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || !mock.published_on("dali/ctl1/a0/vl/1/state").is_empty(), WAIT_S);
     let mock = Arc::clone(&h.mock);
     assert!(
         remains_false_for(
-            move || !mock.published_on("dali/ctl1/a0/vl/1/state").is_empty(),
+            move || mock.published_on("dali/ctl1/a0/vl/1/state").len() > 1,
             Duration::from_secs(2),
         ),
         "the discarded backlog was replayed after enabling"
+    );
+    let stated = h.mock.published_on("dali/ctl1/a0/vl/1/state");
+    assert!(
+        String::from_utf8_lossy(&stated[0].payload).contains(&format!("\"brightness\":{REGISTRY_LEVEL}")),
+        "the session states what the registry holds, not a backlog level: {:?}",
+        String::from_utf8_lossy(&stated[0].payload)
     );
 
     assert_eq!(
@@ -81,15 +90,15 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
     );
     let mock = Arc::clone(&h.mock);
     wait_until(
-        move || !mock.published_on("dali/ctl1/a0/vl/1/state").is_empty(),
+        move || mock.published_on("dali/ctl1/a0/vl/1/state").len() > 1,
         WAIT_S,
     );
     let states = h.mock.published_on("dali/ctl1/a0/vl/1/state");
-    assert_eq!(states.len(), 1, "one commit, one publish — no backlog");
+    assert_eq!(states.len(), 2, "the session's state and one commit — no backlog");
     assert!(
-        states[0].payload.windows(2).any(|w| w == b"42"),
-        "the one publish is the fresh commit: {:?}",
-        String::from_utf8_lossy(&states[0].payload)
+        states[1].payload.windows(2).any(|w| w == b"42"),
+        "the second publish is the fresh commit: {:?}",
+        String::from_utf8_lossy(&states[1].payload)
     );
 }
 

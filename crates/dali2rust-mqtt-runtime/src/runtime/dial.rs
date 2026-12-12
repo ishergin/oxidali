@@ -452,6 +452,13 @@ mod tests {
         fn ha_lamp_view(&self, _adapter_id: u8, _virtual_lamp_id: u8) -> Option<HaLampView> {
             None
         }
+        fn ha_lamp_state(
+            &self,
+            _adapter_id: u8,
+            _virtual_lamp_id: u8,
+        ) -> Option<dali2rust_contracts::msg::LightSetpoint> {
+            None
+        }
         fn ha_group_view(&self, _adapter_id: u8, _group_id: u8) -> Option<HaGroupView> {
             None
         }

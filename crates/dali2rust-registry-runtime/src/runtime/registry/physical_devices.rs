@@ -460,7 +460,7 @@ fn color_value_from_runtime(rec: &RuntimeObservationData) -> Option<ColorValue> 
     }
 }
 
-fn light_setpoint_from_physical_record(rec: &PhysicalDeviceRecord) -> LightSetpoint {
+pub(super) fn light_setpoint_from_physical_record(rec: &PhysicalDeviceRecord) -> LightSetpoint {
     LightSetpoint {
         power: rec.runtime.power,
         level: rec.runtime_level,
