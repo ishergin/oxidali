@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
 
-use crate::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
+use dali2rust_views::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
 use crate::confirmation_bridge::{Confirmed, PendingConfirmationSlots, ReplyFormatter, FORMATTER_FAILED_BODY};
 use crate::http::handlers::common::refusal_before_the_wire;
-use crate::http::types::{HttpBody, HttpResponse, NO_EXTRA_HEADERS};
+use dali2rust_views::http::types::{HttpBody, HttpResponse, NO_EXTRA_HEADERS};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::DaliCommandPayload;
 
@@ -220,7 +220,7 @@ pub fn dispatch_and_wait_for_success(
     correlation_id: u64,
     timeout_ms: u64,
     frame: dali2rust_bus::BusFrame,
-) -> Result<(), crate::http::types::HttpResponse> {
+) -> Result<(), dali2rust_views::http::types::HttpResponse> {
     let confirmed = publish_command_and_wait_confirmation(
         publisher,
         slots,
@@ -327,7 +327,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    use crate::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
+    use dali2rust_views::bus_codec::{confirmation_to_json_body, SOURCE_ID_UNSPECIFIED};
     use crate::confirmation_bridge::spawn_confirmation_bridge;
     use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId};
     use dali2rust_contracts::bus::{

@@ -7,11 +7,11 @@ use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::cluster_status_state::{write_cluster_status, ClusterStatusHttpState};
+use dali2rust_views::http::cluster_status_state::{write_cluster_status, ClusterStatusHttpState};
 use crate::http::dispatcher::{dispatch_and_wait_for_success, CorrelationIdAllocator};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{parse_resource_id_param, require_get, MutatingHandler};
 

@@ -12,38 +12,10 @@ use crate::http::handlers::common::{
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_command_pair;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::{HttpBody, HttpResponse};
-
-pub trait ConfigTransferPort: Send + Sync {
-    fn slice_manifest(&self) -> Vec<SliceManifestEntry>;
-    fn export_slice(&self, name: &str) -> Option<Vec<u8>>;
-    fn stage_import(&self, workflow: u64, name: &str, bytes: &[u8]) -> Result<(), ImportRefusal>;
-    fn discard_import(&self, workflow: u64);
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ImportRefusal {
-    UnknownSlice,
-    PersistenceDisabled,
-    ImportBusy,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct SliceManifestEntry {
-    pub name: String,
-    pub bytes: Option<usize>,
-    pub crc32: u32,
-}
-
-#[must_use]
-pub fn parse_slice_manifest(body: &[u8]) -> Option<Vec<SliceManifestEntry>> {
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(body).ok()?;
-    Some(
-        rows.into_iter()
-            .filter_map(|row| serde_json::from_value(row).ok())
-            .collect(),
-    )
-}
+use dali2rust_views::http::types::{HttpBody, HttpResponse};
+use dali2rust_views::http::config_transfer::{
+    ConfigTransferPort, ImportRefusal,
+};
 
 declare_handler_shell! {
     ConfigManifestHandler {
@@ -81,7 +53,7 @@ impl ConfigSliceHandler {
             Some(bytes) => HttpResponse {
                 status: 200,
                 content_type: "application/octet-stream",
-                extra_headers: crate::http::types::NO_EXTRA_HEADERS,
+                extra_headers: dali2rust_views::http::types::NO_EXTRA_HEADERS,
                 body: HttpBody::Buffered(bytes),
             },
             None => json_err(404, "not_found"),
@@ -150,6 +122,8 @@ impl ApiHandler for ConfigSliceHandler {
 
 #[cfg(test)]
 mod manifest_tests {
+    use dali2rust_views::http::config_transfer::{parse_slice_manifest, SliceManifestEntry};
+
     use super::*;
 
     struct TwoSlices;

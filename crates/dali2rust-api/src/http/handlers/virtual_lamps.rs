@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::ha_device::{ha_device_placement, parse_ha_device};
+use dali2rust_views::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::resource_surface::{declare_handler_shell, declare_read_handler};
-use crate::http::types::HttpResponse;
-use crate::http::virtual_lamp_state::{
+use dali2rust_views::http::types::HttpResponse;
+use dali2rust_views::http::virtual_lamp_state::{
     VirtualLampBindingApplyWatch, VirtualLampHttpState, VirtualLampPatchWatch,
 };
 
@@ -25,7 +25,7 @@ use super::common::{
     MAX_SHORT_ADDRESS,
     parse_metadata_name,
 };
-use crate::http::target_state_request::{TargetRequest, TargetStateBody};
+use dali2rust_views::http::target_state_request::{TargetRequest, TargetStateBody};
 
 const MAX_LAMP_ID: u16 = 63;
 
@@ -371,7 +371,7 @@ impl crate::http::handlers::common::MutatingHandler for VirtualLampTargetStateHa
         let vl = self.state.virtual_lamp_dto(aid, lid);
 
         let request = parse_typed_body::<TargetStateBody>(body)?;
-        let target = crate::http::target_state_request::parse_target_request(&request, |cm| {
+        let target = dali2rust_views::http::target_state_request::parse_target_request(&request, |cm| {
             vl_cap_supports_color_mode(&vl, cm)
         })?;
 

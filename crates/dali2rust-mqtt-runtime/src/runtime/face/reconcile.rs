@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use dali2rust_api::ha::face::{FaceDevice, FaceTopics};
-use dali2rust_api::http::cluster_info_state::{ClusterInfoSource, ClusterView};
+use dali2rust_views::ha::face::{FaceDevice, FaceTopics};
+use dali2rust_views::http::cluster_info_state::{ClusterInfoSource, ClusterView};
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterSceneSelectHomesCommand};
 use dali2rust_domain::registry::{ClusterIdentity, CLUSTER_NODE_COUNT};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};

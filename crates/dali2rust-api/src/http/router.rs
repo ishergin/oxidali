@@ -1,5 +1,5 @@
 use super::handler::ApiHandler;
-use super::types::{HttpMethod, HttpResponse, RouteRegisterError};
+use dali2rust_views::http::types::{HttpMethod, HttpResponse, RouteRegisterError};
 use std::collections::HashMap;
 
 pub const MAX_REQUEST_BODY_BYTES: usize = 65_536;
@@ -82,7 +82,7 @@ impl RouteSpec {
 
 pub struct Router {
     routers: HashMap<HttpMethod, matchit::Router<Route>>,
-    role: Option<std::sync::Arc<dyn crate::http::role::ControllerRolePort>>,
+    role: Option<std::sync::Arc<dyn dali2rust_views::http::role::ControllerRolePort>>,
     unwired: Vec<(HttpMethod, &'static str)>,
 }
 
@@ -105,7 +105,7 @@ impl Router {
 
     pub fn with_role_port(
         mut self,
-        role: std::sync::Arc<dyn crate::http::role::ControllerRolePort>,
+        role: std::sync::Arc<dyn dali2rust_views::http::role::ControllerRolePort>,
     ) -> Self {
         self.role = Some(role);
         self
@@ -125,7 +125,7 @@ impl Router {
     fn stamped(&self, mut response: HttpResponse) -> HttpResponse {
         if let Some(role) = self.role.as_ref() {
             response.extra_headers =
-                crate::http::role::stamped_headers(response.extra_headers, role.as_ref());
+                dali2rust_views::http::role::stamped_headers(response.extra_headers, role.as_ref());
         }
         response
     }
@@ -179,7 +179,7 @@ impl Route {
         body: &[u8],
         params: &HashMap<String, String>,
     ) -> HttpResponse {
-        if self.body == RequestBody::Json && crate::json_depth::json_too_deep(body) {
+        if self.body == RequestBody::Json && dali2rust_views::json_depth::json_too_deep(body) {
             return crate::http::handlers::common::json_err(400, "invalid_json");
         }
         self.handler.handle_request(method, path, body, params)
@@ -271,19 +271,19 @@ mod tests {
     }
 
 
-    fn body_text(body: crate::http::types::HttpBody) -> String {
+    fn body_text(body: dali2rust_views::http::types::HttpBody) -> String {
         String::from_utf8(body.into_bytes()).expect("utf-8")
     }
 
     struct Standby;
-    impl crate::http::role::ControllerRolePort for Standby {
+    impl dali2rust_views::http::role::ControllerRolePort for Standby {
         fn is_active(&self) -> bool {
             false
         }
     }
 
     struct QuiescentForAMinute;
-    impl crate::http::role::ControllerRolePort for QuiescentForAMinute {
+    impl dali2rust_views::http::role::ControllerRolePort for QuiescentForAMinute {
         fn is_active(&self) -> bool {
             true
         }
@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(response.status, 409);
         assert_eq!(
             response.extra_headers,
-            &[("Retry-After", "120"), (crate::http::role::ROLE_HEADER, "active")]
+            &[("Retry-After", "120"), (dali2rust_views::http::role::ROLE_HEADER, "active")]
         );
         assert_eq!(body_text(response.body), r#"{"error":"controller_quiescent"}"#);
     }
@@ -340,7 +340,7 @@ mod tests {
             assert_eq!(response.content_type, "application/json");
             assert!(response
                 .extra_headers
-                .contains(&(crate::http::role::ROLE_HEADER, "standby")));
+                .contains(&(dali2rust_views::http::role::ROLE_HEADER, "standby")));
             assert_eq!(body_text(response.body), format!(r#"{{"error":"{code}"}}"#));
         }
     }

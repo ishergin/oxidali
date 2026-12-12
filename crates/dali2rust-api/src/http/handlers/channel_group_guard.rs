@@ -8,7 +8,7 @@ use dali2rust_domain::registry::{
 use serde_json::Value;
 
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::cluster_channel_lamps::conflict;
 use super::common::{parse_json_body, parse_resource_id_param};

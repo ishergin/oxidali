@@ -19,6 +19,7 @@ dali2rust-domain = { path = "../dali2rust-domain" }
 dali2rust-mqtt-runtime = { path = "../dali2rust-mqtt-runtime" }
 dali2rust-platform = { path = "../dali2rust-platform" }
 dali2rust-api = { path = "../dali2rust-api" }
+dali2rust-views = { path = "../dali2rust-views" }
 dali2rust-adapters = { path = "../dali2rust-adapters" }
 dali2rust-ota-runtime = { path = "../dali2rust-ota-runtime" }
 dali2rust-bsp = { path = "../dali2rust-bsp" }

@@ -18,8 +18,8 @@ use crate::http::handlers::common::{
     publish_and_await_apply, publish_apply_execute, reject_if_apply_active, require_get,
 };
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::policies_state::{PoliciesApplyWatch, PoliciesHttpState};
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::policies_state::{PoliciesApplyWatch, PoliciesHttpState};
+use dali2rust_views::http::types::HttpResponse;
 
 const ALLOWED_KEYS: &[&str] = &[
     "system_failure_level",

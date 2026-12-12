@@ -5,9 +5,9 @@ use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::cluster_relay::{RelayExpect, RelayMethod};
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
-use crate::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::cluster_parts::{part_path_key, part_write, path_segment, ClusterPartRoute, PUT_KEYS, PUT_READ_ONLY};
 use super::cluster_relay::{request_key, wire_path, ClusterRelayDeps, RelayRequest};

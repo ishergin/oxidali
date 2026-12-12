@@ -38,7 +38,7 @@ fn wait_for(frames: &Arc<Mutex<Vec<String>>>, needle: &str) -> String {
 
 fn overflow_the_inbox() -> u32 {
     let (host, publisher, (rx, index)) = BusHost::spawn(BusConfig::default(), |reg| {
-        reg.subscribe_events_indexed(TINY_INBOX, dali2rust_api::ws::WS_PROJECTED_EVENTS)
+        reg.subscribe_events_indexed(TINY_INBOX, dali2rust_views::ws::WS_PROJECTED_EVENTS)
     });
     let probe = publisher.event_inbox_probe(index);
     wait_until(

@@ -9,10 +9,10 @@ use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, require_get};
-use crate::http::redundancy_settings_state::RedundancySettingsHttpState;
+use dali2rust_views::http::redundancy_settings_state::RedundancySettingsHttpState;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::redundancy_state::RedundancyHttpState;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::redundancy_state::RedundancyHttpState;
+use dali2rust_views::http::types::HttpResponse;
 
 declare_handler_shell! {
     RedundancyGetHandler {

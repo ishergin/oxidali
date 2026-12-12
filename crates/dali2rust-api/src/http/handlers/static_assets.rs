@@ -3,7 +3,7 @@ use crate::http::handlers::resource_surface::declare_handler_shell;
 use std::collections::HashMap;
 
 use crate::http::handler::ApiHandler;
-use crate::http::types::{HttpBody, HttpResponse};
+use dali2rust_views::http::types::{HttpBody, HttpResponse};
 
 pub const INDEX_ROUTE_PATH: &str = "/";
 const API_PREFIX: &str = "/api/";

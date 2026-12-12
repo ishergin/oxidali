@@ -1,21 +1,21 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
-use dali2rust_api::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
-use dali2rust_api::http::cluster_inputs_state::{
+use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
+use dali2rust_views::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
+use dali2rust_views::http::cluster_inputs_state::{
     ClusterInputDeviceDto, ClusterInputInstanceDto, ClusterInputOwnerDto, ClusterInputsHttpState, ClusterInputsNodeDto,
 };
-use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
-use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
+use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
+use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{ChannelPartLit, ClusterFace, ClusterPartKeys, ClusterRecordNumbers};
-use dali2rust_api::http::cluster_status_state::{
+use dali2rust_views::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState,
 };
-use dali2rust_api::http::diagnostics_state::{DiagnosticsDto, DiagnosticsHttpState};
-use dali2rust_api::http::health_state::{HealthDto, HealthHttpState};
-use dali2rust_api::http::stats_state::{StatsHttpState, StatsReportDto};
+use dali2rust_views::http::diagnostics_state::{DiagnosticsDto, DiagnosticsHttpState};
+use dali2rust_views::http::health_state::{HealthDto, HealthHttpState};
+use dali2rust_views::http::stats_state::{StatsHttpState, StatsReportDto};
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, PublishResult};
 use dali2rust_platform::dali::SnifferTap;
 use dali2rust_test_support::wait_until;
@@ -239,7 +239,7 @@ fn spawn_harness() -> Harness {
 
 fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<String>>>) -> Box<dyn WsSink>) -> Harness {
     let (_host, publisher, (ev_rx, index)) = BusHost::spawn(BusConfig::default(), |reg| {
-        reg.subscribe_events_indexed(128, dali2rust_api::ws::WS_PROJECTED_EVENTS)
+        reg.subscribe_events_indexed(128, dali2rust_views::ws::WS_PROJECTED_EVENTS)
     });
     let (tap, tap_rx) = SnifferTap::new(8);
     let counters = Arc::new(WsCounters::default());
@@ -479,7 +479,7 @@ fn the_worker_announces_a_loss_on_a_channel_that_then_falls_quiet() {
     let h = spawn_harness_with(config, move |frames| Box::new(HeldSink { frames, held: sink_hold }));
     h.hub.handle_client_text(h.client_id, r#"{"op":"subscribe","channels":["groups"]}"#);
     for _ in 0..QUIET_OVERFILL {
-        h.hub.broadcast(dali2rust_api::ws::protocol::Channel::Groups, "EVENT");
+        h.hub.broadcast(dali2rust_views::ws::protocol::Channel::Groups, "EVENT");
     }
     assert!(WsCounters::load(&h.counters.events_dropped_total) > 0, "precondition: a groups frame was lost");
 

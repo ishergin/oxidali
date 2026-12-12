@@ -1,4 +1,4 @@
-use dali2rust_api::ha::face::cluster_id;
+use dali2rust_views::ha::face::cluster_id;
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};
 
 use crate::runtime::discovery::EntityKey;

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use dali2rust_api::ws::Channel;
+use dali2rust_views::ws::Channel;
 use dali2rust_platform::dali::SnifferTap;
 use dali2rust_test_support::wait_until;
 use dali2rust_ws_runtime::{WsCounters, WsHub, WsHubConfig, WsSink, WsSinkError, SENDER_BATCH_FRAMES};

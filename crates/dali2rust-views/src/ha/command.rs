@@ -4,7 +4,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use super::brightness::ha_to_level;
-use crate::http::handlers::common::json_err;
+use crate::http::json_util::json_err;
 use crate::http::lenient::{MaybeString, MaybeU64};
 use crate::http::target_state_request::{
     parse_target_request, SetpointFields, TargetRequest, TargetStateBody, LEVEL_PRESETS,

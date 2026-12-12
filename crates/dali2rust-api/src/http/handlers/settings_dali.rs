@@ -6,11 +6,11 @@ use dali2rust_contracts::msg::DaliSettingsUpdateCommand;
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::dali_settings_state::{DaliSettingsApplyWatch, DaliSettingsHttpState};
+use dali2rust_views::http::dali_settings_state::{DaliSettingsApplyWatch, DaliSettingsHttpState};
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_bool_field, parse_json_body,

@@ -1,7 +1,7 @@
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
-use dali2rust_api::ha::{
+use dali2rust_views::ha::{
     caps_accept, caps_accept_for_group, ha_light_command_to_request, HaCommandTarget, HaTopics,
 };
 use dali2rust_bus::worker_counters::bump;
@@ -132,14 +132,14 @@ fn group_command(ports: &MqttWorkerPorts, adapter_id: u8, group_id: u8, payload:
 
 fn scene_command(ports: &MqttWorkerPorts, adapter_id: u8, payload: &[u8]) -> bool {
     let wanted = String::from_utf8_lossy(payload).trim().to_string();
-    if wanted == dali2rust_api::ha::SCENE_SELECT_NONE {
+    if wanted == dali2rust_views::ha::SCENE_SELECT_NONE {
         return true;
     }
     let Some(scene) = ports
         .read_port
         .ha_scene_views(adapter_id)
         .into_iter()
-        .find(|s| dali2rust_api::ha::scene_option_label(s) == wanted)
+        .find(|s| dali2rust_views::ha::scene_option_label(s) == wanted)
     else {
         return false;
     };

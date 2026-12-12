@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
-use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
-use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
+use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
+use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
+use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterRecordNumbers, NoClusterFace};
 

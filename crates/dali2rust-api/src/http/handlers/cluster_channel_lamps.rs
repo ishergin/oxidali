@@ -16,11 +16,11 @@ use serde_json::Value;
 use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps, RelayMethod, RELAY_LAMPS_CHANNELS};
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
-use crate::http::cluster_info_state::{record_ref, ClusterInfoHttpState};
-use crate::http::cluster_lamps_state::ClusterLampsHttpState;
+use dali2rust_views::http::cluster_info_state::{record_ref, ClusterInfoHttpState};
+use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::cluster_relay::{relayed, request_key, wire_path, ClusterRelayDeps, RelayRequest};
 use super::common::{

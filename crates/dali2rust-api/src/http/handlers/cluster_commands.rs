@@ -4,18 +4,19 @@ use std::sync::Arc;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    ClusterAction, ClusterBirthMark, ClusterCommandCommand, ClusterLightVerb, ClusterRecallScope, ClusterRecordKind, CHAIN_ROOT_DEPTH,
-    ClusterRecordRef, ClusterSourceClass, ClusterTarget, LevelPreset, LevelTransition, Origin,
+    ClusterAction, ClusterBirthMark, ClusterCommandCommand, ClusterRecallScope, ClusterRecordKind, CHAIN_ROOT_DEPTH,
+    ClusterRecordRef, ClusterSourceClass, ClusterTarget, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::CLUSTER_RECORD_NUMBER_COUNT;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::cluster_info_state::{ClusterInfoHttpState, ClusterView};
+use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterView};
 use crate::http::dispatcher::{dispatch_and_wait_for_success, CorrelationIdAllocator};
 use crate::http::handler::ApiHandler;
-use crate::http::target_state_request::{parse_group_target_request, GroupTargetRequest, TargetRequest, TargetStateBody};
-use crate::http::types::HttpResponse;
+use dali2rust_views::ha::face::light_verb;
+use dali2rust_views::http::target_state_request::{parse_group_target_request, TargetStateBody};
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{json_err, parse_body_object, parse_resource_id_param, parse_typed_body, serialize_or_log};
 
@@ -124,17 +125,4 @@ fn recall_channel(body: &[u8]) -> Result<Option<u8>, HttpResponse> {
     };
     let number = value.as_u64().filter(|number| *number < u64::from(CLUSTER_RECORD_NUMBER_COUNT));
     number.and_then(|number| u8::try_from(number).ok()).map(Some).ok_or_else(|| json_err(422, "invalid_value"))
-}
-
-pub(crate) const fn light_verb(request: GroupTargetRequest) -> ClusterLightVerb {
-    match request {
-        GroupTargetRequest::Target(TargetRequest::Setpoint(setpoint)) => ClusterLightVerb::Setpoint(setpoint),
-        GroupTargetRequest::Target(TargetRequest::Recall(LevelPreset::MaxLevel)) => {
-            ClusterLightVerb::Transition(LevelTransition::RecallMaxLevel)
-        }
-        GroupTargetRequest::Target(TargetRequest::Recall(LevelPreset::MinLevel)) => {
-            ClusterLightVerb::Transition(LevelTransition::RecallMinLevel)
-        }
-        GroupTargetRequest::Relative(verb) => verb.light_verb(),
-    }
 }

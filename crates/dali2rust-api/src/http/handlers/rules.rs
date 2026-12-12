@@ -12,8 +12,8 @@ use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, parse_required_enabled,
 };
-use crate::http::rules_state::{RuleRuntimeView, RulesHttpState};
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::rules_state::{RuleRuntimeView, RulesHttpState};
+use dali2rust_views::http::types::HttpResponse;
 
 fn fnv1a32(bytes: &[u8]) -> u32 {
     let mut hash: u32 = 0x811C_9DC5;
@@ -222,7 +222,7 @@ impl RulesHandler {
         let corr = self.shared.correlation.next_id();
         let key = format!("rule-run-{corr}");
         let semantic = dali2rust_contracts::bus::command_envelope(
-            crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+            dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
             corr,
             self.shared.bus_id.0,
             Some(dali2rust_contracts::msg::Origin::Api),
@@ -249,7 +249,7 @@ impl RulesHandler {
     fn toggle_confirmed(&self, name: &str, enabled: bool) -> Result<(), HttpResponse> {
         let correlation_id = self.shared.correlation.next_id();
         let env = dali2rust_contracts::bus::command_envelope(
-            crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+            dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
             correlation_id,
             self.shared.bus_id.0,
             Some(dali2rust_contracts::msg::Origin::Api),
@@ -357,7 +357,7 @@ fn document_frames(
             let _ = fixed.push(*byte);
         }
         frames.push(BusFrame::command(dali2rust_contracts::bus::command_envelope(
-            crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+            dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
             corr,
             bus_id.0,
             Some(dali2rust_contracts::msg::Origin::Api),
@@ -369,7 +369,7 @@ fn document_frames(
         )));
     }
     frames.push(BusFrame::command(dali2rust_contracts::bus::command_envelope(
-        crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+        dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
         corr,
         bus_id.0,
         Some(dali2rust_contracts::msg::Origin::Api),

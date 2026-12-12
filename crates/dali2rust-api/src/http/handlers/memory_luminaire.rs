@@ -19,10 +19,10 @@ use super::common::{
 use super::operation_dispatch::publish_begin_then_semantic_command_pair;
 use super::physical_devices::parse_existing_physical_device;
 use super::resource_surface::declare_handler_shell;
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::physical_device_state::PhysicalDeviceHttpState;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::physical_device_state::PhysicalDeviceHttpState;
+use dali2rust_views::http::types::HttpResponse;
 
 declare_handler_shell!(
     PhysicalDeviceMemoryLuminaireHandler {

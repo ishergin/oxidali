@@ -1,4 +1,4 @@
-use dali2rust_api::http::handlers::cluster_relay::{parse_error_answer, ErrorAnswer};
+use dali2rust_views::http::relay_answer::{parse_error_answer, ErrorAnswer};
 use dali2rust_contracts::msg::ClusterRelayOutcome;
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps};

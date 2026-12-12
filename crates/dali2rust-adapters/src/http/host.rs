@@ -7,7 +7,7 @@ use tiny_http::{Header, Request, Response, Server, StatusCode};
 
 use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
-use dali2rust_api::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use dali2rust_ws_runtime::WsHub;
 
 use super::host_ws;

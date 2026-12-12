@@ -7,7 +7,7 @@ mod role;
 
 use std::sync::Arc;
 
-use dali2rust_api::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
 use dali2rust_domain::registry::ClusterFaceReadPort;
 
 pub use bucket::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};

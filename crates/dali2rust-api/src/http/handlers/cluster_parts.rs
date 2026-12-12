@@ -13,12 +13,12 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::cluster_info_state::{record_ref as part_record, ClusterInfoHttpState, ClusterPartLink as LinkStanding};
-use crate::http::cluster_parts_state::{ClusterPartDto, ClusterPartsHttpState};
-use crate::http::cluster_settings_state::ClusterSettingsApplyWatch;
+use dali2rust_views::http::cluster_info_state::{record_ref as part_record, ClusterInfoHttpState, ClusterPartLink as LinkStanding};
+use dali2rust_views::http::cluster_parts_state::{ClusterPartDto, ClusterPartsHttpState};
+use dali2rust_views::http::cluster_settings_state::ClusterSettingsApplyWatch;
 use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::cluster_channel_lamps::ClusterChannelLampsDeps;
 use super::common::{

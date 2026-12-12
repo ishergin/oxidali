@@ -4,7 +4,7 @@ use dali2rust_domain::registry::{CLUSTER_INPUT_DEVICES, CLUSTER_INPUT_INSTANCES,
 use serde::Serialize;
 
 use crate::http::cluster_info_state::{write_object_then, ClusterInfoSource};
-use crate::http::handlers::common::write_json_array_items;
+use crate::http::json_util::write_json_array_items;
 use crate::http::input_device_state::instance_event_name;
 
 #[cfg(test)]

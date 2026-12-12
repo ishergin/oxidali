@@ -8,13 +8,13 @@ use dali2rust_domain::registry::DisplaySettingsView;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::display_settings_state::{
+use dali2rust_views::http::display_settings_state::{
     DisplaySettingsApplyWatch, DisplaySettingsHttpState, ROTATION_UPRIGHT_DEG,
     ROTATION_UPSIDE_DOWN_DEG,
 };
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_bool_field, parse_json_body,

@@ -60,7 +60,7 @@ impl ClusterSettingsHttpState for ClusterSettingsHttpStateBridge {
     }
 }
 
-pub(crate) fn cluster_settings_view_to_dto(view: ClusterSettingsView, read_only: bool) -> ClusterSettingsDto {
+pub fn cluster_settings_view_to_dto(view: ClusterSettingsView, read_only: bool) -> ClusterSettingsDto {
     let block = view.block();
     ClusterSettingsDto {
         block: ClusterBlockDto { first: *block.start(), last: *block.end() },

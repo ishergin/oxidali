@@ -4,12 +4,13 @@ use std::sync::Arc;
 use dali2rust_contracts::msg::{ClusterAction, ClusterLampAddress, ClusterTarget, LAMP_NOT_SHARED};
 use dali2rust_domain::registry::{CLUSTER_NODE_COUNT, VIRTUAL_LAMP_COUNT};
 
-use crate::http::cluster_info_state::ClusterInfoSource;
-use crate::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState};
+use dali2rust_views::http::cluster_info_state::ClusterInfoSource;
+use dali2rust_views::http::cluster_lamps_state::{ClusterLampAddressDto, ClusterLampDto, ClusterLampsHttpState};
 use crate::http::handler::ApiHandler;
-use crate::http::handlers::cluster_commands::{light_verb, publish_cluster_command, ClusterCommandDeps};
-use crate::http::target_state_request::{parse_target_request, GroupTargetRequest, TargetRequest, TargetStateBody};
-use crate::http::types::HttpResponse;
+use dali2rust_views::ha::face::light_verb;
+use crate::http::handlers::cluster_commands::{publish_cluster_command, ClusterCommandDeps};
+use dali2rust_views::http::target_state_request::{parse_target_request, GroupTargetRequest, TargetRequest, TargetStateBody};
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     gate_refusal, json_err, json_err_with_message, parse_resource_id_param, parse_typed_body, vl_cap_supports_color_mode,

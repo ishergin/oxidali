@@ -293,7 +293,7 @@ pub fn spawn_confirmation_bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+    use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
     use dali2rust_bus::BusFrame;
     use dali2rust_contracts::bus::build_confirmation_envelope;
     use dali2rust_contracts::msg::DeliveryStatus;

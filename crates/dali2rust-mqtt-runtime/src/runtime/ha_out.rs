@@ -1,4 +1,4 @@
-use dali2rust_api::ha::{HaDevice, HaTopics};
+use dali2rust_views::ha::{HaDevice, HaTopics};
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_domain::registry::{ClusterIdentity, HomeAssistantSettingsView};
 use dali2rust_platform::mqtt::{MqttClient, MqttQos};

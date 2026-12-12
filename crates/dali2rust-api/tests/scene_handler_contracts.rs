@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use dali2rust_api::http::adapter_state::{AdapterDto, AdapterHttpState, AdapterLimitsDto};
+use dali2rust_views::http::adapter_state::{AdapterDto, AdapterHttpState, AdapterLimitsDto};
 use dali2rust_api::http::dispatcher::CorrelationIdAllocator;
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::scenes::{SceneApplyHandler, SceneMatrixWriteHandler};
-use dali2rust_api::http::scene_state::{SceneDto, SceneHttpState, SceneMatrixDto};
+use dali2rust_views::http::scene_state::{SceneDto, SceneHttpState, SceneMatrixDto};
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId};
 use dali2rust_contracts::msg::{DaliSceneTargetState, OperationType, PowerState};
 use dali2rust_domain::registry::{

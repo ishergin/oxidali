@@ -1,7 +1,7 @@
-use dali2rust_api::ha::face::{face_channel_discovery_json, face_channel_state_json, face_scene_select_discovery_json};
-use dali2rust_api::ha::SCENE_SELECT_NONE;
-use dali2rust_api::http::cluster_info_state::{home_node, ClusterInfoSource, ClusterView};
-use dali2rust_api::http::cluster_records_state::ClusterRecordDto;
+use dali2rust_views::ha::face::{face_channel_discovery_json, face_channel_state_json, face_scene_select_discovery_json};
+use dali2rust_views::ha::SCENE_SELECT_NONE;
+use dali2rust_views::http::cluster_info_state::{home_node, ClusterInfoSource, ClusterView};
+use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 use dali2rust_platform::small_sort::insertion_sort_by;

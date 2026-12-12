@@ -1,4 +1,4 @@
-use dali2rust_api::contracts::dali::wire_address_from_short;
+use dali2rust_views::contracts::dali::wire_address_from_short;
 use dali2rust_domain::dali::types::DaliAddress;
 
 #[test]

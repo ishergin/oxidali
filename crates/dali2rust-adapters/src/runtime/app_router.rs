@@ -50,17 +50,17 @@ use dali2rust_api::http::handlers::settings_dali::{
     DaliSettingsGetHandler, DaliSettingsPatchHandler,
 };
 use dali2rust_api::http::handlers::cluster::{ClusterSettingsGetHandler, ClusterSettingsPatchHandler};
-use dali2rust_api::http::cluster_status_state::ClusterStatusHttpState;
-use dali2rust_api::http::redundancy_state::RedundancyHttpState;
+use dali2rust_views::http::cluster_status_state::ClusterStatusHttpState;
+use dali2rust_views::http::redundancy_state::RedundancyHttpState;
 use dali2rust_api::http::handlers::cluster_status::{ClusterNodeForgetHandler, ClusterStatusGetHandler};
 use dali2rust_contracts::msg::ClusterRecordKind;
-use dali2rust_api::http::cluster_info_state::ClusterInfoHttpState;
-use dali2rust_api::http::cluster_inputs_state::ClusterInputsHttpState;
+use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState;
 use dali2rust_api::http::handlers::cluster_commands::{ClusterCommandDeps, ClusterCommandHandler, ClusterCommandRoute};
 use dali2rust_api::http::handlers::cluster_info::{
     ClusterInfoGetHandler, ClusterInputsHandler, ClusterNodeInputsHandler, ClusterNodePartsHandler,
 };
-use dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState;
+use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_api::http::handlers::cluster_lamp_commands::ClusterLampTargetStateHandler;
 use dali2rust_api::http::handlers::cluster_lamps::{ClusterLampsHandler, ClusterLampsRoute};
 use dali2rust_api::http::handlers::cluster_part_relay::ClusterNodePartWriteHandler;
@@ -94,7 +94,7 @@ use dali2rust_api::http::handlers::virtual_lamps::{
     VirtualLampPatchHandler, VirtualLampTargetStateHandler, VirtualLampsListHandler,
 };
 use dali2rust_api::http::router::Router;
-use dali2rust_api::http::stats_state::StatsHttpState;
+use dali2rust_views::http::stats_state::StatsHttpState;
 use dali2rust_bus::{BusConfig, BusId, BusPublisher};
 use dali2rust_domain::registry::{HclOverrideReadPort, OperationReadPort};
 use dali2rust_operations_runtime::OperationTrackerHttpRead;
@@ -111,12 +111,12 @@ use dali2rust_api::http::handlers::rules::{
 use dali2rust_api::http::handlers::firmware::{FirmwareGetHandler, FirmwareUpdateHandler};
 
 pub(crate) struct ReadModelPorts {
-    pub diagnostics: Arc<dyn dali2rust_api::http::diagnostics_state::DiagnosticsHttpState>,
+    pub diagnostics: Arc<dyn dali2rust_views::http::diagnostics_state::DiagnosticsHttpState>,
     pub stats: Arc<dyn StatsHttpState>,
-    pub redundancy: Arc<dyn dali2rust_api::http::redundancy_state::RedundancyHttpState>,
-    pub health: Arc<dyn dali2rust_api::http::health_state::HealthHttpState>,
-    pub firmware: Arc<dyn dali2rust_api::http::firmware_state::FirmwareHttpState>,
-    pub cluster: Arc<dyn dali2rust_api::http::cluster_status_state::ClusterStatusHttpState>,
+    pub redundancy: Arc<dyn dali2rust_views::http::redundancy_state::RedundancyHttpState>,
+    pub health: Arc<dyn dali2rust_views::http::health_state::HealthHttpState>,
+    pub firmware: Arc<dyn dali2rust_views::http::firmware_state::FirmwareHttpState>,
+    pub cluster: Arc<dyn dali2rust_views::http::cluster_status_state::ClusterStatusHttpState>,
     pub cluster_info: Arc<dyn ClusterInfoHttpState>,
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
     pub cluster_inputs: Arc<dyn ClusterInputsHttpState>,
@@ -813,7 +813,7 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 10] = [
 ];
 
 pub(crate) struct RulesHttpDeps {
-    pub state: Arc<dyn dali2rust_api::http::rules_state::RulesHttpState>,
+    pub state: Arc<dyn dali2rust_views::http::rules_state::RulesHttpState>,
     pub compiler: Arc<dyn dali2rust_rules_model::RuleCompiler>,
     pub resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
 }
@@ -847,7 +847,7 @@ fn wire_rules(builder: AppBuilder, bus: &HttpBusDispatch, deps: &RulesHttpDeps) 
 fn wire_firmware(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
-    firmware: &Arc<dyn dali2rust_api::http::firmware_state::FirmwareHttpState>,
+    firmware: &Arc<dyn dali2rust_views::http::firmware_state::FirmwareHttpState>,
 ) -> AppBuilder {
     builder
         .with_handler(RouteKey::Firmware, read(firmware, FirmwareGetHandler::new))
@@ -911,7 +911,7 @@ fn wire_settings_display(
 fn wire_cluster_status(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
-    status: &Arc<dyn dali2rust_api::http::cluster_status_state::ClusterStatusHttpState>,
+    status: &Arc<dyn dali2rust_views::http::cluster_status_state::ClusterStatusHttpState>,
 ) -> AppBuilder {
     let forget = ClusterNodeForgetHandler::new(
         bus.publisher.clone(),
@@ -1141,7 +1141,7 @@ fn wire_settings_and_lamps(
 fn wire_config_transfer(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
-    transfer: &Arc<dyn dali2rust_api::http::handlers::config_transfer::ConfigTransferPort>,
+    transfer: &Arc<dyn dali2rust_views::http::config_transfer::ConfigTransferPort>,
 ) -> AppBuilder {
     let slice = || {
         Box::new(ConfigSliceHandler::new(
@@ -1217,7 +1217,7 @@ fn wire_redundancy(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     registry: &RegistryHttpPorts,
-    redundancy_state: &Arc<dyn dali2rust_api::http::redundancy_state::RedundancyHttpState>,
+    redundancy_state: &Arc<dyn dali2rust_views::http::redundancy_state::RedundancyHttpState>,
 ) -> AppBuilder {
     let state = &registry.redundancy_settings_state;
     builder
@@ -1251,7 +1251,7 @@ fn wire_redundancy(
 fn switchover_handler(
     bus: &HttpBusDispatch,
     registry: &RegistryHttpPorts,
-    redundancy_state: &Arc<dyn dali2rust_api::http::redundancy_state::RedundancyHttpState>,
+    redundancy_state: &Arc<dyn dali2rust_views::http::redundancy_state::RedundancyHttpState>,
 ) -> Box<RedundancySwitchoverHandler> {
     Box::new(RedundancySwitchoverHandler::new(
         bus.publisher.clone(),

@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 dali2rust-bsp = { path = "../dali2rust-bsp" }
+dali2rust-views = { path = "../dali2rust-views" }
 dali2rust-bus = { path = "../dali2rust-bus" }
 dali2rust-contracts = { path = "../dali2rust-contracts" }
 dali2rust-domain = { path = "../dali2rust-domain" }

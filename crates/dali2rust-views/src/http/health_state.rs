@@ -5,6 +5,19 @@ use serde::Serialize;
 
 use crate::http::role::{role_name, ControllerRolePort};
 
+pub const PEER_VERSION_MAX_LEN: usize = 64;
+
+#[derive(serde::Deserialize)]
+struct ReportedVersion {
+    version: String,
+}
+
+#[must_use]
+pub fn parse_health_version(body: &[u8]) -> Option<String> {
+    let reported: ReportedVersion = serde_json::from_slice(body).ok()?;
+    (reported.version.len() <= PEER_VERSION_MAX_LEN).then_some(reported.version)
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct HealthDto {
     pub status: &'static str,
@@ -116,5 +129,13 @@ mod tests {
         assert_eq!(json(&view(Some(Arc::new(Held(true)))))["quiescent"], true);
         assert_eq!(json(&view(Some(Arc::new(Held(false)))))["quiescent"], false);
         assert_eq!(json(&view(Some(Arc::new(Held(true)))))["role"], "active");
+    }
+
+    #[test]
+    fn a_health_body_yields_its_version_and_an_oversized_one_none() {
+        assert_eq!(parse_health_version(br#"{"status":"ok","version":"0.1.7+abc"}"#), Some("0.1.7+abc".to_string()));
+        let long = format!(r#"{{"version":"{}"}}"#, "v".repeat(PEER_VERSION_MAX_LEN + 1));
+        assert_eq!(parse_health_version(long.as_bytes()), None);
+        assert_eq!(parse_health_version(b"[]"), None);
     }
 }

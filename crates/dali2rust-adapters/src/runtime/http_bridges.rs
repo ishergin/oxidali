@@ -3,20 +3,20 @@ use std::sync::Arc;
 
 use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
 use dali2rust_api::http::handlers::channel_group_guard::{ChannelGroupsHttpState, ChannelGroupsHttpStateBridge};
-use dali2rust_api::http::cluster_status_state::{
+use dali2rust_views::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState, ClusterWireOwnerDto,
     MAX_CLUSTER_STATUS_IGNORED,
 };
-use dali2rust_api::http::cluster_info_state::{
+use dali2rust_views::http::cluster_info_state::{
     ClusterGroupMap, ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource, ClusterPartLink, CLUSTER_BLOCK_UNSETTLED,
     CLUSTER_NODE_CONTESTED,
 };
-use dali2rust_api::http::cluster_lamps_state::{
+use dali2rust_views::http::cluster_lamps_state::{
     ha_identity_dto, lamp_channels, ClusterLampAddressDto, ClusterLampChannelDto, ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto,
 };
-use dali2rust_api::http::physical_device_state::XY_FULL_SCALE;
-use dali2rust_api::http::ha_device::ha_device_name;
-use dali2rust_api::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
+use dali2rust_views::http::physical_device_state::XY_FULL_SCALE;
+use dali2rust_views::http::ha_device::ha_device_name;
+use dali2rust_views::http::virtual_lamp_state::{virtual_lamp_view_to_dto, VirtualLampDto};
 use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
 use dali2rust_cluster_runtime::lamps::{observation_age_ms, CachedLampView, ClusterLampsReadPort, HeldLampInfo};
 use dali2rust_contracts::msg::ErrorCode;
@@ -26,53 +26,53 @@ use dali2rust_domain::registry::{
     VirtualLampReadPort, VirtualLampView,
 };
 use dali2rust_platform::liveness::monotonic_ms;
-use dali2rust_api::http::cluster_parts_state::{
+use dali2rust_views::http::cluster_parts_state::{
     cluster_part_view_to_dto, ClusterPartDto, ClusterPartsHttpState, ClusterPartsHttpStateBridge,
 };
-use dali2rust_api::http::cluster_records_state::{
+use dali2rust_views::http::cluster_records_state::{
     cluster_record_view_to_dto, ClusterRecordDto, ClusterRecordsHttpState, ClusterRecordsHttpStateBridge,
 };
-use dali2rust_api::http::cluster_settings_state::{
+use dali2rust_views::http::cluster_settings_state::{
     ClusterSettingsApplyWatch, ClusterSettingsApplyWatchBridge, ClusterSettingsHttpState,
     ClusterSettingsHttpStateBridge,
 };
-use dali2rust_api::http::dali_settings_state::{
+use dali2rust_views::http::dali_settings_state::{
     DaliSettingsApplyWatch, DaliSettingsApplyWatchBridge, DaliSettingsHttpState,
     DaliSettingsHttpStateBridge,
 };
-use dali2rust_api::http::display_settings_state::{
+use dali2rust_views::http::display_settings_state::{
     DisplaySettingsApplyWatch, DisplaySettingsApplyWatchBridge, DisplaySettingsHttpState,
     DisplaySettingsHttpStateBridge,
 };
-use dali2rust_api::http::diagnostics_state::{
+use dali2rust_views::http::diagnostics_state::{
     ApplyOrchestratorDto, BusCountersDto, ConfirmationBridgeDto, DaliWireDto, DaliWorkerDto,
     DiagnosticsDto, DiagnosticsHttpState, HclSchedulerDto, MqttBridgeDto, OperationTrackerDto,
     PersistenceDto, PhySnifferDto, PollerDto, ProjectorDto, RulesWorkerDto, SnifferTranslatorDto,
     WebSocketDto,
 };
-use dali2rust_api::http::home_assistant_settings_state::{
+use dali2rust_views::http::home_assistant_settings_state::{
     HomeAssistantSettingsApplyWatch, HomeAssistantSettingsApplyWatchBridge,
     HomeAssistantPlacementHttpStateBridge, HomeAssistantSettingsHttpState,
 };
-use dali2rust_api::http::policies_state::{
+use dali2rust_views::http::policies_state::{
     PoliciesApplyWatch, PoliciesApplyWatchBridge, PoliciesHttpState, PoliciesHttpStateBridge,
 };
-use dali2rust_api::http::poller_settings_state::{
+use dali2rust_views::http::poller_settings_state::{
     PollerSettingsApplyWatch, PollerSettingsApplyWatchBridge, PollerSettingsHttpState,
     PollerSettingsHttpStateBridge,
 };
-use dali2rust_api::http::redundancy_settings_state::{
+use dali2rust_views::http::redundancy_settings_state::{
     RedundancySettingsApplyWatch, RedundancySettingsApplyWatchBridge, RedundancySettingsHttpState,
     RedundancySettingsHttpStateBridge,
 };
-use dali2rust_api::http::stats_state::{
+use dali2rust_views::http::stats_state::{
     StatsBusDto, StatsClusterDto, StatsControllerDto, StatsDaliBackwardDto, StatsDaliConsoleDto, StatsDaliDto,
     StatsDaliReadbackDto, StatsDaliTaskTimingDto, StatsHclDto, StatsHttpState, StatsInputDto,
     StatsMqttDto,
     StatsNetworkDto, StatsOperationsDto, StatsReportDto, StatsRuleCountDto, StatsRulesDto,
     StatsWebSocketDto,
 };
-use dali2rust_api::http::{
+use dali2rust_views::http::{
     physical_device_state::PhysicalDeviceHttpState, redundancy_state as rs, AdapterHttpState,
     AdapterHttpStateBridge, AdapterSettingsApplyWatch, AdapterSettingsApplyWatchBridge,
     GroupHttpState, GroupHttpStateBridge, GroupMetadataApplyWatch, GroupMetadataApplyWatchBridge,
@@ -82,7 +82,7 @@ use dali2rust_api::http::{
     VirtualLampBindingApplyWatchBridge, VirtualLampHttpState, VirtualLampHttpStateBridge,
     VirtualLampPatchWatch, VirtualLampPatchWatchBridge,
 };
-use dali2rust_api::http::handlers::config_transfer::{ImportRefusal, SliceManifestEntry};
+use dali2rust_views::http::config_transfer::{ImportRefusal, SliceManifestEntry};
 use dali2rust_bus::BusPublisher;
 use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView, Naming};
 use dali2rust_cluster_runtime::presence::{IgnoredReason, OwnMode, WireOwner, MAX_HEARD_BOARDS};
@@ -120,10 +120,10 @@ impl RulesHttpBridge {
     }
 }
 
-impl dali2rust_api::http::rules_state::RulesHttpState for RulesHttpBridge {
-    fn document(&self) -> dali2rust_api::http::rules_state::RulesDocumentView {
+impl dali2rust_views::http::rules_state::RulesHttpState for RulesHttpBridge {
+    fn document(&self) -> dali2rust_views::http::rules_state::RulesDocumentView {
         let doc = self.store.document();
-        dali2rust_api::http::rules_state::RulesDocumentView {
+        dali2rust_views::http::rules_state::RulesDocumentView {
             source: doc.source,
             lang_id: doc.lang_id,
             revision: doc.revision,
@@ -136,11 +136,11 @@ impl dali2rust_api::http::rules_state::RulesHttpState for RulesHttpBridge {
         self.store.revision()
     }
 
-    fn rule_runtime(&self) -> Vec<dali2rust_api::http::rules_state::RuleRuntimeView> {
+    fn rule_runtime(&self) -> Vec<dali2rust_views::http::rules_state::RuleRuntimeView> {
         self.store
             .rule_runtime()
             .into_iter()
-            .map(|row| dali2rust_api::http::rules_state::RuleRuntimeView {
+            .map(|row| dali2rust_views::http::rules_state::RuleRuntimeView {
                 name: row.name,
                 fire_count: row.fire_count,
                 last_fired_at_ms: row.last_fired_at_ms,
@@ -174,7 +174,7 @@ impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RuleTopicsBridge {
 
 pub(crate) struct RegistryHttpPorts {
     pub read_port: Arc<dyn RegistryReadPort>,
-    pub input_device_state: Arc<dyn dali2rust_api::http::input_device_state::InputDeviceHttpState>,
+    pub input_device_state: Arc<dyn dali2rust_views::http::input_device_state::InputDeviceHttpState>,
     pub adapter_state: Arc<dyn AdapterHttpState>,
     pub group_state: Arc<dyn GroupHttpState>,
     pub physical_state: Arc<dyn PhysicalDeviceHttpState>,
@@ -193,11 +193,11 @@ pub(crate) struct RegistryHttpPorts {
     pub poller_apply_watch: Arc<dyn PollerSettingsApplyWatch>,
     pub dali_settings_apply_watch: Arc<dyn DaliSettingsApplyWatch>,
     pub redundancy_settings_state: Arc<dyn RedundancySettingsHttpState>,
-    pub role_port: Arc<dyn dali2rust_api::http::role::ControllerRolePort>,
+    pub role_port: Arc<dyn dali2rust_views::http::role::ControllerRolePort>,
     pub redundancy_settings_apply_watch: Arc<dyn RedundancySettingsApplyWatch>,
     pub policies_state: Arc<dyn PoliciesHttpState>,
     pub policies_apply_watch: Arc<dyn PoliciesApplyWatch>,
-    pub config_transfer: Arc<dyn dali2rust_api::http::handlers::config_transfer::ConfigTransferPort>,
+    pub config_transfer: Arc<dyn dali2rust_views::http::config_transfer::ConfigTransferPort>,
     pub home_assistant_apply_watch: Arc<dyn HomeAssistantSettingsApplyWatch>,
     pub home_assistant_settings_port:
         Arc<dyn dali2rust_domain::registry::HomeAssistantSettingsReadPort>,
@@ -218,8 +218,8 @@ pub(crate) struct ClusterHttpPorts {
 fn role_and_cluster(
     read: &RegistryHttpReadPorts,
     counters: &Arc<RegistryWorkerCounters>,
-) -> (Arc<dyn dali2rust_api::http::role::ControllerRolePort>, ClusterHttpPorts) {
-    let role: Arc<dyn dali2rust_api::http::role::ControllerRolePort> =
+) -> (Arc<dyn dali2rust_views::http::role::ControllerRolePort>, ClusterHttpPorts) {
+    let role: Arc<dyn dali2rust_views::http::role::ControllerRolePort> =
         Arc::new(RoleBridge::new(Arc::clone(&read.dali_settings_role)));
     let settings = Arc::clone(&read.cluster);
     let cluster = ClusterHttpPorts {
@@ -252,7 +252,7 @@ fn display_http_ports(
 fn transfer_port(
     store: &Arc<RegistryStore>,
     transfer: TransferSeams,
-) -> Arc<dyn dali2rust_api::http::handlers::config_transfer::ConfigTransferPort> {
+) -> Arc<dyn dali2rust_views::http::config_transfer::ConfigTransferPort> {
     Arc::new(SliceTransferBridge::new(
         Arc::clone(store),
         transfer.slices,
@@ -868,7 +868,7 @@ impl SliceTransferBridge {
     }
 }
 
-impl dali2rust_api::http::handlers::config_transfer::ConfigTransferPort for SliceTransferBridge {
+impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransferBridge {
     fn slice_manifest(&self) -> Vec<SliceManifestEntry> {
         manifest_entries(&self.store, self.slices.as_ref(), self.adapter_count)
     }
@@ -941,7 +941,7 @@ impl RoleBridge {
     }
 }
 
-impl dali2rust_api::http::role::ControllerRolePort for RoleBridge {
+impl dali2rust_views::http::role::ControllerRolePort for RoleBridge {
     fn is_active(&self) -> bool {
         self.dali.dali_settings_view().application_active
     }
@@ -962,8 +962,8 @@ fn arbitration_dto(
     supervisor: &dali2rust_redundancy_runtime::ArbitrationSupervisorCounters,
     answers: dali2rust_platform::arbitration::ArbitrationAnswerCounters,
     worker: &dali2rust_dali_runtime::DaliWorkerCounters,
-) -> dali2rust_api::http::redundancy_state::RedundancyArbitrationDto {
-    dali2rust_api::http::redundancy_state::RedundancyArbitrationDto {
+) -> dali2rust_views::http::redundancy_state::RedundancyArbitrationDto {
+    dali2rust_views::http::redundancy_state::RedundancyArbitrationDto {
         defended: supervisor.defended.load(Relaxed),
         worker_stale: supervisor.stood_down_worker_stale.load(Relaxed),
         answered: answers.answered,
@@ -979,9 +979,9 @@ fn arbitration_dto(
 
 fn role_name(standby: bool) -> &'static str {
     if standby {
-        dali2rust_api::http::redundancy_settings_state::ROLE_STANDBY
+        dali2rust_views::http::redundancy_settings_state::ROLE_STANDBY
     } else {
-        dali2rust_api::http::redundancy_settings_state::ROLE_PRIMARY
+        dali2rust_views::http::redundancy_settings_state::ROLE_PRIMARY
     }
 }
 
@@ -1000,7 +1000,7 @@ impl RedundancyBridge {
         }
     }
 
-    fn arbitration_row(&self) -> dali2rust_api::http::redundancy_state::RedundancyArbitrationDto {
+    fn arbitration_row(&self) -> dali2rust_views::http::redundancy_state::RedundancyArbitrationDto {
         arbitration_dto(
             &self.counters.arbitration_supervisor,
             self.counters.answer_inputs.counters(),
@@ -1008,9 +1008,9 @@ impl RedundancyBridge {
         )
     }
 
-    fn probe_row(&self) -> dali2rust_api::http::redundancy_state::RedundancyProbeDto {
+    fn probe_row(&self) -> dali2rust_views::http::redundancy_state::RedundancyProbeDto {
         let worker = &self.counters.arbitration_worker;
-        dali2rust_api::http::redundancy_state::RedundancyProbeDto {
+        dali2rust_views::http::redundancy_state::RedundancyProbeDto {
             published: worker.probes_published.load(Relaxed),
             ingress_rejected: worker.probes_ingress_rejected.load(Relaxed),
             owned: worker.probes_owned.load(Relaxed),
@@ -1018,9 +1018,9 @@ impl RedundancyBridge {
         }
     }
 
-    fn replication_row(&self) -> dali2rust_api::http::redundancy_state::RedundancyReplicationDto {
+    fn replication_row(&self) -> dali2rust_views::http::redundancy_state::RedundancyReplicationDto {
         let c = &self.counters.replication;
-        dali2rust_api::http::redundancy_state::RedundancyReplicationDto {
+        dali2rust_views::http::redundancy_state::RedundancyReplicationDto {
             passes: c.passes.load(Relaxed),
             peer_unreachable: c.peer_unreachable.load(Relaxed),
             pulled: c.slices_pulled.load(Relaxed),
@@ -1033,8 +1033,8 @@ impl RedundancyBridge {
     }
 }
 
-impl dali2rust_api::http::redundancy_state::RedundancyHttpState for RedundancyBridge {
-    fn redundancy_state_dto(&self) -> dali2rust_api::http::redundancy_state::RedundancyStateDto {
+impl dali2rust_views::http::redundancy_state::RedundancyHttpState for RedundancyBridge {
+    fn redundancy_state_dto(&self) -> dali2rust_views::http::redundancy_state::RedundancyStateDto {
         let view = self.settings.redundancy_settings_view();
         let now = dali2rust_platform::liveness::monotonic_ms();
         let inputs = &self.counters.answer_inputs;
@@ -1063,7 +1063,7 @@ impl dali2rust_api::http::redundancy_state::RedundancyHttpState for RedundancyBr
 impl RedundancyBridge {
     fn transition_rows(
         &self,
-    ) -> Vec<dali2rust_api::http::redundancy_state::RedundancyTransitionDto> {
+    ) -> Vec<dali2rust_views::http::redundancy_state::RedundancyTransitionDto> {
         let Ok(rows) = self.transitions.lock() else {
             return Vec::new();
         };
@@ -1095,7 +1095,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
         out.rules = rules_worker_dto(&self.counters.rules);
         out.apply_orchestrator = apply_orchestrator_dto(&self.counters.apply_orchestrator);
         out.operations = operations_dto(&self.counters.operation_tracker);
-        out.registry = dali2rust_api::http::diagnostics_state::RegistryDto {
+        out.registry = dali2rust_views::http::diagnostics_state::RegistryDto {
             runtime_updates_superseded: self
                 .counters
                 .registry
@@ -1126,7 +1126,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
     }
 }
 
-use dali2rust_api::http::input_device_state::{
+use dali2rust_views::http::input_device_state::{
     instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto,
 };
@@ -1275,7 +1275,7 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
 use dali2rust_domain::registry::{GROUP_COUNT, VIRTUAL_LAMP_COUNT};
 use dali2rust_rules_model::limits::{MAX_GROUP_ID, MAX_LAMP_ID};
 use dali2rust_rules_model::{DeviceRef, GroupRef, InputDeviceRef, LampRef, NameResolver, SceneRef};
-use dali2rust_api::http::firmware_state::{FirmwareStateDto, FirmwareUpdateDto};
+use dali2rust_views::http::firmware_state::{FirmwareStateDto, FirmwareUpdateDto};
 
 const _: () = assert!(MAX_LAMP_ID as u16 + 1 == VIRTUAL_LAMP_COUNT as u16);
 const _: () = assert!(MAX_GROUP_ID as u16 + 1 == GROUP_COUNT as u16);
@@ -1501,8 +1501,8 @@ impl FirmwareBridge {
     }
 }
 
-impl dali2rust_api::http::firmware_state::FirmwareHttpState for FirmwareBridge {
-    fn firmware_dto(&self) -> dali2rust_api::http::firmware_state::FirmwareStateDto {
+impl dali2rust_views::http::firmware_state::FirmwareHttpState for FirmwareBridge {
+    fn firmware_dto(&self) -> dali2rust_views::http::firmware_state::FirmwareStateDto {
         let slot = match &self.port {
             Some(port) => port.slot(),
             None => dali2rust_platform::firmware::FirmwareSlot::new("", false, false),
@@ -2068,7 +2068,7 @@ impl ClusterLampsHttpState for ClusterLampsBridge {
     }
 }
 
-use dali2rust_api::http::cluster_inputs_state::{
+use dali2rust_views::http::cluster_inputs_state::{
     ClusterInputDeviceDto, ClusterInputInstanceDto, ClusterInputOwnerDto, ClusterInputRuntimeDto, ClusterInputsHttpState,
     ClusterInputsNodeDto,
 };
@@ -2229,7 +2229,7 @@ impl ClusterInputsHttpState for ClusterInputsBridge {
     }
 }
 
-use dali2rust_api::http::cluster_info_state::ClusterView;
+use dali2rust_views::http::cluster_info_state::ClusterView;
 use dali2rust_cluster_runtime::inputs::{DEVICE_SLOTS, INSTANCE_SLOTS};
 use dali2rust_contracts::msg::{ClusterBirthMark, PowerState, RulesPartialCause};
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
@@ -2382,11 +2382,11 @@ mod tests {
         arbitration_dto, neighbour_source, reads_channels, record_write_block, rules_lamp_reading, stats_readback_dto,
         SliceTransferBridge,
     };
-    use dali2rust_api::http::cluster_info_state::ClusterInfoSource;
-    use dali2rust_api::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
+    use dali2rust_views::http::cluster_info_state::ClusterInfoSource;
+    use dali2rust_views::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED};
     use dali2rust_cluster_runtime::BlockState;
     use dali2rust_cluster_runtime::presence::OwnMode;
-    use dali2rust_api::http::handlers::config_transfer::ConfigTransferPort;
+    use dali2rust_views::http::config_transfer::ConfigTransferPort;
     use dali2rust_bsp::slice_store_files::InMemorySliceStore;
     use dali2rust_platform::slice_store::{SliceKey, SliceStore};
     use dali2rust_redundancy_runtime::{PulledSlice, ReplicationSink};

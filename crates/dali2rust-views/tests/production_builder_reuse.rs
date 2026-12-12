@@ -1,4 +1,4 @@
-use dali2rust_api::http::handlers::json_command::{
+use dali2rust_views::http::dali_command_body::{
     DaliCommandRequest, LevelRequest, RawFrameRequest,
 };
 

@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::http::handler::ApiHandler;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::publish_batch_and_wait_for_success;
-use crate::http::ha_device::{ha_device_placement, parse_ha_device};
+use dali2rust_views::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, json_err_with_message, json_stream_dto,
     check_body_keys, parse_adapter_id, parse_body_object, parse_required_enabled,
@@ -26,8 +26,8 @@ use crate::http::handlers::common::{
     MAX_NAME_BYTES,
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_command;
-use crate::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
+use dali2rust_views::http::types::HttpResponse;
 
 type PathParams = std::collections::HashMap<String, String>;
 

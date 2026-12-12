@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dali2rust_api::ws::{
+use dali2rust_views::ws::{
     error_frame, hello_frame, parse_client_request, subscription_ack_frame, Channel, ClientRequest,
     DropNotice, SubscriptionAck, V1_CHANNELS,
 };
@@ -28,7 +28,7 @@ pub const SENDER_BATCH_FRAMES: usize = CLIENT_QUEUE_DEPTH + 1;
 
 const MAX_CLIENT_QUEUE_BYTES: usize = 16 * 1024;
 
-const _: () = assert!(dali2rust_api::ws::CLUSTER_STATUS_FRAME_CEILING_BYTES <= MAX_CLIENT_QUEUE_BYTES);
+const _: () = assert!(dali2rust_views::ws::CLUSTER_STATUS_FRAME_CEILING_BYTES <= MAX_CLIENT_QUEUE_BYTES);
 
 const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Info;
 

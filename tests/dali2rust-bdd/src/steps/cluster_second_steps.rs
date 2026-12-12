@@ -8,7 +8,7 @@ use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{build_http_test_stack, DaliRuntimeConfig, HttpTestPorts, PollerConfig};
-use dali2rust_api::ha::face::cluster_id;
+use dali2rust_views::ha::face::cluster_id;
 use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::cluster_tag;
 use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};

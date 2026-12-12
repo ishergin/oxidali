@@ -9,16 +9,16 @@ use dali2rust_contracts::msg::{
     ColorMode, DaliAttributeGroup, DeviceType, DeviceTypeSet, DiscoveryMode, Dt7SwitchingWrite,
     MemoryBankReadPreset, OperationType, PhysicalDeviceOverrideCommand as Patch,
 };
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use dali2rust_platform::clock::UnixTimeMs;
 
-use crate::http::physical_device_state::{
+use dali2rust_views::http::physical_device_state::{
     write_attribute_section, PhysicalDeviceHttpState, PhysicalDevicePatchWatch,
 };
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use dali2rust_domain::dali::devices::dt7_switching::Threshold;
 use dali2rust_domain::registry::AttributeSectionKind;
 
@@ -29,7 +29,7 @@ use super::common::{
     wait_apply_counter, write_json_array_items, APPLY_WATCH_BUDGET_MS,
     MAX_NAME_BYTES,
 };
-use crate::http::target_state_request::{TargetRequest, TargetStateBody};
+use dali2rust_views::http::target_state_request::{TargetRequest, TargetStateBody};
 use super::operation_dispatch::{
     publish_begin_then_semantic_command_pair,
 };
@@ -372,7 +372,7 @@ impl crate::http::handlers::common::MutatingHandler for PhysicalDeviceTargetStat
             .ok_or_else(|| json_err(404, "not_found"))?;
 
         let request = parse_typed_body::<TargetStateBody>(body)?;
-        let target = crate::http::target_state_request::parse_target_request(&request, |cm| {
+        let target = dali2rust_views::http::target_state_request::parse_target_request(&request, |cm| {
             pd_cap_supports_color_mode(&caps, cm)
         })?;
 

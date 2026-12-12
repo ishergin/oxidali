@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::mpsc::TryRecvError;
 
-use dali2rust_api::coalesce::BurstCoalescer;
+use dali2rust_views::coalesce::BurstCoalescer;
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::{BusFrame, BusSubscriberRx};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, CommandEnvelope};
@@ -112,7 +112,7 @@ fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: 
     let running = bus_frames(ev_rx, |frame| {
         let key = if burst.len() >= BRIDGE_COALESCE_FROM {
             match &frame {
-                BusFrame::Event(event) => dali2rust_api::ws::coalesce_key(event),
+                BusFrame::Event(event) => dali2rust_views::ws::coalesce_key(event),
                 _ => None,
             }
         } else {

@@ -4,7 +4,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use dali2rust_api::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use dali2rust_api::confirmation_bridge::{spawn_confirmation_bridge, PendingConfirmationSlots};
 use dali2rust_api::http::dispatcher::CorrelationIdAllocator;
 use dali2rust_api::http::handler::ApiHandler;
@@ -18,24 +18,24 @@ use dali2rust_api::http::handlers::virtual_lamps::{
     VirtualLampBindingDeleteHandler, VirtualLampBindingPutHandler, VirtualLampPatchHandler,
     VirtualLampTargetStateHandler,
 };
-use dali2rust_api::http::adapter_state::AdapterSettingsApplyWatch;
+use dali2rust_views::http::adapter_state::AdapterSettingsApplyWatch;
 use dali2rust_api::http::handlers::settings_home_assistant::HomeAssistantSettingsPatchHandler;
-use dali2rust_api::http::home_assistant_settings_state::{
+use dali2rust_views::http::home_assistant_settings_state::{
     HomeAssistantSettingsApplyWatch, HomeAssistantSettingsHttpStateBridge,
 };
-use dali2rust_api::http::physical_device_state::{
+use dali2rust_views::http::physical_device_state::{
     CapabilityFlagsDto, MemoryBankSummaryDto, PhysicalDeviceCoreDto, PhysicalDeviceHttpState,
     PhysicalDevicePatchWatch, PhysicalDeviceSummaryDto,
     PhysicalDeviceStateDto,
 };
-use dali2rust_api::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use dali2rust_domain::dali::banks::luminaire_write::Bank1Layout;
 use dali2rust_domain::dali::banks::{DeviceIdentity, IdentityRead};
 use dali2rust_domain::registry::{
     AttributeSectionKind, AttributeSectionView, HomeAssistantSettingsReadPort,
     HomeAssistantSettingsView,
 };
-use dali2rust_api::http::virtual_lamp_state::{
+use dali2rust_views::http::virtual_lamp_state::{
     VirtualLampBindingApplyWatch, VirtualLampBindingDto, VirtualLampDto, VirtualLampHttpState,
     VirtualLampPatchWatch,
 };

@@ -3,7 +3,7 @@ mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dali2rust_api::ha::face::cluster_id;
+use dali2rust_views::ha::face::cluster_id;
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::msg::{
     AdapterSettingsChangedEvent, BusCommandPayload, ClusterSettingsChangedEvent, ClusterPlacementEntity as Placed, FixedText64, GroupChangedEvent,

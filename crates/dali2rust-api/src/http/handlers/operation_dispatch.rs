@@ -1,9 +1,9 @@
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, PublishResult};
 use dali2rust_contracts::msg::{CommandEnvelope, ErrorCode, OperationBeginCommand, OperationKey, OperationType};
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::http::handlers::common::json_err;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 pub use dali2rust_contracts::msg::{OPERATION_FINISHED_RETENTION_MS, OPERATION_TTL_MS};
 

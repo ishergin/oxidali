@@ -17,7 +17,7 @@ use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{
     dispatch_and_wait_for_success, CorrelationIdAllocator,
 };
-use crate::http::hcl_state::{HclScheduleDto, HclScheduleHttpState, HclSchedulesListBody};
+use dali2rust_views::http::hcl_state::{HclScheduleDto, HclScheduleHttpState, HclSchedulesListBody};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
     accepted_config_write_response, body_parse_error, json_err, json_err_with_message,
@@ -28,7 +28,7 @@ use crate::http::handlers::hcl_validate::{
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_chunk_series;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 const GENERATED_ID_PREFIX: &str = "schedule-";
 const GENERATED_ID_LIMIT: u16 = 64;

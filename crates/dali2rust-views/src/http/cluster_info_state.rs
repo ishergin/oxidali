@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::http::cluster_lamps_state::{channel_state_dto, part_state_dto, ClusterChannelStateDto, ClusterPartStateDto};
 use crate::http::cluster_parts_state::{ClusterPartDto, ClusterPartRecordDto};
-use crate::http::handlers::common::write_json_array_items;
+use crate::http::json_util::write_json_array_items;
 use crate::http::cluster_records_state::ClusterRecordDto;
 
 #[cfg(test)]
@@ -337,7 +337,7 @@ impl<'a> ClusterView<'a> {
     }
 }
 
-pub(crate) const fn record_ref(record: ClusterPartRecordDto) -> ClusterRecordRef {
+pub const fn record_ref(record: ClusterPartRecordDto) -> ClusterRecordRef {
     let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
     ClusterRecordRef { number: record.number, mark }
 }
