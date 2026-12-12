@@ -41,6 +41,13 @@ fn manual_config_inputs(ev: &DaliInputManualConfigEvent) -> Vec<EngineInput<'sta
 
 const OCCUPANCY_OCCUPIED_BIT: u16 = 1 << 1;
 const OCCUPANCY_MOVEMENT_BIT: u16 = 1 << 0;
+const OCCUPANCY_STILL_BIT: u16 = 1 << 2;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstReport {
+    Edge,
+    Baseline,
+}
 
 pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
     typed: WireKind,
@@ -48,6 +55,7 @@ pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
     event_info: u16,
     occupied: &mut HashMap<K, bool>,
     key: Option<K>,
+    first: FirstReport,
 ) -> Vec<(InputEventKind, u16)> {
     let mut kinds = Vec::new();
     match typed {
@@ -56,7 +64,7 @@ pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
                 kinds.push((kind, typed_value));
             }
         }
-        WireKind::Occupancy => occupancy_kinds(typed_value, occupied, key, &mut kinds),
+        WireKind::Occupancy => occupancy_kinds(typed_value, occupied, key, first, &mut kinds),
         WireKind::Illuminance => kinds.push((InputEventKind::LightCrossedAbove, typed_value)),
         WireKind::Position => kinds.push((InputEventKind::PositionChanged, typed_value)),
         WireKind::Generic => kinds.push((InputEventKind::Generic, event_info)),
@@ -68,18 +76,36 @@ fn occupancy_kinds<K: Eq + std::hash::Hash>(
     typed_value: u16,
     occupied: &mut HashMap<K, bool>,
     key: Option<K>,
+    first: FirstReport,
     kinds: &mut Vec<(InputEventKind, u16)>,
 ) {
-    let now_occupied = typed_value & OCCUPANCY_OCCUPIED_BIT != 0;
-    let movement = typed_value & OCCUPANCY_MOVEMENT_BIT != 0;
-    kinds.push((if movement { InputEventKind::Movement } else { InputEventKind::NoMovement }, typed_value));
+    let still = typed_value & OCCUPANCY_STILL_BIT != 0;
+    kinds.push((occupancy_report_kind(typed_value, still), typed_value));
     let Some(key) = key else {
         return;
     };
+    let now_occupied = typed_value & OCCUPANCY_OCCUPIED_BIT != 0;
     let previous = occupied.insert(key, now_occupied);
-    if previous.is_some_and(|was| was != now_occupied) {
+    if occupancy_edge(previous, now_occupied, still, first) {
         let edge = if now_occupied { InputEventKind::BecameOccupied } else { InputEventKind::BecameVacant };
         kinds.push((edge, typed_value));
+    }
+}
+
+fn occupancy_report_kind(typed_value: u16, still: bool) -> InputEventKind {
+    if still {
+        InputEventKind::OccupancyRepeat
+    } else if typed_value & OCCUPANCY_MOVEMENT_BIT != 0 {
+        InputEventKind::Movement
+    } else {
+        InputEventKind::NoMovement
+    }
+}
+
+fn occupancy_edge(previous: Option<bool>, now_occupied: bool, still: bool, first: FirstReport) -> bool {
+    match previous {
+        Some(was) => was != now_occupied,
+        None => !still && first == FirstReport::Edge,
     }
 }
 
@@ -146,7 +172,7 @@ impl FunnelState {
             _ => [ev.instance_group, None, None],
         };
         let key = ev.short_address.zip(ev.instance_number).map(|(short, instance)| (ev.registry_adapter_id, short, instance));
-        let kinds = event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key);
+        let kinds = event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key, FirstReport::Edge);
         kinds
             .into_iter()
             .map(|(kind, value)| EngineInput::InputEvent {
@@ -270,5 +296,73 @@ impl FunnelState {
             }
         }
         inputs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SENSOR: Option<u8> = Some(1);
+    const OCCUPIED_MOVING: u16 = 0b011;
+    const OCCUPIED_MOVING_STILL: u16 = 0b111;
+    const OCCUPIED_STILL: u16 = 0b110;
+    const VACANT: u16 = 0b000;
+
+    fn kinds(occupied: &mut HashMap<u8, bool>, key: Option<u8>, typed_value: u16) -> Vec<InputEventKind> {
+        event_kinds(WireKind::Occupancy, typed_value, typed_value, occupied, key, FirstReport::Edge)
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect()
+    }
+
+    // IEC 62386-303 Table 2
+    #[test]
+    fn the_first_report_after_start_that_is_not_a_repeat_is_an_edge() {
+        let mut occupied = HashMap::new();
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_MOVING), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
+    }
+
+    #[test]
+    fn a_first_vacant_report_after_start_is_a_vacant_edge() {
+        let mut occupied = HashMap::new();
+        assert_eq!(kinds(&mut occupied, SENSOR, VACANT), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
+    }
+
+    // IEC 62386-303 Table 2
+    #[test]
+    fn still_repeats_of_the_remembered_state_wake_only_a_repeat() {
+        let mut occupied = HashMap::new();
+        kinds(&mut occupied, SENSOR, OCCUPIED_MOVING);
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_MOVING_STILL), [InputEventKind::OccupancyRepeat]);
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_STILL), [InputEventKind::OccupancyRepeat]);
+    }
+
+    #[test]
+    fn a_first_still_report_after_start_only_seeds_the_state() {
+        let mut occupied = HashMap::new();
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_STILL), [InputEventKind::OccupancyRepeat]);
+        assert_eq!(kinds(&mut occupied, SENSOR, VACANT), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
+    }
+
+    #[test]
+    fn a_still_repeat_that_differs_from_the_remembered_state_is_an_edge() {
+        let mut occupied = HashMap::new();
+        kinds(&mut occupied, SENSOR, VACANT);
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_STILL), [InputEventKind::OccupancyRepeat, InputEventKind::BecameOccupied]);
+    }
+
+    #[test]
+    fn a_report_of_the_remembered_state_is_not_an_edge() {
+        let mut occupied = HashMap::new();
+        kinds(&mut occupied, SENSOR, OCCUPIED_MOVING);
+        assert_eq!(kinds(&mut occupied, SENSOR, OCCUPIED_MOVING), [InputEventKind::Movement]);
+    }
+
+    #[test]
+    fn a_report_without_an_instance_has_no_edge() {
+        let mut occupied = HashMap::new();
+        assert_eq!(kinds(&mut occupied, None, OCCUPIED_MOVING), [InputEventKind::Movement]);
+        assert_eq!(kinds(&mut occupied, None, OCCUPIED_MOVING_STILL), [InputEventKind::OccupancyRepeat]);
     }
 }

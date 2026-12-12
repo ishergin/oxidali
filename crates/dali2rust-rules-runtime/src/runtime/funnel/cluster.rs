@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
 
 use dali2rust_rules_model::{InputRef, ReadScope};
 
-use super::event_kinds;
+use super::{event_kinds, FirstReport};
 use crate::runtime::cluster_port::{ClusterChannelReading, ClusterRead, LinkedGroups, RulesClusterPort};
 use crate::runtime::engine::EngineInput;
 pub(crate) use crate::runtime::engine::ClusterWatch;
@@ -42,7 +42,7 @@ impl ClusterFunnel {
 
     fn input<'a>(&mut self, ev: &ClusterInputEventObservedEvent) -> Vec<EngineInput<'a>> {
         let key = ev.instance_number.map(|instance| (ev.node, ev.registry_adapter_id, ev.short_address, instance));
-        event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key)
+        event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key, FirstReport::Baseline)
             .into_iter()
             .map(|(kind, value)| EngineInput::ClusterInputEvent {
                 node: ev.node,

@@ -416,6 +416,17 @@ fn one_occupancy_report_wakes_an_any_event_rule_once() {
     }
 }
 
+// IEC 62386-303 Table 2
+#[test]
+fn a_still_occupancy_repeat_wakes_any_event_once_and_is_never_movement() {
+    for (trigger, woken) in [("any_event", 1), ("event(data=0)", 1), ("movement", 0), ("no_movement", 0)] {
+        let src = format!("rule \"повтор\" {{ when input(dev=5, inst=0) is {trigger} do log(\"r\") }}");
+        let mut eng = engine(&src, 0);
+        let fired = eng.handle(occupancy(5, 0, InputEventKind::OccupancyRepeat), &world(1_000)).len();
+        assert_eq!(fired, woken, "{trigger}");
+    }
+}
+
 #[test]
 fn input_class_default_cooldown_is_zero() {
     let src = r#"rule "и" { when input(dev=1, inst=0) is press do log("p") }"#;

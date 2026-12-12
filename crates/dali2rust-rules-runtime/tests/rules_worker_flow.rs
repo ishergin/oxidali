@@ -2700,3 +2700,67 @@ fn a_named_count_reaches_the_cells_the_stats_are_read_from() {
     dali2rust_test_support::wait_until(|| h.cells.stat_counts() == x(1), COMMAND_WAIT);
     assert_eq!(h.cells.stat_counts(), x(1));
 }
+
+const DEVICE_INSTANCE_SCHEME: u8 = 2;
+const BUTTON_PRESS: u16 = 0x001;
+const OCCUPANCY_RULES_DOC: &str = "rule \"присутствие\" cooldown 0ms { when input(dev=3, inst=0) becomes occupied do log(\"o\") }\n\
+rule \"движение\" cooldown 0ms { when input(dev=3, inst=0) is movement do log(\"m\") }\n\
+rule \"покой\" cooldown 0ms { when input(dev=3, inst=0) is no_movement do log(\"n\") }\n\
+rule \"любое\" cooldown 0ms { when input(dev=3, inst=0) is any_event do log(\"a\") }\n\
+rule \"конец\" cooldown 0ms { when input(dev=3, inst=1) is press do log(\"e\") }\n";
+
+fn input_observed(
+    (short_address, instance_number): (u8, u8),
+    typed: dali2rust_contracts::msg::InputEventKind,
+    instance: u8,
+    typed_value: u16,
+) -> dali2rust_contracts::msg::DaliInputEventObservedEvent {
+    dali2rust_contracts::msg::DaliInputEventObservedEvent {
+        registry_adapter_id: 0,
+        scheme: DEVICE_INSTANCE_SCHEME,
+        short_address: Some(short_address),
+        device_group: None,
+        instance_group: None,
+        instance_number: Some(instance_number),
+        instance_type: Some(instance),
+        event_info: typed_value,
+        typed,
+        typed_value,
+        observed_at_ms: 1,
+        observed_at_mono_ms: 1,
+    }
+}
+
+fn activations_until(h: &Harness, last: &str) -> std::collections::HashMap<String, u32> {
+    let deadline = std::time::Instant::now() + COMMAND_WAIT;
+    let mut fired = std::collections::HashMap::new();
+    while !fired.contains_key(last) {
+        let remaining = deadline.checked_duration_since(std::time::Instant::now()).expect("the closing rule fires in time");
+        if let Ok(BusFrame::Event(ev)) = h.ev_rx.recv_timeout(remaining) {
+            if let BusEventPayload::RulesActivationEvent(activation) = &ev.payload {
+                *fired.entry(activation.rule_name.as_str().to_owned()).or_insert(0) += 1;
+            }
+        }
+    }
+    fired
+}
+
+// IEC 62386-303 Table 2
+#[test]
+fn an_occupancy_sensor_s_still_repeats_wake_only_any_event_and_its_first_report_is_an_edge() {
+    let h = harness("rules-occupancy-repeats");
+    publish_document(&h, 1, OCCUPANCY_RULES_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
+    wait_revision(&h.store, 1);
+    let occupancy = dali2rust_contracts::msg::InputEventKind::Occupancy;
+    for (corr, report) in [(2, 0b011), (3, 0b111), (4, 0b110)] {
+        publish_bus_event(&h, corr, input_observed(OCCUPANCY_SENSOR, occupancy, instance_type::OCCUPANCY, report));
+    }
+    let press = input_observed(PUSH_BUTTON, dali2rust_contracts::msg::InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);
+    publish_bus_event(&h, 5, press);
+    let fired = activations_until(&h, "конец");
+    let count = |name: &str| fired.get(name).copied().unwrap_or(0);
+    assert_eq!(count("любое"), 3, "every report, repeats included, is one event: {fired:?}");
+    assert_eq!(count("присутствие"), 1, "the first report after start is the edge: {fired:?}");
+    assert_eq!((count("движение"), count("покой")), (1, 0), "a still repeat is neither movement nor no_movement: {fired:?}");
+}
