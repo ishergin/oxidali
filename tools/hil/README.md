@@ -362,8 +362,8 @@ bridge, pyserial and esptool this set-up works around are
   `--restart` reopens the port and so resets the controller, which is the operator's
   decision.
 - Reset sequences run on the WB.
-- Logs: `state/persist/serial.log` (peer: `state/peer/persist/`), lines stamped in UTC
-  (`…Z`) like `runs/<ts>`.
+- Logs: `state/persist/serial.log` (peer: `state/peer/persist/`), UTC-stamped like
+  `runs/<ts>`; rotated at monitor start past `ROTATE_AT_BYTES`.
 
 ## Flashing
 

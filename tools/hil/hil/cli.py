@@ -154,7 +154,7 @@ def _cmd_monitor(rest):
         serialmon.reader_loop(args.port, args.baud, pinned=args.discovery == "pinned")
         return 0
     cfg = load_config()
-    return {"start": lambda: serialmon.start(cfg, args.log),
+    return {"start": lambda: serialmon.start(cfg, args.log, rotate=True),
             "stop": lambda: serialmon.stop(cfg),
             "tail": lambda: serialmon.tail(cfg, args.lines),
             }.get(args.sub, lambda: serialmon.status(cfg))()
