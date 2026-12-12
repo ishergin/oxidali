@@ -12,12 +12,6 @@ pub enum TransferOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BatchOutcome {
-    Completed(TransferOutcome),
-    Aborted(TransferOutcome),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObservedRawFrameKind {
     Forward16,
     Forward24,
@@ -581,17 +575,6 @@ pub trait DaliTransport {
         self.exchange_frame(frame, expects_backward)
     }
 
-    fn exchange_transaction(
-        &mut self,
-        frames: &[(u16, bool, u32)],
-    ) -> Result<BatchOutcome, Self::Error> {
-        let mut last = TransferOutcome::NoAnswer;
-        for &(frame, expects_backward, min_idle_us) in frames {
-            last = self.exchange_frame_with_settle(frame, expects_backward, min_idle_us)?;
-        }
-        Ok(BatchOutcome::Completed(last))
-    }
-
     fn exchange_frame24(
         &mut self,
         _frame: [u8; 3],
@@ -612,14 +595,6 @@ pub trait DaliTransport {
 
     fn supports_frame24(&self) -> bool {
         false
-    }
-
-    fn supports_tx_batching(&self) -> bool {
-        false
-    }
-
-    fn tx_batch_capacity(&self) -> usize {
-        1
     }
 
     fn foreign_activity(&self) -> u32 {

@@ -4,7 +4,7 @@ from hil.lamp_guard import LampNotAllowed, describe_frame, enables
 from hil.wait import settled
 
 TX_LINE = re.compile(
-    r"DALI PHY TX: forward16 0x([0-9a-f]{4})(?: \(batched\))? \(ISR-owned bitbang\)")
+    r"DALI PHY TX: forward16 0x([0-9a-f]{4}) \(ISR-owned bitbang\)")
 COLLISION_LINE = re.compile(r"DALI PHY TX: collision on forward16 0x([0-9a-f]{4})")
 BYTE_BITS = 8
 BYTE = 0xFF

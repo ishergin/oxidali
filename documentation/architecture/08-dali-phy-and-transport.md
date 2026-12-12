@@ -16,7 +16,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   ([ADR-003](decisions/ADR-003-isr-owned-phy.md)).
 - Task and interrupt share ISR-safe primitives only: the command cell
   (`AtomicCommandCell`), the answer cell (`AtomicAnswerCell`), SPSC rings (session events,
-  sniffer captures, queued frames) and atomics (idle ticks, frame-active flag, counters).
+  sniffer captures) and atomics (idle ticks, frame-active flag, counters).
 - The interrupt never allocates, logs, blocks, notifies a task or touches the bus or
   HTTP; consumers poll the rings.
 - A bus edge is one volatile write to `GPIO_OUT_W1TS`/`W1TC`, computed at init.
@@ -101,16 +101,16 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   and the controller retries it through the ordinary settling gate. An idle line lets the
   interrupt restart the same frame once, t_RECOVER after the release: the task staged
   that gate with the frame (`TxGates::restart_gate`, drawn in 4,16–4,47 ms so tick
-  jitter stays inside 4,0–4,6 ms), the batch tail stays queued and no collision reaches
-  the session. The task stages no gate for a frame that repeats the one before it, the
-  second copy of a send-twice pair, which a break splits (101 §9.3); a foreign forward
-  frame before the gate opens voids the frame as above. `dali.collision_restarts_total`
-  in `/api/v1/stats` counts the restarts.
-- A cancel (an exchange the task abandons) drains the held frame, the queued tail and the
-  command cell: a frame left in the cell on a busy bus would go out later, outside its
-  transaction. A foreign reception drains the held frame and the tail but never the cell,
-  because a frame submitted during a foreign frame is held and goes out after it. Neither
-  touches the answer cell.
+  jitter stays inside 4,0–4,6 ms), and no collision reaches the session. The task stages
+  no gate for a frame that repeats the one before it, the second copy of a send-twice
+  pair, which a break splits (101 §9.3); a foreign forward frame before the gate opens
+  voids the frame as above. `dali.collision_restarts_total` in `/api/v1/stats` counts the
+  restarts.
+- A cancel (an exchange the task abandons) drains the held frame and the command cell: a
+  frame left in the cell on a busy bus would go out later, outside its transaction. A
+  foreign reception voids the held frame but never drains the cell, because a frame
+  submitted during a foreign frame is held and goes out after it. Neither touches the
+  answer cell.
 - The cancel-request word gates new submissions: the interrupt reads it, runs the
   discard, clears it and only then acknowledges — clearing first would let a newer
   submission be erased. A cancel whose acknowledgement the task did not see keeps
@@ -119,13 +119,8 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - Each exchange opens a new epoch and drains the session ring at its start, so a late
   event of a timed-out exchange is never read as the current outcome. A session event
   carries the epoch its frame was armed under (read at arming, never at push), and
-  production code submits with the exchange id it holds (`submit_tx_for`,
-  `queue_tx_for`), never with `current_exchange()` read back.
-- The interrupt takes the batch queue before the single-frame cell, so a single frame
-  never lands inside a queued transaction's tail.
-- A unit whose frames are all known up front can be handed over whole
-  (`DaliTransport::exchange_transaction`): all or nothing, a foreign forward frame voids
-  the tail, and the caller re-runs the unit. The controller does not use it yet.
+  production code submits with the exchange id it holds (`submit_tx_for`), never with
+  `current_exchange()` read back.
 - Task-side waits sleep the intervals in which nothing can complete — the frame's own
   time on the wire — instead of polling through them.
 
@@ -135,7 +130,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - A capture is routed by its length, never by what the session waits for (101 §7.4.4: a
   backward frame is 8 bits). Below `FORWARD_LENGTH_MIN_SAMPLES` it is a backward frame or
   a §8.2.5 violation, and goes to the session if one waits, else to the sniffer. From that
-  length up it is a forward frame: it goes to the sniffer, voids a held tail, and reaches
+  length up it is a forward frame: it goes to the sniffer, voids a held frame, and reaches
   an open session only as a `ForeignForward` marker.
 - The backward window closes at Table 20's 13,4 ms, judged from the interrupt's own
   pre-idle reading; a later frame is foreign. The task's polling deadline is longer and
@@ -148,12 +143,11 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   `backward_resolved_late` counts the captures that arrived after the wait, and a
   reception that gave none is the incomplete one.
 - Every backward window has its own id. The interrupt names it in the frame-sent event,
-  and the task closes and reads only that window, so a late close cannot reach the next
-  window of the same batch, whose frames share one exchange. The id and how long after
-  our frame a reception began live in one word: the interrupt notes the reception once,
-  by compare-and-swap, the task's close takes both at once, and the interrupt closes by
-  compare-and-swap too, so a close of its own ends a reservation the task it interrupted
-  was holding.
+  and the task closes and reads only that window, so a late close cannot reach a later
+  window. The id and how long after our frame a reception began live in one word: the
+  interrupt notes the reception once, by compare-and-swap, the task's close takes both at
+  once, and the interrupt closes by compare-and-swap too, so a close of its own ends a
+  reservation the task it interrupted was holding.
 - A capture of 24-bit length (`FORWARD24_LENGTH_MIN_SAMPLES`) is held in the interrupt
   and decoded there one phase per tick (`manchester::BestPhaseSearch`); the drain takes it
   decoded. The other lengths are decoded by the drain.

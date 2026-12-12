@@ -249,7 +249,7 @@ Detail: [08](documentation/architecture/08-dali-phy-and-transport.md).
   decoded in task context (ADR-030).
 - Arming a frame and writing its opening edge are different ticks; new work on the
   transmit-start path moves off that tick rather than getting faster.
-- A cancel drains the command cell; a batch abort on foreign reception must not; neither
+- A cancel drains the command cell; a void on foreign reception must not; neither
   touches the answer cell.
 - A capture is routed by its length, never by what the session is waiting for.
 - Every flash program or erase and every `otadata` read holds `flash_gate` (`try_hold` on

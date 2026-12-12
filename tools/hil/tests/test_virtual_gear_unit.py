@@ -752,13 +752,12 @@ def test_the_fence_judges_frames(addr, data, refused):
         guard.check_frame(addr, data)
 
 
-def _tx(frame, batched=False):
-    return "I (1) dali: DALI PHY TX: forward16 0x%04x%s (ISR-owned bitbang)" % (
-        frame, " (batched)" if batched else "")
+def _tx(frame):
+    return "I (1) dali: DALI PHY TX: forward16 0x%04x (ISR-owned bitbang)" % frame
 
 
 def test_the_tripwire_reads_only_frames_actually_sent():
-    lines = [_tx(0x2105), _tx(0x2164, batched=True),
+    lines = [_tx(0x2105), _tx(0x2164),
              "W (2) x: DALI PHY TX: collision on forward16 0xfe00",
              "I (3) x: DALI PHY TX: forward24 0xfffe12 (ISR-owned bitbang)"]
     assert tripwire.sent_frames(lines) == [(0x21, 0x05), (0x21, 0x64)]
@@ -766,7 +765,7 @@ def test_the_tripwire_reads_only_frames_actually_sent():
 
 def test_the_tripwire_judges_frames_with_the_fence():
     lines = [_tx(f) for f in (0x2105, 0x8905, 0x8105, 0xfe80, 0x0d05, 0x0d91)]
-    lines += [_tx(0xa500, batched=True), _tx(0x2160, batched=True)]
+    lines += [_tx(0xa500), _tx(0x2160)]
     found = tripwire.violations(lines, _fence(park=[16], groups=[4]))
     assert len(found) == 5
     assert any("group 0" in v for v in found) and any("broadcast" in v for v in found)
@@ -792,7 +791,7 @@ class _Lines:
 
 
 def test_the_transmit_log_is_read_once_it_falls_quiet():
-    window = _Lines([_tx(0x2105), "I (2) x: unrelated", _tx(0x8805, batched=True)])
+    window = _Lines([_tx(0x2105), "I (2) x: unrelated", _tx(0x8805)])
     assert tripwire.settled_frames(window, 0.01, 0.5, 0.005) == [(0x21, 0x05), (0x88, 0x05)]
 
 

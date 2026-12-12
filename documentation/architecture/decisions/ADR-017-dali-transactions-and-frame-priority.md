@@ -139,10 +139,9 @@ left inside the unit would repeat a command that already executed.
   divides.
 - **Wrapping the whole `INITIALISE` search** — seconds of held bus on a shared segment;
   the unit is one probe (`SEARCHADDR ×3 → COMPARE`).
-- **A batched transmit path for every unit** (08's `exchange_transaction`) — the
-  interrupt-side gate keeps priority-1 misses rare, and per-frame settling samples are
-  what `p1_window_late` is computed from. The batch stays built and tested as the remedy
-  if that changes.
+- **A batched transmit path for every unit** — the interrupt-side gate keeps priority-1
+  misses rare, and per-frame settling samples are what `p1_window_late` is computed
+  from.
 
 ## Consequences
 
