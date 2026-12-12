@@ -16,5 +16,6 @@ postcard = { version = "1.1", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-dali2rust-rules-lang = { path = "../dali2rust-rules-lang" }
+dali2rust-rules-lang = { path = "../dali2rust-rules-lang", features = ["testing"] }
+dali2rust-rules-model = { path = "../dali2rust-rules-model", features = ["testing"] }
 dali2rust-test-support = { path = "../dali2rust-test-support" }

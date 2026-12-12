@@ -1,6 +1,7 @@
 pub mod cursor;
 pub mod lexer;
 pub mod parser;
+#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
 use dali2rust_rules_model::limits::MAX_RULES_SOURCE_BYTES;

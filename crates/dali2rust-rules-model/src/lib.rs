@@ -8,6 +8,7 @@ pub mod error;
 pub mod limits;
 pub mod refs;
 pub mod rule;
+#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod time;
 pub mod trigger;
