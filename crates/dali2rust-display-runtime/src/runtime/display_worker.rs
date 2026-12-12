@@ -473,6 +473,7 @@ struct Tick {
     foreign_per_min: u32,
     spark_elapsed_s: u32,
     poller: PollerLine,
+    sample: DisplaySample,
 }
 
 impl Tick {
@@ -490,10 +491,17 @@ impl Tick {
             foreign_per_min: 0,
             spark_elapsed_s: SPARK_SAMPLE_S,
             poller: PollerLine::default(),
+            sample: DisplaySample::default(),
         }
     }
 
-    fn fill(&mut self, dst: &mut ScreenState, facts: &Facts, sample: DisplaySample, now: Instant) {
+    #[inline(never)]
+    fn take_sample(&mut self, source: &dyn DisplaySource) {
+        self.sample = source.sample();
+    }
+
+    fn fill(&mut self, dst: &mut ScreenState, facts: &Facts, now: Instant) {
+        let sample = self.sample;
         dst.ip = facts.ip;
         dst.uptime_s = now.duration_since(self.boot).as_secs().min(u64::from(u32::MAX)) as u32;
         self.sample_rates(dst, sample, now);
@@ -656,20 +664,20 @@ impl Worker {
 
     fn refresh(&mut self) -> bool {
         self.facts.settings_changed = false;
-        let sample = self.source.sample();
+        self.tick.take_sample(self.source.as_ref());
         let now = Instant::now();
         let (tick, facts, panel, hardware) =
             (&mut self.tick, &self.facts, &mut self.panel, &self.hardware);
         self.view.with_state(|state| {
-            tick.fill(state, facts, sample, now);
+            tick.fill(state, facts, now);
             WORKER_STACK.note("fill");
-            state.page = panel.turn_page(sample.display.pages_mask, now);
+            state.page = panel.turn_page(state.sample.display.pages_mask, now);
             panel.drive(hardware, state, facts.activity_seq, now);
             WORKER_STACK.note("drive");
         });
         self.panel.log_set_up();
         WORKER_STACK.note("set-up log");
-        sample.display.enabled
+        self.tick.sample.display.enabled
     }
 }
 
@@ -762,9 +770,10 @@ mod tests {
         let mut state = ScreenState::default();
         let start = Instant::now();
         let sample = DisplaySample { poller_reads_failed: 1, ..DisplaySample::default() };
-        tick.fill(&mut state, &Facts::default(), sample, start);
-        let grown = DisplaySample { poller_reads_failed: 5, ..sample };
-        tick.fill(&mut state, &Facts::default(), grown, start + Duration::from_millis(gap_ms));
+        tick.sample = sample;
+        tick.fill(&mut state, &Facts::default(), start);
+        tick.sample = DisplaySample { poller_reads_failed: 5, ..sample };
+        tick.fill(&mut state, &Facts::default(), start + Duration::from_millis(gap_ms));
         state.poller.failing
     }
 
