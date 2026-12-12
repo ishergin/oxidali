@@ -39,6 +39,8 @@ pub struct OperationTrackerCounters {
     pub accepted: AtomicU32,
     pub succeeded: AtomicU32,
     pub failed: AtomicU32,
+    pub failed_undelivered: AtomicU32,
+    pub failed_reported: AtomicU32,
     pub timed_out: AtomicU32,
     pub cancelled: AtomicU32,
     pub ignored_commands: AtomicU32,
@@ -56,6 +58,21 @@ impl OperationTrackerCounters {
         let accepted = self.accepted.load(Ordering::Relaxed);
         OperationTotals { accepted, succeeded, failed, timed_out, cancelled }
     }
+
+    pub fn note_failed(&self, cause: FailCause) {
+        let part = match cause {
+            FailCause::Undelivered => &self.failed_undelivered,
+            FailCause::Reported => &self.failed_reported,
+        };
+        part.fetch_add(1, Ordering::Release);
+        self.failed.fetch_add(1, Ordering::Release);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailCause {
+    Undelivered,
+    Reported,
 }
 
 const MAX_APPLY_DETAIL_ROWS: usize = 128;
@@ -625,9 +642,7 @@ fn bump_counter(counters: &OperationTrackerCounters, status: OperationStatus) {
         OperationStatus::Succeeded => {
             counters.succeeded.fetch_add(1, Ordering::Release);
         }
-        OperationStatus::Failed => {
-            counters.failed.fetch_add(1, Ordering::Release);
-        }
+        OperationStatus::Failed => counters.note_failed(FailCause::Reported),
         OperationStatus::TimedOut => {
             counters.timed_out.fetch_add(1, Ordering::Release);
         }
@@ -734,7 +749,11 @@ fn emit_terminal_with_retention(
         0,
         Some((code, "")),
     );
-    bump_counter(out.counters, status);
+    if status == OperationStatus::Failed {
+        out.counters.note_failed(FailCause::Undelivered);
+    } else {
+        bump_counter(out.counters, status);
+    }
     let ret =
         Instant::now() + Duration::from_millis(u64::from(op.finished_retention_ms.max(1)));
     guard.upsert_http(
@@ -1826,6 +1845,17 @@ fn key_on_adapter(key: &str, families: &[&str], adapter_id: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_fail_cause_adds_to_its_own_part_and_the_parts_sum_to_failed() {
+        for (cause, expected) in [(FailCause::Undelivered, (1, 0)), (FailCause::Reported, (0, 1))] {
+            let counters = OperationTrackerCounters::default();
+            counters.note_failed(cause);
+            let parts = (counters.failed_undelivered.load(Ordering::Acquire), counters.failed_reported.load(Ordering::Acquire));
+            assert_eq!(parts, expected, "{cause:?}");
+            assert_eq!(counters.failed.load(Ordering::Acquire), parts.0 + parts.1, "{cause:?}");
+        }
+    }
 
     #[test]
     fn lock_tracker_recovers_and_heals_http_reader() {

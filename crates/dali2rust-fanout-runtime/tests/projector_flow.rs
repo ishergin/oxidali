@@ -1159,6 +1159,12 @@ fn a_recall_that_names_a_lamp_instead_of_an_address_is_ignored() {
         0,
         "the DALI worker names the address a recall went to; a lamp scope must not read as broadcast"
     );
+    assert_eq!(ignored_parts(counters), (0, 1), "a lamp scope names no address: unresolved");
+}
+
+fn ignored_parts(counters: &ProjectorCounters) -> (u32, u32) {
+    let load = |part: &std::sync::atomic::AtomicU32| part.load(Ordering::Relaxed);
+    (load(&counters.ignored_nothing_to_project), load(&counters.ignored_unresolved))
 }
 
 fn foreign_recall(scope: DaliTargetScope, short_address: u8, group_id: u8) -> DaliSceneRecalledEvent {
@@ -1419,6 +1425,7 @@ fn group_recall_without_a_group_snapshot_is_ignored_not_a_success() {
         Duration::from_millis(500),
     );
     assert_eq!(counters.scene_expansions.load(Ordering::Relaxed), 0);
+    assert_eq!(ignored_parts(counters), (0, 1), "no group snapshot: the members are unresolved");
 }
 
 struct QueuedBurst {
@@ -2003,4 +2010,14 @@ fn only_absence_projects_a_fault_not_a_preempt_or_a_success_fan071() {
             "{outcome:?} must not project a runtime fact"
         );
     }
+}
+
+#[test]
+fn a_read_with_nothing_absent_is_ignored_as_nothing_to_project() {
+    let h = spawn_harness(FakeReadPort::default());
+    let (publisher, tap, counters) = (h.publisher.clone(), &h.tap, &h.counters);
+    publish_event(&publisher, 99, outcomes(17, AttributeGroupReadOutcome::Success));
+    wait_until(|| counters.ignored_events.load(Ordering::Relaxed) >= 1, Duration::from_millis(500));
+    assert_no_more_updates(tap);
+    assert_eq!(ignored_parts(counters), (1, 0), "every section answered: nothing to project");
 }

@@ -711,6 +711,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
             args.counters.clone(),
             args.transitions,
         )),
+        stats_causes: Arc::new(http_bridges::StatsCausesBridge::new(args.counters.clone())),
         stats: Arc::new(http_bridges::StatsBridge::new(
             uptime.clone(),
             args.publisher,

@@ -48,7 +48,7 @@
 | `SET-DISP-` | `settings_display/` | Настройки дисплея |
 | `SET-HA-` | `settings_home_assistant/` | Настройки Home Assistant |
 | `SET-POL-` | `settings_poller/` | Настройки поллера |
-| `STATS-` | `stats/` | Статистика `/api/v1/stats` |
+| `STATS-` | `stats/` | Статистика `/api/v1/stats` и её причины `/api/v1/stats/causes` |
 | `SYS-` | `system/` | Сквозное поведение стека: загрузка, здоровье, композиция, интеграция, таймаут подтверждения и параллельные команды |
 | `VL-` | `virtual_lamps/` | Виртуальные лампы |
 | `WEB-` | `web_ui/` | Раздача встроенного веб-интерфейса |

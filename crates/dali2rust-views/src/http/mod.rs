@@ -28,6 +28,7 @@ pub mod cluster_status_state;
 pub mod display_settings_state;
 pub mod scene_state;
 pub(crate) mod settings_surface;
+pub mod stats_causes_state;
 pub mod stats_state;
 pub mod target_state_request;
 pub mod types;

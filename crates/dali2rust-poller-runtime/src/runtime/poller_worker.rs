@@ -44,6 +44,8 @@ pub struct PollerCounters {
     pub health_probes_one_failure: AtomicU32,
     pub health_probes_several_failures: AtomicU32,
     pub health_probes_expired: AtomicU32,
+    pub health_probes_refused: AtomicU32,
+    pub health_probes_no_verdict: AtomicU32,
     pub health_probes_power_failure: AtomicU32,
     pub sweeps: AtomicU32,
     pub sweep_reads: AtomicU32,
@@ -603,9 +605,14 @@ fn refused_until_quiescence_ends(ended: &ConfirmationEnvelope) -> bool {
 }
 
 fn end_probe_without_verdict(state: &mut PollerState, deps: &PollerWiring, ended: &ConfirmationEnvelope, probe: PendingProbe) {
-    if ended.status == DeliveryStatus::DeliveryRejected {
+    let rejected = ended.status == DeliveryStatus::DeliveryRejected;
+    if rejected {
         deps.counters.skipped_inbox_full.fetch_add(1, Ordering::Relaxed);
-    } else if !refused_before_the_wire(ended) {
+    }
+    if rejected || refused_before_the_wire(ended) {
+        deps.counters.health_probes_refused.fetch_add(1, Ordering::Relaxed);
+    } else {
+        deps.counters.health_probes_no_verdict.fetch_add(1, Ordering::Relaxed);
         charge_wire_time(state, probe.published_at.elapsed());
     }
 }
@@ -1615,6 +1622,40 @@ mod tests {
                 reached_the_wire,
                 "{code:?}: only a probe that reached the wire buys rest; a gate's refusal sent nothing"
             );
+        }
+    }
+
+    #[test]
+    fn a_probe_ending_without_a_verdict_counts_in_exactly_one_part() {
+        let refused = (1, 0);
+        let no_verdict = (0, 1);
+        for (status, error, expected) in [
+            (DeliveryStatus::DeliveryRejected, None, refused),
+            (DeliveryStatus::ExecutionFailed, Some(ErrorCode::Conflict), refused),
+            (DeliveryStatus::ExecutionFailed, Some(ErrorCode::OperationFailed), no_verdict),
+            (DeliveryStatus::ExecutionFailed, Some(ErrorCode::Preempted), no_verdict),
+        ] {
+            let t = test_deps();
+            let mut state = test_state();
+            let probe = PendingProbe {
+                correlation_id: 1,
+                published_at: Instant::now(),
+                deadline: Instant::now() + OUTSTANDING_ABANDON_TTL,
+            };
+            let ended = dali2rust_contracts::bus::build_confirmation_envelope_with_product_error(
+                1,
+                status,
+                0,
+                SOURCE_ID_UNSPECIFIED,
+                error.map(|code| (code, "cause")),
+            );
+            end_probe_without_verdict(&mut state, &t.deps, &ended, probe);
+            let counters = &t.deps.counters;
+            let parts = (
+                counters.health_probes_refused.load(Ordering::Relaxed),
+                counters.health_probes_no_verdict.load(Ordering::Relaxed),
+            );
+            assert_eq!(parts, expected, "{status:?} {error:?}");
         }
     }
 

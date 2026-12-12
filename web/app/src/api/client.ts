@@ -56,6 +56,7 @@ import type {
   SceneMatrix,
   SceneRecallRequest,
   SceneRowState,
+  StatsCauses,
   StatsReportPayload,
   TargetStateRequest,
   VirtualLamp,
@@ -237,6 +238,7 @@ export const api = {
   health: () => get<Health>('/health'),
   controller: () => get<ControllerSummary>('/controller'),
   stats: () => get<StatsReportPayload>('/stats'),
+  statsCauses: () => get<StatsCauses>('/stats/causes'),
   adapters: () => get<{ adapters: Adapter[] }>('/adapters'),
   patchAdapter: (a: number, body: { scene_select_ha_device?: HaDevice }) =>
     patch<Adapter>(`/adapters/${a}`, body),

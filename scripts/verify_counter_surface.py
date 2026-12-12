@@ -11,11 +11,19 @@ ROOT = Path(__file__).resolve().parent.parent
 API = ROOT / "crates/dali2rust-views/src/http"
 DIAGNOSTICS_DTO = API / "diagnostics_state.rs"
 STATS_DTO = API / "stats_state.rs"
+STATS_CAUSES_DTO = API / "stats_causes_state.rs"
+STATS_CAUSES_DOC = ROOT / "documentation/product-design/rest-api/resources/stats-causes.md"
 REDUNDANCY_DTO = API / "redundancy_state.rs"
 BRIDGE = ROOT / "crates/dali2rust-adapters/src/runtime/http_bridges.rs"
 FAULT_KEYS_TSX = ROOT / "web/app/src/screens/diagnostics-view.ts"
 DESIGN_DOC = ROOT / "documentation/product-design/rest-api/resources/diagnostics.md"
 RESOURCE_DOCS = (
+    ("StatsCausesDto", STATS_CAUSES_DOC),
+    ("StatsBusBusyCausesDto", STATS_CAUSES_DOC),
+    ("StatsRunAbortCausesDto", STATS_CAUSES_DOC),
+    ("StatsOperationFailureCausesDto", STATS_CAUSES_DOC),
+    ("StatsProbeEndingCausesDto", STATS_CAUSES_DOC),
+    ("StatsIgnoredEventCausesDto", STATS_CAUSES_DOC),
     ("RedundancyStateDto", ROOT / "documentation/product-design/rest-api/resources/redundancy.md"),
     (
         "RedundancyArbitrationDto",
@@ -27,11 +35,11 @@ INTERNAL_BUDGET = ROOT / "scripts/counter_surface_internal_budget.txt"
 DEFAULT_INTERNAL_BUDGET = 0
 CONSUMERS = (ROOT / "tools/hil", ROOT / "tests/dali2rust-bdd/src")
 
-DTO_FILES = (DIAGNOSTICS_DTO, STATS_DTO, REDUNDANCY_DTO)
+DTO_FILES = (DIAGNOSTICS_DTO, STATS_DTO, STATS_CAUSES_DTO, REDUNDANCY_DTO)
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
 
-RAW_GET = r'_get\([^)]*"/api/v1/(?:diagnostics|stats|redundancy)"\)'
+RAW_GET = r'_get\([^)]*"/api/v1/(?:diagnostics|stats(?:/causes)?|redundancy)"\)'
 FETCH_CALL = re.compile(
     r"api\.diagnostics\(\)|api\.stats\(\)|diagnostics_snapshot\(|\bdiagnostics\s*[\[.]"
     r"|\.redundancy\.get\(\)|" + RAW_GET

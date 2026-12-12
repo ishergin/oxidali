@@ -113,6 +113,7 @@ use dali2rust_api::http::handlers::firmware::{FirmwareGetHandler, FirmwareUpdate
 pub(crate) struct ReadModelPorts {
     pub diagnostics: Arc<dyn dali2rust_views::http::diagnostics_state::DiagnosticsHttpState>,
     pub stats: Arc<dyn StatsHttpState>,
+    pub stats_causes: Arc<dyn dali2rust_views::http::stats_causes_state::StatsCausesHttpState>,
     pub redundancy: Arc<dyn dali2rust_views::http::redundancy_state::RedundancyHttpState>,
     pub health: Arc<dyn dali2rust_views::http::health_state::HealthHttpState>,
     pub firmware: Arc<dyn dali2rust_views::http::firmware_state::FirmwareHttpState>,
@@ -388,6 +389,12 @@ fn wire_read_models(
             RouteKey::Stats,
             Box::new(dali2rust_api::http::handlers::stats::StatsHandler::new(
                 read_models.stats,
+            )),
+        )
+        .with_handler(
+            RouteKey::StatsCauses,
+            Box::new(dali2rust_api::http::handlers::stats::StatsCausesHandler::new(
+                read_models.stats_causes,
             )),
         )
 }

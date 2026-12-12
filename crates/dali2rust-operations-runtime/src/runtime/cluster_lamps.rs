@@ -17,8 +17,8 @@ use dali2rust_domain::registry::{
 
 use super::apply_orchestrator_worker::ApplyWorker;
 use super::apply_pacing::{
-    pace_cells, publish_terminal_signal, publish_with_backoff, pump_events_until, CellWait, RunState, WaitStep,
-    CELL_OUTCOME_TIMEOUT_MS,
+    pace_cells, publish_terminal_signal, publish_with_backoff, pump_events_until, AbortCause, CellWait, Failure,
+    RunState, WaitStep, CELL_OUTCOME_TIMEOUT_MS,
 };
 
 pub const CLUSTER_GROUP_UNKNOWN: &str = "cluster_group_unknown";
@@ -40,8 +40,6 @@ pub(crate) struct LampsIntake {
     workflow: u64,
     requests: Vec<ClusterLampsRequest>,
 }
-
-type Failure = Option<(ErrorCode, String)>;
 
 fn failed(message: &str) -> Failure {
     Some((ErrorCode::Conflict, message.to_string()))
@@ -74,22 +72,18 @@ fn run_batch(cx: &ApplyWorker<'_>, run: &RunState<'_>, requests: &[ClusterLampsR
     let ports = cx.lamps();
     let planned = match plan_batch(&ports, run, requests) {
         Ok(planned) => planned,
-        Err(Stop::Aborted) => return note_aborted(run),
+        Err(Stop::Aborted(cause)) => return run.counters.note_aborted(cause),
         Err(Stop::Failed(failure)) => return publish_terminal_signal(run, failure),
     };
     match commit(run, &planned) {
         Ok(()) => planned.iter().for_each(|entry| progress(run, entry.adapter, entry.record.number, Some(entry.group), settled(entry))),
-        Err(Stop::Aborted) => return note_aborted(run),
+        Err(Stop::Aborted(cause)) => return run.counters.note_aborted(cause),
         Err(Stop::Failed(failure)) => return publish_terminal_signal(run, failure),
     }
     match write_membership(cx, run, &planned) {
-        Some(failure) => publish_terminal_signal(run, failure),
-        None => note_aborted(run),
+        Ok(failure) => publish_terminal_signal(run, failure),
+        Err(cause) => run.counters.note_aborted(cause),
     }
-}
-
-fn note_aborted(run: &RunState<'_>) {
-    run.counters.runs_aborted.fetch_add(1, Ordering::Relaxed);
 }
 
 const fn settled(entry: &ClusterLampsEntry) -> ClusterLampsStage {
@@ -102,7 +96,7 @@ const fn settled(entry: &ClusterLampsEntry) -> ClusterLampsStage {
 }
 
 enum Stop {
-    Aborted,
+    Aborted(AbortCause),
     Failed(Failure),
 }
 
@@ -240,10 +234,10 @@ fn probe_once(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresenc
         }
         _ => WaitStep::Continue,
     });
-    match (wait, presence) {
-        (CellWait::Done { .. }, Some(presence)) => Ok(presence),
-        (CellWait::TimedOut, _) => Ok(GroupPresence::Failed),
-        _ => Err(Stop::Aborted),
+    match wait {
+        CellWait::Done { .. } => Ok(presence.unwrap_or(GroupPresence::Failed)),
+        CellWait::TimedOut => Ok(GroupPresence::Failed),
+        CellWait::Aborted(cause) => Err(Stop::Aborted(cause)),
     }
 }
 
@@ -268,12 +262,12 @@ fn commit(run: &RunState<'_>, planned: &[ClusterLampsEntry]) -> Result<(), Stop>
     match (wait, refusal) {
         (CellWait::Done { .. }, Some(None)) => Ok(()),
         (CellWait::Done { .. }, Some(Some(message))) => Err(Stop::Failed(failed(message.as_str()))),
-        (CellWait::Aborted, _) => Err(Stop::Aborted),
+        (CellWait::Aborted(cause), _) => Err(Stop::Aborted(cause)),
         _ => Err(Stop::Failed(Some((ErrorCode::ExecutionFailed, CLUSTER_LAMPS_UNCOMMITTED.to_string())))),
     }
 }
 
-fn write_membership(cx: &ApplyWorker<'_>, run: &RunState<'_>, planned: &[ClusterLampsEntry]) -> Option<Failure> {
+fn write_membership(cx: &ApplyWorker<'_>, run: &RunState<'_>, planned: &[ClusterLampsEntry]) -> Result<Failure, AbortCause> {
     let mut first: Failure = None;
     for adapter in 0..MAX_ADAPTERS {
         let groups = planned.iter().filter(|entry| entry.adapter == adapter).fold(0_u16, |mask, entry| mask | 1 << entry.group);
@@ -288,7 +282,7 @@ fn write_membership(cx: &ApplyWorker<'_>, run: &RunState<'_>, planned: &[Cluster
         let failure = pace_cells(&run.for_adapter(adapter), &cells)?;
         first = first.or(failure);
     }
-    Some(first)
+    Ok(first)
 }
 
 fn progress(run: &RunState<'_>, adapter: u8, record_number: u8, group: Option<u8>, stage: ClusterLampsStage) {

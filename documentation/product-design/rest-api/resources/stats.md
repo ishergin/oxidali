@@ -4,6 +4,7 @@
 DALI, операций и подсистем — то, что смотрит оператор.
 
 **Границы:** сырые внутренние счётчики по путям — [`diagnostics.md`](diagnostics.md);
+разбивка счётчиков по причинам — [`stats-causes.md`](stats-causes.md);
 модуль — [`../../runtime-modules/stats/README.md`](../../runtime-modules/stats/README.md).
 Форма — `StatsReportDto` в `dali2rust-views` и её зеркало в `web/app/src/api/types.ts`
 (согласованность имён проверяет `scripts/verify_counter_surface.py`, наличие каждого
