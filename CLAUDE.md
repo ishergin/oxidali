@@ -45,7 +45,9 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-bus` — bounded typed bus: channel traits, router task, publishers.
 - `dali2rust-domain` — pure DALI and registry logic, domain traits; no I/O.
 - `dali2rust-platform` — HAL traits, shared lock-free primitives; no ESP-IDF types.
-- `dali2rust-api` — HTTP router and handlers, confirmation bridge, all JSON building.
+- `dali2rust-views` — JSON views and parsers, the WebSocket protocol, Home Assistant
+  payloads, the bus codec; the runtimes' only JSON dependency (ADR-038).
+- `dali2rust-api` — HTTP router, dispatcher, handlers and the confirmation bridge.
 - `dali2rust-adapters` — composition helper, transports (ESP, mock, sim), HTTP servers.
 - `dali2rust-dali-phy` — what the PHY interrupt executes and nothing else; `no_std`.
 - `dali2rust-dali-codec` — Manchester codec, in task context.
@@ -163,7 +165,8 @@ Detail: [06](documentation/architecture/06-registry-and-persistence.md),
 - Bus frames are `postcard`, at most `MAX_BUS_WIRE_BYTES` (128), fixed-size: no `String`,
   `Vec` or `serde_json`. The DALI byte field is `wire_address`, never a bare `address`.
 - JSON exists only at the REST, WebSocket and MQTT boundaries and is built only in
-  `dali2rust-api`; a WebSocket payload has the shape of the REST resource it mirrors.
+  `dali2rust-views` and, for its own answers, `dali2rust-api` (ADR-038); a WebSocket
+  payload has the shape of the REST resource it mirrors.
 - An HTTP request meets its confirmation only in the pending-confirmation slot pool, fed
   by one confirmation-bridge thread: no slot, ingress full or a rejection → `503`,
   timeout → `504`; a timeout frees the slot, not the command (ADR-002).

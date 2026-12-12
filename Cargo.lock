@@ -1000,6 +1000,7 @@ dependencies = [
  "dali2rust-domain",
  "dali2rust-platform",
  "dali2rust-rules-model",
+ "dali2rust-test-support",
  "log",
  "serde",
  "serde_json",

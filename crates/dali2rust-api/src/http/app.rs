@@ -730,16 +730,8 @@ fn route_spec(
 mod route_table_tests {
     use super::*;
     use dali2rust_platform::clock::Clock;
+    use dali2rust_test_support::json::nested_json;
     use std::collections::HashSet;
-
-    fn nested_json(depth: usize) -> Vec<u8> {
-        let mut s = String::from("{\"a\":");
-        s.push_str(&"[".repeat(depth - 1));
-        s.push('1');
-        s.push_str(&"]".repeat(depth - 1));
-        s.push('}');
-        s.into_bytes()
-    }
 
     #[test]
     fn route_table_is_complete_and_unique() {

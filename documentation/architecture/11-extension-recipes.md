@@ -112,7 +112,7 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
 4. Register it in `dali2rust-adapters/src/runtime/app_router.rs` with
    `.with_handler(RouteKey::…, …)`; `AppBuilder::build` panics on a handler without a row.
 5. The response is a resource sized for the HTTP task's stack
-   ([07](07-memory-and-cores.md)); JSON is built only in `dali2rust-api`
+   ([07](07-memory-and-cores.md)); its view is built in `dali2rust-views`
    ([04](04-contracts-and-api-bridge.md)).
 6. A scenario under the resource's feature directory.
 7. The route and every error code it can answer are named in the resource's document

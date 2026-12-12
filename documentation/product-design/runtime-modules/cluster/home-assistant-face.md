@@ -7,7 +7,7 @@
 мост — [`mqtt-home-assistant`](../mqtt-home-assistant/README.md); кластер —
 [`README.md`](README.md). Код: арбитраж — `dali2rust-domain/src/registry/cluster_face.rs`
 и `dali2rust-cluster-runtime/src/runtime/shared/face.rs`, мост —
-`dali2rust-mqtt-runtime/src/runtime/face/`, JSON — `dali2rust-api/src/ha/face.rs`.
+`dali2rust-mqtt-runtime/src/runtime/face/`, JSON — `dali2rust-views/src/ha/face.rs`.
 
 ## Настройка и hello
 

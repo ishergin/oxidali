@@ -11,7 +11,7 @@ JSON-формы, что отдаёт REST, без поллинга. Поллин
 задаче httpd и разбор кадров на ESP —
 [`../../../architecture/02-runtime-and-threading.md`](../../../architecture/02-runtime-and-threading.md)
 §WebSocket on the HTTP task. Код — `dali2rust-ws-runtime` (хаб клиентов, воркер,
-счётчики, `WsSink`) и `dali2rust-api/src/ws/` (протокол, проекции, снапшоты, батчи
+счётчики, `WsSink`) и `dali2rust-views/src/ws/` (протокол, проекции, снапшоты, батчи
 сниффера и логов); в runtime-крейте JSON нет вовсе.
 
 ## Входы и выходы

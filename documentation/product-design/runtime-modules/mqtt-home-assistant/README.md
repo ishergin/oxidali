@@ -7,7 +7,7 @@
 Границы: настройки моста и ручной переанонс — [`../../rest-api/resources/settings-home-assistant.md`](../../rest-api/resources/settings-home-assistant.md);
 поведение пары контроллеров — [`../redundancy/README.md`](../redundancy/README.md).
 Код — `dali2rust-mqtt-runtime` (воркер, сессия, клиент брокера на ESP-IDF и мок); JSON
-Home Assistant строится только в `dali2rust-api/src/ha/`, runtime-крейт несёт готовые
+Home Assistant строится только в `dali2rust-views/src/ha/`, runtime-крейт несёт готовые
 строки.
 
 ## Сущности
@@ -232,7 +232,7 @@ Home Assistant строится только в `dali2rust-api/src/ha/`, runtime
 Чёрный ящик через мок брокера (`tests/dali2rust-bdd/features/mqtt_home_assistant/`):
 discovery, состояние, команды, цвет, группы, триггеры переанонса; триггер правил
 `when mqtt` — в `tests/dali2rust-bdd/features/rules/`. Формат payload'ов —
-unit-тесты `dali2rust-api/src/ha/`; сессия и планы — крейт-тесты моста. Топик, payload,
+unit-тесты `dali2rust-views/src/ha/`; сессия и планы — крейт-тесты моста. Топик, payload,
 QoS, retain и порядок каждой публикации держит запись `tests/golden/` крейта моста
 (`ha_wire_order.rs`): свежая сессия, изменения реестра, отказы клиента, переподключение,
 ручной переанонс и его итог; отдельные записи — скрытые устройства ввода и второй

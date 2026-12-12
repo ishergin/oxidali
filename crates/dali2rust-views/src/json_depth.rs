@@ -33,18 +33,9 @@ pub(crate) fn depth_exceeds(body: &[u8], max_depth: usize) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) fn nested_json(depth: usize) -> Vec<u8> {
-    let mut s = String::from("{\"a\":");
-    s.push_str(&"[".repeat(depth - 1));
-    s.push('1');
-    s.push_str(&"]".repeat(depth - 1));
-    s.push('}');
-    s.into_bytes()
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_test_support::json::nested_json;
 
     #[test]
     fn product_depths_pass() {

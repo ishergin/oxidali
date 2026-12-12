@@ -260,6 +260,7 @@ pub fn event_frame_with_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_test_support::json::nested_json;
 
     #[test]
     fn a_channels_bit_is_its_position_in_the_served_list() {
@@ -383,7 +384,7 @@ mod tests {
 
     #[test]
     fn an_over_deep_frame_is_refused_before_parsing() {
-        let deep = crate::json_depth::nested_json(crate::json_depth::MAX_JSON_DEPTH + 1);
+        let deep = nested_json(crate::json_depth::MAX_JSON_DEPTH + 1);
         let err = parse_client_request(std::str::from_utf8(&deep).unwrap()).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidJson);
     }
