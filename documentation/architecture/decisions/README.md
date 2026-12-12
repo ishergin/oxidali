@@ -44,6 +44,7 @@ Scope: why the system is built this way. How it works is in the
 | [035](ADR-035-cluster-of-installations-over-udp.md) | The cluster | Amended by 036 and 037 | UDP broadcast in one L2 segment, unsigned; a node is an installation; a channel is a record with a home node |
 | [036](ADR-036-cluster-targets-in-the-rule-language.md) | Cluster targets in the rule language | Accepted | `cluster.lamp`, `.channel`, `.scene`, `.input` by numbers; ranges at compile time, refusals with a cause at execution; this node's number is local |
 | [037](ADR-037-every-node-publishes-its-own.md) | Every node publishes its own | Accepted | A node's Home Assistant entities never depend on the cluster; the face publishes only channels and the cluster scene select; the will stays on the node's own topic |
+| [038](ADR-038-json-views-in-their-own-crate.md) | JSON views live in their own crate | Accepted | `dali2rust-views` builds and parses JSON; `dali2rust-api` serves HTTP over it; the runtimes depend on the views only |
 
 A new record takes the next number and the same sections (`Status`, `Date`, `Context`,
 `Decision`, `Consequences`). A later decision that changes an earlier one is merged into
