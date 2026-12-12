@@ -20,6 +20,7 @@ use super::power_cycle::{short_bit, PollerConfig, PowerCycleWatch};
 use super::settle::settle_shorts;
 
 const MAX_IDLE_WAIT: Duration = Duration::from_secs(1);
+const MIN_IDLE_WAIT: Duration = Duration::from_millis(10);
 const OUTSTANDING_ABANDON_TTL: Duration = Duration::from_secs(16 * 60);
 const MAX_CHARGEABLE_WAIT: Duration = Duration::from_secs(30);
 const CORRELATION_TOMBSTONES_MAX: usize = 8;
@@ -191,19 +192,38 @@ fn run_loop(ev_rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: PollerWiring
         if next_probe_round.is_some_and(|at| Instant::now() >= at) {
             start_probe_round(&mut state, &deps);
         }
-        let wait = next_probe_round
-            .map_or(state.next_cycle, |at| state.next_cycle.min(at))
-            .saturating_duration_since(Instant::now())
-            .min(MAX_IDLE_WAIT);
-        match ev_rx.recv_timeout(wait) {
+        pump_queue(&mut state, &deps);
+        match ev_rx.recv_timeout(next_wait(&state, next_probe_round)) {
             Ok(frame) => apply_event(&mut state, &deps, &frame),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
         }
         drain_confirmations(&mut state, &deps, &conf_rx);
         sweep_stale(&mut state, &deps);
-        pump_queue(&mut state, &deps);
     }
+}
+
+fn next_wait(state: &PollerState, next_probe_round: Option<Instant>) -> Duration {
+    let now = Instant::now();
+    let rest_ends = (state.rest_until > now && work_is_ready(state)).then_some(state.rest_until);
+    [Some(state.next_cycle), next_probe_round, rest_ends]
+        .into_iter()
+        .flatten()
+        .min()
+        .map_or(MAX_IDLE_WAIT, |at| at.saturating_duration_since(now))
+        .clamp(MIN_IDLE_WAIT, MAX_IDLE_WAIT)
+}
+
+fn work_is_ready(state: &PollerState) -> bool {
+    probe_ready(state) || read_ready(state)
+}
+
+fn probe_ready(state: &PollerState) -> bool {
+    state.pending_probe.is_none() && !state.probe_due.is_empty()
+}
+
+fn read_ready(state: &PollerState) -> bool {
+    state.outstanding.is_none() && !(state.sweep_queue.is_empty() && state.queue.is_empty())
 }
 
 fn watch_probe_round_at(state: &PollerState, deps: &PollerWiring) -> Option<Instant> {
@@ -455,9 +475,8 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
     if deps.hold.engaged() || deps.role.quiescent_remaining_ms().is_some() {
         return;
     }
-    let probe_ready = state.pending_probe.is_none() && !state.probe_due.is_empty();
-    let read_ready = state.outstanding.is_none()
-        && !(state.sweep_queue.is_empty() && state.queue.is_empty());
+    let probe_ready = probe_ready(state);
+    let read_ready = read_ready(state);
     if !probe_ready && !read_ready {
         return;
     }
@@ -1688,5 +1707,61 @@ mod tests {
             state.next_cycle.duration_since(state.last_cycle) >= Duration::from_millis(200),
             "the REST floor (200 ms) holds even for a crafted registry view"
         );
+    }
+
+    const FAR: Duration = Duration::from_secs(60);
+    const REST: Duration = Duration::from_millis(300);
+
+    fn resting_state(queued: bool, rest_from_now: Option<Duration>) -> PollerState {
+        let mut state = test_state();
+        let now = Instant::now();
+        state.next_cycle = now + FAR;
+        state.rest_until = rest_from_now.map_or(now - Duration::from_millis(1), |rest| now + rest);
+        if queued {
+            state.queue.push_back(poll_target(1));
+        }
+        state
+    }
+
+    #[test]
+    fn a_due_read_wakes_the_worker_when_its_rest_ends() {
+        let wait = next_wait(&resting_state(true, Some(REST)), None);
+        assert!(wait <= REST && wait > REST / 2, "the rest is the deadline, not the heartbeat: {wait:?}");
+    }
+
+    #[test]
+    fn a_rest_with_nothing_due_sets_no_wake_up() {
+        let wait = next_wait(&resting_state(false, Some(REST)), None);
+        assert_eq!(wait, MAX_IDLE_WAIT, "nothing is held back, so the heartbeat paces the worker");
+    }
+
+    #[test]
+    fn a_due_read_past_its_rest_waits_on_the_heartbeat_not_a_spin() {
+        let wait = next_wait(&resting_state(true, None), None);
+        assert_eq!(wait, MAX_IDLE_WAIT, "a rest already over is no deadline; a gate holds the read");
+    }
+
+    #[test]
+    fn a_due_probe_alone_wakes_the_worker_when_its_rest_ends() {
+        let mut state = resting_state(false, Some(REST));
+        state.probe_due.push_back(0);
+        let wait = next_wait(&state, None);
+        assert!(wait <= REST && wait > REST / 2, "a probe is due work too: {wait:?}");
+    }
+
+    #[test]
+    fn a_rest_with_its_slots_taken_sets_no_wake_up() {
+        let mut state = resting_state(true, Some(REST));
+        state.probe_due.push_back(0);
+        let now = Instant::now();
+        state.outstanding = Some(Outstanding { correlation_id: 1, target: poll_target(2), published_at: now, deadline: now + FAR });
+        state.pending_probe = Some(PendingProbe { correlation_id: 2, published_at: now, deadline: now + FAR });
+        assert_eq!(next_wait(&state, None), MAX_IDLE_WAIT, "a read and a probe in flight wake the worker by their outcomes");
+    }
+
+    #[test]
+    fn a_deadline_already_passed_backs_off_instead_of_spinning() {
+        let past = Instant::now() - Duration::from_millis(1);
+        assert_eq!(next_wait(&resting_state(false, None), Some(past)), MIN_IDLE_WAIT);
     }
 }

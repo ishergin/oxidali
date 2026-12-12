@@ -22,7 +22,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_poller_runtime::runtime::power_cycle::RESWEEP_AFTER_YES;
 use dali2rust_poller_runtime::{spawn_poller_worker, PollerConfig, PollerCounters, PollerWiring};
-use dali2rust_test_support::{remains_false_for, wait_until};
+use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
 
 const WAIT: Duration = Duration::from_secs(3);
 const BUS_ID: dali2rust_bus::BusId = dali2rust_bus::BusId(7);
@@ -622,6 +622,42 @@ fn window_deferral_is_one_per_cycle_not_one_per_leftover_device() {
         deferred <= cycles,
         "episode semantics: at most one deferral per cycle boundary \
          (deferred={deferred}, cycles={cycles})"
+    );
+}
+
+const PACED_DEVICES: u8 = 2;
+const PACED_INTERVAL_MS: u32 = 1_000;
+const PACED_CYCLES: u32 = 4;
+const PACED_WAIT: Duration = Duration::from_secs(10);
+
+#[test]
+fn a_cycle_reads_every_target_as_its_rest_ends_not_one_target_per_cycle() {
+    let registry = StubRegistry {
+        excluded_unbound: 0,
+        devices: (1..=PACED_DEVICES).map(device).collect(),
+        settings: PollerSettingsView {
+            enabled: true,
+            interval_ms: PACED_INTERVAL_MS,
+            attribute_groups_mask: DaliAttributeGroup::RuntimeStatus.mask_bit(),
+            include_dt8_color: false,
+            include_energy: false,
+            include_diagnostics: false,
+            skip_unbound_virtual_lamps: false,
+            power_cycle_watch: false,
+        },
+    };
+    let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
+    let every_cycle_drained = || {
+        let cycles = h.counters.cycles_total.load(Ordering::Relaxed);
+        let completed = h.counters.reads_completed.load(Ordering::Relaxed);
+        cycles >= PACED_CYCLES
+            && h.counters.window_deferred.load(Ordering::Relaxed) == 0
+            && completed >= u32::from(PACED_DEVICES) * (cycles - 1)
+    };
+    assert!(
+        try_wait_until(every_cycle_drained, PACED_WAIT),
+        "each cycle reads every target as its rest ends, so no cycle opens with leftovers; window_deferred={}",
+        h.counters.window_deferred.load(Ordering::Relaxed)
     );
 }
 
