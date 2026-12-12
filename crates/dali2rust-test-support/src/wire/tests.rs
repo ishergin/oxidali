@@ -19,10 +19,6 @@ impl DaliTransport for Listener {
     fn receive_backward_frame(&mut self) -> Result<Option<u8>, Infallible> {
         Ok(None)
     }
-
-    fn is_bus_idle(&self) -> Result<bool, Infallible> {
-        Ok(true)
-    }
 }
 
 fn hear(ear: &mut Listener, frame: u16) -> bool {

@@ -88,8 +88,7 @@ impl IsrTickLedger {
 // IEC 62386-101 Table 20, §8.2.5
 pub const BACKWARD_ACCEPTANCE_LIMIT_US: u32 = 13_400;
 
-// IEC 62386-101 Table 20
-pub const BACKWARD_ACCEPTANCE_FLOOR_US: u32 = 2_400;
+pub const BACKWARD_ACCEPTANCE_FLOOR_US: u32 = dali2rust_dali_phy::BACKWARD_RECEIVE_MIN_US;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackwardTiming {

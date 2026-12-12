@@ -954,10 +954,6 @@ impl DaliTransport for TimeAdvancingTransport {
         self.inner.receive_backward_frame()
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        self.inner.is_bus_idle()
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,
@@ -1776,10 +1772,6 @@ impl DaliTransport for UnsentFrame24Transport {
         self.inner.receive_backward_frame()
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        self.inner.is_bus_idle()
-    }
-
     fn exchange_frame24_with_settle(
         &mut self,
         _frame: [u8; 3],
@@ -1893,10 +1885,6 @@ impl DaliTransport for ScriptedFrame24Transport {
 
     fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
         self.inner.receive_backward_frame()
-    }
-
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        self.inner.is_bus_idle()
     }
 
     fn exchange_frame24_with_settle(

@@ -627,10 +627,6 @@ impl DaliTransport for MockDaliTransport {
         Ok(g.persistent_response)
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        Ok(true)
-    }
-
     fn exchange_frame(
         &mut self,
         frame: u16,

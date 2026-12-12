@@ -207,7 +207,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   in `/api/v1/stats` counts it, as it counts a frame whose start is still being debounced
   on our arming tick.
 - The window constants live in `dali-phy::backward_window`, derived from
-  `fsm::TX_ARM_LEAD_TICKS` and bounded at compile time; the gear emulator stages its
+  `dali2rust_platform::dali::TX_ARM_LEAD_TICKS` and bounded at compile time; the gear emulator stages its
   answers in the same cell.
 
 ## Transports

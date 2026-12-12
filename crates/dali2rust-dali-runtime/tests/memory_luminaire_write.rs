@@ -256,10 +256,6 @@ impl DaliTransport for Interrupting {
         self.sim.receive_backward_frame().map_err(|never| match never {})
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        self.sim.is_bus_idle().map_err(|never| match never {})
-    }
-
     fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Self::Error> {
         self.pass(frame, |sim| sim.exchange_frame(frame, expects_backward))
     }

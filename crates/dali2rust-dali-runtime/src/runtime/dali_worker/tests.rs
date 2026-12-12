@@ -566,10 +566,6 @@ mod memory_bank_contention {
             self.sim.receive_backward_frame()
         }
 
-        fn is_bus_idle(&self) -> Result<bool, Infallible> {
-            self.sim.is_bus_idle()
-        }
-
         fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Infallible> {
             if frame != read_location() || self.sim.fleet().memory_pointer() != self.at {
                 return self.sim.exchange_frame(frame, expects_backward);

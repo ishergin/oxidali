@@ -31,9 +31,7 @@ use retry::unit_retryable;
 use send_twice::StrayHalf;
 use unit::UnitAttempt;
 
-pub const PHY_TICK_US: u32 = 104;
-
-pub const TX_ARM_LEAD_TICKS: u8 = 3;
+pub use dali2rust_platform::dali::{PHY_TICK_US, TX_ARM_LEAD_TICKS};
 
 const MAX_SETTLE_MS: u64 = 20;
 const MAX_EXCHANGE_MS: u64 = 50;

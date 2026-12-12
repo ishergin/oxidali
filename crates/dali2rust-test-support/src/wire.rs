@@ -103,10 +103,6 @@ impl<T: DaliTransport> DaliTransport for WireTap<T> {
         self.inner().receive_backward_frame()
     }
 
-    fn is_bus_idle(&self) -> Result<bool, Self::Error> {
-        self.inner().is_bus_idle()
-    }
-
     fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Self::Error> {
         let outcome = self.inner().exchange_frame(frame, expects_backward);
         self.spoke(frame, outcome)

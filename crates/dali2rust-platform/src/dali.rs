@@ -429,6 +429,10 @@ pub fn persist_commit_overlap() -> (u32, u32) {
 pub static PHY_IDLE_TICKS: core::sync::atomic::AtomicU32 =
     core::sync::atomic::AtomicU32::new(u32::MAX);
 
+pub const PHY_TICK_US: u32 = 104;
+
+pub const TX_ARM_LEAD_TICKS: u8 = 3;
+
 pub const PERSIST_QUIET_GAP_TICKS: u32 = 101;
 
 pub const PERSIST_GATE_BUDGET_MS: u32 = 50;
@@ -551,8 +555,6 @@ pub trait DaliTransport {
     fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error>;
 
     fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error>;
-
-    fn is_bus_idle(&self) -> Result<bool, Self::Error>;
 
     fn exchange_frame(
         &mut self,
@@ -1016,10 +1018,9 @@ mod persist_gate_tests {
     #[test]
     fn the_quiet_gap_outlasts_the_backward_window() {
         const TABLE_20_MAX_US: u32 = 10_500;
-        const PHY_TICK_US: u32 = 104;
         const {
             assert!(
-                super::PERSIST_QUIET_GAP_TICKS * PHY_TICK_US > TABLE_20_MAX_US,
+                super::PERSIST_QUIET_GAP_TICKS * super::PHY_TICK_US > TABLE_20_MAX_US,
                 "the quiet gap must outlast Table 20's backward window"
             )
         };
