@@ -16,7 +16,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   ([ADR-003](decisions/ADR-003-isr-owned-phy.md)).
 - Task and interrupt share ISR-safe primitives only: the command cell
   (`AtomicCommandCell`), the answer cell (`AtomicAnswerCell`), SPSC rings (session events,
-  sniffer captures, queued frames) and atomics (idle ticks, frame-active flag, counters).
+  sniffer captures) and atomics (idle ticks, frame-active flag, counters).
 - The interrupt never allocates, logs, blocks, notifies a task or touches the bus or
   HTTP; consumers poll the rings.
 - A bus edge is one volatile write to `GPIO_OUT_W1TS`/`W1TC`, computed at init.

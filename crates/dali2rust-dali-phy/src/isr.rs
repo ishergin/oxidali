@@ -1906,6 +1906,7 @@ mod tests {
             }
         }
         assert!(voided, "the void must be reported the tick the foreign frame completes");
+        assert!(core.pop_rx().is_some(), "the frame that voids a held one still reaches the sniffer");
         assert!(core.pop_session_event_for(later_exchange).is_none(),
             "a held request must not borrow the exchange open when it is voided");
         assert_eq!(core.tx_voided(), 1);
