@@ -40,6 +40,7 @@ use crate::dali::transport::{
     arrived_too_early_for_a_backward_frame, arrived_too_late_for_a_backward_frame, backward_timing,
     classify_tx_event, classify_undecodable_in_window, collision_restart_gate,
     foreign_forward_outcome, settle_then_close, sniffed_is_new_foreign_activity, BackwardCause,
+    TickAnchor,
     BackwardTiming, BackwardWindow, BusyCause, GiveUp, busy_cause_of_backward, note_busy_cause,
     TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally,
     BACKWARD_ACCEPTANCE_LIMIT_US,
@@ -1215,6 +1216,7 @@ fn push_observed_raw_frame(
     inner: Inner,
     bytes: [u8; 3],
     kind: dali2rust_platform::dali::ObservedRawFrameKind,
+    observed_at_mono_ms: u32,
 ) {
     let Some(tx) = inner.get().observed_tx.get() else {
         return;
@@ -1223,8 +1225,7 @@ fn push_observed_raw_frame(
         bytes,
         kind,
         observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
-        observed_at_mono_ms: dali2rust_bsp::monotonic_clock::observation_stamp_ms()
-            .wrapping_sub(SNIFFER_POLL_MS),
+        observed_at_mono_ms,
     };
     if tx.try_send(ObservedItem::Frame(frame)).is_err() {
         log::warn!("DALI sniff: observed-frame channel full; frame dropped");
@@ -1395,6 +1396,7 @@ fn process_sniffed_captures(
 ) {
     let SnifferAnswers { publisher, unit, clock } = answers;
     unit.attach(inner.get().bus_unit_identity.get(), esp_entropy);
+    let anchor = tick_anchor(inner);
     publisher.drain(
         || inner.get().isr.pop_rx(),
         |ev, after_gap| {
@@ -1402,7 +1404,7 @@ fn process_sniffed_captures(
                 let decoded = ev.decode_sniffed_with_phase();
                 diagnostics.record_frame(ev.sample_count, decoded);
                 mirror_sniffer_counters(inner, decoded.frame);
-                dispatch_sniffed_capture(inner, ev, decoded, diagnostics);
+                dispatch_sniffed_capture(inner, ev, decoded, anchor.mono_ms_at(ev.rx_tick), diagnostics);
                 sniffed_unit_frame(decoded.frame)
             });
             let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
@@ -1411,6 +1413,13 @@ fn process_sniffed_captures(
             observe_unit_capture(inner, unit, capture);
         },
     );
+}
+
+fn tick_anchor(inner: Inner) -> TickAnchor {
+    TickAnchor {
+        tick: inner.get().isr.wire_tick_counts().0,
+        mono_ms: dali2rust_bsp::monotonic_clock::observation_stamp_ms(),
+    }
 }
 
 #[inline(never)]
@@ -1464,7 +1473,7 @@ fn mirror_isr_state(
     }
 }
 
-fn sniffed_forward24(inner: Inner, b: [u8; 3]) {
+fn sniffed_forward24(inner: Inner, b: [u8; 3], observed_at_mono_ms: u32) {
     log::info!(
         "DALI sniff: foreign forward24=0x{:02x}{:02x}{:02x} (addr=0x{:02x})",
         b[0],
@@ -1476,6 +1485,7 @@ fn sniffed_forward24(inner: Inner, b: [u8; 3]) {
         inner,
         b,
         dali2rust_platform::dali::ObservedRawFrameKind::Forward24,
+        observed_at_mono_ms,
     );
 }
 
@@ -1483,6 +1493,7 @@ fn dispatch_sniffed_capture(
     inner: Inner,
     ev: &RxCompletedEvent,
     decoded: SniffedDecode,
+    observed_at_mono_ms: u32,
     diagnostics: &mut SnifferDiagnostics,
 ) {
     let floor = inner.get().exchange_floor.load(Ordering::Acquire);
@@ -1496,15 +1507,17 @@ fn dispatch_sniffed_capture(
                 inner,
                 [(v >> 8) as u8, (v & 0xFF) as u8, 0],
                 dali2rust_platform::dali::ObservedRawFrameKind::Forward16,
+                observed_at_mono_ms,
             );
         }
-        SniffedFrame::Forward24(b) => sniffed_forward24(inner, b),
+        SniffedFrame::Forward24(b) => sniffed_forward24(inner, b, observed_at_mono_ms),
         SniffedFrame::Backward8(b) => {
             log::info!("DALI sniff: foreign backward8=0x{b:02x}");
             push_observed_raw_frame(
                 inner,
                 [b, 0, 0],
                 dali2rust_platform::dali::ObservedRawFrameKind::Backward8,
+                observed_at_mono_ms,
             );
         }
         SniffedFrame::UnsupportedLength(bits) => {

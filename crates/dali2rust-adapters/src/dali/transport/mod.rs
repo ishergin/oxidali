@@ -238,6 +238,29 @@ pub fn sniffed_is_new_foreign_activity(
         && matches!(frame, SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TickAnchor {
+    pub tick: u32,
+    pub mono_ms: u32,
+}
+
+impl TickAnchor {
+    #[must_use]
+    pub fn mono_ms_at(self, tick: u32) -> u32 {
+        let behind = self.tick.wrapping_sub(tick);
+        if behind <= u32::MAX / 2 {
+            self.mono_ms.wrapping_sub(whole_ms_of_ticks(behind))
+        } else {
+            self.mono_ms.wrapping_add(whole_ms_of_ticks(tick.wrapping_sub(self.tick)))
+        }
+    }
+}
+
+fn whole_ms_of_ticks(ticks: u32) -> u32 {
+    let ms = u64::from(ticks) * u64::from(PHY_TICK_US) / u64::from(MICROS_PER_MILLI);
+    u32::try_from(ms).unwrap_or(u32::MAX)
+}
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxAttemptOutcome {
@@ -1149,6 +1172,50 @@ mod outcome_classification_tests {
             );
             assert_eq!(held, ev.is_line_held(), "run {run}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tick_anchor_tests {
+    use super::*;
+
+    const ANCHOR: TickAnchor = TickAnchor { tick: 1_000, mono_ms: 5_000 };
+    const AGE_MS: u32 = 13;
+    const AGE_TICKS: u32 = AGE_MS * MICROS_PER_MILLI / PHY_TICK_US;
+    const _: () = assert!(AGE_TICKS * PHY_TICK_US == AGE_MS * MICROS_PER_MILLI);
+    const NEAR_TICK_WRAP: u32 = 20;
+    const NEAR_MS_WRAP: u32 = 5;
+
+    #[test]
+    fn a_capture_is_stamped_by_its_own_tick_not_by_when_it_was_parsed() {
+        assert_eq!(ANCHOR.mono_ms_at(ANCHOR.tick), ANCHOR.mono_ms);
+        assert_eq!(ANCHOR.mono_ms_at(ANCHOR.tick - AGE_TICKS), ANCHOR.mono_ms - AGE_MS);
+        assert_eq!(
+            ANCHOR.mono_ms_at(ANCHOR.tick + AGE_TICKS),
+            ANCHOR.mono_ms + AGE_MS,
+            "a capture that completed after the anchor was taken"
+        );
+    }
+
+    #[test]
+    fn less_than_a_millisecond_of_ticks_moves_no_stamp() {
+        let under_a_ms = MICROS_PER_MILLI.div_ceil(PHY_TICK_US) - 1;
+        assert_eq!(ANCHOR.mono_ms_at(ANCHOR.tick - under_a_ms), ANCHOR.mono_ms);
+        assert_eq!(ANCHOR.mono_ms_at(ANCHOR.tick + under_a_ms), ANCHOR.mono_ms);
+    }
+
+    #[test]
+    fn the_tick_and_the_millisecond_counters_both_wrap() {
+        let across_tick_wrap = TickAnchor { tick: NEAR_TICK_WRAP, ..ANCHOR };
+        assert_eq!(
+            across_tick_wrap.mono_ms_at(NEAR_TICK_WRAP.wrapping_sub(AGE_TICKS)),
+            ANCHOR.mono_ms - AGE_MS
+        );
+        let across_ms_wrap = TickAnchor { mono_ms: NEAR_MS_WRAP, ..ANCHOR };
+        assert_eq!(
+            across_ms_wrap.mono_ms_at(ANCHOR.tick - AGE_TICKS),
+            NEAR_MS_WRAP.wrapping_sub(AGE_MS)
+        );
     }
 }
 
