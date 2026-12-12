@@ -70,7 +70,7 @@ fn state_digest(payload: &str, retain: bool) -> u64 {
 fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: StateGate) {
     let retain = out.settings.retain_state;
     let digest = state_digest(payload, retain);
-    if gate == StateGate::IfMoved && out.session.stated.get(&key) == Some(&digest) {
+    if retain && gate == StateGate::IfMoved && out.session.stated.get(&key) == Some(&digest) {
         return;
     }
     if out.publish(&state_topic(out.topics, key), payload, retain) {

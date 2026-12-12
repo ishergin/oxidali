@@ -114,9 +114,12 @@ Feature: MQTT/HA — availability and per-commit state
     Given the Home Assistant bridge is enabled with controller id "ctl1"
     Then MQTT should have a retained "online" on "dali/ctl1/a0/vl/0/availability"
     When the MQTT broker drops the session and refuses new ones
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "false"
+    When the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" is noted
     Given a successful target-state script for level 180 on short address 0
     When I PUT JSON {"power":"on","level":180} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
+    And the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" should eventually grow past the noted value
     And MQTT should have exactly 0 publishes on "dali/ctl1/a0/vl/0/state"
     When the MQTT broker accepts sessions again
     Then the MQTT payload on "dali/ctl1/a0/vl/0/state" should eventually have string field "state" = "ON"

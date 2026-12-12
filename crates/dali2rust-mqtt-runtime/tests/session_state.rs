@@ -9,7 +9,7 @@ use dali2rust_contracts::msg::{
     BusEventPayload, ClusterPlacementEntity, LightSetpoint, OperationWorkerSignal, VirtualLampChangedEvent,
 };
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaLampView, HaSceneView,
+    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaLampView, HaSceneView, HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_test_support::{recv_event_matching, remains_false_for, wait_until};
@@ -156,6 +156,18 @@ fn a_commit_the_session_already_stated_is_not_published_again() {
     wait_for_publish(&h, LAMP_STATE, 2, WAIT);
     let expected = [Some(u64::from(LEVEL)), Some(u64::from(MOVED_LEVEL))];
     assert_eq!(levels_on(&h, LAMP_STATE), expected, "only a state that moved reaches the broker");
+}
+
+#[test]
+fn an_unretained_state_is_published_again_even_unmoved() {
+    let port = stated_lamp();
+    let settings = HomeAssistantSettingsView { retain_state: false, ..enabled_settings() };
+    let h = spawn_bridge(StubSettings::new(settings), Arc::clone(&port));
+    wait_for_publish(&h, GROUP_STATE, 1, WAIT);
+    commit(&h, &port, LAMP, LEVEL);
+    wait_for_publish(&h, LAMP_STATE, 2, WAIT);
+    assert_eq!(levels_on(&h, LAMP_STATE), [Some(u64::from(LEVEL)); 2], "the broker holds no unretained state, so an unmoved one is said again");
+    assert!(h.mock.published_on(LAMP_STATE).iter().all(|m| !m.retain), "a state is unretained as retain_state says");
 }
 
 #[test]

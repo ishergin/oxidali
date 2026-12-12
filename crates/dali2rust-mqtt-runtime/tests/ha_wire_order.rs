@@ -245,7 +245,7 @@ fn play_session(mut log: WireLog) -> String {
 }
 
 fn group_changes(log: &mut WireLog) {
-    log.step("a commit publishes the lamp and the group whose state moved", |l| {
+    log.step("a commit publishes the lamp and the group states the broker does not hold", |l| {
         l.port.set_group(HaGroupView { state: lit(HALL_LEVEL), ..group(5, "Hall", brightness()) });
         l.commit(1, HALL_LEVEL);
     }, HALL_STATE);
@@ -291,7 +291,7 @@ fn lamp_changes(log: &mut WireLog) {
     log.step("the next commit announces the marked groups again", |l| l.commit(1, 50), HALL_CONFIG);
     log.step("an absent gear takes its lamps offline", |l| l.event(absence_frame(BOUND_SHORT)), LAMP_AVAILABILITY);
     log.step("a commit from the gear brings its lamp back online", |l| l.commit(1, 60), LAMP_STATE);
-    log.fenced("a commit for a lamp that neither exists nor was announced sends nothing", |l| {
+    log.fenced("a commit for a lamp that neither exists nor was announced sends nothing for it", |l| {
         l.event(runtime_frame(3, 10));
     });
     log.fenced("a removed lamp is retracted with its retained topics", |l| {
