@@ -357,24 +357,32 @@ impl<'a> NodeSender<'a> {
 
     fn advance(&mut self, now_ms: u32) {
         let reading = Reading::of(self.ports);
-        self.reconcile(&reading, now_ms);
-        let (listened_ms, claimed) = self.listened_ms(&reading, now_ms);
-        let base = self.base_mode(&reading);
+        let running = self.take_position(&reading, now_ms);
+        self.carry(&reading, running, now_ms);
+        self.ports.presence.prune(now_ms);
+        self.publish_if_changed(now_ms);
+    }
+
+    fn take_position(&mut self, reading: &Reading, now_ms: u32) -> bool {
+        self.reconcile(reading, now_ms);
+        let (listened_ms, claimed) = self.listened_ms(reading, now_ms);
+        let base = self.base_mode(reading);
         let settled = self.ports.presence.settle(reading.identity(), base, listened_ms, now_ms);
         self.mode = settled.mode;
         self.drop_caches(claimed);
         if settled.entered_running || self.slot_due(now_ms) {
-            self.on_slot(&reading, settled, now_ms);
+            self.on_slot(reading, settled, now_ms);
         }
-        let running = settled.mode == OwnMode::Running;
-        let run_hello = self.exchange_hellos(&reading, running, now_ms);
-        self.release_foreign(&reading, now_ms);
-        self.carry_commands(&reading, now_ms);
-        self.carry_inputs(&reading, now_ms);
+        settled.mode == OwnMode::Running
+    }
+
+    fn carry(&mut self, reading: &Reading, running: bool, now_ms: u32) {
+        let run_hello = self.exchange_hellos(reading, running, now_ms);
+        self.release_foreign(reading, now_ms);
+        self.carry_commands(reading, now_ms);
+        self.carry_inputs(reading, now_ms);
         self.keep_block(reading.settings.node_number, running, now_ms);
-        self.announce(&reading, (running, run_hello), now_ms);
-        self.ports.presence.prune(now_ms);
-        self.publish_if_changed(now_ms);
+        self.announce(reading, (running, run_hello), now_ms);
     }
 
     fn announce(&mut self, reading: &Reading, (running, hello): (bool, bool), now_ms: u32) {
