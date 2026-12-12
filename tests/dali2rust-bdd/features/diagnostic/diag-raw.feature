@@ -30,3 +30,12 @@ Feature: DALI Raw Command JSON API
     When I send a JSON raw command with frame 64766 and expects_backward false
     Then the response status should be 200
     And the DALI mock transport should have received 1 forward frame
+
+  @id:DIAG-408
+  Scenario: A raw query answered by a violating backward frame names the violation
+    Given the DALI mock transport answers frame 0x59A0 with a violating backward frame
+    When I send a JSON raw command with frame 22944 and expects_backward true
+    Then the response status should be 200
+    And the JSON response success should be false
+    And the JSON error should be "execution_failed"
+    And the JSON boolean field "backward_violation" should be true

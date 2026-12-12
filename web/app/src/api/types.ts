@@ -1153,6 +1153,7 @@ export interface DaliCommandResponse {
   success: boolean
   backward_frame: number
   error: string | null
+  backward_violation?: boolean
   error_code?: string
   message?: string
 }

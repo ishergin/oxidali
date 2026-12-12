@@ -31,6 +31,15 @@ async fn given_mock_transport_no_response(world: &mut DaliWorld) {
     world.dali_mock().lock().unwrap().clear();
 }
 
+// DIAG-408 DIAG-409
+#[given(regex = r"^the DALI mock transport answers frame 0x([0-9A-Fa-f]{4}) with a violating backward frame$")]
+async fn given_mock_answers_with_a_violating_frame(world: &mut DaliWorld, hex: String) {
+    let frame = u16::from_str_radix(&hex, 16).expect("a 16-bit forward frame");
+    let mock = world.dali_mock().lock().expect("mock lock");
+    mock.clear();
+    mock.expect_forward_frame_corrupted_in_window(frame);
+}
+
 fn json_command_body(wire_address: u8, command: u8) -> Vec<u8> {
     serde_json::to_vec(&DaliCommandRequest { wire_address, command, repeat_count: 1 }).expect("a command body")
 }
@@ -44,7 +53,7 @@ fn wire_for_address_command(address: u8, command: u8) -> u8 {
     }
 }
 
-// CONT-001 SYS-247 DIAG-102 DIAG-103 DIAG-104 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-116 DIAG-117 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-012 SYS-017 SYS-018 BUS-013 BUS-014 BUS-016 DIAG-141
+// CONT-001 SYS-247 DIAG-102 DIAG-103 DIAG-104 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-114 DIAG-115 DIAG-116 DIAG-117 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-012 SYS-017 SYS-018 BUS-013 BUS-014 BUS-016 DIAG-141 DIAG-409
 #[when(regex = r"I send a JSON DALI command with address (\d+) and command (\d+)")]
 async fn send_dali_command(world: &mut DaliWorld, address: u64, command: u64) {
     let command = command as u8;
@@ -86,7 +95,7 @@ fn parse_json_response(world: &DaliWorld) -> Value {
     serde_json::from_slice(&resp.body).expect("failed to parse JSON response")
 }
 
-// BUS-014 DIAG-102 DIAG-103 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-115 DIAG-116 DIAG-117 DIAG-151 DIAG-152 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-017 SYS-018 DIAG-140 DIAG-150 DIAG-154
+// BUS-014 DIAG-102 DIAG-103 DIAG-108 DIAG-109 DIAG-112 DIAG-113 DIAG-115 DIAG-116 DIAG-117 DIAG-151 DIAG-152 SYS-003 SYS-005 SYS-006 SYS-007 SYS-011 SYS-017 SYS-018 DIAG-140 DIAG-150 DIAG-154 DIAG-409
 #[then(regex = r"the JSON DaliCommandResponse success should be (true|false)")]
 async fn dali_response_success(world: &mut DaliWorld, expected: String) {
     let val = parse_json_response(world);
@@ -100,7 +109,7 @@ async fn dali_response_success(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// DIAG-115 DIAG-117 DIAG-407 DIAG-140
+// DIAG-115 DIAG-117 DIAG-407 DIAG-140 DIAG-409
 #[then(regex = r"the JSON DaliCommandResponse backward_frame should be (\d+)")]
 async fn dali_response_backward_frame(world: &mut DaliWorld, expected: u64) {
     let val = parse_json_response(world);
@@ -221,7 +230,7 @@ fn expected_bus_trace(trace: &str) -> Vec<(BusFrameSource, u16)> {
     expected
 }
 
-// ADP-023 ADP-024 BUS-013 BUS-014 BUS-016 DIAG-112 DIAG-113 DIAG-114 DIAG-120 DIAG-123 DIAG-130 DIAG-133 DIAG-140 DIAG-141 DIAG-152 DIAG-153 DIAG-210 DIAG-211 DIAG-213 DIAG-400 DIAG-402 DIAG-403 DIAG-404 GRP-001 GRP-020 GRP-030 GRP-061 GRP-063 GRP-072 OP-100 PD-032 PD-033 PD-042 PD-043 PD-182 PD-187 PD-244 PD-255 SCN-001 SCN-010 SCN-020 SCN-030 SCN-040 SCN-041 SCN-046 SCN-050 SCN-061 SCN-063 SYS-003 SYS-005 SYS-006 SYS-007 SYS-212 SYS-213 SYS-214 SYS-215 VL-001 VL-010 WS-001 ADP-025 ADP-026 ADP-027 COMM-098 RULE-036 RULE-065 ADP-036 PD-275 PD-277 PD-280 RED-030 COMM-111 COMM-114 COMM-104 COMM-004 COMM-007 COMM-008 COMM-033 COMM-035 COMM-052 COMM-055 COMM-056 COMM-083 COMM-084 COMM-087 COMM-088 COMM-096 COMM-102 COMM-103 SYS-246 SET-DALI-010 SET-DALI-011 SET-DALI-014 GRP-078 PD-304 VL-109 MQTT-027 PD-303 PD-308 PD-313 CLU-077 CLU-079 CLU-080 CLU-086 CLU-087 CLU-098 GRP-080 CLU-222 CLU-224 CLU-225 CLU-227 CLU-393
+// ADP-023 ADP-024 BUS-013 BUS-014 BUS-016 DIAG-112 DIAG-113 DIAG-114 DIAG-120 DIAG-123 DIAG-130 DIAG-133 DIAG-140 DIAG-141 DIAG-152 DIAG-153 DIAG-210 DIAG-211 DIAG-213 DIAG-400 DIAG-402 DIAG-403 DIAG-404 GRP-001 GRP-020 GRP-030 GRP-061 GRP-063 GRP-072 OP-100 PD-032 PD-033 PD-042 PD-043 PD-182 PD-187 PD-244 PD-255 SCN-001 SCN-010 SCN-020 SCN-030 SCN-040 SCN-041 SCN-046 SCN-050 SCN-061 SCN-063 SYS-003 SYS-005 SYS-006 SYS-007 SYS-212 SYS-213 SYS-214 SYS-215 VL-001 VL-010 WS-001 ADP-025 ADP-026 ADP-027 COMM-098 RULE-036 RULE-065 ADP-036 PD-275 PD-277 PD-280 RED-030 COMM-111 COMM-114 COMM-104 COMM-004 COMM-007 COMM-008 COMM-033 COMM-035 COMM-052 COMM-055 COMM-056 COMM-083 COMM-084 COMM-087 COMM-088 COMM-096 COMM-102 COMM-103 SYS-246 SET-DALI-010 SET-DALI-011 SET-DALI-014 GRP-078 PD-304 VL-109 MQTT-027 PD-303 PD-308 PD-313 CLU-077 CLU-079 CLU-080 CLU-086 CLU-087 CLU-098 GRP-080 CLU-222 CLU-224 CLU-225 CLU-227 CLU-393 PD-319
 #[then(regex = r"the DALI mock transport should have received (\d+) forward frame")]
 async fn dali_mock_forward_frames(world: &mut DaliWorld, expected: u64) {
     let frames = world.dali_mock().lock().unwrap().sent_frames();
@@ -340,7 +349,7 @@ async fn send_json_level_command(world: &mut DaliWorld, wire_address: u64, level
     );
 }
 
-// DIAG-120 DIAG-121 DIAG-130 DIAG-131 DIAG-407
+// DIAG-120 DIAG-121 DIAG-130 DIAG-131 DIAG-407 DIAG-408
 #[then(regex = r"the JSON response success should be (true|false)")]
 async fn json_response_success(world: &mut DaliWorld, expected: String) {
     let val = parse_json_response(world);
@@ -354,7 +363,7 @@ async fn json_response_success(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044
+// DIAG-130 DIAG-131 DIAG-132 DIAG-133 DIAG-031 STATS-003 STATS-010 WS-044 DIAG-408
 #[when(regex = r"I send a JSON raw command with frame (\d+) and expects_backward (true|false)")]
 async fn send_json_raw_command(world: &mut DaliWorld, frame: u64, expects_backward: String) {
     let expects = expects_backward == "true";
@@ -610,7 +619,7 @@ async fn diagnostics_uptime_monotonic(world: &mut DaliWorld) {
     );
 }
 
-// COMM-004 COMM-008 COMM-052 COMM-056 COMM-114 INP-001 INP-002 INP-003 INP-004 INP-005 OP-100 PD-042 PD-043 PD-255 RULE-020 RULE-021 RULE-023 SYS-230 SYS-231 SYS-232 SYS-233 SYS-235 SYS-236 SYS-238 SYS-239 SYS-240 COMM-098 RULE-027 RULE-031 RULE-032 RULE-036 RULE-060 RULE-061 RULE-062 RULE-065 RULE-066 RULE-080 RULE-081 RULE-083 RULE-084 PD-275 COMM-111 COMM-104 HCL-077 INP-006 INP-010 INP-011 INP-012 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-082 INP-083 INP-084 INP-085 INP-086 INP-087 INP-088 INP-089 INP-090 INP-091 INP-092 INP-093 INP-094 INP-095 INP-096 INP-097 INP-098 INP-099 RULE-092 RULE-093 RULE-094 RULE-095 INP-100 PD-313 PD-316 PD-317 RULE-098 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-117 INP-118 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132
+// COMM-004 COMM-008 COMM-052 COMM-056 COMM-114 INP-001 INP-002 INP-003 INP-004 INP-005 OP-100 PD-042 PD-043 PD-255 RULE-020 RULE-021 RULE-023 SYS-230 SYS-231 SYS-232 SYS-233 SYS-235 SYS-236 SYS-238 SYS-239 SYS-240 COMM-098 RULE-027 RULE-031 RULE-032 RULE-036 RULE-060 RULE-061 RULE-062 RULE-065 RULE-066 RULE-080 RULE-081 RULE-083 RULE-084 PD-275 COMM-111 COMM-104 HCL-077 INP-006 INP-010 INP-011 INP-012 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-082 INP-083 INP-084 INP-085 INP-086 INP-087 INP-088 INP-089 INP-090 INP-091 INP-092 INP-093 INP-094 INP-095 INP-096 INP-097 INP-098 INP-099 RULE-092 RULE-093 RULE-094 RULE-095 INP-100 PD-313 PD-316 PD-317 RULE-098 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-117 INP-118 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132 PD-319
 #[given("the DALI mock transport trace is cleared")]
 async fn given_mock_trace_cleared(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear();

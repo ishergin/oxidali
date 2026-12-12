@@ -188,6 +188,8 @@ export function Console() {
   const logResponse = (r: DaliCommandResponse) => {
     if (r.success && r.error == null) {
       append([{ ts: timestamp(), kind: 'rx', bytes: hex2(r.backward_frame), desc: 'answer' }])
+    } else if (r.backward_violation) {
+      append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: 'violating frame (§8.2.5)' }])
     } else if (r.error === 'timeout') {
       append([{ ts: timestamp(), kind: 'noans', bytes: '—', desc: 'no answer (timeout)' }])
     } else {

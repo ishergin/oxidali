@@ -18,6 +18,7 @@ pub enum InputEventKind {
     BecameVacant,
     Movement,
     NoMovement,
+    OccupancyRepeat,
     LightCrossedAbove,
     LightCrossedBelow,
     PositionChanged,

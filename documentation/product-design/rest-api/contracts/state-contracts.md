@@ -100,6 +100,7 @@ Home Assistant: что значит каждое поле и какие инва
 | Неизвестное поле, в том числе `brightness` и `mired` | `400 unknown_field` |
 | `level > 254`, кельвины вне `1000..20000`, `xy` вне `0..1` или `(0, 0)` | `422 invalid_value` |
 | `recall` рядом с любым полем уставки или не строкой (`null` — поля нет) | `422 invalid_value` |
+| Поле уставки не того JSON-типа на верхнем уровне, например `"color_temperature_kelvin": "warm"` (`null` — поля нет); проверяется раньше capabilities, члены объекта цвета — вместе со своим режимом | `422 invalid_value` |
 | Режим, которого нет в effective capabilities цели (исключение у группы — [`../resources/groups.md`](../resources/groups.md)) | `422 unsupported_capability` |
 | Неизвестное значение enum'а | `422 invalid_enum` |
 
