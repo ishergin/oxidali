@@ -807,38 +807,31 @@ struct TransitionFact {
 fn transition_members(
     read_port: &dyn ProjectorReadPort,
     body: &TransitionTarget,
-) -> Vec<(Option<u8>, Option<u8>)> {
+) -> Option<Vec<(Option<u8>, Option<u8>)>> {
     let aid = body.registry_adapter_id;
     match body.scope {
-        DaliTargetScope::Short => match body.short_address {
-            Some(short) => vec![(None, Some(short))],
-            None => Vec::new(),
-        },
-        DaliTargetScope::Group => match body.group_id.and_then(group_mask_bit) {
-            Some(bit) => read_port
-                .group_apply_snapshot(aid)
-                .map(|snapshot| {
-                    snapshot
-                        .rows
-                        .iter()
-                        .filter(|row| row.applied_groups_mask & bit != 0)
-                        .map(|row| (Some(row.virtual_lamp_id), None))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            None => Vec::new(),
-        },
-        DaliTargetScope::Broadcast => read_port
-            .list_virtual_lamp_capability_views(aid)
-            .into_iter()
-            .filter(|view| view.binding_short.is_some())
-            .map(|view| (Some(view.virtual_lamp_id), None))
-            .collect(),
-        DaliTargetScope::VirtualLamp => body
-            .virtual_lamp_id
-            .map(|vl| vec![(Some(vl), body.short_address)])
-            .unwrap_or_default(),
-        DaliTargetScope::AddressRange => Vec::new(),
+        DaliTargetScope::Short => body.short_address.map(|short| vec![(None, Some(short))]),
+        DaliTargetScope::Group => {
+            let bit = body.group_id.and_then(group_mask_bit)?;
+            read_port.group_apply_snapshot(aid).map(|snapshot| {
+                snapshot
+                    .rows
+                    .iter()
+                    .filter(|row| row.applied_groups_mask & bit != 0)
+                    .map(|row| (Some(row.virtual_lamp_id), None))
+                    .collect()
+            })
+        }
+        DaliTargetScope::Broadcast => Some(
+            read_port
+                .list_virtual_lamp_capability_views(aid)
+                .into_iter()
+                .filter(|view| view.binding_short.is_some())
+                .map(|view| (Some(view.virtual_lamp_id), None))
+                .collect(),
+        ),
+        DaliTargetScope::VirtualLamp => body.virtual_lamp_id.map(|vl| vec![(Some(vl), body.short_address)]),
+        DaliTargetScope::AddressRange => None,
     }
 }
 
@@ -905,9 +898,12 @@ fn expand_transition(
     counters: &Arc<ProjectorCounters>,
     fact: TransitionFact,
 ) {
-    let members = transition_members(read_port, &fact.target);
-    if members.is_empty() {
+    let Some(members) = transition_members(read_port, &fact.target) else {
         counters.note_ignored(IgnoredCause::Unresolved);
+        return;
+    };
+    if members.is_empty() {
+        counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     }
     let mut pace = ExpansionPace::new();

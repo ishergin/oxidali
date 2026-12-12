@@ -196,8 +196,8 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
   `scripts/counter_surface_internal.txt`, whose entry count is frozen in
   `counter_surface_internal_budget.txt` and only goes down.
 - Counters are `u32` on the wire; they wrap as their mechanism does.
-- A new counter goes to `/api/v1/stats`; a counter that splits an existing one by cause
-  goes to `/api/v1/stats/causes`. The controller pair's counters live on
+- A new counter goes to `/api/v1/stats`; one that splits an existing count, or the
+  endings of an existing mechanism, by cause goes to `/api/v1/stats/causes`. The controller pair's counters live on
   `/api/v1/redundancy` instead, beside the probes and transitions they explain; that
   resource is a root of both counter gates. The periodic WebSocket diagnostics and stats
   frames have hard ceilings (`DIAGNOSTICS_SNAPSHOT_CEILING_BYTES`,

@@ -408,6 +408,22 @@ fn a_group_level_recall_expands_to_its_members_and_answers_none_of_them() {
 }
 
 #[test]
+fn a_level_recall_on_a_group_without_members_has_nothing_to_project_and_one_without_a_snapshot_is_unresolved() {
+    for (missing, expected, why) in [
+        (false, (1, 0), "the group resolves, it just holds no lamp"),
+        (true, (0, 1), "without the group snapshot the members cannot be named"),
+    ] {
+        let h = spawn_harness(FakeReadPort { group_snapshot_missing: missing, ..FakeReadPort::default() });
+        let mut body = level_recall(DaliTargetScope::Group, RuntimeSource::Api, true);
+        body.group_id = Some(7);
+        publish_event(&h.publisher, 84, body);
+        let counters = Arc::clone(&h.counters);
+        wait_until(move || ignored_parts(&counters) != (0, 0), Duration::from_millis(500));
+        assert_eq!(ignored_parts(&h.counters), expected, "{why}");
+    }
+}
+
+#[test]
 fn applied_color_only_keeps_last_dapc_source_fan015() {
     let h = spawn_harness(FakeReadPort::default());
     let (publisher, tap, _) = (h.publisher.clone(), &h.tap, &h.counters);
