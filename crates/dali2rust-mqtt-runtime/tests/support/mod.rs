@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
-pub use dali2rust_test_support::ActiveRole;
 use std::sync::{Arc, Mutex};
 
+use dali2rust_test_support::ActiveRole;
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator,
     PublishResult,
@@ -561,4 +561,3 @@ pub fn absence_frame(short_address: u8) -> BusFrame {
         },
     ))
 }
-

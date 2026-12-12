@@ -1,8 +1,9 @@
-use dali2rust_contracts::msg::{ColorMode, DeviceType, LastDapcSource};
+use dali2rust_contracts::msg::{
+    ColorMode, DeviceType, FailureStatus, LastDapcSource, StatusFlags,
+};
 use dali2rust_domain::registry::{
     CapabilityFlagsView, FailureStatusView, LastDapcSourceView, StatusFlagsView,
 };
-
 
 pub(crate) fn device_type_str(dt: DeviceType) -> &'static str {
     dali2rust_domain::registry::lamp_device_type_name(dt)
@@ -21,7 +22,7 @@ pub(crate) fn last_dapc_source_view(src: LastDapcSource) -> LastDapcSourceView {
     }
 }
 
-pub(crate) fn status_flags_view(data: Option<&dali2rust_contracts::msg::StatusFlags>) -> Option<StatusFlagsView> {
+pub(crate) fn status_flags_view(data: Option<&StatusFlags>) -> Option<StatusFlagsView> {
     data.map(|sf| StatusFlagsView {
         raw: sf.raw,
         lamp_failure: sf.lamp_failure,
@@ -35,7 +36,7 @@ pub(crate) fn status_flags_view(data: Option<&dali2rust_contracts::msg::StatusFl
     })
 }
 
-pub(crate) fn failure_status_view(data: Option<&dali2rust_contracts::msg::FailureStatus>) -> Option<FailureStatusView> {
+pub(crate) fn failure_status_view(data: Option<&FailureStatus>) -> Option<FailureStatusView> {
     data.map(|fs| FailureStatusView {
         raw: fs.raw,
         lamp_failure: fs.lamp_failure,

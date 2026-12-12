@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{
-    ColorMode, ErrorCode, FailureStatus, LastDapcSource, StatusFlags, LightSetpoint, RuntimeObservation, RuntimeSource,
+    ColorMode, ErrorCode, FailureStatus, LastDapcSource, LightSetpoint, RuntimeObservation,
+    RuntimeSource, StatusFlags,
 };
 
 #[derive(Clone, Debug)]
