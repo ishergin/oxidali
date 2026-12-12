@@ -244,7 +244,8 @@ pub struct PhyIsrCore {
     bus_failure_flags: AtomicU32,
     bus_power_down_entries: AtomicU32,
     system_failure_entries: AtomicU32,
-    line_held: AtomicU32,
+    line_held_runs: AtomicU32,
+    line_held_longest: AtomicU32,
     wire_ticks_total: AtomicU32,
     wire_ticks_active: AtomicU32,
     wire_ticks_tx: AtomicU32,
@@ -395,7 +396,8 @@ impl PhyIsrCore {
             reception_noted: AtomicBool::new(false),
             bus_failure_flags: AtomicU32::new(0),
             bus_power_down_entries: AtomicU32::new(0),
-            line_held: AtomicU32::new(0),
+            line_held_runs: AtomicU32::new(0),
+            line_held_longest: AtomicU32::new(0),
             system_failure_entries: AtomicU32::new(0),
             wire_ticks_total: AtomicU32::new(0),
             wire_ticks_active: AtomicU32::new(0),
@@ -803,18 +805,11 @@ impl PhyIsrCore {
             | (u32::from(low_run >= crate::fsm::SYSTEM_FAILURE_TICKS) << 1);
         let gap = if flags & BUS_FAILURE_POWER_DOWN != 0 { u32::MAX } else { idle };
         dali2rust_platform::dali::PHY_IDLE_TICKS.store(gap, Ordering::Relaxed);
+        if low_run == crate::fsm::LINE_HELD_TICKS {
+            self.line_held_runs.fetch_add(1, Ordering::Relaxed);
+        }
         if low_run >= crate::fsm::LINE_HELD_TICKS {
-            let packed = self.line_held.load(Ordering::Relaxed);
-            let runs = packed >> 16;
-            let longest = packed & 0xFFFF;
-            let run = u32::from(low_run);
-            let runs = if low_run == crate::fsm::LINE_HELD_TICKS {
-                runs.saturating_add(1).min(0xFFFF)
-            } else {
-                runs
-            };
-            self.line_held
-                .store((runs << 16) | longest.max(run), Ordering::Relaxed);
+            self.line_held_longest.fetch_max(u32::from(low_run), Ordering::Relaxed);
         }
         let prev = self.bus_failure_flags.swap(flags, Ordering::Relaxed);
         if flags & BUS_FAILURE_POWER_DOWN != 0 && prev & BUS_FAILURE_POWER_DOWN == 0 {
@@ -1337,8 +1332,8 @@ impl PhyIsrCore {
     }
 
     pub fn take_line_held_counts(&self) -> (u32, u32) {
-        let packed = self.line_held.swap(0, Ordering::Relaxed);
-        (packed >> 16, packed & 0xFFFF)
+        let runs = self.line_held_runs.swap(0, Ordering::Relaxed);
+        (runs, self.line_held_longest.swap(0, Ordering::Relaxed))
     }
 
     pub fn bus_power_down_entries(&self) -> u32 {
