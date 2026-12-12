@@ -136,7 +136,7 @@ def reader_loop(port, baud, pinned=False):
             time.sleep(2)
 
 
-def start(cfg, log=None):
+def start(cfg, log=None, rotate=False):
     if alive(cfg):
         print("reusing running monitor (pid %s), log: %s"
               % (_pidfile(cfg).read_text().strip(), log_path(cfg)))
@@ -155,7 +155,7 @@ def start(cfg, log=None):
         return 1
     log = Path(log or cfg.persist_serial_log)
     log.parent.mkdir(parents=True, exist_ok=True)
-    kept = rotate_if_large(log)
+    kept = rotate_if_large(log) if rotate else None
     if kept:
         print("serial log over %d MiB moved aside, kept whole: %s"
               % (ROTATE_AT_BYTES // (1024 * 1024), kept))

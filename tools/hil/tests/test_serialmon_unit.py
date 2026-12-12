@@ -139,3 +139,16 @@ def test_a_log_under_the_ceiling_stays_where_it_is(tmp_path, monkeypatch):
     log.write_bytes(b"0123")
     assert serialmon.rotate_if_large(log, now=0) is None
     assert log.read_bytes() == b"0123"
+
+
+def test_only_an_operator_start_rotates_a_flash_restart_keeps_its_offsets(tmp_path, spawned, attached, monkeypatch):
+    monkeypatch.setattr(serialmon, "ROTATE_AT_BYTES", 8)
+    attached(P4)
+    cfg = _cfg(tmp_path, P4, pinned=False)
+    log = tmp_path / "serial.log"
+    log.write_bytes(b"0123456789")
+    assert serialmon.start(cfg, log) == 0
+    assert log.read_bytes() == b"0123456789"
+    serialmon._pidfile(cfg).unlink()
+    assert serialmon.start(cfg, log, rotate=True) == 0
+    assert log.read_bytes() == b""
