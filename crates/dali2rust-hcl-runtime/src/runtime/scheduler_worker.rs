@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use dali2rust_bsp::stack_probe::StackLowWater;
 use dali2rust_bsp::{esp_thread, std_thread_stack};
 use dali2rust_bus::{
-    publish_or_drop, BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx,
-    CorrelationIdAllocator, PublishResult,
+    await_confirmation, publish_or_drop, Awaited, BusChannel, BusFrame, BusId, BusPublisher,
+    BusSubscriberRx, CorrelationIdAllocator, PublishResult,
 };
 use dali2rust_contracts::bus::{
     build_confirmation_envelope, build_confirmation_envelope_with_product_error, command_envelope,
@@ -774,21 +774,14 @@ fn wait_for_confirmation(
     state: &mut SchedulerState,
 ) -> bool {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return timed_out(deps);
-        }
-        let slice = remaining.min(CONFIRMATION_POLL_SLICE);
+    let awaited = await_confirmation(correlation_id, deadline, CONFIRMATION_POLL_SLICE, |slice| {
         let received = deps.liveness.while_turning(|| conf_rx.recv_timeout(slice));
         serve_inbox(rx, deps, state);
-        match received {
-            Ok(BusFrame::Confirmation(envelope)) if envelope.meta.correlation_id == correlation_id => {
-                return confirmed_ok(deps, envelope.status);
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return timed_out(deps),
-            _ => {}
-        }
+        received
+    });
+    match awaited {
+        Awaited::Found(envelope) => confirmed_ok(deps, envelope.status),
+        Awaited::TimedOut | Awaited::Disconnected => timed_out(deps),
     }
 }
 

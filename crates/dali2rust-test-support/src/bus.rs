@@ -2,7 +2,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dali2rust_bus::{BusChannel, BusFrame, BusPublisher, PublishResult};
+use dali2rust_bus::{await_frame, confirmation_of, Awaited, BusChannel, BusFrame, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::{build_confirmation_envelope, command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, CommandEnvelope, ConfirmationEnvelope,
@@ -134,12 +134,8 @@ pub fn recv_confirmation_for(
     correlation_id: u64,
     timeout: Duration,
 ) -> Arc<ConfirmationEnvelope> {
-    recv_matching_frame(rx, timeout, |frame| match frame {
-        BusFrame::Confirmation(conf) if conf.meta.correlation_id == correlation_id => {
-            Some(Arc::clone(conf))
-        }
-        _ => None,
-    })
+    try_recv_matching_frame(rx, timeout, |frame| confirmation_of(frame, correlation_id))
+        .unwrap_or_else(|| panic!("no confirmation for {correlation_id} within {timeout:?}"))
 }
 
 pub fn recv_event_matching(
@@ -198,23 +194,11 @@ pub fn recv_matching_frame<T>(
 fn try_recv_matching_frame<T>(
     rx: &Receiver<BusFrame>,
     timeout: Duration,
-    mut select: impl FnMut(&BusFrame) -> Option<T>,
+    select: impl FnMut(&BusFrame) -> Option<T>,
 ) -> Option<T> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return None;
-        }
-        let slice = remaining.min(SHORT_POLL);
-        match rx.recv_timeout(slice) {
-            Ok(frame) => {
-                if let Some(selected) = select(&frame) {
-                    return Some(selected);
-                }
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(err) => panic!("receive failed before deadline: {err}"),
-        }
+    match await_frame(Instant::now() + timeout, SHORT_POLL, |slice| rx.recv_timeout(slice), select) {
+        Awaited::Found(selected) => Some(selected),
+        Awaited::TimedOut => None,
+        Awaited::Disconnected => panic!("receive failed before deadline: the bus is gone"),
     }
 }

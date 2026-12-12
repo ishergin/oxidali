@@ -2,7 +2,6 @@ mod support;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx, CorrelationIdAllocator};
@@ -18,7 +17,7 @@ use dali2rust_dali_runtime::{
     spawn_dali_worker, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock, DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_platform::dali::WireActivity;
-use dali2rust_test_support::publish_queued;
+use dali2rust_test_support::{publish_queued, recv_confirmation_for};
 use support::{next_signal, HeldAfter, ReadPortDouble, SentFrames, SIGNAL_DEADLINE};
 
 const HELD_CORRELATION: u64 = 610;
@@ -159,16 +158,9 @@ fn operation_outcome(signals: &BusSubscriberRx) -> Result<(), (ErrorCode, String
 }
 
 fn confirmed_failure(confirmations: &BusSubscriberRx) -> (ErrorCode, String) {
-    let deadline = Instant::now() + SIGNAL_DEADLINE;
-    loop {
-        let remaining = deadline.checked_duration_since(Instant::now()).expect("the command is confirmed in time");
-        if let Ok(BusFrame::Confirmation(confirmed)) = confirmations.recv_timeout(remaining) {
-            if confirmed.meta.correlation_id == HELD_CORRELATION {
-                let error = confirmed.confirmation.error.as_ref().expect("a refused command names its cause");
-                return (error.code, error.message.as_str().to_owned());
-            }
-        }
-    }
+    let confirmed = recv_confirmation_for(confirmations, HELD_CORRELATION, SIGNAL_DEADLINE);
+    let error = confirmed.confirmation.error.as_ref().expect("a refused command names its cause");
+    (error.code, error.message.as_str().to_owned())
 }
 
 #[test]

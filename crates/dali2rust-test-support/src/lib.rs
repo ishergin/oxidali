@@ -16,7 +16,7 @@ pub mod ws_handshake;
 
 pub use bus::{
     command_frame, confirmation_frame, event_frame, projected_event_frame, publish_queued,
-    publish_until_refused, recv_command_matching,
+    publish_until_refused, recv_command_matching, recv_matching_frame,
     recv_confirmation_for, recv_event_matching, try_recv_command_matching,
     try_recv_event_matching_envelope, EventObserver,
     PublishTally,
