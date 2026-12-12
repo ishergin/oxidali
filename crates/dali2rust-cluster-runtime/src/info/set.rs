@@ -11,6 +11,7 @@ use crate::frame::{
     BirthMark, ChannelPart, GroupMap, InfoElement, LocalName, PartFlags, Record, RecordRef, ScenePart, ADAPTER_COUNT,
     NUMBERS_PER_NODE,
 };
+use crate::pager::PagedSet;
 
 pub const MAP_SLOTS: usize = ADAPTER_COUNT as usize;
 
@@ -65,8 +66,8 @@ pub struct InfoSet {
     pub(crate) scene_select_homes: u8,
 }
 
-impl InfoSet {
-    pub(crate) unsafe fn init(set: *mut Self) {
+impl PagedSet for InfoSet {
+    unsafe fn init(set: *mut Self) {
         // SAFETY: the caller hands a place of `InfoSet`; every field is written once here and nothing is read.
         unsafe {
             ptr::addr_of_mut!((*set).node).write(0);
@@ -84,7 +85,9 @@ impl InfoSet {
             ptr::addr_of_mut!((*set).scene_select_homes).write(0);
         }
     }
+}
 
+impl InfoSet {
     pub(crate) fn clear(&mut self, node: u8) {
         self.clear_for(node, node);
     }

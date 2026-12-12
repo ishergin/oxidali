@@ -2,6 +2,7 @@ pub mod frame;
 pub mod info;
 pub mod inputs;
 pub mod lamps;
+mod pager;
 pub mod presence;
 pub mod relay;
 pub mod runtime;

@@ -171,7 +171,7 @@ fn a_new_board_on_the_node_number_replaces_the_old_board_s_inputs() {
     for bytes in pages(NEW_MAC, 0, &elements("porch", None), 3) {
         assert!(!take(&mut cache, NEW_MAC, START_MS, &bytes).stale, "a first set from a new board is taken");
     }
-    let shown = cache.node(NODE).and_then(|inputs| inputs.shown).map(|shown| shown.id.mac);
+    let shown = cache.node(NODE).and_then(|inputs| inputs.shown()).map(|shown| shown.id.mac);
     assert_eq!(shown, Some(NEW_MAC));
     cache.hear_event(arrival(MAC, START_MS), 1, &event(NEW_LUX));
     assert_eq!(shown_value(&cache, START_MS), None, "the old board's event does not reach the new board's set");

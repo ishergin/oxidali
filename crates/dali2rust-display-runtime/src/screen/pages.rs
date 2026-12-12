@@ -21,6 +21,7 @@ pub(super) fn alarm(text: RowText) -> ScreenRow {
     ScreenRow { text, invert: true, bar: None, spark: false }
 }
 
+#[inline(never)]
 fn network_row(state: &ScreenState, row: usize) -> ScreenRow {
     let s = &state.sample;
     match row {
@@ -67,6 +68,7 @@ fn flash(s: &DisplaySample) -> ScreenRow {
     }
 }
 
+#[inline(never)]
 fn bus_row(state: &ScreenState, row: usize) -> ScreenRow {
     let s = &state.sample;
     match row {
@@ -112,6 +114,7 @@ fn gear(s: &DisplaySample) -> ScreenRow {
     ScreenRow { text: spread(&head, &tail), invert: s.gear_faulted > 0, bar: None, spark: false }
 }
 
+#[inline(never)]
 fn activity_row(state: &ScreenState, row: usize) -> ScreenRow {
     match row {
         0 => state

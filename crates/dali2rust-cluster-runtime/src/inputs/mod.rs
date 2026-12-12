@@ -132,7 +132,7 @@ impl ClusterInputs {
     }
 
     fn held_view(&self, node: u8, inputs: &NodeInputs, now_ms: u32) -> Option<InputsHeldView> {
-        let shown = inputs.shown?;
+        let shown = inputs.shown()?;
         let heard_ms_ago = elapsed_ms(now_ms, shown.heard_ms);
         let fresh = heard_ms_ago <= self.stale_after_ms();
         let devices = inputs.shown_set().map_or(0, InputSet::device_count);

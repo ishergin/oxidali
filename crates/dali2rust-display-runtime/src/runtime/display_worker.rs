@@ -667,6 +667,8 @@ impl Worker {
             panel.drive(hardware, state, facts.activity_seq, now);
             WORKER_STACK.note("drive");
         });
+        self.panel.log_set_up();
+        WORKER_STACK.note("set-up log");
         sample.display.enabled
     }
 }

@@ -6,16 +6,13 @@ use dali2rust_domain::registry::{GROUP_COUNT, VIRTUAL_LAMP_COUNT};
 use crate::frame::{
     HaIdentity, KelvinRange, LampCapabilities, LampInfo, LampInfoElement, LampState, PartState, StateElement,
 };
+use crate::pager::PagedSet;
 
 pub const LAMP_SLOTS: usize = VIRTUAL_LAMP_COUNT as usize;
 
 pub const PART_SLOTS: usize = GROUP_COUNT as usize;
 
-pub trait LampSet: PartialEq {
-    /// # Safety
-    /// `place` is a place of `Self` that nothing reads before this call writes every field once.
-    unsafe fn init(place: *mut Self);
-
+pub trait LampSet: PagedSet + PartialEq {
     fn clear(&mut self);
 }
 
@@ -52,7 +49,7 @@ pub struct LampInfoSet {
     lamps: [Option<HeldLampInfo>; LAMP_SLOTS],
 }
 
-impl LampSet for StateSet {
+impl PagedSet for StateSet {
     unsafe fn init(place: *mut Self) {
         // SAFETY: the caller hands a place of `StateSet`; both arrays are written slot by slot, once.
         unsafe {
@@ -60,7 +57,9 @@ impl LampSet for StateSet {
             write_empty(ptr::addr_of_mut!((*place).parts).cast::<Option<PartState>>(), PART_SLOTS);
         }
     }
+}
 
+impl LampSet for StateSet {
     fn clear(&mut self) {
         self.lamps.iter_mut().for_each(|slot| *slot = None);
         self.parts.iter_mut().for_each(|slot| *slot = None);
@@ -104,7 +103,7 @@ impl StateSet {
     }
 }
 
-impl LampSet for LampInfoSet {
+impl PagedSet for LampInfoSet {
     unsafe fn init(place: *mut Self) {
         // SAFETY: the caller hands a place of `LampInfoSet`; the owner and every lamp slot are written once.
         unsafe {
@@ -112,7 +111,9 @@ impl LampSet for LampInfoSet {
             write_empty(ptr::addr_of_mut!((*place).lamps).cast::<Option<HeldLampInfo>>(), LAMP_SLOTS);
         }
     }
+}
 
+impl LampSet for LampInfoSet {
     fn clear(&mut self) {
         self.owner = None;
         self.lamps.iter_mut().for_each(|slot| *slot = None);
