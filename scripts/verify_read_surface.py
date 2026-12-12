@@ -32,19 +32,19 @@ def allowlist() -> dict[str, str]:
 SURFACES = [
     (
         "stats",
-        "crates/dali2rust-api/src/http/stats_state.rs",
+        "crates/dali2rust-views/src/http/stats_state.rs",
         "StatsReportDto",
         [("web/app/src/screens/stats.tsx", "data")],
     ),
     (
         "diagnostics",
-        "crates/dali2rust-api/src/http/diagnostics_state.rs",
+        "crates/dali2rust-views/src/http/diagnostics_state.rs",
         "DiagnosticsDto",
         [("web/app/src/screens/diagnostics.tsx", "data")],
     ),
     (
         "redundancy",
-        "crates/dali2rust-api/src/http/redundancy_state.rs",
+        "crates/dali2rust-views/src/http/redundancy_state.rs",
         "RedundancyStateDto",
         [
             ("web/app/src/screens/diagnostics.tsx", "pair"),

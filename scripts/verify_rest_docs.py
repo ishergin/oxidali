@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
 APP = ROOT / "crates/dali2rust-api/src/http/app.rs"
-API_SRC = ROOT / "crates/dali2rust-api/src"
+API_SRCS = (ROOT / "crates/dali2rust-api/src", ROOT / "crates/dali2rust-views/src")
 ERRORS_RS = ROOT / "crates/dali2rust-contracts/src/msg/errors.rs"
 REST_DOCS = ROOT / "documentation/product-design/rest-api"
 RESOURCES = REST_DOCS / "resources"
@@ -81,8 +81,9 @@ def documented_routes() -> set[tuple[str, str]]:
 
 def code_error_names() -> set[str]:
     names = set(REST_NAME.findall(ERRORS_RS.read_text(encoding="utf-8")))
-    for path in API_SRC.rglob("*.rs"):
-        names |= set(ERROR_LITERAL.findall(path.read_text(encoding="utf-8")))
+    for src in API_SRCS:
+        for path in src.rglob("*.rs"):
+            names |= set(ERROR_LITERAL.findall(path.read_text(encoding="utf-8")))
     return names
 
 

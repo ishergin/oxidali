@@ -168,7 +168,7 @@ unchecked InputDeviceList built with json! in crates/dali2rust-api/src/http/hand
 unchecked OperationList built with json! in crates/dali2rust-api/src/http/handlers/operations.rs
 unchecked OperationAccepted built with json! in crates/dali2rust-api/src/http/handlers/common.rs accepted_operation_response
 unchecked ErrorBody built with json! in crates/dali2rust-api/src/http/handlers/common.rs json_err_with_message
-unchecked DaliCommandResponse built with serde_json::Map in crates/dali2rust-api/src/bus_codec.rs
+unchecked DaliCommandResponse built with serde_json::Map in crates/dali2rust-views/src/bus_codec.rs
 unchecked CommissioningStepResult built with serde_json::Map in crates/dali2rust-api/src/http/handlers/commissioning.rs typed_result
 unchecked RulesDocument built with json! in crates/dali2rust-api/src/http/handlers/rules.rs get
 unchecked RulesDocumentJson built with json! in crates/dali2rust-api/src/http/handlers/rules.rs get

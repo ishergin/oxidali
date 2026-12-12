@@ -9,7 +9,11 @@ from pathlib import Path
 from verify_comments import lex_c_like
 
 SCRIPTS = Path(__file__).resolve().parent
-RUST_TREES = ("crates/dali2rust-api/src/http", "crates/dali2rust-api/src/ws")
+RUST_TREES = (
+    "crates/dali2rust-views/src/http",
+    "crates/dali2rust-views/src/ws",
+    "crates/dali2rust-api/src/http",
+)
 RUST_SOURCES = "crates/*/src/**/*.rs"
 TS_TYPES = "web/app/src/api/types.ts"
 TABLE = "scripts/ts_dto_mirror.txt"
