@@ -9,9 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use dali2rust_bus::{BusFrame, BusSubscriberRx, DEFAULT_CONFIRMATION_SLOTS};
-use dali2rust_contracts::msg::{
-    BusEnvelope, ConfirmationEnvelope, DaliConfirmationPayload, DeliveryStatus, ErrorCode,
-};
+use dali2rust_contracts::msg::{ConfirmationEnvelope, DaliConfirmationPayload, DeliveryStatus, ErrorCode};
 
 const SLOT_COUNT: usize = DEFAULT_CONFIRMATION_SLOTS;
 
@@ -33,9 +31,10 @@ impl Verdict {
         Self(Arc::clone(ce))
     }
 
+    #[cfg(test)]
     #[must_use]
     pub fn new(status: DeliveryStatus, confirmation: DaliConfirmationPayload) -> Self {
-        Self(Arc::new(ConfirmationEnvelope { meta: BusEnvelope::default(), status, confirmation }))
+        Self(Arc::new(ConfirmationEnvelope { meta: dali2rust_contracts::msg::BusEnvelope::default(), status, confirmation }))
     }
 
     #[must_use]
