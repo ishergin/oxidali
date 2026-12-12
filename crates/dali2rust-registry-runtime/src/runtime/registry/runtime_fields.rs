@@ -1,28 +1,6 @@
 use dali2rust_contracts::msg::{
-    ColorMode, ErrorCode, LastDapcSource, LightSetpoint, RuntimeObservation, RuntimeSource,
+    ColorMode, ErrorCode, FailureStatus, LastDapcSource, StatusFlags, LightSetpoint, RuntimeObservation, RuntimeSource,
 };
-
-#[derive(Clone, Debug)]
-pub(crate) struct StatusFlagsData {
-    pub raw: u8,
-    pub lamp_failure: bool,
-    pub gear_failure: bool,
-    pub lamp_on: bool,
-    pub limit_error: bool,
-    pub fade_running: bool,
-    pub reset_state: bool,
-    pub missing_short_address: bool,
-    pub power_cycle_seen: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct FailureStatusData {
-    pub raw: u8,
-    pub lamp_failure: bool,
-    pub gear_failure: bool,
-    pub communication_failure: bool,
-    pub source: RuntimeSource,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct RuntimeObservationData {
@@ -33,9 +11,9 @@ pub(crate) struct RuntimeObservationData {
     pub xy: Option<(f64, f64)>,
     pub rgb: Option<(u8, u8, u8)>,
     pub waf: Option<(u8, u8, u8)>,
-    pub status_flags: Option<StatusFlagsData>,
+    pub status_flags: Option<StatusFlags>,
     pub known_power_cycle_seen: Option<bool>,
-    pub failure_status: Option<FailureStatusData>,
+    pub failure_status: Option<FailureStatus>,
     pub value_source: Option<RuntimeSource>,
     pub last_seen_ms: Option<u64>,
     pub last_dapc_source: LastDapcSource,
@@ -64,30 +42,6 @@ impl Default for RuntimeObservationData {
             last_dapc_source: LastDapcSource::Unknown,
             error: None,
         }
-    }
-}
-
-fn status_flags_data(sf: &dali2rust_contracts::msg::StatusFlags) -> StatusFlagsData {
-    StatusFlagsData {
-        raw: sf.raw,
-        lamp_failure: sf.lamp_failure,
-        gear_failure: sf.gear_failure,
-        lamp_on: sf.lamp_on,
-        limit_error: sf.limit_error,
-        fade_running: sf.fade_running,
-        reset_state: sf.reset_state,
-        missing_short_address: sf.missing_short_address,
-        power_cycle_seen: sf.power_cycle_seen,
-    }
-}
-
-fn failure_status_data(fs: &dali2rust_contracts::msg::FailureStatus) -> FailureStatusData {
-    FailureStatusData {
-        raw: fs.raw,
-        lamp_failure: fs.lamp_failure,
-        gear_failure: fs.gear_failure,
-        communication_failure: fs.communication_failure,
-        source: fs.source,
     }
 }
 
@@ -174,10 +128,10 @@ impl RuntimeObservationData {
     pub(crate) fn apply_observation(&mut self, observation: &RuntimeObservation) {
         self.has_observation = true;
         if let Some(sf) = observation.status_flags.as_ref() {
-            self.status_flags = Some(status_flags_data(sf));
+            self.status_flags = Some(sf.clone());
         }
         if let Some(fs) = observation.failure_status.as_ref() {
-            self.failure_status = Some(failure_status_data(fs));
+            self.failure_status = Some(fs.clone());
         }
         if let Some(last_seen_ms) = observation.last_seen_ms {
             self.last_seen_ms = Some(last_seen_ms);

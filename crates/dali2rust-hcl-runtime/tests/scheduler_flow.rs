@@ -1,3 +1,4 @@
+use dali2rust_test_support::ActiveRole;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -1385,17 +1386,6 @@ fn an_edit_no_tick_has_driven_yet_leaves_the_target_unarmed_until_it_is_publishe
         harness.override_view("morning").suspended,
         "once the edited point is on the wire, a manual command overrides it"
     );
-}
-
-struct ActiveRole;
-
-impl dali2rust_domain::registry::DaliSettingsReadPort for ActiveRole {
-    fn dali_settings_view(&self) -> dali2rust_domain::registry::DaliSettingsView {
-        dali2rust_domain::registry::DaliSettingsView {
-            application_active: true,
-            ..dali2rust_domain::registry::DaliSettingsView::default()
-        }
-    }
 }
 
 #[derive(Default)]

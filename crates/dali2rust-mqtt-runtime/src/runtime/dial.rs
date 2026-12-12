@@ -411,6 +411,7 @@ pub(super) fn stand_down(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_test_support::ActiveRole;
     use crate::client::{MockMqttClient, MockMqttHandle};
     use crate::counters::MqttCounters;
     use crate::runtime::rule_traffic::pace_rule_message;
@@ -533,21 +534,6 @@ mod tests {
 
     fn own_dial(settings: &HomeAssistantSettingsView) -> DialFacts<'_> {
         DialFacts { settings, password: "", role: &OWN }
-    }
-
-    struct ActiveRole;
-
-    impl dali2rust_domain::registry::DaliSettingsReadPort for ActiveRole {
-        fn dali_settings_view(&self) -> dali2rust_domain::registry::DaliSettingsView {
-            dali2rust_domain::registry::DaliSettingsView {
-                dt8_auto_activation_repair: false,
-                dt8_rgbwaf_control_assert: false,
-                application_active: true,
-                device_short_address: None,
-                power_cycle_notification: false,
-                ..dali2rust_domain::registry::DaliSettingsView::default()
-            }
-        }
     }
 
     struct PassiveRole;
