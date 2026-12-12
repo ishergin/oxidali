@@ -2857,6 +2857,41 @@ mod tests {
     }
 
     #[test]
+    fn a_void_on_foreign_reception_leaves_the_command_cell_alone() {
+        let (mut set, mut clr) = (0u32, 0u32);
+        let mut input = 0b0010u32;
+        let input_ptr = std::ptr::addr_of_mut!(input);
+        // SAFETY: `input` outlives the core; all writes below use `input_ptr`.
+        let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
+        // SAFETY: single-threaded test standing in for the ISR context.
+        unsafe { tick_n(&core, 16) };
+
+        let data = test_forward_frame();
+        let held_exchange = core.begin_exchange();
+        assert!(core.submit_tx_for(&data, 16, false, TxGates::settle(200), held_exchange));
+        // SAFETY: same.
+        unsafe { core.tick() };
+        let next_exchange = core.begin_exchange();
+        assert!(core.submit_tx_for(&data, 16, false, TxGates::settle(0), next_exchange));
+
+        receive_foreign_frame(&core, input_ptr, &SIXTEEN_BITS);
+        let (mut voided, mut completed) = (0, 0);
+        for _ in 0..600 {
+            // SAFETY: same.
+            unsafe { core.tick() };
+            while let Some(event) = core.pop_any_session_event() {
+                match event {
+                    SessionEvent::TxVoided => voided += 1,
+                    SessionEvent::TxComplete { .. } => completed += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(voided, 1, "the foreign forward frame voids the held frame");
+        assert_eq!(completed, 1, "the frame waiting in the command cell goes out after it");
+    }
+
+    #[test]
     fn staging_a_second_answer_while_one_is_pending_is_refused() {
         let (mut set, mut clr) = (0u32, 0u32);
         let mut input = 0b0010u32;
