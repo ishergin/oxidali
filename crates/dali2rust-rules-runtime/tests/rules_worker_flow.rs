@@ -2703,6 +2703,9 @@ fn a_named_count_reaches_the_cells_the_stats_are_read_from() {
 
 const DEVICE_INSTANCE_SCHEME: u8 = 2;
 const BUTTON_PRESS: u16 = 0x001;
+const OCCUPIED_MOVING: u16 = 0b011;
+const STILL_OCCUPIED_MOVING: u16 = 0b111;
+const STILL_OCCUPIED: u16 = 0b110;
 const OCCUPANCY_RULES_DOC: &str = "rule \"присутствие\" cooldown 0ms { when input(dev=3, inst=0) becomes occupied do log(\"o\") }\n\
 rule \"движение\" cooldown 0ms { when input(dev=3, inst=0) is movement do log(\"m\") }\n\
 rule \"покой\" cooldown 0ms { when input(dev=3, inst=0) is no_movement do log(\"n\") }\n\
@@ -2753,7 +2756,7 @@ fn an_occupancy_sensor_s_still_repeats_wake_only_any_event_and_its_first_report_
     assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
     wait_revision(&h.store, 1);
     let occupancy = dali2rust_contracts::msg::InputEventKind::Occupancy;
-    for (corr, report) in [(2, 0b011), (3, 0b111), (4, 0b110)] {
+    for (corr, report) in [(2, OCCUPIED_MOVING), (3, STILL_OCCUPIED_MOVING), (4, STILL_OCCUPIED)] {
         publish_bus_event(&h, corr, input_observed(OCCUPANCY_SENSOR, occupancy, instance_type::OCCUPANCY, report));
     }
     let press = input_observed(PUSH_BUTTON, dali2rust_contracts::msg::InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);

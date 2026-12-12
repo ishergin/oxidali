@@ -127,13 +127,13 @@ Feature: The rules engine: a frame becomes light, honestly reported
     Given the mock bus answers 24-bit query "0B FE 35" with "01"
     And the mock bus answers 24-bit query "0B 00 80" with "03"
     When input devices are scanned on adapter 0 and the scan succeeds
-    When I PUT JSON {"base_revision":0,"source":"rule \"occupied\" cooldown 0ms {\n  when input(dev=5, inst=0) becomes occupied\n  do log(\"o\")\n}\nrule \"moving\" cooldown 0ms {\n  when input(dev=5, inst=0) is movement\n  do log(\"m\")\n}\nrule \"still\" cooldown 0ms {\n  when input(dev=5, inst=0) is no_movement\n  do log(\"n\")\n}\nrule \"any\" cooldown 0ms {\n  when input(dev=5, inst=0) is any_event\n  do log(\"a\")\n}\n"} to "/api/v1/rules"
+    When I PUT JSON {"base_revision":0,"source":"rule \"occupied\" cooldown 0ms {\n  when input(dev=5, inst=0) becomes occupied\n  do log(\"o\")\n}\nrule \"moving\" cooldown 0ms {\n  when input(dev=5, inst=0) is movement\n  do log(\"m\")\n}\nrule \"still\" cooldown 0ms {\n  when input(dev=5, inst=0) is no_movement\n  do log(\"n\")\n}\nrule \"tally\" cooldown 0ms {\n  when input(dev=5, inst=0) is any_event\n  do log(\"a\")\n}\n"} to "/api/v1/rules"
     Then the response status should be 202
     And the last operation eventually succeeds
     When a 24-bit input event frame 0A 80 03 is observed on the bus
     And a 24-bit input event frame 0A 80 07 is observed on the bus
     And a 24-bit input event frame 0A 80 06 is observed on the bus
-    Then the rule "any" eventually has fired 3 times
+    Then the rule "tally" eventually has fired 3 times
     And the rule "occupied" should have fired 1 time
     And the rule "moving" should have fired 1 time
     And the rule "still" should have fired 0 times

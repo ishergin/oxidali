@@ -613,7 +613,8 @@ mod tests {
             "color_mode": null,
             "color_temperature_kelvin": null,
             "xy": null,
-            "rgb": null
+            "rgb": null,
+            "rgbwaf": null
         }));
         assert_eq!(sp.power, PowerState::Unknown);
         assert_eq!(sp.level, None);
