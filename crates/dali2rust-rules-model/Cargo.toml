@@ -11,5 +11,8 @@ license.workspace = true
 dali2rust-domain = { path = "../dali2rust-domain" }
 serde = { version = "1", features = ["derive"] }
 
+[features]
+testing = []
+
 [dev-dependencies]
 serde_json = "1"

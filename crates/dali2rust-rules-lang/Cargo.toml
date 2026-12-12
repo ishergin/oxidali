@@ -11,5 +11,9 @@ license.workspace = true
 dali2rust-domain = { path = "../dali2rust-domain" }
 dali2rust-rules-model = { path = "../dali2rust-rules-model" }
 
+[features]
+testing = []
+
 [dev-dependencies]
+dali2rust-rules-model = { path = "../dali2rust-rules-model", features = ["testing"] }
 serde_json = "1"
