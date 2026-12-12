@@ -5,8 +5,8 @@ use dali2rust_bsp::psram::PsramBox;
 
 use crate::frame::{InputEvent, InputInfoPage, NODE_COUNT};
 use crate::info::SetId;
-use crate::pager::{Landing, Mark, Page, PageStep, Pager};
-use crate::presence::{in_reach, HALF_CLOCK_MS};
+use crate::pager::{Landing, Mark, Page, PageId, PageStep, Pager};
+use crate::presence::in_reach;
 
 use super::set::{InputSet, Received};
 
@@ -43,11 +43,6 @@ struct Applied {
     mac: [u8; 6],
     epoch: u32,
     seq: u32,
-}
-
-const fn after(seq: u32, than: u32) -> bool {
-    let ahead = seq.wrapping_sub(than);
-    ahead != 0 && ahead < HALF_CLOCK_MS
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +82,7 @@ impl NodeInputs {
 
     fn admit_event(&mut self, at: InputArrival, seq: u32) -> InputHeard {
         let same_run = |applied: &Applied| applied.mac == at.mac && applied.epoch == at.epoch;
-        if self.applied.is_some_and(|applied| same_run(&applied) && !after(seq, applied.seq)) {
+        if self.applied.is_some_and(|applied| same_run(&applied) && !seq.follows(applied.seq)) {
             return InputHeard::Older;
         }
         if !self.applied.is_some_and(|applied| same_run(&applied)) {

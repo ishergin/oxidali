@@ -136,15 +136,21 @@ impl<S: PagedSet, I: PageId, X: Reach> Pager<S, I, X> {
             };
             (step.abandoned, step.opened) = (abandoned, true);
         }
-        let Some(staging) = self.staging.filter(|staging| staging.id == page.id && staging.next_page == page.meta.page)
-        else {
-            step.abandoned |= self.staging.take_if(|staging| staging.id == page.id).is_some();
+        let Some(staging) = self.staging_for(page, &mut step) else {
             return PageStep { stale: true, ..step };
         };
         let at = self.staging_at();
         step.skipped = self.buffers.get_mut(at).map_or(0, fill);
         self.advance(staging, page, land, &mut step);
         step
+    }
+
+    fn staging_for(&mut self, page: Page<I, X>, step: &mut PageStep) -> Option<Staging<I, X>> {
+        let staging = self.staging.filter(|staging| staging.id == page.id && staging.next_page == page.meta.page);
+        if staging.is_none() {
+            step.abandoned |= self.staging.take_if(|staging| staging.id == page.id).is_some();
+        }
+        staging
     }
 
     fn advance(

@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 
 use crate::frame::{InfoPage, NODE_COUNT};
 use crate::pager::{changed_from_shown, Page, PageId, PageStep, PagedSet, Pager, Reach};
-use crate::presence::{elapsed_ms, in_reach, HALF_CLOCK_MS};
+use crate::presence::{elapsed_ms, in_reach};
 
 use super::naming::{opened_after, NamedRecords, Naming};
 use super::set::InfoSet;
@@ -23,8 +23,7 @@ pub struct SetId {
 impl PageId for SetId {
     fn follows(self, held: Self) -> bool {
         let same_run = self.mac == held.mac && self.epoch == held.epoch;
-        let ahead = self.set.wrapping_sub(held.set);
-        !same_run || (ahead != 0 && ahead < HALF_CLOCK_MS)
+        !same_run || self.set.follows(held.set)
     }
 }
 

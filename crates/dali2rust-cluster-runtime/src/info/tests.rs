@@ -272,6 +272,16 @@ fn a_node_is_behind_from_any_page_of_a_newer_set_until_a_newer_set_arrives_whole
 }
 
 #[test]
+fn a_node_is_behind_from_the_first_page_of_a_newer_set_until_its_last_page() {
+    let mut cache = placed_cache();
+    feed(&mut cache, &page_bytes(1, 0, true, &[record(OWN_NUMBER, "Hall", 1)]), EPOCH);
+    feed(&mut cache, &page_bytes(2, 0, false, &[]), EPOCH);
+    assert!(cache.behind(NODE), "a newer set opened and not yet whole");
+    feed(&mut cache, &page_bytes(2, 1, true, &[]), EPOCH);
+    assert!(!cache.behind(NODE));
+}
+
+#[test]
 fn a_set_proves_a_hand_over_only_once_opened_after_the_mark_and_while_no_newer_set_lost_a_page() {
     let mut cache = placed_cache();
     let homes = [InfoElement::SceneSelectHomes(0b1010)];
