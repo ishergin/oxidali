@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::de::IgnoredAny;
 use serde::Deserialize;
 
-use crate::http::handlers::common::{json_err, parse_color_mode, parse_power};
+use crate::http::json_util::{json_err, parse_color_mode, parse_power};
 use crate::http::lenient::{MaybeF64, MaybeObj, MaybeString, MaybeU64};
 use crate::http::types::HttpResponse;
 use dali2rust_contracts::msg::{
@@ -88,7 +88,7 @@ pub struct SetpointFields {
 }
 
 impl SetpointFields {
-    pub(crate) fn has_any_value(&self) -> bool {
+    pub fn has_any_value(&self) -> bool {
         self.power.is_some()
             || self.level.is_some()
             || self.color_mode.is_some()
@@ -98,15 +98,15 @@ impl SetpointFields {
             || self.rgbwaf.is_some()
     }
 
-    pub(crate) fn power_present(&self) -> bool {
+    pub fn power_present(&self) -> bool {
         self.power.is_some()
     }
 
-    pub(crate) fn level_present(&self) -> bool {
+    pub fn level_present(&self) -> bool {
         self.level.is_some()
     }
 
-    pub(crate) fn color_value_present(&self, mode: ColorMode) -> bool {
+    pub fn color_value_present(&self, mode: ColorMode) -> bool {
         match mode {
             ColorMode::Cct => self.color_temperature_kelvin.is_some(),
             ColorMode::Xy => self.xy.is_some(),
@@ -267,7 +267,7 @@ fn parse_recall(recall: &MaybeString, fields: &SetpointFields) -> Result<LevelPr
         .ok_or_else(|| json_err(422, "invalid_enum"))
 }
 
-pub(crate) fn apply_setpoint_fields(
+pub fn apply_setpoint_fields(
     fields: &SetpointFields,
     supports_color_mode: impl Fn(ColorMode) -> bool,
 ) -> Result<LightSetpoint, HttpResponse> {

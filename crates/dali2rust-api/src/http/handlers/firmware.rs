@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{fixed_text_96, OperationType};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 
 use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::firmware_state::FirmwareHttpState;
+use dali2rust_views::http::firmware_state::FirmwareHttpState;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
     accepted_operation_response, check_body_keys, json_err, json_stream_dto, parse_json_body,
@@ -15,7 +15,7 @@ use crate::http::handlers::common::{
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_command_pair;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 const OPERATION_KEY: &str = "firmware-update";
 

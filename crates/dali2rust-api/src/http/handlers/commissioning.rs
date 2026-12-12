@@ -7,7 +7,7 @@ use dali2rust_domain::dali::pres::special::QueryShortAddressAnswer;
 use dali2rust_domain::registry::OperationReadPort;
 use serde::Deserialize;
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::{PendingConfirmationSlots, Verdict};
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
@@ -18,9 +18,9 @@ use crate::http::handlers::common::{
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_command_pair;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::physical_device_state::PhysicalDeviceHttpState;
-use crate::http::virtual_lamp_state::VirtualLampHttpState;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::physical_device_state::PhysicalDeviceHttpState;
+use dali2rust_views::http::virtual_lamp_state::VirtualLampHttpState;
+use dali2rust_views::http::types::HttpResponse;
 
 // IEC 62386-102 §9.14.3.2
 #[derive(Deserialize, serde::Serialize)]

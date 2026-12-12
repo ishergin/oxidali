@@ -11,12 +11,12 @@ use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{ClusterSettingsConflict, CLUSTER_NODE_COUNT, MAX_CLUSTER_NAME_BYTES};
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::cluster_settings_state::{ClusterSettingsApplyWatch, ClusterSettingsDto, ClusterSettingsHttpState};
-use crate::http::cluster_status_state::ClusterStatusHttpState;
+use dali2rust_views::http::cluster_settings_state::{ClusterSettingsApplyWatch, ClusterSettingsDto, ClusterSettingsHttpState};
+use dali2rust_views::http::cluster_status_state::ClusterStatusHttpState;
 use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, json_err, json_err_with_message, json_stream_dto, parse_bool_field, parse_json_body, require_get,
@@ -327,7 +327,7 @@ mod tests {
     }
 
     fn stored(foreign: bool, protected: bool) -> ClusterSettingsDto {
-        let mut dto = crate::http::cluster_settings_state::cluster_settings_view_to_dto(Default::default(), false);
+        let mut dto = dali2rust_views::http::cluster_settings_state::cluster_settings_view_to_dto(Default::default(), false);
         dto.forward_foreign_master = foreign;
         dto.wire_protection = protected;
         dto

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use dali2rust_api::coalesce::BurstCoalescer as SharedCoalescer;
-use dali2rust_api::ws::coalesce_key;
+use dali2rust_views::coalesce::BurstCoalescer as SharedCoalescer;
+use dali2rust_views::ws::coalesce_key;
 use dali2rust_contracts::msg::EventEnvelope;
 
 pub(crate) type BurstCoalescer = SharedCoalescer<Arc<EventEnvelope>>;

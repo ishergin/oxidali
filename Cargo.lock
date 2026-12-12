@@ -637,6 +637,7 @@ dependencies = [
  "dali2rust-rules-model",
  "dali2rust-rules-runtime",
  "dali2rust-test-support",
+ "dali2rust-views",
  "dali2rust-ws-runtime",
  "esp-idf-svc",
  "libc",
@@ -660,6 +661,7 @@ dependencies = [
  "dali2rust-platform",
  "dali2rust-rules-model",
  "dali2rust-test-support",
+ "dali2rust-views",
  "log",
  "matchit",
  "serde",
@@ -684,6 +686,7 @@ dependencies = [
  "dali2rust-platform",
  "dali2rust-registry-runtime",
  "dali2rust-test-support",
+ "dali2rust-views",
  "futures",
  "serde",
  "serde_json",
@@ -718,13 +721,13 @@ dependencies = [
 name = "dali2rust-cluster-runtime"
 version = "0.1.0"
 dependencies = [
- "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
  "dali2rust-test-support",
+ "dali2rust-views",
  "log",
  "postcard",
  "serde",
@@ -853,7 +856,6 @@ dependencies = [
 name = "dali2rust-mqtt-runtime"
 version = "0.1.0"
 dependencies = [
- "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
@@ -862,6 +864,7 @@ dependencies = [
  "dali2rust-registry-runtime",
  "dali2rust-rules-model",
  "dali2rust-test-support",
+ "dali2rust-views",
  "esp-idf-svc",
  "log",
  "serde_json",
@@ -913,13 +916,13 @@ dependencies = [
 name = "dali2rust-redundancy-runtime"
 version = "0.1.0"
 dependencies = [
- "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
  "dali2rust-test-support",
+ "dali2rust-views",
  "log",
 ]
 
@@ -987,16 +990,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "dali2rust-views"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-bus",
+ "dali2rust-contracts",
+ "dali2rust-domain",
+ "dali2rust-platform",
+ "dali2rust-rules-model",
+ "dali2rust-test-support",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dali2rust-ws-runtime"
 version = "0.1.0"
 dependencies = [
- "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
  "dali2rust-test-support",
+ "dali2rust-views",
  "log",
 ]
 

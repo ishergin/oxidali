@@ -1,8 +1,8 @@
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-use dali2rust_api::coalesce::BurstCoalescer;
-use dali2rust_api::ha::HaTopics;
+use dali2rust_views::coalesce::BurstCoalescer;
+use dali2rust_views::ha::HaTopics;
 use dali2rust_bsp::stack_probe::StackLowWater;
 use dali2rust_bsp::std_thread_stack;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx};

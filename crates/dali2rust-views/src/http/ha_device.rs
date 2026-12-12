@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ClusterPlacementEntity, ClusterPlacementSetting, ClusterPlacementUpdateCommand};
 use serde_json::Value;
 
-use crate::http::handlers::common::json_err;
+use crate::http::json_util::json_err;
 use crate::http::types::HttpResponse;
 
 pub const HA_DEVICE_CONTROLLER: &str = "controller";

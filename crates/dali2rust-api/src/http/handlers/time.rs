@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, parse_json_body};
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 #[derive(Serialize)]
 struct TimeBody {

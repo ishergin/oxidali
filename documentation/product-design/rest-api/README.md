@@ -4,7 +4,7 @@
 контрактов. Каждый ресурс описан своим файлом в [`resources/`](resources/).
 
 **Границы:** здесь — маршруты, семантика и дисциплина ответа. Форма полей — это
-Rust DTO в `crates/dali2rust-api` (они канон); шинная сторона —
+Rust DTO в `crates/dali2rust-views` (они канон); шинная сторона —
 [`../bus-contracts/`](../bus-contracts/); поведение воркеров —
 [`../runtime-modules/`](../runtime-modules/); экраны —
 [`../web-ui/README.md`](../web-ui/README.md).

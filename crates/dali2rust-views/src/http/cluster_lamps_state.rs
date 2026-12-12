@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::ha::topics::HaTopics;
 use crate::http::cluster_info_state::ClusterInfoSource;
-use crate::http::handlers::common::write_json_array_items;
+use crate::http::json_util::write_json_array_items;
 use crate::http::virtual_lamp_state::VirtualLampDto;
 
 const LIGHT_COMPONENT: &str = "light";

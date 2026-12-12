@@ -33,6 +33,7 @@ dali2rust-registry-runtime = { path = "../../crates/dali2rust-registry-runtime" 
 dali2rust-gear-model = { path = "../../crates/dali2rust-gear-model" }
 dali2rust-contracts = { path = "../../crates/dali2rust-contracts" }
 dali2rust-api = { path = "../../crates/dali2rust-api" }
+dali2rust-views = { path = "../../crates/dali2rust-views" }
 dali2rust-mqtt-runtime = { path = "../../crates/dali2rust-mqtt-runtime" }
 cucumber = "0.22"
 tokio = { version = "1", features = ["rt", "macros", "time", "net", "io-util"] }

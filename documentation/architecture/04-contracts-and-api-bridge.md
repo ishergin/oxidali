@@ -15,7 +15,7 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 - Canonical bus and shared types live in `dali2rust-contracts/src/msg/`; the typed bus
   and its `postcard` budget are [ADR-001](decisions/ADR-001-typed-bus-and-postcard-budget.md).
 - No parallel DTOs in `api`, `adapters` or tests. Wrappers live in
-  `dali2rust-api/src/contracts/`; a payload's builder and mapping change in one place.
+  `dali2rust-views/src/contracts/`; a payload's builder and mapping change in one place.
 
 ## Bus payloads
 
@@ -141,8 +141,8 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 
 - JSON exists only at the REST, WebSocket and MQTT / Home Assistant boundaries, never on
   the bus.
-- WebSocket frames are built in `dali2rust-api/src/ws/` and Home Assistant payloads in
-  `dali2rust-api/src/ha/`, nowhere else; the runtime crates carry already-serialized
+- WebSocket frames are built in `dali2rust-views/src/ws/` and Home Assistant payloads in
+  `dali2rust-views/src/ha/`, nowhere else; the runtime crates carry already-serialized
   strings, and `ws-runtime` has no `serde_json` dependency.
 - A WebSocket payload has the shape of the REST resource it mirrors, so a client that
   falls back to polling parses one dialect.
@@ -181,8 +181,8 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 ## Counter surface
 
 - A counter is spelled in several places: the `AtomicU32` in its runtime crate, the DTO
-  in `api`, the mapping in `adapters`, the worst-case sample in the DTO's
-  `declare_widest_dtos!` block (measured by `api/src/ws/snapshot.rs`),
+  in `views`, the mapping in `adapters`, the worst-case sample in the DTO's
+  `declare_widest_dtos!` block (measured by `views/src/ws/snapshot.rs`),
   the TypeScript mirror in `web/app/src/api/types.ts`, string keys in the HIL suite and
   BDD steps, and the product-design documents of the resource that carries it. The
   compiler holds only DTO → mapping → sample; `scripts/verify_ts_dto_mirror.py` holds the

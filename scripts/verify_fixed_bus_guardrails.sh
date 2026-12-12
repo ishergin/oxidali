@@ -80,7 +80,7 @@ if rg -n "serde_json|json!|\\bValue\\b|obs_value_source: Option<String>|obs_last
   exit 1
 fi
 
-echo "[guardrail] checking that only dali2rust-api depends on serde_json..."
+echo "[guardrail] checking that only dali2rust-api and dali2rust-views depend on serde_json..."
 python3 - "$ROOT" <<'PY'
 import sys
 
@@ -94,7 +94,7 @@ root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "scripts"))
 from host_crates import host_crates
 
-JSON_CRATE = "dali2rust-api"
+JSON_CRATES = {"dali2rust-api", "dali2rust-views"}
 FORBIDDEN = "serde_json"
 
 
@@ -111,7 +111,7 @@ def names_serde_json(key, spec):
 
 findings = []
 for crate in host_crates() + ["dali2rust-firmware"]:
-    if crate == JSON_CRATE:
+    if crate in JSON_CRATES:
         continue
     path = root / "crates" / crate / "Cargo.toml"
     manifest = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -122,7 +122,7 @@ for crate in host_crates() + ["dali2rust-firmware"]:
             if names_serde_json(key, spec)
         )
 if findings:
-    print("JSON belongs to dali2rust-api; these crates depend on serde_json outside dev-dependencies:")
+    print("JSON belongs to dali2rust-api and dali2rust-views; these crates depend on serde_json outside dev-dependencies:")
     print("\n".join(findings))
     sys.exit(1)
 PY

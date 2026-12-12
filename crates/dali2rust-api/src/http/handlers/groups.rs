@@ -10,13 +10,13 @@ use dali2rust_contracts::msg::{
 };
 use serde_json::Value;
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{
     dispatch_and_wait_for_success, CorrelationIdAllocator,
 };
-use crate::http::ha_device::{ha_device_placement, parse_ha_device};
-use crate::http::group_state::{
+use dali2rust_views::http::ha_device::{ha_device_placement, parse_ha_device};
+use dali2rust_views::http::group_state::{
     GroupHttpState, GroupMembershipMatrixDto, GroupMetadataApplyWatch,
     GroupDto, GroupsListBody,
 };
@@ -32,8 +32,8 @@ use crate::http::handlers::common::{
     parse_metadata_name, publish_batch_and_await_apply,
 };
 
-use crate::http::target_state_request::{GroupTargetRequest, TargetStateBody};
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::target_state_request::{GroupTargetRequest, TargetStateBody};
+use dali2rust_views::http::types::HttpResponse;
 use crate::http::handlers::common::{check_body_keys, publish_apply_execute, reject_if_apply_active};
 use dali2rust_domain::registry::OperationReadPort;
 
@@ -299,7 +299,7 @@ impl GroupTargetStateHandler {
             .group_dto(adapter_id, group_id)
             .ok_or_else(|| json_err(404, "not_found"))?;
         let request = parse_typed_body::<TargetStateBody>(body)?;
-        let target = crate::http::target_state_request::parse_group_target_request(&request, |mode| {
+        let target = dali2rust_views::http::target_state_request::parse_group_target_request(&request, |mode| {
             cap_accepts_color_mode(&group.capabilities_summary, mode)
         })?;
         Ok((adapter_id, group_id, target))

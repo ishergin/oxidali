@@ -3,14 +3,14 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dali2rust_api::http::adapter_state::{AdapterDto, AdapterHttpState, AdapterLimitsDto};
+use dali2rust_views::http::adapter_state::{AdapterDto, AdapterHttpState, AdapterLimitsDto};
 use dali2rust_api::http::dispatcher::CorrelationIdAllocator;
-use dali2rust_api::http::group_state::{
+use dali2rust_views::http::group_state::{
     GroupDto, GroupHttpState, GroupMatrixGroupDto, GroupMembershipMatrixDto, GroupMembershipMatrixRowDto,
 };
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::groups::GroupApplyHandler;
-use dali2rust_api::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId};
 use dali2rust_contracts::msg::{BusCommandPayload, OperationType};
 use dali2rust_domain::registry::{

@@ -1,6 +1,6 @@
 use std::hash::{Hash, Hasher};
 
-use dali2rust_api::ha::{
+use dali2rust_views::ha::{
     group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, lamp_discovery_json,
     scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION,
 };

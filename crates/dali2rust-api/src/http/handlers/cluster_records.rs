@@ -12,12 +12,12 @@ use dali2rust_domain::cluster_relay::{relay_nonce, RelayExpect, RelayMethod};
 use dali2rust_domain::registry::{cluster_node_of, CLUSTER_RECORD_NUMBER_COUNT, MAX_CLUSTER_RECORD_NAME_BYTES};
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::cluster_info_state::{write_object_then, ClusterInfoHttpState, ClusterView};
-use crate::http::cluster_records_state::{record_nonce, ClusterRecordDto, ClusterRecordsHttpState};
-use crate::http::cluster_settings_state::ClusterSettingsApplyWatch;
+use dali2rust_views::http::cluster_info_state::{write_object_then, ClusterInfoHttpState, ClusterView};
+use dali2rust_views::http::cluster_records_state::{record_nonce, ClusterRecordDto, ClusterRecordsHttpState};
+use dali2rust_views::http::cluster_settings_state::ClusterSettingsApplyWatch;
 use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdAllocator};
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::cluster_relay::{relayed, request_key, wire_path, ClusterRelayDeps, RelayRequest};
 use super::common::{

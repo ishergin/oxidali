@@ -86,7 +86,7 @@ const EVENT_CONSUMERS: &[(&str, &[&str])] = &[
     ),
     (
         "ws_fanout",
-        dali2rust_api::ws::WS_SUBSCRIBED_EVENTS,
+        dali2rust_views::ws::WS_SUBSCRIBED_EVENTS,
     ),
     (
         "mqtt_bridge",

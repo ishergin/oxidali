@@ -1,5 +1,5 @@
-use dali2rust_api::ha::face::FACE_COMMAND_SUBSCRIPTIONS;
-use dali2rust_api::ha::COMMAND_SUBSCRIPTIONS;
+use dali2rust_views::ha::face::FACE_COMMAND_SUBSCRIPTIONS;
+use dali2rust_views::ha::COMMAND_SUBSCRIPTIONS;
 use dali2rust_platform::mqtt::{MqttSubAck, SUBACK_QUEUE_DEPTH};
 use dali2rust_rules_model::limits::MAX_MQTT_TRIGGER_TOPICS;
 

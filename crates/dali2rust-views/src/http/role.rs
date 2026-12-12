@@ -81,15 +81,6 @@ mod tests {
         assert_eq!(role_headers(&[], false), ROLE_HEADER_STANDBY);
     }
 
-    #[test]
-    fn the_standby_refusal_states_its_role_despite_the_exemption() {
-        let refusal = crate::http::handlers::common::standby_refusal_headers();
-        assert!(refusal
-            .iter()
-            .any(|(name, value)| *name == ROLE_HEADER && *value == "standby"));
-        assert_eq!(role_headers(refusal, false), refusal);
-    }
-
     struct Quiescent {
         active: bool,
         remaining_ms: Option<u32>,

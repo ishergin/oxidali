@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use dali2rust_domain::registry::{CLUSTER_NODE_COUNT, VIRTUAL_LAMP_COUNT};
 
-use crate::http::cluster_lamps_state::{write_cluster_lamps, write_node_lamps, ClusterLampsHttpState};
+use dali2rust_views::http::cluster_lamps_state::{write_cluster_lamps, write_node_lamps, ClusterLampsHttpState};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{json_err, json_stream_dto, parse_resource_id_param, require_get};
 

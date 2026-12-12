@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 pub trait ApiHandler: Send + Sync {
     fn handle_request(

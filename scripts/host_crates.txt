@@ -3,6 +3,7 @@ dali2rust-bus
 dali2rust-domain
 dali2rust-platform
 dali2rust-api
+dali2rust-views
 dali2rust-test-support
 dali2rust-dali-phy
 dali2rust-dali-codec

@@ -12,7 +12,7 @@ use serde::de::IgnoredAny;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{
     dispatch_and_wait_for_success, CorrelationIdAllocator,
@@ -29,16 +29,16 @@ use crate::http::handlers::common::{
     write_json_array_items,
     parse_metadata_name,
 };
-use crate::http::lenient::{MaybeBool, MaybeObj, MaybeSeq, MaybeU64};
-use crate::http::physical_device_state::CapabilityFlagsDto;
-use crate::http::scene_state::{
+use dali2rust_views::http::lenient::{MaybeBool, MaybeObj, MaybeSeq, MaybeU64};
+use dali2rust_views::http::physical_device_state::CapabilityFlagsDto;
+use dali2rust_views::http::scene_state::{
     SceneDto, SceneHttpState, SceneMatrixDto, SceneMetadataApplyWatch,
     ScenesListBody,
 };
-use crate::http::target_state_request::{
+use dali2rust_views::http::target_state_request::{
     apply_setpoint_fields, SetpointFields, TARGET_STATE_RUNTIME_READONLY_KEYS,
 };
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use crate::http::handlers::common::{check_body_keys, publish_apply_execute, reject_if_apply_active};
 use dali2rust_domain::registry::OperationReadPort;
 

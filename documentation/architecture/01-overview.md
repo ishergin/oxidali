@@ -23,7 +23,8 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-bus` | Bounded typed bus: channel traits, routing task, publisher, required publish, correlation ids |
 | `dali2rust-domain` | Pure DALI and registry logic and the domain traits (controller, read ports); no I/O |
 | `dali2rust-platform` | HAL traits, the lock-free primitives all layers share (wire lease, sniffer tap, wire counters), the flash gate and the in-place slice sort; no ESP-IDF types, no business rules |
-| `dali2rust-api` | HTTP router and handlers, the confirmation bridge, and every byte of JSON (REST DTOs, `src/ws/`, `src/ha/`) |
+| `dali2rust-views` | JSON views and parsers: REST resource views (`src/http/`), the WebSocket protocol (`src/ws/`), Home Assistant payloads (`src/ha/`), the bus codec — [ADR-038](decisions/ADR-038-json-views-in-their-own-crate.md) |
+| `dali2rust-api` | HTTP router, dispatcher, handlers and the confirmation bridge, over `dali2rust-views` |
 | `dali2rust-adapters` | The composition helper and adapter implementations: DALI transports (ESP, mock, sim), ESP and host HTTP servers, console logging |
 | `dali2rust-dali-phy` | Everything the PHY interrupt executes, and nothing else (`no_std`) — [ADR-010](decisions/ADR-010-isr-crate-and-profile-exception.md) |
 | `dali2rust-dali-codec` | Manchester encode/decode, in task context |
@@ -90,8 +91,9 @@ flowchart LR
   translator, fan-out from foreign frames, Part 103 events and rule triggers run on the
   host ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)).
 - **`ws-runtime`, `mqtt-runtime`, `redundancy-runtime` and `cluster-runtime` depend on
-  `api`.** Their JSON is built or parsed in `dali2rust-api` only (`src/ws/`, `src/ha/`, the
-  slice manifest, a relayed request's error answer);
+  `views`, not on `api`.** Their JSON is built or parsed in `dali2rust-views` only
+  (`src/ws/`, `src/ha/`, the slice manifest, a relayed request's error answer, a peer's
+  health version);
   the runtime crates carry pre-serialized strings and typed rows
   ([04](04-contracts-and-api-bridge.md)).
 - **The rule language is three crates.** `rules-model` is the stable contract,
@@ -108,7 +110,7 @@ flowchart LR
 ## Trait placement
 
 - HAL traits → `platform`; DALI and domain traits → `domain`; bus channel traits →
-  `bus`; HTTP traits → `api`; rule-language traits → `rules-model`.
+  `bus`; a view's read ports → `views`; handler traits → `api`; rule-language traits → `rules-model`.
 - No ESP-IDF types in `platform` or `domain`; ESP-only code sits behind
   `#[cfg(target_os = "espidf")]`.
 

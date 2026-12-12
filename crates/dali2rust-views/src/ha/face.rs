@@ -1,4 +1,7 @@
-use dali2rust_contracts::msg::{ClusterAction, ClusterBirthMark, ClusterRecallScope, ClusterRecordRef, ClusterTarget};
+use dali2rust_contracts::msg::{
+    ClusterAction, ClusterBirthMark, ClusterLightVerb, ClusterRecallScope, ClusterRecordRef, ClusterTarget, LevelPreset,
+    LevelTransition,
+};
 use dali2rust_domain::registry::CapabilityFlagsView;
 use std::collections::HashMap;
 
@@ -7,8 +10,7 @@ use serde_json::{json, Value};
 use super::discovery::{entity_label, light_entity_payload, EntityBase, LightTopics};
 use super::{ha_light_command_to_request, SCENE_SELECT_NONE};
 use crate::http::cluster_records_state::ClusterRecordDto;
-use crate::http::handlers::cluster_commands::light_verb;
-use crate::http::target_state_request::GroupTargetRequest;
+use crate::http::target_state_request::{GroupTargetRequest, TargetRequest};
 
 #[cfg(test)]
 mod tests;
@@ -197,6 +199,19 @@ pub fn face_scene_select_discovery_json(topics: &FaceTopics, device: &FaceDevice
     let options = core::iter::once(SCENE_SELECT_NONE.to_owned()).chain(face_scene_labels(scenes));
     m.insert("options".into(), json!(options.collect::<Vec<_>>()));
     Value::Object(m).to_string()
+}
+
+pub const fn light_verb(request: GroupTargetRequest) -> ClusterLightVerb {
+    match request {
+        GroupTargetRequest::Target(TargetRequest::Setpoint(setpoint)) => ClusterLightVerb::Setpoint(setpoint),
+        GroupTargetRequest::Target(TargetRequest::Recall(LevelPreset::MaxLevel)) => {
+            ClusterLightVerb::Transition(LevelTransition::RecallMaxLevel)
+        }
+        GroupTargetRequest::Target(TargetRequest::Recall(LevelPreset::MinLevel)) => {
+            ClusterLightVerb::Transition(LevelTransition::RecallMinLevel)
+        }
+        GroupTargetRequest::Relative(verb) => verb.light_verb(),
+    }
 }
 
 pub fn face_channel_action(record: &ClusterRecordDto, payload: &[u8]) -> Result<ClusterAction, &'static str> {

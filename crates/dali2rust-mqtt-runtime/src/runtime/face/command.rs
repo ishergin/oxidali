@@ -1,6 +1,6 @@
-use dali2rust_api::ha::face::{face_channel_action, face_scene_action, face_scene_labels, FaceCommandTarget};
-use dali2rust_api::ha::SCENE_SELECT_NONE;
-use dali2rust_api::http::cluster_info_state::ClusterView;
+use dali2rust_views::ha::face::{face_channel_action, face_scene_action, face_scene_labels, FaceCommandTarget};
+use dali2rust_views::ha::SCENE_SELECT_NONE;
+use dali2rust_views::http::cluster_info_state::ClusterView;
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass, CHAIN_ROOT_DEPTH};
 use dali2rust_platform::mqtt::MqttIncoming;

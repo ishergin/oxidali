@@ -71,7 +71,7 @@ const RULES: EventInbox =
     event_inbox("rules", dali2rust_rules_runtime::RULES_WORKER_HANDLED_EVENTS, 128);
 const MQTT_BRIDGE: EventInbox =
     event_inbox("mqtt_bridge", dali2rust_mqtt_runtime::MQTT_WORKER_HANDLED_EVENTS, 64);
-const WS_FANOUT: EventInbox = event_inbox("ws_fanout", dali2rust_api::ws::WS_SUBSCRIBED_EVENTS, 128);
+const WS_FANOUT: EventInbox = event_inbox("ws_fanout", dali2rust_views::ws::WS_SUBSCRIBED_EVENTS, 128);
 const ARBITRATION: EventInbox =
     event_inbox("arbitration", dali2rust_redundancy_runtime::ARBITRATION_HANDLED_EVENTS, 16);
 const SUPERVISOR: EventInbox =
@@ -248,7 +248,7 @@ mod tests {
         assert!(dali2rust_mqtt_runtime::MQTT_LINK_PARK <= ANNOUNCEMENT_PARK_WINDOW);
     }
 
-    use dali2rust_api::http::diagnostics_state::{
+    use dali2rust_views::http::diagnostics_state::{
         WORST_COMMAND_SUBSCRIBERS, WORST_CONFIRMATION_SUBSCRIBERS, WORST_EVENT_SUBSCRIBERS,
         WORST_EVENT_SUBSCRIBER_NAME,
     };

@@ -6,7 +6,7 @@
 **Границы:** протокол, каналы, потери и то, что форма кадра — форма REST, —
 [`websocket.md`](websocket.md); формы состояния —
 [`../contracts/state-contracts.md`](../contracts/state-contracts.md). Форму полей задаёт
-проекция в `dali2rust-api` (`ws/`), а не дамп шинных типов.
+проекция в `dali2rust-views` (`ws/`), а не дамп шинных типов.
 
 ## Конверт
 

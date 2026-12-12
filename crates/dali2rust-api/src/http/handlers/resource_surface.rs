@@ -19,7 +19,7 @@ macro_rules! declare_read_handler {
                 _path: &str,
                 _body: &[u8],
                 $params: &std::collections::HashMap<String, String>,
-            ) -> $crate::http::types::HttpResponse {
+            ) -> dali2rust_views::http::types::HttpResponse {
                 let $port = &self.state;
                 let $adapter = match $crate::http::handlers::common::get_adapter_id(
                     method,
@@ -127,7 +127,7 @@ macro_rules! declare_metadata_patch_handler {
                 &self,
                 params: &std::collections::HashMap<String, String>,
                 body: &[u8],
-            ) -> Result<(u8, u8, $data), $crate::http::types::HttpResponse> {
+            ) -> Result<(u8, u8, $data), dali2rust_views::http::types::HttpResponse> {
                 let adapter_id = $crate::http::handlers::common::parse_adapter_id(
                     self.state.adapter_count(),
                     params,
@@ -147,11 +147,11 @@ macro_rules! declare_metadata_patch_handler {
             fn execute(
                 &self,
                 args: (u8, u8, $data),
-            ) -> Result<(u8, u8), $crate::http::types::HttpResponse> {
+            ) -> Result<(u8, u8), dali2rust_views::http::types::HttpResponse> {
                 let (adapter_id, resource_id, data) = args;
                 let correlation_id = self.correlation.next_id();
                 let command = dali2rust_contracts::bus::command_envelope(
-                    $crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+                    dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
                     correlation_id,
                     self.bus_id.0,
                     $origin,
@@ -177,7 +177,7 @@ macro_rules! declare_metadata_patch_handler {
                 Ok((adapter_id, resource_id))
             }
 
-            fn respond(&self, args: (u8, u8)) -> $crate::http::types::HttpResponse {
+            fn respond(&self, args: (u8, u8)) -> dali2rust_views::http::types::HttpResponse {
                 ($echo)(&self.state, args.0, args.1)
             }
         }

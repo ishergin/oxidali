@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dali2rust_api::ha::face::FaceTopics;
-use dali2rust_api::ha::HaTopics;
+use dali2rust_views::ha::face::FaceTopics;
+use dali2rust_views::ha::HaTopics;
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_bus::BusSubscriberRx;
 use dali2rust_domain::registry::HomeAssistantSettingsView;

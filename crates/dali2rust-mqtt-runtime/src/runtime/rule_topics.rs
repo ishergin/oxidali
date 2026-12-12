@@ -1,5 +1,5 @@
-use dali2rust_api::ha::face::FaceTopics;
-use dali2rust_api::ha::HaTopics;
+use dali2rust_views::ha::face::FaceTopics;
+use dali2rust_views::ha::HaTopics;
 use dali2rust_contracts::msg::{
     fixed_text_48, FixedItems, MqttRuleMessageEvent, MQTT_RULE_PAYLOAD_BYTES,
 };

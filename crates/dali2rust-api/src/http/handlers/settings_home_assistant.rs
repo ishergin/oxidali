@@ -10,15 +10,15 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::ha_device::{ha_device_placement, parse_ha_device};
+use dali2rust_views::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::dispatcher::CorrelationIdAllocator;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::home_assistant_settings_state::{
+use dali2rust_views::http::home_assistant_settings_state::{
     HomeAssistantSettingsApplyWatch, HomeAssistantSettingsHttpState,
 };
-use crate::ha::topics::is_topic_safe;
-use crate::http::types::HttpResponse;
+use dali2rust_views::ha::topics::is_topic_safe;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, accepted_operation_response, json_err, json_stream_dto, parse_bool_field,

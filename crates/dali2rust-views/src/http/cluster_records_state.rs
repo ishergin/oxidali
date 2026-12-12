@@ -60,7 +60,7 @@ pub fn cluster_record_view_to_dto(view: ClusterRecordView) -> ClusterRecordDto {
     }
 }
 
-pub(crate) fn record_nonce() -> u32 {
+pub fn record_nonce() -> u32 {
     let bytes = RandomState::new().hash_one(()).to_le_bytes();
     let [a, b, c, d, e, f, g, h] = bytes;
     u32::from_le_bytes([a, b, c, d]) ^ u32::from_le_bytes([e, f, g, h])

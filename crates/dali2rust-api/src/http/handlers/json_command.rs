@@ -3,13 +3,13 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
-use crate::bus_codec::confirmation_to_json_body;
+use dali2rust_views::bus_codec::confirmation_to_json_body;
 use crate::confirmation_bridge::PendingConfirmationSlots;
 use crate::http::dispatcher::{BusCommandDispatcher, CorrelationIdAllocator, WireDispatchParams};
 use crate::http::handler::ApiHandler;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
+use dali2rust_views::http::dali_command_body::{DaliCommandRequest, LevelRequest, RawFrameRequest};
 use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::dali::commands::dali_command_from_wire;
 
@@ -71,18 +71,6 @@ impl<M: JsonRequestMapper + Send + Sync> ApiHandler for JsonCommandHandler<M> {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct DaliCommandRequest {
-    pub wire_address: u8,
-    pub command: u8,
-    #[serde(default = "default_repeat")]
-    pub repeat_count: u8,
-}
-
-fn default_repeat() -> u8 {
-    1
-}
-
 pub fn validate_dali_wire_command(
     wire_address: u8,
     command: u8,
@@ -108,12 +96,6 @@ impl JsonRequestMapper for DaliCommandMapper {
     }
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct LevelRequest {
-    pub wire_address: u8,
-    pub level: u8,
-}
-
 pub struct LevelMapper;
 
 impl JsonRequestMapper for LevelMapper {
@@ -124,13 +106,6 @@ impl JsonRequestMapper for LevelMapper {
         validate_dali_wire_command(dapc_address, req.level, 1)?;
         Ok(WireDispatchParams::validated(dapc_address, req.level, 1))
     }
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct RawFrameRequest {
-    pub frame: u16,
-    #[serde(default)]
-    pub expects_backward: bool,
 }
 
 pub struct RawMapper;

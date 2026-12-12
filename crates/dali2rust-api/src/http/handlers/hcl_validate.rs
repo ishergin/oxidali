@@ -3,13 +3,13 @@ use dali2rust_contracts::msg::{
     HclTargetScope, HclTimeRef,
 };
 
-use crate::http::hcl_state::{
+use dali2rust_views::http::hcl_state::{
     deg_to_microdeg, hcl_algorithm_from_str, hcl_level_mode_from_str, hcl_target_scope_from_str,
     hcl_time_ref_from_str, weekday_bit, HclLocationDto, HclSchedulePointDto, HclScheduleDto,
     HclTargetDto, DALI_GROUP_COUNT,
 };
 use crate::http::handlers::common::json_err;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 const MAX_TARGETS: usize = 16;
 const MAX_POINTS: usize = 24;

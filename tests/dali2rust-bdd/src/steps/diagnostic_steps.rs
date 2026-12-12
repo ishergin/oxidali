@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use dali2rust_domain::dali::commands::is_query_opcode;
 use serde_json::Value;
 
-use dali2rust_api::http::handlers::json_command::{DaliCommandRequest, LevelRequest, RawFrameRequest};
+use dali2rust_views::http::dali_command_body::{DaliCommandRequest, LevelRequest, RawFrameRequest};
 
 use crate::steps::wire::{assert_frame_before, assert_nothing_between_frames};
 use dali2rust_adapters::dali::transport::mock::{BusFrameSource, NO_HELD_SEND};

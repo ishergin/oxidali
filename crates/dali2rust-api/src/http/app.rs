@@ -1,7 +1,7 @@
 use super::handler::ApiHandler;
 use super::handlers::health::HealthHandler;
 use super::router::{RouteSpec, Router};
-use super::types::HttpMethod;
+use dali2rust_views::http::types::HttpMethod;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -656,12 +656,12 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
 
 pub struct AppBuilder {
     handlers: HashMap<RouteKey, Box<dyn ApiHandler>>,
-    role: Option<Arc<dyn crate::http::role::ControllerRolePort>>,
-    health: Arc<dyn crate::http::health_state::HealthHttpState>,
+    role: Option<Arc<dyn dali2rust_views::http::role::ControllerRolePort>>,
+    health: Arc<dyn dali2rust_views::http::health_state::HealthHttpState>,
 }
 
 impl AppBuilder {
-    pub fn new(health: Arc<dyn crate::http::health_state::HealthHttpState>) -> Self {
+    pub fn new(health: Arc<dyn dali2rust_views::http::health_state::HealthHttpState>) -> Self {
         Self {
             handlers: HashMap::new(),
             role: None,
@@ -676,7 +676,7 @@ impl AppBuilder {
 
     pub fn with_role_port(
         mut self,
-        role: Arc<dyn crate::http::role::ControllerRolePort>,
+        role: Arc<dyn dali2rust_views::http::role::ControllerRolePort>,
     ) -> Self {
         self.role = Some(role);
         self
@@ -730,6 +730,7 @@ fn route_spec(
 mod route_table_tests {
     use super::*;
     use dali2rust_platform::clock::Clock;
+    use dali2rust_test_support::json::nested_json;
     use std::collections::HashSet;
 
     #[test]
@@ -763,8 +764,8 @@ mod route_table_tests {
             _path: &str,
             _body: &[u8],
             _params: &HashMap<String, String>,
-        ) -> super::super::types::HttpResponse {
-            super::super::types::HttpResponse::no_content()
+        ) -> dali2rust_views::http::types::HttpResponse {
+            dali2rust_views::http::types::HttpResponse::no_content()
         }
     }
 
@@ -778,10 +779,10 @@ mod route_table_tests {
         assert_eq!(router.dispatch("GET", "/api/v1/health", &[]).status, 200);
     }
 
-    fn test_health() -> Arc<dyn crate::http::health_state::HealthHttpState> {
+    fn test_health() -> Arc<dyn dali2rust_views::http::health_state::HealthHttpState> {
         let uptime = dali2rust_platform::clock::Uptime::start(Arc::new(FixedClock));
         let service = dali2rust_domain::health::HealthService::new(uptime, "0.0.0-test");
-        Arc::new(crate::http::health_state::HealthView::new(service, None))
+        Arc::new(dali2rust_views::http::health_state::HealthView::new(service, None))
     }
 
     fn noop_router() -> Router {
@@ -802,7 +803,7 @@ mod route_table_tests {
     #[test]
     fn every_route_with_a_json_body_refuses_an_over_deep_body() {
         let router = noop_router();
-        let deep = crate::json_depth::nested_json(crate::json_depth::MAX_JSON_DEPTH + 1);
+        let deep = nested_json(dali2rust_views::json_depth::MAX_JSON_DEPTH + 1);
         let mut json_routes = 0;
         for (key, method, path) in ROUTE_TABLE {
             if !matches!(method, HttpMethod::Post | HttpMethod::Put | HttpMethod::Patch) {
@@ -825,7 +826,7 @@ mod route_table_tests {
     #[test]
     fn a_body_within_the_depth_limit_reaches_the_handler() {
         let router = noop_router();
-        let fine = crate::json_depth::nested_json(crate::json_depth::MAX_JSON_DEPTH);
+        let fine = nested_json(dali2rust_views::json_depth::MAX_JSON_DEPTH);
         let response = router.dispatch("PUT", "/api/v1/rules", &fine);
         assert_eq!(response.status, 204);
     }

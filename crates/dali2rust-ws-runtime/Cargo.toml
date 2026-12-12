@@ -8,7 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-dali2rust-api = { path = "../dali2rust-api" }
+dali2rust-views = { path = "../dali2rust-views" }
 dali2rust-bsp = { path = "../dali2rust-bsp" }
 dali2rust-bus = { path = "../dali2rust-bus" }
 dali2rust-contracts = { path = "../dali2rust-contracts" }

@@ -6,10 +6,10 @@ use dali2rust_platform::clock::Uptime;
 use dali2rust_platform::net::{ipv4_text, mac_text, node_name};
 use serde::Serialize;
 
-use crate::http::cluster_status_state::ClusterFaceDto;
+use dali2rust_views::http::cluster_status_state::ClusterFaceDto;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::json_stream_dto;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 use crate::http::handlers::common::{require_get};
 
 #[derive(Serialize)]

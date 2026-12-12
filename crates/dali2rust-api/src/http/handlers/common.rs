@@ -2,14 +2,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dali2rust_contracts::msg::{ColorMode, DeliveryStatus, DeviceType, ErrorCode, OperationType, PowerState};
+use dali2rust_contracts::msg::{ColorMode, DeliveryStatus, DeviceType, ErrorCode, OperationType};
 use dali2rust_domain::registry::OperationReadPort;
 
-use crate::bus_codec::delivery_error_name;
+use dali2rust_views::bus_codec::delivery_error_name;
 use crate::confirmation_bridge::Verdict;
-use crate::http::physical_device_state::CapabilityFlagsDto;
-use crate::http::types::HttpResponse;
-use crate::http::virtual_lamp_state::VirtualLampDto;
+use dali2rust_views::http::physical_device_state::CapabilityFlagsDto;
+use dali2rust_views::http::types::HttpResponse;
+use dali2rust_views::http::virtual_lamp_state::VirtualLampDto;
+
+pub(crate) use dali2rust_views::http::json_util::{
+    json_err, parse_color_mode, write_json_array_items,
+};
 
 pub fn config_write_commit_entry(
     correlation_id: u64,
@@ -20,7 +24,7 @@ pub fn config_write_commit_entry(
     chunks: u8,
 ) -> dali2rust_bus::BusFrame {
     let envelope = dali2rust_contracts::bus::command_envelope(
-        crate::bus_codec::SOURCE_ID_UNSPECIFIED,
+        dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED,
         correlation_id,
         bus_id.0,
         Some(dali2rust_contracts::msg::Origin::Api),
@@ -76,28 +80,6 @@ pub fn json_stream_dto<T: serde::Serialize + Send + 'static>(dto: T) -> HttpResp
             serde_json::to_writer(w, &dto)
                 .map_err(|e| std::io::Error::other(format!("json serialization: {e}")))
         }),
-    )
-}
-
-pub(crate) fn write_json_array_items<T: serde::Serialize>(
-    w: &mut dyn std::io::Write,
-    items: impl IntoIterator<Item = T>,
-) -> std::io::Result<()> {
-    for (idx, item) in items.into_iter().enumerate() {
-        if idx > 0 {
-            w.write_all(b",")?;
-        }
-        serde_json::to_writer(&mut *w, &item)?;
-    }
-    Ok(())
-}
-
-pub fn json_err(status: u16, code: &str) -> HttpResponse {
-    HttpResponse::json(
-        status,
-        serde_json::json!({ "error": code })
-            .to_string()
-            .into_bytes(),
     )
 }
 
@@ -212,7 +194,7 @@ pub(crate) fn gate_refusal(message: &str) -> HttpResponse {
 
 fn quiescent_refusal() -> HttpResponse {
     let mut response = json_err(409, CONTROLLER_QUIESCENT);
-    response.extra_headers = crate::http::role::QUIESCENT_REFUSAL;
+    response.extra_headers = dali2rust_views::http::role::QUIESCENT_REFUSAL;
     response
 }
 
@@ -226,7 +208,7 @@ fn conflict_naming_its_cause(message: &str) -> HttpResponse {
 
 const STANDBY_RETRY_AFTER: &[(&str, &str)] = &[
     ("Retry-After", "1"),
-    (crate::http::role::ROLE_HEADER, "standby"),
+    (dali2rust_views::http::role::ROLE_HEADER, "standby"),
 ];
 
 #[must_use]
@@ -245,27 +227,6 @@ pub fn parse_device_type(s: &str) -> Option<DeviceType> {
         "unknown" => Some(DeviceType::Unknown),
         "dt8_color" => Some(DeviceType::Dt8Color),
         "dt6_led" => Some(DeviceType::Dt6Led),
-        _ => None,
-    }
-}
-
-pub fn parse_color_mode(s: &str) -> Option<ColorMode> {
-    match s {
-        "brightness" => Some(ColorMode::Brightness),
-        "cct" => Some(ColorMode::Cct),
-        "xy" => Some(ColorMode::Xy),
-        "rgb" => Some(ColorMode::Rgb),
-        "rgbwaf" => Some(ColorMode::Rgbwaf),
-        "unknown" => Some(ColorMode::Unknown),
-        _ => None,
-    }
-}
-
-pub fn parse_power(s: &str) -> Option<PowerState> {
-    match s {
-        "on" => Some(PowerState::On),
-        "off" => Some(PowerState::Off),
-        "unknown" => Some(PowerState::Unknown),
         _ => None,
     }
 }
@@ -623,6 +584,16 @@ impl<H: MutatingHandler> crate::http::handler::ApiHandler for H {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_views::http::role::{role_headers, ROLE_HEADER};
+
+    #[test]
+    fn the_standby_refusal_states_its_role_despite_the_exemption() {
+        let refusal = standby_refusal_headers();
+        assert!(refusal
+            .iter()
+            .any(|(name, value)| *name == ROLE_HEADER && *value == "standby"));
+        assert_eq!(role_headers(refusal, false), refusal);
+    }
 
     fn status_and_error(response: HttpResponse) -> (u16, String) {
         let status = response.status;

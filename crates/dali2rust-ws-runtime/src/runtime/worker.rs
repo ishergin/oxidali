@@ -5,18 +5,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::runtime::coalesce::BurstCoalescer;
-use dali2rust_api::ws::{
+use dali2rust_views::ws::{
     cluster_info_frame, cluster_inputs_frame, cluster_lamps_frame, cluster_status_frame, diagnostics_snapshot_frame, event_channels, health_snapshot_frame,
     log_batch_frame, log_batch_prefix, project_event_where, sniffer_batch_frame,
     stats_snapshot_frame, Channel, SnifferDecoderState,
 };
-use dali2rust_api::http::cluster_info_state::ClusterInfoHttpState;
-use dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState;
-use dali2rust_api::http::cluster_inputs_state::ClusterInputsHttpState;
-use dali2rust_api::http::cluster_status_state::ClusterStatusHttpState;
-use dali2rust_api::http::diagnostics_state::DiagnosticsHttpState;
-use dali2rust_api::http::health_state::HealthHttpState;
-use dali2rust_api::http::stats_state::StatsHttpState;
+use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
+use dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState;
+use dali2rust_views::http::cluster_status_state::ClusterStatusHttpState;
+use dali2rust_views::http::diagnostics_state::DiagnosticsHttpState;
+use dali2rust_views::http::health_state::HealthHttpState;
+use dali2rust_views::http::stats_state::StatsHttpState;
 use dali2rust_bus::{BusFrame, BusSubscriberRx, EventInboxProbe};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject};
 use dali2rust_bsp::log_ring::LogRing;

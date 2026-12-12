@@ -5,7 +5,7 @@ DALI, операций и подсистем — то, что смотрит о�
 
 **Границы:** сырые внутренние счётчики по путям — [`diagnostics.md`](diagnostics.md);
 модуль — [`../../runtime-modules/stats/README.md`](../../runtime-modules/stats/README.md).
-Форма — `StatsReportDto` в `dali2rust-api` и её зеркало в `web/app/src/api/types.ts`
+Форма — `StatsReportDto` в `dali2rust-views` и её зеркало в `web/app/src/api/types.ts`
 (согласованность имён проверяет `scripts/verify_counter_surface.py`, наличие каждого
 блока на экране — `scripts/verify_read_surface.py`). BDD —
 [`stats`](../../../../tests/dali2rust-bdd/features/stats/).

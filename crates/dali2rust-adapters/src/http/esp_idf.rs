@@ -13,7 +13,7 @@ use esp_idf_svc::sys::{
 
 use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
-use dali2rust_api::http::types::{HttpBody, HttpResponse};
+use dali2rust_views::http::types::{HttpBody, HttpResponse};
 use dali2rust_platform::heap::HeapStatsPort;
 
 use super::wire_method::wire_method;

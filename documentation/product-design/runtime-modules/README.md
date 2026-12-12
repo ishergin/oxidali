@@ -22,7 +22,7 @@
 | [`poller`](poller/README.md) | `dali2rust-poller-runtime` | Фоновое чтение устройств в пределах бюджета провода |
 | [`mqtt-home-assistant`](mqtt-home-assistant/README.md) | `dali2rust-mqtt-runtime` | Мост Home Assistant: discovery, состояние, команды |
 | [`websocket`](websocket/README.md) | `dali2rust-ws-runtime` | Живая лента для web UI поверх той же JSON-формы, что REST |
-| [`stats`](stats/README.md) | `dali2rust-api` + композиция | Read-модель `/api/v1/stats` поверх счётчиков |
+| [`stats`](stats/README.md) | `dali2rust-views` + композиция | Read-модель `/api/v1/stats` поверх счётчиков |
 | [`display`](display/README.md) | `dali2rust-display-runtime` | Сводный экран OLED |
 | [`input-devices`](input-devices/README.md) | без своего крейта (`dev103` в `DaliWorker`) | Устройства ввода IEC 62386-103: коммиссионинг, конфигурация, события, индикация |
 | [`rules-engine`](rules-engine/README.md) ([язык](rules-engine/operations.md)) | `dali2rust-rules-model`, `-lang`, `-runtime` | Локальная автоматика: события → действия |

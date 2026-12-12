@@ -6,6 +6,7 @@ members = [
     "crates/dali2rust-domain",
     "crates/dali2rust-platform",
     "crates/dali2rust-api",
+    "crates/dali2rust-views",
     "crates/dali2rust-dali-phy",
     "crates/dali2rust-dali-codec",
     "crates/dali2rust-gear-model",

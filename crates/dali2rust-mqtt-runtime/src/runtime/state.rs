@@ -1,4 +1,4 @@
-use dali2rust_api::ha::{
+use dali2rust_views::ha::{
     group_state_json, input_event_state_payload, light_state_json, scene_select_state,
 };
 

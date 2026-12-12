@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use dali2rust_api::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
-use dali2rust_api::http::cluster_parts_state::ClusterPartDto;
-use dali2rust_api::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
+use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
+use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
+use dali2rust_views::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
 use dali2rust_domain::registry::{
     ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NUMBERS_PER_NODE,

@@ -37,7 +37,7 @@ design copies of scenarios.
 ## Rules for every test
 
 - **Production builders and codecs only.** Requests, envelopes and frames come from
-  `dali2rust-contracts` / `dali2rust-api` helpers (`command_envelope`,
+  `dali2rust-contracts` / `dali2rust-views` helpers (`command_envelope`,
   `parse_command_envelope`, the handlers' request DTOs, …); never hand-rolled `postcard`
   bytes or manual re-serialisation.
 - **Production composition only.** The stack under test starts through the same

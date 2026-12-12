@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 
-use crate::bus_codec::SOURCE_ID_UNSPECIFIED;
+use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
 use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::adapter_state::{AdapterHttpState, AdapterSettingsApplyWatch, AdaptersListBody};
+use dali2rust_views::http::adapter_state::{AdapterHttpState, AdapterSettingsApplyWatch, AdaptersListBody};
 use crate::http::dispatcher::CorrelationIdAllocator;
-use crate::http::ha_device::{ha_device_placement, parse_ha_device};
+use dali2rust_views::http::ha_device::{ha_device_placement, parse_ha_device};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_adapter_route_id, parse_json_body,

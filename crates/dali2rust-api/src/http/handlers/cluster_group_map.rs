@@ -6,10 +6,10 @@ use dali2rust_domain::registry::{CLUSTER_NODE_COUNT, GROUP_COUNT, MAX_ADAPTERS};
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
 
-use crate::http::cluster_info_state::{ClusterGroupMap, ClusterInfoHttpState, ClusterInfoSource};
+use dali2rust_views::http::cluster_info_state::{ClusterGroupMap, ClusterInfoHttpState, ClusterInfoSource};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::resource_surface::declare_handler_shell;
-use crate::http::types::HttpResponse;
+use dali2rust_views::http::types::HttpResponse;
 
 use super::common::{json_err, parse_resource_id_param, require_get, write_json_array_items};
 

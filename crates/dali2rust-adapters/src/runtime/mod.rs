@@ -675,7 +675,7 @@ fn bus_wiring(
 
 struct ReadModelArgs {
     version: &'static str,
-    role: Arc<dyn dali2rust_api::http::role::ControllerRolePort>,
+    role: Arc<dyn dali2rust_views::http::role::ControllerRolePort>,
     clock: Arc<dyn dali2rust_platform::clock::Clock>,
     publisher: dali2rust_bus::BusPublisher,
     slots: Arc<dali2rust_api::confirmation_bridge::PendingConfirmationSlots>,
@@ -724,7 +724,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         cluster_inputs,
         cluster_relay,
         firmware: Arc::new(http_bridges::FirmwareBridge::new(args.ota.state, args.firmware_port)),
-        health: Arc::new(dali2rust_api::http::health_state::HealthView::new(
+        health: Arc::new(dali2rust_views::http::health_state::HealthView::new(
             dali2rust_domain::health::HealthService::new(uptime.clone(), args.version),
             Some(args.role),
         )),
@@ -740,7 +740,7 @@ fn mqtt_cluster_ports(booted: &BootedStack, seams: &ClusterSeams) -> dali2rust_m
     dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, commands, info }
 }
 
-struct ClusterCommandGate(Arc<dyn dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState>);
+struct ClusterCommandGate(Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>);
 
 impl dali2rust_mqtt_runtime::ClusterCommandGate for ClusterCommandGate {
     fn command_refusal(&self) -> Option<&'static str> {
@@ -751,8 +751,8 @@ impl dali2rust_mqtt_runtime::ClusterCommandGate for ClusterCommandGate {
 fn cluster_info_bridge(
     store: &Arc<RegistryStore>,
     seams: &ClusterSeams,
-    lamps: Arc<dyn dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState>,
-) -> Arc<dyn dali2rust_api::http::cluster_info_state::ClusterInfoHttpState> {
+    lamps: Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>,
+) -> Arc<dyn dali2rust_views::http::cluster_info_state::ClusterInfoHttpState> {
     let registry = http_bridges::ClusterRegistryPorts {
         settings: Arc::clone(store) as _,
         records: Arc::clone(store) as _,
@@ -782,7 +782,7 @@ fn cluster_relay(
 fn cluster_lamps_bridge(
     store: &Arc<RegistryStore>,
     seams: &ClusterSeams,
-) -> Arc<dyn dali2rust_api::http::cluster_lamps_state::ClusterLampsHttpState> {
+) -> Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState> {
     let own = http_bridges::OwnLampPorts {
         settings: Arc::clone(store) as _,
         lamps: Arc::clone(store) as _,
@@ -796,7 +796,7 @@ fn cluster_lamps_bridge(
 fn cluster_inputs_bridge(
     store: &Arc<RegistryStore>,
     seams: &ClusterSeams,
-) -> Arc<dyn dali2rust_api::http::cluster_inputs_state::ClusterInputsHttpState> {
+) -> Arc<dyn dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState> {
     Arc::new(http_bridges::ClusterInputsBridge {
         settings: Arc::clone(store) as _,
         home_assistant: Arc::clone(store) as _,

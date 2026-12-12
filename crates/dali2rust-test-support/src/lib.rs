@@ -4,6 +4,7 @@ pub mod clock;
 pub mod cluster;
 pub mod fs;
 pub mod ingress_hold;
+pub mod json;
 pub mod net;
 pub mod peer;
 pub mod relay;

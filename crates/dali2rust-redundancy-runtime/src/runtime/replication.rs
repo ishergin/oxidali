@@ -1,4 +1,4 @@
-use dali2rust_api::http::handlers::config_transfer::{
+use dali2rust_views::http::config_transfer::{
     parse_slice_manifest, SliceManifestEntry,
 };
 pub use dali2rust_domain::registry::should_pull;
@@ -177,7 +177,7 @@ use dali2rust_bus::{
 use dali2rust_contracts::msg::{BusEventPayload, RegistrySliceReloadCommand};
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPort};
-use dali2rust_api::http::handlers::health::parse_health_version;
+use dali2rust_views::http::health_state::parse_health_version;
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};

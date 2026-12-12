@@ -8,7 +8,7 @@ from verify_ts_dto_mirror import load_rust, wire_fields
 
 ROOT = Path(__file__).resolve().parent.parent
 
-API = ROOT / "crates/dali2rust-api/src/http"
+API = ROOT / "crates/dali2rust-views/src/http"
 DIAGNOSTICS_DTO = API / "diagnostics_state.rs"
 STATS_DTO = API / "stats_state.rs"
 REDUNDANCY_DTO = API / "redundancy_state.rs"
