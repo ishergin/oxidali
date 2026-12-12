@@ -1455,6 +1455,41 @@ fn late_signals_of_closed_operations_leave_room_for_an_early_one() {
     );
 }
 
+fn flood_unclaimed_signals(publisher: &dali2rust_bus::BusPublisher, tracker: &TrackerHandle, first: u64) {
+    let cap = u64::try_from(MAX_PENDING_CORRELATIONS).expect("a correlation count");
+    for corr in first..first + cap {
+        let api = dali2rust_contracts::msg::Origin::Api;
+        let refused = signal_event_with_origin(corr, OperationWorkerSignal::WorkerFailed, ErrorCode::Conflict, api);
+        publish(publisher, BusChannel::Events, refused);
+    }
+    let parked = || tracker.lock().expect("tracker").pending_worker_signal_correlations() == MAX_PENDING_CORRELATIONS;
+    wait_until(parked, Duration::from_millis(500));
+}
+
+#[test]
+fn a_burst_of_unclaimed_signals_never_crowds_out_an_operations_early_one() {
+    let (publisher, tracker, _host) = spawn_harness();
+    let fence = 44_900u64;
+    publish(&publisher, BusChannel::Commands, begin_envelope(fence, "op-fence-44900", OperationType::Discovery, 600_000));
+    wait_until(|| tail_for(&tracker, "op-fence-44900") == vec![OperationStatus::Accepted], Duration::from_millis(500));
+    flood_unclaimed_signals(&publisher, &tracker, 44_000);
+    let early = 44_999u64;
+    publish(&publisher, BusChannel::Events, signal_event(early, OperationWorkerSignal::WorkerSucceeded, ErrorCode::InvalidJson));
+    publish(&publisher, BusChannel::Events, signal_event(fence, OperationWorkerSignal::WorkerStarted, ErrorCode::InvalidJson));
+    wait_until(|| tail_for(&tracker, "op-fence-44900").last().copied() == Some(OperationStatus::Running), Duration::from_millis(500));
+
+    publish(&publisher, BusChannel::Commands, begin_envelope(early, "op-early-after-burst", OperationType::AttributeRead, 600_000));
+    wait_until(
+        || tail_for(&tracker, "op-early-after-burst").last().copied() == Some(OperationStatus::Succeeded),
+        Duration::from_millis(500),
+    );
+    assert_eq!(
+        tail_for(&tracker, "op-early-after-burst").last().copied(),
+        Some(OperationStatus::Succeeded),
+        "sixteen synchronous outcomes nobody claims must not refuse the 202 operation's own"
+    );
+}
+
 fn rejection_of(command: &dali2rust_contracts::msg::CommandEnvelope) -> BusFrame {
     let rejection = dali2rust_contracts::bus::synthetic_delivery_rejected_envelope(command)
         .expect("the bus builds one for every rejected command");

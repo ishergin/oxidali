@@ -148,10 +148,18 @@ fn pending_cap_reached<V>(map: &PendingMap<V>, workflow_c: u64) -> bool {
     map.len() >= MAX_PENDING_CORRELATIONS && !map.contains_key(&workflow_c)
 }
 
-fn insert_pending_single<V>(map: &mut PendingMap<V>, workflow_c: u64, value: V) {
-    if pending_cap_reached(map, workflow_c) {
+fn make_room<V>(map: &mut PendingMap<V>, workflow_c: u64, evicted: &AtomicU32) {
+    if !pending_cap_reached(map, workflow_c) {
         return;
     }
+    let oldest = map.iter().min_by_key(|(_, entry)| entry.expires_at).map(|(corr, _)| *corr);
+    if oldest.and_then(|corr| map.remove(&corr)).is_some() {
+        evicted.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn insert_pending_single<V>(map: &mut PendingMap<V>, workflow_c: u64, value: V, evicted: &AtomicU32) {
+    make_room(map, workflow_c, evicted);
     map.insert(workflow_c, PendingEntry::new(value));
 }
 
@@ -160,10 +168,9 @@ fn queue_pending_list<V>(
     workflow_c: u64,
     value: V,
     max_per_correlation: usize,
+    evicted: &AtomicU32,
 ) {
-    if pending_cap_reached(map, workflow_c) {
-        return;
-    }
+    make_room(map, workflow_c, evicted);
     let entry = map
         .entry(workflow_c)
         .or_insert_with(|| PendingEntry::new(Vec::new()));
@@ -651,6 +658,10 @@ struct Emitter<'a> {
     counters: &'a OperationTrackerCounters,
 }
 
+fn expired_counter<'a>(out: &Emitter<'a>) -> &'a AtomicU32 {
+    &out.counters.pending_outcomes_expired
+}
+
 fn emit_transition(
     out: &Emitter<'_>,
     inner: &mut OperationTrackerInner,
@@ -973,13 +984,14 @@ fn attach_or_buffer_result<V>(
     workflow_c: u64,
     view: V,
     into_detail: impl FnOnce(V) -> OperationDetailState,
+    evicted: &AtomicU32,
 ) {
     if let Some(op) = guard_active.get_mut(&workflow_c) {
         op.detail = into_detail(view);
         return;
     }
     if !closed.holds(workflow_c) {
-        insert_pending_single(pending, workflow_c, view);
+        insert_pending_single(pending, workflow_c, view, evicted);
     }
 }
 
@@ -987,6 +999,7 @@ fn apply_identify_outcome(
     guard: &mut OperationTrackerInner,
     workflow_c: u64,
     body: &dali2rust_contracts::msg::DaliDeviceIdentifiedEvent,
+    evicted: &AtomicU32,
 ) {
     attach_or_buffer_result(
         &mut guard.active,
@@ -998,6 +1011,7 @@ fn apply_identify_outcome(
             identify_mechanism: identify_mechanism_name(body.mechanism).to_string(),
         },
         OperationDetailState::Identify,
+        evicted,
     );
 }
 
@@ -1005,6 +1019,7 @@ fn apply_address_change_outcome(
     guard: &mut OperationTrackerInner,
     workflow_c: u64,
     body: &dali2rust_contracts::msg::DaliAddressingCompletedEvent,
+    evicted: &AtomicU32,
 ) {
     attach_or_buffer_result(
         &mut guard.active,
@@ -1016,6 +1031,7 @@ fn apply_address_change_outcome(
             new_short_address: body.new_short_address,
         },
         OperationDetailState::AddressChange,
+        evicted,
     );
 }
 
@@ -1023,6 +1039,7 @@ fn apply_replace_device_outcome(
     guard: &mut OperationTrackerInner,
     workflow_c: u64,
     body: &dali2rust_contracts::msg::DaliDeviceReplacedEvent,
+    evicted: &AtomicU32,
 ) {
     attach_or_buffer_result(
         &mut guard.active,
@@ -1037,6 +1054,7 @@ fn apply_replace_device_outcome(
             },
         },
         OperationDetailState::ReplaceDevice,
+        evicted,
     );
 }
 
@@ -1052,6 +1070,7 @@ fn apply_attribute_read_outcomes(
     workflow_c: u64,
     body: &DaliAttributeReadOutcomesEvent,
     origin: Origin,
+    evicted: &AtomicU32,
 ) {
     let view = attribute_read_outcomes_view(body);
     if guard.active.contains_key(&workflow_c) {
@@ -1061,7 +1080,7 @@ fn apply_attribute_read_outcomes(
     if origin.is_background() || guard.closed.holds(workflow_c) {
         return;
     }
-    insert_pending_single(&mut guard.pending_attribute_read, workflow_c, view);
+    insert_pending_single(&mut guard.pending_attribute_read, workflow_c, view, evicted);
 }
 
 fn handle_operation_registry_reset(
@@ -1385,7 +1404,7 @@ fn apply_apply_outcome<F: ApplyFamily>(
 ) {
     let Some(op) = guard.active.get(&workflow_c).cloned() else {
         if !guard.closed.holds(workflow_c) {
-            queue_pending_list(F::pending(guard), workflow_c, body.clone(), MAX_PENDING_OUTCOMES);
+            queue_pending_list(F::pending(guard), workflow_c, body.clone(), MAX_PENDING_OUTCOMES, expired_counter(out));
         }
         return;
     };
@@ -1467,15 +1486,15 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     DaliAttributeReadOutcomesEvent(body) => {
         let mut guard = lock_tracker(state);
-        apply_attribute_read_outcomes(&mut guard, workflow_c, body, origin);
+        apply_attribute_read_outcomes(&mut guard, workflow_c, body, origin, expired_counter(out));
     },
     DaliDeviceIdentifiedEvent(body) => {
         let mut guard = lock_tracker(state);
-        apply_identify_outcome(&mut guard, workflow_c, body);
+        apply_identify_outcome(&mut guard, workflow_c, body, expired_counter(out));
     },
     DaliAddressingCompletedEvent(body) => {
         let mut guard = lock_tracker(state);
-        apply_address_change_outcome(&mut guard, workflow_c, body);
+        apply_address_change_outcome(&mut guard, workflow_c, body, expired_counter(out));
     },
     HomeAssistantDiscoveryPublishedEvent(body) => {
         let mut guard = lock_tracker(state);
@@ -1490,7 +1509,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     DaliDeviceReplacedEvent(body) => {
         let mut guard = lock_tracker(state);
-        apply_replace_device_outcome(&mut guard, workflow_c, body);
+        apply_replace_device_outcome(&mut guard, workflow_c, body, expired_counter(out));
     },
     OperationWorkerSignalEvent(sig) => handle_worker_signal(
         out,
@@ -1535,7 +1554,7 @@ fn apply_cluster_relay_outcome(out: &Emitter<'_>, guard: &mut OperationTrackerIn
     let workflow_c = body.workflow_correlation_id;
     let Some(op) = guard.active.get_mut(&workflow_c).filter(|op| op.op_type == OperationType::ClusterRelay) else {
         if !guard.closed.holds(workflow_c) && !guard.active.contains_key(&workflow_c) {
-            queue_pending_list(pending_cluster_relay_mut(guard), workflow_c, body.clone(), MAX_PENDING_SIGNALS);
+            queue_pending_list(pending_cluster_relay_mut(guard), workflow_c, body.clone(), MAX_PENDING_SIGNALS, expired_counter(out));
         }
         return;
     };
@@ -1593,7 +1612,7 @@ fn apply_worker_signal(
     let Some(op) = guard.active.get(&workflow_c).cloned() else {
         if !origin.is_background() && !guard.closed.holds(workflow_c) {
             let signals = pending_worker_signals_mut(guard);
-            queue_pending_list(signals, workflow_c, sig.clone(), MAX_PENDING_SIGNALS);
+            queue_pending_list(signals, workflow_c, sig.clone(), MAX_PENDING_SIGNALS, expired_counter(out));
         }
         return;
     };
@@ -1870,6 +1889,23 @@ mod tests {
             assert!(record_apply_outcome::<GroupApplyAccumulator>(&mut detail, &body));
         }
         assert_eq!(lamps(&detail), (vec![1], vec![2, 3]));
+    }
+
+    #[test]
+    fn a_full_pending_map_lets_the_oldest_entry_go_for_the_newest() {
+        let evicted = AtomicU32::new(0);
+        let mut map: PendingMap<u8> = HashMap::new();
+        let cap = u64::try_from(MAX_PENDING_CORRELATIONS).expect("a correlation count");
+        for corr in 0..cap {
+            insert_pending_single(&mut map, corr, 0, &evicted);
+            if let Some(entry) = map.get_mut(&corr) {
+                entry.expires_at -= Duration::from_millis(cap - corr);
+            }
+        }
+        insert_pending_single(&mut map, cap, 1, &evicted);
+        assert_eq!(map.len(), MAX_PENDING_CORRELATIONS);
+        assert!(map.contains_key(&cap) && !map.contains_key(&0), "the newest stays, the oldest goes");
+        assert_eq!(evicted.load(Ordering::Relaxed), 1);
     }
 
     #[test]
