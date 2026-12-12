@@ -590,3 +590,13 @@ fn a_glance_carries_the_split_pair_the_status_reports() {
     assert!(state.roster(later, TIMING).faults().split_pair);
     assert_eq!(glance, PresenceGlance { mode: OwnMode::Running, node: 0, heard: 0, known: 0, split_pair: true });
 }
+
+#[test]
+fn a_running_node_reports_its_block_settled_only_while_the_sender_says_so() {
+    let (presence, _) = running_face(false);
+    assert_eq!(presence.own_status().block, BlockState::Listening);
+    presence.note_block_settled(true);
+    assert_eq!(presence.own_status().block, BlockState::Settled);
+    presence.note_block_settled(false);
+    assert_eq!(presence.own_status().block, BlockState::Listening);
+}
