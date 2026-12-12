@@ -12,6 +12,8 @@ const HEIGHT: usize = 64;
 const PAGES: usize = HEIGHT / 8;
 const BUF_SIZE: usize = WIDTH * PAGES;
 const I2C_TIMEOUT_MS: u32 = 100;
+const CONTROL_COMMANDS: u8 = 0x00;
+const CONTROL_DATA: u8 = 0x40;
 const ROW_PITCH: u32 = 9;
 const ROW_H: u32 = 9;
 const BAR_W: u32 = 54;
@@ -36,7 +38,7 @@ pub struct Ssd1306Display<'a> {
     address: u8,
     upside_down: bool,
     buffer: [u8; BUF_SIZE],
-    page_buf: [u8; 1 + WIDTH],
+    i2c_buf: [u8; 1 + WIDTH],
 }
 
 impl<'a> Ssd1306Display<'a> {
@@ -46,32 +48,27 @@ impl<'a> Ssd1306Display<'a> {
             address: dali2rust_domain::registry::DisplaySettingsView::I2C_ADDRESSES[0],
             upside_down: false,
             buffer: [0u8; BUF_SIZE],
-            page_buf: [0x40u8; 1 + WIDTH],
+            i2c_buf: [CONTROL_DATA; 1 + WIDTH],
         }
     }
 
     fn send_commands(&mut self, cmds: &[u8]) -> Result<(), DisplayError> {
-        let mut buf = [0u8; 64];
-        if cmds.len() + 1 > buf.len() {
-            log::error!(
-                "SSD1306: command buffer overflow, {} commands + 1 > {}",
-                cmds.len(),
-                buf.len()
-            );
+        let Some(body) = self.i2c_buf.get_mut(1..=cmds.len()) else {
+            log::error!("SSD1306: command buffer overflow, {} commands + 1 > {}", cmds.len(), 1 + WIDTH);
             return Ok(());
-        }
-        buf[0] = 0x00;
-        buf[1..=cmds.len()].copy_from_slice(cmds);
-        self.i2c
-            .write(self.address, &buf[..=cmds.len()], I2C_TIMEOUT_MS)?;
+        };
+        body.copy_from_slice(cmds);
+        self.i2c_buf[0] = CONTROL_COMMANDS;
+        self.i2c.write(self.address, &self.i2c_buf[..=cmds.len()], I2C_TIMEOUT_MS)?;
         Ok(())
     }
 
     fn send_page_data(&mut self, page: usize) -> Result<(), DisplayError> {
         self.send_commands(&[0xB0 | (page as u8), 0x00, 0x10])?;
 
-        self.page_buf[1..].copy_from_slice(&self.buffer[page * WIDTH..(page + 1) * WIDTH]);
-        self.i2c.write(self.address, &self.page_buf, I2C_TIMEOUT_MS)?;
+        self.i2c_buf[0] = CONTROL_DATA;
+        self.i2c_buf[1..].copy_from_slice(&self.buffer[page * WIDTH..(page + 1) * WIDTH]);
+        self.i2c.write(self.address, &self.i2c_buf, I2C_TIMEOUT_MS)?;
         Ok(())
     }
 
