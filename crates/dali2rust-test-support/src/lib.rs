@@ -34,7 +34,7 @@ pub use peer::FakePeerController;
 pub use role::ActiveRole;
 pub use relay::{NeighbourTable, ScriptedAnswer, ScriptedFetch, SeenRequest};
 pub use slices::{FailingSliceWrite, HeldSliceWrite, UnreadableSlices};
-pub use wire::{SharedWire, Speaker, WireFrame, WireTap};
+pub use wire::{SharedWire, Speaker, WireFrame, WireTap, UNPACED_SETTLE_US};
 pub use sync::{
     await_counter_u32, await_counter_u64, recv_with_deadline, remains_false_for,
     spin_until, try_wait_until, wait_for_tcp_ready, wait_until,

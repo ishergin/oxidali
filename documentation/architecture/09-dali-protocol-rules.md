@@ -18,7 +18,7 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
 - Types hold the split: product code depends on `DaliProductController`; only the worker
   and diagnostics use `DaliApplicationController`, which adds `send_raw`.
 - A 24-bit Part 103 frame is its own payload shape, worker branch and
-  `DaliTransport::exchange_frame24`, never an overload of the 16-bit `wire_address` +
+  `exchange_frame24_with_settle`, never an overload of the 16-bit `wire_address` +
   `command` pair.
 
 ## Priority and yielding

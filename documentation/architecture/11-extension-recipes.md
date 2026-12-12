@@ -35,7 +35,7 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
 1. The frame lives in `dali2rust-domain::dali::dev103` (`Device103Command` or an
    instance command, `ForwardFrame24`, typed addresses and operands).
 2. It executes in `DaliWorker` (`dali_worker/dev103.rs`, `executor/dev103*.rs`) through
-   `DaliTransport::exchange_frame24`; never as `wire_address` + `command`.
+   `DaliTransport::exchange_frame24_with_settle`; never as `wire_address` + `command`.
 3. Operands use the typed forms (`ShortAddressOperand`, `InitialiseScope103`), a DTR0
    operand is proved by an addressed read-back, and every read-back goes through
    `verify_readback`.

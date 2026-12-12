@@ -60,8 +60,6 @@ const TX_DOUBLE_HALF_BIT_MIN_US: u32 = 800;
 const TX_DOUBLE_HALF_BIT_MAX_US: u32 = 866;
 const TX_HALF_BIT_US: u32 = PHY_TICK_US * TX_HALF_BIT_TICKS;
 const TX_DOUBLE_HALF_BIT_US: u32 = TX_HALF_BIT_US * 2;
-const DEFAULT_IDLE_SETTLE_US: u32 =
-    dali2rust_domain::dali::ses::session::DaliPriority::Configuration.min_settle_us();
 
 const SESSION_TIMEOUT_MS: u64 = 500;
 const CANCEL_ACK_TIMEOUT_MS: u64 = 10;
@@ -914,14 +912,6 @@ impl EspIdfDaliTransport {
 impl DaliTransport for EspIdfDaliTransport {
     type Error = EspIdfDaliError;
 
-    fn exchange_frame24(
-        &mut self,
-        frame: [u8; 3],
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        self.exchange_frame24_with_settle(frame, expects_backward, DEFAULT_IDLE_SETTLE_US)
-    }
-
     fn exchange_frame24_with_settle(
         &mut self,
         frame: [u8; 3],
@@ -960,34 +950,6 @@ impl DaliTransport for EspIdfDaliTransport {
         true
     }
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        match self.exchange_frame_with_settle(frame, false, DEFAULT_IDLE_SETTLE_US)? {
-            TransferOutcome::NoAnswer => Ok(()),
-            TransferOutcome::Collision => Err(EspIdfDaliError::Other("DALI TX collision")),
-            TransferOutcome::BusBusy => Err(EspIdfDaliError::Other("DALI bus busy")),
-            TransferOutcome::ForeignInWindow
-            | TransferOutcome::CorruptedInWindow
-            | TransferOutcome::Answer(_) => Err(EspIdfDaliError::Other(
-                "unexpected non-query exchange outcome",
-            )),
-        }
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        let p = self.inner;
-        let _exchange_id = Self::prepare_session_exchange(p)?;
-        let res = match Self::do_receive_backward_outcome(p, None, WindowId::NONE)? {
-            TransferOutcome::Answer(backward) => Ok(Some(backward)),
-            TransferOutcome::NoAnswer
-            | TransferOutcome::ForeignInWindow
-            | TransferOutcome::CorruptedInWindow => Ok(None),
-            TransferOutcome::Collision | TransferOutcome::BusBusy => {
-                Err(EspIdfDaliError::Other("unexpected receive-only outcome"))
-            }
-        };
-        res
-    }
-
     fn set_observed_frame_sender(&mut self, sender: dali2rust_platform::dali::ObservedFrameSender) {
         let _ = self.inner.get().observed_tx.set(sender);
     }
@@ -1009,14 +971,6 @@ impl DaliTransport for EspIdfDaliTransport {
 
     fn set_bus_unit_identity(&mut self, identity: dali2rust_platform::bus_unit::BusUnitIdentity) {
         let _ = self.inner.get().bus_unit_identity.set(identity);
-    }
-
-    fn exchange_frame(
-        &mut self,
-        frame: u16,
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Self::Error> {
-        self.exchange_frame_with_settle(frame, expects_backward, DEFAULT_IDLE_SETTLE_US)
     }
 
     fn exchange_frame_with_settle(

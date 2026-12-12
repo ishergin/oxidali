@@ -946,14 +946,6 @@ struct TimeAdvancingTransport {
 impl DaliTransport for TimeAdvancingTransport {
     type Error = <MockDaliTransport as DaliTransport>::Error;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        self.inner.send_forward_frame(frame)
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        self.inner.receive_backward_frame()
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,
@@ -1764,12 +1756,13 @@ struct UnsentFrame24Transport {
 impl DaliTransport for UnsentFrame24Transport {
     type Error = <MockDaliTransport as DaliTransport>::Error;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        self.inner.send_forward_frame(frame)
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        self.inner.receive_backward_frame()
+    fn exchange_frame_with_settle(
+        &mut self,
+        frame: u16,
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Self::Error> {
+        self.inner.exchange_frame_with_settle(frame, expects_backward, min_idle_us)
     }
 
     fn exchange_frame24_with_settle(
@@ -1879,12 +1872,13 @@ impl ScriptedFrame24Transport {
 impl DaliTransport for ScriptedFrame24Transport {
     type Error = <MockDaliTransport as DaliTransport>::Error;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        self.inner.send_forward_frame(frame)
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        self.inner.receive_backward_frame()
+    fn exchange_frame_with_settle(
+        &mut self,
+        frame: u16,
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Self::Error> {
+        self.inner.exchange_frame_with_settle(frame, expects_backward, min_idle_us)
     }
 
     fn exchange_frame24_with_settle(

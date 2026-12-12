@@ -18,8 +18,8 @@ replaceable as the product develops without touching the engine.
 ### Wire and commands
 
 - **24-bit frames are a capability of the one transport.** `DaliTransport` has
-  `exchange_frame24` (defaulted to refuse, so a transport without a 24-bit path answers
-  `transport_unsupported_24bit`). There is one wire, one PHY, one command cell and one
+  `exchange_frame24_with_settle` (defaulted to refuse, so a transport without a 24-bit
+  path answers `transport_unsupported_24bit`). There is one wire, one PHY, one command cell and one
   collision domain, so arbitration between 16- and 24-bit traffic stays a property of the
   single bus owner: `DaliWorker` is the only task that transmits, and 24-bit frames are
   full session citizens — priority, transactions and yields

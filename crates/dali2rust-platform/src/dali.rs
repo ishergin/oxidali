@@ -550,51 +550,20 @@ pub enum Frame24Error<E> {
 pub trait DaliTransport {
     type Error: core::fmt::Debug;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error>;
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error>;
-
-    fn exchange_frame(
-        &mut self,
-        frame: u16,
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Self::Error> {
-        self.send_forward_frame(frame)?;
-        if !expects_backward {
-            return Ok(TransferOutcome::NoAnswer);
-        }
-        Ok(match self.receive_backward_frame()? {
-            Some(backward) => TransferOutcome::Answer(backward),
-            None => TransferOutcome::NoAnswer,
-        })
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,
         expects_backward: bool,
         min_idle_us: u32,
-    ) -> Result<TransferOutcome, Self::Error> {
-        let _ = min_idle_us;
-        self.exchange_frame(frame, expects_backward)
-    }
-
-    fn exchange_frame24(
-        &mut self,
-        _frame: [u8; 3],
-        _expects_backward: bool,
-    ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        Err(Frame24Error::Unsupported)
-    }
+    ) -> Result<TransferOutcome, Self::Error>;
 
     fn exchange_frame24_with_settle(
         &mut self,
-        frame: [u8; 3],
-        expects_backward: bool,
-        min_idle_us: u32,
+        _frame: [u8; 3],
+        _expects_backward: bool,
+        _min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        let _ = min_idle_us;
-        self.exchange_frame24(frame, expects_backward)
+        Err(Frame24Error::Unsupported)
     }
 
     fn supports_frame24(&self) -> bool {

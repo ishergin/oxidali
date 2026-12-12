@@ -558,23 +558,20 @@ mod memory_bank_contention {
     impl DaliTransport for Disturbed {
         type Error = Infallible;
 
-        fn send_forward_frame(&mut self, frame: u16) -> Result<(), Infallible> {
-            self.sim.send_forward_frame(frame)
-        }
-
-        fn receive_backward_frame(&mut self) -> Result<Option<u8>, Infallible> {
-            self.sim.receive_backward_frame()
-        }
-
-        fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Infallible> {
+        fn exchange_frame_with_settle(
+            &mut self,
+            frame: u16,
+            expects_backward: bool,
+            min_idle_us: u32,
+        ) -> Result<TransferOutcome, Infallible> {
             if frame != read_location() || self.sim.fleet().memory_pointer() != self.at {
-                return self.sim.exchange_frame(frame, expects_backward);
+                return self.sim.exchange_frame_with_settle(frame, expects_backward, min_idle_us);
             }
             match self.disturbance {
                 Disturbance::BusBusy => Ok(TransferOutcome::BusBusy),
                 Disturbance::Silence => Ok(TransferOutcome::NoAnswer),
                 Disturbance::ForeignPointer => {
-                    let answered = self.sim.exchange_frame(frame, expects_backward);
+                    let answered = self.sim.exchange_frame_with_settle(frame, expects_backward, min_idle_us);
                     self.sim.fleet_mut().exchange(foreign_pointer(), false);
                     answered
                 }

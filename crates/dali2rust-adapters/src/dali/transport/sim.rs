@@ -289,17 +289,6 @@ const EVENT_FILTER_BUTTON_EDGES: u8 = 0x03;
 impl DaliTransport for SimDaliTransport {
     type Error = Infallible;
 
-    fn exchange_frame24(
-        &mut self,
-        frame: [u8; 3],
-        expects_backward: bool,
-    ) -> Result<
-        dali2rust_platform::dali::TransferOutcome,
-        dali2rust_platform::dali::Frame24Error<Self::Error>,
-    > {
-        self.exchange_frame24_with_settle(frame, expects_backward, 0)
-    }
-
     fn exchange_frame24_with_settle(
         &mut self,
         frame: [u8; 3],
@@ -336,23 +325,6 @@ impl DaliTransport for SimDaliTransport {
         self.wire.set_identity(&identity);
     }
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        let _ = self.record_and_exchange(frame, false, 0);
-        Ok(())
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        Ok(None)
-    }
-
-    fn exchange_frame(
-        &mut self,
-        frame: u16,
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Self::Error> {
-        Ok(self.record_and_exchange(frame, expects_backward, 0))
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,
@@ -370,6 +342,7 @@ impl DaliTransport for SimDaliTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_test_support::UNPACED_SETTLE_US;
 
     #[test]
     fn a_button_press_reaches_the_observed_channel() {
@@ -424,7 +397,7 @@ mod tests {
             gear.level = level;
         }
         let outcomes: Vec<TransferOutcome> =
-            (0..ASKS).map(|_| match sim.exchange_frame(QUERY_ACTUAL_LEVEL_SA3, true) {
+            (0..ASKS).map(|_| match sim.exchange_frame_with_settle(QUERY_ACTUAL_LEVEL_SA3, true, UNPACED_SETTLE_US) {
                 Ok(outcome) => outcome,
                 Err(never) => match never {},
             }).collect();
@@ -452,11 +425,11 @@ mod tests {
         let counters = Arc::new(DaliWireCounters::default());
         sim.set_wire_counters(Arc::clone(&counters));
 
-        let _ = sim.exchange_frame(0xFE80, false);
+        let _ = sim.exchange_frame_with_settle(0xFE80, false, UNPACED_SETTLE_US);
         assert_eq!(counters.wire_ticks_tx.load(Relaxed), FORWARD16_TICKS);
         assert_eq!(counters.wire_ticks_active.load(Relaxed), FORWARD16_TICKS);
 
-        let outcome = sim.exchange_frame(0x0190, true);
+        let outcome = sim.exchange_frame_with_settle(0x0190, true, UNPACED_SETTLE_US);
         assert!(matches!(outcome, Ok(TransferOutcome::Answer(_))), "{outcome:?}");
         assert_eq!(counters.wire_ticks_tx.load(Relaxed), 2 * FORWARD16_TICKS);
         assert_eq!(
@@ -464,7 +437,7 @@ mod tests {
             2 * FORWARD16_TICKS + BACKWARD8_TICKS
         );
 
-        let _ = sim.exchange_frame24([0xFF, 0xFE, 0x00], false);
+        let _ = sim.exchange_frame24_with_settle([0xFF, 0xFE, 0x00], false, UNPACED_SETTLE_US);
         assert_eq!(
             counters.wire_ticks_tx.load(Relaxed),
             2 * FORWARD16_TICKS + FORWARD24_TICKS

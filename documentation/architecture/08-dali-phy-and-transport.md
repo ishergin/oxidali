@@ -209,9 +209,9 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - `EspIdfDaliTransport` is the interrupt-backed one. `MockDaliTransport` scripts outcomes
   for tests and models order, not timing. `SimDaliTransport` runs the gear model for the
   dev server and implements the observed-frame seam.
-- 24-bit frames are a capability of the one transport (`exchange_frame24`); the trait's
-  default refuses, and a Part 103 operation on such a transport fails with
-  `transport_unsupported_24bit`. `honours_settle()` says whether `min_idle_us` is
+- 24-bit frames are a capability of the one transport
+  (`exchange_frame24_with_settle`); the trait's default refuses, and a Part 103 operation
+  on such a transport fails with `transport_unsupported_24bit`. `honours_settle()` says whether `min_idle_us` is
   enforced rather than dropped.
 
 ## Wire counters and the late-tick probe
