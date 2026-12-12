@@ -44,6 +44,7 @@ impl HardwareDisplay {
 pub(crate) struct PanelDriver {
     applied: Option<PanelSetup>,
     logged: Option<(PanelSetup, bool)>,
+    unlogged: Option<(PanelSetup, bool)>,
     powered: Option<bool>,
     lit: Option<u8>,
     drawn: [u64; SCREEN_ROWS],
@@ -61,6 +62,7 @@ impl PanelDriver {
         Self {
             applied: None,
             logged: None,
+            unlogged: None,
             powered: None,
             lit: None,
             drawn: [0; SCREEN_ROWS],
@@ -148,7 +150,7 @@ impl PanelDriver {
         }
         self.leave_lit_address(hardware, setup);
         let answered = hardware.with_panel(|panel| panel.configure(setup));
-        self.log_set_up(hardware, setup, answered);
+        self.note_set_up(hardware, setup, answered);
         self.applied = answered.then_some(setup);
         self.powered = answered.then_some(false);
         if answered {
@@ -165,11 +167,18 @@ impl PanelDriver {
         }
     }
 
-    fn log_set_up(&mut self, hardware: &HardwareDisplay, setup: PanelSetup, answered: bool) {
+    fn note_set_up(&mut self, hardware: &HardwareDisplay, setup: PanelSetup, answered: bool) {
         if !hardware.is_panel() || self.logged == Some((setup, answered)) {
             return;
         }
         self.logged = Some((setup, answered));
+        self.unlogged = Some((setup, answered));
+    }
+
+    pub(crate) fn log_set_up(&mut self) {
+        let Some((setup, answered)) = self.unlogged.take() else {
+            return;
+        };
         if answered {
             log::info!("display: panel set up at 0x{:02X}", setup.i2c_address);
         } else {

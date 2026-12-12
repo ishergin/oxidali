@@ -269,6 +269,7 @@ pub fn render(state: &ScreenState) -> ScreenLines {
     std::array::from_fn(|row| render_row(state, row))
 }
 
+#[inline(never)]
 fn row_address(state: &ScreenState) -> ScreenRow {
     let Some(ip) = state.ip else {
         return ScreenRow {
@@ -305,6 +306,7 @@ fn role_and_uptime(role: char, uptime_s: u32) -> TargetTag {
     TargetTag::from_fmt(format_args!("{role}{}", fmt_uptime(uptime_s).as_str()))
 }
 
+#[inline(never)]
 fn row_devices(state: &ScreenState) -> ScreenRow {
     let s = state.sample;
     let online = s.gear_known.saturating_sub(s.gear_unreachable);
@@ -321,6 +323,7 @@ fn row_devices(state: &ScreenState) -> ScreenRow {
     }
 }
 
+#[inline(never)]
 fn row_bus(state: &ScreenState) -> ScreenRow {
     if !state.sample.adapter_enabled {
         return ScreenRow { text: clip("BUS  DISABLED"), invert: true, bar: None, spark: true };
@@ -373,6 +376,7 @@ fn poll_text(poller: &PollerLine) -> RowText {
     RowText::from_fmt(format_args!("POLL {secs}S {verdict}"))
 }
 
+#[inline(never)]
 fn row_services(state: &ScreenState) -> ScreenRow {
     let poll = poll_text(&state.poller);
     if state.sample.persistence_failed > 0 {
@@ -399,6 +403,7 @@ fn input_who(last: &InputLine) -> TargetTag {
     }
 }
 
+#[inline(never)]
 fn row_input(state: &ScreenState) -> ScreenRow {
     let Some(ref last) = state.last_input else {
         return ScreenRow::text(clip("IN   --"));
@@ -407,6 +412,7 @@ fn row_input(state: &ScreenState) -> ScreenRow {
     ScreenRow::text(RowText::from_fmt(format_args!("IN   {who} {}", last.what)))
 }
 
+#[inline(never)]
 fn row_live(state: &ScreenState) -> ScreenRow {
     if let Some(ref op) = state.operation {
         return operation_row(op);
