@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use dali2rust_bsp::esp_thread;
+use dali2rust_bsp::stack_probe::StackLowWater;
 use dali2rust_bsp::std_thread_stack;
 use dali2rust_bus::{recv_then_drain, BusFrame, BusSubscriberRx, WorkerTurn};
 use dali2rust_contracts::msg::{
@@ -597,6 +598,9 @@ fn aged<T>(
     Some(line)
 }
 
+static WORKER_STACK: StackLowWater =
+    StackLowWater::new("display_worker", std_thread_stack::DISPLAY_WORKER);
+
 pub fn spawn_display_worker(
     ev: BusSubscriberRx,
     source: Arc<dyn DisplaySource>,
@@ -658,8 +662,10 @@ impl Worker {
             (&mut self.tick, &self.facts, &mut self.panel, &self.hardware);
         self.view.with_state(|state| {
             tick.fill(state, facts, sample, now);
+            WORKER_STACK.note("fill");
             state.page = panel.turn_page(sample.display.pages_mask, now);
             panel.drive(hardware, state, facts.activity_seq, now);
+            WORKER_STACK.note("drive");
         });
         sample.display.enabled
     }
@@ -676,6 +682,7 @@ fn render_gap(live: bool) -> Duration {
 fn consume(facts: &mut Facts, adapter: u8, frame: &BusFrame) {
     if let BusFrame::Event(arc) = frame {
         dispatch_display_event(&arc.payload, facts, &adapter, arc.meta.correlation_id);
+        WORKER_STACK.note(frame.payload_name());
     }
 }
 
