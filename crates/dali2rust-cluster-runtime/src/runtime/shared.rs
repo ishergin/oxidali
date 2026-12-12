@@ -43,6 +43,29 @@ impl BlockState {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum NumberStanding {
+    #[default]
+    Kept,
+    Yielded,
+    HeldBy([u8; 6]),
+}
+
+impl NumberStanding {
+    #[must_use]
+    pub const fn yields(self) -> bool {
+        !matches!(self, Self::Kept)
+    }
+
+    #[must_use]
+    pub const fn holder(self) -> Option<[u8; 6]> {
+        match self {
+            Self::HeldBy(mac) => Some(mac),
+            Self::Kept | Self::Yielded => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OwnStatus {
     pub mode: OwnMode,
@@ -52,8 +75,7 @@ pub struct OwnStatus {
     pub boot_epoch: Option<u32>,
     pub wire_owner: WireOwner,
     pub faults: OwnFaults,
-    pub held_by: Option<[u8; 6]>,
-    pub yields_number: bool,
+    pub number: NumberStanding,
     pub block: BlockState,
     pub face: ClusterFace,
 }
@@ -504,8 +526,7 @@ impl PresenceState {
             boot_epoch,
             wire_owner: roster.wire_owner(),
             faults,
-            held_by: roster.rival().filter(|_| waiting).map(|board| board.mac),
-            yields_number: waiting || (faults.split_pair && roster.split_partner_keeps_number()),
+            number: number_standing(roster, waiting, faults.split_pair),
             block: block_state(self.mode, faults.split_pair, settled),
             face: self.face(roster),
         }
@@ -561,6 +582,14 @@ impl ClusterFaceReadPort for ClusterPresence {
         let state = self.lock();
         let named = state.mode != OwnMode::Off;
         named.then(|| ClusterIdentity { tag: state.own.cluster_tag, name: state.own.cluster_name.as_str().to_owned() })
+    }
+}
+
+fn number_standing(roster: &Roster<'_>, waiting: bool, split_pair: bool) -> NumberStanding {
+    match roster.rival().filter(|_| waiting) {
+        Some(board) => NumberStanding::HeldBy(board.mac),
+        None if waiting || (split_pair && roster.split_partner_keeps_number()) => NumberStanding::Yielded,
+        None => NumberStanding::Kept,
     }
 }
 

@@ -34,4 +34,6 @@ pub use sender::{
 };
 pub use standing::{own_standing, HomeReads, RecordStanding};
 pub use wire_groups::ClusterWireGroups;
-pub use shared::{BlockState, ClusterPresence, ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus, PresenceGlance};
+pub use shared::{
+    BlockState, ClusterPresence, ClusterPresenceReadPort, IgnoredView, NodeView, NumberStanding, OwnStatus, PresenceGlance,
+};
