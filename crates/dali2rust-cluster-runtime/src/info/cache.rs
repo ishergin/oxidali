@@ -215,7 +215,7 @@ pub(crate) fn placed_set() -> PsramBox<InfoSet> {
 }
 
 unsafe fn init_node(node: *mut NodeInfo) {
-    // SAFETY: the caller hands a place of `NodeInfo`; the pager initialises its own fields in place, then `behind` is written.
+    // SAFETY: a place of `NodeInfo`; the pager writes its own fields, then `behind` is written once.
     unsafe {
         Pager::init(ptr::addr_of_mut!((*node).pages));
         ptr::addr_of_mut!((*node).behind).write(false);

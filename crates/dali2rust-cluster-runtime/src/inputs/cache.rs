@@ -237,7 +237,7 @@ pub(crate) fn placed_input_cache() -> PsramBox<InputCache> {
 }
 
 unsafe fn init_node(node: *mut NodeInputs) {
-    // SAFETY: the caller hands a place of `NodeInputs`; the pager initialises its own fields in place, then the rest is written once.
+    // SAFETY: a place of `NodeInputs`; the pager writes its own fields, then the rest is written once.
     unsafe {
         Pager::init(ptr::addr_of_mut!((*node).pages));
         ptr::addr_of_mut!((*node).applied).write(None);
