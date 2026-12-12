@@ -1,6 +1,6 @@
 use core::ptr;
 use core::time::Duration;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use esp_idf_svc::hal::gpio::{Input, Output, PinDriver, Pull};
@@ -163,7 +163,7 @@ fn in_reg(pin: u8) -> (*const u32, u32) {
 struct TransportInner {
     isr: PhyIsrCore,
     timer: gptimer_handle_t,
-    intr: intr_handle_t,
+    intr: AtomicPtr<esp_idf_svc::sys::intr_handle_data_t>,
     alarm_isr: PhyAlarmIsr,
     _tx_pin: PinDriver<'static, Output>,
     _rx_pin: PinDriver<'static, Input>,
@@ -180,6 +180,22 @@ struct TransportInner {
     answer_inputs:
         std::sync::OnceLock<Arc<dali2rust_platform::arbitration::AnswerInputs>>,
     bus_unit_identity: std::sync::OnceLock<dali2rust_platform::bus_unit::BusUnitIdentity>,
+}
+
+#[derive(Clone, Copy)]
+struct Inner(*mut TransportInner);
+
+impl Inner {
+    /// # Safety
+    /// `raw` is fully built, every plain field written, and is freed only after this `Inner` is gone.
+    unsafe fn new(raw: *mut TransportInner) -> Self {
+        Self(raw)
+    }
+
+    fn get(&self) -> &TransportInner {
+        // SAFETY: `new`'s contract; after it the block changes only in atomics, `OnceLock`s and ISR cells.
+        unsafe { &*self.0 }
+    }
 }
 
 fn new_phy_timer(level: PhyIsrLevel) -> Result<gptimer_handle_t, EspError> {
@@ -247,7 +263,7 @@ unsafe fn start_phy_timer_driver(inner: *mut TransportInner) -> Result<(), EspEr
 }
 
 pub struct EspIdfDaliTransport {
-    inner: *mut TransportInner,
+    inner: Inner,
     sniffer_stop: Arc<AtomicBool>,
     sniffer: Option<std::thread::JoinHandle<()>>,
 }
@@ -268,13 +284,13 @@ impl From<EspError> for EspIdfDaliError {
 }
 
 struct LiveWindow {
-    inner: *mut TransportInner,
+    inner: Inner,
     window: WindowId,
     deadline: std::time::Instant,
 }
 
 impl LiveWindow {
-    fn settling(inner: *mut TransportInner, window: WindowId) -> Self {
+    fn settling(inner: Inner, window: WindowId) -> Self {
         let bound = u64::from(BUS_POWER_DOWN_TICKS) * u64::from(PHY_TICK_US);
         let deadline = std::time::Instant::now() + Duration::from_micros(bound);
         Self { inner, window, deadline }
@@ -287,13 +303,11 @@ impl BackwardWindow for LiveWindow {
     }
 
     fn reception_began(&self) -> Option<u8> {
-        // SAFETY: `inner` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*self.inner).isr.session_rx_started(self.window) }
+        self.inner.get().isr.session_rx_started(self.window)
     }
 
     fn bus_failure_flags(&self) -> u32 {
-        // SAFETY: `inner` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*self.inner).isr.bus_failure_flags() }
+        self.inner.get().isr.bus_failure_flags()
     }
 
     fn frame_active(&self) -> bool {
@@ -305,13 +319,12 @@ impl BackwardWindow for LiveWindow {
     }
 
     fn close(&mut self) -> WindowClose {
-        // SAFETY: `inner` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*self.inner).isr.close_backward_window(self.window) }
+        self.inner.get().isr.close_backward_window(self.window)
     }
 }
 
 fn log_backward_timeout_and_clear(
-    p: *mut TransportInner,
+    p: Inner,
     window_was_open: bool,
     window: WindowId,
 ) -> TransferOutcome {
@@ -334,10 +347,9 @@ fn log_backward_timeout_and_clear(
     }
 }
 
-fn log_incomplete_reception(p: *mut TransportInner, waited_ms: u64, rx_pre_idle: u8) {
-    // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
+fn log_incomplete_reception(p: Inner, waited_ms: u64, rx_pre_idle: u8) {
     let (idle_ticks, failure_flags) =
-        unsafe { ((*p).isr.idle_ticks(), (*p).isr.bus_failure_flags()) };
+        (p.get().isr.idle_ticks(), p.get().isr.bus_failure_flags());
     let (cause, verdict) = match backward_timing(rx_pre_idle) {
         BackwardTiming::TooEarly => (
             BackwardCause::EarlyRejected,
@@ -370,7 +382,7 @@ impl EspIdfDaliTransport {
     }
 
     fn wait_for_notification_or_deadline(
-        p: *mut TransportInner,
+        p: Inner,
         deadline: std::time::Instant,
     ) -> bool {
         let now = std::time::Instant::now();
@@ -381,8 +393,7 @@ impl EspIdfDaliTransport {
         let step = remaining.min(Duration::from_millis(u64::from(SESSION_POLL_MS)));
         let step_ms = u32::try_from(step.as_millis()).unwrap_or(u32::MAX);
         if !dali2rust_platform::dali::sleep_parks_the_task(step_ms, TICK_MS) {
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            if let Some(w) = unsafe { (*p).wire_counters.get() } {
+            if let Some(w) = p.get().wire_counters.get() {
                 w.session_poll_spins.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -391,71 +402,52 @@ impl EspIdfDaliTransport {
         true
     }
 
-    fn take_session_event(p: *mut TransportInner) -> Option<SessionEvent> {
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*p).isr.pop_session_event() }
+    fn take_session_event(p: Inner) -> Option<SessionEvent> {
+        p.get().isr.pop_session_event()
     }
 
-    fn drain_session_events(p: *mut TransportInner) {
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe {
-            while (*p).isr.pop_any_session_event().is_some() {}
-            let dropped = (*p).isr.take_session_dropped();
-            if dropped > 0 {
-                log::warn!("DALI PHY session: {dropped} event(s) dropped");
-            }
+    fn drain_session_events(p: Inner) {
+        while p.get().isr.pop_any_session_event().is_some() {}
+        let dropped = p.get().isr.take_session_dropped();
+        if dropped > 0 {
+            log::warn!("DALI PHY session: {dropped} event(s) dropped");
         }
     }
 
-    fn prepare_session_exchange(p: *mut TransportInner) -> Result<ExchangeId, EspIdfDaliError> {
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        let pending = unsafe { (*p).cancel_unacknowledged.load(Ordering::Acquire) };
+    fn prepare_session_exchange(p: Inner) -> Result<ExchangeId, EspIdfDaliError> {
+        let pending = p.get().cancel_unacknowledged.load(Ordering::Acquire);
         if pending != 0 {
             let cancelled = ExchangeId(pending);
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            if !unsafe { (*p).isr.cancellation_acknowledged(cancelled) } {
+            if !p.get().isr.cancellation_acknowledged(cancelled) {
                 return Err(EspIdfDaliError::Other(
                     "DALI TX cancellation acknowledgement pending",
                 ));
             }
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            unsafe {
-                (*p).cancel_unacknowledged.store(0, Ordering::Release);
-            }
+            p.get().cancel_unacknowledged.store(0, Ordering::Release);
         }
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        let exchange_id = unsafe { (*p).isr.begin_exchange() };
+        let exchange_id = p.get().isr.begin_exchange();
         Self::drain_session_events(p);
         Ok(exchange_id)
     }
 
-    fn cancel_current_exchange(p: *mut TransportInner) -> Result<(), EspIdfDaliError> {
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        let exchange_id = unsafe { (*p).isr.current_exchange() };
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe {
-            (*p).cancel_unacknowledged
-                .store(exchange_id.0, Ordering::Release);
-        }
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*p).isr.cancel_exchange(exchange_id) };
+    fn cancel_current_exchange(p: Inner) -> Result<(), EspIdfDaliError> {
+        let exchange_id = p.get().isr.current_exchange();
+        p.get().cancel_unacknowledged
+            .store(exchange_id.0, Ordering::Release);
+        p.get().isr.cancel_exchange(exchange_id);
         let deadline = std::time::Instant::now() + Duration::from_millis(CANCEL_ACK_TIMEOUT_MS);
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        while !unsafe { (*p).isr.cancellation_acknowledged(exchange_id) } {
+        while !p.get().isr.cancellation_acknowledged(exchange_id) {
             if !Self::wait_for_notification_or_deadline(p, deadline) {
                 return Err(EspIdfDaliError::Other(
                     "DALI TX cancellation acknowledgement timeout",
                 ));
             }
         }
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe {
-            (*p).cancel_unacknowledged.store(0, Ordering::Release);
-        }
+        p.get().cancel_unacknowledged.store(0, Ordering::Release);
         Ok(())
     }
 
-    fn cancel_keeping_verdict(p: *mut TransportInner) {
+    fn cancel_keeping_verdict(p: Inner) {
         if let Err(error) = Self::cancel_current_exchange(p) {
             log::warn!(
                 "DALI TX: {error:?}; the next exchange refuses to open until the interrupt applies it"
@@ -465,7 +457,7 @@ impl EspIdfDaliTransport {
 
     fn send_one_run(
         &mut self,
-        p: *mut TransportInner,
+        p: Inner,
         run: &[(u16, bool, u32)],
     ) -> Result<BatchOutcome, EspIdfDaliError> {
         if run.len() > PhyIsrCore::tx_batch_capacity() {
@@ -474,17 +466,14 @@ impl EspIdfDaliTransport {
             ));
         }
         let exchange_id = Self::prepare_session_exchange(p)?;
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe { (*p).isr.take_batch_aborted() };
+        p.get().isr.take_batch_aborted();
         for &(frame, expects_backward, min_idle_us) in run {
             let hb = encode_forward16_raw(frame);
             let label = TxFrameLabel::Forward16(frame);
             let gates = Self::tx_gates(p, label, settle_us_to_idle_ticks(min_idle_us));
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            if !unsafe {
-                (*p).isr
-                    .queue_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id)
-            } {
+            let queued =
+                p.get().isr.queue_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id);
+            if !queued {
                 Self::cancel_keeping_verdict(p);
                 return Err(EspIdfDaliError::Other("DALI TX batch queue overflow"));
             }
@@ -494,7 +483,7 @@ impl EspIdfDaliTransport {
 
     fn collect_run_outcomes(
         &mut self,
-        p: *mut TransportInner,
+        p: Inner,
         run: &[(u16, bool, u32)],
     ) -> Result<BatchOutcome, EspIdfDaliError> {
         let mut last = TransferOutcome::NoAnswer;
@@ -512,8 +501,7 @@ impl EspIdfDaliTransport {
                 }
             };
             last = outcome;
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            if unsafe { (*p).isr.take_batch_aborted() } || outcome == TransferOutcome::Collision {
+            if p.get().isr.take_batch_aborted() || outcome == TransferOutcome::Collision {
                 Self::cancel_keeping_verdict(p);
                 return Ok(BatchOutcome::Aborted(outcome));
             }
@@ -522,20 +510,17 @@ impl EspIdfDaliTransport {
     }
 
     fn await_queued_frame(
-        p: *mut TransportInner,
+        p: Inner,
         frame: u16,
     ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
         let deadline = std::time::Instant::now() + Duration::from_millis(SESSION_TIMEOUT_MS);
-        // SAFETY: `p` is valid for the transport lifetime (see callers).
-        unsafe {
-            (*p).forward_single_gear
-                .store(TxFrameLabel::Forward16(frame).addresses_single_gear(), Ordering::Relaxed)
-        };
+        p.get().forward_single_gear
+            .store(TxFrameLabel::Forward16(frame).addresses_single_gear(), Ordering::Relaxed);
         Self::wait_for_tx_outcome(p, deadline, &format!("forward16 0x{frame:04x} (batched)"))
     }
 
     fn wait_for_tx_outcome(
-        p: *mut TransportInner,
+        p: Inner,
         deadline: std::time::Instant,
         label: &str,
     ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
@@ -571,10 +556,9 @@ impl EspIdfDaliTransport {
     }
 
     // IEC 62386-101 §9.1.4, §9.3
-    fn tx_gates(p: *mut TransportInner, frame: TxFrameLabel, min_idle_ticks: u32) -> TxGates {
+    fn tx_gates(p: Inner, frame: TxFrameLabel, min_idle_ticks: u32) -> TxGates {
         let key = frame.key();
-        // SAFETY: `p` is valid for the transport lifetime (see callers).
-        let previous = unsafe { (*p).previous_forward.swap(key, Ordering::Relaxed) };
+        let previous = p.get().previous_forward.swap(key, Ordering::Relaxed);
         // SAFETY: a plain call into the hardware random number generator.
         let draw = unsafe { esp_random() };
         let previous = (previous != NO_PREVIOUS_FRAME).then_some(previous);
@@ -585,7 +569,7 @@ impl EspIdfDaliTransport {
     }
 
     fn do_send_once(
-        p: *mut TransportInner,
+        p: Inner,
         exchange_id: ExchangeId,
         hb: &HalfBitBuffer,
         frame: TxFrameLabel,
@@ -593,17 +577,11 @@ impl EspIdfDaliTransport {
         min_idle_ticks: u32,
     ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
         let deadline = std::time::Instant::now() + Duration::from_millis(SESSION_TIMEOUT_MS);
-        // SAFETY: `p` is valid for the transport lifetime (see callers).
-        unsafe {
-            (*p).forward_single_gear
-                .store(frame.addresses_single_gear(), Ordering::Relaxed)
-        };
+        p.get().forward_single_gear
+            .store(frame.addresses_single_gear(), Ordering::Relaxed);
         let gates = Self::tx_gates(p, frame, min_idle_ticks);
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        while !unsafe {
-            (*p).isr
-                .submit_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id)
-        } {
+        while !p.get().isr.submit_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id)
+        {
             if std::time::Instant::now() >= deadline {
                 return Err(EspIdfDaliError::Other(
                     "DALI TX command slot busy (timeout)",
@@ -615,34 +593,26 @@ impl EspIdfDaliTransport {
         Self::wait_for_tx_outcome(p, deadline, &frame.to_string())
     }
 
-    fn record_tx_settle(p: *mut TransportInner, pre_idle_ticks: u16) {
+    fn record_tx_settle(p: Inner, pre_idle_ticks: u16) {
         let on_wire = settle_ticks_on_wire(pre_idle_ticks, TX_ARM_LEAD_TICKS);
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        unsafe {
-            (*p).last_tx_settle_ticks
-                .store(u32::from(on_wire), Ordering::Release);
-        }
+        p.get().last_tx_settle_ticks
+            .store(u32::from(on_wire), Ordering::Release);
     }
 
-    fn record_sent_frame(p: *mut TransportInner, pre_idle_ticks: u16, sniff_seq: u32) {
+    fn record_sent_frame(p: Inner, pre_idle_ticks: u16, sniff_seq: u32) {
         Self::record_tx_settle(p, pre_idle_ticks);
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        let previous = unsafe { (*p).last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel) };
-        // SAFETY: same.
-        unsafe {
-            (*p).captures_between_last_two_tx
-                .store(sniff_seq.wrapping_sub(previous), Ordering::Release);
-        }
+        let previous = p.get().last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel);
+        p.get().captures_between_last_two_tx
+            .store(sniff_seq.wrapping_sub(previous), Ordering::Release);
     }
 
-    fn backward_window_has_closed(p: *mut TransportInner) -> bool {
-        // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-        let idle_ticks = unsafe { (*p).isr.idle_ticks() };
+    fn backward_window_has_closed(p: Inner) -> bool {
+        let idle_ticks = p.get().isr.idle_ticks();
         idle_ticks.saturating_mul(PHY_TICK_US) >= BACKWARD_ACCEPTANCE_LIMIT_US
     }
 
     fn do_receive_backward_outcome(
-        p: *mut TransportInner,
+        p: Inner,
         forward_frame: Option<u16>,
         window: WindowId,
     ) -> Result<TransferOutcome, EspIdfDaliError> {
@@ -657,8 +627,7 @@ impl EspIdfDaliTransport {
                 return Ok(outcome);
             }
             let closed = Self::backward_window_has_closed(p);
-            // SAFETY: `p` is valid for the transport's lifetime, as everywhere on this path.
-            if !closed && unsafe { (*p).isr.window_is_open(window) } {
+            if !closed && p.get().isr.window_is_open(window) {
                 window_was_open = true;
                 deadline = start + open_wait;
             }
@@ -674,7 +643,7 @@ impl EspIdfDaliTransport {
     }
 
     fn last_look_then_give_up(
-        p: *mut TransportInner,
+        p: Inner,
         forward_frame: Option<u16>,
         window_was_open: bool,
         window: WindowId,
@@ -684,13 +653,13 @@ impl EspIdfDaliTransport {
     }
 
     fn take_backward_session_outcome(
-        p: *mut TransportInner,
+        p: Inner,
         forward_frame: Option<u16>,
     ) -> Option<TransferOutcome> {
         Self::take_window_outcome(p, |ev| Self::backward_outcome_of_capture(p, forward_frame, ev))
     }
 
-    fn take_late_session_outcome(p: *mut TransportInner) -> Option<TransferOutcome> {
+    fn take_late_session_outcome(p: Inner) -> Option<TransferOutcome> {
         let outcome = Self::take_window_outcome(p, |ev| Self::late_capture_outcome(p, ev))?;
         count_resolved_late(p);
         log::info!("DALI PHY RX: capture completed after the backward wait -> {outcome:?}");
@@ -698,7 +667,7 @@ impl EspIdfDaliTransport {
     }
 
     fn take_window_outcome(
-        p: *mut TransportInner,
+        p: Inner,
         of_capture: impl Fn(&RxCompletedEvent) -> TransferOutcome,
     ) -> Option<TransferOutcome> {
         while let Some(event) = Self::take_session_event(p) {
@@ -724,13 +693,13 @@ impl EspIdfDaliTransport {
     }
 
     // IEC 62386-101 §8.2.5
-    fn late_capture_outcome(p: *mut TransportInner, ev: &RxCompletedEvent) -> TransferOutcome {
+    fn late_capture_outcome(p: Inner, ev: &RxCompletedEvent) -> TransferOutcome {
         Self::outside_the_backward_window(p, ev)
             .unwrap_or_else(|| Self::undecodable_in_window(p, ev))
     }
 
     fn backward_outcome_of_capture(
-        p: *mut TransportInner,
+        p: Inner,
         forward_frame: Option<u16>,
         ev: &RxCompletedEvent,
     ) -> TransferOutcome {
@@ -755,7 +724,7 @@ impl EspIdfDaliTransport {
     }
 
     fn outside_the_backward_window(
-        p: *mut TransportInner,
+        p: Inner,
         ev: &RxCompletedEvent,
     ) -> Option<TransferOutcome> {
         if arrived_too_late_for_a_backward_frame(ev) {
@@ -782,7 +751,7 @@ impl EspIdfDaliTransport {
         None
     }
 
-    fn undecodable_in_window(p: *mut TransportInner, ev: &RxCompletedEvent) -> TransferOutcome {
+    fn undecodable_in_window(p: Inner, ev: &RxCompletedEvent) -> TransferOutcome {
         let decoded = ev.decode_sniffed_with_phase();
         let (outcome, cause) = classify_undecodable_in_window(ev, decoded.frame);
         match cause.tally() {
@@ -828,7 +797,7 @@ impl EspIdfDaliTransport {
     }
 
     fn foreign_forward_in_window(
-        p: *mut TransportInner,
+        p: Inner,
         pre_idle_ticks: u8,
         sample_count: u16,
     ) -> TransferOutcome {
@@ -908,7 +877,7 @@ impl EspIdfDaliTransport {
             alloc_internal(TransportInner {
                 isr: PhyIsrCore::new(gpio),
                 timer,
-                intr: ptr::null_mut(),
+                intr: AtomicPtr::new(ptr::null_mut()),
                 alarm_isr: PhyAlarmIsr::unarmed(),
                 _tx_pin: tx,
                 _rx_pin: rx,
@@ -972,13 +941,15 @@ impl EspIdfDaliTransport {
         let sniffer = Self::spawn_sniffer(raw, Arc::clone(&sniffer_stop))?;
 
         let transport = Self {
-            inner: raw,
+            // SAFETY: `alarm_isr` is written above, `intr` is atomic, and `Drop` frees the block last.
+            inner: unsafe { Inner::new(raw) },
             sniffer_stop,
             sniffer: Some(sniffer),
         };
 
         // SAFETY: `raw` is valid and the sniffer already drains the rings; the ISR, which writes them, starts last.
-        unsafe { (*raw).intr = start_phy_timer(raw, level)? };
+        let intr = unsafe { start_phy_timer(raw, level)? };
+        transport.inner.get().intr.store(intr, Ordering::Release);
 
         Self::announce_phy_timing();
 
@@ -1064,31 +1035,26 @@ impl DaliTransport for EspIdfDaliTransport {
     }
 
     fn set_observed_frame_sender(&mut self, sender: dali2rust_platform::dali::ObservedFrameSender) {
-        // SAFETY: `inner` lives as long as the transport; `OnceLock::set` is task-side and the ISR never reads it.
-        let _ = unsafe { (*self.inner).observed_tx.set(sender) };
+        let _ = self.inner.get().observed_tx.set(sender);
     }
 
     fn set_sniffer_counters(&mut self, sink: Arc<dali2rust_platform::dali::PhySnifferCounters>) {
-        // SAFETY: same contract as `set_observed_frame_sender` above.
-        let _ = unsafe { (*self.inner).sniffer_counters.set(sink) };
+        let _ = self.inner.get().sniffer_counters.set(sink);
     }
 
     fn set_wire_counters(&mut self, sink: Arc<dali2rust_platform::dali::DaliWireCounters>) {
-        // SAFETY: same contract as `set_observed_frame_sender` above.
-        let _ = unsafe { (*self.inner).wire_counters.set(sink) };
+        let _ = self.inner.get().wire_counters.set(sink);
     }
 
     fn set_answer_inputs(
         &mut self,
         inputs: Arc<dali2rust_platform::arbitration::AnswerInputs>,
     ) {
-        // SAFETY: same contract as `set_observed_frame_sender` above.
-        let _ = unsafe { (*self.inner).answer_inputs.set(inputs) };
+        let _ = self.inner.get().answer_inputs.set(inputs);
     }
 
     fn set_bus_unit_identity(&mut self, identity: dali2rust_platform::bus_unit::BusUnitIdentity) {
-        // SAFETY: same contract as `set_observed_frame_sender` above.
-        let _ = unsafe { (*self.inner).bus_unit_identity.set(identity) };
+        let _ = self.inner.get().bus_unit_identity.set(identity);
     }
 
     fn exchange_frame(
@@ -1132,19 +1098,16 @@ impl DaliTransport for EspIdfDaliTransport {
     }
 
     fn foreign_activity(&self) -> u32 {
-        // SAFETY: `inner` lives as long as the transport; task code reads it only through atomics.
-        unsafe { (*self.inner).foreign_activity.load(Ordering::Acquire) }
+        self.inner.get().foreign_activity.load(Ordering::Acquire)
     }
 
     fn last_tx_settle_ticks(&self) -> Option<u16> {
-        // SAFETY: `inner` lives as long as the transport; task code reads it only through atomics.
-        let raw = unsafe { (*self.inner).last_tx_settle_ticks.load(Ordering::Acquire) };
+        let raw = self.inner.get().last_tx_settle_ticks.load(Ordering::Acquire);
         u16::try_from(raw).ok()
     }
 
     fn captures_between_last_two_tx(&self) -> Option<u32> {
-        // SAFETY: `inner` lives as long as the transport; task code reads it only through atomics.
-        Some(unsafe { (*self.inner).captures_between_last_two_tx.load(Ordering::Acquire) })
+        Some(self.inner.get().captures_between_last_two_tx.load(Ordering::Acquire))
     }
 
     fn honours_settle(&self) -> bool {
@@ -1209,16 +1172,13 @@ impl Drop for EspIdfDaliTransport {
         if let Some(h) = self.sniffer.take() {
             let _ = h.join();
         }
-        if self.inner.is_null() {
-            return;
-        }
-        let p = self.inner;
-        self.inner = ptr::null_mut();
+        let p = self.inner.0;
         // SAFETY: the sniffer is joined and the timer stopped before the free; `p` came from `alloc_internal`.
         unsafe {
             let timer = (*p).timer;
-            if !(*p).intr.is_null() {
-                let _ = esp_intr_free((*p).intr);
+            let intr = (*p).intr.load(Ordering::Acquire);
+            if !intr.is_null() {
+                let _ = esp_intr_free(intr);
                 phy_interrupt::disable_alarm_interrupt();
             }
             let _ = gptimer_stop(timer);
@@ -1229,16 +1189,13 @@ impl Drop for EspIdfDaliTransport {
     }
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime (see `dali_sniffer_loop`).
-unsafe fn mirror_isr_timing(
-    inner: *mut TransportInner,
+fn mirror_isr_timing(
+    inner: Inner,
     window: (u32, u32),
     probe: (u32, u32),
     raw: (u32, u32),
 ) {
-    // SAFETY: the caller's contract.
-    let Some(sink) = (unsafe { (*inner).sniffer_counters.get() }) else {
+    let Some(sink) = inner.get().sniffer_counters.get() else {
         return;
     };
     let (lost, extra) = window;
@@ -1262,14 +1219,11 @@ unsafe fn mirror_isr_timing(
     sink.isr_max_gap_us.fetch_max(max_gap, Ordering::Relaxed);
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime (see `dali_sniffer_loop`).
-unsafe fn mirror_poll_gap(inner: *mut TransportInner, gap_us: Option<i64>, poll_ms: u32) {
+fn mirror_poll_gap(inner: Inner, gap_us: Option<i64>, poll_ms: u32) {
     let Some(gap_us) = gap_us else {
         return;
     };
-    // SAFETY: the caller's contract.
-    let Some(sink) = (unsafe { (*inner).sniffer_counters.get() }) else {
+    let Some(sink) = inner.get().sniffer_counters.get() else {
         return;
     };
     let gap = gap_to_u32(gap_us);
@@ -1279,28 +1233,23 @@ unsafe fn mirror_poll_gap(inner: *mut TransportInner, gap_us: Option<i64>, poll_
     }
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime (see `dali_sniffer_loop`).
-unsafe fn note_answer_published(
-    inner: *mut TransportInner,
+fn note_answer_published(
+    inner: Inner,
     diagnostics: &mut SnifferDiagnostics,
     ticks: u32,
 ) {
     diagnostics.note_publish_delay(ticks, PUBLISH_BUDGET_TICKS);
-    // SAFETY: the caller's contract.
-    let Some(sink) = (unsafe { (*inner).sniffer_counters.get() }) else {
+    let Some(sink) = inner.get().sniffer_counters.get() else {
         return;
     };
     sink.answer_table_publish_max_ticks.fetch_max(ticks, Ordering::Relaxed);
 }
 
-fn count_backward_cause(inner: *mut TransportInner, cause: BackwardCause) {
-    // SAFETY: every caller holds `inner` for the transport lifetime.
-    let Some(sink) = (unsafe { (*inner).sniffer_counters.get() }) else {
+fn count_backward_cause(inner: Inner, cause: BackwardCause) {
+    let Some(sink) = inner.get().sniffer_counters.get() else {
         return;
     };
-    // SAFETY: same pointer and lifetime; this task wrote the flag before sending the frame.
-    let single_gear = unsafe { (*inner).forward_single_gear.load(Ordering::Relaxed) };
+    let single_gear = inner.get().forward_single_gear.load(Ordering::Relaxed);
     let counter = match cause {
         BackwardCause::Undecodable | BackwardCause::FrameSize if !single_gear => {
             &sink.backward_multi_answer
@@ -1314,9 +1263,8 @@ fn count_backward_cause(inner: *mut TransportInner, cause: BackwardCause) {
     counter.fetch_add(1, Ordering::Relaxed);
 }
 
-fn mirror_sniffer_counters(inner: *mut TransportInner, frame: SniffedFrame) {
-    // SAFETY: `inner` is valid for the transport lifetime (see `dali_sniffer_loop`).
-    let Some(sink) = (unsafe { (*inner).sniffer_counters.get() }) else {
+fn mirror_sniffer_counters(inner: Inner, frame: SniffedFrame) {
+    let Some(sink) = inner.get().sniffer_counters.get() else {
         return;
     };
     sink.frames.fetch_add(1, Ordering::Relaxed);
@@ -1331,12 +1279,11 @@ fn mirror_sniffer_counters(inner: *mut TransportInner, frame: SniffedFrame) {
 }
 
 fn push_observed_raw_frame(
-    inner: *mut TransportInner,
+    inner: Inner,
     bytes: [u8; 3],
     kind: dali2rust_platform::dali::ObservedRawFrameKind,
 ) {
-    // SAFETY: `inner` is valid for the transport lifetime (see `dali_sniffer_loop`).
-    let Some(tx) = (unsafe { (*inner).observed_tx.get() }) else {
+    let Some(tx) = inner.get().observed_tx.get() else {
         return;
     };
     let frame = dali2rust_platform::dali::ObservedRawFrame {
@@ -1352,16 +1299,14 @@ fn push_observed_raw_frame(
     }
 }
 
-fn count_sniff_drop(inner: *mut TransportInner) {
-    // SAFETY: `inner` is valid for the transport lifetime (see `dali_sniffer_loop`).
-    if let Some(sink) = unsafe { (*inner).sniffer_counters.get() } {
+fn count_sniff_drop(inner: Inner) {
+    if let Some(sink) = inner.get().sniffer_counters.get() {
         sink.dropped.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
 }
 
-fn push_bus_unit_reports(inner: *mut TransportInner, reports: UnitReports) {
-    // SAFETY: `inner` is valid for the transport lifetime (see `dali_sniffer_loop`).
-    let Some(tx) = (unsafe { (*inner).observed_tx.get() }) else {
+fn push_bus_unit_reports(inner: Inner, reports: UnitReports) {
+    let Some(tx) = inner.get().observed_tx.get() else {
         return;
     };
     for item in reports.items() {
@@ -1390,15 +1335,11 @@ struct SnifferAnswers {
     clock: TickClock,
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime, as it is for the whole sniffer thread.
-unsafe fn mirror_bus_failure_counters(inner: *mut TransportInner) {
-    // SAFETY: the caller's contract.
-    let Some(w) = (unsafe { (*inner).wire_counters.get() }) else {
+fn mirror_bus_failure_counters(inner: Inner) {
+    let Some(w) = inner.get().wire_counters.get() else {
         return;
     };
-    // SAFETY: same.
-    let flags = unsafe { (*inner).isr.bus_failure_flags() };
+    let flags = inner.get().isr.bus_failure_flags();
     w.bus_power_down_active.store(
         u32::from(flags & dali2rust_dali_phy::isr::BUS_FAILURE_POWER_DOWN != 0),
         Ordering::Relaxed,
@@ -1408,56 +1349,41 @@ unsafe fn mirror_bus_failure_counters(inner: *mut TransportInner) {
         Ordering::Relaxed,
     );
     w.bus_power_down_entries.store(
-        // SAFETY: same.
-        unsafe { (*inner).isr.bus_power_down_entries() },
+        inner.get().isr.bus_power_down_entries(),
         Ordering::Relaxed,
     );
     w.system_failure_entries.store(
-        // SAFETY: same.
-        unsafe { (*inner).isr.system_failure_entries() },
+        inner.get().isr.system_failure_entries(),
         Ordering::Relaxed,
     );
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime.
-unsafe fn mirror_collision_restarts(inner: *mut TransportInner) {
-    // SAFETY: the caller's contract.
-    let Some(w) = (unsafe { (*inner).wire_counters.get() }) else {
+fn mirror_collision_restarts(inner: Inner) {
+    let Some(w) = inner.get().wire_counters.get() else {
         return;
     };
-    // SAFETY: same.
     w.collision_restarts
-        .store(unsafe { (*inner).isr.collision_restarts() }, Ordering::Relaxed);
+        .store(inner.get().isr.collision_restarts(), Ordering::Relaxed);
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime.
-unsafe fn mirror_arbitration_counters(inner: *mut TransportInner) {
-    // SAFETY: the caller's contract.
-    let (c, t) = unsafe { ((*inner).isr.answer_counts(), (*inner).isr.answer_table_counts()) };
-    // SAFETY: same.
-    if let Some(sink) = unsafe { (*inner).sniffer_counters.get() } {
+fn mirror_arbitration_counters(inner: Inner) {
+    let (c, t) = (inner.get().isr.answer_counts(), inner.get().isr.answer_table_counts());
+    if let Some(sink) = inner.get().sniffer_counters.get() {
         mirror_answer_counts(sink, &c, &t);
     }
-    // SAFETY: same.
-    if let Some(inputs) = unsafe { (*inner).answer_inputs.get() } {
+    if let Some(inputs) = inner.get().answer_inputs.get() {
         inputs.mirror_answers(arbitration_answers(&c, &t));
     }
 }
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime.
-unsafe fn mirror_wire_occupancy(
-    inner: *mut TransportInner,
+fn mirror_wire_occupancy(
+    inner: Inner,
     window: &mut dali2rust_platform::dali::WireLoadWindow,
 ) {
-    // SAFETY: the caller's contract.
-    let Some(w) = (unsafe { (*inner).wire_counters.get() }) else {
+    let Some(w) = inner.get().wire_counters.get() else {
         return;
     };
-    // SAFETY: same.
-    let (total, active, tx) = unsafe { (*inner).isr.wire_tick_counts() };
+    let (total, active, tx) = inner.get().isr.wire_tick_counts();
     w.wire_ticks_total.store(total, Ordering::Relaxed);
     w.wire_ticks_active.store(active, Ordering::Relaxed);
     w.wire_ticks_tx.store(tx, Ordering::Relaxed);
@@ -1473,32 +1399,27 @@ const TICK_MS: u32 = 1_000 / esp_idf_svc::sys::configTICK_RATE_HZ;
 const _: () = assert!(dali2rust_platform::dali::sleep_parks_the_task(SNIFFER_POLL_MS, TICK_MS));
 const _: () = assert!(SNIFFER_POLL_MS * MICROS_PER_MILLI / PHY_TICK_US < TABLE_MAX_AGE_TICKS);
 
-/// # Safety
-/// `inner` must be valid for the transport's lifetime.
 #[inline(never)]
-unsafe fn publish_answer_table(
-    inner: *mut TransportInner,
+fn publish_answer_table(
+    inner: Inner,
     answers: &mut SnifferAnswers,
     diagnostics: &mut SnifferDiagnostics,
 ) {
-    // SAFETY: see the doc comment.
-    let inputs = unsafe { (*inner).answer_inputs.get() }.map(Arc::as_ref);
+    let inputs = inner.get().answer_inputs.get().map(Arc::as_ref);
     let now_ms = dali2rust_platform::liveness::monotonic_ms();
-    // SAFETY: the ISR core outlives the sniffer thread, which `Drop` joins before freeing the allocation.
-    let isr = unsafe { &(*inner).isr };
+    let isr = &inner.get().isr;
     let at_ms = answers.clock.at(isr.wire_tick_counts().0);
     let caught_up = answers.publisher.caught_up(isr);
     let (resend, table) = answers.unit.on_poll(inputs, at_ms, caught_up);
     push_bus_unit_reports(inner, resend);
     if let Some(ticks) = answers.publisher.publish(isr, inputs, table.as_ref(), now_ms) {
-        // SAFETY: same.
-        unsafe { note_answer_published(inner, diagnostics, ticks) };
+        note_answer_published(inner, diagnostics, ticks);
     }
 }
 
 fn dali_sniffer_loop(inner_addr: usize, stop: Arc<AtomicBool>) {
-    let inner = inner_addr as *mut TransportInner;
-    // SAFETY: `inner` lives as long as `EspIdfDaliTransport`, and `Drop` joins this thread before freeing it.
+    // SAFETY: the transport built the block before spawning this thread, and `Drop` joins it before the free.
+    let inner = unsafe { Inner::new(inner_addr as *mut TransportInner) };
     let mut diagnostics = Box::new(SnifferDiagnostics::new());
     let mut late_scratch = vec![0u8; LATE_REPORT_BYTES].into_boxed_slice();
     let mut load_window =
@@ -1511,59 +1432,44 @@ fn dali_sniffer_loop(inner_addr: usize, stop: Arc<AtomicBool>) {
         if stop.load(Ordering::Acquire) {
             break;
         }
-        // SAFETY: `inner` is valid for the transport lifetime (see above).
-        unsafe { mirror_isr_state(inner, &mut diagnostics, &mut load_window) };
-        // SAFETY: a double read around one clock read; an ISR update across the sample skips this pass.
-        let sample = unsafe { coherent_isr_tick_sample(inner) };
+        mirror_isr_state(inner, &mut diagnostics, &mut load_window);
+        let sample = coherent_isr_tick_sample(inner);
         let now_us = sample
             .map(|(clock, _)| clock)
             // SAFETY: `esp_timer_get_time` reads the system timer and has no preconditions.
             .unwrap_or_else(|| unsafe { esp_idf_svc::sys::esp_timer_get_time() });
         let gap_us = diagnostics.note_poll(now_us, poll_ms);
-        // SAFETY: `inner` is valid for the transport lifetime (see above).
-        unsafe { mirror_poll_gap(inner, gap_us, poll_ms) };
+        mirror_poll_gap(inner, gap_us, poll_ms);
         let window = sample
             .map(|(clock, ticks)| diagnostics.account_isr_ticks(clock, ticks))
             .unwrap_or((0, 0, 0, 0));
-        // SAFETY: same.
-        let probe_counts = unsafe { (*inner).isr.late_tick_counts() };
+        let probe_counts = inner.get().isr.late_tick_counts();
         diagnostics.note_probe_counts(probe_counts);
-        // SAFETY: same as above — `inner` is valid for the transport lifetime.
-        unsafe {
-            mirror_isr_timing(inner, (window.0, window.1), probe_counts, (window.2, window.3))
-        };
-        // SAFETY: same.
-        if let Some(late) = unsafe { (*inner).isr.take_late_tick() } {
+        mirror_isr_timing(inner, (window.0, window.1), probe_counts, (window.2, window.3));
+        if let Some(late) = inner.get().isr.take_late_tick() {
             diagnostics.note_late_tick(late);
         }
-        // SAFETY: same.
-        unsafe { process_sniffed_captures(inner, &mut answers, &mut diagnostics) };
-        // SAFETY: same.
-        unsafe { publish_answer_table(inner, &mut answers, &mut diagnostics) };
+        process_sniffed_captures(inner, &mut answers, &mut diagnostics);
+        publish_answer_table(inner, &mut answers, &mut diagnostics);
         diagnostics.maybe_report(std::time::Instant::now(), &mut late_scratch);
     }
 }
 
-/// # Safety
-/// `inner` must remain valid for the transport lifetime.
-unsafe fn process_sniffed_captures(
-    inner: *mut TransportInner,
+fn process_sniffed_captures(
+    inner: Inner,
     answers: &mut SnifferAnswers,
     diagnostics: &mut SnifferDiagnostics,
 ) {
     let SnifferAnswers { publisher, unit, clock } = answers;
-    // SAFETY: the caller's contract.
-    unit.attach(unsafe { (*inner).bus_unit_identity.get() }, esp_entropy);
+    unit.attach(inner.get().bus_unit_identity.get(), esp_entropy);
     publisher.drain(
-        // SAFETY: the caller's contract.
-        || unsafe { (*inner).isr.pop_rx() },
+        || inner.get().isr.pop_rx(),
         |ev, after_gap| {
             let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
                 let decoded = ev.decode_sniffed_with_phase();
                 diagnostics.record_frame(ev.sample_count, decoded);
                 mirror_sniffer_counters(inner, decoded.frame);
-                // SAFETY: `inner` remains valid for this transport's lifetime.
-                unsafe { dispatch_sniffed_capture(inner, ev, decoded, diagnostics) };
+                dispatch_sniffed_capture(inner, ev, decoded, diagnostics);
                 sniffed_unit_frame(decoded.frame)
             });
             let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
@@ -1575,19 +1481,15 @@ unsafe fn process_sniffed_captures(
 }
 
 #[inline(never)]
-fn observe_unit_capture(inner: *mut TransportInner, unit: &mut UnitTap, capture: Capture) {
+fn observe_unit_capture(inner: Inner, unit: &mut UnitTap, capture: Capture) {
     push_bus_unit_reports(inner, unit.on_capture(capture));
 }
 
-/// # Safety
-/// `inner` must remain valid for the transport lifetime.
-unsafe fn coherent_isr_tick_sample(inner: *mut TransportInner) -> Option<(i64, u32)> {
-    // SAFETY: the caller's contract.
-    let before = unsafe { (*inner).isr.wire_tick_counts().0 };
+fn coherent_isr_tick_sample(inner: Inner) -> Option<(i64, u32)> {
+    let before = inner.get().isr.wire_tick_counts().0;
     // SAFETY: `esp_timer_get_time` reads the system timer and has no preconditions.
     let now_us = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
-    // SAFETY: the caller's contract.
-    let after = unsafe { (*inner).isr.wire_tick_counts().0 };
+    let after = inner.get().isr.wire_tick_counts().0;
     (before == after).then_some((now_us, before))
 }
 
@@ -1595,57 +1497,41 @@ fn held_ms(run_ticks: u16) -> u32 {
     PHY_TICK_US.saturating_mul(u32::from(run_ticks)) / MICROS_PER_MILLI
 }
 
-fn count_resolved_late(inner: *mut TransportInner) {
-    // SAFETY: every caller holds `inner` for the transport lifetime.
-    if let Some(sink) = unsafe { (*inner).sniffer_counters.get() } {
+fn count_resolved_late(inner: Inner) {
+    if let Some(sink) = inner.get().sniffer_counters.get() {
         sink.backward_resolved_late.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-fn note_foreign_activity(p: *mut TransportInner) {
-    // SAFETY: every caller holds `p` for the transport lifetime.
-    unsafe {
-        (*p).foreign_activity.fetch_add(1, Ordering::Relaxed);
-    }
+fn note_foreign_activity(p: Inner) {
+    p.get().foreign_activity.fetch_add(1, Ordering::Relaxed);
 }
 
-/// # Safety
-/// `inner` must be valid for the transport lifetime; the sniffer thread is joined before it is freed.
-unsafe fn mirror_isr_state(
-    inner: *mut TransportInner,
+fn mirror_isr_state(
+    inner: Inner,
     diagnostics: &mut SnifferDiagnostics,
     load_window: &mut dali2rust_platform::dali::WireLoadWindow,
 ) {
-    // SAFETY: the caller guarantees `inner` for the transport lifetime.
-    unsafe { mirror_bus_failure_counters(inner) };
-    // SAFETY: same.
-    unsafe { mirror_wire_occupancy(inner, load_window) };
-    // SAFETY: same.
-    unsafe { mirror_arbitration_counters(inner) };
-    // SAFETY: same pointer; read-and-reset, so counts accumulate across the polls of one report window.
-    let (runs, max_ticks) = unsafe { (*inner).isr.take_line_held_counts() };
+    mirror_bus_failure_counters(inner);
+    mirror_wire_occupancy(inner, load_window);
+    mirror_arbitration_counters(inner);
+    let (runs, max_ticks) = inner.get().isr.take_line_held_counts();
     diagnostics.note_line_held(runs, max_ticks);
-    // SAFETY: same.
-    unsafe { mirror_collision_restarts(inner) };
-    // SAFETY: same.
-    let holds = unsafe { ((*inner).isr.tx_yields(), (*inner).isr.tx_voided()) };
+    mirror_collision_restarts(inner);
+    let holds = (inner.get().isr.tx_yields(), inner.get().isr.tx_voided());
     diagnostics.note_tx_holds(holds.0, holds.1);
-    // SAFETY: same.
-    let dropped = unsafe { (*inner).isr.take_sniff_dropped() };
+    let dropped = inner.get().isr.take_sniff_dropped();
     if dropped > 0 {
         log::warn!("DALI sniff: {dropped} frame(s) dropped (RX ring full)");
         diagnostics.record_dropped(dropped);
-        // SAFETY: same.
-        if let Some(sink) = unsafe { (*inner).sniffer_counters.get() } {
+        if let Some(sink) = inner.get().sniffer_counters.get() {
             sink.dropped
                 .fetch_add(dropped, core::sync::atomic::Ordering::Relaxed);
         }
     }
 }
 
-/// # Safety
-/// `inner` must be valid for the transport lifetime.
-unsafe fn sniffed_forward24(inner: *mut TransportInner, b: [u8; 3]) {
+fn sniffed_forward24(inner: Inner, b: [u8; 3]) {
     log::info!(
         "DALI sniff: foreign forward24=0x{:02x}{:02x}{:02x} (addr=0x{:02x})",
         b[0],
@@ -1660,10 +1546,8 @@ unsafe fn sniffed_forward24(inner: *mut TransportInner, b: [u8; 3]) {
     );
 }
 
-/// # Safety
-/// `inner` must be valid for the transport lifetime.
-unsafe fn dispatch_sniffed_capture(
-    inner: *mut TransportInner,
+fn dispatch_sniffed_capture(
+    inner: Inner,
     ev: &RxCompletedEvent,
     decoded: SniffedDecode,
     diagnostics: &mut SnifferDiagnostics,
@@ -1680,8 +1564,7 @@ unsafe fn dispatch_sniffed_capture(
                 dali2rust_platform::dali::ObservedRawFrameKind::Forward16,
             );
         }
-        // SAFETY: the caller guarantees `inner`.
-        SniffedFrame::Forward24(b) => unsafe { sniffed_forward24(inner, b) },
+        SniffedFrame::Forward24(b) => sniffed_forward24(inner, b),
         SniffedFrame::Backward8(b) => {
             log::info!("DALI sniff: foreign backward8=0x{b:02x}");
             push_observed_raw_frame(
