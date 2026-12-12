@@ -135,6 +135,7 @@ pub struct PresenceState {
     pub(crate) mode: OwnMode,
     pub(crate) mac_known: bool,
     pub(crate) link: u32,
+    pub(crate) block_settled: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -245,7 +246,6 @@ pub struct ClusterPresence {
     hello_heard: AtomicBool,
     hello_news: AtomicBool,
     run_hello_heard: AtomicBool,
-    block_settled: AtomicBool,
 }
 
 impl ClusterPresence {
@@ -258,7 +258,6 @@ impl ClusterPresence {
             hello_heard: AtomicBool::new(false),
             hello_news: AtomicBool::new(false),
             run_hello_heard: AtomicBool::new(false),
-            block_settled: AtomicBool::new(false),
         }
     }
 
@@ -351,11 +350,7 @@ impl ClusterPresence {
     }
 
     pub(crate) fn note_block_settled(&self, settled: bool) {
-        self.block_settled.store(settled, Relaxed);
-    }
-
-    fn block_settled(&self) -> bool {
-        self.block_settled.load(Relaxed)
+        self.lock().block_settled = settled;
     }
 
     fn hear_hello(&self, at: HeardAt) {
@@ -449,7 +444,7 @@ impl ClusterPresence {
         let state = self.lock();
         let roster = state.roster(now_ms, self.timing);
         let mut hasher = DefaultHasher::new();
-        state.status(&roster, self.drawn_boot_epoch(), self.block_settled()).hash(&mut hasher);
+        state.status(&roster, self.drawn_boot_epoch()).hash(&mut hasher);
         for board in state.table.iter() {
             (board.mac, board.node_no, roster.standing(board), roster.live(board)).hash(&mut hasher);
             (&board.pulse, board.ha_face).hash(&mut hasher);
@@ -515,7 +510,7 @@ impl PresenceState {
         })
     }
 
-    fn status(&self, roster: &Roster<'_>, boot_epoch: Option<u32>, settled: bool) -> OwnStatus {
+    fn status(&self, roster: &Roster<'_>, boot_epoch: Option<u32>) -> OwnStatus {
         let waiting = self.mode == OwnMode::Waiting;
         let faults = roster.faults();
         OwnStatus {
@@ -527,7 +522,7 @@ impl PresenceState {
             wire_owner: roster.wire_owner(),
             faults,
             number: number_standing(roster, waiting, faults.split_pair),
-            block: block_state(self.mode, faults.split_pair, settled),
+            block: block_state(self.mode, faults.split_pair, self.block_settled),
             face: self.face(roster),
         }
     }
@@ -544,7 +539,7 @@ impl ClusterPresenceReadPort for ClusterPresence {
     fn own_status(&self) -> OwnStatus {
         let state = self.lock();
         let roster = state.roster(dali2rust_platform::liveness::monotonic_ms(), self.timing);
-        state.status(&roster, self.drawn_boot_epoch(), self.block_settled())
+        state.status(&roster, self.drawn_boot_epoch())
     }
 
     fn glance(&self) -> PresenceGlance {
@@ -689,7 +684,7 @@ fn hear_input(
 }
 
 fn placed_state() -> PsramBox<PresenceState> {
-    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`.
+    // SAFETY: every field is written once below: the heard slots, `own`, `mode`, `mac_known`, `link`, `block_settled`.
     unsafe {
         PsramBox::new_with(|place: &mut MaybeUninit<PresenceState>| {
             let state = place.as_mut_ptr();
@@ -701,6 +696,7 @@ fn placed_state() -> PsramBox<PresenceState> {
             ptr::addr_of_mut!((*state).mode).write(OwnMode::Off);
             ptr::addr_of_mut!((*state).mac_known).write(false);
             ptr::addr_of_mut!((*state).link).write(0);
+            ptr::addr_of_mut!((*state).block_settled).write(false);
         })
     }
 }
