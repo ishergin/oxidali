@@ -217,3 +217,26 @@ Feature: Physical device direct target state
     And all scripted DALI exchanges should be consumed without errors
     And the physical device 0 state power should eventually be "on"
     And the physical device 0 state level should eventually be null
+
+  @id:PD-319
+  Scenario Outline: A field of the wrong JSON type is an invalid value, not an absent one
+    Given a golden control-gear discovery script for short address 0
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    Given the DALI mock transport trace is cleared
+    When I PUT JSON <body> to "/api/v1/adapters/0/physical-devices/0/target-state"
+    Then the response status should be 422
+    And the JSON error should be "invalid_value"
+    And the DALI mock transport should have received 0 forward frame
+
+    Examples:
+      | body                                                   |
+      | {"color_mode":5}                                       |
+      | {"color_temperature_kelvin":"warm"}                    |
+      | {"color_mode":"cct","color_temperature_kelvin":"warm"} |
+      | {"xy":[0.3,0.3]}                                       |
+      | {"rgb":"red"}                                          |
+      | {"rgbwaf":5}                                           |
+      | {"power":5}                                            |
+      | {"level":"5"}                                          |

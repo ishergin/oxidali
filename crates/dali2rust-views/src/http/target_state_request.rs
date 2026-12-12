@@ -276,6 +276,7 @@ pub fn apply_setpoint_fields(
         ..LightSetpoint::default()
     };
     apply_setpoint_power_level(fields, &mut sp)?;
+    reject_wrongly_typed_colour(fields)?;
     apply_setpoint_color_mode(fields, &supports_color_mode, &mut sp)?;
     apply_setpoint_cct(fields, &supports_color_mode, &mut sp)?;
     apply_setpoint_xy(fields, &supports_color_mode, &mut sp)?;
@@ -285,6 +286,18 @@ pub fn apply_setpoint_fields(
         sp.color = Some(ColorValue::default());
     }
     Ok(sp)
+}
+
+fn reject_wrongly_typed_colour(fields: &SetpointFields) -> Result<(), HttpResponse> {
+    let wrong = matches!(fields.color_mode, Some(MaybeString::Invalid))
+        || matches!(fields.color_temperature_kelvin, Some(MaybeU64::Invalid))
+        || matches!(fields.xy, Some(MaybeObj::Invalid))
+        || matches!(fields.rgb, Some(MaybeObj::Invalid))
+        || matches!(fields.rgbwaf, Some(MaybeObj::Invalid));
+    if wrong {
+        return Err(json_err(422, "invalid_value"));
+    }
+    Ok(())
 }
 
 fn validate_target_state_keys(extra: &BTreeMap<String, IgnoredAny>) -> Result<(), HttpResponse> {
@@ -577,12 +590,19 @@ mod tests {
     }
 
     #[test]
-    fn parse_light_setpoint_non_string_color_mode_is_ignored() {
-        let sp = match parse_light_setpoint(&body(json!({ "color_mode": 5 })), |_| false) {
-            Ok(s) => s,
-            Err(_) => panic!("non-string color_mode must be ignored"),
-        };
-        assert_eq!(sp.color.expect("default color slot").mode, ColorMode::default());
+    fn wrong_json_type_of_a_colour_field_is_invalid_value() {
+        let bodies = [
+            json!({ "color_mode": 5 }),
+            json!({ "color_temperature_kelvin": "warm" }),
+            json!({ "color_mode": "cct", "color_temperature_kelvin": "warm" }),
+            json!({ "xy": [0.3, 0.3] }),
+            json!({ "rgb": "red" }),
+            json!({ "rgbwaf": 5 }),
+        ];
+        for value in bodies {
+            assert_eq!(parse_err_code(value.clone(), |_| true), "invalid_value", "{value}");
+            assert_eq!(parse_err_code(value.clone(), |_| false), "invalid_value", "{value}");
+        }
     }
 
     #[test]
