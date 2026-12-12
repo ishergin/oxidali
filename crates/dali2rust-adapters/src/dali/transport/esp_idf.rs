@@ -20,9 +20,7 @@ use dali2rust_dali_phy::timer_alarm::PhyAlarmIsr;
 
 use dali2rust_domain::dali::frame::ForwardFrame;
 use dali2rust_domain::dali::net::address::{decode_wire_address, DaliAddress};
-use dali2rust_platform::dali::{
-    BatchOutcome, DaliTransport, Frame24Error, ObservedItem, TransferOutcome,
-};
+use dali2rust_platform::dali::{DaliTransport, Frame24Error, ObservedItem, TransferOutcome};
 
 use dali2rust_dali_phy::{
     dali_phy_alarm_isr, frame_length_class, settle_ticks_on_wire, ExchangeId, FrameLengthClass,
@@ -455,70 +453,6 @@ impl EspIdfDaliTransport {
                 "DALI TX: {error:?}; the next exchange refuses to open until the interrupt applies it"
             );
         }
-    }
-
-    fn send_one_run(
-        &mut self,
-        p: Inner,
-        run: &[(u16, bool, u32)],
-    ) -> Result<BatchOutcome, EspIdfDaliError> {
-        if run.len() > PhyIsrCore::tx_batch_capacity() {
-            return Err(EspIdfDaliError::Other(
-                "DALI TX batch exceeds queue capacity",
-            ));
-        }
-        let exchange_id = Self::prepare_session_exchange(p)?;
-        p.get().isr.take_batch_aborted();
-        for &(frame, expects_backward, min_idle_us) in run {
-            let hb = encode_forward16_raw(frame);
-            let label = TxFrameLabel::Forward16(frame);
-            let gates = Self::tx_gates(p, label, settle_us_to_idle_ticks(min_idle_us));
-            let queued =
-                p.get().isr.queue_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id);
-            if !queued {
-                Self::cancel_keeping_verdict(p);
-                return Err(EspIdfDaliError::Other("DALI TX batch queue overflow"));
-            }
-        }
-        self.collect_run_outcomes(p, run)
-    }
-
-    fn collect_run_outcomes(
-        &mut self,
-        p: Inner,
-        run: &[(u16, bool, u32)],
-    ) -> Result<BatchOutcome, EspIdfDaliError> {
-        let mut last = TransferOutcome::NoAnswer;
-        for &(frame, expects_backward, _) in run {
-            let outcome = match Self::await_queued_frame(p, frame)? {
-                TxAttemptOutcome::BusBusy => TransferOutcome::BusBusy,
-                TxAttemptOutcome::Collision => TransferOutcome::Collision,
-                TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
-                    Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
-                    if expects_backward {
-                        Self::do_receive_backward_outcome(p, Some(frame), window)?
-                    } else {
-                        TransferOutcome::NoAnswer
-                    }
-                }
-            };
-            last = outcome;
-            if p.get().isr.take_batch_aborted() || outcome == TransferOutcome::Collision {
-                Self::cancel_keeping_verdict(p);
-                return Ok(BatchOutcome::Aborted(outcome));
-            }
-        }
-        Ok(BatchOutcome::Completed(last))
-    }
-
-    fn await_queued_frame(
-        p: Inner,
-        frame: u16,
-    ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
-        let deadline = std::time::Instant::now() + Duration::from_millis(SESSION_TIMEOUT_MS);
-        p.get().forward_single_gear
-            .store(TxFrameLabel::Forward16(frame).addresses_single_gear(), Ordering::Relaxed);
-        Self::wait_for_tx_outcome(p, deadline, &format!("forward16 0x{frame:04x} (batched)"))
     }
 
     fn wait_for_tx_outcome(
@@ -1115,26 +1049,6 @@ impl DaliTransport for EspIdfDaliTransport {
 
     fn honours_settle(&self) -> bool {
         true
-    }
-
-    fn supports_tx_batching(&self) -> bool {
-        true
-    }
-
-    fn tx_batch_capacity(&self) -> usize {
-        PhyIsrCore::tx_batch_capacity()
-    }
-
-    fn exchange_transaction(
-        &mut self,
-        frames: &[(u16, bool, u32)],
-    ) -> Result<BatchOutcome, Self::Error> {
-        if frames.len() > PhyIsrCore::tx_batch_capacity() {
-            return Err(EspIdfDaliError::Other(
-                "DALI transaction exceeds ISR batch capacity",
-            ));
-        }
-        self.send_one_run(self.inner, frames)
     }
 }
 

@@ -24,7 +24,6 @@ use crate::ring::SpscRing;
 
 pub const RX_RING_CAP: usize = 8;
 pub const SESSION_RING_CAP: usize = 8;
-pub const TX_RING_CAP: usize = 5;
 
 const READING_BITS: u32 = 9;
 const READING_MASK: u32 = (1 << READING_BITS) - 1;
@@ -51,7 +50,6 @@ pub enum SessionEvent {
 #[derive(Clone, Copy)]
 pub struct TxRequest {
     exchange_id: ExchangeId,
-    batched: bool,
     data: [u8; HalfBitBuffer::DATA_LEN],
     len: u8,
     expects_backward: bool,
@@ -224,9 +222,7 @@ pub struct AnswerCounts {
 pub struct PhyIsrCore {
     phy: UnsafeCell<DaliBitbangPhy<RegisterGpio>>,
     cmd: AtomicCommandCell,
-    tx_queue: SpscRing<TxRequest, TX_RING_CAP>,
     pending: UnsafeCell<Option<TxRequest>>,
-    batch_aborted: AtomicBool,
     control: ControlState,
     exchange_epoch: AtomicU32,
     active_epoch: AtomicU32,
@@ -377,9 +373,7 @@ impl PhyIsrCore {
         Self {
             phy: UnsafeCell::new(DaliBitbangPhy::new(gpio)),
             cmd: AtomicCommandCell::new(),
-            tx_queue: SpscRing::new(),
             pending: UnsafeCell::new(None),
-            batch_aborted: AtomicBool::new(false),
             control: ControlState::new(),
             exchange_epoch: AtomicU32::new(0),
             active_epoch: AtomicU32::new(0),
@@ -578,11 +572,10 @@ impl PhyIsrCore {
             && self.active_epoch.load(Ordering::Acquire) == raw;
         if active {
             self.control.active.store(true, Ordering::Release);
-            while self.tx_queue.try_pop().is_some() {}
             self.cmd.take_command();
         } else {
-            // SAFETY: called from `tick`, which owns `pending` and the queue consumer.
-            unsafe { self.discard_queued_and_cell() };
+            // SAFETY: called from `tick`, which owns `pending`.
+            unsafe { self.discard_held_and_cell() };
             self.control.active.store(false, Ordering::Release);
         }
         if self.active_epoch.load(Ordering::Acquire) == raw {
@@ -748,13 +741,9 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn next_request(&self) -> Option<TxRequest> {
-        if let Some(req) = self.tx_queue.try_pop() {
-            return Some(req);
-        }
         let cmd = self.cmd.take_command()?;
         Some(TxRequest {
             exchange_id: cmd.exchange_id,
-            batched: false,
             data: cmd.data,
             len: cmd.len,
             expects_backward: cmd.expects_backward,
@@ -764,35 +753,21 @@ impl PhyIsrCore {
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
-    unsafe fn abort_batch_tail(&self) {
-        // SAFETY: called from `tick`, the sole mutator of `pending`.
-        let held_request = unsafe { *self.pending.get() };
-        // SAFETY: called from `tick`, the sole mutator of `pending`.
-        let (held, queued) = unsafe { self.discard_queued() };
-        if let (true, Some(request)) = (held, held_request) {
-            self.tx.voided.fetch_add(1, Ordering::Relaxed);
-            self.push_session_event_for(request.exchange_id, SessionEvent::TxVoided);
-        }
-        if queued || held_request.is_some_and(|request| request.batched) {
-            self.batch_aborted.store(true, Ordering::Release);
-        }
-    }
-
-    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
-    unsafe fn discard_queued(&self) -> (bool, bool) {
+    unsafe fn void_held_frame(&self) {
         // SAFETY: called from `tick`, the sole mutator of `pending`.
         let pending = unsafe { &mut *self.pending.get() };
-        let held = pending.is_some();
-        let queued = !self.tx_queue.is_empty();
+        let Some(request) = *pending else {
+            return;
+        };
         *pending = None;
-        while self.tx_queue.try_pop().is_some() {}
-        (held, queued)
+        self.tx.voided.fetch_add(1, Ordering::Relaxed);
+        self.push_session_event_for(request.exchange_id, SessionEvent::TxVoided);
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
-    unsafe fn discard_queued_and_cell(&self) {
+    unsafe fn discard_held_and_cell(&self) {
         // SAFETY: called from `tick`, the sole mutator of `pending`.
-        unsafe { self.discard_queued() };
+        unsafe { self.clear_pending() };
         self.cmd.take_command();
     }
 
@@ -965,8 +940,6 @@ impl PhyIsrCore {
         unsafe { self.clear_pending() };
         self.active_expects_backward.store(false, Ordering::Release);
         self.close_window();
-        // SAFETY: called from `tick`, the sole owner of `pending`.
-        unsafe { self.abort_batch_tail() };
         self.push_session_event(SessionEvent::TxCollision);
     }
 
@@ -1040,7 +1013,7 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     unsafe fn route_forward_capture(&self, mut ev: RxCompletedEvent) {
         // SAFETY: called from `tick`, which owns `pending` exclusively.
-        unsafe { self.abort_batch_tail() };
+        unsafe { self.void_held_frame() };
         let began_in_a_window = self.reception_noted.swap(false, Ordering::Relaxed);
         let window = self.take_window();
         ev.reported_to_session = window != 0 || began_in_a_window;
@@ -1220,51 +1193,6 @@ impl PhyIsrCore {
         self.last_answer_arm_since_edge_ticks.load(Ordering::Relaxed)
     }
 
-    pub fn queue_tx(
-        &self,
-        halfbit_data: &[u8; HalfBitBuffer::DATA_LEN],
-        halfbit_len: u8,
-        expects_backward: bool,
-        gates: TxGates,
-    ) -> bool {
-        let exchange_id = match self.current_exchange() {
-            ExchangeId(0) => self.begin_exchange(),
-            id => id,
-        };
-        self.queue_tx_for(halfbit_data, halfbit_len, expects_backward, gates, exchange_id)
-    }
-
-    pub fn queue_tx_for(
-        &self,
-        halfbit_data: &[u8; HalfBitBuffer::DATA_LEN],
-        halfbit_len: u8,
-        expects_backward: bool,
-        gates: TxGates,
-        exchange_id: ExchangeId,
-    ) -> bool {
-        if self.control.requested.load(Ordering::Acquire) != 0 {
-            return false;
-        }
-        if halfbit_len == 0 || halfbit_len > HalfBitBuffer::MAX_DATA_HALF_BITS {
-            return false;
-        }
-        self.tx_queue
-            .try_push(TxRequest {
-                exchange_id,
-                batched: true,
-                data: *halfbit_data,
-                len: halfbit_len,
-                expects_backward,
-                min_idle_ticks: gates.min_idle_ticks,
-                restart_gate: gates.restart_gate,
-            })
-            .is_ok()
-    }
-
-    pub const fn tx_batch_capacity() -> usize {
-        TX_RING_CAP - 1
-    }
-
     pub fn cancel_pending_tx(&self) {
         self.cancel_exchange(self.current_exchange());
     }
@@ -1277,10 +1205,6 @@ impl PhyIsrCore {
 
     pub fn cancellation_acknowledged(&self, exchange_id: ExchangeId) -> bool {
         self.control.acknowledged.load(Ordering::Acquire) == exchange_id.0
-    }
-
-    pub fn take_batch_aborted(&self) -> bool {
-        self.batch_aborted.swap(false, Ordering::AcqRel)
     }
 
     pub fn pop_session_event_for(&self, exchange_id: ExchangeId) -> Option<SessionEvent> {
@@ -1734,7 +1658,7 @@ mod tests {
     }
 
     #[test]
-    fn a_queued_batch_transmits_every_frame_in_order() {
+    fn a_frame_submitted_while_a_backward_window_is_open_waits_for_it_to_close() {
         let (mut set, mut clr) = (0u32, 0u32);
         let input = 0b0010u32;
         let core = test_core(&mut set, &mut clr, &input);
@@ -1742,69 +1666,28 @@ mod tests {
         let mut data = [0u8; HalfBitBuffer::DATA_LEN];
         data[0] = 0b0101_0101;
         data[1] = 0b0101_0101;
-        for _ in 0..PhyIsrCore::tx_batch_capacity() {
-            assert!(core.queue_tx(&data, 16, false, TxGates::settle(2)));
-        }
-        assert!(
-            !core.queue_tx(&data, 16, false, TxGates::settle(2)),
-            "the ring holds CAP-1, and the caller must be told when it is full"
-        );
-
-        let mut sent = 0usize;
-        for _ in 0..4096 {
-            // SAFETY: single-threaded test standing in for the ISR context.
-            unsafe { core.tick() };
-            while let Some(event) = core.pop_session_event() {
-                if matches!(event, SessionEvent::TxComplete { .. }) {
-                    sent += 1;
-                }
-            }
-        }
-        assert_eq!(sent, PhyIsrCore::tx_batch_capacity());
-        assert!(!core.take_batch_aborted(), "nothing invalidated this batch");
-    }
-
-    #[test]
-    fn a_query_in_a_batch_holds_the_tail_until_its_window_closes() {
-        let (mut set, mut clr) = (0u32, 0u32);
-        let input = 0b0010u32;
-        let core = test_core(&mut set, &mut clr, &input);
-
-        let mut data = [0u8; HalfBitBuffer::DATA_LEN];
-        data[0] = 0b0101_0101;
-        data[1] = 0b0101_0101;
-        assert!(core.queue_tx(&data, 16, true, TxGates::settle(2)));
-        assert!(core.queue_tx(&data, 16, false, TxGates::settle(2)));
-
-        let mut sent = 0usize;
+        assert!(core.submit_tx(&data, 16, true, TxGates::settle(2)));
         let mut opened = WindowId::NONE;
         for _ in 0..2048 {
             // SAFETY: single-threaded test standing in for the ISR context.
             unsafe { core.tick() };
-            while let Some(event) = core.pop_session_event() {
-                if let SessionEvent::TxComplete { window, .. } = event {
-                    sent += 1;
-                    opened = window;
-                }
+            if let Some(SessionEvent::TxComplete { window, .. }) = core.pop_session_event() {
+                opened = window;
+                break;
             }
         }
-        assert_eq!(
-            sent, 1,
-            "the second frame must wait behind the backward window of the first"
-        );
+        assert!(core.window_is_open(opened), "the query opens a backward window");
+
+        assert!(core.submit_tx(&data, 16, false, TxGates::settle(2)));
+        // SAFETY: single-threaded test standing in for the ISR context.
+        let early = unsafe { transmitted_within(&core, 2048) };
+        assert!(!early, "the next frame must wait behind the open backward window");
         assert!(core.window_is_open(opened), "the window is still open");
 
         let _ = core.close_backward_window(opened);
-        for _ in 0..2048 {
-            // SAFETY: see above.
-            unsafe { core.tick() };
-            while let Some(event) = core.pop_session_event() {
-                if matches!(event, SessionEvent::TxComplete { .. }) {
-                    sent += 1;
-                }
-            }
-        }
-        assert_eq!(sent, 2, "the tail must go out once the window is closed");
+        // SAFETY: single-threaded test standing in for the ISR context.
+        let after = unsafe { transmitted_within(&core, 2048) };
+        assert!(after, "the frame must go out once the window is closed");
     }
 
     #[test]
@@ -1990,11 +1873,7 @@ mod tests {
             completed,
             "the yielded frame must go out once the bus is idle again"
         );
-        assert_eq!(core.tx_voided(), 0);
-        assert!(
-            !core.take_batch_aborted(),
-            "a backward frame voids no held frame"
-        );
+        assert_eq!(core.tx_voided(), 0, "a backward frame voids no held frame");
     }
 
     #[test]
@@ -2030,10 +1909,6 @@ mod tests {
         assert!(core.pop_session_event_for(later_exchange).is_none(),
             "a held request must not borrow the exchange open when it is voided");
         assert_eq!(core.tx_voided(), 1);
-        assert!(
-            !core.take_batch_aborted(),
-            "a single-frame void must not leak into the next batch"
-        );
         // SAFETY: same.
         unsafe { tick_n(&core, 400) };
         assert!(
@@ -2585,78 +2460,6 @@ mod tests {
         assert!(!core.session_expects_backward());
     }
 
-    unsafe fn hold_a_two_frame_unit(core: &PhyIsrCore, gate: u8) {
-        let mut data = [0u8; HalfBitBuffer::DATA_LEN];
-        data[0] = 0b0101_0101;
-        data[1] = 0b0101_0101;
-        assert!(core.queue_tx(&data, 16, false, TxGates::settle(gate)));
-        assert!(core.queue_tx(&data, 16, false, TxGates::settle(gate)));
-        // SAFETY: a single-threaded test stands in for the ISR context.
-        unsafe { tick_n(core, 4) };
-        assert!(core.pop_session_event().is_none());
-    }
-
-    #[test]
-    fn a_foreign_forward_frame_voids_a_batch_tail() {
-        let (mut set, mut clr) = (0u32, 0u32);
-        let mut input = 0b0010u32;
-        let input_ptr = std::ptr::addr_of_mut!(input);
-        // SAFETY: `input` outlives the core; all writes below use `input_ptr`.
-        let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
-        // SAFETY: single-threaded test standing in for the ISR context.
-        unsafe { hold_a_two_frame_unit(&core, 200) };
-
-        receive_foreign_frame(&core, input_ptr, &SIXTEEN_BITS);
-
-        assert!(
-            core.take_batch_aborted(),
-            "a foreign forward frame voids the held tail (102 §11.7.14)"
-        );
-        assert!(
-            core.pop_rx().is_some(),
-            "the frame still reaches the sniffer"
-        );
-        // SAFETY: single-threaded test standing in for the ISR context.
-        let transmitted = unsafe { transmitted_within(&core, 600) };
-        assert!(!transmitted, "nothing of the voided unit goes out");
-    }
-
-    #[test]
-    fn a_foreign_backward_frame_does_not_void_a_batch_tail() {
-        let (mut set, mut clr) = (0u32, 0u32);
-        let mut input = 0b0010u32;
-        let input_ptr = std::ptr::addr_of_mut!(input);
-        // SAFETY: `input` outlives the core; all writes below use `input_ptr`.
-        let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
-        // SAFETY: single-threaded test standing in for the ISR context.
-        unsafe { hold_a_two_frame_unit(&core, 100) };
-
-        receive_foreign_frame(&core, input_ptr, &EIGHT_BITS);
-
-        assert!(
-            !core.take_batch_aborted(),
-            "an answer on the wire is not a reason to drop our unit"
-        );
-        assert!(
-            core.pop_rx().is_some(),
-            "…while the capture still reaches the sniffer"
-        );
-        let mut completed = 0;
-        for _ in 0..1000 {
-            // SAFETY: single-threaded test standing in for the ISR context.
-            unsafe { core.tick() };
-            while let Some(event) = core.pop_session_event() {
-                if matches!(event, SessionEvent::TxComplete { .. }) {
-                    completed += 1;
-                }
-            }
-        }
-        assert_eq!(
-            completed, 2,
-            "both frames of the unit go out once their gate opens"
-        );
-    }
-
     fn answer_frame() -> HalfBitBuffer {
         HalfBitBuffer {
             data: [0b0101_0101; HalfBitBuffer::DATA_LEN],
@@ -3023,7 +2826,7 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_abort_leaves_a_staged_answer_alone() {
+    fn a_void_on_foreign_reception_leaves_a_staged_answer_alone() {
         let (mut set, mut clr) = (0u32, 0u32);
         let mut input = 0b0010u32;
         let input_ptr = std::ptr::addr_of_mut!(input);
@@ -3031,19 +2834,25 @@ mod tests {
         let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
 
         let epoch = latest_capture_epoch(&core, input_ptr, &SIXTEEN_BITS);
+        let held_exchange = core.begin_exchange();
         let data = test_forward_frame();
-        assert!(core.queue_tx(&data, 16, false, TxGates::settle(0)));
-        assert!(core.queue_tx(&data, 16, false, TxGates::settle(0)));
+        assert!(core.submit_tx_for(&data, 16, false, TxGates::settle(200), held_exchange));
+        // SAFETY: single-threaded test standing in for the ISR context.
+        unsafe { core.tick() };
         assert!(core.submit_answer(epoch, &answer_frame()));
         // SAFETY: single-threaded test standing in for the ISR context, the sole owner of `pending`.
-        unsafe { core.abort_batch_tail() };
-        assert!(core.take_batch_aborted(), "the queued tail must be voided");
+        unsafe { core.void_held_frame() };
+        assert_eq!(core.tx_voided(), 1, "the held frame must be voided");
+        assert!(
+            matches!(core.pop_session_event_for(held_exchange), Some(SessionEvent::TxVoided)),
+            "the void is reported to the held frame's exchange"
+        );
         // SAFETY: single-threaded test standing in for the ISR context.
         unsafe { tick_n(&core, 160) };
         assert_eq!(
             core.answer_counts().sent,
             1,
-            "the abort must leave the answer slot alone"
+            "the void must leave the answer slot alone"
         );
     }
 
@@ -3398,25 +3207,6 @@ mod tests {
             }
             assert_eq!(events(&core), (0, 1, 0), "one restart per frame; the second collision goes to the task");
             assert_eq!(core.collision_restarts(), 1);
-        }
-
-        #[test]
-        fn a_restart_keeps_the_rest_of_its_batch() {
-            let (mut set, mut clr, mut input) = (0u32, 0u32, RECESSIVE);
-            let mut bus = shared_bus(&mut set, &mut clr, &mut input);
-            // SAFETY: the registers outlive the core; `bus` is the only writer.
-            let core = test_core(unsafe { &mut *bus.set }, unsafe { &mut *bus.clr }, unsafe { &*bus.input });
-            assert!(core.queue_tx(&frame(), 16, false, restartable()));
-            assert!(core.queue_tx(&frame(), 16, false, TxGates::settle(2)));
-
-            // SAFETY: single-threaded test standing in for the ISR context.
-            unsafe { collide(&mut bus, &core, 4) };
-            for _ in 0..RUN_LIMIT_TICKS {
-                // SAFETY: same.
-                unsafe { bus.step(&core) };
-            }
-            assert_eq!(events(&core), (2, 0, 0), "the restarted frame and its successor both go out");
-            assert!(!core.take_batch_aborted());
         }
 
         #[test]
