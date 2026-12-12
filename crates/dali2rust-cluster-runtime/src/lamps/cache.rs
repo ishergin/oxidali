@@ -6,7 +6,7 @@ use dali2rust_bsp::psram::PsramBox;
 use crate::frame::{LampInfoPage, LampStatePage, PageMeta, NODE_COUNT};
 
 use super::set::{LampInfoSet, StateSet};
-use super::staged::{LampTally, Staged};
+use super::staged::{take_page, LampTally, Staged};
 use super::LAMP_ADAPTERS;
 
 const NODES: usize = NODE_COUNT as usize;
@@ -70,7 +70,7 @@ impl LampCache {
         let Some(node) = self.arrive(at, page.scope().adapter) else {
             return LampTally { unheld: true, ..LampTally::default() };
         };
-        let tally = node.state.take_page(page.meta(), at.now_ms, |set| page.elements().for_each(|e| set.take(&e)));
+        let tally = take_page(&mut node.state, page.meta(), at.now_ms, |set| page.elements().for_each(|e| set.take(&e)));
         self.count(tally)
     }
 
@@ -79,7 +79,7 @@ impl LampCache {
             return LampTally { unheld: true, ..LampTally::default() };
         };
         let meta: PageMeta = page.meta();
-        let tally = node.info.take_page(meta, at.now_ms, |set| page.elements().for_each(|e| set.take(&e)));
+        let tally = take_page(&mut node.info, meta, at.now_ms, |set| page.elements().for_each(|e| set.take(&e)));
         self.count(tally)
     }
 

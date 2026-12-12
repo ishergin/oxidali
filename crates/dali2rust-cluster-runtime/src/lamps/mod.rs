@@ -142,9 +142,9 @@ impl ClusterLamps {
         LampsHeldView {
             node,
             mac: lamps.run.map_or([0; 6], |run| run.mac),
-            state_set: state.map(|shown| shown.set),
+            state_set: state.map(|shown| shown.id),
             state_heard_ms_ago: state.map(|shown| elapsed_ms(now_ms, shown.heard_ms)),
-            info_set: info.map(|shown| shown.set),
+            info_set: info.map(|shown| shown.id),
             info_heard_ms_ago: info.map(|shown| elapsed_ms(now_ms, shown.heard_ms)),
             fresh: self.fresh(lamps, now_ms),
             lamps: u8::try_from(ids.count_ones()).unwrap_or(u8::MAX),

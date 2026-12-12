@@ -4,6 +4,7 @@ use dali2rust_contracts::msg::{fixed_text_32, fixed_text_64, FixedText32, FixedT
 use dali2rust_domain::registry::{CLUSTER_INPUT_DEVICES, CLUSTER_INPUT_INSTANCES, INPUT_INSTANCE_GROUPS};
 
 use crate::frame::{InputDevice, InputEvent, InputInfoElement, InputInstance, InputOwner};
+use crate::pager::PagedSet;
 use crate::presence::{in_reach, later};
 
 pub const DEVICE_SLOTS: usize = CLUSTER_INPUT_DEVICES;
@@ -120,8 +121,8 @@ pub struct InputSet {
     pub(crate) skipped: u16,
 }
 
-impl InputSet {
-    pub(crate) unsafe fn init(set: *mut Self) {
+impl PagedSet for InputSet {
+    unsafe fn init(set: *mut Self) {
         // SAFETY: the caller hands a place of `InputSet`; every field is written once here and nothing is read.
         unsafe {
             ptr::addr_of_mut!((*set).owner).write(None);
@@ -136,7 +137,9 @@ impl InputSet {
             ptr::addr_of_mut!((*set).skipped).write(0);
         }
     }
+}
 
+impl InputSet {
     pub(crate) fn clear(&mut self) {
         self.owner = None;
         self.devices.iter_mut().for_each(|slot| *slot = None);
