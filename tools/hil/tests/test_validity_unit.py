@@ -893,3 +893,54 @@ def test_the_bridge_backlog_peak_counts_only_when_the_burst_raised_it():
     assert "did not raise" in flat
     old = test_ha_bridge._backlog_peak({"bus_backlog_peak": None}, {"bus_backlog_peak": None})
     assert "reports no bus_backlog_peak" in old
+
+
+TASK_WDT_LINES = [
+    "2026-12-12T05:50:00.000Z E (60000) task_wdt: Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:",
+    "2026-12-12T05:50:00.000Z E (60000) task_wdt:  - IDLE1 (CPU 1)",
+    "2026-12-12T05:50:00.000Z E (60000) task_wdt: Tasks currently running:",
+]
+
+
+def test_a_task_watchdog_trigger_in_the_window_turns_the_run_red():
+    seen = validity.task_watchdog([BOOT_BANNER] + TASK_WDT_LINES)
+    assert seen == {"triggers": 1, "tasks": ["IDLE1"]}
+    breach = validity.task_watchdog_breach(seen)
+    assert breach and "1 trigger line(s), starved: IDLE1" in breach[0]
+
+
+def test_a_trigger_line_split_by_firmware_bytes_still_fires_on_its_task_lines():
+    split = ["E (60000) task_wdt: Task watchI (60000) dali2rust_firmware: tick\n",
+             "dog got triggered. The following tasks/users did not reset the watchdog in time:",
+             "E (60000) task_wdt:  - IDLE0 (CPU 0)"]
+    seen = validity.task_watchdog([BOOT_BANNER] + split)
+    assert seen == {"triggers": 0, "tasks": ["IDLE0"]}
+    assert validity.task_watchdog_breach(seen)
+
+
+def test_the_validity_report_names_a_task_watchdog_trigger(tmp_path):
+    seen = validity.task_watchdog([BOOT_BANNER] + TASK_WDT_LINES)
+    report = "\n".join(validity.format_report({"task_watchdog": seen}, _budget(tmp_path)))
+    assert "task watchdog: TRIGGERED — 1 trigger line(s), starved: IDLE1" in report
+
+
+def test_a_task_watchdog_trigger_fails_the_session(monkeypatch):
+    seen = validity.task_watchdog([BOOT_BANNER] + TASK_WDT_LINES)
+    monkeypatch.setattr(hil_run_validity, "_validity_state", lambda config: {"task_watchdog": seen})
+    monkeypatch.setattr(hil_run_validity, "_write_summary", lambda config, lines: None)
+    monkeypatch.setattr(validity, "load_budget", lambda: {})
+    monkeypatch.setattr(validity, "format_report", lambda state, budget: [])
+    config = types.SimpleNamespace(getoption=lambda name: False, _hil_hardware_free=False)
+    session = types.SimpleNamespace(config=config, exitstatus=0)
+    hil_run_validity.pytest_sessionfinish(session, 0)
+    report = "\n".join(config._hil_validity_report)
+    assert "TASK WATCHDOG TRIGGERED" in report and session.exitstatus == 1
+
+
+def test_a_quiet_window_passes_and_an_unread_one_says_it_saw_nothing():
+    quiet = validity.task_watchdog([BOOT_BANNER])
+    assert quiet == {"triggers": 0, "tasks": []}
+    assert validity.task_watchdog_breach(quiet) == []
+    assert validity.task_watchdog(None) is None
+    assert validity.task_watchdog_breach(None) == []
+    assert "not read" in validity.task_watchdog_lines({})[0]

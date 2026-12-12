@@ -55,6 +55,7 @@ def _validity_state(config):
     state["stack_observation_gaps"] = validity.stack_observation_gaps(census_lines)
     state["observed_task_states"] = validity.observed_task_states(census_lines)
     state["http_sockets_full"] = validity.http_sockets_full(census_lines)
+    state["task_watchdog"] = validity.task_watchdog(census_lines)
     state["boot_heap_budget"] = validity.load_boot_heap_budget()
     state["boot_heap"] = _boot_heap_ladder(config)
     state["heap_census"] = heap_census.parse_boots(census_lines)
@@ -251,6 +252,11 @@ def pytest_sessionfinish(session, exitstatus):
                      "budget key spelled any other way measures nothing. Spell the "
                      "key as `task stack hwm` prints it; a task the firmware spawns "
                      "only on demand belongs in ON_DEMAND_TASKS (hil/validity.py).")
+        session.exitstatus = session.exitstatus or 1
+    starved = validity.task_watchdog_breach(state.get("task_watchdog"))
+    if starved:
+        lines.append("")
+        lines += starved
         session.exitstatus = session.exitstatus or 1
     gaps = state.get("stack_observation_gaps") or []
     if gaps:

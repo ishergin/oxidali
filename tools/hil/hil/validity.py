@@ -15,6 +15,8 @@ BEFORE_HTTPD_RE = re.compile(r"internal heap before httpd: free=(\d+)")
 
 CENSUS_RE = re.compile(r"task stack hwm \(B free(?:,[^)]*)?\):\s*(.*)$")
 HTTP_SOCKETS_FULL_RE = re.compile(r"HTTP: all \d+ sockets open; the next connection")
+TASK_WDT_TRIGGER_RE = re.compile(r"\btask_wdt: Task watchdog got triggered")
+TASK_WDT_TASK_RE = re.compile(r"\btask_wdt:\s+-\s+(\S+)")
 OBSERVED_TASK_RE = re.compile(
     r"\b(httpd|mqtt_task)=(\d+)@0x[0-9a-f]+@(\d+):(fresh|stale)\b")
 
@@ -133,6 +135,41 @@ def http_sockets_full(lines):
     if not lines:
         return None
     return sum(1 for line in lines if HTTP_SOCKETS_FULL_RE.search(line))
+
+
+def task_watchdog(lines):
+    if not lines:
+        return None
+    triggers = sum(1 for line in lines if TASK_WDT_TRIGGER_RE.search(line))
+    tasks = sorted({m.group(1) for line in lines for m in [TASK_WDT_TASK_RE.search(line)] if m})
+    return {"triggers": triggers, "tasks": tasks}
+
+
+def _fired(seen):
+    return bool(seen and (seen["triggers"] or seen["tasks"]))
+
+
+def _what_fired(seen):
+    return ("%d trigger line(s), starved: %s"
+            % (seen["triggers"], ", ".join(seen["tasks"]) or "no task named"))
+
+
+def task_watchdog_lines(state):
+    seen = state.get("task_watchdog")
+    if seen is None:
+        return ["task watchdog: serial window not read, so a starved task would go unseen"]
+    if not _fired(seen):
+        return ["task watchdog: no trigger in this run's serial window"]
+    return ["task watchdog: TRIGGERED — %s" % _what_fired(seen)]
+
+
+def task_watchdog_breach(seen):
+    if not _fired(seen):
+        return []
+    return ["TASK WATCHDOG TRIGGERED in this run's serial window: %s" % _what_fired(seen),
+            "A task the scheduler could not run for the watchdog's period is starved by a "
+            "busy higher-priority task or a held critical section; the run measured a "
+            "controller that was not keeping up. Find the hog before trusting the run."]
 
 
 def stack_min_free(lines):
@@ -682,6 +719,7 @@ def format_report(state, budget):
     lines += _heap_census_lines(state)
     lines += _runtime_heap_lines(state)
     lines += _stack_lines(state)
+    lines += task_watchdog_lines(state)
     lines += _bus_drop_lines(state, budget)
 
     ledger = dict(state.get("ledger") or {})
