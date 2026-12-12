@@ -25,10 +25,11 @@ use dali2rust_hcl_runtime::{
     HCL_SCHEDULER_HANDLED_EVENTS,
 };
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
-use dali2rust_test_support::{try_wait_until, wait_until};
+use dali2rust_test_support::{recv_confirmation_for, try_wait_until, wait_until};
 
 const TEST_TICK_MS: u64 = 300;
 const TEST_COMMAND_TIMEOUT_MS: u64 = 200;
+const CONFIRMATION_DEADLINE: Duration = Duration::from_secs(3);
 const YEAR_DAY: u16 = 172;
 const WEDNESDAY: u8 = 2;
 const ALL_DAYS: u8 = 0b0111_1111;
@@ -343,17 +344,7 @@ impl Harness {
         &self,
         correlation_id: u64,
     ) -> dali2rust_contracts::msg::ConfirmationEnvelope {
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
-        while std::time::Instant::now() < deadline {
-            if let Ok(BusFrame::Confirmation(envelope)) =
-                self.confirmations.recv_timeout(Duration::from_millis(50))
-            {
-                if envelope.meta.correlation_id == correlation_id {
-                    return (*envelope).clone();
-                }
-            }
-        }
-        panic!("no confirmation for {correlation_id}");
+        (*recv_confirmation_for(&self.confirmations, correlation_id, CONFIRMATION_DEADLINE)).clone()
     }
 
     fn confirmation_order(&self, correlation_ids: &[u64]) -> Vec<u64> {
