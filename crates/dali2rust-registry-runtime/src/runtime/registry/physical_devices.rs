@@ -13,9 +13,9 @@ use crate::runtime::registry::views::{
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_contracts::msg::{
     observation_supersedes, ColorMode, ColorValue, DaliAttributeReadChunk as Chunk, DeviceType,
-    DeviceTypeSet, Dt7SwitchingWrite, ExtendedVersionEntry, FailureStatus, FixedText64, LastDapcSource,
+    DeviceTypeSet, Dt7SwitchingWrite, ExtendedVersionEntry, FixedText64, LastDapcSource,
     LevelTransition, LightSetpoint, MAX_EXTENDED_VERSIONS, PhysicalDeviceOverrideCommand as Patch,
-    PowerState, RuntimeObservation, RuntimeSource, StatusFlags,
+    PowerState, RuntimeObservation, RuntimeSource,
 };
 use dali2rust_domain::dali::banks::luminaire_write::Bank1Layout;
 use dali2rust_domain::dali::banks::{IdentityRead, BANK_LUMINAIRE_INFO, IDENTITY_BANK};
@@ -644,34 +644,6 @@ fn memory_banks_view(banks: &[MemoryBankRecord]) -> Vec<MemoryBankSummaryView> {
         .collect()
 }
 
-fn status_flags_data_to_msg(
-    sf: &crate::runtime::registry::runtime_fields::StatusFlagsData,
-) -> StatusFlags {
-    StatusFlags {
-        raw: sf.raw,
-        lamp_failure: sf.lamp_failure,
-        gear_failure: sf.gear_failure,
-        lamp_on: sf.lamp_on,
-        limit_error: sf.limit_error,
-        fade_running: sf.fade_running,
-        reset_state: sf.reset_state,
-        missing_short_address: sf.missing_short_address,
-        power_cycle_seen: sf.power_cycle_seen,
-    }
-}
-
-fn failure_status_data_to_msg(
-    fs: &crate::runtime::registry::runtime_fields::FailureStatusData,
-) -> FailureStatus {
-    FailureStatus {
-        raw: fs.raw,
-        lamp_failure: fs.lamp_failure,
-        gear_failure: fs.gear_failure,
-        communication_failure: fs.communication_failure,
-        source: fs.source,
-    }
-}
-
 fn color_value_from_runtime(rec: &RuntimeObservationData) -> Option<ColorValue> {
     let base = |mode| ColorValue {
         mode,
@@ -719,8 +691,8 @@ fn light_setpoint_from_physical_record(rec: &PhysicalDeviceRecord) -> LightSetpo
 
 fn runtime_observation_from_runtime_data(rt: &RuntimeObservationData) -> RuntimeObservation {
     RuntimeObservation {
-        status_flags: rt.status_flags.as_ref().map(status_flags_data_to_msg),
-        failure_status: rt.failure_status.as_ref().map(failure_status_data_to_msg),
+        status_flags: rt.status_flags.clone(),
+        failure_status: rt.failure_status.clone(),
         value_source: rt.value_source,
         last_seen_ms: rt.last_seen_ms,
         last_dapc_source: rt.last_dapc_source,

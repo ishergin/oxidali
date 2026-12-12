@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use dali2rust_test_support::ActiveRole;
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator,
     PublishResult,
@@ -559,19 +560,4 @@ pub fn absence_frame(short_address: u8) -> BusFrame {
             commit_holds_hcl: true,
         },
     ))
-}
-
-pub struct ActiveRole;
-
-impl dali2rust_domain::registry::DaliSettingsReadPort for ActiveRole {
-    fn dali_settings_view(&self) -> dali2rust_domain::registry::DaliSettingsView {
-        dali2rust_domain::registry::DaliSettingsView {
-            dt8_auto_activation_repair: false,
-            dt8_rgbwaf_control_assert: false,
-            application_active: true,
-            device_short_address: None,
-            power_cycle_notification: false,
-            ..dali2rust_domain::registry::DaliSettingsView::default()
-        }
-    }
 }
