@@ -224,36 +224,94 @@ pub struct PhyIsrCore {
     cmd: AtomicCommandCell,
     pending: UnsafeCell<Option<TxRequest>>,
     control: ControlState,
-    exchange_epoch: AtomicU32,
-    active_epoch: AtomicU32,
     session_events: SpscRing<(ExchangeId, SessionEvent), SESSION_RING_CAP>,
     rx_ring: SpscRing<RxCompletedEvent, RX_RING_CAP>,
-    sniff_dropped: AtomicU32,
-    session_dropped: AtomicU32,
-    stale_session_events: AtomicU32,
+    answer: AtomicAnswerCell,
+    probe: TickProbe,
+    table_path: TablePath,
+    by_isr: IsrWritten,
+    by_task: TaskWritten,
+    handed_over: HandedOver,
+}
+
+struct IsrWritten {
+    active_epoch: AtomicU32,
     idle_ticks: AtomicU32,
     active_expects_backward: AtomicBool,
     session_epoch: AtomicU32,
-    session_window: AtomicU32,
     window_seq: AtomicU32,
     reception_noted: AtomicBool,
     bus_failure_flags: AtomicU32,
     bus_power_down_entries: AtomicU32,
     system_failure_entries: AtomicU32,
-    line_held_runs: AtomicU32,
-    line_held_longest: AtomicU32,
     wire_ticks_total: AtomicU32,
     wire_ticks_active: AtomicU32,
     wire_ticks_tx: AtomicU32,
-    answer: AtomicAnswerCell,
     bus_epoch: AtomicU8,
     active_is_answer: AtomicBool,
     last_answer_arm_since_edge_ticks: AtomicU32,
     answers: AnswerTally,
-    probe: TickProbe,
     tx: TxCounters,
     answer_slot: AnswerSlot,
-    table_path: TablePath,
+}
+
+impl IsrWritten {
+    const fn new() -> Self {
+        Self {
+            active_epoch: AtomicU32::new(0),
+            idle_ticks: AtomicU32::new(0),
+            active_expects_backward: AtomicBool::new(false),
+            session_epoch: AtomicU32::new(0),
+            window_seq: AtomicU32::new(0),
+            reception_noted: AtomicBool::new(false),
+            bus_failure_flags: AtomicU32::new(0),
+            bus_power_down_entries: AtomicU32::new(0),
+            system_failure_entries: AtomicU32::new(0),
+            wire_ticks_total: AtomicU32::new(0),
+            wire_ticks_active: AtomicU32::new(0),
+            wire_ticks_tx: AtomicU32::new(0),
+            bus_epoch: AtomicU8::new(0),
+            active_is_answer: AtomicBool::new(false),
+            last_answer_arm_since_edge_ticks: AtomicU32::new(0),
+            answers: AnswerTally::new(),
+            tx: TxCounters::new(),
+            answer_slot: AnswerSlot::new(),
+        }
+    }
+}
+
+struct TaskWritten {
+    exchange_epoch: AtomicU32,
+    stale_session_events: AtomicU32,
+}
+
+impl TaskWritten {
+    const fn new() -> Self {
+        Self {
+            exchange_epoch: AtomicU32::new(0),
+            stale_session_events: AtomicU32::new(0),
+        }
+    }
+}
+
+struct HandedOver {
+    sniff_dropped: AtomicU32,
+    session_dropped: AtomicU32,
+    line_held_runs: AtomicU32,
+    line_held_longest: AtomicU32,
+    session_window: AtomicU32,
+}
+
+impl HandedOver {
+    const fn new() -> Self {
+        Self {
+            sniff_dropped: AtomicU32::new(0),
+            session_dropped: AtomicU32::new(0),
+            line_held_runs: AtomicU32::new(0),
+            line_held_longest: AtomicU32::new(0),
+            session_window: AtomicU32::new(0),
+        }
+    }
 }
 
 struct TxCounters {
@@ -375,36 +433,14 @@ impl PhyIsrCore {
             cmd: AtomicCommandCell::new(),
             pending: UnsafeCell::new(None),
             control: ControlState::new(),
-            exchange_epoch: AtomicU32::new(0),
-            active_epoch: AtomicU32::new(0),
             session_events: SpscRing::new(),
             rx_ring: SpscRing::new(),
-            sniff_dropped: AtomicU32::new(0),
-            session_dropped: AtomicU32::new(0),
-            stale_session_events: AtomicU32::new(0),
-            idle_ticks: AtomicU32::new(0),
-            active_expects_backward: AtomicBool::new(false),
-            session_epoch: AtomicU32::new(0),
-            session_window: AtomicU32::new(0),
-            window_seq: AtomicU32::new(0),
-            reception_noted: AtomicBool::new(false),
-            bus_failure_flags: AtomicU32::new(0),
-            bus_power_down_entries: AtomicU32::new(0),
-            line_held_runs: AtomicU32::new(0),
-            line_held_longest: AtomicU32::new(0),
-            system_failure_entries: AtomicU32::new(0),
-            wire_ticks_total: AtomicU32::new(0),
-            wire_ticks_active: AtomicU32::new(0),
-            wire_ticks_tx: AtomicU32::new(0),
             answer: AtomicAnswerCell::new(),
-            bus_epoch: AtomicU8::new(0),
-            active_is_answer: AtomicBool::new(false),
-            last_answer_arm_since_edge_ticks: AtomicU32::new(0),
-            answers: AnswerTally::new(),
             probe: TickProbe::new(),
-            tx: TxCounters::new(),
-            answer_slot: AnswerSlot::new(),
             table_path: TablePath::new(),
+            by_isr: IsrWritten::new(),
+            by_task: TaskWritten::new(),
+            handed_over: HandedOver::new(),
         }
     }
 
@@ -551,7 +587,7 @@ impl PhyIsrCore {
             TryArmAnswer::Armed | TryArmAnswer::Held => return,
             TryArmAnswer::NotStaged => {}
         }
-        if self.session_window.load(Ordering::Acquire) != 0 {
+        if self.handed_over.session_window.load(Ordering::Acquire) != 0 {
             return;
         }
         if phy.bus_state() != BusState::Idle || phy.line_debouncing() {
@@ -568,8 +604,8 @@ impl PhyIsrCore {
             return;
         }
         let active = phy.tx_busy.load(Ordering::Acquire)
-            && !self.active_is_answer.load(Ordering::Acquire)
-            && self.active_epoch.load(Ordering::Acquire) == raw;
+            && !self.by_isr.active_is_answer.load(Ordering::Acquire)
+            && self.by_isr.active_epoch.load(Ordering::Acquire) == raw;
         if active {
             self.control.active.store(true, Ordering::Release);
             self.cmd.take_command();
@@ -578,10 +614,10 @@ impl PhyIsrCore {
             unsafe { self.discard_held_and_cell() };
             self.control.active.store(false, Ordering::Release);
         }
-        if self.active_epoch.load(Ordering::Acquire) == raw {
-            self.active_expects_backward.store(false, Ordering::Release);
+        if self.by_isr.active_epoch.load(Ordering::Acquire) == raw {
+            self.by_isr.active_expects_backward.store(false, Ordering::Release);
         }
-        if self.session_epoch.load(Ordering::Acquire) == raw {
+        if self.by_isr.session_epoch.load(Ordering::Acquire) == raw {
             self.close_window();
         }
         let _ = self
@@ -608,15 +644,15 @@ impl PhyIsrCore {
             data: req.data,
             length: req.len,
         };
-        self.active_epoch
+        self.by_isr.active_epoch
             .store(req.exchange_id.0, Ordering::Release);
-        self.active_expects_backward
+        self.by_isr.active_expects_backward
             .store(req.expects_backward, Ordering::Release);
         if phy.start_tx(&hb) {
-            self.bus_epoch.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.bus_epoch.fetch_add(1, Ordering::Relaxed);
         } else {
             *pending = None;
-            self.active_expects_backward.store(false, Ordering::Release);
+            self.by_isr.active_expects_backward.store(false, Ordering::Release);
             self.push_session_event(SessionEvent::TxRejected);
         }
     }
@@ -633,9 +669,9 @@ impl PhyIsrCore {
         let Some(epoch) = self.answer.staged_epoch() else {
             return TryArmAnswer::NotStaged;
         };
-        if epoch != self.bus_epoch.load(Ordering::Relaxed) {
+        if epoch != self.by_isr.bus_epoch.load(Ordering::Relaxed) {
             self.answer.discard();
-            self.answers.stale.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.stale.fetch_add(1, Ordering::Relaxed);
             return TryArmAnswer::NotStaged;
         }
         let since_edge = self.ticks_since_forward_edge();
@@ -650,7 +686,7 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn expire_staged_answer(&self) -> TryArmAnswer {
         self.answer.discard();
-        self.answers.expired.fetch_add(1, Ordering::Relaxed);
+        self.by_isr.answers.expired.fetch_add(1, Ordering::Relaxed);
         TryArmAnswer::NotStaged
     }
 
@@ -673,8 +709,8 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn ticks_since_forward_edge(&self) -> u16 {
-        let edge = self.answer_slot.forward_edge_tick.load(Ordering::Relaxed);
-        let elapsed = self.wire_ticks_total.load(Ordering::Relaxed).wrapping_sub(edge);
+        let edge = self.by_isr.answer_slot.forward_edge_tick.load(Ordering::Relaxed);
+        let elapsed = self.by_isr.wire_ticks_total.load(Ordering::Relaxed).wrapping_sub(edge);
         if elapsed > u16::MAX as u32 {
             u16::MAX
         } else {
@@ -700,8 +736,8 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn reception_began_in_the_backward_window(&self) -> bool {
-        let edge = self.answer_slot.forward_edge_tick.load(Ordering::Relaxed);
-        let started = self.answer_slot.rx_started_tick.load(Ordering::Relaxed);
+        let edge = self.by_isr.answer_slot.forward_edge_tick.load(Ordering::Relaxed);
+        let started = self.by_isr.answer_slot.rx_started_tick.load(Ordering::Relaxed);
         let quiet = started.wrapping_sub(edge).saturating_sub(RX_START_STAMP_LAG_TICKS);
         quiet >= BACKWARD_RECEIVE_MIN_TICKS
     }
@@ -715,18 +751,18 @@ impl PhyIsrCore {
         let Some((_epoch, hb)) = self.answer.take() else {
             return TryArmAnswer::NotStaged;
         };
-        self.last_answer_arm_since_edge_ticks
+        self.by_isr.last_answer_arm_since_edge_ticks
             .store(u32::from(arm.since_edge), Ordering::Relaxed);
         if arm.late {
-            self.answers.late.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.late.fetch_add(1, Ordering::Relaxed);
         }
-        self.active_is_answer.store(true, Ordering::Release);
-        self.active_expects_backward.store(false, Ordering::Release);
+        self.by_isr.active_is_answer.store(true, Ordering::Release);
+        self.by_isr.active_expects_backward.store(false, Ordering::Release);
         if !phy.start_answer(&hb) {
-            self.active_is_answer.store(false, Ordering::Release);
-            self.answers.rejected.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.active_is_answer.store(false, Ordering::Release);
+            self.by_isr.answers.rejected.fetch_add(1, Ordering::Relaxed);
         } else if arm.over_backward {
-            self.answers.over_backward.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.over_backward.fetch_add(1, Ordering::Relaxed);
         }
         TryArmAnswer::Armed
     }
@@ -734,8 +770,8 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn note_rx_start(&self, before: RxState, after: RxState) {
         if before != RxState::Receiving && after == RxState::Receiving {
-            let now = self.wire_ticks_total.load(Ordering::Relaxed);
-            self.answer_slot.rx_started_tick.store(now, Ordering::Relaxed);
+            let now = self.by_isr.wire_ticks_total.load(Ordering::Relaxed);
+            self.by_isr.answer_slot.rx_started_tick.store(now, Ordering::Relaxed);
         }
     }
 
@@ -760,7 +796,7 @@ impl PhyIsrCore {
             return;
         };
         *pending = None;
-        self.tx.voided.fetch_add(1, Ordering::Relaxed);
+        self.by_isr.tx.voided.fetch_add(1, Ordering::Relaxed);
         self.push_session_event_for(request.exchange_id, SessionEvent::TxVoided);
     }
 
@@ -774,24 +810,24 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn publish_tick_state(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
         let idle = u32::from(phy.idle_tick_count());
-        self.idle_ticks.store(idle, Ordering::Release);
+        self.by_isr.idle_ticks.store(idle, Ordering::Release);
         let low_run = phy.bus_low_run_ticks();
         let flags = u32::from(low_run >= crate::fsm::BUS_POWER_DOWN_TICKS)
             | (u32::from(low_run >= crate::fsm::SYSTEM_FAILURE_TICKS) << 1);
         let gap = if flags & BUS_FAILURE_POWER_DOWN != 0 { u32::MAX } else { idle };
         dali2rust_platform::dali::PHY_IDLE_TICKS.store(gap, Ordering::Relaxed);
         if low_run == crate::fsm::LINE_HELD_TICKS {
-            self.line_held_runs.fetch_add(1, Ordering::Relaxed);
+            self.handed_over.line_held_runs.fetch_add(1, Ordering::Relaxed);
         }
         if low_run >= crate::fsm::LINE_HELD_TICKS {
-            self.line_held_longest.fetch_max(u32::from(low_run), Ordering::Relaxed);
+            self.handed_over.line_held_longest.fetch_max(u32::from(low_run), Ordering::Relaxed);
         }
-        let prev = self.bus_failure_flags.swap(flags, Ordering::Relaxed);
+        let prev = self.by_isr.bus_failure_flags.swap(flags, Ordering::Relaxed);
         if flags & BUS_FAILURE_POWER_DOWN != 0 && prev & BUS_FAILURE_POWER_DOWN == 0 {
-            self.bus_power_down_entries.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.bus_power_down_entries.fetch_add(1, Ordering::Relaxed);
         }
         if flags & BUS_FAILURE_SYSTEM != 0 && prev & BUS_FAILURE_SYSTEM == 0 {
-            self.system_failure_entries.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.system_failure_entries.fetch_add(1, Ordering::Relaxed);
         }
         let bus_state = phy.bus_state();
         self.note_wire_ticks(bus_state);
@@ -802,34 +838,34 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn note_session_rx_started(&self, phy: &DaliBitbangPhy<RegisterGpio>) {
-        let word = self.session_window.load(Ordering::Acquire);
+        let word = self.handed_over.session_window.load(Ordering::Acquire);
         if word == 0 || word & READING_MASK != 0 || phy.rx_state() != RxState::Receiving {
             return;
         }
         let noted = word | (1 + u32::from(phy.rx_pre_idle_ticks()));
         let written = self
-            .session_window
+            .handed_over.session_window
             .compare_exchange(word, noted, Ordering::AcqRel, Ordering::Acquire);
         if written.is_ok() {
-            self.reception_noted.store(true, Ordering::Relaxed);
+            self.by_isr.reception_noted.store(true, Ordering::Relaxed);
         }
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn note_wire_ticks(&self, bus_state: BusState) {
-        self.wire_ticks_total.fetch_add(1, Ordering::Relaxed);
+        self.by_isr.wire_ticks_total.fetch_add(1, Ordering::Relaxed);
         if bus_state != BusState::Idle {
-            self.wire_ticks_active.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.wire_ticks_active.fetch_add(1, Ordering::Relaxed);
         }
         if matches!(bus_state, BusState::Tx | BusState::CollisionTx) {
-            self.wire_ticks_tx.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.wire_ticks_tx.fetch_add(1, Ordering::Relaxed);
         }
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     unsafe fn report_tx_completion(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
         let poll = phy.poll_tx_state();
-        if self.active_is_answer.swap(false, Ordering::AcqRel) {
+        if self.by_isr.active_is_answer.swap(false, Ordering::AcqRel) {
             self.report_answer_completion(poll);
             return;
         }
@@ -840,11 +876,11 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn report_answer_completion(&self, poll: TxPollResult) {
         if poll == TxPollResult::Collision {
-            self.answers.collided.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.collided.fetch_add(1, Ordering::Relaxed);
         } else if poll == TxPollResult::Yielded {
-            self.answers.stale.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.stale.fetch_add(1, Ordering::Relaxed);
         } else {
-            self.answers.sent.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.answers.sent.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -856,11 +892,11 @@ impl PhyIsrCore {
     ) {
         if self.control.active.swap(false, Ordering::AcqRel) {
             if poll == TxPollResult::Yielded {
-                self.bus_epoch.fetch_sub(1, Ordering::Relaxed);
+                self.by_isr.bus_epoch.fetch_sub(1, Ordering::Relaxed);
             }
             // SAFETY: called from `tick`, the sole owner of `pending`.
             unsafe { self.clear_pending() };
-            self.active_expects_backward.store(false, Ordering::Release);
+            self.by_isr.active_expects_backward.store(false, Ordering::Release);
             self.close_window();
             return;
         }
@@ -871,9 +907,9 @@ impl PhyIsrCore {
             // SAFETY: called from `tick`, the sole owner of `pending`.
             unsafe { self.report_collision_or_restart(phy) };
         } else if poll == TxPollResult::Yielded {
-            self.active_expects_backward.store(false, Ordering::Release);
-            self.bus_epoch.fetch_sub(1, Ordering::Relaxed);
-            self.tx.yields.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.active_expects_backward.store(false, Ordering::Release);
+            self.by_isr.bus_epoch.fetch_sub(1, Ordering::Relaxed);
+            self.by_isr.tx.yields.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -881,7 +917,7 @@ impl PhyIsrCore {
     unsafe fn report_collision_or_restart(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
         // SAFETY: called from `tick`, the sole owner of `pending`.
         if phy.take_idle_after_break() && unsafe { self.restart_after_break() } {
-            self.tx.collision_restarts.fetch_add(1, Ordering::Relaxed);
+            self.by_isr.tx.collision_restarts.fetch_add(1, Ordering::Relaxed);
             return;
         }
         // SAFETY: same.
@@ -892,7 +928,7 @@ impl PhyIsrCore {
     unsafe fn report_frame_sent(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
         // SAFETY: called from `tick`, the sole owner of `pending`.
         unsafe { self.clear_pending() };
-        let expects = self.active_expects_backward.swap(false, Ordering::AcqRel);
+        let expects = self.by_isr.active_expects_backward.swap(false, Ordering::AcqRel);
         let window = if expects { self.open_window() } else { WindowId::NONE };
         self.push_session_event(SessionEvent::TxComplete {
             pre_idle_ticks: phy.tx_pre_idle_ticks(),
@@ -903,28 +939,28 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn open_window(&self) -> WindowId {
-        let next = self.window_seq.load(Ordering::Relaxed).wrapping_add(1) & WINDOW_ID_MASK;
+        let next = self.by_isr.window_seq.load(Ordering::Relaxed).wrapping_add(1) & WINDOW_ID_MASK;
         let window = WindowId(next.max(FIRST_WINDOW_ID));
-        self.window_seq.store(window.0, Ordering::Relaxed);
-        self.session_epoch
-            .store(self.active_epoch.load(Ordering::Acquire), Ordering::Release);
-        self.session_window
+        self.by_isr.window_seq.store(window.0, Ordering::Relaxed);
+        self.by_isr.session_epoch
+            .store(self.by_isr.active_epoch.load(Ordering::Acquire), Ordering::Release);
+        self.handed_over.session_window
             .store(window.0 << READING_BITS, Ordering::Release);
         window
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn close_window(&self) -> u32 {
-        self.reception_noted.store(false, Ordering::Relaxed);
+        self.by_isr.reception_noted.store(false, Ordering::Relaxed);
         self.take_window()
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn take_window(&self) -> u32 {
-        let mut word = self.session_window.load(Ordering::Acquire);
+        let mut word = self.handed_over.session_window.load(Ordering::Acquire);
         while word != 0 {
             let taken =
-                self.session_window
+                self.handed_over.session_window
                     .compare_exchange(word, 0, Ordering::AcqRel, Ordering::Acquire);
             match taken {
                 Ok(_) => break,
@@ -938,7 +974,7 @@ impl PhyIsrCore {
     unsafe fn report_collision(&self) {
         // SAFETY: called from `tick`, the sole owner of `pending`.
         unsafe { self.clear_pending() };
-        self.active_expects_backward.store(false, Ordering::Release);
+        self.by_isr.active_expects_backward.store(false, Ordering::Release);
         self.close_window();
         self.push_session_event(SessionEvent::TxCollision);
     }
@@ -964,11 +1000,11 @@ impl PhyIsrCore {
         let Some(mut ev) = phy.take_completed_rx_event() else {
             return;
         };
-        let now = self.wire_ticks_total.load(Ordering::Relaxed);
+        let now = self.by_isr.wire_ticks_total.load(Ordering::Relaxed);
         let class = frame_length_class(ev.sample_count);
         ev.rx_epoch = match class {
             FrameLengthClass::Forward => self.note_forward_capture(now, phy.idle_tick_count()),
-            FrameLengthClass::Backward => self.bus_epoch.load(Ordering::Relaxed),
+            FrameLengthClass::Backward => self.by_isr.bus_epoch.load(Ordering::Relaxed),
         };
         ev.rx_tick = now;
         // SAFETY: `tick` is the sole owner, and the completed event closes this accumulator before the next capture.
@@ -984,8 +1020,8 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn note_forward_capture(&self, now: u32, ticks_since_edge: u16) -> u8 {
         let edge = now.wrapping_sub(u32::from(ticks_since_edge));
-        self.answer_slot.forward_edge_tick.store(edge, Ordering::Relaxed);
-        self.bus_epoch.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+        self.by_isr.answer_slot.forward_edge_tick.store(edge, Ordering::Relaxed);
+        self.by_isr.bus_epoch.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
@@ -1001,7 +1037,7 @@ impl PhyIsrCore {
     unsafe fn route_backward_capture(&self, ev: RxCompletedEvent) {
         let window = self.close_window();
         if window != 0 {
-            let exchange = self.session_epoch.load(Ordering::Acquire);
+            let exchange = self.by_isr.session_epoch.load(Ordering::Acquire);
             self.push_session_event_for(ExchangeId(exchange), SessionEvent::RxComplete(ev));
             return;
         }
@@ -1014,12 +1050,12 @@ impl PhyIsrCore {
     unsafe fn route_forward_capture(&self, mut ev: RxCompletedEvent) {
         // SAFETY: called from `tick`, which owns `pending` exclusively.
         unsafe { self.void_held_frame() };
-        let began_in_a_window = self.reception_noted.swap(false, Ordering::Relaxed);
+        let began_in_a_window = self.by_isr.reception_noted.swap(false, Ordering::Relaxed);
         let window = self.take_window();
         ev.reported_to_session = window != 0 || began_in_a_window;
         if window != 0 {
             self.push_session_event_for(
-                ExchangeId(self.session_epoch.load(Ordering::Acquire)),
+                ExchangeId(self.by_isr.session_epoch.load(Ordering::Acquire)),
                 SessionEvent::ForeignForward {
                     pre_idle_ticks: ev.pre_idle_ticks,
                     sample_count: ev.sample_count,
@@ -1075,7 +1111,7 @@ impl PhyIsrCore {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn answer_from_table(&self, frame: [u8; 3], ev: &RxCompletedEvent) {
-        let now = self.wire_ticks_total.load(Ordering::Relaxed);
+        let now = self.by_isr.wire_ticks_total.load(Ordering::Relaxed);
         let previous = ev.sniff_seq.wrapping_sub(1);
         let Some(answer) = self.table_path.table.answer(frame, previous, now) else {
             return;
@@ -1092,20 +1128,20 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn push_to_sniffer_ring(&self, ev: RxCompletedEvent) {
         if self.rx_ring.try_push(ev).is_err() {
-            self.sniff_dropped.fetch_add(1, Ordering::Relaxed);
+            self.handed_over.sniff_dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn push_session_event(&self, event: SessionEvent) {
-        let exchange_id = ExchangeId(self.active_epoch.load(Ordering::Relaxed));
+        let exchange_id = ExchangeId(self.by_isr.active_epoch.load(Ordering::Relaxed));
         self.push_session_event_for(exchange_id, event);
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     fn push_session_event_for(&self, exchange_id: ExchangeId, event: SessionEvent) {
         if self.session_events.try_push((exchange_id, event)).is_err() {
-            self.session_dropped.fetch_add(1, Ordering::Relaxed);
+            self.handed_over.session_dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -1147,7 +1183,7 @@ impl PhyIsrCore {
     }
 
     pub fn publish_answer_table(&self, image: &AnswerTableImage, accounts_for: u32) {
-        let now = self.wire_ticks_total.load(Ordering::Relaxed);
+        let now = self.by_isr.wire_ticks_total.load(Ordering::Relaxed);
         self.table_path.table.publish(image, accounts_for, now);
     }
 
@@ -1156,7 +1192,7 @@ impl PhyIsrCore {
     }
 
     pub fn lookup_answer(&self, frame: [u8; 3], previous_capture: u32) -> TableLookup {
-        let now = self.wire_ticks_total.load(Ordering::Relaxed);
+        let now = self.by_isr.wire_ticks_total.load(Ordering::Relaxed);
         self.table_path.table.lookup(frame, previous_capture, now)
     }
 
@@ -1174,23 +1210,23 @@ impl PhyIsrCore {
     }
 
     pub fn answer_counts(&self) -> AnswerCounts {
-        self.answers.snapshot()
+        self.by_isr.answers.snapshot()
     }
 
     pub fn tx_yields(&self) -> u32 {
-        self.tx.yields.load(Ordering::Relaxed)
+        self.by_isr.tx.yields.load(Ordering::Relaxed)
     }
 
     pub fn tx_voided(&self) -> u32 {
-        self.tx.voided.load(Ordering::Relaxed)
+        self.by_isr.tx.voided.load(Ordering::Relaxed)
     }
 
     pub fn collision_restarts(&self) -> u32 {
-        self.tx.collision_restarts.load(Ordering::Relaxed)
+        self.by_isr.tx.collision_restarts.load(Ordering::Relaxed)
     }
 
     pub fn last_answer_arm_since_edge_ticks(&self) -> u32 {
-        self.last_answer_arm_since_edge_ticks.load(Ordering::Relaxed)
+        self.by_isr.last_answer_arm_since_edge_ticks.load(Ordering::Relaxed)
     }
 
     pub fn cancel_pending_tx(&self) {
@@ -1212,7 +1248,7 @@ impl PhyIsrCore {
             if stamped == exchange_id {
                 return Some(event);
             }
-            self.stale_session_events.fetch_add(1, Ordering::Relaxed);
+            self.by_task.stale_session_events.fetch_add(1, Ordering::Relaxed);
         }
         None
     }
@@ -1227,7 +1263,7 @@ impl PhyIsrCore {
 
     pub fn begin_exchange(&self) -> ExchangeId {
         let id = self
-            .exchange_epoch
+            .by_task.exchange_epoch
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |old| {
                 Some(old.wrapping_add(1).max(1))
             })
@@ -1236,11 +1272,11 @@ impl PhyIsrCore {
     }
 
     pub fn current_exchange(&self) -> ExchangeId {
-        ExchangeId(self.exchange_epoch.load(Ordering::Acquire))
+        ExchangeId(self.by_task.exchange_epoch.load(Ordering::Acquire))
     }
 
     pub fn stale_session_events(&self) -> u32 {
-        self.stale_session_events.load(Ordering::Relaxed)
+        self.by_task.stale_session_events.load(Ordering::Relaxed)
     }
 
     pub fn pop_rx(&self) -> Option<RxCompletedEvent> {
@@ -1248,53 +1284,53 @@ impl PhyIsrCore {
     }
 
     pub fn take_sniff_dropped(&self) -> u32 {
-        self.sniff_dropped.swap(0, Ordering::AcqRel)
+        self.handed_over.sniff_dropped.swap(0, Ordering::AcqRel)
     }
 
     pub fn bus_failure_flags(&self) -> u32 {
-        self.bus_failure_flags.load(Ordering::Relaxed)
+        self.by_isr.bus_failure_flags.load(Ordering::Relaxed)
     }
 
     pub fn take_line_held_counts(&self) -> (u32, u32) {
-        let runs = self.line_held_runs.swap(0, Ordering::Relaxed);
-        (runs, self.line_held_longest.swap(0, Ordering::Relaxed))
+        let runs = self.handed_over.line_held_runs.swap(0, Ordering::Relaxed);
+        (runs, self.handed_over.line_held_longest.swap(0, Ordering::Relaxed))
     }
 
     pub fn bus_power_down_entries(&self) -> u32 {
-        self.bus_power_down_entries.load(Ordering::Relaxed)
+        self.by_isr.bus_power_down_entries.load(Ordering::Relaxed)
     }
 
     pub fn system_failure_entries(&self) -> u32 {
-        self.system_failure_entries.load(Ordering::Relaxed)
+        self.by_isr.system_failure_entries.load(Ordering::Relaxed)
     }
 
     pub fn wire_tick_counts(&self) -> (u32, u32, u32) {
         (
-            self.wire_ticks_total.load(Ordering::Relaxed),
-            self.wire_ticks_active.load(Ordering::Relaxed),
-            self.wire_ticks_tx.load(Ordering::Relaxed),
+            self.by_isr.wire_ticks_total.load(Ordering::Relaxed),
+            self.by_isr.wire_ticks_active.load(Ordering::Relaxed),
+            self.by_isr.wire_ticks_tx.load(Ordering::Relaxed),
         )
     }
 
     pub fn take_session_dropped(&self) -> u32 {
-        self.session_dropped.swap(0, Ordering::AcqRel)
+        self.handed_over.session_dropped.swap(0, Ordering::AcqRel)
     }
 
     pub fn idle_ticks(&self) -> u32 {
-        self.idle_ticks.load(Ordering::Acquire)
+        self.by_isr.idle_ticks.load(Ordering::Acquire)
     }
 
     pub fn session_expects_backward(&self) -> bool {
-        self.session_window.load(Ordering::Acquire) != 0
+        self.handed_over.session_window.load(Ordering::Acquire) != 0
     }
 
     pub fn window_is_open(&self, window: WindowId) -> bool {
-        Self::reading_in(self.session_window.load(Ordering::Acquire), window).is_some()
+        Self::reading_in(self.handed_over.session_window.load(Ordering::Acquire), window).is_some()
     }
 
     pub fn close_backward_window(&self, window: WindowId) -> WindowClose {
         let closed = self
-            .session_window
+            .handed_over.session_window
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |word| {
                 Self::reading_in(word, window).map(|_| 0)
             });
@@ -1305,7 +1341,7 @@ impl PhyIsrCore {
     }
 
     pub fn session_rx_started(&self, window: WindowId) -> Option<u8> {
-        Self::reading_in(self.session_window.load(Ordering::Acquire), window)
+        Self::reading_in(self.handed_over.session_window.load(Ordering::Acquire), window)
             .and_then(Self::unpack_rx_started)
     }
 
@@ -2214,7 +2250,7 @@ mod tests {
             let (mut set, mut clr) = (0u32, 0u32);
             let input = 0b0010u32;
             let core = test_core(&mut set, &mut clr, &input);
-            core.window_seq.store(last, Ordering::Relaxed);
+            core.by_isr.window_seq.store(last, Ordering::Relaxed);
 
             // SAFETY: single-threaded test standing in for the ISR context.
             let window = unsafe { send_query(&core) };
