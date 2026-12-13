@@ -285,6 +285,19 @@ pub(crate) fn next_deadline(
     next
 }
 
+pub(crate) fn due(vol: &Volatile, rules: &RuleSet, enabled: &[bool], world: &super::world::WorldSnapshot) -> bool {
+    let now = world.now_ms;
+    vol.continuations.iter().any(|c| c.due_ms <= now)
+        || vol.timers.iter().any(|t| t.due_ms <= now)
+        || vol.every.iter().any(|e| e.due_ms <= now)
+        || wall_minute_moved(vol, rules, enabled, world.wall.as_ref())
+}
+
+fn wall_minute_moved(vol: &Volatile, rules: &RuleSet, enabled: &[bool], wall: Option<&super::world::WallTime>) -> bool {
+    let moved = wall.zip(vol.prev_week_min).is_some_and(|(wall, prev)| prev != week_min(wall));
+    moved && wall_triggers_exist(rules, enabled)
+}
+
 fn wall_triggers_exist(rules: &RuleSet, enabled: &[bool]) -> bool {
     rules.rules.iter().enumerate().any(|(idx, rule)| {
         enabled.get(idx).copied().unwrap_or(false)

@@ -121,7 +121,8 @@ impl Bench {
     fn world(&self) -> WorldSnapshot {
         let group = GroupState { adapter_id: 0, id: GROUP, any_on: self.own_lit, all_off: !self.own_lit, member_count: 1 };
         let cluster = Some(ClusterReader(Arc::new(self.port.clone())));
-        WorldSnapshot { groups: vec![group], cluster, controller_active: self.active, ..WorldSnapshot::empty(self.now_ms) }
+        WorldSnapshot { cluster, controller_active: self.active, ..WorldSnapshot::empty(self.now_ms) }
+            .with_view(|view| view.groups.push(group))
     }
 
     fn fired(&mut self, inputs: Vec<EngineInput<'_>>) -> Vec<String> {

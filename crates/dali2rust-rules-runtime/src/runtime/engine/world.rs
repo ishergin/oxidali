@@ -1,8 +1,10 @@
 use std::cell::OnceCell;
+use std::sync::Arc;
 
 use dali2rust_rules_model::LightTarget;
 
 use crate::runtime::cluster_port::{ClusterReader, LinkedGroups, RulesClusterPort};
+use crate::runtime::world_port::RulesWorldPort;
 
 pub type HclTargetKey = LightTarget;
 
@@ -84,14 +86,65 @@ pub struct WorldSnapshot {
     pub wall: Option<WallTime>,
     pub sun: Option<SunTimes>,
     pub controller_active: bool,
+    pub cluster: Option<ClusterReader>,
+    pub linked: LinkedCache,
+    pub view: ViewCache,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WorldView {
     pub lamps: Vec<LampState>,
     pub groups: Vec<GroupState>,
     pub devices: Vec<DeviceState>,
     pub inputs: Vec<InputState>,
     pub hcl: Vec<HclTargetState>,
     pub hcl_schedules: Vec<String>,
-    pub cluster: Option<ClusterReader>,
-    pub linked: LinkedCache,
+}
+
+impl WorldView {
+    #[inline(never)]
+    fn read(port: &dyn RulesWorldPort) -> WorldView {
+        WorldView {
+            lamps: port.lamps(),
+            groups: port.groups(),
+            devices: port.devices(),
+            inputs: port.inputs(),
+            hcl: hcl_per_target(port.hcl()),
+            hcl_schedules: port.hcl_schedules(),
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct ViewCache {
+    view: OnceCell<WorldView>,
+    port: Option<Arc<dyn RulesWorldPort>>,
+}
+
+impl ViewCache {
+    #[must_use]
+    pub fn reading(port: Arc<dyn RulesWorldPort>) -> ViewCache {
+        ViewCache { view: OnceCell::new(), port: Some(port) }
+    }
+
+    #[must_use]
+    pub fn ready(view: WorldView) -> ViewCache {
+        ViewCache { view: OnceCell::from(view), port: None }
+    }
+
+    fn get(&self) -> &WorldView {
+        self.view.get_or_init(|| self.load())
+    }
+
+    fn load(&self) -> WorldView {
+        self.port.as_deref().map_or_else(WorldView::default, WorldView::read)
+    }
+}
+
+impl core::fmt::Debug for ViewCache {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ViewCache").field("view", &self.view.get()).finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -107,32 +160,52 @@ impl WorldSnapshot {
         }
     }
 
+    #[must_use]
+    pub fn view(&self) -> &WorldView {
+        self.view.get()
+    }
+
+    pub fn load_view(&self) {
+        self.view.get();
+    }
+
+    #[must_use]
+    pub fn with_view(mut self, edit: impl FnOnce(&mut WorldView)) -> WorldSnapshot {
+        let mut view = self.view.view.take().unwrap_or_else(|| self.view.load());
+        edit(&mut view);
+        self.view = ViewCache::ready(view);
+        self
+    }
+
     pub(crate) fn lamp(&self, adapter_id: u8, id: u16) -> Option<&LampState> {
-        self.lamps
+        self.view()
+            .lamps
             .iter()
             .find(|l| l.adapter_id == adapter_id && l.id == id)
     }
 
     pub(crate) fn group(&self, adapter_id: u8, id: u16) -> Option<&GroupState> {
-        self.groups
+        self.view()
+            .groups
             .iter()
             .find(|g| g.adapter_id == adapter_id && g.id == id)
     }
 
     pub(crate) fn device(&self, adapter_id: u8, short_address: u8) -> Option<&DeviceState> {
-        self.devices
+        self.view()
+            .devices
             .iter()
             .find(|d| d.adapter_id == adapter_id && d.short_address == short_address)
     }
 
     pub(crate) fn input(&self, adapter_id: u8, sa: u8, inst: u8) -> Option<&InputState> {
-        self.inputs.iter().find(|i| {
+        self.view().inputs.iter().find(|i| {
             i.adapter_id == adapter_id && i.short_address == sa && i.instance_number == inst
         })
     }
 
     pub(crate) fn hcl_target(&self, target: &HclTargetKey) -> Option<&HclTargetState> {
-        self.hcl.iter().find(|h| h.target == *target)
+        self.view().hcl.iter().find(|h| h.target == *target)
     }
 
     pub(crate) fn cluster(&self) -> Option<&dyn RulesClusterPort> {
@@ -149,6 +222,6 @@ impl WorldSnapshot {
     }
 
     pub(crate) fn any_lamp_on(&self, adapter_id: u8) -> bool {
-        self.lamps.iter().any(|l| l.adapter_id == adapter_id && l.is_on)
+        self.view().lamps.iter().any(|l| l.adapter_id == adapter_id && l.is_on)
     }
 }

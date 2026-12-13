@@ -471,7 +471,7 @@ impl EffectExecutor<'_> {
         snapshot: &WorldSnapshot,
         corr: u64,
     ) -> bool {
-        if !snapshot.hcl_schedules.iter().any(|known| known == schedule) {
+        if !snapshot.view().hcl_schedules.iter().any(|known| known == schedule) {
             return false;
         }
         let Some(schedule_id) = schedule_id_of(schedule) else {
@@ -659,10 +659,7 @@ fn lamp_of<'a>(
     snapshot: &'a WorldSnapshot,
 ) -> Option<&'a crate::runtime::engine::LampState> {
     match target {
-        LightTarget::Lamp(lamp) => snapshot
-            .lamps
-            .iter()
-            .find(|l| l.adapter_id == lamp.adapter_id && l.id == lamp.id),
+        LightTarget::Lamp(lamp) => snapshot.lamp(lamp.adapter_id, lamp.id),
         _ => None,
     }
 }

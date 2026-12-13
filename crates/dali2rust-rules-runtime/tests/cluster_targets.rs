@@ -334,8 +334,8 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
                   rule \"c\" { when http trigger if cluster.input(2, 3, 0).light above 300 do log(\"x\") }\n\
                   rule \"d\" { when http trigger if cluster.lamp(1, 6) is on do log(\"x\") }";
     let mut eng = engine(source);
-    let mut at = world(&port, 0);
-    at.lamps.push(LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true });
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true };
+    let at = world(&port, 0).with_view(|view| view.lamps.push(lit));
     for rule in ["a", "b", "c", "d"] {
         assert_eq!(eng.handle(EngineInput::RunRule { name: rule, dry: false }, &at).len(), 1, "{rule}");
     }
@@ -343,7 +343,7 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
         c.inputs.insert((FAR, 3, 0), ClusterInputReading { occupied: None, light: Some(0x3FF) });
         c.lamps.insert((FAR, 0, LAMP), None);
     });
-    at.lamps.clear();
+    let at = at.with_view(|view| view.lamps.clear());
     for rule in ["a", "b", "c", "d"] {
         let dry = eng.handle(EngineInput::RunRule { name: rule, dry: true }, &at);
         assert!(only(&dry).partial.is_some_and(PartialReason::names_the_cluster), "{rule}: {dry:?}");
@@ -493,6 +493,9 @@ fn with_no_rules_loaded_only_a_rules_hint_needs_a_view_of_the_world() {
     assert!(!empty.reads_the_world(&EngineInput::Tick));
     assert!(!empty.reads_the_world(&scene_seen(FAR, ClusterSourceClass::Operator, 1)));
     assert!(empty.reads_the_world(&scene_seen(FAR, ClusterSourceClass::Rules, 1)));
+    let alone = WorldSnapshot::empty(0);
+    assert!(empty.reads_the_view(&scene_seen(FAR, ClusterSourceClass::Rules, 1), &alone));
+    assert!(!empty.reads_the_view(&scene_seen(FAR, ClusterSourceClass::Operator, 1), &alone));
     let loaded = engine("rule \"x\" { when group(5) becomes any_on do log(\"x\") }");
     assert!(loaded.reads_the_world(&EngineInput::Tick));
 }

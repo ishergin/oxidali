@@ -30,8 +30,8 @@ fn world(now_ms: u64) -> WorldSnapshot {
     WorldSnapshot::empty(now_ms)
 }
 
-fn with_lamp(mut w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: bool, level: u8) -> WorldSnapshot {
-    w.lamps.push(LampState {
+fn with_lamp(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: bool, level: u8) -> WorldSnapshot {
+    w.with_view(|view| view.lamps.push(LampState {
         adapter_id: lamp.adapter_id,
         id: lamp.id,
         is_on,
@@ -39,12 +39,11 @@ fn with_lamp(mut w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: 
         cct_kelvin: None,
         last_level: Some(level),
         bound: true,
-    });
-    w
+    }))
 }
 
-fn with_unknown_level(mut w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef) -> WorldSnapshot {
-    w.lamps.push(LampState {
+fn with_unknown_level(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef) -> WorldSnapshot {
+    w.with_view(|view| view.lamps.push(LampState {
         adapter_id: lamp.adapter_id,
         id: lamp.id,
         is_on: true,
@@ -52,8 +51,7 @@ fn with_unknown_level(mut w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef
         cct_kelvin: None,
         last_level: None,
         bound: true,
-    });
-    w
+    }))
 }
 
 fn lamp_level_edge(
@@ -1195,4 +1193,123 @@ fn a_pending_continuation_is_a_gauge_that_falls_when_it_fires() {
         "the continuation ran its body: {fired:?}"
     );
     assert_eq!(eng.counters().continuations_fired, 1);
+}
+
+#[test]
+fn an_input_reads_the_view_only_when_it_wakes_a_rule() {
+    let eng = engine(r#"rule "к" { when input(dev=1, inst=0) is press do log("к") }"#, 0);
+    let at = world(0);
+    assert!(eng.reads_the_view(&button(1, 0, InputEventKind::Press), &at));
+    assert!(!eng.reads_the_view(&button(2, 0, InputEventKind::Press), &at));
+    assert!(eng.reads_the_view(&run("к"), &at));
+    assert!(!Engine::new(0).reads_the_view(&button(1, 0, InputEventKind::Press), &at));
+}
+
+#[test]
+fn a_tick_reads_the_view_only_when_a_continuation_a_timer_or_a_period_is_due() {
+    let mut paused = engine(r#"rule "п" { when http trigger do wait 1s log("х") }"#, 0);
+    assert!(!paused.reads_the_view(&EngineInput::Tick, &world(0)));
+    paused.handle(run("п"), &world(0));
+    assert!(!paused.reads_the_view(&EngineInput::Tick, &world(999)));
+    assert!(paused.reads_the_view(&EngineInput::Tick, &world(1_000)));
+    let mut timed = engine(r#"rule "с" { when http trigger do timer("т").start(1s) }"#, 0);
+    timed.handle(run("с"), &world(0));
+    assert!(!timed.reads_the_view(&EngineInput::Tick, &world(999)));
+    assert!(timed.reads_the_view(&EngineInput::Tick, &world(1_000)));
+    let periodic = engine(r#"rule "тик" { when every 1s do log("т") }"#, 0);
+    assert!(!periodic.reads_the_view(&EngineInput::Tick, &world(999)));
+    assert!(periodic.reads_the_view(&EngineInput::Tick, &world(1_000)));
+}
+
+#[test]
+fn a_tick_reads_the_view_for_a_wall_schedule_only_once_the_minute_moves() {
+    let mut scheduled = engine(r#"rule "б" { when at 00:05 do log("в") }"#, 0);
+    assert!(!scheduled.reads_the_view(&EngineInput::Tick, &night_world(0, 3, 0)));
+    scheduled.handle(EngineInput::Tick, &night_world(0, 3, 0));
+    assert!(!scheduled.reads_the_view(&EngineInput::Tick, &night_world(500, 3, 0)));
+    assert!(scheduled.reads_the_view(&EngineInput::Tick, &night_world(60_000, 4, 0)));
+    let mut unscheduled = engine(r#"rule "р" { when http trigger do log("р") }"#, 0);
+    unscheduled.handle(EngineInput::Tick, &night_world(0, 3, 0));
+    assert!(!unscheduled.reads_the_view(&EngineInput::Tick, &night_world(60_000, 4, 0)));
+}
+
+#[derive(Default)]
+struct CountingPort {
+    lit: Vec<LampState>,
+    loads: std::sync::atomic::AtomicU32,
+}
+
+impl dali2rust_rules_runtime::RulesWorldPort for CountingPort {
+    fn now_ms(&self) -> u64 {
+        0
+    }
+    fn unix_ms(&self) -> u64 {
+        0
+    }
+    fn wall(&self) -> Option<WallTime> {
+        None
+    }
+    fn sun(&self) -> Option<SunTimes> {
+        None
+    }
+    fn controller_active(&self) -> bool {
+        true
+    }
+    fn lamps(&self) -> Vec<LampState> {
+        self.loads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.lit.clone()
+    }
+    fn groups(&self) -> Vec<dali2rust_rules_runtime::GroupState> {
+        Vec::new()
+    }
+    fn devices(&self) -> Vec<dali2rust_rules_runtime::DeviceState> {
+        Vec::new()
+    }
+    fn inputs(&self) -> Vec<dali2rust_rules_runtime::InputState> {
+        Vec::new()
+    }
+    fn hcl(&self) -> Vec<dali2rust_rules_runtime::HclTargetState> {
+        Vec::new()
+    }
+    fn hcl_schedules(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn input_instance_groups(&self, _adapter_id: u8, _short_address: u8, _instance_number: u8) -> [Option<u8>; 3] {
+        [None; 3]
+    }
+}
+
+fn read_through(port: &std::sync::Arc<CountingPort>, at: WorldSnapshot) -> WorldSnapshot {
+    let source: std::sync::Arc<dyn dali2rust_rules_runtime::RulesWorldPort> = port.clone();
+    WorldSnapshot { view: dali2rust_rules_runtime::ViewCache::reading(source), ..at }
+}
+
+const VIEW_DOC: &str = r#"
+rule "свет" { when input(dev=1, inst=0) is press if lamp("свет") is on do log("с") }
+rule "будильник" { when at 00:05 do log("б") }
+"#;
+
+#[test]
+fn an_input_the_engine_says_reads_no_view_loads_none_while_it_is_handled() {
+    let lamp = resolver().resolve_lamp("свет")[0];
+    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true };
+    let port = std::sync::Arc::new(CountingPort { lit: vec![lit], ..CountingPort::default() });
+    let loads = || port.loads.load(std::sync::atomic::Ordering::Relaxed);
+    let mut eng = engine(VIEW_DOC, 0);
+    let turned_away = [
+        (button(2, 0, InputEventKind::Press), night_world(0, 3, 0)),
+        (EngineInput::Tick, night_world(0, 3, 0)),
+        (EngineInput::Tick, night_world(500, 3, 0)),
+    ];
+    for (input, at) in turned_away {
+        let at = read_through(&port, at);
+        assert!(!eng.reads_the_view(&input, &at), "{input:?}");
+        assert!(eng.handle(input, &at).is_empty());
+    }
+    assert_eq!(loads(), 0, "nothing the predicate turned away read the view");
+    let at = read_through(&port, night_world(1_000, 3, 0));
+    let press = button(1, 0, InputEventKind::Press);
+    assert!(eng.reads_the_view(&press, &at));
+    assert_eq!(eng.handle(press, &at).len(), 1, "the condition read the lamp the port holds");
+    assert_eq!(loads(), 1);
 }

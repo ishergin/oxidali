@@ -29,6 +29,7 @@ struct EmptyWorld {
     overridden: Arc<std::sync::atomic::AtomicBool>,
     idle_second_schedule: bool,
     cluster: Option<dali2rust_rules_runtime::ClusterReader>,
+    lamp_reads: Arc<std::sync::atomic::AtomicU32>,
 }
 
 const OWN_NODE: u8 = 1;
@@ -127,6 +128,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
         self.active
     }
     fn lamps(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::LampState> {
+        self.lamp_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.lamps.clone()
     }
     fn groups(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::GroupState> {
@@ -2364,6 +2366,7 @@ fn empty_world() -> EmptyWorld {
         overridden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         idle_second_schedule: false,
         cluster: known_cluster(),
+        lamp_reads: Arc::new(std::sync::atomic::AtomicU32::new(0)),
     }
 }
 
@@ -2752,4 +2755,28 @@ fn an_occupancy_sensor_s_still_repeats_wake_only_any_event_and_its_first_report_
     assert_eq!(count("любое"), 3, "every report, repeats included, is one event: {fired:?}");
     assert_eq!(count("присутствие"), 1, "the first report after start is the edge: {fired:?}");
     assert_eq!((count("движение"), count("покой")), (1, 0), "a still repeat is neither movement nor no_movement: {fired:?}");
+}
+
+const VIEW_RULES_DOC: &str = "rule \"горит\" cooldown 0ms { when input(dev=3, inst=1) is press if lamp(6) is on do log(\"1\") }\n\
+rule \"темно\" cooldown 0ms { when input(dev=3, inst=1) is press if lamp(6) is off do log(\"0\") }\n";
+
+#[test]
+fn the_world_view_is_read_once_for_an_input_that_wakes_a_rule_and_never_for_one_that_wakes_none() {
+    let lit = dali2rust_rules_runtime::runtime::engine::LampState { is_on: true, ..bound_lamp(EFFECT_LAMP) };
+    let world = EmptyWorld { lamps: vec![lit], ..empty_world() };
+    let reads = Arc::clone(&world.lamp_reads);
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-lazy-view"));
+    let h = harness_spawn(slices, world, Arc::new(StubResolver::permissive()));
+    publish_document(&h, 1, VIEW_RULES_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
+    wait_revision(&h.store, 1);
+    let loaded = reads.load(std::sync::atomic::Ordering::Relaxed);
+    let occupancy = dali2rust_contracts::msg::InputEventKind::Occupancy;
+    publish_bus_event(&h, 2, input_observed(OCCUPANCY_SENSOR, occupancy, instance_type::OCCUPANCY, 0b011));
+    let press = input_observed(PUSH_BUTTON, dali2rust_contracts::msg::InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);
+    publish_bus_event(&h, 3, press);
+    let fired = activations_until(&h, "горит");
+    assert!(!fired.contains_key("темно"), "a condition reads the lamp the port holds: {fired:?}");
+    let read = reads.load(std::sync::atomic::Ordering::Relaxed) - loaded;
+    assert_eq!(read, 1, "one read for the press that woke two rules, none for the report nobody hears");
 }
