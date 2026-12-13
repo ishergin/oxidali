@@ -1290,7 +1290,7 @@ mod tests {
 
         slices.fail_reads_of(None);
         let (held, snapshot) = waiting.held_snapshot(&slices, 1).expect("waiting banks");
-        waiting.reread_held_from_store(&snapshot, 1, held);
+        waiting.hydrate_counts_of(&snapshot, 1, held);
         assert_eq!(device_count(&waiting), usize::from(MIGRATED_DEVICES));
         waiting.flush_dirty_slices(&slices);
         slices.fail_reads_of(Some(LEGACY_SLOT));
@@ -1310,7 +1310,7 @@ mod tests {
         let errors = || waiting.persistence_counters().hydrate_error_total.load(Ordering::Acquire);
         let counted = errors();
         let (held, snapshot) = waiting.held_snapshot(&slices, 1).expect("waiting banks");
-        waiting.reread_held_from_store(&snapshot, 1, held);
+        waiting.hydrate_counts_of(&snapshot, 1, held);
         assert_eq!(device_count(&waiting), 0, "the banks settled while the slot still fails");
         assert_eq!(errors(), counted, "a retry of the slot counted a new error");
     }

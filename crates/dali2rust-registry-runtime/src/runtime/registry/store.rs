@@ -163,6 +163,25 @@ impl DirtyFlags {
             || self.writable(&self.home_assistant_settings, withheld::HOME_ASSISTANT_SETTINGS)
     }
 
+    pub(crate) fn unflushed(&self, key: SliceKey) -> bool {
+        let word_bit = |index: u8| 1u32.checked_shl(u32::from(index)).unwrap_or(0);
+        let bank_bit = |index: u8| 1u16.checked_shl(u32::from(index)).unwrap_or(0);
+        let pending = |dirty: &AtomicU32, withheld: u32, adapter_id: u8| {
+            dirty.load(Ordering::Acquire) & !withheld & word_bit(adapter_id) != 0
+        };
+        match key {
+            SliceKey::PhysicalDevices { adapter_id } => self.writable_banks(adapter_id) != 0,
+            SliceKey::PhysicalDeviceBank { adapter_id, bank } => self.writable_banks(adapter_id) & bank_bit(bank) != 0,
+            SliceKey::Groups { adapter_id } => pending(&self.groups, self.withheld.groups(), adapter_id),
+            SliceKey::VirtualLamps { adapter_id } => pending(&self.virtual_lamps, self.withheld.virtual_lamps(), adapter_id),
+            SliceKey::Scene { adapter_id, scene_id } => self.writable_scenes(adapter_id) & bank_bit(scene_id) != 0,
+            SliceKey::InputDevices { .. } => self.writable(&self.input_devices, withheld::INPUT_DEVICES),
+            other => withheld::global_mask(other).is_some_and(|mask| {
+                self.global_flags().any(|(flag, flag_mask)| flag_mask == mask && self.writable(flag, mask))
+            }),
+        }
+    }
+
     fn writable_scenes(&self, adapter_id: u8) -> u16 {
         self.scenes
             .get(adapter_id as usize)

@@ -360,7 +360,7 @@ fn an_active_node_that_finds_a_placement_stored_writes_the_earlier_flag_off_so_a
 
 fn read_held_again(store: &RegistryStore, slices: &ProbeStore) {
     let (held, snapshot) = store.held_snapshot(slices, 2).expect("a held slice");
-    store.reread_held_from_store(&snapshot, 2, held);
+    store.hydrate_counts_of(&snapshot, 2, held);
 }
 
 #[test]

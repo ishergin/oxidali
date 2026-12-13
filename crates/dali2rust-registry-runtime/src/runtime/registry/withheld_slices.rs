@@ -22,6 +22,7 @@ pub(crate) const CLUSTER_CHANNEL_COPIES: u32 = CLUSTER_SETTINGS << 3;
 pub(crate) const CLUSTER_SCENE_COPIES: u32 = CLUSTER_SETTINGS << 4;
 pub(crate) const CLUSTER_PLACEMENT: u32 = CLUSTER_SETTINGS << 5;
 pub(crate) const HA_DELIVERED: u32 = CLUSTER_SETTINGS << 6;
+pub(crate) const EVERY_DEVICE_BANK: u16 = u16::MAX;
 
 const GLOBALS: [(u32, SliceKey); 15] = [
     (ADAPTERS, SliceKey::Adapters),
@@ -40,6 +41,13 @@ const GLOBALS: [(u32, SliceKey); 15] = [
     (CLUSTER_PLACEMENT, SliceKey::ClusterPlacement),
     (HA_DELIVERED, SliceKey::HaDelivered),
 ];
+
+pub(crate) fn global_mask(key: SliceKey) -> Option<u32> {
+    match place(key)? {
+        (Word::Global, mask) => Some(mask),
+        _ => None,
+    }
+}
 
 fn bit(index: u8) -> u32 {
     1u32.checked_shl(u32::from(index)).unwrap_or(0)
@@ -121,6 +129,60 @@ impl HeldSlices {
 
     pub(crate) fn device_banks(&self, adapter_id: u8) -> u16 {
         self.device_banks.get(usize::from(adapter_id)).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn read_after_writing(written: &[SliceKey]) -> Self {
+        let mut reading = Self::default();
+        for key in written {
+            reading.add(*key);
+        }
+        reading
+    }
+
+    pub(crate) fn with(self, other: Self) -> Self {
+        let mut both = self;
+        both.global |= other.global;
+        both.groups |= other.groups;
+        both.virtual_lamps |= other.virtual_lamps;
+        for (mine, theirs) in both.scenes.iter_mut().zip(other.scenes) {
+            *mine |= theirs;
+        }
+        for (mine, theirs) in both.device_banks.iter_mut().zip(other.device_banks) {
+            *mine |= theirs;
+        }
+        both
+    }
+
+    fn add(&mut self, key: SliceKey) {
+        match key {
+            SliceKey::PhysicalDevices { adapter_id } => self.add_device_banks(adapter_id, EVERY_DEVICE_BANK),
+            SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
+                self.add_device_banks(adapter_id, 1u16.checked_shl(u32::from(bank)).unwrap_or(0));
+            }
+            SliceKey::InputDevices { .. } => self.global |= INPUT_DEVICES,
+            SliceKey::ClusterSettings | SliceKey::ClusterPlacement => self.global |= CLUSTER_SETTINGS | CLUSTER_PLACEMENT,
+            other => {
+                if let Some((word, mask)) = place(other) {
+                    self.word_mut(word).into_iter().for_each(|bits| *bits |= mask);
+                }
+            }
+        }
+    }
+
+    fn add_device_banks(&mut self, adapter_id: u8, banks: u16) {
+        if let Some(held) = self.device_banks.get_mut(usize::from(adapter_id)) {
+            *held |= banks;
+        }
+        self.add(SliceKey::VirtualLamps { adapter_id });
+    }
+
+    fn word_mut(&mut self, word: Word) -> Option<&mut u32> {
+        match word {
+            Word::Global => Some(&mut self.global),
+            Word::Groups => Some(&mut self.groups),
+            Word::VirtualLamps => Some(&mut self.virtual_lamps),
+            Word::Scenes(adapter_id) => self.scenes.get_mut(usize::from(adapter_id)),
+        }
     }
 
     pub(crate) fn keys(self, adapter_count: u8) -> impl Iterator<Item = SliceKey> {
@@ -223,7 +285,7 @@ impl WithheldSlices {
 mod tests {
     use dali2rust_platform::slice_store::SliceKey;
 
-    use super::{WithheldSlices, ADAPTERS, GLOBALS, POLICIES};
+    use super::{HeldSlices, WithheldSlices, ADAPTERS, GLOBALS, MAX_DIRTY_ADAPTERS, POLICIES};
     use crate::runtime::registry::slice_table::{keys_where, labels, Owner, Shape, TABLE_ADAPTER_COUNT};
 
     #[test]
@@ -253,5 +315,43 @@ mod tests {
         assert!(!withheld.global(POLICIES));
         assert_eq!(withheld.groups(), 0);
         assert_eq!(withheld.count(), 2);
+    }
+
+    #[test]
+    fn a_reload_after_writing_reads_what_it_wrote_and_the_slices_that_depend_on_it() {
+        let reading = HeldSlices::read_after_writing(&[
+            SliceKey::PollerSettings,
+            SliceKey::InputDevices { bank: 1 },
+            SliceKey::PhysicalDevices { adapter_id: 1 },
+            SliceKey::PhysicalDeviceBank { adapter_id: 0, bank: 3 },
+            SliceKey::Scene { adapter_id: 0, scene_id: 4 },
+            SliceKey::Rules { bank: 0 },
+        ]);
+        let keys: Vec<SliceKey> = reading.keys(2).collect();
+        assert!(keys.contains(&SliceKey::PollerSettings));
+        assert!((0..SliceKey::INPUT_DEVICE_BANKS).all(|bank| keys.contains(&SliceKey::InputDevices { bank })));
+        assert_eq!(reading.device_banks(1), u16::MAX, "the whole-adapter slot reads every bank");
+        assert_eq!(reading.device_banks(0), 1 << 3);
+        assert!(keys.contains(&SliceKey::Scene { adapter_id: 0, scene_id: 4 }));
+        assert!(!keys.contains(&SliceKey::Scene { adapter_id: 0, scene_id: 5 }));
+        assert!(keys.contains(&SliceKey::VirtualLamps { adapter_id: 0 }), "a bank's devices decide its lamps' bindings");
+        let settings = HeldSlices::read_after_writing(&[SliceKey::ClusterSettings]);
+        assert!(settings.reads(SliceKey::ClusterPlacement), "the placement decides what the settings' old flag does");
+        assert!(HeldSlices::read_after_writing(&[SliceKey::ClusterPlacement]).reads(SliceKey::ClusterSettings));
+        assert!(keys.contains(&SliceKey::VirtualLamps { adapter_id: 1 }));
+        assert!(!keys.contains(&SliceKey::Policies) && !keys.contains(&SliceKey::Groups { adapter_id: 0 }));
+        assert!(!keys.iter().any(|key| matches!(key, SliceKey::Rules { .. })), "the rules runtime owns its banks");
+    }
+
+    #[test]
+    fn a_reload_also_reads_the_slices_still_waiting_for_a_read() {
+        let withheld = WithheldSlices::default();
+        withheld.settle(SliceKey::Policies, true);
+        let mut device_banks = [0; MAX_DIRTY_ADAPTERS];
+        device_banks[0] = 1 << 2;
+        let reading = HeldSlices::read_after_writing(&[SliceKey::PollerSettings]).with(withheld.held(device_banks));
+        assert!(reading.reads(SliceKey::PollerSettings) && reading.reads(SliceKey::Policies));
+        assert_eq!(reading.device_banks(0), 1 << 2);
+        assert!(!reading.reads(SliceKey::HclSchedules));
     }
 }

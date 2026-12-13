@@ -47,7 +47,7 @@ use super::persistence_stream::{
 use super::scenes::{SceneDesiredRowRecord, SceneRecord, SCENE_COUNT};
 use super::physical_devices::{MemoryBankRangeRecord, MemoryBankRecord, PhysicalDeviceRecord};
 use super::store::{Inner, RegistryStore};
-use super::withheld_slices::HeldSlices;
+use super::withheld_slices::{HeldSlices, EVERY_DEVICE_BANK};
 
 pub struct PersistenceHydrateReport {
     pub loaded_slices: PersistenceSliceList,
@@ -67,7 +67,6 @@ enum Reading {
     Held(HeldSlices),
 }
 
-const EVERY_DEVICE_BANK: u16 = u16::MAX;
 
 impl Reading {
     fn reads(&self, key: SliceKey) -> bool {
@@ -150,15 +149,15 @@ impl crate::runtime::registry::store::RegistryStore {
         (!held.is_empty()).then(|| (held, InMemorySlices::snapshot_of(slices, keys)))
     }
 
-    pub(crate) fn reread_held_from_store(
+    pub(crate) fn hydrate_counts_of(
         &self,
         slices: &dyn SliceStore,
         adapter_count: u8,
-        held: HeldSlices,
+        which: HeldSlices,
     ) -> HydrateCounts {
         let mut counts = HydrateCounts::default();
         let mut sink = HydrateSink::Counting(&mut counts);
-        self.hydrate_all(slices, adapter_count, Reading::Held(held), &mut sink);
+        self.hydrate_all(slices, adapter_count, Reading::Held(which), &mut sink);
         counts
     }
 
@@ -1806,7 +1805,7 @@ mod tests {
     fn read_held_again(store: &RegistryStore, slices: &ProbeStore) -> Vec<SliceKey> {
         slices.take_loaded();
         let (held, snapshot) = store.held_snapshot(slices, ADAPTER_COUNT).expect("a held slice");
-        store.reread_held_from_store(&snapshot, ADAPTER_COUNT, held);
+        store.hydrate_counts_of(&snapshot, ADAPTER_COUNT, held);
         slices.take_loaded()
     }
 
