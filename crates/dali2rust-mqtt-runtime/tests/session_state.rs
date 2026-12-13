@@ -349,3 +349,40 @@ fn a_reading_observed_during_the_announcements_leaves_the_session_nothing_to_res
     assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 1, QUIET));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON"], "the event stated it; the session's state item found nothing new");
 }
+
+const VACANT: u16 = 0;
+
+fn configs_published(h: &Harness) -> usize {
+    h.mock.published().iter().filter(|m| m.topic.ends_with("/config")).count()
+}
+
+#[test]
+fn a_vacancy_heard_during_the_announcements_outlives_the_older_reading_the_plan_reads() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LAMP_AVAILABILITY, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 1, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["OFF"], "the event is fresher than the registry the plan read");
+    port.set_input_reading(SENSOR, 0, VACANT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["OFF", "OFF"], "a plan begun after the event states the reading again");
+}
+
+#[test]
+fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let before = configs_published(&h);
+    h.request_republish(REPUBLISH_RUN);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published().iter().filter(|m| m.topic.ends_with("/config")).count() > before, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the fresher event");
+    assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}

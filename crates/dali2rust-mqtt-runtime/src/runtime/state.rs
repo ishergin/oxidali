@@ -209,24 +209,26 @@ pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
 }
 
 #[inline(never)]
-pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::DaliInputEventObservedEvent) {
-    let Some((short_address, instance_number, payload)) = exposed_input_event(out, body) else {
-        return;
-    };
+pub(super) fn publish_input_event(
+    out: &mut HaOut<'_>,
+    body: &dali2rust_contracts::msg::DaliInputEventObservedEvent,
+) -> Option<EntityKey> {
+    let (short_address, instance_number, payload) = exposed_input_event(out, body)?;
     let adapter_id = body.registry_adapter_id;
     let key = (adapter_id, Entity::Input(short_address, instance_number));
     if !out.session.is_announced(key) {
         republish_input_configs(out, adapter_id, short_address);
     }
     if !shown(out.session, key) {
-        return;
+        return None;
     }
     if body.typed != dali2rust_contracts::msg::InputEventKind::Button {
         publish_state(out, key, &payload, StateGate::Always);
-        return;
+        return out.session.stated.contains_key(&key).then_some(key);
     }
     let topic = out.topics.input_state_topic(adapter_id, short_address, instance_number);
     out.publish(&topic, &payload, false);
+    None
 }
 
 #[inline(never)]

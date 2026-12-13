@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
 use dali2rust_views::ha::{
@@ -26,6 +27,13 @@ pub(super) struct DiscoveryJob {
     published: u16,
     failed: u16,
     pub(super) workflow: Option<u64>,
+    evented: HashSet<EntityKey>,
+}
+
+impl DiscoveryJob {
+    pub(super) fn note_evented(&mut self, key: EntityKey) {
+        self.evented.insert(key);
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,7 +96,7 @@ fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, wo
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
     pending.reverse();
-    DiscoveryJob { pending, gate, published: 0, failed: 0, workflow }
+    DiscoveryJob { pending, gate, published: 0, failed: 0, workflow, evented: HashSet::new() }
 }
 
 fn plan_states(port: &dyn HaPublishReadPort, adapter_id: u8) -> Vec<(u8, Step)> {
@@ -147,6 +155,7 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
                 let announced = announce(out, adapter_id, entity, job.gate);
                 tally(out.ports, job, announced);
             }
+            Step::State(entity) if job.evented.contains(&(adapter_id, entity)) => {}
             Step::State(entity) => republish_state(out, adapter_id, entity, state_gate(job.gate)),
         }
     }
