@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_views::ws::{
     error_frame, hello_frame, parse_client_request, subscription_ack_frame, Channel, ClientRequest,
-    DropNotice, SubscriptionAck, V1_CHANNELS,
+    DropNotice, RequestError, SubscriptionAck, V1_CHANNELS,
 };
 use dali2rust_bsp::esp_thread::StackHome;
 use dali2rust_bsp::log_ring::{LogRing, ARMED_LEVEL, LOG_REPLAY_LINES};
@@ -228,7 +228,12 @@ impl WsHub {
     }
 
     pub fn handle_client_text(&self, id: ClientId, text: &str) {
-        let reply = match parse_client_request(text) {
+        self.answer_request(id, parse_client_request(text));
+    }
+
+    #[inline(never)]
+    fn answer_request(&self, id: ClientId, parsed: Result<ClientRequest, RequestError>) {
+        let reply = match parsed {
             Ok(request) => self.apply_request(id, request),
             Err(err) => error_frame(err.code, &err.message),
         };
