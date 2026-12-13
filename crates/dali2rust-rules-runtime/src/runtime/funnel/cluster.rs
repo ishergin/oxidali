@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
 
 use dali2rust_rules_model::{InputRef, ReadScope};
 
-use super::{event_kinds, FirstReport};
+use super::event_kinds;
 use crate::runtime::cluster_port::{ClusterChannelReading, ClusterRead, LinkedGroups, RulesClusterPort};
 use crate::runtime::engine::EngineInput;
 pub(crate) use crate::runtime::engine::ClusterWatch;
@@ -42,7 +42,7 @@ impl ClusterFunnel {
 
     fn input<'a>(&mut self, ev: &ClusterInputEventObservedEvent) -> Vec<EngineInput<'a>> {
         let key = ev.instance_number.map(|instance| (ev.node, ev.registry_adapter_id, ev.short_address, instance));
-        event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key, FirstReport::Baseline)
+        event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key)
             .into_iter()
             .map(|(kind, value)| EngineInput::ClusterInputEvent {
                 node: ev.node,
@@ -382,16 +382,16 @@ mod tests {
     }
 
     #[test]
-    fn occupancy_is_inferred_from_a_neighbour_s_reports_with_the_first_as_baseline() {
+    fn occupancy_is_inferred_from_a_neighbour_s_reports_with_the_first_as_an_edge() {
         let mut funnel = ClusterFunnel::default();
-        assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement]);
+        assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
         assert_eq!(kinds(&mut funnel, 0b10), [InputEventKind::NoMovement]);
         assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
         assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
     }
 
     #[test]
-    fn a_neighbour_that_falls_silent_while_occupied_reports_vacant_as_a_new_baseline() {
+    fn a_neighbour_that_falls_silent_while_occupied_and_returns_occupied_reports_a_new_edge() {
         let port = port(Ok(Some(LIT)), Some(true));
         let mut funnel = ClusterFunnel::default();
         kinds(&mut funnel, 0b11);
@@ -399,16 +399,26 @@ mod tests {
         edges(&mut funnel, &port);
         port.set(Ok(Some(LIT)), Some(true));
         edges(&mut funnel, &port);
-        assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement], "the silence forgot the occupancy");
-        assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement, InputEventKind::BecameOccupied]);
+        assert_eq!(
+            kinds(&mut funnel, 0b11),
+            [InputEventKind::Movement, InputEventKind::BecameOccupied],
+            "the silence forgot the occupancy"
+        );
     }
 
     #[test]
-    fn a_neighbour_instance_missing_from_its_inventory_keeps_its_occupancy_baseline() {
+    fn a_neighbour_s_first_still_repeat_is_no_edge() {
+        let mut funnel = ClusterFunnel::default();
+        assert_eq!(kinds(&mut funnel, 0b110), [InputEventKind::OccupancyRepeat]);
+        assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
+    }
+
+    #[test]
+    fn a_neighbour_instance_missing_from_its_inventory_keeps_its_occupancy() {
         let port = port(Ok(None), None);
         let mut funnel = ClusterFunnel::default();
         kinds(&mut funnel, 0b11);
         edges(&mut funnel, &port);
-        assert_eq!(kinds(&mut funnel, 0b00), [InputEventKind::NoMovement, InputEventKind::BecameVacant]);
+        assert_eq!(kinds(&mut funnel, 0b11), [InputEventKind::Movement], "the kept occupancy makes a repeat no edge");
     }
 }
