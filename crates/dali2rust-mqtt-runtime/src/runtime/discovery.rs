@@ -94,7 +94,8 @@ fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, wo
 fn plan_states(port: &dyn HaPublishReadPort, adapter_id: u8) -> Vec<(u8, Step)> {
     let lamps = port.ha_lamp_views(adapter_id).into_iter().map(|lamp| Entity::Lamp(lamp.virtual_lamp_id));
     let groups = port.ha_group_views(adapter_id).into_iter().map(|group| Entity::Group(group.group_id));
-    let entities = lamps.chain(groups).chain(std::iter::once(Entity::SceneSelect));
+    let inputs: Vec<Entity> = port.ha_input_views(adapter_id).iter().flat_map(input_entities).collect();
+    let entities = lamps.chain(groups).chain(std::iter::once(Entity::SceneSelect)).chain(inputs);
     entities.map(|entity| (adapter_id, Step::State(entity))).collect()
 }
 

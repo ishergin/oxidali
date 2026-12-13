@@ -72,6 +72,7 @@ pub struct StubHaReadPort {
     placements: Mutex<Vec<((u8, ClusterPlacementEntity), HaPlacementView)>>,
     held: Mutex<bool>,
     lamp_states: Mutex<Vec<((u8, u8), LightSetpoint)>>,
+    input_readings: Mutex<Vec<((u8, u8), u16)>>,
 }
 
 const LAMP_ID_SPAN: u8 = 64;
@@ -102,6 +103,7 @@ impl StubHaReadPort {
             placements: Mutex::new(Vec::new()),
             held: Mutex::new(false),
             lamp_states: Mutex::new(Vec::new()),
+            input_readings: Mutex::new(Vec::new()),
         })
     }
 
@@ -165,6 +167,13 @@ impl StubHaReadPort {
         let mut states = self.lamp_states.lock().unwrap();
         states.retain(|(key, _)| *key != (adapter_id, virtual_lamp_id));
         states.push(((adapter_id, virtual_lamp_id), setpoint));
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file holds a sensor reading")]
+    pub fn set_input_reading(&self, short_address: u8, instance_number: u8, value: u16) {
+        let mut readings = self.input_readings.lock().unwrap();
+        readings.retain(|(key, _)| *key != (short_address, instance_number));
+        readings.push(((short_address, instance_number), value));
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file removes lamps")]
@@ -288,6 +297,12 @@ impl HaPublishReadPort for StubHaReadPort {
         self.ha_lamp_view(adapter_id, virtual_lamp_id)?;
         let states = self.lamp_states.lock().unwrap();
         states.iter().find(|(key, _)| *key == (adapter_id, virtual_lamp_id)).map(|(_, setpoint)| setpoint.clone())
+    }
+
+    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<u16> {
+        self.ha_input_view(adapter_id, short_address)?;
+        let readings = self.input_readings.lock().unwrap();
+        readings.iter().find(|(key, _)| *key == (short_address, instance_number)).map(|(_, value)| *value)
     }
 
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8> {

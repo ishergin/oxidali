@@ -198,6 +198,12 @@ impl HaPublishReadPort for RegistryStore {
         g.physical_devices.get(&(adapter_id, short)).map(|rec| light_setpoint_from_physical_record(rec))
     }
 
+    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<u16> {
+        let g = self.read_inner();
+        let record = g.input_devices.get(&(adapter_id, short_address))?;
+        record.instances.iter().find(|instance| instance.instance_number == instance_number)?.input_value
+    }
+
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8> {
         let g = self.read_inner();
         let mut ids: Vec<u8> = g

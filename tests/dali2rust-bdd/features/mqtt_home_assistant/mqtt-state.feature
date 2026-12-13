@@ -125,3 +125,23 @@ Feature: MQTT/HA — availability and per-commit state
     Then the MQTT payload on "dali/ctl1/a0/vl/0/state" should eventually have string field "state" = "ON"
     And the MQTT payload on "dali/ctl1/a0/vl/0/state" should have numeric field "brightness" = 180
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/vl/0/state"
+
+  @id:MQTT-055
+  Scenario: A fresh session publishes the reading a sensor made while the broker was away and replays no press
+    Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1,3"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    When I PATCH JSON {"expose_input_devices":true} to "/api/v1/settings/home-assistant"
+    Then the response status should be 200
+    When a 24-bit input event frame 00 80 02 is observed on the bus
+    Then the MQTT payload on "dali/ctl1/a0/in/0/0/state" should eventually have string field "event_type" = "short_press"
+    When the MQTT broker drops the session and refuses new ones
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "false"
+    When the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" is noted
+    And a 24-bit input event frame 00 84 03 is observed on the bus
+    Then the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" should eventually grow past the noted value
+    And MQTT should have exactly 0 publishes on "dali/ctl1/a0/in/0/1/state"
+    When the MQTT broker accepts sessions again
+    Then MQTT should have a retained "ON" on "dali/ctl1/a0/in/0/1/state"
+    And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/1/state"
+    And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/0/state"
