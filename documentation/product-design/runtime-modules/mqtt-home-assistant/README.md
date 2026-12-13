@@ -217,7 +217,11 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
 - **Эффекты**: discovery объявляет `effect_list: ["max_level", "min_level"]`; команда с
   `effect` — recall границы, как `recall` в теле target-state: `state: ON` рядом с ней
   подразумевается, а `OFF`, яркость или цвет рядом — отказ. Состояние эффекта не несёт.
-- Проверки значений — общий разбор уставки, тот же, что у REST.
+- Проверки значений — общий разбор уставки, тот же, что у REST. Поле цвета не того
+  JSON-типа (`color_temp` — не целое без знака, `color` — не объект; `null` — поля нет)
+  отказывает всей команде, её `state` и `brightness` тоже. Ответа у MQTT нет: отказ
+  лампе и группе считается в `commands_unroutable_total` блока `mqtt`
+  `/api/v1/diagnostics`, отказ каналу кластера — в `cluster_commands_refused_total`.
 
 ## Плитка группы
 
