@@ -799,3 +799,31 @@ fn a_face_in_doubt_keeps_its_emptied_scene_select_across_a_change_of_broker_sett
     wait_until({ let counters = Arc::clone(&face.counters); move || MqttCounters::load(&counters.connects_total) == 2 }, WAIT_S);
     assert!(remains_false_for(retracted(&face.mock), FIRST_PASS_HOLD + QUIET), "the doubt outlives the session");
 }
+
+const OWN_STATE: &str = "dali/ctl1/a0/vl/3/state";
+const WAKES_SEEN: usize = 5;
+
+fn said_on(mock: &MockMqttClient, topic: &str) -> Vec<(Vec<u8>, bool)> {
+    mock.published_on(topic).into_iter().map(|m| (m.payload, m.retain)).collect()
+}
+
+#[test]
+fn an_unmoved_unretained_channel_holds_through_lamp_wakes_and_a_retain_flip_states_it_once() {
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    let settings = StubSettings::new(HomeAssistantSettingsView { retain_state: false, ..settings_of("ctl1") });
+    let face = spawn_bridge_in_cluster(Arc::clone(&settings), StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    wait_for_any(&face.mock, &channel_state());
+    let _waking = Flood::of_lamp_states(&face);
+    let mock = Arc::clone(&face.mock);
+    wait_until(move || mock.published_on(OWN_STATE).len() >= WAKES_SEEN, WAIT_S);
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || mock.published_on(&channel_state()).len() > 1, QUIET), "lamp wakes do not restate every channel");
+    let unknown = br#"{"state":null}"#.to_vec();
+    settings.set(settings_of("ctl1"));
+    let mock = Arc::clone(&face.mock);
+    wait_until(move || mock.published_on(&channel_state()).last().is_some_and(|m| m.retain), WAIT_S);
+    let mock = Arc::clone(&face.mock);
+    assert!(remains_false_for(move || mock.published_on(&channel_state()).len() > 2, QUIET));
+    assert_eq!(said_on(&face.mock, &channel_state()), [(unknown.clone(), false), (unknown, true)], "the same state under another flag is news, once");
+}

@@ -61,7 +61,7 @@ pub(super) fn state_topic(topics: &HaTopics, (adapter_id, entity): EntityKey) ->
     }
 }
 
-fn state_digest(payload: &str, retain: bool) -> u64 {
+pub(in crate::runtime) fn state_digest(payload: &str, retain: bool) -> u64 {
     let mut hasher = DefaultHasher::new();
     payload.hash(&mut hasher);
     retain.hash(&mut hasher);
