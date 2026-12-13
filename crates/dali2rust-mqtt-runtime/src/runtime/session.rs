@@ -101,6 +101,7 @@ pub(super) struct Session {
     pub(super) retracted: HashSet<EntityKey>,
     pub(super) homes: HashMap<EntityKey, HaHome>,
     pub(super) lamp_availability: HashMap<(u8, u8), bool>,
+    pub(super) stated: HashMap<EntityKey, u64>,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
     pub(super) role: Role,
@@ -127,6 +128,7 @@ impl Session {
             retracted,
             homes,
             lamp_availability,
+            stated,
             groups_dirty,
             replan,
             role,
@@ -143,6 +145,7 @@ impl Session {
         retracted.clear();
         homes.clear();
         lamp_availability.clear();
+        stated.clear();
         groups_dirty.clear();
         *replan = false;
         *role = Role::Own;

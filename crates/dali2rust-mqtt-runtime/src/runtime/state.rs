@@ -1,8 +1,13 @@
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use dali2rust_contracts::msg::LightSetpoint;
+use dali2rust_domain::registry::{HaGroupView, HaSceneView};
 use dali2rust_views::ha::{
-    group_state_json, input_event_state_payload, light_state_json, scene_select_state,
+    group_state_json, input_event_state_payload, light_state_json, scene_select_state, HaTopics,
 };
 
-use crate::runtime::discovery::{announce, input_entities, input_view, Entity, Gate};
+use crate::runtime::discovery::{announce, input_entities, input_view, Entity, EntityKey, Gate};
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
@@ -35,11 +40,91 @@ fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeSta
         let absent = body.state_observation.reports_absence();
         publish_lamp_availability_if_changed(out, adapter_id, lamp_id, absent);
     }
-    if !body.state_setpoint.states_a_value() {
+    publish_lamp_state(out, adapter_id, lamp_id, &body.state_setpoint, StateGate::IfMoved);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum StateGate {
+    IfMoved,
+    Always,
+}
+
+pub(super) fn state_topic(topics: &HaTopics, (adapter_id, entity): EntityKey) -> String {
+    match entity {
+        Entity::Lamp(lamp_id) => topics.lamp_state_topic(adapter_id, lamp_id),
+        Entity::Group(group_id) => topics.group_state_topic(adapter_id, group_id),
+        Entity::SceneSelect => topics.scene_select_state_topic(adapter_id),
+        Entity::Input(short_address, instance_number) => {
+            topics.input_state_topic(adapter_id, short_address, instance_number)
+        }
+    }
+}
+
+fn state_digest(payload: &str, retain: bool) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    payload.hash(&mut hasher);
+    retain.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: StateGate) {
+    let retain = out.settings.retain_state;
+    let digest = state_digest(payload, retain);
+    if retain && gate == StateGate::IfMoved && out.session.stated.get(&key) == Some(&digest) {
         return;
     }
-    let topic = out.topics.lamp_state_topic(adapter_id, lamp_id);
-    out.publish(&topic, &light_state_json(&body.state_setpoint), out.settings.retain_state);
+    if out.publish(&state_topic(out.topics, key), payload, retain) {
+        out.session.stated.insert(key, digest);
+    } else {
+        out.session.stated.remove(&key);
+    }
+}
+
+fn publish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, setpoint: &LightSetpoint, gate: StateGate) {
+    if setpoint.states_a_value() {
+        publish_state(out, (adapter_id, Entity::Lamp(lamp_id)), &light_state_json(setpoint), gate);
+    }
+}
+
+fn publish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group: &HaGroupView, gate: StateGate) {
+    publish_state(out, (adapter_id, Entity::Group(group.group_id)), &group_state_json(&group.state), gate);
+}
+
+fn publish_select_state(out: &mut HaOut<'_>, adapter_id: u8, scenes: &[HaSceneView], gate: StateGate) {
+    let active = out.ports.read_port.ha_active_scene(adapter_id);
+    publish_state(out, (adapter_id, Entity::SceneSelect), &scene_select_state(active, scenes), gate);
+}
+
+#[inline(never)]
+pub(super) fn republish_state(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate: StateGate) {
+    if !shown(out.session, (adapter_id, entity)) {
+        return;
+    }
+    match entity {
+        Entity::Lamp(lamp_id) => republish_lamp_state(out, adapter_id, lamp_id, gate),
+        Entity::Group(group_id) => republish_group_state(out, adapter_id, group_id, gate),
+        Entity::SceneSelect => republish_select_state(out, adapter_id, gate),
+        Entity::Input(..) => {}
+    }
+}
+
+fn republish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, gate: StateGate) {
+    if let Some(setpoint) = out.ports.read_port.ha_lamp_state(adapter_id, lamp_id) {
+        publish_lamp_state(out, adapter_id, lamp_id, &setpoint, gate);
+    }
+}
+
+fn republish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group_id: u8, gate: StateGate) {
+    if let Some(group) = out.ports.read_port.ha_group_view(adapter_id, group_id) {
+        publish_group_state(out, adapter_id, &group, gate);
+    }
+}
+
+fn republish_select_state(out: &mut HaOut<'_>, adapter_id: u8, gate: StateGate) {
+    let scenes = out.ports.read_port.ha_scene_views(adapter_id);
+    if !scenes.is_empty() {
+        publish_select_state(out, adapter_id, &scenes, gate);
+    }
 }
 
 pub(super) fn publish_lamp_availability(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, unreachable: bool) -> bool {
@@ -61,12 +146,17 @@ fn publish_lamp_availability_if_changed(out: &mut HaOut<'_>, adapter_id: u8, lam
     publish_lamp_availability(out, adapter_id, lamp_id, unreachable);
 }
 
+pub(super) fn clear_state(out: &mut HaOut<'_>, key: EntityKey) -> bool {
+    out.session.stated.remove(&key);
+    let topic = state_topic(out.topics, key);
+    out.publish(&topic, "", true)
+}
+
 pub(super) fn clear_lamp_retained(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8) -> bool {
     out.session.lamp_availability.remove(&(adapter_id, lamp_id));
     let availability_topic = out.topics.lamp_availability_topic(adapter_id, lamp_id);
-    let state_topic = out.topics.lamp_state_topic(adapter_id, lamp_id);
     let availability = out.publish(&availability_topic, "", true);
-    let state = out.publish(&state_topic, "", true);
+    let state = clear_state(out, (adapter_id, Entity::Lamp(lamp_id)));
     availability && state
 }
 
@@ -77,8 +167,7 @@ pub(super) fn publish_groups(out: &mut HaOut<'_>, adapter_id: u8) {
         if recheck || !out.session.is_announced((adapter_id, entity)) {
             announce(out, adapter_id, entity, Gate::IfChanged);
         }
-        let topic = out.topics.group_state_topic(adapter_id, group.group_id);
-        out.publish(&topic, &group_state_json(&group.state), out.settings.retain_state);
+        publish_group_state(out, adapter_id, &group, StateGate::IfMoved);
     }
 }
 
@@ -90,9 +179,7 @@ pub(super) fn publish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) -> bool 
     if !out.session.is_announced((adapter_id, Entity::SceneSelect)) {
         announce(out, adapter_id, Entity::SceneSelect, Gate::IfChanged);
     }
-    let active = out.ports.read_port.ha_active_scene(adapter_id);
-    let topic = out.topics.scene_select_state_topic(adapter_id);
-    out.publish(&topic, &scene_select_state(active, &scenes), out.settings.retain_state);
+    publish_select_state(out, adapter_id, &scenes, StateGate::IfMoved);
     true
 }
 
@@ -150,5 +237,20 @@ pub(super) fn republish_input_configs(out: &mut HaOut<'_>, adapter_id: u8, short
     };
     for entity in input_entities(&view) {
         announce(out, adapter_id, entity, Gate::IfChanged);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::state_digest;
+
+    const STATED: &str = r#"{"brightness":50,"state":"ON"}"#;
+    const MOVED: &str = r#"{"brightness":51,"state":"ON"}"#;
+
+    #[test]
+    fn the_same_payload_under_another_retain_flag_is_another_state() {
+        assert_eq!(state_digest(STATED, true), state_digest(STATED, true));
+        assert_ne!(state_digest(STATED, true), state_digest(STATED, false), "a flipped retain is news to the broker");
+        assert_ne!(state_digest(STATED, true), state_digest(MOVED, true));
     }
 }

@@ -40,16 +40,13 @@ q1 retained homeassistant/light/ctl1/a0_group_7/config <empty>
 q1 retained dali/ctl1/a0/group/7/state <empty>
 q1 retained homeassistant/light/ctl1/a0_group_9/config <empty>
 q1 retained dali/ctl1/a0/group/9/state <empty>
+q1 retained dali/ctl1/a0/vl/1/state {"brightness":30,"state":"ON"}
+q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
+q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
+q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
+q1 retained dali/ctl1/a0/scene_select/state None
 ## a press publishes nothing ahead of the next commit
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":42,"state":"ON"}
-q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/scene_select/state None
 ## a changed input device, retracted already, publishes nothing
 q1 retained dali/ctl1/a0/vl/1/state {"brightness":43,"state":"ON"}
-q1 retained dali/ctl1/a0/group/5/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/group/6/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/group/8/state {"state":"OFF"}
-q1 retained dali/ctl1/a0/scene_select/state None
-## counters: publishes 50 refused 0 discovery published 22 discovery failed 0
+## counters: publishes 47 refused 0 discovery published 22 discovery failed 0

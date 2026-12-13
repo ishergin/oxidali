@@ -102,3 +102,26 @@ Feature: MQTT/HA — availability and per-commit state
     When a 24-bit input event frame 00 80 02 is observed on the bus
     Then the MQTT payload on "dali/ctl1/a0/in/0/0/state" should have string field "event_type" = "short_press"
     And the MQTT payload on "homeassistant/event/ctl1/a0_in0_0/config" should have string field "unique_id" = "ctl1_a0_in0_0"
+
+  @id:MQTT-053
+  Scenario: A fresh session publishes the state a lamp reached while the broker was away
+    Given a golden control-gear discovery script for short address 0
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/0/binding"
+    Then the response status should be 200
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    Then MQTT should have a retained "online" on "dali/ctl1/a0/vl/0/availability"
+    When the MQTT broker drops the session and refuses new ones
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "false"
+    When the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" is noted
+    Given a successful target-state script for level 180 on short address 0
+    When I PUT JSON {"power":"on","level":180} to "/api/v1/adapters/0/physical-devices/0/target-state"
+    Then the response status should be 200
+    And the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" should eventually grow past the noted value
+    And MQTT should have exactly 0 publishes on "dali/ctl1/a0/vl/0/state"
+    When the MQTT broker accepts sessions again
+    Then the MQTT payload on "dali/ctl1/a0/vl/0/state" should eventually have string field "state" = "ON"
+    And the MQTT payload on "dali/ctl1/a0/vl/0/state" should have numeric field "brightness" = 180
+    And MQTT should have exactly 1 publish on "dali/ctl1/a0/vl/0/state"
