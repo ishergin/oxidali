@@ -153,7 +153,7 @@ cache. The editor may offer a name and write the address.
   command and on `ClusterInputEventObservedEvent`. A cluster input trigger is input class:
   no default cooldown. Occupancy of a neighbour's sensor is inferred from its reports as
   for a local sensor: the first report that is not a still repeat is an edge, so a rule
-  that turns light on for an occupied room acts after a boot of either node, and a sensor
+  that turns light on for an occupied room acts after this node boots, and a sensor
   whose event filter sends movement may wake such a rule again in a room that stayed
   occupied. A neighbour that falls silent loses its occupancy and its last light value, so
   its first occupancy report after the silence is an edge and its first light value a new
