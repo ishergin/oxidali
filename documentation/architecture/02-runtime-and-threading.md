@@ -139,6 +139,10 @@ registry locking → [06](06-registry-and-persistence.md).
   reserved opcode, a 64-bit length, an oversized or fragmented control frame, a
   fragmented data frame, a Continuation frame and a Text frame that is not UTF-8 each
   close the connection. Fragments are never reassembled.
+- A client request is parsed into the fields it can carry and nothing else; content no
+  field reads is skipped without building a tree and held, by one linear pass, to what a
+  `serde_json::Value` would accept, so the client's nesting does not set the `ws-reader`
+  stack depth and the answer is the one a tree would give.
 - A timeout is idle only before the first byte of a frame. After it the connection fails,
   because reading a fresh header out of the middle of a frame is a desync.
 - Teardown is once, by the last owner to let the connection go: a full socket shutdown,
