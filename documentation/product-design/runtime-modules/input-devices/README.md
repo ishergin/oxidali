@@ -28,7 +28,7 @@ REST — [`../../rest-api/resources/input-devices.md`](../../rest-api/resources/
 | Слой | Где |
 |---|---|
 | Адресация, кадр, команды, декодер событий | `dali2rust-domain::dali::dev103` |
-| 24-битный обмен | `DaliTransport::exchange_frame24` ([`08`](../../../architecture/08-dali-phy-and-transport.md)) |
+| 24-битный обмен | `DaliTransport::exchange_frame24_with_settle` ([`08`](../../../architecture/08-dali-phy-and-transport.md)) |
 | Исполнители команд | `dev103` в `dali2rust-dali-runtime` (скан, коммиссионинг, инстансы, индикация, арбитраж) |
 | Приём событий | sniffer translator: декодирует и публикует |
 | Записи устройств и инстансов | реестр, слайс `InputDevices` |

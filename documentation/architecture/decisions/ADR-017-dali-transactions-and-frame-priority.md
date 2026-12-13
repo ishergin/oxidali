@@ -24,8 +24,8 @@ meant); settling is enforced once, from the last edge of any master, at tick res
 and a frame that arrives after Table 20's limit is not credited to us as an answer.
 
 **Scope.** This implements 101 multi-master timing and the §9.13.1 use of priorities for
-every frame the controller sends, 16-bit and 24-bit alike (`exchange_frame24` is a full
-session citizen). It does not make the controller a conforming Part 103 control device;
+every frame the controller sends, 16-bit and 24-bit alike
+(`exchange_frame24_with_settle` is a full session citizen). It does not make the controller a conforming Part 103 control device;
 that half is limited to what [ADR-016](ADR-016-input-devices-and-rule-engine.md) and
 [ADR-018](ADR-018-controller-redundancy.md) need.
 

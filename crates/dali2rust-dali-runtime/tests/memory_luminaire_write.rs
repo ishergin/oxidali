@@ -248,18 +248,6 @@ fn script_due(
 impl DaliTransport for Interrupting {
     type Error = SendFailed;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        self.pass(frame, |sim| sim.send_forward_frame(frame).map(|()| TransferOutcome::NoAnswer)).map(|_| ())
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        self.sim.receive_backward_frame().map_err(|never| match never {})
-    }
-
-    fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Self::Error> {
-        self.pass(frame, |sim| sim.exchange_frame(frame, expects_backward))
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,

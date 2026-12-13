@@ -28,7 +28,8 @@ use dali2rust_dali_phy::isr::BUS_FAILURE_POWER_DOWN;
 use dali2rust_domain::dali::dev103::bus_unit::is_newer;
 use dali2rust_dali_phy::{
     restart_gate_for, RxCompletedEvent, SessionEvent, WindowClose, WindowId,
-    BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US,
+    BUS_POWER_DOWN_TICKS, LINE_HELD_TICKS, PHY_TICK_US, RECEIVER_SETTLE_MIN_US,
+    RX_IDLE_LINE_HIGH_TICKS,
 };
 use dali2rust_platform::dali::{DaliWireCounters, TransferOutcome};
 
@@ -89,8 +90,6 @@ impl IsrTickLedger {
 // IEC 62386-101 Table 20, §8.2.5
 pub const BACKWARD_ACCEPTANCE_LIMIT_US: u32 = 13_400;
 
-pub const BACKWARD_ACCEPTANCE_FLOOR_US: u32 = dali2rust_dali_phy::BACKWARD_RECEIVE_MIN_US;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackwardTiming {
     TooEarly,
@@ -100,7 +99,7 @@ pub enum BackwardTiming {
 
 pub fn backward_timing(pre_idle_ticks: u8) -> BackwardTiming {
     let settling_us = u32::from(pre_idle_ticks) * PHY_TICK_US;
-    if settling_us < BACKWARD_ACCEPTANCE_FLOOR_US {
+    if settling_us < RECEIVER_SETTLE_MIN_US {
         BackwardTiming::TooEarly
     } else if settling_us >= BACKWARD_ACCEPTANCE_LIMIT_US {
         BackwardTiming::TooLate
@@ -238,6 +237,50 @@ pub fn sniffed_is_new_foreign_activity(
     !ev.reported_to_session
         && is_newer(ev.sniff_seq, exchange_floor)
         && matches!(frame, SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_))
+}
+
+const ANCHOR_LEAD_TICKS: u32 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TickAnchor {
+    tick: u32,
+    mono_ms: u32,
+}
+
+impl TickAnchor {
+    #[must_use]
+    pub fn sample(read_ms: impl FnOnce() -> u32, read_tick: impl FnOnce() -> u32) -> Self {
+        let mono_ms = read_ms();
+        let tick = read_tick().wrapping_add(ANCHOR_LEAD_TICKS);
+        Self { tick, mono_ms }
+    }
+
+    #[must_use]
+    pub fn mono_ms_at(self, rx_tick: u32) -> u32 {
+        let last_low_sample = rx_tick.wrapping_sub(u32::from(RX_IDLE_LINE_HIGH_TICKS));
+        let behind = self.tick.wrapping_sub(last_low_sample);
+        if behind <= u32::MAX / 2 {
+            self.mono_ms.wrapping_sub(ms_of_ticks(behind, Rounding::Up))
+        } else {
+            let ahead = last_low_sample.wrapping_sub(self.tick);
+            self.mono_ms.wrapping_add(ms_of_ticks(ahead, Rounding::Down))
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Rounding {
+    Up,
+    Down,
+}
+
+fn ms_of_ticks(ticks: u32, rounding: Rounding) -> u32 {
+    let us = u64::from(ticks) * u64::from(PHY_TICK_US);
+    let ms = match rounding {
+        Rounding::Up => us.div_ceil(u64::from(MICROS_PER_MILLI)),
+        Rounding::Down => us / u64::from(MICROS_PER_MILLI),
+    };
+    u32::try_from(ms).unwrap_or(u32::MAX)
 }
 
 
@@ -690,7 +733,7 @@ mod backward_window_tests {
         }
     }
 
-    const FIRST_ACCEPTED_TICK: u8 = BACKWARD_ACCEPTANCE_FLOOR_US.div_ceil(PHY_TICK_US) as u8;
+    const FIRST_ACCEPTED_TICK: u8 = RECEIVER_SETTLE_MIN_US.div_ceil(PHY_TICK_US) as u8;
     const PAST_THE_WINDOW_TICK: u8 = BACKWARD_ACCEPTANCE_LIMIT_US.div_ceil(PHY_TICK_US) as u8;
 
     #[test]
@@ -835,7 +878,7 @@ mod backward_window_tests {
         assert!(arrived_too_early_for_a_backward_frame(&arriving_after(16)));
         assert!(
             arrived_too_early_for_a_backward_frame(&arriving_after(FIRST_ACCEPTED_TICK - 1)),
-            "tick {} reads back as {} µs, below the {BACKWARD_ACCEPTANCE_FLOOR_US} µs floor",
+            "tick {} reads back as {} µs, below the {RECEIVER_SETTLE_MIN_US} µs floor",
             FIRST_ACCEPTED_TICK - 1,
             u32::from(FIRST_ACCEPTED_TICK - 1) * PHY_TICK_US,
         );
@@ -856,7 +899,7 @@ mod backward_window_tests {
                 "{us} µs is what a conforming gear does — both ends must accept it"
             );
         }
-        const { assert!(BACKWARD_ACCEPTANCE_FLOOR_US < BACKWARD_ACCEPTANCE_LIMIT_US) };
+        const { assert!(RECEIVER_SETTLE_MIN_US < BACKWARD_ACCEPTANCE_LIMIT_US) };
     }
 
     #[test]
@@ -1155,6 +1198,132 @@ mod outcome_classification_tests {
 }
 
 #[cfg(test)]
+mod tick_anchor_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::ops::RangeInclusive;
+
+    const READ_AT_US: u64 = 1_000_000;
+    const PHASE_PERIOD_US: u64 = 13_000;
+    const _: () = assert!(PHASE_PERIOD_US % PHY_TICK_US as u64 == 0);
+    const _: () = assert!(PHASE_PERIOD_US % MICROS_PER_MILLI as u64 == 0);
+    const ROUNDINGS_US: u32 = 2 * MICROS_PER_MILLI;
+    const TICKS_BEHIND: RangeInclusive<i64> = -130..=0;
+    const TICKS_AHEAD: RangeInclusive<i64> = 0..=30;
+    const UNDER_A_MS: RangeInclusive<i64> = -10..=0;
+    const SLOW_READ_US: u64 = 600;
+    const COUNT_LAGS_US: [u64; 2] = [0, PHY_TICK_US as u64 - 1];
+
+    #[derive(Clone, Copy)]
+    struct Wire {
+        tick_origin: u32,
+        ms_origin: u32,
+        count_lag_us: u64,
+    }
+
+    impl Wire {
+        fn at(tick_origin: u32, ms_origin: u32, count_lag_us: u64) -> Self {
+            Self { tick_origin, ms_origin, count_lag_us }
+        }
+
+        fn ticks_counted(self, at_us: u64) -> u64 {
+            (at_us - self.count_lag_us) / u64::from(PHY_TICK_US)
+        }
+
+        fn counter_at(self, at_us: u64) -> u32 {
+            self.tick_origin.wrapping_add(self.ticks_counted(at_us) as u32)
+        }
+
+        fn ms_at(self, at_us: u64) -> u32 {
+            self.ms_origin.wrapping_add((at_us / u64::from(MICROS_PER_MILLI)) as u32)
+        }
+
+        fn rx_tick_of_edge(self, edge_us: u64) -> u32 {
+            let last_low_sample = (edge_us - 1) / u64::from(PHY_TICK_US);
+            self.tick_origin
+                .wrapping_add(last_low_sample as u32)
+                .wrapping_add(u32::from(RX_IDLE_LINE_HIGH_TICKS))
+        }
+
+        fn anchor(self, read_at_us: u64, read_cost_us: u64) -> TickAnchor {
+            let now = Cell::new(read_at_us);
+            let read = |clock: &dyn Fn(u64) -> u32| {
+                let value = clock(now.get());
+                now.set(now.get() + read_cost_us);
+                value
+            };
+            TickAnchor::sample(|| read(&|t| self.ms_at(t)), || read(&|t| self.counter_at(t)))
+        }
+    }
+
+    fn early_us(wire: Wire, edge_us: u64, stamp: u32) -> i64 {
+        let whole_ms_early = i64::from(wire.ms_at(edge_us).wrapping_sub(stamp) as i32);
+        whole_ms_early * i64::from(MICROS_PER_MILLI) + (edge_us % u64::from(MICROS_PER_MILLI)) as i64
+    }
+
+    fn assert_early_within_bound(wire: Wire, anchor: TickAnchor, edge_us: u64, read_cost_us: u64) {
+        let stamp = anchor.mono_ms_at(wire.rx_tick_of_edge(edge_us));
+        let early = early_us(wire, edge_us, stamp);
+        let phase = (ANCHOR_LEAD_TICKS + 1) * PHY_TICK_US;
+        let bound = i64::from(ROUNDINGS_US + phase) + read_cost_us as i64;
+        assert!(
+            (0..bound).contains(&early),
+            "edge at {edge_us} µs stamped {stamp} ms: early by {early} µs, bound {bound} µs"
+        );
+    }
+
+    fn sweep(wire: Wire, read_cost_us: u64, last_low_from_read: &RangeInclusive<i64>) {
+        for read_at_us in READ_AT_US..READ_AT_US + PHASE_PERIOD_US {
+            let anchor = wire.anchor(read_at_us, read_cost_us);
+            let read_tick = wire.ticks_counted(read_at_us + read_cost_us);
+            for offset in last_low_from_read.clone() {
+                let last_low = read_tick.checked_add_signed(offset).unwrap_or_default();
+                let earliest_edge = last_low * u64::from(PHY_TICK_US) + 1;
+                let latest_edge = (last_low + 1) * u64::from(PHY_TICK_US);
+                for edge_us in [earliest_edge, latest_edge] {
+                    assert_early_within_bound(wire, anchor, edge_us, read_cost_us);
+                }
+            }
+        }
+    }
+
+    fn sweep_every_isr_lag(tick_origin: u32, ms_origin: u32, read_cost_us: u64, offsets: RangeInclusive<i64>) {
+        for count_lag_us in COUNT_LAGS_US {
+            sweep(Wire::at(tick_origin, ms_origin, count_lag_us), read_cost_us, &offsets);
+        }
+    }
+
+    #[test]
+    fn a_capture_behind_the_anchor_is_never_stamped_after_its_last_edge() {
+        sweep_every_isr_lag(0, 0, 0, TICKS_BEHIND);
+    }
+
+    #[test]
+    fn a_capture_after_the_anchor_is_never_stamped_after_its_last_edge() {
+        sweep_every_isr_lag(0, 0, 0, TICKS_AHEAD);
+    }
+
+    #[test]
+    fn a_capture_under_a_millisecond_old_is_never_stamped_after_its_last_edge() {
+        sweep_every_isr_lag(0, 0, 0, UNDER_A_MS);
+    }
+
+    #[test]
+    fn no_stamp_is_late_across_both_counters_wraps() {
+        let read_tick = READ_AT_US / u64::from(PHY_TICK_US);
+        let tick_origin = 0u32.wrapping_sub(read_tick as u32);
+        let ms_origin = 0u32.wrapping_sub((READ_AT_US / u64::from(MICROS_PER_MILLI)) as u32);
+        sweep_every_isr_lag(tick_origin, ms_origin, 0, TICKS_BEHIND);
+        sweep_every_isr_lag(tick_origin, ms_origin, 0, TICKS_AHEAD);
+    }
+
+    #[test]
+    fn a_clock_read_that_takes_time_cannot_make_the_stamp_late() {
+        sweep_every_isr_lag(0, 0, SLOW_READ_US, TICKS_BEHIND);
+    }
+}
+
+#[cfg(test)]
 mod isr_tick_ledger_tests {
     use super::IsrTickLedger;
 
@@ -1192,27 +1361,6 @@ mod isr_tick_ledger_tests {
             ledger.account(i64::from(u32::MAX) * 104 + 1_040_000, 9_999),
             (0, 0, 0, 0),
             "a normal u32 wrap is not a multi-billion-tick deficit"
-        );
-    }
-}
-
-#[cfg(test)]
-mod phy_constant_pins {
-    #[test]
-    fn the_controller_restates_the_phy_tick_correctly() {
-        assert_eq!(
-            dali2rust_dali_phy::PHY_TICK_US,
-            dali2rust_dali_runtime::runtime::controller::PHY_TICK_US,
-            "the DALI controller's PHY_TICK_US copy has drifted from the PHY"
-        );
-    }
-
-    #[test]
-    fn the_controller_restates_the_arming_lead_correctly() {
-        assert_eq!(
-            dali2rust_dali_phy::TX_ARM_LEAD_TICKS,
-            dali2rust_dali_runtime::runtime::controller::TX_ARM_LEAD_TICKS,
-            "the DALI controller's TX_ARM_LEAD_TICKS copy has drifted from the PHY"
         );
     }
 }

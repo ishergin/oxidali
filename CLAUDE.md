@@ -267,9 +267,9 @@ implemented: [conformance gaps](documentation/reference/iec62386-conformance-gap
 - Product code publishes semantic commands and never assembles opcodes or frames; it
   depends on `DaliProductController`, not `DaliApplicationController`. The raw path
   (`/api/v1/dali/*`) is diagnostic and never mapped onto devices or virtual lamps.
-- A Part 103 (24-bit) frame has its own payload, worker branch and `exchange_frame24`,
-  never the 16-bit `wire_address` + `command` pair. Part 103 and 102 encode addresses
-  and operands differently; use the typed operands.
+- A Part 103 (24-bit) frame has its own payload, worker branch and
+  `exchange_frame24_with_settle`, never the 16-bit `wire_address` + `command` pair.
+  Part 103 and 102 encode addresses and operands differently; use the typed operands.
 - Priority comes from the command kind (`WIRE_CLASSES`: exhaustive, no default), never
   the opcode, except on the raw diagnostic path (ADR-013) and for a foreign `SEND
   TESTFRAME`, whose `PPP` bits name it (ADR-030).

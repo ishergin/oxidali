@@ -11,13 +11,14 @@ struct Listener {
 impl DaliTransport for Listener {
     type Error = Infallible;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Infallible> {
+    fn exchange_frame_with_settle(
+        &mut self,
+        frame: u16,
+        _expects_backward: bool,
+        _min_idle_us: u32,
+    ) -> Result<TransferOutcome, Infallible> {
         self.sent.push(frame);
-        Ok(())
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Infallible> {
-        Ok(None)
+        Ok(TransferOutcome::NoAnswer)
     }
 }
 
@@ -33,7 +34,7 @@ const BROADCAST_OFF: u16 = 0xFF00;
 fn a_frame_one_tap_sends_is_heard_by_every_other_tap_and_never_by_itself() {
     let wire = SharedWire::new(hear);
     let (mut first, second, third) = (wire.tap(Listener::default()), wire.tap(Listener::default()), wire.tap(Listener::default()));
-    first.exchange_frame(GROUP_5_UP, false).ok();
+    first.exchange_frame_with_settle(GROUP_5_UP, false, UNPACED_SETTLE_US).ok();
     assert_eq!(first.transport().lock().map(|ear| (ear.sent.clone(), ear.heard.clone())).ok(), Some((vec![GROUP_5_UP], vec![])));
     for other in [&second, &third] {
         assert_eq!(other.transport().lock().map(|ear| ear.heard.clone()).ok(), Some(vec![GROUP_5_UP]));

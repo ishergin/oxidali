@@ -1,7 +1,8 @@
 #[cfg(test)]
 pub mod shared {
     use crate::runtime::clock::StdClock;
-    use crate::runtime::controller::{DaliController, PHY_TICK_US, TX_ARM_LEAD_TICKS};
+    use crate::runtime::controller::DaliController;
+    use dali2rust_platform::dali::{PHY_TICK_US, TX_ARM_LEAD_TICKS};
     use crate::runtime::executor::helpers::DT8_DEVICE_TYPE;
     use dali2rust_domain::dali::commands::DaliCommand;
     use dali2rust_domain::dali::devices::dt8_color::Dt8Command;

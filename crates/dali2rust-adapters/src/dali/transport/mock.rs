@@ -49,7 +49,6 @@ struct MockInner {
     responses: VecDeque<u8>,
     persistent_response: Option<u8>,
     scripted_exchanges: VecDeque<ScriptedExchange>,
-    scripted_pending_receive: Option<Result<Option<u8>, ()>>,
     script_error: Option<String>,
     pending_foreign_before: Option<u16>,
     foreign_frames_before: Vec<(usize, u16)>,
@@ -79,7 +78,6 @@ impl Default for MockInner {
             responses: VecDeque::new(),
             persistent_response: None,
             scripted_exchanges: VecDeque::new(),
-            scripted_pending_receive: None,
             script_error: None,
             pending_foreign_before: None,
             foreign_frames_before: Vec::new(),
@@ -292,7 +290,6 @@ impl MockDaliTransport {
         g.responses.clear();
         g.persistent_response = None;
         g.scripted_exchanges.clear();
-        g.scripted_pending_receive = None;
         g.script_error = None;
         g.pending_foreign_before = None;
         g.foreign_frames_before.clear();
@@ -382,13 +379,6 @@ fn check_scripted_frame(g: &mut MockInner, expected: u16, actual: u16) -> Result
     Err(())
 }
 
-fn fail_requires_exchange(g: &mut MockInner, outcome: ScriptedOutcome) -> Result<(), ()> {
-    g.script_error = Some(format!(
-        "scripted outcome {outcome:?} requires exchange_frame()"
-    ));
-    Err(())
-}
-
 fn note_foreign_activity(g: &mut MockInner) {
     g.foreign_activity = g.foreign_activity.saturating_add(1);
     note_capture(g);
@@ -432,44 +422,6 @@ fn backward_window_outcome(expects_backward: bool, in_window: TransferOutcome) -
         in_window
     } else {
         TransferOutcome::NoAnswer
-    }
-}
-
-fn consume_scripted_step(
-    g: &mut MockInner,
-    frame: u16,
-    min_idle_us: u32,
-    step: ScriptedExchange,
-) -> Result<(), ()> {
-    check_scripted_frame(g, step.expected_frame, frame)?;
-    record_foreign_before(g, step);
-    match step.outcome {
-        ScriptedOutcome::NoBackward => {
-            record_forward_send(g, frame, min_idle_us);
-            g.scripted_pending_receive = Some(Ok(None));
-            Ok(())
-        }
-        ScriptedOutcome::Backward(value) => {
-            record_forward_send(g, frame, min_idle_us);
-            g.scripted_pending_receive = Some(Ok(Some(value)));
-            Ok(())
-        }
-        ScriptedOutcome::SendError => {
-            g.scripted_pending_receive = None;
-            Err(())
-        }
-        ScriptedOutcome::ReceiveError => {
-            record_forward_send(g, frame, min_idle_us);
-            g.scripted_pending_receive = Some(Err(()));
-            Ok(())
-        }
-        ScriptedOutcome::Collision
-        | ScriptedOutcome::BusBusy
-        | ScriptedOutcome::ForeignInWindow
-        | ScriptedOutcome::CorruptedInWindow
-        | ScriptedOutcome::NoBackwardContended
-        | ScriptedOutcome::BackwardContended(_)
-        | ScriptedOutcome::NoAnswerContended => fail_requires_exchange(g, step.outcome),
     }
 }
 
@@ -564,14 +516,6 @@ impl MockDaliTransport {
 impl DaliTransport for MockDaliTransport {
     type Error = ();
 
-    fn exchange_frame24(
-        &mut self,
-        frame: [u8; 3],
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, dali2rust_platform::dali::Frame24Error<Self::Error>> {
-        self.exchange_frame24_with_settle(frame, expects_backward, 0)
-    }
-
     fn exchange_frame24_with_settle(
         &mut self,
         frame: [u8; 3],
@@ -603,36 +547,6 @@ impl DaliTransport for MockDaliTransport {
 
     fn supports_frame24(&self) -> bool {
         true
-    }
-
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        let g = self.inner.lock().unwrap();
-        let mut g = self.wait_if_blocked(g);
-        if let Some(step) = g.scripted_exchanges.pop_front() {
-            consume_scripted_step(&mut g, frame, 0, step)?;
-        } else {
-            record_forward_send(&mut g, frame, 0);
-        }
-        Ok(())
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        let mut g = self.inner.lock().unwrap();
-        if let Some(result) = g.scripted_pending_receive.take() {
-            return result;
-        }
-        if let Some(v) = g.responses.pop_front() {
-            return Ok(Some(v));
-        }
-        Ok(g.persistent_response)
-    }
-
-    fn exchange_frame(
-        &mut self,
-        frame: u16,
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Self::Error> {
-        self.exchange_frame_with_settle(frame, expects_backward, 0)
     }
 
     fn exchange_frame_with_settle(
@@ -696,29 +610,27 @@ impl DaliTransport for MockDaliTransport {
 }
 
 #[cfg(test)]
-#[allow(
-    deprecated,
-    reason = "backward compatibility with legacy BDD transport mock API"
-)]
 mod tests {
     use super::*;
+    use dali2rust_test_support::UNPACED_SETTLE_US;
 
     #[test]
     fn mock_transport_send_and_read() {
         let mut transport = MockDaliTransport::new();
         transport.enqueue_response(0x42);
 
-        transport.send_forward_frame(0x02FE).unwrap();
+        let resp = transport.exchange_frame_with_settle(0x02FE, true, UNPACED_SETTLE_US).unwrap();
         assert_eq!(transport.sent_frames(), vec![0x02FE]);
-
-        let resp = transport.receive_backward_frame().unwrap();
-        assert_eq!(resp, Some(0x42));
+        assert_eq!(resp, TransferOutcome::Answer(0x42));
     }
 
     #[test]
     fn mock_transport_no_response() {
         let mut transport = MockDaliTransport::new();
-        assert_eq!(transport.receive_backward_frame().unwrap(), None);
+        assert_eq!(
+            transport.exchange_frame_with_settle(0x02FE, true, UNPACED_SETTLE_US).unwrap(),
+            TransferOutcome::NoAnswer
+        );
     }
 
     #[test]
@@ -732,8 +644,8 @@ mod tests {
         let sender = Arc::clone(&transport);
         let worker = std::thread::spawn(move || {
             let mut mock = sender.lock().unwrap();
-            mock.exchange_frame(0x01FE, false).unwrap();
-            mock.exchange_frame(0x03FE, false).unwrap();
+            mock.exchange_frame_with_settle(0x01FE, false, UNPACED_SETTLE_US).unwrap();
+            mock.exchange_frame_with_settle(0x03FE, false, UNPACED_SETTLE_US).unwrap();
         });
 
         dali2rust_test_support::wait_until(
@@ -758,10 +670,13 @@ mod tests {
         transport.enqueue_response(2);
         transport.enqueue_response(3);
 
-        assert_eq!(transport.receive_backward_frame().unwrap(), Some(1));
-        assert_eq!(transport.receive_backward_frame().unwrap(), Some(2));
-        assert_eq!(transport.receive_backward_frame().unwrap(), Some(3));
-        assert_eq!(transport.receive_backward_frame().unwrap(), None);
+        for expected in [TransferOutcome::Answer(1), TransferOutcome::Answer(2), TransferOutcome::Answer(3)] {
+            assert_eq!(transport.exchange_frame_with_settle(0x02FE, true, UNPACED_SETTLE_US).unwrap(), expected);
+        }
+        assert_eq!(
+            transport.exchange_frame_with_settle(0x02FE, true, UNPACED_SETTLE_US).unwrap(),
+            TransferOutcome::NoAnswer
+        );
     }
 
     #[test]
@@ -774,15 +689,15 @@ mod tests {
         transport.expect_forward_frame_corrupted_in_window(0x0190);
         transport.expect_forward_frame(0x0120);
 
-        transport.exchange_frame(0x0120, false).unwrap();
-        transport.exchange_frame(0x0120, false).unwrap();
+        transport.exchange_frame_with_settle(0x0120, false, UNPACED_SETTLE_US).unwrap();
+        transport.exchange_frame_with_settle(0x0120, false, UNPACED_SETTLE_US).unwrap();
         assert_eq!(transport.captures_between_last_two_tx(), Some(1), "contended traffic");
-        transport.exchange_frame(0x0190, true).unwrap();
-        transport.exchange_frame(0x0120, false).unwrap();
+        transport.exchange_frame_with_settle(0x0190, true, UNPACED_SETTLE_US).unwrap();
+        transport.exchange_frame_with_settle(0x0120, false, UNPACED_SETTLE_US).unwrap();
         assert_eq!(transport.captures_between_last_two_tx(), Some(1), "a frame in the window");
-        transport.exchange_frame(0x0190, true).unwrap();
+        transport.exchange_frame_with_settle(0x0190, true, UNPACED_SETTLE_US).unwrap();
         assert_eq!(transport.captures_between_last_two_tx(), Some(1), "a violation nobody awaited");
-        transport.exchange_frame(0x0120, false).unwrap();
+        transport.exchange_frame_with_settle(0x0120, false, UNPACED_SETTLE_US).unwrap();
         assert_eq!(
             transport.captures_between_last_two_tx(),
             Some(0),
@@ -791,8 +706,8 @@ mod tests {
 
         let frame24 = [0xFF, 0xFE, 0x3D];
         transport.script_frame24_outcome(TransferOutcome::ForeignInWindow);
-        transport.exchange_frame24(frame24, true).unwrap();
-        transport.exchange_frame24(frame24, false).unwrap();
+        transport.exchange_frame24_with_settle(frame24, true, UNPACED_SETTLE_US).unwrap();
+        transport.exchange_frame24_with_settle(frame24, false, UNPACED_SETTLE_US).unwrap();
         assert_eq!(transport.captures_between_last_two_tx(), Some(1), "a 24-bit window too");
     }
 
@@ -802,14 +717,14 @@ mod tests {
         transport.expect_forward_frame_with_backward(0x0190, Some(0x01));
         transport.answer_frame(0xFF9B, Some(0xFF));
         transport.answer_frame(0xFF92, None);
-        assert_eq!(transport.exchange_frame(0xFF9B, true).unwrap(), TransferOutcome::Answer(0xFF));
-        assert_eq!(transport.exchange_frame(0xFF92, true).unwrap(), TransferOutcome::NoAnswer);
+        assert_eq!(transport.exchange_frame_with_settle(0xFF9B, true, UNPACED_SETTLE_US).unwrap(), TransferOutcome::Answer(0xFF));
+        assert_eq!(transport.exchange_frame_with_settle(0xFF92, true, UNPACED_SETTLE_US).unwrap(), TransferOutcome::NoAnswer);
         assert_eq!(transport.scripted_exchanges_remaining(), 1, "the script is still waiting");
-        assert_eq!(transport.exchange_frame(0x0190, true).unwrap(), TransferOutcome::Answer(0x01));
+        assert_eq!(transport.exchange_frame_with_settle(0x0190, true, UNPACED_SETTLE_US).unwrap(), TransferOutcome::Answer(0x01));
         transport.clear();
-        assert_eq!(transport.exchange_frame(0xFF9B, true).unwrap(), TransferOutcome::Answer(0xFF));
+        assert_eq!(transport.exchange_frame_with_settle(0xFF9B, true, UNPACED_SETTLE_US).unwrap(), TransferOutcome::Answer(0xFF));
         transport.clear_frame_answers();
-        assert_eq!(transport.exchange_frame(0xFF9B, true).unwrap(), TransferOutcome::NoAnswer);
+        assert_eq!(transport.exchange_frame_with_settle(0xFF9B, true, UNPACED_SETTLE_US).unwrap(), TransferOutcome::NoAnswer);
         assert_eq!(transport.sent_frames(), vec![0xFF9B, 0xFF9B]);
     }
 
@@ -817,7 +732,7 @@ mod tests {
     fn an_indefinite_block_after_a_timed_park_takes_no_timeout_from_it() {
         let mut transport = MockDaliTransport::new();
         transport.block_next_send_for(1);
-        transport.exchange_frame(0x01FE, false).unwrap();
+        transport.exchange_frame_with_settle(0x01FE, false, UNPACED_SETTLE_US).unwrap();
         transport.block_next_send();
         assert_eq!(transport.inner.lock().unwrap().block_timeout_ms, INDEFINITE_BLOCK_MS);
     }
@@ -825,10 +740,13 @@ mod tests {
     #[test]
     fn mock_transport_clear() {
         let mut transport = MockDaliTransport::new();
-        transport.send_forward_frame(0x1234).unwrap();
+        transport.exchange_frame_with_settle(0x1234, false, UNPACED_SETTLE_US).unwrap();
         transport.enqueue_response(0xFF);
         transport.clear();
         assert!(transport.sent_frames().is_empty());
-        assert_eq!(transport.receive_backward_frame().unwrap(), None);
+        assert_eq!(
+            transport.exchange_frame_with_settle(0x1234, true, UNPACED_SETTLE_US).unwrap(),
+            TransferOutcome::NoAnswer
+        );
     }
 }

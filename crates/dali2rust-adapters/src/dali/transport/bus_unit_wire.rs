@@ -442,6 +442,7 @@ mod tests {
     use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Special103Command};
     use dali2rust_platform::bus_unit::BusUnitSnapshot;
     use dali2rust_platform::dali::DaliTransport;
+    use dali2rust_test_support::UNPACED_SETTLE_US;
 
     use super::super::mock::MockDaliTransport;
     use super::super::sim::SimDaliTransport;
@@ -1027,8 +1028,8 @@ mod tests {
 
     fn sends<T: DaliTransport>() -> [Send<T>; 2] {
         [
-            |transport| drop(transport.exchange_frame(0xFF00, false)),
-            |transport| drop(transport.exchange_frame24_with_settle([0xFF, 0xFE, 0x00], false, 0)),
+            |transport| drop(transport.exchange_frame_with_settle(0xFF00, false, UNPACED_SETTLE_US)),
+            |transport| drop(transport.exchange_frame24_with_settle([0xFF, 0xFE, 0x00], false, UNPACED_SETTLE_US)),
         ]
     }
 

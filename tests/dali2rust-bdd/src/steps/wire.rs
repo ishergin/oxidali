@@ -79,9 +79,9 @@ pub fn frame_claim(index: usize, requested_us: u32) -> FrameClaim {
             panic!(
                 "forward frame {index} was sent with {settle_us} µs of settling, which falls in no \
                  IEC 62386-101 Table 22 band ({TABLE_22_BANDS_US:?}) and is not a §9.2 bus release \
-                 (> {PRIORITY_5_MAX_US} µs). Either the frame took a path that records no priority \
-                 (send_forward_frame writes 0), or it landed in one of the 200 µs guards between \
-                 two bands, which announces no priority at all."
+                 (> {PRIORITY_5_MAX_US} µs). Either the frame was sent with no settling time (0), \
+                 or it landed in one of the 200 µs guards between two bands, \
+                 which announces no priority at all."
             )
         })
 }

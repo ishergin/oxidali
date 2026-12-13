@@ -8,6 +8,8 @@ use dali2rust_platform::dali::{
 
 pub type Ear<T> = fn(&mut T, u16) -> bool;
 
+pub const UNPACED_SETTLE_US: u32 = 0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaker {
     Tap(usize),
@@ -94,20 +96,6 @@ impl<T> WireTap<T> {
 impl<T: DaliTransport> DaliTransport for WireTap<T> {
     type Error = T::Error;
 
-    fn send_forward_frame(&mut self, frame: u16) -> Result<(), Self::Error> {
-        let sent = self.inner().send_forward_frame(frame);
-        self.spoke(frame, sent)
-    }
-
-    fn receive_backward_frame(&mut self) -> Result<Option<u8>, Self::Error> {
-        self.inner().receive_backward_frame()
-    }
-
-    fn exchange_frame(&mut self, frame: u16, expects_backward: bool) -> Result<TransferOutcome, Self::Error> {
-        let outcome = self.inner().exchange_frame(frame, expects_backward);
-        self.spoke(frame, outcome)
-    }
-
     fn exchange_frame_with_settle(
         &mut self,
         frame: u16,
@@ -116,14 +104,6 @@ impl<T: DaliTransport> DaliTransport for WireTap<T> {
     ) -> Result<TransferOutcome, Self::Error> {
         let outcome = self.inner().exchange_frame_with_settle(frame, expects_backward, min_idle_us);
         self.spoke(frame, outcome)
-    }
-
-    fn exchange_frame24(
-        &mut self,
-        frame: [u8; 3],
-        expects_backward: bool,
-    ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        self.inner().exchange_frame24(frame, expects_backward)
     }
 
     fn exchange_frame24_with_settle(

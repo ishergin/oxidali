@@ -54,7 +54,7 @@ DALI (`dali2rust-platform::arbitration::AnswerInputs`), супервизор —
 кормит модель каждым кадром шины и после опроса публикует таблицу ответов, а прерывание
 PHY само декодирует 24-битный запрос и отвечает из неё —
 [`../../../architecture/08-dali-phy-and-transport.md`](../../../architecture/08-dali-phy-and-transport.md)
-§Answering inside Table 20. Зонд — `QUERY APPLICATION CONTROLLER ENABLED` в
+§Answering inside Table 22. Зонд — `QUERY APPLICATION CONTROLLER ENABLED` в
 широковещательной форме; модель отвечает на него и по собственному адресу, а без
 короткого адреса — в форме broadcast unaddressed.
 

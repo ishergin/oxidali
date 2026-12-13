@@ -2,18 +2,17 @@ use core::sync::atomic::Ordering::Relaxed;
 
 use dali2rust_dali_phy::{
     AnswerCounts, AnswerTableCounts, PhyIsrCore, RxCompletedEvent, FORWARD24_BITS, PHY_TICK_US,
+    RECEIVER_SETTLE_MIN_US,
 };
 use dali2rust_platform::answer_table::AnswerTableImage;
 use dali2rust_platform::arbitration::{AnswerInputs, ArbitrationAnswerCounters};
 use dali2rust_platform::dali::PhySnifferCounters;
 
-// IEC 62386-101 Table 22
-const BACKWARD_TO_FORWARD_SETTLE_MIN_US: u32 = 2_400;
 // IEC 62386-101 Table 21
 const MULTI_MASTER_HALF_BIT_MIN_US: u32 = 400;
 const FORWARD24_HALF_BITS: u32 = (1 + FORWARD24_BITS as u32) * 2;
 
-pub const PUBLISH_BUDGET_TICKS: u32 = (BACKWARD_TO_FORWARD_SETTLE_MIN_US
+pub const PUBLISH_BUDGET_TICKS: u32 = (RECEIVER_SETTLE_MIN_US
     + FORWARD24_HALF_BITS * MULTI_MASTER_HALF_BIT_MIN_US)
     / PHY_TICK_US;
 
