@@ -3,7 +3,7 @@ pub mod runtime;
 pub use runtime::engine::{
     ActivationOutcome, DeviceState, Effect, Engine, EngineCountersSnapshot, EngineInput,
     GroupState, HclTargetKey, HclTargetState, InputEventKind, InputState, LampState, LightVerb,
-    PartialReason, SunTimes, WallTime, WorldSnapshot, MAX_CHAIN_DEPTH,
+    PartialReason, SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView, MAX_CHAIN_DEPTH,
 };
 pub use runtime::cluster_port::{
     ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, LinkedGroups, OwnPart, OwnParts,

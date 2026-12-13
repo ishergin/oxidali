@@ -41,7 +41,7 @@ fn own_part_keys(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8, key
 }
 
 fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
-    for lamp in &world.lamps {
+    for lamp in &world.view().lamps {
         let key = ChainKey::AdapterWide(lamp.adapter_id);
         if !keys.contains(&key) {
             keys.push(key);

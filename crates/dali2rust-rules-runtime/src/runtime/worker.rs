@@ -395,7 +395,7 @@ impl RulesWorker {
         }
         let from_failure = matches!(input, crate::runtime::engine::EngineInput::RuleFailed { .. });
         let started = self.world.now_ms();
-        let snapshot = self.snapshot(started);
+        let snapshot = self.snapshot(started, &input);
         let outcomes = self.engine.handle(input, &snapshot);
         let mut failed_rules: Vec<usize> = Vec::new();
         for (index, outcome) in outcomes.iter().enumerate() {
@@ -464,21 +464,21 @@ impl RulesWorker {
         report.failed > 0 || outcome.partial.is_some()
     }
 
-    fn snapshot(&self, now_ms: u64) -> crate::runtime::engine::WorldSnapshot {
-        crate::runtime::engine::WorldSnapshot {
+    #[inline(never)]
+    fn snapshot(&self, now_ms: u64, input: &crate::runtime::engine::EngineInput<'_>) -> crate::runtime::engine::WorldSnapshot {
+        let snapshot = crate::runtime::engine::WorldSnapshot {
             now_ms,
             wall: self.world.wall(),
             sun: self.world.sun(),
             controller_active: self.world.controller_active(),
-            lamps: self.world.lamps(),
-            groups: self.world.groups(),
-            devices: self.world.devices(),
-            inputs: self.world.inputs(),
-            hcl: crate::runtime::engine::hcl_per_target(self.world.hcl()),
-            hcl_schedules: self.world.hcl_schedules(),
             cluster: self.cluster.clone(),
             linked: crate::runtime::engine::LinkedCache::default(),
+            view: crate::runtime::engine::ViewCache::reading(Arc::clone(&self.world)),
+        };
+        if self.engine.reads_the_view(input, &snapshot) {
+            snapshot.load_view();
         }
+        snapshot
     }
 
     fn publish_activation(

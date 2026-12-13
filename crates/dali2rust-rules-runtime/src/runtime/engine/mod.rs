@@ -21,7 +21,7 @@ pub use watch::ClusterWatch;
 pub use state::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
 pub use world::{
     hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState, LinkedCache,
-    SunTimes, WallTime, WorldSnapshot,
+    SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView,
 };
 
 use dali2rust_rules_model::{InputRef, RuleSet, TriggerKind};
@@ -108,6 +108,21 @@ impl Engine {
     #[must_use]
     pub fn reads_the_world(&self, input: &EngineInput<'_>) -> bool {
         self.rules.is_some() || cluster_chain::seeds_a_hint(input)
+    }
+
+    #[must_use]
+    pub fn reads_the_view(&self, input: &EngineInput<'_>, world: &WorldSnapshot) -> bool {
+        if cluster_chain::seeds_a_hint(input) {
+            return true;
+        }
+        let Some(rules) = self.rules.as_ref() else {
+            return false;
+        };
+        match input {
+            In::Tick => wheel::due(&self.vol, rules, &self.enabled, world),
+            In::RunRule { .. } => true,
+            other => rules.rules.iter().any(|rule| matching::rule_matches(rule, other, &self.vol, world).is_some()),
+        }
     }
 
     #[must_use]
