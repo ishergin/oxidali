@@ -6,13 +6,14 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
   naming this node's own number runs as the local target. Conditions read the
   caches of the neighbours, and an unknown value is false. Triggers on a
   neighbour's lamp, channel or input fire on a change from a known value to
-  another known value, never on a first appearance. A rules command received
-  at the depth limit seeds the chain, so the rule it wakes here is cut. A
-  standby fires no cluster trigger and sends nothing. A group of this node
-  linked to a channel is read as the channel: group(n) waits for every part,
-  group(n, reachable) for the parts of the nodes heard now, and
-  group(n, local) reads the own wire. The scenarios play the neighbours on the
-  cluster hub in frames of the production codec.
+  another known value, never on a first appearance, except occupancy: a
+  sensor's first report that is not a still repeat is an edge, here as on the
+  own wire. A rules command received at the depth limit seeds the chain, so
+  the rule it wakes here is cut. A standby fires no cluster trigger and sends nothing. A group of this
+  node linked to a channel is read as the channel: group(n) waits for every
+  part, group(n, reachable) for the parts of the nodes heard now, and
+  group(n, local) reads the own wire. The scenarios play the neighbours on
+  the cluster hub in frames of the production codec.
 
   Background:
     Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
@@ -86,6 +87,21 @@ Feature: Cluster — rules act on the cluster, read its caches and fire on its c
     And the JSON pointer "/cluster/input_events_received_total" at "/api/v1/stats" should eventually be "1"
     And the rule "far" should have fired 1 time
     And the rule "near" should have fired 0 times
+
+  @id:CLU-415
+  Scenario: A neighbour's first occupancy report is an edge, as a local sensor's is
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    When I PUT JSON {"base_revision":0,"source":"rule \"occupied\" cooldown 0ms {\n  when cluster.input(1, 5, 0) becomes occupied\n  do log(\"o\")\n}\nrule \"vacant\" cooldown 0ms {\n  when cluster.input(1, 5, 0) becomes vacant\n  do log(\"v\")\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When the board "02:00:00:0a:0b:02" sends the input event {"adapter":0,"device":5,"instance":0,"instance_type":3,"groups":[null,null,null],"scheme":2,"kind":"occupancy","event_info":3,"value":3} twice with one sequence number
+    Then the rule "occupied" eventually has fired 1 time
+    When the board "02:00:00:0a:0b:02" sends the input event {"adapter":0,"device":5,"instance":0,"instance_type":3,"groups":[null,null,null],"scheme":2,"kind":"occupancy","event_info":3,"value":3} twice with one sequence number
+    And the board "02:00:00:0a:0b:02" sends the input event {"adapter":0,"device":5,"instance":0,"instance_type":3,"groups":[null,null,null],"scheme":2,"kind":"occupancy","event_info":0,"value":0} twice with one sequence number
+    Then the rule "vacant" eventually has fired 1 time
+    And the rule "occupied" should have fired 1 time
 
   @id:CLU-304
   Scenario: A condition on a neighbour's lamp of unknown state is false, and a dry run says why

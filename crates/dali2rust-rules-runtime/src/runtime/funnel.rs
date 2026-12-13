@@ -43,19 +43,12 @@ const OCCUPANCY_OCCUPIED_BIT: u16 = 1 << 1;
 const OCCUPANCY_MOVEMENT_BIT: u16 = 1 << 0;
 const OCCUPANCY_STILL_BIT: u16 = 1 << 2;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FirstReport {
-    Edge,
-    Baseline,
-}
-
 pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
     typed: WireKind,
     typed_value: u16,
     event_info: u16,
     occupied: &mut HashMap<K, bool>,
     key: Option<K>,
-    first: FirstReport,
 ) -> Vec<(InputEventKind, u16)> {
     let mut kinds = Vec::new();
     match typed {
@@ -64,7 +57,7 @@ pub(crate) fn event_kinds<K: Eq + std::hash::Hash>(
                 kinds.push((kind, typed_value));
             }
         }
-        WireKind::Occupancy => occupancy_kinds(typed_value, occupied, key, first, &mut kinds),
+        WireKind::Occupancy => occupancy_kinds(typed_value, occupied, key, &mut kinds),
         WireKind::Illuminance => kinds.push((InputEventKind::LightCrossedAbove, typed_value)),
         WireKind::Position => kinds.push((InputEventKind::PositionChanged, typed_value)),
         WireKind::Generic => kinds.push((InputEventKind::Generic, event_info)),
@@ -76,7 +69,6 @@ fn occupancy_kinds<K: Eq + std::hash::Hash>(
     typed_value: u16,
     occupied: &mut HashMap<K, bool>,
     key: Option<K>,
-    first: FirstReport,
     kinds: &mut Vec<(InputEventKind, u16)>,
 ) {
     let still = typed_value & OCCUPANCY_STILL_BIT != 0;
@@ -86,7 +78,7 @@ fn occupancy_kinds<K: Eq + std::hash::Hash>(
     };
     let now_occupied = typed_value & OCCUPANCY_OCCUPIED_BIT != 0;
     let previous = occupied.insert(key, now_occupied);
-    if occupancy_edge(previous, now_occupied, still, first) {
+    if occupancy_edge(previous, now_occupied, still) {
         let edge = if now_occupied { InputEventKind::BecameOccupied } else { InputEventKind::BecameVacant };
         kinds.push((edge, typed_value));
     }
@@ -102,10 +94,10 @@ fn occupancy_report_kind(typed_value: u16, still: bool) -> InputEventKind {
     }
 }
 
-fn occupancy_edge(previous: Option<bool>, now_occupied: bool, still: bool, first: FirstReport) -> bool {
+fn occupancy_edge(previous: Option<bool>, now_occupied: bool, still: bool) -> bool {
     match previous {
         Some(was) => was != now_occupied,
-        None => !still && first == FirstReport::Edge,
+        None => !still,
     }
 }
 
@@ -172,7 +164,7 @@ impl FunnelState {
             _ => [ev.instance_group, None, None],
         };
         let key = ev.short_address.zip(ev.instance_number).map(|(short, instance)| (ev.registry_adapter_id, short, instance));
-        let kinds = event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key, FirstReport::Edge);
+        let kinds = event_kinds(ev.typed, ev.typed_value, ev.event_info, &mut self.occupied, key);
         kinds
             .into_iter()
             .map(|(kind, value)| EngineInput::InputEvent {
@@ -310,7 +302,7 @@ mod tests {
     const VACANT: u16 = 0b000;
 
     fn kinds(occupied: &mut HashMap<u8, bool>, key: Option<u8>, typed_value: u16) -> Vec<InputEventKind> {
-        event_kinds(WireKind::Occupancy, typed_value, typed_value, occupied, key, FirstReport::Edge)
+        event_kinds(WireKind::Occupancy, typed_value, typed_value, occupied, key)
             .into_iter()
             .map(|(kind, _)| kind)
             .collect()
