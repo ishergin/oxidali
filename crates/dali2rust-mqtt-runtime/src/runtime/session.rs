@@ -104,6 +104,8 @@ pub(super) struct Session {
     pub(super) stated: HashMap<EntityKey, u64>,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
+    pub(super) said_retain: Option<bool>,
+    pub(super) restate: bool,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) face_memory: Option<FaceMemory>,
@@ -131,6 +133,8 @@ impl Session {
             stated,
             groups_dirty,
             replan,
+            said_retain,
+            restate,
             role,
             face,
             face_memory,
@@ -148,6 +152,8 @@ impl Session {
         stated.clear();
         groups_dirty.clear();
         *replan = false;
+        *said_retain = None;
+        *restate = false;
         *role = Role::Own;
         *face = None;
         *face_memory = None;

@@ -827,3 +827,21 @@ fn an_unmoved_unretained_channel_holds_through_lamp_wakes_and_a_retain_flip_stat
     assert!(remains_false_for(move || mock.published_on(&channel_state()).len() > 2, QUIET));
     assert_eq!(said_on(&face.mock, &channel_state()), [(unknown.clone(), false), (unknown, true)], "the same state under another flag is news, once");
 }
+
+#[test]
+fn a_retain_flip_on_a_quiet_cluster_states_every_channel_and_the_scene_select_once() {
+    let world = two_node_world();
+    let cluster = FakeCluster::new(0, &world, ClusterFace::Publishing);
+    let settings = StubSettings::new(HomeAssistantSettingsView { retain_state: false, ..settings_of("ctl1") });
+    let face = spawn_bridge_in_cluster(Arc::clone(&settings), StubHaReadPort::with_lamp(OWN_LAMP), cluster.ports());
+    wait_for_any(&face.mock, &channel_state());
+    wait_for_any(&face.mock, &scene_select_state());
+    settings.set(settings_of("ctl1"));
+    for topic in [channel_state(), scene_select_state()] {
+        let mock = Arc::clone(&face.mock);
+        wait_until(move || mock.published_on(&topic).last().is_some_and(|m| m.retain), WAIT_S);
+    }
+    let mock = Arc::clone(&face.mock);
+    let restated = move || [channel_state(), scene_select_state()].iter().any(|topic| mock.published_on(topic).len() > 2);
+    assert!(remains_false_for(restated, QUIET), "each is said once more, under the new flag");
+}

@@ -386,3 +386,19 @@ fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the fresher event");
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
 }
+
+#[test]
+fn a_retain_flip_restates_every_state_once_under_the_new_flag_without_a_commit() {
+    let port = stated_lamp();
+    port.set_scenes(vec![HaSceneView { scene_id: SCENE, name: "Evening".to_string(), ha_select_enabled: true }]);
+    let h = bridge(&port);
+    wait_for_publish(&h, SELECT_STATE, 1, WAIT);
+    h.settings.set(HomeAssistantSettingsView { retain_state: false, ..enabled_settings() });
+    wait_for_publish(&h, SELECT_STATE, 2, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(SELECT_STATE).len() > 2, QUIET));
+    for topic in [LAMP_STATE, GROUP_STATE, SELECT_STATE] {
+        let said: Vec<bool> = h.mock.published_on(topic).iter().map(|m| m.retain).collect();
+        assert_eq!(said, [true, false], "{topic} is said once more, unretained");
+    }
+}
