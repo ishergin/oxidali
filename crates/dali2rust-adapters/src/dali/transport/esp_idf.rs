@@ -1370,10 +1370,9 @@ fn process_sniffed_captures(
 }
 
 fn tick_anchor(inner: Inner) -> TickAnchor {
-    TickAnchor {
-        tick: inner.get().isr.wire_tick_counts().0,
-        mono_ms: dali2rust_bsp::monotonic_clock::observation_stamp_ms(),
-    }
+    TickAnchor::sample(dali2rust_bsp::monotonic_clock::observation_stamp_ms, || {
+        inner.get().isr.wire_tick_counts().0
+    })
 }
 
 #[inline(never)]

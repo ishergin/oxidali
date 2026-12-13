@@ -164,7 +164,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - The `dali-sniff` task drains captures, decodes, logs, publishes and republishes the
   answer table. It polls every 10 ms and runs one priority step above the worker pool.
 
-## Answering inside Table 20
+## Answering inside Table 22
 
 - The task decides before the frame, the interrupt answers it (ADR-030). The drain feeds
   every capture it decodes, in wire order, to the bus-unit model
@@ -191,7 +191,7 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - The interrupt stages the answer in the answer cell under the capture's bus epoch, which
   only a forward frame moves, ours or a foreign one. The slot is counted from the
   capture's last edge in every bus state: the answer goes out on the tick the count reaches the
-  Table 20 target (`answer_gate`), ahead of any forward frame of ours, and is discarded
+  Table 22 target (`answer_gate`), ahead of any forward frame of ours, and is discarded
   once the window has passed. A backward frame or a violation captured meanwhile neither
   voids it nor moves its slot.
 - A reception in progress holds the answer only when it began less than 2,4 ms after that

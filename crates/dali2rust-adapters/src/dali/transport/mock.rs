@@ -610,10 +610,6 @@ impl DaliTransport for MockDaliTransport {
 }
 
 #[cfg(test)]
-#[allow(
-    deprecated,
-    reason = "backward compatibility with legacy BDD transport mock API"
-)]
 mod tests {
     use super::*;
     use dali2rust_test_support::UNPACED_SETTLE_US;
