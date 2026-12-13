@@ -290,7 +290,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            400 ms guidance, `Bus releases` is §9.2's deliberate quiet,
            `Reopened` is a unit restarting after a busy bus, and `P1 window
            late` is the D6 criterion — intended priority-1 frames that left
-           past 14,7 ms; a climb here is what would justify the batch path.
+           past 14,7 ms; a climb here means the interrupt-side gate is
+           missing priority-1 windows.
 
            `Bus power down active` and `System failure active` are gauges of the
            bus's own state, as are the two load figures; none shows a change
