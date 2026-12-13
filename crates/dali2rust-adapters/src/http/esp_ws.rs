@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use dali2rust_ws_runtime::{
-    close_frame, close_code, serve_client_frames, ClientId, Opcode, RegisterRejected, WsConnection,
-    WsCounters, WsHub, WsSink, WsSinkError, MAX_CLIENT_FRAME_BYTES,
+    close_frame, close_code, serve_client_frames, ClientId, Opcode, ReaderExit, RegisterRejected,
+    WsConnection, WsCounters, WsHub, WsSink, WsSinkError, MAX_CLIENT_FRAME_BYTES,
 };
 use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::server::EspHttpServer;
@@ -126,13 +126,18 @@ fn start_reader(hub: &Arc<WsHub>, id: ClientId, conn: Connection) {
     let started = hub.start_reader(move || {
         let mut buffer = vec![0u8; MAX_CLIENT_FRAME_BYTES];
         let exit = serve_client_frames(reader_hub.as_ref(), id, reader_conn.as_ref(), &mut buffer);
-        log::info!("ws: client {id} reader ended ({exit:?})");
+        log_reader_end(id, exit);
     });
     if let Err(err) = started {
         log::warn!("ws: no reader for client {id} ({err}); refusing it");
         tell_and_drop(hub, &conn, RegisterRejected::CapacityExhausted);
         hub.unregister(id);
     }
+}
+
+#[inline(never)]
+fn log_reader_end(id: ClientId, exit: ReaderExit) {
+    log::info!("ws: client {id} reader ended ({exit:?})");
 }
 
 fn tell_and_drop(hub: &WsHub, conn: &Connection, reason: RegisterRejected) {

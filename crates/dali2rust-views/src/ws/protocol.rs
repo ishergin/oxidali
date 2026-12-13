@@ -100,22 +100,31 @@ pub struct RequestError {
 
 pub fn parse_client_request(text: &str) -> Result<ClientRequest, RequestError> {
     if crate::json_depth::json_too_deep(text.as_bytes()) {
-        return Err(RequestError {
-            code: ErrorCode::InvalidJson,
-            message: "frame nests too deep".to_string(),
-        });
+        return Err(invalid_json("frame nests too deep"));
     }
-    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| RequestError {
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(value) => request_from_value(&value),
+        Err(_) => Err(invalid_json("frame is not JSON")),
+    }
+}
+
+#[inline(never)]
+fn invalid_json(message: &str) -> RequestError {
+    RequestError {
         code: ErrorCode::InvalidJson,
-        message: "frame is not JSON".to_string(),
-    })?;
+        message: message.to_string(),
+    }
+}
+
+#[inline(never)]
+fn request_from_value(value: &serde_json::Value) -> Result<ClientRequest, RequestError> {
     let op = value.get("op").and_then(|v| v.as_str()).unwrap_or_default();
     match op {
         "subscribe" => Ok(ClientRequest::Subscribe {
-            channels: parse_channels(&value)?,
-            log_level: parse_log_level(&value)?,
+            channels: parse_channels(value)?,
+            log_level: parse_log_level(value)?,
         }),
-        "unsubscribe" => parse_channels(&value).map(ClientRequest::Unsubscribe),
+        "unsubscribe" => parse_channels(value).map(ClientRequest::Unsubscribe),
         other => Err(RequestError {
             code: ErrorCode::InvalidValue,
             message: format!("unknown op: {other}"),
