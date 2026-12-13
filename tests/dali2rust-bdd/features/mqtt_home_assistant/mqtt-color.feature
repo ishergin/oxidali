@@ -81,7 +81,10 @@ Feature: MQTT/HA — colour speaks Home Assistant's own dialect
     When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/0/binding"
     Then the response status should be 200
     Given the Home Assistant bridge is enabled with controller id "ctl1"
-    Then the DALI mock transport frame log should be cleared
+    And a successful target-state script for level 180 on short address 0
+    When Home Assistant publishes {"state":"ON","brightness":180} on "dali/ctl1/a0/vl/0/set"
+    Then the virtual lamp 0 level on adapter 0 should eventually be 180
+    And the DALI mock transport frame log should be cleared
     When Home Assistant publishes {"state":"ON","brightness":180,"color_temp":"warm"} on "dali/ctl1/a0/vl/0/set"
     Then the MQTT unroutable-command count should eventually be at least 1
     When Home Assistant publishes {"state":"ON","brightness":180,"color":"red"} on "dali/ctl1/a0/vl/0/set"

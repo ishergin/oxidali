@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::ColorMode;
 use dali2rust_domain::registry::CapabilityFlagsView;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::brightness::ha_to_level;
@@ -63,7 +64,7 @@ fn fill_setpoint_fields(
         .map(|b| MaybeU64::Valid(u64::from(ha_to_level(u8::try_from(b).unwrap_or(u8::MAX)))));
     if let Some(kelvin) = present(command, "color_temp") {
         fields.color_mode = Some(text("cct"));
-        fields.color_temperature_kelvin = Some(lenient(kelvin)?);
+        fields.color_temperature_kelvin = Some(MaybeU64::deserialize(kelvin).unwrap_or(MaybeU64::Invalid));
     }
     match present(command, "color") {
         Some(color) => color_fields(color, fields),

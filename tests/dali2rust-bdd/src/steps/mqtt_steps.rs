@@ -124,7 +124,7 @@ async fn ha_publishes(world: &mut DaliWorld, payload: String, topic: String) {
     world.mqtt_mock().deliver(&topic, payload.as_bytes());
 }
 
-// MQTT-003 MQTT-017 MQTT-046
+// MQTT-003 MQTT-017 MQTT-046 MQTT-054
 #[then(regex = r#"^the virtual lamp (\d+) level on adapter (\d+) should eventually be (\d+)$"#)]
 async fn lamp_level_eventually(world: &mut DaliWorld, lamp: u8, adapter: u8, level: u64) {
     let path = format!("/api/v1/adapters/{adapter}/virtual-lamps/{lamp}");

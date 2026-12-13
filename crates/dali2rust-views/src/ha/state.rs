@@ -95,6 +95,7 @@ pub fn input_event_state_payload(
     }
 }
 
+#[must_use]
 pub fn input_reading_state_payload(instance_type: u8, reading: u16) -> Option<String> {
     let kind = match instance_type {
         OCCUPANCY => InputEventKind::Occupancy,
