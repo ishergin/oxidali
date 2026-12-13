@@ -1,10 +1,11 @@
 use std::sync::atomic::Ordering;
 
-use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
+use dali2rust_platform::slice_store::{InMemorySlices, SliceKey, SliceStore, StoreError};
 
 use super::import_stage::StagedSlice;
 use super::persistence::validate_registry_slice;
 use super::store::RegistryStore;
+use super::withheld_slices::HeldSlices;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SliceManifestRow {
@@ -139,9 +140,24 @@ impl RegistryStore {
         Ok(())
     }
 
-    pub fn withhold_until_read(&self, keys: &[SliceKey], adapter_count: u8) {
-        for key in keys {
-            match *key {
+    pub(crate) fn reload_snapshot(
+        &self,
+        slices: &dyn SliceStore,
+        written: &[SliceKey],
+        adapter_count: u8,
+    ) -> (HeldSlices, InMemorySlices) {
+        let reading = HeldSlices::read_after_writing(written).with(self.dirty.held());
+        (reading, InMemorySlices::snapshot_of(slices, reading.keys(adapter_count)))
+    }
+
+    pub(crate) fn reload_would_drop_unsaved(&self, written: &[SliceKey], adapter_count: u8) -> bool {
+        let mut read = HeldSlices::read_after_writing(written).keys(adapter_count);
+        read.any(|key| !matches!(key, SliceKey::PhysicalDevices { .. }) && self.dirty.unflushed(key))
+    }
+
+    pub fn withhold_until_read(&self, written: &[SliceKey], adapter_count: u8) {
+        for key in HeldSlices::read_after_writing(written).keys(adapter_count) {
+            match key {
                 SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
                     self.dirty.settle_physical_device_banks(adapter_id, 0, 1 << bank);
                 }
@@ -178,6 +194,19 @@ fn write_slice_bytes(slices: &dyn SliceStore, slice: &StagedSlice) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_unsaved_slice_the_reload_reads_refuses_an_import() {
+        let store = RegistryStore::with_adapter_count(1);
+        store.dirty.mark_physical_device_banks_dirty(0, 1 << 7);
+        let bank = |bank| [SliceKey::PhysicalDeviceBank { adapter_id: 0, bank }];
+        assert!(!store.reload_would_drop_unsaved(&bank(3), 1), "another bank's unsaved change refused it");
+        assert!(store.reload_would_drop_unsaved(&bank(7), 1));
+        assert!(store.reload_would_drop_unsaved(&[SliceKey::PhysicalDevices { adapter_id: 0 }], 1));
+        store.dirty.mark_virtual_lamps_dirty(0);
+        assert!(store.reload_would_drop_unsaved(&bank(3), 1), "the bank's reload re-reads the lamps it binds");
+        assert!(!store.reload_would_drop_unsaved(&[SliceKey::PollerSettings], 1));
+    }
 
     #[test]
     fn a_bank_family_is_refused_whole_when_one_of_its_banks_does_not_decode() {
@@ -237,6 +266,24 @@ mod tests {
         store.dirty.mark_policies_dirty();
         store.flush_dirty_slices(&slices);
         assert_eq!(slices.load(SliceKey::Policies).expect("slice"), b"imported");
+    }
+
+    #[test]
+    fn an_import_reload_also_reads_a_slice_a_failed_read_withheld() {
+        let slices = crate::test_support::ProbeStore::default();
+        slices.fail_reads_of(Some(SliceKey::Policies));
+        let store = RegistryStore::with_adapter_count(1);
+        store.hydrate_from_store(&slices, 1);
+        assert_eq!(store.unread_slices(1), 1);
+        slices.fail_reads_of(None);
+        let source = dali2rust_bsp::slice_store_files::InMemorySliceStore::new();
+        store.dirty.mark_poller_settings_dirty();
+        store.flush_dirty_slices(&source);
+        let bytes = source.load(SliceKey::PollerSettings).expect("poller settings");
+        store.write_staged(&slices, &[StagedSlice { key: SliceKey::PollerSettings, bytes }]).expect("written");
+        let (reading, snapshot) = store.reload_snapshot(&slices, &[SliceKey::PollerSettings], 1);
+        store.hydrate_counts_of(&snapshot, 1, reading);
+        assert_eq!(store.unread_slices(1), 0, "the withheld slice was read with the import");
     }
 
     #[test]

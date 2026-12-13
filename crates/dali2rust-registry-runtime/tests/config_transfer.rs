@@ -6,7 +6,7 @@ use dali2rust_bus::BusId;
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     fixed_text_32, BusEventPayload, DisplaySettingsUpdateCommand, ErrorCode, OperationWorkerSignal,
-    OperationWorkerSignalEvent, Origin, RegistrySliceReloadCommand,
+    OperationWorkerSignalEvent, Origin, PollerSettingsUpdateCommand, RegistrySliceReloadCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{DisplaySettingsReadPort, PollerSettingsReadPort};
@@ -188,17 +188,24 @@ fn set_screensaver(stack: &RegistryTestStack, correlation: u64, seconds: u32) {
     );
 }
 
-#[test]
-fn an_import_does_not_roll_back_a_local_change_the_flash_has_not_taken() {
-    let (source, source_slices) = store_with_poller_settings("transfer-unflushed-source");
-    let exported = source
-        .export_slice(&source_slices, SliceKey::PollerSettings)
-        .expect("exported");
-    let failing = Arc::new(FailingSliceWrite::over(Arc::new(temp_slice_store("transfer-unflushed"))));
+fn stack_over_failing_writes(label: &str) -> (RegistryTestStack, Arc<FailingSliceWrite>) {
+    let failing = Arc::new(FailingSliceWrite::over(Arc::new(temp_slice_store(label))));
     let stack = spawn_registry_stack_with(RegistryStackOptions {
         slices: Some(Arc::clone(&failing) as Arc<dyn SliceStore>),
         ..RegistryStackOptions::default()
     });
+    (stack, failing)
+}
+
+fn exported_poller_settings(label: &str) -> Vec<u8> {
+    let (source, source_slices) = store_with_poller_settings(label);
+    source.export_slice(&source_slices, SliceKey::PollerSettings).expect("exported")
+}
+
+#[test]
+fn an_import_keeps_an_unsaved_change_of_a_slice_it_does_not_write() {
+    let exported = exported_poller_settings("transfer-unflushed-source");
+    let (stack, failing) = stack_over_failing_writes("transfer-unflushed");
     set_screensaver(&stack, IMPORT_WORKFLOW + 6, FLASHED_SCREENSAVER_S);
     wait_until(|| failing.load(SliceKey::DisplaySettings).is_ok(), CONFIRMATION_DEADLINE);
     failing.fail_every_write_of(SliceKey::DisplaySettings);
@@ -209,14 +216,51 @@ fn an_import_does_not_roll_back_a_local_change_the_flash_has_not_taken() {
     );
 
     let signal = import(&stack, IMPORT_WORKFLOW, &exported);
+    assert_eq!(signal.signal, OperationWorkerSignal::WorkerSucceeded, "a stuck display slice blocked: {signal:?}");
+    assert_eq!(slices_load(failing.as_ref(), SliceKey::PollerSettings), exported);
+    assert_eq!(stack.store.poller_settings_view().interval_ms, SOURCE_INTERVAL_MS);
     assert_eq!(
         stack.store.display_settings_view().screensaver_timeout_s,
         LOCAL_SCREENSAVER_S,
-        "the import re-read the old display slice over an unsaved change: {signal:?}"
+        "the import re-read the old display slice over an unsaved change"
     );
+}
+
+const FLASHED_INTERVAL_MS: u32 = 4_000;
+const LOCAL_INTERVAL_MS: u32 = 6_000;
+
+fn set_poll_interval(stack: &RegistryTestStack, correlation: u64, interval_ms: u32) {
+    let patch = PollerSettingsUpdateCommand {
+        patch_mask: PollerSettingsUpdateCommand::PATCH_INTERVAL_MS,
+        enabled: true,
+        interval_ms,
+        attribute_groups_mask: 0,
+        include_dt8_color: false,
+        include_energy: false,
+        include_diagnostics: false,
+        power_cycle_watch: false,
+        skip_unbound_virtual_lamps: false,
+    };
+    let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation, BusId::default().0, Some(Origin::Api), patch);
+    publish_cmd(&stack.publisher, envelope);
+}
+
+#[test]
+fn an_import_does_not_roll_back_an_unsaved_change_of_a_slice_it_writes() {
+    let exported = exported_poller_settings("transfer-own-unflushed-source");
+    let (stack, failing) = stack_over_failing_writes("transfer-own-unflushed");
+    set_poll_interval(&stack, IMPORT_WORKFLOW + 6, FLASHED_INTERVAL_MS);
+    wait_until(|| failing.load(SliceKey::PollerSettings).is_ok(), CONFIRMATION_DEADLINE);
+    let flashed = slices_load(failing.as_ref(), SliceKey::PollerSettings);
+    failing.fail_every_write_of(SliceKey::PollerSettings);
+    set_poll_interval(&stack, IMPORT_WORKFLOW + 7, LOCAL_INTERVAL_MS);
+    wait_until(|| stack.store.poller_settings_view().interval_ms == LOCAL_INTERVAL_MS, CONFIRMATION_DEADLINE);
+
+    let signal = import(&stack, IMPORT_WORKFLOW, &exported);
+    assert_eq!(stack.store.poller_settings_view().interval_ms, LOCAL_INTERVAL_MS, "{signal:?}");
     let error = signal.error.as_ref().expect("the refusal names its cause");
     assert_eq!((error.code, error.message.as_str()), (ErrorCode::OperationFailed, "unsaved_changes"));
-    assert!(failing.load(SliceKey::PollerSettings).is_err(), "nothing was written");
+    assert_eq!(slices_load(failing.as_ref(), SliceKey::PollerSettings), flashed, "nothing was written");
     assert!(
         stack.store.stage_import(IMPORT_WORKFLOW + 2, Vec::new()).is_ok(),
         "the refused import gave its slot back, so a retry is not busy"

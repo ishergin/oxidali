@@ -75,7 +75,9 @@ impl ClusterRig {
     fn start(&mut self, pulser: Pulser) {
         let (stop, stopped) = mpsc::channel();
         let speaker = pulser.speaker.clone();
-        let thread = thread::spawn(move || pulser.run(&stopped));
+        let mut buffer: Box<DatagramBuffer> = Box::new([0; MAX_CLUSTER_DATAGRAM_BYTES]);
+        pulser.send(&mut buffer);
+        let thread = thread::spawn(move || pulser.run(buffer, &stopped));
         self.neighbours.push(Neighbour { speaker, stop: Some(stop), thread: Some(thread) });
     }
 
@@ -175,14 +177,10 @@ impl Pulser {
         Self { speaker, wire, protected: true, installation, flags: None }
     }
 
-    fn run(self, stop: &Receiver<()>) {
-        let mut buffer: Box<DatagramBuffer> = Box::new([0; MAX_CLUSTER_DATAGRAM_BYTES]);
+    fn run(self, mut buffer: Box<DatagramBuffer>, stop: &Receiver<()>) {
         let period = Duration::from_millis(u64::from(PULSE_PERIOD_MS));
-        loop {
+        while stop.recv_timeout(period) == Err(RecvTimeoutError::Timeout) {
             self.send(&mut buffer);
-            if stop.recv_timeout(period) != Err(RecvTimeoutError::Timeout) {
-                return;
-            }
         }
     }
 

@@ -257,7 +257,12 @@ mod tests {
     use dali2rust_contracts::msg::{ClusterPartLink, ClusterPartUpdateCommand};
     use dali2rust_domain::registry::{ClusterPartReadPort, MAX_CLUSTER_PARTS_PER_KIND};
 
+    use dali2rust_bsp::slice_store_files::InMemorySliceStore;
+    use dali2rust_domain::registry::cluster_node_of;
+    use dali2rust_platform::slice_store::{SliceKey, SliceStore};
+
     use super::super::cluster_settings::ClusterPatch;
+    use super::super::import_stage::StagedSlice;
     use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
     use super::*;
 
@@ -441,5 +446,42 @@ mod tests {
         let payload = dali2rust_bsp::slice_layout::COPY_SLOT_PAYLOAD_BYTES as usize;
         assert!(bytes <= payload, "{bytes} B of copies past the {payload} B slot");
         assert!(bytes > dali2rust_bsp::slice_layout::SMALL_SLOT_PAYLOAD_BYTES as usize, "a small slot would not do");
+    }
+
+    fn import(registry: &RegistryStore, slices: &InMemorySliceStore, key: SliceKey, bytes: Vec<u8>) {
+        assert!(!registry.reload_would_drop_unsaved(&[key], 2), "{}: nothing is unsaved", key.label());
+        registry.write_staged(slices, &[StagedSlice { key, bytes }]).expect("written");
+        let (reading, snapshot) = registry.reload_snapshot(slices, &[key], 2);
+        registry.hydrate_counts_of(&snapshot, 2, reading);
+    }
+
+    fn slices_that_prune(record: ClusterRecordRef) -> InMemorySliceStore {
+        let elsewhere = RegistryStore::with_adapter_count(2);
+        elsewhere.write_inner().cluster_settings.0.node_number = cluster_node_of(record.number);
+        elsewhere.dirty.mark_cluster_settings_dirty();
+        elsewhere.dirty.mark_cluster_channel_parts_dirty();
+        let slices = InMemorySliceStore::new();
+        elsewhere.flush_dirty_slices(&slices);
+        slices
+    }
+
+    #[test]
+    fn a_copy_an_import_pruned_is_read_again_when_the_slice_that_kept_it_is_imported_back() {
+        let record = reference(FOREIGN, 2, 9);
+        let pruning = slices_that_prune(record);
+        for key in [SliceKey::ClusterChannelParts, SliceKey::ClusterSettings] {
+            let label = key.label();
+            let registry = linked_store(record);
+            registry.apply_cluster_copy(&store(CHANNEL, record, 1, "Hall")).expect("stored");
+            registry.dirty.mark_cluster_settings_dirty();
+            registry.dirty.mark_cluster_channel_parts_dirty();
+            let slices = InMemorySliceStore::new();
+            registry.flush_dirty_slices(&slices);
+            let own = slices.load(key).expect("the slice as it was");
+            import(&registry, &slices, key, pruning.load(key).expect("a slice that prunes the copy"));
+            assert_eq!(held(&registry, CHANNEL, record), None, "{label}: pruned");
+            import(&registry, &slices, key, own);
+            assert_eq!(held(&registry, CHANNEL, record), Some(("Hall".to_owned(), 1)), "{label}: read again");
+        }
     }
 }

@@ -10,6 +10,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 use crate::runtime::registry::publish::publish_config_write_signal;
 use crate::runtime::registry::replaced_slices::ReplacedEntities;
 use crate::runtime::registry::transfer::ImportWriteFailure;
+use crate::runtime::registry::import_stage::StagedSlice;
 use crate::runtime::registry::{HydrateCounts, RegistryStore};
 
 use super::command_ctx::{CommandCtx, ReloadPorts};
@@ -95,11 +96,7 @@ fn import_then_reload(
     let Some(persistence) = persistence else {
         return Imported::refused(PERSISTENCE_DISABLED);
     };
-    if let Some(failure) = unsaved_local_change(store) {
-        store.discard_import(corr);
-        return Imported::refused(failure);
-    }
-    let written = match validate_and_write(store, persistence, corr) {
+    let written = match validate_and_write(store, persistence, adapter_count, corr) {
         Ok(written) => written,
         Err(failure) => return Imported::refused(failure),
     };
@@ -113,7 +110,7 @@ fn reload_written(
     adapter_count: u8,
 ) -> Imported {
     let watch = store.watch_reload(&written.keys, adapter_count);
-    let reloaded = reload_on_hydration_stack(store, persistence.slices.as_ref(), adapter_count);
+    let reloaded = reload_on_hydration_stack(store, persistence.slices.as_ref(), &written.keys, adapter_count);
     written.keys.iter().for_each(|key| persistence.foreign.imported(*key));
     let Ok(counts) = reloaded else {
         store.withhold_until_read(&written.keys, adapter_count);
@@ -124,8 +121,9 @@ fn reload_written(
     Imported { written: true, counts: Some(counts), failure: written.failure, replaced }
 }
 
-fn unsaved_local_change(store: &RegistryStore) -> Option<ImportFailure> {
-    if !store.dirty.any_dirty() {
+fn unsaved_local_change(store: &RegistryStore, staged: &[StagedSlice], adapter_count: u8) -> Option<ImportFailure> {
+    let keys: Vec<SliceKey> = staged.iter().map(|slice| slice.key).collect();
+    if !store.reload_would_drop_unsaved(&keys, adapter_count) {
         return None;
     }
     if dali2rust_platform::flash_gate::firmware_write_open() {
@@ -137,8 +135,21 @@ fn unsaved_local_change(store: &RegistryStore) -> Option<ImportFailure> {
 fn validate_and_write(
     store: &Arc<RegistryStore>,
     persistence: &SlicePersistence,
+    adapter_count: u8,
     corr: u64,
 ) -> Result<Written, ImportFailure> {
+    let (staged, refused) = validated(store, persistence, corr)?;
+    if let Some(failure) = unsaved_local_change(store, &staged, adapter_count) {
+        return Err(failure);
+    }
+    write_validated(store, persistence, &staged, (refused > 0).then_some(INVALID_SLICE))
+}
+
+fn validated(
+    store: &Arc<RegistryStore>,
+    persistence: &SlicePersistence,
+    corr: u64,
+) -> Result<(Vec<StagedSlice>, u32), ImportFailure> {
     let staged = store.take_import(corr).ok_or(NO_STAGE)?;
     let (validating, foreign) = (Arc::clone(store), Arc::clone(&persistence.foreign));
     let validate = move || validating.keep_decodable(staged, foreign.as_ref());
@@ -146,9 +157,17 @@ fn validate_and_write(
     if staged.is_empty() {
         return Err(INVALID_SLICE);
     }
-    let invalid = (refused > 0).then_some(INVALID_SLICE);
+    Ok((staged, refused))
+}
+
+fn write_validated(
+    store: &RegistryStore,
+    persistence: &SlicePersistence,
+    staged: &[StagedSlice],
+    invalid: Option<ImportFailure>,
+) -> Result<Written, ImportFailure> {
     let keys = |upto: usize| staged.iter().take(upto).map(|slice| slice.key).collect();
-    match store.write_staged(persistence.slices.as_ref(), &staged) {
+    match store.write_staged(persistence.slices.as_ref(), staged) {
         Ok(()) => Ok(Written { keys: keys(staged.len()), failure: invalid }),
         Err(ImportWriteFailure::FirmwareWriteOpen) => Err(FLASH_BUSY),
         Err(ImportWriteFailure::Store { written: 0, error }) => Err(write_failure(&error)),
@@ -205,7 +224,7 @@ pub(super) fn reread_held_slices(deps: &RegistryWorkerDeps) -> Reread {
     let waiting = deps.store.unread_slices(adapter_count);
     let watch = deps.store.watch_reload(&[], adapter_count);
     let rereading = Arc::clone(&deps.store);
-    let reread = move || rereading.reread_held_from_store(&snapshot, adapter_count, held);
+    let reread = move || rereading.hydrate_counts_of(&snapshot, adapter_count, held);
     match on_hydration_stack("re-read", reread) {
         Ok(counts) => announce_settled(deps, counts, waiting, deps.store.replaced_entities(watch)),
         Err(e) => return Reread::Unrun(e),
@@ -243,12 +262,13 @@ static RELOAD_STACK: dali2rust_bsp::stack_probe::StackLowWater =
 fn reload_on_hydration_stack(
     store: &Arc<RegistryStore>,
     slices: &dyn SliceStore,
+    written: &[SliceKey],
     adapter_count: u8,
 ) -> Result<HydrateCounts, ImportFailure> {
-    let snapshot = dali2rust_platform::slice_store::InMemorySlices::snapshot(slices, adapter_count);
+    let (reading, snapshot) = store.reload_snapshot(slices, written, adapter_count);
     log::info!("registry: reload snapshot holds {} B", snapshot.bytes());
     let hydrating = Arc::clone(store);
-    let hydrate = move || hydrating.hydrate_counts_from_store(&snapshot, adapter_count);
+    let hydrate = move || hydrating.hydrate_counts_of(&snapshot, adapter_count, reading);
     import_on_hydration_stack("hydrate", hydrate)
 }
 

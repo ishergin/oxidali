@@ -366,13 +366,24 @@ filtered: they address one device.
   flushes the dirty slices and any HCL switch still waiting, decodes each staged slice (a
   bank family in one batch — the rules banks, the input-device banks — is taken or refused
   whole, and a pass drops a family whose fetch failed), writes the slices that decode and
-  reloads through the same hydration path, on a
-  PSRAM stack; it reads every slice first, because a task on an external stack must not
-  call flash ([ADR-012](decisions/ADR-012-async-chunked-config-writes.md),
+  reloads them through the per-slice hydration a boot runs, on a PSRAM stack: the slices
+  written, the shares they belong to (the four input-device banks together, every bank of
+  an adapter whose whole-adapter slot was written), an adapter's virtual lamps after its
+  devices (a binding is checked against them), the cluster settings and placement
+  together (the placement decides what the settings' stored flag does), the cluster
+  copies after the parts or settings that prune them (a copy pruned in memory is still
+  on flash), and the slices still waiting for a read;
+  nothing else. It reads them first,
+  because a task on an external stack must not call flash
+  ([ADR-012](decisions/ADR-012-async-chunked-config-writes.md),
   [ADR-018](decisions/ADR-018-controller-redundancy.md), [07](07-memory-and-cores.md)). A
-  slice written without the reload that should follow is held from the flush, like an
-  unread one, until a read succeeds; the reloaded event still tells the other holders that
-  the store changed.
+  slice that reload would read and whose change the flush could not write refuses the
+  import (`unsaved_changes`, or `flash_busy` while a firmware write holds the flash)
+  before anything is written, since the reload would replace the change with the older
+  stored copy; a slice stuck elsewhere keeps its change and does not block it. When the
+  reload that should follow a write does not run, every slice it would have read is held
+  from the flush, like an unread one, until a read succeeds; the reloaded event still
+  tells the other holders that the store changed.
 - A reload replaces: a slice that loads is the whole truth for its share of memory, so a
   record it lacks — a forgotten device, an old address, a deleted lamp, a scene row — is
   dropped, while the runtime fields of a record it keeps stay. A slice that does not load

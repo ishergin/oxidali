@@ -1,6 +1,7 @@
 mod batch;
 pub mod cluster;
 pub mod protocol;
+mod request;
 pub mod logs;
 pub mod project;
 pub mod sniffer;
