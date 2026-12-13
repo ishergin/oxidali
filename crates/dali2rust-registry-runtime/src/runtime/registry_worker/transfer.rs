@@ -138,6 +138,18 @@ fn validate_and_write(
     adapter_count: u8,
     corr: u64,
 ) -> Result<Written, ImportFailure> {
+    let (staged, refused) = validated(store, persistence, corr)?;
+    if let Some(failure) = unsaved_local_change(store, &staged, adapter_count) {
+        return Err(failure);
+    }
+    write_validated(store, persistence, &staged, (refused > 0).then_some(INVALID_SLICE))
+}
+
+fn validated(
+    store: &Arc<RegistryStore>,
+    persistence: &SlicePersistence,
+    corr: u64,
+) -> Result<(Vec<StagedSlice>, u32), ImportFailure> {
     let staged = store.take_import(corr).ok_or(NO_STAGE)?;
     let (validating, foreign) = (Arc::clone(store), Arc::clone(&persistence.foreign));
     let validate = move || validating.keep_decodable(staged, foreign.as_ref());
@@ -145,12 +157,17 @@ fn validate_and_write(
     if staged.is_empty() {
         return Err(INVALID_SLICE);
     }
-    if let Some(failure) = unsaved_local_change(store, &staged, adapter_count) {
-        return Err(failure);
-    }
-    let invalid = (refused > 0).then_some(INVALID_SLICE);
+    Ok((staged, refused))
+}
+
+fn write_validated(
+    store: &RegistryStore,
+    persistence: &SlicePersistence,
+    staged: &[StagedSlice],
+    invalid: Option<ImportFailure>,
+) -> Result<Written, ImportFailure> {
     let keys = |upto: usize| staged.iter().take(upto).map(|slice| slice.key).collect();
-    match store.write_staged(persistence.slices.as_ref(), &staged) {
+    match store.write_staged(persistence.slices.as_ref(), staged) {
         Ok(()) => Ok(Written { keys: keys(staged.len()), failure: invalid }),
         Err(ImportWriteFailure::FirmwareWriteOpen) => Err(FLASH_BUSY),
         Err(ImportWriteFailure::Store { written: 0, error }) => Err(write_failure(&error)),

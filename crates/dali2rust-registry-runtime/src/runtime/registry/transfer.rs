@@ -155,9 +155,9 @@ impl RegistryStore {
         read.any(|key| !matches!(key, SliceKey::PhysicalDevices { .. }) && self.dirty.unflushed(key))
     }
 
-    pub fn withhold_until_read(&self, keys: &[SliceKey], adapter_count: u8) {
-        for key in keys {
-            match *key {
+    pub fn withhold_until_read(&self, written: &[SliceKey], adapter_count: u8) {
+        for key in HeldSlices::read_after_writing(written).keys(adapter_count) {
+            match key {
                 SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
                     self.dirty.settle_physical_device_banks(adapter_id, 0, 1 << bank);
                 }
@@ -266,6 +266,24 @@ mod tests {
         store.dirty.mark_policies_dirty();
         store.flush_dirty_slices(&slices);
         assert_eq!(slices.load(SliceKey::Policies).expect("slice"), b"imported");
+    }
+
+    #[test]
+    fn an_import_reload_also_reads_a_slice_a_failed_read_withheld() {
+        let slices = crate::test_support::ProbeStore::default();
+        slices.fail_reads_of(Some(SliceKey::Policies));
+        let store = RegistryStore::with_adapter_count(1);
+        store.hydrate_from_store(&slices, 1);
+        assert_eq!(store.unread_slices(1), 1);
+        slices.fail_reads_of(None);
+        let source = dali2rust_bsp::slice_store_files::InMemorySliceStore::new();
+        store.dirty.mark_poller_settings_dirty();
+        store.flush_dirty_slices(&source);
+        let bytes = source.load(SliceKey::PollerSettings).expect("poller settings");
+        store.write_staged(&slices, &[StagedSlice { key: SliceKey::PollerSettings, bytes }]).expect("written");
+        let (reading, snapshot) = store.reload_snapshot(&slices, &[SliceKey::PollerSettings], 1);
+        store.hydrate_counts_of(&snapshot, 1, reading);
+        assert_eq!(store.unread_slices(1), 0, "the withheld slice was read with the import");
     }
 
     #[test]

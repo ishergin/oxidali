@@ -23,6 +23,8 @@ pub(crate) const CLUSTER_SCENE_COPIES: u32 = CLUSTER_SETTINGS << 4;
 pub(crate) const CLUSTER_PLACEMENT: u32 = CLUSTER_SETTINGS << 5;
 pub(crate) const HA_DELIVERED: u32 = CLUSTER_SETTINGS << 6;
 pub(crate) const EVERY_DEVICE_BANK: u16 = u16::MAX;
+const CLUSTER_SETTINGS_AND_ITS_READERS: u32 =
+    CLUSTER_SETTINGS | CLUSTER_PLACEMENT | CLUSTER_CHANNEL_COPIES | CLUSTER_SCENE_COPIES;
 
 const GLOBALS: [(u32, SliceKey); 15] = [
     (ADAPTERS, SliceKey::Adapters),
@@ -160,7 +162,9 @@ impl HeldSlices {
                 self.add_device_banks(adapter_id, 1u16.checked_shl(u32::from(bank)).unwrap_or(0));
             }
             SliceKey::InputDevices { .. } => self.global |= INPUT_DEVICES,
-            SliceKey::ClusterSettings | SliceKey::ClusterPlacement => self.global |= CLUSTER_SETTINGS | CLUSTER_PLACEMENT,
+            SliceKey::ClusterSettings | SliceKey::ClusterPlacement => self.global |= CLUSTER_SETTINGS_AND_ITS_READERS,
+            SliceKey::ClusterChannelParts => self.global |= CLUSTER_CHANNEL_PARTS | CLUSTER_CHANNEL_COPIES,
+            SliceKey::ClusterSceneParts => self.global |= CLUSTER_SCENE_PARTS | CLUSTER_SCENE_COPIES,
             other => {
                 if let Some((word, mask)) = place(other) {
                     self.word_mut(word).into_iter().for_each(|bits| *bits |= mask);
@@ -338,6 +342,13 @@ mod tests {
         let settings = HeldSlices::read_after_writing(&[SliceKey::ClusterSettings]);
         assert!(settings.reads(SliceKey::ClusterPlacement), "the placement decides what the settings' old flag does");
         assert!(HeldSlices::read_after_writing(&[SliceKey::ClusterPlacement]).reads(SliceKey::ClusterSettings));
+        let copies = [SliceKey::ClusterChannelCopies, SliceKey::ClusterSceneCopies];
+        assert!(copies.iter().all(|copies| settings.reads(*copies)), "the node number prunes the copies");
+        let channel_parts = HeldSlices::read_after_writing(&[SliceKey::ClusterChannelParts]);
+        assert!(channel_parts.reads(SliceKey::ClusterChannelCopies), "the parts prune the copies");
+        assert!(!channel_parts.reads(SliceKey::ClusterSceneCopies));
+        let scene_parts = HeldSlices::read_after_writing(&[SliceKey::ClusterSceneParts]);
+        assert!(scene_parts.reads(SliceKey::ClusterSceneCopies) && !scene_parts.reads(SliceKey::ClusterChannelCopies));
         assert!(keys.contains(&SliceKey::VirtualLamps { adapter_id: 1 }));
         assert!(!keys.contains(&SliceKey::Policies) && !keys.contains(&SliceKey::Groups { adapter_id: 0 }));
         assert!(!keys.iter().any(|key| matches!(key, SliceKey::Rules { .. })), "the rules runtime owns its banks");

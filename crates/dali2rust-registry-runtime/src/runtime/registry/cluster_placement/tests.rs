@@ -5,6 +5,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::registry::{ClusterLampReadPort, HaPlacementReadPort};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
+use super::super::import_stage::StagedSlice;
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 use super::super::virtual_lamps::VlRecord;
 use crate::test_support::ProbeStore;
@@ -400,4 +401,18 @@ fn a_carried_flag_whose_placement_is_not_yet_written_survives_a_held_re_read() {
         assert!(store.read_inner().cluster_legacy_accept_single_lamps, "{label}: spent before its placement");
         assert_eq!(shared(&boot(&slices)), (1 << 1, 0), "{label}: the next start carries it again");
     }
+}
+
+#[test]
+fn imported_settings_that_were_not_reloaded_carry_the_earlier_flag_when_read_again() {
+    let slices = ProbeStore::default();
+    let earlier = store_with_lamps(&[(0, 1)]);
+    earlier.dirty.mark_virtual_lamps_dirty(0);
+    earlier.flush_dirty_slices(&slices);
+    let store = boot(&slices);
+    let flagged = upgraded_slices(&[(0, 1)]).load(SliceKey::ClusterSettings).expect("settings with the flag");
+    store.write_staged(&slices, &[StagedSlice { key: SliceKey::ClusterSettings, bytes: flagged }]).expect("written");
+    store.withhold_until_read(&[SliceKey::ClusterSettings], 2);
+    read_held_again(&store, &slices);
+    assert_eq!(shared(&store), (1 << 1, 0), "the flag is carried onto the lamp, not spent");
 }
