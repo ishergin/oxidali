@@ -185,7 +185,7 @@ struct Inner(*mut TransportInner);
 
 impl Inner {
     /// # Safety
-    /// `raw` is fully built, every plain field written, and is freed only after this `Inner` is gone.
+    /// `raw` is fully built, every plain field written, and is freed only after the last `get` on any copy.
     unsafe fn new(raw: *mut TransportInner) -> Self {
         Self(raw)
     }
