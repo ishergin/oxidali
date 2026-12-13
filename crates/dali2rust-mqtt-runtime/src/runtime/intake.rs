@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, CommandEnvelope}
 
 use crate::runtime::bus_out::refuse_command;
 use crate::runtime::discovery::{announce, plan_discovery, plan_rescan, DiscoveryJob, Entity, Gate};
-use crate::runtime::face::{wake_face, wake_face_records};
+use crate::runtime::face::{wake_face, wake_face_records, wake_face_restate};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
@@ -139,6 +139,8 @@ pub(super) fn drain_bus(
 ) -> bool {
     let mut touched: HashSet<u8> = HashSet::new();
     let mut running = true;
+    out.session.events.next_turn();
+    follow_retain(out);
     loop {
         running &= intake(ev_rx, burst, out.ports);
         let Some(frame) = burst.pop_front() else {
@@ -157,9 +159,21 @@ pub(super) fn drain_bus(
 }
 
 fn replan_if_asked(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
-    if out.session.replan && job.is_none() {
-        out.session.replan = false;
+    if job.is_some() {
+        return;
+    }
+    if core::mem::take(&mut out.session.replan) {
         *job = Some(plan_rescan(out.ports, out.ports.adapter_count));
+    } else if core::mem::take(&mut out.session.restate) {
+        *job = Some(plan_discovery(out.ports, out.ports.adapter_count, None));
+    }
+}
+
+fn follow_retain(out: &mut HaOut<'_>) {
+    let retain = out.settings.retain_state;
+    if out.session.said_retain.replace(retain).is_some_and(|said| said != retain) {
+        out.session.restate = true;
+        wake_face_restate(out);
     }
 }
 

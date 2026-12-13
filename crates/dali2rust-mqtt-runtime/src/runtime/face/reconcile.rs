@@ -232,6 +232,12 @@ impl FaceSync {
         self.wake = true;
     }
 
+    fn note_retain_moved(&mut self) {
+        self.note_states_moved();
+        self.scenes_due = true;
+        self.scene_state_owed = self.scenes.is_some();
+    }
+
     fn note_records_moved(&mut self) {
         self.channels_due = u128::MAX;
         self.wake = true;
@@ -307,6 +313,12 @@ pub(in crate::runtime) fn advance_face(out: &mut HaOut<'_>, now_ms: u32) {
 pub(in crate::runtime) fn wake_face(out: &mut HaOut<'_>) {
     if let Some(sync) = out.session.face.as_mut() {
         sync.note_states_moved();
+    }
+}
+
+pub(in crate::runtime) fn wake_face_restate(out: &mut HaOut<'_>) {
+    if let Some(sync) = out.session.face.as_mut() {
+        sync.note_retain_moved();
     }
 }
 

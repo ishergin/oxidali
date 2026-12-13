@@ -71,3 +71,22 @@ Feature: MQTT/HA — colour speaks Home Assistant's own dialect
     And a group cct 3000K power-on target-state script for group 7
     When Home Assistant publishes {"state":"ON","color_temp":3000} on "dali/ctl1/a0/group/7/set"
     Then the scripted DALI exchanges should eventually be consumed
+
+  @id:MQTT-054
+  Scenario: A colour of the wrong JSON type refuses the whole command, its power and brightness too
+    Given a golden control-gear discovery script for short address 0
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/0/binding"
+    Then the response status should be 200
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    And a successful target-state script for level 180 on short address 0
+    When Home Assistant publishes {"state":"ON","brightness":180} on "dali/ctl1/a0/vl/0/set"
+    Then the virtual lamp 0 level on adapter 0 should eventually be 180
+    And the DALI mock transport frame log should be cleared
+    When Home Assistant publishes {"state":"ON","brightness":180,"color_temp":"warm"} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 1
+    When Home Assistant publishes {"state":"ON","brightness":180,"color":"red"} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 2
+    And the DALI mock transport should have received 0 forward frame

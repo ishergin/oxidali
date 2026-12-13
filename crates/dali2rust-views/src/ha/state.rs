@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::{ColorMode, InputEventKind, LightSetpoint, PowerState};
+use dali2rust_domain::dali::dev103::event::instance_type::{ABSOLUTE_INPUT, LIGHT_SENSOR, OCCUPANCY};
 use serde_json::{json, Map, Value};
 
 use super::brightness::level_to_ha;
@@ -94,11 +95,23 @@ pub fn input_event_state_payload(
     }
 }
 
+#[must_use]
+pub fn input_reading_state_payload(instance_type: u8, reading: u16) -> Option<String> {
+    let kind = match instance_type {
+        OCCUPANCY => InputEventKind::Occupancy,
+        ABSOLUTE_INPUT => InputEventKind::Position,
+        LIGHT_SENSOR => InputEventKind::Illuminance,
+        _ => return None,
+    };
+    input_event_state_payload(kind, reading)
+}
+
 const OCCUPANCY_OCCUPIED_BIT: u16 = 1 << 1;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_domain::dali::dev103::event::instance_type::{GENERIC, PUSH_BUTTON};
     use dali2rust_contracts::msg::{ColorMode, ColorValue};
     use dali2rust_domain::registry::HaGroupStateView;
 
@@ -258,5 +271,21 @@ mod tests {
         assert_eq!(v["color_mode"], "rgb");
         assert_eq!(v["color"], json!({"r": 255, "g": 180, "b": 90}));
         assert_eq!(v["brightness"], 254, "full DALI level is full HA brightness");
+    }
+
+    #[test]
+    fn a_reading_states_what_the_event_of_its_instance_type_states_and_a_button_has_no_reading() {
+        for (instance_type, kind) in [
+            (OCCUPANCY, InputEventKind::Occupancy),
+            (ABSOLUTE_INPUT, InputEventKind::Position),
+            (LIGHT_SENSOR, InputEventKind::Illuminance),
+        ] {
+            for reading in [0, 2, 3, 300] {
+                assert_eq!(input_reading_state_payload(instance_type, reading), input_event_state_payload(kind, reading));
+            }
+        }
+        assert_eq!(input_reading_state_payload(OCCUPANCY, 2).as_deref(), Some("ON"));
+        assert_eq!(input_reading_state_payload(PUSH_BUTTON, 2), None, "a press is an event, never a state to restate");
+        assert_eq!(input_reading_state_payload(GENERIC, 2), None);
     }
 }

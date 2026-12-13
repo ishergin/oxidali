@@ -104,11 +104,38 @@ pub(super) struct Session {
     pub(super) stated: HashMap<EntityKey, u64>,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
+    pub(super) said_retain: Option<bool>,
+    pub(super) restate: bool,
+    pub(super) events: EventClock,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) face_memory: Option<FaceMemory>,
     pub(super) retiring: Option<Box<Retirement>>,
     pub(super) proof: Option<Proof>,
+}
+
+#[derive(Default)]
+pub(super) struct EventClock {
+    turn: u64,
+    stated: HashMap<EntityKey, u64>,
+}
+
+impl EventClock {
+    pub(super) fn next_turn(&mut self) {
+        self.turn = self.turn.wrapping_add(1);
+    }
+
+    pub(super) fn turn(&self) -> u64 {
+        self.turn
+    }
+
+    pub(super) fn note_stated(&mut self, key: EntityKey) {
+        self.stated.insert(key, self.turn);
+    }
+
+    pub(super) fn stated_since(&self, key: EntityKey, turn: u64) -> bool {
+        self.stated.get(&key).is_some_and(|&said| said >= turn)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +158,9 @@ impl Session {
             stated,
             groups_dirty,
             replan,
+            said_retain,
+            restate,
+            events: _,
             role,
             face,
             face_memory,
@@ -148,6 +178,8 @@ impl Session {
         stated.clear();
         groups_dirty.clear();
         *replan = false;
+        *said_retain = None;
+        *restate = false;
         *role = Role::Own;
         *face = None;
         *face_memory = None;

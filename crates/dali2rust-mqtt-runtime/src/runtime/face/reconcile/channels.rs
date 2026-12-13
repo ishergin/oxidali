@@ -8,6 +8,7 @@ use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::{announced_homes, digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
+use crate::runtime::state::state_digest;
 
 const CHANNEL_PUBLISHES: u32 = 5;
 
@@ -79,14 +80,18 @@ impl FaceSync {
         if held.as_ref().is_none_or(|mark| mark.config != digest(&config)) && !self.spend_publish(out, &topic, &config, true) {
             return false;
         }
-        let state = face_channel_state_json(on);
-        let state_topic = self.topics.channel_topic(record.number, "state");
-        let stated = held.as_ref().is_some_and(|mark| mark.state == digest(&state));
-        let retain = out.settings.retain_state;
-        let published = stated || self.spend_publish(out, &state_topic, &state, retain);
-        let state = if published { digest(&state) } else { 0 };
+        let (said, published) = self.state_channel(out, record.number, held.map(|mark| mark.state), on);
+        let state = if published { said } else { 0 };
         self.channels.insert(record.number, ChannelMark { topic, config: digest(&config), state });
         published
+    }
+
+    fn state_channel(&mut self, out: &mut HaOut<'_>, number: u8, held: Option<u64>, on: Option<bool>) -> (u64, bool) {
+        let state = face_channel_state_json(on);
+        let retain = out.settings.retain_state;
+        let said = state_digest(&state, retain);
+        let topic = self.topics.channel_topic(number, "state");
+        (said, held == Some(said) || self.spend_publish(out, &topic, &state, retain))
     }
 
     fn retract_channel(&mut self, out: &mut HaOut<'_>, number: u8) -> bool {

@@ -6,13 +6,16 @@ use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::msg::{
-    BusEventPayload, ClusterPlacementEntity, LightSetpoint, OperationWorkerSignal, VirtualLampChangedEvent,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, DaliInputEventObservedEvent, InputEventKind, LightSetpoint,
+    OperationWorkerSignal, VirtualLampChangedEvent,
 };
+use dali2rust_domain::dali::dev103::instance_type::{LIGHT_SENSOR, OCCUPANCY, PUSH_BUTTON};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaLampView, HaSceneView, HomeAssistantSettingsView,
+    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputView, HaLampView, HaSceneView,
+    HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
-use dali2rust_test_support::{recv_event_matching, remains_false_for, wait_until};
+use dali2rust_test_support::{recv_command_matching, recv_event_matching, remains_false_for, wait_until};
 use support::{commit_frame, enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
@@ -32,6 +35,14 @@ const UNKNOWN_STATE: &str = "dali/ctl1/a0/vl/3/state";
 const LAMP_AVAILABILITY: &str = "dali/ctl1/a0/vl/1/availability";
 const GROUP_STATE: &str = "dali/ctl1/a0/group/4/state";
 const SELECT_STATE: &str = "dali/ctl1/a0/scene_select/state";
+const SENSOR: u8 = 5;
+const HIDDEN_SENSOR: u8 = 4;
+const OCCUPIED: u16 = 0x002;
+const LUX: u16 = 300;
+const OCCUPANCY_STATE: &str = "dali/ctl1/a0/in/5/0/state";
+const BUTTON_STATE: &str = "dali/ctl1/a0/in/5/1/state";
+const LIGHT_STATE: &str = "dali/ctl1/a0/in/5/2/state";
+const HIDDEN_STATE: &str = "dali/ctl1/a0/in/4/0/state";
 
 fn lamp(virtual_lamp_id: u8) -> HaLampView {
     HaLampView {
@@ -249,4 +260,211 @@ fn a_lamp_retracted_and_created_again_states_even_its_old_value() {
     wait_for_publish(&h, LAMP_STATE, 3, WAIT);
     let expected = [Some(u64::from(LEVEL)), None, Some(u64::from(LEVEL))];
     assert_eq!(levels_on(&h, LAMP_STATE), expected, "the retraction emptied the topic, so the old value is news again");
+}
+
+fn sensor_device(short_address: u8, ha_expose: bool) -> HaInputView {
+    let instances = [OCCUPANCY, PUSH_BUTTON, LIGHT_SENSOR].into_iter().zip(0..);
+    HaInputView {
+        short_address,
+        name: Some(format!("Sensor {short_address}")),
+        ha_expose,
+        instances: instances
+            .map(|(kind, instance_number)| HaInputInstanceView { instance_number, instance_type: Some(kind) })
+            .collect(),
+    }
+}
+
+fn sensed_lamp() -> Arc<StubHaReadPort> {
+    let port = stated_lamp();
+    for (short_address, ha_expose) in [(HIDDEN_SENSOR, false), (SENSOR, true)] {
+        port.set_input_device(sensor_device(short_address, ha_expose));
+        port.set_input_reading(short_address, 0, OCCUPIED);
+        port.set_input_reading(short_address, 1, OCCUPIED);
+        port.set_input_reading(short_address, 2, LUX);
+    }
+    port
+}
+
+fn exposing(settings: HomeAssistantSettingsView) -> Arc<StubSettings> {
+    StubSettings::new(HomeAssistantSettingsView { expose_input_devices: true, ..settings })
+}
+
+fn texts_on(h: &Harness, topic: &str) -> Vec<String> {
+    h.mock.published_on(topic).iter().map(|m| String::from_utf8_lossy(&m.payload).into_owned()).collect()
+}
+
+#[test]
+fn a_fresh_session_states_a_sensor_s_last_reading_and_never_replays_a_button() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON"], "the occupancy sensor says what the registry last heard");
+    assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string()], "and so does the light sensor");
+    let sensed = [OCCUPANCY_STATE, LIGHT_STATE].iter().flat_map(|topic| h.mock.published_on(topic)).collect::<Vec<_>>();
+    assert!(sensed.iter().all(|m| m.retain), "a reading is retained as retain_state says");
+    assert!(h.mock.published_on(BUTTON_STATE).is_empty(), "a press is an event: replaying it would press the button again");
+    let hidden = h.mock.published_on(HIDDEN_STATE);
+    assert!(hidden.iter().all(|m| m.payload.is_empty()), "a device hidden from Home Assistant has its topic cleared, never stated");
+    let published = h.mock.published();
+    let last_config = published.iter().rposition(|m| m.topic.ends_with("/config")).expect("the session announced");
+    let first_reading = published.iter().position(|m| m.topic == OCCUPANCY_STATE).expect("the reading was stated");
+    assert!(first_reading > last_config, "a reading follows every config");
+}
+
+#[test]
+fn an_unretained_reading_is_stated_unretained() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(HomeAssistantSettingsView { retain_state: false, ..enabled_settings() }), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let sensed = [OCCUPANCY_STATE, LIGHT_STATE].iter().flat_map(|topic| h.mock.published_on(topic)).collect::<Vec<_>>();
+    assert_eq!(sensed.len(), 2);
+    assert!(sensed.iter().all(|m| !m.retain), "a reading is unretained as retain_state says");
+}
+
+fn occupancy_frame(value: u16) -> BusFrame {
+    registry_event(DaliInputEventObservedEvent {
+        registry_adapter_id: 0,
+        scheme: 2,
+        short_address: Some(SENSOR),
+        device_group: None,
+        instance_group: None,
+        instance_number: Some(0),
+        instance_type: Some(OCCUPANCY),
+        event_info: value,
+        typed: InputEventKind::Occupancy,
+        typed_value: value,
+        observed_at_ms: 1,
+        observed_at_mono_ms: 1,
+    })
+}
+
+#[test]
+fn a_reading_observed_during_the_announcements_leaves_the_session_nothing_to_restate() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LAMP_AVAILABILITY, 1, WAIT);
+    publish_event(&h, occupancy_frame(OCCUPIED));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 1, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON"], "the event stated it; the session's state item found nothing new");
+}
+
+const VACANT: u16 = 0;
+
+fn configs_published(h: &Harness) -> usize {
+    h.mock.published().iter().filter(|m| m.topic.ends_with("/config")).count()
+}
+
+#[test]
+fn a_vacancy_heard_during_the_announcements_outlives_the_older_reading_the_plan_reads() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LAMP_AVAILABILITY, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 1, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["OFF"], "the event is fresher than the registry the plan read");
+    port.set_input_reading(SENSOR, 0, VACANT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["OFF", "OFF"], "a plan begun after the event states the reading again");
+}
+
+#[test]
+fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let before = configs_published(&h);
+    h.request_republish(REPUBLISH_RUN);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published().iter().filter(|m| m.topic.ends_with("/config")).count() > before, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the fresher event");
+    assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}
+
+#[test]
+fn a_retain_flip_restates_every_state_once_under_the_new_flag_without_a_commit() {
+    let port = stated_lamp();
+    port.set_scenes(vec![HaSceneView { scene_id: SCENE, name: "Evening".to_string(), ha_select_enabled: true }]);
+    let h = bridge(&port);
+    wait_for_publish(&h, SELECT_STATE, 1, WAIT);
+    h.settings.set(HomeAssistantSettingsView { retain_state: false, ..enabled_settings() });
+    wait_for_publish(&h, SELECT_STATE, 2, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(SELECT_STATE).len() > 2, QUIET));
+    for topic in [LAMP_STATE, GROUP_STATE, SELECT_STATE] {
+        let said: Vec<bool> = h.mock.published_on(topic).iter().map(|m| m.retain).collect();
+        assert_eq!(said, [true, false], "{topic} is said once more, unretained");
+    }
+}
+
+fn is_vacancy(payload: &BusEventPayload) -> bool {
+    matches!(payload, BusEventPayload::DaliInputEventObservedEvent(event) if event.typed_value == VACANT)
+}
+
+fn is_republish(payload: &BusCommandPayload) -> bool {
+    matches!(payload, BusCommandPayload::HomeAssistantDiscoveryPublishCommand(_))
+}
+
+#[test]
+fn a_vacancy_drained_with_a_retain_flip_outlives_the_older_reading_the_restate_reads() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let mut parked = h.settings.park_worker();
+    parked.retain_state = false;
+    publish_event(&h, occupancy_frame(VACANT));
+    recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
+    drop(parked);
+    wait_for_publish(&h, LIGHT_STATE, 2, WAIT);
+    let mock = Arc::clone(&h.mock);
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 2, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the restate gave way to the event drained with the flip");
+    assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}
+
+#[test]
+fn a_vacancy_drained_ahead_of_a_manual_republish_outlives_the_older_reading_it_reads() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let parked = h.settings.park_worker();
+    publish_event(&h, occupancy_frame(VACANT));
+    recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
+    h.request_republish(REPUBLISH_RUN);
+    recv_command_matching(&h.cmd_rx, WAIT, is_republish);
+    drop(parked);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the event drained just before it");
+    assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}
+
+const MANY_LAMPS: core::ops::Range<u8> = 10..40;
+
+#[test]
+fn a_retain_flip_during_a_manual_republish_restates_after_the_republish_ends() {
+    let port = stated_lamp();
+    for lamp_id in MANY_LAMPS {
+        port.set_lamp(lamp(lamp_id));
+        port.set_lamp_state(0, lamp_id, level(LEVEL));
+    }
+    let h = bridge(&port);
+    wait_for_publish(&h, GROUP_STATE, 1, WAIT);
+    let before = configs_published(&h);
+    h.request_republish(REPUBLISH_RUN);
+    let mock = Arc::clone(&h.mock);
+    wait_until(move || mock.published().iter().filter(|m| m.topic.ends_with("/config")).count() > before, WAIT);
+    let mut parked = h.settings.park_worker();
+    parked.retain_state = false;
+    drop(parked);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    let republished = h.mock.published_on(LAMP_STATE).len();
+    wait_for_publish(&h, LAMP_STATE, republished + 1, WAIT);
+    let last = h.mock.published_on(LAMP_STATE).pop().expect("the restate stated the lamp");
+    assert!(!last.retain, "the restate after the republish says the lamp under the new flag");
 }

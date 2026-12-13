@@ -1,11 +1,12 @@
 use dali2rust_contracts::msg::ColorMode;
 use dali2rust_domain::registry::CapabilityFlagsView;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::brightness::ha_to_level;
 use crate::http::json_util::json_err;
-use crate::http::lenient::{MaybeString, MaybeU64};
+use crate::http::lenient::{MaybeObj, MaybeString, MaybeU64};
 use crate::http::target_state_request::{
     parse_target_request, SetpointFields, TargetRequest, TargetStateBody, LEVEL_PRESETS,
 };
@@ -43,7 +44,7 @@ fn resolve_ha_command(
     command: &Map<String, Value>,
     supports_color_mode: impl Fn(ColorMode) -> bool,
 ) -> Result<TargetRequest, HttpResponse> {
-    let effect = command.get("effect").filter(|effect| !effect.is_null());
+    let effect = present(command, "effect");
     let recall = effect.map(lenient::<MaybeString>).transpose()?;
     let mut body = TargetStateBody::recalling(recall);
     fill_setpoint_fields(command, effect.is_some(), body.setpoint_mut())?;
@@ -61,11 +62,11 @@ fn fill_setpoint_fields(
     let brightness = command.get("brightness").and_then(Value::as_u64);
     fields.level = brightness
         .map(|b| MaybeU64::Valid(u64::from(ha_to_level(u8::try_from(b).unwrap_or(u8::MAX)))));
-    if let Some(kelvin) = command.get("color_temp").and_then(Value::as_u64) {
+    if let Some(kelvin) = present(command, "color_temp") {
         fields.color_mode = Some(text("cct"));
-        fields.color_temperature_kelvin = Some(MaybeU64::Valid(kelvin));
+        fields.color_temperature_kelvin = Some(MaybeU64::deserialize(kelvin).unwrap_or(MaybeU64::Invalid));
     }
-    match command.get("color") {
+    match present(command, "color") {
         Some(color) => color_fields(color, fields),
         None => Ok(()),
     }
@@ -73,6 +74,7 @@ fn fill_setpoint_fields(
 
 fn color_fields(color: &Value, fields: &mut SetpointFields) -> Result<(), HttpResponse> {
     let Some(members) = color.as_object() else {
+        fields.rgb = Some(MaybeObj::Invalid);
         return Ok(());
     };
     if XY_KEYS.iter().all(|key| members.contains_key(*key)) {
@@ -83,6 +85,10 @@ fn color_fields(color: &Value, fields: &mut SetpointFields) -> Result<(), HttpRe
         fields.rgb = Some(lenient(color)?);
     }
     Ok(())
+}
+
+fn present<'a>(command: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    command.get(key).filter(|value| !value.is_null())
 }
 
 fn text(value: &str) -> MaybeString {
@@ -215,7 +221,7 @@ mod tests {
         assert_eq!(parse(r#"{"state":"OFF","state":5}"#).power, PowerState::Unknown);
         assert_eq!(parse(r#"{"brightness":40,"brightness":"x"}"#).level, None);
         assert_eq!(rgb_of(r#"{"color":{"r":1,"g":2,"b":3,"r":9}}"#), (ColorMode::Rgb, 9, 2, 3));
-        assert_eq!(rgb_of(r#"{"color":{"r":1,"g":2,"b":3},"color":5}"#).0, ColorMode::None);
+        assert_eq!(refusal(br#"{"color":{"r":1,"g":2,"b":3},"color":5}"#), "invalid_value");
         assert_eq!(parse(r#"{"effect":"max_level","effect":null,"state":"ON"}"#).power, PowerState::On);
     }
 
@@ -235,14 +241,34 @@ mod tests {
         }
     }
 
+    const NOT_AN_UNSIGNED_INTEGER: [&str; 6] = ["180.0", "-5", "\"180\"", "18446744073709551616", "-0", "{}"];
+
     #[test]
-    fn a_brightness_or_colour_temperature_that_is_not_an_unsigned_integer_is_absent() {
-        for value in ["180.0", "-5", "\"180\"", "null", "18446744073709551616", "-0", "{}"] {
+    fn a_brightness_that_is_not_an_unsigned_integer_is_absent() {
+        for value in NOT_AN_UNSIGNED_INTEGER.iter().chain(&["null"]) {
             assert_eq!(parse(&format!(r#"{{"brightness":{value}}}"#)).level, None, "{value}");
-            let sp = parse(&format!(r#"{{"color_temp":{value}}}"#));
-            assert_eq!(sp.color.map(|c| c.mode), Some(ColorMode::None), "{value}");
         }
         assert_eq!(parse(r#"{"brightness":300}"#).level, Some(254));
+    }
+
+    #[test]
+    fn a_colour_of_the_wrong_json_type_refuses_the_whole_command() {
+        for value in NOT_AN_UNSIGNED_INTEGER {
+            let payload = format!(r#"{{"state":"ON","brightness":180,"color_temp":{value}}}"#);
+            assert_eq!(refusal(payload.as_bytes()), "invalid_value", "{payload}");
+        }
+        for value in ["\"red\"", "5", "[0.3,0.3]", "true"] {
+            let payload = format!(r#"{{"state":"ON","brightness":180,"color":{value}}}"#);
+            assert_eq!(refusal(payload.as_bytes()), "invalid_value", "{payload}");
+        }
+    }
+
+    #[test]
+    fn a_null_colour_is_absent() {
+        for payload in [r#"{"state":"ON","color_temp":null}"#, r#"{"state":"ON","color":null}"#] {
+            let sp = parse(payload);
+            assert_eq!((sp.power, sp.color.map(|c| c.mode)), (PowerState::On, Some(ColorMode::None)), "{payload}");
+        }
     }
 
     #[test]
@@ -255,7 +281,7 @@ mod tests {
 
     #[test]
     fn a_colour_is_chosen_by_which_keys_it_carries() {
-        assert_eq!(rgb_of(r#"{"color":"red"}"#).0, ColorMode::None);
+        assert_eq!(refusal(br#"{"color":"red"}"#), "invalid_value");
         assert_eq!(rgb_of(r#"{"color":{"r":1,"g":2}}"#).0, ColorMode::None);
         assert_eq!(rgb_of(r#"{"color":{"x":0.3,"r":1,"g":2,"b":3}}"#), (ColorMode::Rgb, 1, 2, 3));
         assert_eq!(parse(r#"{"color":{"x":0.3,"y":0.3,"r":1,"g":2,"b":3}}"#).color.unwrap().mode, ColorMode::Xy);

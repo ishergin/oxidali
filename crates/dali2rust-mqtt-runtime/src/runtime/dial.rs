@@ -459,6 +459,9 @@ mod tests {
         ) -> Option<dali2rust_contracts::msg::LightSetpoint> {
             None
         }
+        fn ha_input_state(&self, _adapter_id: u8, _short_address: u8, _instance_number: u8) -> Option<u16> {
+            None
+        }
         fn ha_group_view(&self, _adapter_id: u8, _group_id: u8) -> Option<HaGroupView> {
             None
         }
