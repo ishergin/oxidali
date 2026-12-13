@@ -1,7 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use dali2rust_contracts::msg::LightSetpoint;
+use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind, LightSetpoint};
 use dali2rust_domain::registry::{HaGroupView, HaPublishReadPort, HaSceneView};
 use dali2rust_views::ha::{
     group_state_json, input_event_state_payload, input_reading_state_payload, light_state_json, scene_select_state,
@@ -68,17 +68,19 @@ pub(in crate::runtime) fn state_digest(payload: &str, retain: bool) -> u64 {
     hasher.finish()
 }
 
-fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: StateGate) {
+fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: StateGate) -> bool {
     let retain = out.settings.retain_state;
     let digest = state_digest(payload, retain);
     if retain && gate == StateGate::IfMoved && out.session.stated.get(&key) == Some(&digest) {
-        return;
+        return false;
     }
-    if out.publish(&state_topic(out.topics, key), payload, retain) {
+    let published = out.publish(&state_topic(out.topics, key), payload, retain);
+    if published {
         out.session.stated.insert(key, digest);
     } else {
         out.session.stated.remove(&key);
     }
+    published
 }
 
 fn publish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, setpoint: &LightSetpoint, gate: StateGate) {
@@ -209,32 +211,29 @@ pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
 }
 
 #[inline(never)]
-pub(super) fn publish_input_event(
-    out: &mut HaOut<'_>,
-    body: &dali2rust_contracts::msg::DaliInputEventObservedEvent,
-) -> Option<EntityKey> {
-    let (short_address, instance_number, payload) = exposed_input_event(out, body)?;
-    let adapter_id = body.registry_adapter_id;
-    let key = (adapter_id, Entity::Input(short_address, instance_number));
+pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &DaliInputEventObservedEvent) {
+    let Some((short_address, instance_number, payload)) = exposed_input_event(out, body) else {
+        return;
+    };
+    let key = (body.registry_adapter_id, Entity::Input(short_address, instance_number));
     if !out.session.is_announced(key) {
-        republish_input_configs(out, adapter_id, short_address);
+        republish_input_configs(out, key.0, short_address);
     }
     if !shown(out.session, key) {
-        return None;
+        return;
     }
-    if body.typed != dali2rust_contracts::msg::InputEventKind::Button {
-        publish_state(out, key, &payload, StateGate::Always);
-        return out.session.stated.contains_key(&key).then_some(key);
+    if body.typed == InputEventKind::Button {
+        let topic = out.topics.input_state_topic(key.0, short_address, instance_number);
+        out.publish(&topic, &payload, false);
+    } else if publish_state(out, key, &payload, StateGate::Always) {
+        out.session.events.note_stated(key);
     }
-    let topic = out.topics.input_state_topic(adapter_id, short_address, instance_number);
-    out.publish(&topic, &payload, false);
-    None
 }
 
 #[inline(never)]
 fn exposed_input_event(
     out: &HaOut<'_>,
-    body: &dali2rust_contracts::msg::DaliInputEventObservedEvent,
+    body: &DaliInputEventObservedEvent,
 ) -> Option<(u8, u8, String)> {
     if !out.settings.expose_input_devices {
         return None;

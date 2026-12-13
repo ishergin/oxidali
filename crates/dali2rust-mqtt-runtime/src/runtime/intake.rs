@@ -43,12 +43,7 @@ dali2rust_contracts::dispatch_bus_commands! {
 
 dali2rust_contracts::dispatch_bus_events! {
     pub const MQTT_WORKER_HANDLED_EVENTS;
-    fn consume_event(
-        payload: &BusEventPayload,
-        out: &mut HaOut<'_>,
-        touched: &mut HashSet<u8>,
-        job: &mut Option<DiscoveryJob>,
-    );
+    fn consume_event(payload: &BusEventPayload, out: &mut HaOut<'_>, touched: &mut HashSet<u8>);
     payload = payload;
     ignored = {};
     RuntimeStateChangedEvent(body) => {
@@ -56,9 +51,7 @@ dali2rust_contracts::dispatch_bus_events! {
         touched.insert(body.adapter_id);
     },
     DaliInputEventObservedEvent(body) => {
-        if let (Some(key), Some(job)) = (publish_input_event(out, body), job.as_mut()) {
-            job.note_evented(key);
-        }
+        publish_input_event(out, body);
     },
     InputDeviceChangedEvent(body) => {
         republish_input_configs(out, body.adapter_id, body.short_address);
@@ -146,6 +139,7 @@ pub(super) fn drain_bus(
 ) -> bool {
     let mut touched: HashSet<u8> = HashSet::new();
     let mut running = true;
+    out.session.events.next_turn();
     follow_retain(out);
     loop {
         running &= intake(ev_rx, burst, out.ports);
@@ -154,7 +148,7 @@ pub(super) fn drain_bus(
         };
         match &frame {
             BusFrame::Command(command) => take_command(command, out, job, rule_budget),
-            BusFrame::Event(event) => consume_event(&event.payload, out, &mut touched, job),
+            BusFrame::Event(event) => consume_event(&event.payload, out, &mut touched),
             BusFrame::Confirmation(_) => continue,
         }
         WORKER_STACK.note(frame_tag(&frame));

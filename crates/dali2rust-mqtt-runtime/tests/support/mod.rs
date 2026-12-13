@@ -1,7 +1,8 @@
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-use dali2rust_test_support::ActiveRole;
+use dali2rust_test_support::{wait_until, ActiveRole};
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator,
     PublishResult,
@@ -24,22 +25,39 @@ use dali2rust_mqtt_runtime::{
     MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
 };
 
-pub struct StubSettings(Mutex<HomeAssistantSettingsView>);
+pub struct StubSettings {
+    view: Mutex<HomeAssistantSettingsView>,
+    reads_begun: AtomicU32,
+    reads_done: AtomicU32,
+}
+
+const PARK_WAIT: Duration = Duration::from_secs(8);
 
 impl StubSettings {
     pub fn new(view: HomeAssistantSettingsView) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(view)))
+        Arc::new(Self { view: Mutex::new(view), reads_begun: AtomicU32::new(0), reads_done: AtomicU32::new(0) })
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file flips settings")]
     pub fn set(&self, view: HomeAssistantSettingsView) {
-        *self.0.lock().unwrap() = view;
+        *self.view.lock().unwrap() = view;
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file parks the worker")]
+    pub fn park_worker(&self) -> MutexGuard<'_, HomeAssistantSettingsView> {
+        let held = self.view.lock().unwrap();
+        let reading = || self.reads_begun.load(Ordering::Acquire) > self.reads_done.load(Ordering::Acquire);
+        wait_until(reading, PARK_WAIT);
+        held
     }
 }
 
 impl HomeAssistantSettingsReadPort for StubSettings {
     fn home_assistant_settings_view(&self) -> HomeAssistantSettingsView {
-        self.0.lock().unwrap().clone()
+        self.reads_begun.fetch_add(1, Ordering::AcqRel);
+        let view = self.view.lock().unwrap().clone();
+        self.reads_done.fetch_add(1, Ordering::AcqRel);
+        view
     }
 }
 
