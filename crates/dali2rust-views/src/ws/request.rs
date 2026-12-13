@@ -8,7 +8,10 @@ use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAcce
 use super::protocol::Channel;
 
 const HEX_DIGITS: usize = 4;
-const ESCAPE_BYTES: usize = 2 + HEX_DIGITS;
+const ESCAPE_MARK_BYTES: usize = 2;
+const ESCAPE_BYTES: usize = ESCAPE_MARK_BYTES + HEX_DIGITS;
+const SURROGATE_PAIR_BYTES: usize = 2 * ESCAPE_BYTES;
+const HEX_RADIX: u32 = 16;
 const HIGH_SURROGATES: RangeInclusive<u16> = 0xD800..=0xDBFF;
 const LOW_SURROGATES: RangeInclusive<u16> = 0xDC00..=0xDFFF;
 
@@ -40,7 +43,7 @@ fn string_end(bytes: &[u8], mut at: usize) -> Option<usize> {
         at = match *bytes.get(at)? {
             b'"' => return Some(at + 1),
             b'\\' if bytes.get(at + 1) == Some(&b'u') => unicode_escape_end(bytes, at)?,
-            b'\\' => at + 2,
+            b'\\' => at + ESCAPE_MARK_BYTES,
             _ => at + 1,
         };
     }
@@ -55,13 +58,13 @@ fn unicode_escape_end(bytes: &[u8], at: usize) -> Option<usize> {
         return Some(at + ESCAPE_BYTES);
     }
     let low = escaped_unit(bytes, at + ESCAPE_BYTES)?;
-    LOW_SURROGATES.contains(&low).then_some(at + 2 * ESCAPE_BYTES)
+    LOW_SURROGATES.contains(&low).then_some(at + SURROGATE_PAIR_BYTES)
 }
 
 fn escaped_unit(bytes: &[u8], at: usize) -> Option<u16> {
     let escape = bytes.get(at..at + ESCAPE_BYTES)?;
     let digits = escape.strip_prefix(b"\\u")?;
-    u16::from_str_radix(core::str::from_utf8(digits).ok()?, 16).ok()
+    u16::from_str_radix(core::str::from_utf8(digits).ok()?, HEX_RADIX).ok()
 }
 
 fn number_end(text: &str, at: usize) -> Option<usize> {
