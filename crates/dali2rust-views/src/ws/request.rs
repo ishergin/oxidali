@@ -9,6 +9,7 @@ use super::protocol::Channel;
 
 const HEX_DIGITS: usize = 4;
 const ESCAPE_MARK_BYTES: usize = 2;
+const SIMPLE_ESCAPE_BYTES: usize = 2;
 const ESCAPE_BYTES: usize = ESCAPE_MARK_BYTES + HEX_DIGITS;
 const SURROGATE_PAIR_BYTES: usize = 2 * ESCAPE_BYTES;
 const HEX_RADIX: u32 = 16;
@@ -43,7 +44,7 @@ fn string_end(bytes: &[u8], mut at: usize) -> Option<usize> {
         at = match *bytes.get(at)? {
             b'"' => return Some(at + 1),
             b'\\' if bytes.get(at + 1) == Some(&b'u') => unicode_escape_end(bytes, at)?,
-            b'\\' => at + ESCAPE_MARK_BYTES,
+            b'\\' => at + SIMPLE_ESCAPE_BYTES,
             _ => at + 1,
         };
     }
