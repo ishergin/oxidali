@@ -111,6 +111,30 @@ def test_a_board_that_goes_quiet_after_finishing_has_rebooted(monkeypatch):
     assert flash.await_update(PEER, timeout_s=5) == 0
 
 
+def test_a_board_back_idle_after_going_quiet_mid_update_has_rebooted(monkeypatch):
+    replies = iter([_Resp({"update": {"state": "downloading"}}), None,
+                    _Resp({"update": {"state": "idle"}})])
+
+    def get(url, timeout):
+        reply = next(replies)
+        if reply is None:
+            raise flash.requests.ConnectionError("rebooting")
+        return reply
+    monkeypatch.setattr(flash.requests, "get", get)
+    monkeypatch.setattr(flash.time, "sleep", lambda s: None)
+    assert flash.await_update(PEER, timeout_s=5) == 0
+
+
+def test_an_idle_board_that_never_went_quiet_has_not_updated(monkeypatch, capsys):
+    clock = iter(range(100))
+    monkeypatch.setattr(flash.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(flash.requests, "get",
+                        lambda url, timeout: _Resp({"update": {"state": "idle"}}))
+    monkeypatch.setattr(flash.time, "sleep", lambda s: None)
+    assert flash.await_update(PEER, timeout_s=5) == 1
+    assert "did not finish" in capsys.readouterr().err
+
+
 def test_a_failed_update_is_reported(monkeypatch, capsys):
     monkeypatch.setattr(flash.requests, "get", lambda url, timeout: _Resp(
         {"update": {"state": "failed", "error": "fetch_failed"}}))
