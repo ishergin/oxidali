@@ -56,12 +56,9 @@ fn fill_setpoint_fields(
     recalls: bool,
     fields: &mut SetpointFields,
 ) -> Result<(), HttpResponse> {
-    let state = command.get("state").and_then(Value::as_str);
-    let power = state.map(|state| state.eq_ignore_ascii_case("ON")).filter(|&on| !recalls || !on);
-    fields.power = power.map(|on| text(if on { "on" } else { "off" }));
-    let brightness = command.get("brightness").and_then(Value::as_u64);
-    fields.level = brightness
-        .map(|b| MaybeU64::Valid(u64::from(ha_to_level(u8::try_from(b).unwrap_or(u8::MAX)))));
+    let power = present(command, "state").map(ha_power).transpose()?;
+    fields.power = power.filter(|&on| !recalls || !on).map(|on| text(if on { "on" } else { "off" }));
+    fields.level = present(command, "brightness").map(ha_level);
     if let Some(kelvin) = present(command, "color_temp") {
         fields.color_mode = Some(text("cct"));
         fields.color_temperature_kelvin = Some(MaybeU64::deserialize(kelvin).unwrap_or(MaybeU64::Invalid));
@@ -69,6 +66,22 @@ fn fill_setpoint_fields(
     match present(command, "color") {
         Some(color) => color_fields(color, fields),
         None => Ok(()),
+    }
+}
+
+fn ha_power(state: &Value) -> Result<bool, HttpResponse> {
+    match state.as_str() {
+        Some(state) if state.eq_ignore_ascii_case("ON") => Ok(true),
+        Some(state) if state.eq_ignore_ascii_case("OFF") => Ok(false),
+        Some(_) => Err(json_err(422, "invalid_enum")),
+        None => Err(json_err(422, "invalid_value")),
+    }
+}
+
+fn ha_level(brightness: &Value) -> MaybeU64 {
+    match brightness.as_u64().and_then(|b| u8::try_from(b).ok()) {
+        Some(b) => MaybeU64::Valid(u64::from(ha_to_level(b))),
+        None => MaybeU64::Invalid,
     }
 }
 
@@ -218,8 +231,8 @@ mod tests {
     #[test]
     fn a_repeated_key_takes_its_last_value() {
         assert_eq!(parse(r#"{"state":"ON","state":"OFF"}"#).power, PowerState::Off);
-        assert_eq!(parse(r#"{"state":"OFF","state":5}"#).power, PowerState::Unknown);
-        assert_eq!(parse(r#"{"brightness":40,"brightness":"x"}"#).level, None);
+        assert_eq!(refusal(br#"{"state":"OFF","state":5}"#), "invalid_value");
+        assert_eq!(refusal(br#"{"brightness":40,"brightness":"x"}"#), "invalid_value");
         assert_eq!(rgb_of(r#"{"color":{"r":1,"g":2,"b":3,"r":9}}"#), (ColorMode::Rgb, 9, 2, 3));
         assert_eq!(refusal(br#"{"color":{"r":1,"g":2,"b":3},"color":5}"#), "invalid_value");
         assert_eq!(parse(r#"{"effect":"max_level","effect":null,"state":"ON"}"#).power, PowerState::On);
@@ -233,22 +246,30 @@ mod tests {
     }
 
     #[test]
-    fn a_state_that_is_not_on_is_off_and_one_that_is_not_text_is_absent() {
+    fn a_state_is_on_or_off_in_any_case_and_anything_else_refuses_the_command() {
         assert_eq!(parse(r#"{"state":"on"}"#).power, PowerState::On);
-        assert_eq!(parse(r#"{"state":"BLAH"}"#).power, PowerState::Off);
-        for payload in [r#"{"state":1}"#, r#"{"state":true}"#, r#"{"state":null}"#, r#"{"state":["ON"]}"#] {
-            assert_eq!(parse(payload).power, PowerState::Unknown, "{payload}");
+        assert_eq!(parse(r#"{"state":"Off"}"#).power, PowerState::Off);
+        assert_eq!(parse(r#"{"state":null}"#).power, PowerState::Unknown);
+        for value in ["\"BLAH\"", "\"\"", "\"unknown\"", "\"ON \""] {
+            let payload = format!(r#"{{"state":{value},"brightness":90}}"#);
+            assert_eq!(refusal(payload.as_bytes()), "invalid_enum", "{payload}");
         }
+        for value in ["1", "true", "[\"ON\"]", "{}"] {
+            let payload = format!(r#"{{"state":{value},"brightness":90}}"#);
+            assert_eq!(refusal(payload.as_bytes()), "invalid_value", "{payload}");
+        }
+        assert_eq!(refusal(br#"{"state":"BLAH","effect":"max_level"}"#), "invalid_enum");
     }
 
     const NOT_AN_UNSIGNED_INTEGER: [&str; 6] = ["180.0", "-5", "\"180\"", "18446744073709551616", "-0", "{}"];
 
     #[test]
-    fn a_brightness_that_is_not_an_unsigned_integer_is_absent() {
-        for value in NOT_AN_UNSIGNED_INTEGER.iter().chain(&["null"]) {
-            assert_eq!(parse(&format!(r#"{{"brightness":{value}}}"#)).level, None, "{value}");
+    fn a_brightness_that_is_not_a_byte_refuses_the_command_and_a_null_one_is_absent() {
+        for value in NOT_AN_UNSIGNED_INTEGER.iter().chain(&["256", "300"]) {
+            let payload = format!(r#"{{"state":"ON","brightness":{value}}}"#);
+            assert_eq!(refusal(payload.as_bytes()), "invalid_value", "{payload}");
         }
-        assert_eq!(parse(r#"{"brightness":300}"#).level, Some(254));
+        assert_eq!(parse(r#"{"state":"ON","brightness":null}"#).level, None);
     }
 
     #[test]

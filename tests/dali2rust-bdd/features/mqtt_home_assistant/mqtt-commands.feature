@@ -63,3 +63,26 @@ Feature: MQTT/HA — commands from Home Assistant reach the wire
     When Home Assistant publishes {"state":"ON","effect":"max_level"} on "dali/ctl1/a0/vl/0/set"
     Then the scripted DALI exchanges should eventually be consumed
     And the DALI mock transport should have received 1 forward frame
+
+  @id:MQTT-056
+  Scenario: A state or brightness of the wrong JSON type or out of range refuses the whole command
+    Given a golden control-gear discovery script for short address 0
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/0/binding"
+    Then the response status should be 200
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    And a successful target-state script for level 180 on short address 0
+    When Home Assistant publishes {"state":"ON","brightness":180} on "dali/ctl1/a0/vl/0/set"
+    Then the virtual lamp 0 level on adapter 0 should eventually be 180
+    And the DALI mock transport frame log should be cleared
+    When Home Assistant publishes {"state":"ON","brightness":"128"} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 1
+    When Home Assistant publishes {"state":true,"brightness":90} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 2
+    When Home Assistant publishes {"state":"OF","brightness":90} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 3
+    When Home Assistant publishes {"state":"ON","brightness":256} on "dali/ctl1/a0/vl/0/set"
+    Then the MQTT unroutable-command count should eventually be at least 4
+    And the DALI mock transport should have received 0 forward frame
