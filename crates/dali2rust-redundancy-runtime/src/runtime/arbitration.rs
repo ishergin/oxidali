@@ -292,8 +292,6 @@ mod tests {
         assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
     }
 
-    const WINDOW_MS: u32 = 2 * 400 * MISS_STREAK_WINDOW_INTERVALS;
-
     fn missed_once_at(at_ms: u32) -> ArbitrationState {
         ArbitrationState::Passive { missed: 1, first_miss_ms: at_ms }
     }
@@ -310,23 +308,26 @@ mod tests {
         let (s, _) = step(missed_once_at(1_000), 1_400, true, false, None);
         let (s, _) = step(s, 1_800, true, false, None);
         assert_eq!(s, missed_once_at(1_000), "no verdict neither counts nor resets");
-        let (s, a) = step(s, 1_000 + WINDOW_MS, true, false, Some(false));
+        let (s, a) = step(s, 2_600, true, false, Some(false));
         assert_eq!(s, ArbitrationState::Active);
         assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
     }
 
     #[test]
     fn a_miss_just_past_the_window_starts_a_new_streak() {
-        let (s, a) = step(missed_once_at(1_000), 1_001 + WINDOW_MS, true, false, Some(false));
-        assert_eq!(s, missed_once_at(1_001 + WINDOW_MS));
+        let (s, a) = step(missed_once_at(1_000), 2_601, true, false, Some(false));
+        assert_eq!(s, missed_once_at(2_601));
         assert_eq!(a, ArbitrationAction::Probe);
     }
 
     #[test]
     fn the_window_survives_the_millisecond_clock_wrapping() {
         let first = u32::MAX - 100;
-        let (s, a) = step(missed_once_at(first), first.wrapping_add(400), true, false, Some(false));
+        let (s, a) = step(missed_once_at(first), first.wrapping_add(1_600), true, false, Some(false));
         assert_eq!(s, ArbitrationState::Active);
         assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
+        let past = first.wrapping_add(1_601);
+        let (s, a) = step(missed_once_at(first), past, true, false, Some(false));
+        assert_eq!((s, a), (missed_once_at(past), ArbitrationAction::Probe));
     }
 }

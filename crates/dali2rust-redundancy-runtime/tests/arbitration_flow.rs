@@ -195,6 +195,30 @@ fn two_silences_take_the_bus_and_the_transition_records_both_instants() {
 }
 
 #[test]
+fn silences_further_apart_than_the_window_do_not_take_the_bus() {
+    let rig = rig(true);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    state.note_verdict(false);
+    run_turn(&mut state, &rig.deps, 1_250);
+    for tick in 1..5 {
+        run_turn(&mut state, &rig.deps, 1_250 + tick * 250);
+    }
+    state.note_verdict(false);
+    assert_eq!(
+        run_turn(&mut state, &rig.deps, 2_251),
+        ArbitrationAction::Probe,
+        "a silence past two intervals per needed miss starts a new run"
+    );
+    state.note_verdict(false);
+    assert_eq!(
+        run_turn(&mut state, &rig.deps, 2_501),
+        ArbitrationAction::Claim(TransitionReason::PeerSilent)
+    );
+    assert!(drain_at_least(&rig, 1).contains(&"role:true".to_string()));
+}
+
+#[test]
 fn an_active_standby_stands_down_when_the_primary_answers_again() {
     let rig = rig(true);
     rig.settings.active.store(true, Ordering::Relaxed);
