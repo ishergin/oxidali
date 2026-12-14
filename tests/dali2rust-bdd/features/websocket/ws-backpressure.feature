@@ -33,7 +33,7 @@ Feature: WebSocket backpressure and client accounting
     And the diagnostics websocket counter "clients" should be 1
 
   @id:WS-062
-  Scenario: The stats report carries the count of frames a client socket refused
+  Scenario: The stats report has a field for frames a client socket refused
     Given an open WebSocket connection
     And the WebSocket client is subscribed to "virtual_lamps"
     Then the JSON pointer "/websocket/send_failures_total" at "/api/v1/stats" should eventually be "0"

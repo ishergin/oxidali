@@ -728,6 +728,14 @@ mod tests {
             || WsCounters::load(&hub.counters().send_failures_total) == 1,
             Duration::from_secs(2),
         );
+        wait_until(
+            || {
+                hub.reap_closed();
+                hub.client_count() == 1
+            },
+            Duration::from_secs(2),
+        );
+        assert_eq!(WsCounters::load(&hub.counters().send_failures_total), 1, "counted once per client");
     }
 
     fn next(rx: &Receiver<String>) -> String {

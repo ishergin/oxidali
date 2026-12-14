@@ -1509,6 +1509,7 @@ export type StatsWebSocket = {
   clients: number
   events_sent_total: number
   events_dropped_total: number
+  send_failures_total: number
 }
 
 export type StatsMqtt = {
