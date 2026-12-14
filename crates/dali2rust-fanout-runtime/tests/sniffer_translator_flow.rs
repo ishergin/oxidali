@@ -1056,3 +1056,15 @@ fn an_unknown_colour_names_the_family_whose_staging_moved_it() {
     };
     assert_eq!(unknown_family_after(known), (Some(ColorMode::Rgb), ColorFamily::None));
 }
+
+#[test]
+fn a_channel_staged_again_from_a_read_dtr_is_known_again() {
+    let harness = spawn_harness();
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb blind");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    activate(&harness, 17);
+    let (_, body) = recv_observed(&harness);
+    let color = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).expect("rgb colour");
+    assert_eq!((color.mode, color.r, color.g, color.b), (ColorMode::Rgb, 255, 55, 79));
+}

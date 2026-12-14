@@ -90,9 +90,14 @@ struct ColourStage {
     y: Option<u16>,
     rgb: Option<[u8; 3]>,
     waf: Option<[u8; 3]>,
-    blind_xy: bool,
-    blind_channels: bool,
+    blind: [bool; STAGED_COMPONENTS],
 }
+
+const STAGED_COMPONENTS: usize = 4;
+const BLIND_X: usize = 0;
+const BLIND_Y: usize = 1;
+const BLIND_RGB: usize = 2;
+const BLIND_WAF: usize = 3;
 
 #[derive(Default)]
 struct DecoderState {
@@ -125,8 +130,7 @@ impl DecoderState {
                 y: None,
                 rgb: None,
                 waf: None,
-                blind_xy: false,
-                blind_channels: false,
+                blind: [false; STAGED_COMPONENTS],
             });
         }
         self.colour_stage.as_mut().expect("stage just ensured")
@@ -657,31 +661,37 @@ fn decode_dt8(
 }
 
 fn stage_xy_half(state: &mut DecoderState, wire_address: u8, is_x: bool) -> Dt8Outcome {
-    let Some(pair) = state.dtr_pair() else {
-        state.colour_stage_for(wire_address).blind_xy = true;
-        return Dt8Outcome::Ambiguous;
-    };
+    let pair = state.dtr_pair();
     let stage = state.colour_stage_for(wire_address);
-    if is_x {
-        stage.x = Some(pair);
+    let (value, blind) = if is_x {
+        (&mut stage.x, &mut stage.blind[BLIND_X])
     } else {
-        stage.y = Some(pair);
-    }
-    Dt8Outcome::Staged
+        (&mut stage.y, &mut stage.blind[BLIND_Y])
+    };
+    *value = pair;
+    *blind = pair.is_none();
+    staging_outcome(pair.is_some())
 }
 
 fn stage_channels(state: &mut DecoderState, wire_address: u8, is_rgb: bool) -> Dt8Outcome {
-    let Some(levels) = state.dtr_triple() else {
-        state.colour_stage_for(wire_address).blind_channels = true;
-        return Dt8Outcome::Ambiguous;
-    };
+    let levels = state.dtr_triple();
     let stage = state.colour_stage_for(wire_address);
-    if is_rgb {
-        stage.rgb = Some(levels);
+    let (value, blind) = if is_rgb {
+        (&mut stage.rgb, &mut stage.blind[BLIND_RGB])
     } else {
-        stage.waf = Some(levels);
+        (&mut stage.waf, &mut stage.blind[BLIND_WAF])
+    };
+    *value = levels;
+    *blind = levels.is_none();
+    staging_outcome(levels.is_some())
+}
+
+fn staging_outcome(read: bool) -> Dt8Outcome {
+    if read {
+        Dt8Outcome::Staged
+    } else {
+        Dt8Outcome::Ambiguous
     }
-    Dt8Outcome::Staged
 }
 
 fn activate_color(state: &mut DecoderState, wire_address: u8, address: DaliAddress) -> Dt8Outcome {
@@ -708,14 +718,13 @@ fn moving_components(stage: &ColourStage) -> ColourStage {
         y: pair(stage.y),
         rgb: levels(stage.rgb),
         waf: levels(stage.waf),
-        blind_xy: stage.blind_xy,
-        blind_channels: stage.blind_channels,
+        blind: stage.blind,
     }
 }
 
 fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
     let partly_masked = |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
-    if stage.blind_xy || stage.blind_channels || partly_masked(stage.rgb) || partly_masked(stage.waf) {
+    if stage.blind.contains(&true) || partly_masked(stage.rgb) || partly_masked(stage.waf) {
         return None;
     }
     match (stage.x, stage.y, stage.rgb, stage.waf) {
@@ -735,8 +744,9 @@ fn stages_nothing(stage: &ColourStage) -> bool {
 }
 
 fn moved_family(stage: &ColourStage) -> ColorFamily {
-    let xy = stage.x.is_some() || stage.y.is_some() || stage.blind_xy;
-    let channels = stage.rgb.is_some() || stage.waf.is_some() || stage.blind_channels;
+    let xy = stage.x.is_some() || stage.y.is_some() || stage.blind[BLIND_X] || stage.blind[BLIND_Y];
+    let channels =
+        stage.rgb.is_some() || stage.waf.is_some() || stage.blind[BLIND_RGB] || stage.blind[BLIND_WAF];
     match (xy, channels) {
         (false, false) => ColorFamily::None,
         (true, false) => ColorFamily::Xy,

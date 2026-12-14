@@ -1044,22 +1044,13 @@ fn observed_short_fact(
     short: u8,
     setpoint: &LightSetpoint,
 ) {
-    let aid = body.registry_adapter_id;
-    let bound = read_port
-        .list_virtual_lamp_capability_views(aid)
-        .into_iter()
-        .find(|view| view.binding_short == Some(short));
-    let setpoint = bound.as_ref().map_or_else(
-        || setpoint.clone(),
-        |view| unknown_colour_within(setpoint, view.capabilities, body.unknown_color_family),
-    );
-    let bound_vl = bound.map(|view| view.virtual_lamp_id);
+    let (bound_vl, setpoint) = bound_short_setpoint(read_port, body, short, setpoint);
     publish_fact(
         publisher,
         bus_id,
         counters,
         RuntimeFact {
-            registry_adapter_id: aid,
+            registry_adapter_id: body.registry_adapter_id,
             virtual_lamp_id: bound_vl,
             short_address: Some(short),
             setpoint,
@@ -1071,6 +1062,25 @@ fn observed_short_fact(
             observed_at_mono_ms: Some(body.observed_at_mono_ms),
         },
     );
+}
+
+fn bound_short_setpoint(
+    read_port: &dyn ProjectorReadPort,
+    body: &DaliObservedFrameEvent,
+    short: u8,
+    setpoint: &LightSetpoint,
+) -> (Option<u8>, LightSetpoint) {
+    let bound = read_port
+        .list_virtual_lamp_capability_views(body.registry_adapter_id)
+        .into_iter()
+        .find(|view| view.binding_short == Some(short));
+    match bound {
+        Some(view) => (
+            Some(view.virtual_lamp_id),
+            unknown_colour_within(setpoint, view.capabilities, body.unknown_color_family),
+        ),
+        None => (None, setpoint.clone()),
+    }
 }
 
 fn handle_read_outcomes(

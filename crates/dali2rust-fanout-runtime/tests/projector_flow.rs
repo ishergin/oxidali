@@ -2107,3 +2107,55 @@ fn a_dapc_right_after_an_unknown_colour_does_not_fold_it_away() {
     }
     assert_no_more_updates(&projected.tap);
 }
+
+fn one_member_of_each_kind() -> FakeReadPort {
+    let rgbwaf_only = CapabilityFlagsView { brightness: true, rgbwaf: true, ..CapabilityFlagsView::default() };
+    FakeReadPort {
+        group_rows: (1..=5).map(|vl| group_row(vl, vl + 1)).collect(),
+        lamps: vec![
+            lamp_with_caps(1, 2, caps(true, false, false)),
+            lamp_with_caps(2, 3, caps(false, false, true)),
+            lamp_with_caps(3, 4, caps(false, true, false)),
+            lamp_with_caps(4, 5, rgbwaf_only),
+            lamp_with_caps(5, 6, CapabilityFlagsView::default()),
+        ],
+        ..FakeReadPort::default()
+    }
+}
+
+#[test]
+fn each_family_of_an_unknown_colour_reaches_exactly_the_members_that_take_it() {
+    for (family, reached) in [
+        (ColorFamily::Xy, vec![3u8, 5]),
+        (ColorFamily::Channels, vec![2, 4, 5]),
+        (ColorFamily::XyAndChannels, vec![2, 3, 4, 5]),
+    ] {
+        let h = spawn_harness(one_member_of_each_kind());
+        let mut body = unknown_colour_fact(DaliTargetScope::Group, family);
+        body.group_id = Some(7);
+        publish_event(&h.publisher, CORRELATION_NONE, body);
+        let by_vl = color_by_vl(&h.tap, 5);
+        let mut got: Vec<u8> = by_vl.iter().filter(|(_, c)| c.is_some()).map(|(vl, _)| *vl).collect();
+        got.sort_unstable();
+        assert_eq!(got, reached, "{family:?}; a member of unknown capability fails open");
+        assert_no_more_updates(&h.tap);
+    }
+}
+
+#[test]
+fn an_unknown_colour_of_another_family_is_not_restated_by_a_later_one() {
+    let mut xy = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Xy);
+    xy.short_address = Some(17);
+    xy.observed_at_mono_ms = PRODUCER_MONO_MS;
+    let mut channels = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Channels);
+    channels.short_address = Some(17);
+    channels.observed_at_mono_ms = LATER_MONO_MS;
+    let projected = project_queued_burst(vec![xy, channels]);
+    for _ in 0..2 {
+        let (_, cmd) = recv_runtime_update(&projected.tap);
+        let mode = cmd.update.setpoint.and_then(|sp| sp.color).map(|c| c.mode);
+        assert_eq!(mode, Some(ColorMode::Unknown));
+    }
+    assert_no_more_updates(&projected.tap);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}

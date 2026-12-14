@@ -113,21 +113,22 @@ httpd stack in [07](07-memory-and-cores.md).
 - **A setpoint states a colour only if `states_color()` says so.** Parsed setpoints
   always carry a colour slot, so `color.is_some()` is not the test.
 
-### Colour capability gate (multi-member fan-out)
+### Colour capability gate
 
 Group, broadcast and scene-recall fan-out project one setpoint onto different gear. The
 projector strips the colour for a member whose colour capability does not accept the
 requested mode (`capability_accepts_color_mode`); power and level are never filtered. A
 member with no known colour capability — not yet read, or genuinely non-colour — fails
 open. A human capability override is applied when the read model is projected, never
-stored, so clearing it returns to the hardware's own report. Single-target paths are not
-filtered: they address one device.
+stored, so clearing it returns to the hardware's own report. A known colour on a
+single-target path is not filtered: it addresses one device.
 
 An observed colour of mode `Unknown` — a foreign activation that moved the colour to a
 value nobody can know — carries the colour family whose staging moved it (xy, channels or
-both). It reaches a member, single targets included, only if that member accepts the
-family, and the registry then forgets the stored colour of a record in a DT8 colour mode;
-a record without colour keeps its mode. A command cannot ask for `Unknown`.
+both). It reaches a group or broadcast member, or a short address bound to a virtual
+lamp, only if that lamp accepts the family; an unbound short address has no capability
+view and fails open. The registry then forgets the stored colour of a record in a DT8
+colour mode, and a record without colour keeps its mode.
 
 ## Persistence
 
