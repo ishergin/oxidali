@@ -295,7 +295,7 @@ def deliver_ota(cfg, spec, root: Path) -> int:
 
 def await_update(base, timeout_s=OTA_TIMEOUT_S):
     deadline = time.monotonic() + timeout_s
-    seen = None
+    seen, went_quiet = None, False
     while time.monotonic() < deadline:
         try:
             update = requests.get(base.rstrip("/") + "/api/v1/firmware",
@@ -303,12 +303,13 @@ def await_update(base, timeout_s=OTA_TIMEOUT_S):
         except (requests.RequestException, ValueError):
             if seen in ("finishing", "ready_to_reboot"):
                 return 0
+            went_quiet = went_quiet or seen is not None
             update = {}
         state = update.get("state")
         if state == "failed":
             print("the update failed: %s" % update.get("error"), file=sys.stderr)
             return 1
-        if state == "ready_to_reboot":
+        if state == "ready_to_reboot" or (went_quiet and state == "idle"):
             return 0
         seen = state or seen
         time.sleep(OTA_POLL_S)
