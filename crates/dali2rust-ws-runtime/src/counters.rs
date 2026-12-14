@@ -12,6 +12,7 @@ pub struct WsCounters {
     pub sniffer_dropped_total: AtomicU32,
     pub logs_lines_total: AtomicU32,
     pub logs_dropped_total: AtomicU32,
+    pub send_failures_total: AtomicU32,
 }
 
 impl WsCounters {

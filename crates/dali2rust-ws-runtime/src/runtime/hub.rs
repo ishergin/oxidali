@@ -200,7 +200,9 @@ impl WsHub {
         self.counters.client_connected();
         self.arrived.notify_all();
         drop(clients);
-        if start_sender(&self.senders, id, sink, rx, closed, queued_bytes).is_err() {
+        let counters = Arc::clone(&self.counters);
+        let ends = Box::new(SenderEnds { id, sink, rx, closed, queued_bytes, counters });
+        if start_sender(&self.senders, ends).is_err() {
             self.unregister(id);
             WsCounters::bump(&self.counters.upgrades_rejected_total, 1);
             return Err(RegisterRejected::CapacityExhausted);
@@ -532,15 +534,8 @@ fn sender_pool(max_clients: usize) -> RunnerPool {
     )
 }
 
-fn start_sender(
-    senders: &RunnerPool,
-    id: ClientId,
-    sink: Box<dyn WsSink>,
-    rx: std::sync::mpsc::Receiver<Arc<str>>,
-    closed: Arc<std::sync::atomic::AtomicBool>,
-    queued_bytes: Arc<std::sync::atomic::AtomicUsize>,
-) -> Result<(), RunError> {
-    let client = Box::new(SenderEnds { id, sink, rx, closed, queued_bytes });
+fn start_sender(senders: &RunnerPool, client: Box<SenderEnds>) -> Result<(), RunError> {
+    let id = client.id;
     senders
         .start(move || client.serve())
         .inspect_err(|err| log::warn!("ws: no sender for client {id} ({err}); refusing it"))
@@ -552,6 +547,7 @@ struct SenderEnds {
     rx: std::sync::mpsc::Receiver<Arc<str>>,
     closed: Arc<std::sync::atomic::AtomicBool>,
     queued_bytes: Arc<std::sync::atomic::AtomicUsize>,
+    counters: Arc<WsCounters>,
 }
 
 impl SenderEnds {
@@ -566,8 +562,8 @@ impl SenderEnds {
             fill_batch(&self.rx, first, &mut batch);
             let sent = self.sink.send_batch(&batch);
             self.release_bytes(&batch);
-            if let Err(err) = sent {
-                log::info!("ws: client {} send failed ({err:?}); closing", self.id);
+            if sent.is_err() {
+                WsCounters::bump(&self.counters.send_failures_total, 1);
                 return;
             }
             batch.clear();
@@ -718,6 +714,20 @@ mod tests {
         assert_eq!(hub.client_count(), 0, "a refused client left a slot behind");
         assert_eq!(WsCounters::load(&hub.counters().upgrades_rejected_total), 1);
         drop(held);
+    }
+
+    #[test]
+    fn a_frame_the_socket_refuses_is_counted_and_a_served_client_counts_nothing() {
+        let (hub, _tap) = hub();
+        let (_served, rx) = connect(&hub);
+        assert!(next(&rx).contains("hello"));
+        assert_eq!(WsCounters::load(&hub.counters().send_failures_total), 0);
+        let refusing = Arc::new(Mutex::new(true));
+        let _dead = connect_held(&hub, &refusing);
+        wait_until(
+            || WsCounters::load(&hub.counters().send_failures_total) == 1,
+            Duration::from_secs(2),
+        );
     }
 
     fn next(rx: &Receiver<String>) -> String {

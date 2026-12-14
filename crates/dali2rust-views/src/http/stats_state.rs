@@ -115,6 +115,7 @@ pub struct StatsWebSocketDto {
     pub clients: u32,
     pub events_sent_total: u32,
     pub events_dropped_total: u32,
+    pub send_failures_total: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -328,7 +329,7 @@ declare_widest_dtos! {
         running, succeeded_total, failed_total, timed_out_total, cancelled_total,
     }
     StatsWebSocketDto {
-        clients, events_sent_total, events_dropped_total,
+        clients, events_sent_total, events_dropped_total, send_failures_total,
     }
     StatsRulesDto {
         activations_total, activations_dry, suppressed_cooldown, suppressed_disabled,
