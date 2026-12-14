@@ -90,6 +90,7 @@ struct ColourStage {
     y: Option<u16>,
     rgb: Option<[u8; 3]>,
     waf: Option<[u8; 3]>,
+    blind: bool,
 }
 
 #[derive(Default)]
@@ -123,6 +124,7 @@ impl DecoderState {
                 y: None,
                 rgb: None,
                 waf: None,
+                blind: false,
             });
         }
         self.colour_stage.as_mut().expect("stage just ensured")
@@ -649,6 +651,7 @@ fn decode_dt8(
 
 fn stage_xy_half(state: &mut DecoderState, wire_address: u8, is_x: bool) -> Dt8Outcome {
     let Some(pair) = state.dtr_pair() else {
+        state.colour_stage_for(wire_address).blind = true;
         return Dt8Outcome::Ambiguous;
     };
     let stage = state.colour_stage_for(wire_address);
@@ -662,6 +665,7 @@ fn stage_xy_half(state: &mut DecoderState, wire_address: u8, is_x: bool) -> Dt8O
 
 fn stage_channels(state: &mut DecoderState, wire_address: u8, is_rgb: bool) -> Dt8Outcome {
     let Some(levels) = state.dtr_triple() else {
+        state.colour_stage_for(wire_address).blind = true;
         return Dt8Outcome::Ambiguous;
     };
     let stage = state.colour_stage_for(wire_address);
@@ -680,15 +684,30 @@ fn activate_color(state: &mut DecoderState, wire_address: u8, address: DaliAddre
     if stage.wire_address != wire_address {
         return Dt8Outcome::Ambiguous;
     }
+    let stage = moving_components(&stage);
     match staged_colour(&stage) {
         Some(color) => color_fact(address, color),
-        None if stages_only_masks(&stage) => Dt8Outcome::Consumed,
-        None => Dt8Outcome::Ambiguous,
+        None if stages_nothing(&stage) => Dt8Outcome::Consumed,
+        None => color_fact(address, sniffer_color(ColorMode::Unknown)),
+    }
+}
+
+fn moving_components(stage: &ColourStage) -> ColourStage {
+    let pair = |value: Option<u16>| value.filter(|v| *v != COLOUR_VALUE_MASK);
+    let levels = |value: Option<[u8; 3]>| value.filter(|l| *l != [COLOUR_VALUE_LEVEL_MASK; 3]);
+    ColourStage {
+        wire_address: stage.wire_address,
+        x: pair(stage.x),
+        y: pair(stage.y),
+        rgb: levels(stage.rgb),
+        waf: levels(stage.waf),
+        blind: stage.blind,
     }
 }
 
 fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
-    if stages_a_mask(stage) {
+    let partly_masked = |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
+    if stage.blind || partly_masked(stage.rgb) || partly_masked(stage.waf) {
         return None;
     }
     match (stage.x, stage.y, stage.rgb, stage.waf) {
@@ -703,18 +722,8 @@ fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
     }
 }
 
-fn stages_a_mask(stage: &ColourStage) -> bool {
-    let pair_masked = |pair: Option<u16>| pair == Some(COLOUR_VALUE_MASK);
-    let channel_masked =
-        |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
-    pair_masked(stage.x) || pair_masked(stage.y) || channel_masked(stage.rgb) || channel_masked(stage.waf)
-}
-
-fn stages_only_masks(stage: &ColourStage) -> bool {
-    let pair = |value: Option<u16>| value.is_none_or(|v| v == COLOUR_VALUE_MASK);
-    let levels = |value: Option<[u8; 3]>| value.is_none_or(|l| l == [COLOUR_VALUE_LEVEL_MASK; 3]);
-    let staged = stage.x.is_some() || stage.y.is_some() || stage.rgb.is_some() || stage.waf.is_some();
-    staged && pair(stage.x) && pair(stage.y) && levels(stage.rgb) && levels(stage.waf)
+fn stages_nothing(stage: &ColourStage) -> bool {
+    !stage.blind && stage.x.is_none() && stage.y.is_none() && stage.rgb.is_none() && stage.waf.is_none()
 }
 
 fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {

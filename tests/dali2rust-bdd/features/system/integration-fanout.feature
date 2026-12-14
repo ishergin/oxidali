@@ -102,6 +102,34 @@ Feature: State-fanout integration for api and sniffer sources
     Then the virtual lamp 1 runtime rgb should eventually be 255 55 79
     And the DALI mock transport should have received 0 forward frame
 
+  @id:SYS-258
+  Scenario: A foreign colour activation with some components masked leaves the colour unknown
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    When a foreign DT8 RGB write of 254 10 20 for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime rgb should eventually be 255 55 79
+    When a foreign DT8 RGB write of 255 255 255 for short address 0 is observed on the bus
+    And a foreign DAPC frame for short address 0 level 100 is observed on the bus
+    Then the virtual lamp 1 runtime level should eventually be 100
+    And the virtual lamp 1 runtime rgb should eventually be 255 55 79
+    When a foreign DT8 RGB write of 254 255 20 for short address 0 is observed on the bus
+    And a foreign DAPC frame for short address 0 level 120 is observed on the bus
+    Then the virtual lamp 1 runtime level should eventually be 120
+    And the virtual lamp 1 runtime colour should eventually be unknown
+    And the DALI mock transport should have received 0 forward frame
+
+  @id:SYS-259
+  Scenario: A partly masked foreign colour activation of a group leaves its members' colour unknown
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And adapter 0 desired membership includes virtual lamp 1 in group 7
+    And a DALI mock transport with no response
+    And adapter 0 group add for short 0 group 7 is scripted
+    When I send a POST request to "/api/v1/adapters/0/groups/apply"
+    Then the last operation eventually succeeds
+    When a foreign DT8 RGB write of 254 10 20 for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime rgb should eventually be 255 55 79
+    When a foreign DT8 RGB write of 254 255 20 for group 7 is observed on the bus
+    Then the virtual lamp 1 runtime colour should eventually be unknown
+
   @id:SYS-217
   Scenario: A sniffer-observed DAPC keeps runtime status it never observed
     Given a golden control-gear discovery script for short address 0

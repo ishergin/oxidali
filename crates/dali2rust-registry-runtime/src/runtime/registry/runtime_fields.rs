@@ -90,6 +90,7 @@ impl RuntimeObservationData {
                 self.xy = None;
                 self.clear_rgbwaf();
             }
+            ColorMode::Unknown if self.color_mode.needs_dt8() => return self.forget_colour(),
             ColorMode::None | ColorMode::Unknown => return,
         }
         self.color_mode = cv.mode;
@@ -269,13 +270,24 @@ mod color_transition_tests {
     }
 
     #[test]
-    fn a_modeless_colour_erases_nothing() {
-        for mode in [ColorMode::None, ColorMode::Unknown] {
-            let mut data = stored_in(CCT);
-            data.apply_setpoint(&setpoint(Some(observed(mode))));
-            assert_only(&data, CCT);
-            assert_eq!(data.kelvin, Some(4000), "{mode:?} must not clear kelvin");
+    fn a_colour_without_a_mode_erases_nothing() {
+        let mut data = stored_in(CCT);
+        data.apply_setpoint(&setpoint(Some(observed(ColorMode::None))));
+        assert_only(&data, CCT);
+        assert_eq!(data.kelvin, Some(4000), "None must not clear kelvin");
+    }
+
+    #[test]
+    fn an_unknown_colour_forgets_a_stated_one_and_leaves_a_lamp_without_colour_alone() {
+        for from in [CCT, XY, RGB, RGBWAF] {
+            let mut data = stored_in(from);
+            data.apply_setpoint(&setpoint(Some(observed(ColorMode::Unknown))));
+            assert_eq!(data.color_mode, ColorMode::Unknown, "{from:?}");
+            assert_eq!((data.kelvin, data.xy, data.rgb, data.waf), (None, None, None, None), "{from:?}");
         }
+        let mut data = stored_in(BRIGHTNESS);
+        data.apply_setpoint(&setpoint(Some(observed(ColorMode::Unknown))));
+        assert_only(&data, BRIGHTNESS);
     }
 }
 

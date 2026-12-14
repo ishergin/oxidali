@@ -9,7 +9,7 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusEventPayload, DaliAttributeReadChunk,
+    BusEventPayload, ColorMode, DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent,
     DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope, DaliTargetStateAppliedEvent,
     LastDapcSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
@@ -111,7 +111,11 @@ fn restates(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) ->
 
 fn restates_colour(now: &LightSetpoint, then: &LightSetpoint) -> bool {
     let mode = |setpoint: &LightSetpoint| setpoint.color.as_ref().map(|color| color.mode);
-    !then.states_color() || (now.states_color() && mode(now) == mode(then))
+    !speaks_of_colour(then) || (speaks_of_colour(now) && mode(now) == mode(then))
+}
+
+fn speaks_of_colour(setpoint: &LightSetpoint) -> bool {
+    setpoint.states_color() || setpoint.color.is_some_and(|color| color.mode == ColorMode::Unknown)
 }
 
 // IEC 62386-102 §9.4
@@ -394,7 +398,7 @@ fn filter_setpoint_for_capabilities(
     let color = setpoint
         .color
         .as_ref()
-        .filter(|c| capability_accepts_color_mode(caps, c.mode))
+        .filter(|c| c.mode == ColorMode::Unknown || capability_accepts_color_mode(caps, c.mode))
         .cloned();
     LightSetpoint {
         color,

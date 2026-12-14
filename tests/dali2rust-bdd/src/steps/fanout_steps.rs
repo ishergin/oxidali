@@ -74,7 +74,7 @@ fn lamp_state_field(world: &DaliWorld, lamp: u8, pointer: &str) -> Option<Value>
         .and_then(|json| json.pointer(pointer).cloned())
 }
 
-// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246
+// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258
 #[when(regex = r"^a foreign DAPC frame for short address (\d+) level (\d+) is observed on the bus$")]
 async fn when_foreign_dapc_observed(world: &mut DaliWorld, short: u8, level: u8) {
     inject_forward16(world, [short << 1, level]);
@@ -173,19 +173,43 @@ async fn when_foreign_dt8_xy_observed(world: &mut DaliWorld, x: f64, y: f64, sho
     inject_forward16(world, [(short << 1) | 1, DT8_ACTIVATE_OPCODE]);
 }
 
-// SYS-215
-#[when(regex = r"^a foreign DT8 RGB write of (\d+) (\d+) (\d+) for short address (\d+) is observed on the bus$")]
-async fn when_foreign_dt8_rgb_observed(world: &mut DaliWorld, r: u8, g: u8, b: u8, short: u8) {
-    inject_forward16(world, [DTR0, r]);
-    inject_forward16(world, [DTR1, g]);
-    inject_forward16(world, [DTR2, b]);
+fn inject_dt8_rgb_activation(world: &mut DaliWorld, address: u8, rgb: [u8; 3]) {
+    inject_forward16(world, [DTR0, rgb[0]]);
+    inject_forward16(world, [DTR1, rgb[1]]);
+    inject_forward16(world, [DTR2, rgb[2]]);
     inject_forward16(world, [ENABLE_DEVICE_TYPE, DT8_DEVICE_TYPE]);
-    inject_forward16(world, [(short << 1) | 1, DT8_SET_TEMPORARY_RGB_DIMLEVEL_OPCODE]);
+    inject_forward16(world, [address, DT8_SET_TEMPORARY_RGB_DIMLEVEL_OPCODE]);
     inject_forward16(world, [ENABLE_DEVICE_TYPE, DT8_DEVICE_TYPE]);
-    inject_forward16(world, [(short << 1) | 1, DT8_ACTIVATE_OPCODE]);
+    inject_forward16(world, [address, DT8_ACTIVATE_OPCODE]);
 }
 
-// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246
+// SYS-215 SYS-258 SYS-259
+#[when(regex = r"^a foreign DT8 RGB write of (\d+) (\d+) (\d+) for short address (\d+) is observed on the bus$")]
+async fn when_foreign_dt8_rgb_observed(world: &mut DaliWorld, r: u8, g: u8, b: u8, short: u8) {
+    inject_dt8_rgb_activation(world, command_address(short), [r, g, b]);
+}
+
+// SYS-259
+#[when(regex = r"^a foreign DT8 RGB write of (\d+) (\d+) (\d+) for group (\d+) is observed on the bus$")]
+async fn when_foreign_dt8_group_rgb_observed(world: &mut DaliWorld, r: u8, g: u8, b: u8, group: u8) {
+    inject_dt8_rgb_activation(world, group_command_address(group), [r, g, b]);
+}
+
+// SYS-258 SYS-259
+#[then(regex = r"^the virtual lamp (\d+) runtime colour should eventually be unknown$")]
+async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
+    let stated = |world: &DaliWorld| {
+        ["/state/color_temperature_kelvin", "/state/xy", "/state/rgb", "/state/waf"]
+            .into_iter()
+            .filter(|pointer| lamp_state_field(world, lamp, pointer).is_some_and(|v| !v.is_null()))
+            .collect::<Vec<_>>()
+    };
+    wait_until(|| stated(world).is_empty(), READ_MODEL_TIMEOUT);
+    let left = stated(world);
+    assert!(left.is_empty(), "virtual lamp {lamp} still states a colour in {left:?}");
+}
+
+// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258
 #[then(regex = r"^the virtual lamp (\d+) runtime level should eventually be (\d+)$")]
 async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level: u8) {
     wait_until(
@@ -257,7 +281,7 @@ async fn then_vl_runtime_xy_eventually(world: &mut DaliWorld, lamp: u8, x: f64, 
     assert_eq!(got, Some((x, y)), "virtual lamp {lamp} runtime xy: {got:?}");
 }
 
-// SYS-215
+// SYS-215 SYS-258 SYS-259
 #[then(regex = r"^the virtual lamp (\d+) runtime rgb should eventually be (\d+) (\d+) (\d+)$")]
 async fn then_vl_runtime_rgb_eventually(world: &mut DaliWorld, lamp: u8, r: u8, g: u8, b: u8) {
     let expected = (u64::from(r), u64::from(g), u64::from(b));

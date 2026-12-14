@@ -392,72 +392,87 @@ fn stage_pair(harness: &Harness, short: u8, opcode: u8, value: u16) {
     harness.tx.send(forward16([(short << 1) | 1, opcode])).expect("stage pair");
 }
 
-fn assert_mask_is_not_a_colour(label: &str, write: impl Fn(&Harness)) {
+fn first_colour_after(write: impl Fn(&Harness)) -> (Option<ColorMode>, u32) {
     let harness = spawn_harness();
     write(&harness);
     harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
     let (_, body) = recv_observed(&harness);
-    assert!(
-        body.dapc_observed,
-        "{label}: MASK means 'leave it', yet a colour was published: {:?}",
-        body.setpoint.as_ref().and_then(|sp| sp.color.as_ref())
-    );
+    let mode = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).map(|color| color.mode);
+    (mode, harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 #[test]
-fn a_masked_colour_temperature_is_understood_not_unknown() {
-    let harness = spawn_harness();
-    stage_pair(&harness, 17, 231, 0xFFFF);
-    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
-    let (_, body) = recv_observed(&harness);
-    assert!(body.dapc_observed);
-    assert_eq!(harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed), 0);
-}
-
-fn unknown_after(write: impl Fn(&Harness)) -> u32 {
-    let harness = spawn_harness();
-    write(&harness);
-    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
-    let _ = recv_observed(&harness);
-    harness.counters.unknown_seen.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-#[test]
-fn an_all_mask_activation_is_understood_and_a_partial_one_is_not() {
-    let all = unknown_after(|h| {
+fn an_all_mask_activation_changes_nothing_and_a_partial_one_leaves_the_colour_unknown() {
+    let all = first_colour_after(|h| {
         stage_channels(h, 17, 235, [255, 255, 255]);
         activate(h, 17);
     });
-    assert_eq!(all, 0, "every channel left as it was is a frame we understood");
-    let partial = unknown_after(|h| {
+    assert_eq!(all, (None, 0), "every channel left as it was is no colour");
+    let partial = first_colour_after(|h| {
         stage_channels(h, 17, 235, [255, 10, 255]);
         activate(h, 17);
     });
-    assert_eq!(partial, 1, "a colour that moved to a value we cannot know is counted unknown");
+    assert_eq!(partial, (Some(ColorMode::Unknown), 0), "a colour moved to a value we cannot know");
 }
 
 #[test]
-fn a_masked_colour_value_is_not_an_observed_colour() {
-    assert_mask_is_not_a_colour("Tc MASK", |h| stage_pair(h, 17, 231, 0xFFFF));
-    assert_mask_is_not_a_colour("x MASK", |h| {
+fn a_masked_colour_temperature_is_no_colour() {
+    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0xFFFF)), (None, 0));
+}
+
+#[test]
+fn a_partly_masked_or_partly_staged_activation_leaves_the_colour_unknown() {
+    let unknown = (Some(ColorMode::Unknown), 0);
+    let x_mask = |h: &Harness| {
         stage_pair(h, 17, 224, 0xFFFF);
         stage_pair(h, 17, 225, 0x6666);
         activate(h, 17);
-    });
-    assert_mask_is_not_a_colour("y MASK", |h| {
-        stage_pair(h, 17, 224, 0x3333);
-        stage_pair(h, 17, 225, 0xFFFF);
+    };
+    assert_eq!(first_colour_after(x_mask), unknown, "x MASK");
+    let y_only = |h: &Harness| {
+        stage_pair(h, 17, 225, 0x6666);
         activate(h, 17);
-    });
-    assert_mask_is_not_a_colour("RGB channel MASK", |h| {
+    };
+    assert_eq!(first_colour_after(y_only), unknown, "y alone");
+    let rgb_channel = |h: &Harness| {
         stage_channels(h, 17, 235, [254, 255, 20]);
         activate(h, 17);
-    });
-    assert_mask_is_not_a_colour("WAF channel MASK", |h| {
+    };
+    assert_eq!(first_colour_after(rgb_channel), unknown, "RGB channel MASK");
+    let waf_channel = |h: &Harness| {
         stage_channels(h, 17, 235, [254, 10, 20]);
         stage_channels(h, 17, 236, [30, 0, 255]);
         activate(h, 17);
+    };
+    assert_eq!(first_colour_after(waf_channel), unknown, "WAF channel MASK");
+    let xy_and_rgb = |h: &Harness| {
+        stage_pair(h, 17, 224, 0x3333);
+        stage_pair(h, 17, 225, 0x6666);
+        stage_channels(h, 17, 235, [254, 10, 20]);
+        activate(h, 17);
+    };
+    assert_eq!(first_colour_after(xy_and_rgb), unknown, "xy beside rgb");
+}
+
+#[test]
+fn a_channel_staged_from_an_unread_dtr_leaves_the_colour_unknown() {
+    let (mode, _) = first_colour_after(|h| {
+        h.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+        h.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb blind");
+        activate(h, 17);
     });
+    assert_eq!(mode, Some(ColorMode::Unknown));
+}
+
+#[test]
+fn an_rgb_write_beside_an_all_mask_waf_is_an_rgb_colour() {
+    let harness = spawn_harness();
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    stage_channels(&harness, 17, 236, [255, 255, 255]);
+    activate(&harness, 17);
+    let (_, body) = recv_observed(&harness);
+    let color = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).expect("rgb colour");
+    assert_eq!((color.mode, color.r, color.g, color.b), (ColorMode::Rgb, 255, 55, 79));
 }
 
 #[test]
