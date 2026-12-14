@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn an_out_of_scale_brightness_is_clamped_rather_than_refused() {
+    fn a_brightness_of_255_is_the_maximum_level() {
         assert_eq!(parse(r#"{"state":"ON","brightness":255}"#).level, Some(254));
     }
 
