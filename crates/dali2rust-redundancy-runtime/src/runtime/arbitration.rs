@@ -20,9 +20,15 @@ impl TransitionReason {
 pub enum ArbitrationState {
     Disabled,
     Listening { until_ms: u32 },
-    Passive { missed: u8 },
+    Passive { missed: u8, first_miss_ms: u32 },
     Active,
 }
+
+impl ArbitrationState {
+    pub const PASSIVE: Self = Self::Passive { missed: 0, first_miss_ms: 0 };
+}
+
+pub const MISS_STREAK_WINDOW_INTERVALS: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArbitrationAction {
@@ -53,8 +59,8 @@ pub fn arbitration_step(
         ArbitrationState::Listening { until_ms } => {
             listening_turn(until_ms, now_ms, settings, application_active)
         }
-        ArbitrationState::Passive { missed } => {
-            passive_turn(missed, settings, application_active, verdict)
+        ArbitrationState::Passive { missed, first_miss_ms } => {
+            passive_turn((missed, first_miss_ms), now_ms, settings, application_active, verdict)
         }
         ArbitrationState::Active => active_turn(settings, application_active, verdict),
     }
@@ -74,19 +80,14 @@ fn listening_turn(
         return (ArbitrationState::Active, ArbitrationAction::Idle);
     }
     if settings.standby_role {
-        return (
-            ArbitrationState::Passive { missed: 0 },
-            ArbitrationAction::Probe,
-        );
+        return (ArbitrationState::PASSIVE, ArbitrationAction::Probe);
     }
-    (
-        ArbitrationState::Passive { missed: 0 },
-        ArbitrationAction::Idle,
-    )
+    (ArbitrationState::PASSIVE, ArbitrationAction::Idle)
 }
 
 fn passive_turn(
-    missed: u8,
+    (missed, first_miss_ms): (u8, u32),
+    now_ms: u32,
     settings: RedundancySettingsView,
     application_active: bool,
     verdict: Option<bool>,
@@ -94,34 +95,37 @@ fn passive_turn(
     if application_active {
         return (ArbitrationState::Active, ArbitrationAction::Idle);
     }
+    let unchanged = ArbitrationState::Passive { missed, first_miss_ms };
     if !settings.standby_role {
         // DiiA 351 §5
-        return (ArbitrationState::Passive { missed }, ArbitrationAction::Idle);
+        return (unchanged, ArbitrationAction::Idle);
     }
     match verdict {
-        Some(true) => (
-            ArbitrationState::Passive { missed: 0 },
-            ArbitrationAction::Probe,
-        ),
-        Some(false) => {
-            let missed = missed.saturating_add(1);
-            if missed >= settings.takeover_after_missed.max(1) {
-                (
-                    ArbitrationState::Active,
-                    ArbitrationAction::Claim(TransitionReason::PeerSilent),
-                )
-            } else {
-                (
-                    ArbitrationState::Passive { missed },
-                    ArbitrationAction::Probe,
-                )
-            }
-        }
-        None => (
-            ArbitrationState::Passive { missed },
-            ArbitrationAction::Probe,
-        ),
+        Some(true) => (ArbitrationState::PASSIVE, ArbitrationAction::Probe),
+        Some(false) => count_miss((missed, first_miss_ms), now_ms, settings),
+        None => (unchanged, ArbitrationAction::Probe),
     }
+}
+
+fn count_miss(
+    (missed, first_miss_ms): (u8, u32),
+    now_ms: u32,
+    settings: RedundancySettingsView,
+) -> (ArbitrationState, ArbitrationAction) {
+    let threshold = settings.takeover_after_missed.max(1);
+    let window_ms = u32::from(threshold)
+        .saturating_mul(settings.probe_interval_ms)
+        .saturating_mul(MISS_STREAK_WINDOW_INTERVALS);
+    let stale = missed == 0 || now_ms.wrapping_sub(first_miss_ms) > window_ms;
+    let (missed, first_miss_ms) = if stale {
+        (1, now_ms)
+    } else {
+        (missed.saturating_add(1), first_miss_ms)
+    };
+    if missed >= threshold {
+        return (ArbitrationState::Active, ArbitrationAction::Claim(TransitionReason::PeerSilent));
+    }
+    (ArbitrationState::Passive { missed, first_miss_ms }, ArbitrationAction::Probe)
 }
 
 fn active_turn(
@@ -130,10 +134,7 @@ fn active_turn(
     verdict: Option<bool>,
 ) -> (ArbitrationState, ArbitrationAction) {
     if !application_active {
-        return (
-            ArbitrationState::Passive { missed: 0 },
-            ArbitrationAction::Idle,
-        );
+        return (ArbitrationState::PASSIVE, ArbitrationAction::Idle);
     }
     if !settings.standby_role {
         return (ArbitrationState::Active, ArbitrationAction::Idle);
@@ -141,7 +142,7 @@ fn active_turn(
     // DiiA 351 §7
     match verdict {
         Some(true) => (
-            ArbitrationState::Passive { missed: 0 },
+            ArbitrationState::PASSIVE,
             ArbitrationAction::StandDown(TransitionReason::PeerAnswered),
         ),
         _ => (ArbitrationState::Active, ArbitrationAction::Probe),
@@ -195,7 +196,7 @@ mod tests {
         let (s, a) = step(s, 2_999, true, false, None);
         assert_eq!(a, ArbitrationAction::Idle);
         let (s, a) = step(s, 3_000, true, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        assert_eq!(s, ArbitrationState::PASSIVE);
         assert_eq!(a, ArbitrationAction::Probe);
     }
 
@@ -204,14 +205,14 @@ mod tests {
         let mut view = settings(true, true);
         view.boot_listen_ms = 0;
         let (s, a) = arbitration_step(ArbitrationState::Disabled, 1_000, view, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        assert_eq!(s, ArbitrationState::PASSIVE);
         assert_eq!(a, ArbitrationAction::Probe);
     }
 
     #[test]
     fn two_unanswered_probes_take_the_bus_and_one_does_not() {
-        let (s, a) = step(ArbitrationState::Passive { missed: 0 }, 1_000, true, false, Some(false));
-        assert_eq!(s, ArbitrationState::Passive { missed: 1 });
+        let (s, a) = step(ArbitrationState::PASSIVE, 1_000, true, false, Some(false));
+        assert_eq!(s, missed_once_at(1_000));
         assert_eq!(a, ArbitrationAction::Probe);
         let (s, a) = step(s, 1_400, true, false, Some(false));
         assert_eq!(s, ArbitrationState::Active);
@@ -220,14 +221,14 @@ mod tests {
 
     #[test]
     fn an_answered_probe_resets_the_count_rather_than_decrementing_it() {
-        let (s, _) = step(ArbitrationState::Passive { missed: 1 }, 1_000, true, false, Some(true));
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        let (s, _) = step(missed_once_at(0), 1_000, true, false, Some(true));
+        assert_eq!(s, ArbitrationState::PASSIVE);
     }
 
     #[test]
     fn a_probe_with_no_verdict_is_not_a_miss() {
-        let (s, a) = step(ArbitrationState::Passive { missed: 1 }, 1_000, true, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 1 });
+        let (s, a) = step(missed_once_at(0), 1_000, true, false, None);
+        assert_eq!(s, missed_once_at(0));
         assert_eq!(a, ArbitrationAction::Probe);
     }
 
@@ -237,7 +238,7 @@ mod tests {
         assert_eq!(s, ArbitrationState::Active);
         assert_eq!(a, ArbitrationAction::Probe);
         let (s, a) = step(s, 1_400, true, true, Some(true));
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        assert_eq!(s, ArbitrationState::PASSIVE);
         assert_eq!(a, ArbitrationAction::StandDown(TransitionReason::PeerAnswered));
     }
 
@@ -246,8 +247,8 @@ mod tests {
         let (s, a) = step(ArbitrationState::Active, 1_000, false, true, None);
         assert_eq!(s, ArbitrationState::Active);
         assert_eq!(a, ArbitrationAction::Idle);
-        let (s, a) = step(ArbitrationState::Passive { missed: 0 }, 1_000, false, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        let (s, a) = step(ArbitrationState::PASSIVE, 1_000, false, false, None);
+        assert_eq!(s, ArbitrationState::PASSIVE);
         assert_eq!(a, ArbitrationAction::Idle);
     }
 
@@ -264,16 +265,16 @@ mod tests {
     #[test]
     fn a_stood_down_primary_stays_down_across_its_own_reboot() {
         let (s, a) = step(ArbitrationState::Listening { until_ms: 0 }, 1_000, false, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        assert_eq!(s, ArbitrationState::PASSIVE);
         assert_eq!(a, ArbitrationAction::Idle);
     }
 
     #[test]
     fn an_external_flip_is_followed_rather_than_argued_with() {
-        let (s, _) = step(ArbitrationState::Passive { missed: 3 }, 1_000, true, true, None);
+        let (s, _) = step(ArbitrationState::Passive { missed: 3, first_miss_ms: 0 }, 1_000, true, true, None);
         assert_eq!(s, ArbitrationState::Active);
         let (s, _) = step(ArbitrationState::Active, 1_000, true, false, None);
-        assert_eq!(s, ArbitrationState::Passive { missed: 0 });
+        assert_eq!(s, ArbitrationState::PASSIVE);
     }
 
     #[test]
@@ -281,12 +282,50 @@ mod tests {
         let mut view = settings(true, true);
         view.takeover_after_missed = 0;
         let (s, a) = arbitration_step(
-            ArbitrationState::Passive { missed: 0 },
+            ArbitrationState::PASSIVE,
             1_000,
             view,
             false,
             Some(false),
         );
+        assert_eq!(s, ArbitrationState::Active);
+        assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
+    }
+
+    const WINDOW_MS: u32 = 2 * 400 * MISS_STREAK_WINDOW_INTERVALS;
+
+    fn missed_once_at(at_ms: u32) -> ArbitrationState {
+        ArbitrationState::Passive { missed: 1, first_miss_ms: at_ms }
+    }
+
+    #[test]
+    fn misses_far_apart_never_add_up_to_a_takeover() {
+        let (s, a) = step(missed_once_at(1_000), 61_000, true, false, Some(false));
+        assert_eq!(s, missed_once_at(61_000), "a stale streak restarts at this miss");
+        assert_eq!(a, ArbitrationAction::Probe);
+    }
+
+    #[test]
+    fn misses_inside_the_window_take_the_bus_across_probes_with_no_verdict() {
+        let (s, _) = step(missed_once_at(1_000), 1_400, true, false, None);
+        let (s, _) = step(s, 1_800, true, false, None);
+        assert_eq!(s, missed_once_at(1_000), "no verdict neither counts nor resets");
+        let (s, a) = step(s, 1_000 + WINDOW_MS, true, false, Some(false));
+        assert_eq!(s, ArbitrationState::Active);
+        assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
+    }
+
+    #[test]
+    fn a_miss_just_past_the_window_starts_a_new_streak() {
+        let (s, a) = step(missed_once_at(1_000), 1_001 + WINDOW_MS, true, false, Some(false));
+        assert_eq!(s, missed_once_at(1_001 + WINDOW_MS));
+        assert_eq!(a, ArbitrationAction::Probe);
+    }
+
+    #[test]
+    fn the_window_survives_the_millisecond_clock_wrapping() {
+        let first = u32::MAX - 100;
+        let (s, a) = step(missed_once_at(first), first.wrapping_add(400), true, false, Some(false));
         assert_eq!(s, ArbitrationState::Active);
         assert_eq!(a, ArbitrationAction::Claim(TransitionReason::PeerSilent));
     }

@@ -47,7 +47,11 @@ this record keeps the decisions and their reasons.
   `takeover_after_missed` consecutive unanswered probes, more than one by default; a
   probe that never reached the wire is no verdict, nor is one whose window a foreign
   forward frame occupied, and a freshly booted controller listens before it claims
-  anything.
+  anything. A no-verdict probe neither counts nor breaks the run, so the run also has to
+  fit a window from its first miss of `MISS_STREAK_WINDOW_INTERVALS` probe intervals per
+  miss it needs; a miss outside it starts a new run. Single misses scattered across a
+  busy bus therefore never add up to a takeover, while a dead peer, whose every probe
+  that reaches the wire goes unanswered, fills the window.
 - **The wire alone decides.** The arbitration worker reads no network state: losing
   Ethernet, the broker or the peer's HTTP surface cannot move the role. There is no
   shared virtual IP and no second election; clients reach each unit by its own address
