@@ -593,6 +593,16 @@ mod device_type_set_tests {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[repr(u8)]
+pub enum ColorFamily {
+    #[default]
+    None = 0,
+    Xy = 1,
+    Channels = 2,
+    XyAndChannels = 3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[repr(u8)]
 pub enum ColorMode {
     #[default]
     None = 0,

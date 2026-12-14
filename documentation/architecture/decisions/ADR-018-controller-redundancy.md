@@ -43,11 +43,15 @@ this record keeps the decisions and their reasons.
 - **A task decides the answer and the PHY interrupt times it**
   ([08](../08-dali-phy-and-transport.md)), so a controller in the middle of a long scan
   still answers inside Table 20's window.
-- **By default, one lost frame cannot move the bus.** Takeover needs
-  `takeover_after_missed` consecutive unanswered probes, more than one by default; a
-  probe that never reached the wire is no verdict, nor is one whose window a foreign
-  forward frame occupied, and a freshly booted controller listens before it claims
-  anything.
+- **By default, one lost frame cannot move the bus.** Takeover needs a run of
+  `takeover_after_missed` unanswered probes, more than one by default, with no answer
+  between them; a probe that never reached the wire is no verdict, nor is one whose window
+  a foreign forward frame occupied, and a freshly booted controller listens before it
+  claims anything. A no-verdict probe neither counts nor breaks the run, so the run also
+  has to fit a window from its first miss of `MISS_STREAK_WINDOW_INTERVALS` probe
+  intervals per miss it needs: misses add up only inside that window, and a miss outside
+  it restarts the run at one. A dead peer, whose every probe that reaches the wire goes
+  unanswered, completes a run as soon as enough of its probes get a verdict.
 - **The wire alone decides.** The arbitration worker reads no network state: losing
   Ethernet, the broker or the peer's HTTP surface cannot move the role. There is no
   shared virtual IP and no second election; clients reach each unit by its own address

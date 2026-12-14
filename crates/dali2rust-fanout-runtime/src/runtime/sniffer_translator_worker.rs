@@ -10,7 +10,7 @@ use dali2rust_bus::{
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusUnitIdentificationObservedEvent, BusUnitNvmObservedEvent, BusUnitNvmRow,
-    BusUnitQuiescenceObservedEvent, ColorMode,
+    BusUnitQuiescenceObservedEvent, ColorFamily, ColorMode,
     Dali103PowerNotificationCommand, Dali103TestFrameCommand, ColorValue, DaliInputDeviceLifecycleEvent, DaliInputEventObservedEvent,
     DaliInputManualConfigEvent,
     DaliObservedFrameEvent, DaliSceneRecalledEvent, DaliTargetScope, DecodeStatus,
@@ -90,7 +90,14 @@ struct ColourStage {
     y: Option<u16>,
     rgb: Option<[u8; 3]>,
     waf: Option<[u8; 3]>,
+    blind: [bool; STAGED_COMPONENTS],
 }
+
+const STAGED_COMPONENTS: usize = 4;
+const BLIND_X: usize = 0;
+const BLIND_Y: usize = 1;
+const BLIND_RGB: usize = 2;
+const BLIND_WAF: usize = 3;
 
 #[derive(Default)]
 struct DecoderState {
@@ -123,6 +130,7 @@ impl DecoderState {
                 y: None,
                 rgb: None,
                 waf: None,
+                blind: [false; STAGED_COMPONENTS],
             });
         }
         self.colour_stage.as_mut().expect("stage just ensured")
@@ -396,6 +404,7 @@ fn track_scene_write(
         setpoint: None,
         dapc_observed: false,
         level_transition: None,
+        unknown_color_family: ColorFamily::None,
     };
     publish_observed(
         publish.publisher,
@@ -462,6 +471,7 @@ struct ObservedFact {
     setpoint: Option<LightSetpoint>,
     dapc_observed: bool,
     level_transition: Option<LevelTransition>,
+    unknown_color_family: ColorFamily,
 }
 
 type Target = (DaliTargetScope, Option<u8>, Option<u8>);
@@ -488,6 +498,7 @@ fn classify_standard(
         setpoint: Some(setpoint),
         dapc_observed,
         level_transition: None,
+        unknown_color_family: ColorFamily::None,
     };
     classify_product_shape(command)
         .map(target_state)
@@ -500,6 +511,7 @@ fn classify_standard(
             setpoint: None,
             dapc_observed: false,
             level_transition: Some(verb),
+            unknown_color_family: ColorFamily::None,
         }))
 }
 
@@ -577,6 +589,7 @@ fn unprojectable_dimming(
         setpoint: None,
         dapc_observed: false,
         level_transition,
+        unknown_color_family: ColorFamily::None,
     })
 }
 
@@ -648,29 +661,37 @@ fn decode_dt8(
 }
 
 fn stage_xy_half(state: &mut DecoderState, wire_address: u8, is_x: bool) -> Dt8Outcome {
-    let Some(pair) = state.dtr_pair() else {
-        return Dt8Outcome::Ambiguous;
-    };
+    let pair = state.dtr_pair();
     let stage = state.colour_stage_for(wire_address);
-    if is_x {
-        stage.x = Some(pair);
+    let (value, blind) = if is_x {
+        (&mut stage.x, &mut stage.blind[BLIND_X])
     } else {
-        stage.y = Some(pair);
-    }
-    Dt8Outcome::Staged
+        (&mut stage.y, &mut stage.blind[BLIND_Y])
+    };
+    *value = pair;
+    *blind = pair.is_none();
+    staging_outcome(pair.is_some())
 }
 
 fn stage_channels(state: &mut DecoderState, wire_address: u8, is_rgb: bool) -> Dt8Outcome {
-    let Some(levels) = state.dtr_triple() else {
-        return Dt8Outcome::Ambiguous;
-    };
+    let levels = state.dtr_triple();
     let stage = state.colour_stage_for(wire_address);
-    if is_rgb {
-        stage.rgb = Some(levels);
+    let (value, blind) = if is_rgb {
+        (&mut stage.rgb, &mut stage.blind[BLIND_RGB])
     } else {
-        stage.waf = Some(levels);
+        (&mut stage.waf, &mut stage.blind[BLIND_WAF])
+    };
+    *value = levels;
+    *blind = levels.is_none();
+    staging_outcome(levels.is_some())
+}
+
+fn staging_outcome(read: bool) -> Dt8Outcome {
+    if read {
+        Dt8Outcome::Staged
+    } else {
+        Dt8Outcome::Ambiguous
     }
-    Dt8Outcome::Staged
 }
 
 fn activate_color(state: &mut DecoderState, wire_address: u8, address: DaliAddress) -> Dt8Outcome {
@@ -680,15 +701,30 @@ fn activate_color(state: &mut DecoderState, wire_address: u8, address: DaliAddre
     if stage.wire_address != wire_address {
         return Dt8Outcome::Ambiguous;
     }
+    let stage = moving_components(&stage);
     match staged_colour(&stage) {
-        Some(color) => color_fact(address, color),
-        None if stages_only_masks(&stage) => Dt8Outcome::Consumed,
-        None => Dt8Outcome::Ambiguous,
+        Some(color) => color_fact(address, color, ColorFamily::None),
+        None if stages_nothing(&stage) => Dt8Outcome::Consumed,
+        None => color_fact(address, sniffer_color(ColorMode::Unknown), moved_family(&stage)),
+    }
+}
+
+fn moving_components(stage: &ColourStage) -> ColourStage {
+    let pair = |value: Option<u16>| value.filter(|v| *v != COLOUR_VALUE_MASK);
+    let levels = |value: Option<[u8; 3]>| value.filter(|l| *l != [COLOUR_VALUE_LEVEL_MASK; 3]);
+    ColourStage {
+        wire_address: stage.wire_address,
+        x: pair(stage.x),
+        y: pair(stage.y),
+        rgb: levels(stage.rgb),
+        waf: levels(stage.waf),
+        blind: stage.blind,
     }
 }
 
 fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
-    if stages_a_mask(stage) {
+    let partly_masked = |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
+    if stage.blind.contains(&true) || partly_masked(stage.rgb) || partly_masked(stage.waf) {
         return None;
     }
     match (stage.x, stage.y, stage.rgb, stage.waf) {
@@ -703,18 +739,20 @@ fn staged_colour(stage: &ColourStage) -> Option<ColorValue> {
     }
 }
 
-fn stages_a_mask(stage: &ColourStage) -> bool {
-    let pair_masked = |pair: Option<u16>| pair == Some(COLOUR_VALUE_MASK);
-    let channel_masked =
-        |levels: Option<[u8; 3]>| levels.is_some_and(|l| l.contains(&COLOUR_VALUE_LEVEL_MASK));
-    pair_masked(stage.x) || pair_masked(stage.y) || channel_masked(stage.rgb) || channel_masked(stage.waf)
+fn stages_nothing(stage: &ColourStage) -> bool {
+    moved_family(stage) == ColorFamily::None
 }
 
-fn stages_only_masks(stage: &ColourStage) -> bool {
-    let pair = |value: Option<u16>| value.is_none_or(|v| v == COLOUR_VALUE_MASK);
-    let levels = |value: Option<[u8; 3]>| value.is_none_or(|l| l == [COLOUR_VALUE_LEVEL_MASK; 3]);
-    let staged = stage.x.is_some() || stage.y.is_some() || stage.rgb.is_some() || stage.waf.is_some();
-    staged && pair(stage.x) && pair(stage.y) && levels(stage.rgb) && levels(stage.waf)
+fn moved_family(stage: &ColourStage) -> ColorFamily {
+    let xy = stage.x.is_some() || stage.y.is_some() || stage.blind[BLIND_X] || stage.blind[BLIND_Y];
+    let channels =
+        stage.rgb.is_some() || stage.waf.is_some() || stage.blind[BLIND_RGB] || stage.blind[BLIND_WAF];
+    match (xy, channels) {
+        (false, false) => ColorFamily::None,
+        (true, false) => ColorFamily::Xy,
+        (false, true) => ColorFamily::Channels,
+        (true, true) => ColorFamily::XyAndChannels,
+    }
 }
 
 fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
@@ -727,7 +765,7 @@ fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
     };
     let mut color = sniffer_color(ColorMode::Cct);
     color.color_temperature_kelvin = kelvin;
-    color_fact(address, color)
+    color_fact(address, color, ColorFamily::None)
 }
 
 fn channel_colour(mode: ColorMode, rgb: [u8; 3], waf: [u8; 3]) -> ColorValue {
@@ -751,7 +789,7 @@ fn sniffer_color(mode: ColorMode) -> ColorValue {
     }
 }
 
-fn color_fact(address: DaliAddress, color: ColorValue) -> Dt8Outcome {
+fn color_fact(address: DaliAddress, color: ColorValue, unknown_color_family: ColorFamily) -> Dt8Outcome {
     let Some((scope, short_address, group_id)) = scope_of(address) else {
         return Dt8Outcome::Unaddressed;
     };
@@ -768,6 +806,7 @@ fn color_fact(address: DaliAddress, color: ColorValue) -> Dt8Outcome {
         }),
         dapc_observed: false,
         level_transition: None,
+        unknown_color_family,
     })
 }
 
@@ -1002,6 +1041,7 @@ fn publish_observed(
         decode_status: DecodeStatus::Decoded,
         observed_at_ms: raw.observed_at_ms,
         observed_at_mono_ms: raw.observed_at_mono_ms,
+        unknown_color_family: fact.unknown_color_family,
     });
 }
 

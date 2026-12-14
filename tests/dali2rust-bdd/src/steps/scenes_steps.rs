@@ -366,7 +366,7 @@ async fn given_discovered_xy_capable_vl1(world: &mut DaliWorld) {
     bind_discovered_vl1(world);
 }
 
-// SCN-046 SCN-047 SCN-092 SCN-093
+// SCN-046 SCN-047 SCN-092 SCN-093 SYS-258 SYS-259
 #[given("adapter 0 has a discovered and bound rgbwaf-capable virtual lamp 1 on physical device 0")]
 async fn given_discovered_rgbwaf_capable_vl1(world: &mut DaliWorld) {
     {

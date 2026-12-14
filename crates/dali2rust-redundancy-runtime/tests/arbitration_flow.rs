@@ -157,7 +157,7 @@ fn a_standby_probes_and_does_not_touch_the_bus_while_the_peer_answers() {
         run_turn(&mut state, &rig.deps, 1_000 + tick * 250);
         assert_eq!(drain_at_least(&rig, 1), vec!["probe"], "tick {tick}");
     }
-    assert_eq!(state.state(), ArbitrationState::Passive { missed: 0 });
+    assert_eq!(state.state(), ArbitrationState::PASSIVE);
 }
 
 #[test]
@@ -195,6 +195,30 @@ fn two_silences_take_the_bus_and_the_transition_records_both_instants() {
 }
 
 #[test]
+fn silences_further_apart_than_the_window_do_not_take_the_bus() {
+    let rig = rig(true);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    state.note_verdict(false);
+    run_turn(&mut state, &rig.deps, 1_250);
+    for tick in 1..5 {
+        run_turn(&mut state, &rig.deps, 1_250 + tick * 250);
+    }
+    state.note_verdict(false);
+    assert_eq!(
+        run_turn(&mut state, &rig.deps, 2_251),
+        ArbitrationAction::Probe,
+        "a silence past two intervals per needed miss starts a new run"
+    );
+    state.note_verdict(false);
+    assert_eq!(
+        run_turn(&mut state, &rig.deps, 2_501),
+        ArbitrationAction::Claim(TransitionReason::PeerSilent)
+    );
+    assert!(drain_at_least(&rig, 1).contains(&"role:true".to_string()));
+}
+
+#[test]
 fn an_active_standby_stands_down_when_the_primary_answers_again() {
     let rig = rig(true);
     rig.settings.active.store(true, Ordering::Relaxed);
@@ -209,7 +233,7 @@ fn an_active_standby_stands_down_when_the_primary_answers_again() {
         ArbitrationAction::StandDown(TransitionReason::PeerAnswered)
     );
     assert_eq!(drain_at_least(&rig, 1), vec!["role:false"]);
-    assert_eq!(state.state(), ArbitrationState::Passive { missed: 0 });
+    assert_eq!(state.state(), ArbitrationState::PASSIVE);
 }
 
 #[test]
@@ -385,7 +409,7 @@ fn a_probe_that_never_reached_the_bus_is_not_evidence_against_the_peer() {
     for tick in 1..5 {
         run_turn(&mut state, &rig.deps, 1_000 + tick * 250);
     }
-    assert_eq!(state.state(), ArbitrationState::Passive { missed: 0 });
+    assert_eq!(state.state(), ArbitrationState::PASSIVE);
     assert!(!drain_at_least(&rig, 0).contains(&"role:true".to_string()));
 }
 

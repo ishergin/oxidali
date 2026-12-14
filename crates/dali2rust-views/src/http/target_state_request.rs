@@ -343,7 +343,9 @@ fn apply_setpoint_color_mode(
     let Some(MaybeString::Valid(cm)) = &fields.color_mode else {
         return Ok(());
     };
-    let e = parse_color_mode(cm).ok_or_else(|| json_err(422, "invalid_enum"))?;
+    let e = parse_color_mode(cm)
+        .filter(|mode| *mode != ColorMode::Unknown)
+        .ok_or_else(|| json_err(422, "invalid_enum"))?;
     if !supports_color_mode(e) {
         return Err(json_err(422, "unsupported_capability"));
     }
@@ -570,6 +572,11 @@ mod tests {
             parse_err_code(json!({ "power": "sideways" }), |_| true),
             "invalid_enum"
         );
+    }
+
+    #[test]
+    fn a_command_cannot_ask_for_an_unknown_colour_mode() {
+        assert_eq!(parse_err_code(json!({ "color_mode": "unknown" }), |_| true), "invalid_enum");
     }
 
     #[test]

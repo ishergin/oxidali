@@ -7,7 +7,7 @@ use super::commands::{
 };
 use super::errors::CompactErrorPayload;
 use super::kinds::{
-    AttributeGroupReadOutcome, BusUnitNvmRow, ColorMode, DaliTargetScope, DecodeStatus,
+    AttributeGroupReadOutcome, BusUnitNvmRow, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
     DeviceCommandScope, DeviceType, DeviceTypeSet,
     IdentifyMechanism, InputDeviceLifecycleKind, InputEventKind, ManualConfigSource,
     ObservedFrameWidth, ObservedKind, OperationStatus, OperationType, OperationWorkerSignal,
@@ -485,6 +485,7 @@ declare_bus_payloads! {
         pub decode_status: DecodeStatus,
         pub observed_at_ms: u64,
         pub observed_at_mono_ms: u32,
+        pub unknown_color_family: ColorFamily,
     }
     budget = DaliObservedFrameEvent {
         registry_adapter_id: u8::MAX,
@@ -501,6 +502,7 @@ declare_bus_payloads! {
         decode_status: DecodeStatus::Ambiguous,
         observed_at_ms: u64::MAX,
         observed_at_mono_ms: u32::MAX,
+        unknown_color_family: ColorFamily::XyAndChannels,
     };
 
     pub struct DaliDeviceIdentifiedEvent {

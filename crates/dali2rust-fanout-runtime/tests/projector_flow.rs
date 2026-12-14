@@ -9,7 +9,7 @@ use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, PublishResult,
 };
 use dali2rust_contracts::msg::{
-    AttributeGroupReadOutcome, BusCommandPayload, BusEventPayload, ColorMode, ColorValue,
+    AttributeGroupReadOutcome, BusCommandPayload, BusEventPayload, ColorFamily, ColorMode, ColorValue,
     DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliAttributesReadEvent,
     DaliObservedFrameEvent, DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope,
@@ -304,6 +304,7 @@ fn observed(
         decode_status: DecodeStatus::Decoded,
         observed_at_ms: 42,
         observed_at_mono_ms: PRODUCER_MONO_MS,
+        unknown_color_family: ColorFamily::None,
     }
 }
 
@@ -2036,4 +2037,125 @@ fn a_read_with_nothing_absent_is_ignored_as_nothing_to_project() {
     wait_until(|| counters.ignored_events.load(Ordering::Relaxed) >= 1, Duration::from_millis(500));
     assert_no_more_updates(tap);
     assert_eq!(ignored_parts(counters), (1, 0), "every section answered: nothing to project");
+}
+
+fn unknown_colour_fact(scope: DaliTargetScope, family: ColorFamily) -> DaliObservedFrameEvent {
+    let unknown = ColorValue { mode: ColorMode::Unknown, ..ColorValue::default() };
+    let mut body = observed(
+        ObservedKind::TargetStateObserved,
+        scope,
+        Some(LightSetpoint { power: PowerState::Unknown, level: None, color: Some(unknown) }),
+        false,
+    );
+    body.unknown_color_family = family;
+    body
+}
+
+fn cct_and_rgb_members() -> FakeReadPort {
+    FakeReadPort {
+        group_rows: vec![group_row(1, 2), group_row(2, 3)],
+        lamps: vec![
+            lamp_with_caps(1, 2, caps(true, false, false)),
+            lamp_with_caps(2, 3, caps(false, false, true)),
+        ],
+        ..FakeReadPort::default()
+    }
+}
+
+#[test]
+fn an_observed_unknown_colour_reaches_only_the_members_that_take_its_family() {
+    for (family, rgb_member) in [
+        (ColorFamily::Channels, Some(ColorMode::Unknown)),
+        (ColorFamily::Xy, None),
+        (ColorFamily::None, None),
+    ] {
+        let h = spawn_harness(cct_and_rgb_members());
+        let mut body = unknown_colour_fact(DaliTargetScope::Group, family);
+        body.group_id = Some(7);
+        publish_event(&h.publisher, CORRELATION_NONE, body);
+        let by_vl = color_by_vl(&h.tap, 2);
+        assert_eq!(by_vl[&2].as_ref().map(|c| c.mode), rgb_member, "{family:?}");
+        assert!(by_vl[&1].is_none(), "{family:?}: the cct-only member took no staging");
+        assert_no_more_updates(&h.tap);
+    }
+}
+
+#[test]
+fn an_observed_unknown_colour_on_a_short_address_lands_only_where_its_family_can() {
+    for (short, expected) in [(2u8, None), (3, Some(ColorMode::Unknown))] {
+        let h = spawn_harness(cct_and_rgb_members());
+        let mut body = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Channels);
+        body.short_address = Some(short);
+        publish_event(&h.publisher, CORRELATION_NONE, body);
+        let (_, cmd) = recv_runtime_update(&h.tap);
+        let mode = cmd.update.setpoint.and_then(|sp| sp.color).map(|c| c.mode);
+        assert_eq!(mode, expected, "short {short}");
+    }
+}
+
+#[test]
+fn a_dapc_right_after_an_unknown_colour_does_not_fold_it_away() {
+    let mut colour = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Channels);
+    colour.short_address = Some(17);
+    colour.observed_at_mono_ms = PRODUCER_MONO_MS;
+    let mut dapc = sniffed_at_17(LightSetpoint::from_level(120, None), true);
+    dapc.observed_at_mono_ms = LATER_MONO_MS;
+    let projected = project_queued_burst(vec![colour.clone(), dapc.clone()]);
+    for sent in [&colour, &dapc] {
+        let (_, cmd) = recv_runtime_update(&projected.tap);
+        assert_eq!(cmd.update.setpoint, sent.setpoint);
+    }
+    assert_no_more_updates(&projected.tap);
+}
+
+fn one_member_of_each_kind() -> FakeReadPort {
+    let rgbwaf_only = CapabilityFlagsView { brightness: true, rgbwaf: true, ..CapabilityFlagsView::default() };
+    FakeReadPort {
+        group_rows: (1..=5).map(|vl| group_row(vl, vl + 1)).collect(),
+        lamps: vec![
+            lamp_with_caps(1, 2, caps(true, false, false)),
+            lamp_with_caps(2, 3, caps(false, false, true)),
+            lamp_with_caps(3, 4, caps(false, true, false)),
+            lamp_with_caps(4, 5, rgbwaf_only),
+            lamp_with_caps(5, 6, CapabilityFlagsView::default()),
+        ],
+        ..FakeReadPort::default()
+    }
+}
+
+#[test]
+fn each_family_of_an_unknown_colour_reaches_exactly_the_members_that_take_it() {
+    for (family, reached) in [
+        (ColorFamily::Xy, vec![3u8, 5]),
+        (ColorFamily::Channels, vec![2, 4, 5]),
+        (ColorFamily::XyAndChannels, vec![2, 3, 4, 5]),
+    ] {
+        let h = spawn_harness(one_member_of_each_kind());
+        let mut body = unknown_colour_fact(DaliTargetScope::Group, family);
+        body.group_id = Some(7);
+        publish_event(&h.publisher, CORRELATION_NONE, body);
+        let by_vl = color_by_vl(&h.tap, 5);
+        let mut got: Vec<u8> = by_vl.iter().filter(|(_, c)| c.is_some()).map(|(vl, _)| *vl).collect();
+        got.sort_unstable();
+        assert_eq!(got, reached, "{family:?}; a member of unknown capability fails open");
+        assert_no_more_updates(&h.tap);
+    }
+}
+
+#[test]
+fn an_unknown_colour_of_another_family_is_not_restated_by_a_later_one() {
+    let mut xy = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Xy);
+    xy.short_address = Some(17);
+    xy.observed_at_mono_ms = PRODUCER_MONO_MS;
+    let mut channels = unknown_colour_fact(DaliTargetScope::Short, ColorFamily::Channels);
+    channels.short_address = Some(17);
+    channels.observed_at_mono_ms = LATER_MONO_MS;
+    let projected = project_queued_burst(vec![xy, channels]);
+    for _ in 0..2 {
+        let (_, cmd) = recv_runtime_update(&projected.tap);
+        let mode = cmd.update.setpoint.and_then(|sp| sp.color).map(|c| c.mode);
+        assert_eq!(mode, Some(ColorMode::Unknown));
+    }
+    assert_no_more_updates(&projected.tap);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
 }

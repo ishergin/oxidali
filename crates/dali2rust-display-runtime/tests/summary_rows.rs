@@ -318,6 +318,7 @@ fn observed_group_level(level: u8) -> DaliObservedFrameEvent {
         decode_status: dali2rust_contracts::msg::DecodeStatus::Decoded,
         observed_at_ms: 0,
         observed_at_mono_ms: 0,
+        unknown_color_family: dali2rust_contracts::msg::ColorFamily::None,
     }
 }
 

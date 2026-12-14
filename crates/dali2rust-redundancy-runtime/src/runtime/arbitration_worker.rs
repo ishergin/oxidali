@@ -99,7 +99,7 @@ pub fn run_turn(state: &mut WorkerStateHandle, deps: &ArbitrationWorkerDeps, now
     let (next, action) = arbitration_step(state.0.fsm, now_ms, settings, active, verdict);
     state.0.missed = match (next, action) {
         (_, ArbitrationAction::Claim(_)) => state.0.missed.saturating_add(1),
-        (ArbitrationState::Passive { missed }, _) => missed,
+        (ArbitrationState::Passive { missed, .. }, _) => missed,
         _ => 0,
     };
     let prev = state.0.fsm;
