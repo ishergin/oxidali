@@ -31,6 +31,7 @@ fn observed_group_frame(group_id: u8, setpoint: Option<LightSetpoint>, dapc: boo
         decode_status: DecodeStatus::Decoded,
         observed_at_ms: 1_000,
         observed_at_mono_ms: 1_000,
+        unknown_color_family: dali2rust_contracts::msg::ColorFamily::None,
     }
 }
 

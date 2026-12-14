@@ -85,8 +85,8 @@ Home Assistant: что значит каждое поле и какие инва
 опциональные поля `LightSetpoint` — `power`, `level`, `color_mode`,
 `color_temperature_kelvin`, `xy`, `rgb`, `rgbwaf` — плюс `transition`, который
 **принимается и игнорируется**: плавность задаёт fade time самого прибора
-(`write-attributes`). `color_mode: unknown` — только наблюдение, команда с ним —
-`422 invalid_enum`.
+(`write-attributes`). `color_mode: unknown` — только наблюдение: тело target-state или `desired`
+строки сцены с ним — `422 invalid_enum`.
 
 Вместо уставки тело может нести `recall: "max_level" | "min_level"` — один кадр
 `RECALL MAX LEVEL` / `RECALL MIN LEVEL` (IEC 62386-102 §11.3.7, §11.3.8) на цель: прибор

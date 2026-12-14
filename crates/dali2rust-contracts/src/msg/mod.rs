@@ -37,7 +37,7 @@ pub use events::{
     RulesActivationEvent, RulesChangedEvent,BusEventPayload, DaliAttributeReadChunk, EVENT_VARIANT_NAMES};
 pub use observation_order::{observation_supersedes, OBSERVATION_ORDER_WINDOW_MS};
 pub use kinds::{
-    AttributeGroupReadOutcome, ChannelKind, ColorMode, ConfigWriteResource, DaliAttributeGroup, DisplayPage,
+    AttributeGroupReadOutcome, ChannelKind, ColorFamily, ColorMode, ConfigWriteResource, DaliAttributeGroup, DisplayPage,
     DaliTargetScope,
     BusUnitNvmRow, DecodeStatus, DeliveryStatus, DeviceCommandScope, DeviceType, DeviceTypeSet, DiscoveryMode, LastDapcSource,
     DimDirection, LevelPreset, LevelTransition, StepKind,

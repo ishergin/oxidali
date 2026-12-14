@@ -9,7 +9,7 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusEventPayload, ColorMode, DaliAttributeReadChunk,
+    BusEventPayload, ColorFamily, ColorMode, DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent,
     DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope, DaliTargetStateAppliedEvent,
     LastDapcSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
@@ -104,18 +104,21 @@ fn restates(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) ->
         return false;
     };
     (now.states_level() || !then.states_level())
-        && restates_colour(now, then)
+        && restates_colour(later, earlier)
         && (later.dapc_observed || !earlier.dapc_observed)
         && (sets_last_active_level(now) || !sets_last_active_level(then))
 }
 
-fn restates_colour(now: &LightSetpoint, then: &LightSetpoint) -> bool {
-    let mode = |setpoint: &LightSetpoint| setpoint.color.as_ref().map(|color| color.mode);
-    !speaks_of_colour(then) || (speaks_of_colour(now) && mode(now) == mode(then))
+fn restates_colour(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) -> bool {
+    let colour = |body: &DaliObservedFrameEvent| {
+        let mode = body.setpoint.as_ref()?.color.as_ref()?.mode;
+        speaks_of_colour(mode).then_some((mode, body.unknown_color_family))
+    };
+    colour(earlier).is_none() || colour(later) == colour(earlier)
 }
 
-fn speaks_of_colour(setpoint: &LightSetpoint) -> bool {
-    setpoint.states_color() || setpoint.color.is_some_and(|color| color.mode == ColorMode::Unknown)
+fn speaks_of_colour(mode: ColorMode) -> bool {
+    mode.states_a_colour() || mode == ColorMode::Unknown
 }
 
 // IEC 62386-102 §9.4
@@ -394,15 +397,42 @@ fn count_required_outcome(counters: &ProjectorCounters, outcome: &RequiredPublis
 fn filter_setpoint_for_capabilities(
     setpoint: &LightSetpoint,
     caps: CapabilityFlagsView,
+    unknown_color_family: ColorFamily,
 ) -> LightSetpoint {
     let color = setpoint
         .color
         .as_ref()
-        .filter(|c| c.mode == ColorMode::Unknown || capability_accepts_color_mode(caps, c.mode))
+        .filter(|c| colour_reaches(c.mode, unknown_color_family, caps))
         .cloned();
     LightSetpoint {
         color,
         ..setpoint.clone()
+    }
+}
+
+fn colour_reaches(mode: ColorMode, unknown_color_family: ColorFamily, caps: CapabilityFlagsView) -> bool {
+    if mode != ColorMode::Unknown {
+        return capability_accepts_color_mode(caps, mode);
+    }
+    let takes = |mode| capability_accepts_color_mode(caps, mode);
+    match unknown_color_family {
+        ColorFamily::None => false,
+        ColorFamily::Xy => takes(ColorMode::Xy),
+        ColorFamily::Channels => takes(ColorMode::Rgb) || takes(ColorMode::Rgbwaf),
+        ColorFamily::XyAndChannels => takes(ColorMode::Xy) || takes(ColorMode::Rgb) || takes(ColorMode::Rgbwaf),
+    }
+}
+
+fn unknown_colour_within(
+    setpoint: &LightSetpoint,
+    caps: CapabilityFlagsView,
+    unknown_color_family: ColorFamily,
+) -> LightSetpoint {
+    match &setpoint.color {
+        Some(color) if color.mode == ColorMode::Unknown => {
+            filter_setpoint_for_capabilities(setpoint, caps, unknown_color_family)
+        }
+        _ => setpoint.clone(),
     }
 }
 
@@ -432,6 +462,7 @@ fn handle_target_state_applied(
                 registry_adapter_id: body.registry_adapter_id,
                 group_id,
                 setpoint: &body.setpoint,
+                unknown_color_family: ColorFamily::None,
                 source: body.source,
                 hold_hcl: body.hold_hcl,
                 last_dapc_source: product_last_dapc(body.dapc_applied, true),
@@ -446,6 +477,7 @@ fn handle_target_state_applied(
             expand_broadcast(publisher, bus_id, read_port, counters, BroadcastExpansion {
                 registry_adapter_id: body.registry_adapter_id,
                 setpoint: &body.setpoint,
+                unknown_color_family: ColorFamily::None,
                 source: body.source,
                 hold_hcl: body.hold_hcl,
                 last_dapc_source: product_last_dapc(body.dapc_applied, true),
@@ -490,6 +522,7 @@ struct GroupExpansion<'a> {
     registry_adapter_id: u8,
     group_id: u8,
     setpoint: &'a LightSetpoint,
+    unknown_color_family: ColorFamily,
     source: RuntimeSource,
     hold_hcl: bool,
     last_dapc_source: Option<LastDapcSource>,
@@ -530,7 +563,7 @@ fn expand_group(
                 registry_adapter_id: exp.registry_adapter_id,
                 virtual_lamp_id: Some(row.virtual_lamp_id),
                 short_address: None,
-                setpoint: filter_setpoint_for_capabilities(exp.setpoint, caps),
+                setpoint: filter_setpoint_for_capabilities(exp.setpoint, caps, exp.unknown_color_family),
                 observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
                 last_dapc_source: exp.last_dapc_source,
                 source: exp.source,
@@ -546,6 +579,7 @@ fn expand_group(
 struct BroadcastExpansion<'a> {
     registry_adapter_id: u8,
     setpoint: &'a LightSetpoint,
+    unknown_color_family: ColorFamily,
     source: RuntimeSource,
     hold_hcl: bool,
     last_dapc_source: Option<LastDapcSource>,
@@ -575,7 +609,11 @@ fn expand_broadcast(
                 registry_adapter_id: exp.registry_adapter_id,
                 virtual_lamp_id: Some(view.virtual_lamp_id),
                 short_address: None,
-                setpoint: filter_setpoint_for_capabilities(exp.setpoint, view.capabilities),
+                setpoint: filter_setpoint_for_capabilities(
+                    exp.setpoint,
+                    view.capabilities,
+                    exp.unknown_color_family,
+                ),
                 observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
                 last_dapc_source: exp.last_dapc_source,
                 source: exp.source,
@@ -643,7 +681,8 @@ fn publish_scene_row(
     let caps = read_port
         .virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id)
         .capabilities;
-    let setpoint = filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), caps);
+    let setpoint =
+        filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), caps, ColorFamily::None);
     pace.publish(
         publisher,
         bus_id,
@@ -975,6 +1014,7 @@ fn observed_mass_fact(
             registry_adapter_id: body.registry_adapter_id,
             group_id,
             setpoint,
+            unknown_color_family: body.unknown_color_family,
             source: RuntimeSource::Sniffer,
             hold_hcl: true,
             last_dapc_source,
@@ -985,6 +1025,7 @@ fn observed_mass_fact(
         expand_broadcast(publisher, bus_id, read_port, counters, BroadcastExpansion {
             registry_adapter_id: body.registry_adapter_id,
             setpoint,
+            unknown_color_family: body.unknown_color_family,
             source: RuntimeSource::Sniffer,
             hold_hcl: true,
             last_dapc_source,
@@ -1004,11 +1045,15 @@ fn observed_short_fact(
     setpoint: &LightSetpoint,
 ) {
     let aid = body.registry_adapter_id;
-    let bound_vl = read_port
+    let bound = read_port
         .list_virtual_lamp_capability_views(aid)
         .into_iter()
-        .find(|view| view.binding_short == Some(short))
-        .map(|view| view.virtual_lamp_id);
+        .find(|view| view.binding_short == Some(short));
+    let setpoint = bound.as_ref().map_or_else(
+        || setpoint.clone(),
+        |view| unknown_colour_within(setpoint, view.capabilities, body.unknown_color_family),
+    );
+    let bound_vl = bound.map(|view| view.virtual_lamp_id);
     publish_fact(
         publisher,
         bus_id,
@@ -1017,7 +1062,7 @@ fn observed_short_fact(
             registry_adapter_id: aid,
             virtual_lamp_id: bound_vl,
             short_address: Some(short),
-            setpoint: setpoint.clone(),
+            setpoint,
             observation: RuntimeObservation::sniffer_timestamped(body.observed_at_ms),
             last_dapc_source: body.dapc_observed.then_some(LastDapcSource::Sniffer),
             source: RuntimeSource::Sniffer,

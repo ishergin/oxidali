@@ -8,7 +8,7 @@ use dali2rust_bus::{BusConfig, BusHost, BusId, BusSubscriberRx};
 use std::sync::atomic::Ordering::Relaxed;
 
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, BusUnitNvmRow, ColorMode, DaliInputEventObservedEvent, DaliObservedFrameEvent,
+    BusCommandPayload, BusEventPayload, BusUnitNvmRow, ColorFamily, ColorMode, DaliInputEventObservedEvent, DaliObservedFrameEvent,
     DaliTargetScope, DecodeStatus, InputDeviceLifecycleKind, InputEventKind,
     LevelTransition, ManualConfigSource, ObservedKind, Origin,
 };
@@ -1022,4 +1022,37 @@ fn a_sniffed_send_testframe_is_no_command_of_its_own() {
         harness.cmd_tap.recv_timeout(Duration::from_millis(100)).is_err(),
         "only the bus unit's model, never the sniffed bytes, asks for a test frame"
     );
+}
+
+fn unknown_family_after(write: impl Fn(&Harness)) -> (Option<ColorMode>, ColorFamily) {
+    let harness = spawn_harness();
+    write(&harness);
+    let (_, body) = recv_observed(&harness);
+    let mode = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).map(|color| color.mode);
+    (mode, body.unknown_color_family)
+}
+
+#[test]
+fn an_unknown_colour_names_the_family_whose_staging_moved_it() {
+    let x_only = |h: &Harness| {
+        stage_pair(h, 17, 224, 0x3333);
+        activate(h, 17);
+    };
+    assert_eq!(unknown_family_after(x_only), (Some(ColorMode::Unknown), ColorFamily::Xy));
+    let rgb_masked = |h: &Harness| {
+        stage_channels(h, 17, 235, [254, 255, 20]);
+        activate(h, 17);
+    };
+    assert_eq!(unknown_family_after(rgb_masked), (Some(ColorMode::Unknown), ColorFamily::Channels));
+    let both = |h: &Harness| {
+        stage_pair(h, 17, 224, 0x3333);
+        stage_channels(h, 17, 235, [254, 10, 20]);
+        activate(h, 17);
+    };
+    assert_eq!(unknown_family_after(both), (Some(ColorMode::Unknown), ColorFamily::XyAndChannels));
+    let known = |h: &Harness| {
+        stage_channels(h, 17, 235, [254, 10, 20]);
+        activate(h, 17);
+    };
+    assert_eq!(unknown_family_after(known), (Some(ColorMode::Rgb), ColorFamily::None));
 }

@@ -123,6 +123,12 @@ open. A human capability override is applied when the read model is projected, n
 stored, so clearing it returns to the hardware's own report. Single-target paths are not
 filtered: they address one device.
 
+An observed colour of mode `Unknown` — a foreign activation that moved the colour to a
+value nobody can know — carries the colour family whose staging moved it (xy, channels or
+both). It reaches a member, single targets included, only if that member accepts the
+family, and the registry then forgets the stored colour of a record in a DT8 colour mode;
+a record without colour keeps its mode. A command cannot ask for `Unknown`.
+
 ## Persistence
 
 - Configuration persists as named slices (`SliceKey`, `dali2rust-platform::slice_store`)
