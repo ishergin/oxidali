@@ -90,3 +90,18 @@ Feature: HCL daily override visibility and reset
     When I PUT JSON {"power":"on","level":128} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
     Then HCL schedule "level-driving" eventually reports itself suspended
+
+  @id:HCL-083
+  Scenario: A foreign colour activation nobody can read stands down a colour schedule
+    Given the controller clock reads 600 minutes past midnight
+    And adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When I POST JSON {"schedule_id":"colour-only","enabled":true,"algorithm":"stepped","active_days":["mon","tue","wed","thu","fri","sat","sun"],"location":null,"targets":[{"adapter_id":0,"scope":"broadcast"}],"points":[{"time_ref":"absolute","offset_minutes":540,"level_mode":"none","level":null,"color_temperature_kelvin":4000}]} to "/api/v1/hcl-schedules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When the scheduler has run 3 more ticks
+    Then some DALI frames should have reached the bus
+    When I send a GET request to "/api/v1/hcl-schedules/colour-only/override"
+    Then the JSON boolean field "suspended" should be false
+    When a foreign DT8 x-only write of 0.3333 for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime colour should eventually be unknown
+    And HCL schedule "colour-only" eventually reports itself suspended

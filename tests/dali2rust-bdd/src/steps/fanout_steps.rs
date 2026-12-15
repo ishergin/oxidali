@@ -173,6 +173,15 @@ async fn when_foreign_dt8_xy_observed(world: &mut DaliWorld, x: f64, y: f64, sho
     inject_forward16(world, [(short << 1) | 1, DT8_ACTIVATE_OPCODE]);
 }
 
+// HCL-083
+#[when(regex = r"^a foreign DT8 x-only write of (\d+\.\d+) for short address (\d+) is observed on the bus$")]
+async fn when_foreign_dt8_x_only_observed(world: &mut DaliWorld, x: f64, short: u8) {
+    let raw_x = (x * XY_RAW_FULL_SCALE).round() as u16;
+    inject_dt8_write(world, short, raw_x, DT8_SET_TEMPORARY_X_COORDINATE_OPCODE);
+    inject_forward16(world, [ENABLE_DEVICE_TYPE, DT8_DEVICE_TYPE]);
+    inject_forward16(world, [(short << 1) | 1, DT8_ACTIVATE_OPCODE]);
+}
+
 fn inject_dt8_rgb_activation(world: &mut DaliWorld, address: u8, rgb: [u8; 3]) {
     inject_forward16(world, [DTR0, rgb[0]]);
     inject_forward16(world, [DTR1, rgb[1]]);
@@ -195,7 +204,7 @@ async fn when_foreign_dt8_group_rgb_observed(world: &mut DaliWorld, r: u8, g: u8
     inject_dt8_rgb_activation(world, group_command_address(group), [r, g, b]);
 }
 
-// SYS-258 SYS-259
+// SYS-258 SYS-259 HCL-083
 #[then(regex = r"^the virtual lamp (\d+) runtime colour should eventually be unknown$")]
 async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
     let stated = |world: &DaliWorld| {
