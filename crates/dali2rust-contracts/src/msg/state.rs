@@ -171,14 +171,10 @@ impl LightSetpoint {
     pub const fn dimensions(&self) -> SetpointDimensions {
         SetpointDimensions {
             level: self.states_level(),
-            color: self.moves_color(),
-        }
-    }
-
-    pub const fn moves_color(&self) -> bool {
-        match &self.color {
-            Some(color) => color.mode.states_a_colour() || matches!(color.mode, ColorMode::Unknown),
-            None => false,
+            color: match &self.color {
+                Some(color) => color.mode.speaks_of_a_colour(),
+                None => false,
+            },
         }
     }
 

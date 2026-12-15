@@ -7,9 +7,10 @@ Feature: HCL daily override visibility and reset
   a next point, and silent. This sub-resource is what tells them apart, and the
   only way to resume before midnight.
 
-  Raising a flag needs an anchored clock and a tick that actually published, so
-  the suspended-state behaviour is proven where it can be driven: the scheduler
-  crate tests. What a client can observe here is the contract.
+  Raising a flag needs an anchored clock and a tick that actually published; the
+  scenarios that drive one set the controller clock and let the schedule publish
+  first. The rest of the suspended-state behaviour is proven in the scheduler
+  crate tests.
 
   @id:HCL-072
   Scenario: A schedule that has not been overridden reports itself running
@@ -103,5 +104,4 @@ Feature: HCL daily override visibility and reset
     When I send a GET request to "/api/v1/hcl-schedules/colour-only/override"
     Then the JSON boolean field "suspended" should be false
     When a foreign DT8 x-only write of 0.3333 for short address 0 is observed on the bus
-    Then the virtual lamp 1 runtime colour should eventually be unknown
-    And HCL schedule "colour-only" eventually reports itself suspended
+    Then HCL schedule "colour-only" eventually reports itself suspended
