@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use dali2rust_contracts::msg::{
-    ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind,
+    ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
@@ -99,6 +99,7 @@ pub(crate) struct InstanceRecord {
     pub(crate) last_event_mono_ms: Option<u32>,
     pub(crate) event_count: u32,
     pub(crate) input_value: Option<u16>,
+    pub(crate) input_value_mono_ms: Option<u32>,
     pub(crate) feedback_probe: Option<u8>,
     pub(crate) feedback_capability: ReadValue<u8>,
     pub(crate) feedback_colour_capability: ReadValue<u8>,
@@ -127,6 +128,7 @@ impl InstanceRecord {
             last_event_mono_ms: None,
             event_count: 0,
             input_value: None,
+            input_value_mono_ms: None,
             feedback_probe: None,
             feedback_capability: ReadValue::unread(),
             feedback_colour_capability: ReadValue::unread(),
@@ -252,11 +254,9 @@ impl InputDeviceRecord {
         instance.last_event_at_ms = Some(event.observed_at_ms);
         instance.last_event_mono_ms = Some(event.observed_at_mono_ms);
         instance.event_count = instance.event_count.saturating_add(1);
-        if matches!(
-            event.typed,
-            InputEventKind::Occupancy | InputEventKind::Position | InputEventKind::Illuminance
-        ) {
+        if event.typed.is_reading() {
             instance.input_value = Some(event.typed_value);
+            instance.input_value_mono_ms = Some(event.observed_at_mono_ms);
         }
         self.present = true;
         self.last_seen_ms = Some(event.observed_at_ms);
@@ -268,7 +268,7 @@ impl InputDeviceRecord {
 mod tests {
     use super::*;
     use dali2rust_contracts::msg::InputEventKind;
-    use dali2rust_domain::registry::HaPublishReadPort;
+    use dali2rust_domain::registry::{HaInputReading, HaPublishReadPort};
 
     fn progress(instance_count: u8) -> Dali103ScanProgressEvent {
         Dali103ScanProgressEvent {
@@ -397,6 +397,22 @@ mod tests {
         press.typed_value = 0x001;
         assert!(record.apply_input_event(&press));
         assert_eq!(record.instances[0].input_value, Some(0x155), "a button press is not a reading");
+    }
+
+    #[test]
+    fn the_home_assistant_reading_carries_the_stamp_of_its_own_event() {
+        let store = RegistryStore::with_adapter_count(1);
+        assert!(store.apply_input_scan_progress(&progress(1), 500));
+        let mut lux = event(Some(0), 0x155);
+        lux.typed = InputEventKind::Illuminance;
+        lux.typed_value = 0x155;
+        assert!(store.apply_input_event(&lux));
+        let reading = HaInputReading { value: 0x155, at_mono_ms: Some(lux.observed_at_mono_ms) };
+        assert_eq!(store.ha_input_state(0, 3, 0), Some(reading));
+        let mut generic = event(Some(0), 0x7FF);
+        generic.observed_at_mono_ms = lux.observed_at_mono_ms + 1;
+        assert!(store.apply_input_event(&generic));
+        assert_eq!(store.ha_input_state(0, 3, 0), Some(reading), "an event that is not a reading leaves its stamp");
     }
 
     #[test]

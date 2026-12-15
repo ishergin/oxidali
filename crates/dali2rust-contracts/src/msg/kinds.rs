@@ -809,6 +809,13 @@ pub enum InputEventKind {
     Illuminance = 4,
 }
 
+impl InputEventKind {
+    #[must_use]
+    pub const fn is_reading(self) -> bool {
+        matches!(self, Self::Occupancy | Self::Position | Self::Illuminance)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum InputDeviceLifecycleKind {

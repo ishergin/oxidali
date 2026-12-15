@@ -17,7 +17,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_test_support::{recv_command_matching, recv_event_matching, remains_false_for, wait_until};
-use support::{commit_frame, enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+use support::{commit_frame, enabled_settings, event_stamp, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
 const RECOVERY_WAIT: Duration = Duration::from_secs(20);
@@ -329,7 +329,11 @@ fn an_unretained_reading_is_stated_unretained() {
 }
 
 fn occupancy_frame(value: u16) -> BusFrame {
-    registry_event(DaliInputEventObservedEvent {
+    registry_event(occupancy_event(value))
+}
+
+fn occupancy_event(value: u16) -> DaliInputEventObservedEvent {
+    DaliInputEventObservedEvent {
         registry_adapter_id: 0,
         scheme: 2,
         short_address: Some(SENSOR),
@@ -341,8 +345,8 @@ fn occupancy_frame(value: u16) -> BusFrame {
         typed: InputEventKind::Occupancy,
         typed_value: value,
         observed_at_ms: 1,
-        observed_at_mono_ms: 1,
-    })
+        observed_at_mono_ms: event_stamp(),
+    }
 }
 
 #[test]
@@ -358,6 +362,7 @@ fn a_reading_observed_during_the_announcements_leaves_the_session_nothing_to_res
 }
 
 const VACANT: u16 = 0;
+const RESERVED_BITS_INFO: u16 = 0x0F0;
 
 fn configs_published(h: &Harness) -> usize {
     h.mock.published().iter().filter(|m| m.topic.ends_with("/config")).count()
@@ -473,10 +478,25 @@ fn a_republish_says_the_registry_reading_when_it_applied_an_event_the_bridge_nev
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
     publish_event(&h, occupancy_frame(VACANT));
     wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
-    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: Some(LATER_EVENT_MS) });
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: Some(event_stamp()) });
     h.request_republish(REPUBLISH_RUN);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the registry's later event outranks the older one heard");
+}
+
+#[test]
+fn an_event_that_is_not_a_reading_never_stands_in_for_one() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, registry_event(DaliInputEventObservedEvent {
+        typed: InputEventKind::Generic,
+        typed_value: VACANT,
+        ..occupancy_event(RESERVED_BITS_INFO)
+    }));
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "ON"], "the republish said the registry's reading");
 }
 
 #[test]
@@ -491,8 +511,6 @@ fn a_reading_heard_from_a_replaced_device_is_forgotten() {
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the replaced device's reading is the registry's");
 }
-
-const LATER_EVENT_MS: u32 = 2;
 
 const MANY_LAMPS: core::ops::Range<u8> = 10..40;
 

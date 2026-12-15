@@ -116,6 +116,8 @@ pub(super) struct Session {
     pub(super) proof: Option<Proof>,
 }
 
+const REGISTRY_LAG_MS: u32 = 60_000;
+
 #[derive(Clone, Copy)]
 pub(super) struct Heard {
     pub(super) value: u16,
@@ -138,8 +140,8 @@ impl HeardReadings {
         });
     }
 
-    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>) -> Option<u16> {
-        let heard = self.readings.get(&key)?;
+    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>, now_ms: u32) -> Option<u16> {
+        let heard = self.readings.get(&key).filter(|heard| elapsed_ms(now_ms, heard.at_mono_ms) <= REGISTRY_LAG_MS)?;
         let applied_at = stored.and_then(|reading| reading.at_mono_ms);
         let newer = applied_at.is_none_or(|at_ms| elapsed_ms(heard.at_mono_ms, at_ms) > 0);
         newer.then_some(heard.value)
@@ -265,6 +267,31 @@ mod tests {
     use super::*;
     use crate::client::{MockMqttClient, MockMqttHandle};
     use std::sync::Arc;
+
+    const HEARD_AT_MS: u32 = 1_000;
+
+    fn heard_at(at_mono_ms: u32) -> HeardReadings {
+        let mut heard = HeardReadings::default();
+        heard.note((0, Entity::Input(5, 0)), Heard { value: 7, at_mono_ms });
+        heard
+    }
+
+    fn applied_at(at_ms: u32) -> Option<HaInputReading> {
+        Some(HaInputReading { value: 3, at_mono_ms: Some(at_ms) })
+    }
+
+    #[test]
+    fn a_heard_reading_outranks_only_an_older_applied_one_and_only_while_the_registry_may_lag() {
+        let heard = heard_at(HEARD_AT_MS);
+        let key = (0, Entity::Input(5, 0));
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1), HEARD_AT_MS), Some(7));
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS), HEARD_AT_MS), None, "the registry applied it");
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS + 1), HEARD_AT_MS), None, "the registry is later");
+        assert_eq!(heard.newer_than(key, None, HEARD_AT_MS), Some(7), "the registry holds no reading");
+        let past_lag = HEARD_AT_MS + REGISTRY_LAG_MS + 1;
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1), past_lag), None, "too old to be a lag");
+        assert_eq!(heard.newer_than((0, Entity::Input(5, 1)), None, HEARD_AT_MS), None, "another instance");
+    }
 
     fn settings() -> HomeAssistantSettingsView {
         HomeAssistantSettingsView {

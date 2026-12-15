@@ -32,6 +32,12 @@ pub struct StubSettings {
 }
 
 const PARK_WAIT: Duration = Duration::from_secs(8);
+const BOOT_READING_MS: u32 = 0;
+
+#[allow(dead_code, reason = "one binary per test file; not every file stamps an input event")]
+pub fn event_stamp() -> u32 {
+    dali2rust_platform::liveness::monotonic_ms().wrapping_add(1)
+}
 
 impl StubSettings {
     pub fn new(view: HomeAssistantSettingsView) -> Arc<Self> {
@@ -189,7 +195,8 @@ impl StubHaReadPort {
 
     #[allow(dead_code, reason = "one binary per test file; not every file holds a sensor reading")]
     pub fn set_input_reading(&self, short_address: u8, instance_number: u8, value: u16) {
-        self.set_input_reading_at(short_address, instance_number, HaInputReading { value, at_mono_ms: None });
+        let reading = HaInputReading { value, at_mono_ms: Some(BOOT_READING_MS) };
+        self.set_input_reading_at(short_address, instance_number, reading);
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file holds a sensor reading")]
