@@ -11,6 +11,8 @@ use dali2rust_platform::mqtt::{
 use dali2rust_contracts::msg::HaHome;
 use dali2rust_domain::registry::HaInputReading;
 use dali2rust_platform::liveness::elapsed_ms;
+#[cfg(test)]
+use dali2rust_platform::liveness::HALF_CLOCK_MS;
 
 use crate::runtime::discovery::{Entity, EntityKey};
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
@@ -116,7 +118,7 @@ pub(super) struct Session {
     pub(super) proof: Option<Proof>,
 }
 
-const REGISTRY_LAG_MS: u32 = 60_000;
+const HEARD_LIFETIME_MS: u32 = 60_000;
 
 #[derive(Clone, Copy)]
 pub(super) struct Heard {
@@ -140,10 +142,13 @@ impl HeardReadings {
         });
     }
 
-    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>, now_ms: u32) -> Option<u16> {
-        let heard = self.readings.get(&key).filter(|heard| elapsed_ms(now_ms, heard.at_mono_ms) <= REGISTRY_LAG_MS)?;
-        let applied_at = stored.and_then(|reading| reading.at_mono_ms);
-        let newer = applied_at.is_none_or(|at_ms| elapsed_ms(heard.at_mono_ms, at_ms) > 0);
+    pub(super) fn forget_older_than_a_lag(&mut self, now_ms: u32) {
+        self.readings.retain(|_, heard| now_ms.wrapping_sub(heard.at_mono_ms) <= HEARD_LIFETIME_MS);
+    }
+
+    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>) -> Option<u16> {
+        let heard = self.readings.get(&key)?;
+        let newer = stored.is_none_or(|reading| elapsed_ms(heard.at_mono_ms, reading.at_mono_ms) > 0);
         newer.then_some(heard.value)
     }
 }
@@ -170,7 +175,7 @@ impl Session {
             replan,
             said_retain,
             restate,
-            heard: _,
+            heard,
             role,
             face,
             face_memory,
@@ -181,6 +186,7 @@ impl Session {
         *subscriptions = Subscriptions::default();
         *filters = BridgeFilters::of(topics);
         *rule_topics = RuleFollow::default();
+        *heard = HeardReadings::default();
         announced.clear();
         retracted.clear();
         homes.clear();
@@ -277,20 +283,31 @@ mod tests {
     }
 
     fn applied_at(at_ms: u32) -> Option<HaInputReading> {
-        Some(HaInputReading { value: 3, at_mono_ms: Some(at_ms) })
+        Some(HaInputReading { value: 3, at_mono_ms: at_ms })
     }
 
     #[test]
-    fn a_heard_reading_outranks_only_an_older_applied_one_and_only_while_the_registry_may_lag() {
+    fn a_heard_reading_outranks_only_an_older_applied_one() {
         let heard = heard_at(HEARD_AT_MS);
         let key = (0, Entity::Input(5, 0));
-        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1), HEARD_AT_MS), Some(7));
-        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS), HEARD_AT_MS), None, "the registry applied it");
-        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS + 1), HEARD_AT_MS), None, "the registry is later");
-        assert_eq!(heard.newer_than(key, None, HEARD_AT_MS), Some(7), "the registry holds no reading");
-        let past_lag = HEARD_AT_MS + REGISTRY_LAG_MS + 1;
-        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1), past_lag), None, "too old to be a lag");
-        assert_eq!(heard.newer_than((0, Entity::Input(5, 1)), None, HEARD_AT_MS), None, "another instance");
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1)), Some(7));
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS)), None, "the registry applied it");
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS + 1)), None, "the registry is later");
+        assert_eq!(heard.newer_than(key, None), Some(7), "the registry holds no reading");
+        assert_eq!(heard.newer_than((0, Entity::Input(5, 1)), None), None, "another instance");
+    }
+
+    #[test]
+    fn a_heard_reading_is_forgotten_once_older_than_the_registry_may_lag() {
+        let key = (0, Entity::Input(5, 0));
+        let mut heard = heard_at(HEARD_AT_MS);
+        heard.forget_older_than_a_lag(HEARD_AT_MS + HEARD_LIFETIME_MS);
+        assert_eq!(heard.newer_than(key, None), Some(7), "still within the lag");
+        heard.forget_older_than_a_lag(HEARD_AT_MS + HEARD_LIFETIME_MS + 1);
+        assert_eq!(heard.newer_than(key, None), None, "past the lag");
+        let mut heard = heard_at(HEARD_AT_MS);
+        heard.forget_older_than_a_lag(HEARD_AT_MS.wrapping_add(HALF_CLOCK_MS).wrapping_add(1));
+        assert_eq!(heard.newer_than(key, None), None, "past half the clock");
     }
 
     fn settings() -> HomeAssistantSettingsView {

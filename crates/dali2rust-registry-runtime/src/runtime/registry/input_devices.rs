@@ -407,7 +407,7 @@ mod tests {
         lux.typed = InputEventKind::Illuminance;
         lux.typed_value = 0x155;
         assert!(store.apply_input_event(&lux));
-        let reading = HaInputReading { value: 0x155, at_mono_ms: Some(lux.observed_at_mono_ms) };
+        let reading = HaInputReading { value: 0x155, at_mono_ms: lux.observed_at_mono_ms };
         assert_eq!(store.ha_input_state(0, 3, 0), Some(reading));
         let mut generic = event(Some(0), 0x7FF);
         generic.observed_at_mono_ms = lux.observed_at_mono_ms + 1;

@@ -13,7 +13,6 @@ use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
 use crate::runtime::session::{Heard, PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
-use dali2rust_platform::liveness::monotonic_ms;
 
 pub(super) fn publish_runtime_state(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent) {
     if let Some(lamp_id) = body.virtual_lamp_id {
@@ -142,7 +141,7 @@ fn input_reading(out: &HaOut<'_>, key: EntityKey) -> Option<String> {
     let view = port.ha_input_view(adapter_id, short_address)?;
     let instance_type = view.instances.iter().find(|i| i.instance_number == instance_number)?.instance_type?;
     let stored = port.ha_input_state(adapter_id, short_address, instance_number);
-    let heard = out.session.heard.newer_than(key, stored, monotonic_ms());
+    let heard = out.session.heard.newer_than(key, stored);
     let value = heard.or(stored.map(|reading| reading.value))?;
     input_reading_state_payload(instance_type, value)
 }

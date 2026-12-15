@@ -161,6 +161,7 @@ fn serve_bus(
     rule_budget: &mut RulePublishBudget,
 ) -> bool {
     let mut out = HaOut { client: client.as_mut(), session, topics, settings: cx.settings, ports: cx.ports };
+    out.session.heard.forget_older_than_a_lag(monotonic_ms());
     if !drain_bus(cx.ev_rx, burst, &mut out, job, rule_budget) {
         return false;
     }

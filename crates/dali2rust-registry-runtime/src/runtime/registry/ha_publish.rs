@@ -202,8 +202,7 @@ impl HaPublishReadPort for RegistryStore {
         let g = self.read_inner();
         let record = g.input_devices.get(&(adapter_id, short_address))?;
         let instance = record.instances.iter().find(|instance| instance.instance_number == instance_number)?;
-        let value = instance.input_value?;
-        Some(HaInputReading { value, at_mono_ms: instance.input_value_mono_ms })
+        Some(HaInputReading { value: instance.input_value?, at_mono_ms: instance.input_value_mono_ms? })
     }
 
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8> {

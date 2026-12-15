@@ -478,7 +478,7 @@ fn a_republish_says_the_registry_reading_when_it_applied_an_event_the_bridge_nev
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
     publish_event(&h, occupancy_frame(VACANT));
     wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
-    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: Some(event_stamp()) });
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: event_stamp() });
     h.request_republish(REPUBLISH_RUN);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the registry's later event outranks the older one heard");
@@ -489,14 +489,46 @@ fn an_event_that_is_not_a_reading_never_stands_in_for_one() {
     let port = sensed_lamp();
     let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let parked = h.settings.park_worker();
     publish_event(&h, registry_event(DaliInputEventObservedEvent {
         typed: InputEventKind::Generic,
         typed_value: VACANT,
         ..occupancy_event(RESERVED_BITS_INFO)
     }));
+    recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
     h.request_republish(REPUBLISH_RUN);
+    recv_command_matching(&h.cmd_rx, WAIT, is_republish);
+    drop(parked);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "ON"], "the republish said the registry's reading");
+}
+
+#[test]
+fn a_reading_heard_longer_ago_than_the_registry_can_lag_is_forgotten() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let heard_at = event_stamp().wrapping_sub(BEYOND_ANY_LAG_MS);
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: heard_at.wrapping_sub(1) });
+    publish_event(&h, registry_event(DaliInputEventObservedEvent { observed_at_mono_ms: heard_at, ..occupancy_event(VACANT) }));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "a reading that old no longer stands in for the registry's");
+}
+
+const BEYOND_ANY_LAG_MS: u32 = 120_000;
+
+#[test]
+fn a_fresh_session_starts_with_nothing_heard() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.mock.set_connected(false);
+    wait_for_publish(&h, OCCUPANCY_STATE, 3, RECOVERY_WAIT);
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE)[..3], ["ON", "OFF", "ON"], "the fresh session said the registry's reading");
 }
 
 #[test]
@@ -506,8 +538,12 @@ fn a_reading_heard_from_a_replaced_device_is_forgotten() {
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
     publish_event(&h, occupancy_frame(VACANT));
     wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    let parked = h.settings.park_worker();
     publish_event(&h, registry_event(InputDeviceChangedEvent { adapter_id: 0, short_address: SENSOR }));
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| matches!(payload, BusEventPayload::InputDeviceChangedEvent(_)));
     h.request_republish(REPUBLISH_RUN);
+    recv_command_matching(&h.cmd_rx, WAIT, is_republish);
+    drop(parked);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the replaced device's reading is the registry's");
 }

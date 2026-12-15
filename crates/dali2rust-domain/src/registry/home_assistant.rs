@@ -14,7 +14,7 @@ pub struct HaInputInstanceView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HaInputReading {
     pub value: u16,
-    pub at_mono_ms: Option<u32>,
+    pub at_mono_ms: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
