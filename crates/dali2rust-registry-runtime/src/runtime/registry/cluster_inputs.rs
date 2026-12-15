@@ -13,6 +13,7 @@ impl RegistryStore {
         let instances = g.input_devices.values_mut().flat_map(|record| record.instances.iter_mut());
         for instance in instances {
             instance.last_event_mono_ms = instance.last_event_mono_ms.map(|at_ms| in_reach(now_ms, at_ms));
+            instance.input_value_mono_ms = instance.input_value_mono_ms.map(|at_ms| in_reach(now_ms, at_ms));
         }
         for device in g.physical_devices.values_mut() {
             device.runtime.seen_at_mono_ms = device.runtime.seen_at_mono_ms.map(|at_ms| in_reach(now_ms, at_ms));

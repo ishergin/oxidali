@@ -6,17 +6,18 @@ use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, DaliInputEventObservedEvent, InputEventKind, LightSetpoint,
-    OperationWorkerSignal, VirtualLampChangedEvent,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, DaliInputEventObservedEvent, InputDeviceChangedEvent,
+    InputEventKind, LightSetpoint, OperationWorkerSignal, VirtualLampChangedEvent,
 };
 use dali2rust_domain::dali::dev103::instance_type::{LIGHT_SENSOR, OCCUPANCY, PUSH_BUTTON};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputView, HaLampView, HaSceneView,
+    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputReading, HaInputView, HaLampView,
+    HaSceneView,
     HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_test_support::{recv_command_matching, recv_event_matching, remains_false_for, wait_until};
-use support::{commit_frame, enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+use support::{commit_frame, enabled_settings, event_stamp, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
 const RECOVERY_WAIT: Duration = Duration::from_secs(20);
@@ -289,6 +290,12 @@ fn exposing(settings: HomeAssistantSettingsView) -> Arc<StubSettings> {
     StubSettings::new(HomeAssistantSettingsView { expose_input_devices: true, ..settings })
 }
 
+fn assert_no_older_after_newer(texts: &[String]) {
+    let first_off = texts.iter().position(|text| text == "OFF").expect("the vacancy was published");
+    assert_eq!(texts[0], "ON", "{texts:?}");
+    assert!(texts[first_off..].iter().all(|text| text == "OFF"), "an older reading followed the vacancy: {texts:?}");
+}
+
 fn texts_on(h: &Harness, topic: &str) -> Vec<String> {
     h.mock.published_on(topic).iter().map(|m| String::from_utf8_lossy(&m.payload).into_owned()).collect()
 }
@@ -322,7 +329,11 @@ fn an_unretained_reading_is_stated_unretained() {
 }
 
 fn occupancy_frame(value: u16) -> BusFrame {
-    registry_event(DaliInputEventObservedEvent {
+    registry_event(occupancy_event(value))
+}
+
+fn occupancy_event(value: u16) -> DaliInputEventObservedEvent {
+    DaliInputEventObservedEvent {
         registry_adapter_id: 0,
         scheme: 2,
         short_address: Some(SENSOR),
@@ -334,8 +345,8 @@ fn occupancy_frame(value: u16) -> BusFrame {
         typed: InputEventKind::Occupancy,
         typed_value: value,
         observed_at_ms: 1,
-        observed_at_mono_ms: 1,
-    })
+        observed_at_mono_ms: event_stamp(),
+    }
 }
 
 #[test]
@@ -351,6 +362,7 @@ fn a_reading_observed_during_the_announcements_leaves_the_session_nothing_to_res
 }
 
 const VACANT: u16 = 0;
+const RESERVED_BITS_INFO: u16 = 0x0F0;
 
 fn configs_published(h: &Harness) -> usize {
     h.mock.published().iter().filter(|m| m.topic.ends_with("/config")).count()
@@ -373,7 +385,7 @@ fn a_vacancy_heard_during_the_announcements_outlives_the_older_reading_the_plan_
 }
 
 #[test]
-fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
+fn a_manual_republish_never_says_an_older_reading_after_an_event_heard_while_it_runs() {
     let port = sensed_lamp();
     let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
@@ -383,7 +395,7 @@ fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
     wait_until(move || mock.published().iter().filter(|m| m.topic.ends_with("/config")).count() > before, WAIT);
     publish_event(&h, occupancy_frame(VACANT));
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the fresher event");
+    assert_no_older_after_newer(&texts_on(&h, OCCUPANCY_STATE));
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
 }
 
@@ -422,9 +434,12 @@ fn a_vacancy_drained_with_a_retain_flip_outlives_the_older_reading_the_restate_r
     recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
     drop(parked);
     wait_for_publish(&h, LIGHT_STATE, 2, WAIT);
+    wait_for_publish(&h, OCCUPANCY_STATE, 3, WAIT);
     let mock = Arc::clone(&h.mock);
-    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 2, QUIET));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the restate gave way to the event drained with the flip");
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 3, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the restate said what the event drained with the flip said");
+    let last = h.mock.published_on(OCCUPANCY_STATE).last().cloned().expect("restated");
+    assert!(!last.retain, "the restate says the sensor under the new flag");
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
 }
 
@@ -440,8 +455,97 @@ fn a_vacancy_drained_ahead_of_a_manual_republish_outlives_the_older_reading_it_r
     recv_command_matching(&h.cmd_rx, WAIT, is_republish);
     drop(parked);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the event drained just before it");
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the republish said what the event drained just before it said");
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}
+
+#[test]
+fn a_vacancy_the_registry_has_not_applied_outlives_a_republish_begun_turns_later() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the republish said what the event said, not the registry's older reading");
+}
+
+#[test]
+fn a_republish_says_the_registry_reading_when_it_applied_an_event_the_bridge_never_heard() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: event_stamp() });
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the registry's later event outranks the older one heard");
+}
+
+#[test]
+fn an_event_that_is_not_a_reading_never_stands_in_for_one() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let parked = h.settings.park_worker();
+    publish_event(&h, registry_event(DaliInputEventObservedEvent {
+        typed: InputEventKind::Generic,
+        typed_value: VACANT,
+        ..occupancy_event(RESERVED_BITS_INFO)
+    }));
+    recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
+    h.request_republish(REPUBLISH_RUN);
+    recv_command_matching(&h.cmd_rx, WAIT, is_republish);
+    drop(parked);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "ON"], "the republish said the registry's reading");
+}
+
+#[test]
+fn a_reading_heard_longer_ago_than_the_registry_can_lag_is_forgotten() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    let heard_at = event_stamp().wrapping_sub(BEYOND_ANY_LAG_MS);
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: heard_at.wrapping_sub(1) });
+    publish_event(&h, registry_event(DaliInputEventObservedEvent { observed_at_mono_ms: heard_at, ..occupancy_event(VACANT) }));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "a reading that old no longer stands in for the registry's");
+}
+
+const BEYOND_ANY_LAG_MS: u32 = 120_000;
+
+#[test]
+fn a_fresh_session_starts_with_nothing_heard() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.mock.set_connected(false);
+    wait_for_publish(&h, OCCUPANCY_STATE, 3, RECOVERY_WAIT);
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE)[..3], ["ON", "OFF", "ON"], "the fresh session said the registry's reading");
+}
+
+#[test]
+fn a_reading_heard_from_a_replaced_device_is_forgotten() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    let parked = h.settings.park_worker();
+    publish_event(&h, registry_event(InputDeviceChangedEvent { adapter_id: 0, short_address: SENSOR }));
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| matches!(payload, BusEventPayload::InputDeviceChangedEvent(_)));
+    h.request_republish(REPUBLISH_RUN);
+    recv_command_matching(&h.cmd_rx, WAIT, is_republish);
+    drop(parked);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the replaced device's reading is the registry's");
 }
 
 const MANY_LAMPS: core::ops::Range<u8> = 10..40;

@@ -13,7 +13,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaInputInstanceView, HaInputView, HaLampView,
+    CapabilityFlagsView, ClusterIdentity, HaGroupView, HaInputInstanceView, HaInputReading, HaInputView, HaLampView,
     HaPlacementView, HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
@@ -32,6 +32,13 @@ pub struct StubSettings {
 }
 
 const PARK_WAIT: Duration = Duration::from_secs(8);
+const BOOT_READING_MS: u32 = 0;
+
+#[allow(dead_code, reason = "one binary per test file; not every file stamps an input event")]
+pub fn event_stamp() -> u32 {
+    wait_until(|| dali2rust_platform::liveness::monotonic_ms() > BOOT_READING_MS, PARK_WAIT);
+    dali2rust_platform::liveness::monotonic_ms()
+}
 
 impl StubSettings {
     pub fn new(view: HomeAssistantSettingsView) -> Arc<Self> {
@@ -90,7 +97,7 @@ pub struct StubHaReadPort {
     placements: Mutex<Vec<((u8, ClusterPlacementEntity), HaPlacementView)>>,
     held: Mutex<bool>,
     lamp_states: Mutex<Vec<((u8, u8), LightSetpoint)>>,
-    input_readings: Mutex<Vec<((u8, u8), u16)>>,
+    input_readings: Mutex<Vec<((u8, u8), HaInputReading)>>,
 }
 
 const LAMP_ID_SPAN: u8 = 64;
@@ -189,9 +196,15 @@ impl StubHaReadPort {
 
     #[allow(dead_code, reason = "one binary per test file; not every file holds a sensor reading")]
     pub fn set_input_reading(&self, short_address: u8, instance_number: u8, value: u16) {
+        let reading = HaInputReading { value, at_mono_ms: BOOT_READING_MS };
+        self.set_input_reading_at(short_address, instance_number, reading);
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file holds a sensor reading")]
+    pub fn set_input_reading_at(&self, short_address: u8, instance_number: u8, reading: HaInputReading) {
         let mut readings = self.input_readings.lock().unwrap();
         readings.retain(|(key, _)| *key != (short_address, instance_number));
-        readings.push(((short_address, instance_number), value));
+        readings.push(((short_address, instance_number), reading));
     }
 
     #[allow(dead_code, reason = "one binary per test file; not every file removes lamps")]
@@ -317,7 +330,7 @@ impl HaPublishReadPort for StubHaReadPort {
         states.iter().find(|(key, _)| *key == (adapter_id, virtual_lamp_id)).map(|(_, setpoint)| setpoint.clone())
     }
 
-    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<u16> {
+    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<HaInputReading> {
         self.ha_input_view(adapter_id, short_address)?;
         let readings = self.input_readings.lock().unwrap();
         readings.iter().find(|(key, _)| *key == (short_address, instance_number)).map(|(_, value)| *value)

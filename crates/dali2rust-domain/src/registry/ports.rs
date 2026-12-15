@@ -9,7 +9,7 @@ use super::apply_diff::{GroupApplySnapshot, SceneApplySnapshot};
 use super::attributes::{AttributeSectionKind, AttributeSectionView};
 use super::cluster_face::ClusterIdentity;
 use super::home_assistant::{
-    HaGroupView, HaInputView, HaLampView, HaPlacementView, HaSceneView, HomeAssistantSettingsView,
+    HaGroupView, HaInputReading, HaInputView, HaLampView, HaPlacementView, HaSceneView, HomeAssistantSettingsView,
 };
 use super::limits::{GROUP_COUNT, VIRTUAL_LAMP_COUNT};
 use super::operations::OperationView;
@@ -168,7 +168,7 @@ pub trait HaPublishReadPort: Send + Sync {
     fn ha_scene_views(&self, adapter_id: u8) -> Vec<HaSceneView>;
     fn ha_lamp_view(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLampView>;
     fn ha_lamp_state(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<LightSetpoint>;
-    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<u16>;
+    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<HaInputReading>;
     fn ha_group_view(&self, adapter_id: u8, group_id: u8) -> Option<HaGroupView>;
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8>;
     fn ha_retracted_lamp_ids(&self, adapter_id: u8) -> Vec<u8>;

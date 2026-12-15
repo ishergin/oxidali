@@ -621,6 +621,11 @@ impl ColorMode {
     }
 
     #[must_use]
+    pub const fn speaks_of_a_colour(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    #[must_use]
     pub const fn needs_dt8(self) -> bool {
         matches!(self, Self::Cct | Self::Xy | Self::Rgb | Self::Rgbwaf)
     }
@@ -802,6 +807,13 @@ pub enum InputEventKind {
     Occupancy = 2,
     Position = 3,
     Illuminance = 4,
+}
+
+impl InputEventKind {
+    #[must_use]
+    pub const fn is_reading(self) -> bool {
+        matches!(self, Self::Occupancy | Self::Position | Self::Illuminance)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

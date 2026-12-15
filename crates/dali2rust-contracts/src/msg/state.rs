@@ -171,7 +171,10 @@ impl LightSetpoint {
     pub const fn dimensions(&self) -> SetpointDimensions {
         SetpointDimensions {
             level: self.states_level(),
-            color: self.states_color(),
+            color: match &self.color {
+                Some(color) => color.mode.speaks_of_a_colour(),
+                None => false,
+            },
         }
     }
 
@@ -318,7 +321,20 @@ impl Dt7SwitchingWrite {
 
 #[cfg(test)]
 mod setpoint_wire_tests {
-    use super::{LightSetpoint, PowerState};
+    use super::{ColorMode, ColorValue, LightSetpoint, PowerState};
+
+    #[test]
+    fn a_colour_made_unknown_moves_the_colour_and_a_modeless_one_does_not() {
+        let with = |mode| LightSetpoint {
+            color: Some(ColorValue { mode, color_temperature_kelvin: 4000, ..ColorValue::default() }),
+            ..LightSetpoint::default()
+        };
+        assert!(with(ColorMode::Unknown).dimensions().color);
+        assert!(!with(ColorMode::Unknown).states_color());
+        assert!(with(ColorMode::Cct).dimensions().color);
+        assert!(!with(ColorMode::None).dimensions().color);
+        assert!(!LightSetpoint::default().dimensions().color);
+    }
 
     const LEVEL: u8 = 120;
 

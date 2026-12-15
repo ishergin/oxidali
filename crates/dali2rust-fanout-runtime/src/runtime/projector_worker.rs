@@ -112,13 +112,9 @@ fn restates(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) ->
 fn restates_colour(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) -> bool {
     let colour = |body: &DaliObservedFrameEvent| {
         let mode = body.setpoint.as_ref()?.color.as_ref()?.mode;
-        speaks_of_colour(mode).then_some((mode, body.unknown_color_family))
+        mode.speaks_of_a_colour().then_some((mode, body.unknown_color_family))
     };
     colour(earlier).is_none() || colour(later) == colour(earlier)
-}
-
-fn speaks_of_colour(mode: ColorMode) -> bool {
-    mode.states_a_colour() || mode == ColorMode::Unknown
 }
 
 // IEC 62386-102 §9.4

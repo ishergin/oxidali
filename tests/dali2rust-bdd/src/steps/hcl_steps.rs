@@ -225,13 +225,13 @@ fn wait_for_frame(world: &mut DaliWorld, frame: u16) {
     );
 }
 
-// HCL-050 HCL-057 HCL-063 HCL-051 HCL-053 HCL-054 HCL-056 HCL-060 HCL-061 HCL-062 HCL-064 HCL-077 HCL-078 SYS-237 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-097 CLU-100 CLU-208
+// HCL-050 HCL-057 HCL-063 HCL-051 HCL-053 HCL-054 HCL-056 HCL-060 HCL-061 HCL-062 HCL-064 HCL-077 HCL-078 SYS-237 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-097 CLU-100 CLU-208 HCL-083
 #[given(regex = r"^the controller clock reads (\d+) minutes past midnight$")]
 async fn given_clock_reads(world: &mut DaliWorld, minutes: u64) {
     set_clock(world, minutes);
 }
 
-// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100
+// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083
 #[when(regex = r"^the scheduler has run (\d+) more ticks$")]
 async fn when_scheduler_ticks(world: &mut DaliWorld, count: u64) {
     let port = world.server_port();
@@ -284,7 +284,7 @@ async fn then_no_dapc(world: &mut DaliWorld) {
     );
 }
 
-// HCL-060 HCL-077
+// HCL-060 HCL-077 HCL-083
 #[then("some DALI frames should have reached the bus")]
 async fn then_some_frames(world: &mut DaliWorld) {
     assert!(
@@ -316,7 +316,7 @@ async fn then_override_targets_empty(world: &mut DaliWorld) {
     );
 }
 
-// HCL-078
+// HCL-078 HCL-083
 #[then(regex = r#"^HCL schedule "([^"]+)" eventually reports itself suspended$"#)]
 async fn then_override_eventually_suspended(world: &mut DaliWorld, schedule_id: String) {
     let port = world.server_port();

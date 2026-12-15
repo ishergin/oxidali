@@ -1,6 +1,6 @@
 use core::ptr;
 
-use dali2rust_contracts::msg::{fixed_text_32, fixed_text_64, FixedText32, FixedText64, InputEventKind};
+use dali2rust_contracts::msg::{fixed_text_32, fixed_text_64, FixedText32, FixedText64};
 use dali2rust_domain::registry::{CLUSTER_INPUT_DEVICES, CLUSTER_INPUT_INSTANCES, INPUT_INSTANCE_GROUPS};
 
 use crate::frame::{InputDevice, InputEvent, InputInfoElement, InputInstance, InputOwner};
@@ -276,7 +276,7 @@ impl InputSet {
 }
 
 pub(crate) const fn carries_value(event: &InputEvent) -> bool {
-    !matches!(event.kind, InputEventKind::Button | InputEventKind::Generic)
+    event.kind.is_reading()
 }
 
 fn held_owner(owner: &InputOwner<'_>) -> HeldOwner {

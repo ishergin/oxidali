@@ -170,7 +170,16 @@ async fn when_foreign_dt8_xy_observed(world: &mut DaliWorld, x: f64, y: f64, sho
     inject_dt8_write(world, short, raw_x, DT8_SET_TEMPORARY_X_COORDINATE_OPCODE);
     inject_dt8_write(world, short, raw_y, DT8_SET_TEMPORARY_Y_COORDINATE_OPCODE);
     inject_forward16(world, [ENABLE_DEVICE_TYPE, DT8_DEVICE_TYPE]);
-    inject_forward16(world, [(short << 1) | 1, DT8_ACTIVATE_OPCODE]);
+    inject_forward16(world, [command_address(short), DT8_ACTIVATE_OPCODE]);
+}
+
+// HCL-083
+#[when(regex = r"^a foreign DT8 x-only write of (\d+\.\d+) for short address (\d+) is observed on the bus$")]
+async fn when_foreign_dt8_x_only_observed(world: &mut DaliWorld, x: f64, short: u8) {
+    let raw_x = (x * XY_RAW_FULL_SCALE).round() as u16;
+    inject_dt8_write(world, short, raw_x, DT8_SET_TEMPORARY_X_COORDINATE_OPCODE);
+    inject_forward16(world, [ENABLE_DEVICE_TYPE, DT8_DEVICE_TYPE]);
+    inject_forward16(world, [command_address(short), DT8_ACTIVATE_OPCODE]);
 }
 
 fn inject_dt8_rgb_activation(world: &mut DaliWorld, address: u8, rgb: [u8; 3]) {

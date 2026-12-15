@@ -54,6 +54,7 @@ dali2rust_contracts::dispatch_bus_events! {
         publish_input_event(out, body);
     },
     InputDeviceChangedEvent(body) => {
+        out.session.heard.forget_device(body.adapter_id, body.short_address);
         republish_input_configs(out, body.adapter_id, body.short_address);
     },
     PhysicalDeviceChangedEvent(body) => {
@@ -139,7 +140,6 @@ pub(super) fn drain_bus(
 ) -> bool {
     let mut touched: HashSet<u8> = HashSet::new();
     let mut running = true;
-    out.session.events.next_turn();
     follow_retain(out);
     loop {
         running &= intake(ev_rx, burst, out.ports);

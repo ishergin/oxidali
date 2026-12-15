@@ -26,7 +26,6 @@ pub(super) struct DiscoveryJob {
     published: u16,
     failed: u16,
     pub(super) workflow: Option<u64>,
-    begun: Option<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -89,7 +88,7 @@ fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, wo
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
     pending.reverse();
-    DiscoveryJob { pending, gate, published: 0, failed: 0, workflow, begun: None }
+    DiscoveryJob { pending, gate, published: 0, failed: 0, workflow }
 }
 
 fn plan_states(port: &dyn HaPublishReadPort, adapter_id: u8) -> Vec<(u8, Step)> {
@@ -139,7 +138,6 @@ pub(super) fn advance_job(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {
 
 #[inline(never)]
 fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
-    let begun = *job.begun.get_or_insert(out.session.events.turn());
     for _ in 0..DISCOVERY_BATCH {
         let Some((adapter_id, step)) = job.pending.pop() else {
             return true;
@@ -149,7 +147,6 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
                 let announced = announce(out, adapter_id, entity, job.gate);
                 tally(out.ports, job, announced);
             }
-            Step::State(entity) if out.session.events.stated_since((adapter_id, entity), begun) => {}
             Step::State(entity) => republish_state(out, adapter_id, entity, state_gate(job.gate)),
         }
     }

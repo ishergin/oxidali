@@ -9,8 +9,10 @@ use dali2rust_platform::mqtt::{
 };
 
 use dali2rust_contracts::msg::HaHome;
+use dali2rust_domain::registry::HaInputReading;
+use dali2rust_platform::liveness::elapsed_ms;
 
-use crate::runtime::discovery::EntityKey;
+use crate::runtime::discovery::{Entity, EntityKey};
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
@@ -106,7 +108,7 @@ pub(super) struct Session {
     pub(super) replan: bool,
     pub(super) said_retain: Option<bool>,
     pub(super) restate: bool,
-    pub(super) events: EventClock,
+    pub(super) heard: HeardReadings,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) face_memory: Option<FaceMemory>,
@@ -114,27 +116,38 @@ pub(super) struct Session {
     pub(super) proof: Option<Proof>,
 }
 
-#[derive(Default)]
-pub(super) struct EventClock {
-    turn: u64,
-    stated: HashMap<EntityKey, u64>,
+const HEARD_LIFETIME_MS: u32 = 60_000;
+
+#[derive(Clone, Copy)]
+pub(super) struct Heard {
+    pub(super) value: u16,
+    pub(super) at_mono_ms: u32,
 }
 
-impl EventClock {
-    pub(super) fn next_turn(&mut self) {
-        self.turn = self.turn.wrapping_add(1);
+#[derive(Default)]
+pub(super) struct HeardReadings {
+    readings: HashMap<EntityKey, Heard>,
+}
+
+impl HeardReadings {
+    pub(super) fn note(&mut self, key: EntityKey, heard: Heard) {
+        self.readings.insert(key, heard);
     }
 
-    pub(super) fn turn(&self) -> u64 {
-        self.turn
+    pub(super) fn forget_device(&mut self, adapter_id: u8, short_address: u8) {
+        self.readings.retain(|(adapter, entity), _| {
+            *adapter != adapter_id || !matches!(entity, Entity::Input(short, _) if *short == short_address)
+        });
     }
 
-    pub(super) fn note_stated(&mut self, key: EntityKey) {
-        self.stated.insert(key, self.turn);
+    pub(super) fn forget_older_than_a_lag(&mut self, now_ms: u32) {
+        self.readings.retain(|_, heard| now_ms.wrapping_sub(heard.at_mono_ms) <= HEARD_LIFETIME_MS);
     }
 
-    pub(super) fn stated_since(&self, key: EntityKey, turn: u64) -> bool {
-        self.stated.get(&key).is_some_and(|&said| said >= turn)
+    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>) -> Option<u16> {
+        let heard = self.readings.get(&key)?;
+        let newer = stored.is_none_or(|reading| elapsed_ms(heard.at_mono_ms, reading.at_mono_ms) > 0);
+        newer.then_some(heard.value)
     }
 }
 
@@ -160,7 +173,7 @@ impl Session {
             replan,
             said_retain,
             restate,
-            events: _,
+            heard,
             role,
             face,
             face_memory,
@@ -171,6 +184,7 @@ impl Session {
         *subscriptions = Subscriptions::default();
         *filters = BridgeFilters::of(topics);
         *rule_topics = RuleFollow::default();
+        *heard = HeardReadings::default();
         announced.clear();
         retracted.clear();
         homes.clear();
@@ -256,7 +270,44 @@ pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView,
 mod tests {
     use super::*;
     use crate::client::{MockMqttClient, MockMqttHandle};
+    use dali2rust_platform::liveness::HALF_CLOCK_MS;
     use std::sync::Arc;
+
+    const HEARD_AT_MS: u32 = 1_000;
+
+    fn heard_at(at_mono_ms: u32) -> HeardReadings {
+        let mut heard = HeardReadings::default();
+        heard.note((0, Entity::Input(5, 0)), Heard { value: 7, at_mono_ms });
+        heard
+    }
+
+    fn applied_at(at_ms: u32) -> Option<HaInputReading> {
+        Some(HaInputReading { value: 3, at_mono_ms: at_ms })
+    }
+
+    #[test]
+    fn a_heard_reading_outranks_only_an_older_applied_one() {
+        let heard = heard_at(HEARD_AT_MS);
+        let key = (0, Entity::Input(5, 0));
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS - 1)), Some(7));
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS)), None, "the registry applied it");
+        assert_eq!(heard.newer_than(key, applied_at(HEARD_AT_MS + 1)), None, "the registry is later");
+        assert_eq!(heard.newer_than(key, None), Some(7), "the registry holds no reading");
+        assert_eq!(heard.newer_than((0, Entity::Input(5, 1)), None), None, "another instance");
+    }
+
+    #[test]
+    fn a_heard_reading_is_forgotten_once_older_than_the_registry_may_lag() {
+        let key = (0, Entity::Input(5, 0));
+        let mut heard = heard_at(HEARD_AT_MS);
+        heard.forget_older_than_a_lag(HEARD_AT_MS + HEARD_LIFETIME_MS);
+        assert_eq!(heard.newer_than(key, None), Some(7), "still within the lag");
+        heard.forget_older_than_a_lag(HEARD_AT_MS + HEARD_LIFETIME_MS + 1);
+        assert_eq!(heard.newer_than(key, None), None, "past the lag");
+        let mut heard = heard_at(HEARD_AT_MS);
+        heard.forget_older_than_a_lag(HEARD_AT_MS.wrapping_add(HALF_CLOCK_MS).wrapping_add(1));
+        assert_eq!(heard.newer_than(key, None), None, "past half the clock");
+    }
 
     fn settings() -> HomeAssistantSettingsView {
         HomeAssistantSettingsView {
