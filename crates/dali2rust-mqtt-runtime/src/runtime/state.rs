@@ -126,10 +126,14 @@ fn republish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group_id: u8, gate
 }
 
 fn republish_input_state(out: &mut HaOut<'_>, adapter_id: u8, (short_address, instance_number): (u8, u8), gate: StateGate) {
-    let Some(payload) = input_reading(out.ports.read_port.as_ref(), adapter_id, short_address, instance_number) else {
+    let key = (adapter_id, Entity::Input(short_address, instance_number));
+    let heard = out.session.heard.payload(key);
+    let Some(payload) =
+        heard.or_else(|| input_reading(out.ports.read_port.as_ref(), adapter_id, short_address, instance_number))
+    else {
         return;
     };
-    publish_state(out, (adapter_id, Entity::Input(short_address, instance_number)), &payload, gate);
+    publish_state(out, key, &payload, gate);
 }
 
 fn input_reading(port: &dyn HaPublishReadPort, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<String> {
@@ -216,6 +220,9 @@ pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &DaliInputEventObse
         return;
     };
     let key = (body.registry_adapter_id, Entity::Input(short_address, instance_number));
+    if body.typed != InputEventKind::Button {
+        out.session.heard.note(key, body.typed, body.typed_value);
+    }
     if !out.session.is_announced(key) {
         republish_input_configs(out, key.0, short_address);
     }
@@ -225,8 +232,8 @@ pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &DaliInputEventObse
     if body.typed == InputEventKind::Button {
         let topic = out.topics.input_state_topic(key.0, short_address, instance_number);
         out.publish(&topic, &payload, false);
-    } else if publish_state(out, key, &payload, StateGate::Always) {
-        out.session.events.note_stated(key);
+    } else {
+        publish_state(out, key, &payload, StateGate::Always);
     }
 }
 

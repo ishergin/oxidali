@@ -289,6 +289,12 @@ fn exposing(settings: HomeAssistantSettingsView) -> Arc<StubSettings> {
     StubSettings::new(HomeAssistantSettingsView { expose_input_devices: true, ..settings })
 }
 
+fn assert_no_older_after_newer(texts: &[String]) {
+    let first_off = texts.iter().position(|text| text == "OFF").expect("the vacancy was published");
+    assert_eq!(texts[0], "ON", "{texts:?}");
+    assert!(texts[first_off..].iter().all(|text| text == "OFF"), "an older reading followed the vacancy: {texts:?}");
+}
+
 fn texts_on(h: &Harness, topic: &str) -> Vec<String> {
     h.mock.published_on(topic).iter().map(|m| String::from_utf8_lossy(&m.payload).into_owned()).collect()
 }
@@ -383,7 +389,7 @@ fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
     wait_until(move || mock.published().iter().filter(|m| m.topic.ends_with("/config")).count() > before, WAIT);
     publish_event(&h, occupancy_frame(VACANT));
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the fresher event");
+    assert_no_older_after_newer(&texts_on(&h, OCCUPANCY_STATE));
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
 }
 
@@ -422,9 +428,12 @@ fn a_vacancy_drained_with_a_retain_flip_outlives_the_older_reading_the_restate_r
     recv_event_matching(&h.ev_obs_rx, WAIT, is_vacancy);
     drop(parked);
     wait_for_publish(&h, LIGHT_STATE, 2, WAIT);
+    wait_for_publish(&h, OCCUPANCY_STATE, 3, WAIT);
     let mock = Arc::clone(&h.mock);
-    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 2, QUIET));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the restate gave way to the event drained with the flip");
+    assert!(remains_false_for(move || mock.published_on(OCCUPANCY_STATE).len() > 3, QUIET));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the restate said what the event drained with the flip said");
+    let last = h.mock.published_on(OCCUPANCY_STATE).last().cloned().expect("restated");
+    assert!(!last.retain, "the restate says the sensor under the new flag");
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
 }
 
@@ -440,8 +449,20 @@ fn a_vacancy_drained_ahead_of_a_manual_republish_outlives_the_older_reading_it_r
     recv_command_matching(&h.cmd_rx, WAIT, is_republish);
     drop(parked);
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
-    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF"], "the republish gave way to the event drained just before it");
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the republish said what the event drained just before it said");
     assert_eq!(texts_on(&h, LIGHT_STATE), [LUX.to_string(), LUX.to_string()], "and restated the rest");
+}
+
+#[test]
+fn a_vacancy_the_registry_has_not_applied_outlives_a_republish_begun_turns_later() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the republish said what the event said, not the registry's older reading");
 }
 
 const MANY_LAMPS: core::ops::Range<u8> = 10..40;

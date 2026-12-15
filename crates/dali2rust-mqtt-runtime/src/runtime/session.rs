@@ -2,13 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
-use dali2rust_views::ha::HaTopics;
+use dali2rust_views::ha::{input_event_state_payload, HaTopics};
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{
     MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig, MqttSubAck,
 };
 
-use dali2rust_contracts::msg::HaHome;
+use dali2rust_contracts::msg::{HaHome, InputEventKind};
 
 use crate::runtime::discovery::EntityKey;
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
@@ -106,7 +106,7 @@ pub(super) struct Session {
     pub(super) replan: bool,
     pub(super) said_retain: Option<bool>,
     pub(super) restate: bool,
-    pub(super) events: EventClock,
+    pub(super) heard: HeardReadings,
     pub(super) role: Role,
     pub(super) face: Option<Box<FaceSync>>,
     pub(super) face_memory: Option<FaceMemory>,
@@ -115,26 +115,18 @@ pub(super) struct Session {
 }
 
 #[derive(Default)]
-pub(super) struct EventClock {
-    turn: u64,
-    stated: HashMap<EntityKey, u64>,
+pub(super) struct HeardReadings {
+    readings: HashMap<EntityKey, (InputEventKind, u16)>,
 }
 
-impl EventClock {
-    pub(super) fn next_turn(&mut self) {
-        self.turn = self.turn.wrapping_add(1);
+impl HeardReadings {
+    pub(super) fn note(&mut self, key: EntityKey, kind: InputEventKind, value: u16) {
+        self.readings.insert(key, (kind, value));
     }
 
-    pub(super) fn turn(&self) -> u64 {
-        self.turn
-    }
-
-    pub(super) fn note_stated(&mut self, key: EntityKey) {
-        self.stated.insert(key, self.turn);
-    }
-
-    pub(super) fn stated_since(&self, key: EntityKey, turn: u64) -> bool {
-        self.stated.get(&key).is_some_and(|&said| said >= turn)
+    pub(super) fn payload(&self, key: EntityKey) -> Option<String> {
+        let (kind, value) = *self.readings.get(&key)?;
+        input_event_state_payload(kind, value)
     }
 }
 
@@ -160,7 +152,7 @@ impl Session {
             replan,
             said_retain,
             restate,
-            events: _,
+            heard: _,
             role,
             face,
             face_memory,

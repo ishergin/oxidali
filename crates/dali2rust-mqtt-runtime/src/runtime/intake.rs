@@ -139,7 +139,6 @@ pub(super) fn drain_bus(
 ) -> bool {
     let mut touched: HashSet<u8> = HashSet::new();
     let mut running = true;
-    out.session.events.next_turn();
     follow_retain(out);
     loop {
         running &= intake(ev_rx, burst, out.ports);
