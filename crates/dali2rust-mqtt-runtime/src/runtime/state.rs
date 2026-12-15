@@ -12,7 +12,7 @@ use crate::runtime::discovery::{announce, input_entities, input_view, Entity, En
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
-use crate::runtime::session::{PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
+use crate::runtime::session::{Heard, PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 
 pub(super) fn publish_runtime_state(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent) {
     if let Some(lamp_id) = body.virtual_lamp_id {
@@ -127,20 +127,23 @@ fn republish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group_id: u8, gate
 
 fn republish_input_state(out: &mut HaOut<'_>, adapter_id: u8, (short_address, instance_number): (u8, u8), gate: StateGate) {
     let key = (adapter_id, Entity::Input(short_address, instance_number));
-    let heard = out.session.heard.payload(key);
-    let Some(payload) =
-        heard.or_else(|| input_reading(out.ports.read_port.as_ref(), adapter_id, short_address, instance_number))
-    else {
+    let Some(payload) = input_reading(out, key) else {
         return;
     };
     publish_state(out, key, &payload, gate);
 }
 
-fn input_reading(port: &dyn HaPublishReadPort, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<String> {
+fn input_reading(out: &HaOut<'_>, key: EntityKey) -> Option<String> {
+    let (adapter_id, Entity::Input(short_address, instance_number)) = key else {
+        return None;
+    };
+    let port: &dyn HaPublishReadPort = out.ports.read_port.as_ref();
     let view = port.ha_input_view(adapter_id, short_address)?;
     let instance_type = view.instances.iter().find(|i| i.instance_number == instance_number)?.instance_type?;
-    let reading = port.ha_input_state(adapter_id, short_address, instance_number)?;
-    input_reading_state_payload(instance_type, reading)
+    let stored = port.ha_input_state(adapter_id, short_address, instance_number);
+    let heard = out.session.heard.newer_than(key, stored);
+    let value = heard.or(stored.map(|reading| reading.value))?;
+    input_reading_state_payload(instance_type, value)
 }
 
 fn republish_select_state(out: &mut HaOut<'_>, adapter_id: u8, gate: StateGate) {
@@ -216,13 +219,11 @@ pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
 
 #[inline(never)]
 pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &DaliInputEventObservedEvent) {
+    note_heard(out, body);
     let Some((short_address, instance_number, payload)) = exposed_input_event(out, body) else {
         return;
     };
     let key = (body.registry_adapter_id, Entity::Input(short_address, instance_number));
-    if body.typed != InputEventKind::Button {
-        out.session.heard.note(key, body.typed, body.typed_value);
-    }
     if !out.session.is_announced(key) {
         republish_input_configs(out, key.0, short_address);
     }
@@ -235,6 +236,18 @@ pub(super) fn publish_input_event(out: &mut HaOut<'_>, body: &DaliInputEventObse
     } else {
         publish_state(out, key, &payload, StateGate::Always);
     }
+}
+
+fn note_heard(out: &mut HaOut<'_>, body: &DaliInputEventObservedEvent) {
+    let (Some(short_address), Some(instance_number)) = (body.short_address, body.instance_number) else {
+        return;
+    };
+    if body.typed == InputEventKind::Button {
+        return;
+    }
+    let key = (body.registry_adapter_id, Entity::Input(short_address, instance_number));
+    let heard = Heard { value: body.typed_value, at_mono_ms: body.observed_at_mono_ms };
+    out.session.heard.note(key, heard);
 }
 
 #[inline(never)]

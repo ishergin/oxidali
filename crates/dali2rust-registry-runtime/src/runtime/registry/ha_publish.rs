@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ClusterPlacementEntity, ColorMode, LightSetpoint, PowerState};
 use dali2rust_domain::dali::device::MAX_ARC_POWER_LEVEL;
 use dali2rust_domain::registry::{
-    ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputView, HaLampView,
+    ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputReading, HaInputView, HaLampView,
     HaPlacementView, HaPublishReadPort, HaSceneView,
 };
 use dali2rust_platform::small_sort::insertion_sort_by;
@@ -198,10 +198,12 @@ impl HaPublishReadPort for RegistryStore {
         g.physical_devices.get(&(adapter_id, short)).map(|rec| light_setpoint_from_physical_record(rec))
     }
 
-    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<u16> {
+    fn ha_input_state(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<HaInputReading> {
         let g = self.read_inner();
         let record = g.input_devices.get(&(adapter_id, short_address))?;
-        record.instances.iter().find(|instance| instance.instance_number == instance_number)?.input_value
+        let instance = record.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+        let value = instance.input_value?;
+        Some(HaInputReading { value, at_mono_ms: instance.last_event_mono_ms })
     }
 
     fn ha_lamp_ids_for_short(&self, adapter_id: u8, short_address: u8) -> Vec<u8> {

@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, DaliInputEventObservedEvent, InputEventKind, LightSetpoint,
-    OperationWorkerSignal, VirtualLampChangedEvent,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, DaliInputEventObservedEvent, InputDeviceChangedEvent,
+    InputEventKind, LightSetpoint, OperationWorkerSignal, VirtualLampChangedEvent,
 };
 use dali2rust_domain::dali::dev103::instance_type::{LIGHT_SENSOR, OCCUPANCY, PUSH_BUTTON};
 use dali2rust_domain::registry::{
-    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputView, HaLampView, HaSceneView,
+    CapabilityFlagsView, HaGroupStateView, HaGroupView, HaInputInstanceView, HaInputReading, HaInputView, HaLampView,
+    HaSceneView,
     HomeAssistantSettingsView,
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
@@ -379,7 +380,7 @@ fn a_vacancy_heard_during_the_announcements_outlives_the_older_reading_the_plan_
 }
 
 #[test]
-fn a_manual_republish_gives_way_to_a_reading_an_event_stated_after_it_began() {
+fn a_manual_republish_never_says_an_older_reading_after_an_event_heard_while_it_runs() {
     let port = sensed_lamp();
     let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
     wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
@@ -464,6 +465,34 @@ fn a_vacancy_the_registry_has_not_applied_outlives_a_republish_begun_turns_later
     recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
     assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "OFF"], "the republish said what the event said, not the registry's older reading");
 }
+
+#[test]
+fn a_republish_says_the_registry_reading_when_it_applied_an_event_the_bridge_never_heard() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    port.set_input_reading_at(SENSOR, 0, HaInputReading { value: OCCUPIED, at_mono_ms: Some(LATER_EVENT_MS) });
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the registry's later event outranks the older one heard");
+}
+
+#[test]
+fn a_reading_heard_from_a_replaced_device_is_forgotten() {
+    let port = sensed_lamp();
+    let h = spawn_bridge(exposing(enabled_settings()), Arc::clone(&port));
+    wait_for_publish(&h, LIGHT_STATE, 1, WAIT);
+    publish_event(&h, occupancy_frame(VACANT));
+    wait_for_publish(&h, OCCUPANCY_STATE, 2, WAIT);
+    publish_event(&h, registry_event(InputDeviceChangedEvent { adapter_id: 0, short_address: SENSOR }));
+    h.request_republish(REPUBLISH_RUN);
+    recv_event_matching(&h.ev_obs_rx, WAIT, |payload| is_terminal(payload, REPUBLISH_RUN));
+    assert_eq!(texts_on(&h, OCCUPANCY_STATE), ["ON", "OFF", "ON"], "the replaced device's reading is the registry's");
+}
+
+const LATER_EVENT_MS: u32 = 2;
 
 const MANY_LAMPS: core::ops::Range<u8> = 10..40;
 

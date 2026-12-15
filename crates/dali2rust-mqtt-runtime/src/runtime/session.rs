@@ -2,15 +2,17 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
-use dali2rust_views::ha::{input_event_state_payload, HaTopics};
+use dali2rust_views::ha::HaTopics;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{
     MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig, MqttSubAck,
 };
 
-use dali2rust_contracts::msg::{HaHome, InputEventKind};
+use dali2rust_contracts::msg::HaHome;
+use dali2rust_domain::registry::HaInputReading;
+use dali2rust_platform::liveness::elapsed_ms;
 
-use crate::runtime::discovery::EntityKey;
+use crate::runtime::discovery::{Entity, EntityKey};
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
@@ -114,19 +116,33 @@ pub(super) struct Session {
     pub(super) proof: Option<Proof>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Heard {
+    pub(super) value: u16,
+    pub(super) at_mono_ms: u32,
+}
+
 #[derive(Default)]
 pub(super) struct HeardReadings {
-    readings: HashMap<EntityKey, (InputEventKind, u16)>,
+    readings: HashMap<EntityKey, Heard>,
 }
 
 impl HeardReadings {
-    pub(super) fn note(&mut self, key: EntityKey, kind: InputEventKind, value: u16) {
-        self.readings.insert(key, (kind, value));
+    pub(super) fn note(&mut self, key: EntityKey, heard: Heard) {
+        self.readings.insert(key, heard);
     }
 
-    pub(super) fn payload(&self, key: EntityKey) -> Option<String> {
-        let (kind, value) = *self.readings.get(&key)?;
-        input_event_state_payload(kind, value)
+    pub(super) fn forget_device(&mut self, adapter_id: u8, short_address: u8) {
+        self.readings.retain(|(adapter, entity), _| {
+            *adapter != adapter_id || !matches!(entity, Entity::Input(short, _) if *short == short_address)
+        });
+    }
+
+    pub(super) fn newer_than(&self, key: EntityKey, stored: Option<HaInputReading>) -> Option<u16> {
+        let heard = self.readings.get(&key)?;
+        let applied_at = stored.and_then(|reading| reading.at_mono_ms);
+        let newer = applied_at.is_none_or(|at_ms| elapsed_ms(heard.at_mono_ms, at_ms) > 0);
+        newer.then_some(heard.value)
     }
 }
 
