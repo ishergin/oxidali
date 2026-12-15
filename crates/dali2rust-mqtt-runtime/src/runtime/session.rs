@@ -11,8 +11,6 @@ use dali2rust_platform::mqtt::{
 use dali2rust_contracts::msg::HaHome;
 use dali2rust_domain::registry::HaInputReading;
 use dali2rust_platform::liveness::elapsed_ms;
-#[cfg(test)]
-use dali2rust_platform::liveness::HALF_CLOCK_MS;
 
 use crate::runtime::discovery::{Entity, EntityKey};
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
@@ -272,6 +270,7 @@ pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView,
 mod tests {
     use super::*;
     use crate::client::{MockMqttClient, MockMqttHandle};
+    use dali2rust_platform::liveness::HALF_CLOCK_MS;
     use std::sync::Arc;
 
     const HEARD_AT_MS: u32 = 1_000;
