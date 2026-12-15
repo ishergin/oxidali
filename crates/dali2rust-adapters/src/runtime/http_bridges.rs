@@ -412,7 +412,7 @@ declare_counter_mapping! {
     }
 
     stats_websocket_dto(c: WsCounters) -> StatsWebSocketDto {
-        clients, events_sent_total, events_dropped_total,
+        clients, events_sent_total, events_dropped_total, send_failures_total,
     }
 
     stats_backward_dto(c: dali2rust_platform::dali::PhySnifferCounters) -> StatsDaliBackwardDto {

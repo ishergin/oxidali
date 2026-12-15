@@ -32,6 +32,13 @@ Feature: WebSocket backpressure and client accounting
     And the diagnostics websocket counter "events_sent_total" should be at least 1
     And the diagnostics websocket counter "clients" should be 1
 
+  @id:WS-062
+  Scenario: The stats report has a field for frames a client socket refused
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "virtual_lamps"
+    Then the JSON pointer "/websocket/send_failures_total" at "/api/v1/stats" should eventually be "0"
+    And the JSON pointer "/websocket/clients" at "/api/v1/stats" should eventually be "1"
+
   @id:WS-046
   Scenario: Coalescing is invisible: final state on both channels, no drop notice
     Given a golden control-gear discovery script for short address 0
