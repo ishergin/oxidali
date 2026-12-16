@@ -525,6 +525,30 @@ export function Switch({ on, onToggle, disabled }: { on: boolean; onToggle: () =
   )
 }
 
+export function TriSwitch({
+  on,
+  set,
+  disabled,
+}: {
+  on: boolean | null
+  set: (enabled: boolean) => void
+  disabled?: boolean
+}) {
+  if (on !== null) return <Switch on={on} onToggle={() => set(!on)} disabled={disabled} />
+  return (
+    <span
+      class="switch unknown"
+      role="group"
+      aria-label="State never read: disable or enable"
+      title="Nothing proved this state: the left half disables, the right half enables"
+    >
+      <button class="half lo" aria-label="Disable" disabled={disabled} onClick={() => set(false)} />
+      <button class="half hi" aria-label="Enable" disabled={disabled} onClick={() => set(true)} />
+      <span class="knob" />
+    </span>
+  )
+}
+
 export function BitChips({
   value,
   bits,

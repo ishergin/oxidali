@@ -407,6 +407,14 @@ tr.editor-row td { background: var(--accent-soft); padding: 10px 12px; }
   background: var(--text-faint); transition: left .15s; }
 .switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.unknown { background: transparent; border-style: dashed; border-color: var(--text-muted);
+  cursor: default; }
+.switch.unknown .knob { left: 9px; background: var(--text-muted); pointer-events: none; }
+.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer; }
+.switch .half.lo { left: 0; }
+.switch .half.hi { right: 0; }
+.switch .half:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 .strip { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px; display: flex; align-items: center; gap: 18px; margin-bottom: 16px; flex-wrap: wrap; }
