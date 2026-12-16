@@ -6,6 +6,7 @@ import type {
   ClusterStatus,
 } from '../api/types.js'
 import { ageText } from './cluster-view.js'
+import { carriesInputValue, eventCode } from './input-event-view.js'
 import type { RuleTarget } from '../rule-handoff.js'
 
 export type NodeRead =
@@ -74,9 +75,6 @@ export interface NodeGroup {
 }
 
 const SENSOR_EVENTS: ReadonlySet<string> = new Set(['illuminance', 'position'])
-const VALUE_TYPES: ReadonlySet<string> = new Set(['light_sensor', 'absolute_input'])
-const CODE_DIGITS = 3
-const HEX = 16
 
 const TYPE_NAMES: Record<string, string> = {
   generic: 'generic',
@@ -120,23 +118,19 @@ export function typeName(name: string | null): string {
   return TYPE_NAMES[name] ?? name.replace(/_/g, ' ')
 }
 
-function codeText(info: number): string {
-  return `code 0x${info.toString(HEX).toUpperCase().padStart(CODE_DIGITS, '0')}`
-}
-
 function liveShown(live: LiveEvent): LastShown {
-  if (live.event === null) return { kind: 'code', code: codeText(live.info) }
+  if (live.event === null) return { kind: 'code', code: eventCode(live.info) }
   if (SENSOR_EVENTS.has(live.event)) return { kind: 'named', text: String(live.value) }
   return { kind: 'named', text: live.event.replace(/_/g, ' ') }
 }
 
 function restShown(inst: ClusterInputInstance): LastShown {
   const rt = inst.runtime
-  const valued = inst.instance_type_name !== null && VALUE_TYPES.has(inst.instance_type_name)
+  const valued = carriesInputValue(inst.instance_type_name)
   if (valued && rt.input_value !== null) return { kind: 'named', text: String(rt.input_value) }
   if (rt.last_event_info === null) return { kind: 'none' }
   if (rt.last_event !== null && !SENSOR_EVENTS.has(rt.last_event)) return { kind: 'named', text: rt.last_event.replace(/_/g, ' ') }
-  return { kind: 'code', code: codeText(rt.last_event_info) }
+  return { kind: 'code', code: eventCode(rt.last_event_info) }
 }
 
 function liveWins(live: LiveEvent | undefined, inst: ClusterInputInstance, readAt: number): live is LiveEvent {

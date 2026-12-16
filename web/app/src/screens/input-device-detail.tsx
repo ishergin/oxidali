@@ -16,6 +16,7 @@ import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
+import { carriesInputValue, eventCode } from './input-event-view'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
 
@@ -140,6 +141,7 @@ function Row({
   title,
   hint,
   controls,
+  below,
   children,
   prov,
 }: {
@@ -147,17 +149,20 @@ function Row({
   title?: string
   hint?: string
   controls?: boolean
+  below?: boolean
   children: preact.ComponentChildren
   prov?: ReadValue<unknown> | null
 }) {
+  const sourced = prov !== undefined
+  const shape = below ? ' below' : controls ? ' controls' : ''
   return (
-    <div class={controls ? 'attr controls' : 'attr'}>
+    <div class={`attr${shape}${controls && sourced ? ' srccol' : ''}`}>
       <span class="k" title={title}>
         {k}
         {hint && <span class="rowhint">{hint}</span>}
       </span>
       <span class="v">{children}</span>
-      {controls || prov === undefined ? <span /> : <Prov v={prov ?? undefined} />}
+      {sourced ? <Prov v={prov ?? undefined} /> : <span />}
     </div>
   )
 }
@@ -281,30 +286,36 @@ function InstancePanel({
             <span class="unit">bit</span>
           </Row>
         )}
-        {isButton && filter !== null && (
+        {isButton && (
           <Row
-            controls
+            below
             k="Events sent"
             title="A rule bound to a disabled event can never fire."
             hint="double_press delays every single click by 0.2–2 s"
+            prov={inst.event_filter}
           >
-            <span class="evs">
-              {FILTER_BITS.map(({ bit, label }) => (
-                <button
-                  key={label}
-                  class={`ev ${((filter[0] ?? 0) >> bit) & 1 ? 'on' : 'off'}`}
-                  onClick={() => toggleBit(bit)}
-                >
-                  {label}
-                </button>
-              ))}
-            </span>
+            {filter === null ? (
+              <span class="faint">—</span>
+            ) : (
+              <span class="evs">
+                {FILTER_BITS.map(({ bit, label }) => (
+                  <button
+                    key={label}
+                    class={`ev ${((filter[0] ?? 0) >> bit) & 1 ? 'on' : 'off'}`}
+                    onClick={() => toggleBit(bit)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </span>
+            )}
           </Row>
         )}
         <Row
           controls
           k="Instance groups"
           title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches. 0..31; anything else the device discards in silence."
+          prov={inst.instance_groups[0]}
         >
           <span class="gsel">
             {inst.instance_groups.map((g, slot) => (
@@ -316,7 +327,6 @@ function InstancePanel({
                 onCommit={(raw: string) => commitGroup(raw, slot)}
               />
             ))}
-            <Prov v={inst.instance_groups[0]} />
           </span>
         </Row>
         <Row
@@ -360,6 +370,7 @@ function InstancePanel({
         </Row>
       </Card>
 
+      {isButton && (
       <Card title="Timing">
         {timerRow(
           0,
@@ -394,13 +405,35 @@ function InstancePanel({
           'T_stuck',
           'How long a held button counts as stuck before the panel reports it, in seconds (5–255). A stuck button is a fault the panel announces, not an event to act on.',
         )}
+      </Card>
+      )}
+
+      <Card title="Activity">
         <Row k="Events seen" title="Since this controller booted.">
           <span class="mono">{inst.runtime.event_count}</span>
           <span class="unit" />
         </Row>
-        {inst.runtime.last_event_at_ms !== null && (
-          <Row k="Last event">
-            <span class="mono">{ago(inst.runtime.last_event_at_ms)}</span>
+        <Row
+          controls
+          k="Last event"
+          title="The event code this instance last sent, as the device numbered it. 103 names an event by its instance type and this code together, and the detail resource carries the code alone."
+        >
+          {inst.runtime.last_event_info !== null && (
+            <span class="mono faint">{eventCode(inst.runtime.last_event_info)}</span>
+          )}
+          <span class="mono">
+            {inst.runtime.last_event_at_ms === null ? '—' : ago(inst.runtime.last_event_at_ms)}
+          </span>
+          <span class="unit" />
+        </Row>
+        {carriesInputValue(inst.instance_type_name) && (
+          <Row
+            k="Input value"
+            title="The reading this instance last reported, in the units of its own part — raw, at the resolution above, not a percentage."
+          >
+            <span class="mono">
+              {inst.runtime.input_value === null ? '—' : inst.runtime.input_value}
+            </span>
             <span class="unit" />
           </Row>
         )}
