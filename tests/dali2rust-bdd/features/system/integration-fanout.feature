@@ -130,6 +130,43 @@ Feature: State-fanout integration for api and sniffer sources
     When a foreign DT8 RGB write of 254 255 20 for group 7 is observed on the bus
     Then the virtual lamp 1 runtime colour should eventually be unknown
 
+  @id:SYS-260
+  Scenario: A foreign colour temperature set from DTR frames the controller did not see leaves the colour unknown
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When a foreign DT8 CCT 4000K write for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 4000K
+    When a foreign DT8 colour temperature write without its DTR frames for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime colour should eventually be unknown
+
+  @id:SYS-261
+  Scenario: A DTR frame the controller missed is not taken from an earlier write
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When a foreign DT8 CCT 4000K write for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 4000K
+    When a foreign DT8 CCT 2500K write whose DTR1 frame was lost for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime colour should eventually be unknown
+
+  @id:SYS-262
+  Scenario: A colour temperature write whose DTR the master reads back is still decoded
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When a foreign DT8 CCT 2500K write verified by QUERY CONTENT DTR for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 2500K
+
+  @id:SYS-263
+  Scenario: A colour temperature nobody can read keeps the colour of a group member without colour temperature
+    Given adapter 0 has a discovered and bound virtual lamp 1 with RGBWAF channels only
+    And adapter 0 desired membership includes virtual lamp 1 in group 7
+    And a DALI mock transport with no response
+    And adapter 0 group add for short 0 group 7 is scripted
+    When I send a POST request to "/api/v1/adapters/0/groups/apply"
+    Then the last operation eventually succeeds
+    When a foreign DT8 RGB write of 254 10 20 for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime rgb should eventually be 255 55 79
+    When a foreign DT8 colour temperature write without its DTR frames for group 7 is observed on the bus
+    And a foreign DAPC frame for short address 0 level 100 is observed on the bus
+    Then the virtual lamp 1 runtime level should eventually be 100
+    And the virtual lamp 1 runtime rgb should eventually be 255 55 79
+
   @id:SYS-217
   Scenario: A sniffer-observed DAPC keeps runtime status it never observed
     Given a golden control-gear discovery script for short address 0

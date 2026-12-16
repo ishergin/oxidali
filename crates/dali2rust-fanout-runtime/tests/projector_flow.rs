@@ -2129,6 +2129,7 @@ fn each_family_of_an_unknown_colour_reaches_exactly_the_members_that_take_it() {
         (ColorFamily::Xy, vec![3u8, 5]),
         (ColorFamily::Channels, vec![2, 4, 5]),
         (ColorFamily::XyAndChannels, vec![2, 3, 4, 5]),
+        (ColorFamily::Tc, vec![1, 5]),
     ] {
         let h = spawn_harness(one_member_of_each_kind());
         let mut body = unknown_colour_fact(DaliTargetScope::Group, family);

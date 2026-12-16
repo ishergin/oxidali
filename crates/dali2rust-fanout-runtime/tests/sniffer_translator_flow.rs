@@ -416,8 +416,9 @@ fn an_all_mask_activation_changes_nothing_and_a_partial_one_leaves_the_colour_un
 }
 
 #[test]
-fn a_masked_colour_temperature_is_no_colour() {
-    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0xFFFF)), (None, 0));
+fn a_masked_or_zero_colour_temperature_is_no_colour() {
+    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0xFFFF)), (None, 0), "MASK");
+    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0)), (None, 0), "the gear ignores zero");
 }
 
 #[test]
@@ -462,6 +463,86 @@ fn a_channel_staged_from_an_unread_dtr_leaves_the_colour_unknown() {
         activate(h, 17);
     });
     assert_eq!(mode, Some(ColorMode::Unknown));
+}
+
+fn next_colour(harness: &Harness) -> (ColorMode, ColorFamily, u16) {
+    let (_, body) = recv_observed(harness);
+    let color = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).expect("a colour fact");
+    (color.mode, body.unknown_color_family, color.color_temperature_kelvin)
+}
+
+fn set_tc_from_held_dtrs(harness: &Harness, short: u8) {
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(short << 1) | 1, 231])).expect("set temporary tc");
+}
+
+const TC_UNKNOWN: (ColorMode, ColorFamily, u16) = (ColorMode::Unknown, ColorFamily::Tc, 0);
+const TC_4000K: (ColorMode, ColorFamily, u16) = (ColorMode::Cct, ColorFamily::None, 4000);
+const MIREK_4000K: u16 = 250;
+
+#[test]
+fn a_colour_temperature_from_an_unread_dtr_leaves_the_colour_unknown_of_its_family() {
+    let harness = spawn_harness();
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+}
+
+#[test]
+fn each_dtr_is_forgotten_at_the_end_of_its_series() {
+    let harness = spawn_harness();
+    stage_pair(&harness, 17, 231, MIREK_4000K);
+    assert_eq!(next_colour(&harness), TC_4000K);
+    harness.tx.send(forward16([0xC3, 0])).expect("dtr1 of a series whose dtr0 was lost");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "dtr0");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Rgb);
+    harness.tx.send(forward16([0xA3, 254])).expect("dtr0");
+    harness.tx.send(forward16([0xC3, 10])).expect("dtr1 of a series whose dtr2 was lost");
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "dtr2");
+}
+
+#[test]
+fn a_dtr_does_not_outlive_the_command_that_consumed_it() {
+    let harness = spawn_harness();
+    stage_pair(&harness, 17, 231, MIREK_4000K);
+    assert_eq!(next_colour(&harness), TC_4000K);
+    harness.tx.send(forward16([0xA3, 0x90])).expect("dtr0 of a series whose dtr1 was lost");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+}
+
+#[test]
+fn a_dtr_series_ends_at_a_command_that_is_not_part_of_it() {
+    let harness = spawn_harness();
+    let [hi, lo] = MIREK_4000K.to_be_bytes();
+    harness.tx.send(forward16([0xA3, lo])).expect("dtr0");
+    harness.tx.send(forward16([0xC3, hi])).expect("dtr1");
+    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
+    let (_, dapc) = recv_observed(&harness);
+    assert!(dapc.dapc_observed, "the DAPC comes first");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+}
+
+#[test]
+fn a_dtr_read_back_or_a_frame_of_another_length_keeps_the_series() {
+    let harness = spawn_harness();
+    let [hi, lo] = MIREK_4000K.to_be_bytes();
+    let query_content_dtr = |opcode: u8| forward16([(17 << 1) | 1, opcode]);
+    harness.tx.send(forward16([0xA3, lo])).expect("dtr0");
+    harness.tx.send(query_content_dtr(0x98)).expect("query content dtr0");
+    harness.tx.send(ObservedRawFrame { kind: ObservedRawFrameKind::Backward8, ..forward16([lo, 0]) }).expect("answer");
+    harness.tx.send(forward16([0xC3, hi])).expect("dtr1");
+    harness.tx.send(query_content_dtr(0x9C)).expect("query content dtr1");
+    harness.tx.send(query_content_dtr(0x9D)).expect("query content dtr2");
+    harness.tx.send(forward24([0b0_000011_0, 0b0_00001_00, 0x02])).expect("an input device event between");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_4000K);
 }
 
 #[test]

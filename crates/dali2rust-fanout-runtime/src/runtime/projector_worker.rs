@@ -416,6 +416,7 @@ fn colour_reaches(mode: ColorMode, unknown_color_family: ColorFamily, caps: Capa
         ColorFamily::Xy => takes(ColorMode::Xy),
         ColorFamily::Channels => takes(ColorMode::Rgb) || takes(ColorMode::Rgbwaf),
         ColorFamily::XyAndChannels => takes(ColorMode::Xy) || takes(ColorMode::Rgb) || takes(ColorMode::Rgbwaf),
+        ColorFamily::Tc => takes(ColorMode::Cct),
     }
 }
 
