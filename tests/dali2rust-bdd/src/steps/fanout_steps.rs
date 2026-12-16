@@ -232,11 +232,11 @@ async fn when_foreign_tc_dtrs_observed(world: &mut DaliWorld, kelvin: u32) {
 }
 
 // SYS-265
-#[when(regex = r"^a foreign DT8 CCT (\d+)K write for group (\d+) and then for short address (\d+) from the same DTR frames is observed on the bus$")]
-async fn when_foreign_tc_fanned_out_observed(world: &mut DaliWorld, kelvin: u32, group: u8, short: u8) {
+#[when(regex = r"^a foreign DT8 CCT (\d+)K write for short address (\d+) and then for group (\d+) from the same DTR frames is observed on the bus$")]
+async fn when_foreign_tc_fanned_out_observed(world: &mut DaliWorld, kelvin: u32, short: u8, group: u8) {
     when_foreign_tc_dtrs_observed(world, kelvin).await;
-    inject_blind_tc(world, group_command_address(group));
     inject_blind_tc(world, command_address(short));
+    inject_blind_tc(world, group_command_address(group));
 }
 
 // SYS-266

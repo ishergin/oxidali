@@ -180,9 +180,14 @@ Feature: State-fanout integration for api and sniffer sources
     Then the virtual lamp 1 runtime color temperature should eventually be 2500K
 
   @id:SYS-265
-  Scenario: One DTR pair sent to two addresses sets the colour temperature of both
+  Scenario: One DTR pair sent to a gear and then to a group sets the colour temperature of the group's members
     Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
-    When a foreign DT8 CCT 2500K write for group 3 and then for short address 0 from the same DTR frames is observed on the bus
+    And adapter 0 desired membership includes virtual lamp 1 in group 7
+    And a DALI mock transport with no response
+    And adapter 0 group add for short 0 group 7 is scripted
+    When I send a POST request to "/api/v1/adapters/0/groups/apply"
+    Then the last operation eventually succeeds
+    When a foreign DT8 CCT 2500K write for short address 5 and then for group 7 from the same DTR frames is observed on the bus
     Then the virtual lamp 1 runtime color temperature should eventually be 2500K
 
   @id:SYS-266

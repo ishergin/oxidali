@@ -35,6 +35,7 @@ pub enum ObservedItem {
     BusUnitTestFrame { data: u8, dtr: [u8; 3] },
     BusUnitPowerNotification(crate::bus_unit::PowerNotice),
     OwnForward16([u8; 2]),
+    OwnForward24,
     FrameUnseen,
 }
 
@@ -47,13 +48,14 @@ impl ObservedItem {
             | Self::BusUnitTestFrame { .. }
             | Self::BusUnitPowerNotification(_)
             | Self::OwnForward16(_)
+            | Self::OwnForward24
             | Self::FrameUnseen => false,
         }
     }
 
     #[must_use]
     pub const fn is_wire_frame(&self) -> bool {
-        matches!(self, Self::Frame(_) | Self::OwnForward16(_) | Self::FrameUnseen)
+        matches!(self, Self::Frame(_) | Self::OwnForward16(_) | Self::OwnForward24 | Self::FrameUnseen)
     }
 }
 

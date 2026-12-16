@@ -60,11 +60,6 @@ impl AnswerPublisher {
     }
 
     #[must_use]
-    pub const fn accounts_for(&self) -> u32 {
-        self.accounts_for
-    }
-
-    #[must_use]
     pub fn caught_up(&self, isr: &PhyIsrCore) -> bool {
         isr.latest_capture() == self.accounts_for
     }

@@ -518,7 +518,7 @@ fn a_dtr_outlives_every_command_that_leaves_the_gear_s_dtrs_alone() {
     set_tc_from_held_dtrs(&harness, 18);
     assert_eq!(next_colour(&harness), TC_4000K, "the same pair for another address");
     next_is_the_dapc(&harness);
-    harness.tx.send(forward16([(17 << 1) | 1, 0x90])).expect("query status");
+    harness.tx.send(forward16([0xFF, 0x90])).expect("a broadcast query every gear executes");
     harness.tx.send(forward16([(18 << 1) | 1, 231])).expect("an application extended opcode nobody enabled");
     set_tc_from_held_dtrs(&harness, 17);
     assert_eq!(next_colour(&harness), TC_4000K, "after a DAPC, a query and an ignored opcode");
@@ -539,11 +539,11 @@ fn a_frame_nobody_could_read_forgets_every_dtr_and_the_enabled_device_type() {
     harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
     activate(&harness, 17);
     assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "dtr2");
-    dtr_pair(&harness, MIREK_4000K);
-    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([0xFF, 0x90])).expect("a broadcast query every gear executes");
     unseen(&harness);
-    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc the gear took as a plain command");
-    next_is_the_dapc(&harness);
+    dtr_pair(&harness, MIREK_4000K);
+    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc a gear may have been enabled for");
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "the enabled device type");
 }
 
 #[test]
@@ -563,7 +563,8 @@ fn a_frame_nobody_could_read_blinds_a_staged_colour_and_splits_a_scene_pair() {
 // IEC 62386-102 §9.10.4, §9.10.5, §11.4.3
 #[test]
 fn a_command_that_changes_dtr0_in_some_gear_forgets_dtr0_only() {
-    let changes_dtr0: [&[[u8; 2]]; 2] = [&[[(17 << 1) | 1, 0x21]], &[[0xC7, 0x33]]];
+    let changes_dtr0: [&[[u8; 2]]; 4] =
+        [&[[(17 << 1) | 1, 0x21]], &[[(17 << 1) | 1, 0xC5]], &[[0xC7, 0x33]], &[[0xC9, 0x33]]];
     for frames in changes_dtr0 {
         let harness = spawn_harness();
         dtr_pair(&harness, MIREK_4000K);
@@ -578,20 +579,52 @@ fn a_command_that_changes_dtr0_in_some_gear_forgets_dtr0_only() {
     }
 }
 
-// IEC 62386-102 §9.10.4, §11.7.14; IEC 62386-209 §11.3.4.3
+// IEC 62386-102 §11.5.19, §11.7.14; IEC 62386-209 §11.3.4.3
 #[test]
-fn a_command_whose_effect_on_the_dtrs_is_not_known_forgets_all_of_them() {
-    let unknown: [&[[u8; 2]]; 2] = [&[[(17 << 1) | 1, 0xC5]], &[[0xC1, 6], [(17 << 1) | 1, 0xE7]]];
+fn a_command_that_may_change_every_dtr_forgets_all_of_them() {
+    let unknown: [&[[u8; 2]]; 3] =
+        [&[[(17 << 1) | 1, 0x9F]], &[[(17 << 1) | 1, 0xD5]], &[[0xC1, 6], [(17 << 1) | 1, 0xE7]]];
     for frames in unknown {
         let harness = spawn_harness();
-        dtr_pair(&harness, MIREK_4000K);
+        stage_channels(&harness, 17, 235, [254, 10, 20]);
+        activate(&harness, 17);
+        assert_eq!(next_colour(&harness).0, ColorMode::Rgb);
         for frame in frames {
             harness.tx.send(forward16(*frame)).expect("frame");
         }
         harness.tx.send(forward16([0xA3, MIREK_4000K.to_be_bytes()[1]])).expect("dtr0 alone");
         set_tc_from_held_dtrs(&harness, 17);
-        assert_eq!(next_colour(&harness), TC_UNKNOWN, "{frames:?}");
+        assert_eq!(next_colour(&harness), TC_UNKNOWN, "dtr1 after {frames:?}");
+        dtr_pair(&harness, u16::from_be_bytes([10, 254]));
+        harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+        harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
+        activate(&harness, 17);
+        assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "dtr2 after {frames:?}");
     }
+}
+
+// IEC 62386-102 §11.7.14
+#[test]
+fn a_frame_to_some_gear_leaves_the_enabled_device_type_with_the_rest() {
+    let harness = spawn_harness();
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    dtr_pair(&harness, MIREK_4000K);
+    harness.tx.send(forward16([0xC1, 0xFE])).expect("an enable the gear ignores");
+    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("set temporary tc");
+    assert_eq!(next_colour(&harness), TC_4000K, "frames that address no gear keep the enabled type");
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(5 << 1) | 1, 0x90])).expect("a query to another gear");
+    harness.tx.send(forward16([(17 << 1) | 1, 0xFA])).expect("query colour value, still enabled at 17");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "the query changed DTR0 and DTR1 of gear 17");
+    dtr_pair(&harness, MIREK_4000K);
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(5 << 1) | 1, 0x90])).expect("a query to another gear");
+    harness.tx.send(forward16([0xFF, 231])).expect("a tc gear 5 ignores and the rest take");
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "a colour only some gears took");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    harness.tx.send(forward16([(17 << 1) | 1, 226])).expect("an activation some gear may still be enabled for");
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "an activation some gear may have taken");
 }
 
 // IEC 62386-209 §11.3.4.3
@@ -628,15 +661,19 @@ fn the_controller_s_own_dtr_frame_is_the_gear_s_dtr() {
 }
 
 #[test]
-fn the_controller_s_own_frame_is_never_an_observation_and_takes_the_enabled_device_type() {
+fn the_controller_s_own_frame_is_never_an_observation_and_disarms_the_gear_it_addresses() {
     let harness = spawn_harness();
     own(&harness, [17 << 1, 200]);
     own(&harness, [0xA3, 0]);
     next_is_the_dapc(&harness);
     dtr_pair(&harness, MIREK_4000K);
     harness.tx.send(forward16([0xC1, 8])).expect("foreign enable dt8");
-    own(&harness, [(17 << 1) | 1, 0x90]);
-    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc the gear took as a plain command");
+    own(&harness, [(5 << 1) | 1, 0x90]);
+    harness.tx.send(forward16([0xFF, 231])).expect("a tc gear 5 ignores and the rest take");
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "a colour only some gears took");
+    harness.tx.send(forward16([0xC1, 8])).expect("foreign enable dt8");
+    own(&harness, [0xFF, 0x90]);
+    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc every gear took as a plain command");
     next_is_the_dapc(&harness);
 }
 
@@ -648,9 +685,15 @@ fn the_controller_s_own_colour_command_blinds_a_foreign_staged_colour_and_splits
     own(&harness, [0xFF, 226]);
     activate(&harness, 17);
     assert_eq!(next_colour(&harness).0, ColorMode::Unknown);
-    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_000)).expect("send");
-    own(&harness, [17 << 1, 200]);
-    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_040)).expect("send");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    own(&harness, [(17 << 1) | 1, 235]);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "a colour command of ours some gear may be enabled for");
+    for own_frame in [ObservedItem::OwnForward16([17 << 1, 200]), ObservedItem::OwnForward24] {
+        harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_000)).expect("send");
+        harness.tx.0.send(own_frame).expect("the controller's own frame");
+        harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_040)).expect("send");
+    }
     next_is_the_dapc(&harness);
     assert_eq!(scene_writes(&harness), 0);
 }

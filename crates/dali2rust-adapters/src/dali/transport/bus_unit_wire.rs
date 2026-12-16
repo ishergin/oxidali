@@ -316,12 +316,15 @@ impl UnitTap {
     }
 
     fn ours_between(&mut self, capture: &Capture) -> bool {
-        let expected = self
-            .last_epoch
-            .map(|last| if capture.forward_length { last.wrapping_add(1) } else { last });
+        let ours = frames_of_ours_between(self.last_epoch, capture.epoch, capture.forward_length);
         self.last_epoch = Some(capture.epoch);
-        expected.is_some_and(|expected| expected != capture.epoch)
+        ours != 0
     }
+}
+
+#[must_use]
+pub fn frames_of_ours_between(last_epoch: Option<u8>, epoch: u8, forward_length: bool) -> u8 {
+    last_epoch.map_or(0, |last| epoch.wrapping_sub(last).wrapping_sub(u8::from(forward_length)))
 }
 
 #[derive(Debug, Default)]
@@ -381,6 +384,10 @@ impl InjectedWire {
 
     pub fn report_own_forward16(&mut self, frame: u16) {
         self.report(ObservedItem::OwnForward16(frame.to_be_bytes()));
+    }
+
+    pub fn report_own_forward24(&mut self) {
+        self.report(ObservedItem::OwnForward24);
     }
 
     pub fn report_unseen(&mut self) -> bool {

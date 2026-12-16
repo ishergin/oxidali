@@ -34,7 +34,7 @@ use super::bus_unit_wire::{sniffed_unit_frame, Capture, TickClock, UnitReports, 
 use super::answer_path::{
     arbitration_answers, mirror_answer_counts, AnswerPublisher, PUBLISH_BUDGET_TICKS,
 };
-use super::own_frames::{OwnFrameQueue, OwnNotice};
+use super::own_frames::{CaptureMark, OwnFrame, OwnFrameQueue};
 use super::sniffer_diagnostics::{gap_to_u32, SnifferDiagnostics};
 use super::{LATE_REPORT_BYTES, MICROS_PER_MILLI};
 use crate::dali::transport::{
@@ -941,6 +941,7 @@ impl DaliTransport for EspIdfDaliTransport {
             TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
+                note_own_frame(p, sniff_seq, OwnFrame::Forward24);
                 if expects_backward {
                     Self::exchange_backward_outcome(p, None, window)
                         .map_err(Frame24Error::Transport)
@@ -997,13 +998,10 @@ impl DaliTransport for EspIdfDaliTransport {
             min_idle_ticks,
         )? {
             TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
-            TxAttemptOutcome::Collision => {
-                note_own_frame(p, p.get().isr.latest_capture(), OwnNotice::Garbled);
-                Ok(TransferOutcome::Collision)
-            }
+            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
-                note_own_frame(p, sniff_seq, OwnNotice::Frame(frame));
+                note_own_frame(p, sniff_seq, OwnFrame::Forward16(frame));
                 if expects_backward {
                     Self::exchange_backward_outcome(p, Some(frame), window)
                 } else {
@@ -1200,9 +1198,9 @@ fn push_observed_item(inner: Inner, tx: &dali2rust_platform::dali::ObservedFrame
     }
 }
 
-fn note_own_frame(inner: Inner, after_capture: u32, notice: OwnNotice) {
+fn note_own_frame(inner: Inner, after_capture: u32, frame: OwnFrame) {
     if inner.get().observed_tx.get().is_some() {
-        lock_own_frames(&inner).note(after_capture, notice);
+        lock_own_frames(&inner).note(after_capture, frame);
     }
 }
 
@@ -1210,11 +1208,16 @@ fn lock_own_frames(inner: &Inner) -> std::sync::MutexGuard<'_, OwnFrameQueue> {
     inner.get().own_frames.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn push_own_frames_through(inner: Inner, capture: u32) {
+fn hand_over_own_frames(inner: Inner, mark: Option<CaptureMark>) {
     let Some(tx) = inner.get().observed_tx.get() else {
         return;
     };
-    lock_own_frames(&inner).take_through(capture, |item| push_observed_item(inner, tx, item));
+    let emit = |item| push_observed_item(inner, tx, item);
+    let mut queue = lock_own_frames(&inner);
+    match mark {
+        Some(mark) => queue.before_capture(mark, emit),
+        None => queue.hand_over_rest(emit),
+    }
 }
 
 fn push_unseen_if_forward(inner: Inner, ev: &RxCompletedEvent) {
@@ -1396,7 +1399,9 @@ fn process_sniffed_captures(
     publisher.drain(
         || inner.get().isr.pop_rx(),
         |ev, after_gap| {
-            before_capture(inner, ev.sniff_seq, after_gap);
+            let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
+            let mark = CaptureMark { sniff_seq: ev.sniff_seq, epoch: ev.rx_epoch, forward_length, after_gap };
+            hand_over_own_frames(inner, Some(mark));
             let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
                 let decoded = ev.decode_sniffed_with_phase();
                 diagnostics.record_frame(ev.sample_count, decoded);
@@ -1404,20 +1409,12 @@ fn process_sniffed_captures(
                 dispatch_sniffed_capture(inner, ev, decoded, anchor.mono_ms_at(ev.rx_tick), diagnostics);
                 sniffed_unit_frame(decoded.frame)
             });
-            let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
             let at_ms = clock.at(ev.rx_tick);
             let capture = Capture { after_gap, epoch: ev.rx_epoch, forward_length, frame, at_ms };
             observe_unit_capture(inner, unit, capture);
         },
     );
-    push_own_frames_through(inner, publisher.accounts_for());
-}
-
-fn before_capture(inner: Inner, sniff_seq: u32, after_gap: bool) {
-    if after_gap {
-        push_unseen(inner);
-    }
-    push_own_frames_through(inner, sniff_seq.wrapping_sub(1));
+    hand_over_own_frames(inner, None);
 }
 
 fn tick_anchor(inner: Inner) -> TickAnchor {

@@ -349,10 +349,29 @@ fn note_own_transmission(g: &mut MockInner) {
     g.wire.note_own_forward();
 }
 
+fn report_own_frame24(g: &mut MockInner, outcome: TransferOutcome) {
+    match outcome {
+        TransferOutcome::BusBusy => {}
+        TransferOutcome::Collision => {
+            g.wire.report_unseen();
+        }
+        _ => g.wire.report_own_forward24(),
+    }
+}
+
+fn report_scripted_own_frame(g: &mut MockInner, frame: u16, outcome: ScriptedOutcome) {
+    match outcome {
+        ScriptedOutcome::BusBusy | ScriptedOutcome::SendError => {}
+        ScriptedOutcome::Collision => {
+            g.wire.report_unseen();
+        }
+        _ => g.wire.report_own_forward16(frame),
+    }
+}
+
 fn record_forward_send(g: &mut MockInner, frame: u16, min_idle_us: u32) {
     g.sent_frames.push(frame);
     note_own_transmission(g);
-    g.wire.report_own_forward16(frame);
     g.sent_frame_min_idle_us.push(min_idle_us);
     g.sent_frame_times.push(Instant::now());
     if let Some(index) = DTR_WRITE_ADDRESS_BYTES
@@ -438,6 +457,7 @@ fn scripted_exchange_outcome(
     if step.outcome != ScriptedOutcome::BusBusy {
         record_forward_send(g, frame, min_idle_us);
     }
+    report_scripted_own_frame(g, frame, step.outcome);
     scripted_transfer_outcome(g, expects_backward, step.outcome)
 }
 
@@ -533,9 +553,11 @@ impl DaliTransport for MockDaliTransport {
         g.sent_frame24_min_idle_us.push(min_idle_us);
         note_own_transmission(&mut g);
         if let Some(outcome) = g.frame24_outcomes.pop_front() {
+            report_own_frame24(&mut g, outcome);
             note_window_capture(&mut g, outcome, expects_backward);
             return Ok(outcome);
         }
+        g.wire.report_own_forward24();
         if !expects_backward {
             return Ok(TransferOutcome::NoAnswer);
         }
@@ -564,6 +586,7 @@ impl DaliTransport for MockDaliTransport {
         let mut g = self.wait_if_blocked(g);
         if let Some(answer) = g.frame_answers.get(&frame).copied() {
             record_forward_send(&mut g, frame, min_idle_us);
+            g.wire.report_own_forward16(frame);
             return Ok(answer
                 .filter(|_| expects_backward)
                 .map_or(TransferOutcome::NoAnswer, TransferOutcome::Answer));
@@ -572,6 +595,7 @@ impl DaliTransport for MockDaliTransport {
             return scripted_exchange_outcome(&mut g, frame, expects_backward, min_idle_us, step);
         }
         record_forward_send(&mut g, frame, min_idle_us);
+        g.wire.report_own_forward16(frame);
         if !expects_backward {
             return Ok(TransferOutcome::NoAnswer);
         }

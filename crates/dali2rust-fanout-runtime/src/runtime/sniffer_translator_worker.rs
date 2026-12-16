@@ -54,7 +54,8 @@ const DT8_DEVICE_TYPE: u8 = DeviceType::Color.code();
 const DT8_QUERY_COLOUR_VALUE_OPCODE: u8 = Dt8Command::QueryColourValue.opcode();
 const DT8_CONTROL_OPCODES: core::ops::RangeInclusive<u8> =
     DT8_SET_TEMPORARY_X_COORDINATE_OPCODE..=Dt8Command::CopyReportToTemporary.opcode();
-const APPLICATION_EXTENDED_FIRST_OPCODE: u8 = 0xE0;
+const DEVICE_TYPE_IGNORED_FIRST: u8 = 0xFE;
+const READ_MEMORY_LOCATION_OPCODE: u8 = 0xC5;
 const DAPC_MASK_LEVEL: u8 = 255;
 const TC_IGNORED_MIREK: u16 = 0;
 
@@ -104,12 +105,46 @@ const BLIND_Y: usize = 1;
 const BLIND_RGB: usize = 2;
 const BLIND_WAF: usize = 3;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Armed {
+    #[default]
+    None,
+    Every(u8),
+    Part(Option<u8>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dt8Arm {
+    No,
+    Every,
+    Part,
+}
+
+impl Armed {
+    // IEC 62386-102 §11.7.14
+    const fn after_addressed(self, address: DaliAddress) -> Self {
+        match (self, address) {
+            (_, DaliAddress::Broadcast) => Self::None,
+            (Self::Every(device_type), _) => Self::Part(Some(device_type)),
+            (armed, _) => armed,
+        }
+    }
+
+    const fn dt8(self) -> Dt8Arm {
+        match self {
+            Self::Every(DT8_DEVICE_TYPE) => Dt8Arm::Every,
+            Self::Part(Some(DT8_DEVICE_TYPE) | None) => Dt8Arm::Part,
+            Self::None | Self::Every(_) | Self::Part(Some(_)) => Dt8Arm::No,
+        }
+    }
+}
+
 #[derive(Default)]
 struct DecoderState {
     dtr0: Option<u8>,
     dtr1: Option<u8>,
     dtr2: Option<u8>,
-    armed: Option<u8>,
+    armed: Armed,
     colour_stage: Option<ColourStage>,
     pending_scene_write: Option<([u8; 3], u32)>,
 }
@@ -132,6 +167,12 @@ impl DecoderState {
         }
     }
 
+    fn after_frame(&mut self, wire_address: u8) {
+        if let Ok(address) = decode_wire_address(wire_address) {
+            self.armed = self.armed.after_addressed(address);
+        }
+    }
+
     fn blind_staged_colour(&mut self) {
         if let Some(stage) = self.colour_stage.as_mut() {
             let staged = [stage.x.is_some(), stage.y.is_some(), stage.rgb.is_some(), stage.waf.is_some()];
@@ -143,7 +184,7 @@ impl DecoderState {
 
     fn lose_sight(&mut self) {
         self.forget(DtrEffect::ForgetAll);
-        self.armed = None;
+        self.armed = Armed::Part(None);
         self.pending_scene_write = None;
         self.blind_staged_colour();
     }
@@ -231,6 +272,7 @@ impl Translator {
             ObservedItem::BusUnitTestFrame { data, dtr } => self.send_test_frame(data, dtr),
             ObservedItem::BusUnitPowerNotification(notice) => self.send_power_notification(notice),
             ObservedItem::OwnForward16(bytes) => track_own_forward16(&mut self.state, bytes),
+            ObservedItem::OwnForward24 => self.state.pending_scene_write = None,
             ObservedItem::FrameUnseen => self.state.lose_sight(),
         }
     }
@@ -360,21 +402,26 @@ fn translate_forward16(
     state: &mut DecoderState,
     raw: &ObservedRawFrame,
 ) {
-    let armed = state.armed;
+    let effect = dtr_effect(state.armed, raw.bytes[0], raw.bytes[1]);
     translate_command16(publisher, bus_id, registry_adapter_id, counters, state, raw);
-    state.forget(dtr_effect(armed, raw.bytes[0], raw.bytes[1]));
+    state.forget(effect);
+    state.after_frame(raw.bytes[0]);
 }
 
 fn track_own_forward16(state: &mut DecoderState, [wire_address, command]: [u8; 2]) {
-    let armed = state.armed.take();
+    let effect = dtr_effect(state.armed, wire_address, command);
     state.pending_scene_write = None;
-    if let Ok(DaliCommand::Special(special)) = dali_command_from_wire(wire_address, command, 0) {
-        apply_special(state, special);
+    match dali_command_from_wire(wire_address, command, 0) {
+        Ok(DaliCommand::Special(special)) => apply_special(state, special),
+        Ok(DaliCommand::Extended { .. })
+            if state.armed.dt8() != Dt8Arm::No && DT8_CONTROL_OPCODES.contains(&command) =>
+        {
+            state.blind_staged_colour();
+        }
+        _ => {}
     }
-    if armed == Some(DT8_DEVICE_TYPE) && DT8_CONTROL_OPCODES.contains(&command) && wire_address & 0x01 == 1 {
-        state.blind_staged_colour();
-    }
-    state.forget(dtr_effect(armed, wire_address, command));
+    state.forget(effect);
+    state.after_frame(wire_address);
 }
 
 #[derive(Clone, Copy)]
@@ -385,21 +432,31 @@ enum DtrEffect {
     ForgetAll,
 }
 
-// IEC 62386-102 §9.10.4, §9.10.5, §11.4.3, §11.7.14
-fn dtr_effect(armed: Option<u8>, wire_address: u8, command: u8) -> DtrEffect {
+fn dtr_effect(armed: Armed, wire_address: u8, command: u8) -> DtrEffect {
     match dali_command_from_wire(wire_address, command, 0) {
         Ok(DaliCommand::Special(special)) => special_dtr_effect(special),
-        Ok(DaliCommand::Standard { command: StandardCommand::DirectArcPower { .. }, .. }) => DtrEffect::Keep,
+        Ok(DaliCommand::Standard { command, .. }) => standard_dtr_effect(command),
         Ok(DaliCommand::Extended { .. }) => extended_dtr_effect(armed, command),
-        Ok(DaliCommand::Standard { command: StandardCommand::StoreActualLevelInDtr0, .. }) => DtrEffect::ForgetDtr0,
-        Ok(DaliCommand::Standard { .. }) => DtrEffect::Keep,
-        Err(_) if command >= APPLICATION_EXTENDED_FIRST_OPCODE && decode_wire_address(wire_address).is_ok() => {
-            extended_dtr_effect(armed, command)
-        }
+        Err(_) if command == READ_MEMORY_LOCATION_OPCODE && reads_memory(wire_address) => DtrEffect::ForgetDtr0,
         Ok(_) | Err(_) => DtrEffect::ForgetAll,
     }
 }
 
+// IEC 62386-102 §9.10.4
+fn reads_memory(wire_address: u8) -> bool {
+    wire_address & 0x01 == 1 && decode_wire_address(wire_address).is_ok()
+}
+
+// IEC 62386-102 §11.4.3, §11.5.19
+const fn standard_dtr_effect(command: StandardCommand) -> DtrEffect {
+    match command {
+        StandardCommand::StoreActualLevelInDtr0 => DtrEffect::ForgetDtr0,
+        StandardCommand::QueryLightSourceType => DtrEffect::ForgetAll,
+        _ => DtrEffect::Keep,
+    }
+}
+
+// IEC 62386-102 §9.10.5
 const fn special_dtr_effect(special: SpecialCommand) -> DtrEffect {
     match special {
         SpecialCommand::WriteMemoryLocation(_) | SpecialCommand::WriteMemoryLocationNoReply(_) => DtrEffect::ForgetDtr0,
@@ -408,12 +465,14 @@ const fn special_dtr_effect(special: SpecialCommand) -> DtrEffect {
 }
 
 // IEC 62386-209 §11.3.4.3
-const fn extended_dtr_effect(armed: Option<u8>, opcode: u8) -> DtrEffect {
+const fn extended_dtr_effect(armed: Armed, opcode: u8) -> DtrEffect {
     match armed {
-        None => DtrEffect::Keep,
-        Some(DT8_DEVICE_TYPE) if opcode == DT8_QUERY_COLOUR_VALUE_OPCODE => DtrEffect::ForgetDtr0Dtr1,
-        Some(DT8_DEVICE_TYPE) => DtrEffect::Keep,
-        Some(_) => DtrEffect::ForgetAll,
+        Armed::None => DtrEffect::Keep,
+        Armed::Every(DT8_DEVICE_TYPE) | Armed::Part(Some(DT8_DEVICE_TYPE)) if opcode == DT8_QUERY_COLOUR_VALUE_OPCODE => {
+            DtrEffect::ForgetDtr0Dtr1
+        }
+        Armed::Every(DT8_DEVICE_TYPE) | Armed::Part(Some(DT8_DEVICE_TYPE)) => DtrEffect::Keep,
+        Armed::Every(_) | Armed::Part(_) => DtrEffect::ForgetAll,
     }
 }
 
@@ -428,8 +487,7 @@ fn translate_command16(
 ) {
     let (wire_address, command) = (raw.bytes[0], raw.bytes[1]);
     let held_scene_write = state.pending_scene_write.take();
-    let dt8_armed = state.armed.take() == Some(DT8_DEVICE_TYPE);
-    let dt8 = decode_dt8(state, dt8_armed, wire_address, command);
+    let dt8 = decode_dt8(state, state.armed.dt8(), wire_address, command);
     if handle_dt8_outcome(publisher, bus_id, registry_adapter_id, counters, raw, dt8) {
         return;
     }
@@ -558,7 +616,9 @@ fn apply_special(state: &mut DecoderState, special: SpecialCommand) {
         SpecialCommand::Dtr0(v) => state.dtr0 = Some(v),
         SpecialCommand::Dtr1(v) => state.dtr1 = Some(v),
         SpecialCommand::Dtr2(v) => state.dtr2 = Some(v),
-        SpecialCommand::EnableDeviceType(device_type) => state.armed = Some(device_type),
+        SpecialCommand::EnableDeviceType(device_type) if device_type < DEVICE_TYPE_IGNORED_FIRST => {
+            state.armed = Armed::Every(device_type);
+        }
         _ => {}
     }
 }
@@ -737,18 +797,28 @@ enum Dt8Outcome {
     Unaddressed,
 }
 
-fn decode_dt8(
-    state: &mut DecoderState,
-    dt8_armed: bool,
-    wire_address: u8,
-    command: u8,
-) -> Dt8Outcome {
-    if !dt8_armed || wire_address & 0x01 != 1 {
+fn decode_dt8(state: &mut DecoderState, arm: Dt8Arm, wire_address: u8, command: u8) -> Dt8Outcome {
+    if arm == Dt8Arm::No || wire_address & 0x01 != 1 {
         return Dt8Outcome::NotDt8;
     }
     let Ok(address) = decode_wire_address(wire_address) else {
         return Dt8Outcome::NotDt8;
     };
+    if arm == Dt8Arm::Part {
+        return decode_dt8_in_some_gear(state, wire_address, address, command);
+    }
+    decode_dt8_command(state, wire_address, address, command)
+}
+
+fn decode_dt8_in_some_gear(state: &mut DecoderState, wire_address: u8, address: DaliAddress, command: u8) -> Dt8Outcome {
+    state.blind_staged_colour();
+    let held = (state.dtr0.take(), state.dtr1.take(), state.dtr2.take());
+    let outcome = decode_dt8_command(state, wire_address, address, command);
+    (state.dtr0, state.dtr1, state.dtr2) = held;
+    outcome
+}
+
+fn decode_dt8_command(state: &mut DecoderState, wire_address: u8, address: DaliAddress, command: u8) -> Dt8Outcome {
     match command {
         DT8_SET_TEMPORARY_X_COORDINATE_OPCODE => stage_xy_half(state, wire_address, true),
         DT8_SET_TEMPORARY_Y_COORDINATE_OPCODE => stage_xy_half(state, wire_address, false),
