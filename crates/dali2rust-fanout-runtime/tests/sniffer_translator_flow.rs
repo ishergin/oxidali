@@ -416,8 +416,9 @@ fn an_all_mask_activation_changes_nothing_and_a_partial_one_leaves_the_colour_un
 }
 
 #[test]
-fn a_masked_colour_temperature_is_no_colour() {
-    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0xFFFF)), (None, 0));
+fn a_masked_or_zero_colour_temperature_is_no_colour() {
+    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0xFFFF)), (None, 0), "MASK");
+    assert_eq!(first_colour_after(|h| stage_pair(h, 17, 231, 0)), (None, 0), "the gear ignores zero");
 }
 
 #[test]
@@ -487,10 +488,22 @@ fn a_colour_temperature_from_an_unread_dtr_leaves_the_colour_unknown_of_its_fami
 }
 
 #[test]
-fn a_zero_colour_temperature_leaves_the_colour_unknown() {
+fn each_dtr_is_forgotten_at_the_end_of_its_series() {
     let harness = spawn_harness();
-    stage_pair(&harness, 17, 231, 0);
-    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+    stage_pair(&harness, 17, 231, MIREK_4000K);
+    assert_eq!(next_colour(&harness), TC_4000K);
+    harness.tx.send(forward16([0xC3, 0])).expect("dtr1 of a series whose dtr0 was lost");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "dtr0");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Rgb);
+    harness.tx.send(forward16([0xA3, 254])).expect("dtr0");
+    harness.tx.send(forward16([0xC3, 10])).expect("dtr1 of a series whose dtr2 was lost");
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "dtr2");
 }
 
 #[test]

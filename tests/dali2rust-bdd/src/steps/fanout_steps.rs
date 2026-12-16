@@ -25,13 +25,13 @@ const QUERY_CONTENT_DTR1_OPCODE: u8 = 0x9C;
 const MIREK_KELVIN_NUMERATOR: u32 = 1_000_000;
 const XY_RAW_FULL_SCALE: f64 = 65535.0;
 
-fn inject_forward16(world: &mut DaliWorld, bytes: [u8; 2]) {
-    let injected = world
-        .dali_mock()
-        .lock()
-        .expect("mock lock")
-        .inject_observed_frame([bytes[0], bytes[1], 0], ObservedRawFrameKind::Forward16);
+fn inject_frame(world: &mut DaliWorld, bytes: [u8; 3], kind: ObservedRawFrameKind) {
+    let injected = world.dali_mock().lock().expect("mock lock").inject_observed_frame(bytes, kind);
     assert!(injected, "sniffer seam not attached or channel full");
+}
+
+fn inject_forward16(world: &mut DaliWorld, bytes: [u8; 2]) {
+    inject_frame(world, [bytes[0], bytes[1], 0], ObservedRawFrameKind::Forward16);
 }
 
 const SET_SCENE_BASE: u8 = 0x40;
@@ -217,20 +217,11 @@ async fn when_foreign_verified_tc_observed(world: &mut DaliWorld, kelvin: u32, s
     let mirek = mirek_of(kelvin);
     inject_forward16(world, [DTR0, (mirek & 0xFF) as u8]);
     inject_forward16(world, [command_address(short), QUERY_CONTENT_DTR0_OPCODE]);
-    inject_backward8(world, (mirek & 0xFF) as u8);
+    inject_frame(world, [(mirek & 0xFF) as u8, 0, 0], ObservedRawFrameKind::Backward8);
     inject_forward16(world, [DTR1, (mirek >> 8) as u8]);
     inject_forward16(world, [command_address(short), QUERY_CONTENT_DTR1_OPCODE]);
-    inject_backward8(world, (mirek >> 8) as u8);
+    inject_frame(world, [(mirek >> 8) as u8, 0, 0], ObservedRawFrameKind::Backward8);
     inject_blind_tc(world, command_address(short));
-}
-
-fn inject_backward8(world: &mut DaliWorld, answer: u8) {
-    let injected = world
-        .dali_mock()
-        .lock()
-        .expect("mock lock")
-        .inject_observed_frame([answer, 0, 0], ObservedRawFrameKind::Backward8);
-    assert!(injected, "sniffer seam not attached or channel full");
 }
 
 fn inject_dt8_rgb_activation(world: &mut DaliWorld, address: u8, rgb: [u8; 3]) {
@@ -255,7 +246,7 @@ async fn when_foreign_dt8_group_rgb_observed(world: &mut DaliWorld, r: u8, g: u8
     inject_dt8_rgb_activation(world, group_command_address(group), [r, g, b]);
 }
 
-// SYS-258 SYS-259 SYS-263 SYS-260 SYS-261
+// SYS-258 SYS-259 SYS-260 SYS-261
 #[then(regex = r"^the virtual lamp (\d+) runtime colour should eventually be unknown$")]
 async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
     let stated = |world: &DaliWorld| {

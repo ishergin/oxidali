@@ -52,6 +52,7 @@ const DT8_SET_TEMPORARY_WAF_DIMLEVEL_OPCODE: u8 = Dt8Command::SetTemporaryWafDim
 const DT8_SET_TEMPORARY_RGBWAF_CONTROL_OPCODE: u8 = Dt8Command::SetTemporaryRgbwafControl.opcode();
 const DT8_DEVICE_TYPE: u8 = DeviceType::Color.code();
 const DAPC_MASK_LEVEL: u8 = 255;
+const TC_IGNORED_MIREK: u16 = 0;
 
 pub const SNIFFER_TRANSLATOR_REQUIRED_EVENTS: &[&str] = &[
     "DaliInputEventObservedEvent",
@@ -340,7 +341,7 @@ fn translate_forward16(
     }
 }
 
-// IEC 62386-102 §9.10.4, §11.5.11; IEC 62386-209 §9.9
+// IEC 62386-102 §9.10.4, §9.10.5, §11.7.14
 fn continues_dtr_series(wire_address: u8, command: u8) -> bool {
     match dali_command_from_wire(wire_address, command, 0) {
         Ok(DaliCommand::Special(special)) => matches!(
@@ -793,9 +794,10 @@ fn moved_family(stage: &ColourStage) -> ColorFamily {
     }
 }
 
+// IEC 62386-209 §11.3.4.1
 fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
     let tc = state.dtr_pair();
-    if tc == Some(COLOUR_VALUE_MASK) {
+    if tc.is_some_and(|mirek| mirek == COLOUR_VALUE_MASK || mirek == TC_IGNORED_MIREK) {
         return Dt8Outcome::Consumed;
     }
     let Some(kelvin) = tc.and_then(mirek_to_kelvin) else {
