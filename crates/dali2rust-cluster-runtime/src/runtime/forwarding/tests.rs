@@ -258,11 +258,21 @@ fn every_foreign_verb_on_a_group_goes_to_the_channel_as_the_foreign_master() {
 #[test]
 fn a_colour_nobody_can_know_never_crosses_the_cluster() {
     let unknown = Some(ColorValue { mode: ColorMode::Unknown, ..ColorValue::default() });
-    let colour_only = LightSetpoint { color: unknown.clone(), ..LightSetpoint::default() };
+    let colour_only = LightSetpoint { color: unknown, ..LightSetpoint::default() };
     let foreign = |setpoint| decide(&foreign_setpoint(DaliTargetScope::Group, setpoint), &foreign_on(), &linked(true));
-    assert_eq!(foreign(colour_only), None, "nothing is left to forward");
+    assert_eq!(foreign(colour_only.clone()), None, "nothing is left to forward");
     let with_level = LightSetpoint { color: unknown, ..level(120) };
-    assert_eq!(foreign(with_level), Some(Ok(to_channel(LightVerb::Setpoint(level(120))))));
+    assert_eq!(foreign(with_level.clone()), Some(Ok(to_channel(LightVerb::Setpoint(level(120))))));
+    let applied_with = |setpoint| match applied(DaliTargetScope::Group, RuntimeSource::Api) {
+        BusEventPayload::DaliTargetStateAppliedEvent(event) => DaliTargetStateAppliedEvent { setpoint, ..event }.into(),
+        _ => unreachable!("applied builds an applied event"),
+    };
+    let operator = |setpoint| decide(&applied_with(setpoint), &settings(), &linked(true));
+    assert_eq!(operator(colour_only), None, "an executed setpoint is stripped the same way");
+    let Some(Ok(ClusterCommandCommand { action: Action::Light { verb, .. }, .. })) = operator(with_level) else {
+        panic!("an executed level still goes");
+    };
+    assert_eq!(verb, LightVerb::Setpoint(level(120)));
 }
 
 #[test]

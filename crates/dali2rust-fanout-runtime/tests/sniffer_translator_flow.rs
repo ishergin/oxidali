@@ -539,6 +539,7 @@ fn a_dtr_read_back_or_a_frame_of_another_length_keeps_the_series() {
     harness.tx.send(ObservedRawFrame { kind: ObservedRawFrameKind::Backward8, ..forward16([lo, 0]) }).expect("answer");
     harness.tx.send(forward16([0xC3, hi])).expect("dtr1");
     harness.tx.send(query_content_dtr(0x9C)).expect("query content dtr1");
+    harness.tx.send(query_content_dtr(0x9D)).expect("query content dtr2");
     harness.tx.send(forward24([0b0_000011_0, 0b0_00001_00, 0x02])).expect("an input device event between");
     set_tc_from_held_dtrs(&harness, 17);
     assert_eq!(next_colour(&harness), TC_4000K);
