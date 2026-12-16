@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx,
@@ -25,6 +25,9 @@ use dali2rust_poller_runtime::{spawn_poller_worker, PollerConfig, PollerCounters
 use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
 
 const WAIT: Duration = Duration::from_secs(3);
+const SKIPPED_CYCLES: u32 = 2;
+const POL_009_INTERVAL_MS: u32 = 500;
+const PAST_THE_BOUNDARY_MS: u64 = 250;
 const BUS_ID: dali2rust_bus::BusId = dali2rust_bus::BusId(7);
 
 #[derive(Default)]
@@ -689,7 +692,7 @@ fn pol_007_never_requests_identity_or_profile_banks() {
 
 #[test]
 fn pol_009_failed_read_skips_the_next_two_cycles() {
-    let interval_ms = 150;
+    let interval_ms = POL_009_INTERVAL_MS;
     let registry = StubRegistry {
         excluded_unbound: 0,
         devices: vec![bound_device(11, false)],
@@ -704,24 +707,25 @@ fn pol_009_failed_read_skips_the_next_two_cycles() {
             power_cycle_watch: false,
         },
     };
+    let armed_at = Instant::now();
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::TransportAbort));
 
     wait_until(|| h.counters.device_cooldowns.load(Ordering::Relaxed) == 1, WAIT);
-    let published_at_failure = h.counters.reads_published.load(Ordering::Relaxed);
-    assert_eq!(published_at_failure, 1);
+    assert_eq!(h.counters.reads_published.load(Ordering::Relaxed), 1);
 
-    wait_for_cycles(&h, 2);
-    assert_eq!(
-        h.counters.reads_published.load(Ordering::Relaxed),
-        published_at_failure,
-        "the device stays skipped for the next 2 cycles"
+    let interval = Duration::from_millis(u64::from(interval_ms));
+    let watched = interval * SKIPPED_CYCLES + Duration::from_millis(PAST_THE_BOUNDARY_MS);
+    let window = watched.saturating_sub(armed_at.elapsed());
+    assert!(
+        window >= interval,
+        "the window to watch was eaten before the watch began: the run proves nothing"
+    );
+    assert!(
+        remains_false_for(|| h.counters.reads_published.load(Ordering::Relaxed) > 1, window),
+        "the device stays skipped for the next {SKIPPED_CYCLES} cycles"
     );
 
-    wait_for_cycles(&h, 1);
-    wait_until(
-        || h.counters.reads_published.load(Ordering::Relaxed) == published_at_failure + 1,
-        WAIT,
-    );
+    wait_until(|| h.counters.reads_published.load(Ordering::Relaxed) == 2, WAIT);
 }
 
 fn wait_for_cycles(h: &Harness, extra: u32) {

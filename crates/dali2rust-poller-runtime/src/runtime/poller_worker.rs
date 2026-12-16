@@ -952,12 +952,15 @@ fn requeue_target(state: &mut PollerState, target: PollTarget) {
     }
 }
 
+fn failure_cooldown(interval_ms: u32) -> Duration {
+    Duration::from_millis(u64::from(interval_ms) * u64::from(COOLDOWN_MULTIPLE))
+}
+
 fn fail_device(state: &mut PollerState, counters: &PollerCounters, adapter_id: u8, short_address: u8) {
-    let cooldown_ms = u64::from(state.settings.interval_ms) * u64::from(COOLDOWN_MULTIPLE);
     state.cooldown.insert(
         (adapter_id, short_address),
         DeviceCooldown {
-            until: Instant::now() + Duration::from_millis(cooldown_ms),
+            until: Instant::now() + failure_cooldown(state.settings.interval_ms),
             absent_strikes: 0,
         },
     );
@@ -1069,6 +1072,12 @@ mod tests {
         assert_eq!(mask & DaliAttributeGroup::SceneColours.mask_bit(), 0);
         assert_ne!(mask & DaliAttributeGroup::RuntimeStatus.mask_bit(), 0);
         assert_ne!(mask & DaliAttributeGroup::Dt8Color.mask_bit(), 0);
+    }
+
+    #[test]
+    fn a_failed_read_rests_the_device_for_three_whole_intervals() {
+        assert_eq!(failure_cooldown(200), Duration::from_millis(600));
+        assert_eq!(failure_cooldown(1_000), Duration::from_millis(3_000));
     }
 
     #[test]
