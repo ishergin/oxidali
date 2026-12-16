@@ -79,10 +79,25 @@ pub struct FeedbackDto {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct InstanceRuntimeDto {
+    pub last_event: Option<&'static str>,
     pub last_event_info: Option<u16>,
     pub last_event_at_ms: Option<u64>,
     pub event_count: u32,
     pub input_value: Option<u16>,
+}
+
+impl InstanceRuntimeDto {
+    #[must_use]
+    pub fn new(
+        instance_type: Option<u8>,
+        last_event_info: Option<u16>,
+        last_event_at_ms: Option<u64>,
+        event_count: u32,
+        input_value: Option<u16>,
+    ) -> Self {
+        let last_event = last_event_info.and_then(|info| instance_event_name(instance_type, info));
+        Self { last_event, last_event_info, last_event_at_ms, event_count, input_value }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

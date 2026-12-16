@@ -1288,6 +1288,10 @@ const fn instance_manual_config_dto(
     }
 }
 
+fn read_values<T: Copy>(values: &[dali2rust_registry_runtime::ReadValue<T>]) -> Vec<ReadValueDto<T>> {
+    values.iter().map(|v| ReadValueDto::new(v.value, v.read_at_ms)).collect()
+}
+
 fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto {
     InstanceDto {
         instance_number: view.instance_number,
@@ -1305,25 +1309,18 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
             view.event_priority.value,
             view.event_priority.read_at_ms,
         ),
-        instance_groups: view
-            .instance_groups
-            .iter()
-            .map(|g| ReadValueDto::new(g.value, g.read_at_ms))
-            .collect(),
-        timers: view
-            .timers
-            .iter()
-            .map(|t| ReadValueDto::new(t.value, t.read_at_ms))
-            .collect(),
+        instance_groups: read_values(&view.instance_groups),
+        timers: read_values(&view.timers),
         manual_config_active: view.manual_config_active,
         manual_config: instance_manual_config_dto(&view.manual_config),
         feedback: feedback_dto(view),
-        runtime: InstanceRuntimeDto {
-            last_event_info: view.last_event_info,
-            last_event_at_ms: view.last_event_at_ms,
-            event_count: view.event_count,
-            input_value: view.input_value,
-        },
+        runtime: InstanceRuntimeDto::new(
+            view.instance_type,
+            view.last_event_info,
+            view.last_event_at_ms,
+            view.event_count,
+            view.input_value,
+        ),
     }
 }
 
