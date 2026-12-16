@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    BusEventPayload, ClusterCommandCommand, ClusterForwarding, ClusterRecordKind, DaliObservedFrameEvent,
+    BusEventPayload, ClusterCommandCommand, ColorMode, ClusterForwarding, ClusterRecordKind, DaliObservedFrameEvent,
     DaliTargetScope, LevelTransition, LightSetpoint, ObservedKind, PowerState, RuntimeSource, CHAIN_ROOT_DEPTH,
 };
 use dali2rust_contracts::rules_chain_depth;
@@ -54,7 +54,7 @@ impl Fact {
         let mut kept = false;
         let (adapter, reach, deed, source, hold_hcl) = match payload {
             BusEventPayload::DaliTargetStateAppliedEvent(applied) => {
-                let setpoint = Deed::Light(LightVerb::Setpoint(applied.setpoint.clone()));
+                let setpoint = Deed::Light(setpoint_verb(&applied.setpoint)?);
                 let reach = Reach::of(applied.scope, applied.group_id)?;
                 (applied.registry_adapter_id, reach, setpoint, applied.source, applied.hold_hcl)
             }
@@ -119,9 +119,15 @@ impl Fact {
     }
 }
 
+fn setpoint_verb(setpoint: &LightSetpoint) -> Option<LightVerb> {
+    let known = setpoint.color.as_ref().filter(|color| color.mode != ColorMode::Unknown);
+    let forwarded = LightSetpoint { color: known.cloned(), ..setpoint.clone() };
+    forwarded.states_a_value().then_some(LightVerb::Setpoint(forwarded))
+}
+
 fn observed_verb(observed: &DaliObservedFrameEvent) -> Option<LightVerb> {
     match observed.observed_kind {
-        ObservedKind::TargetStateObserved => observed.setpoint.clone().map(LightVerb::Setpoint),
+        ObservedKind::TargetStateObserved => setpoint_verb(observed.setpoint.as_ref()?),
         ObservedKind::LevelTransitionObserved | ObservedKind::DimmingObserved => {
             observed.level_transition.map(foreign_transition)
         }
