@@ -8,6 +8,7 @@ import {
   EditableName,
   EditableText,
   Switch,
+  TriSwitch,
   useConfirmTap,
 } from '../components/ui'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
@@ -39,27 +40,6 @@ const STATUS_APPLICATION_ACTIVE = 1 << 3
 const APPLICATION_CONTROLLER_TITLE =
   "103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned."
 
-function ApplicationControllerControl({
-  active,
-  set,
-}: {
-  active: boolean | null
-  set: (enabled: boolean) => void
-}) {
-  if (active !== null) return <Switch on={active} onToggle={() => set(!active)} />
-  return (
-    <span class="chips">
-      <span class="faint">state unknown</span>
-      <button class="btn sm" onClick={() => set(true)}>
-        Enable
-      </button>
-      <button class="btn sm" onClick={() => set(false)}>
-        Disable
-      </button>
-    </span>
-  )
-}
-
 function ApplicationControllerRow({
   short,
   active,
@@ -86,8 +66,12 @@ function ApplicationControllerRow({
       api.setInputApplicationController(ADAPTER, short, enabled),
     ).then(reload)
   return (
-    <Row k="Application controller" title={APPLICATION_CONTROLLER_TITLE}>
-      <ApplicationControllerControl active={active} set={set} />
+    <Row
+      k="Application controller"
+      title={APPLICATION_CONTROLLER_TITLE}
+      prov={active === null ? null : undefined}
+    >
+      <TriSwitch on={active} set={set} />
     </Row>
   )
 }
@@ -164,7 +148,7 @@ function Row({
   hint?: string
   controls?: boolean
   children: preact.ComponentChildren
-  prov?: ReadValue<unknown>
+  prov?: ReadValue<unknown> | null
 }) {
   return (
     <div class={controls ? 'attr controls' : 'attr'}>
@@ -173,7 +157,7 @@ function Row({
         {hint && <span class="rowhint">{hint}</span>}
       </span>
       <span class="v">{children}</span>
-      {controls || prov === undefined ? <span /> : <Prov v={prov} />}
+      {controls || prov === undefined ? <span /> : <Prov v={prov ?? undefined} />}
     </div>
   )
 }
@@ -202,7 +186,7 @@ function InstancePanel({
   const isButton = inst.instance_type === 1
   const schemeBad = inst.event_scheme.value !== null && !inst.event_scheme_confirmed
   const instanceActive =
-    inst.instance_status !== null && (inst.instance_status & INSTANCE_ACTIVE) !== 0
+    inst.instance_status === null ? null : (inst.instance_status & INSTANCE_ACTIVE) !== 0
 
   const setInstanceEnabled = (enabled: boolean) => {
     void runOp('instance enabled', () =>
@@ -278,23 +262,15 @@ function InstancePanel({
         <Row
           k="Instance active"
           title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE. A disabled instance answers every query exactly as a live one does and simply never emits an event, which is the only explanation for a button that is present, healthy and silent."
+          prov={inst.instance_status === null ? null : undefined}
         >
-          {inst.instance_status === null ? (
-            <>
-              <button class="btn sm" onClick={() => setInstanceEnabled(true)}>
-                Enable
-              </button>
-              <button class="btn sm" onClick={() => setInstanceEnabled(false)}>
-                Disable
-              </button>
-            </>
-          ) : (
+          {inst.instance_status !== null && (
             <>
               {(inst.instance_status & INSTANCE_ERROR) !== 0 && <Chip cls="err">error</Chip>}
               <span class="mono faint">{hex2(inst.instance_status)}</span>
-              <Switch on={instanceActive} onToggle={() => setInstanceEnabled(!instanceActive)} />
             </>
           )}
+          <TriSwitch on={instanceActive} set={setInstanceEnabled} />
         </Row>
         {inst.resolution !== null && !isButton && (
           <Row

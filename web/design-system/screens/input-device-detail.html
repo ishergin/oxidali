@@ -193,6 +193,18 @@ h2:first-of-type { margin-top: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
   background: var(--surface); }
 .switch.on .knob { left: auto; right: 2px; background: var(--accent-contrast); }
+/* The switch has a third position for a state nothing proved: an empty dashed
+   track and the knob between the ends. It is never the "off" look, because off
+   is a state the device told us and this is the absence of one. Its two halves
+   are the two commands, so the direction is the operator's: the left half
+   disables, the right half enables. */
+.switch.unknown { box-sizing: border-box; background: transparent;
+  border: 1px dashed var(--text-muted); }
+.switch.unknown .knob { left: 7px; background: var(--text-muted); }
+.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer; }
+.switch .half.lo { left: 0; }
+.switch .half.hi { right: 0; }
 /* An empty state that names an action must carry the control for it.
    Everything 103 Table 14/15 reports is volatile and never persisted, so this
    card is blank after EVERY reboot, and the empty state that says "run a scan"
@@ -260,8 +272,9 @@ h2:first-of-type { margin-top: 0; }
            product writes: off, the unit stops driving gear by itself, still
            answers queries, and its instances keep sending events. With no
            status byte — never read, or unanswered after a write — the switch
-           gives way to "state unknown" and two plain buttons, Enable and
-           Disable, because a switch would have to show a state nobody proved.
+           takes its third position and the row carries "never read": the same
+           control on every row, in a position that claims nothing, since a
+           switch drawn off would state a state nobody proved.
            On the redundancy peer the row carries the muted text
            "switched by redundancy handover" instead of the switch: the role
            handover is the only thing that may switch that controller. -->
@@ -314,6 +327,9 @@ h2:first-of-type { margin-top: 0; }
   <div class="grid2">
     <div class="card">
       <header><h3>Behaviour</h3></header>
+      <!-- The instance's own copy of the same control: the switch follows
+           status bit 1 and the byte beside it is what the device answered. A
+           status the device never gave takes the third position, below. -->
       <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
         <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
       <div class="attr controls"><span class="k" title="A rule bound to a disabled event can never fire.">Events sent<span class="rowhint">double_press delays every single click by 0.2–2 s</span></span>
@@ -351,6 +367,20 @@ h2:first-of-type { margin-top: 0; }
         <span class="v"><input value="20"><span class="unit">s</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
       <div class="attr"><span class="k">Events seen</span><span class="v">148<span class="unit"></span></span><span></span></div>
+    </div>
+
+    <!-- The row on an instance whose status byte the device never gave: no scan
+         read it and no write proved it. The switch is in its third position,
+         with no byte beside it and "never read" in the provenance column. The
+         two halves are the two frames, DISABLE INSTANCE on the left and ENABLE
+         INSTANCE on the right, so a click says which one it means; the answer
+         to that write fills the byte and the switch takes a side. The
+         device-level Application controller row reads the same way. -->
+    <div class="card">
+      <header><h3>Behaviour · status never read</h3></header>
+      <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE. Nothing read it yet: the left half disables, the right half enables.">Instance active</span>
+        <span class="v"><span class="switch unknown" title="Left half disables, right half enables"><button class="half lo" aria-label="Disable"></button><button class="half hi" aria-label="Enable"></button><span class="knob"></span></span></span>
+        <span class="src stale"><span class="dot"></span>never read</span></div>
     </div>
 
     <!-- No cluster device, while the device is still stored on the cluster:
