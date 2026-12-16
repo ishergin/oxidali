@@ -599,6 +599,7 @@ pub enum ColorFamily {
     Xy = 1,
     Channels = 2,
     XyAndChannels = 3,
+    Tc = 4,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

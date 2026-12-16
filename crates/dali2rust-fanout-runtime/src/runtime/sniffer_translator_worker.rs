@@ -118,6 +118,12 @@ impl DecoderState {
         Some([self.dtr0?, self.dtr1?, self.dtr2?])
     }
 
+    fn end_dtr_series(&mut self) {
+        self.dtr0 = None;
+        self.dtr1 = None;
+        self.dtr2 = None;
+    }
+
     fn colour_stage_for(&mut self, wire_address: u8) -> &mut ColourStage {
         let stale = self
             .colour_stage
@@ -320,8 +326,40 @@ fn translate_raw_frame(
     }
 }
 
-#[inline(never)]
 fn translate_forward16(
+    publisher: &BusPublisher,
+    bus_id: BusId,
+    registry_adapter_id: u8,
+    counters: &Arc<SnifferTranslatorCounters>,
+    state: &mut DecoderState,
+    raw: &ObservedRawFrame,
+) {
+    translate_command16(publisher, bus_id, registry_adapter_id, counters, state, raw);
+    if !continues_dtr_series(raw.bytes[0], raw.bytes[1]) {
+        state.end_dtr_series();
+    }
+}
+
+// IEC 62386-102 §9.10.4, §11.5.11; IEC 62386-209 §9.9
+fn continues_dtr_series(wire_address: u8, command: u8) -> bool {
+    match dali_command_from_wire(wire_address, command, 0) {
+        Ok(DaliCommand::Special(special)) => matches!(
+            special,
+            SpecialCommand::Dtr0(_)
+                | SpecialCommand::Dtr1(_)
+                | SpecialCommand::Dtr2(_)
+                | SpecialCommand::EnableDeviceType(_)
+        ),
+        Ok(DaliCommand::Standard { command, .. }) => matches!(
+            command,
+            StandardCommand::QueryContentDtr0 | StandardCommand::QueryContentDtr1 | StandardCommand::QueryContentDtr2
+        ),
+        Ok(_) | Err(_) => false,
+    }
+}
+
+#[inline(never)]
+fn translate_command16(
     publisher: &BusPublisher,
     bus_id: BusId,
     registry_adapter_id: u8,
@@ -760,8 +798,8 @@ fn decode_cct(state: &DecoderState, address: DaliAddress) -> Dt8Outcome {
     if tc == Some(COLOUR_VALUE_MASK) {
         return Dt8Outcome::Consumed;
     }
-    let Some(kelvin) = tc.filter(|m| *m != 0).and_then(mirek_to_kelvin) else {
-        return Dt8Outcome::Ambiguous;
+    let Some(kelvin) = tc.and_then(mirek_to_kelvin) else {
+        return color_fact(address, sniffer_color(ColorMode::Unknown), ColorFamily::Tc);
     };
     let mut color = sniffer_color(ColorMode::Cct);
     color.color_temperature_kelvin = kelvin;

@@ -163,15 +163,24 @@ pub(super) fn script_scan_discovery_per_device(
         .iter()
         .map(|&(short, random_address, _)| (short, random_address))
         .collect();
-    mock.clear();
-    script_presence_sweep(mock, &pairs);
-    for &(short, random_address) in &pairs {
-        script_discovery_random_address_reads(mock, short, &[random_address, random_address]);
-    }
-    script_verify_session(mock, &pairs);
+    script_scan_sessions(mock, &pairs);
     for &(short, _, features) in present {
         script_detect_dt8_with_features(mock, short, features);
     }
+}
+
+pub(crate) fn script_discovery_with_features_and_status(mock: &MockDaliTransport, features: u8, status: u8) {
+    script_scan_sessions(mock, &[(TEST_SHORT_ADDRESS, TEST_RANDOM_ADDRESS)]);
+    script_detect_dt8_with_features_and_status(mock, TEST_SHORT_ADDRESS, features, status);
+}
+
+fn script_scan_sessions(mock: &MockDaliTransport, pairs: &[(u8, u32)]) {
+    mock.clear();
+    script_presence_sweep(mock, pairs);
+    for &(short, random_address) in pairs {
+        script_discovery_random_address_reads(mock, short, &[random_address, random_address]);
+    }
+    script_verify_session(mock, pairs);
 }
 
 pub(super) fn script_discovery_multi_dt_mask(mock: &MockDaliTransport) {

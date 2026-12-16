@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 
 use crate::steps::groups_steps::bind_discovered_vl1;
 use crate::steps::frames::{special_frame, standard_frame};
-use crate::steps::physical_devices::discovery_scripts::script_discovery_with_features;
+use crate::steps::physical_devices::discovery_scripts::{
+    script_discovery_with_features, script_discovery_with_features_and_status,
+};
 use crate::steps::physical_devices::write_scripts::script_staged_dtrs;
 use crate::steps::polling::fetch_json;
 use crate::DaliWorld;
@@ -23,6 +25,7 @@ const DT8_SET_TEMPORARY_RGB_DIMLEVEL: u8 = 235;
 const DT8_SET_TEMPORARY_WAF_DIMLEVEL: u8 = 236;
 const DT8_FEATURES_XY_AND_TC: u8 = 0x03;
 const DT8_FEATURES_SIX_CHANNELS: u8 = 0xC0;
+const DT8_STATUS_RGBWAF_ACTIVE: u8 = 0x80;
 const OPERATION_POLL_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn patch_scene_name(world: &mut DaliWorld, scene_id: u8, name: &str) {
@@ -356,7 +359,7 @@ async fn when_desired_row_excluded(world: &mut DaliWorld, scene_id: u8, virtual_
     patch_scene_matrix_row(world, scene_id, virtual_lamp_id, json!({ "included": false }));
 }
 
-// SCN-041 SCN-048 HCL-083
+// SCN-041 SCN-048 HCL-083 SYS-260 SYS-261 SYS-262
 #[given("adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0")]
 async fn given_discovered_xy_capable_vl1(world: &mut DaliWorld) {
     {
@@ -372,6 +375,16 @@ async fn given_discovered_rgbwaf_capable_vl1(world: &mut DaliWorld) {
     {
         let mock = world.dali_mock().lock().expect("mock lock");
         script_discovery_with_features(&mock, DT8_FEATURES_SIX_CHANNELS);
+    }
+    bind_discovered_vl1(world);
+}
+
+// SYS-263
+#[given("adapter 0 has a discovered and bound virtual lamp 1 with RGBWAF channels only")]
+async fn given_discovered_rgbwaf_only_vl1(world: &mut DaliWorld) {
+    {
+        let mock = world.dali_mock().lock().expect("mock lock");
+        script_discovery_with_features_and_status(&mock, DT8_FEATURES_SIX_CHANNELS, DT8_STATUS_RGBWAF_ACTIVE);
     }
     bind_discovered_vl1(world);
 }

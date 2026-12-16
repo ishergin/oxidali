@@ -124,8 +124,8 @@ stored, so clearing it returns to the hardware's own report. A known colour on a
 single-target path is not filtered: it addresses one device.
 
 An observed colour of mode `Unknown` — a foreign activation that moved the colour to a
-value nobody can know — carries the colour family whose staging moved it (xy, channels or
-both). It reaches a group or broadcast member, or a short address bound to a virtual
+value nobody can know — carries the colour family whose staging moved it (xy, channels,
+both, or colour temperature). It reaches a group or broadcast member, or a short address bound to a virtual
 lamp, only if that lamp accepts the family; an unbound short address has no capability
 view and fails open. The registry then forgets the stored colour of a record in a DT8
 colour mode, and a record without colour keeps its mode.
