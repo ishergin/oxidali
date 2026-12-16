@@ -57,7 +57,7 @@ async fn given_power_off_target_state_script(world: &mut DaliWorld) {
     ));
 }
 
-// PD-040 PD-157 MQTT-012 MQTT-013 MQTT-019 PD-166 PD-168 WS-059 HCL-077
+// PD-040 PD-157 MQTT-012 MQTT-013 MQTT-019 PD-166 PD-168 WS-059 HCL-077 SYS-266
 #[given("a cct 3000K target-state script for short address 0")]
 async fn given_cct_target_state_script(world: &mut DaliWorld) {
     const CCT_3000K_MIREK: u16 = 333;

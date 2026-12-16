@@ -1,4 +1,5 @@
 use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use dali2rust_dali_codec::rx_decode::SniffedFrame;
@@ -10,7 +11,7 @@ use dali2rust_platform::bus_unit::{
     BusUnitEvidence, BusUnitIdentification, BusUnitIdentity, BusUnitNvm, BusUnitQuiescence, PowerNotice,
 };
 use dali2rust_platform::dali::{
-    ObservedFrameSender, ObservedItem, ObservedRawFrame, ObservedRawFrameKind,
+    send_observed, ObservedFrameSender, ObservedItem, ObservedRawFrame, ObservedRawFrameKind,
 };
 
 use super::MICROS_PER_MILLI;
@@ -315,17 +316,21 @@ impl UnitTap {
     }
 
     fn ours_between(&mut self, capture: &Capture) -> bool {
-        let expected = self
-            .last_epoch
-            .map(|last| if capture.forward_length { last.wrapping_add(1) } else { last });
+        let ours = frames_of_ours_between(self.last_epoch, capture.epoch, capture.forward_length);
         self.last_epoch = Some(capture.epoch);
-        expected.is_some_and(|expected| expected != capture.epoch)
+        ours != 0
     }
+}
+
+#[must_use]
+pub fn frames_of_ours_between(last_epoch: Option<u8>, epoch: u8, forward_length: bool) -> u8 {
+    last_epoch.map_or(0, |last| epoch.wrapping_sub(last).wrapping_sub(u8::from(forward_length)))
 }
 
 #[derive(Debug, Default)]
 struct InjectedState {
     tx: Option<ObservedFrameSender>,
+    lost: AtomicBool,
     inputs: Option<Arc<AnswerInputs>>,
     tap: UnitTap,
     epoch: u8,
@@ -377,20 +382,36 @@ impl InjectedWire {
         state.epoch = state.epoch.wrapping_add(1);
     }
 
+    pub fn report_own_forward16(&mut self, frame: u16) {
+        self.report(ObservedItem::OwnForward16(frame.to_be_bytes()));
+    }
+
+    pub fn report_own_forward24(&mut self) {
+        self.report(ObservedItem::OwnForward24);
+    }
+
+    pub fn report_unseen(&mut self) -> bool {
+        self.report(ObservedItem::FrameUnseen)
+    }
+
+    fn report(&mut self, item: ObservedItem) -> bool {
+        let state = self.state();
+        state.tx.as_ref().is_some_and(|tx| send_observed(tx, &state.lost, item))
+    }
+
     pub fn inject(&mut self, bytes: [u8; 3], kind: ObservedRawFrameKind) -> bool {
         let mut state = self.state();
         let Some(tx) = state.tx.clone() else {
             return false;
         };
         let at_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
-        let sent = tx
-            .try_send(ObservedItem::Frame(ObservedRawFrame {
-                bytes,
-                kind,
-                observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
-                observed_at_mono_ms: at_ms,
-            }))
-            .is_ok();
+        let frame = ObservedRawFrame {
+            bytes,
+            kind,
+            observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
+            observed_at_mono_ms: at_ms,
+        };
+        let sent = send_observed(&tx, &state.lost, ObservedItem::Frame(frame));
         let forward_length = !matches!(kind, ObservedRawFrameKind::Backward8);
         if forward_length {
             state.epoch = state.epoch.wrapping_add(1);

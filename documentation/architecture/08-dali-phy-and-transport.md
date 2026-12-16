@@ -163,6 +163,14 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   from a capture's epoch that a frame of ours passed before it.
 - The `dali-sniff` task drains captures, decodes, logs, publishes and republishes the
   answer table. It polls every 10 ms and runs one priority step above the worker pool.
+- The sniffer translator also learns of the frames the ring does not carry, so that it
+  can keep a gear's DTRs (`ObservedItem`). A forward frame of ours is queued with the
+  `sniff_seq` it completed on, and the drain hands it over after that capture and before
+  the next (`own_frames`). The next capture's epoch counts the frames of ours that
+  started before it; one the queue does not hold — not noted yet, collided, cancelled
+  after its first edge, dropped from a full queue — goes over as `FrameUnseen`, and so do
+  a gap in `sniff_seq`, a forward-length capture that does not decode and an overflow of
+  the translator's channel. The host transports report the same items as they send.
 
 ## Answering inside Table 22
 

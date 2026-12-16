@@ -177,6 +177,7 @@ impl SimDaliTransport {
         self.sent_frame_min_idle_us.push(min_idle_us);
         self.sent_frame_times.push(Instant::now());
         self.wire.note_own_forward();
+        self.wire.report_own_forward16(frame);
         self.fleet.advance_to_ms(elapsed_ms(self.born));
         let outcome = self.fleet.exchange(frame, expects_backward);
         let outcome = self.merged_on_the_wire(outcome);
@@ -300,6 +301,7 @@ impl DaliTransport for SimDaliTransport {
     > {
         self.sent_frame24_min_idle_us.push(min_idle_us);
         self.wire.note_own_forward();
+        self.wire.report_own_forward24();
         let outcome = self.input_fleet.exchange24(frame, expects_backward);
         self.charge_wire(FORWARD24_TICKS, &outcome);
         Ok(outcome)

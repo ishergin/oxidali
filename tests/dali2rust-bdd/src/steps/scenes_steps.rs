@@ -359,7 +359,7 @@ async fn when_desired_row_excluded(world: &mut DaliWorld, scene_id: u8, virtual_
     patch_scene_matrix_row(world, scene_id, virtual_lamp_id, json!({ "included": false }));
 }
 
-// SCN-041 SCN-048 HCL-083 SYS-260 SYS-261 SYS-262
+// SCN-041 SCN-048 HCL-083 SYS-260 SYS-261 SYS-262 SYS-264 SYS-265 SYS-266
 #[given("adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0")]
 async fn given_discovered_xy_capable_vl1(world: &mut DaliWorld) {
     {

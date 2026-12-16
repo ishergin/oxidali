@@ -34,6 +34,9 @@ pub enum ObservedItem {
     BusUnitIdentification(crate::bus_unit::BusUnitIdentification),
     BusUnitTestFrame { data: u8, dtr: [u8; 3] },
     BusUnitPowerNotification(crate::bus_unit::PowerNotice),
+    OwnForward16([u8; 2]),
+    OwnForward24,
+    FrameUnseen,
 }
 
 impl ObservedItem {
@@ -41,12 +44,36 @@ impl ObservedItem {
     pub const fn resent_until_acknowledged(&self) -> bool {
         match self {
             Self::BusUnit(_) | Self::BusUnitQuiescence(_) | Self::BusUnitIdentification(_) => true,
-            Self::Frame(_) | Self::BusUnitTestFrame { .. } | Self::BusUnitPowerNotification(_) => false,
+            Self::Frame(_)
+            | Self::BusUnitTestFrame { .. }
+            | Self::BusUnitPowerNotification(_)
+            | Self::OwnForward16(_)
+            | Self::OwnForward24
+            | Self::FrameUnseen => false,
         }
+    }
+
+    #[must_use]
+    pub const fn is_wire_frame(&self) -> bool {
+        matches!(self, Self::Frame(_) | Self::OwnForward16(_) | Self::OwnForward24 | Self::FrameUnseen)
     }
 }
 
 pub type ObservedFrameSender = std::sync::mpsc::SyncSender<ObservedItem>;
+
+pub fn send_observed(tx: &ObservedFrameSender, lost: &core::sync::atomic::AtomicBool, item: ObservedItem) -> bool {
+    if lost.load(Relaxed) {
+        if tx.try_send(ObservedItem::FrameUnseen).is_err() {
+            return false;
+        }
+        lost.store(false, Relaxed);
+    }
+    let sent = tx.try_send(item).is_ok();
+    if !sent && item.is_wire_frame() {
+        lost.store(true, Relaxed);
+    }
+    sent
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameDirection {
