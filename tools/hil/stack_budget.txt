@@ -28,9 +28,11 @@ ip-watch              8192   1712
 # the runs that accept that change, the sender's across four of them.
 ws-client             8192   1400
 ws-reader             8192   2384
-# Not measured yet: the sender's deepest static path is a neighbour's command taken, forwarded and
-# executed, and the first census with the cluster running and a command arriving sets the budget.
-cluster_tx            8192   -1
+# Static, from the linked image, since no census has run a command: the deepest path is this node's
+# own cluster command executed at once, a dropped publish logging at its bottom, each indirect call
+# at the target the source names; plus the widest TLS padding and one interrupt frame. The same
+# method reads the census's own advance path exactly; only a census with a command may lower it.
+cluster_tx            8192   4624
 # The deep path is a neighbour's datagram taken into the caches.
 cluster_rx            8192   2256
 # Started at the first relayed write, so a run that relays nothing prints no census line for it;
