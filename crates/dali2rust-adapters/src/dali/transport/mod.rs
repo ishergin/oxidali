@@ -18,6 +18,12 @@ mod sniffer_diagnostics;
 )]
 mod answer_path;
 
+#[cfg_attr(
+    not(target_os = "espidf"),
+    allow(dead_code, reason = "only the ESP sniffer thread runs it; host tests exercise it")
+)]
+mod own_frames;
+
 pub mod bus_unit_wire;
 
 #[cfg(target_os = "espidf")]

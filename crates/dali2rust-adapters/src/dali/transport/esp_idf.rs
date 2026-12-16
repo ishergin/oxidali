@@ -34,6 +34,7 @@ use super::bus_unit_wire::{sniffed_unit_frame, Capture, TickClock, UnitReports, 
 use super::answer_path::{
     arbitration_answers, mirror_answer_counts, AnswerPublisher, PUBLISH_BUDGET_TICKS,
 };
+use super::own_frames::{OwnFrameQueue, OwnNotice};
 use super::sniffer_diagnostics::{gap_to_u32, SnifferDiagnostics};
 use super::{LATE_REPORT_BYTES, MICROS_PER_MILLI};
 use crate::dali::transport::{
@@ -173,6 +174,8 @@ struct TransportInner {
     cancel_unacknowledged: AtomicU32,
     forward_single_gear: AtomicBool,
     observed_tx: std::sync::OnceLock<dali2rust_platform::dali::ObservedFrameSender>,
+    observed_lost: AtomicBool,
+    own_frames: std::sync::Mutex<OwnFrameQueue>,
     sniffer_counters: std::sync::OnceLock<Arc<dali2rust_platform::dali::PhySnifferCounters>>,
     wire_counters: std::sync::OnceLock<Arc<dali2rust_platform::dali::DaliWireCounters>>,
     answer_inputs:
@@ -191,7 +194,7 @@ impl Inner {
     }
 
     fn get(&self) -> &TransportInner {
-        // SAFETY: `new`'s contract; after it the block changes only in atomics, `OnceLock`s and ISR cells.
+        // SAFETY: `new`'s contract; after it the block changes only in atomics, `OnceLock`s, the own-frame mutex and ISR cells.
         unsafe { &*self.0 }
     }
 }
@@ -841,6 +844,8 @@ impl EspIdfDaliTransport {
                 cancel_unacknowledged: AtomicU32::new(0),
                 forward_single_gear: AtomicBool::new(true),
                 observed_tx: std::sync::OnceLock::new(),
+                observed_lost: AtomicBool::new(false),
+                own_frames: std::sync::Mutex::new(OwnFrameQueue::default()),
                 sniffer_counters: std::sync::OnceLock::new(),
                 answer_inputs: std::sync::OnceLock::new(),
                 bus_unit_identity: std::sync::OnceLock::new(),
@@ -992,9 +997,13 @@ impl DaliTransport for EspIdfDaliTransport {
             min_idle_ticks,
         )? {
             TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
-            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
+            TxAttemptOutcome::Collision => {
+                note_own_frame(p, p.get().isr.latest_capture(), OwnNotice::Garbled);
+                Ok(TransferOutcome::Collision)
+            }
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
+                note_own_frame(p, sniff_seq, OwnNotice::Frame(frame));
                 if expects_backward {
                     Self::exchange_backward_outcome(p, Some(frame), window)
                 } else {
@@ -1181,9 +1190,42 @@ fn push_observed_raw_frame(
         observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
         observed_at_mono_ms,
     };
-    if tx.try_send(ObservedItem::Frame(frame)).is_err() {
+    push_observed_item(inner, tx, ObservedItem::Frame(frame));
+}
+
+fn push_observed_item(inner: Inner, tx: &dali2rust_platform::dali::ObservedFrameSender, item: ObservedItem) {
+    if !dali2rust_platform::dali::send_observed(tx, &inner.get().observed_lost, item) {
         log::warn!("DALI sniff: observed-frame channel full; frame dropped");
         count_sniff_drop(inner);
+    }
+}
+
+fn note_own_frame(inner: Inner, after_capture: u32, notice: OwnNotice) {
+    if inner.get().observed_tx.get().is_some() {
+        lock_own_frames(&inner).note(after_capture, notice);
+    }
+}
+
+fn lock_own_frames(inner: &Inner) -> std::sync::MutexGuard<'_, OwnFrameQueue> {
+    inner.get().own_frames.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn push_own_frames_through(inner: Inner, capture: u32) {
+    let Some(tx) = inner.get().observed_tx.get() else {
+        return;
+    };
+    lock_own_frames(&inner).take_through(capture, |item| push_observed_item(inner, tx, item));
+}
+
+fn push_unseen_if_forward(inner: Inner, ev: &RxCompletedEvent) {
+    if frame_length_class(ev.sample_count) == FrameLengthClass::Forward {
+        push_unseen(inner);
+    }
+}
+
+fn push_unseen(inner: Inner) {
+    if let Some(tx) = inner.get().observed_tx.get() {
+        push_observed_item(inner, tx, ObservedItem::FrameUnseen);
     }
 }
 
@@ -1354,6 +1396,7 @@ fn process_sniffed_captures(
     publisher.drain(
         || inner.get().isr.pop_rx(),
         |ev, after_gap| {
+            before_capture(inner, ev.sniff_seq, after_gap);
             let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
                 let decoded = ev.decode_sniffed_with_phase();
                 diagnostics.record_frame(ev.sample_count, decoded);
@@ -1367,6 +1410,14 @@ fn process_sniffed_captures(
             observe_unit_capture(inner, unit, capture);
         },
     );
+    push_own_frames_through(inner, publisher.accounts_for());
+}
+
+fn before_capture(inner: Inner, sniff_seq: u32, after_gap: bool) {
+    if after_gap {
+        push_unseen(inner);
+    }
+    push_own_frames_through(inner, sniff_seq.wrapping_sub(1));
 }
 
 fn tick_anchor(inner: Inner) -> TickAnchor {
@@ -1474,6 +1525,7 @@ fn dispatch_sniffed_capture(
             );
         }
         SniffedFrame::UnsupportedLength(bits) => {
+            push_unseen_if_forward(inner, ev);
             log_sniff_capture(
                 ev,
                 &decoded,
@@ -1481,6 +1533,7 @@ fn dispatch_sniffed_capture(
             );
         }
         SniffedFrame::DecodeFailed => {
+            push_unseen_if_forward(inner, ev);
             log_sniff_capture(ev, &decoded, "decode failed");
         }
     }

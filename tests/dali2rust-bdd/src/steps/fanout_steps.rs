@@ -76,7 +76,7 @@ fn lamp_state_field(world: &DaliWorld, lamp: u8, pointer: &str) -> Option<Value>
         .and_then(|json| json.pointer(pointer).cloned())
 }
 
-// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263
+// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264
 #[when(regex = r"^a foreign DAPC frame for short address (\d+) level (\d+) is observed on the bus$")]
 async fn when_foreign_dapc_observed(world: &mut DaliWorld, short: u8, level: u8) {
     inject_forward16(world, [short << 1, level]);
@@ -157,7 +157,7 @@ fn inject_dt8_write(world: &mut DaliWorld, short: u8, value: u16, opcode: u8) {
     inject_forward16(world, [(short << 1) | 1, opcode]);
 }
 
-// SYS-215 RULE-040 SYS-260 SYS-261
+// SYS-215 RULE-040 SYS-260 SYS-261 SYS-264
 #[when(regex = r"^a foreign DT8 CCT (\d+)K write for short address (\d+) is observed on the bus$")]
 async fn when_foreign_dt8_cct_observed(world: &mut DaliWorld, kelvin: u32, short: u8) {
     inject_dt8_write(world, short, mirek_of(kelvin), DT8_SET_TEMPERATURE_TC_OPCODE);
@@ -192,7 +192,7 @@ fn inject_blind_tc(world: &mut DaliWorld, address: u8) {
     inject_forward16(world, [address, DT8_SET_TEMPERATURE_TC_OPCODE]);
 }
 
-// SYS-260
+// SYS-260 SYS-264 SYS-266
 #[when(regex = r"^a foreign DT8 colour temperature write without its DTR frames for short address (\d+) is observed on the bus$")]
 async fn when_foreign_blind_tc_observed(world: &mut DaliWorld, short: u8) {
     inject_blind_tc(world, command_address(short));
@@ -204,11 +204,46 @@ async fn when_foreign_group_blind_tc_observed(world: &mut DaliWorld, group: u8) 
     inject_blind_tc(world, group_command_address(group));
 }
 
+fn inject_unseen(world: &mut DaliWorld) {
+    let injected = world.dali_mock().lock().expect("mock lock").inject_unseen_frame();
+    assert!(injected, "sniffer seam not attached or channel full");
+}
+
+// SYS-260 SYS-263
+#[when("a frame the controller could not decode is on the bus")]
+async fn when_unseen_frame(world: &mut DaliWorld) {
+    inject_unseen(world);
+}
+
 // SYS-261
-#[when(regex = r"^a foreign DT8 CCT (\d+)K write whose DTR1 frame was lost for short address (\d+) is observed on the bus$")]
+#[when(regex = r"^a foreign DT8 CCT (\d+)K write whose DTR1 frame the controller could not decode for short address (\d+) is observed on the bus$")]
 async fn when_foreign_tc_without_dtr1_observed(world: &mut DaliWorld, kelvin: u32, short: u8) {
     inject_forward16(world, [DTR0, (mirek_of(kelvin) & 0xFF) as u8]);
+    inject_unseen(world);
     inject_blind_tc(world, command_address(short));
+}
+
+// SYS-264
+#[when(regex = r"^the foreign DTR frames of a (\d+)K colour temperature are observed on the bus$")]
+async fn when_foreign_tc_dtrs_observed(world: &mut DaliWorld, kelvin: u32) {
+    let mirek = mirek_of(kelvin);
+    inject_forward16(world, [DTR0, (mirek & 0xFF) as u8]);
+    inject_forward16(world, [DTR1, (mirek >> 8) as u8]);
+}
+
+// SYS-265
+#[when(regex = r"^a foreign DT8 CCT (\d+)K write for group (\d+) and then for short address (\d+) from the same DTR frames is observed on the bus$")]
+async fn when_foreign_tc_fanned_out_observed(world: &mut DaliWorld, kelvin: u32, group: u8, short: u8) {
+    when_foreign_tc_dtrs_observed(world, kelvin).await;
+    inject_blind_tc(world, group_command_address(group));
+    inject_blind_tc(world, command_address(short));
+}
+
+// SYS-266
+#[when(regex = r"^a foreign (DTR0|DTR1) frame of (\d+) is observed on the bus$")]
+async fn when_foreign_dtr_observed(world: &mut DaliWorld, register: String, value: u8) {
+    let address = if register == "DTR0" { DTR0 } else { DTR1 };
+    inject_forward16(world, [address, value]);
 }
 
 // SYS-262
@@ -278,7 +313,7 @@ async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level
     );
 }
 
-// SYS-215 SYS-260 SYS-261 SYS-262
+// SYS-215 SYS-260 SYS-261 SYS-262 SYS-264 SYS-265 SYS-266
 #[then(regex = r"^the virtual lamp (\d+) runtime color temperature should eventually be (\d+)K$")]
 async fn then_vl_runtime_cct_eventually(world: &mut DaliWorld, lamp: u8, kelvin: u16) {
     wait_until(

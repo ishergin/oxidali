@@ -487,50 +487,176 @@ fn a_colour_temperature_from_an_unread_dtr_leaves_the_colour_unknown_of_its_fami
     assert_eq!(next_colour(&harness), TC_UNKNOWN);
 }
 
+fn unseen(harness: &Harness) {
+    harness.tx.0.send(ObservedItem::FrameUnseen).expect("a frame nobody could read");
+}
+
+fn own(harness: &Harness, bytes: [u8; 2]) {
+    harness.tx.0.send(ObservedItem::OwnForward16(bytes)).expect("the controller's own frame");
+}
+
+fn dtr_pair(harness: &Harness, value: u16) {
+    let [hi, lo] = value.to_be_bytes();
+    harness.tx.send(forward16([0xA3, lo])).expect("dtr0");
+    harness.tx.send(forward16([0xC3, hi])).expect("dtr1");
+}
+
+fn next_is_the_dapc(harness: &Harness) {
+    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
+    let (_, body) = recv_observed(harness);
+    let setpoint = body.setpoint.as_ref().map(|sp| (sp.level, sp.color.is_some()));
+    assert_eq!((body.dapc_observed, setpoint), (true, Some((Some(120), false))), "{body:?}");
+}
+
+const MIREK_2500K: u16 = 400;
+
 #[test]
-fn each_dtr_is_forgotten_at_the_end_of_its_series() {
+fn a_dtr_outlives_every_command_that_leaves_the_gear_s_dtrs_alone() {
     let harness = spawn_harness();
     stage_pair(&harness, 17, 231, MIREK_4000K);
     assert_eq!(next_colour(&harness), TC_4000K);
-    harness.tx.send(forward16([0xC3, 0])).expect("dtr1 of a series whose dtr0 was lost");
+    set_tc_from_held_dtrs(&harness, 18);
+    assert_eq!(next_colour(&harness), TC_4000K, "the same pair for another address");
+    next_is_the_dapc(&harness);
+    harness.tx.send(forward16([(17 << 1) | 1, 0x90])).expect("query status");
+    harness.tx.send(forward16([(18 << 1) | 1, 231])).expect("an application extended opcode nobody enabled");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), TC_4000K, "after a DAPC, a query and an ignored opcode");
+}
+
+#[test]
+fn a_frame_nobody_could_read_forgets_every_dtr_and_the_enabled_device_type() {
+    let harness = spawn_harness();
+    dtr_pair(&harness, MIREK_4000K);
+    unseen(&harness);
+    harness.tx.send(forward16([0xC3, 0])).expect("dtr1 alone");
     set_tc_from_held_dtrs(&harness, 17);
     assert_eq!(next_colour(&harness), TC_UNKNOWN, "dtr0");
     stage_channels(&harness, 17, 235, [254, 10, 20]);
-    activate(&harness, 17);
-    assert_eq!(next_colour(&harness).0, ColorMode::Rgb);
-    harness.tx.send(forward16([0xA3, 254])).expect("dtr0");
-    harness.tx.send(forward16([0xC3, 10])).expect("dtr1 of a series whose dtr2 was lost");
+    unseen(&harness);
+    dtr_pair(&harness, u16::from_be_bytes([10, 254]));
     harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
     harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
     activate(&harness, 17);
     assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "dtr2");
+    dtr_pair(&harness, MIREK_4000K);
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    unseen(&harness);
+    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc the gear took as a plain command");
+    next_is_the_dapc(&harness);
 }
 
 #[test]
-fn a_dtr_does_not_outlive_the_command_that_consumed_it() {
+fn a_frame_nobody_could_read_blinds_a_staged_colour_and_splits_a_scene_pair() {
     let harness = spawn_harness();
-    stage_pair(&harness, 17, 231, MIREK_4000K);
-    assert_eq!(next_colour(&harness), TC_4000K);
-    harness.tx.send(forward16([0xA3, 0x90])).expect("dtr0 of a series whose dtr1 was lost");
-    set_tc_from_held_dtrs(&harness, 17);
-    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    unseen(&harness);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown);
+    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_000)).expect("send");
+    unseen(&harness);
+    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_040)).expect("send");
+    next_is_the_dapc(&harness);
+    assert_eq!(scene_writes(&harness), 0);
 }
 
+// IEC 62386-102 §9.10.4, §9.10.5, §11.4.3
 #[test]
-fn a_dtr_series_ends_at_a_command_that_is_not_part_of_it() {
+fn a_command_that_changes_dtr0_in_some_gear_forgets_dtr0_only() {
+    let changes_dtr0: [&[[u8; 2]]; 2] = [&[[(17 << 1) | 1, 0x21]], &[[0xC7, 0x33]]];
+    for frames in changes_dtr0 {
+        let harness = spawn_harness();
+        dtr_pair(&harness, MIREK_4000K);
+        for frame in frames {
+            harness.tx.send(forward16(*frame)).expect("frame");
+        }
+        set_tc_from_held_dtrs(&harness, 17);
+        assert_eq!(next_colour(&harness), TC_UNKNOWN, "{frames:?}");
+        harness.tx.send(forward16([0xA3, MIREK_4000K.to_be_bytes()[1]])).expect("dtr0 alone");
+        set_tc_from_held_dtrs(&harness, 17);
+        assert_eq!(next_colour(&harness), TC_4000K, "dtr1 kept after {frames:?}");
+    }
+}
+
+// IEC 62386-102 §9.10.4, §11.7.14; IEC 62386-209 §11.3.4.3
+#[test]
+fn a_command_whose_effect_on_the_dtrs_is_not_known_forgets_all_of_them() {
+    let unknown: [&[[u8; 2]]; 2] = [&[[(17 << 1) | 1, 0xC5]], &[[0xC1, 6], [(17 << 1) | 1, 0xE7]]];
+    for frames in unknown {
+        let harness = spawn_harness();
+        dtr_pair(&harness, MIREK_4000K);
+        for frame in frames {
+            harness.tx.send(forward16(*frame)).expect("frame");
+        }
+        harness.tx.send(forward16([0xA3, MIREK_4000K.to_be_bytes()[1]])).expect("dtr0 alone");
+        set_tc_from_held_dtrs(&harness, 17);
+        assert_eq!(next_colour(&harness), TC_UNKNOWN, "{frames:?}");
+    }
+}
+
+// IEC 62386-209 §11.3.4.3
+#[test]
+fn a_colour_value_query_forgets_dtr0_and_dtr1_and_keeps_dtr2() {
     let harness = spawn_harness();
-    let [hi, lo] = MIREK_4000K.to_be_bytes();
-    harness.tx.send(forward16([0xA3, lo])).expect("dtr0");
-    harness.tx.send(forward16([0xC3, hi])).expect("dtr1");
-    harness.tx.send(forward16([17 << 1, 120])).expect("dapc");
-    let (_, dapc) = recv_observed(&harness);
-    assert!(dapc.dapc_observed, "the DAPC comes first");
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Rgb);
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(17 << 1) | 1, 0xFA])).expect("query colour value");
+    harness.tx.send(forward16([0xA3, MIREK_4000K.to_be_bytes()[1]])).expect("dtr0 alone");
     set_tc_from_held_dtrs(&harness, 17);
-    assert_eq!(next_colour(&harness), TC_UNKNOWN);
+    assert_eq!(next_colour(&harness), TC_UNKNOWN, "dtr1");
+    dtr_pair(&harness, u16::from_be_bytes([10, 254]));
+    harness.tx.send(forward16([0xC1, 8])).expect("enable dt8");
+    harness.tx.send(forward16([(17 << 1) | 1, 235])).expect("stage rgb");
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Rgb, "dtr2 kept");
 }
 
 #[test]
-fn a_dtr_read_back_or_a_frame_of_another_length_keeps_the_series() {
+fn the_controller_s_own_dtr_frame_is_the_gear_s_dtr() {
+    let harness = spawn_harness();
+    harness.tx.send(forward16([0xA3, 0xFA])).expect("foreign dtr0");
+    own(&harness, [0xA3, 0x4D]);
+    harness.tx.send(forward16([0xC3, 0])).expect("foreign dtr1");
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), (ColorMode::Cct, ColorFamily::None, 12_987));
+    own(&harness, [0xC3, MIREK_2500K.to_be_bytes()[0]]);
+    own(&harness, [0xA3, MIREK_2500K.to_be_bytes()[1]]);
+    set_tc_from_held_dtrs(&harness, 17);
+    assert_eq!(next_colour(&harness), (ColorMode::Cct, ColorFamily::None, 2500), "a foreign reuse of the controller's pair");
+}
+
+#[test]
+fn the_controller_s_own_frame_is_never_an_observation_and_takes_the_enabled_device_type() {
+    let harness = spawn_harness();
+    own(&harness, [17 << 1, 200]);
+    own(&harness, [0xA3, 0]);
+    next_is_the_dapc(&harness);
+    dtr_pair(&harness, MIREK_4000K);
+    harness.tx.send(forward16([0xC1, 8])).expect("foreign enable dt8");
+    own(&harness, [(17 << 1) | 1, 0x90]);
+    harness.tx.send(forward16([(17 << 1) | 1, 231])).expect("tc the gear took as a plain command");
+    next_is_the_dapc(&harness);
+}
+
+#[test]
+fn the_controller_s_own_colour_command_blinds_a_foreign_staged_colour_and_splits_a_scene_pair() {
+    let harness = spawn_harness();
+    stage_channels(&harness, 17, 235, [254, 10, 20]);
+    own(&harness, [0xC1, 8]);
+    own(&harness, [0xFF, 226]);
+    activate(&harness, 17);
+    assert_eq!(next_colour(&harness).0, ColorMode::Unknown);
+    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_000)).expect("send");
+    own(&harness, [17 << 1, 200]);
+    harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_040)).expect("send");
+    next_is_the_dapc(&harness);
+    assert_eq!(scene_writes(&harness), 0);
+}
+
+#[test]
+fn a_dtr_read_back_or_a_frame_of_another_length_keeps_the_dtrs() {
     let harness = spawn_harness();
     let [hi, lo] = MIREK_4000K.to_be_bytes();
     let query_content_dtr = |opcode: u8| forward16([(17 << 1) | 1, opcode]);

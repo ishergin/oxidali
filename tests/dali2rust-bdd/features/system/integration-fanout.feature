@@ -131,19 +131,20 @@ Feature: State-fanout integration for api and sniffer sources
     Then the virtual lamp 1 runtime colour should eventually be unknown
 
   @id:SYS-260
-  Scenario: A foreign colour temperature set from DTR frames the controller did not see leaves the colour unknown
+  Scenario: A foreign colour temperature from DTRs that a frame the controller could not decode may have changed leaves the colour unknown
     Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
     When a foreign DT8 CCT 4000K write for short address 0 is observed on the bus
     Then the virtual lamp 1 runtime color temperature should eventually be 4000K
-    When a foreign DT8 colour temperature write without its DTR frames for short address 0 is observed on the bus
+    When a frame the controller could not decode is on the bus
+    And a foreign DT8 colour temperature write without its DTR frames for short address 0 is observed on the bus
     Then the virtual lamp 1 runtime colour should eventually be unknown
 
   @id:SYS-261
-  Scenario: A DTR frame the controller missed is not taken from an earlier write
+  Scenario: A DTR frame the controller could not decode is not taken from an earlier write
     Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
     When a foreign DT8 CCT 4000K write for short address 0 is observed on the bus
     Then the virtual lamp 1 runtime color temperature should eventually be 4000K
-    When a foreign DT8 CCT 2500K write whose DTR1 frame was lost for short address 0 is observed on the bus
+    When a foreign DT8 CCT 2500K write whose DTR1 frame the controller could not decode for short address 0 is observed on the bus
     Then the virtual lamp 1 runtime colour should eventually be unknown
 
   @id:SYS-262
@@ -162,10 +163,39 @@ Feature: State-fanout integration for api and sniffer sources
     Then the last operation eventually succeeds
     When a foreign DT8 RGB write of 254 10 20 for short address 0 is observed on the bus
     Then the virtual lamp 1 runtime rgb should eventually be 255 55 79
-    When a foreign DT8 colour temperature write without its DTR frames for group 7 is observed on the bus
+    When a frame the controller could not decode is on the bus
+    And a foreign DT8 colour temperature write without its DTR frames for group 7 is observed on the bus
     And a foreign DAPC frame for short address 0 level 100 is observed on the bus
     Then the virtual lamp 1 runtime level should eventually be 100
     And the virtual lamp 1 runtime rgb should eventually be 255 55 79
+
+  @id:SYS-264
+  Scenario: A colour temperature from DTRs written before an unrelated command is the value of those DTRs
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When a foreign DT8 CCT 4000K write for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 4000K
+    When the foreign DTR frames of a 2500K colour temperature are observed on the bus
+    And a foreign DAPC frame for short address 0 level 100 is observed on the bus
+    And a foreign DT8 colour temperature write without its DTR frames for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 2500K
+
+  @id:SYS-265
+  Scenario: One DTR pair sent to two addresses sets the colour temperature of both
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    When a foreign DT8 CCT 2500K write for group 3 and then for short address 0 from the same DTR frames is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 2500K
+
+  @id:SYS-266
+  Scenario: The controller's own DTR frame inside a foreign write is part of the colour temperature the gear takes
+    Given adapter 0 has a discovered and bound xy-capable virtual lamp 1 on physical device 0
+    And a cct 3000K target-state script for short address 0
+    When a foreign DTR0 frame of 250 is observed on the bus
+    And I PUT JSON {"color_mode":"cct","color_temperature_kelvin":3000} to "/api/v1/adapters/0/physical-devices/0/target-state"
+    Then the response status should be 200
+    And all scripted DALI exchanges should be consumed without errors
+    When a foreign DTR1 frame of 0 is observed on the bus
+    And a foreign DT8 colour temperature write without its DTR frames for short address 0 is observed on the bus
+    Then the virtual lamp 1 runtime color temperature should eventually be 12987K
 
   @id:SYS-217
   Scenario: A sniffer-observed DAPC keeps runtime status it never observed

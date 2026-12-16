@@ -352,6 +352,7 @@ fn note_own_transmission(g: &mut MockInner) {
 fn record_forward_send(g: &mut MockInner, frame: u16, min_idle_us: u32) {
     g.sent_frames.push(frame);
     note_own_transmission(g);
+    g.wire.report_own_forward16(frame);
     g.sent_frame_min_idle_us.push(min_idle_us);
     g.sent_frame_times.push(Instant::now());
     if let Some(index) = DTR_WRITE_ADDRESS_BYTES
@@ -482,6 +483,10 @@ fn scripted_transfer_outcome(
 impl MockDaliTransport {
     pub fn inject_observed_frame(&self, bytes: [u8; 3], kind: ObservedRawFrameKind) -> bool {
         self.inner.lock().unwrap().wire.inject(bytes, kind)
+    }
+
+    pub fn inject_unseen_frame(&self) -> bool {
+        self.inner.lock().unwrap().wire.report_unseen()
     }
 }
 
