@@ -200,6 +200,12 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr .v.plain { padding-right: 8px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
 .attr.controls { grid-template-columns: 1fr auto 0; }
+.attr.controls.srccol { grid-template-columns: 1fr minmax(0, auto) 104px; }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .src { grid-column: 2; grid-row: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.below .evs { justify-content: flex-start; }
 .attr.controls .v { justify-content: flex-end; padding-right: 0; }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr.wide { grid-template-columns: 1fr minmax(0, auto) auto; }
@@ -213,7 +219,7 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr.text .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0;
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .attr .v .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
-.attr .src { justify-self: end; }
+.attr .src { justify-self: end; box-sizing: border-box; min-width: 104px; }
 .attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; text-align: right; }
 .attr .v input.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
@@ -971,7 +977,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .prov { font-size: 10px; font-variant-numeric: tabular-nums; }
 .input-devices .it { font-style: italic; }
 .src.stored .dot { background: var(--text-muted); }
-.src.stored { color: var(--text-muted); }
+.src.stored { color: var(--text-muted); background: var(--raised); }
 
 .rules .rrow { cursor: pointer; border-left: 2px solid transparent; }
 .rules .rrow.on { background: var(--overlay); border-left-color: var(--info); }
