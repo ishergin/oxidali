@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance, ReadValue } from '../api/types'
 import {
@@ -16,6 +18,24 @@ import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
+import {
+  CHANNELS,
+  CHANNEL_LEVELS,
+  type ColourChannel,
+  type Picks,
+  TIMING_FIELDS,
+  allPicked,
+  channelLabel,
+  colourChannel,
+  colourCss,
+  decodeTiming,
+  encodeTiming,
+  timingOptions,
+  timingText,
+  withColourChannel,
+  withPicks,
+  withoutPick,
+} from './feedback-view'
 import { carriesInputValue, eventCode } from './input-event-view'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
@@ -81,10 +101,11 @@ const INSTANCE_ACTIVE = 1 << 1
 const INSTANCE_ERROR = 1 << 0
 
 const FB_CAP_BRIGHTNESS = 1 << 1
+const FB_CAP_COLOUR = 1 << 2
 const FB_CAPS: (readonly [number, string])[] = [
   [1 << 0, 'visible'],
   [FB_CAP_BRIGHTNESS, 'brightness'],
-  [1 << 2, 'colour'],
+  [FB_CAP_COLOUR, 'colour'],
   [1 << 3, 'audible'],
   [1 << 4, 'volume'],
   [1 << 5, 'pitch'],
@@ -167,14 +188,135 @@ function Row({
   )
 }
 
-function feedbackColourCss(colour: number | null): string {
-  if (colour === null || colour < 1 || colour > 63) return 'transparent'
-  const r = colour & 0x03
-  const g = (colour >> 2) & 0x03
-  const b = (colour >> 4) & 0x03
-  const max = Math.max(r, g, b, 1)
-  const ch = (v: number) => Math.round((v / max) * 255)
-  return `rgb(${ch(r)}, ${ch(g)}, ${ch(b)})`
+const CHANNEL_NAMES: Record<ColourChannel, string> = { r: 'red', g: 'green', b: 'blue' }
+function byteHint(ed1: boolean, byte: number | null, unread: string): string | undefined {
+  if (ed1) return undefined
+  return byte === null ? unread : undefined
+}
+
+function colourHint(ed1: boolean, active: number | null, inactive: number | null): string | undefined {
+  if (ed1) return undefined
+  if (active === null || inactive === null) {
+    return 'a colour is one byte: all three before it is sent'
+  }
+  return 'nothing lit is not a colour: refused (422)'
+}
+
+function ByteSelects<F extends string>({
+  byte,
+  fields,
+  read,
+  write,
+  options,
+  label,
+  lead,
+  disabled,
+  onCommit,
+}: {
+  byte: number | null
+  fields: readonly F[]
+  read: (byte: number, field: F) => number
+  write: (byte: number, field: F, value: number) => number
+  options: (field: F) => [number, string][]
+  label: (field: F) => string
+  lead?: (shown: number | null) => preact.ComponentChildren
+  disabled?: boolean
+  onCommit: (next: number) => Promise<unknown>
+}) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const [picks, setPicks] = useState<Picks<F>>({})
+  const sent = useRef<number | null>(null)
+  const latest = useRef(0)
+  const shown = draft ?? byte
+  useEffect(() => {
+    if (byte !== null) setPicks((held) => (Object.keys(held).length === 0 ? held : {}))
+  }, [byte])
+  const send = (next: number) => {
+    latest.current += 1
+    const ticket = latest.current
+    sent.current = next
+    setDraft(next)
+    const settle = () => {
+      if (latest.current !== ticket) return
+      sent.current = null
+      setDraft(null)
+    }
+    void onCommit(next).then(settle, settle)
+  }
+  const pick = (field: F, value: number | null) => {
+    if (shown !== null) {
+      if (value !== null) send(write(sent.current ?? shown, field, value))
+      return
+    }
+    if (value === null) {
+      setPicks(withoutPick(picks, field))
+      return
+    }
+    const next = { ...picks, [field]: value }
+    if (!allPicked(fields, next)) {
+      setPicks(next)
+      return
+    }
+    setPicks({})
+    send(withPicks(next, write))
+  }
+  const chosen = (field: F): string => {
+    if (shown !== null) return String(read(shown, field))
+    const picked = picks[field]
+    return picked === undefined ? '' : String(picked)
+  }
+  return (
+    <>
+      {lead?.(shown)}
+      {fields.map((field) => (
+        <select
+          key={field}
+          class="sel sm"
+          aria-label={label(field)}
+          title={label(field)}
+          disabled={disabled}
+          value={chosen(field)}
+          onChange={(e) => {
+            const raw = e.currentTarget.value
+            pick(field, raw === '' ? null : Number(raw))
+          }}
+        >
+          {shown === null && <option value="">—</option>}
+          {options(field).map(([v, text]) => (
+            <option key={v} value={String(v)}>
+              {text}
+            </option>
+          ))}
+        </select>
+      ))}
+    </>
+  )
+}
+
+function ColourChannels({
+  colour,
+  scope,
+  disabled,
+  onCommit,
+}: {
+  colour: number | null
+  scope: string
+  disabled?: boolean
+  onCommit: (next: number) => Promise<unknown>
+}) {
+  return (
+    <ByteSelects
+      byte={colour}
+      fields={CHANNELS}
+      read={colourChannel}
+      write={withColourChannel}
+      options={(channel) => CHANNEL_LEVELS.map((level) => [level, channelLabel(channel, level)])}
+      label={(channel) => `${scope} ${CHANNEL_NAMES[channel]}`}
+      lead={(shown) => <span class="fb-swatch" style={{ background: colourCss(shown) }} />}
+      disabled={disabled}
+      onCommit={onCommit}
+    />
+  )
 }
 
 function InstancePanel({
@@ -206,6 +348,14 @@ function InstancePanel({
       api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
     ).then(refresh)
   }
+  const commitFeedbackColour = (field: string, value: number) =>
+    runOp('feedback colour', () =>
+      api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
+    ).then(refresh)
+  const commitTiming = (next: number) =>
+    runOp('feedback timing', () =>
+      api.configureInputFeedback(a, short, inst.instance_number, { timing: next }),
+    ).then(refresh)
   const commitGroup = (raw: string, slot: number) => {
     const trimmed = raw.trim()
     const groups: (number | null)[] = inst.instance_groups.map((g) => g.value ?? null)
@@ -416,8 +566,11 @@ function InstancePanel({
         <Row
           controls
           k="Last event"
-          title="The event code this instance last sent, as the device numbered it. 103 names an event by its instance type and this code together, and the detail resource carries the code alone."
+          title="What this instance last sent: our name for the event, then the code the device numbered it with. 103 names an event by its instance type and this code together, so a code no table of ours covers leaves the code standing alone."
         >
+          {inst.runtime.last_event !== null && (
+            <span class="mono">{inst.runtime.last_event.replace(/_/g, ' ')}</span>
+          )}
           {inst.runtime.last_event_info !== null && (
             <span class="mono faint">{eventCode(inst.runtime.last_event_info)}</span>
           )}
@@ -448,13 +601,6 @@ function InstancePanel({
             hint={ed1 ? '2017 opcode map: writes are refused (422)' : undefined}
           >
             <span class="fbctl">
-              {inst.feedback.active_colour !== null && (
-                <span
-                  class="fb-swatch"
-                  title={`colour ${inst.feedback.active_colour}`}
-                  style={{ background: feedbackColourCss(inst.feedback.active_colour) }}
-                />
-              )}
               <EditableText
                 value={
                   inst.feedback.active_brightness === null
@@ -484,6 +630,53 @@ function InstancePanel({
                   <Chip cls="warn">on/off only</Chip>
                 )
               )}
+            </span>
+          </Row>
+          {((inst.feedback.capability ?? 0) & FB_CAP_COLOUR) !== 0 && (
+            <Row
+              controls
+              k="Colour"
+              title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour."
+              hint={colourHint(ed1, inst.feedback.active_colour, inst.feedback.inactive_colour)}
+            >
+              <span class="fbctl">
+                <ColourChannels
+                  colour={inst.feedback.active_colour}
+                  scope="active"
+                  disabled={ed1}
+                  onCommit={(next) => commitFeedbackColour('active_colour', next)}
+                />
+                <ColourChannels
+                  colour={inst.feedback.inactive_colour}
+                  scope="inactive"
+                  disabled={ed1}
+                  onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
+                />
+              </span>
+            </Row>
+          )}
+          <Row
+            controls
+            k="Blink"
+            title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink."
+            hint={byteHint(ed1, inst.feedback.timing, 'the blink is one byte: all three before it is sent')}
+          >
+            <span class="fbctl">
+              <ByteSelects
+                byte={inst.feedback.timing}
+                fields={TIMING_FIELDS}
+                read={(byte, field) => decodeTiming(byte)[field]}
+                write={(byte, field, value) =>
+                  encodeTiming({ ...decodeTiming(byte), [field]: value })
+                }
+                options={timingOptions}
+                label={(field) => field}
+                lead={(shown) => (
+                  <span class="faint">{shown === null ? '—' : timingText(shown)}</span>
+                )}
+                disabled={ed1}
+                onCommit={commitTiming}
+              />
             </span>
           </Row>
           {inst.feedback.capability !== null && (
@@ -654,6 +847,27 @@ export function InputDeviceDetailScreen({
               {d.last_event_at_ms !== null ? ago(d.last_event_at_ms) : '—'}
             </span>
             <span class="unit" />
+          </Row>
+          <Row
+            controls
+            k="Notes"
+            title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten."
+            hint="48 bytes; a Cyrillic letter is two"
+          >
+            <EditableText
+              cls="inp notes-in"
+              value={d.notes ?? ''}
+              placeholder="—"
+              inputMode="text"
+              onCommit={(raw) => {
+                const text = raw.trim()
+                void mutate(
+                  'Notes',
+                  () => api.patchInputDevice(ADAPTER, short, { notes: text === '' ? null : text }),
+                  reload,
+                )
+              }}
+            />
           </Row>
           <Row
             k="Home Assistant"

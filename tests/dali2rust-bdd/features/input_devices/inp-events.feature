@@ -48,3 +48,14 @@ Feature: IEC 62386-103 input events reach the bus
     And the input event payload should name the event "short_press"
     And diagnostics sniffer_translator input_events_generic should be at least 1
     And diagnostics sniffer_translator input_events_typed should be 0
+
+  @id:INP-133
+  Scenario: The detail names the last event, not only its code
+    Given the DALI mock transport trace is cleared
+    And the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And a 24-bit input event frame 00 80 02 is observed on the bus
+    Then the JSON pointer "/instances/0/runtime/last_event" at "/api/v1/adapters/0/input-devices/0" should eventually be "short_press"
+    When I send a GET request to "/api/v1/adapters/0/input-devices/0"
+    Then the response status should be 200
+    And the JSON pointer "/instances/0/runtime/last_event_info" should be 2

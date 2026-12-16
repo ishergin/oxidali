@@ -970,6 +970,8 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .input-devices .fbctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .input-devices .fbctl input { width: 60px; }
+.input-devices .fbctl select:disabled { color: var(--text-faint); cursor: default; }
+.input-devices .attr .v input.notes-in { width: 232px; text-align: left; }
 .input-devices .fb-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none;
   border: 1px solid var(--border-strong); }
 .input-devices .btn.warned { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }

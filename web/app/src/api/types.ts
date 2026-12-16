@@ -1750,6 +1750,7 @@ export type InputInstance = {
     inactive_colour: number | null
   }
   runtime: {
+    last_event: string | null
     last_event_info: number | null
     last_event_at_ms: number | null
     event_count: number

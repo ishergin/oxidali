@@ -77,8 +77,8 @@ h2:first-of-type { margin-top: 0; }
       same visual weight as the control it describes is not documentation, it
       is a wall, and a label column sized by a paragraph has no column. The
       clause is on the label's tooltip; a one-line `.rowhint` appears ONLY where
-      not saying it changes what the operator does (`T_double` delaying every
-      single click, priority 2 being refused).
+      not saying it changes what the operator does on that row — a consequence
+      they would otherwise walk into, never a legend for the controls.
 
    3. THE STATUS BYTES LOOK LIKE THE PHYSICAL DEVICE'S. `BitChips` in a
       wrapping cluster with the raw hex beside it — the same component as the
@@ -87,8 +87,11 @@ h2:first-of-type { margin-top: 0; }
 
    4. A 2017-MAP PANEL SHOWS ITS INDICATOR AND TAKES NO WRITE. Its read-back
       query has the bytes of a `SELECT FEEDBACK`, so the write is refused
-      (`422 feedback_unverifiable`): the brightness inputs are disabled and the
-      row's `.rowhint` reads "2017 opcode map: writes are refused (422)". */
+      (`422 feedback_unverifiable`): every control of the card is disabled —
+      the brightness inputs, the six colour selects and the three blink
+      selects. The reason is said once, on the first row, where the
+      `.rowhint` reads "2017 opcode map: writes are refused (422)"; a refusal
+      repeated on every row below it is noise, not information. */
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
@@ -189,6 +192,14 @@ h2:first-of-type { margin-top: 0; }
 .fbctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .fbctl input { width: 60px; }
 .fb-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--border-strong); }
+.attr .v input.notes-in { width: 232px; text-align: left; }
+.attr .v input:disabled { color: var(--text-faint); cursor: default; }
+.sel { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.sel:hover { background: var(--overlay); }
+.sel.sm { padding: 2px 5px; font-size: 11px; }
+.fbctl select:disabled { color: var(--text-faint); cursor: default; }
+.sel option { background: var(--raised); color: var(--text); }
 .evs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .ev { font-family: var(--mono); font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
   background: none; cursor: pointer; color: var(--text-faint); }
@@ -255,6 +266,12 @@ h2:first-of-type { margin-top: 0; }
         <span class="v">2.0<span class="raw">0x08</span><span class="unit"></span></span><span></span></div>
       <div class="attr"><span class="k">Last seen</span><span class="v">4 s ago<span class="unit"></span></span><span></span></div>
       <div class="attr"><span class="k">Last event</span><span class="v">2 m ago<span class="unit"></span></span><span></span></div>
+      <!-- Ours, not the device's: 48 bytes kept in the controller's own record,
+           so it survives a reboot and goes when the device is forgotten. It is
+           wide because a note is prose, not a value, and it closes the run of
+           the device's own facts rather than opening it. -->
+      <div class="attr controls"><span class="k" title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten.">Notes<span class="rowhint">48 bytes; a Cyrillic letter is two</span></span>
+        <span class="v"><input class="notes-in" value="under the stairs, 2 gang"></span><span></span></div>
       <div class="attr"><span class="k" title="Per-device opt-in. The global switch lives in Settings · Home Assistant.">Home Assistant</span>
         <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
       <!-- HA device: where Home Assistant shows this device's entities. The row
@@ -391,14 +408,17 @@ h2:first-of-type { margin-top: 0; }
     </div>
 
     <!-- What the instance has done, for every instance type, apart from what it
-         is set to do. The event code is the device's own number for the event:
-         103 names an event by the instance type and this code together, and the
-         detail resource carries the code alone. -->
+         is set to do. The name leads and the raw code stays beside it: the code
+         is what the device sent and the name is our reading of it, so a code no
+         table of ours covers leaves the code standing alone. On an instance
+         whose events carry a measurement the code is that measurement, and the
+         name comes from the instance type alone — which is why the row below
+         repeats it as a value in its own units. -->
     <div class="card">
       <header><h3>Activity</h3></header>
       <div class="attr"><span class="k" title="Since this controller booted.">Events seen</span><span class="v">148<span class="unit"></span></span><span></span></div>
-      <div class="attr controls"><span class="k" title="The event code this instance last sent, as the device numbered it.">Last event</span>
-        <span class="v"><span class="mono faint">code 0x001</span><span class="mono">2 m ago</span><span class="unit"></span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="What this instance last sent: our name for the event, then the code the device numbered it with.">Last event</span>
+        <span class="v"><span class="mono">short press</span><span class="mono faint">code 0x002</span><span class="mono">2 m ago</span><span class="unit"></span></span><span></span></div>
     </div>
 
     <!-- The row on an instance whose status byte the device never gave: no scan
@@ -441,8 +461,8 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>Activity · light sensor</h3></header>
       <div class="attr"><span class="k" title="Since this controller booted.">Events seen</span><span class="v">31<span class="unit"></span></span><span></span></div>
-      <div class="attr controls"><span class="k" title="The event code this instance last sent, as the device numbered it.">Last event</span>
-        <span class="v"><span class="mono faint">code 0x003</span><span class="mono">8 s ago</span><span class="unit"></span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="What this instance last sent: our name for the event, then the code the device numbered it with.">Last event</span>
+        <span class="v"><span class="mono">illuminance</span><span class="mono faint">code 0x1A4</span><span class="mono">8 s ago</span><span class="unit"></span></span><span></span></div>
       <div class="attr"><span class="k" title="The reading this instance last reported, in the units of its own part — raw, at the resolution above, not a percentage.">Input value</span>
         <span class="v">420<span class="unit"></span></span><span></span></div>
     </div>
@@ -459,11 +479,64 @@ h2:first-of-type { margin-top: 0; }
 
     <div class="card" style="grid-column: span 2">
       <header><h3>Indicator · Part 332</h3></header>
+      <!-- Active, then inactive, wherever a row holds the pair — brightness and
+           colour: it is the panel's two states and reads left to right in the
+           same order both times, so neither row repeats the legend. The
+           swatches belong to the colour row, which is the row that sets them.
+           A panel that does not declare brightness still has the two values and
+           takes them, so the row stays and a warn chip — "on/off only" — says
+           what the panel will do with them; a panel whose capability byte was
+           never read says that instead, and then the colour and both declared
+           rows are absent, because an unread byte declares nothing. -->
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
         <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:rgb(255,170,85)"></span>
           <input value="200"><input value="20">
-          <span class="chip warn"><span class="dot"></span>on/off only</span>
+        </span></span><span></span></div>
+      <!-- A channel each, not the packed byte: the byte is three two-bit fields
+           and nobody reads 48 as blue. Each channel keeps its letter on the
+           control, so six of them in one row stay apart, and the swatch before
+           each triple shows the hue the three make. There is no partial write: a pick
+           sends the whole byte, built on what the row last sent rather than on
+           what the last answer said, so three picks in a row compose instead of
+           undoing each other. These bytes are never read by a scan — only the
+           read-back of our own write knows them — so an untouched panel shows
+           an em dash in all three controls, never a zero, and the controls stay
+           live, because nothing else can ever fill them. On such a panel the
+           picks are held and nothing is sent until all three are chosen: a byte
+           nobody read is not a byte to guess two thirds of. Once it is known, a
+           single pick writes it again, and taking the last lit channel down to
+           0 asks for a colour that is not one, which the controller refuses
+           (422) rather than the screen quietly dropping the edit — the two
+           states the row's `.rowhint` says, one at a time. The row is absent,
+           not empty, on a panel whose capability byte does not declare
+           colour. -->
+      <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">nothing lit is not a colour: refused (422)</span></span>
+        <span class="v"><span class="fbctl">
+          <span class="fb-swatch" style="background:rgb(255,0,0)"></span>
+          <select class="sel sm" title="active red"><option>R3</option></select>
+          <select class="sel sm" title="active green"><option>G0</option></select>
+          <select class="sel sm" title="active blue"><option>B0</option></select>
+          <span class="fb-swatch" style="background:rgb(0,0,255)"></span>
+          <select class="sel sm" title="inactive red"><option>R0</option></select>
+          <select class="sel sm" title="inactive green"><option>G0</option></select>
+          <select class="sel sm" title="inactive blue"><option>B3</option></select>
+        </span></span><span></span></div>
+      <!-- The byte is three fields, so it is three controls and not one number.
+           The decoded line leads because that is what the operator is checking; a
+           full duty cycle that never ends is a steady light, and says so. A byte
+           no read-back has filled shows an em dash in the line and in all three
+           controls — a control is never to stand on a value the device did not
+           give, and 0.5 s / 1/8 / one cycle is what the zero byte would say.
+           There the picks are held until all three are chosen, because the
+           panel takes the byte whole and one pick would otherwise write two
+           fields nobody chose; the `.rowhint` is there only while that is
+           so. -->
+      <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
+        <span class="v"><span class="fbctl">
+          <span class="faint">1.0 s · 4/8 · 2 cycles</span>
+          <select class="sel sm" title="period"><option>1.0 s</option></select>
+          <select class="sel sm" title="duty"><option>4/8</option></select>
+          <select class="sel sm" title="cycles"><option>2 cycles</option></select>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="Absent from this list is absent on the panel, not absent from the product.">Declared capability</span>
         <span class="v"><span class="chips">
@@ -471,6 +544,9 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip ok"><span class="dot"></span>brightness</span>
           <span class="chip ok"><span class="dot"></span>colour</span>
           <span class="chip idle"><span class="dot"></span>audible</span>
+          <span class="chip idle"><span class="dot"></span>volume</span>
+          <span class="chip idle"><span class="dot"></span>pitch</span>
+          <span class="chip idle"><span class="dot"></span>common brightness</span>
           <span class="mono faint">0x07</span>
         </span></span><span></span></div>
       <!-- Only on a panel that declares colour: the row is absent, not empty,
@@ -480,7 +556,73 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip ok"><span class="dot"></span>red</span>
           <span class="chip ok"><span class="dot"></span>green</span>
           <span class="chip ok"><span class="dot"></span>blue</span>
-          <span class="mono faint">0x07</span>
+          <span class="chip ok"><span class="dot"></span>2-bit resolution</span>
+          <span class="chip idle"><span class="dot"></span>mixing</span>
+          <span class="chip idle"><span class="dot"></span>common colour</span>
+          <span class="mono faint">0x0F</span>
+        </span></span><span></span></div>
+    </div>
+
+    <!-- What every panel looks like before this controller has written it:
+         nothing reads these three bytes, so an em dash is the whole truth and
+         the controls are live because no scan will ever fill them. Each row
+         holds its picks until all three are chosen, which is what its
+         `.rowhint` says while that is so. Brightness is one value, so it takes
+         a write at once and needs no hint. -->
+    <div class="card" style="grid-column: span 2">
+      <header><h3>Indicator · never written</h3></header>
+      <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
+        <span class="v"><span class="fbctl">
+          <input value="" placeholder="—"><input value="" placeholder="—">
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">a colour is one byte: all three before it is sent</span></span>
+        <span class="v"><span class="fbctl">
+          <span class="fb-swatch" style="background:transparent"></span>
+          <select class="sel sm" title="active red"><option>—</option></select>
+          <select class="sel sm" title="active green"><option>—</option></select>
+          <select class="sel sm" title="active blue"><option>—</option></select>
+          <span class="fb-swatch" style="background:transparent"></span>
+          <select class="sel sm" title="inactive red"><option>—</option></select>
+          <select class="sel sm" title="inactive green"><option>—</option></select>
+          <select class="sel sm" title="inactive blue"><option>—</option></select>
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink<span class="rowhint">the blink is one byte: all three before it is sent</span></span>
+        <span class="v"><span class="fbctl">
+          <span class="faint">—</span>
+          <select class="sel sm" title="period"><option>—</option></select>
+          <select class="sel sm" title="duty"><option>—</option></select>
+          <select class="sel sm" title="cycles"><option>—</option></select>
+        </span></span><span></span></div>
+    </div>
+
+    <!-- A 2017-map panel, which is the same panel with every write refused, so
+         its three bytes can never be filled and its controls can never be used.
+         The reason is said once, on the first row; repeating it under every
+         control below would be noise, and the greyed controls already say they
+         are shut. -->
+    <div class="card" style="grid-column: span 2">
+      <header><h3>Indicator · 2017 map</h3></header>
+      <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness<span class="rowhint">2017 opcode map: writes are refused (422)</span></span>
+        <span class="v"><span class="fbctl">
+          <input value="" placeholder="—" disabled><input value="" placeholder="—" disabled>
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour</span>
+        <span class="v"><span class="fbctl">
+          <span class="fb-swatch" style="background:transparent"></span>
+          <select class="sel sm" title="active red" disabled><option>—</option></select>
+          <select class="sel sm" title="active green" disabled><option>—</option></select>
+          <select class="sel sm" title="active blue" disabled><option>—</option></select>
+          <span class="fb-swatch" style="background:transparent"></span>
+          <select class="sel sm" title="inactive red" disabled><option>—</option></select>
+          <select class="sel sm" title="inactive green" disabled><option>—</option></select>
+          <select class="sel sm" title="inactive blue" disabled><option>—</option></select>
+        </span></span><span></span></div>
+      <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
+        <span class="v"><span class="fbctl">
+          <span class="faint">—</span>
+          <select class="sel sm" title="period" disabled><option>—</option></select>
+          <select class="sel sm" title="duty" disabled><option>—</option></select>
+          <select class="sel sm" title="cycles" disabled><option>—</option></select>
         </span></span><span></span></div>
     </div>
 

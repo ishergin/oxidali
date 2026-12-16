@@ -444,6 +444,7 @@ fn operation_payload(ev: &OperationStatusChangedEvent) -> Value {
 mod tests {
     use super::*;
     use crate::http::cluster_inputs_state::ClusterInputRuntimeDto;
+    use crate::http::input_device_state::InstanceRuntimeDto;
     use dali2rust_domain::dali::dev103::event::type_event;
     use dali2rust_contracts::msg::{
         AdapterSettingsChangedEvent, ColorValue, InputEventKind, GroupChangedEvent, GroupMatrixChangedEvent,
@@ -821,6 +822,8 @@ mod tests {
                 let ws = cluster_input_event_payload(&ev)["event"].as_str().map(str::to_owned);
                 let rest = ClusterInputRuntimeDto::new(instance_type, Some(event_info), None, None);
                 assert_eq!(rest.last_event.map(str::to_owned), ws, "type {instance_type:?} info {event_info:#x}");
+                let detail = InstanceRuntimeDto::new(instance_type, Some(event_info), None, 0, None);
+                assert_eq!(detail.last_event.map(str::to_owned), ws, "detail type {instance_type:?} info {event_info:#x}");
                 named += u32::from(ws.is_some());
             }
         }
