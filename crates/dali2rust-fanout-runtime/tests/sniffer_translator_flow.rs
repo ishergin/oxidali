@@ -579,7 +579,7 @@ fn a_command_that_changes_dtr0_in_some_gear_forgets_dtr0_only() {
     }
 }
 
-// IEC 62386-102 §11.5.19, §11.7.14; IEC 62386-209 §11.3.4.3
+// IEC 62386-102 §11.5.19, §11.7.14
 #[test]
 fn a_command_that_may_change_every_dtr_forgets_all_of_them() {
     let unknown: [&[[u8; 2]]; 3] =
