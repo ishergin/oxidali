@@ -17,7 +17,7 @@ use dali2rust_domain::registry::{
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_platform::mqtt::MqttQos;
 use dali2rust_test_support::{recv_event_matching, remains_false_for};
-use support::cluster::{edit, record, shared_world, FakeCluster, SharedWorld, WorldNode, CLUSTER_ROOT};
+use support::cluster::{edit, record, shared_world, FakeCluster, SharedWorld, WorldNode};
 use support::{
     absence_frame, button_press_frame, commit_frame, enabled_settings, registry_event,
     runtime_frame, spawn_bridge, spawn_bridge_for_adapters, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings,
@@ -54,10 +54,10 @@ const SECOND_ADAPTER_SEEDED_LEVEL: u8 = 31;
 const HALL_LEVEL: u8 = 42;
 const DESK_STATE: &str = "dali/ctl1/a0/vl/4/state";
 const PORCH_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_2/config";
+const DESK_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_4/config";
 const SHELF_AVAILABILITY: &str = "dali/ctl1/a0/vl/3/availability";
 const SECOND_ADAPTER_GROUP_STATE: &str = "dali/ctl1/a1/group/1/state";
 const SECOND_ADAPTER_LAMP_STATE: &str = "dali/ctl1/a1/vl/1/state";
-const CONTROLLER_AVAILABILITY: &str = "dali/ctl1/availability";
 const STANDING_READS: u32 = 5;
 const FACE_CHANNEL: u8 = 17;
 const FACE_SCENE: u8 = 20;
@@ -303,17 +303,17 @@ fn lamp_changes(log: &mut WireLog) {
 fn refused_publishes(log: &mut WireLog) {
     log.fenced("a refused lamp announce is not recorded and holds its state back", |l| {
         l.port.set_lamp(lamp(DESK, "Desk", brightness(), false));
-        l.bridge.mock.fail_next_publishes(1);
+        l.bridge.mock.fail_next_publish_on(DESK_CONFIG);
         l.commit(DESK, 10);
     });
     log.step("the next commit announces the lamp", |l| l.commit(DESK, 11), DESK_STATE);
-    log.fenced("a refused lamp retraction still clears the lamp's retained topics", |l| refuse_retraction(l, DESK));
+    log.fenced("a refused lamp retraction still clears the lamp's retained topics", |l| refuse_retraction(l, DESK, DESK_CONFIG));
     log.fenced("the lamp created again in the same session inherits no state", |l| {
         l.port.set_lamp(lamp(DESK, "Desk", brightness(), false));
         l.event(registry_event(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: DESK }));
     });
     log.assert_nothing_retained_on(DESK_STATE);
-    log.fenced("a second refused retraction of the lamp", |l| refuse_retraction(l, DESK));
+    log.fenced("a second refused retraction of the lamp", |l| refuse_retraction(l, DESK, DESK_CONFIG));
     log.step("a reconnect retracts the lamp again in the fresh session", |l| {
         l.bridge.mock.set_connected(false);
     }, HALL_STATE);
@@ -339,9 +339,9 @@ fn amber() -> ColorValue {
     ColorValue { mode: ColorMode::Rgb, r: 255, g: 160, b: 0, ..Default::default() }
 }
 
-fn refuse_retraction(log: &mut WireLog, virtual_lamp_id: u8) {
+fn refuse_retraction(log: &mut WireLog, virtual_lamp_id: u8, config: &str) {
     log.port.remove_lamp(virtual_lamp_id);
-    log.bridge.mock.fail_next_publishes(1);
+    log.bridge.mock.fail_next_publish_on(config);
     log.event(registry_event(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id }));
 }
 
@@ -437,29 +437,30 @@ struct WireLog {
     bridge: Harness,
     port: Arc<StubHaReadPort>,
     cursor: usize,
+    sent: usize,
     text: String,
 }
 
 impl WireLog {
     fn new(bridge: Harness, port: Arc<StubHaReadPort>) -> Self {
-        Self { bridge, port, cursor: 0, text: String::new() }
+        Self { bridge, port, cursor: 0, sent: 0, text: String::new() }
     }
 
-    fn event(&self, frame: BusFrame) {
+    fn event(&mut self, frame: BusFrame) {
         assert_eq!(self.bridge.publisher.try_publish(BusChannel::Events, frame), PublishResult::Queued);
+        self.sent += 1;
     }
 
-    fn commit(&self, virtual_lamp_id: u8, level: u8) {
+    fn commit(&mut self, virtual_lamp_id: u8, level: u8) {
         self.commit_setpoint(0, virtual_lamp_id, LightSetpoint::from_level(level, None));
     }
 
-    fn commit_setpoint(&self, adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) {
+    fn commit_setpoint(&mut self, adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) {
         self.port.set_lamp_state(adapter_id, virtual_lamp_id, setpoint.clone());
         self.event(commit_frame(adapter_id, virtual_lamp_id, setpoint));
     }
 
     fn manual_republish(&mut self) {
-        while self.bridge.ev_obs_rx.try_recv().is_ok() {}
         self.bridge.request_republish(MANUAL_RUN);
     }
 
@@ -492,14 +493,39 @@ impl WireLog {
         }, DOORBELL_STATE);
     }
 
-    fn step(&mut self, name: &str, act: impl FnOnce(&mut Self), barrier: &str) {
+    fn stimulate(&mut self, act: impl FnOnce(&mut Self)) {
+        let settings = Arc::clone(&self.bridge.settings);
+        let parked = settings.park_worker();
+        while self.bridge.ev_obs_rx.try_recv().is_ok() {}
+        self.sent = 0;
         act(self);
+        for _ in 0..self.sent {
+            let carried = self.bridge.ev_obs_rx.recv_timeout(WAIT).is_ok();
+            assert!(carried, "the bus never carried the step's frames to the worker:\n{}", self.text);
+        }
+        drop(parked);
+    }
+
+    fn reached(&self, barrier: &str) -> bool {
         let mock = Arc::clone(&self.bridge.mock);
         let from = self.cursor;
-        let reached = !remains_false_for(
+        !remains_false_for(
             move || mock.published().get(from..).is_some_and(|sent| sent.iter().any(|m| m.topic == barrier)),
             WAIT,
-        );
+        )
+    }
+
+    fn turn_closed(&self, barrier: &str) {
+        let turn = self.bridge.settings.turns();
+        let settings = Arc::clone(&self.bridge.settings);
+        let closed = !remains_false_for(move || settings.turns() > turn, WAIT);
+        assert!(closed, "the worker never left the turn that published {barrier}: the run proves nothing\n{}", self.text);
+    }
+
+    fn step(&mut self, name: &str, act: impl FnOnce(&mut Self), barrier: &str) {
+        self.stimulate(act);
+        let reached = self.reached(barrier);
+        self.turn_closed(barrier);
         let published = self.bridge.mock.published();
         let _ = writeln!(self.text, "## {name}");
         for message in &published[self.cursor..] {
@@ -510,16 +536,6 @@ impl WireLog {
     }
 
     fn finish(mut self) -> String {
-        let counters = Arc::clone(&self.bridge.counters);
-        let mock = Arc::clone(&self.bridge.mock);
-        let settled = !remains_false_for(
-            move || {
-                let births = mock.published_on(CONTROLLER_AVAILABILITY).len() + mock.published_on(&format!("{CLUSTER_ROOT}/availability")).len();
-                MqttCounters::load(&counters.publishes_total) as usize + births == mock.published().len()
-            },
-            WAIT,
-        );
-        assert!(settled, "the worker never counted its last publish:\n{}", self.text);
         let c = &self.bridge.counters;
         let _ = writeln!(
             self.text,

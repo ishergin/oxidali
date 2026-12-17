@@ -10,6 +10,8 @@ use support::{
 };
 
 const RECOVERY_WAIT: Duration = Duration::from_secs(20);
+const INSIDE_THE_FIRST_BACKOFF: Duration = Duration::from_millis(1500);
+const SHORTEST_WATCH: Duration = Duration::from_millis(750);
 const PUBLISH_WAIT: Duration = Duration::from_secs(6);
 const DIALLED_AVAILABILITY: &str = "dali/ctl1/availability";
 const MOVED_BROKER: &str = "broker2.test";
@@ -29,13 +31,19 @@ fn bridge_refusing_its_first_dials(refusals: u32) -> Harness {
 
 #[test]
 fn a_refused_dial_parks_the_worker_and_a_returning_broker_recovers_it() {
+    let armed_at = std::time::Instant::now();
     let h = bridge_refusing_its_first_dials(2);
 
     let mock = std::sync::Arc::clone(&h.mock);
     wait_until(move || mock.connect_calls() >= 1, RECOVERY_WAIT);
+    let window = INSIDE_THE_FIRST_BACKOFF.saturating_sub(armed_at.elapsed());
+    assert!(
+        window >= SHORTEST_WATCH,
+        "the backoff was half over before the watch began: the run proves nothing"
+    );
     let mock = std::sync::Arc::clone(&h.mock);
     assert!(
-        remains_false_for(move || mock.connect_calls() > 1, Duration::from_millis(1500)),
+        remains_false_for(move || mock.connect_calls() > 1, window),
         "a refused dial was redialled inside the minimum re-dial interval: {} dials",
         h.mock.connect_calls()
     );

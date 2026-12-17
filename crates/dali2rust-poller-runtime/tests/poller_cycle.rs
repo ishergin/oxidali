@@ -28,6 +28,9 @@ const WAIT: Duration = Duration::from_secs(3);
 const SKIPPED_CYCLES: u32 = 2;
 const POL_009_INTERVAL_MS: u32 = 500;
 const PAST_THE_BOUNDARY_MS: u64 = 250;
+const WATCHED_REST_HALVES: u32 = 5;
+const SHORTEST_WATCH: Duration = Duration::from_millis(50);
+const WAKE_UPS: u32 = 10;
 const BUS_ID: dali2rust_bus::BusId = dali2rust_bus::BusId(7);
 
 #[derive(Default)]
@@ -728,6 +731,15 @@ fn pol_009_failed_read_skips_the_next_two_cycles() {
     wait_until(|| h.counters.reads_published.load(Ordering::Relaxed) == 2, WAIT);
 }
 
+fn rest_window(rested_at: Instant, cost: Duration) -> Duration {
+    let window = (cost * WATCHED_REST_HALVES / 2).saturating_sub(rested_at.elapsed());
+    assert!(
+        window >= SHORTEST_WATCH,
+        "the rest the read bought was over before the watch began: the run proves nothing"
+    );
+    window
+}
+
 fn wait_for_cycles(h: &Harness, extra: u32) {
     let target = h.counters.cycles_total.load(Ordering::Relaxed) + extra;
     wait_until(|| h.counters.cycles_total.load(Ordering::Relaxed) >= target, WAIT);
@@ -801,11 +813,13 @@ fn pol_011_an_expensive_read_buys_itself_silence() {
     let published_two = || h.counters.reads_published.load(Ordering::Relaxed) >= 2;
     let cost = Duration::from_millis(300);
     assert!(remains_false_for(published_two, cost));
+    let rested_at = Instant::now();
     h.release_one();
 
     wait_until(|| h.counters.duty_deferred.load(Ordering::Relaxed) >= 1, WAIT);
+    let window = rest_window(rested_at, cost);
     assert!(
-        remains_false_for(published_two, Duration::from_millis(300)),
+        remains_false_for(published_two, window),
         "a read that cost {cost:?} owes ~3x that in silence; duty_deferred={}",
         h.counters.duty_deferred.load(Ordering::Relaxed)
     );
@@ -835,17 +849,16 @@ fn a_rest_window_with_nothing_due_is_not_a_deferral() {
     wait_until(|| h.counters.reads_published.load(Ordering::Relaxed) == 1, WAIT);
     let cost = Duration::from_millis(300);
     assert!(remains_false_for(|| h.seen_len() > 1, cost));
+    let rested_at = Instant::now();
     h.release_one();
     wait_until(|| h.counters.reads_completed.load(Ordering::Relaxed) >= 1, WAIT);
 
-    for _ in 0..10 {
+    for _ in 0..WAKE_UPS {
         publish_outcomes(&h.publisher, u64::MAX, BUS_ID.0, 1, AttributeGroupReadOutcome::Success);
     }
+    let window = rest_window(rested_at, cost);
     assert!(
-        remains_false_for(
-            || h.counters.duty_deferred.load(Ordering::Relaxed) > 0,
-            Duration::from_millis(300)
-        ),
+        remains_false_for(|| h.counters.duty_deferred.load(Ordering::Relaxed) > 0, window),
         "nothing was due, so the budget held nothing back"
     );
 }
@@ -871,18 +884,22 @@ fn a_read_the_budget_holds_back_counts_once_not_once_per_wake() {
     wait_until(|| h.counters.reads_published.load(Ordering::Relaxed) == 1, WAIT);
     let cost = Duration::from_millis(300);
     assert!(remains_false_for(|| h.seen_len() > 1, cost));
+    let rested_at = Instant::now();
     h.release_one();
 
     wait_until(|| h.counters.duty_deferred.load(Ordering::Relaxed) >= 1, WAIT);
-    for _ in 0..10 {
+    for _ in 0..WAKE_UPS {
         publish_outcomes(&h.publisher, u64::MAX, BUS_ID.0, 2, AttributeGroupReadOutcome::Success);
     }
+    let window = rest_window(rested_at, cost);
     assert!(
-        remains_false_for(
-            || h.counters.duty_deferred.load(Ordering::Relaxed) > 1,
-            Duration::from_millis(300)
-        ),
+        remains_false_for(|| h.counters.duty_deferred.load(Ordering::Relaxed) > 1, window),
         "one held-back read is one deferral, not one per wake-up"
+    );
+    assert_eq!(
+        h.seen_len(),
+        1,
+        "the wake-ups landed while the read was still held back, or the run proves nothing"
     );
 
     wait_until(|| h.seen_len() >= 2, WAIT);
