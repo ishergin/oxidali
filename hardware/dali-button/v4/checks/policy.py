@@ -1,5 +1,3 @@
-"""Executable product examples, independent of the embedded implementation."""
-
 from dataclasses import dataclass
 from itertools import product
 
@@ -51,7 +49,6 @@ def scenarios():
         }[mode]
         assert owner(mode, valid, powered) == (expected if powered else "inhibit")
         count += 1
-    # A loss of lease after press must not turn the same release into a command.
     latched = owner("failsafe", True, True)
     next_owner = owner("failsafe", False, True)
     assert latched == EVENT and next_owner == LOCAL

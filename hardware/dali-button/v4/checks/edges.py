@@ -1,5 +1,3 @@
-"""Compare a repeating DALI half-bit against the project's 2018 screen."""
-
 import csv
 from pathlib import Path
 import re

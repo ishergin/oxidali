@@ -1,5 +1,3 @@
-"""Deliberately combine component tolerances and different effective Cgd."""
-
 import csv
 from itertools import product
 from multiprocessing import Pool

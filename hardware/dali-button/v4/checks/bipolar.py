@@ -1,5 +1,3 @@
-"""Exploratory low-side BJT and Darlington alternatives in the same test fixture."""
-
 import csv
 import re
 import sys

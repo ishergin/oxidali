@@ -1,5 +1,3 @@
-"""Offline checks for DB4 native files. Run with Python 3.12 + Shapely 2.2."""
-
 import csv
 import json
 from collections import defaultdict
@@ -170,8 +168,6 @@ def check():
         f"Drill gap {holes:.4f} mm. Via drill to nearest land {via[0]:.4f} mm ({via[1]} to {via[2]})."
     )
     assert gap[0] > 0.15239 and margin > 0.299 and holes > 0.249 and via[0] > 0
-    # Conservative projected spacing across every copper layer. In DB4 each
-    # fill has the same top-left cutout. Use its entire envelope as copper.
     raw = [g for _, n, _, g in copper if n == "DA_A"]
     assert len(pcb["POUR"]) == 4
     obstacle = [(k, g) for k, n, _, g in copper if n != "DA_A"]

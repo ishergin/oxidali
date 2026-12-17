@@ -1,5 +1,3 @@
-"""Run ngspice turn-on, release and foreign-edge screening cases."""
-
 import csv
 import re
 import subprocess
@@ -54,8 +52,6 @@ def test(params):
     ]
 
 
-# Cgd constants are sensitivity cases. For SPN use Crss and Qgd/15 V.
-# For the Toshiba use deliberately bracketed capacitances, not fitted data.
 def builds():
     for label, gate, miller, added, series in (
         ("DB4_noC33", 510, 220, 0, 3000),

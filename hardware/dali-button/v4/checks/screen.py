@@ -1,5 +1,3 @@
-"""Engineering estimates for both power options. No component macromodels."""
-
 import csv
 import re
 import subprocess

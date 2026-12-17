@@ -1,5 +1,3 @@
-"""Re-run the selected corners with real timer quantization or a frequency error."""
-
 import csv
 
 from multiprocessing import Pool

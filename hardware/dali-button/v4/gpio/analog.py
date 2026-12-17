@@ -1,5 +1,3 @@
-"""Timestamped offline replay through two physical interface equivalents."""
-
 from pathlib import Path
 import sys
 import re

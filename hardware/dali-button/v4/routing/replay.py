@@ -1,5 +1,3 @@
-"""Replay the selected router and verify the final copper against native EasyEDA data."""
-
 from collections import Counter
 import json
 from pathlib import Path
@@ -11,8 +9,6 @@ HERE = Path(__file__).resolve().parent
 
 
 def hand_finish(path):
-    # Remove kinks at J1 and BR1, land the bootstrap lead on the SW trunk,
-    # align two diagonal stitch stubs to the 0.1 mm grid.
     text = path.read_text()
     changes = [
         ("16 17 17 18\nT DA_A 0 3.6 17 18 41 18", "16 18 41 18"),

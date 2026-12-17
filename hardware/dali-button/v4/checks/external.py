@@ -1,5 +1,3 @@
-"""Independent receiver and unpowered gate screens for the DB4A review."""
-
 import csv
 import re
 import sys

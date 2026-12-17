@@ -1,5 +1,3 @@
-"""Read fixed DB4A placement in mm, origin at upper left. Outputs stay in a scratch directory."""
-
 from pathlib import Path
 
 root = Path.cwd()
