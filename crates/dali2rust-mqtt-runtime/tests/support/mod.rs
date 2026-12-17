@@ -50,6 +50,11 @@ impl StubSettings {
         *self.view.lock().unwrap() = view;
     }
 
+    #[allow(dead_code, reason = "one binary per test file; only the wire-order file counts the worker's turns")]
+    pub fn turns(&self) -> u32 {
+        self.reads_done.load(Ordering::Acquire)
+    }
+
     #[allow(dead_code, reason = "one binary per test file; not every file parks the worker")]
     pub fn park_worker(&self) -> MutexGuard<'_, HomeAssistantSettingsView> {
         let held = self.view.lock().unwrap();
@@ -62,9 +67,9 @@ impl StubSettings {
 impl HomeAssistantSettingsReadPort for StubSettings {
     fn home_assistant_settings_view(&self) -> HomeAssistantSettingsView {
         self.reads_begun.fetch_add(1, Ordering::AcqRel);
-        let view = self.view.lock().unwrap().clone();
+        let view = self.view.lock().unwrap();
         self.reads_done.fetch_add(1, Ordering::AcqRel);
-        view
+        view.clone()
     }
 }
 
