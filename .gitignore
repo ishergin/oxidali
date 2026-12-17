@@ -19,9 +19,15 @@ __pycache__/
 /crates/dali2rust-firmware/assets/local/
 CLAUDE.local.md
 
-# Hardware still in design, and the scripts behind the enclosure model, stay local
-/hardware/dali-button/
+# The scripts behind the enclosure model stay local
 /hardware/enclosure/*.py
+
+# DALI button: archives, editor backups, the Russian notes and build output stay local
+/hardware/dali-button/**/*.zip
+/hardware/dali-button/**/*_backup/
+/hardware/dali-button/**/backup/
+/hardware/dali-button/**/README.RU.md
+/hardware/dali-button/**/target/
 
 # HIL bench: machine-local config, runs and environments
 /tools/hil/runs/

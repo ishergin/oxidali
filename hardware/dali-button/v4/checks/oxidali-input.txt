@@ -1,0 +1,4 @@
+[Summary]
+7 features
+106 scenarios (106 passed)
+882 steps (882 passed)

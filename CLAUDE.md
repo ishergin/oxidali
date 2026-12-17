@@ -377,6 +377,8 @@ cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev
   `just gear-sim-isr-iram-check` gates its interrupt.
 - `hardware/enclosure/` holds the DIN-rail enclosure; the `Params` spreadsheet in
   `dali2rust-case.FCStd` is its only source of dimensions.
+- `hardware/dali-button/` holds the bus-powered DALI key-input board; its `v4/README.md`
+  states what is checked and what holds fabrication.
 
 ## HIL bench
 

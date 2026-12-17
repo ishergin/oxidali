@@ -1,0 +1,6 @@
+Build,JLC placements,JLC codes,Hand base,DNP
+LDO_LED,50,18,19,7
+LDO_noLED,46,18,19,11
+BUCK_LED,52,19,20,4
+BUCK_noLED,48,19,20,8
+PILOT,44,18,18,1
