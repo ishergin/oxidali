@@ -1,0 +1,4 @@
+[Summary]
+1 feature
+9 scenarios (9 passed)
+105 steps (105 passed)

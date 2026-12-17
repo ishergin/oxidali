@@ -1,0 +1,45 @@
+DB4 exploratory transient. Effective two-diode bridge and DALI PSU.
+* High impedance receiver, lumped line incl TVS and 2.2n at the board.
+* Model GND is local. The negative bus conductor is the reference of V(bus).
+* The two forward drops are combined into a single exponential junction.
+.param hi=16 ilim=.25 cline=10n drive=5 rout=40 rg=3000 rdown=100k
+.param cgs=5210p cgd=40p cds=265p ext=220p vth=2 ron=.051 vgtest=4.5
+Bfeed 0 bus I=min({ilim},max(0,({hi}-v(bus))/2))
+Cline bus 0 {cline}
+R1F bus protected 3.3
+C1 protected 0 2.2n
+Dpair protected rect bridge
+.model bridge d(is=1n n=3.2 rs=.6)
+* Fixed charging load when headroom is available, no storage feedback here.
+Bcharger rect 0 I=4m*min(1,max(0,(V(rect)-7)/2))
+R10 rect rx 33k
+R11 rx 0 3.9k
+C16 rx 0 22p
+* Level 1 beta from specified resistance, no vendor model or SOA claim.
+.model FET nmos(level=1 vto={vth} kp={1/(ron*(vgtest-vth))})
+Mtx rect g 0 0 FET w=1u l=1u
+Cgs g 0 {cgs}
+Cgd g rect {cgd+ext}
+Cds rect 0 {cds}
+Vio source 0 PULSE(0 {drive} 30u 20n 20n 416u 1200u)
+Rdrive source g {rout+rg}
+R9 g 0 {rdown}
+* Independent imposed dV/dt at a receiving device. Use gate excursion
+* as a warning criterion, not a prediction of channel current.
+Vforeign d 0 PWL(0 0.05 10u 0.05 13u {hi-1.4} 50u {hi-1.4})
+Rlow gf 0 {rout+rg}
+Rbias gf 0 {rdown}
+Cgf gf 0 {cgs}
+Cmill gf d {cgd+ext}
+.options method=gear reltol=.0002
+.tran .05u 600u
+.meas tran low find v(bus) at=440u
+.meas tran gate find v(g) at=440u
+.meas tran vds find v(rect) at=440u
+.meas tran kick max v(gf) from=10u to=20u
+.meas tran rxfall when v(rx)=0.7133 fall=1
+.meas tran rxrise when v(rx)=0.7133 rise=1
+.meas tran tdown trig v(bus) val=9.5 fall=1 targ v(bus) val=6.5 fall=1
+.meas tran tup trig v(bus) val=6.5 rise=1 targ v(bus) val=9.5 rise=1
+.meas tran top find v(bus) at=595u
+.end

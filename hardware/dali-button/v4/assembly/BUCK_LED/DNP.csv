@@ -1,0 +1,5 @@
+Designator,Value,Block
+C4,10u 50V,LDO
+C5,4u7 16V,LDO
+C30,DNP tune,TUNE
+U3,TPS70933DBVR,LDO

@@ -1,0 +1,1 @@
+127 reference checks passed. No DALI frames or firmware executed.

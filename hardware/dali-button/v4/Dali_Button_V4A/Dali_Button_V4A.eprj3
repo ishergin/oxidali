@@ -1,0 +1,21 @@
+{
+  "name": "Dali_Button_V4A",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-17 07:43:00",
+  "updated_at": "2026-12-17 07:43:00",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "config": "{\"type\":\"DOCHEAD\",\"ticket\":1}||{\"docType\":\"BOARD\",\"client\":\"d23f19bbdee161cc\",\"uuid\":\"31dde6072a1f15efd3869e338ef10864\",\"updateTime\":1797482580368,\"version\":\"1797482580368\",\"editVersion\":\"4.1.128\",\"user\":{\"uuid\":\"0819f05c4eef4c71ace90d822a990e87\",\"nickname\":\"LCSC\",\"username\":\"LCSC\",\"avatar\":\"\"}}|\n{\"type\":\"META\",\"ticket\":2,\"id\":\"META\"}||{\"title\":\"Button\",\"zIndex\":1,\"source\":\"\"}|\n{\"type\":\"DOCHEAD\",\"ticket\":1}||{\"docType\":\"CONFIG\",\"client\":\"d23f19bbdee161cc\",\"uuid\":\"CONFIG\",\"updateTime\":1797482580368,\"version\":\"1797482580368\",\"editVersion\":\"4.1.128\",\"user\":{\"uuid\":\"0819f05c4eef4c71ace90d822a990e87\",\"nickname\":\"LCSC\",\"username\":\"LCSC\",\"avatar\":\"\"}}|\n{\"type\":\"META\",\"ticket\":2,\"id\":\"META\"}||{\"defaultSheet\":\"\",\"source\":\"\"}"
+}
