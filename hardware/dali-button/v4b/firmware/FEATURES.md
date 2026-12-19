@@ -1,8 +1,8 @@
 # DB4B firmware feature specification
 
-This is the target feature set of the DB4B firmware. The [firmware README](README.md) describes what the current image implements. Every feature below rests on a mechanism of IEC 62386, so a third-party application controller sees an ordinary Part 103 control device with four Part 301 push buttons. The controller and the board are both ours. The extras therefore travel through standard carriers that the standard leaves to the manufacturer: manufacturer-specific memory banks, the Part 105 device key and the timing of standard queries. They add no private frames.
+This is the target feature set of the DB4B firmware. The [firmware README](README.md) describes what the current image implements. Every feature below rests on a mechanism of IEC 62386, so a third-party application controller sees an ordinary Part 103 control device with Part 301 push buttons, a Part 302 encoder where one is fitted and Part 332 indicators. The controller and the board are both ours. The extras therefore travel through standard carriers that the standard leaves to the manufacturer: manufacturer-specific memory banks, the Part 105 device key and the timing of standard queries. They add no private frames.
 
-Standards: IEC 62386-101 (system, transactions, collisions), -103 (control devices), -105 (firmware transfer), -301 (push buttons), -332 (feedback). Clause numbers refer to the editions in `documentation/IEC62386/`.
+Standards: IEC 62386-101 (system, transactions, collisions), -103 (control devices), -105 (firmware transfer), -301 (push buttons), -302 (absolute input devices), -332 (feedback). Clause numbers refer to the editions in `documentation/IEC62386/`.
 
 ## Bus identity
 
@@ -10,10 +10,32 @@ One bus unit holds two kinds of logical function.
 
 | Function | Standard | Content |
 | --- | --- | --- |
-| Input device | 103 §9.3, 301 | Instances 0–3 of type 1, one per key K1–K4 |
+| Input device | 103 §9.3, 301, 302 | One instance per input, as the port mode assigns (see Inputs) |
+| Feedback | 332 | Feature type 32 on each button instance, one indicator per key |
 | Application controller | 103 §9.2.3 | `applicationControllerPresent` = TRUE. It acts only in fallback mode |
 | Memory bank 0 | 103 §9.10.6 | GTIN, hardware and firmware versions, identification number. Part 105 checks all four |
 | Memory bank 2 | 103 §9.10.8 | Manufacturer configuration record (see Configuration) |
+
+## Inputs
+
+The four contact inputs K1–K4 (PB12–PB15) are assigned by a port mode in the configuration record.
+
+| Port mode | Instances |
+| --- | --- |
+| Four keys | K1–K4 → four type 1 instances (301) |
+| Encoder and two keys | K1/K2 → one type 2 instance (302) for the encoder; K3, K4 → two type 1 instances |
+| Encoder with push and one key | K1/K2 → type 2; K3 → the encoder's push switch, type 1; K4 → type 1 |
+
+A change of port mode changes the instance count, so the controller re-reads the device as after a reset.
+
+## Groups
+
+Groups exist on three levels, and all three are supported.
+
+- Instance groups (103 §9.4.5): each instance belongs to up to three of the 32 instance groups. An application controller configures many instances at once through them, and event scheme 4 sends an event addressed by instance group and type.
+- Device groups (103 §11.5.9–11.5.12): the board belongs to any of the 32 device groups. Event scheme 3 addresses events by device group, and the controller can configure, quiesce or update several boards with one command.
+- Event schemes 0–4 (103 Table 8) are all accepted: instance, device, device/instance, device group and instance group addressing.
+- Lamp groups: a fallback action targets a control gear group 0–15 (see Fallback application controller).
 
 ## Push-button events
 
@@ -22,8 +44,21 @@ The instances follow Part 301 without extensions.
 - Events: button released, button pressed, short press, double press, long press start, long press repeat, long press stop, button stuck, button free (301 Table 2).
 - Event filter defaults: short press, the three long-press events and stuck/free enabled; released, pressed and double press disabled (301 Table 3).
 - Timers in NVM with their 301 Table 4 defaults: `tShort` 500 ms or the device minimum if longer, `tDouble` 0 (double press off), `tRepeat` 160 ms, `tStuck` 20 s, each within ±5 %.
-- `eventPriority` defaults to 3 and accepts 2–5 (301 §9.4.1). Instance groups, `instanceActive` and the event scheme follow 103.
+- `eventPriority` defaults to 3 and accepts 2–5 (301 §9.4.1). `instanceActive` follows 103; groups and event schemes are in Groups.
 - When the bus is busy, at least the last event is sent. Events that occurred during a system failure are discarded, not replayed (301 §9.4.7).
+
+## Encoder
+
+A relative rotary encoder has no standard instance type of its own. It is presented as a Part 302 absolute input whose position the board integrates, so any Part 103 controller can read it.
+
+- `inputValue` is a virtual position from 0 to 2^`resolution` − 1. Each detent moves it by one step, and it stops at both ends (302 Table 1).
+- A change sends a position report event (302 Table 2). The deadtime timer `tDeadtime` limits the event rate during a fast turn, and the last position is always sent (302 §9.5.2).
+- `eventPriority` defaults to 3 (302 §9.4.1).
+- The configuration record marks the instance as an encoder. Our controller then reads the difference between two reports as a relative turn and recentres the position, so the ends are never reached in use.
+- Quadrature decoding runs on pin-change interrupts. The transition table rejects contact bounce, so no debounce delay is added.
+- In fallback mode a turn maps to dim steps on the configured target, and the push switch behaves as a key.
+
+Contact current matters at 3 mA. An encoder that rests in a detent with a contact closed draws pull-up current all the time. Choose an encoder whose contacts are open in the detent, or measure the resting current.
 
 ## Multi-master transmission
 
@@ -112,14 +147,20 @@ The phone sends the same package through the tag's 256-byte fast-transfer mailbo
 
 ## Indication
 
-A later hardware revision may add one indicator per key, controlled through Part 332 feedback instances. The V4B has none. Each indicator's current counts against the 3 mA budget.
+Each button instance carries Part 332 feedback, implemented from the first feature release.
+
+- Variables and commands follow 332: `feedbackActive`, `feedbackTiming`, active and inactive brightness (332 §9.5). Visual feedback without colour.
+- `feedbackActive` is set by the controller or, in fallback mode, by the board itself after its own command, so the key shows the state it last commanded.
+- The configuration record states whether indicators are fitted. Without them the board reports no feedback capability, so a controller never drives an indicator that does not exist.
+- A power governor decides what actually lights. It measures STORE and grants the indicators only the current left after reception, transmission and the MCU. Brightness is reached by PWM duty within that grant, and the indicators are the first load shed when STORE falls. Whether they light visibly on a given bus is therefore a measurement, not a promise.
+- The V4B has no indicator outputs. Firmware drives them on spare GPIO of a later board revision, and the governor's thresholds come from that board's measurement.
 
 ## Implementation constraints
 
 - Physical layer: timer capture timestamps every received edge, and timer compare places every transmitted edge, as in the current image. The decoder compensates rising-edge and falling-edge asymmetry from the timestamps. The CPU sleeps between edges.
 - Clock: the timers run from the MSI, which is calibrated against the 32.768 kHz LSE. Frames from the system controller can serve as a second reference.
 - Size: the current image is under 10 KiB of 192 KiB flash and under 1 KiB of 20 KiB RAM. The full feature set is estimated at 30–40 KiB per slot.
-- Current: sleep between edges and a low MSI frequency keep the logic small against the 3 mA budget. Flash programming, NFC sessions and indicators are the loads to measure.
+- Current: sleep between edges and a low MSI frequency keep the logic small against the 3 mA budget. Flash programming, NFC sessions, encoder contacts and indicators are the loads to measure.
 
 ## Work on the system controller
 
