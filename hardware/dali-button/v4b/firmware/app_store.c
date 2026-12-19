@@ -8,7 +8,7 @@ enum {
     A_CHSEL = 0x28, A_DR = 0x40, A_COMMON = 0x308,
     A_READY = BIT(0), A_EOC = BIT(2), A_START = BIT(2), A_EN = BIT(0), A_DISABLE = BIT(1),
     A_STOP = BIT(4), A_REG_ENABLE = BIT(28), A_CAL = BIT(31), A_VREF_ENABLE = BIT(22),
-    A_HCLK_DIV2 = BIT(30), A_LONG_SAMPLE = 7, A_STORE = BIT(2), A_VREF = BIT(17),
+    A_HCLK_DIV2 = BIT(30), A_LOW_FREQUENCY = BIT(25), A_LONG_SAMPLE = 7, A_STORE = BIT(2), A_VREF = BIT(17),
     A_REG_READY_US = 40, A_VREF_READY_US = 3200, A_POLL_US = 100,
     A_PERIOD_US = 12000, A_TIMEOUT_US = 5500, A_RESET_US = 6000, FACTORY_REF = 0x1ff80078
 };
@@ -23,7 +23,7 @@ static void start_adc(StoreAdc *a, uint32_t now) {
     ADC(A_CFGR2) = A_HCLK_DIV2;
     ADC(A_SMPR) = A_LONG_SAMPLE;
     ADC(A_CR) |= A_REG_ENABLE;
-    ADC(A_COMMON) |= A_VREF_ENABLE;
+    ADC(A_COMMON) |= A_LOW_FREQUENCY | A_VREF_ENABLE;
     a->phase = 1;
     a->start = now;
     a->due = now + A_REG_READY_US;
@@ -75,7 +75,7 @@ static bool adc_phase(StoreAdc *a, uint32_t now, uint16_t *mv) {
             ADC(A_CR) |= A_DISABLE;
             return false;
         }
-        ADC(A_COMMON) &= ~(uint32_t)A_VREF_ENABLE;
+        ADC(A_COMMON) &= ~(uint32_t)(A_LOW_FREQUENCY | A_VREF_ENABLE);
         ADC(A_CR) &= ~(uint32_t)A_REG_ENABLE;
         RCC(RCC_APB2ENR) &= ~(uint32_t)ADC_ENABLE_CLOCK;
         a->phase = 0;
