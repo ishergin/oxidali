@@ -153,7 +153,8 @@ Each button instance carries Part 332 feedback, implemented from the first featu
 - `feedbackActive` is set by the controller or, in fallback mode, by the board itself after its own command, so the key shows the state it last commanded.
 - The configuration record states whether indicators are fitted. Without them the board reports no feedback capability, so a controller never drives an indicator that does not exist.
 - A power governor decides what actually lights. It measures STORE and grants the indicators only the current left after reception, transmission and the MCU. Brightness is reached by PWM duty within that grant, and the indicators are the first load shed when STORE falls. Whether they light visibly on a given bus is therefore a measurement, not a promise.
-- The V4B has no indicator outputs. Firmware drives them on spare GPIO of a later board revision, and the governor's thresholds come from that board's measurement.
+- Hardware: U8 pins 16–19 (PWM1–PWM4) drive the indicators through R21–R24 (10 kΩ, the LED assembly variant) to J4 pins 1–4, with GND on pin 5; the LEDs sit off board. Pins 16–19 are PA6, PA7, PB0 and PB1, which carry TIM3 channels 1–4 (confirm against DS10690), so one timer otherwise unused by the firmware produces all four PWM outputs.
+- With 10 kΩ in series, an indicator at full duty draws at most about 0.15 mA from 3.3 V, so all four together stay near 0.6 mA; low-current LEDs are needed for visible light at that current. The governor's thresholds come from a measurement with the chosen LEDs.
 
 ## Implementation constraints
 
