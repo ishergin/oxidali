@@ -2,6 +2,12 @@
 #include <stdio.h>
 #include <stdint.h>
 
+enum {
+    PCLK_HZ = 4194304, NS_PER_S = 1000000000, PRESC_SHIFT = 28, SCLDEL_SHIFT = 20, SCLH_SHIFT = 8,
+    FIELD4 = 0x0f, FIELD8 = 0xff, LOW_MIN_NS = 4700, HIGH_MIN_NS = 4000, DATA_SETUP_MIN_NS = 250,
+    SCL_PERIOD_MIN_NS = 18000, SCL_PERIOD_MAX_NS = 21000
+};
+
 static volatile uint32_t rcc[0x54 / 4], gpio[0x28 / 4], i2c[0x2c / 4];
 
 static volatile uint32_t *sim_register(uint32_t base, unsigned offset) {
@@ -14,6 +20,19 @@ static volatile uint32_t *sim_register(uint32_t base, unsigned offset) {
 #define REG(base, offset) (*sim_register((base), (offset)))
 #include "nfc_stm32.c"
 
+static unsigned scaled_ns(uint32_t prescaler, uint32_t count) {
+    return (unsigned)((uint64_t)(prescaler + 1) * (count + 1) * NS_PER_S / PCLK_HZ);
+}
+
+static void check_timing(uint32_t timing) {
+    uint32_t prescaler = timing >> PRESC_SHIFT & FIELD4;
+    unsigned low = scaled_ns(prescaler, timing & FIELD8);
+    unsigned high = scaled_ns(prescaler, timing >> SCLH_SHIFT & FIELD8);
+    unsigned setup = scaled_ns(prescaler, timing >> SCLDEL_SHIFT & FIELD4);
+    assert(low >= LOW_MIN_NS && high >= HIGH_MIN_NS && setup >= DATA_SETUP_MIN_NS);
+    assert(low + high >= SCL_PERIOD_MIN_NS && low + high <= SCL_PERIOD_MAX_NS);
+}
+
 static void check_power(void) {
     nfc_bus_init();
     assert((gpio[0] & 0x0001fc00) == 0x0001fc00);
@@ -24,7 +43,7 @@ static void check_power(void) {
     assert(gpio[0x18 / 4] == 0x100);
     assert(rcc[0x38 / 4] & 0x00200000);
     assert(i2c[0] == 1);
-    assert(i2c[0x10 / 4] == 0x00401115);
+    check_timing(i2c[0x10 / 4]);
 }
 
 static void clock_tx(uint8_t expected) {

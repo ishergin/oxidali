@@ -10,10 +10,10 @@ EXPECTED = (0xEBFFFCF4, 0x00FFFFFF, 0, 0, 0x01A0, 16, 1)
 LISTEN_EXPECTED = (0xEBFFFCF2, 0xFFFFFFFF, 0x01A0, 16, 1, 1, 0)
 APP_EXPECTED = (0xEBFFFCFA, 0x00FDFFFF, 0x01A0, 16, 1, 1, 0, 0, 0)
 PATTERN = (1, *(0x01A0 >> shift & 1 for shift in range(15, -1, -1)))
-MSI_HZ = 2097152
+MSI_HZ = 4194304
+LISTEN_MSI_HZ = 2097152
 POLL_HZ = 24000000
 CYCLES_PER_INSTRUCTION = 1.75
-MARGIN_MIPS = 1.0
 EMULATED_MIPS = 5
 QUANTUM_SECONDS = 1 / (EMULATED_MIPS * 1e6)
 SPEED_TOLERANCE = 0.01
@@ -26,6 +26,8 @@ def honest_mips(clock_hz):
     return clock_hz / CYCLES_PER_INSTRUCTION / 1e6
 
 IMAGES = {"listen": "db4b-listen.elf", "app": "db4b.elf", "poll": "db4b-poll.elf"}
+PROFILE_HZ = {"listen": LISTEN_MSI_HZ, "app": MSI_HZ, "poll": POLL_HZ}
+MARGIN_MIPS = {LISTEN_MSI_HZ: 1.0, MSI_HZ: 2.0}
 
 
 class Speed:
@@ -47,7 +49,7 @@ class Speed:
 
 def speeds(clock_hz):
     honest = Speed(clock_hz, honest_mips(clock_hz))
-    return [honest] if clock_hz == POLL_HZ else [honest, Speed(clock_hz, MARGIN_MIPS)]
+    return [honest, Speed(clock_hz, MARGIN_MIPS[clock_hz])] if clock_hz in MARGIN_MIPS else [honest]
 
 
 def platform_text(platform, speed, fixture=""):
@@ -186,6 +188,6 @@ if __name__ == "__main__":
         trace.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder).resolve()
-        for index, speed in enumerate(speeds(POLL_HZ if profile == "poll" else MSI_HZ)):
+        for index, speed in enumerate(speeds(PROFILE_HZ[profile])):
             verify_speed(work, args.platform, speed)
             verify(work, args.platform, profile, speed, trace if index == 0 else None)

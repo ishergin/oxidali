@@ -1,6 +1,7 @@
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Time;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -11,11 +12,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.machine = machine;
             Rx = new GPIO();
+            StoreDip = new GPIO();
             Dilation = 1;
             Reset();
         }
 
         public GPIO Rx { get; }
+        public GPIO StoreDip { get; }
+        public bool DipStoreAfterBreak { get; set; }
+        public double StoreDipMicroseconds { get; set; }
+        public double StoreRestoreMicroseconds { get; set; }
+        public bool DipStore
+        {
+            get => StoreDip.IsSet;
+            set => StoreDip.Set(value);
+        }
         public uint Transitions { get; private set; }
         public bool InjectCollision { get; set; }
         public double Dilation { get; set; }
@@ -36,6 +47,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 ++Transitions;
                 System.Console.WriteLine("EDGE " + machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds.ToString("R", CultureInfo.InvariantCulture) + " " + value);
+                if(value)
+                {
+                    driveSince = machine.ElapsedVirtualTime.TimeElapsed;
+                }
+                else if(BusMicroseconds(machine.ElapsedVirtualTime.TimeElapsed - driveSince) >= BreakMinimumMicroseconds)
+                {
+                    AfterBreak();
+                }
                 if(value && InjectCollision)
                 {
                     InjectCollision = false;
@@ -53,6 +72,50 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             peer = false;
             Transitions = 0;
             Rx.Set(true);
+            StoreDip.Set(false);
+        }
+
+        public void QueueForeignFrame(uint data, int bits, double halfMicroseconds, double afterBreakMicroseconds)
+        {
+            foreign.Add(() => machine.ScheduleAction(BusInterval(afterBreakMicroseconds), _ => PlayFrame(data, bits, halfMicroseconds)));
+        }
+
+        public void PlayFrame(uint data, int bits, double halfMicroseconds)
+        {
+            var at = 0.0;
+            for(var bit = bits; bit >= 0; --bit)
+            {
+                var low = bit == bits || ((data >> bit) & 1) == 1;
+                SchedulePeer(at, low);
+                SchedulePeer(at + halfMicroseconds, !low);
+                at += 2 * halfMicroseconds;
+            }
+            SchedulePeer(at, false);
+        }
+
+        private void AfterBreak()
+        {
+            if(DipStoreAfterBreak)
+            {
+                DipStoreAfterBreak = false;
+                machine.ScheduleAction(BusInterval(StoreDipMicroseconds), _ => DipStore = true);
+                machine.ScheduleAction(BusInterval(StoreRestoreMicroseconds), _ => DipStore = false);
+            }
+            foreach(var play in foreign)
+            {
+                play();
+            }
+            foreign.Clear();
+        }
+
+        private void SchedulePeer(double microseconds, bool value)
+        {
+            machine.ScheduleAction(BusInterval(microseconds), _ => Peer = value);
+        }
+
+        private double BusMicroseconds(TimeInterval interval)
+        {
+            return interval.TotalSeconds * MicrosecondsPerSecond * Dilation;
         }
 
         private TimeInterval BusInterval(double microseconds)
@@ -73,8 +136,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private const double CollisionStartMicroseconds = 624;
         private const double CollisionEndMicroseconds = 1040;
+        private const double BreakMinimumMicroseconds = 1000;
         private const double MicrosecondsPerSecond = 1e6;
         private readonly IMachine machine;
         private bool drive, peer;
+        private TimeInterval driveSince;
+        private readonly List<System.Action> foreign = new List<System.Action>();
     }
 }

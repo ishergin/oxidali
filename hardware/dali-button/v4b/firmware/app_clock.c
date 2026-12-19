@@ -1,6 +1,6 @@
 #include "app_hw.h"
 
-enum { MSI_NOMINAL_SPAN = 4096, REF_PERIOD_US = 1000000,
+enum { REF_PERIOD_US = 1000000,
        REF_RETRY_US = 100000, REF_MEASURE_US = 4000 };
 
 static uint32_t scale(uint32_t value, uint32_t factor) {
@@ -38,7 +38,7 @@ void clock_init(AppClock *c) {
 enum {
     RCC_CSR = 0x50, DBP = BIT(8), LSE_ON = BIT(8), LSE_READY = BIT(9), LSE_DRIVE_HIGH = 3 << 11,
     TIMER_OPTION = 0x50, TIM21_LSE_TI1 = 4 << 2, IC1_TI1_DIV8 = 0x0d, CC1E = 1,
-    REF_SAMPLES = 9, MIN_SPAN = 3700, MAX_SPAN = 4400
+    REF_SAMPLES = 9, MIN_SPAN = 7400, MAX_SPAN = 8800
 };
 
 static volatile struct { uint16_t first, last; unsigned samples; bool overrun; } sampled;

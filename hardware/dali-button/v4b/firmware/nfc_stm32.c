@@ -21,7 +21,7 @@ enum {
     BUSY = BIT(15), READ = BIT(10), START = BIT(13), AUTOEND = BIT(25),
     CLEAR = NACKF | STOPF | BERR | ARLO | OVR, ERRORS = NACKF | BERR | ARLO | OVR,
     EEP_ADDRESS = 0x53 << 1, COUNT_SHIFT = 16, ADDRESS_BYTES = 2,
-    MSI2_TIMING = (4u << 20) | (17u << 8) | 21u
+    I2C_TIMING = (1u << 28) | (4u << 20) | (17u << 8) | 21u
 };
 
 static NfcIo transfer;
@@ -45,7 +45,7 @@ static void i2c_enable(void) {
     RCC(CCIPR) &= ~(uint32_t)I2C1SEL;
     RCC(APB1RSTR) |= I2C1_ENABLE;
     RCC(APB1RSTR) &= ~(uint32_t)I2C1_ENABLE;
-    I2C1(TIMINGR) = MSI2_TIMING;
+    I2C1(TIMINGR) = I2C_TIMING;
     I2C1(CR1) = PE;
 }
 

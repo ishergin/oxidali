@@ -11,7 +11,9 @@
 
 enum { STEP = 8, HALF = 416, END = 140000, KEY_START = 24000, KEY_END = 60000 };
 enum { KEY_EVENT = 0x008002 | BENCH_SHORT_ADDRESS << 17, KEY_COUNT_ALL = 4, TX_START = 1000, ARM_US = 64,
-       TICK_WRAP = 65536, ECHO_DELAYS_US = 70 };
+       TICK_WRAP = 65536, ECHO_DELAYS_US = 70, NS_PER_US = 1000, REFERENCE_INTERVAL_NS = 1953125,
+       FOREIGN_HALF_US = 334, FRAME_STOP_US = 2400, SETTLE_MIN_US = 16600, BREAK_RELEASE_AT = 5000,
+       RECOVERY_FRAME_AFTER_US = 3000, RECHARGE_MV = 5610, RECHARGED_MV = 6000, STORE_AGE_US = 50 };
 typedef struct {
     Board board;
     unsigned now, first_low, break_start, break_end, retry_start;
@@ -342,9 +344,10 @@ static void monitor_and_clock(void) {
     clock.raw = UINT32_MAX - 300;
     clock.us = 200;
     uint32_t raw = clock_raw(&clock, 616);
-    assert(raw < 900 && (clock_us(&clock, raw) == 615 || clock_us(&clock, raw) == 616));
+    uint32_t wrapped = (uint32_t)(416ull * MSI_NOMINAL_SPAN * NS_PER_US / REFERENCE_INTERVAL_NS) - 301u;
+    assert(raw - wrapped + 1u <= 2u && (clock_us(&clock, raw) == 615 || clock_us(&clock, raw) == 616));
     uint32_t us = clock_us(&clock, raw);
-    clock_rebase(&clock, raw, 4000);
+    clock_rebase(&clock, raw, 8000);
     assert(clock_us(&clock, raw) == us);
     assert(clock_us(&clock, clock_raw(&clock, us + 416)) >= us + 415);
 }
@@ -446,6 +449,80 @@ static void sync_hands_frame_back(void) {
     assert(board_tx_compare(&b, &due, &low) == (low != b.drive) && due == 5417);
 }
 
+static bool foreign_high(uint32_t data, unsigned bits, unsigned slot) {
+    if (slot >= 2 * (bits + 1)) return true;
+    bool one = slot < 2 || ((data >> (bits - slot / 2)) & 1u);
+    return one == (slot % 2 != 0);
+}
+
+static uint32_t play_foreign(Board *b, uint32_t start, uint32_t data, unsigned bits) {
+    bool high = true;
+    uint32_t at = start, last = start;
+    for (unsigned slot = 0; slot <= 2 * (bits + 1); ++slot, at += FOREIGN_HALF_US) {
+        if (foreign_high(data, bits, slot) == high) continue;
+        high = !high;
+        last = at;
+        board_rx_edge(b, at, high);
+        board_run(b, at, high);
+        assert(!b->drive);
+    }
+    return last;
+}
+
+static void retry_after(Board *b, uint32_t last_edge) {
+    uint32_t now = last_edge + FRAME_STOP_US;
+    board_rx_idle(b, now);
+    for (; !b->drive; now += STEP) board_run(b, now, true);
+    assert(now - last_edge >= SETTLE_MIN_US && b->tx.state == TX_BITS && b->pending == 1);
+}
+
+static void frame_during_arm(unsigned offset, uint32_t data, unsigned bits) {
+    Board b;
+    board_init(&b, 0, true, 1);
+    b.pending = 1;
+    b.tx.settle = SETTLE_MIN_US;
+    board_run(&b, SETTLE_MIN_US, true);
+    assert(b.tx.state == TX_ARM && !b.drive);
+    uint32_t last = play_foreign(&b, SETTLE_MIN_US + offset, data, bits);
+    assert(b.tx.state == TX_IDLE && b.tx.attempts == 0);
+    retry_after(&b, last);
+    assert(b.frames == 1 && b.rx.last.data == data && b.rx.last.bits == bits && b.tx.attempts == 1);
+}
+
+static void frame_during_recovery(uint32_t data, unsigned bits) {
+    Board b;
+    board_init(&b, BREAK_RELEASE_AT, true, 1);
+    b.pending = b.tx.attempts = 1;
+    b.tx.settle = SETTLE_MIN_US;
+    b.tx.state = TX_RECOVERY;
+    board_run(&b, BREAK_RELEASE_AT + RECOVERY_FRAME_AFTER_US, true);
+    assert(b.tx.state == TX_RECOVERY);
+    uint32_t last = play_foreign(&b, BREAK_RELEASE_AT + RECOVERY_FRAME_AFTER_US, data, bits);
+    assert(b.tx.state == TX_IDLE && b.tx.recovered == 0);
+    retry_after(&b, last);
+    assert(b.frames == 1 && b.rx.last.data == data && b.rx.last.bits == bits && b.tx.recovered == 0);
+}
+
+static void frames_during_recharge(void) {
+    Board b;
+    board_init(&b, BREAK_RELEASE_AT, true, 1);
+    b.pending = b.tx.attempts = 1;
+    b.tx.settle = SETTLE_MIN_US;
+    b.tx.state = TX_RECOVERY;
+    uint32_t at = BREAK_RELEASE_AT + RECOVERY_FRAME_AFTER_US;
+    assert(!store_apply(&b, true, RECHARGE_MV, STORE_AGE_US, at));
+    assert(b.tx.state == TX_RECHARGE);
+    uint32_t last = play_foreign(&b, at, 0x01a0, 16);
+    last = play_foreign(&b, last + FRAME_STOP_US + FOREIGN_HALF_US, 0x123456, 24);
+    assert(b.tx.state == TX_RECHARGE && b.frames == 1);
+    board_rx_idle(&b, last + FRAME_STOP_US);
+    assert(b.frames == 2 && b.rx.last.data == 0x123456 && b.rx.last.bits == 24);
+    assert(store_apply(&b, true, RECHARGED_MV, STORE_AGE_US, last + FRAME_STOP_US));
+    assert(b.tx.state == TX_IDLE);
+    retry_after(&b, last);
+    assert(b.tx.attempts == 2);
+}
+
 int main(void) {
     for (unsigned phase = 0; phase < STEP; phase += 2) {
         for (unsigned half = 336; half <= 496; half += 8) {
@@ -472,6 +549,13 @@ int main(void) {
     adaptive_release();
     recharge_before_retry();
     recharge_arbitration();
+    for (unsigned offset = 0; offset < ARM_US; offset += STEP) {
+        frame_during_arm(offset, 0x01a0, 16);
+        frame_during_arm(offset, 0x123456, 24);
+    }
+    frame_during_recovery(0x01a0, 16);
+    frame_during_recovery(0x123456, 24);
+    frames_during_recharge();
     store_during_frame();
     monitor_and_clock();
     for (unsigned key = 0; key < KEY_COUNT_ALL; ++key) {
@@ -481,5 +565,5 @@ int main(void) {
     fast_rejects_without_echo();
     compare_ahead_of_counter();
     sync_hands_frame_back();
-    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan");
+    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, 16- and 24-bit frames at 334 us half bits during arming, recovery and the recharge wait, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan");
 }

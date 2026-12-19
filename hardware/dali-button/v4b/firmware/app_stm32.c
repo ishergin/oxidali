@@ -10,7 +10,7 @@ enum {
     RX_PIN = BIT(0), TX_PIN = BIT(1), TX_RELEASE_MASK = BIT(17), KEY_PIN = 12, KEY_MASK = 15,
     PA012_MODES = 0x3f, PA012_CONFIG = 0x3a, PA01_AF = 0x22, PB_KEYS_MODES = 0xffu << 24,
     PB_KEYS_PULL = 0x55u << 24, CC1_BOTH = BIT(0) | BIT(1) | BIT(3), CC2_ENABLE = BIT(4),
-    CC1_DIRECT = 1, CAPTURE_FILTER = 8 << 4, OC_SHIFT = 12, OC_MASK = 7 << OC_SHIFT,
+    CC1_DIRECT = 1, CAPTURE_FILTER = 11 << 4, OC_SHIFT = 12, OC_MASK = 7 << OC_SHIFT,
     OC_TOGGLE = 3, OC_FORCE_LOW = 4, OC_FORCE_HIGH = 5, MIN_LEAD_TICKS = 96, MAX_COMPARE_TICKS = 30000,
     KEY_POLL_US = 4000, CLOCK_STALE_US = 1600000, NFC_SETTLE_US = 1000000, UID_BASE = 0x1ff80050, UID_LAST = 0x14,
     EVENT_COUNT = 32, EVENT_BATCH = 8, EVENT_KIND_SHIFT = 16, EVENT_TIME_MASK = UINT16_MAX,
@@ -433,7 +433,7 @@ static void run_wire(Board *b, uint32_t raw, uint32_t now, unsigned compares) {
     board_run(b, now, raw_high);
     if (compares != compares_fired) return;
     apply_drive(b, now);
-    edges_batched = b->tx.state == TX_IDLE;
+    edges_batched = b->tx.state == TX_IDLE || b->tx.state == TX_RECHARGE;
     if (fast_phase == FAST_ON) return;
     arm_deadline(clock_raw(&app_clock, board_deadline(b, now)));
     if (raw - app_clock.raw >= TIMER_WRAP) clock_rebase(&app_clock, raw, 0);
@@ -479,12 +479,23 @@ static void gpio_setup(void) {
     GPIOB(PIN_PULL) = (GPIOB(PIN_PULL) & ~(uint32_t)PB_KEYS_MODES) | PB_KEYS_PULL;
 }
 
+static void wait_regulator(void) {
+    while (PWR(PWR_CSR) & VOS_BUSY) {}
+}
+
+static void clock_setup(void) {
+    RCC(RCC_APB1ENR) |= PWR_ENABLE;
+    (void)RCC(RCC_APB1ENR);
+    RCC(RCC_ICSCR) = (RCC(RCC_ICSCR) & ~(uint32_t)MSI_RANGE_MASK) | MSI_RANGE_4MHZ;
+    wait_regulator();
+    PWR(PWR_CR) = (PWR(PWR_CR) & ~(uint32_t)VOS_MASK) | VOS_LOW;
+    wait_regulator();
+}
+
 static void timer_setup(void) {
-    RCC(RCC_APB1ENR) |= TIM2_ENABLE | PWR_ENABLE;
+    RCC(RCC_APB1ENR) |= TIM2_ENABLE;
     RCC(RCC_APB1SMENR) |= TIM2_ENABLE;
     (void)RCC(RCC_APB1ENR);
-    PWR(PWR_CR) = (PWR(PWR_CR) & ~(uint32_t)VOS_MASK) | VOS_LOW;
-    while (PWR(PWR_CSR) & VOS_BUSY) {}
     TIMER(ARR) = UINT16_MAX;
     TIMER(EGR) = UG;
     TIMER(SR) = 0;
@@ -604,6 +615,7 @@ static void foreground(void) {
 
 void reset(void) {
     clear_bss();
+    clock_setup();
     epoch = 0;
     used_reference_at = 0;
     consumed_key_at = 0;

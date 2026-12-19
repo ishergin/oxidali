@@ -4,8 +4,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-MSI_HZ = 2097152
+from emulate import HERE, MSI_HZ
+
 EXCEPTION_ENTRY_CYCLES = 15
 EXCEPTION_EXIT_CYCLES = 13
 LOAD_LIMIT = 0.9
@@ -229,10 +229,21 @@ def frames(invocations):
         yield frame
 
 
+def classified(invocations):
+    for frame in frames(invocations):
+        first, last = frame[0][0], frame[-1][0]
+        yield frame, any(COMPARE in invocation.symbols for invocation in invocations[first:last + 1])
+
+
+def transmitting(invocations):
+    return {index for frame, transmit in classified(invocations) if transmit
+            for index in range(frame[0][0], frame[-1][0] + 1)}
+
+
 def load(invocations, transmit):
     worst, edges = 0.0, 0
-    for frame in frames(invocations):
-        if len(frame) < 2:
+    for frame, sent in classified(invocations):
+        if len(frame) < 2 or sent != transmit:
             continue
         shortest = (len(frame) - 1) * cycles_in(RX_HALF_MIN_US)
         span = frame[-1][1] - frame[0][1] if transmit else min(frame[-1][1] - frame[0][1], shortest)
@@ -250,11 +261,11 @@ def check(failures, label, value, budget, text):
 
 
 def report_trace(trace, failures):
-    transmit = trace.stem.startswith("tx")
     measured = measure(trace.with_suffix(".elf"), trace)
+    sent = transmitting(measured.invocations)
     worst = {}
-    for invocation in measured.invocations:
-        key = kind(invocation, transmit) if invocation.handler == EDGE_HANDLER else DEFERRED_HANDLER
+    for index, invocation in enumerate(measured.invocations):
+        key = kind(invocation, index in sent) if invocation.handler == EDGE_HANDLER else DEFERRED_HANDLER
         cycles, count = worst.get(key, (0, 0))
         worst[key] = (max(cycles, invocation.cycles), count + 1)
     for name, (cycles, count) in sorted(worst.items()):
@@ -264,10 +275,11 @@ def report_trace(trace, failures):
     check(failures, f"{trace.stem} response", response, RESPONSE_BUDGET_CYCLES,
           f"worst {EDGE_HANDLER} {edge} + masked {measured.masked} = {response} cycles "
           f"{microseconds(response):.1f} us")
-    share, edges = load(measured.invocations, transmit)
-    pace = "as sent" if transmit else f"with every edge {RX_HALF_MIN_US} us apart"
-    check(failures, f"{trace.stem} load", round(share, 3), LOAD_LIMIT,
-          f"handlers take {share:.3f} of the busiest frame, {edges} edges {pace}")
+    for transmit, pace in ((True, "as sent"), (False, f"with every edge {RX_HALF_MIN_US} us apart")):
+        share, edges = load(measured.invocations, transmit)
+        if edges:
+            check(failures, f"{trace.stem} {'transmit' if transmit else 'receive'} load", round(share, 3),
+                  LOAD_LIMIT, f"handlers take {share:.3f} of the busiest frame, {edges} edges {pace}")
     check(failures, f"{trace.stem} lead", measured.lead, MIN_LEAD_TICKS,
           f"counter read to compare write {measured.lead} cycles")
 

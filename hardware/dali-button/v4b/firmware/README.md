@@ -36,10 +36,18 @@ flowchart LR
     Gate --> Nfc["NFC service and power cancel"]
 ```
 
-The low-speed MSI remains near 2.097 MHz, so one DALI half bit is about
-874 CPU cycles. A free-running TIM2 timestamps the bus while the CPU
-sleeps between interrupts. Its capture filter requires six stable
-samples at eight MSI cycles per sample, nominally 23 µs.
+Reset selects MSI range 6, 4.194 MHz, in the reset voltage range 2 and
+then lowers the regulator to range 3, the order ST RM0377 §6.1.7 gives
+for moving to a lower range; the up to 6 MHz overshoot of a switch to MSI
+range 6 (ST DS10690 Table 48) thus stays within range 2. One DALI half bit
+is about 1749 CPU cycles. Range 3 reads flash with zero wait states up to
+4.2 MHz
+([ST RM0377 Tables 14 and 15](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=67)),
+so flash latency stays at its reset value and prefetch stays off. A
+free-running TIM2 timestamps the bus while the CPU sleeps between
+interrupts. Its capture filter requires six stable samples at sixteen MSI
+cycles per sample, nominally 23 µs. The ADC runs at PCLK/4, 1.05 MHz, with
+its low-frequency mode, and I²C1 divides PCLK by 2 to keep SCL near 52 kHz.
 
 Work runs at three levels:
 
@@ -48,8 +56,9 @@ Work runs at three levels:
   concurrent with an output transition.
 - PendSV, at the lowest priority, runs the wire state machine from that
   ring, applies the foreground inputs and arms the next CH3 deadline.
-  While the transmitter is idle it is woken once per eight captured edges,
-  or by its deadline; then it decodes the edges and only re-arms the
+  While the transmitter is idle or waits for the store to recharge, it is
+  woken once per eight captured edges or by its deadline. While the
+  transmitter is idle such a pass decodes the edges and only re-arms the
   deadline unless something is due.
 - The foreground samples keys, STORE and the Y1 reference, wakes on CH4 and
   hands its samples to PendSV. TIM21 counts the reference in its own IRQ.
@@ -181,7 +190,16 @@ clock and STORE failure close TX and still allow an independent PA0
 `0x01A0` through TIM2 into the history. The separate virtual-echo test
 uses scripted ADC and LSE results, then independently decodes the PA1
 waveform of the combined ARM image, including a complete retry following
-an injected collision. It uses simulated timer/IO behavior.
+an injected collision. It uses simulated timer/IO behavior. Three more
+runs play foreign frames at 335 µs half bits, the 334 µs receive minimum
+plus the 1 µs timestamp resolution: a 16-bit and a 24-bit frame, each
+3 ms after the collision break during recovery, and both frames while a
+STORE reading between 4.95 V and 6.00 V holds the transmitter in the
+recharge wait, where the retry must follow the STORE recovery. At exactly
+334 µs the image reads some half bits as 333 µs, because each capture is
+truncated to whole microseconds, and rejects the frame. Host tests play
+the same frames at exactly 334 µs half bits starting at every 8 µs offset
+of the 64 µs arming window, during recovery and during the recharge wait.
 Hardware filtering, analog edge delays, current and physical timing remain
 separate bench measurements.
 
@@ -200,8 +218,10 @@ sampled SPICE feedback. The model simplifies PA0, the powered translator,
 and lumped line loading. [CSV results](spice-replay.csv), [waveforms](spice-replay.svg).
 
 The Renode runs execute the code at the rate of the hardware: the clock
-divided by 1.75 cycles per instruction, 1.198 million instructions per
-second on the MSI, and again at 1.0 million as margin. Renode 1.17.1
+divided by 1.75 cycles per instruction, 2.397 million instructions per
+second on the 4.194 MHz MSI, and again at 2.0 million as margin. The
+`listen` image keeps the 2.097 MHz reset clock and runs at 1.198 and
+1.0 million. Renode 1.17.1
 takes only a whole number for `PerformanceInMips`, so the scripts run the
 core at 5 MIPS and dilate time: the timers count at the clock times
 5 / target MIPS, the echo fixture scales its delays the same way, and
@@ -221,39 +241,39 @@ branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
 fails when:
 
 - the worst TIM2 handler plus the longest interrupt-masked window exceeds
-  685 cycles, the shorter of the 334 µs minimum received half bit and the
+  1371 cycles, the shorter of the 334 µs minimum received half bit and the
   327 µs between the latest accepted echo, 64 µs after a transition, and
   the next toggle, a half bit shortened by the largest 26 µs correction;
-- the handlers take more than 0.9 of the CPU in any frame, a received
-  frame counted as if every edge were 334 µs apart. The limit is the
-  measured load plus a margin, not a derived foreground need;
+- the handlers take more than 0.9 of the CPU in any frame. A frame with
+  a compare in it counts as transmitted and is timed as sent; any other
+  frame counts as received and as if every edge were 334 µs apart. The
+  limit is not derived from a foreground need: the emulator image
+  replaces the ADC sequence, so the traces cannot price the foreground
+  work a STORE sample needs;
 - the longest span from a CNT read to a compare write exceeds
   `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
   armed.
 
-The current figures at 2.097 MHz are a worst TIM2 handler of 425 cycles
-(203 µs) for a transmit compare with its echo, 316 cycles for an echo
-alone and 256 cycles (122 µs) for a received edge; a masked window of at
-most 105 cycles; a load of 0.47 in a clean transmitted frame, 0.88 around
-the collision break and 0.84 in a received frame at the minimum half
-bit; and 67 cycles from a CNT read to a compare write against a lead of
-96. The longest PendSV pass, 3714 cycles (1.77 ms), prepares the transmit
-plan when a key queues an event, before the priority wait. The traced
-code averages 1.63 to 1.66 modelled cycles per instruction, below the
-1.75 the runs assume.
+The current figures at 4.194 MHz are a worst TIM2 handler of 398 cycles
+(95 µs) for a transmit compare with its echo, 318 cycles (76 µs) for an
+echo alone and 252 cycles (60 µs) for a received edge; a masked window of
+at most 105 cycles; a load of 0.32 in a clean transmitted frame and 0.47
+around the collision break; a receive load of 0.42 with an idle
+transmitter, 0.47 and 0.52 for the 16-bit and 24-bit frame that interrupt
+recovery, and 0.54 in the recharge wait; and 67 cycles from a CNT read to
+a compare write against a lead of 96. The longest PendSV pass, 3712
+cycles (885 µs), prepares the transmit plan when a key queues an event,
+before the priority wait. The traced code averages 1.63 to 1.65 modelled
+cycles per instruction, below the 1.75 the runs assume.
 
-The receive figures cover an idle transmitter, the only state in which
-edges are batched; an event waiting for its priority slot counts as idle.
-In arming, recovery, the 250 ms recharge wait or a break, every captured
-edge wakes a full PendSV pass; before batching, such
-passes took 0.97 of the CPU in a received frame at nominal spacing and
-1.49 at the 334 µs minimum. That state does not fit a full-speed foreign
-frame at 2.097 MHz. Single-cycle multiply and single-cycle I/O-port access are stated in
-ST PM0223. The 2-cycle loads and stores, the 3-cycle `bl` and `bx`, the
-15-cycle entry and the 13-cycle return are the ARM Cortex-M0+ TRM figures
-and were not checked against the TRM itself. The model adds no flash wait
-states; the application leaves flash at its reset latency of zero wait
-states on the MSI.
+In arming and recovery the first edge of a foreign frame returns the
+transmitter to idle, so the rest of the frame is batched. In a break every
+captured edge wakes a full PendSV pass. Single-cycle multiply and
+single-cycle I/O-port access are stated in ST PM0223. The 2-cycle loads
+and stores, the 3-cycle `bl` and `bx`, the 15-cycle entry and the
+13-cycle return are the ARM Cortex-M0+ TRM figures and were not checked
+against the TRM itself. The model adds no flash wait states, as the
+application runs with zero.
 
 The `poll` profile fails at its own rate: it counts one timing fault and
 receives no frame. Its 8 µs step loop costs about 180 cycles of the
@@ -269,9 +289,14 @@ values, so the reference interrupt runs only on hardware. The
 behind-the-counter paths therefore rest on host tests of the comparison
 and on review.
 
-The power estimate for a 2 MHz Sleep MCU starts near 84 µA typical under
-datasheet test conditions before peripherals, interrupts, ADC, NFC and
-conversion losses. Firmware must be measured with debug detached, at the
+At 4.2 MHz on the MSI in voltage range 3 the STM32L071 takes 700 µA
+typical and 770 µA maximum running from flash
+([ST DS10690 Table 29](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=65))
+and 150 µA typical and 240 µA maximum in Sleep with flash on, the mode
+the firmware waits in (Table 33). Its average lies between the two in
+proportion to the CPU load, before peripherals, ADC, NFC and conversion
+losses. Besides the 4 ms key poll, PendSV wakes at most 7.2 ms apart
+when nothing is due, the 30000-tick limit of one compare. Firmware must be measured with debug detached, at the
 minimum bus voltage, with sustained foreign traffic and repeated local
 events. Confirm startup, LSE loss, ADC thresholds, timer jitter and gate
 headroom on the populated board. Compare physical single and double
