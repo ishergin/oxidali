@@ -9,6 +9,6 @@ SECTIONS {
     .vectors : { KEEP(*(.vectors)) } > FLASH
     .text : { *(.text*) *(.rodata*) } > FLASH
     .data : { *(.data*) } > RAM AT > FLASH
-    .bss (NOLOAD) : { *(.bss*) *(COMMON) } > RAM
+    .bss (NOLOAD) : { . = ALIGN(4); bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); bss_end = .; } > RAM
 }
 ASSERT(SIZEOF(.data) == 0, "initialize RAM .data before use")

@@ -35,6 +35,7 @@ static uint16_t compare_raw;
 static bool compare_low;
 static uint32_t compare_us;
 void reset(void);
+void clear_bss(void);
 static void timer_irq(void);
 extern const uint32_t stack_top;
 
@@ -323,6 +324,7 @@ static void foreground(void) {
 }
 
 void reset(void) {
+    clear_bss();
     epoch = 0;
     used_reference_at = 0;
     consumed_key_at = 0;

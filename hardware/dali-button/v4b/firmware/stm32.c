@@ -38,6 +38,7 @@ Board db4b;
 volatile uint32_t timing_faults, calibration_q8;
 
 void reset(void);
+void clear_bss(void);
 extern const uint32_t stack_top;
 
 static void fail_safe(void) {
@@ -153,6 +154,7 @@ static void run(uint32_t period, uint32_t uid) {
 }
 
 void reset(void) {
+    clear_bss();
     gpio_setup();
     timing_faults = 0;
     timers_setup();

@@ -26,6 +26,7 @@ enum {
 Listener db4b_listen;
 static uint32_t epoch;
 void reset(void);
+void clear_bss(void);
 static void timer_irq(void);
 extern const uint32_t stack_top;
 
@@ -125,6 +126,7 @@ static void timer_setup(void) {
 }
 
 void reset(void) {
+    clear_bss();
     gpio_setup();
     epoch = 0;
     listener_init(&db4b_listen, pad_high());

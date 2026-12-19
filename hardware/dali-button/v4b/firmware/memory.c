@@ -1,6 +1,12 @@
 #include <stdint.h>
 #include <stddef.h>
 
+extern uint32_t bss_start[], bss_end[];
+
+void clear_bss(void) {
+    for (uint32_t *word = bss_start; word < bss_end; ++word) *word = 0;
+}
+
 void __aeabi_memclr4(void *dst, size_t bytes) {
     uint32_t *words = dst;
     for (; bytes >= sizeof(*words); bytes -= sizeof(*words)) *words++ = 0;
