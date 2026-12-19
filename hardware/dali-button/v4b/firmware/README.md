@@ -47,7 +47,10 @@ output deadline releases the line and drops the affected transmission.
 [ST RM0377 TIM2 capture and compare](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=371).
 
 Reception starts at the nominal MSI scale. TX waits for a valid Y1
-measurement. TIM21 periodically measures a 64-cycle LSE interval.
+measurement. TIM21 periodically measures a 64-cycle LSE interval. The LSE runs at
+its highest drive level: Y1 is a 12.5 pF crystal, and its critical
+transconductance at the largest series resistance is above what the
+lower three levels start.
 Calibration updates on an idle transmitter and expires if valid samples
 stop. While TX is enabled, a qualifying button release queues a 24-bit
 device-instance short-press event. The scheduler first qualifies idle and

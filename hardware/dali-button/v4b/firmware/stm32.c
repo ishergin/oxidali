@@ -17,7 +17,7 @@ enum {
     PLL_MASK = BIT(16) | (0x0f << 18) | (3 << 22), PLL_HSI_MUL3_DIV2 = BIT(22),
     SW_MASK = 3, SW_PLL = 3,
     SWS_MASK = 3 << 2, SWS_PLL = 3 << 2, PWREN = BIT(28), DBP = BIT(8),
-    LSE_ON = BIT(8), LSE_READY = BIT(9),
+    LSE_ON = BIT(8), LSE_READY = BIT(9), LSE_DRIVE_HIGH = 3 << 11,
     MODER = 0, OTYPER = 4, PUPDR = 0x0c, IDR = 0x10, BSRR = 0x18,
     GPIOA_ENABLE = BIT(0), GPIOB_ENABLE = BIT(1), KEY_PIN = 12,
     KEY_BITS = 0xf, KEY_MODES = 0xffu << (KEY_PIN * 2), KEY_PULLUPS = 0x55u << (KEY_PIN * 2),
@@ -84,6 +84,7 @@ static void timers_setup(void) {
 static bool start_lse(void) {
     PWR(PWR_CR) |= DBP;
     while (!(PWR(PWR_CR) & DBP)) {}
+    RCC(RCC_CSR) |= LSE_DRIVE_HIGH;
     RCC(RCC_CSR) |= LSE_ON;
     uint16_t last = TIM2(CNT);
     uint32_t total = 0;
