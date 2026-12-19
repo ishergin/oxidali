@@ -1,12 +1,12 @@
 # OXIDALI DB4B · 38 × 38 mm
 
-[Русский](README.RU.md) · [EasyEDA Pro project](Dali_Button_V4B/Dali_Button_V4B.eprj3) · [Top assembly](previews/assembly.svg) · [Both faces](previews/surfaces.png) · [BOM](assembly/bom.csv) · [Prices and stock](assembly/prices.csv)
+[EasyEDA Pro project](Dali_Button_V4B/Dali_Button_V4B.eprj3) · [Top assembly](previews/assembly.svg) · [Both faces](previews/surfaces.png) · [BOM](assembly/bom.csv) · [Prices and stock](assembly/prices.csv)
 
 **Non-isolated DALI prototype. Hold fabrication and field use.** Open the .eprj3 with its adjacent pcb and sch folders. This is the main four-layer V4B design with a 1,444 mm² bounding rectangle. The layout uses the top face for every component, including through-hole parts. Bottom copper and wire labels remain.
 
 ## Input budget and design
 
-[Simulation report](sim/README.md) · [Отчёт на русском](sim/README.RU.md) · [Firmware](firmware/README.md) · [NFC provisioning](firmware/NFC.md)
+[Simulation report](sim/README.md) · [Firmware](firmware/README.md) · [NFC provisioning](firmware/NFC.md)
 
 **3 mA is the target for the complete board at J1.** With R1 at 24.9 kΩ and [R2 at 120 Ω ±1%, C22787](https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787), the nominal LT3092 charging current is 2.085 mA. The separate [current budget](sim/current_budget.csv) tracks startup and load cases. The target alone does not guarantee peak current during connection.
 

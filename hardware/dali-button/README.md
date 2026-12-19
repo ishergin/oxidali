@@ -8,7 +8,7 @@ Open the [EasyEDA Pro project](v4b/Dali_Button_V4B/Dali_Button_V4B.eprj3) with i
 - [Power](v4b/previews/analog.svg), [digital](v4b/previews/digital.svg) and [protection](v4b/previews/protection.svg)
 - [Bill of materials](v4b/assembly/bom.csv), [prices](v4b/assembly/prices.csv) and [assembly plans](v4b/assembly/README.md)
 - [Design checks](v4b/checks/easyeda.json) and [copper clearances](v4b/checks/verification.txt)
-- [Current budget](v4b/sim/current_budget.csv), [simulation report](v4b/sim/README.md), [отчёт на русском](v4b/sim/README.RU.md) and [firmware](v4b/firmware/README.md)
+- [Current budget](v4b/sim/current_budget.csv), [simulation report](v4b/sim/README.md) and [firmware](v4b/firmware/README.md)
 
 ## Archive
 

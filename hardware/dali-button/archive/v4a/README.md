@@ -1,6 +1,6 @@
 # DB4A · DALI input button · 17 December 2026
 
-[Interactive placement and copper](index.html) · [EasyEDA Pro project](Dali_Button_V4A/Dali_Button_V4A.eprj3) · [Analog](previews/analog.svg) · [Digital](previews/digital.svg) · [Routing](previews/routing.png)
+[Interactive placement and copper](index.html) · [EasyEDA Pro project](Dali_Button_V4A/Dali_Button_V4A.eprj3) · [Analog](previews/analog.svg) · [Digital](previews/digital.svg) · [Routing](previews/routing.svg)
 
 **Engineering review only. Hold fabrication.** The current revision is Dali_Button_V4A. Keep the .eprj3 file beside its pcb and sch directories. The prototype has no mains safety approval, operational bootloader or production firmware.
 

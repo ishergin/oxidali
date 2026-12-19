@@ -1,6 +1,6 @@
 # DALI Button V4B · 38 × 38 mm simulation
 
-[Offline viewer](scope.html) · [Eight coupled runs](loopback.csv) · [Project and assembly](../README.md) · [Русский отчёт](README.RU.md)
+[Offline viewer](scope.html) · [Eight coupled runs](loopback.csv) · [Project and assembly](../README.md)
 
 The main population uses AP63200, R2 = 120 Ω ±1%, R28 = 1 Ω, C2 = 100 µF / 35 V and MDD ABS10. The 3 mA target applies to whole-board consumption at J1. Q1 also sinks line current during a dominant transmission. Budget this separately from powering the electronics.
 
