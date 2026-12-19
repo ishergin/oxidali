@@ -7,6 +7,7 @@ import numpy as np
 
 from cross_review import power_params
 from fault_screen import restore_model
+from netlist import resub, swap
 from power_sweep import lt_current
 import run
 from transient import cross, save, simulate, sweep
@@ -124,18 +125,18 @@ Cpin s1 0 6p
 
 def analog(powered=True):
     model = restore_model((run.HERE / "board.inc").read_text(), powered)
-    model = re.sub(r"^Cvdrive .*?(?=^Bswopen )", DRIVER, model, flags=re.M | re.S)
-    model = re.sub(r"^Rout drv .*$", "", model, flags=re.M)
-    model = model.replace("0.051*(4.5-vth)", "q1ron*(4.5-vth)")
+    model = resub(r"^Cvdrive .*?(?=^Bswopen )", DRIVER, model, flags=re.M | re.S)
+    model = resub(r"^Rout drv .*$", "", model)
+    model = swap(model, "0.051*(4.5-vth)", "q1ron*(4.5-vth)")
     for token in ("515p", "35p"):
-        model = model.replace("+" + token + "}", "+" + token + "*cscale}")
-    model = model.replace("Cds rect 0 265p", "Cds rect 0 {265p*cscale}")
-    model = model.replace("d(is=1u n=1.05", "d(eg=.65 xti=2 is=1u n=1.05")
+        model = swap(model, "+" + token + "}", "+" + token + "*cscale}")
+    model = swap(model, "Cds rect 0 265p", "Cds rect 0 {265p*cscale}")
+    model = swap(model, "d(is=1u n=1.05", "d(eg=.65 xti=2 is=1u n=1.05", 2)
     assert model.count("Rpd s1") == 1 and "Bdriveonly" not in model and "Rout drv" not in model
-    model = model.replace(
-        "bat54 d(eg=.65 xti=2 is=1u n=1.05 rs=2 cjo=10p", "bat54 d(eg=.5 xti=2 is={isbat} n=1.05 rs=1 cjo=20p"
+    model = swap(
+        model, "bat54 d(eg=.65 xti=2 is=1u n=1.05 rs=2 cjo=10p", "bat54 d(eg=.5 xti=2 is={isbat} n=1.05 rs=1 cjo=20p"
     )
-    return model.replace("nmos(level=1", "nmos(tnom={tnomfet} level=1")
+    return swap(model, "nmos(level=1", "nmos(tnom={tnomfet} level=1", 2)
 
 
 def simulate_drive(x, trim, end):
@@ -144,7 +145,7 @@ def simulate_drive(x, trim, end):
     vbus = run.bus(supply, f"{x.line}n").replace("min(0.25,", f"min({x.source},")
     ctrl = run.drv([t for t, _ in commands(x.word, trim)], 1).replace("Vdrv drv", "Vcmd cmd")
     model = (
-        analog().replace("I=160n*tanh", f"I={x.d8_na}n*tanh")
+        swap(analog(), "I=160n*tanh", f"I={x.d8_na}n*tanh")
         + vbus
         + ctrl
         + f"\nVload load 0 {x.load}m\n.temp {x.temp}\n"

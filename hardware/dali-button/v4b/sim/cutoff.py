@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 import fault_screen as fs
+from netlist import swap
 import run
 
 
@@ -19,8 +20,8 @@ def source(phase, mode, slew):
 def schematic(curved):
     board = (fs.HERE / "board.inc").read_text()
     if curved:
-        board = board.replace("Cdsh qd src 20p", "Cdsh qd src Q={7p*v(qd,src)+45.2n*tanh(v(qd,src)/12.77)}")
-        board = board.replace("Cdm dm src 30p", "Cdm dm src 1p")
+        board = swap(board, "Cdsh qd src 20p", "Cdsh qd src Q={7p*v(qd,src)+45.2n*tanh(v(qd,src)/12.77)}")
+        board = swap(board, "Cdm dm src 30p", "Cdm dm src 1p")
     return board
 
 

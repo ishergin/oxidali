@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
+from netlist import resub, swap
 from run import R2, BASE, HERE, MAINS, OPTS, STRESS, bus, drv, energy, surge
 from power_sweep import lt_current
 
@@ -58,11 +59,11 @@ Cq2 qd src Q={qc(v(qd,src))}
 
 
 def add_probes(netlist):
-    netlist = re.sub(r"^Cmov daf pb (.+)$", r"Vmovcap daf movcap 0\nCmov movcap pb \1", netlist, flags=re.M)
-    netlist = netlist.replace("Dbr1 daf rect brd", "Vbridge daf acone 0\nDbr1 acone rect brd")
-    netlist = netlist.replace("Dbr3 brm daf brd", "Dbr3 brm acone brd")
-    netlist = netlist.replace("C1 rect 0", "Vc1 rect cp 0\nC1 cp 0")
-    netlist = netlist.replace("Bchg rect chg", "Vharvest rect harvest 0\nBchg harvest chg")
+    netlist = resub(r"^Cmov daf pb (.+)$", r"Vmovcap daf movcap 0\nCmov movcap pb \1", netlist)
+    netlist = swap(netlist, "Dbr1 daf rect brd", "Vbridge daf acone 0\nDbr1 acone rect brd")
+    netlist = swap(netlist, "Dbr3 brm daf brd", "Dbr3 brm acone brd")
+    netlist = swap(netlist, "C1 rect 0", "Vc1 rect cp 0\nC1 cp 0")
+    netlist = swap(netlist, "Bchg rect chg", "Vharvest rect harvest 0\nBchg harvest chg")
     return netlist + """Vsjack jack pa 0
 Vpad pa pad 0
 Cpad pad pb {cport}
@@ -74,14 +75,14 @@ Rleak daf pb {rleak}
 
 
 def protection_model(netlist, profile):
-    adjusted = netlist.replace("cjo=15p", "cjo={cbridge}").replace("cjo=300p", "cjo={ctvs}")
-    adjusted = adjusted.replace("Cmov daf pb 140p", "Cmov daf pb {cmov}").replace("C1 rect 0 2.2n", "C1 rect 0 {crect}")
-    adjusted = adjusted.replace("Lin pa pl 1u", "Lin pa pl {lboard}")
-    adjusted = adjusted.replace("Cgsh hvg src 470p", "Cgsh hvg src {qgate}")
+    adjusted = swap(swap(netlist, "cjo=15p", "cjo={cbridge}"), "cjo=300p", "cjo={ctvs}")
+    adjusted = swap(swap(adjusted, "Cmov daf pb 140p", "Cmov daf pb {cmov}"), "C1 rect 0 2.2n", "C1 rect 0 {crect}")
+    adjusted = swap(adjusted, "Lin pa pl 1u", "Lin pa pl {lboard}")
+    adjusted = swap(adjusted, "Cgsh hvg src 470p", "Cgsh hvg src {qgate}")
     if profile.q2 != "0":
-        adjusted = adjusted.replace("Cdm dm src 30p\n", "").replace("Cdsh qd src 20p\n", switch_model())
+        adjusted = swap(swap(adjusted, "Cdm dm src 30p\n", ""), "Cdsh qd src 20p\n", switch_model())
     if profile.mov_gap:
-        adjusted = adjusted.replace("Bmov mvx pb I=", "Bmov mvx pb I={hybrid_on}*")
+        adjusted = swap(adjusted, "Bmov mvx pb I=", "Bmov mvx pb I={hybrid_on}*")
     return add_probes(adjusted)
 
 
@@ -245,7 +246,7 @@ def fault_cases(netlist):
 
 
 def tvs_slope_cases(netlist):
-    high_slope = netlist.replace("rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
+    high_slope = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
     for tag, (peak, imped) in product(("current", "upper", "c470", "c220"), ((1000, 2), (4000, 42))):
         profile = PROFILES[tag]
         body = surge(peak, imped).replace("pa", "jack") + ".tran 5n 400u uic\n" + STRESS

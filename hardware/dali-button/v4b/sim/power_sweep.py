@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 from cross_review import BASE, HERE, OPTS, bus, drv, power_params
+from netlist import swap
 
 
 HALF = 1 / 2400
@@ -146,7 +147,7 @@ def energy_case(model, variant, r2, scenario, pull, cap):
     params.update(eff=scenario.efficiency, loss=3.0 if scenario.weak else 2.6, leak="45u" if scenario.weak else "12u")
     params["iset"] = lt_current(r2, "minimum" if scenario.weak else "nominal")
     name = f"energy_{variant}_{r2}_{pull}_{cap}_{scenario.name}"
-    return name, dict(params, pull=pull, cstore=f"{cap}u"), model.replace("r_pull=2.2k", "r_pull={pull}") + stimulus(scenario) + power_measure(scenario)
+    return name, dict(params, pull=pull, cstore=f"{cap}u"), swap(model, "r_pull=2.2k", "r_pull={pull}") + stimulus(scenario) + power_measure(scenario)
 
 
 def cold_cases(model):
@@ -166,7 +167,7 @@ def cold_cases(model):
 
 
 def inrush_cases(circuit):
-    circuit = circuit.replace("120u ic={vst0}", "{cstore} ic={vst0}")
+    circuit = swap(circuit, "120u ic={vst0}", "{cstore} ic={vst0}")
     measurements = """.tran 0.2u 12m 0 0.5u uic
 .meas tran bus_peak max i(Vif)
 .meas tran bus_steady avg i(Vif) from=10m to=12m

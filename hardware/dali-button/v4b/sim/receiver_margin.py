@@ -1,5 +1,6 @@
 from itertools import product
 
+from netlist import swap
 import run
 from linked_tx import Trial, CORNERS, device_values, power_params, analog
 from transient import simulate, save, sweep
@@ -15,9 +16,9 @@ def divider(case):
     r13 = 91000 * (1 + delta)
     vref = 3.3 * (1 + 3 * delta) * r13 / (330000 * (1 - delta) + r13) + 1.01 * delta
     params.update(vref=vref)
-    model = analog().replace("R10 n ninp 10k", f"R10 n ninp {10000 * (1 + delta)}")
-    model = model.replace("I=160n*tanh", f"I={leak}n*tanh")
-    model = model.replace("Rb pb n {rleg}", f"Rb pb n {330000 * (1 + bias_b * delta)}")
+    model = swap(analog(), "R10 n ninp 10k", f"R10 n ninp {10000 * (1 + delta)}")
+    model = swap(model, "I=160n*tanh", f"I={leak}n*tanh")
+    model = swap(model, "Rb pb n {rleg}", f"Rb pb n {330000 * (1 + bias_b * delta)}")
     model += f"Vbusset pa pb {sign * voltage}\nVcmd cmd 0 0\nVload load 0 .3m\n.temp {temp}\n" + run.OPTS
     w = simulate(params, model, ["v(ninp)", "v(rxo)", "v(rail)"], 0.001, 1e-6)
     sense = w["v(ninp)"][-1]

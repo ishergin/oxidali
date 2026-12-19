@@ -8,6 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
+from netlist import resub, swap
 from run import R2, BASE, HERE, OPTS, STRESS, bus, drv, surge
 
 
@@ -82,20 +83,20 @@ HAZARD_CHECKS = """
 
 def power_cases(netlist):
     power_model = (HERE / "cross_review_power.inc").read_text()
-    circuit = netlist.replace("Bload store 0 I={iload}*min(1,max(0,(v(store)-3)/0.5))", power_model)
-    circuit = circuit.replace("120u ic={vst0}", "{cstore} ic={vst0}")
+    circuit = swap(netlist, "Bload store 0 I={iload}*min(1,max(0,(v(store)-3)/0.5))", power_model)
+    circuit = swap(circuit, "120u ic={vst0}", "{cstore} ic={vst0}")
     for profile, (voltage, load) in product(POWER_BOARDS, ((10, 1), (10, 2), (10, 4), (16, 4), (22.5, 1))):
         params = power_params(profile)
         stim = POWER_STIM.format(vbus_high=voltage, runload=f"{load}m")
         yield f"power_{profile}_{voltage}v_{load}ma", circuit, params, stim + POWER_CHECKS
     for profile in ("fixed_2m", "adj_2m", "fixed_180r", "adj_180r"):
         stim = POWER_STIM.format(vbus_high=10, runload="1m")
-        local = stim.replace("Vcommand cmd 0 0", "Bcommand cmd 0 V=v(pattern)*v(ctl)")
-        fixed_bus = re.sub(r"^Bdrv .*", "Vdrv drv 0 0", circuit, flags=re.M)
+        local = swap(stim, "Vcommand cmd 0 0", "Bcommand cmd 0 V=v(pattern)*v(ctl)")
+        fixed_bus = resub(r"^Bdrv .*", "Vdrv drv 0 0", circuit)
         yield f"power_{profile}_10v_1ma_local_tx_load", fixed_bus, power_params(profile), local + POWER_CHECKS
         params = dict(power_params(profile), cstore="80u", iset="1.329m" if profile.endswith("_180r") else "1.59m", brk=10)
-        leaky = circuit.replace(".model pmeg d(is=1u", ".model pmeg d(is=30u")
-        yield f"power_{profile}_9.5v_1ma_weak_harvest", leaky, params, stim.replace("1m 10)", "1m 9.5)") + POWER_CHECKS
+        leaky = swap(circuit, ".model pmeg d(is=1u", ".model pmeg d(is=30u")
+        yield f"power_{profile}_9.5v_1ma_weak_harvest", leaky, params, swap(stim, "1m 10)", "1m 9.5)") + POWER_CHECKS
 
 
 def cap_cases(netlist):
@@ -115,7 +116,7 @@ def power_params(profile):
 
 
 def rx_cases(netlist):
-    circuit = re.sub(r"^Brx .*", RX_MODEL, netlist, flags=re.M)
+    circuit = resub(r"^Brx .*", RX_MODEL, netlist)
     trials = ((16, "9u", 0, 0, 0), (16, "9u", 0.15, 0.05, 0), (10, "15u", 0.5, 0.05, 0),
               (16, "100u", 0.5, 0.05, 0.020), (6.5, "100u", 0.15, 0.05, 0))
     for voltage, edge, noise, rail, coupled in trials:
@@ -124,7 +125,7 @@ def rx_cases(netlist):
 
 
 def hazard_cases(netlist):
-    circuit = netlist.replace("rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
+    circuit = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
     for sign, vp, ohms in product((1, -1), (1000, 4000), (2, 42)):
         if vp == 4000 and ohms == 2:
             continue
@@ -134,7 +135,7 @@ def hazard_cases(netlist):
 
 
 def fault_cases(netlist):
-    base = netlist.replace("rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
+    base = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
     params = dict(vst0=0, vcb0=0, bvt=34.4, q1w="1p")
     for sign, q2 in product((1, -1), ("healthy", "short")):
         circuit = base + ("Rfault src 0 0.1\n" if q2 == "short" else "")

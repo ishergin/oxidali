@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import run
 from cross_review import power_params
+from netlist import resub, swap
 
 HERE = Path(__file__).resolve().parent
 PEAK_MAINS = 230 * 1.10 * math.sqrt(2)
@@ -48,13 +49,13 @@ def drive_mains(phase, resist, polarity):
 
 
 def disable_q1(board):
-    return board.replace("w={q1w}", "w=1p")
+    return swap(board, "w={q1w}", "w=1p")
 
 
 def switched_return(board, opening):
     if opening is None:
         return board
-    return board.replace("Vih 0 qd 0", f"""Vih 0 qs 0
+    return swap(board, "Vih 0 qd 0", f"""Vih 0 qs 0
 Vopen cut 0 PWL(0 1 {opening} 1 {opening + 5e-9} 0)
 Sopen qs qd cut 0 breaker
 .model breaker sw(ron=0.05 roff=100meg vt=0.5 vh=0.1)
@@ -64,11 +65,11 @@ Cbreak qs qd 25p
 
 def fault_path(board, state, tvs):
     if state.startswith("short"):
-        board = board.replace("Mh dm hvg src src qch w=1u l=1u", Q2_SHORT)
+        board = swap(board, "Mh dm hvg src src qch w=1u l=1u", Q2_SHORT)
     if "unclamped" in state:
-        board = board.replace("Dlt chg rect lt\n", "")
+        board = swap(board, "Dlt chg rect lt\n", "")
     if tvs == "smcj24_gatez":
-        board = board.replace("bv={bvt} ibv=1m rs=0.7", "bv=29.5 ibv=1m rs=0.243")
+        board = swap(board, "bv={bvt} ibv=1m rs=0.7", "bv=29.5 ibv=1m rs=0.243")
         board += ".model zgate d(bv=12 ibv=1m rs=2 is=1e-14 cjo=100p)\nDgate 0 g zgate\n"
     return board
 
@@ -110,14 +111,14 @@ def screen_measurements(end):
 
 def restore_model(board, powered):
     model = (HERE / "cross_review_power.inc").read_text()
-    board = re.sub(r"^Bload .*", model, board, flags=re.M)
-    board = board.replace("120u ic={vst0}", "{cstore} ic={vst0}")
+    board = resub(r"^Bload .*", model, board)
+    board = swap(board, "120u ic={vst0}", "{cstore} ic={vst0}")
     if powered:
-        board = board.replace("Cvdrive vdrive 0 {c_drive}", "Cvdrive vdrive 0 {c_drive} ic=4.9")
-        board = board.replace("Crail rail 0 {crail}", "Crail rail 0 {crail} ic={vout}")
-        board = board.replace("Cdelay delay 0 {tdelay*250n}", "Cdelay delay 0 {tdelay*250n} ic=1.01")
-        board = board.replace("Cuv uvok 0 18n", "Cuv uvok 0 18n ic=1")
-        board = board.replace("Cslope ss 0 {tsoft}", "Cslope ss 0 {tsoft} ic=1")
+        board = swap(board, "Cvdrive vdrive 0 {c_drive}", "Cvdrive vdrive 0 {c_drive} ic=4.9")
+        board = swap(board, "Crail rail 0 {crail}", "Crail rail 0 {crail} ic={vout}")
+        board = swap(board, "Cdelay delay 0 {tdelay*250n}", "Cdelay delay 0 {tdelay*250n} ic=1.01")
+        board = swap(board, "Cuv uvok 0 18n", "Cuv uvok 0 18n ic=1")
+        board = swap(board, "Cslope ss 0 {tsoft}", "Cslope ss 0 {tsoft} ic=1")
     return board
 
 

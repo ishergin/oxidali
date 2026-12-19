@@ -1,7 +1,6 @@
 import argparse
 import csv
 import io
-import re
 import subprocess
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -10,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from netlist import resub, swap
 import run
 from current_budget import stressed_current
 from inrush_screen import parameters, protection_model, PROFILES
@@ -99,9 +99,9 @@ def inputs(x):
     if x.weak:
         params["iset"] = stressed_current(run.R2, x.temp, -1)
     net = protection_model(analog(False), profile)
-    net = re.sub(r"^(Radc |Brx ).*$", "", net, flags=re.M)
-    net = net.replace("18u+{ifb}", "10u+{ifb}")
-    net = net.replace("Bcmd sel 0 V=v(cmd)", "Bcmd sel 0 V=ramp((v(pa1)-.8)/.8)")
+    net = resub(r"^(Radc |Brx ).*$", "", net, 2)
+    net = swap(net, "18u+{ifb}", "10u+{ifb}")
+    net = swap(net, "Bcmd sel 0 V=v(cmd)", "Bcmd sel 0 V=ramp((v(pa1)-.8)/.8)")
     return params, net + SENSE + f".temp {x.temp}\n" + run.OPTS
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from netlist import swap
 import run
 from inrush_screen import PROFILES, parameters, protection_model
 from transient import cross, save, simulate, sweep
@@ -111,7 +112,7 @@ def trace(line, kind="once", at=1, bits=0, step=None):
     profile = PROFILES[line.profile]
     net = protection_model((run.HERE / "board.inc").read_text(), profile)
     output = "Ractive 0 s1 9.6" if line.powered else "Coutput s1 0 6p"
-    net = net.replace("Rout drv s1 {rdrv}", output)
+    net = swap(net, "Rout drv s1 {rdrv}", output)
     deck = net + feeder(line) + contact(line, at, kind) + remote_tx(line, bits)
     deck += f".temp {line.temp}\n" + run.OPTS
     if kind == "short":
