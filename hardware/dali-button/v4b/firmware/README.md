@@ -5,6 +5,7 @@ STM32L071CZT6. It captures frames in RAM, supervises STORE from PA2, and
 services the optional NFC hardware in the same foreground application.
 Use the firmware on an isolated bench with an allocated short address.
 Fabrication and shared-bus deployment remain on hold.
+The target feature set is in [FEATURES.md](FEATURES.md).
 
 ## Board and execution paths
 
