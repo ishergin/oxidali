@@ -76,7 +76,7 @@ The [driver sweep](linked.md) passes 1,759 of 2,004 cases with initial STORE ≥
 
 ## Device models
 
-[board.inc](board.inc) carries fitted models written for this board from the manufacturers' datasheets, and every check in this folder runs on them. No vendor model text is in the repository. Two vendor models serve as cross-checks only: [vendor.py](vendor.py) downloads the Infineon IPD95R1K2P7 library into `out/vendor/` (URL and SHA-256 in the script) and runs it in ngspice's PSpice mode, and [ltspice.py](ltspice.py) runs the encrypted ADI LT3092 model of a local LTspice installation. A number from either is labelled with its source.
+[board.inc](board.inc) carries fitted models written for this board from the manufacturers' datasheets, and every circuit check in this folder runs on them; [event_power.py](event_power.py) and the U6/U5 driver blocks of [linked_tx.py](linked_tx.py) keep their own behavioural models. The zeners default to their leakage limit and the transistors to typical leakage. No vendor model text is in the repository. Two vendor models serve as cross-checks only: [vendor.py](vendor.py) downloads the Infineon IPD95R1K2P7 library into `out/vendor/` (URL and SHA-256 in the script) and runs it in ngspice's PSpice mode, and [ltspice.py](ltspice.py) runs the encrypted ADI LT3092 model of a local LTspice installation. A number from either is labelled with its source.
 
 | Part | Model in board.inc | Basis |
 |---|---|---|
@@ -84,7 +84,7 @@ The [driver sweep](linked.md) passes 1,759 of 2,004 cases with initial STORE ≥
 | D1 SMAJ28CA | Breakdown 31.1–34.4 V (`bvt`), 0.583 Ω slope, 490 pF, leakage at the 5 µA limit | SMAJ electrical table |
 | RV1 07D431K | Two-region power law, 745 V at 10 A at the 473 V corner, 115 pF, −0.05 %/K | 07D electrical table |
 | D2, D3, D6, D8, D9 | Forward, leakage and junction capacitance with temperature | Nexperia, MDD and JSCJ curves |
-| D4, D5, D7 BZT52 | Knee at 5 mA with its temperature coefficient; reverse leakage at the 25 °C limit (`zleak` = 1) rising with temperature by the fitted tunnelling law | BZT52 electrical table |
+| D4, D5, D7 BZT52 | Knee at 5 mA with its temperature coefficient; reverse leakage at the 25 °C limit (`zleak` = 1) rising with temperature by a fitted tunnelling law, an assumption because the datasheet gives no hot limit | BZT52 electrical table |
 | Q1 SSM3K341R | Charge-sheet channel with threshold and mobility temperature terms, voltage-dependent Cgd and Cds, body diode | Toshiba figures |
 | Q2 IPD95R1K2P7 | Channel, drift-region saturation, voltage-dependent Cgd and Coss, body diode, avalanche and leakage; Cgd scaled by `q2gd` = 0.5 to the small-signal Crss, which the Infineon model confirms | Infineon Rev 2.1 diagrams 4–15 |
 | Q3–Q5 MMBT3904 | Gummel-Poon fit with a collector–base leakage `icb` (50 pA at 25 °C) doubling every 10 K | MMBT3904 curves |
@@ -128,7 +128,7 @@ python3 ../checks/deck.py
 sh ../firmware/test.sh
 ~~~
 
-For power and service checks, run the following and the commands in [driver and live connection](linked.md), [recovery](service.md) and [single faults](fault_review.md). Matplotlib is required for figure generation. `loopback.py --check` fails on the hot and droop cases, `check_linked.py` stops at the first linked_tx case that does not pass, and service_check.py exits 1 at its bit-feedback control count.
+For power and service checks, run the following and the commands in [driver and live connection](linked.md), [recovery](service.md) and [single faults](fault_review.md). Matplotlib is required for figure generation. `loopback.py --check` fails on the hot and droop cases, `check_linked.py` stops at the first linked_tx case that does not pass; called one by one, its driver, sense, budget, reconnect and frame tests pass, and the TX, receiver (10.5 mV margin and the run.py reds), storage (four 85 °C, 22.5 V plug_start cases never start) and edge tests (the 16 V contact peak is 736 mA against its 650–670 mA reference window) fail. service_check.py exits 1 at its bit-feedback control count; its budget and startup screens report violations (3.266 mA at a 30 µs ramp, 74.4 mA at 1 µs).
 
 ~~~sh
 python3 current_budget.py

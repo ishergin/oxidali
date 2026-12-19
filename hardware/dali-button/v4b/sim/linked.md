@@ -33,7 +33,7 @@ The [regressions](check_linked.py) require positive controls and known sensitivi
 
 ## Transmit path
 
-[TX results](linked_tx.csv) · [sensitivity](linked_limits.csv) · [firmware feedback](linked_echo.csv) · [waveforms](linked.svg)
+[TX results](linked_tx.csv) · [sensitivity](linked_limits.csv) · [firmware feedback](linked_echo.csv) · [waveforms](linked.svg), drawn with the earlier behavioural models; linked_figures.py redraws them and needs Matplotlib
 
 In [the linked deck](linked_tx.py), U5 sources its output capacitor directly from STORE. The U6 high-side element draws from VDRV. Its low-side element discharges DRV. R44 and the C37/C38, D9, R8, R9 and Q1 network determine the actual output current. The old parallel dummy drive load is removed. VCC and direction come from 3V3. Q1 pulls RECT down through the bridge, R28 and Q2 return path. The LT3092 source, averaged buck, supervisor, gate reservoir and RX path remain in the circuit. The powered TX sweep, the hot-plug and the cold-start studies use the fitted Q1 and Q2 subcircuits of board.inc. The U6 channel model excludes translator shoot-through and propagation delay. MCU current is a load parameter.
 
@@ -78,7 +78,7 @@ The energy stress uses the maximum +26 µs release correction for every pulse. [
 
 ## Live connection
 
-[Edge measurements](plug_edges.csv) · [cold start](plug_start.csv) · [16/24-bit frames](plug_frames.csv) · [8-bit and capacity sweep](plug_reserve.csv) · [charged reconnect](plug_reconnect.csv) · [waveforms](plug.svg)
+[Edge measurements](plug_edges.csv) · [cold start](plug_start.csv) · [16/24-bit frames](plug_frames.csv) · [8-bit and capacity sweep](plug_reserve.csv) · [charged reconnect](plug_reconnect.csv) · [waveforms](plug.svg), drawn with the earlier behavioural models; linked_figures.py redraws them and needs Matplotlib
 
 The [line model](plug.py) starts charged. A current-limited source has 2 Ω incremental resistance and a background load of 2 mA above 5 V. The source rating is total current, so a 2.25 mA case has only 0.25 mA available before connection. The [DALI Alliance](https://www.dali-alliance.org/dali/systems.html) gives a typical 16 V supply and a maximum 250 mA. The 1–300 m cable uses illustrative 25.6 mΩ/m loop resistance, 0.60 µH/m and 69 pF/m, with 500 Ω damping across each section inductance. [Cable example](https://www.nexans.no/no/dam/jcr%3A0bd26b22-bc67-4ab4-8530-59cf658e5250/2019_Shiplink.pdf#page=84). The 6-section approximation with selected 12/24-section checks does not resolve all traveling waves.
 
