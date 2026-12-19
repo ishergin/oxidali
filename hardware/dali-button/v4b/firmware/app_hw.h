@@ -22,8 +22,18 @@ enum {
     PSC = 0x28, ARR = 0x2c, CCR1 = 0x34, CCR2 = 0x38, CCR3 = 0x3c, CCR4 = 0x40,
     CEN = 1, UG = 1, UIF = BIT(0), CC1IF = BIT(1), CC2IF = BIT(2), CC3IF = BIT(3),
     CC4IF = BIT(4), CC1OF = BIT(9), TIMER_WRAP = UINT16_MAX + 1u,
-    NVIC_ISER = 0xe000e100, NVIC_ISPR = 0xe000e200, TIM2_IRQ = 15
+    CC1IE = CC1IF,
+    NVIC_ISER = 0xe000e100, NVIC_ISPR = 0xe000e200, NVIC_ICPR = 0xe000e280, NVIC_IPR = 0xe000e400, TIM2_IRQ = 15, TIM21_IRQ = 20,
+    SCB_ICSR = 0xe000ed04, SCB_SHPR3 = 0xe000ed20, PENDSV_SET = BIT(28), PENDSV_PRIORITY_SHIFT = 16,
+    PRIORITY_BITS_SHIFT = 6, PRIORITY_FIELD_BITS = 8, PRIORITY_FIELD_MASK = 0xff, PRIORITIES_PER_WORD = 4,
+    PRIORITY_EDGES = 0, PRIORITY_REFERENCE = 1, PRIORITY_WIRE = 3
 };
+
+static inline void set_irq_priority(unsigned irq, unsigned priority) {
+    volatile uint32_t *word = &REG((uintptr_t)NVIC_IPR, irq / PRIORITIES_PER_WORD * sizeof(uint32_t));
+    unsigned shift = irq % PRIORITIES_PER_WORD * PRIORITY_FIELD_BITS;
+    *word = (*word & ~((uint32_t)PRIORITY_FIELD_MASK << shift)) | (uint32_t)(priority << PRIORITY_BITS_SHIFT) << shift;
+}
 
 typedef struct { uint32_t raw, us, us_per_tick, ticks_per_us; } AppClock;
 
@@ -35,10 +45,12 @@ void clock_init(AppClock *clock);
 void clock_rebase(AppClock *clock, uint32_t raw, unsigned span);
 uint32_t clock_us(const AppClock *clock, uint32_t raw);
 uint32_t clock_raw(const AppClock *clock, uint32_t us);
+uint16_t clock_ticks(const AppClock *clock, uint32_t us);
 
-typedef struct { uint32_t due, last, start; unsigned span, phase; uint16_t first; } Reference;
+typedef struct { uint32_t due, last; unsigned span, phase; } Reference;
 void reference_init(Reference *ref);
 void reference_service(Reference *ref, uint32_t now);
+void reference_irq(void);
 
 typedef struct { uint32_t due, start; unsigned phase; uint16_t rail; } StoreAdc;
 void store_init(StoreAdc *adc);

@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-test "$#" -ge 1 && test "$#" -le 2 || { echo "Usage: $0 output-directory [bench-short-address|listen|poll]" >&2; exit 2; }
+test "$#" -ge 1 && test "$#" -le 2 || { echo "Usage: $0 output-directory [bench-short-address|listen|poll|app-test|speed]" >&2; exit 2; }
 mkdir -p "$1"
 out="$(cd "$1" && pwd)"
 cd "$(dirname "$0")"
@@ -16,6 +16,11 @@ elif [ "$profile" = poll ]; then
     sources="wire stm32 memory"
     address=0
     image=db4b-poll
+elif [ "$profile" = speed ]; then
+    sources="speed_probe memory"
+    address=0
+    image=db4b-speed
+    emulation=1
 elif [ "$profile" = app-test ]; then
     sources="wire capture app_stm32 app_clock emulator_sensors store memory"
     address=0

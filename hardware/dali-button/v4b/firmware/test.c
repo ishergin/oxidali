@@ -1,10 +1,17 @@
 #include "capture.h"
 #include "app_hw.h"
+#include "fast_tx.h"
 #include "store.h"
 #include <assert.h>
 #include <stdio.h>
 
+#ifndef BENCH_SHORT_ADDRESS
+#define BENCH_SHORT_ADDRESS 0
+#endif
+
 enum { STEP = 8, HALF = 416, END = 140000, KEY_START = 24000, KEY_END = 60000 };
+enum { KEY_EVENT = 0x008002 | BENCH_SHORT_ADDRESS << 17, KEY_COUNT_ALL = 4, TX_START = 1000, ARM_US = 64,
+       TICK_WRAP = 65536, ECHO_DELAYS_US = 70 };
 typedef struct {
     Board board;
     unsigned now, first_low, break_start, break_end, retry_start;
@@ -90,7 +97,7 @@ static void keys_wait_for_master(unsigned fall_delay, unsigned rise_delay) {
         prior = observer.board.frames;
         unsigned event = observer.board.rx.last.data;
         unsigned key = (event >> 10) & 3;
-        assert((event & ~0xc00u) == 0x8002u && !(seen & (1u << key)));
+        assert((event & ~0xc00u) == KEY_EVENT && !(seen & (1u << key)));
         seen |= 1u << key;
     }
     assert(f.first_low >= 72000 + 17 * 2 * HALF - HALF + 16300);
@@ -123,7 +130,7 @@ static void collision_retry(bool lasting, bool drive_fault) {
         unsigned idle = f.retry_start - f.break_end - f.rise_delay;
         assert(idle >= 4000 && idle <= 4600);
     }
-    assert(observer.board.frames == 1 && observer.board.rx.last.data == 0x8002);
+    assert(observer.board.frames == 1 && observer.board.rx.last.data == KEY_EVENT);
 }
 
 static void two_masters_share_a_bus(unsigned second_key) {
@@ -143,7 +150,7 @@ static void two_masters_share_a_bus(unsigned second_key) {
             captured = observer.board.frames;
             Frame last = observer.board.rx.last;
             if (last.bits == 24) {
-                assert(last.data == 0x008002 || last.data == (0x008002u | (second_key << 10)));
+                assert(last.data == KEY_EVENT || last.data == (KEY_EVENT | (second_key << 10)));
                 events |= 1u << ((last.data >> 10) & 3);
             }
         }
@@ -342,6 +349,103 @@ static void monitor_and_clock(void) {
     assert(clock_us(&clock, clock_raw(&clock, us + 416)) >= us + 415);
 }
 
+static void start_frame(Board *b, unsigned key) {
+    board_init(b, 0, true, 1);
+    b->queue[b->head] = key;
+    b->pending = 1;
+    board_run(b, TX_START - ARM_US, true);
+    board_run(b, TX_START, true);
+    assert(b->tx.state == TX_BITS && b->drive);
+}
+
+static const FastTiming microsecond_timing = {TX_HALF_US, 2 * TX_HALF_US, CHECK_US, ECHO_REFERENCE_US,
+                                              EARLY_US, LATE_US};
+
+static void plan_follows_wire(unsigned key) {
+    Board b;
+    start_frame(&b, key);
+    TxPlan plan;
+    board_tx_plan(&b, &plan);
+    assert(plan.count >= 2 && plan.count <= TX_PLAN_EDGES);
+    unsigned at = 0;
+    assert(b.tx.half == plan.half_after[0]);
+    for (unsigned i = 0; i + 1 < plan.count; ++i) {
+        uint32_t due;
+        bool low;
+        assert(plan.halves[i] == 1 || plan.halves[i] == 2);
+        at += plan.halves[i];
+        assert(board_tx_compare(&b, &due, &low) && low == (i % 2 != 0));
+        assert(due - TX_START == at * TX_HALF_US);
+        board_compare_done(&b, due);
+        assert(b.tx.half == plan.half_after[i + 1]);
+    }
+    at += plan.halves[plan.count - 1];
+    assert(at == TX_HALVES && b.tx.state == TX_STOP && !b.drive && plan.count % 2 == 0);
+}
+
+static void fast_schedule_matches_wire(unsigned key, unsigned delay) {
+    Board b;
+    start_frame(&b, key);
+    FastTx fast;
+    board_tx_plan(&b, &fast.plan);
+    fast_tx_load(&fast, &microsecond_timing);
+    fast_tx_begin(&fast, TX_START);
+    bool high = true;
+    for (unsigned i = 0; i + 1 < fast.plan.count; ++i) {
+        uint16_t edge = (uint16_t)(fast.at + delay);
+        assert(fast_tx_low(&fast) == (i % 2 == 0) && !fast_tx_last(&fast));
+        assert(fast_tx_echo(&fast, edge) == (delay <= CHECK_US));
+        if (delay > CHECK_US) return;
+        board_rx_edge(&b, edge, !high);
+        high = !high;
+        assert(fast.echoes == i + 1 && fast_tx_echo_high(&fast) == high && fast.edge == edge);
+        uint32_t due;
+        bool low;
+        assert(board_tx_compare(&b, &due, &low) && (uint16_t)due == fast.next);
+        board_compare_done(&b, due);
+        assert(fast_tx_fired(&fast) && fast.at == (uint16_t)due && fast.done == i + 1);
+    }
+    assert(fast_tx_last(&fast) && b.tx.state == TX_STOP);
+}
+
+static void fast_rejects_without_echo(void) {
+    Board b;
+    start_frame(&b, 0);
+    FastTx fast;
+    board_tx_plan(&b, &fast.plan);
+    fast_tx_load(&fast, &microsecond_timing);
+    fast_tx_begin(&fast, UINT16_MAX - 10);
+    assert(!fast_tx_fired(&fast) && fast.done == 0);
+    assert(fast_tx_echo(&fast, (uint16_t)(UINT16_MAX - 10 + ECHO_REFERENCE_US)));
+    assert(fast.trim[0] == 0 && fast.next == (uint16_t)(UINT16_MAX - 10 + TX_HALF_US));
+    assert(!fast_tx_echo(&fast, (uint16_t)(UINT16_MAX - 10 + ECHO_REFERENCE_US + 1)));
+    fast_tx_begin(&fast, 100);
+    assert(fast_tx_echo(&fast, 100));
+    assert(fast.trim[0] == -EARLY_US && fast.trim[1] == EARLY_US);
+    fast_tx_begin(&fast, 100);
+    assert(fast_tx_echo(&fast, 100 + CHECK_US) && fast.trim[0] == LATE_US);
+    fast_tx_begin(&fast, 100);
+    assert(!fast_tx_echo(&fast, 100 + CHECK_US + 1) && !fast.echoed && fast.echoes == 0);
+}
+
+static void compare_ahead_of_counter(void) {
+    assert(fast_tx_ahead(10, 0) && !fast_tx_ahead(0, 0) && !fast_tx_ahead(0, 10));
+    assert(fast_tx_ahead(5, TICK_WRAP - 5) && !fast_tx_ahead(TICK_WRAP - 5, 5));
+    assert(fast_tx_ahead(INT16_MAX, 0) && !fast_tx_ahead((uint16_t)(INT16_MAX + 1), 0));
+}
+
+static void sync_hands_frame_back(void) {
+    Board b;
+    start_frame(&b, 1);
+    board_tx_sync(&b, 7, 5000, 5417, false);
+    assert(b.tx.half == 7 && b.tx.due == 5417 && b.tx.check_at == 5000 + CHECK_US && !b.drive);
+    board_echo_sync(&b, 5020, 417, true);
+    assert(b.edge_at == 5020 && b.edge_width == 417 && b.high && b.raw && !b.rx.active);
+    uint32_t due;
+    bool low;
+    assert(board_tx_compare(&b, &due, &low) == (low != b.drive) && due == 5417);
+}
+
 int main(void) {
     for (unsigned phase = 0; phase < STEP; phase += 2) {
         for (unsigned half = 336; half <= 496; half += 8) {
@@ -370,5 +474,12 @@ int main(void) {
     recharge_arbitration();
     store_during_frame();
     monitor_and_clock();
-    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, echo fault, power, timer wrap and event-driven capture history");
+    for (unsigned key = 0; key < KEY_COUNT_ALL; ++key) {
+        plan_follows_wire(key);
+        for (unsigned delay = 0; delay <= ECHO_DELAYS_US; ++delay) fast_schedule_matches_wire(key, delay);
+    }
+    fast_rejects_without_echo();
+    compare_ahead_of_counter();
+    sync_hands_frame_back();
+    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan");
 }

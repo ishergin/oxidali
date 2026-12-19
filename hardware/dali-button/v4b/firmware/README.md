@@ -36,15 +36,40 @@ flowchart LR
     Gate --> Nfc["NFC service and power cancel"]
 ```
 
-The low-speed MSI remains near 2.097 MHz. A free-running TIM2 timestamps
-the bus while the CPU sleeps between interrupts. Its capture filter
-requires six stable samples at eight MSI cycles per sample, nominally
-23 µs. Once a transmission starts, TIM2 CH2 schedules the remaining PA1
-transitions. The IRQ handles compare and capture chronology, including
-a capture concurrent with an output transition. CH3 schedules wire
-deadlines and CH4 wakes the foreground for keys, STORE supervision,
-reference measurements and NFC. An overcapture or missed imminent
-output deadline releases the line and drops the affected transmission.
+The low-speed MSI remains near 2.097 MHz, so one DALI half bit is about
+874 CPU cycles. A free-running TIM2 timestamps the bus while the CPU
+sleeps between interrupts. Its capture filter requires six stable
+samples at eight MSI cycles per sample, nominally 23 µs.
+
+Work runs at three levels:
+
+- The TIM2 IRQ, at the highest priority, only stores capture and compare
+  events in a 32-entry ring and keeps their chronology, including a capture
+  concurrent with an output transition.
+- PendSV, at the lowest priority, runs the wire state machine from that
+  ring, applies the foreground inputs and arms the next CH3 deadline.
+  While the transmitter is idle it is woken once per eight captured edges,
+  or by its deadline; then it decodes the edges and only re-arms the
+  deadline unless something is due.
+- The foreground samples keys, STORE and the Y1 reference, wakes on CH4 and
+  hands its samples to PendSV. TIM21 counts the reference in its own IRQ.
+
+A transmission starts from PendSV with PA1 asserted and a precomputed plan
+of the frame's transitions. From then on the TIM2 IRQ alone drives the
+frame: each filtered echo of the last transition, if it arrives within
+64 µs, writes the next CH2 toggle at the planned interval with the echo
+correction below. A CH3 deadline 64 µs after each transition catches a
+missing echo. The echoes are not replayed through the receiver; PendSV
+takes back the transmitter and the receiver's line state once the frame
+ends or stops. A wrong or missing echo freezes PA1 at its current level and
+returns the frame to the wire state machine, which judges a collision,
+break and retry or fault exactly as it does without the fast path.
+
+Every compare write is followed by a read of CNT. A CH2 toggle already
+behind the counter releases PA1 and counts a compare miss. A CH3 deadline
+or CH4 wake already behind it is replaced by an immediate PendSV pass or
+by not sleeping. An overcapture or a lost ring event releases the line and
+drops the affected transmission.
 [ST RM0377 TIM2 capture and compare](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=371).
 
 Reception starts at the nominal MSI scale. TX waits for a valid Y1
@@ -127,8 +152,10 @@ profiles. Use the supplied ELF for symbols under SWD.
 sh test.sh
 sh build.sh /tmp/db4b 7
 NFC_PROVISION=1 sh build.sh /tmp/db4b-nfc 7
-python3 emulate.py /path/to/renode/platforms/cpus/stm32l071.repl --app
-python3 emulate_tx.py /path/to/renode/platforms/cpus/stm32l071.repl
+python3 emulate.py /path/to/renode/platforms/cpus/stm32l071.repl --app --trace /tmp/db4b-traces
+python3 emulate_tx.py /path/to/renode/platforms/cpus/stm32l071.repl --trace /tmp/db4b-traces
+python3 cycle_budget.py /tmp/db4b-traces
+python3 emulate.py /path/to/renode/platforms/cpus/stm32l071.repl
 python3 -B spice_replay.py --out /tmp/db4b-replay
 python3 -B spice_replay.py --step-us 1 --out /tmp/db4b-fine
 ```
@@ -144,7 +171,12 @@ only. Keep it on the simulator.
 Host tests exercise frame lengths, acquisition, interrupt-style events
 and deadlines, qualification, simultaneous keys, contention, retries,
 missed echo, counter wrap, STORE invalid/stale/low/high conditions, and NFC
-provisioning and I²C sequencing. The combined ARM ELF in Renode checks
+provisioning and I²C sequencing. They also check the precomputed transmit
+plan against the compare sequence of the wire state machine, the
+interrupt's echo-driven schedule against it for every echo delay up to
+70 µs, and the comparison that decides whether a compare is behind the
+counter. `CC="cc -DBENCH_SHORT_ADDRESS=7" sh test.sh` runs them for the
+address 7 build. The combined ARM ELF in Renode checks
 clock and STORE failure close TX and still allow an independent PA0
 `0x01A0` through TIM2 into the history. The separate virtual-echo test
 uses scripted ADC and LSE results, then independently decodes the PA1
@@ -167,15 +199,75 @@ held the bus. These replay figures use the production state machine behind
 sampled SPICE feedback. The model simplifies PA0, the powered translator,
 and lumped line loading. [CSV results](spice-replay.csv), [waveforms](spice-replay.svg).
 
-The Renode runs execute four million instructions per second. A
-Cortex-M0+ on the 2.097 MHz MSI executes fewer than 2.1 million, and with
-`PerformanceInMips 2` in `emulate_tx.py` the image sends no frame and
-counts one fault: a TIM2 interrupt runs the whole state machine and
-outlasts a 417 µs half bit. Transmission on the board is unproven until
-the interrupt path is shortened or the clock raised and the run passes at
-the rate of the hardware. Renode also returns the timer count without the
-time the code spends between reading CNT and writing a compare register,
-so a deadline closer than that distance is not exercised either.
+The Renode runs execute the code at the rate of the hardware: the clock
+divided by 1.75 cycles per instruction, 1.198 million instructions per
+second on the MSI, and again at 1.0 million as margin. Renode 1.17.1
+takes only a whole number for `PerformanceInMips`, so the scripts run the
+core at 5 MIPS and dilate time: the timers count at the clock times
+5 / target MIPS, the echo fixture scales its delays the same way, and
+every result is converted back to bus time. The global quantum is one
+instruction and translation blocks hold one instruction, so CNT advances
+between a CNT read and the next compare write. Before each run a
+`speed` image counts TIM2 ticks across two NOP sleds and the run stops if
+the ticks per instruction differ from the target by more than 1 %. The
+`poll` profile runs at 24 MHz / 1.75 = 13.714 MIPS the same way.
+
+`cycle_budget.py` reads the execution traces of the `--trace` runs, which
+record every PC and peripheral access, and prices each instruction with
+the Cortex-M0+ cycle counts: 1 for most, 2 for loads, stores and taken
+branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
+1 + N for multiple-register transfers, 2 more for a `pop` that writes PC,
+1 for `muls`, 15 for exception entry and 13 for exception return. It
+fails when:
+
+- the worst TIM2 handler plus the longest interrupt-masked window exceeds
+  685 cycles, the shorter of the 334 µs minimum received half bit and the
+  327 µs between the latest accepted echo, 64 µs after a transition, and
+  the next toggle, a half bit shortened by the largest 26 µs correction;
+- the handlers take more than 0.9 of the CPU in any frame, a received
+  frame counted as if every edge were 334 µs apart. The limit is the
+  measured load plus a margin, not a derived foreground need;
+- the longest span from a CNT read to a compare write exceeds
+  `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
+  armed.
+
+The current figures at 2.097 MHz are a worst TIM2 handler of 425 cycles
+(203 µs) for a transmit compare with its echo, 316 cycles for an echo
+alone and 256 cycles (122 µs) for a received edge; a masked window of at
+most 105 cycles; a load of 0.47 in a clean transmitted frame, 0.88 around
+the collision break and 0.84 in a received frame at the minimum half
+bit; and 67 cycles from a CNT read to a compare write against a lead of
+96. The longest PendSV pass, 3714 cycles (1.77 ms), prepares the transmit
+plan when a key queues an event, before the priority wait. The traced
+code averages 1.63 to 1.66 modelled cycles per instruction, below the
+1.75 the runs assume.
+
+The receive figures cover an idle transmitter, the only state in which
+edges are batched; an event waiting for its priority slot counts as idle.
+In arming, recovery, the 250 ms recharge wait or a break, every captured
+edge wakes a full PendSV pass; before batching, such
+passes took 0.97 of the CPU in a received frame at nominal spacing and
+1.49 at the 334 µs minimum. That state does not fit a full-speed foreign
+frame at 2.097 MHz. Single-cycle multiply and single-cycle I/O-port access are stated in
+ST PM0223. The 2-cycle loads and stores, the 3-cycle `bl` and `bx`, the
+15-cycle entry and the 13-cycle return are the ARM Cortex-M0+ TRM figures
+and were not checked against the TRM itself. The model adds no flash wait
+states; the application leaves flash at its reset latency of zero wait
+states on the MSI.
+
+The `poll` profile fails at its own rate: it counts one timing fault and
+receives no frame. Its 8 µs step loop costs about 180 cycles of the
+192 available at 24 MHz when the line is quiet and about 250 on an edge,
+so it falls behind by more than its 3 µs limit during a frame.
+
+Renode differs from the board in three places the runs cannot cover. A
+compare written behind the counter fires at once in Renode, while the
+timer waits a full 16-bit wrap. Renode 1.17.1 raises no event for the TIM2 CC3G
+event-generation bit, so the firmware does not use event generation. The emulator
+image replaces the TIM21 reference and ADC sequences with scripted
+values, so the reference interrupt runs only on hardware. The
+behind-the-counter paths therefore rest on host tests of the comparison
+and on review.
 
 The power estimate for a 2 MHz Sleep MCU starts near 84 µA typical under
 datasheet test conditions before peripherals, interrupts, ADC, NFC and

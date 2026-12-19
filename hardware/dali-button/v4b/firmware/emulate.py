@@ -1,5 +1,6 @@
 import argparse
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -9,6 +10,103 @@ EXPECTED = (0xEBFFFCF4, 0x00FFFFFF, 0, 0, 0x01A0, 16, 1)
 LISTEN_EXPECTED = (0xEBFFFCF2, 0xFFFFFFFF, 0x01A0, 16, 1, 1, 0)
 APP_EXPECTED = (0xEBFFFCFA, 0x00FDFFFF, 0x01A0, 16, 1, 1, 0, 0, 0)
 PATTERN = (1, *(0x01A0 >> shift & 1 for shift in range(15, -1, -1)))
+MSI_HZ = 2097152
+POLL_HZ = 24000000
+CYCLES_PER_INSTRUCTION = 1.75
+MARGIN_MIPS = 1.0
+EMULATED_MIPS = 5
+QUANTUM_SECONDS = 1 / (EMULATED_MIPS * 1e6)
+SPEED_TOLERANCE = 0.01
+SHORT_SLED, LONG_SLED = 1000, 2000
+RENODE_TIMEOUT_S = 600
+HALF_BIT_S = 0.000416
+
+
+def honest_mips(clock_hz):
+    return clock_hz / CYCLES_PER_INSTRUCTION / 1e6
+
+IMAGES = {"listen": "db4b-listen.elf", "app": "db4b.elf", "poll": "db4b-poll.elf"}
+
+
+class Speed:
+    def __init__(self, clock_hz, mips):
+        self.clock_hz = clock_hz
+        self.mips = mips
+        self.dilation = EMULATED_MIPS / mips
+        self.timer_hz = round(clock_hz * self.dilation)
+
+    def run_for(self, bus_seconds):
+        return f'emulation RunFor "{bus_seconds / self.dilation:.9f}"'
+
+    def bus_us(self, virtual_seconds):
+        return virtual_seconds * 1e6 * self.dilation
+
+    def __str__(self):
+        return f"{self.mips:.3f} MIPS"
+
+
+def speeds(clock_hz):
+    honest = Speed(clock_hz, honest_mips(clock_hz))
+    return [honest] if clock_hz == POLL_HZ else [honest, Speed(clock_hz, MARGIN_MIPS)]
+
+
+def platform_text(platform, speed, fixture=""):
+    lines = [line.replace("frequency: 10000000", f"frequency: {speed.timer_hz}")
+             if line.strip() == "frequency: 10000000" else line
+             for line in platform.read_text().splitlines() if "ApplySVD" not in line]
+    return "\n".join(lines) + "\n" + fixture
+
+
+def machine(image, trace=None):
+    yield "mach create"
+    yield "machine LoadPlatformDescription @platform.repl"
+    yield f"sysbus LoadELF @{image}"
+    yield "sysbus.cpu VectorTableOffset 0x08000000"
+    yield f"sysbus.cpu PerformanceInMips {EMULATED_MIPS}"
+    yield "sysbus.cpu MaximumBlockSize 1"
+    yield f'emulation SetGlobalQuantum "{QUANTUM_SECONDS:.9f}"'
+    if trace:
+        yield f'sysbus.cpu CreateExecutionTracing "trace" @{trace} PC'
+        yield "trace TrackMemoryAccesses"
+    yield "logLevel 3"
+
+
+def renode(work, commands):
+    (work / "monitor.resc").write_text("\n".join(commands) + "\n")
+    cfg = work / "renode.cfg"
+    cfg.write_text(f"[general]\nhistory-path = {work}/history\n")
+    return subprocess.run(
+        ["renode", "--console", "--disable-gui", "--plain", "--config", cfg,
+         "-e", "include @monitor.resc; quit"],
+        cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=RENODE_TIMEOUT_S, text=True
+    )
+
+
+def words(output):
+    return tuple(int(x, 16) for x in re.findall(r"^0x([0-9a-fA-F]+)$", output, re.M))
+
+
+def symbols(elf):
+    listing = subprocess.check_output(["nm", elf], text=True)
+    return {name: int(addr, 16) for addr, name in re.findall(r"^(\w+) [BD] (\w+)$", listing, re.M)}
+
+
+def verify_speed(work, platform, speed):
+    probe = work / "speed"
+    subprocess.run(["sh", HERE / "build.sh", probe, "speed"], check=True)
+    shutil.copyfile(probe / "db4b-speed.elf", work / "db4b-speed.elf")
+    (work / "platform.repl").write_text(platform_text(platform, speed))
+    base = symbols(work / "db4b-speed.elf")["db4b_speed"]
+    commands = [*machine("db4b-speed.elf"), speed.run_for(0.01),
+                f"sysbus ReadDoubleWord 0x{base:x}", f"sysbus ReadDoubleWord 0x{base + 4:x}"]
+    result = renode(work, commands)
+    short, long = words(result.stdout)
+    measured = (long - short) / (LONG_SLED - SHORT_SLED)
+    expected = speed.clock_hz / (speed.mips * 1e6)
+    if result.returncode or abs(measured / expected - 1) > SPEED_TOLERANCE:
+        raise SystemExit(f"Emulated speed {measured:.4f} timer ticks per instruction, expected {expected:.4f}\n"
+                         + result.stdout)
+    print(f"SPEED {speed}: {measured:.4f} timer ticks per instruction, expected {expected:.4f}", flush=True)
 
 
 def structure_address(work, profile):
@@ -20,9 +118,8 @@ def structure_address(work, profile):
     )
     subprocess.run(["cc", "-I", str(HERE), str(layout), "-o", str(work / "layout")], check=True)
     offsets = [int(x) for x in subprocess.check_output([work / "layout"], text=True).split()]
-    image = {"listen": "db4b-listen.elf", "app": "db4b.elf", "poll": "db4b-poll.elf"}[profile]
-    symbols = subprocess.check_output(["nm", work / image], text=True)
-    locations = {name: int(addr, 16) for addr, name in re.findall(r"^(\w+) B (\w+)$", symbols, re.M)}
+    image = IMAGES[profile]
+    locations = symbols(work / image)
     base = locations[{"listen": "db4b_listen", "app": "db4b_app", "poll": "db4b"}[profile]]
     frame = [base + offsets[0], base + offsets[0] + 4, base + offsets[1]]
     if profile != "poll":
@@ -31,61 +128,49 @@ def structure_address(work, profile):
     return [locations["timing_faults"], locations["calibration_q8"]] + frame
 
 
-def monitor(work, profile):
-    yield "mach create"
-    yield "machine LoadPlatformDescription @platform.repl"
-    image = {"listen": "db4b-listen.elf", "app": "db4b.elf", "poll": "db4b-poll.elf"}[profile]
-    yield f"sysbus LoadELF @{image}"
-    yield "sysbus.cpu VectorTableOffset 0x08000000"
-    yield f"sysbus.cpu PerformanceInMips {24 if profile == "poll" else 4}"
-    yield "logLevel 3"
+def monitor(work, profile, speed, trace):
+    image = IMAGES[profile]
+    yield from machine(image, trace)
     yield "sysbus.gpioPortA OnGPIO 0 true"
     for pin in range(12, 16):
         yield f"sysbus.gpioPortB OnGPIO {pin} true"
-    yield 'emulation RunFor "0.300"'
+    yield speed.run_for(0.300)
     if profile != "poll":
         yield "sysbus.gpioPortA OnGPIO 0 false"
-        yield 'emulation RunFor "0.001"'
+        yield speed.run_for(0.001)
         yield "sysbus.gpioPortA OnGPIO 0 true"
-        yield 'emulation RunFor "0.008"'
+        yield speed.run_for(0.008)
     yield "sysbus ReadDoubleWord 0x50000000"
     yield "sysbus ReadDoubleWord 0x50000400"
     for bit in PATTERN:
         for high in (not bit, bool(bit)):
             yield f"sysbus.gpioPortA OnGPIO 0 {str(high).lower()}"
-            yield 'emulation RunFor "0.000416"'
+            yield speed.run_for(HALF_BIT_S)
     yield "sysbus.gpioPortA OnGPIO 0 true"
-    yield 'emulation RunFor "0.003"'
+    yield speed.run_for(0.003)
     for addr in structure_address(work, profile):
         yield f"sysbus ReadDoubleWord 0x{addr:x}"
 
 
-def verify(work, platform, profile):
-    timer_hz = 24000000 if profile == "poll" else 2097152
+def verify(work, platform, profile, speed, trace):
     target = "0" if profile == "app" else profile
     subprocess.run(["sh", HERE / "build.sh", work, target], check=True)
-    local = [line.replace("frequency: 10000000", f"frequency: {timer_hz}")
-             if line.strip() == "frequency: 10000000" else line
-             for line in platform.read_text().splitlines() if "ApplySVD" not in line]
-    (work / "platform.repl").write_text("\n".join(local) + "\n")
-    (work / "monitor.resc").write_text("\n".join(monitor(work, profile)) + "\n")
-    cfg = work / "renode.cfg"
-    cfg.write_text(f"[general]\nhistory-path = {work}/history\n")
-    result = subprocess.run(
-        ["renode", "--console", "--disable-gui", "--plain", "--config", cfg,
-         "-e", "include @monitor.resc; quit"],
-        cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45, text=True
-    )
-    actual = tuple(int(x, 16) for x in re.findall(r"^0x[0-9a-fA-F]+$", result.stdout, re.M))
+    (work / "platform.repl").write_text(platform_text(platform, speed))
+    trace_file = trace / f"rx-{profile}.trace" if trace else None
+    if trace_file:
+        shutil.copyfile(work / IMAGES[profile], trace_file.with_suffix(".elf"))
+    result = renode(work, list(monitor(work, profile, speed, trace_file)))
+    actual = words(result.stdout)
     expected = {"listen": LISTEN_EXPECTED, "app": APP_EXPECTED, "poll": EXPECTED}[profile]
     if result.returncode or actual != expected:
-        raise SystemExit(f"Expected {expected}, read {actual}\n{result.stdout}")
+        raise SystemExit(f"FAIL at {speed}: expected {expected}, read {actual}\n{result.stdout}")
     if profile == "app":
-        print("PASS combined ARM ELF reset, TIM2 PA0 receive, history and fail-closed TX gates")
+        print(f"PASS at {speed}: combined ARM ELF reset, TIM2 PA0 receive, history and fail-closed TX gates")
     elif profile == "listen":
-        print("PASS ARM ELF reset, PA0 0x01A0 through TIM2 capture and receive history")
+        print(f"PASS at {speed}: ARM ELF reset, PA0 0x01A0 through TIM2 capture and receive history")
     else:
-        print("PASS ARM ELF reset, GPIO configuration, receive-only clock fallback and PA0 0x01A0 capture")
+        print(f"PASS at {speed}: ARM ELF reset, GPIO configuration, receive-only clock fallback "
+              "and PA0 0x01A0 capture")
 
 
 if __name__ == "__main__":
@@ -93,6 +178,14 @@ if __name__ == "__main__":
     parser.add_argument("platform", type=Path)
     parser.add_argument("--listen", action="store_true")
     parser.add_argument("--app", action="store_true")
+    parser.add_argument("--trace", type=Path)
     args = parser.parse_args()
+    profile = "app" if args.app else "listen" if args.listen else "poll"
+    trace = args.trace.resolve() if args.trace else None
+    if trace:
+        trace.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
-        verify(Path(folder).resolve(), args.platform, "app" if args.app else "listen" if args.listen else "poll")
+        work = Path(folder).resolve()
+        for index, speed in enumerate(speeds(POLL_HZ if profile == "poll" else MSI_HZ)):
+            verify_speed(work, args.platform, speed)
+            verify(work, args.platform, profile, speed, trace if index == 0 else None)

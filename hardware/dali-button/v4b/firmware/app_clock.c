@@ -1,7 +1,7 @@
 #include "app_hw.h"
 
 enum { MSI_NOMINAL_SPAN = 4096, REF_PERIOD_US = 1000000,
-       REF_RETRY_US = 100000, REF_READ_US = 128, REF_MEASURE_MAX_US = 4000 };
+       REF_RETRY_US = 100000, REF_MEASURE_US = 4000 };
 
 static uint32_t scale(uint32_t value, uint32_t factor) {
     return (value >> 16) * factor + (value & 65535u) * (factor >> 16)
@@ -15,6 +15,10 @@ uint32_t clock_us(const AppClock *c, uint32_t raw) {
 
 uint32_t clock_raw(const AppClock *c, uint32_t us) {
     return c->raw + scale(us - c->us, c->ticks_per_us);
+}
+
+uint16_t clock_ticks(const AppClock *c, uint32_t us) {
+    return (uint16_t)scale(us, c->ticks_per_us);
 }
 
 void clock_rebase(AppClock *c, uint32_t raw, unsigned span) {
@@ -37,6 +41,22 @@ enum {
     REF_SAMPLES = 9, MIN_SPAN = 3700, MAX_SPAN = 4400
 };
 
+static volatile struct { uint16_t first, last; unsigned samples; bool overrun; } sampled;
+
+void reference_irq(void) {
+    uint32_t sr = TIME_REF(SR);
+    uint16_t capture = TIME_REF(CCR1);
+    if ((sr | TIME_REF(SR)) & CC1OF) {
+        sampled.overrun = true;
+        TIME_REF(DIER) = 0;
+        return;
+    }
+    if (!(sr & CC1IF)) return;
+    if (!sampled.samples) sampled.first = capture;
+    sampled.last = capture;
+    if (++sampled.samples == REF_SAMPLES) TIME_REF(DIER) = 0;
+}
+
 void reference_init(Reference *r) {
     *r = (Reference){0};
     PWR(PWR_CR) |= DBP;
@@ -44,6 +64,8 @@ void reference_init(Reference *r) {
     RCC(RCC_CSR) |= LSE_DRIVE_HIGH;
     RCC(RCC_CSR) |= LSE_ON;
     PWR(PWR_CR) &= ~(uint32_t)DBP;
+    set_irq_priority(TIM21_IRQ, PRIORITY_REFERENCE);
+    REG((uintptr_t)NVIC_ISER, 0) = BIT(TIM21_IRQ);
 }
 
 static void start_reference(Reference *r, uint32_t now) {
@@ -53,19 +75,22 @@ static void start_reference(Reference *r, uint32_t now) {
     }
     RCC(RCC_APB2ENR) |= TIM21_ENABLE;
     (void)RCC(RCC_APB2ENR);
+    sampled.samples = 0;
+    sampled.overrun = false;
     TIME_REF(TIMER_OPTION) = TIM21_LSE_TI1;
     TIME_REF(CCMR1) = IC1_TI1_DIV8;
     TIME_REF(ARR) = UINT16_MAX;
     TIME_REF(SR) = 0;
+    TIME_REF(DIER) = CC1IE;
     TIME_REF(CCER) = CC1E;
     TIME_REF(CR1) = CEN;
     r->phase = 1;
-    r->start = now;
-    r->due = now + REF_READ_US;
+    r->due = now + REF_MEASURE_US;
 }
 
 static void stop_reference(Reference *r, uint32_t now, unsigned span) {
     TIME_REF(CR1) = 0;
+    TIME_REF(DIER) = 0;
     TIME_REF(CCER) = 0;
     RCC(RCC_APB2ENR) &= ~(uint32_t)TIM21_ENABLE;
     r->phase = 0;
@@ -82,19 +107,7 @@ void reference_service(Reference *r, uint32_t now) {
         start_reference(r, now);
         return;
     }
-    unsigned sr = TIME_REF(SR);
-    if ((sr & CC1OF) || now - r->start > REF_MEASURE_MAX_US) {
-        stop_reference(r, now, 0);
-        return;
-    }
-    if (sr & CC1IF) {
-        uint16_t capture = TIME_REF(CCR1);
-        if (r->phase == 1) r->first = capture;
-        if (r->phase++ == REF_SAMPLES) {
-            stop_reference(r, now, (uint16_t)(capture - r->first));
-            return;
-        }
-    }
-    r->due = now + REF_READ_US;
+    bool complete = sampled.samples == REF_SAMPLES && !sampled.overrun;
+    stop_reference(r, now, complete ? (uint16_t)(sampled.last - sampled.first) : 0);
 }
 #endif

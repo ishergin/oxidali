@@ -5,6 +5,8 @@ void reference_init(Reference *r) {
     *r = (Reference){.due = 8000};
 }
 
+void reference_irq(void) {}
+
 void reference_service(Reference *r, uint32_t now) {
     if (!due_at(now, r->due)) return;
     r->last = now;

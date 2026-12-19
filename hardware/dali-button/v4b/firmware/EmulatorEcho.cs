@@ -1,6 +1,7 @@
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Time;
+using System.Globalization;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -10,19 +11,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.machine = machine;
             Rx = new GPIO();
+            Dilation = 1;
             Reset();
         }
 
         public GPIO Rx { get; }
         public uint Transitions { get; private set; }
         public bool InjectCollision { get; set; }
+        public double Dilation { get; set; }
+        public double EchoDelayMicroseconds { get; set; }
         public bool Peer
         {
             get => peer;
             set
             {
                 peer = value;
-                Rx.Set(!(drive || peer));
+                Propagate();
             }
         }
 
@@ -31,15 +35,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(drive != value)
             {
                 ++Transitions;
-                System.Console.WriteLine("EDGE " + machine.ElapsedVirtualTime.TimeElapsed + " " + value);
+                System.Console.WriteLine("EDGE " + machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds.ToString("R", CultureInfo.InvariantCulture) + " " + value);
                 if(value && InjectCollision)
                 {
                     InjectCollision = false;
-                    machine.ScheduleAction(TimeInterval.FromMicroseconds(624), _ => Peer = true);
-                    machine.ScheduleAction(TimeInterval.FromMicroseconds(1040), _ => Peer = false);
+                    machine.ScheduleAction(BusInterval(CollisionStartMicroseconds), _ => Peer = true);
+                    machine.ScheduleAction(BusInterval(CollisionEndMicroseconds), _ => Peer = false);
                 }
                 drive = value;
-                Rx.Set(!(drive || peer));
+                Propagate();
             }
         }
 
@@ -51,6 +55,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Rx.Set(true);
         }
 
+        private TimeInterval BusInterval(double microseconds)
+        {
+            return TimeInterval.FromSeconds(microseconds / MicrosecondsPerSecond / Dilation);
+        }
+
+        private void Propagate()
+        {
+            var level = !(drive || peer);
+            if(EchoDelayMicroseconds <= 0)
+            {
+                Rx.Set(level);
+                return;
+            }
+            machine.ScheduleAction(BusInterval(EchoDelayMicroseconds), _ => Rx.Set(level));
+        }
+
+        private const double CollisionStartMicroseconds = 624;
+        private const double CollisionEndMicroseconds = 1040;
+        private const double MicrosecondsPerSecond = 1e6;
         private readonly IMachine machine;
         private bool drive, peer;
     }

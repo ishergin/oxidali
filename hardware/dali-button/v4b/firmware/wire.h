@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 enum { WIRE_STEP_US = 8, RX_STOP_US = 2400, KEY_COUNT = 4, QUEUE_SIZE = 8 };
+enum { TX_HALF_US = 417, CHECK_US = 64, ECHO_REFERENCE_US = 32, EARLY_US = 3, LATE_US = 26,
+       START_AND_DATA_BITS = 25, TX_HALVES = START_AND_DATA_BITS * 2, TX_PLAN_EDGES = TX_HALVES + 1 };
 
 typedef enum { TX_IDLE, TX_BITS, TX_STOP, TX_BREAK, TX_RELEASE, TX_RECOVERY, TX_ARM, TX_VERIFY, TX_RECHARGE } TxState;
 typedef struct { uint32_t data; unsigned bits; } Frame;
@@ -30,6 +32,11 @@ typedef struct {
 } Transmitter;
 
 typedef struct {
+    uint8_t halves[TX_PLAN_EDGES], half_after[TX_PLAN_EDGES];
+    unsigned count;
+} TxPlan;
+
+typedef struct {
     Receiver rx;
     Transmitter tx;
     Key keys[KEY_COUNT];
@@ -51,5 +58,8 @@ uint32_t board_deadline(const Board *board, uint32_t now);
 bool board_tx_compare(const Board *board, uint32_t *when, bool *low);
 void board_compare_done(Board *board, uint32_t when);
 void board_missed_edge(Board *board, uint32_t now, bool high);
+void board_tx_plan(const Board *board, TxPlan *plan);
+void board_echo_sync(Board *board, uint32_t at, uint32_t width, bool high);
+void board_tx_sync(Board *board, unsigned half, uint32_t transition_at, uint32_t next_at, bool low);
 
 #endif

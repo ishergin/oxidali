@@ -7,7 +7,7 @@
 _Static_assert(BENCH_SHORT_ADDRESS >= 0 && BENCH_SHORT_ADDRESS < 64, "short address 0–63");
 
 enum {
-    GLITCH_US = 24, CHECK_US = 64, TX_HALF_US = 417, ECHO_REFERENCE_US = 32, EARLY_US = 3, LATE_US = 26, TX_STOP_US = 2480,
+    GLITCH_US = 24, TX_STOP_US = 2480,
     RX_HALF_MIN = 334, RX_HALF_MAX = 500,
     RX_DOUBLE_MIN = 667, RX_DOUBLE_MAX = 1000, RX_MAX_BITS = 32,
     BUS_DOWN_US = 45008, BREAK_US = 1296, RECOVERY_US = 4304,
@@ -17,7 +17,7 @@ enum {
     NO_DEADLINE_US = 30000,
     SETTLE_MIN_US = 16600, SETTLE_SPAN_US = 800, ATTEMPT_LIMIT = 2,
     DEBOUNCE_US = 20000, MAX_SHORT_US = 400000, KEY_SCAN_US = 64,
-    START_AND_DATA_BITS = 25, EVENT_DEVICE_INSTANCE = 0x8000,
+    EVENT_DEVICE_INSTANCE = 0x8000,
     EVENT_SHORT_PRESS = 2, SHORT_ADDRESS_SHIFT = 17, INSTANCE_SHIFT = 10
 };
 
@@ -180,11 +180,15 @@ static void drive(Board *b, bool low, uint32_t now) {
     b->tx.check_at = now + CHECK_US;
 }
 
+static uint32_t event_frame(const Board *b) {
+    return (1u << (START_AND_DATA_BITS - 1))
+         | (BENCH_SHORT_ADDRESS << SHORT_ADDRESS_SHIFT)
+         | EVENT_DEVICE_INSTANCE | (b->queue[b->head] << INSTANCE_SHIFT) | EVENT_SHORT_PRESS;
+}
+
 static void tx_start(Board *b, uint32_t now) {
     Transmitter *tx = &b->tx;
-    tx->frame = (1u << (START_AND_DATA_BITS - 1))
-              | (BENCH_SHORT_ADDRESS << SHORT_ADDRESS_SHIFT)
-              | EVENT_DEVICE_INSTANCE | (b->queue[b->head] << INSTANCE_SHIFT) | EVENT_SHORT_PRESS;
+    tx->frame = event_frame(b);
     tx->half = 0;
     tx->state = TX_BITS;
     tx->release_us = 0;
@@ -261,14 +265,14 @@ static bool echo_matches(Board *b, uint32_t now) {
 }
 
 static bool slot_low(const Transmitter *tx, unsigned half) {
-    if (half >= START_AND_DATA_BITS * 2u) return false;
+    if (half >= TX_HALVES) return false;
     bool value = (tx->frame >> (START_AND_DATA_BITS - 1u - half / 2)) & 1u;
     return value != (half % 2 != 0);
 }
 
 static void advance_half(Board *b, uint32_t now) {
     Transmitter *tx = &b->tx;
-    if (++tx->half == START_AND_DATA_BITS * 2u) {
+    if (++tx->half == TX_HALVES) {
         drive(b, false, now);
         tx->due = now + TX_STOP_US;
         tx->state = TX_STOP;
@@ -277,7 +281,7 @@ static void advance_half(Board *b, uint32_t now) {
     bool value = slot_low(tx, tx->half);
     drive(b, value, now);
     tx->due += (uint32_t)(TX_HALF_US + (value ? tx->release_us : -tx->release_us));
-    if (tx->half + 1 < START_AND_DATA_BITS * 2u && slot_low(tx, tx->half + 1) == value) {
+    if (tx->half + 1 < TX_HALVES && slot_low(tx, tx->half + 1) == value) {
         ++tx->half;
         tx->due += TX_HALF_US;
     }
@@ -441,7 +445,46 @@ void board_missed_edge(Board *b, uint32_t now, bool high) {
     if (b->pending && b->tx.state != TX_IDLE) pop_event(b);
 }
 
+void board_echo_sync(Board *b, uint32_t at, uint32_t width, bool high) {
+    b->rx.active = false;
+    b->edge_at = at;
+    b->edge_width = width;
+    b->raw = b->high = high;
+}
+
 void board_compare_done(Board *b, uint32_t when) {
     if (b->tx.state == TX_BITS) advance_half(b, when);
     else if (b->tx.state == TX_BREAK) recover(b, when);
+}
+
+static void plan_transition(TxPlan *plan, unsigned *at, unsigned half) {
+    if (plan->count) {
+        plan->halves[plan->count - 1] = half - *at;
+        plan->half_after[plan->count - 1] = half - 1;
+    }
+    *at = half;
+    ++plan->count;
+}
+
+void board_tx_plan(const Board *b, TxPlan *plan) {
+    uint32_t frame = event_frame(b);
+    unsigned at = 0;
+    bool previous_low = false;
+    plan->count = 0;
+    for (unsigned bit = 0; bit < START_AND_DATA_BITS; ++bit) {
+        bool one = (frame >> (START_AND_DATA_BITS - 1u - bit)) & 1u;
+        if (one != previous_low) plan_transition(plan, &at, 2 * bit);
+        plan_transition(plan, &at, 2 * bit + 1);
+        previous_low = !one;
+    }
+    if (previous_low) plan_transition(plan, &at, TX_HALVES);
+    plan->halves[plan->count - 1] = TX_HALVES - at;
+    plan->half_after[plan->count - 1] = previous_low ? TX_HALVES : TX_HALVES - 1;
+}
+
+void board_tx_sync(Board *b, unsigned half, uint32_t transition_at, uint32_t next_at, bool low) {
+    b->tx.half = half;
+    b->tx.due = next_at;
+    b->tx.check_at = transition_at + CHECK_US;
+    b->drive = low;
 }
