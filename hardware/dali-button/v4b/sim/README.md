@@ -4,7 +4,7 @@
 
 The main population uses AP63200, R2 = 120 Ω ±1%, R28 = 1 Ω, C2 = 100 µF / 35 V and MDD ABS10. The 3 mA target applies to whole-board consumption at J1. Q1 also sinks line current during a dominant transmission. Budget this separately from powering the electronics.
 
-**Engineering hold.** The selected controlled ramps meet the target. Fast connection exceeds it. The intact circuit recovers in the 230 V model. Thermal survival, insulation, single-fault safety and IEC compliance require independent evidence.
+**Engineering hold.** The 50 µs controlled ramps meet the target; at 30 µs and 22.5 V six of 48 cases exceed it, and fast connection exceeds it. The intact circuit recovers in the 230 V model. Thermal survival, insulation, single-fault safety and IEC compliance require independent evidence.
 
 ## Viewing results on macOS
 
@@ -47,38 +47,71 @@ Firmware returns PA1 edges and the load schedule to ngspice. Early passes predic
 
 | Event log | Result | Minimum STORE during TX activity |
 |---|---|---:|
-| [16 V, 25 °C](loopback/normal.csv) | Received 01A0 and sent 008002 | 9.308 V |
+| [16 V, 25 °C](loopback/normal.csv) | Received 01A0 and sent 008002 | 9.305 V |
 | [Simultaneous start](loopback/master.csv) | Yielded, received A1A0, then sent 008002 | 9.534 V |
-| [Invalid pulse](loopback/clash.csv) | Error, 1.296 ms break, successful retry | 9.306 V |
-| [12 µs interruption](loopback/short.csv) | Accepted incoming frame | 9.308 V |
-| [64 µs interruption](loopback/long.csv) | Rejected damaged frame, sent own event | 9.309 V |
-| [9.5 V, −20 °C, reversed](loopback/low.csv) | Boot at 269.905 ms, TX admitted | 5.986 V |
-| [22.5 V, 85 °C, reversed](loopback/hot.csv) | Received peer, retried event | 9.537 V |
-| [9.5 V, 85 °C, collision](loopback/droop.csv) | Deferred immediate retry, resumed after fresh ADC and bus access | 6.552 V |
+| [Invalid pulse](loopback/clash.csv) | Error, 1.296 ms break, successful retry | 9.304 V |
+| [12 µs interruption](loopback/short.csv) | Accepted incoming frame | 9.306 V |
+| [64 µs interruption](loopback/long.csv) | Rejected damaged frame, sent own event | 9.307 V |
+| [9.5 V, −20 °C, reversed](loopback/low.csv) | Boot at 265.408 ms, TX admitted | 6.372 V |
+| [22.5 V, 85 °C, reversed](loopback/hot.csv) | Never boots: the over-voltage detector holds Q2 off | — |
+| [9.5 V, 85 °C, collision](loopback/droop.csv) | Took the immediate retry from 7.70 V STORE | 7.157 V |
 
-All eight runs deliver exactly one local 008002 to the observer with no reset after boot. At 16 V with simultaneous requests, the first local attempt begins at 492.628 ms and retry at 523.719 ms. At 9.5 V the minimum high midpoint is 9.502 V. Extra cable drop can consume this 2 mV margin. In the event logs, time is in µs, ADC readings in mV, state numbers follow TxState in [wire.h](../firmware/wire.h), and frame values give bit counts followed by hexadecimal data.
+The seven runs that boot each deliver exactly one local 008002 to the observer with no reset after boot. At 22.5 V and 85 °C with D5 leakage at its limit the board never boots, and `loopback.py --check` fails on that case and on the droop case, which starts TX above the 7.2 V immediate-retry level and so retries at once instead of deferring. At 16 V with simultaneous requests, the first local attempt begins at 490.700 ms and retry at 521.792 ms. At 9.5 V the minimum high midpoint is 9.502 V. Extra cable drop can consume this 2 mV margin. In the event logs, time is in µs, ADC readings in mV, state numbers follow TxState in [wire.h](../firmware/wire.h), and frame values give bit counts followed by hexadecimal data.
 
 ## Current and startup
 
 - The [LT3092 setpoint](current_traffic.csv) increased from 1.393 to 2.085 mA. The [expanded stress estimate](current_budget.py) spans 1.954–2.221 mA including R1/R2 drift, 9.8–10.2 µA SET and an engineering offset allowance of ±6.4 mV. This describes the charging branch.
-- Across [48 selected 120 Ω cases](current_budget.csv) with 30 or 50 µs ramps, peak J1 draw through 70 ms reached 2.666 mA at 22.5 V, 85 °C, reversed. Headroom is 0.334 mA. The 9.5 and 16 V cases use 30 µs. A 1 µs, 22.5 V [upper sensitivity case](inrush_review.md) reaches 60.9 mA. An instantaneous limit cannot be assumed for arbitrary sources.
-- In the 16 V, 10 m, 10 nF line model with a 50 ns contact, [J1 10–90% rise](plug_edges.csv) is 34.3 ns. The [initial peak](contact_current.csv) is about 660 mA, 39.7 ns wide at half height, with about 29 nC of positive charge over 15 µs. Input capacitances charge during this transient. Pulse duration alone cannot establish a compliance exemption.
-- At 16 V and 25 °C, [cold startup](plug_start.csv) with 88 µF effective STORE reaches 4.5 V VDRV at 214 ms, 3 V rail at 253 ms and 6 V STORE at 311 ms. With a low ADC estimate, voltage permission is expected around 325 ms.
-- An existing receiver saw zero losses in 78 typical [connection](plug_frames.csv) and [reserve tests](plug_reserve.csv) and 42 typical [reconnects](plug_reconnect.csv). A 2.25 mA source already supplying 2 mA lost 64/78 and 12/42 respectively. Counts use single and bouncing contacts at the main 2 µs step. The newly connected board cannot receive before boot.
+- Across [48 selected 120 Ω cases](current_budget.csv) with 30 or 50 µs ramps, peak J1 draw through 70 ms reached 3.266 mA at 22.5 V, 85 °C, reversed, 0.266 mA over the target; six 30 µs cases at 22.5 V exceed 3 mA, and the 50 µs cases stay at 2.788 mA or below. At 22.5 V and 85 °C the board draws 0.18 mA after the edge and never starts charging, because the over-voltage detector holds Q2 off (see [Review questions](#review-questions)). The 9.5 and 16 V cases use 30 µs. A 1 µs, 22.5 V [upper sensitivity case](inrush_review.md) reaches 74.4 mA. An instantaneous limit cannot be assumed for arbitrary sources.
+- In the 16 V, 10 m, 10 nF line model with a 50 ns contact, [J1 10–90% rise](plug_edges.csv) is 40.5 ns. The [initial peak](contact_current.csv) is about 736 mA, 47.7 ns wide at half height, with about 42 nC of positive charge over 15 µs. Input capacitances charge during this transient. Pulse duration alone cannot establish a compliance exemption.
+- At 16 V and 25 °C, [cold startup](plug_start.csv) with 88 µF effective STORE reaches 4.5 V VDRV at 212 ms, 3 V rail at 251 ms and 6 V STORE at 309 ms. With a low ADC estimate, voltage permission is expected around 323 ms.
+- An existing receiver saw zero losses in 78 typical [connection](plug_frames.csv) and [reserve tests](plug_reserve.csv) and 42 typical [reconnects](plug_reconnect.csv). A 2.25 mA source already supplying 2 mA lost 78/78 and 13/42 respectively. Counts use single and bouncing contacts at the main 2 µs step. The newly connected board cannot receive before boot.
 
 ## TX guard and power
 
-[STORE thresholds](../firmware/store.h) use ADC estimates. Start at 6.00 V, continue at 4.95 V and permit an immediate retry from 7.20 V. Recharge waits up to 250 ms for a new reading. Inhibit start from 21 V and stop from 21.5 V. In [the 240-case sweep](store_budget.csv), immediate retry at 6 V fails 17/48 histories. All 48 pass at 7.2 V.
+[STORE thresholds](../firmware/store.h) use ADC estimates. Start at 6.00 V, continue at 4.95 V and permit an immediate retry from 7.20 V. Recharge waits up to 250 ms for a new reading. Inhibit start from 21 V and stop from 21.5 V. In [the 240-case sweep](store_budget.csv), immediate retry at 6 V fails 20/48 histories. All 48 pass at 7.2 V. An ordinary start fails 4/48 at 6.0 V and 2/48 at 6.1 V, all in the heavy corner at 22.5 V and 85 °C, and all 48 pass at 6.5 V.
 
 In [211 frames with eight local events](traffic.csv) at 9.5 V, the lowest estimated pre-event and in-frame ADC values were 6.101 and 5.674 V. The [AP63200 energy run](event_power.csv) uses 1.50 mA for 45 ms and 88 µF. STORE stays above 5.879 V during traffic and 5.260 V during a subsequent 100 ms outage. Continuous local transmission would require a different energy budget.
 
-The [driver sweep](linked.md) passed 2,004 cases with initial STORE ≥5.25 V and additional load ≤3 mA. The narrowest timing margin in the extended set is 0.984 µs. There is a 5 mA failure. [Receiver margin](receiver_margin.csv) is at least 31.55 mV in 144 cases. Verify U7 delays, supply, layout and cable noise on hardware.
+The [driver sweep](linked.md) passes 1,759 of 2,004 cases with initial STORE ≥5.25 V and additional load ≤3 mA. Of the 245 failures, 241 never transmit, at 65–85 °C and 20.5–22.5 V where the over-voltage detector holds Q2 off, and 4 fail timing at −20 °C and 22.5 V in the heavy and slow corners. The narrowest timing margin among the passing cases is 0.473 µs. Three 5 mA cases fail. [Receiver margin](receiver_margin.csv) is at least 10.50 mV in 144 cases. Verify U7 delays, supply, layout and cable noise on hardware.
+
+## Device models
+
+[board.inc](board.inc) carries fitted models written for this board from the manufacturers' datasheets, and every check in this folder runs on them. No vendor model text is in the repository. Two vendor models serve as cross-checks only: [vendor.py](vendor.py) downloads the Infineon IPD95R1K2P7 library into `out/vendor/` (URL and SHA-256 in the script) and runs it in ngspice's PSpice mode, and [ltspice.py](ltspice.py) runs the encrypted ADI LT3092 model of a local LTspice installation. A number from either is labelled with its source.
+
+| Part | Model in board.inc | Basis |
+|---|---|---|
+| BR1 ABS10 | Junction diode with high-injection knee, recombination and tunnelling leakage, soft 1.1 kV breakdown, 34 pF | ABS10 characteristic curves |
+| D1 SMAJ28CA | Breakdown 31.1–34.4 V (`bvt`), 0.583 Ω slope, 490 pF, leakage at the 5 µA limit | SMAJ electrical table |
+| RV1 07D431K | Two-region power law, 745 V at 10 A at the 473 V corner, 115 pF, −0.05 %/K | 07D electrical table |
+| D2, D3, D6, D8, D9 | Forward, leakage and junction capacitance with temperature | Nexperia, MDD and JSCJ curves |
+| D4, D5, D7 BZT52 | Knee at 5 mA with its temperature coefficient; reverse leakage at the 25 °C limit (`zleak` = 1) rising with temperature by the fitted tunnelling law | BZT52 electrical table |
+| Q1 SSM3K341R | Charge-sheet channel with threshold and mobility temperature terms, voltage-dependent Cgd and Cds, body diode | Toshiba figures |
+| Q2 IPD95R1K2P7 | Channel, drift-region saturation, voltage-dependent Cgd and Coss, body diode, avalanche and leakage; Cgd scaled by `q2gd` = 0.5 to the small-signal Crss, which the Infineon model confirms | Infineon Rev 2.1 diagrams 4–15 |
+| Q3–Q5 MMBT3904 | Gummel-Poon fit with a collector–base leakage `icb` (50 pA at 25 °C) doubling every 10 K | MMBT3904 curves |
+| U1 LT3092 | Headroom curve of the ADI model at 25 °C, shifted by the datasheet dropout drift; 138 kΩ reverse; no internal clamp | LTspice with the ADI model |
+| U7 TLV7011 | Offset, 3.4–7.4 mV hysteresis over temperature, delay | TI tables |
+| C2 ZLJ 100 µF | ESR 0.17 Ω from 20 °C, 0.51 Ω at −10 °C, 0.73 Ω at −20 °C | Rubycon impedance table |
+| J1–F1 and D1 loop | 15 nH and 8 nH | layout estimate |
+
+The models carry temperature through `.temp`. Decks without `.temp` ([run.py](run.py), [cross_review.py](cross_review.py), [fault_screen.py](fault_screen.py), [inrush_screen.py](inrush_screen.py), [power_sweep.py](power_sweep.py), [mains.py](mains.py)) run at the ngspice default of 27 °C, and their "hot" and "cold" corners are parameter corners. The bridge junction uses a 0.6 V grading potential and the solver a 1e-12 S minimum conductance to converge at 85 °C; these are numerical choices, not datasheet fits. A run that aborts is repeated with a reltol from `netlist.RELTOL_STEPS`; a result that needed this carries a `reltol_m` entry or a `retried` line on stderr, and the published outputs of run.py, cutoff.py and fault_screen.py needed none. LT3092 stability on a long input line is answered in LTspice with the ADI model only ([lt3092_ltspice.csv](lt3092_ltspice.csv)); the ngspice decks keep the fitted headroom curve.
+
+## Review questions
+
+[devices.py](devices.py) answers the open points of [REVIEW.md](../REVIEW.md) into [devices.csv](devices.csv); every row names its model set. Fitted means board.inc in ngspice, Infineon the vendor library in ngspice's PSpice mode.
+
+- **Q2 cutoff on mains.** At 358 V peak through 0.5 Ω and 1 µH, a warm board connected at the crest drives Q2 to 9.1 A at 648 V (fitted) and 11.1 A at 668 V (Infineon) for about 20 ns, 3.4 and 15 µJ, 0.52 and 0.69 of the 1 µs safe operating area of Rev 2.1 Diagrams 2–3, Zth rise below 1 K. At the zero crossing Q2 carries 1.3 A at 6–8 V for 30–37 µs, 0.25 mJ, ratio 0.10, in both models. VDS is the RV1 clamp level, and the peak current follows the source inductance: 12.5, 9.0 and 6.3 A at 0.3, 1 and 3 µH. RECT–GND stays at 26 V (fitted) and 28 V (Infineon) with SMAJ28CA or SMAJ24CA. The Infineon case idle at −20 °C does not converge. [cutoff.csv](cutoff.csv) gives the same 9.0 A and 642 V over 156 fitted cases from −20 to 85 °C.
+- **Q2 gate bias at 9.5 V and 85 °C.** In TX at 250 mA: VGS 6.58 V with R29–R31 = 3 × 330 kΩ and 6.91 V with 3 × 220 kΩ, RDS(on) 1.28 Ω, bus low 2.90 V; 6.34 and 6.69 V with D4, the Q2 gate and IDSS at their limits; 8.56 V, 0.73 Ω and 3.02 V at −20 °C. Collector–base leakage of Q3–Q5 above 7.0 nA at 25 °C (0.44 µA at 85 °C with the 10 K doubling) holds the gate at 0 V and stops TX; with 3 × 220 kΩ the limit is 7.7 nA. The MMBT3904 limit is 50 nA.
+- **Over-voltage detector at 22.5 V.** No trip at −20 and 25 °C. At 85 °C the detector trips with BZT52C24 and BZT52C27 at every tolerance when D5 leaks at its 25 °C limit scaled by the fitted law (4.1 µA at 20 V); it still trips at 0.3 times and holds at 0.2 times that leakage.
+- **Start-up dip.** Calculation only: 53 µC soft-start charge from 114.6 µF gives 0.46 V, STORE 4.49 V; with C2 20 % low 0.56 V, 4.39 V. The margin to the 4.37 V upper estimate of the MAX16052 falling threshold, which has no datasheet tolerance, is 0.12 V and 0.02 V.
+- **LT3092 stability.** LTspice with the ADI model only. U1 oscillates only with at most 2 Ω and at least 4.7 µH in series with its input and no more than 3 nF at the pin, never with 3 Ω, an RC damper or the cable models; the board path has about 5 Ω. The fitted headroom curve takes the ADI points 50 % of the set current at 1.305 V, 90 % at 1.425 V and 99 % at 1.45 V, 0.119 mA at 0.5 V and 0.184 mA at 1 V; the ADI model has no temperature dependence, so the drift comes from the datasheet.
+- **RX threshold and TX timing.** The receive threshold is 7.33–7.38 V typical, 6.76–6.91 V low and 7.73–7.77 V high against 6.5–9.5 V ([results.csv](results.csv)). TX timing fails only at the 2.7 V Q1 threshold corner at 22.5 V and in [linked_tx.csv](linked_tx.csv) with STORE starting at 4.9 V; from 5.25 V the passing cases keep 0.47 µs.
+- **1 kV surge.** 42 Ω: F1 129–186 W against about 320 W, RV1 7.5 A, Q2 708 V at 0.18 of its safe operating area, U1 8.7 V. 2 Ω: F1 2.9–5.0 kW, about 15 times its pulse curve; RV1 39 A and 0.46 J; BR1 39 A; D1 about 1 W; Q2 834 V at 0.33; U1 9.3 V; each divider string up to 833 V. With Q1 inert, the run.py screen gives RECT 44.5 V with SMAJ28CA and 38.2 V with SMAJ24CA.
 
 ## Misconnection and model limits
 
-Four [60-second runs](mains.csv) cover both bucks with 230 V cold and 253 V powered. After reconnection, supply and a forced analog echo recovered. A 24 V initial STORE can inhibit TX for [1.65–1.68 s](residual.csv) at 88 µF. These runs are separate from the software feedback cases.
+Four [60-second runs](mains.csv) cover both bucks with 230 V cold and 253 V powered. After reconnection, supply and a forced analog echo recovered. A 24 V initial STORE can inhibit TX for [1.17–1.19 s](residual.csv) at 88 µF. These runs are separate from the software feedback cases.
 
-[Shorted Q2](fault_review.md) is a separate internal failure that overstresses U1. No physical short is required. The separate 4 kV / 42 Ω surge screen reaches 249 V per [150 V divider resistor](https://jlcpcb.com/partdetail/18110-0805W8F1103T5E/C17422). Check pulse ratings and voltage distribution. [BR1 and Q2 copper](../checks/verification.txt) meets the selected design rules. There is no galvanic isolation.
+[Shorted Q2](fault_review.md) is a separate internal failure that overstresses U1. No physical short is required. The separate 4 kV / 42 Ω surge screen reaches 303 V per [150 V divider resistor](https://jlcpcb.com/partdetail/18110-0805W8F1103T5E/C17422). Check pulse ratings and voltage distribution. [BR1 and Q2 copper](../checks/verification.txt) meets the selected design rules. There is no galvanic isolation.
 
 AP63200 is averaged. LT3092 and the drivers use approximations. Switching ripple, crystal startup, exact interrupt delays, thermal failure, full PCB parasitics, NFC coupling and power in an RF field remain outside this model. The [NFC protocol](../firmware/NFC.md) has separate tests. Release requires hardware measurements, applicable [IEC 62386-101](https://webstore.iec.ch/en/publication/67777) testing and qualified safety evaluation.
 
@@ -95,7 +128,7 @@ python3 ../checks/deck.py
 sh ../firmware/test.sh
 ~~~
 
-For power and service checks, run the following and the commands in [driver and live connection](linked.md), [recovery](service.md) and [single faults](fault_review.md). Matplotlib is required for figure generation. The final service_check.py exit code remains 1 for fast terminal inrush.
+For power and service checks, run the following and the commands in [driver and live connection](linked.md), [recovery](service.md) and [single faults](fault_review.md). Matplotlib is required for figure generation. `loopback.py --check` fails on the hot and droop cases, `check_linked.py` stops at the first linked_tx case that does not pass, and service_check.py exits 1 at its bit-feedback control count.
 
 ~~~sh
 python3 current_budget.py
