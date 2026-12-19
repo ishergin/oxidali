@@ -47,11 +47,11 @@ There are 26 resistors and 19 capacitors in 0402 and 12 divider resistors in 080
 
 [Placement](placement/placement.svg) · [Tracks](previews/tracks.svg) · [BR1 and Q2](previews/gaps.svg) · [Silkscreen check](checks/silk.txt) · [Top 3D](previews/3d_top.png) · [Bottom 3D](previews/3d_bottom.png)
 
-All 71 named nets are connected without relying on the shaped GND pour on Inner1. Top, Inner2 and bottom carry 677 track segments. There are 108 through vias. The [copper check](checks/copper.txt) found no project rule violations. Full-voltage pairs reach their minimum of 2.55 mm at Q2. Each AC and DC pair on BR1 measures 3.00 mm. The nominal envelope margin between parts is 0.15 mm. The 3D views use [107 models](checks/models.csv). Use the assembly map for a complete reference.
+All 71 named nets are connected without relying on the shaped GND pour on Inner1. Top, Inner2 and bottom carry 678 track segments. There are 109 through vias. No copper of another net lies on the top layer under the bodies of F1 and RV1: DA_B passes below F1 on the bottom layer, and the copper check refuses a board where it does not. The [copper check](checks/copper.txt) found no project rule violations. Full-voltage pairs reach their minimum of 2.55 mm at Q2. Each AC and DC pair on BR1 measures 3.00 mm. The nominal envelope margin between parts is 0.15 mm. The 3D views use [107 models](checks/models.csv). Use the assembly map for a complete reference.
 
 ## Reproduction
 
-Run from this directory with Python 3, Shapely 2.1+, clang++ and patch. For the final command supply an unpacked native Gerber export. The placement, views and cost commands rebuild their reports. The router applies the V4B patch to the bundled solver in a temporary directory. Replay closes at iteration 35, and smoothing reduces 935 segments to 677. All 785 routes and vias match the current PCB.
+Run from this directory with Python 3, Shapely 2.1+, clang++ and patch. For the final command supply an unpacked native Gerber export. The placement, views and cost commands rebuild their reports. The router applies the V4B patch to the bundled solver in a temporary directory. Replay closes at iteration 35, and smoothing reduces 935 segments to 677. The DA_B escape below F1 is then placed by hand on the bottom layer with one more via, which gives 678 segments and 109 vias; every other route and via matches the solver output. The Gerber comparison in [easyeda.json](checks/easyeda.json) names the board hash it was taken from; export again before ordering.
 
 ```sh
 python3 checks/deck.py

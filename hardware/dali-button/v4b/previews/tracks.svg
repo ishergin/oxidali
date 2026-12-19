@@ -6,8 +6,6 @@
 <line x1="53.37" y1="220.42" x2="78.00" y2="220.42" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="46.53" y1="145.16" x2="60.21" y2="158.84" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="60.21" y1="158.84" x2="98.53" y2="158.84" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
-<line x1="94.42" y1="158.84" x2="145.05" y2="209.47" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
-<line x1="145.05" y1="209.47" x2="145.05" y2="254.63" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="95.79" y1="158.84" x2="146.42" y2="108.21" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="146.42" y1="108.21" x2="209.37" y2="108.21" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="209.37" y1="108.21" x2="214.84" y2="113.68" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
@@ -471,6 +469,7 @@
 <line x1="480.32" y1="370.95" x2="510.42" y2="340.84" stroke="#fbce6c" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="473.47" y1="357.26" x2="473.47" y2="354.53" stroke="#fbce6c" stroke-width="2.74" stroke-linecap="round"/>
 <line x1="473.47" y1="354.53" x2="488.53" y2="339.47" stroke="#fbce6c" stroke-width="2.74" stroke-linecap="round"/>
+<line x1="145.05" y1="244.37" x2="145.05" y2="254.63" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <rect x="31.82" y="198.73" width="30.79" height="30.79" rx="1.8" fill="#fa8b5d"/>
 <circle cx="47.21" cy="214.13" r="5.00" fill="#10283f"/>
 <rect x="31.82" y="129.22" width="30.79" height="30.79" rx="1.8" fill="#fa8b5d"/>
@@ -1048,6 +1047,8 @@
 <circle cx="268.21" cy="578.95" r="1.85" fill="#10283f"/>
 <circle cx="354.42" cy="565.26" r="3.42" fill="#526d8e"/>
 <circle cx="354.42" cy="565.26" r="1.85" fill="#10283f"/>
+<circle cx="145.05" cy="244.37" r="3.42" fill="#fa8b5d"/>
+<circle cx="145.05" cy="244.37" r="1.85" fill="#10283f"/>
 <text x="576.00" y="82.00" font-size="19" font-weight="600" text-anchor="start" transform="rotate(0 576.00 82.00)" fill="#173351">Внутренний 2</text>
 <rect x="576.00" y="100.00" width="520.00" height="520.00" rx="10" fill="#10283f"/>
 <line x1="964.63" y1="507.79" x2="964.63" y2="436.63" stroke="#81acd7" stroke-width="2.19" stroke-linecap="round"/>
@@ -1381,8 +1382,12 @@
 <circle cx="818.21" cy="578.95" r="1.85" fill="#10283f"/>
 <circle cx="904.42" cy="565.26" r="3.42" fill="#526d8e"/>
 <circle cx="904.42" cy="565.26" r="1.85" fill="#10283f"/>
+<circle cx="695.05" cy="244.37" r="3.42" fill="#fa8b5d"/>
+<circle cx="695.05" cy="244.37" r="1.85" fill="#10283f"/>
 <text x="1126.00" y="82.00" font-size="19" font-weight="600" text-anchor="start" transform="rotate(0 1126.00 82.00)" fill="#173351">Низ</text>
 <rect x="1126.00" y="100.00" width="520.00" height="520.00" rx="10" fill="#10283f"/>
+<line x1="1194.42" y1="158.84" x2="1245.05" y2="209.47" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
+<line x1="1245.05" y1="209.47" x2="1245.05" y2="244.37" stroke="#fa8b5d" stroke-width="4.93" stroke-linecap="round"/>
 <line x1="1442.11" y1="573.47" x2="1466.74" y2="573.47" stroke="#81acd7" stroke-width="2.19" stroke-linecap="round"/>
 <line x1="1466.74" y1="573.47" x2="1502.32" y2="609.05" stroke="#81acd7" stroke-width="2.19" stroke-linecap="round"/>
 <line x1="1502.32" y1="609.05" x2="1520.11" y2="609.05" stroke="#81acd7" stroke-width="2.19" stroke-linecap="round"/>
@@ -1793,6 +1798,8 @@
 <circle cx="1368.21" cy="578.95" r="1.85" fill="#10283f"/>
 <circle cx="1454.42" cy="565.26" r="3.42" fill="#526d8e"/>
 <circle cx="1454.42" cy="565.26" r="1.85" fill="#10283f"/>
+<circle cx="1245.05" cy="244.37" r="3.42" fill="#fa8b5d"/>
+<circle cx="1245.05" cy="244.37" r="1.85" fill="#10283f"/>
 <rect x="26.00" y="654.00" width="20.00" height="10.00" rx="3" fill="#fa8b5d"/>
 <text x="56.00" y="666.00" font-size="16" font-weight="600" text-anchor="start" transform="rotate(0 56.00 666.00)" fill="#173351">Вход и защита</text>
 <rect x="266.00" y="654.00" width="20.00" height="10.00" rx="3" fill="#fbce6c"/>

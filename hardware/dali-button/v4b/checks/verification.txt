@@ -1,4 +1,4 @@
-38 x 38 mm. 336 pads match V4B netlist. 677 tracks, 108 vias.
+38 x 38 mm. 336 pads match V4B netlist. 678 tracks, 109 vias.
 Top positions 125, bottom 0. Minimum nominal envelope gap 0.1500 mm Q1/C14, edge 0.3500 mm
 Connected named nets without relying on planes 71
 Project copper violations 0
@@ -10,3 +10,4 @@ Minimum at 2.5000 mm rule = 2.5500 mm   Q2.2 GND / Q2.1 HVG
 Q2 pad 2 to [1, 3] = 2.5500 mm
 BR1 pad 1 to [2] = 3.0000 mm
 BR1 pad 3 to [4] = 3.0000 mm
+High-voltage through-hole bodies over top copper of their own nets only 2

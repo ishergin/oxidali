@@ -97,6 +97,22 @@ def critical_pads(shapes):
         print(f"{ref} pad {number} to {others} = {spacing:.4f} mm")
 
 
+def covered(pcb, shapes):
+    refs = {v["parentId"]: v["value"] for v in pcb["ATTR"].values() if v["key"] == "Designator"}
+    count = 0
+    for cid, part in pcb["COMPONENT"].items():
+        ref = refs[cid]
+        own = {net for key, net, _, _ in shapes if key.startswith(ref + ".")}
+        body = ref in place.THRU and place.body(ref, "", part["x"] * MM, part["y"] * MM, part["angle"])
+        if not body or all(place.group(net) == "G" for net in own):
+            continue
+        under = [key for key, net, layer, geom in shapes
+                 if layer in (1, THROUGH) and net not in own and geom.intersects(box(*body))]
+        assert not under, (ref, under)
+        count += 1
+    print(f"High-voltage through-hole bodies over top copper of their own nets only {count}")
+
+
 def main():
     docs, pcb = read_board()
     rect = pcb["POLY"]["e263"]["path"]
@@ -108,6 +124,7 @@ def main():
     connections(shapes, pcb["POUR"])
     print("Connected named nets without relying on planes 71")
     clearances(shapes, pcb["POUR"])
+    covered(pcb, shapes)
 
 
 if __name__ == "__main__":

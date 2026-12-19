@@ -97,13 +97,14 @@
   "cross_file_references": "All five external META pointers resolve in the project manifest.",
   "sha256": {
     "Dali_Button_V4B/Dali_Button_V4B.eprj3": "f79f033dc965efa247c77b792401745c9e8f54846ad0ad783fcf2229de1385e1",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "d0dc91db7333cb34dcd90069feda398e4511e2f18cebe0598783b95f4b7ae5f2",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "0da400774f0dba99cfc9d2f43f663be4f81dbc4b01d0ef8ca8b7a81039ca4705",
     "Dali_Button_V4B/sch/Button/01_Analog.esch2": "6c08993d854fa05f2a69768a7aca472b38e282cde40a09395c3c8f2ce0b39eb0",
     "Dali_Button_V4B/sch/Button/02_Digital.esch2": "acc80574f796cefea56659b2d0bc78a8e7b9582ada7cdfb125373689dcbf4ef9",
     "Dali_Button_V4B/sch/Button/03_Protection.esch2": "1b0e8ad034496f3b39a0b1cadd059cef4ac3c7768bbc121a576f52870f0cb430",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
   "reopen_gerber_comparison": {
+    "board_sha256": "d0dc91db7333cb34dcd90069feda398e4511e2f18cebe0598783b95f4b7ae5f2",
     "GTL": {
       "matching_primitives": 912
     },
@@ -133,9 +134,9 @@
     }
   },
   "routing": {
-    "tracks": 677,
-    "vias": 108,
+    "tracks": 678,
+    "vias": 109,
     "raw_sha256": "961004b2bbe0bb847f0770277b76af8e9820157be8893759a9d59cc294b02290",
-    "matched_replay_rows": 785
+    "matched_replay_rows": 783
   }
 }

@@ -29,7 +29,7 @@ The fixed AP63203 comparison uses [separate reference prices](fixed_comparison.c
 
 ## Mechanical review
 
-Check the input leads, the 5 mm RV1 pitch, F1 body and lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.0836 mm top mask web. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
+Fit F1 with its body 2–3 mm above the board, because it runs hot when it fuses. Check the input leads, the 5 mm RV1 pitch, F1 lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.0836 mm top mask web. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
 
 Run from v4b to rebuild the BOM and estimates.
 
