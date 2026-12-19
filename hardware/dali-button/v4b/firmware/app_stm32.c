@@ -11,7 +11,7 @@ enum {
     PB_KEYS_PULL = 0x55u << 24, CC1_BOTH = BIT(0) | BIT(1) | BIT(3), CC2_ENABLE = BIT(4),
     CC1_DIRECT = 1, CAPTURE_FILTER = 8 << 4, OC_SHIFT = 12, OC_MASK = 7 << OC_SHIFT,
     OC_TOGGLE = 3, OC_FORCE_LOW = 4, OC_FORCE_HIGH = 5, MIN_LEAD_TICKS = 14, MAX_COMPARE_TICKS = 30000,
-    KEY_POLL_US = 4000, CLOCK_STALE_US = 1600000, NFC_SETTLE_US = 1000000, UID_BASE = 0x1ff80050
+    KEY_POLL_US = 4000, CLOCK_STALE_US = 1600000, NFC_SETTLE_US = 1000000, UID_BASE = 0x1ff80050, UID_LAST = 0x14
 };
 
 typedef struct {
@@ -259,7 +259,7 @@ static void wait_foreground(uint32_t now, uint32_t when, const AppInputs *update
 }
 
 static uint32_t uid(unsigned word) {
-    return REG((uintptr_t)UID_BASE, word * sizeof(uint32_t));
+    return REG((uintptr_t)UID_BASE, word < 2 ? word * sizeof(uint32_t) : UID_LAST);
 }
 
 #if DB4B_NFC

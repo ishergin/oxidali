@@ -157,7 +157,7 @@ void reset(void) {
     timing_faults = 0;
     timers_setup();
     calibration_q8 = measure_clock();
-    uint32_t uid = UID(0) ^ (UID(4) << 7) ^ (UID(8) << 17);
+    uint32_t uid = UID(0) ^ (UID(4) << 7) ^ (UID(0x14) << 17);
     uint32_t measured = calibration_q8;
     board_init(&db4b, 0, measured != 0, uid);
     run(measured ? measured : NOMINAL_Q8, uid);
