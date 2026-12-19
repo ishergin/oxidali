@@ -1,0 +1,257 @@
+--- solve.cpp
++++ solve.cpp
+@@ -8,7 +8,7 @@
+ #include <tuple>
+ #include <vector>
+ using namespace std;
+-constexpr int X = 361, Y = 316, A = X * Y, N = A * 2, INF = 100000000;
++constexpr int X = 381, Y = 381, A = X * Y, N = A * 3, INF = 100000000;
+ struct Pos {
+   int x, y, z;
+   int id() { return x + X * y + z * A; }
+@@ -18,7 +18,9 @@
+   string net;
+   double x, y, w, h, d;
+   string ref;
+-  int id() { return int(round(x)) + X * int(round(y)); }
++  int id() {
++    double shift=0;
++    return (d < 0 ? A : 0) + int(round(x)) + X * int(round(y+shift)); }
+ };
+ struct Track {
+   string net;
+@@ -32,7 +34,14 @@
+ int cong[N], vc[A], hist[N], vh[A], pen = 5;
+ bool soft;
+ int costs[N], prevs[N], delta[8] = {1, -1, X, -X, X - 1, X + 1, -X - 1, -X + 1};
++map<string,map<string,double>> gaps;
++double gap(string n,string m) {
++  if(n==m)return 0;
++  auto i=gaps[n].find(m);
++  return i==gaps[n].end()?1.68:i->second;
++}
+ double width(string n) {
++  if(n=="HVS"||n=="BRM")return 3.6;
+   if (n == "RECT" || n == "DA_A" || n == "DA_B" || n == "DA_F" || n == "SW")
+     return 3.6;
+   if (n == "3V3" || n == "GND" || n == "STORE")
+@@ -43,6 +52,21 @@
+ }
+ void obstacle(int z, double x, double y, double a, double b, double r,
+               double v) {
++  if(soft&&a==0&&b==0) {
++    int ix=x,iy=y;
++    for(int k=max(0,iy-int(v));k<=min(Y-1,iy+int(v));k++){
++      double q=double(k-iy)*(k-iy);
++      if(q<v*v){
++        int h=int(sqrt(v*v-q-1e-6));
++        fill(vc+k*X+max(0,ix-h),vc+k*X+min(X,ix+h+1),1);
++      }
++      if(q<r*r){
++        int h=int(sqrt(r*r-q-1e-6));
++        fill(cong+z*A+k*X+max(0,ix-h),cong+z*A+k*X+min(X,ix+h+1),1);
++      }
++    }
++    return;
++  }
+   for (int k = max(0, (int)floor(y - b - v - 1));
+        k <= min(Y - 1, (int)ceil(y + b + v + 1)); k++)
+     for (int j = max(0, (int)floor(x - a - v - 1));
+@@ -65,17 +89,19 @@
+ }
+ void paint(Track const &t, string n) {
+   soft = n != t.net;
++  double g=gap(n,t.net), w=width(n);
+   int last = -1;
+   for (int id : t.path) {
+     auto [x, y, z] = pos(id);
+     if (last != -1 && last % A == id % A) {
+-      for (int l = 0; l < 2; l++)
+-        obstacle(l, x, y, 0, 0, t.net == n ? 0 : 3 + width(n) / 2 + 1.8, 7.8);
++      for (int l = 0; l < 3; l++)
++        obstacle(l, x, y, 0, 0, t.net == n ? 0 : 2.5 + w / 2 + g, max(6.8,5+g));
+       if (t.net == n)
+         oldvia[id % A] = true;
+     }
+     if (n != t.net)
+-      obstacle(z, x, y, 0, 0, (t.w + width(n)) / 2 + 1.8, 3 + t.w / 2 + 1.8);
++      for(int l=0;l<3;l++)if(l==z||g>2)
++        obstacle(l,x,y,0,0,(t.w+w)/2+g+.035,2.5+t.w/2+g+.035);
+     last = id;
+   }
+ }
+@@ -87,17 +113,16 @@
+   fill(via, via + A, false);
+   fill(oldvia, oldvia + A, false);
+   for (auto p : pads) {
+-    for (int l = 0; l <= (p.d > 0); l++)
+-      obstacle(l, p.x, p.y, p.w / 2, p.h / 2,
+-               p.net == n ? 0 : width(n) / 2 + 1.85, p.net == n ? 4.3 : 4.85);
++    double g=gap(p.net,n);
++    for(int l=0;l<3;l++)if(p.d>0||l==(p.d<0)||g>2)
++      {
++      double r=(p.d>0 && (p.ref=="RV1" || (p.ref=="J1"&&p.net=="DA_B") || (p.ref=="F1")))?p.w/2:0;
++      obstacle(l,p.x,p.y,p.w/2-r,p.h/2-r,p.net==n?0:width(n)/2+g+.06+r,(p.net==n?4.0:2.5+g+.06)+r);
++    }
+   }
+-  if (n != "DA_A") {
+-    for (int y = 0; y <= 59; y++)
+-      for (int x = 0; x <= 82; x++)
+-        block[y * X + x] = block[y * X + x + A] = via[y * X + x] = 1;
+-  }
+   for (auto &t : locked)
+     paint(t, n);
++  for(int i=0;i<A;i++)if(i/X>265)block[i+2*A]=true;
+   for (int i = 0; i < N; i++)
+     block[i] = block[i] || cong[i];
+   for (int i = 0; i < A; i++)
+@@ -119,7 +144,7 @@
+   }
+   using Item = tuple<int, int, int>;
+   priority_queue<Item, vector<Item>, greater<Item>> q;
+-  for (int i = 0; i <= both; i++) {
++  for (int i = 0; i <= 2*both; i++) {
+     int s = start + i * A;
+     costs[s] = 0;
+     prevs[s] = -1;
+@@ -130,6 +155,7 @@
+     q.pop();
+     if (g != costs[u])
+       continue;
++    if(block[u])continue;
+     if (goal[u]) {
+       vector<int> v;
+       for (; u >= 0; u = prevs[u])
+@@ -137,13 +163,13 @@
+       return v;
+     }
+     auto [x, y, z] = pos(u);
+-    for (int dir = 0; dir < 9; dir++) {
++    for (int dir = 0; dir < 10; dir++) {
+       int v, nd;
+-      if (dir == 8) {
++      if (dir >= 8) {
+         if (via[u % A] && !oldvia[u % A])
+           continue;
+-        v = (u + A) % N;
+-        nd = g + (oldvia[u % A] ? 1 : 745);
++        v = (u + (dir-7)*A) % N;
++        nd = g + (oldvia[u % A] ? 1 : 525);
+       } else {
+         v = u + delta[dir];
+         if (v >= N || v < 0)
+@@ -151,17 +177,17 @@
+         auto p = pos(v);
+         if (p.x < 6 || p.x > X - 7 || p.y < 6 || p.y > Y - 7)
+           continue;
+-        nd = g + (dir >= 4 ? 14 : 10) + (z ? 2 : 0);
++        nd = g + (dir >= 4 ? 14 : 10) + (z==2? 8 : z ? 2 : 0);
+         if (prevs[u] != -1 && u - prevs[u] != delta[dir])
+-          nd += 99;
++          nd += 58;
+       }
+       nd += pen * cong[v] + hist[v];
+-      if (dir == 8)
++      if (dir >= 8)
+         nd += pen * vc[v % A] * 6 + vh[v % A];
+       if (block[v] || costs[v] <= nd)
+         continue;
+       auto p = pos(v);
+-      if (dir == 8 && (x < 8 || x > X - 9 || y < 8 || y > Y - 9))
++      if (dir >= 8 && (x < 8 || x > X - 9 || y < 8 || y > Y - 9))
+         continue;
+       costs[v] = nd;
+       prevs[v] = u;
+@@ -182,7 +208,7 @@
+   auto push = [&](int i) {
+     tree.push_back(pads[i].id());
+     if (pads[i].d > 0)
+-      tree.push_back(pads[i].id() + A);
++      {tree.push_back(pads[i].id() + A);tree.push_back(pads[i].id()+2*A);}
+     pending.erase(find(pending.begin(), pending.end(), i));
+   };
+   auto grow = [&]() {
+@@ -209,7 +235,7 @@
+       for (int id : tree) {
+         auto p = pos(id);
+         auto pd = pads[i];
+-        double d = hypot(p.x - pd.x, p.y - pd.y) + p.z * 20;
++        double d = hypot(p.x - pd.x, p.y - pd.y) + abs(p.z-(pd.d<0))*20;
+         if (d < best) {
+           best = d;
+           choose = i;
+@@ -269,11 +295,11 @@
+           bad = 1;
+           if (i > X && i < N - X)
+             for (int d : {0, 1, -1, X, -X})
+-              hist[i + d] += 4;
++              hist[i+d]+=20;
+         }
+         if (last >= 0 && last % A == i % A && vc[i % A]) {
+           bad = 1;
+-          vh[i % A] += 45;
++          vh[i%A]+=145;
+         }
+         last = i;
+       }
+@@ -290,6 +316,10 @@
+ }
+ void linkpads(string net, string ref, int pin, string dst, int num) {
+   prep(net);
++  for(auto pair:{make_pair(ref,pin),make_pair(dst,num)}){
++    int count=pair.second;
++    for(auto &pad:pads) if(pad.ref==pair.first&&!--count&&pad.net!=net)throw 1;
++  }
+   vector<int> tree = {id(dst, num)};
+   auto v = path(id(ref, pin), tree, false);
+   if (v.empty()) {
+@@ -299,6 +329,9 @@
+   locked.push_back({net, width(net), v});
+ }
+ int main() {
++  ifstream table("gaps");
++  string n,m; double d;
++  while(table>>n>>m>>d)gaps[n][m]=gaps[m][n]=d;
+   Pad p;
+   while (cin >> p.net >> p.x >> p.y >> p.w >> p.h >> p.d >> p.ref) {
+     p.x *= 10;
+@@ -322,7 +355,7 @@
+   }
+   linkpads("3V3", "C20", 1, "C32", 2);
+   linkpads("GND", "C20", 2, "C32", 1);
+-  linkpads("3V3", "U9", 8, "C31", 2);
++  linkpads("NFC_PWR", "U9", 8, "C31", 2);
+   linkpads("SW", "U4", 5, "L1", 1);
+   linkpads("SW", "U4", 5, "C7", 2);
+   linkpads("BST", "U4", 6, "C7", 1);
+@@ -332,7 +365,9 @@
+   linkpads("3V3", "L1", 2, "C8", 2);
+   linkpads("3V3", "C8", 2, "C9", 2);
+   linkpads("GND", "C8", 1, "C9", 1);
+-  linkpads("STORE", "U3", 1, "C4", 1);
++  linkpads("OSC32_IN","U8",3,"Y1",1);
++  linkpads("OSC32_OUT","U8",4,"Y1",2);
++  linkpads("FB","U4",1,"R45",2);
+   linkpads("VDRV", "U5", 5, "C11", 1);
+   linkpads("3V3", "U7", 5, "C15", 2);
+   linkpads("3V3", "U6", 1, "C12", 1);
+@@ -360,7 +395,7 @@
+   vector<string> todo = order;
+   int best = 99;
+   for (int it = 0; it < 140; it++) {
+-    pen = 3 + it * 5;
++    pen = 5 + it * 9;
+     for (auto n : todo) {
+       if (it && !conflict(n))
+         continue;
+@@ -369,7 +404,9 @@
+                    tracks.end());
+       int miss = route(n);
+       if (miss >= 0) {
+-        cerr << "No exit: " << n << " " << pads[miss].ref << endl;
++        ofstream log("block",ios::binary);
++        for(int i=0;i<N;i++)log.put((block[i]?1:0)+(via[i%A]?2:0)+(costs[i]!=INF?4:0)+(goal[i]?8:0));
++        dump();cerr << "No exit: " << n << " " << pads[miss].ref << endl;
+         return 1;
+       }
+     }

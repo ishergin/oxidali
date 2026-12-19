@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="615" viewBox="0 0 1250 615" role="img">
+<title>V4B bus-power operating margins</title>
+<desc>Simulated STORE minima during sustained mixed traffic and startup bus peak current by charge-set resistor.</desc>
+<rect width="1250" height="615" fill="white"/>
+<g font-family="system-ui, sans-serif">
+<text x="65.0" y="54.0" font-size="30" fill="#193148" text-anchor="start" font-weight="700">V4B bus-power operating margins</text>
+<line x1="65.0" y1="465.0" x2="560.0" y2="465.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="53.0" y="469.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">3.5</text>
+<line x1="65.0" y1="393.5" x2="560.0" y2="393.5" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="53.0" y="397.5" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">4.5</text>
+<line x1="65.0" y1="322.0" x2="560.0" y2="322.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="53.0" y="326.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">5.5</text>
+<line x1="65.0" y1="250.5" x2="560.0" y2="250.5" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="53.0" y="254.5" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">6.5</text>
+<line x1="65.0" y1="179.0" x2="560.0" y2="179.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="53.0" y="183.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">7.5</text>
+<line x1="65.0" y1="465.0" x2="65.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="65.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">0.6</text>
+<line x1="230.0" y1="465.0" x2="230.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="230.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">0.8</text>
+<line x1="395.0" y1="465.0" x2="395.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="395.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">1</text>
+<line x1="560.0" y1="465.0" x2="560.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="560.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">1.2</text>
+<text x="65.0" y="109.0" font-size="20" fill="#193148" text-anchor="start" font-weight="700">Supply margin with continuous receive</text>
+<text x="65.0" y="135.0" font-size="14" fill="#5b6b7b" text-anchor="start" font-weight="400">Worst of both bucks · 176 µF effective · rare local TX</text>
+<text x="65.0" y="159.0" font-size="14" fill="#5b6b7b" text-anchor="start" font-weight="400">Minimum STORE (V)</text>
+<text x="313.0" y="520.0" font-size="15" fill="#5b6b7b" text-anchor="middle" font-weight="400">Additional average 3.3 V load (mA)</text>
+<line x1="65.0" y1="204.2" x2="230.0" y2="208.1" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="230.0" y1="208.1" x2="395.0" y2="213.0" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="395.0" y1="213.0" x2="560.0" y2="217.8" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="65.0" cy="204.2" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="230.0" cy="208.1" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="395.0" cy="213.0" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="560.0" cy="217.8" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<line x1="65.0" y1="206.2" x2="230.0" y2="210.6" stroke="#138061" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="230.0" y1="210.6" x2="395.0" y2="216.0" stroke="#138061" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="395.0" y1="216.0" x2="560.0" y2="424.8" stroke="#138061" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="65.0" cy="206.2" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="230.0" cy="210.6" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="395.0" cy="216.0" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="560.0" cy="424.8" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<line x1="65.0" y1="296.3" x2="230.0" y2="309.7" stroke="#12668a" stroke-width="2.8" stroke-dasharray="5 4"/>
+<line x1="230.0" y1="309.7" x2="395.0" y2="424.4" stroke="#12668a" stroke-width="2.8" stroke-dasharray="5 4"/>
+<line x1="395.0" y1="424.4" x2="560.0" y2="426.6" stroke="#12668a" stroke-width="2.8" stroke-dasharray="5 4"/>
+<circle cx="65.0" cy="296.3" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="230.0" cy="309.7" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="395.0" cy="424.4" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="560.0" cy="426.6" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<line x1="65.0" y1="299.5" x2="230.0" y2="424.3" stroke="#138061" stroke-width="2.8" stroke-dasharray="5 4"/>
+<line x1="230.0" y1="424.3" x2="395.0" y2="426.2" stroke="#138061" stroke-width="2.8" stroke-dasharray="5 4"/>
+<line x1="395.0" y1="426.2" x2="560.0" y2="427.5" stroke="#138061" stroke-width="2.8" stroke-dasharray="5 4"/>
+<circle cx="65.0" cy="299.5" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="230.0" cy="424.3" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="395.0" cy="426.2" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<circle cx="560.0" cy="427.5" r="4.6" fill="#138061" stroke="white" stroke-width="1.2"/>
+<line x1="65.0" y1="343.4" x2="560.0" y2="343.4" stroke="#bd6427" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="555.0" y="335.4" font-size="12" fill="#bd6427" text-anchor="end" font-weight="400">5.2 V STORE screen</text>
+<text x="65.0" y="551.0" font-size="14" fill="#12668a" text-anchor="start" font-weight="700">150 Ω</text>
+<text x="130.0" y="551.0" font-size="14" fill="#138061" text-anchor="start" font-weight="700">180 Ω</text>
+<text x="201.0" y="551.0" font-size="13" fill="#5b6b7b" text-anchor="start" font-weight="400">Solid 10 V / 65% · dashed 9.5 V / 50%</text>
+<line x1="690.0" y1="465.0" x2="1186.0" y2="465.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="678.0" y="469.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">1.6</text>
+<line x1="690.0" y1="393.5" x2="1186.0" y2="393.5" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="678.0" y="397.5" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">1.8</text>
+<line x1="690.0" y1="322.0" x2="1186.0" y2="322.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="678.0" y="326.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">2</text>
+<line x1="690.0" y1="250.5" x2="1186.0" y2="250.5" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="678.0" y="254.5" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">2.2</text>
+<line x1="690.0" y1="179.0" x2="1186.0" y2="179.0" stroke="#dce4eb" stroke-width="1" stroke-dasharray=""/>
+<text x="678.0" y="183.0" font-size="13" fill="#5b6b7b" text-anchor="end" font-weight="400">2.4</text>
+<line x1="690.0" y1="465.0" x2="690.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="690.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">150</text>
+<line x1="855.3" y1="465.0" x2="855.3" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="855.3" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">160</text>
+<line x1="938.0" y1="465.0" x2="938.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="938.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">165</text>
+<line x1="1086.8" y1="465.0" x2="1086.8" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="1086.8" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">174</text>
+<line x1="1186.0" y1="465.0" x2="1186.0" y2="470.0" stroke="#5b6b7b" stroke-width="1" stroke-dasharray=""/>
+<text x="1186.0" y="489.0" font-size="13" fill="#5b6b7b" text-anchor="middle" font-weight="400">180</text>
+<text x="690.0" y="109.0" font-size="20" fill="#193148" text-anchor="start" font-weight="700">Startup current at 22.5 V</text>
+<text x="690.0" y="135.0" font-size="14" fill="#5b6b7b" text-anchor="start" font-weight="400">1 ms applied ramp · both buck power paths share the charger</text>
+<text x="690.0" y="159.0" font-size="14" fill="#5b6b7b" text-anchor="start" font-weight="400">Peak bus input (mA)</text>
+<text x="938.0" y="520.0" font-size="15" fill="#5b6b7b" text-anchor="middle" font-weight="400">LT3092 R2 (Ω)</text>
+<line x1="690.0" y1="319.8" x2="855.3" y2="357.0" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="855.3" y1="357.0" x2="938.0" y2="373.8" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="938.0" y1="373.8" x2="1086.8" y2="401.7" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="1086.8" y1="401.7" x2="1186.0" y2="418.8" stroke="#12668a" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="690.0" cy="319.8" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="855.3" cy="357.0" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="938.0" cy="373.8" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="1086.8" cy="401.7" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<circle cx="1186.0" cy="418.8" r="4.6" fill="#12668a" stroke="white" stroke-width="1.2"/>
+<line x1="690.0" y1="263.1" x2="855.3" y2="301.9" stroke="#bd6427" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="855.3" y1="301.9" x2="938.0" y2="319.5" stroke="#bd6427" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="938.0" y1="319.5" x2="1086.8" y2="348.7" stroke="#bd6427" stroke-width="2.8" stroke-dasharray=""/>
+<line x1="1086.8" y1="348.7" x2="1186.0" y2="366.6" stroke="#bd6427" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="690.0" cy="263.1" r="4.6" fill="#bd6427" stroke="white" stroke-width="1.2"/>
+<circle cx="855.3" cy="301.9" r="4.6" fill="#bd6427" stroke="white" stroke-width="1.2"/>
+<circle cx="938.0" cy="319.5" r="4.6" fill="#bd6427" stroke="white" stroke-width="1.2"/>
+<circle cx="1086.8" cy="348.7" r="4.6" fill="#bd6427" stroke="white" stroke-width="1.2"/>
+<circle cx="1186.0" cy="366.6" r="4.6" fill="#bd6427" stroke="white" stroke-width="1.2"/>
+<line x1="690.0" y1="322.0" x2="1186.0" y2="322.0" stroke="#138061" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="1179.0" y="314.0" font-size="12" fill="#138061" text-anchor="end" font-weight="400">2 mA target</text>
+<text x="690.0" y="551.0" font-size="14" fill="#12668a" text-anchor="start" font-weight="700">Nominal</text>
+<text x="777.0" y="551.0" font-size="14" fill="#bd6427" text-anchor="start" font-weight="700">Part corner + 80 µA</text>
+<text x="690.0" y="578.0" font-size="13" fill="#5b6b7b" text-anchor="start" font-weight="400">Flat capacitance model only. See inrush_review.md for J1 peaks.</text>
+</g></svg>

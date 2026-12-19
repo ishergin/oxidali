@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DALI / V4B · Signal viewer</title>
+<style>
+*{box-sizing:border-box}body{background:#0a111c;color:#e7eff8;font:14px system-ui,sans-serif;margin:0 auto;max-width:1760px;padding:20px clamp(12px,3vw,60px)}
+header,nav,aside,section,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:16px}h1{font-size:21px;font-weight:550;letter-spacing:-.5px;margin:0}
+small,.tag{color:#74dfcb;font:12px ui-monospace,monospace;letter-spacing:1.2px}
+b{font-weight:550}select,button{font:inherit;background:#141f2e;border:1px solid #30445b;color:#e4eef9;padding:7px 12px;border-radius:7px;cursor:pointer}
+button:hover,button.on{background:#1b3d44;border-color:#4fcbb3;color:#94f9dc}
+select{font-weight:600;color:#87fae1}section{gap:10px;margin-bottom:13px;color:#acc0d7}section>div{padding:10px 15px;flex:auto;background:#131f2f;border-radius:8px}
+section b{color:#f5fbff;font:15px ui-monospace,monospace;display:block;padding-top:4px}
+nav{margin:9px 0}nav button{font-size:13px}#zoom{margin-left:auto}
+main{background:#0b1624;border:1px solid #27394d;border-radius:10px;overflow:hidden}canvas{display:block;width:100%;cursor:crosshair;touch-action:none}
+aside{font:12px ui-monospace,monospace;color:#a5b9d1;justify-content:space-between;margin:9px 3px}#time{color:#97ffea}
+footer{margin:12px 0;color:#849fbd;font-size:12px;line-height:1.55}#events button{border:0;background:#111e2c;font:12px ui-monospace,monospace;color:#adc5e3}
+#events button:hover{color:#93ffdf}#events button.frame{color:#ffda95}#error{color:#ffa99d}
+@media(max-width:640px){body{padding:10px}nav{gap:4px}button{padding:6px}#zoom{margin:0}section{font-size:11px}section b{font-size:12px}}
+</style>
+<header><h1><small>DALI / V4B &nbsp; 38 × 38</small><br>Signal viewer</h1>
+<div><label for="cases">Scenario &nbsp;</label><select id="cases"></select> <span id="conditions"></span></div></header>
+<section id="cards"></section><div id="error"></div>
+<nav><select aria-label="Channels" id="group"><option>Overview</option><option>Power</option><option>Transceiver</option><option>All channels</option></select>
+<div id="zoom"></div><button id="out">Zoom out</button><button id="reset">Full span</button></nav>
+<main><canvas id="scope" aria-label="Synchronized transient waveforms"></canvas></main>
+<aside><span id="time"></span><span>Move for values · Drag to zoom · Double-click to reset</span></aside>
+<nav id="events"></nav>
+<footer>ngspice · Simulated waveforms · AP63200 / 120 Ω / 88 µF effective storage in controller runs. Voltage scales follow each visible interval except digital channels. J1 current includes bus sinking during TX. Traces are simplified for display. Re-run the model to change inputs.</footer>
+<script>
+'use strict';
+const runs=__SWEEPS__;
+const $=id=>document.getElementById(id), canvas=$("scope"), ctx=canvas.getContext("2d");
+const colors=["#67e6cc","#eea4b8","#9cc9ff","#ffce78","#c3afff","#96f1a3","#f49775","#76e1f4"];
+const states=["Idle","TX","Stop","Break","Release","Recovery","Arm","Verify","Recharge"];
+const groups=["line peer rxo pa1 g k1 store rail draw","line draw store adc rail vdrive run k1","line peer pa1 s1 g ninp ref rxo",""];
+let run,all=[],visible=[],W,H,L,A,B,T,mark,drag=null,plug,dy,selection=0;
+const bound=(v,a,b)=>Math.min(b,Math.max(a,v)), X=v=>L+(v-A)*(W-L)/(B-A);
+const fraction=e=>bound((e.clientX-canvas.getBoundingClientRect().left-L)/(W-L),0,1);
+const at=e=>A+(B-A)*fraction(e);
+const fmt=t=>plug?(t*1000).toFixed(2)+" ns":t.toFixed(2)+" µs";
+function find(s,t){
+ let a=0,b=s.length/2-1;
+ while(a<b){const m=(a+b+1)>>1;if(s[2*m]<=t*1e8)a=m;else b=m-1}
+ return 2*a;
+}
+function value(s,t){
+ const k=find(s,t),q=s[k+1],dt=s[k+2]-s[k];
+ return (dt?q+(s[k+3]-q)*bound((t*1e8-s[k])/dt,0,1):q)/10000;
+}
+function text(str,x,y,c="#8da7c3",align="left"){
+ ctx.textAlign=align;ctx.fillStyle=c;ctx.fillText(str,x,y);
+}
+function stroke(x,y,u,v,col){
+ ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+}
+function grid(){
+ ctx.clearRect(0,0,W+15,H);ctx.font="12px ui-monospace,monospace";
+ const n=Math.max(2,Math.floor((W-L)/113)),scale=plug?1000:(B-A<2000?1:.001);
+ const unit=plug?"ns":scale===1?"µs":"ms";
+ const digits=bound(Math.ceil(-Math.log10(scale*(B-A)/n))+2,0,5);
+ for(let i=0;i<=n;i++){
+   const t=A+(B-A)*i/n,x=X(t);
+   stroke(x,30,x,H,"#223548");
+   text((t*scale).toFixed(digits)+" "+unit,x,20,"#93aac2",i===0?"left":i===n?"right":"center");
+ }
+}
+function limits(ch,a,b){
+ const s=ch.data;
+ let lo=Math.min(value(s,A),value(s,B)),hi=Math.max(value(s,A),value(s,B));
+ for(let i=a+2;i<=b;i+=2){lo=Math.min(lo,s[i+1]/10000);hi=Math.max(hi,s[i+1]/10000)}
+ if(["k1","pa1","rxo","peer","s1","run"].includes(ch.id))return [Math.min(0,ch.lo),ch.hi];
+ if(hi-lo<.005){lo=Math.min(0,ch.lo);hi=Math.max(.01,ch.hi)}
+ return [lo,hi];
+}
+function trace(ch,index){
+ const s=ch.data,k=find(s,A),last=find(s,B),c=colors[index%colors.length];
+ const top=31+index*dy, [lo,hi]=limits(ch,k,last), y=v=>top+7+(dy-15)*(hi-v)/(hi-lo);
+ stroke(0,top,W,top,"#213348");
+ text(ch.label,10,top+dy/2-3,c);text(value(s,mark).toFixed(3)+" "+ch.unit,10,top+dy/2+14);
+ if(L>128){text(hi.toFixed(2),L-6,top+13,"#7892ae","right");text(lo.toFixed(2),L-6,top+dy-7,"#7892ae","right")}
+ ctx.strokeStyle=c;ctx.lineWidth=1.45;ctx.beginPath();ctx.moveTo(L,y(value(s,A)));
+ for(let i=k+2;i<=last;i+=2)ctx.lineTo(X(s[i]/1e8),y(s[i+1]/10000));
+ ctx.lineTo(W,y(value(s,B)));ctx.stroke();ctx.lineWidth=1;
+ ctx.fillStyle=c;ctx.beginPath();ctx.arc(X(mark),y(value(s,mark)),2.6,0,Math.PI*2);ctx.fill();
+}
+function draw(){
+ grid();visible.forEach(trace);
+ stroke(X(mark),30,X(mark),H,"#a0cbd688");
+ if(drag!==null){ctx.fillStyle="#6eeed726";ctx.fillRect(X(drag),30,X(mark)-X(drag),H-30)}
+ $("time").textContent="t = "+fmt(mark)+"   /   Δt = "+fmt(drag===null?B-A:Math.abs(mark-drag));
+}
+function layout(){
+ if(!all.length)return;
+ const group=groups[$("group").selectedIndex];
+ visible=plug||!group?all:group.split(" ").map(k=>all.find(ch=>ch.id===k));
+ const scale=window.devicePixelRatio||1;
+ W=canvas.clientWidth-13;L=W<600?108:166;
+ dy=bound(Math.floor((window.innerHeight-295)/visible.length),50,106);H=32+visible.length*dy;
+ canvas.style.height=H+"px";canvas.width=(W+13)*scale;canvas.height=H*scale;
+ ctx.scale(scale,scale);draw();
+}
+function range(a,b){
+ A=bound(a,0,T);B=bound(b,0,T);mark=A+.32*(B-A);drag=null;
+ layout();
+}
+function button(parent,title,action,kind=""){
+ const b=document.createElement("button");b.textContent=title;b.onclick=action;b.className=kind;$(parent).appendChild(b);
+}
+function presets(){
+ const t=+run.first_us;
+ const view=plug?[["Contact",.97,1.25],["Ringing",1,3]]:
+ [["Startup",0,377000],["RX",390700,408000],["RX start",390980,391490],["Button",429900,473000],
+ ["TX + retry",t-1800,t+57500],["First edge",t-10,t+110]];
+ $("zoom").replaceChildren();$("events").replaceChildren();
+ for(const [key,a,b] of view)button("zoom",key,()=>range(a,b));
+ for(const e of run.events){
+   const t=+e.time_us,frame=e.event==="observer";
+   const label=frame?"0x"+e.hex:e.event==="boot"?"Boot":states[e.value];
+   button("events",label+" · "+(t/1000).toFixed(3)+" ms",()=>range(t-(frame?24600:500),t+1300),frame?"frame":"");
+ }
+}
+function cards(){
+ const details=plug?[["Cable","10 m · 10 nF"],["Contact","50 ns"],["Upstream limit","250 mA"],["Peak at J1",all.at(-1).hi+" mA"]]:
+ [["Boot at 3 V",(+run.boot_us/1000).toFixed(2)+" ms"],["Observed frames",run.line],
+ ["Collisions",run.collisions],["RX errors",run.errors],["TX · STORE min",(+run.floor_v).toFixed(3)+" V"]];
+ $("cards").innerHTML=details.map(([k,v])=>"<div>"+k+"<b>"+v+"</b></div>").join("");
+ $("conditions").textContent=" · "+run.bus_v+" V · "+run.temp_c+" °C"+(run.polarity<0?" · reversed":"");
+}
+async function select(){
+ const id=++selection,chosen=runs[$("cases").selectedIndex];
+ const bytes=Uint8Array.from(atob(chosen.packed),k=>k.charCodeAt(0));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+ const lines=await new Response(stream).json();
+ if(id!==selection)return;
+ run=chosen;all=lines;plug=run.case==="plug";T=plug?16:620000;
+ $("group").disabled=plug;cards();presets();
+ if(plug)range(.97,1.25);
+ else if(["short","long"].includes(run.case))range(390980,391490);
+ else range(+run.first_us-1800,+run.first_us+57500);
+}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=mark=at(e);draw()};
+canvas.onpointermove=e=>{if(all.length){mark=at(e);draw()}};
+canvas.onpointerup=e=>{
+ if(drag===null)return;
+ const a=drag,b=at(e);drag=null;
+ if(Math.abs(X(a)-X(b))>6 && Math.abs(a-b)>.0001)range(Math.min(a,b),Math.max(a,b));else draw();
+};
+canvas.onpointercancel=()=>{drag=null;draw()};
+$("reset").onclick=canvas.ondblclick=()=>range(0,T);
+$("out").onclick=()=>range(A-(B-A)*.7,B+(B-A)*.7);
+$("group").onchange=window.onresize=layout;
+for(const r of runs)$("cases").add(new Option(r.name));
+$("cases").selectedIndex=1;
+$("cases").onchange=()=>select().catch(e=>{$("error").textContent="Use a current browser with gzip decompression. "+e.message});
+$("cases").onchange();
+</script></html>

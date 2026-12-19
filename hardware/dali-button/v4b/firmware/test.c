@@ -1,0 +1,374 @@
+#include "capture.h"
+#include "app_hw.h"
+#include "store.h"
+#include <assert.h>
+#include <stdio.h>
+
+enum { STEP = 8, HALF = 416, END = 140000, KEY_START = 24000, KEY_END = 60000 };
+typedef struct {
+    Board board;
+    unsigned now, first_low, break_start, break_end, retry_start;
+    unsigned fall_delay, rise_delay, echo_at;
+    bool echo, desired_echo;
+} Fixture;
+
+static void init(Fixture *f) {
+    *f = (Fixture){.echo = true, .desired_echo = true, .fall_delay = 8, .rise_delay = 16};
+    board_init(&f->board, 0, true, 0x12345);
+}
+
+static bool level(unsigned now, unsigned start, uint32_t word, unsigned bits, unsigned half) {
+    if (now < start || now - start >= (bits + 1) * 2 * half) return true;
+    unsigned slot = (now - start) / half;
+    bool value;
+    if (slot < 2) value = true;
+    else value = (word >> (bits - slot / 2)) & 1u;
+    return value == (slot % 2 != 0);
+}
+
+static void advance(Fixture *f, bool foreign, unsigned keys) {
+    if (f->echo_at == f->now) f->echo = f->desired_echo;
+    bool old = f->board.drive;
+    TxState previous = f->board.tx.state;
+    board_step(&f->board, f->now, f->echo && foreign, keys);
+    if (!old && f->board.drive && !f->first_low) f->first_low = f->now;
+    if (f->break_end && previous != TX_BITS && f->board.tx.state == TX_BITS) f->retry_start = f->now;
+    if (previous != TX_BREAK && f->board.tx.state == TX_BREAK) f->break_start = f->now;
+    if (previous == TX_BREAK && f->board.tx.state != TX_BREAK) f->break_end = f->now;
+    if (old != f->board.drive) {
+        f->desired_echo = !f->board.drive;
+        f->echo_at = f->now + (f->desired_echo ? f->rise_delay : f->fall_delay);
+    }
+    f->now += STEP;
+}
+
+static void forward_capture(unsigned bits, unsigned half, unsigned phase, uint32_t data) {
+    Fixture f;
+    init(&f);
+    for (; f.now < 45000;) advance(&f, level(f.now, 4096 + phase, data, bits, half), 0);
+    assert(f.board.frames == 1 && f.board.rx.last.bits == bits && f.board.rx.last.data == data);
+}
+
+static void rejects_injected_noise(void) {
+    Fixture f;
+    init(&f);
+    for (; f.now < 50000;) {
+        bool high = level(f.now, 4096, 0x3512, 16, HALF);
+        if ((f.now >= 5104 && f.now < 5120)) high = !high;
+        if (f.now >= 25000 && f.now < 25800) high = false;
+        advance(&f, high, 0);
+    }
+    assert(f.board.frames == 1 && f.board.rx.last.data == 0x3512);
+    assert(f.board.rx.errors >= 1);
+}
+
+static void stop_boundary(void) {
+    Fixture f;
+    init(&f);
+    unsigned first = 4096, second = first + 18 * HALF + 2400;
+    for (; f.now < 40000;) {
+        bool a = level(f.now, first, 0x56, 8, HALF);
+        bool b = level(f.now, second, 0x5a, 8, HALF);
+        advance(&f, a && b, 0);
+    }
+    assert(f.board.frames == 2 && f.board.rx.last.data == 0x5a);
+}
+
+static void keys_wait_for_master(unsigned fall_delay, unsigned rise_delay) {
+    Fixture f, observer;
+    init(&f);
+    init(&observer);
+    f.fall_delay = fall_delay;
+    f.rise_delay = rise_delay;
+    unsigned prior = 0, seen = 0;
+    for (; f.now < 260000;) {
+        bool foreign = level(f.now, 72000, 0x01a0, 16, HALF);
+        bool keys = f.now >= KEY_START && f.now < KEY_END;
+        advance(&observer, !f.board.drive && foreign, 0);
+        advance(&f, foreign, keys ? 15 : 0);
+        if (observer.board.frames == prior || observer.board.rx.last.bits != 24) continue;
+        prior = observer.board.frames;
+        unsigned event = observer.board.rx.last.data;
+        unsigned key = (event >> 10) & 3;
+        assert((event & ~0xc00u) == 0x8002u && !(seen & (1u << key)));
+        seen |= 1u << key;
+    }
+    assert(f.first_low >= 72000 + 17 * 2 * HALF - HALF + 16300);
+    assert(f.first_low <= 72000 + 17 * 2 * HALF + 17700);
+    assert(f.board.frames == 1 && f.board.tx.sent == 4 && observer.board.frames == 5);
+    assert(seen == 15);
+}
+
+static void collision_retry(bool lasting, bool drive_fault) {
+    Fixture f, observer;
+    init(&f);
+    init(&observer);
+    if (drive_fault) f.fall_delay = 800;
+    for (; f.now < END;) {
+        bool peer = f.first_low && f.now >= f.first_low + HALF + HALF / 2
+            && f.now < f.first_low + (lasting ? 4200 : 1450);
+        bool keys = f.now >= KEY_START && f.now < KEY_END;
+        advance(&observer, !f.board.drive && !peer, 0);
+        advance(&f, !peer, keys);
+    }
+    assert(f.first_low);
+    if (drive_fault) {
+        assert(f.board.tx.faults == 1 && f.board.tx.sent == 0 && f.break_start == 0);
+        return;
+    }
+    assert(f.board.tx.collisions == 1 && f.board.tx.sent == 1);
+    assert(f.break_end - f.break_start >= 1200 && f.break_end - f.break_start <= 1400);
+    assert(f.board.tx.recovered == (unsigned)!lasting);
+    if (!lasting) {
+        unsigned idle = f.retry_start - f.break_end - f.rise_delay;
+        assert(idle >= 4000 && idle <= 4600);
+    }
+    assert(observer.board.frames == 1 && observer.board.rx.last.data == 0x8002);
+}
+
+static void two_masters_share_a_bus(unsigned second_key) {
+    Fixture a, b, observer;
+    init(&a);
+    init(&b);
+    init(&observer);
+    unsigned captured = 0, events = 0;
+    for (; a.now < 210000;) {
+        bool foreign = level(a.now, 72000, 0x01a0, 16, HALF);
+        bool keys = a.now >= KEY_START && a.now < KEY_END;
+        bool a_low = a.board.drive, b_low = b.board.drive;
+        advance(&observer, foreign && !a_low && !b_low, 0);
+        advance(&a, foreign && !b_low, keys ? 1 : 0);
+        advance(&b, foreign && !a_low, keys ? 1u << second_key : 0);
+        if (captured != observer.board.frames) {
+            captured = observer.board.frames;
+            Frame last = observer.board.rx.last;
+            if (last.bits == 24) {
+                assert(last.data == 0x008002 || last.data == (0x008002u | (second_key << 10)));
+                events |= 1u << ((last.data >> 10) & 3);
+            }
+        }
+    }
+    assert(a.first_low == b.first_low && a.first_low > 72000);
+    unsigned differences = second_key != 0;
+    assert(a.board.tx.collisions + b.board.tx.collisions == differences);
+    assert(a.board.tx.yielded + b.board.tx.yielded == differences);
+    assert(a.break_start == 0 && b.break_start == 0);
+    assert(a.board.tx.sent == 1 && b.board.tx.sent == 1);
+    assert(observer.board.frames == 2 + differences && observer.board.rx.last.bits == 24);
+    assert(events == (1u | (1u << second_key)));
+}
+
+static void power_and_clock(void) {
+    Fixture f;
+    init(&f);
+    for (; f.now < END;) {
+        bool high = f.now >= 65000;
+        advance(&f, high, f.now >= KEY_START && f.now < KEY_END);
+    }
+    assert(!f.first_low && f.board.power_losses == 1);
+    init(&f);
+    board_init(&f.board, 0, false, 3);
+    for (; f.now < END;) advance(&f, true, f.now >= KEY_START && f.now < KEY_END);
+    assert(!f.first_low);
+}
+
+static void timer_wrap(void) {
+    Fixture f;
+    init(&f);
+    f.now = UINT32_MAX - 4991;
+    board_init(&f.board, f.now, true, 5);
+    for (unsigned offset = 0; offset < END; offset += STEP)
+        advance(&f, level(offset, 4800, 0x5a, 8, HALF), 0);
+    assert(f.board.frames == 1 && f.board.rx.last.data == 0x5a);
+}
+
+static uint32_t capture_ticks(unsigned us) {
+    return (us * UINT32_C(16384) + 7812) / 15625;
+}
+
+static void captured_frame(Listener *listener, uint32_t base, unsigned bits, uint32_t word) {
+    unsigned end = (bits + 1) * 2 * HALF;
+    bool previous = true;
+    for (unsigned t = 0; t <= end; t += HALF) {
+        bool high = level(t, 0, word, bits, HALF);
+        if (high != previous) listener_edge(listener, base + capture_ticks(t), high);
+        previous = high;
+    }
+    listener_idle(listener, base + capture_ticks(end) + CAPTURE_STOP_TICKS);
+}
+
+static void capture_history_and_resync(void) {
+    Listener listener;
+    listener_init(&listener, true);
+    uint32_t base = UINT32_MAX - 17000;
+    listener.ticks = base - capture_ticks(4000);
+    for (unsigned i = 0; i < CAPTURE_COUNT + 3; ++i) {
+        captured_frame(&listener, base, 24, 0x008000u + i);
+        base += capture_ticks(30000);
+    }
+    assert(listener.written == CAPTURE_COUNT + 3 && listener.overwritten == 3);
+    assert(listener.history[2].frame.bits == 24 && listener.history[2].frame.data == 0x8022);
+    listener_edge(&listener, base, false);
+    listener_overrun(&listener, base + 20, true);
+    listener_idle(&listener, base + CAPTURE_STOP_TICKS + 20);
+    assert(listener.overruns == 1 && listener.written == CAPTURE_COUNT + 3);
+    captured_frame(&listener, base + capture_ticks(4000), 16, 0x01A0);
+    assert(listener.history[3].frame.bits == 16 && listener.history[3].frame.data == 0x01A0);
+}
+
+static void scheduled_power_gate(void) {
+    Board b;
+    board_init(&b, 0, false, 1);
+    board_supply(&b, true, true);
+    board_keys(&b, 20000, 0);
+    board_keys(&b, 24000, 1);
+    board_keys(&b, 45000, 1);
+    board_keys(&b, 55000, 0);
+    board_keys(&b, 76000, 0);
+    board_run(&b, 76000, true);
+    assert(b.tx.state == TX_ARM && !b.drive);
+    board_rx_edge(&b, 76016, false);
+    board_run(&b, 76016, false);
+    assert(b.tx.state == TX_IDLE && !b.drive && b.pending == 1);
+    board_rx_edge(&b, 76700, true);
+    uint32_t now = board_deadline(&b, 76700);
+    board_run(&b, now, true);
+    now = board_deadline(&b, now);
+    board_run(&b, now, true);
+    uint32_t compare;
+    bool low;
+    assert(b.drive && board_tx_compare(&b, &compare, &low) && !low && compare - now == 417);
+    board_supply(&b, true, false);
+    assert(!b.drive && !b.pending && b.tx.dropped == 1);
+}
+
+static void adaptive_release(void) {
+    for (unsigned delay = 17; delay <= 64; ++delay) {
+        Board b;
+        board_init(&b, 0, true, 1);
+        b.pending = 1;
+        uint32_t start = UINT32_MAX - 20;
+        board_run(&b, start - 64, true);
+        board_run(&b, start, true);
+        assert(b.tx.state == TX_BITS && b.drive);
+        board_rx_edge(&b, start + delay, false);
+        uint32_t due;
+        bool low;
+        assert(board_tx_compare(&b, &due, &low) && !low);
+        unsigned width = delay < 29 ? 414 : delay > 58 ? 443 : 385 + delay;
+        assert(due - start == width);
+        board_compare_done(&b, due);
+        assert(board_tx_compare(&b, &due, &low) && low && due - start == 1251);
+    }
+}
+
+static void recharge_before_retry(void) {
+    Board b;
+    board_init(&b, 0, true, 1);
+    b.pending = b.tx.attempts = 1;
+    b.tx.state = TX_RECOVERY;
+    uint32_t start = UINT32_MAX - 100;
+    assert(!store_apply(&b, true, 6200, 900, start));
+    assert(b.tx.state == TX_RECHARGE && !b.drive && b.pending == 1);
+    assert(!store_apply(&b, true, 6200, 2900, start + 2000));
+    assert(store_apply(&b, true, 6300, 100, start + 10000));
+    assert(b.tx.state == TX_IDLE && b.pending == 1 && b.tx.settle >= 16600);
+    b.tx.state = TX_RECOVERY;
+    assert(!store_apply(&b, true, 5800, 1, start));
+    assert(!store_apply(&b, true, 6300, 1, start + STORE_RECHARGE_US));
+    assert(!b.pending && b.tx.dropped == 1);
+}
+
+static void recharge_arbitration(void) {
+    Board b;
+    board_init(&b, 0, true, 1);
+    b.pending = b.tx.attempts = 1;
+    b.tx.state = TX_RECOVERY;
+    assert(!store_apply(&b, true, 5610, 10, 1000));
+    for (uint32_t t = 2000; t < 44000; t += 1000) {
+        assert(!store_apply(&b, true, 5999, 50, t));
+        board_run(&b, t, true);
+        assert(b.pending && !b.drive && b.tx.state == TX_RECHARGE);
+    }
+    board_rx_edge(&b, 44000, false);
+    assert(store_apply(&b, true, 6000, 50, 44000));
+    board_run(&b, 44000, false);
+    assert(b.pending && !b.drive && b.tx.state == TX_IDLE);
+    board_rx_edge(&b, 44417, true);
+    board_run(&b, 50000, true);
+    assert(b.tx.state == TX_IDLE && !b.drive);
+    board_run(&b, 62000, true);
+    assert(b.tx.state == TX_ARM && !b.drive);
+    board_run(&b, 62064, true);
+    assert(b.tx.state == TX_BITS && b.drive && b.tx.attempts == 2);
+}
+
+static void store_during_frame(void) {
+    Board b;
+    board_init(&b, 0, true, 1);
+    b.pending = 1;
+    board_run(&b, 18000, true);
+    assert(b.tx.state == TX_ARM && !b.drive);
+    board_supply(&b, true, store_ready(b.tx.state, 5999, 500));
+    board_run(&b, 18064, true);
+    assert(!b.drive && b.tx.state == TX_IDLE && b.tx.dropped == 1);
+    assert(store_ready(TX_ARM, 6500, 19999) && !store_ready(TX_ARM, 6500, 20000));
+    assert(store_ready(TX_RECOVERY, 7200, 0) && !store_ready(TX_RECOVERY, 7199, 0));
+    assert(!store_ready(TX_IDLE, 5999, 0) && !store_ready(TX_ARM, 5999, 0));
+    assert(store_ready(TX_BITS, 5600, 0) && store_ready(TX_STOP, 5600, 0));
+    assert(store_ready(TX_BREAK, 5600, 0) && store_ready(TX_RELEASE, 5600, 0));
+    assert(store_ready(TX_VERIFY, 5600, 0) && !store_ready(TX_VERIFY, 4949, 0));
+}
+
+static void monitor_and_clock(void) {
+    assert(store_mv(744, 1500, 1650) == 6595);
+    assert(!store_mv(744, 0, 1650) && !store_mv(4095, 1500, 1650));
+    assert(store_ready(TX_IDLE, 6000, 0) && !store_ready(TX_IDLE, 5999, 0));
+    assert(store_ready(TX_BITS, 4950, 0) && !store_ready(TX_BITS, 4949, 0));
+    assert(!store_ready(TX_BITS, 7000, STORE_FRESH_US));
+    assert(store_ready(TX_BITS, 21499, 0) && !store_ready(TX_BITS, 21500, 0));
+    assert(store_ready(TX_IDLE, 20999, 0) && !store_ready(TX_IDLE, 21000, 0));
+    assert(!store_ready(TX_IDLE, 0, 0) && !store_ready(TX_BITS, 25000, 0));
+    assert(!store_mv(4000, 1500, 1650));
+    AppClock clock;
+    clock_init(&clock);
+    clock.raw = UINT32_MAX - 300;
+    clock.us = 200;
+    uint32_t raw = clock_raw(&clock, 616);
+    assert(raw < 900 && (clock_us(&clock, raw) == 615 || clock_us(&clock, raw) == 616));
+    uint32_t us = clock_us(&clock, raw);
+    clock_rebase(&clock, raw, 4000);
+    assert(clock_us(&clock, raw) == us);
+    assert(clock_us(&clock, clock_raw(&clock, us + 416)) >= us + 415);
+}
+
+int main(void) {
+    for (unsigned phase = 0; phase < STEP; phase += 2) {
+        for (unsigned half = 336; half <= 496; half += 8) {
+            forward_capture(8, half, phase, 0x55);
+            forward_capture(16, half, phase, 0x01a0);
+            forward_capture(24, half, phase, 0x008C02);
+            forward_capture(32, half, phase, UINT32_C(0x80010001));
+        }
+    }
+    rejects_injected_noise();
+    stop_boundary();
+    for (unsigned fall = 8; fall <= 24; fall += STEP) {
+        for (unsigned rise = 8; rise <= 16; rise += STEP) keys_wait_for_master(fall, rise);
+    }
+    collision_retry(false, false);
+    collision_retry(true, false);
+    collision_retry(false, true);
+    two_masters_share_a_bus(0);
+    two_masters_share_a_bus(3);
+    power_and_clock();
+    timer_wrap();
+    capture_history_and_resync();
+    scheduled_power_gate();
+    adaptive_release();
+    recharge_before_retry();
+    recharge_arbitration();
+    store_during_frame();
+    monitor_and_clock();
+    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, echo fault, power, timer wrap and event-driven capture history");
+}

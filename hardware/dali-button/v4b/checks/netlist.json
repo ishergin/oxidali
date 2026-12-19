@@ -1,0 +1,1588 @@
+{
+ "BR1": {
+  "value": "ABS10",
+  "lcsc": "C65028",
+  "mpn": "ABS10",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "ABS",
+  "pins": {
+   "1": "DA_B",
+   "2": "DA_F",
+   "3": "RECT",
+   "4": "BRM"
+  }
+ },
+ "C1": {
+  "value": "2n2 100V",
+  "lcsc": "C107136",
+  "mpn": "CC0805KRX7R0BB222",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0805",
+  "pins": {
+   "1": "GND",
+   "2": "RECT"
+  }
+ },
+ "C10": {
+  "value": "10u 50V",
+  "lcsc": "C13585",
+  "mpn": "CL31A106KBHNNNE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_1206",
+  "pins": {
+   "1": "STORE",
+   "2": "GND"
+  }
+ },
+ "C11": {
+  "value": "10u 10V",
+  "lcsc": "C19702",
+  "mpn": "CL10A106KP8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "VDRV",
+   "2": "GND"
+  }
+ },
+ "C12": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "3V3",
+   "2": "GND"
+  }
+ },
+ "C13": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "VDRV"
+  }
+ },
+ "C14": {
+  "value": "330p C0G",
+  "lcsc": "C1664",
+  "mpn": "CL10C331JB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "RECT",
+   "2": "GATE"
+  }
+ },
+ "C15": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C16": {
+  "value": "22p",
+  "lcsc": "C1653",
+  "mpn": "CL10C220JB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "GND",
+   "2": "VIN_RX"
+  }
+ },
+ "C17": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "VREF",
+   "2": "GND"
+  }
+ },
+ "C18": {
+  "value": "1n",
+  "lcsc": "C14442",
+  "mpn": "CL05B102KB5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "ADC",
+   "2": "GND"
+  }
+ },
+ "C19": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "3V3",
+   "2": "GND"
+  }
+ },
+ "C2": {
+  "value": "100u 35V",
+  "lcsc": "C432390",
+  "mpn": "35ZLJ100MT16.3X11",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_RAD63",
+  "pins": {
+   "1": "STORE",
+   "2": "GND"
+  }
+ },
+ "C20": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "3V3",
+   "2": "GND"
+  }
+ },
+ "C21": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C22": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C23": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "3V3",
+   "2": "GND"
+  }
+ },
+ "C24": {
+  "value": "10u 10V",
+  "lcsc": "C19702",
+  "mpn": "CL10A106KP8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C25": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "NRST"
+  }
+ },
+ "C26": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "KEY1"
+  }
+ },
+ "C27": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "KEY2"
+  }
+ },
+ "C28": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "KEY3"
+  }
+ },
+ "C29": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "KEY4"
+  }
+ },
+ "C3": {
+  "value": "1n",
+  "lcsc": "C14442",
+  "mpn": "CL05B102KB5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "DLY",
+   "2": "GND"
+  }
+ },
+ "C30": {
+  "value": "DNP tune",
+  "lcsc": "",
+  "mpn": "DNP tune",
+  "variant": "TUNE",
+  "bom": "no",
+  "footprint": "DB4T_C30_HAND",
+  "pins": {
+   "1": "AC0",
+   "2": "AC1"
+  }
+ },
+ "C31": {
+  "value": "100n",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "variant": "NFC",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "NFC_PWR"
+  }
+ },
+ "C32": {
+  "value": "1u 50V",
+  "lcsc": "C15849",
+  "mpn": "CL10A105KB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C33": {
+  "value": "220p C0G",
+  "lcsc": "C27675",
+  "mpn": "CL10C221JB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "GATE",
+   "2": "GND"
+  }
+ },
+ "C34": {
+  "value": "100n",
+  "lcsc": "C14663",
+  "mpn": "CC0603KRX7R9BB104",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "GND",
+   "2": "STORE"
+  }
+ },
+ "C35": {
+  "value": "22nF",
+  "lcsc": "C21122",
+  "mpn": "CL10B223KB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "BRM",
+   "2": "HVB"
+  }
+ },
+ "C36": {
+  "value": "220pF",
+  "lcsc": "C27675",
+  "mpn": "CL10C221JB8NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "BRM",
+   "2": "DETB"
+  }
+ },
+ "C37": {
+  "value": "100nF",
+  "lcsc": "C14663",
+  "mpn": "CC0603KRX7R9BB104",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "DRV",
+   "2": "GX"
+  }
+ },
+ "C38": {
+  "value": "100nF",
+  "lcsc": "C14663",
+  "mpn": "CC0603KRX7R9BB104",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "DRV",
+   "2": "GX"
+  }
+ },
+ "C39": {
+  "value": "18pF",
+  "lcsc": "C307443",
+  "mpn": "CL05C180JB5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "OSC32_IN"
+  }
+ },
+ "C40": {
+  "value": "18pF",
+  "lcsc": "C307443",
+  "mpn": "CL05C180JB5NNNC",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "OSC32_OUT"
+  }
+ },
+ "C6": {
+  "value": "10u 50V",
+  "lcsc": "C13585",
+  "mpn": "CL31A106KBHNNNE",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_1206",
+  "pins": {
+   "1": "STORE",
+   "2": "GND"
+  }
+ },
+ "C7": {
+  "value": "100n",
+  "lcsc": "C14663",
+  "mpn": "CC0603KRX7R9BB104",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "BST",
+   "2": "SW"
+  }
+ },
+ "C8": {
+  "value": "22u 25V",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_0805",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "C9": {
+  "value": "22u 25V",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_0805",
+  "pins": {
+   "1": "GND",
+   "2": "3V3"
+  }
+ },
+ "D1": {
+  "value": "SMAJ28CA",
+  "lcsc": "C113964",
+  "mpn": "SMAJ28CA",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DO-214AC(SMA)",
+  "pins": {
+   "1": "GND",
+   "2": "RECT"
+  }
+ },
+ "D2": {
+  "value": "PMEG4010CEH",
+  "lcsc": "C193342",
+  "mpn": "PMEG4010CEH,115",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOD123F",
+  "pins": {
+   "1": "STORE",
+   "2": "CHARGE"
+  }
+ },
+ "D3": {
+  "value": "1N4148W",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123",
+  "pins": {
+   "1": "HVB",
+   "2": "HVX"
+  }
+ },
+ "D4": {
+  "value": "BZT52C10",
+  "lcsc": "C173431",
+  "mpn": "BZT52C10",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123",
+  "pins": {
+   "1": "HVB",
+   "2": "BRM"
+  }
+ },
+ "D5": {
+  "value": "BZT52C24",
+  "lcsc": "C173422",
+  "mpn": "BZT52C24",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123",
+  "pins": {
+   "1": "DETZ",
+   "2": "DETA"
+  }
+ },
+ "D6": {
+  "value": "1N4148W",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123",
+  "pins": {
+   "1": "DETB",
+   "2": "DETA"
+  }
+ },
+ "D7": {
+  "value": "BZT52C24",
+  "lcsc": "C173422",
+  "mpn": "BZT52C24",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123",
+  "pins": {
+   "1": "STORE",
+   "2": "GND"
+  }
+ },
+ "D8": {
+  "value": "BAV170",
+  "lcsc": "C109309",
+  "mpn": "BAV170,215",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4T_D8_HAND",
+  "pins": {
+   "1": "GND",
+   "2": "GND",
+   "3": "VIN_N"
+  }
+ },
+ "D9": {
+  "value": "BAT54C",
+  "lcsc": "C2135",
+  "mpn": "BAT54C",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOT-23",
+  "pins": {
+   "1": "GND",
+   "2": "GND",
+   "3": "GX"
+  }
+ },
+ "F1": {
+  "value": "NFR25H0003308JR500",
+  "lcsc": "C1741750",
+  "mpn": "NFR25H0003308JR500",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_AX10",
+  "pins": {
+   "1": "DA_A",
+   "2": "DA_F"
+  }
+ },
+ "J1": {
+  "value": "DA / DA",
+  "lcsc": "",
+  "mpn": "DA / DA",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_DA",
+  "pins": {
+   "1": "DA_A",
+   "2": "DA_B"
+  }
+ },
+ "J2": {
+  "value": "SWD 2.54",
+  "lcsc": "",
+  "mpn": "SWD 2.54",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_SWD",
+  "pins": {
+   "1": "GND",
+   "2": "SWCLK",
+   "3": "SWDIO",
+   "4": "NRST",
+   "5": "3V3"
+  }
+ },
+ "J3": {
+  "value": "Contacts",
+  "lcsc": "",
+  "mpn": "Contacts",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_IO",
+  "pins": {
+   "1": "KEY4",
+   "2": "KEY3",
+   "3": "KEY2",
+   "4": "KEY1",
+   "5": "GND"
+  }
+ },
+ "J4": {
+  "value": "Indicators",
+  "lcsc": "",
+  "mpn": "Indicators",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_LED",
+  "pins": {
+   "1": "LED1",
+   "2": "LED2",
+   "3": "LED3",
+   "4": "LED4",
+   "5": "GND"
+  }
+ },
+ "J5": {
+  "value": "NFC coil",
+  "lcsc": "",
+  "mpn": "NFC coil",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_RF",
+  "pins": {
+   "1": "AC0",
+   "2": "AC1"
+  }
+ },
+ "L1": {
+  "value": "SWPA3015S6R8MT",
+  "lcsc": "C36403",
+  "mpn": "SWPA3015S6R8MT",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_L3030",
+  "pins": {
+   "1": "SW",
+   "2": "3V3"
+  }
+ },
+ "Q1": {
+  "value": "SSM3K341R",
+  "lcsc": "C2932178",
+  "mpn": "SSM3K341R,LF",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOT23",
+  "pins": {
+   "1": "GATE",
+   "2": "GND",
+   "3": "RECT"
+  }
+ },
+ "Q2": {
+  "value": "IPD95R1K2P7",
+  "lcsc": "C536916",
+  "mpn": "IPD95R1K2P7",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "TO-252-3",
+  "pins": {
+   "1": "HVG",
+   "2": "GND",
+   "3": "HVS"
+  }
+ },
+ "Q3": {
+  "value": "MMBT3904",
+  "lcsc": "C20526",
+  "mpn": "MMBT3904(RANGE:100-300)",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOT-23",
+  "pins": {
+   "1": "LIMB",
+   "2": "BRM",
+   "3": "HVG"
+  }
+ },
+ "Q4": {
+  "value": "MMBT3904",
+  "lcsc": "C20526",
+  "mpn": "MMBT3904(RANGE:100-300)",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOT-23",
+  "pins": {
+   "1": "DETB",
+   "2": "BRM",
+   "3": "HVG"
+  }
+ },
+ "Q5": {
+  "value": "MMBT3904",
+  "lcsc": "C20526",
+  "mpn": "MMBT3904(RANGE:100-300)",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOT-23",
+  "pins": {
+   "1": "DETB",
+   "2": "BRM",
+   "3": "HVB"
+  }
+ },
+ "R1": {
+  "value": "24k9 0.1%",
+  "lcsc": "C136967",
+  "mpn": "RT0603BRD0724K9L",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "ISET",
+   "2": "CHARGE"
+  }
+ },
+ "R10": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "VIN_N",
+   "2": "VIN_RX"
+  }
+ },
+ "R11": {
+  "value": "47k",
+  "lcsc": "C25792",
+  "mpn": "0402WGF4702TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "VIN_RX",
+   "2": "GND"
+  }
+ },
+ "R12": {
+  "value": "330k",
+  "lcsc": "C25778",
+  "mpn": "0402WGF3303TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "VREF",
+   "2": "3V3"
+  }
+ },
+ "R13": {
+  "value": "91k",
+  "lcsc": "C137671",
+  "mpn": "RC0603FR-0791KL",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "VREF",
+   "2": "GND"
+  }
+ },
+ "R14": {
+  "value": "1M",
+  "lcsc": "C26083",
+  "mpn": "0402WGF1004TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "STORE",
+   "2": "ADC"
+  }
+ },
+ "R15": {
+  "value": "100k",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "ADC",
+   "2": "GND"
+  }
+ },
+ "R16": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "BOOT",
+   "2": "GND"
+  }
+ },
+ "R17": {
+  "value": "1k",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "K1",
+   "2": "KEY1"
+  }
+ },
+ "R18": {
+  "value": "1k",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "K2",
+   "2": "KEY2"
+  }
+ },
+ "R19": {
+  "value": "1k",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "K3",
+   "2": "KEY3"
+  }
+ },
+ "R2": {
+  "value": "120R 1%",
+  "lcsc": "C22787",
+  "mpn": "0603WAF1200T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "CHARGE",
+   "2": "IOUT"
+  }
+ },
+ "R20": {
+  "value": "1k",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "K4",
+   "2": "KEY4"
+  }
+ },
+ "R21": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "LED",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "PWM1",
+   "2": "LED1"
+  }
+ },
+ "R22": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "LED",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "PWM2",
+   "2": "LED2"
+  }
+ },
+ "R23": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "LED",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "PWM3",
+   "2": "LED3"
+  }
+ },
+ "R24": {
+  "value": "10k",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "variant": "LED",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "PWM4",
+   "2": "LED4"
+  }
+ },
+ "R25": {
+  "value": "4k7",
+  "lcsc": "C25900",
+  "mpn": "0402WGF4701TCE",
+  "variant": "NFC",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "NFC_PWR",
+   "2": "SDA"
+  }
+ },
+ "R26": {
+  "value": "4k7",
+  "lcsc": "C25900",
+  "mpn": "0402WGF4701TCE",
+  "variant": "NFC",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "SCL",
+   "2": "NFC_PWR"
+  }
+ },
+ "R27": {
+  "value": "100k",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "variant": "NFC",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GPO",
+   "2": "3V3"
+  }
+ },
+ "R28": {
+  "value": "1Ω",
+  "lcsc": "C17928",
+  "mpn": "1206W4F100KT5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "1206",
+  "pins": {
+   "1": "BRM",
+   "2": "HVS"
+  }
+ },
+ "R29": {
+  "value": "330kΩ",
+  "lcsc": "C414825",
+  "mpn": "HV05W8F3303T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RECT",
+   "2": "HVB1"
+  }
+ },
+ "R3": {
+  "value": "1M",
+  "lcsc": "C26083",
+  "mpn": "0402WGF1004TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "UVS",
+   "2": "STORE"
+  }
+ },
+ "R30": {
+  "value": "330kΩ",
+  "lcsc": "C414825",
+  "mpn": "HV05W8F3303T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "HVB1",
+   "2": "HVB2"
+  }
+ },
+ "R31": {
+  "value": "330kΩ",
+  "lcsc": "C414825",
+  "mpn": "HV05W8F3303T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "HVB2",
+   "2": "HVX"
+  }
+ },
+ "R32": {
+  "value": "330kΩ",
+  "lcsc": "C25778",
+  "mpn": "0402WGF3303TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "HVB",
+   "2": "HVG"
+  }
+ },
+ "R33": {
+  "value": "100Ω",
+  "lcsc": "C25076",
+  "mpn": "0402WGF1000TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "LIMB",
+   "2": "HVS"
+  }
+ },
+ "R34": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RECT",
+   "2": "DET1"
+  }
+ },
+ "R35": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "DET1",
+   "2": "DET2"
+  }
+ },
+ "R36": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "DET2",
+   "2": "DETZ"
+  }
+ },
+ "R37": {
+  "value": "330kΩ",
+  "lcsc": "C25778",
+  "mpn": "0402WGF3303TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "BRM",
+   "2": "DETB"
+  }
+ },
+ "R38": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "DA_F",
+   "2": "RXA1"
+  }
+ },
+ "R39": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RXA1",
+   "2": "RXA2"
+  }
+ },
+ "R4": {
+  "value": "110k",
+  "lcsc": "C25805",
+  "mpn": "0603WAF1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "UVS",
+   "2": "GND"
+  }
+ },
+ "R40": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RXA2",
+   "2": "VIN_N"
+  }
+ },
+ "R41": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "DA_B",
+   "2": "RXB1"
+  }
+ },
+ "R42": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RXB1",
+   "2": "RXB2"
+  }
+ },
+ "R43": {
+  "value": "110kΩ",
+  "lcsc": "C17422",
+  "mpn": "0805W8F1103T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0805",
+  "pins": {
+   "1": "RXB2",
+   "2": "VIN_N"
+  }
+ },
+ "R44": {
+  "value": "2.2kΩ",
+  "lcsc": "C25879",
+  "mpn": "0402WGF2201TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GND",
+   "2": "DRV"
+  }
+ },
+ "R45": {
+  "value": "196kΩ",
+  "lcsc": "C273761",
+  "mpn": "RC0603FR-07196KL",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "0603",
+  "pins": {
+   "1": "3V3",
+   "2": "FB"
+  }
+ },
+ "R46": {
+  "value": "62kΩ",
+  "lcsc": "C137694",
+  "mpn": "RC0603FR-0762KL",
+  "variant": "FBADJ",
+  "bom": "yes",
+  "footprint": "R0603",
+  "pins": {
+   "1": "GND",
+   "2": "FB"
+  }
+ },
+ "R5": {
+  "value": "4M7",
+  "lcsc": "C23163",
+  "mpn": "0603WAF4704T5E",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "RUN",
+   "2": "UVS"
+  }
+ },
+ "R6": {
+  "value": "100k",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "RUN",
+   "2": "VDRV"
+  }
+ },
+ "R7": {
+  "value": "100k",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "TX",
+   "2": "GND"
+  }
+ },
+ "R8": {
+  "value": "4k7",
+  "lcsc": "C25900",
+  "mpn": "0402WGF4701TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GX",
+   "2": "GATE"
+  }
+ },
+ "R9": {
+  "value": "100k",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "0402",
+  "pins": {
+   "1": "GATE",
+   "2": "GND"
+  }
+ },
+ "RV1": {
+  "value": "07D431K",
+  "lcsc": "C317764",
+  "mpn": "07D431K",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4B_MOV_P5",
+  "pins": {
+   "1": "DA_B",
+   "2": "DA_F"
+  }
+ },
+ "TP1": {
+  "value": "RECT",
+  "lcsc": "",
+  "mpn": "RECT",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "RECT"
+  }
+ },
+ "TP2": {
+  "value": "STORE",
+  "lcsc": "",
+  "mpn": "STORE",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "STORE"
+  }
+ },
+ "TP3": {
+  "value": "VDRV",
+  "lcsc": "",
+  "mpn": "VDRV",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "VDRV"
+  }
+ },
+ "TP4": {
+  "value": "RX",
+  "lcsc": "",
+  "mpn": "RX",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "RX"
+  }
+ },
+ "TP5": {
+  "value": "TX",
+  "lcsc": "",
+  "mpn": "TX",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "TX"
+  }
+ },
+ "TP6": {
+  "value": "GND",
+  "lcsc": "",
+  "mpn": "GND",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "GND"
+  }
+ },
+ "TP7": {
+  "value": "3V3",
+  "lcsc": "",
+  "mpn": "3V3",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "3V3"
+  }
+ },
+ "TP8": {
+  "value": "RUN",
+  "lcsc": "",
+  "mpn": "RUN",
+  "variant": "ALL",
+  "bom": "no",
+  "footprint": "DB4_TP",
+  "pins": {
+   "1": "RUN"
+  }
+ },
+ "U1": {
+  "value": "LT3092ITS8#TRMPBF",
+  "lcsc": "C580044",
+  "mpn": "LT3092ITS8#TRMPBF",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_TS8",
+  "pins": {
+   "1": "",
+   "2": "IOUT",
+   "3": "IOUT",
+   "4": "IOUT",
+   "5": "ISET",
+   "6": "",
+   "7": "RECT",
+   "8": "RECT"
+  }
+ },
+ "U2": {
+  "value": "MAX16052AUT+T",
+  "lcsc": "C143366",
+  "mpn": "MAX16052AUT+T",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOT23-6",
+  "pins": {
+   "1": "STORE",
+   "2": "GND",
+   "3": "UVS",
+   "4": "RUN",
+   "5": "STORE",
+   "6": "DLY"
+  }
+ },
+ "U4": {
+  "value": "AP63200WU-7",
+  "lcsc": "C2071868",
+  "mpn": "AP63200WU-7",
+  "variant": "BUCK",
+  "bom": "yes",
+  "footprint": "DB4_TSOT26",
+  "pins": {
+   "1": "FB",
+   "2": "RUN",
+   "3": "STORE",
+   "4": "GND",
+   "5": "SW",
+   "6": "BST"
+  }
+ },
+ "U5": {
+  "value": "TPS70950DBVR",
+  "lcsc": "C96028",
+  "mpn": "TPS70950DBVR",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOT23-5",
+  "pins": {
+   "1": "STORE",
+   "2": "GND",
+   "3": "",
+   "4": "",
+   "5": "VDRV"
+  }
+ },
+ "U6": {
+  "value": "SN74LVC1T45DBVR",
+  "lcsc": "C7843",
+  "mpn": "SN74LVC1T45DBVR",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOT23-6",
+  "pins": {
+   "1": "3V3",
+   "2": "GND",
+   "3": "TX",
+   "4": "DRV",
+   "5": "3V3",
+   "6": "VDRV"
+  }
+ },
+ "U7": {
+  "value": "TLV7011DBVR",
+  "lcsc": "C702117",
+  "mpn": "TLV7011DBVR",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_SOT23-5",
+  "pins": {
+   "1": "RX",
+   "2": "GND",
+   "3": "VIN_RX",
+   "4": "VREF",
+   "5": "3V3"
+  }
+ },
+ "U8": {
+  "value": "STM32L071CZT6",
+  "lcsc": "C503094",
+  "mpn": "STM32L071CZT6",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "DB4_LQFP48",
+  "pins": {
+   "1": "3V3",
+   "2": "",
+   "3": "OSC32_IN",
+   "4": "OSC32_OUT",
+   "5": "",
+   "6": "",
+   "7": "NRST",
+   "8": "GND",
+   "9": "3V3",
+   "10": "RX",
+   "11": "TX",
+   "12": "ADC",
+   "13": "",
+   "14": "",
+   "15": "",
+   "16": "PWM1",
+   "17": "PWM2",
+   "18": "PWM3",
+   "19": "PWM4",
+   "20": "",
+   "21": "",
+   "22": "",
+   "23": "GND",
+   "24": "3V3",
+   "25": "K1",
+   "26": "K2",
+   "27": "K3",
+   "28": "K4",
+   "29": "",
+   "30": "",
+   "31": "",
+   "32": "",
+   "33": "",
+   "34": "SWDIO",
+   "35": "GND",
+   "36": "3V3",
+   "37": "SWCLK",
+   "38": "",
+   "39": "",
+   "40": "",
+   "41": "GPO",
+   "42": "SCL",
+   "43": "SDA",
+   "44": "BOOT",
+   "45": "NFC_PWR",
+   "46": "",
+   "47": "GND",
+   "48": "3V3"
+  }
+ },
+ "U9": {
+  "value": "ST25DV04KC-IE6S3",
+  "lcsc": "C3304276",
+  "mpn": "ST25DV04KC-IE6S3",
+  "variant": "NFC",
+  "bom": "no",
+  "footprint": "DB4T_U9_HAND",
+  "pins": {
+   "1": "",
+   "2": "AC0",
+   "3": "AC1",
+   "4": "GND",
+   "5": "SDA",
+   "6": "SCL",
+   "7": "GPO",
+   "8": "NFC_PWR"
+  }
+ },
+ "Y1": {
+  "value": "32.768kHz",
+  "lcsc": "C32346",
+  "mpn": "Q13FC13500004",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SMD3215-2P",
+  "pins": {
+   "1": "OSC32_IN",
+   "2": "OSC32_OUT"
+  }
+ },
+ "C41": {
+  "value": "100p C0G",
+  "lcsc": "C14858",
+  "mpn": "CL10C101JB8NNNC",
+  "variant": "FBADJ",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "3V3",
+   "2": "FB"
+  }
+ }
+}

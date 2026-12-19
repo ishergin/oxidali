@@ -1,0 +1,41 @@
+from itertools import product
+
+import run
+from linked_tx import Trial, CORNERS, device_values, power_params, analog
+from transient import simulate, save, sweep
+
+
+def divider(case):
+    temp, sign, voltage, bias, bias_b, leak = case
+    x = Trial(CORNERS[0], "adj", temp, voltage, 6.1)
+    params = run.BASE | power_params(f"adj_{run.R2}r") | device_values(x)
+    high = voltage > 8
+    delta = 0.01 if high else -0.01
+    params.update(rn=47000 * (1 - delta), rleg=330000 * (1 + bias * delta), vcb0=7)
+    r13 = 91000 * (1 + delta)
+    vref = 3.3 * (1 + 3 * delta) * r13 / (330000 * (1 - delta) + r13) + 1.01 * delta
+    params.update(vref=vref)
+    model = analog().replace("R10 n ninp 10k", f"R10 n ninp {10000 * (1 + delta)}")
+    model = model.replace("I=160n*tanh", f"I={leak}n*tanh")
+    model = model.replace("Rb pb n {rleg}", f"Rb pb n {330000 * (1 + bias_b * delta)}")
+    model += f"Vbusset pa pb {sign * voltage}\nVcmd cmd 0 0\nVload load 0 .3m\n.temp {temp}\n" + run.OPTS
+    w = simulate(params, model, ["v(ninp)", "v(rxo)", "v(rail)"], 0.001, 1e-6)
+    sense = w["v(ninp)"][-1]
+    return dict(
+        case=f"level_{temp}_{sign}_{voltage}_{bias}_{bias_b}_{leak}",
+        temp_c=temp,
+        sign=sign,
+        bus_v=voltage,
+        leg_bias=bias,
+        leg_b_bias=bias_b,
+        d8_na=leak,
+        rx_v=sense,
+        ref_v=vref,
+        margin_mv=(sense - vref) * (1000 if high else -1000),
+        correct=int((w["v(rxo)"][-1] > 1.65) == high),
+    )
+
+
+if __name__ == "__main__":
+    cases = product([-20, 25, 85], [-1, 1], [6.5, 9.5], [-1, 1], [-1, 1], [0, 160, 320])
+    save("receiver_margin", sweep(divider, cases, 2))

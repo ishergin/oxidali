@@ -1,0 +1,141 @@
+{
+  "tool": "EasyEDA Pro 4.1.128",
+  "project": "Dali_Button_V4B/Dali_Button_V4B.eprj3",
+  "test": "Independent reopen without Import Changes, rebuild pour, compare both native netlists, export Gerbers",
+  "erc": [],
+  "drc": [],
+  "references": 125,
+  "matching_pin_assignments": 336,
+  "matching_purchasable_items_including_U9": 111,
+  "model_references": 107,
+  "property_disagreements": {
+    "Device": 0,
+    "Footprint": 0,
+    "Channel ID": 0,
+    "Unique ID": 0,
+    "Value": 0,
+    "LCSC Part #": 0,
+    "Add into BOM": 0,
+    "Manufacturer Part": 0,
+    "3D Model": 0,
+    "3D Model Transform": 0
+  },
+  "stencil": {
+    "top_apertures": 293,
+    "paste_pads": 290,
+    "SMT_packages": 106,
+    "paste_free": [
+      "U9",
+      "D8",
+      "C30",
+      "test points",
+      "through holes"
+    ],
+    "Q2_tab_windows_mm2": [
+      8.1,
+      8.1,
+      8.1,
+      8.1
+    ],
+    "bottom_paste_layer": false
+  },
+  "Top_mm": {
+    "silk_to_mask": 0.2023,
+    "silk_to_via": 0.211,
+    "silk_to_edge": 0.351,
+    "mask_web": 0.0836
+  },
+  "Bottom_mm": {
+    "silk_to_mask": 0.1565,
+    "silk_to_via": 0.0889,
+    "silk_to_edge": 0.8386,
+    "mask_web": 0.1
+  },
+  "minimum_via_to_via_drill_gap_mm": 0.45,
+  "format.validate": {
+    "03_Protection.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "DB4B_Top_38x38.epcb2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Button.ecfg": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "01_Analog.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "02_Digital.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  "cross_file_references": "All five external META pointers resolve in the project manifest.",
+  "sha256": {
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "f79f033dc965efa247c77b792401745c9e8f54846ad0ad783fcf2229de1385e1",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "d0dc91db7333cb34dcd90069feda398e4511e2f18cebe0598783b95f4b7ae5f2",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "6c08993d854fa05f2a69768a7aca472b38e282cde40a09395c3c8f2ce0b39eb0",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "acc80574f796cefea56659b2d0bc78a8e7b9582ada7cdfb125373689dcbf4ef9",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "1b0e8ad034496f3b39a0b1cadd059cef4ac3c7768bbc121a576f52870f0cb430",
+    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+  },
+  "reopen_gerber_comparison": {
+    "GTL": {
+      "matching_primitives": 912
+    },
+    "G1": {
+      "matching_primitives": 362
+    },
+    "G2": {
+      "matching_primitives": 198
+    },
+    "GBL": {
+      "matching_primitives": 277
+    },
+    "GTO": {
+      "matching_primitives": 62
+    },
+    "GBO": {
+      "matching_primitives": 813
+    },
+    "GTS": {
+      "matching_primitives": 336
+    },
+    "GBS": {
+      "matching_primitives": 25
+    },
+    "GTP": {
+      "matching_primitives": 293
+    }
+  },
+  "routing": {
+    "tracks": 677,
+    "vias": 108,
+    "raw_sha256": "961004b2bbe0bb847f0770277b76af8e9820157be8893759a9d59cc294b02290",
+    "matched_replay_rows": 785
+  }
+}

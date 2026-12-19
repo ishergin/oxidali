@@ -1,13 +1,15 @@
-# DALI button · DB4A
+# DALI button · DB4B
 
-[Engineering notes and firmware requirements](v4/README.md) · [Interactive board map](v4/index.html)
+The current design is [V4B](v4b/README.md). It uses a 38 × 38 mm, four-layer board with all components mounted on top. The whole-board input target is 3 mA. This is a non-isolated engineering prototype. Fabrication remains on hold.
 
-**Engineering review in progress. Hold fabrication.**
+Open the [EasyEDA Pro project](v4b/Dali_Button_V4B/Dali_Button_V4B.eprj3) with its adjacent pcb and sch folders.
 
-Open the [EasyEDA Pro project](v4/Dali_Button_V4A/Dali_Button_V4A.eprj3) with its adjacent PCB and schematic folders. The current revision lives in [v4](v4/).
+- [Assembly map](v4b/previews/assembly.svg) and [both faces](v4b/previews/surfaces.png)
+- [Power](v4b/previews/analog.svg), [digital](v4b/previews/digital.svg) and [protection](v4b/previews/protection.svg)
+- [Bill of materials](v4b/assembly/bom.csv), [prices](v4b/assembly/prices.csv) and [assembly plans](v4b/assembly/README.md)
+- [Design checks](v4b/checks/easyeda.json) and [copper clearances](v4b/checks/verification.txt)
+- [Current budget](v4b/sim/current_budget.csv), [simulation report](v4b/sim/README.md), [отчёт на русском](v4b/sim/README.RU.md) and [firmware](v4b/firmware/README.md)
 
-- [Analog schematic](v4/previews/analog.svg) and [digital schematic](v4/previews/digital.svg)
-- [Routing](v4/previews/routing.svg) and [assembly](v4/previews/assembly.svg)
-- Silkscreen, [top](v4/previews/silk_top.svg) and [bottom](v4/previews/silk_bottom.svg), and its [generator](v4/silk/)
-- [Assembly variants](v4/assembly/) and [cost estimates](v4/assembly/cost.csv)
-- [Verification results](v4/checks/) and [GPIO simulation](v4/gpio/)
+## Archive
+
+[V4A](archive/v4a/README.md) is retained for reference. Continue development in [V4B](v4b/README.md).
