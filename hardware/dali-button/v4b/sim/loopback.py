@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import traceback
 
 import numpy as np
 
@@ -36,7 +37,17 @@ Skey key1 0 button 0 contact
 Bpa1 pa1 0 V=v(cmd)*v(rail)
 R7 pa1 0 100k
 Bpa1load rail 0 I=v(pa1)/100k
-Brx rxo 0 V=v(rail)*.5*(1+tanh((v(ninp)-v(ref))/2m))
+Bcmpin cmpin 0 V=v(ninp)-v(ref)-{vos}+(v(rxo)/max(v(rail),1)-0.5)*tlvhys(temper)
+Rcmpin cmpin cmpd 1k
+Ccmpin cmpd 0 35p
+Brxd rxd 0 V=v(rail)*.5*(1+tanh(v(cmpd)/0.2m))
+Rrx1 rxd rx1 1k
+Crx1 rx1 0 100p
+Rrx2 rx1 rx2 1k
+Crx2 rx2 0 100p
+Rrx3 rx2 rx3 1k
+Crx3 rx3 0 100p
+Brx rxo 0 V=v(rx3)
 Vbutton button 0 PWL(0 0 430m 0 430.001m 1 430.120m 1 430.121m 0 430.300m 0 430.301m 1 466m 1 466.001m 0)
 """
 COUNTS = "received errors sent collisions recovered faults yielded dropped resets predicted".split()
@@ -99,7 +110,7 @@ def inputs(x):
     if x.weak:
         params["iset"] = stressed_current(run.R2, x.temp, -1)
     net = protection_model(analog(False), profile)
-    net = resub(r"^(Radc |Brx ).*$", "", net, 2)
+    net = resub(r"^(Radc |Brx |Bcmpin |Rcmpin |Ccmpin |Brxd |Rrx[123] |Crx[123] ).*$", "", net, 12)
     net = swap(net, "18u+{ifb}", "10u+{ifb}")
     net = swap(net, "Bcmd sel 0 V=v(cmd)", "Bcmd sel 0 V=ramp((v(pa1)-.8)/.8)")
     return params, net + SENSE + f".temp {x.temp}\n" + run.OPTS
@@ -239,9 +250,13 @@ def execute(args):
     x, binary, decoder, folder = args
     it, w, params, net, state, counts = converge(x, binary)
     rx = observer(w, decoder)
-    row = metrics(x, it, w, state, counts, rx)
-    row.update(check_word(w, max(t for t, q in state["state"] if q == 1)))
-    print(x.name, it, row["line"], flush=True)
+    try:
+        row = metrics(x, it, w, state, counts, rx)
+        row.update(check_word(w, max(t for t, q in state["state"] if q == 1)))
+    except (IndexError, ValueError, AssertionError) as error:
+        row = dict(case=x.name, bus_v=x.volts, temp_c=x.temp, polarity=x.sign, iterations=it,
+                   failure=f"{type(error).__name__} {error}".strip())
+    print(x.name, it, row.get("line", row.get("failure")), flush=True)
     if x.name == "master":
         (folder / "master.cir").write_text(standalone(params, net))
     np.savez(folder / f"{x.name}.npz", **w)
@@ -260,7 +275,8 @@ def batch(folder, jobs):
     compile_decoder(decoder)
     rows = sweep(execute, [(x, binary, decoder, folder) for x in EXAMPLES], jobs)
     with (folder / "loopback.csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+        fields = list(dict.fromkeys(k for row in rows for k in row))
+        writer = csv.DictWriter(stream, fieldnames=fields, restval="", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     return rows
@@ -278,6 +294,7 @@ def check_word(w, start):
 
 def validate(row, history):
     name = row["case"]
+    assert not row.get("failure"), f"{name}: {row['failure']}"
     assert all(int(row[k]) == 0 for k in ("faults", "dropped", "resets", "predicted"))
     assert int(row["sent"]) == 1 and float(row["rail_v"]) >= 3
     assert 0 < float(row["startup_ma"]) <= run.BUDGET_MA
@@ -295,13 +312,18 @@ def check(folder):
     with (folder / "loopback.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     assert [r["case"] for r in rows] == [e.name for e in EXAMPLES]
+    failed = []
     for row in rows:
         with (
             OUTPUT / (row["case"] + ".csv") if folder == run.HERE else folder / (row["case"] + ".csv")
         ).open() as stream:
             history = [int(r["value"]) for r in csv.DictReader(stream) if r["event"] == "state"]
-        validate(row, history)
-        assert float(row["low_v"]) <= 4.5 and float(row["high_v"]) >= 9.5
+        try:
+            validate(row, history)
+            assert float(row["low_v"]) <= 4.5 and float(row["high_v"]) >= 9.5
+        except (AssertionError, ValueError) as error:
+            failed.append(f"{row['case']}: {str(error) or traceback.extract_tb(error.__traceback__)[-1].line}")
+    assert not failed, "; ".join(failed)
     print("PASS coupled bus, controller, observer, power and error injection")
 
 
@@ -309,13 +331,13 @@ def publish(folder):
     import shutil
     from scope import export
 
-    check(folder)
     export(folder)
     OUTPUT.mkdir(exist_ok=True)
     for path in folder.glob("*.csv"):
         shutil.copyfile(path, (run.HERE if path.name == "loopback.csv" else OUTPUT) / path.name)
     shutil.copyfile(folder / "master.cir", OUTPUT / "master.cir")
     shutil.copyfile(folder / "scope.html", run.HERE / "scope.html")
+    check(folder)
 
 
 if __name__ == "__main__":

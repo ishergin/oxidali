@@ -32,7 +32,7 @@ def sample(case):
     params = run.BASE | power_params(b + f"_{run.R2}r") | device_values(x)
     net = analog()
     if history == "idle":
-        net = swap(net, "I={iset}*min", "I=v(charge)*{iset}*min")
+        net = swap(net, "I={iset}*ltfrac", "I=v(charge)*{iset}*ltfrac")
         net += "Vcharge charge 0 PWL(0 0 19.999m 0 20m 1)\n"
     net += run.bus(bus, "100n") + stimulus(history) + f".temp {t}\n" + run.OPTS
     w = simulate(params, net, "v(store) v(vdrive) v(rail) v(run)".split(), AFTER, 1e-6)

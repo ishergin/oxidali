@@ -57,7 +57,7 @@ class Trial:
     word: int = WORD
     source: float = 0.25
     tag: str = "base"
-    leakage: float = 0.1
+    leakage: float = 0.0444
     capture_us: int = 24
     d8_na: float = 160
 
@@ -79,19 +79,17 @@ def commands(word, trim=26):
 
 def device_values(x):
     p, d = x.part, x.temp - 25
-    vt = p.vt25 - 0.003 * d
     return dict(
-        tnomfet=x.temp,
         isbat=x.leakage * 1e-6,
-        vth=vt,
-        q1ron=p.ron * (1 + 0.005 * d),
-        vthh=3 - 0.003 * d,
-        rdr=p.boost * (1 + 0.005 * d),
+        vth=p.vt25,
+        q1ron=p.ron,
+        vthh=3,
+        rdr=p.boost,
         ro=p.ro * (1 + 0.003 * d),
         vset=p.ldo,
         rdrop=p.dropout * (1 + 0.003 * d),
         cbuf=p.cdrive * 1e-6,
-        cscale=p.scale,
+        cs=p.scale,
         cc=p.coupling * 1e-9,
         r8=4700 * (1 + 0.01 * p.bias),
         rf=3.3 * (1 + 0.05 * p.bias),
@@ -127,16 +125,8 @@ def analog(powered=True):
     model = restore_model((run.HERE / "board.inc").read_text(), powered)
     model = resub(r"^Cvdrive .*?(?=^Bswopen )", DRIVER, model, flags=re.M | re.S)
     model = resub(r"^Rout drv .*$", "", model)
-    model = swap(model, "0.051*(4.5-vth)", "q1ron*(4.5-vth)")
-    for token in ("515p", "35p"):
-        model = swap(model, "+" + token + "}", "+" + token + "*cscale}")
-    model = swap(model, "Cds rect 0 265p", "Cds rect 0 {265p*cscale}")
-    model = swap(model, "d(is=1u n=1.05", "d(eg=.65 xti=2 is=1u n=1.05", 2)
     assert model.count("Rpd s1") == 1 and "Bdriveonly" not in model and "Rout drv" not in model
-    model = swap(
-        model, "bat54 d(eg=.65 xti=2 is=1u n=1.05 rs=2 cjo=10p", "bat54 d(eg=.5 xti=2 is={isbat} n=1.05 rs=1 cjo=20p"
-    )
-    return swap(model, "nmos(level=1", "nmos(tnom={tnomfet} level=1", 2)
+    return model
 
 
 def simulate_drive(x, trim, end):

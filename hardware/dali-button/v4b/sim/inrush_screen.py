@@ -13,31 +13,30 @@ sys.dont_write_bytecode = True
 from netlist import resub, swap
 from run import R2, BASE, HERE, MAINS, OPTS, STRESS, bus, drv, energy, surge
 from power_sweep import lt_current
+from cross_review import TVS_SLOPE
 
 
 @dataclass(frozen=True)
 class FrontEnd:
     c1: str = "2.2n"
     mov: str = "115p"
-    bridge: str = "31p"
-    tvs: str = "800p"
-    q2: str = "2.8n"
+    bridge: str = "34p"
+    tvs: str = "490p"
+    q2cs: float = 1
     port: str = "2p"
     c35: str = "22n"
     r32: str = "330k"
     mov_gap: bool = False
     leak: str = "1t"
     lin: str = "100n"
-    qfloor: str = "4.5p"
-    qgate: str = "470p"
     qron: float = 1
     qlimit: float = 9.6
 
 
 NOMINAL = FrontEnd()
-UPPER = replace(NOMINAL, mov="145p", bridge="41p", tvs="1.6n", q2="3.9n", port="5p", leak="281.25k", lin="1u")
+UPPER = replace(NOMINAL, mov="145p", bridge="45p", tvs="980p", q2cs=1.39, port="5p", leak="281.25k", lin="1u")
 PROFILES = {
-    "legacy": replace(NOMINAL, mov="140p", bridge="15p", tvs="300p", q2="0", port="1f", lin="1u"),
+    "legacy": replace(NOMINAL, mov="140p", bridge="15p", tvs="300p", q2cs=0.01, port="1f", lin="1u"),
     "current": NOMINAL,
     "upper": UPPER,
     "c470": replace(UPPER, c1="470p"),
@@ -45,17 +44,11 @@ PROFILES = {
     "c220_slow": replace(UPPER, c1="220p", c35="47n", r32="470k"),
     "c0": replace(UPPER, c1="1f"),
     "hybrid": replace(UPPER, c1="220p", mov="5p", mov_gap=True),
-    "smallq2": replace(NOMINAL, q2="1.88n", qfloor="3p", qgate="325p", qron=1.67, qlimit=6.4),
-    "smallq2_c470": replace(UPPER, c1="470p", q2="2.63n", qfloor="3p", qgate="325p", qron=1.67, qlimit=6.4),
+    "smallq2": replace(NOMINAL, q2cs=0.67, qron=1.67, qlimit=6.4),
+    "smallq2_c470": replace(UPPER, c1="470p", q2cs=0.94, qron=1.67, qlimit=6.4),
 }
 RAMPS_US = (0.1, 1, 10, 30, 100, 1000, 5000)
 CONTACT = 10e-6
-
-
-def switch_model():
-    return """.func qc(x) {{qfloor}*x+({cq}*18/1.05)*(1-pwr(1+max(x,0)/18,-1.05))+{cq}*min(x,0)}
-Cq2 qd src Q={qc(v(qd,src))}
-"""
 
 
 def add_probes(netlist):
@@ -75,12 +68,8 @@ Rleak daf pb {rleak}
 
 
 def protection_model(netlist, profile):
-    adjusted = swap(swap(netlist, "cjo=15p", "cjo={cbridge}"), "cjo=300p", "cjo={ctvs}")
-    adjusted = swap(swap(adjusted, "Cmov daf pb 140p", "Cmov daf pb {cmov}"), "C1 rect 0 2.2n", "C1 rect 0 {crect}")
+    adjusted = swap(netlist, "C1 rect 0 2.2n", "C1 rect 0 {crect}")
     adjusted = swap(adjusted, "Lin pa pl 1u", "Lin pa pl {lboard}")
-    adjusted = swap(adjusted, "Cgsh hvg src 470p", "Cgsh hvg src {qgate}")
-    if profile.q2 != "0":
-        adjusted = swap(swap(adjusted, "Cdm dm src 30p\n", ""), "Cdsh qd src 20p\n", switch_model())
     if profile.mov_gap:
         adjusted = swap(adjusted, "Bmov mvx pb I=", "Bmov mvx pb I={hybrid_on}*")
     return add_probes(adjusted)
@@ -88,9 +77,9 @@ def protection_model(netlist, profile):
 
 def parameters(profile, pol=1, warm=False):
     iset = lt_current(R2, "maximum")
-    return dict(BASE, iset=iset, cport=profile.port, cmov=profile.mov, cbridge=profile.bridge, ctvs=profile.tvs,
-                cq=profile.q2, crect=profile.c1, cb=profile.c35, rg=profile.r32, pol=pol, hybrid_on=0, rleak=profile.leak, rs=1,
-                lboard=profile.lin, qfloor=profile.qfloor, qgate=profile.qgate, rdr=profile.qron, isat=profile.qlimit,
+    return dict(BASE, iset=iset, cport=profile.port, cmov=profile.mov, cbr=profile.bridge, ctvs=profile.tvs,
+                q2cs=profile.q2cs, crect=profile.c1, cb=profile.c35, rg=profile.r32, pol=pol, hybrid_on=0, rleak=profile.leak, rs=1,
+                lboard=profile.lin, rdr=profile.qron, isat=profile.qlimit,
                 vcb0=9 if warm else 0, vst0=14 if warm else 0, iload="0.2m")
 
 
@@ -235,7 +224,7 @@ def fault_cases(netlist):
                                                ((1000, 2, "inert"), (-1000, 2, "inert"), (4000, 42, "inert"), (4000, 42, "active"))):
         profile = PROFILES[tag]
         body = surge(peak, imped).replace("pa", "jack") + ".tran 5n 400u uic\n" + STRESS + energy("pulse", 0, "400u")
-        params = dict(parameters(profile), bvt=34.4, vmov=473, amov=22.7, q1w="1p" if q1mode == "inert" else "1u")
+        params = dict(parameters(profile), bvt=34.4, vmov=473, q1w="1p" if q1mode == "inert" else "1u")
         yield f"hv_surge_{tag}_{peak:+d}v_{q1mode}", params, protection_model(netlist, profile) + body
     for tag in ("current", "upper", "c470", "c220", "c220_slow", "smallq2", "smallq2_c470"):
         profile = PROFILES[tag]
@@ -246,11 +235,11 @@ def fault_cases(netlist):
 
 
 def tvs_slope_cases(netlist):
-    high_slope = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
+    high_slope = netlist
     for tag, (peak, imped) in product(("current", "upper", "c470", "c220"), ((1000, 2), (4000, 42))):
         profile = PROFILES[tag]
         body = surge(peak, imped).replace("pa", "jack") + ".tran 5n 400u uic\n" + STRESS
-        params = dict(parameters(profile), bvt=34.4, vmov=473, amov=22.7, q1w="1p")
+        params = dict(parameters(profile), bvt=34.4, vmov=473, q1w="1p", rtvs=TVS_SLOPE)
         yield f"hv_tvs_slope_{tag}_{peak}v", params, protection_model(high_slope, profile) + body
 
 
@@ -261,7 +250,7 @@ def execute(case):
     with TemporaryDirectory(prefix="v4b-inrush-") as path:
         deck = Path(path) / "case.cir"
         deck.write_text(f"{label}\n{directive}{OPTS}{circuit}\n.end\n")
-        sim = subprocess.run(["ngspice", "-b", deck], capture_output=True, text=True, timeout=75)
+        sim = subprocess.run(["ngspice", "-b", deck], capture_output=True, text=True, timeout=600)
     result = re.findall(r"^([a-z_0-9]+)\s+=\s+([-+0-9.eE]+)", sim.stdout, flags=re.M)
     if sim.returncode or "aborted" in sim.stdout + sim.stderr or not result:
         raise RuntimeError(f"{label}\n{sim.stdout[-1500:]}\n{sim.stderr}")

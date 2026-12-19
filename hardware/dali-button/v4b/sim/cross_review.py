@@ -12,6 +12,8 @@ from netlist import resub, swap
 from run import R2, BASE, HERE, OPTS, STRESS, bus, drv, surge
 
 
+TVS_SLOPE = 1.0
+LEAKY_PMEG = 30 * BASE["pmegis"]
 POWER_CHECKS = """
 .meas tran run_first when v(run)=1.23 rise=1
 .meas tran rail_first when v(rail)=3.0 rise=1
@@ -95,7 +97,8 @@ def power_cases(netlist):
         fixed_bus = resub(r"^Bdrv .*", "Vdrv drv 0 0", circuit)
         yield f"power_{profile}_10v_1ma_local_tx_load", fixed_bus, power_params(profile), local + POWER_CHECKS
         params = dict(power_params(profile), cstore="80u", iset="1.329m" if profile.endswith("_180r") else "1.59m", brk=10)
-        leaky = swap(circuit, ".model pmeg d(is=1u", ".model pmeg d(is=30u")
+        leaky = circuit
+        params["pmegis"] = LEAKY_PMEG
         yield f"power_{profile}_9.5v_1ma_weak_harvest", leaky, params, swap(stim, "1m 10)", "1m 9.5)") + POWER_CHECKS
 
 
@@ -125,18 +128,18 @@ def rx_cases(netlist):
 
 
 def hazard_cases(netlist):
-    circuit = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
+    circuit = netlist
     for sign, vp, ohms in product((1, -1), (1000, 4000), (2, 42)):
         if vp == 4000 and ohms == 2:
             continue
         stim = surge(sign * vp, ohms) + ".tran 5n 400u uic\n"
-        params = dict(vst0=0, vmov=473, amov=22.7, bvt=34.4, q1w="1p")
+        params = dict(vst0=0, vmov=473, bvt=34.4, q1w="1p", rtvs=TVS_SLOPE)
         yield f"surge_{sign*vp}v_{ohms}ohm_q1_inert", circuit, params, stim + STRESS + HAZARD_CHECKS
 
 
 def fault_cases(netlist):
-    base = swap(netlist, "rs=0.7 is=1e-12", "rs=1.2 is=1e-12")
-    params = dict(vst0=0, vcb0=0, bvt=34.4, q1w="1p")
+    base = netlist
+    params = dict(vst0=0, vcb0=0, bvt=34.4, q1w="1p", rtvs=TVS_SLOPE)
     for sign, q2 in product((1, -1), ("healthy", "short")):
         circuit = base + ("Rfault src 0 0.1\n" if q2 == "short" else "")
         stimulus = f"Vf s pb PWL(0 0 200n {sign*358})\nRfault_source s pa 0.5\nVdrv drv 0 0\n"

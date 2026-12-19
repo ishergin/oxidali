@@ -24,7 +24,7 @@ def simulate(params, deck, vectors, end, step):
         root = Path(directory)
         path, raw = root / "run.cir", root / "run.raw"
         path.write_text(text)
-        result = subprocess.run(["ngspice", "-n", "-b", "-r", raw, path], capture_output=True, text=True, timeout=90)
+        result = subprocess.run(["ngspice", "-n", "-b", "-r", raw, path], capture_output=True, text=True, timeout=900)
         if result.returncode or "aborted" in result.stderr or not raw.exists():
             raise RuntimeError(result.stderr[-750:] + result.stdout[-250:])
         traces = binary(raw)

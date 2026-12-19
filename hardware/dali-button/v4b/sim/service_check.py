@@ -5,6 +5,7 @@ from pathlib import Path
 import run
 
 HERE = Path(__file__).parent
+CUTOFF_ROWS = 156
 
 
 def rows(name, count):
@@ -42,14 +43,14 @@ def recovery():
 
 
 def pulse():
-    cases = rows("cutoff.csv", 108)
+    cases = rows("cutoff.csv", CUTOFF_ROWS)
     values = []
     for r in (0.56, run.BASE["rs"]):
-        subset = [x for x in cases if float(x["ohm"]) == r and x["coss"] == "charge"]
-        check(len(subset) == 30, "cutoff charge comparison")
+        subset = [x for x in cases if float(x["ohm"]) == r]
+        check(len(subset) == CUTOFF_ROWS // 2, "cutoff source comparison")
         values.append([max(float(x[k]) for x in subset) for k in ("p_q2", "e_q2")])
     check(all(a > b for a, b in zip(*values)), "cutoff stress regression")
-    print("cutoff.csv 108 comparisons, charge-model Q2 peak W and energy J", values)
+    print(f"cutoff.csv {CUTOFF_ROWS} comparisons, Q2 peak W and energy J", values)
 
 
 def timing():

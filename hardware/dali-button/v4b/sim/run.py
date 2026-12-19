@@ -4,16 +4,20 @@ import re
 import subprocess
 import sys
 
+from netlist import RELTOL_STEPS, tolerance_variants
+
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / "out"
 HALF = 416.7e-6
 R2 = 120
 BUDGET_MA = 3.0
-BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, bvt=33, vmov=430, amov=18.4, isat=9.6, rdr=1.0, vthh=3.0,
-            rs=1.0, rstr="990k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="330k", cbe="220p", bfq=150, q1w="1u", vth=2.0,
+BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, vz27=27, bvt=32.75, bvt24=28.1, vmov=430, isat=9.6, rdr=1.0, vthh=3.0,
+            rs=1.0, rstr="990k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="330k", cbe="220p", bfq=240, q1w="1u", vth=2.0,
             c33="220p", c14="330p", r8="4.7k", cc="200n", rdrv=40, rpd="2.2k", vg0=0, iset="2.085m", vst0=13, iload="1m",
-            rleg="330k", rn="47k", vref=0.7133)
-OPTS = ".options method=gear reltol=1m abstol=1n vntol=10u gmin=1e-11\n"
+            rleg="330k", rn="47k", vref=0.7133, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
+            isbat=4.44e-8, zleak=1, tvsleak=1, nmov=34.8, kmov=80.8, bmov=10.68, imov=0.362, hmov=7.65, tcmov=-5e-4,
+            icb="50p", q1ron="36m", cs=1, vos=0, ltrk="15n", ltvs="8n", q2ilk=1, q2cs=1, q2igs=0, q2gd=0.5)
+OPTS = ".options method=gear reltol=1m abstol=1n vntol=10u gmin=1e-12\n"
 STRESS = """
 .meas tran i_in_pk max par('abs(i(Vif))')
 .meas tran v_qhv_pk max par('-v(src)')
@@ -138,7 +142,7 @@ def surge_cases():
     sur = [("v_rect_pk", 0, 40), ("v_u1_pk", 0, 40), ("v_qhv_pk", 0, 885), ("e_qhv_all", 0, 1.5e-3),
            ("e_mov_all", 0, 28), ("i_tvs_pk", 0, 8.8), ("i_rx_neg_bound", 0, 1e-4)]
     for vp, rs in ((1000, 42), (2000, 42), (4000, 42), (1000, 2)):
-        for tag, kw in (("empty", dict(vst0=0)), ("worst", dict(vst0=0, vmov=473, amov=22.7, bvt=34.4, isat=14, vthh=2.5))):
+        for tag, kw in (("empty", dict(vst0=0)), ("worst", dict(vst0=0, vmov=473, bvt=34.4, isat=14, vthh=2.5))):
             out.append(dict(name="surge_%dV_%dohm_%s" % (vp, rs, tag), params=kw, checks=sur,
                             body=surge(vp, rs) + OPTS + ".tran 5n 400u uic\n" + STRESS + energy("all", 0, "400u")))
     out.append(dict(name="spike_35V_100us_at_10V", params=dict(vst0=6, vcb0=8.5),
@@ -222,6 +226,19 @@ def write_deck(case):
 
 
 def run_deck(path):
+    original = path.read_text()
+    for reltol, text in tolerance_variants(original):
+        path.write_text(text)
+        vals = run_once(path)
+        if not vals["_aborted"]:
+            break
+    path.write_text(original)
+    if reltol != RELTOL_STEPS[0]:
+        vals["reltol_m"] = float(reltol[:-1])
+    return vals
+
+
+def run_once(path):
     res = subprocess.run(["ngspice", "-b", path.name], cwd=OUT, capture_output=True, text=True)
     vals = {}
     for line in res.stdout.splitlines():

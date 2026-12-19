@@ -7,8 +7,11 @@ import sys
 from tempfile import TemporaryDirectory
 
 import fault_screen as fs
-from netlist import swap
 import run
+
+TEMPS = (-20, 25, 85)
+RETRY_RELTOL = (1, 0.9, 0.8, 1.2, 0.7, 1.5)
+ROOM = 25
 
 
 def source(phase, mode, slew):
@@ -17,12 +20,8 @@ def source(phase, mode, slew):
     return stim.replace("Vdrv drv 0 0", f"Vdrv drv 0 {5 if mode == 'tx' else 0}")
 
 
-def schematic(curved):
-    board = (fs.HERE / "board.inc").read_text()
-    if curved:
-        board = swap(board, "Cdsh qd src 20p", "Cdsh qd src Q={7p*v(qd,src)+45.2n*tanh(v(qd,src)/12.77)}")
-        board = swap(board, "Cdm dm src 30p", "Cdm dm src 1p")
-    return board
+def schematic(temp):
+    return (fs.HERE / "board.inc").read_text() + f".temp {temp}\n"
 
 
 def metrics(stop):
@@ -42,35 +41,35 @@ def metrics(stop):
 
 
 def evaluate(case):
-    rs, mode, phase, curved, slew = case
+    rs, mode, phase, temp, slew = case
     warm = mode != "cold"
     params = run.BASE | dict(
         rs=rs, bvt=34.4, vst0=13 * warm, vcb0=9.5 * warm, vg0=5 * (mode == "tx"), vthh=2.5, isat=14, bfq=100
     )
-    title = f"253V {rs} {mode} {phase} {curved} {slew}"
-    deck = title + "\n.param " + " ".join(f"{k}={v}" for k, v in params.items()) + "\n"
-    deck += schematic(curved) + source(phase, mode, slew) + run.OPTS + metrics("120u")
-    deck += ".tran 20n 120u 0 20n uic\n.end\n"
-    with TemporaryDirectory(prefix="db4b-cutoff-") as path:
-        cir = Path(path) / "pulse.cir"
-        cir.write_text(deck)
-        proc = subprocess.run(["ngspice", "-b", str(cir)], text=True, capture_output=True, timeout=35)
-    values = dict(fs.RESULT.findall(proc.stdout.lower()))
-    if proc.returncode or "aborted" in proc.stderr or len(values) != 11:
-        raise RuntimeError(title + str(values)[:500] + proc.stderr[-250:])
-    return dict(
-        ohm=rs, initial=mode, degrees_from_crest=phase, coss="charge" if curved else "flat", ramp_s=slew, **values
-    )
+    title = f"253V {rs} {mode} {phase} {temp} {slew}"
+    for reltol in RETRY_RELTOL:
+        deck = title + "\n.param " + " ".join(f"{k}={v}" for k, v in params.items()) + "\n"
+        deck += schematic(temp) + source(phase, mode, slew) + run.OPTS.replace("reltol=1m", f"reltol={reltol}m")
+        deck += metrics("120u") + ".tran 20n 120u 0 20n uic\n.end\n"
+        with TemporaryDirectory(prefix="db4b-cutoff-") as path:
+            cir = Path(path) / "pulse.cir"
+            cir.write_text(deck)
+            proc = subprocess.run(["ngspice", "-b", str(cir)], text=True, capture_output=True, timeout=300)
+        values = dict(fs.RESULT.findall(proc.stdout.lower()))
+        if not (proc.returncode or "aborted" in proc.stderr or len(values) != 11):
+            return dict(ohm=rs, initial=mode, degrees_from_crest=phase, temp_c=temp, ramp_s=slew, reltol_m=reltol,
+                        **values)
+    raise RuntimeError(title + str(values)[:500] + proc.stderr[-250:])
 
 
 def cases():
     for rs in (0.56, run.BASE["rs"]):
         for mode in ("cold", "idle", "tx"):
             for phase in range(0, 360, 45):
-                for curved in (False, True):
-                    yield rs, mode, phase, curved, fs.CONNECT_TIME
+                for temp in TEMPS:
+                    yield rs, mode, phase, temp, fs.CONNECT_TIME
             for phase in (0, 180):
-                yield rs, mode, phase, True, 50e-6
+                yield rs, mode, phase, ROOM, 50e-6
 
 
 if __name__ == "__main__":

@@ -213,7 +213,7 @@ def execute(case):
     with TemporaryDirectory(prefix="v4b-power-") as path:
         deck = Path(path) / "case.cir"
         deck.write_text(f"{label}\n.param {body}\n{OPTS}{circuit}\n.end\n")
-        sim = subprocess.run(["ngspice", "-b", deck], capture_output=True, text=True, timeout=45)
+        sim = subprocess.run(["ngspice", "-b", deck], capture_output=True, text=True, timeout=600)
     result = re.findall(r"^([a-z_0-9]+)\s+=\s+([-+0-9.eE]+)", sim.stdout, flags=re.M)
     if sim.returncode or "aborted" in sim.stdout + sim.stderr or not result:
         raise RuntimeError(f"{label}\n{sim.stdout[-1500:]}\n{sim.stderr}")

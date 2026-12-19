@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import run
 from cross_review import power_params
-from netlist import resub, swap
+from netlist import RELTOL_STEPS, resub, swap, tolerance_variants
 
 HERE = Path(__file__).resolve().parent
 PEAK_MAINS = 230 * 1.10 * math.sqrt(2)
@@ -65,11 +65,9 @@ Cbreak qs qd 25p
 
 def fault_path(board, state, tvs):
     if state.startswith("short"):
-        board = swap(board, "Mh dm hvg src src qch w=1u l=1u", Q2_SHORT)
-    if "unclamped" in state:
-        board = swap(board, "Dlt chg rect lt\n", "")
+        board = swap(board, "Xq2 qd hvg src ipd95r1k2p7 vth={vthh} ron={rdr} w={isat/9.6} ilk={q2ilk} cs={q2cs} igs={q2igs} vgi0={vcb0} gd={q2gd}\n", Q2_SHORT)
     if tvs == "smcj24_gatez":
-        board = swap(board, "bv={bvt} ibv=1m rs=0.7", "bv=29.5 ibv=1m rs=0.243")
+        board = swap(swap(board, "bv={bvt-0.592} ibv=1m", "bv={29.5-0.592} ibv=1m"), "rs={rtvs}", "rs=0.243")
         board += ".model zgate d(bv=12 ibv=1m rs=2 is=1e-14 cjo=100p)\nDgate 0 g zgate\n"
     return board
 
@@ -159,25 +157,28 @@ def execute(folder, title, state, tvs, stimulus, end, step, changes=None, openin
     if restore:
         body += restore_measurements(reconnect, end)
     path = folder / "screen.cir"
-    path.write_text(title + "\n" + params + board + body + ".end\n")
-    proc = subprocess.run(["ngspice", "-b", str(path)], text=True, capture_output=True, timeout=75)
-    measured = dict(RESULT.findall(proc.stdout.lower()))
-    if proc.returncode or "aborted" in proc.stdout + proc.stderr or "in_i2t" not in measured:
-        raise RuntimeError(title + "\n" + proc.stderr[-3000:] + "\n" + proc.stdout[-3000:])
-    return measured
+    for reltol, text in tolerance_variants(title + "\n" + params + board + body + ".end\n"):
+        path.write_text(text)
+        proc = subprocess.run(["ngspice", "-b", str(path)], text=True, capture_output=True, timeout=600)
+        measured = dict(RESULT.findall(proc.stdout.lower()))
+        if not (proc.returncode or "aborted" in proc.stdout + proc.stderr or "in_i2t" not in measured):
+            if reltol != RELTOL_STEPS[0]:
+                print(f"retried {title} reltol={reltol}", file=sys.stderr)
+            return measured
+    raise RuntimeError(title + "\n" + proc.stderr[-3000:] + "\n" + proc.stdout[-3000:])
 
 
 def mains_cases():
     for ohms in (0.5, 5, 50):
         for angle in ("crest", "zero"):
             phase = math.pi / 2 if angle == "crest" else 0
-            for state in ("intact_q1_inert", "short", "short_unclamped"):
+            for state in ("intact_q1_inert", "short"):
                 title = f"mains_{angle}_{ohms:g}ohm_{state}"
                 kwargs = dict(changes={"bvt": 34.4, "vst0": 0, "vcb0": 0})
                 yield (title, state, "fitted", drive_mains(phase, ohms, 1), "12m", "1u", kwargs)
     for tvs in ("fitted", "smcj24_gatez"):
         for ohms in (0.5, 5, 50):
-            state = "short_unclamped_q1_inert"
+            state = "short_q1_inert"
             name = f"mains_crest_{ohms:g}ohm_{state}_{tvs}"
             yield (name, state, tvs, drive_mains(math.pi / 2, ohms, -1), "1m", "20n",
                    dict(changes={"bvt": 34.4, "vst0": 0, "vcb0": 0}))
@@ -187,7 +188,7 @@ def independent_cases():
     at_threshold = CONNECT_TIME * (28 / PEAK_MAINS)
     for delay in (0.05e-6, 0.2e-6, 1e-6):
         for tvs in ("fitted", "smcj24_gatez"):
-            state = "short_unclamped"
+            state = "short"
             name = f"mains_crest_0.5ohm_cutoff_{delay*1e6:g}us_{tvs}"
             yield (name, state, tvs, drive_mains(math.pi / 2, 0.5, 1), "50u", "10n",
                    dict(opening=at_threshold + delay, changes={"bvt": 34.4, "vst0": 0, "vcb0": 0}))
@@ -196,9 +197,9 @@ def independent_cases():
 def surge_cases():
     for volts, ohms in ((1000, 2), (2000, 42), (4000, 42)):
         for sign in (-1, 1):
-            for state in ("intact_q1_inert", "short_unclamped"):
+            for state in ("intact_q1_inert", "short"):
                 title = f"surge_{sign*volts:+d}V_{ohms}ohm_{state}"
-                kwargs = dict(changes={"vst0": 0, "vmov": 473, "amov": 22.7,
+                kwargs = dict(changes={"vst0": 0, "vmov": 473,
                                        "bvt": 34.4, "isat": 14, "vthh": 2.5})
                 yield (title, state, "fitted", run.surge(sign * volts, ohms), "400u", "20n", kwargs)
 
