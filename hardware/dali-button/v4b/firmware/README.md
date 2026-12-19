@@ -166,6 +166,16 @@ held the bus. These replay figures use the production state machine behind
 sampled SPICE feedback. The model simplifies PA0, the powered translator,
 and lumped line loading. [CSV results](spice-replay.csv), [waveforms](spice-replay.svg).
 
+The Renode runs execute four million instructions per second. A
+Cortex-M0+ on the 2.097 MHz MSI executes fewer than 2.1 million, and with
+`PerformanceInMips 2` in `emulate_tx.py` the image sends no frame and
+counts one fault: a TIM2 interrupt runs the whole state machine and
+outlasts a 417 µs half bit. Transmission on the board is unproven until
+the interrupt path is shortened or the clock raised and the run passes at
+the rate of the hardware. Renode also returns the timer count without the
+time the code spends between reading CNT and writing a compare register,
+so a deadline closer than that distance is not exercised either.
+
 The power estimate for a 2 MHz Sleep MCU starts near 84 µA typical under
 datasheet test conditions before peripherals, interrupts, ADC, NFC and
 conversion losses. Firmware must be measured with debug detached, at the
