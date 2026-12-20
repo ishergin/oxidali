@@ -699,9 +699,9 @@
   }
  },
  "Q3": {
-  "value": "MMBT3904",
-  "lcsc": "C20526",
-  "mpn": "MMBT3904(RANGE:100-300)",
+  "value": "BC847B",
+  "lcsc": "C57668",
+  "mpn": "BC847B,215",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -712,9 +712,9 @@
   }
  },
  "Q4": {
-  "value": "MMBT3904",
-  "lcsc": "C20526",
-  "mpn": "MMBT3904(RANGE:100-300)",
+  "value": "BC847B",
+  "lcsc": "C57668",
+  "mpn": "BC847B,215",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -725,9 +725,9 @@
   }
  },
  "Q5": {
-  "value": "MMBT3904",
-  "lcsc": "C20526",
-  "mpn": "MMBT3904(RANGE:100-300)",
+  "value": "BC847B",
+  "lcsc": "C57668",
+  "mpn": "BC847B,215",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -1098,9 +1098,9 @@
   }
  },
  "R37": {
-  "value": "330kΩ",
-  "lcsc": "C25778",
-  "mpn": "0402WGF3303TCE",
+  "value": "47kΩ",
+  "lcsc": "C25792",
+  "mpn": "0402WGF4702TCE",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
