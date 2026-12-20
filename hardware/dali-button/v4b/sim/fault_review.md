@@ -13,11 +13,11 @@ The model applies 50 Hz to both DALI terminals, with Q2 intact, at the chosen cr
 | Prior state | Misconnection, then restore | AP63203 | AP63200 |
 | --- | --- | ---: | ---: |
 | Cold | 1 s at 230 V RMS negative crest, 16 V DALI | 52.7 ms to 3.0 V | 52.2 ms to 3.0 V |
-| Cold | 1 s at 253 V RMS positive crest, 10 V DALI | 64.6 ms to 3.0 V | 62.9 ms to 3.0 V |
+| Cold | 1 s at 253 V RMS positive crest, 10 V DALI | 60.0 ms to 3.0 V | 58.3 ms to 3.0 V |
 | Powered | Either 1 s exposure | 3.27 V at disconnect | 3.30 V at disconnect |
 | Powered | 5 s at 253 V RMS positive crest, 10 V DALI | 3.27 V at disconnect | 3.30 V at disconnect |
 
-All ten recovery cases produce a modeled TX low of 2.96 V and matching RX echo on one half-bit 0.5 s after DALI returns. The cold cases leave 1.50–2.37 V on the modeled rail at mains disconnect. The powered cases show regulated rail voltage at mains disconnect, including after five seconds. Verify MCU and output-enable behavior during the fault and any reset. Q2 reaches up to 555 V, in the powered cases, and 107 W modeled peak dissipation. The U1 differential proxy reaches 11.97 V. The R34–R36 detector string dissipates about 53 mW per resistor at 253 V RMS. The simulation retains intact device parameters throughout and measures one post-fault half-bit. Temperature rise, reset behavior, communication and component damage require independent evidence.
+All ten recovery cases produce a modeled TX low of 2.96 V and matching RX echo on one half-bit 0.5 s after DALI returns. The cold cases leave 1.50–2.37 V on the modeled rail at mains disconnect. The powered cases show regulated rail voltage at mains disconnect, including after five seconds. Verify MCU and output-enable behavior during the fault and any reset. Q2 reaches up to 597 V, in the powered cases, and 138 W modeled peak dissipation. The U1 differential proxy reaches 12.34 V. The R34–R36 detector string dissipates about 53 mW per resistor at 253 V RMS. The simulation retains intact device parameters throughout and measures one post-fault half-bit. Temperature rise, reset behavior, communication and component damage require independent evidence.
 
 ## Shorted cutoff and mitigation screens
 
@@ -25,16 +25,16 @@ All ten recovery cases produce a modeled TX low of 2.96 V and matching RX echo o
 | --- | ---: | ---: | ---: | ---: |
 | Fitted D1, 0.5 Ω source, Q1 channel inert | 66.35 V | 20.45 V | 26.84 A | 0.077 µs |
 | Fitted D1, 5 Ω source, Q1 channel inert | 66.01 V | 20.10 V | 26.55 A | 0.080 µs |
-| Fitted D1, 50 Ω source, Q1 channel inert | 41.66 V | 13.13 V | 5.77 A | 0.170 µs |
+| Fitted D1, 50 Ω source, Q1 channel inert | 41.66 V | 13.13 V | 5.77 A | 0.169 µs |
 | SMCJ24-class + 12 V Q1 gate clamp, 0.5 Ω source, Q1 channel inert | 59.58 V | 12.16 V | 60.41 A | 0.173 µs |
 | SMCJ24-class + 12 V Q1 gate clamp, 5 Ω source, Q1 channel inert | 46.16 V | 12.10 V | 32.90 A | 0.202 µs |
-| SMCJ24-class + 12 V Q1 gate clamp, 50 Ω source, Q1 channel inert | 33.68 V | 10.60 V | 5.93 A | No crossing |
+| SMCJ24-class + 12 V Q1 gate clamp, 50 Ω source, Q1 channel inert | 33.67 V | 10.59 V | 5.93 A | No crossing |
 
 The Q2-short model uses 20 mΩ drain-to-source, leaves R28 in series and applies a 200 ns crest connection at the selected source resistance with 1 µH of input inductance. The zero-crossing trials at 0.5, 5 and 50 Ω also exceed 40 V, after about 0.57, 0.75 and 2.90 ms with Q1 present. At 0.5 Ω and with Q1 inert, the 0.24/0.62 A²s comparison markers occur about 69/179 µs after application, already after the U1 and gate limits are exceeded. A positive-crest case with Q1 present conducts 68.5 A through a bridge leg and dissipates 4.6 kW peak in modeled R28. Results beyond component ratings are stress indicators. The improved TVS screen uses an upper-knee 29.5 V approximation with 0.243 Ω dynamic resistance and a 12 V gate clamp. In the adverse case the stronger TVS lowers RECT voltage by carrying substantially more current.
 
 An ideal secondary cutoff is a comparison with imposed detection and switching time. It does not address fault energy by itself. A real design needs coordinated current limiting, cutoff delay and inductive turn-off analysis.
 
-In the intact ±4 kV / 42 Ω stress test with Q1 channel inert, F1 peaks at 67.6 A, the bridge at 7.56 A forward per leg and bridge reverse stress at 936 V. Q2 reaches 906 V, D1 reaches 8.94 A, the U1 proxy reaches 47.89 V and RV1 absorbs 2.60 J. The 1 kV / 2 Ω U1 proxy is lower at 44.33 V; both exceed the ±40 V U1 rating. With Q2 short, the +4 kV case gives 85.6 A in the bridge and 66.43 V across the U1 proxy.
+In the intact ±4 kV / 42 Ω stress test with Q1 channel inert, F1 peaks at 67.6 A, the bridge at 9.34 A forward per leg and bridge reverse stress at 936 V. Q2 reaches 907 V, D1 reaches 9.44 A, the U1 proxy reaches 47.89 V and RV1 absorbs 2.60 J. The 1 kV / 2 Ω U1 proxy is lower at 44.35 V; both exceed the ±40 V U1 rating. With Q2 short, the +4 kV case gives 85.6 A in the bridge and 66.43 V across the U1 proxy.
 
 The [62-case baseline](results.csv) has 415 checks at R2 = 120 Ω. The 46-case additional sweep reuses it and measures current through each bridge leg separately from current through F1. The model separately disables Q1 channel conduction to avoid relying on inadvertent turn-on as a clamp. The LT3092 model has no internal clamp path, so nothing inside U1 limits the differential. The reported U1 differential is RECT to CHARGE, a proxy for the actual LT3092 IN-to-OUT and IN-to-SET stresses. U1 is rated ±40 V across these pin pairs. Q1 is rated ±20 V gate to source. [LT3092 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/lt3092.pdf#page=2) · [Toshiba Q1 datasheet](https://toshiba.semicon-storage.com/info/docget.jsp?did=35714&prodName=SSM3K341R)
 
