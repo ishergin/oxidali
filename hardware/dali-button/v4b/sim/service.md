@@ -10,19 +10,19 @@ The [156 short cases](cutoff.csv) compare the two shunts at 253 V, through 0.5 �
 
 | Maxima over each group | R28 = 0.56 Ω | R28 = 1 Ω |
 |---|---:|---:|
-| Q2 port power | 991.28 W | 198.04 W |
-| Positive port energy over first 120 µs | 243.75 µJ | 204.78 µJ |
-| Q2 port current | 10.952 A | 8.075 A |
-| R28 peak power | 64.58 W | 61.16 W |
-| R28 energy | 50.03 µJ | 33.28 µJ |
+| Q2 port power | 657.06 W | 142.71 W |
+| Positive port energy over first 120 µs | 242.61 µJ | 203.89 µJ |
+| Q2 port current | 10.102 A | 7.390 A |
+| R28 peak power | 54.95 W | 51.26 W |
+| R28 energy | 49.06 µJ | 32.51 µJ |
 
-Verify repetitive and single-pulse resistor limits, Q3 pulse current (up to 189 mA in this sweep), MOSFET SOA, actual gate amplitude and overshoot over temperature and production spread. Check the full simultaneous trajectories. Separate column maxima occur at different times. [Infineon IPD95R1K2P7](https://www.infineon.com/assets/row/public/documents/24/49/infineon-ipd95r1k2p7-datasheet-en.pdf#page=5) · [R28 ordering reference](https://jlcpcb.com/partdetail/18616-1206W4F100KT5E/C17928)
+Verify repetitive and single-pulse resistor limits, Q3 pulse current (up to 176 mA in this sweep), MOSFET SOA, actual gate amplitude and overshoot over temperature and production spread. Check the full simultaneous trajectories. Separate column maxima occur at different times. [Infineon IPD95R1K2P7](https://www.infineon.com/assets/row/public/documents/24/49/infineon-ipd95r1k2p7-datasheet-en.pdf#page=5) · [R28 ordering reference](https://jlcpcb.com/partdetail/18616-1206W4F100KT5E/C17928)
 
 ## Sixty seconds and return to DALI
 
 The [four full-duration simulations](mains.csv) use the averaged buck with 88 µF STORE, 0.30 mA additional regulated load and 100 nF of line capacitance. The cold run applies negative crest, 230 V then 16 V DALI. The other starts powered with 13 V STORE, applies positive crest, 253 V then 10 V DALI. DALI returns 10 ms after disconnection. The 60 µs maximum timestep is used for the whole-duration study, with adaptive stepping at transients. For fast edges also consult the 20 ns connection sweep and [shorter fault cases](fault_results.csv).
 
-- In the last 40 ms of mains, the maximum Q2 gate-source voltage is 0.502 V. The maximum average per-element power is 21.3 mW in the startup chain, 53.4 mW in the detection chain and 27.0 mW in the receiver chains. Average modeled MOV loss is up to 11.5 mW. Thermal runaway, arcing, fusing and wear are absent from the simulation.
+- In the last 40 ms of mains, the maximum Q2 gate-source voltage is 0.494 V. The maximum average per-element power is 21.3 mW in the startup chain, 53.4 mW in the detection chain and 27.0 mW in the receiver chains. Average modeled MOV loss is up to 11.5 mW. Thermal runaway, arcing, fusing and wear are absent from the simulation.
 - The RX return and sensing paths still conduct. STORE reaches 23.34–23.39 V near the D7 clamp. The rail can stay up or start during miswiring. Check D7 tolerance and current, the ADC divider and [U2's 28 V supply limit](https://www.analog.com/en/products/max16052.html). Never rely on firmware or an unpowered MCU for insulation or blocking.
 - A forced 16-bit 0x01A0 stimulus after 0.95 s tests the analog path. It is independent of the MCU interlocks. All 34 RX half-bit samples agree per run. Low at J1 is at most 2.958 V. The minimum regulated rail during the final 100 ms is 3.292 V fixed or 3.321 V adjustable.
 - The [eight residual-charge cases](residual.csv) independently initialize STORE at 24 V and use a 100 ms 253 V exposure. At 0.95 s after DALI return, STORE remains above the TX inhibit threshold. It falls through 21 V after 1.166–1.194 s at 88 µF and 2.339–2.396 s at 176 µF. The later test frame at 9 s has matching echo in all eight. These timings depend on load and initial state. The production image also requires valid clock, ADC and arbitration. The injected frame is a diagnostic, not the first actual firmware TX.

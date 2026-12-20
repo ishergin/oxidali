@@ -1,6 +1,6 @@
 # V4B input inrush and hot-plug review
 
-The 38 mm build uses R2 = 120 Ω, R28 = 1 Ω, C1 = 2.2 nF, the 07D431K MOV, MDD ABS10 and IPD95R1K2P7. The whole-board target is 3 mA at J1 during startup. Across the selected temperature and tolerance cases, [controlled ramps](current_budget.csv) of 50 µs stay at 2.871 mA or below through 70 ms, and six 30 µs cases at 22.5 V exceed the target, up to 3.266 mA at 85 °C reversed. Fast connection remains an open electrical limit. The controlled-ramp result is conditional on the applied waveform and cannot be extended to arbitrary bus contacts or signal transitions.
+The 38 mm build uses R2 = 120 Ω, R28 = 1 Ω, C1 = 2.2 nF, the 07D431K MOV, MDD ABS10 and IPD95R1K2P7. The whole-board target is 3 mA at J1 during startup. Across the selected temperature and tolerance cases, [controlled ramps](current_budget.csv) of 50 µs stay at 2.873 mA or below through 70 ms, and six 30 µs cases at 22.5 V exceed the target, up to 3.266 mA at 85 °C reversed. Fast connection remains an open electrical limit. The controlled-ramp result is conditional on the applied waveform and cannot be extended to arbitrary bus contacts or signal transitions.
 
 ## What the current probe measures
 
@@ -22,8 +22,8 @@ Positive peak at J1 for the retained component values and 22.5 V applied ramps. 
 | Applied rise | Cold nominal | Cold high sensitivity | 5 ms interruption, high sensitivity |
 | ---: | ---: | ---: | ---: |
 | 0.1 µs | 496 mA | 619 mA | — |
-| 1 µs | 49.0 mA | 74.4 mA | — |
-| 10 µs | 5.71 mA | 6.98 mA | 7.58 mA |
+| 1 µs | 49.0 mA | 74.3 mA | — |
+| 10 µs | 5.71 mA | 6.98 mA | 7.59 mA |
 | 20 µs | 3.48 mA | 4.18 mA | 3.86 mA |
 | 30 µs | 2.70 mA | 3.25 mA | 2.69 mA |
 | 40 µs | 2.24 mA | 2.77 mA | 2.11 mA |
@@ -33,13 +33,13 @@ Positive peak at J1 for the retained component values and 22.5 V applied ramps. 
 | 1 ms | 0.11 mA | 0.18 mA | 0.42 mA |
 | 5 ms | 2.68 mA | 2.77 mA | 0.37 mA |
 
-These measurements cover the first transition and at least 1.2 ms. For shorter ramps, Q2 subsequently reaches 4.2 V gate drive after about 5.57 ms at 22.5 V and 15.17 ms at 10 V. Through 70 ms the 22.5 V baseline and upper models give 2.67–2.68 and 2.74–2.77 mA peaks after 1 ms and late averages of 2.26 and 2.34 mA. At 10 V the later upper peak is 2.26 mA. The cold 0.1 µs baseline delivers 40.5 nC in 1 µs and 131 nC in 1 ms. A separate [stress sweep](current_budget.py) adds temperature, resistor drift and a widened LT3092 offset allocation and reaches 3.266 mA over the controlled cases. At 22.5 V and 85 °C the board charges at 2.39 mA and peaks at 2.87 mA after the edge.
+These measurements cover the first transition and at least 1.2 ms. For shorter ramps, Q2 subsequently reaches 4.2 V gate drive after about 5.58 ms at 22.5 V and 15.18 ms at 10 V. Through 70 ms the 22.5 V baseline and upper models give 2.67–2.68 and 2.74–2.77 mA peaks after 1 ms and late averages of 2.26 and 2.34 mA. At 10 V the later upper peak is 2.26 mA. The cold 0.1 µs baseline delivers 40.5 nC in 1 µs and 131 nC in 1 ms. A separate [stress sweep](current_budget.py) adds temperature, resistor drift and a widened LT3092 offset allocation and reaches 3.266 mA over the controlled cases. At 22.5 V and 85 °C the board charges at 2.39 mA and peaks at 2.87 mA after the edge.
 
 The 100 nF source-side contact model gives 1.186 A peak cold and 0.506 A prebiased. Integrated positive charge over 1 ms is 155 nC and 2.29 µC. See the separate [distributed cable model](linked.md) for 16 V, 10 nF and frame integrity. Source impedance, inductance, contact behavior, line capacitance and probe bandwidth affect the first peak.
 
 ## Design changes evaluated
 
-- **Smaller C1.** At 10 µs, the 470 pF and 220 pF upper cases reach 5.44 and 5.16 mA cold, against 6.98 mA with 2.2 nF. With 220 pF, 5 ms off and 10 µs return, the model reaches 5.42 mA, against 7.58 mA with 2.2 nF. Retain the 2.2 nF value pending surge and immunity tests. [LT3092 limits](https://www.analog.com/media/en/technical-documentation/data-sheets/lt3092.pdf#page=2).
+- **Smaller C1.** At 10 µs, the 470 pF and 220 pF upper cases reach 5.44 and 5.16 mA cold, against 6.98 mA with 2.2 nF. With 220 pF, 5 ms off and 10 µs return, the model reaches 5.42 mA, against 7.59 mA with 2.2 nF. Retain the 2.2 nF value pending surge and immunity tests. [LT3092 limits](https://www.analog.com/media/en/technical-documentation/data-sheets/lt3092.pdf#page=2).
 - **C35 and R32.** Raising them to 47 nF and 470 kΩ with 220 pF C1 delays Q2. The capacitances on the line side still draw current immediately.
 - **Smaller Q2.** The IPD95R2K0P7 estimate still reaches 4.56 mA in its nominal cold 10 µs case. Its greater channel resistance also affects the TX low level.
 - **MOV/GDT.** Even an unignited 5 pF circuit yields 4.85 mA at 10 µs in the upper case. A timed GDT model and protective coordination would be needed before substituting it. [Eaton MOVGT](https://www.eaton.com/content/dam/eaton/products/electronic-components/resources/data-sheet/eaton-movgt-integrated-mov-gdt-device-data-sheet-elx1161-en.pdf#page=2).
