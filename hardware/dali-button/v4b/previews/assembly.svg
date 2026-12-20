@@ -1807,19 +1807,19 @@
 <rect x="564.720" y="267.840" width="40.800" height="21.600" rx="3.5999999999999943" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="585.12" y="283.85" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 585.12 283.85)" text-anchor="middle">C35</text>
 </g>
-<g><title>C36   220pF   CL10C221JB8NNNC   C27675</title>
+<g><title>C36   2.2nF   CL10C222JB8NNNC   C33353</title>
 <rect x="564.720" y="295.920" width="40.800" height="21.600" rx="3.5999999999999943" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="585.12" y="311.93" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 585.12 311.93)" text-anchor="middle">C36</text>
 </g>
-<g><title>R29   330kΩ   HV05W8F3303T5E   C414825</title>
+<g><title>R29   220kΩ   HV05W8F2203T5E   C50670358</title>
 <rect x="416.400" y="347.400" width="50.400" height="32.400" rx="5.400000000000006" fill="#ffc6aa" stroke="#143a43" stroke-width="1"/>
 <text x="441.60" y="370.06" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 441.60 370.06)" text-anchor="middle">R29</text>
 </g>
-<g><title>R30   330kΩ   HV05W8F3303T5E   C414825</title>
+<g><title>R30   220kΩ   HV05W8F2203T5E   C50670358</title>
 <rect x="492.000" y="346.200" width="50.400" height="32.400" rx="5.400000000000006" fill="#ffc6aa" stroke="#143a43" stroke-width="1"/>
 <text x="517.20" y="368.86" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 517.20 368.86)" text-anchor="middle">R30</text>
 </g>
-<g><title>R31   330kΩ   HV05W8F3303T5E   C414825</title>
+<g><title>R31   220kΩ   HV05W8F2203T5E   C50670358</title>
 <rect x="564.000" y="344.280" width="50.400" height="32.400" rx="5.400000000000006" fill="#ffc6aa" stroke="#143a43" stroke-width="1"/>
 <text x="589.20" y="366.94" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 589.20 366.94)" text-anchor="middle">R31</text>
 </g>
@@ -1905,15 +1905,15 @@
 <rect x="369.600" y="765.600" width="21.600" height="40.800" rx="3.6000000000000014" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="385.61" y="786.00" font-size="15.336000000000006" fill="#173747" font-weight="600" transform="rotate(-90 385.61 786.00)" text-anchor="middle">C32</text>
 </g>
-<g><title>Y1   32.768kHz   Q13FC13500004   C32346</title>
+<g><title>Y1   32.768kHz   Q13FC13500002   C48615</title>
 <rect x="355.200" y="643.200" width="36.000" height="76.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="379.66" y="681.60" font-size="19" fill="#173747" font-weight="600" transform="rotate(-90 379.66 681.60)" text-anchor="middle">Y1</text>
 </g>
-<g><title>C39   18pF   CL05C180JB5NNNC   C307443</title>
+<g><title>C39   10pF   CL05C100JB5NNNC   C32949</title>
 <rect x="331.200" y="657.600" width="14.400" height="26.400" rx="2.4000000000000057" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="341.88" y="670.80" font-size="10.224000000000023" fill="#173747" font-weight="600" transform="rotate(-90 341.88 670.80)" text-anchor="middle">C39</text>
 </g>
-<g><title>C40   18pF   CL05C180JB5NNNC   C307443</title>
+<g><title>C40   10pF   CL05C100JB5NNNC   C32949</title>
 <rect x="332.400" y="710.400" width="14.400" height="26.400" rx="2.4000000000000057" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="343.08" y="723.60" font-size="10.224000000000023" fill="#173747" font-weight="600" transform="rotate(-90 343.08 723.60)" text-anchor="middle">C40</text>
 </g>
@@ -2084,11 +2084,11 @@
 <rect x="529.200" y="460.800" width="26.400" height="14.400" rx="2.4000000000000057" fill="#b6ddd7" stroke="#143a43" stroke-width="1"/>
 <text x="542.40" y="471.48" font-size="10.224000000000023" fill="#173747" font-weight="600" transform="rotate(0 542.40 471.48)" text-anchor="middle">R3</text>
 </g>
-<g><title>R4   110k   0603WAF1103T5E   C25805</title>
+<g><title>R4   100k   0603WAF1003T5E   C25803</title>
 <rect x="481.200" y="504.000" width="21.600" height="40.800" rx="3.5999999999999943" fill="#b6ddd7" stroke="#143a43" stroke-width="1"/>
 <text x="497.21" y="524.40" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(-90 497.21 524.40)" text-anchor="middle">R4</text>
 </g>
-<g><title>R5   4M7   0603WAF4704T5E   C23163</title>
+<g><title>R5   3M   0603WAF3004T5E   C23156</title>
 <rect x="454.800" y="501.600" width="21.600" height="40.800" rx="3.5999999999999943" fill="#b6ddd7" stroke="#143a43" stroke-width="1"/>
 <text x="470.81" y="522.00" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(-90 470.81 522.00)" text-anchor="middle">R5</text>
 </g>

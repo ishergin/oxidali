@@ -11,9 +11,10 @@ C12 C13 C15 C17 C19 C20 C21 C22 C23 C25 C26 C27 C28 C29 C31,CL05B104KO5NNNC,C152
 C14,CL10C331JB8NNNC,C1664,1,10,Basic,764165,624006,JLCPCB,764165,1,0.013,0.130,https://jlcpcb.com/partdetail/C1664,https://jlcpcb.com/partdetail/C1664
 C16,CL10C220JB8NNNC,C1653,1,10,Basic,2222804,1738112,JLCPCB,2222804,1,0.0078,0.0780,https://jlcpcb.com/partdetail/C1653,https://jlcpcb.com/partdetail/C1653
 C32,CL10A105KB8NNNC,C15849,1,10,Basic,13000727,9812205,JLCPCB,13000727,1,0.0087,0.0870,https://jlcpcb.com/partdetail/C15849,https://jlcpcb.com/partdetail/C15849
-C33 C36,CL10C221JB8NNNC,C27675,2,20,Extended,76879,64657,JLCPCB,76879,1,0.0069,0.1380,https://jlcpcb.com/partdetail/C27675,https://jlcpcb.com/partdetail/C27675
+C33,CL10C221JB8NNNC,C27675,1,10,Extended,76879,64657,JLCPCB,76879,1,0.0069,0.0690,https://jlcpcb.com/partdetail/C27675,https://jlcpcb.com/partdetail/C27675
+C36,CL10C222JB8NNNC,C33353,1,10,Extended,5438,3817,JLCPCB,5438,1,0.0922,0.9220,https://jlcpcb.com/partdetail/C33353,https://jlcpcb.com/partdetail/C33353
 C35,CL10B223KB8NNNC,C21122,1,10,Basic,1143612,934322,JLCPCB,1143612,1,0.0056,0.0560,https://jlcpcb.com/partdetail/C21122,https://jlcpcb.com/partdetail/C21122
-C39 C40,CL05C180JB5NNNC,C307443,2,20,Extended,157987,151686,JLCPCB,157987,1,0.0086,0.1720,https://jlcpcb.com/partdetail/C307443,https://jlcpcb.com/partdetail/C307443
+C39 C40,CL05C100JB5NNNC,C32949,2,20,Basic,1070853,742384,JLCPCB,1070853,1,0.0049,0.0980,https://jlcpcb.com/partdetail/C32949,https://jlcpcb.com/partdetail/C32949
 C41,CL10C101JB8NNNC,C14858,1,10,Basic,5397760,4594488,JLCPCB,5397760,1,0.0054,0.0540,https://jlcpcb.com/partdetail/C14858,https://jlcpcb.com/partdetail/C14858
 D1,SMAJ28CA,C113964,1,10,Extended,30256,30131,JLCPCB,30256,1,0.0428,0.4280,https://jlcpcb.com/partdetail/C113964,https://jlcpcb.com/partdetail/C113964
 D2,"PMEG4010CEH,115",C193342,1,10,Extended,36497,36285,JLCPCB,36497,1,0.1326,1.3260,https://jlcpcb.com/partdetail/C193342,https://jlcpcb.com/partdetail/C193342
@@ -31,8 +32,8 @@ Q4 Q5,"BC847B,215",C57668,2,20,Extended,446351,445779,JLCPCB,446351,1,0.0082,0.1
 R1,RT0603BRD0724K9L,C136967,1,10,Extended,6480,3693,JLCPCB,6480,1,0.0298,0.2980,https://jlcpcb.com/partdetail/C136967,https://jlcpcb.com/partdetail/C136967
 R2,0603WAF1200T5E,C22787,1,10,Basic,2784010,2354490,JLCPCB,2784010,1,0.0017,0.0170,https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787,https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787
 R3 R14,0402WGF1004TCE,C26083,2,20,Basic,2860874,2283342,JLCPCB,2860874,1,0.001,0.020,https://jlcpcb.com/partdetail/C26083,https://jlcpcb.com/partdetail/C26083
-R4,0603WAF1103T5E,C25805,1,10,Extended,103530,44308,JLCPCB,103530,1,0.0018,0.0180,https://jlcpcb.com/partdetail/C25805,https://jlcpcb.com/partdetail/C25805
-R5,0603WAF4704T5E,C23163,1,10,Extended,205672,172319,JLCPCB,205672,1,0.0041,0.0410,https://jlcpcb.com/partdetail/C23163,https://jlcpcb.com/partdetail/C23163
+R4,0603WAF1003T5E,C25803,1,10,Basic,17565657,15240571,JLCPCB,17565657,1,0.0020,0.0200,https://jlcpcb.com/partdetail/C25803,https://jlcpcb.com/partdetail/C25803
+R5,0603WAF3004T5E,C23156,1,10,Extended,113774,83722,JLCPCB,113774,1,0.0029,0.0290,https://jlcpcb.com/partdetail/C23156,https://jlcpcb.com/partdetail/C23156
 R6 R7 R9 R15 R27,0402WGF1003TCE,C25741,5,50,Basic,12654960,10499972,JLCPCB,12654960,1,0.0009,0.0450,https://jlcpcb.com/partdetail/C25741,https://jlcpcb.com/partdetail/C25741
 R8 R25 R26,0402WGF4701TCE,C25900,3,30,Basic,15492400,13335978,JLCPCB,15492400,1,0.0012,0.0360,https://jlcpcb.com/partdetail/C25900,https://jlcpcb.com/partdetail/C25900
 R10 R16 R21 R22 R23 R24,0402WGF1002TCE,C25744,6,60,Basic,31753820,25747749,JLCPCB,31753820,1,0.0009,0.0540,https://jlcpcb.com/partdetail/C25744,https://jlcpcb.com/partdetail/C25744
@@ -41,7 +42,7 @@ R12 R32,0402WGF3303TCE,C25778,2,20,Extended,557139,431930,JLCPCB,557139,1,0.0013
 R13,RC0603FR-0791KL,C137671,1,10,Extended,332424,330224,JLCPCB,332424,1,0.0021,0.0210,https://jlcpcb.com/partdetail/C137671,https://jlcpcb.com/partdetail/C137671
 R17 R18 R19 R20,0402WGF1001TCE,C11702,4,40,Basic,22110203,18848918,JLCPCB,22110203,1,0.001,0.040,https://jlcpcb.com/partdetail/C11702,https://jlcpcb.com/partdetail/C11702
 R28,1206W4F100KT5E,C17928,1,10,Basic,361984,299875,JLCPCB,361984,1,0.0127,0.1270,https://jlcpcb.com/partdetail/C17928,https://jlcpcb.com/partdetail/C17928
-R29 R30 R31,HV05W8F3303T5E,C414825,3,30,Extended,2172,2073,JLCPCB,2172,1,0.0084,0.2520,https://jlcpcb.com/partdetail/C414825,https://jlcpcb.com/partdetail/C414825
+R29 R30 R31,HV05W8F2203T5E,C50670358,3,30,Extended,5019,5019,JLCPCB,5019,1,0.0043,0.1290,https://jlcpcb.com/partdetail/C50670358,https://jlcpcb.com/partdetail/C50670358
 R33,0402WGF1000TCE,C25076,1,10,Basic,8816468,7553441,JLCPCB,8816468,1,0.0011,0.0110,https://jlcpcb.com/partdetail/C25076,https://jlcpcb.com/partdetail/C25076
 R34 R35 R36 R38 R39 R40 R41 R42 R43,0805W8F1103T5E,C17422,9,90,Extended,32989,17758,JLCPCB,32989,1,0.0029,0.2610,https://jlcpcb.com/partdetail/C17422,https://jlcpcb.com/partdetail/C17422
 R44,0402WGF2201TCE,C25879,1,10,Basic,3294519,2824966,JLCPCB,3294519,1,0.001,0.010,https://jlcpcb.com/partdetail/C25879,https://jlcpcb.com/partdetail/C25879
@@ -56,4 +57,4 @@ U6,SN74LVC1T45DBVR,C7843,1,10,Extended,172823,172812,JLCPCB,172823,1,0.0819,0.81
 U7,TLV7011DBVR,C702117,1,10,Extended,596,491,JLCPCB,596,10,0.6392,6.3920,https://jlcpcb.com/partdetail/C702117,https://jlcpcb.com/partdetail/C702117
 U8,STM32L071CZT6,C503094,1,10,Extended,63,62,JLCPCB,63,10,4.191,41.910,https://jlcpcb.com/partdetail/C503094,https://jlcpcb.com/partdetail/C503094
 U9,ST25DV04KC-IE6S3,C3304276,1,10,Extended,8,0,Separate,8,1,0.9449,,https://jlcpcb.com/partdetail/C3304276,https://jlcpcb.com/partdetail/C3304276
-Y1,Q13FC13500004,C32346,1,10,Basic,495119,455184,JLCPCB,495119,1,0.1477,1.4770,https://jlcpcb.com/partdetail/C32346,https://jlcpcb.com/partdetail/C32346
+Y1,Q13FC13500002,C48615,1,10,Extended,35202,32956,JLCPCB,35202,1,0.1959,1.9590,https://jlcpcb.com/partdetail/C48615,https://jlcpcb.com/partdetail/C48615

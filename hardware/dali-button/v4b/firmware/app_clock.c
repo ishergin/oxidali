@@ -36,7 +36,7 @@ void clock_init(AppClock *c) {
 
 #if !DB4B_EMULATION
 enum {
-    RCC_CSR = 0x50, DBP = BIT(8), LSE_ON = BIT(8), LSE_READY = BIT(9), LSE_DRIVE_HIGH = 3 << 11,
+    RCC_CSR = 0x50, DBP = BIT(8), LSE_ON = BIT(8), LSE_READY = BIT(9), LSE_DRIVE_MEDIUM_HIGH = 2 << 11,
     TIMER_OPTION = 0x50, TIM21_LSE_TI1 = 4 << 2, IC1_TI1_DIV8 = 0x0d, CC1E = 1,
     REF_SAMPLES = 9, MIN_SPAN = 7400, MAX_SPAN = 8800
 };
@@ -61,7 +61,7 @@ void reference_init(Reference *r) {
     *r = (Reference){0};
     PWR(PWR_CR) |= DBP;
     (void)PWR(PWR_CR);
-    RCC(RCC_CSR) |= LSE_DRIVE_HIGH;
+    RCC(RCC_CSR) |= LSE_DRIVE_MEDIUM_HIGH;
     RCC(RCC_CSR) |= LSE_ON;
     PWR(PWR_CR) &= ~(uint32_t)DBP;
     set_irq_priority(TIM21_IRQ, PRIORITY_REFERENCE);

@@ -362,9 +362,9 @@
   }
  },
  "C36": {
-  "value": "220pF",
-  "lcsc": "C27675",
-  "mpn": "CL10C221JB8NNNC",
+  "value": "2.2nF",
+  "lcsc": "C33353",
+  "mpn": "CL10C222JB8NNNC",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0603",
@@ -398,9 +398,9 @@
   }
  },
  "C39": {
-  "value": "18pF",
-  "lcsc": "C307443",
-  "mpn": "CL05C180JB5NNNC",
+  "value": "10pF",
+  "lcsc": "C32949",
+  "mpn": "CL05C100JB5NNNC",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -410,9 +410,9 @@
   }
  },
  "C40": {
-  "value": "18pF",
-  "lcsc": "C307443",
-  "mpn": "CL05C180JB5NNNC",
+  "value": "10pF",
+  "lcsc": "C32949",
+  "mpn": "CL05C100JB5NNNC",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -990,9 +990,9 @@
   }
  },
  "R29": {
-  "value": "330kΩ",
-  "lcsc": "C414825",
-  "mpn": "HV05W8F3303T5E",
+  "value": "220kΩ",
+  "lcsc": "C50670358",
+  "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1014,9 +1014,9 @@
   }
  },
  "R30": {
-  "value": "330kΩ",
-  "lcsc": "C414825",
-  "mpn": "HV05W8F3303T5E",
+  "value": "220kΩ",
+  "lcsc": "C50670358",
+  "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1026,9 +1026,9 @@
   }
  },
  "R31": {
-  "value": "330kΩ",
-  "lcsc": "C414825",
-  "mpn": "HV05W8F3303T5E",
+  "value": "220kΩ",
+  "lcsc": "C50670358",
+  "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1134,9 +1134,9 @@
   }
  },
  "R4": {
-  "value": "110k",
-  "lcsc": "C25805",
-  "mpn": "0603WAF1103T5E",
+  "value": "100k",
+  "lcsc": "C25803",
+  "mpn": "0603WAF1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "DB4_0603",
@@ -1230,9 +1230,9 @@
   }
  },
  "R5": {
-  "value": "4M7",
-  "lcsc": "C23163",
-  "mpn": "0603WAF4704T5E",
+  "value": "3M",
+  "lcsc": "C23156",
+  "mpn": "0603WAF3004T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "DB4_0603",
@@ -1563,8 +1563,8 @@
  },
  "Y1": {
   "value": "32.768kHz",
-  "lcsc": "C32346",
-  "mpn": "Q13FC13500004",
+  "lcsc": "C48615",
+  "mpn": "Q13FC13500002",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SMD3215-2P",
