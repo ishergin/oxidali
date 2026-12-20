@@ -8,7 +8,7 @@
 .model z27 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz27-0.075} ibv=5m nbv=10.7 tbv1={-6.08e-4*vz27} jtun={zleak*2.928e-10} ntun=140.12 keg=85.82 xtitun=0 tnom=25)
 .model tvs d(is=5e-12 n=1.2 rs={rtvs} eg=1.11 xti=3 bv={bvt-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt} jtun={tvsleak*1.771e-09} ntun=169.53 keg=105.81 xtitun=0 cjo={ctvs} vj=0.7 m=0.324 tnom=25)
 .model tvs24 d(is=5e-12 n=1.2 rs=0.42 eg=1.11 xti=3 bv={bvt24-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt24} jtun={tvsleak*1.809e-09} ntun=145.46 keg=90.72 xtitun=0 cjo=575p vj=0.7 m=0.331 tnom=25)
-.model qn npn(is=1.70e-14 nf=1.02 bf={bfq} ne=2 ise=2.9e-13 ikf=0.102 nkf=0.731 vaf=600 br=4 nr=1.003 nc=2 isc=1e-12 ikr=2.39e-3 rb=2.45 re=0.397 rc=0.2 cje=7.17p vje=0.5 mje=0.258 cjc=3.28p vjc=0.5 mjc=0.223 fc=0.906 tf=0.500n xtf=6.96 itf=0.399 vtf=19.8 tr=62n xti=3 eg=0.929 xtb=0.843 tnom=25)
+.model qn npn(is=2.30e-14 nf=1.02 bf={bfq} ne=2 ise=2.9e-13 ikf=0.102 nkf=0.731 vaf=600 br=4 nr=1.003 nc=2 isc=1e-12 ikr=2.39e-3 rb=2.45 re=0.397 rc=0.2 cje=7.17p vje=0.5 mje=0.258 cjc=3.28p vjc=0.5 mjc=0.223 fc=0.906 tf=1.59n xtf=6.96 itf=0.399 vtf=19.8 tr=62n xti=3 eg=0.929 xtb=0.843 tnom=25)
 .subckt ssm3k341r d g s w=1u vth=1.94 ron=36m cs=1
 .param n0=2.821 tn=8.70e-4 th=0.609 fs=0.1763 bex=1.838 tc1=-2.004e-3 tc2=-5.30e-6
 .param phi={2*n0*8.617333e-5*298.15} rsx={ron*fs} rch={ron*(1-fs)} vgi={4.5-3*rsx} vdi={3*rch}

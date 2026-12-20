@@ -55,8 +55,8 @@ CUTOFF_STEP = 20e-9
 BIAS_SETTLE = 0.2
 BIAS_TX = 1e-3
 BIAS_BUS_V = 9.5
-LEAKAGE = {"typical": {}, "bjt_limit": dict(icb="50n"), "bjt_100x_typical": dict(icb="5n"),
-           "gate_limit": dict(zleak=1, q2igs="1u", q2ilk=100), "all_limit": dict(zleak=1, icb="50n", q2igs="1u", q2ilk=100)}
+LEAKAGE = {"typical": {}, "bjt_limit": dict(icb="15n"), "bjt_100x_typical": dict(icb="5n"),
+           "gate_limit": dict(zleak=1, q2igs="1u", q2ilk=100), "all_limit": dict(zleak=1, icb="15n", q2igs="1u", q2ilk=100)}
 BUS_LOW_MAX_V = 4.5
 ICB_BRACKET = (5e-9, 50e-9)
 ICB_STEPS = 6

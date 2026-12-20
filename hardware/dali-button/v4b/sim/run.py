@@ -12,7 +12,7 @@ HALF = 416.7e-6
 R2 = 120
 BUDGET_MA = 3.0
 BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, vz27=27, bvt=32.75, bvt24=28.1, vmov=430, isat=9.6, rdr=1.0, vthh=3.0,
-            rs=1.0, rstr="990k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="47k", cbe="220p", bfq=240, q1w="1u", vth=2.0,
+            rs=1.0, rstr="990k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="47k", cbe="220p", bfq=290, q1w="1u", vth=2.0,
             c33="220p", c14="330p", r8="4.7k", cc="200n", rdrv=40, rpd="2.2k", vg0=0, iset="2.085m", vst0=13, iload="1m",
             rleg="330k", rn="47k", vref=0.7133, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
             isbat=4.44e-8, zleak=1, tvsleak=1, nmov=34.8, kmov=80.8, bmov=10.68, imov=0.362, hmov=7.65, tcmov=-5e-4,
@@ -152,7 +152,7 @@ def surge_cases():
                     + ".meas tran t_off_abs when par('v(hvg)-v(src)')=4 fall=1\n.meas tran t_back_abs when par('v(hvg)-v(src)')=5.5 rise=last\n"
                     ".meas tran v_store_min min v(store)\n"))
     for tag, kw in (("typ", {}), ("lo", dict(vz24=22.8)), ("hi", dict(vz24=25.6)),
-                    ("lo_gain_hi", dict(vz24=22.8, bfq=300)), ("hi_gain_lo", dict(vz24=25.6, bfq=20))):
+                    ("lo_gain_hi", dict(vz24=22.8, bfq=450)), ("hi_gain_lo", dict(vz24=25.6, bfq=20))):
         out.append(dict(name="slow_overvoltage_" + tag, params=dict(vst0=14, bvt=31.1, **kw),
                         checks=[("v_trip", 23.5, 31), ("i_tvs_run", 0, 1e-3)],
                         body="Vb s pb PWL(0 16 1m 16 121m 40 130m 40)\nRsb s pa 5\nVdrv drv 0 0\n" + OPTS
