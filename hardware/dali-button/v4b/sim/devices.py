@@ -72,8 +72,16 @@ STORE_C = 100e-6
 STORE_LOW = 0.8
 CERAMIC_STORE = 2 * 10e-6 * 0.728
 SOFTSTART_C = 53e-6
-RUN_RISE_MIN = 4.95
-RUN_FALL_MAX = 4.37
+U2_TOP = 1e6
+U2_BOTTOM = 100e3
+U2_FEEDBACK = 3e6
+U2_PULLUP = 100e3
+U2_RISE_MIN_V = 0.4804
+U2_FALL_MAX_V = 0.5097
+VDRV_DROP = 0.15
+RUN_RISE_MIN = U2_RISE_MIN_V * (1 + U2_TOP / U2_BOTTOM + U2_TOP / U2_FEEDBACK)
+RUN_FALL_MAX = ((U2_FALL_MAX_V * (1 + U2_TOP / U2_BOTTOM + U2_TOP / (U2_FEEDBACK + U2_PULLUP))
+                 + VDRV_DROP * U2_TOP / (U2_FEEDBACK + U2_PULLUP)) / (1 + U2_TOP / (U2_FEEDBACK + U2_PULLUP)))
 VDRV_FALL = 4.06
 
 
@@ -295,7 +303,7 @@ def studies(selected):
         for mode, phase in CUTOFF_STATES:
             yield guarded(cutoff_case, "fitted", 85, mode, phase, "SMAJ24CA")
     if "b" in selected:
-        for rstr in ("990k", "660k"):
+        for rstr in ("660k",):
             for leak in LEAKAGE:
                 yield guarded(bias_case, rstr, 85, leak)
             yield guarded(bias_case, rstr, -20, "typical")

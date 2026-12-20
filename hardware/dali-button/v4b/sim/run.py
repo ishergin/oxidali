@@ -12,11 +12,12 @@ HALF = 416.7e-6
 R2 = 120
 BUDGET_MA = 3.0
 BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, vz27=27, bvt=32.75, bvt24=28.1, vmov=430, isat=9.6, rdr=1.0, vthh=3.0,
-            rs=1.0, rstr="990k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="47k", cbe="220p", bfq=290, q1w="1u", vth=2.0,
+            rs=1.0, rstr="660k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="47k", cbe="2.2n", bfq=290, q1w="1u", vth=2.0,
             c33="220p", c14="330p", r8="4.7k", cc="200n", rdrv=40, rpd="2.2k", vg0=0, iset="2.085m", vst0=13, iload="1m",
             rleg="330k", rn="47k", vref=0.7133, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
             isbat=4.44e-8, zleak=1, tvsleak=1, nmov=34.8, kmov=80.8, bmov=10.68, imov=0.362, hmov=7.65, tcmov=-5e-4,
             icb="50p", q1ron="36m", cs=1, vos=0, ltrk="15n", ltvs="8n", q2ilk=1, q2cs=1, q2igs=0, q2gd=0.5)
+RUN_RISE_V = 5.67
 OPTS = ".options method=gear reltol=1m abstol=1n vntol=10u gmin=1e-12\n"
 STRESS = """
 .meas tran i_in_pk max par('abs(i(Vif))')
@@ -133,7 +134,7 @@ def mains_cases():
                               "Bm s pb V=v(env)*358*cos(6.2832*50*time)+v(busv)\nRsm s pa 2\nVdrv drv 0 0\n" % hi)
                         + OPTS + ".tran 5u 1250m uic\n" + STRESS
                         + ".meas tran t_on_abs when par('v(hvg)-v(src)')=5.5 rise=last\n"
-                        ".meas tran t_run_abs when v(store)=5.15 rise=last\n"))
+                        ".meas tran t_run_abs when v(store)=%s rise=last\n" % RUN_RISE_V))
     return out
 
 
@@ -167,7 +168,7 @@ def supply_cases():
     out.append(dict(name="startup_10V", params=dict(vst0=0, vcb0=0, vthh=3.5, iset="1.329m", iload="0.2m"),
                     checks=[("t_run", 0, 1.2)],
                     body="Vb s pb PWL(0 0 1m 10)\nRsb s pa 5\nVdrv drv 0 0\n" + OPTS + ".tran 20u 1.3 uic\n"
-                    + ".meas tran t_run_abs when v(store)=5.15 rise=1\n"))
+                    + ".meas tran t_run_abs when v(store)=%s rise=1\n" % RUN_RISE_V))
     for tag, n, kw in (("powered", 1, dict(vst0=13)), ("powered_low_store", 1, dict(vst0=6, vth=1.2)),
                        ("unpowered", 1, dict(vst0=0, rdrv="1g")), ("unpowered_low_vth", 1, dict(vst0=0, rdrv="1g", vth=1.2)),
                        ("unpowered_low_vth_x8", 8, dict(vst0=0, rdrv="1g", vth=1.2)),

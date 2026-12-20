@@ -2,8 +2,8 @@
 .param tdelay=4m tsoft=4m runhigh=0.5 runlow=0.495
 .param r_pull=2.2k c_drive=6u vdrive_max=5 vdrop_drive=0.15
 Rsuphi store uvs 1meg
-Rsuplo uvs 0 110k
-Rhys run uvs 4.7meg
+Rsuplo uvs 0 100k
+Rhys run uvs 3meg
 Rpull vdrive run 100k
 Bsqi store 0 I=18u*ramp(v(store)/2)
 Radc store 0 1.1meg

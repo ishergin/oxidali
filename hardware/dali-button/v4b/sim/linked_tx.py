@@ -96,7 +96,7 @@ def device_values(x):
         c33=220e-12 * (1 + 0.05 * p.bias),
         c14=330e-12 * (1 + 0.05 * p.bias),
         rpd=2200 * (1 - 0.01 * p.bias),
-        rstr=990000 * (1 + 0.01 * p.bias),
+        rstr=660000 * (1 + 0.01 * p.bias),
         rs=1 + 0.01 * p.bias,
         vbuf0=min(p.ldo, x.initial - 0.002),
         vcb0=min(9.5, x.bus - 1.5),
