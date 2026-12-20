@@ -9,6 +9,7 @@
 .model tvs d(is=5e-12 n=1.2 rs={rtvs} eg=1.11 xti=3 bv={bvt-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt} jtun={tvsleak*1.771e-09} ntun=169.53 keg=105.81 xtitun=0 cjo={ctvs} vj=0.7 m=0.324 tnom=25)
 .model tvs24 d(is=5e-12 n=1.2 rs=0.42 eg=1.11 xti=3 bv={bvt24-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt24} jtun={tvsleak*1.809e-09} ntun=145.46 keg=90.72 xtitun=0 cjo=575p vj=0.7 m=0.331 tnom=25)
 .model qn npn(is=2.30e-14 nf=1.02 bf={bfq} ne=2 ise=2.9e-13 ikf=0.102 nkf=0.731 vaf=600 br=4 nr=1.003 nc=2 isc=1e-12 ikr=2.39e-3 rb=2.45 re=0.397 rc=0.2 cje=7.17p vje=0.5 mje=0.258 cjc=3.28p vjc=0.5 mjc=0.223 fc=0.906 tf=1.59n xtf=6.96 itf=0.399 vtf=19.8 tr=62n xti=3 eg=0.929 xtb=0.843 tnom=25)
+.model qlim npn(is=3.40e-14 nf=1.02 bf={bfq*0.52} ne=2 ise=2.9e-13 ikf=0.102 nkf=0.731 vaf=600 br=4 nr=1.003 nc=2 isc=1e-12 ikr=2.39e-3 rb=2.45 re=0.397 rc=0.2 cje=29.9p vje=0.5 mje=0.258 cjc=15.8p vjc=0.5 mjc=0.223 fc=0.906 tf=0.530n xtf=6.96 itf=0.399 vtf=19.8 tr=62n xti=3 eg=0.929 xtb=0.843 tnom=25)
 .subckt ssm3k341r d g s w=1u vth=1.94 ron=36m cs=1
 .param n0=2.821 tn=8.70e-4 th=0.609 fs=0.1763 bex=1.838 tc1=-2.004e-3 tc2=-5.30e-6
 .param phi={2*n0*8.617333e-5*298.15} rsx={ron*fs} rch={ron*(1-fs)} vgi={4.5-3*rsx} vdi={3*rch}
@@ -114,7 +115,7 @@ Igl hvg brm {igl}
 Rb3 src b3 100
 Vic3 hvg c3 0
 Vic4 hvg c4 0
-Qlim c3 b3 brm qn
+Qlim c3 b3 brm qlim
 Bcb3 c3 b3 I={icb}*pow(2,(temper-25)/10)*(1-exp(-max(v(c3,b3),0)/0.25))
 Rdet rect hy {rdet}
 Dzd hz hy z24
