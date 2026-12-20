@@ -96,11 +96,11 @@
   },
   "cross_file_references": "All five external META pointers resolve in the project manifest.",
   "sha256": {
-    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "1296d9477982ee5b14a5887d3d9a4f876b9dcba371440899e5d67efa161afe15",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "57733684da814403567a571870839b40f507a840e7879b1135c12b17492d96c6",
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "0ccabec8de1f38ebe7d39bc68abdf616dbce5ef8eafb356756a7feca24e6e2fd",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "247f57634f5a97234fd95197fbafcb1e9c6e86faecb1593973983f40aee6bf70",
     "Dali_Button_V4B/sch/Button/01_Analog.esch2": "6c08993d854fa05f2a69768a7aca472b38e282cde40a09395c3c8f2ce0b39eb0",
     "Dali_Button_V4B/sch/Button/02_Digital.esch2": "acc80574f796cefea56659b2d0bc78a8e7b9582ada7cdfb125373689dcbf4ef9",
-    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "5c6e3553f085c1895e0bfcb60105e4447dbd20a6776e3bd3759b332a2e078c5f",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "0dee5cd109893de4c44461daf89604265e5b53ddc3b149b6d0e9fa3e504bf906",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
   "reopen_gerber_comparison": {

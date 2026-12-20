@@ -26,7 +26,8 @@ F1,NFR25H0003308JR500,C1741750,1,10,Extended,95,95,JLCPCB,95,1,0.1565,1.5650,htt
 L1,SWPA3015S6R8MT,C36403,1,10,Extended,14606,14356,JLCPCB,14606,1,0.048,0.480,https://jlcpcb.com/partdetail/C36403,https://jlcpcb.com/partdetail/C36403
 Q1,"SSM3K341R,LF",C2932178,1,10,Extended,23710,23654,JLCPCB,23710,1,0.184,1.840,https://jlcpcb.com/partdetail/C2932178,https://jlcpcb.com/partdetail/C2932178
 Q2,IPD95R1K2P7,C536916,1,10,Extended,1380,1380,JLCPCB,1380,10,0.8067,8.0670,https://jlcpcb.com/partdetail/C536916,https://jlcpcb.com/partdetail/C536916
-Q3 Q4 Q5,"BC847B,215",C57668,3,30,Extended,446351,445779,JLCPCB,446351,1,0.0082,0.2460,https://jlcpcb.com/partdetail/C57668,https://jlcpcb.com/partdetail/C57668
+Q3,MMBT2222ALT1G,C82460,1,10,Extended,922417,917883,JLCPCB,922417,1,0.0155,0.1550,https://jlcpcb.com/partdetail/C82460,https://jlcpcb.com/partdetail/C82460
+Q4 Q5,"BC847B,215",C57668,2,20,Extended,446351,445779,JLCPCB,446351,1,0.0082,0.1640,https://jlcpcb.com/partdetail/C57668,https://jlcpcb.com/partdetail/C57668
 R1,RT0603BRD0724K9L,C136967,1,10,Extended,6480,3693,JLCPCB,6480,1,0.0298,0.2980,https://jlcpcb.com/partdetail/C136967,https://jlcpcb.com/partdetail/C136967
 R2,0603WAF1200T5E,C22787,1,10,Basic,2784010,2354490,JLCPCB,2784010,1,0.0017,0.0170,https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787,https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787
 R3 R14,0402WGF1004TCE,C26083,2,20,Basic,2860874,2283342,JLCPCB,2860874,1,0.001,0.020,https://jlcpcb.com/partdetail/C26083,https://jlcpcb.com/partdetail/C26083
