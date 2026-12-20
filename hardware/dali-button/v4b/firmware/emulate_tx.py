@@ -7,15 +7,13 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from cycle_budget import RX_HALF_MIN_US
 from emulate import HERE, MSI_HZ, machine, platform_text, renode, speeds, symbols, verify_speed, words
 
 ECHO_DELAY_US = 40
 NOMINAL_HALF_US = 417
 RETRY_GAP_US = 3900
 BREAK_MIN_US = 1000
-TIMESTAMP_RESOLUTION_US = 1
-FOREIGN_HALF_US = RX_HALF_MIN_US + TIMESTAMP_RESOLUTION_US
+FOREIGN_HALF_US = 333.4
 RECOVERY_FRAME_AFTER_BREAK_US = 3000
 RECHARGE_FRAMES_AFTER_BREAK_US = (10000, 25000)
 STORE_DIP_AFTER_BREAK_US = 200
@@ -49,11 +47,11 @@ class Scenario:
 SCENARIOS = (
     Scenario("tx-clean"),
     Scenario("tx-collision", " after collision break and retry", collision=True, expected=(1, 1, 1, 0, 0)),
-    Scenario("busy-recovery-16", ", a 16-bit frame at 335 us half bits received during recovery, then the retry",
+    Scenario("busy-recovery-16", ", a 16-bit frame at 333.4 us half bits received during recovery, then the retry",
              collision=True, recovery_frame=SHORT_FRAME, expected=(1, 1, 0, 0, 0)),
-    Scenario("busy-recovery-24", ", a 24-bit frame at 335 us half bits received during recovery, then the retry",
+    Scenario("busy-recovery-24", ", a 24-bit frame at 333.4 us half bits received during recovery, then the retry",
              collision=True, recovery_frame=LONG_FRAME, expected=(1, 1, 0, 0, 0)),
-    Scenario("busy-recharge", ", 16- and 24-bit frames at 335 us half bits received during the recharge wait, "
+    Scenario("busy-recharge", ", 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, "
              "retry only after the store recovers", collision=True, recharge_frames=(SHORT_FRAME, LONG_FRAME),
              expected=(1, 1, 0, 0, 0), run_s=0.2),
 )

@@ -191,15 +191,16 @@ clock and STORE failure close TX and still allow an independent PA0
 uses scripted ADC and LSE results, then independently decodes the PA1
 waveform of the combined ARM image, including a complete retry following
 an injected collision. It uses simulated timer/IO behavior. Three more
-runs play foreign frames at 335 µs half bits, the 334 µs receive minimum
-plus the 1 µs timestamp resolution: a 16-bit and a 24-bit frame, each
-3 ms after the collision break during recovery, and both frames while a
-STORE reading between 4.95 V and 6.00 V holds the transmitter in the
-recharge wait, where the retry must follow the STORE recovery. At exactly
-334 µs the image reads some half bits as 333 µs, because each capture is
-truncated to whole microseconds, and rejects the frame. Host tests play
-the same frames at exactly 334 µs half bits starting at every 8 µs offset
-of the 64 µs arming window, during recovery and during the recharge wait.
+runs play foreign frames at 333.4 µs half bits, just above the 333.3 µs
+minimum of the standard: a 16-bit and a 24-bit frame, each 3 ms after the
+collision break during recovery, and both frames while a STORE reading
+between 4.95 V and 6.00 V holds the transmitter in the recharge wait, where
+the retry must follow the STORE recovery. Each capture is truncated to
+whole microseconds, so the receive window is one microsecond wider than
+the table at each end, 332–501 µs for a half bit and 664–1002 µs for two;
+the added microseconds lie in the grey areas of the standard. Host tests
+play the same frames at 332 µs half bits starting at every 8 µs offset of
+the 64 µs arming window, during recovery and during the recharge wait.
 Hardware filtering, analog edge delays, current and physical timing remain
 separate bench measurements.
 
@@ -241,12 +242,12 @@ branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
 fails when:
 
 - the worst TIM2 handler plus the longest interrupt-masked window exceeds
-  1371 cycles, the shorter of the 334 µs minimum received half bit and the
+  1371 cycles, the shorter of the 332 µs minimum received half bit and the
   327 µs between the latest accepted echo, 64 µs after a transition, and
   the next toggle, a half bit shortened by the largest 26 µs correction;
 - the handlers take more than 0.9 of the CPU in any frame. A frame with
   a compare in it counts as transmitted and is timed as sent; any other
-  frame counts as received and as if every edge were 334 µs apart. The
+  frame counts as received and as if every edge were 332 µs apart. The
   limit is not derived from a foreground need: the emulator image
   replaces the ADC sequence, so the traces cannot price the foreground
   work a STORE sample needs;

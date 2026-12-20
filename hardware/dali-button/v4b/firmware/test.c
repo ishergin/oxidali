@@ -12,7 +12,7 @@
 enum { STEP = 8, HALF = 416, END = 140000, KEY_START = 24000, KEY_END = 60000 };
 enum { KEY_EVENT = 0x008002 | BENCH_SHORT_ADDRESS << 17, KEY_COUNT_ALL = 4, TX_START = 1000, ARM_US = 64,
        TICK_WRAP = 65536, ECHO_DELAYS_US = 70, NS_PER_US = 1000, REFERENCE_INTERVAL_NS = 1953125,
-       FOREIGN_HALF_US = 334, FRAME_STOP_US = 2400, SETTLE_MIN_US = 16600, BREAK_RELEASE_AT = 5000,
+       FOREIGN_HALF_US = 332, FRAME_STOP_US = 2400, SETTLE_MIN_US = 16600, BREAK_RELEASE_AT = 5000,
        RECOVERY_FRAME_AFTER_US = 3000, RECHARGE_MV = 5610, RECHARGED_MV = 6000, STORE_AGE_US = 50 };
 typedef struct {
     Board board;
@@ -565,5 +565,5 @@ int main(void) {
     fast_rejects_without_echo();
     compare_ahead_of_counter();
     sync_hands_frame_back();
-    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, 16- and 24-bit frames at 334 us half bits during arming, recovery and the recharge wait, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan");
+    puts("PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, 16- and 24-bit frames at 332 us half bits during arming, recovery and the recharge wait, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan");
 }

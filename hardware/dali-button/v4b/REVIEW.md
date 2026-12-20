@@ -37,7 +37,6 @@ This file lists what an independent review of the schematic, the board and the t
 
 ## Firmware
 
-- A half bit of exactly 334 µs is refused after the edge time is truncated to a microsecond; the open timing points are in [firmware/README.md](firmware/README.md).
 - A stale clock calibration is accepted again for 1.6 s every 71.6 minutes after the crystal stops, because the age is a wrapped 32-bit difference.
 - The edge polarity is derived by toggling and never compared with the pin, so one missed edge inverts reception until reset.
 - The collision windows and the receive windows sit on the limits of IEC 62386-101 tables 18 to 24 without allowance for the 4 µs resolution of the input filter.
