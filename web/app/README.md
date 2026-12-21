@@ -33,6 +33,11 @@ npm test
 DALI2RUST_API_TARGET=http://<controller> npm run dev
 ```
 
+Open the Vite URL for live changes. The proxy forwards the controller address as
+`Host`. For a direct connection to the simulator, use its bound IP address or
+`localhost` on loopback. Set `DALI2RUST_API_TARGET` to a controller address it
+accepts under the [HTTP rules](../../documentation/product-design/rest-api/README.md).
+
 The dev server takes `DALI2RUST_DEV_SERVER_ADDR` (or `PORT`) to move, and
 `DALI2RUST_DEV_SERVER_FLEET=bench` for a full 64-address bus; its stdin console
 plays a foreign master and a wall panel (`press`, `release`, `foreign`,

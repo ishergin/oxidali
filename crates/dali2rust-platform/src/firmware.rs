@@ -66,7 +66,7 @@ pub trait FirmwareSink {
 }
 
 pub trait FirmwareImageSource: Send + Sync {
-    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<u32, FirmwareError>;
+    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<(), FirmwareError>;
 }
 
 #[derive(Debug, Default)]

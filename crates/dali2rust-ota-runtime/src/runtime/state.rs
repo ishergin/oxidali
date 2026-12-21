@@ -1,11 +1,11 @@
-use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dali2rust_contracts::msg::{fixed_text_96, FixedText96};
 use dali2rust_platform::firmware::{FirmwareError, FirmwareSlot};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum OtaPhase {
+    #[default]
     Idle = 0,
     Downloading = 1,
     Finishing = 2,
@@ -21,16 +21,6 @@ impl OtaPhase {
             Self::Finishing => "finishing",
             Self::ReadyToReboot => "ready_to_reboot",
             Self::Failed => "failed",
-        }
-    }
-
-    const fn from_u8(raw: u8) -> Self {
-        match raw {
-            1 => Self::Downloading,
-            2 => Self::Finishing,
-            3 => Self::ReadyToReboot,
-            4 => Self::Failed,
-            _ => Self::Idle,
         }
     }
 
@@ -59,93 +49,62 @@ impl OtaSnapshot {
     }
 }
 
-#[derive(Debug)]
-pub struct OtaState {
-    phase: AtomicU8,
-    downloaded: AtomicU32,
-    total: AtomicU32,
-    error: AtomicU8,
-    url: Mutex<FixedText96>,
+#[derive(Debug, Default)]
+struct Progress {
+    phase: OtaPhase,
+    downloaded: u32,
+    total: u32,
+    error: Option<FirmwareError>,
+    url: FixedText96,
 }
 
-const NO_ERROR: u8 = u8::MAX;
-
-impl Default for OtaState {
-    fn default() -> Self {
-        Self {
-            phase: AtomicU8::new(OtaPhase::Idle as u8),
-            downloaded: AtomicU32::new(0),
-            total: AtomicU32::new(0),
-            error: AtomicU8::new(NO_ERROR),
-            url: Mutex::new(FixedText96::new()),
-        }
-    }
-}
-
-const fn error_code(error: FirmwareError) -> u8 {
-    match error {
-        FirmwareError::BadUrl => 0,
-        FirmwareError::Fetch => 1,
-        FirmwareError::NoSlot => 2,
-        FirmwareError::Write => 3,
-        FirmwareError::InvalidImage => 4,
-        FirmwareError::Cancelled => 5,
-        FirmwareError::NoMemory => 6,
-    }
-}
-
-const fn error_from_code(code: u8) -> Option<FirmwareError> {
-    match code {
-        0 => Some(FirmwareError::BadUrl),
-        1 => Some(FirmwareError::Fetch),
-        2 => Some(FirmwareError::NoSlot),
-        3 => Some(FirmwareError::Write),
-        4 => Some(FirmwareError::InvalidImage),
-        5 => Some(FirmwareError::Cancelled),
-        6 => Some(FirmwareError::NoMemory),
-        _ => None,
-    }
-}
+#[derive(Debug, Default)]
+pub struct OtaState(Mutex<Progress>);
 
 impl OtaState {
+    fn progress(&self) -> MutexGuard<'_, Progress> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn start(&self, url: &str) {
-        if let Ok(mut held) = self.url.lock() {
-            *held = fixed_text_96(url);
-        }
-        self.downloaded.store(0, Ordering::Relaxed);
-        self.total.store(0, Ordering::Relaxed);
-        self.error.store(NO_ERROR, Ordering::Relaxed);
-        self.phase.store(OtaPhase::Downloading as u8, Ordering::Release);
+        *self.progress() = Progress {
+            phase: OtaPhase::Downloading,
+            url: fixed_text_96(url),
+            ..Progress::default()
+        };
     }
 
     pub fn set_total(&self, bytes: u32) {
-        self.total.store(bytes, Ordering::Relaxed);
+        self.progress().total = bytes;
     }
 
     pub fn add_downloaded(&self, bytes: u32) {
-        self.downloaded.fetch_add(bytes, Ordering::Relaxed);
+        let mut progress = self.progress();
+        progress.downloaded = progress.downloaded.saturating_add(bytes);
     }
 
     pub fn set_phase(&self, phase: OtaPhase) {
-        self.phase.store(phase as u8, Ordering::Release);
+        self.progress().phase = phase;
     }
 
     pub fn fail(&self, error: FirmwareError) {
-        self.error.store(error_code(error), Ordering::Relaxed);
-        self.phase.store(OtaPhase::Failed as u8, Ordering::Release);
+        let mut progress = self.progress();
+        progress.error = Some(error);
+        progress.phase = OtaPhase::Failed;
     }
 
     pub fn phase(&self) -> OtaPhase {
-        OtaPhase::from_u8(self.phase.load(Ordering::Acquire))
+        self.progress().phase
     }
 
     pub fn snapshot(&self, slot: FirmwareSlot) -> OtaSnapshot {
+        let progress = self.progress();
         OtaSnapshot {
-            phase: self.phase(),
-            downloaded_bytes: self.downloaded.load(Ordering::Relaxed),
-            total_bytes: self.total.load(Ordering::Relaxed),
-            error: error_from_code(self.error.load(Ordering::Relaxed)),
-            url: self.url.lock().map(|u| u.clone()).unwrap_or_default(),
+            phase: progress.phase,
+            downloaded_bytes: progress.downloaded,
+            total_bytes: progress.total,
+            error: progress.error,
+            url: progress.url.clone(),
             slot,
         }
     }
@@ -163,6 +122,8 @@ mod tests {
     fn a_new_run_clears_the_previous_failure() {
         let state = OtaState::default();
         state.start("http://x/a.bin");
+        state.set_total(1024);
+        state.add_downloaded(512);
         state.fail(FirmwareError::Fetch);
         assert_eq!(state.snapshot(slot()).error, Some(FirmwareError::Fetch));
 
@@ -171,6 +132,7 @@ mod tests {
         assert_eq!(snap.error, None, "the new run must not inherit the old error");
         assert_eq!(snap.phase, OtaPhase::Downloading);
         assert_eq!(snap.downloaded_bytes, 0);
+        assert_eq!(snap.total_bytes, 0);
         assert_eq!(snap.url.as_str(), "http://x/b.bin");
     }
 

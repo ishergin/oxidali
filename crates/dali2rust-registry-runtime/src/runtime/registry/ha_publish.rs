@@ -7,34 +7,47 @@ use dali2rust_domain::registry::{
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::groups::{
-    applied_member_devices, group_capabilities, group_members, group_record, GROUP_COUNT,
+    applied_member_devices, group_capabilities, group_record, GROUP_COUNT,
     VIRTUAL_LAMP_COUNT,
 };
+use super::input_devices::InputDeviceRecord;
 use super::physical_devices::light_setpoint_from_physical_record;
 use super::scenes::{scene_record, SCENE_COUNT};
 use super::runtime_fields::RuntimeObservationData;
 use super::store::{Inner, RegistryStore};
+use super::virtual_lamps::{lamp_ids, VlRecord};
+
+fn input_view(record: &InputDeviceRecord) -> HaInputView {
+    HaInputView {
+        short_address: record.short_address,
+        name: record.name.clone(),
+        ha_expose: record.ha_expose,
+        instances: record.instance_views(),
+    }
+}
 
 fn group_view(inner: &Inner, adapter_id: u8, group_id: u8) -> Option<HaGroupView> {
     let record = group_record(inner, adapter_id, group_id);
     let taken = super::cluster_channel_lamps::taken_groups(inner, adapter_id) & (1 << group_id) != 0;
-    if taken || !record.ha_entity_enabled || group_members(inner, adapter_id, group_id).is_empty() {
+    if taken || !record.ha_entity_enabled {
         return None;
     }
+    let capabilities = group_capabilities(inner, adapter_id, group_id)?;
     Some(HaGroupView {
         group_id,
         name: record.name.as_str().to_string(),
         ha_entity_enabled: true,
-        capabilities: group_capabilities(inner, adapter_id, group_id),
+        capabilities,
         state: group_state(inner, adapter_id, group_id),
     })
 }
 
+fn exposed_lamp(inner: &Inner, adapter_id: u8, lamp_id: u8) -> Option<&VlRecord> {
+    inner.lamps.get(&(adapter_id, lamp_id)).filter(|lamp| lamp.ha_entity_enabled)
+}
+
 fn lamp_view(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLampView> {
-    let lamp = inner.lamps.get(&(adapter_id, virtual_lamp_id))?;
-    if !lamp.ha_entity_enabled {
-        return None;
-    }
+    let lamp = exposed_lamp(inner, adapter_id, virtual_lamp_id)?;
     let caps = inner.vl_capability_view(adapter_id, virtual_lamp_id);
     let range = caps.binding_short.and_then(|short| {
         inner
@@ -63,9 +76,9 @@ fn lamp_view(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLam
 pub(crate) fn group_state_for_rules(inner: &Inner, adapter_id: u8, group_id: u8) -> (bool, u8) {
     let mut members = 0u8;
     let mut any_on = false;
-    for device in applied_member_devices(inner, adapter_id, group_id) {
+    for (_, device) in applied_member_devices(inner, adapter_id, group_id) {
         members = members.saturating_add(1);
-        any_on |= device.is_some_and(|pd| pd.runtime.power == PowerState::On);
+        any_on |= device.runtime.power == PowerState::On;
     }
     (any_on, members)
 }
@@ -75,7 +88,7 @@ fn group_state(inner: &Inner, adapter_id: u8, group_id: u8) -> HaGroupStateView 
     let mut level_known = 0u32;
     let mut level_sum = 0u32;
     let mut colours = ColourAgreement::default();
-    for pd in applied_member_devices(inner, adapter_id, group_id).flatten() {
+    for (_, pd) in applied_member_devices(inner, adapter_id, group_id) {
         if pd.runtime.power != PowerState::On {
             continue;
         }
@@ -146,14 +159,8 @@ impl ColourAgreement {
 }
 
 impl HaPublishReadPort for RegistryStore {
-    fn ha_input_view(
-        &self,
-        adapter_id: u8,
-        short_address: u8,
-    ) -> Option<dali2rust_domain::registry::HaInputView> {
-        self.ha_input_views(adapter_id)
-            .into_iter()
-            .find(|view| view.short_address == short_address)
+    fn ha_input_view(&self, adapter_id: u8, short_address: u8) -> Option<HaInputView> {
+        self.read_inner().input_devices.get(&(adapter_id, short_address)).map(input_view)
     }
 
     fn ha_input_views(&self, adapter_id: u8) -> Vec<HaInputView> {
@@ -162,12 +169,7 @@ impl HaPublishReadPort for RegistryStore {
             .input_devices
             .values()
             .filter(|record| record.adapter_id == adapter_id)
-            .map(|record| HaInputView {
-                short_address: record.short_address,
-                name: record.name.clone(),
-                ha_expose: record.ha_expose,
-                instances: record.instance_views(),
-            })
+            .map(input_view)
             .collect();
         insertion_sort_by(&mut out, |a, b| a.short_address > b.short_address);
         out
@@ -175,14 +177,8 @@ impl HaPublishReadPort for RegistryStore {
 
     fn ha_lamp_views(&self, adapter_id: u8) -> Vec<HaLampView> {
         let g = self.read_inner();
-        let mut ids: Vec<u8> = g
-            .lamps
-            .keys()
-            .filter(|(a, _)| *a == adapter_id)
-            .map(|(_, vlid)| *vlid)
-            .collect();
-        ids.sort_unstable();
-        ids.into_iter()
+        lamp_ids(&g, adapter_id)
+            .into_iter()
             .filter_map(|id| lamp_view(&g, adapter_id, id))
             .collect()
     }
@@ -193,7 +189,7 @@ impl HaPublishReadPort for RegistryStore {
 
     fn ha_lamp_state(&self, adapter_id: u8, virtual_lamp_id: u8) -> Option<LightSetpoint> {
         let g = self.read_inner();
-        let lamp = g.lamps.get(&(adapter_id, virtual_lamp_id)).filter(|lamp| lamp.ha_entity_enabled)?;
+        let lamp = exposed_lamp(&g, adapter_id, virtual_lamp_id)?;
         let short = lamp.binding_short?;
         g.physical_devices.get(&(adapter_id, short)).map(|rec| light_setpoint_from_physical_record(rec))
     }
@@ -233,7 +229,7 @@ impl HaPublishReadPort for RegistryStore {
     fn ha_retracted_lamp_ids(&self, adapter_id: u8) -> Vec<u8> {
         let g = self.read_inner();
         (0..VIRTUAL_LAMP_COUNT)
-            .filter(|id| lamp_view(&g, adapter_id, *id).is_none())
+            .filter(|id| exposed_lamp(&g, adapter_id, *id).is_none())
             .collect()
     }
 
@@ -283,5 +279,23 @@ impl HaPublishReadPort for RegistryStore {
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HaPublishReadPort, RegistryStore};
+    use crate::test_support::scan_input_device;
+
+    #[test]
+    fn individual_input_matches_its_adapter_list_entry() {
+        let store = RegistryStore::with_adapter_count(2);
+        assert!(scan_input_device(&store, 8));
+        assert!(scan_input_device(&store, 3));
+        let inputs = store.ha_input_views(0);
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(store.ha_input_view(0, 8).as_ref(), inputs.get(1));
+        assert_eq!(store.ha_input_view(0, 3).as_ref(), inputs.first());
+        assert!(store.ha_input_view(1, 8).is_none());
     }
 }

@@ -25,15 +25,14 @@ const STATE_LABEL: Record<FirmwareState['update']['state'], string> = {
 const WHY: Record<string, string> = {
   bad_url: 'The URL was refused before anything was fetched.',
   fetch_failed:
-    'The image could not be downloaded — the server refused, went away, or sent fewer bytes than it announced. Nothing was selected for boot.',
-  no_ota_slot:
-    'There is no inactive slot to write into. Flashing over the wire is the only path.',
-  write_failed: 'The flash write failed. The other slot is unchanged.',
+    'The download failed or the image was incomplete. Check the URL and file size before retrying.',
+  no_ota_slot: 'No inactive slot is available for this update.',
+  write_failed: 'The flash write failed. The running image is unchanged.',
   invalid_image:
     'The downloaded image is not a valid application — the controller refused to select it.',
-  cancelled: 'The update was cancelled.',
+  cancelled: 'The download timed out. Check the connection and retry.',
   no_memory:
-    'The controller had no memory to start the update. Nothing was written; try again once it is less busy.',
+    'The controller ran out of memory before writing the image. Try again when it is less busy.',
 }
 
 function isActive(state: FirmwareState['update']['state']): boolean {
@@ -53,9 +52,13 @@ function Progress({ update }: { update: FirmwareState['update'] }) {
           {update.total_bytes > 0 ? ` / ${bytes(update.total_bytes)}` : ''}
         </span>
       </div>
-      <div class="fw-prog">
-        <i style={{ width: `${pct ?? 0}%` }} />
-      </div>
+      {pct == null ? (
+        <div class="fw-hint">The server did not report the image size. Progress is shown in bytes.</div>
+      ) : (
+        <div class="fw-prog" role="progressbar" aria-label="Firmware download" aria-valuenow={pct}>
+          <i style={{ width: `${pct}%` }} />
+        </div>
+      )}
       <div class="fw-hint">
         Background polling is held off until this finishes, and the controller reboots on its
         own — it drops off the network for a few seconds.
@@ -79,22 +82,26 @@ function Failure({ code }: { code: string }) {
 
 function UpdateForm({
   state,
+  offline,
   onStarted,
 }: {
   state: FirmwareState
-  onStarted: () => void
+  offline: boolean
+  onStarted: () => Promise<void>
 }) {
-  const [draft, setDraft] = useState(state.update.url)
+  const [edit, setEdit] = useState<string | null>(null)
+  const draft = edit ?? state.update.url
   const [busy, setBusy] = useState(false)
   const problem = draft ? urlProblem(draft, URL_MAX) : null
-  const active = isActive(state.update.state)
+  const locked = offline || busy || isActive(state.update.state)
 
   async function start() {
+    if (locked || !draft || problem) return
     setBusy(true)
     try {
       await api.startFirmwareUpdate(draft)
       notify('Update started', 'info', 'The controller is fetching the image.')
-      onStarted()
+      await onStarted()
     } catch (e) {
       notify('Update refused', 'failed', errorMessage(e))
     } finally {
@@ -108,19 +115,24 @@ function UpdateForm({
         <input
           class={`fw-url${problem ? ' err' : ''}`}
           value={draft}
+          aria-label="Firmware image URL"
+          aria-describedby="firmware-hint"
+          aria-invalid={problem != null}
+          inputMode="url"
+          spellcheck={false}
           placeholder="http://host/dali2rust.bin"
-          disabled={active || busy}
-          onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+          disabled={locked}
+          onInput={(e) => setEdit(e.currentTarget.value)}
         />
         <button
           class="btn primary"
-          disabled={active || busy || !draft || problem != null}
+          disabled={locked || !draft || problem != null}
           onClick={start}
         >
           {state.update.state === 'failed' ? 'Retry' : 'Update'}
         </button>
       </div>
-      <div class={`fw-hint${problem ? ' err' : ''}`}>
+      <div id="firmware-hint" aria-live="polite" class={`fw-hint${problem ? ' err' : ''}`}>
         {problem ??
           `http or https, up to ${URL_MAX} bytes. The controller downloads it, writes the other slot and reboots — about a minute.`}
       </div>
@@ -130,41 +142,63 @@ function UpdateForm({
 
 export function FirmwareScreen() {
   const [pollMs, setPollMs] = useState<number>(POLL_MS)
-  const { data, reload } = usePoll(() => api.firmware(), pollMs)
+  const { data, error, reload } = usePoll(() => api.firmware(), pollMs)
   const active = data ? isActive(data.update.state) : false
   useEffect(() => {
     setPollMs(active ? ACTIVE_POLL_MS : POLL_MS)
   }, [active])
 
-  if (!data) return <div class="empty">Loading firmware state…</div>
+  if (!data && !error) return <div class="empty" role="status">Loading firmware state…</div>
 
   return (
     <div>
       <div class="head">
         <h1>Firmware</h1>
         <span class="sub">
-          The controller fetches an image itself and reboots into it. The wire stays the way
-          back if it cannot.
+          The controller downloads the image and reboots automatically after a successful update.
         </span>
       </div>
 
+      {error && (
+        <div class="fw-verify" role="status">
+          <span class="t">
+            <b>Could not refresh firmware status.</b> {data ? 'Showing the last known state. ' : ''}
+            Retrying automatically.
+          </span>
+          <button class="btn" onClick={() => void reload()}>Retry now</button>
+        </div>
+      )}
+      {data && <FirmwareDetails data={data} offline={!!error} reload={reload} />}
+    </div>
+  )
+}
+
+interface FirmwareDetailsProps {
+  data: FirmwareState
+  offline: boolean
+  reload: () => Promise<void>
+}
+
+function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
+  return (
+    <>
       {data.pending_verify && (
         <div class="fw-verify">
           <span class="t">
-            <b>This image has not been kept yet.</b> It is proving itself; if it fails, the next
-            reset returns to the previous slot.
+            <b>Verifying the new image.</b> A reset before verification finishes will restore
+            the previous image.
           </span>
         </div>
       )}
 
       <Card title="Running image">
-        <FieldRow label="Slot" hint="Which of the two app partitions is executing.">
+        <FieldRow label="Slot" hint="The partition running the current image.">
           <span class="fw-slot">{data.running_slot || '—'}</span>
         </FieldRow>
         {!data.ota_capable && (
           <FieldRow
             label="Network update"
-            hint="The partition table has a single app partition, so there is nowhere to write an update. Flashing over the wire is the only path."
+            hint="This controller has no inactive slot available for a network update."
           >
             <span class="fw-unavail">unavailable</span>
           </FieldRow>
@@ -185,9 +219,9 @@ export function FirmwareScreen() {
 
       {data.ota_capable && (
         <Card title="Update from a URL">
-          <UpdateForm state={data} onStarted={reload} />
+          <UpdateForm state={data} offline={offline} onStarted={reload} />
         </Card>
       )}
-    </div>
+    </>
   )
 }

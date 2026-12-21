@@ -1,37 +1,20 @@
 import { api } from '../api/client'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { uptime } from '../format'
-import { usePoll, useSettingsDraft } from '../hooks'
+import { usePoll } from '../hooks'
 import { mutate } from '../toast'
+import { SettingsActions, useFieldSettings } from './field-settings'
 
 export function SettingsRedundancy() {
-  const { data, current, busy, setDraft, discard, save } = useSettingsDraft(() =>
-    api.redundancySettings(),
+  const { shown: s, edit, actions } = useFieldSettings(
+    'Redundancy settings',
+    api.redundancySettings,
+    api.patchRedundancySettings,
   )
-  const { data: state, reload: reloadState } = usePoll(() => api.redundancy())
+  const { data: state, reload: reloadState } = usePoll(api.redundancy)
 
-  if (!data) return <div class="empty">Loading redundancy settings…</div>
-  const s = current ?? data
-  const dirty =
-    s.enabled !== data.enabled ||
-    s.role !== data.role ||
-    s.probe_interval_ms !== data.probe_interval_ms ||
-    s.takeover_after_missed !== data.takeover_after_missed ||
-    s.peer_device_short_address !== data.peer_device_short_address ||
-    s.peer_url !== data.peer_url
-
-  const apply = () =>
-    void save('Redundancy settings', () =>
-      api.patchRedundancySettings({
-        enabled: s.enabled,
-        role: s.role,
-        probe_interval_ms: s.probe_interval_ms,
-        takeover_after_missed: s.takeover_after_missed,
-        peer_device_short_address: s.peer_device_short_address,
-        peer_url: s.peer_url,
-      }),
-    )
-
+  const { busy } = actions
+  if (!s) return <div class="empty">Loading redundancy settings…</div>
   const detectMs = s.takeover_after_missed * s.probe_interval_ms + 60
 
   const switchover = () =>
@@ -48,13 +31,7 @@ export function SettingsRedundancy() {
           A second controller on this segment, silent while the first is alive. The wire
           decides which is which; the network never does.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={discard}>
-          Discard
-        </button>
-        <button class="btn primary" disabled={busy || !dirty} onClick={apply}>
-          Apply
-        </button>
+        <SettingsActions {...actions} />
       </div>
 
       <Card title="Role">
@@ -62,16 +39,17 @@ export function SettingsRedundancy() {
           label="Enabled"
           hint="Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has."
         >
-          <Switch on={s.enabled} onToggle={() => setDraft({ ...s, enabled: !s.enabled })} />
+          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
         <FieldRow
           label="This controller is a standby"
           hint="DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary — dominant, never asks and never stands down of its own accord."
         >
           <Switch
+            disabled={busy}
             on={s.role === 'standby'}
             onToggle={() =>
-              setDraft({ ...s, role: s.role === 'standby' ? 'primary' : 'standby' })
+              edit({ role: s.role === 'standby' ? 'primary' : 'standby' })
             }
           />
         </FieldRow>
@@ -83,11 +61,12 @@ export function SettingsRedundancy() {
           hint="How often a standby asks the segment whether it still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus."
         >
           <EditableText
+            disabled={busy}
             value={String(s.probe_interval_ms)}
             onCommit={(raw: string) => {
               const n = Number(raw.trim())
               if (!Number.isInteger(n) || n < 250 || n > 60000) return
-              setDraft({ ...s, probe_interval_ms: n })
+              edit({ probe_interval_ms: n })
             }}
           />
         </FieldRow>
@@ -96,11 +75,12 @@ export function SettingsRedundancy() {
           hint="Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note 1), so a single lost frame must not move the bus."
         >
           <EditableText
+            disabled={busy}
             value={String(s.takeover_after_missed)}
             onCommit={(raw: string) => {
               const n = Number(raw.trim())
               if (!Number.isInteger(n) || n < 1 || n > 5) return
-              setDraft({ ...s, takeover_after_missed: n })
+              edit({ takeover_after_missed: n })
             }}
           />
         </FieldRow>
@@ -112,16 +92,17 @@ export function SettingsRedundancy() {
           hint="The peer's Part 103 control-device address (0–63, empty = none). Needed only for a planned switchover; the probe is broadcast."
         >
           <EditableText
+            disabled={busy}
             value={
               s.peer_device_short_address === null ? '' : String(s.peer_device_short_address)
             }
             placeholder="—"
             onCommit={(raw: string) => {
               const t = raw.trim()
-              if (t === '') return setDraft({ ...s, peer_device_short_address: null })
+              if (t === '') return edit({ peer_device_short_address: null })
               const n = Number(t)
               if (!Number.isInteger(n) || n < 0 || n > 63) return
-              setDraft({ ...s, peer_device_short_address: n })
+              edit({ peer_device_short_address: n })
             }}
           />
         </FieldRow>
@@ -134,9 +115,10 @@ export function SettingsRedundancy() {
           hint="http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30 s. Empty = no pull, and the standby owns an installation it knows nothing about."
         >
           <EditableText
+            disabled={busy}
             value={s.peer_url}
             placeholder="http://192.168.1.11"
-            onCommit={(raw: string) => setDraft({ ...s, peer_url: raw.trim() })}
+            onCommit={(raw: string) => edit({ peer_url: raw.trim() })}
           />
         </FieldRow>
         <FieldRow

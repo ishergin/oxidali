@@ -98,6 +98,7 @@ struct PendingProbe {
     correlation_id: u64,
     published_at: Instant,
     deadline: Instant,
+    watch_power_cycles: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -258,8 +259,7 @@ fn start_cycle(state: &mut PollerState, deps: &PollerWiring) {
     if !state.queue.is_empty() {
         deps.counters.window_deferred.fetch_add(1, Ordering::Relaxed);
     }
-    let application_active = deps.role.dali_settings_view().application_active;
-    state.queue = if state.settings.enabled && application_active {
+    state.queue = if !stand_down_if_passive(state, deps) && state.settings.enabled {
         let (queue, enabled_adapters) = select_targets(state, deps);
         arm_probe_round(state, &enabled_adapters);
         queue
@@ -270,15 +270,11 @@ fn start_cycle(state: &mut PollerState, deps: &PollerWiring) {
         }
         VecDeque::new()
     };
-    if !application_active {
-        stand_down_power_cycle_watch(state);
-    }
 }
 
 fn start_probe_round(state: &mut PollerState, deps: &PollerWiring) {
-    if !deps.role.dali_settings_view().application_active {
+    if stand_down_if_passive(state, deps) {
         state.last_probe = Instant::now();
-        stand_down_power_cycle_watch(state);
         return;
     }
     let enabled_adapters: Vec<u8> = (0..deps.adapter_count)
@@ -294,10 +290,18 @@ fn arm_probe_round(state: &mut PollerState, enabled_adapters: &[u8]) {
     state.power_cycles.keep_only(enabled_adapters);
 }
 
-fn stand_down_power_cycle_watch(state: &mut PollerState) {
+fn stand_down_if_passive(state: &mut PollerState, deps: &PollerWiring) -> bool {
+    if deps.role.dali_settings_view().application_active {
+        return false;
+    }
+    state.queue.clear();
     state.probe_due.clear();
     state.sweep_queue.clear();
     state.power_cycles = PowerCycleWatch::default();
+    if let Some(probe) = &mut state.pending_probe {
+        probe.watch_power_cycles = false;
+    }
+    true
 }
 
 #[inline(never)]
@@ -324,6 +328,7 @@ fn publish_health_probe(state: &mut PollerState, deps: &PollerWiring) {
             correlation_id,
             published_at: now,
             deadline: now + OUTSTANDING_ABANDON_TTL,
+            watch_power_cycles: state.settings.power_cycle_watch,
         });
         state.probe_cursor = adapter_id.wrapping_add(1);
         deps.counters.health_probes_published.fetch_add(1, Ordering::Relaxed);
@@ -474,7 +479,7 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
             state.probe_due.clear();
         }
     }
-    if deps.hold.engaged() || deps.role.quiescent_remaining_ms().is_some() {
+    if stand_down_if_passive(state, deps) || deps.hold.engaged() || deps.role.quiescent_remaining_ms().is_some() {
         return;
     }
     let probe_ready = probe_ready(state);
@@ -748,7 +753,8 @@ fn record_health_probe(
     corr: u64,
     body: &DaliBusHealthProbedEvent,
 ) {
-    if let Some(probe) = take_pending_probe(state, corr) {
+    let pending = take_pending_probe(state, corr);
+    if let Some(probe) = pending {
         charge_wire_time(state, probe.published_at.elapsed());
     } else if let Some(t) = take_tombstone(state, corr) {
         charge_wire_time(state, t.published_at.elapsed());
@@ -764,7 +770,9 @@ fn record_health_probe(
         BusHealthVerdict::Several => &deps.counters.health_probes_several_failures,
     };
     counter.fetch_add(1, Ordering::Relaxed);
-    watch_power_cycles(state, deps, body);
+    if !stand_down_if_passive(state, deps) && pending.is_none_or(|probe| probe.watch_power_cycles) {
+        watch_power_cycles(state, deps, body);
+    }
 }
 
 fn watch_power_cycles(state: &mut PollerState, deps: &PollerWiring, body: &DaliBusHealthProbedEvent) {
@@ -795,15 +803,17 @@ fn forget_absences_on_news(state: &mut PollerState, body: &DaliBusHealthProbedEv
     }
 }
 
-fn sweeps_power_cycles(settings: &PollerSettingsView) -> bool {
-    settings.power_cycle_watch && !cycle_reads_status(settings)
-}
-
 fn sweep_after_power_cycles(state: &mut PollerState, deps: &PollerWiring, body: &DaliBusHealthProbedEvent) {
     let adapter_id = body.registry_adapter_id;
     let listed = if body.power_cycle_seen { listed_shorts(deps, adapter_id) } else { Vec::new() };
     let listed_set = listed.iter().fold(0, |set, short| set | short_bit(*short));
-    if let Some(order) = state.power_cycles.answer(adapter_id, body.power_cycle_seen, listed_set) {
+    let order = state.power_cycles.answer(adapter_id, body.power_cycle_seen, listed_set);
+    state.sweep_queue.retain(|target| {
+        target.adapter_id != adapter_id
+            || target.purpose != ReadPurpose::PowerCycleSweep
+            || state.power_cycles.owes(adapter_id, target.short_address)
+    });
+    if let Some(order) = order {
         let owed = listed.into_iter().filter(|short| order.owed & short_bit(*short) != 0);
         if queue_power_cycle_sweep(state, adapter_id, owed) && order.fresh {
             deps.counters.sweeps.fetch_add(1, Ordering::Relaxed);
@@ -846,7 +856,7 @@ fn sweep_holds(state: &PollerState, adapter_id: u8, short_address: u8) -> bool {
 }
 
 fn adopt_settings(state: &mut PollerState, settings: PollerSettingsView) {
-    if !(sweeps_power_cycles(&state.settings) && sweeps_power_cycles(&settings)) {
+    if !settings.power_cycle_watch || cycle_reads_status(&state.settings) != cycle_reads_status(&settings) {
         state.sweep_queue.retain(|target| matches!(target.purpose, ReadPurpose::Settle { .. }));
         state.power_cycles = PowerCycleWatch::default();
     }
@@ -1352,13 +1362,108 @@ mod tests {
     }
 
     fn power_cycle_yes(state: &mut PollerState, deps: &PollerWiring) {
-        let yes = DaliBusHealthProbedEvent {
-            registry_adapter_id: 0,
+        power_cycle_answer(state, deps, 0, true);
+    }
+
+    fn power_cycle_answer(state: &mut PollerState, deps: &PollerWiring, adapter: u8, seen: bool) {
+        record_health_probe(state, deps, 0, &health_answer(adapter, seen));
+    }
+
+    fn health_answer(adapter: u8, seen: bool) -> DaliBusHealthProbedEvent {
+        DaliBusHealthProbedEvent {
+            registry_adapter_id: adapter,
             control_answered: true,
             lamp_failure: BusHealthVerdict::Clear,
-            power_cycle_seen: true,
-        };
-        record_health_probe(state, deps, 0, &yes);
+            power_cycle_seen: seen,
+        }
+    }
+
+    struct PassiveRole;
+
+    impl dali2rust_domain::registry::DaliSettingsReadPort for PassiveRole {
+        fn dali_settings_view(&self) -> dali2rust_domain::registry::DaliSettingsView {
+            dali2rust_domain::registry::DaliSettingsView { application_active: false, ..ActiveRole.dali_settings_view() }
+        }
+    }
+
+    #[test]
+    fn going_passive_between_cycle_and_dispatch_retires_the_queued_work() {
+        let mut t = test_deps_on(Arc::new(ListsGears(&[1])));
+        let mut state = watch_state();
+        start_cycle(&mut state, &t.deps);
+        power_cycle_yes(&mut state, &t.deps);
+        assert!(probe_ready(&state) && read_ready(&state) && state.power_cycles.owes(0, 1));
+        t.deps.role = Arc::new(PassiveRole);
+        pump_queue(&mut state, &t.deps);
+        assert!(state.outstanding.is_none() && state.pending_probe.is_none());
+        assert!(state.queue.is_empty() && state.sweep_queue.is_empty() && state.probe_due.is_empty());
+        assert!(!state.power_cycles.owes(0, 1));
+        t.deps.role = Arc::new(ActiveRole);
+        power_cycle_yes(&mut state, &t.deps);
+        assert_eq!(sweeps(&t.deps), 2, "the first YES after resuming starts a fresh sweep");
+    }
+
+    #[test]
+    fn going_passive_retires_a_pending_probes_verdict_but_still_charges_the_wire() {
+        for resume in [false, true] {
+            let mut t = test_deps_on(Arc::new(ListsGears(&[1])));
+            let mut state = watch_state();
+            start_probe_round(&mut state, &t.deps);
+            pump_queue(&mut state, &t.deps);
+            let probe = state.pending_probe.as_mut().expect("probe in flight");
+            probe.published_at = Instant::now() - Duration::from_secs(10);
+            let corr = probe.correlation_id;
+            t.deps.role = Arc::new(PassiveRole);
+            if resume {
+                pump_queue(&mut state, &t.deps);
+                assert!(state.pending_probe.is_some(), "the in-flight probe still owns its slot");
+                t.deps.role = Arc::new(ActiveRole);
+            }
+            record_health_probe(&mut state, &t.deps, corr, &health_answer(0, true));
+            assert!(state.pending_probe.is_none() && state.rest_until > Instant::now());
+            assert!(state.sweep_queue.is_empty() && !state.power_cycles.owes(0, 1));
+            assert_eq!(sweeps(&t.deps), 0);
+        }
+    }
+
+    #[test]
+    fn maintenance_parks_settle_reads_even_with_the_cycle_and_watch_disabled() {
+        let t = test_deps();
+        let mut state = test_state();
+        state.settings.enabled = false;
+        let purpose = ReadPurpose::Settle { contended: 0 };
+        queue_settle_read(&mut state, PollTarget { purpose, ..poll_target(1) });
+        t.deps.hold.engage();
+        pump_queue(&mut state, &t.deps);
+        assert!(state.outstanding.is_none());
+        t.deps.hold.release();
+        pump_queue(&mut state, &t.deps);
+        assert_eq!(state.outstanding.map(|read| read.target.purpose), Some(purpose));
+    }
+
+    #[test]
+    fn a_no_retires_only_the_answering_adapters_unsent_sweep_reads() {
+        let t = test_deps_on(Arc::new(ListsGears(&[1])));
+        let mut state = watch_state();
+        power_cycle_yes(&mut state, &t.deps);
+        power_cycle_answer(&mut state, &t.deps, 1, true);
+        let settle = ReadPurpose::Settle { contended: 0 };
+        queue_settle_read(&mut state, PollTarget { purpose: settle, ..poll_target(1) });
+
+        power_cycle_answer(&mut state, &t.deps, 0, false);
+        let queued: Vec<_> = state.sweep_queue.iter().map(|t| (t.adapter_id, t.purpose)).collect();
+        assert_eq!(queued, [(1, ReadPurpose::PowerCycleSweep), (0, settle)]);
+    }
+
+    #[test]
+    fn a_follow_up_yes_retires_delisted_gear_before_its_sweep_read_can_start() {
+        let mut t = test_deps_on(Arc::new(ListsGears(&[1, 2])));
+        let mut state = watch_state();
+        power_cycle_yes(&mut state, &t.deps);
+        t.deps.read_port = Arc::new(ListsGears(&[2, 3]));
+        power_cycle_yes(&mut state, &t.deps);
+        assert_eq!(read_the_next_sweep_target(&mut state, &t.deps, AttributeGroupReadOutcome::Success), 2);
+        assert!(state.sweep_queue.is_empty(), "the original sweep owes neither 1 nor 3");
     }
 
     #[test]
@@ -1466,13 +1571,7 @@ mod tests {
         let target = state.sweep_queue.pop_front().expect("the YES queues gear 1");
         publish_read(&mut state, &t.deps, target);
         let corr = state.outstanding.expect("in flight").correlation_id;
-        let no = DaliBusHealthProbedEvent {
-            registry_adapter_id: 0,
-            control_answered: true,
-            lamp_failure: BusHealthVerdict::Clear,
-            power_cycle_seen: false,
-        };
-        record_health_probe(&mut state, &t.deps, 0, &no);
+        power_cycle_answer(&mut state, &t.deps, 0, false);
         complete_read(&mut state, &t.deps, corr, &outcomes(AttributeGroupReadOutcome::Preempted));
         assert!(state.sweep_queue.is_empty(), "a NO ended the sweep: no gear's bit is set to read");
     }
@@ -1588,6 +1687,21 @@ mod tests {
     }
 
     #[test]
+    fn reloading_the_same_cycle_keeps_a_standing_yes_from_cancelling_absence_again() {
+        let t = test_deps_on(Arc::new(ListsGears(&[1])));
+        let mut state = cycle_state();
+        power_cycle_yes(&mut state, &t.deps);
+        cool_absent_device(&mut state, &t.deps.counters, 0, 1);
+        let same = state.settings;
+        adopt_settings(&mut state, same);
+        power_cycle_yes(&mut state, &t.deps);
+        assert!(cycle_lists(&mut state, &t.deps).is_empty(), "the absent gear still cools");
+        power_cycle_answer(&mut state, &t.deps, 0, false);
+        power_cycle_yes(&mut state, &t.deps);
+        assert_eq!(cycle_lists(&mut state, &t.deps), [1], "a NO rearms the watch");
+    }
+
+    #[test]
     fn a_poller_that_stops_reading_the_status_sweeps_at_the_first_yes() {
         let t = test_deps_on(Arc::new(ListsGears(&[1])));
         let mut state = cycle_state();
@@ -1616,6 +1730,7 @@ mod tests {
                 correlation_id: 1,
                 published_at: Instant::now() - Duration::from_secs(10),
                 deadline: Instant::now() + OUTSTANDING_ABANDON_TTL,
+                watch_power_cycles: false,
             };
             let ended = dali2rust_contracts::bus::build_confirmation_envelope_with_product_error(
                 1,
@@ -1650,6 +1765,7 @@ mod tests {
                 correlation_id: 1,
                 published_at: Instant::now(),
                 deadline: Instant::now() + OUTSTANDING_ABANDON_TTL,
+                watch_power_cycles: false,
             };
             let ended = dali2rust_contracts::bus::build_confirmation_envelope_with_product_error(
                 1,
@@ -1805,7 +1921,12 @@ mod tests {
         state.probe_due.push_back(0);
         let now = Instant::now();
         state.outstanding = Some(Outstanding { correlation_id: 1, target: poll_target(2), published_at: now, deadline: now + FAR });
-        state.pending_probe = Some(PendingProbe { correlation_id: 2, published_at: now, deadline: now + FAR });
+        state.pending_probe = Some(PendingProbe {
+            correlation_id: 2,
+            published_at: now,
+            deadline: now + FAR,
+            watch_power_cycles: false,
+        });
         assert_eq!(next_wait(&state, None), MAX_IDLE_WAIT, "a read and a probe in flight wake the worker by their outcomes");
     }
 

@@ -214,7 +214,14 @@ async fn when_open_with_origin(world: &mut DaliWorld, origin: String) {
     world.ws_clients.push(client);
 }
 
-// WS-058
+// WS-063
+#[when(regex = r#"^I open a WebSocket connection with Host and Origin for "([^"]+)"$"#)]
+async fn when_open_from_host(world: &mut DaliWorld, host: String) {
+    let client = WsTestClient::connect_from_host(world.server_port(), &host);
+    world.ws_clients.push(client);
+}
+
+// WS-058 WS-063
 #[then(regex = r"^the WebSocket connection should be closed with code (\d+)$")]
 async fn then_closed_with_code(world: &mut DaliWorld, code: u16) {
     let got = last_client(world).wait_for_close_code();
@@ -643,21 +650,21 @@ async fn then_no_batch_with_level(world: &mut DaliWorld, level: String) {
     );
 }
 
-// WS-011 WS-030 WS-040
+// WS-011 WS-030 WS-040 WS-063
 #[then(regex = r#"^the diagnostics websocket counter "([^"]+)" should be at least (\d+)$"#)]
 async fn then_counter_at_least(world: &mut DaliWorld, name: String, minimum: u64) {
     let value = wait_for_counter(world, &name, |v| v >= minimum);
     assert!(value >= minimum, "websocket.{name} = {value} < {minimum}");
 }
 
-// WS-030 WS-040 WS-051
+// WS-030 WS-040 WS-051 WS-063
 #[then(regex = r#"^the diagnostics websocket counter "([^"]+)" should be (\d+)$"#)]
 async fn then_counter_equals(world: &mut DaliWorld, name: String, expected: u64) {
     let value = wait_for_counter(world, &name, |v| v == expected);
     assert_eq!(value, expected, "websocket.{name}");
 }
 
-// WS-031
+// WS-031 WS-063
 #[then(regex = r#"^the diagnostics websocket counter "([^"]+)" should eventually be (\d+)$"#)]
 async fn then_counter_eventually(world: &mut DaliWorld, name: String, expected: u64) {
     let value = wait_for_counter(world, &name, |v| v == expected);

@@ -8,11 +8,15 @@ use tungstenite::WebSocket;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn connect(port: u16, origin: Option<&str>, poll: Duration) -> WebSocket<TcpStream> {
+    connect_to(port, &format!("127.0.0.1:{port}"), origin, poll)
+}
+
+pub fn connect_to(port: u16, host: &str, origin: Option<&str>, poll: Duration) -> WebSocket<TcpStream> {
     let stream = TcpStream::connect(("127.0.0.1", port)).expect("ws tcp connect");
     stream
         .set_read_timeout(Some(HANDSHAKE_TIMEOUT))
         .expect("ws handshake timeout");
-    let (socket, _response) = tungstenite::client::client(upgrade_request(port, origin), stream)
+    let (socket, _response) = tungstenite::client::client(upgrade_request(host, origin), stream)
         .expect("ws handshake");
     socket
         .get_ref()
@@ -21,8 +25,8 @@ pub fn connect(port: u16, origin: Option<&str>, poll: Duration) -> WebSocket<Tcp
     socket
 }
 
-fn upgrade_request(port: u16, origin: Option<&str>) -> Request {
-    let mut request = format!("ws://127.0.0.1:{port}/api/v1/ws")
+fn upgrade_request(host: &str, origin: Option<&str>) -> Request {
+    let mut request = format!("ws://{host}/api/v1/ws")
         .into_client_request()
         .expect("ws request");
     if let Some(origin) = origin {

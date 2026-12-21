@@ -3,7 +3,7 @@ import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
 import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
-import { useSettingsDraft, useTick } from '../hooks'
+import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { ApplyBar, Dim, Select, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
@@ -40,7 +40,8 @@ import {
   unsavedLine,
   wireOptions,
 } from './cluster-view'
-import { fieldPatch, sendFieldsOnFreshRead, withoutSent } from './field-edits'
+import { fieldPatch, withoutSent } from './field-edits'
+import { applyDraft } from './settings-draft'
 import { ownPublisherLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
@@ -505,7 +506,7 @@ interface ClusterDraft {
 function useClusterDraft(
   data: ClusterSettings | null,
   busy: boolean,
-  save: (title: string, send: () => Promise<unknown>) => Promise<void>,
+  save: SettingsDraft<ClusterSettings>['save'],
 ): ClusterDraft {
   const [draft, setDraft] = useState<Draft>(NO_DRAFT)
   useEffect(() => {
@@ -516,10 +517,13 @@ function useClusterDraft(
   }
   const apply = () =>
     void save('Cluster settings', async () => {
+      if (!data || !draft.edits) return
       setDraft((now) => ({ ...now, refusal: null }))
       try {
-        const sent = await sendFieldsOnFreshRead(draft.edits ?? {}, api.clusterSettings, api.patchClusterSettings)
-        setDraft((now) => ({ ...now, edits: now.edits && withoutSent(now.edits, sent) }))
+        const edits = draft.edits
+        const saved = await applyDraft<ClusterSettings>({ base: data, edits }, api.clusterSettings, api.patchClusterSettings)
+        setDraft((now) => ({ ...now, edits: now.edits && withoutSent(now.edits, edits) }))
+        return saved
       } catch (e) {
         setDraft((now) => ({ ...now, refusal: refusalFrom(e) }))
         throw e

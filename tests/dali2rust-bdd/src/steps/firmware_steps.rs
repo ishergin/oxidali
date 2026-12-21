@@ -45,7 +45,7 @@ fn operation_status(world: &DaliWorld, id: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-// SYS-243
+// SYS-243 SYS-270
 #[given(regex = r"^a firmware image server offering (\d+) bytes$")]
 async fn given_image_server(world: &mut DaliWorld, size: usize) {
     world.firmware_image_url = Some(serve_one_image(size));
@@ -60,7 +60,7 @@ async fn given_dead_image_server(world: &mut DaliWorld) {
     world.firmware_image_url = Some(format!("http://127.0.0.1:{port}/gone.bin"));
 }
 
-// SYS-243 SYS-245
+// SYS-243 SYS-245 SYS-270
 #[when(regex = r"^I request a firmware update from that URL$")]
 async fn when_update_requested(world: &mut DaliWorld) {
     let url = world
@@ -76,7 +76,7 @@ async fn when_update_requested(world: &mut DaliWorld) {
     );
 }
 
-// SYS-243 SYS-245
+// SYS-243 SYS-245 SYS-270
 #[then(regex = r#"^the firmware operation should end as "([^"]+)"$"#)]
 async fn then_operation_ends_as(world: &mut DaliWorld, expected: String) {
     let id = last_json(world)
@@ -90,7 +90,7 @@ async fn then_operation_ends_as(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// SYS-242 SYS-243 SYS-245
+// SYS-242 SYS-243 SYS-245 SYS-269 SYS-270
 #[then(regex = r#"^the firmware update state should be "([^"]+)"$"#)]
 async fn then_update_state_is(world: &mut DaliWorld, expected: String) {
     wait_until(
@@ -104,7 +104,7 @@ async fn then_update_state_is(world: &mut DaliWorld, expected: String) {
     );
 }
 
-// SYS-243
+// SYS-243 SYS-270
 #[then(regex = r"^the firmware update should have written (\d+) bytes$")]
 async fn then_written_bytes(world: &mut DaliWorld, expected: u64) {
     let written = firmware_state(world)
@@ -117,7 +117,7 @@ async fn then_written_bytes(world: &mut DaliWorld, expected: u64) {
     );
 }
 
-// SYS-245
+// SYS-245 SYS-270
 #[then(regex = r#"^the firmware update error should be "([^"]+)"$"#)]
 async fn then_update_error_is(world: &mut DaliWorld, expected: String) {
     let error = firmware_state(world)

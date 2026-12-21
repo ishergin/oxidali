@@ -41,8 +41,17 @@ impl WsTestClient {
     }
 
     fn connect_as(port: u16, origin: Option<&str>) -> Self {
+        Self::from_socket(ws_handshake::connect(port, origin, READ_TIMEOUT))
+    }
+
+    pub fn connect_from_host(port: u16, host: &str) -> Self {
+        let origin = format!("http://{host}");
+        Self::from_socket(ws_handshake::connect_to(port, host, Some(&origin), READ_TIMEOUT))
+    }
+
+    fn from_socket(socket: WebSocket<TcpStream>) -> Self {
         Self {
-            socket: ws_handshake::connect(port, origin, READ_TIMEOUT),
+            socket,
             pending: Vec::new(),
             reading: true,
             closed: false,

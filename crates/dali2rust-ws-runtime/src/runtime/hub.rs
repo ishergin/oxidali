@@ -177,10 +177,14 @@ impl WsHub {
         &self.counters
     }
 
+    pub fn note_rejected_upgrade(&self) {
+        WsCounters::bump(&self.counters.upgrades_rejected_total, 1);
+    }
+
     pub fn register(&self, sink: Box<dyn WsSink>) -> Result<ClientId, RegisterRejected> {
         let mut clients = self.lock();
         if clients.len() >= self.config.max_clients {
-            WsCounters::bump(&self.counters.upgrades_rejected_total, 1);
+            self.note_rejected_upgrade();
             return Err(RegisterRejected::CapacityExhausted);
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
@@ -204,7 +208,7 @@ impl WsHub {
         let ends = Box::new(SenderEnds { id, sink, rx, closed, queued_bytes, counters });
         if start_sender(&self.senders, ends).is_err() {
             self.unregister(id);
-            WsCounters::bump(&self.counters.upgrades_rejected_total, 1);
+            self.note_rejected_upgrade();
             return Err(RegisterRejected::CapacityExhausted);
         }
         self.send_direct(id, hello_frame());

@@ -1,3 +1,5 @@
+mod authority;
+pub use authority::{Authority, HttpUrl};
 mod wire;
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Poller" subtitle="First settings resource: enable/interval/window/groups form with a sticky Apply bar, disabled and dirty-with-error states" -->
+<!-- @dsCard group="Screens" name="Settings — Poller" subtitle="Polling settings with a count of edited fields, group selection and save progress" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -56,7 +56,7 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 760px; margin: 0 auto; padding: 20px 24px 100px; }
 
-.head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; }
 .crumb { font-size: 12px; color: var(--text-faint); }
 .sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
@@ -83,7 +83,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d.warn { color: var(--warn); }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
+.toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
   border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
 .toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
   background: var(--text-faint); }
@@ -92,9 +92,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 .inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 84px; text-align: right; }
-.inp.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
-.fielderr { display: block; font-size: 10.5px; color: var(--err); margin-top: 5px; text-align: right; }
-
 /* interval_ms is a common bus interval, not a one-off number — presets cover
    the actual choices operators make; the raw field stays for the rest. */
 .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -108,28 +105,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
 .chip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
-/* The union group (dt8_color, added automatically for DT8 gear) is shown
-   pinned-but-inert rather than omitted, so the toggle below it is legible as
-   "on top of this", not a mystery seventh chip that appears later. */
-.chip.auto { border-style: dashed; opacity: .55; cursor: default; }
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
 .req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
   padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 8px; }
 
-/* Edits accumulate as the operator scrolls a form with four cards, so Apply
-   has to stay reachable — a header button would scroll out of view first. */
-.footer-bar { position: sticky; bottom: 0; margin-top: -1px; display: flex; align-items: center; gap: 10px;
-  padding: 11px 15px; background: rgba(14,17,22,.92); backdrop-filter: blur(6px);
-  border: 1px solid var(--border); border-radius: var(--radius); }
-.footer-bar .n { font-size: 12px; color: var(--text-muted); }
-.footer-bar .n b { color: var(--accent-strong); font-weight: 600; }
-.footer-bar .spacer { flex: 1; }
+.spacer { flex: 1; }
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
-.btn.ghost { background: transparent; color: var(--text-muted); }
 .btn:disabled { opacity: .4; cursor: default; }
-.footer-bar.idle { background: transparent; backdrop-filter: none; border-color: transparent; }
 </style>
 </head>
 <body>
@@ -139,6 +123,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="head">
     <h1>Poller</h1>
     <span class="crumb">Settings</span>
+    <span class="spacer"></span>
+    <button class="btn" disabled>Discard</button>
+    <button class="btn primary" disabled>Apply</button>
   </div>
   <p class="sub">Background attribute reads that keep registry runtime state fresh without manual requests.</p>
 
@@ -164,26 +151,23 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
   </div>
 
-  <div class="panel" style="opacity:.5">
+  <div class="panel">
     <h2>Cycle</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Interval</div></div><div class="ctl"><span class="unit">5000 ms</span></div></div>
     </div>
   </div>
 
-  <div class="footer-bar idle">
-    <span class="n">No unsaved changes</span>
-    <span class="spacer"></span>
-    <button class="btn ghost" disabled>Discard</button>
-    <button class="btn primary" disabled>Apply</button>
-  </div>
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Editing — enabled, custom interval, one rejected field</span><span class="ln"></span></div>
+  <div class="state-label"><span>Three edits pending — pick at least one group to apply</span><span class="ln"></span></div>
   <div class="head">
     <h1>Poller</h1>
     <span class="crumb">Settings</span>
+    <span class="spacer"></span>
+    <button class="btn">Discard</button>
+    <button class="btn primary" disabled>Apply (3)</button>
   </div>
   <p class="sub">Background attribute reads that keep registry runtime state fresh without manual requests.</p>
 
@@ -220,8 +204,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           </div>
         </div>
         <div class="ctl">
-          <div class="numrow"><input class="inp err" value="120"><span class="unit">ms</span></div>
-          <span class="fielderr">200–3,600,000 ms</span>
+          <div class="numrow"><input class="inp" value="1200"><span class="unit">ms</span></div>
         </div>
       </div>
       <div class="srow">
@@ -238,15 +221,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>Attribute groups</h2>
     <div class="body">
       <div class="chips">
-        <span class="chip on">runtime_status</span>
-        <span class="chip on">common_102</span>
-        <span class="chip">dt6_led</span>
-        <span class="chip">groups</span>
-        <span class="chip">scenes</span>
-        <span class="chip">extended</span>
-        <span class="chip auto" title="Added automatically per-device by Include DT8 colour below">dt8_color</span>
+        <span class="chip">Runtime status</span>
+        <span class="chip">Common (102)</span>
+        <span class="chip">DT8 colour</span>
+        <span class="chip">DT6 LED</span>
+        <span class="chip">Groups</span>
+        <span class="chip">Scenes</span>
+        <span class="chip">Extended</span>
+        <span class="chip">DT7 switching</span>
       </div>
-      <div class="hint">Read on every device each cycle. At least one group is required — an empty set is rejected by the server. Memory banks 0 and 1 are never polled; the Part 252 and 253 banks follow their switches below.</div>
+      <p class="req">Pick at least one attribute group.</p>
+      <div class="hint">Choose at least one group. DT7 switching applies only to gear that declares it. Banks 0 and 1 are never polled. Parts 252 and 253 have separate switches below.</div>
     </div>
   </div>
 
@@ -284,11 +269,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
   </div>
 
-  <div class="footer-bar">
-    <span class="n"><b>3</b> unsaved changes</span>
+  <div class="state-label"><span>Controls lock during the fresh read and save. Failed saves preserve the draft</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>Poller</h1>
     <span class="spacer"></span>
-    <button class="btn ghost">Discard</button>
-    <button class="btn primary" disabled title="Fix the highlighted field first">Apply</button>
+    <button class="btn" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Applying…</button>
   </div>
 </div>
 

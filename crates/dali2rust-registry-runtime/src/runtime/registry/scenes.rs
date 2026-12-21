@@ -779,6 +779,8 @@ impl RegistryStore {
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use super::*;
     use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
     use dali2rust_bsp::psram::PsramBox;
@@ -865,6 +867,20 @@ mod tests {
         assert!(view.dirty, "no applied evidence yet — row must be dirty");
         let g = store.inner.read().expect("registry lock");
         assert!(g.scene_matrix[&(ADAPTER, SCENE, VL)].desired_seeded);
+    }
+
+    #[test]
+    fn deleting_a_lamp_clears_both_the_scene_row_and_its_confirmed_echo() {
+        let store = store_with_bound_lamp();
+        let row = desired_level_row(VL, 100);
+        assert!(store.apply_scene_matrix_rows(ADAPTER, SCENE, slice::from_ref(&row)));
+        assert!(store.apply_scene_programmed_readback(ADAPTER, SHORT, SCENE, Some(100), row.target.as_ref()));
+        let key = (ADAPTER, SCENE, VL);
+        assert!(store.read_inner().scene_applied_echo.contains_key(&key));
+        assert!(store.apply_virtual_lamp_delete(ADAPTER, VL));
+        assert!(!store.read_inner().scene_matrix.contains_key(&key));
+        assert!(!store.read_inner().scene_applied_echo.contains_key(&key));
+        assert!(!store.apply_virtual_lamp_delete(ADAPTER, VL));
     }
 
     #[test]

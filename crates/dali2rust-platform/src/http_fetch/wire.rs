@@ -1,4 +1,4 @@
-use super::{FetchError, MAX_FETCH_BYTES};
+use super::{FetchError, HttpUrl, MAX_FETCH_BYTES};
 
 const CRLF: &[u8] = b"\r\n";
 
@@ -10,12 +10,12 @@ pub(super) const PSRAM_FIRST_BYTES: usize = 256;
 
 #[must_use]
 pub fn authority_of(base: &str) -> Option<String> {
-    let rest = base.strip_prefix("http://")?;
-    let authority = rest.split('/').next()?;
-    if authority.is_empty() {
+    let url = HttpUrl::parse(base)?;
+    if url.secure {
         return None;
     }
-    Some(if authority.contains(':') {
+    let authority = url.authority;
+    Some(if url.endpoint.port.is_some() {
         authority.to_string()
     } else {
         format!("{authority}:80")

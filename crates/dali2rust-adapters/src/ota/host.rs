@@ -4,111 +4,100 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use dali2rust_platform::http_fetch::{request_bytes, HttpUrl};
 use dali2rust_platform::firmware::{
     FirmwareError, FirmwareImageSource, FirmwareSink, FirmwareSlot, FirmwareUpdatePort,
 };
 
 const IO_TIMEOUT: Duration = Duration::from_secs(20);
 
-const READ_CHUNK_BYTES: usize = 8 * 1024;
+const DEFAULT_HTTP_PORT: u16 = 80;
+const MAX_HEAD_BYTES: u64 = 16 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
-struct Target {
-    host: String,
+struct Target<'a> {
+    host: &'a str,
+    authority: &'a str,
     port: u16,
     path: String,
 }
 
-fn parse_http_url(url: &str) -> Result<Target, FirmwareError> {
-    let rest = url.strip_prefix("http://").ok_or(FirmwareError::BadUrl)?;
-    let (authority, path) = match rest.find('/') {
-        Some(index) => (&rest[..index], &rest[index..]),
-        None => (rest, "/"),
+fn parse_http_url(url: &str) -> Result<Target<'_>, FirmwareError> {
+    let url = HttpUrl::parse(url).filter(|url| !url.secure).ok_or(FirmwareError::BadUrl)?;
+    let path = if url.resource.starts_with('/') {
+        url.resource.to_string()
+    } else {
+        format!("/{}", url.resource)
     };
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse().map_err(|_| FirmwareError::BadUrl)?),
-        None => (authority, 80u16),
-    };
-    if host.is_empty() {
-        return Err(FirmwareError::BadUrl);
-    }
     Ok(Target {
-        host: host.to_string(),
-        port,
-        path: path.to_string(),
+        host: url.endpoint.host,
+        authority: url.authority,
+        port: url.endpoint.port.unwrap_or(DEFAULT_HTTP_PORT),
+        path,
     })
 }
 
-fn read_response_head(reader: &mut BufReader<TcpStream>) -> Result<Option<u32>, FirmwareError> {
-    let mut status = String::new();
-    reader.read_line(&mut status).map_err(|_| FirmwareError::Fetch)?;
-    let code = status.split_whitespace().nth(1).unwrap_or("");
-    if !code.starts_with('2') {
+fn read_response_head(reader: &mut impl BufRead) -> Result<Option<u32>, FirmwareError> {
+    let mut head = reader.take(MAX_HEAD_BYTES);
+    let mut line = String::new();
+    read_line(&mut head, &mut line)?;
+    if line.split_whitespace().nth(1) != Some("200") {
         return Err(FirmwareError::Fetch);
     }
     let mut total = None;
     loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).map_err(|_| FirmwareError::Fetch)? == 0 {
-            return Err(FirmwareError::Fetch);
-        }
-        let line = line.trim_end();
-        if line.is_empty() {
+        read_line(&mut head, &mut line)?;
+        if line == "\r\n" {
             return Ok(total);
         }
-        if let Some((name, value)) = line.split_once(':') {
-            if name.eq_ignore_ascii_case("content-length") {
-                total = value.trim().parse().ok();
+        let (name, value) = line.split_once(':').ok_or(FirmwareError::Fetch)?;
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return Err(FirmwareError::Fetch);
+        }
+        if name.eq_ignore_ascii_case("content-length") {
+            if total.is_some() {
+                return Err(FirmwareError::Fetch);
             }
+            total = Some(super::content_length(value)?);
         }
     }
+}
+
+fn read_line(reader: &mut impl BufRead, line: &mut String) -> Result<(), FirmwareError> {
+    line.clear();
+    reader.read_line(line).map_err(|_| FirmwareError::Fetch)?;
+    if !line.ends_with("\r\n") {
+        return Err(FirmwareError::Fetch);
+    }
+    Ok(())
 }
 
 #[derive(Debug, Default)]
 pub struct HostImageSource;
 
 impl HostImageSource {
-    fn connect(target: &Target) -> Result<TcpStream, FirmwareError> {
-        let stream = TcpStream::connect((target.host.as_str(), target.port))
+    fn connect(target: &Target<'_>) -> Result<TcpStream, FirmwareError> {
+        let stream = TcpStream::connect((target.host, target.port))
             .map_err(|_| FirmwareError::Fetch)?;
         stream.set_read_timeout(Some(IO_TIMEOUT)).ok();
         stream.set_write_timeout(Some(IO_TIMEOUT)).ok();
         Ok(stream)
     }
 
-    fn request(stream: &mut TcpStream, target: &Target) -> Result<(), FirmwareError> {
-        let request = format!(
-            "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: dali2rust\r\n\r\n",
-            target.path, target.host
-        );
-        stream
-            .write_all(request.as_bytes())
-            .map_err(|_| FirmwareError::Fetch)
+    fn request(stream: &mut TcpStream, target: &Target<'_>) -> Result<(), FirmwareError> {
+        let request = request_bytes("GET", target.authority, &target.path, &[]);
+        stream.write_all(&request).map_err(|_| FirmwareError::Fetch)
     }
 }
 
 impl FirmwareImageSource for HostImageSource {
-    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<u32, FirmwareError> {
+    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<(), FirmwareError> {
         let target = parse_http_url(url)?;
         let mut stream = Self::connect(&target)?;
         Self::request(&mut stream, &target)?;
         let mut reader = BufReader::new(stream);
         let total = read_response_head(&mut reader)?;
-        sink.total(total)?;
-        let mut buffer = vec![0u8; READ_CHUNK_BYTES];
-        let mut written = 0u32;
-        loop {
-            let read = reader.read(&mut buffer).map_err(|_| FirmwareError::Fetch)?;
-            if read == 0 {
-                break;
-            }
-            sink.chunk(&buffer[..read])?;
-            written = written.saturating_add(read as u32);
-        }
-        if total.is_some_and(|announced| announced != written) {
-            return Err(FirmwareError::Fetch);
-        }
-        Ok(written)
+        super::stream_image(sink, total, |buf| reader.read(buf))
     }
 }
 
@@ -202,11 +191,31 @@ mod tests {
     #[test]
     fn a_url_is_split_into_host_port_and_path() {
         let t = parse_http_url("http://192.168.11.9:8080/fw/dali2rust.bin").unwrap();
-        assert_eq!((t.host.as_str(), t.port, t.path.as_str()),
+        assert_eq!((t.host, t.port, t.path.as_str()),
                    ("192.168.11.9", 8080, "/fw/dali2rust.bin"));
         let default_port = parse_http_url("http://host/x.bin").unwrap();
         assert_eq!((default_port.port, default_port.path.as_str()), (80, "/x.bin"));
         assert_eq!(parse_http_url("http://host").unwrap().path, "/");
+    }
+
+    #[test]
+    fn a_query_without_a_path_still_has_a_request_target() {
+        let target = parse_http_url("http://host:1234?fw=1").unwrap();
+        assert_eq!(target.path, "/?fw=1");
+        assert_eq!(target.authority, "host:1234");
+    }
+
+    #[test]
+    fn partial_responses_and_malformed_lengths_cannot_start_a_write() {
+        for header in [
+            "206 Partial Content\r\n", "204 No Content\r\n", "2 bad\r\n",
+            "200 OK\r\nContent-Length: -1\r\n",
+            "200 OK\r\nContent-Length: 5\r\nContent-Length: 1\r\n",
+            "200 OK\r\nTransfer-Encoding: chunked\r\n",
+        ] {
+            let raw = format!("HTTP/1.1 {header}\r\n");
+            assert_eq!(read_response_head(&mut raw.as_bytes()), Err(FirmwareError::Fetch));
+        }
     }
 
     #[test]

@@ -212,7 +212,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <span class="sub">How this controller drives the bus. One record for the installation; a fixture that needs an exception carries it on its own device card.</span>
     <span class="spacer"></span>
     <button class="btn">Discard</button>
-    <button class="btn primary">Apply</button>
+    <button class="btn primary">Apply (4)</button>
   </div>
 
   <div class="card">
@@ -367,6 +367,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     Passive: every wire command is refused as controller_passive — buttons,
     schedules and the poller all stop moving light until this is on again.
   </p>
+
+  <div class="state-label"><span>The wire can update untouched fields while the edited fields are saved</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>DALI</h1>
+    <span class="spacer"></span>
+    <button class="btn" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+  </div>
 </div>
 
 </body>

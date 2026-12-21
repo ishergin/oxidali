@@ -32,6 +32,27 @@ impl Default for VlRecord {
     }
 }
 
+pub(super) fn lamp_ids(inner: &Inner, adapter_id: u8) -> Vec<u8> {
+    let mut ids: Vec<_> = inner
+        .lamps
+        .keys()
+        .filter_map(|(aid, id)| (*aid == adapter_id).then_some(*id))
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn lamp_view(inner: &Inner, adapter_id: u8, lamp_id: u8) -> VirtualLampView {
+    let fallback = VlRecord::default();
+    let lamp = inner.lamps.get(&(adapter_id, lamp_id)).unwrap_or(&fallback);
+    let device = lamp
+        .binding_short
+        .and_then(|short| inner.physical_devices.get(&(adapter_id, short)))
+        .map(|boxed| boxed.as_ref());
+    let placement = lamp_placement(inner, adapter_id, lamp_id);
+    virtual_lamp_view_from_parts(adapter_id, lamp_id, lamp, device, placement)
+}
+
 pub(super) fn unbind_lamp(
     inner: &mut super::store::Inner,
     adapter_id: u8,
@@ -129,7 +150,9 @@ impl RegistryStore {
         let mut scenes_changed = 0u16;
         for scene_id in 0..super::scenes::SCENE_COUNT {
             let key = (adapter_id, scene_id, virtual_lamp_id);
-            if g.scene_matrix.remove(&key).is_some() || g.scene_applied_echo.remove(&key).is_some() {
+            let row = g.scene_matrix.remove(&key);
+            let echo = g.scene_applied_echo.remove(&key);
+            if row.is_some() || echo.is_some() {
                 scenes_changed |= 1u16 << scene_id;
             }
         }
@@ -171,33 +194,7 @@ impl RegistryStore {
     }
 
     pub(crate) fn virtual_lamp_view_internal(&self, adapter_id: u8, lamp_id: u8) -> VirtualLampView {
-        let g = self.read_inner();
-        let vl = g
-            .lamps
-            .get(&(adapter_id, lamp_id))
-            .cloned()
-            .unwrap_or_default();
-        let physical_rec = vl
-            .binding_short
-            .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
-            .map(|boxed| boxed.as_ref());
-        virtual_lamp_view_from_parts(adapter_id, lamp_id, &vl, physical_rec, lamp_placement(&g, adapter_id, lamp_id))
-    }
-
-    pub(crate) fn collect_virtual_lamp_ids_for_adapter(&self, adapter_id: u8) -> Vec<u8> {
-        let g = self.read_inner();
-        let mut ids: Vec<u8> = g
-            .lamps
-            .keys()
-            .filter_map(|(aid, vlid)| {
-                if *aid != adapter_id {
-                    return None;
-                }
-                Some(*vlid)
-            })
-            .collect();
-        ids.sort_unstable();
-        ids
+        lamp_view(&self.read_inner(), adapter_id, lamp_id)
     }
 
     pub(crate) fn internal_virtual_lamp_snapshot(
@@ -260,31 +257,14 @@ impl VirtualLampReadPort for RegistryStore {
     }
 
     fn list_virtual_lamp_ids(&self, adapter_id: u8) -> Vec<u8> {
-        self.collect_virtual_lamp_ids_for_adapter(adapter_id)
+        lamp_ids(&self.read_inner(), adapter_id)
     }
 
     fn list_virtual_lamp_views(&self, adapter_id: u8) -> Vec<VirtualLampView> {
         let g = self.read_inner();
-        let mut ids: Vec<u8> = g
-            .lamps
-            .keys()
-            .filter_map(|(aid, vlid)| {
-                if *aid != adapter_id {
-                    return None;
-                }
-                Some(*vlid)
-            })
-            .collect();
-        ids.sort_unstable();
-        ids.iter()
-            .map(|&id| {
-                let vl = g.lamps.get(&(adapter_id, id)).cloned().unwrap_or_default();
-                let physical_rec = vl
-                    .binding_short
-                    .and_then(|sa| g.physical_devices.get(&(adapter_id, sa)))
-            .map(|boxed| boxed.as_ref());
-                virtual_lamp_view_from_parts(adapter_id, id, &vl, physical_rec, lamp_placement(&g, adapter_id, id))
-            })
+        lamp_ids(&g, adapter_id)
+            .into_iter()
+            .map(|id| lamp_view(&g, adapter_id, id))
             .collect()
     }
 
@@ -311,13 +291,8 @@ impl VirtualLampCapabilityReadPort for RegistryStore {
         adapter_id: u8,
     ) -> Vec<VirtualLampCapabilityView> {
         let g = self.read_inner();
-        let mut ids: Vec<u8> = g
-            .lamps
-            .keys()
-            .filter_map(|(aid, vlid)| (*aid == adapter_id).then_some(*vlid))
-            .collect();
-        ids.sort_unstable();
-        ids.into_iter()
+        lamp_ids(&g, adapter_id)
+            .into_iter()
             .map(|id| g.vl_capability_view(adapter_id, id))
             .collect()
     }

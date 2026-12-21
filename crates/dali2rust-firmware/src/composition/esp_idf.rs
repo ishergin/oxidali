@@ -8,7 +8,7 @@ use dali2rust_platform::slice_store::SliceStore;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use dali2rust_platform::net::{ipv4_text, NetworkLink};
+use dali2rust_platform::net::NetworkLink;
 
 const PROJECT_LOG_TARGETS: &[&str] = &[
     "dali2rust_adapters::dali::transport::esp_idf",
@@ -54,14 +54,12 @@ static HTTPD_STACK_RESERVE: Mutex<Option<dali2rust_adapters::http::esp_idf::Http
 
 pub fn init_boot() -> (
     HardwareDisplay,
-    String,
     EspIdfDaliTransport,
-    Arc<dyn NetworkLink>,
     Option<Arc<dyn SliceStore>>,
 ) {
     let peripherals = boot_prologue();
     dali2rust_bsp::heap_walk::record_boot_census("before eth");
-    let (link, ip) = setup_eth();
+    setup_eth();
     dali2rust_bsp::heap_walk::record_boot_census("after eth");
 
     let persistence_slices = init_persistence_store();
@@ -72,7 +70,7 @@ pub fn init_boot() -> (
         peripherals.pins.gpio33,
         peripherals.pins.gpio32,
     );
-    (hardware, ip, dali_transport, link, persistence_slices)
+    (hardware, dali_transport, persistence_slices)
 }
 
 fn boot_prologue() -> esp_idf_svc::hal::peripherals::Peripherals {
@@ -102,47 +100,12 @@ fn log_flash_identity() {
 
 pub static ETH_LINK: std::sync::OnceLock<Arc<dyn NetworkLink>> = std::sync::OnceLock::new();
 
-fn setup_eth() -> (Arc<dyn NetworkLink>, String) {
+fn setup_eth() {
     match dali2rust_bsp::esp32p4::eth::start() {
         Ok(link) => {
-            let link: Arc<dyn NetworkLink> = Arc::new(link);
-            let _ = ETH_LINK.set(Arc::clone(&link));
-            let ip = current_ip(link.as_ref());
-            (link, ip)
+            let _ = ETH_LINK.set(Arc::new(link));
         }
-        Err(e) => {
-            log::error!("eth: bring-up failed: {e:?} — continuing without a network");
-            (Arc::new(NoLink), String::from(super::NO_IP_DISPLAY))
-        }
-    }
-}
-
-fn current_ip(link: &dyn NetworkLink) -> String {
-    match link.status().ipv4 {
-        Some(o) => {
-            let ip = ipv4_text(o);
-            log::info!("eth: DHCP already bound {ip}");
-            ip
-        }
-        None => {
-            log::info!("eth: no lease yet — the IP watcher publishes it when it lands");
-            String::from(super::NO_IP_DISPLAY)
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-struct NoLink;
-
-impl NetworkLink for NoLink {
-    fn kind(&self) -> &'static str {
-        "none"
-    }
-    fn status(&self) -> dali2rust_platform::net::LinkStatus {
-        Default::default()
-    }
-    fn stats(&self) -> dali2rust_platform::net::LinkStats {
-        Default::default()
+        Err(e) => log::error!("eth: bring-up failed: {e:?} — continuing without a network"),
     }
 }
 
@@ -316,7 +279,7 @@ pub fn mount_http(router: Arc<Router>, ws_hub: Arc<dali2rust_adapters::WsHub>) {
         .unwrap()
         .take()
         .unwrap_or_else(dali2rust_adapters::http::esp_idf::HttpdStackReserve::take);
-    match dali2rust_adapters::http::esp_idf::mount(router, ws_hub, reserve) {
+    match dali2rust_adapters::http::esp_idf::mount(router, ws_hub, reserve, ETH_LINK.get().cloned()) {
         Ok(server) => {
             log::info!("HTTP server listening on port 80");
             // SAFETY: HTTP server must live for the entire process lifetime.

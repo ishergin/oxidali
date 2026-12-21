@@ -3,8 +3,8 @@ use dali2rust_api::http::router::Router;
 
 use std::sync::Arc;
 
-pub fn init_boot() -> (HardwareDisplay, String) {
-    (HardwareDisplay::none(), String::new())
+pub fn init_boot() -> HardwareDisplay {
+    HardwareDisplay::none()
 }
 
 pub fn mount_http(_router: Arc<Router>, _ws_hub: Arc<dali2rust_adapters::WsHub>) {

@@ -88,3 +88,26 @@ test('a save rebases onto a read taken just before it, not onto the last poll', 
   assert.deepEqual(order, ['read', 'send'])
   assert.deepEqual(sent, { exceptions: [at(3), at(7), at(9)] })
 })
+
+test('undoing one exception while another is pending cannot remove a later external addition', () => {
+  const added = withEdit({}, { exceptions: [at(3), at(5), at(7), at(8)] }, stored)
+  assert.ok(added)
+  const reverted = withEdit(added, { exceptions: [at(3), at(5), at(8)] }, stored)
+  assert.ok(reverted)
+  const elsewhere = { ...stored, exceptions: [at(3), at(5), at(7)] }
+  assert.deepEqual(policyPatch(reverted, elsewhere), { exceptions: [at(3), at(5), at(7), at(8)] })
+})
+
+test('a re-read retires individual exceptions that have landed while preserving pending edits', () => {
+  const draft = withEdit({}, { exceptions: [at(3), at(7), at(8)], power_on_level: 120 }, stored)
+  assert.ok(draft)
+  const partial = { ...stored, exceptions: [at(3), at(7)] }
+  const pending = withEdit(draft, {}, partial)
+  assert.ok(pending)
+  assert.deepEqual(policyPatch(pending, stored), { power_on_level: 120, exceptions: [at(3), at(5), at(8)] })
+})
+
+test('a fresh policy that already holds the changes needs no PATCH', async () => {
+  const edits = { power_on_level: 75 }
+  await sendOnFreshRead(edits, async () => ({ ...stored, ...edits }), async () => assert.fail('empty PATCH'))
+})

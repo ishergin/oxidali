@@ -1,17 +1,17 @@
 import { api } from '../api/client'
-import type { DisplayPage, DisplaySettings } from '../api/types'
+import type { DisplayPage } from '../api/types'
 import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
 import { hex2 } from '../format'
-import { useSettingsDraft } from '../hooks'
+import { SettingsActions, useFieldSettings } from './field-settings'
 import {
   DISPLAY_PAGES,
-  displayPatch,
   SCREENSAVER_OFF_S,
   screensaverSeconds,
   withPageToggled,
 } from './display-settings'
 
 const I2C_ADDRESSES = [0x3c, 0x3d]
+const PAGE_SELECTION = { key: 'pages', order: DISPLAY_PAGES } as const
 
 const ROTATIONS = [0, 180]
 
@@ -53,19 +53,16 @@ const pagesHint = (
 )
 
 export function SettingsDisplay() {
-  const { data, current, busy, setDraft, discard, save } = useSettingsDraft(() =>
-    api.displaySettings(),
+  const { shown: s, edit, actions } = useFieldSettings(
+    'Display settings',
+    api.displaySettings,
+    api.patchDisplaySettings,
+    PAGE_SELECTION,
   )
 
-  if (!data) return <div class="empty">Loading display settings…</div>
-  const s = current ?? data
-  const edit = (patch: Partial<DisplaySettings>) => setDraft({ ...s, ...patch })
-
-  const body = displayPatch(s, data)
-  const dirty = Object.keys(body).length
+  const { busy } = actions
+  if (!s) return <div class="empty">Loading display settings…</div>
   const pagesEmpty = s.pages.length === 0
-
-  const apply = () => save('Display settings', () => api.patchDisplaySettings(body))
 
   return (
     <div>
@@ -75,13 +72,7 @@ export function SettingsDisplay() {
           The OLED status panel on the controller: whether it is lit, how it is wired and
           mounted, and which pages it turns through.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={discard}>
-          Discard
-        </button>
-        <button class="btn primary" disabled={busy || !dirty || pagesEmpty} onClick={apply}>
-          {dirty ? `Apply (${dirty})` : 'Apply'}
-        </button>
+        <SettingsActions {...actions} blocked={pagesEmpty} />
       </div>
 
       <Card title="Panel">
@@ -89,7 +80,7 @@ export function SettingsDisplay() {
           label="Enabled"
           hint="On by default. Off powers the panel down and draws nothing; the controller keeps running."
         >
-          <Switch on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
 
         <FieldRow
@@ -98,7 +89,7 @@ export function SettingsDisplay() {
         >
           <div class="presets">
             {I2C_ADDRESSES.map((a) => (
-              <SelChip key={a} on={s.i2c_address === a} onClick={() => edit({ i2c_address: a })}>
+              <SelChip disabled={busy} key={a} on={s.i2c_address === a} onClick={() => edit({ i2c_address: a })}>
                 {hex2(a)}
               </SelChip>
             ))}
@@ -111,7 +102,7 @@ export function SettingsDisplay() {
         >
           <div class="presets">
             {ROTATIONS.map((r) => (
-              <SelChip key={r} on={s.rotation_deg === r} onClick={() => edit({ rotation_deg: r })}>
+              <SelChip disabled={busy} key={r} on={s.rotation_deg === r} onClick={() => edit({ rotation_deg: r })}>
                 {`${r}°`}
               </SelChip>
             ))}
@@ -125,6 +116,7 @@ export function SettingsDisplay() {
           <div class="presets">
             {SCREENSAVER_PRESETS.map((p) => (
               <SelChip
+                disabled={busy}
                 key={p.s}
                 on={s.screensaver_timeout_s === p.s}
                 onClick={() => edit({ screensaver_timeout_s: p.s })}
@@ -134,6 +126,7 @@ export function SettingsDisplay() {
             ))}
           </div>
           <EditableText
+            disabled={busy}
             cls="num"
             inputMode="numeric"
             value={String(s.screensaver_timeout_s)}
@@ -150,6 +143,7 @@ export function SettingsDisplay() {
           <div class="presets">
             {DISPLAY_PAGES.map((p) => (
               <SelChip
+                disabled={busy}
                 key={p}
                 on={s.pages.includes(p)}
                 onClick={() => edit({ pages: withPageToggled(s.pages, p) })}

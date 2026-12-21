@@ -1,9 +1,11 @@
+use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use dali2rust_api::http::origin::ControllerHost;
 use dali2rust_ws_runtime::{ClientId, RegisterRejected, WsHub, WsSink, WsSinkError};
 use tungstenite::handshake::derive_accept_key;
 use tungstenite::protocol::frame::coding::CloseCode;
@@ -55,11 +57,10 @@ impl RequestHead {
                 .is_some_and(|v| v.to_ascii_lowercase().contains("websocket"))
     }
 
-    fn origin_allowed(&self) -> bool {
-        dali2rust_api::http::origin::origin_allowed(
-            self.header("Origin"),
-            self.header("Host"),
-        )
+    fn origin_allowed(&self, stream: &TcpStream) -> bool {
+        stream.local_addr().is_ok_and(|local| {
+            ControllerHost::listener(local.ip()).upgrade_allowed(self.header("Origin"), self.header("Host"))
+        })
     }
 
     fn remainder(&self) -> &[u8] {
@@ -149,7 +150,7 @@ impl Write for ReadOnlyStream {
     }
 }
 
-fn serve_connection(hub: &Arc<WsHub>, mut stream: TcpStream, inner_port: u16) {
+fn serve_connection(hub: &Arc<WsHub>, mut stream: TcpStream, target: &HttpTarget) {
     let head = read_head(&mut stream);
     let _ = stream.set_read_timeout(None);
     let Some(head) = head else {
@@ -158,7 +159,7 @@ fn serve_connection(hub: &Arc<WsHub>, mut stream: TcpStream, inner_port: u16) {
     if head.is_ws_upgrade() {
         upgrade(hub, stream, &head);
     } else {
-        splice_to_inner(stream, &head.raw, inner_port);
+        let _ = target.forward(stream, &head.raw);
     }
 }
 
@@ -181,6 +182,7 @@ fn upgrade(hub: &Arc<WsHub>, mut stream: TcpStream, head: &RequestHead) {
     if !accept_handshake(&mut stream, head) {
         return;
     }
+    let allowed = head.origin_allowed(&stream);
     let Ok(read_half) = stream.try_clone() else {
         return;
     };
@@ -189,6 +191,11 @@ fn upgrade(hub: &Arc<WsHub>, mut stream: TcpStream, head: &RequestHead) {
         Role::Server,
         None,
     )));
+    if !allowed {
+        hub.note_rejected_upgrade();
+        reject(&writer, RegisterRejected::OriginRejected);
+        return;
+    }
     let reader = WebSocket::from_partially_read(
         ReadOnlyStream(read_half),
         head.remainder().to_vec(),
@@ -200,10 +207,6 @@ fn upgrade(hub: &Arc<WsHub>, mut stream: TcpStream, head: &RequestHead) {
         socket: Arc::clone(&writer),
         closed: Arc::clone(&closed),
     };
-    if !head.origin_allowed() {
-        reject(&writer, RegisterRejected::OriginRejected);
-        return;
-    }
     match hub.register(Box::new(sink)) {
         Ok(id) => read_loop(Arc::clone(hub), id, reader, writer, closed),
         Err(reason) => reject(&writer, reason),
@@ -255,10 +258,50 @@ fn reply(writer: &WriteHalf, message: Message) -> Result<(), ()> {
     socket.flush().map_err(|_| ())
 }
 
-fn splice_to_inner(client: TcpStream, head: &[u8], inner_port: u16) {
-    let Ok(mut upstream) = TcpStream::connect(("127.0.0.1", inner_port)) else {
-        return;
-    };
+pub(super) struct HttpTarget {
+    port: u16,
+    bound: IpAddr,
+    destinations: Mutex<HashMap<SocketAddr, IpAddr>>,
+}
+
+impl HttpTarget {
+    pub(super) fn new(listener: &TcpListener, port: u16) -> std::io::Result<Self> {
+        Ok(Self {
+            port,
+            bound: listener.local_addr()?.ip().to_canonical(),
+            destinations: Mutex::default(),
+        })
+    }
+
+    fn destinations(&self) -> MutexGuard<'_, HashMap<SocketAddr, IpAddr>> {
+        self.destinations.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn host_for(&self, peer: Option<&SocketAddr>) -> ControllerHost<'static> {
+        let address = if self.bound.is_unspecified() {
+            peer.and_then(|key| self.destinations().get(key).copied()).unwrap_or(self.bound)
+        } else {
+            self.bound
+        };
+        ControllerHost::listener(address)
+    }
+
+    fn forward(&self, client: TcpStream, head: &[u8]) -> std::io::Result<()> {
+        let upstream = TcpStream::connect(("127.0.0.1", self.port))?;
+        if self.bound.is_unspecified() {
+            let peer = upstream.local_addr()?;
+            let destination = client.local_addr()?.ip();
+            self.destinations().insert(peer, destination);
+            splice_to_inner(client, head, upstream);
+            self.destinations().remove(&peer);
+        } else {
+            splice_to_inner(client, head, upstream);
+        }
+        Ok(())
+    }
+}
+
+fn splice_to_inner(client: TcpStream, head: &[u8], mut upstream: TcpStream) {
     if upstream.write_all(head).is_err() {
         return;
     }
@@ -291,13 +334,24 @@ pub fn run_accept_loop(
     inner_port: u16,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
+    let target = Arc::new(HttpTarget::new(listener, inner_port)?);
+    accept_connections(listener, hub, target, stop)
+}
+
+pub(super) fn accept_connections(
+    listener: &TcpListener,
+    hub: Arc<WsHub>,
+    target: Arc<HttpTarget>,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
     listener.set_nonblocking(true)?;
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _addr)) => {
                 stream.set_nonblocking(false)?;
                 let hub = Arc::clone(&hub);
-                std::thread::spawn(move || serve_connection(&hub, stream, inner_port));
+                let target = Arc::clone(&target);
+                std::thread::spawn(move || serve_connection(&hub, stream, &target));
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(ACCEPT_POLL); // sleep-ok: accept poll bounding shutdown latency

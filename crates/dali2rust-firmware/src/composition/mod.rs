@@ -67,27 +67,14 @@ const INTERNAL_PRESSURE_ALERT_BYTES: u32 = 12 * 1024;
 #[cfg(target_os = "espidf")]
 static INTERNAL_MIN_REPORTED: AtomicU32 = AtomicU32::new(u32::MAX);
 
-#[cfg(target_os = "espidf")]
-pub(crate) const NO_IP_DISPLAY: &str = "no IP";
+#[cfg(any(target_os = "espidf", test))]
+const NO_IP_DISPLAY: &str = "no IP";
 
 pub fn run() {
     dali2rust_bsp::alloc_probe::arm();
     apply_placement_knobs();
 
-    #[allow(unused_variables, reason = "variables used conditionally per platform")]
-    let (router, ws_hub, stack, maybe_ip, persistence_slices) = init_and_build();
-
-    #[cfg(target_os = "espidf")]
-    {
-        if let Some(ref ip) = maybe_ip {
-            let pr = stack.try_publish_ip_address_assigned(ip);
-            if !matches!(pr, dali2rust_bus::PublishResult::Queued) {
-                log::warn!("IP assigned event publish dropped: {pr:?}");
-            }
-        } else {
-            log::warn!("No IP address available after boot");
-        }
-    }
+    let (router, ws_hub, stack) = init_and_build();
 
     #[cfg(target_os = "espidf")]
     log::info!("dali2rust {VERSION}");
@@ -117,25 +104,17 @@ fn gated_persistence(slices: Option<Arc<dyn SliceStore>>) -> Option<Arc<dyn Slic
     })
 }
 
-#[cfg(target_os = "espidf")]
-fn displayable_ip(ip: String) -> Option<String> {
-    let valid = !ip.is_empty() && ip != NO_IP_DISPLAY;
-    valid.then_some(ip)
-}
-
 fn init_and_build() -> (
     dali2rust_api::http::router::Router,
     Arc<dali2rust_adapters::WsHub>,
     Box<dali2rust_adapters::BusStackRuntime>,
-    Option<String>,
-    Option<Arc<dyn SliceStore>>,
 ) {
     #[cfg(target_os = "espidf")]
-    let (hardware, ip, transport, _net, persistence_slices) = platform::init_boot();
+    let (hardware, transport, persistence_slices) = platform::init_boot();
     #[cfg(target_os = "espidf")]
     let runtime_config = platform::runtime_config_from_env();
     #[cfg(not(target_os = "espidf"))]
-    let (hardware, _ip) = platform::init_boot();
+    let hardware = platform::init_boot();
     #[cfg(not(target_os = "espidf"))]
     let persistence_slices: Option<Arc<dyn SliceStore>> = None;
     #[cfg(not(target_os = "espidf"))]
@@ -149,15 +128,8 @@ fn init_and_build() -> (
 
     let persistence_slices = gated_persistence(persistence_slices);
     let transport = Arc::new(Mutex::new(transport));
-    #[cfg(target_os = "espidf")]
-    let maybe_ip = displayable_ip(ip);
-    #[cfg(not(target_os = "espidf"))]
-    let maybe_ip = None::<String>;
-
-    let options = stack_options(runtime_config, persistence_slices.clone(), wall_clock);
-    let (router, ws_hub, stack) =
-        build_router_with_bus_and_transport(VERSION, transport, hardware, options);
-    (router, ws_hub, stack, maybe_ip, persistence_slices)
+    let options = stack_options(runtime_config, persistence_slices, wall_clock);
+    build_router_with_bus_and_transport(VERSION, transport, hardware, options)
 }
 
 fn stack_options(
@@ -579,39 +551,71 @@ fn log_census() {}
 #[cfg(target_os = "espidf")]
 fn spawn_ip_watcher(stack: &'static dali2rust_adapters::BusStackRuntime) {
     let Some(link) = platform::ETH_LINK.get().cloned() else {
-        log::warn!("ip watcher: no link handle — display will keep the boot value");
+        log::warn!("ip watcher: no Ethernet link available");
         return;
     };
     const POLL: Duration = Duration::from_secs(2);
+    let mut changed = watch_display_ip(link.ipv4(), move |ip| stack.try_publish_ip_address_assigned(ip));
     let spawned = dali2rust_bsp::esp_thread::try_spawn_named_stack_in(
         c"ip-watch",
         dali2rust_bsp::std_thread_stack::RING_CONSUMER_STACK,
         dali2rust_bsp::esp_thread::StackHome::ExternalOnXip,
         None,
         move || {
-            let mut published: Option<Option<[u8; 4]>> = Some(link.status().ipv4);
             loop {
                 // sleep-ok: slow poll of an external event, far above the floor.
                 std::thread::sleep(POLL);
-                let now = link.status().ipv4;
-                if published == Some(now) {
-                    continue;
-                }
-                let ip = match now {
-                    Some(o) => dali2rust_platform::net::ipv4_text(o),
-                    None => NO_IP_DISPLAY.to_string(),
-                };
-                log::info!("eth: address now {ip} — publishing to the display");
-                let pr = stack.try_publish_ip_address_assigned(&ip);
-                if matches!(pr, dali2rust_bus::PublishResult::Queued) {
-                    published = Some(now);
-                } else {
-                    log::warn!("ip watcher: publish dropped ({pr:?}) — retrying next poll");
-                }
+                changed(link.ipv4());
             }
         },
     );
     if spawned.is_err() {
         log::error!("ip watcher: thread spawn failed");
+    }
+}
+
+#[cfg(any(target_os = "espidf", test))]
+fn watch_display_ip(
+    initial: Option<[u8; 4]>,
+    mut publish: impl FnMut(&str) -> dali2rust_bus::PublishResult,
+) -> impl FnMut(Option<[u8; 4]>) {
+    let mut published = None;
+    let mut changed = move |now: Option<[u8; 4]>| {
+        if published == now {
+            return;
+        }
+        let ip = now.map(dali2rust_platform::net::ipv4_text).unwrap_or_else(|| NO_IP_DISPLAY.to_string());
+        log::info!("eth: address now {ip} — publishing to the display");
+        match publish(&ip) {
+            dali2rust_bus::PublishResult::Queued => published = now,
+            result => log::warn!("ip watcher: publish dropped ({result:?}) — retrying next poll"),
+        }
+    };
+    changed(initial);
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use dali2rust_bus::PublishResult;
+
+    use super::{watch_display_ip, NO_IP_DISPLAY};
+
+    #[test]
+    fn a_lease_obtained_during_boot_reaches_the_display_and_is_retried_if_dropped() {
+        let lease = Some([192, 0, 2, 3]);
+        let mut sent = Vec::new();
+        {
+            let mut changed = watch_display_ip(lease, |ip| {
+                sent.push(ip.to_owned());
+                if sent.len() == 1 { PublishResult::DroppedIngressFull } else { PublishResult::Queued }
+            });
+            changed(lease);
+            changed(lease);
+            changed(None);
+            changed(None);
+            changed(lease);
+        }
+        assert_eq!(sent, ["192.0.2.3", "192.0.2.3", NO_IP_DISPLAY, "192.0.2.3"]);
     }
 }

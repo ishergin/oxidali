@@ -24,6 +24,7 @@ use dali2rust_hcl_runtime::{
     OverrideLedger, SharedOverrideLedger, HCL_SCHEDULER_HANDLED_COMMANDS,
     HCL_SCHEDULER_HANDLED_EVENTS,
 };
+use dali2rust_platform::firmware::MaintenanceHold;
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
 use dali2rust_test_support::{recv_confirmation_for, try_wait_until, wait_until};
 
@@ -454,6 +455,7 @@ struct HarnessOptions {
     gate: Option<Arc<Gate>>,
     command_timeout_ms: u64,
     role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+    maintenance: Arc<MaintenanceHold>,
 }
 
 impl Default for HarnessOptions {
@@ -464,6 +466,7 @@ impl Default for HarnessOptions {
             gate: None,
             command_timeout_ms: TEST_COMMAND_TIMEOUT_MS,
             role: Arc::new(ActiveRole),
+            maintenance: Arc::new(MaintenanceHold::new()),
         }
     }
 }
@@ -539,7 +542,7 @@ fn spawn_harness_with(
         Arc::clone(&overrides),
         Arc::clone(&liveness),
         options.role,
-        Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
+        options.maintenance,
     );
     Harness {
         publisher,
@@ -804,17 +807,20 @@ fn a_weekday_the_mask_cannot_name_keeps_the_scheduler_alive_and_silent() {
     );
 }
 
-#[test]
-fn last_active_sends_the_colour_and_the_recall_to_the_same_target() {
-    let registry = StubRegistry {
+fn evening_with_recall() -> StubRegistry {
+    StubRegistry {
         schedules: vec![schedule(
             "evening",
             vec![group_target(0, &[5])],
             vec![point(0, HclLevelMode::LastActive, None, Some(2200))],
         )],
         ..StubRegistry::default()
-    };
-    let harness = spawn_harness(registry, Arc::new(StubClock::at(1200)));
+    }
+}
+
+#[test]
+fn last_active_sends_the_colour_and_the_recall_to_the_same_target() {
+    let harness = spawn_harness(evening_with_recall(), Arc::new(StubClock::at(1200)));
 
     let commands = harness.wait_for_commands(2);
     let BusCommandPayload::DaliSetTargetStateCommand(color) = &commands[0] else {
@@ -1413,6 +1419,40 @@ fn another_controller_s_quiescent_mode_holds_the_schedule_until_it_stops() {
     role.quiescent.store(false, Ordering::Relaxed);
     let commands = harness.wait_for_commands(1);
     assert!(matches!(commands[0], BusCommandPayload::DaliSetTargetStateCommand(_)));
+}
+
+fn pause_during_recall(options: HarnessOptions, pause: impl Fn(bool)) {
+    let gate = Arc::new(Gate::default());
+    let options = HarnessOptions {
+        gate: Some(Arc::clone(&gate)),
+        command_timeout_ms: GATED_COMMAND_TIMEOUT_MS,
+        ..options
+    };
+    let harness = spawn_harness_with(Arc::new(evening_with_recall()), Arc::new(StubClock::at(1200)), options);
+    harness.wait_for_commands(1);
+    pause(true);
+    gate.set(true);
+    harness.wait_for_ticks(1);
+    assert_eq!(harness.commands().len(), 1, "a pause between colour and recall stops the tick");
+    assert_eq!(harness.counters.ingress_rejections.load(Ordering::Relaxed), 0);
+    pause(false);
+    let commands = harness.wait_for_commands(3);
+    assert_eq!(commands[0], commands[1], "the unconfirmed pair restarts with colour");
+    assert!(matches!(commands[2], BusCommandPayload::DaliRecallLastActiveLevelCommand(_)));
+}
+
+#[test]
+fn a_maintenance_hold_stops_a_tick_while_it_waits_for_confirmation() {
+    let options = HarnessOptions::default();
+    let hold = Arc::clone(&options.maintenance);
+    pause_during_recall(options, |paused| if paused { hold.engage() } else { hold.release() });
+}
+
+#[test]
+fn quiescence_stops_a_tick_while_it_waits_for_confirmation() {
+    let role = Arc::new(QuiescentRole::default());
+    let options = HarnessOptions { role: role.clone(), ..HarnessOptions::default() };
+    pause_during_recall(options, |paused| role.quiescent.store(paused, Ordering::Relaxed));
 }
 
 #[test]

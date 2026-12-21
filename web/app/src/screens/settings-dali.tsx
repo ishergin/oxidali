@@ -1,16 +1,8 @@
-import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
-import type { BusUnitSetter, DaliSettings } from '../api/types'
+import type { BusUnitSetter } from '../api/types'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { hex6 } from '../format'
-import { useSettingsDraft } from '../hooks'
-import {
-  fieldPatch,
-  fieldsOnScreen,
-  sendFieldsOnFreshRead,
-  withFieldEdit,
-  withoutSent,
-} from './field-edits'
+import { SettingsActions, useFieldSettings } from './field-settings'
 
 const SET_BY: Record<BusUnitSetter, { chip: string; text: string }> = {
   wire: { chip: 'chip info', text: 'set by the wire' },
@@ -25,27 +17,14 @@ function SetBy({ by }: { by: BusUnitSetter | null }) {
 }
 
 export function SettingsDali() {
-  const { data, busy, save } = useSettingsDraft(() => api.daliSettings())
-  const [edits, setEdits] = useState<Partial<DaliSettings> | null>(null)
-  useEffect(() => {
-    if (!edits || !data) return
-    const kept = withFieldEdit(edits, {}, data)
-    if (Object.keys(kept ?? {}).length < Object.keys(edits).length) setEdits(kept)
-  }, [edits, data])
+  const { shown: s, edit, actions } = useFieldSettings(
+    'DALI settings',
+    api.daliSettings,
+    api.patchDaliSettings,
+  )
 
-  if (!data) return <div class="empty">Loading DALI settings…</div>
-  const s = fieldsOnScreen(edits ?? {}, data)
-  const edit = (change: Partial<DaliSettings>) => {
-    if (!busy) setEdits(withFieldEdit(edits ?? {}, change, data))
-  }
-  const discard = () => setEdits(null)
-  const dirty = edits !== null && Object.keys(fieldPatch(edits, data)).length > 0
-
-  const apply = () =>
-    void save('DALI settings', async () => {
-      const sent = await sendFieldsOnFreshRead(edits ?? {}, api.daliSettings, api.patchDaliSettings)
-      setEdits((now) => now && withoutSent(now, sent))
-    })
+  const { busy } = actions
+  if (!s) return <div class="empty">Loading DALI settings…</div>
 
   return (
     <div>
@@ -55,13 +34,7 @@ export function SettingsDali() {
           How this controller drives the bus. One record for the installation; a fixture that
           needs an exception carries it on its own device card.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={discard}>
-          Discard
-        </button>
-        <button class="btn primary" disabled={busy || !dirty} onClick={apply}>
-          Apply
-        </button>
+        <SettingsActions {...actions} />
       </div>
 
       <Card title="Colour">
@@ -70,6 +43,7 @@ export function SettingsDali() {
           hint="When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves."
         >
           <Switch
+            disabled={busy}
             on={s.dt8_auto_activation_repair}
             onToggle={() =>
               edit({ dt8_auto_activation_repair: !s.dt8_auto_activation_repair })
@@ -81,6 +55,7 @@ export function SettingsDali() {
           hint="Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored."
         >
           <Switch
+            disabled={busy}
             on={s.dt8_rgbwaf_control_assert}
             onToggle={() =>
               edit({ dt8_rgbwaf_control_assert: !s.dt8_rgbwaf_control_assert })
@@ -94,8 +69,9 @@ export function SettingsDali() {
           label="Active"
           hint="103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too."
         >
-          <SetBy by={data.set_by.application_active} />
+          <SetBy by={s.set_by.application_active} />
           <Switch
+            disabled={busy}
             on={s.application_active}
             onToggle={() => edit({ application_active: !s.application_active })}
           />
@@ -104,8 +80,9 @@ export function SettingsDali() {
           label="Device short address"
           hint="Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's."
         >
-          <SetBy by={data.set_by.device_short_address} />
+          <SetBy by={s.set_by.device_short_address} />
           <EditableText
+            disabled={busy}
             value={s.device_short_address === null ? '' : String(s.device_short_address)}
             placeholder="—"
             onCommit={(raw: string) => {
@@ -121,8 +98,9 @@ export function SettingsDali() {
           label="Power cycle notification"
           hint="103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too."
         >
-          <SetBy by={data.set_by.power_cycle_notification} />
+          <SetBy by={s.set_by.power_cycle_notification} />
           <Switch
+            disabled={busy}
             on={s.power_cycle_notification}
             onToggle={() =>
               edit({ power_cycle_notification: !s.power_cycle_notification })
@@ -133,24 +111,24 @@ export function SettingsDali() {
           label="Random address"
           hint="Drawn when another controller sends RANDOMISE; its address search finds this controller by it."
         >
-          <SetBy by={data.set_by.random_address} />
-          <span class="mono">{hex6(data.random_address)}</span>
+          <SetBy by={s.set_by.random_address} />
+          <span class="mono">{hex6(s.random_address)}</span>
         </FieldRow>
         <FieldRow
           label="Device groups"
           hint="The control-device groups another controller added this one to (0–31)."
         >
-          <SetBy by={data.set_by.device_groups} />
+          <SetBy by={s.set_by.device_groups} />
           <span class="mono">
-            {data.device_groups.length === 0 ? 'none' : data.device_groups.join(', ')}
+            {s.device_groups.length === 0 ? 'none' : s.device_groups.join(', ')}
           </span>
         </FieldRow>
         <FieldRow
           label="Operating mode"
           hint="0 is the standard's own mode; only another controller changes it."
         >
-          <SetBy by={data.set_by.operating_mode} />
-          <span class="mono">{data.operating_mode}</span>
+          <SetBy by={s.set_by.operating_mode} />
+          <span class="mono">{s.operating_mode}</span>
         </FieldRow>
       </Card>
 

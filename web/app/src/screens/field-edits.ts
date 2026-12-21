@@ -1,11 +1,17 @@
+function sameField(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+  return a.every((value, index) => value === b[index])
+}
+
 export function fieldsOnScreen<T extends object>(edits: Partial<T>, latest: T): T {
   return { ...latest, ...edits }
 }
 
-export function fieldPatch<T extends object>(edits: Partial<T>, latest: T): Partial<T> {
+export function fieldPatch<T extends object>(edits: Partial<T>, latest: Partial<T>): Partial<T> {
   const patch: Partial<T> = {}
   for (const key of Object.keys(edits) as (keyof T)[]) {
-    if (edits[key] !== latest[key]) patch[key] = edits[key]
+    if (!sameField(edits[key], latest[key])) patch[key] = edits[key]
   }
   return patch
 }
@@ -20,10 +26,7 @@ export function withFieldEdit<T extends object>(
 }
 
 export function withoutSent<T extends object>(edits: Partial<T>, sent: Partial<T>): Partial<T> | null {
-  const kept: Partial<T> = {}
-  for (const key of Object.keys(edits) as (keyof T)[]) {
-    if (sent[key] !== edits[key]) kept[key] = edits[key]
-  }
+  const kept = fieldPatch(edits, sent)
   return Object.keys(kept).length > 0 ? kept : null
 }
 

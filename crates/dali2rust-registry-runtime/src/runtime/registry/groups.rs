@@ -1,3 +1,5 @@
+use std::slice;
+
 use crate::runtime::registry::physical_devices::{write_groups_membership_read, PhysicalDeviceRecord};
 use crate::runtime::registry::cluster_channel_lamps::{channel_groups, taken_groups};
 use crate::runtime::registry::store::{Inner, RegistryStore};
@@ -33,20 +35,16 @@ pub(crate) struct GroupMembershipRowRecord {
     pub desired_from_operator: bool,
 }
 
-fn mask_bit(group_id: u8) -> u16 {
+pub(super) const fn group_bit(group_id: u8) -> u16 {
     1u16 << group_id
 }
 
-pub(super) fn mask_has_group(mask: u16, group_id: u8) -> bool {
-    mask & mask_bit(group_id) != 0
+fn mask_has_group(mask: u16, group_id: u8) -> bool {
+    mask & group_bit(group_id) != 0
 }
 
 fn mask_to_bools(mask: u16) -> [bool; 16] {
     std::array::from_fn(|idx| mask & (1u16 << idx) != 0)
-}
-
-fn adapter_exists(inner: &Inner, adapter_id: u8) -> bool {
-    inner.adapter_exists(adapter_id)
 }
 
 fn union_capabilities(out: &mut CapabilityFlagsView, caps: &CapabilityFlagsView) {
@@ -67,20 +65,25 @@ pub(super) fn group_row(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> G
         .unwrap_or_default()
 }
 
-pub(super) fn derived_applied_mask(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> u16 {
-    let binding = inner
-        .lamps
-        .get(&(adapter_id, virtual_lamp_id))
-        .and_then(|lamp| lamp.binding_short);
-    let Some(short) = binding else {
-        return 0;
-    };
-    inner
-        .physical_devices
-        .get(&(adapter_id, short))
-        .and_then(|pd| pd.attributes.groups.membership.as_ref())
-        .map(|obs| obs.value)
-        .unwrap_or(0)
+fn binding(inner: &Inner, adapter_id: u8, lamp: u8) -> Option<u8> {
+    inner.lamps.get(&(adapter_id, lamp)).and_then(|vl| vl.binding_short)
+}
+
+fn membership(device: &PhysicalDeviceRecord) -> u16 {
+    device.attributes.groups.membership.as_ref().map_or(0, |obs| obs.value)
+}
+
+pub(super) fn membership_rows(inner: &Inner, adapter_id: u8) -> impl Iterator<Item = GroupApplyRowView> + '_ {
+    (0..VIRTUAL_LAMP_COUNT).map(move |virtual_lamp_id| {
+        let binding_short = binding(inner, adapter_id, virtual_lamp_id);
+        let device = binding_short.and_then(|short| inner.physical_devices.get(&(adapter_id, short)));
+        GroupApplyRowView {
+            virtual_lamp_id,
+            desired_groups_mask: group_row(inner, adapter_id, virtual_lamp_id).desired_groups_mask,
+            applied_groups_mask: device.map_or(0, |pd| membership(pd)),
+            binding_short,
+        }
+    })
 }
 
 pub(crate) fn group_record(inner: &Inner, adapter_id: u8, group_id: u8) -> GroupRecord {
@@ -91,43 +94,15 @@ pub(crate) fn group_record(inner: &Inner, adapter_id: u8, group_id: u8) -> Group
         .unwrap_or_default()
 }
 
-fn group_member_capabilities(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> CapabilityFlagsView {
-    inner.vl_capabilities(adapter_id, virtual_lamp_id)
-}
-
-pub(super) fn group_dirty(inner: &Inner, adapter_id: u8, group_id: u8) -> bool {
-    (0..VIRTUAL_LAMP_COUNT).any(|virtual_lamp_id| {
-        let row = group_row(inner, adapter_id, virtual_lamp_id);
-        let applied = derived_applied_mask(inner, adapter_id, virtual_lamp_id);
-        mask_has_group(row.desired_groups_mask, group_id)
-            != mask_has_group(applied, group_id)
-    })
-}
-
-pub(crate) fn group_members(inner: &Inner, adapter_id: u8, group_id: u8) -> Vec<u8> {
-    (0..VIRTUAL_LAMP_COUNT)
-        .filter(|vlid| mask_has_group(group_row(inner, adapter_id, *vlid).desired_groups_mask, group_id))
-        .collect()
-}
-
-pub(crate) fn group_members_applied(inner: &Inner, adapter_id: u8, group_id: u8) -> Vec<u8> {
-    (0..VIRTUAL_LAMP_COUNT)
-        .filter(|vlid| mask_has_group(derived_applied_mask(inner, adapter_id, *vlid), group_id))
-        .collect()
-}
-
-pub(crate) fn applied_member_devices<'a>(
-    inner: &'a Inner,
+pub(super) fn applied_member_devices(
+    inner: &Inner,
     adapter_id: u8,
     group_id: u8,
-) -> impl Iterator<Item = Option<&'a PhysicalDeviceRecord>> + 'a {
-    group_members_applied(inner, adapter_id, group_id).into_iter().map(move |virtual_lamp_id| {
-        inner
-            .lamps
-            .get(&(adapter_id, virtual_lamp_id))
-            .and_then(|lamp| lamp.binding_short)
-            .and_then(|short| inner.physical_devices.get(&(adapter_id, short)))
-            .map(|boxed| boxed.as_ref())
+) -> impl Iterator<Item = (u8, &PhysicalDeviceRecord)> {
+    (0..VIRTUAL_LAMP_COUNT).filter_map(move |lamp| {
+        let short = binding(inner, adapter_id, lamp)?;
+        let device = inner.physical_devices.get(&(adapter_id, short))?;
+        mask_has_group(membership(device), group_id).then_some((lamp, device.as_ref()))
     })
 }
 
@@ -153,67 +128,64 @@ impl RegistryStore {
     }
 }
 
-fn group_counts(inner: &Inner, adapter_id: u8, group_id: u8) -> (u8, u8) {
-    let mut desired = 0u8;
-    let mut applied = 0u8;
-    for virtual_lamp_id in 0..VIRTUAL_LAMP_COUNT {
-        let row = group_row(inner, adapter_id, virtual_lamp_id);
-        let applied_mask = derived_applied_mask(inner, adapter_id, virtual_lamp_id);
-        desired += u8::from(mask_has_group(row.desired_groups_mask, group_id));
-        applied += u8::from(mask_has_group(applied_mask, group_id));
-    }
-    (desired, applied)
-}
-
-pub(crate) fn group_capabilities(inner: &Inner, adapter_id: u8, group_id: u8) -> CapabilityFlagsView {
-    let mut caps = CapabilityFlagsView::default();
-    for virtual_lamp_id in 0..VIRTUAL_LAMP_COUNT {
-        let row = group_row(inner, adapter_id, virtual_lamp_id);
-        if mask_has_group(row.desired_groups_mask, group_id) {
-            union_capabilities(
-                &mut caps,
-                &group_member_capabilities(inner, adapter_id, virtual_lamp_id),
-            );
+pub(super) fn group_capabilities(inner: &Inner, adapter_id: u8, group_id: u8) -> Option<CapabilityFlagsView> {
+    let mut caps = None;
+    for lamp in 0..VIRTUAL_LAMP_COUNT {
+        if mask_has_group(group_row(inner, adapter_id, lamp).desired_groups_mask, group_id) {
+            let flags = caps.get_or_insert_with(CapabilityFlagsView::default);
+            union_capabilities(flags, &inner.vl_capabilities(adapter_id, lamp));
         }
     }
     caps
 }
 
-fn build_group_view(inner: &Inner, adapter_id: u8, group_id: u8) -> GroupView {
+fn group_metadata(inner: &Inner, adapter_id: u8, group_id: u8) -> GroupView {
     let record = group_record(inner, adapter_id, group_id);
-    let (member_count_desired, member_count_applied) = group_counts(inner, adapter_id, group_id);
     GroupView {
         adapter_id,
         group_id,
         name: record.name.as_str().to_string(),
         ha_entity_enabled: record.ha_entity_enabled,
         ha_on_cluster: inner.cluster_placement.ha_on_cluster(adapter_id, ClusterPlacementEntity::Group(group_id)),
-        capabilities_summary: group_capabilities(inner, adapter_id, group_id),
-        dirty: group_dirty(inner, adapter_id, group_id),
-        member_count_desired,
-        member_count_applied,
+        ..GroupView::default()
     }
+}
+
+fn summarize_groups(inner: &Inner, adapter_id: u8, groups: &mut [GroupView]) {
+    for row in membership_rows(inner, adapter_id) {
+        let mut caps = None;
+        for group in groups.iter_mut() {
+            let desired = mask_has_group(row.desired_groups_mask, group.group_id);
+            let applied = mask_has_group(row.applied_groups_mask, group.group_id);
+            group.member_count_desired += u8::from(desired);
+            group.member_count_applied += u8::from(applied);
+            group.dirty |= desired != applied;
+            if desired {
+                let flags = caps.get_or_insert_with(|| inner.vl_capabilities(adapter_id, row.virtual_lamp_id));
+                union_capabilities(&mut group.capabilities_summary, flags);
+            }
+        }
+    }
+}
+
+fn seed_desired(inner: &mut Inner, adapter_id: u8, lamp: u8, membership: u16) -> bool {
+    let owned = taken_groups(inner, adapter_id);
+    let entry = inner.group_matrix.entry((adapter_id, lamp)).or_default();
+    if entry.desired_seeded {
+        return false;
+    }
+    entry.desired_groups_mask = (membership & !owned) | (entry.desired_groups_mask & owned);
+    entry.desired_seeded = true;
+    entry.desired_from_operator = false;
+    true
 }
 
 fn seed_desired_for_short(inner: &mut Inner, adapter_id: u8, short_address: u8, membership: u16) -> bool {
     let mut changed = false;
-    for virtual_lamp_id in 0..VIRTUAL_LAMP_COUNT {
-        let binding = inner
-            .lamps
-            .get(&(adapter_id, virtual_lamp_id))
-            .and_then(|lamp| lamp.binding_short);
-        if binding != Some(short_address) {
-            continue;
+    for lamp in 0..VIRTUAL_LAMP_COUNT {
+        if binding(inner, adapter_id, lamp) == Some(short_address) {
+            changed |= seed_desired(inner, adapter_id, lamp, membership);
         }
-        let owned = taken_groups(inner, adapter_id);
-        let entry = inner.group_matrix.entry((adapter_id, virtual_lamp_id)).or_default();
-        if entry.desired_seeded {
-            continue;
-        }
-        entry.desired_groups_mask = (membership & !owned) | (entry.desired_groups_mask & owned);
-        entry.desired_seeded = true;
-        entry.desired_from_operator = false;
-        changed = true;
     }
     changed
 }
@@ -232,18 +204,7 @@ pub(super) fn seed_desired_for_new_binding(
     else {
         return false;
     };
-    let owned = taken_groups(inner, adapter_id);
-    let entry = inner
-        .group_matrix
-        .entry((adapter_id, virtual_lamp_id))
-        .or_default();
-    if entry.desired_seeded {
-        return false;
-    }
-    entry.desired_groups_mask = (membership & !owned) | (entry.desired_groups_mask & owned);
-    entry.desired_seeded = true;
-    entry.desired_from_operator = false;
-    true
+    seed_desired(inner, adapter_id, virtual_lamp_id, membership)
 }
 
 pub(super) fn forget_adopted_desired_on_binding_change(
@@ -296,7 +257,7 @@ impl RegistryStore {
         ha_entity_enabled: bool,
     ) -> bool {
         let mut inner = self.write_inner();
-        if !adapter_exists(&inner, adapter_id) || group_id >= GROUP_COUNT {
+        if !inner.adapter_exists(adapter_id) || group_id >= GROUP_COUNT {
             return false;
         }
         let entry = inner.groups.entry((adapter_id, group_id)).or_default();
@@ -325,7 +286,7 @@ impl RegistryStore {
 
     pub(crate) fn apply_group_matrix_rows(&self, adapter_id: u8, rows: &[GroupMatrixDesiredRow]) -> bool {
         let mut inner = self.write_inner();
-        if !adapter_exists(&inner, adapter_id) {
+        if !inner.adapter_exists(adapter_id) {
             return false;
         }
         let changed = apply_group_rows(&mut inner, adapter_id, rows);
@@ -346,7 +307,7 @@ impl RegistryStore {
         membership: u16,
     ) -> bool {
         let mut inner = self.write_inner();
-        if !adapter_exists(&inner, adapter_id) {
+        if !inner.adapter_exists(adapter_id) {
             return false;
         }
         let Some(record) = inner.physical_devices.get_mut(&(adapter_id, short_address)) else {
@@ -361,7 +322,7 @@ impl RegistryStore {
             inner.physical_devices_revision = inner.physical_devices_revision.saturating_add(1);
         }
         drop(inner);
-        if changed {
+        if seeded {
             self.dirty.mark_groups_dirty(adapter_id);
         }
         if membership_changed {
@@ -376,7 +337,7 @@ impl RegistryStore {
         short_address: u8,
     ) -> bool {
         let mut inner = self.write_inner();
-        if !adapter_exists(&inner, adapter_id) {
+        if !inner.adapter_exists(adapter_id) {
             return false;
         }
         let membership = inner
@@ -395,135 +356,107 @@ impl RegistryStore {
         }
         changed
     }
+}
 
-    fn group_view_internal(&self, adapter_id: u8, group_id: u8) -> Option<GroupView> {
-        let inner = self.read_inner();
-        if !adapter_exists(&inner, adapter_id) || group_id >= GROUP_COUNT {
-            return None;
-        }
-        Some(build_group_view(&inner, adapter_id, group_id))
+fn matrix_rows(inner: &Inner, adapter_id: u8) -> (Vec<GroupMembershipMatrixRowView>, u16) {
+    let mut rows = Vec::with_capacity(usize::from(VIRTUAL_LAMP_COUNT));
+    let mut pending = 0;
+    for row in membership_rows(inner, adapter_id) {
+        pending |= row.desired_groups_mask ^ row.applied_groups_mask;
+        let virtual_lamp_id = row.virtual_lamp_id;
+        let lamp = inner.lamps.get(&(adapter_id, virtual_lamp_id));
+        rows.push(GroupMembershipMatrixRowView {
+            virtual_lamp_id,
+            name: lamp.map(|vl| vl.name.as_str().to_string()).unwrap_or_default(),
+            desired: mask_to_bools(row.desired_groups_mask),
+            applied: mask_to_bools(row.applied_groups_mask),
+        });
     }
+    (rows, pending)
+}
 
-    fn group_matrix_view_internal(&self, adapter_id: u8) -> Option<GroupMembershipMatrixView> {
-        let inner = self.read_inner();
-        if !adapter_exists(&inner, adapter_id) {
-            return None;
-        }
-        let groups = (0..GROUP_COUNT)
-            .map(|group_id| {
-                let record = group_record(&inner, adapter_id, group_id);
-                GroupMatrixGroupView {
-                    group_id,
-                    name: record.name.as_str().to_string(),
-                    dirty: group_dirty(&inner, adapter_id, group_id),
-                }
-            })
-            .collect();
-        let rows = (0..VIRTUAL_LAMP_COUNT)
-            .map(|virtual_lamp_id| {
-                let row = group_row(&inner, adapter_id, virtual_lamp_id);
-                let applied_mask = derived_applied_mask(&inner, adapter_id, virtual_lamp_id);
-                let name = inner
-                    .lamps
-                    .get(&(adapter_id, virtual_lamp_id))
-                    .map(|lamp| lamp.name.as_str().to_string())
-                    .unwrap_or_default();
-                GroupMembershipMatrixRowView {
-                    virtual_lamp_id,
-                    name,
-                    desired: mask_to_bools(row.desired_groups_mask),
-                    applied: mask_to_bools(applied_mask),
-                }
-            })
-            .collect();
-        let linked = channel_groups(&inner, adapter_id);
-        let ordinary = |group_id: &u8| linked & mask_bit(*group_id) == 0;
-        let dirty = (0..GROUP_COUNT).filter(ordinary).any(|group_id| group_dirty(&inner, adapter_id, group_id));
-        Some(GroupMembershipMatrixView {
-            adapter_id,
-            groups,
-            rows,
-            dirty,
-        })
+fn apply_snapshot(inner: &Inner, adapter_id: u8, linked: u16) -> Option<GroupApplySnapshot> {
+    if !inner.adapter_exists(adapter_id) {
+        return None;
     }
-
-    pub(crate) fn group_apply_snapshot_internal(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
-        let inner = self.read_inner();
-        if !adapter_exists(&inner, adapter_id) {
-            return None;
-        }
-        let linked = channel_groups(&inner, adapter_id);
-        let rows = (0..VIRTUAL_LAMP_COUNT)
-            .map(|virtual_lamp_id| {
-                let row = group_row(&inner, adapter_id, virtual_lamp_id);
-                let applied_mask = derived_applied_mask(&inner, adapter_id, virtual_lamp_id);
-                let desired = (row.desired_groups_mask & !linked) | (applied_mask & linked);
-                let binding_short = inner
-                    .lamps
-                    .get(&(adapter_id, virtual_lamp_id))
-                    .and_then(|lamp| lamp.binding_short);
-                GroupApplyRowView {
-                    virtual_lamp_id,
-                    desired_groups_mask: desired,
-                    applied_groups_mask: applied_mask,
-                    binding_short,
-                }
-            })
-            .collect();
-        Some(GroupApplySnapshot { adapter_id, rows })
-    }
+    let rows = membership_rows(inner, adapter_id).map(|mut row| {
+        row.desired_groups_mask = (row.desired_groups_mask & !linked) | (row.applied_groups_mask & linked);
+        row
+    }).collect();
+    Some(GroupApplySnapshot { adapter_id, rows })
 }
 
 impl GroupReadPort for RegistryStore {
     fn group_view(&self, adapter_id: u8, group_id: u8) -> Option<GroupView> {
-        self.group_view_internal(adapter_id, group_id)
+        let inner = self.read_inner();
+        if !inner.adapter_exists(adapter_id) || group_id >= GROUP_COUNT {
+            return None;
+        }
+        let mut group = group_metadata(&inner, adapter_id, group_id);
+        summarize_groups(&inner, adapter_id, slice::from_mut(&mut group));
+        Some(group)
     }
 
     fn list_group_views(&self, adapter_id: u8) -> Vec<GroupView> {
-        (0..GROUP_COUNT)
-            .filter_map(|group_id| self.group_view_internal(adapter_id, group_id))
-            .collect()
+        let inner = self.read_inner();
+        if !inner.adapter_exists(adapter_id) {
+            return Vec::new();
+        }
+        let mut groups: Vec<_> = (0..GROUP_COUNT)
+            .map(|group_id| group_metadata(&inner, adapter_id, group_id))
+            .collect();
+        summarize_groups(&inner, adapter_id, &mut groups);
+        groups
     }
 
     fn group_membership_matrix_view(&self, adapter_id: u8) -> Option<GroupMembershipMatrixView> {
-        self.group_matrix_view_internal(adapter_id)
+        let inner = self.read_inner();
+        if !inner.adapter_exists(adapter_id) {
+            return None;
+        }
+        let (rows, pending) = matrix_rows(&inner, adapter_id);
+        let groups = (0..GROUP_COUNT).map(|group_id| GroupMatrixGroupView {
+            group_id,
+            name: group_record(&inner, adapter_id, group_id).name.as_str().to_string(),
+            dirty: mask_has_group(pending, group_id),
+        }).collect();
+        let dirty = pending & !channel_groups(&inner, adapter_id) != 0;
+        Some(GroupMembershipMatrixView { adapter_id, groups, rows, dirty })
     }
 
     fn applied_group_member_mask(&self, adapter_id: u8, group_id: u8) -> Option<u64> {
         if group_id >= GROUP_COUNT {
             return None;
         }
-        let bit = 1u16 << group_id;
         let inner = self.read_inner();
-        if !adapter_exists(&inner, adapter_id) {
+        if !inner.adapter_exists(adapter_id) {
             return None;
         }
-        let mut mask = 0u64;
-        for virtual_lamp_id in 0..VIRTUAL_LAMP_COUNT {
-            if derived_applied_mask(&inner, adapter_id, virtual_lamp_id) & bit != 0 {
-                mask |= 1u64 << virtual_lamp_id;
-            }
-        }
+        let members = applied_member_devices(&inner, adapter_id, group_id);
+        let mask = members.fold(0u64, |mask, (lamp, _)| mask | (1u64 << lamp));
         Some(mask)
     }
 
     fn group_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
-        self.group_apply_snapshot_internal(adapter_id)
+        let inner = self.read_inner();
+        apply_snapshot(&inner, adapter_id, channel_groups(&inner, adapter_id))
     }
 
     fn channel_apply_snapshot(&self, adapter_id: u8) -> Option<GroupApplySnapshot> {
-        self.channel_apply_snapshot_internal(adapter_id)
+        apply_snapshot(&self.read_inner(), adapter_id, 0)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use dali2rust_bsp::psram::PsramBox;
-    use dali2rust_domain::registry::{AttributeSource, ObservedValue};
+    use dali2rust_contracts::msg::GroupMatrixDesiredRow;
+    use dali2rust_domain::registry::{AttributeSource, GroupReadPort, ObservedValue, GROUP_COUNT, VIRTUAL_LAMP_COUNT};
     use dali2rust_platform::slice_store::SliceKey;
 
     use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
     use crate::runtime::registry::store::RegistryStore;
+    use crate::test_support::ProbeStore;
 
     const ADAPTER: u8 = 0;
     const SHORT: u8 = 5;
@@ -560,5 +493,45 @@ mod tests {
         assert!(store.apply_group_membership_readback(ADAPTER, SHORT, MEMBERSHIP));
         assert_eq!(store.dirty.pending_physical_device_banks(ADAPTER), 0, "the record did not change");
         assert_eq!(store.dirty.take_groups_dirty(), 1 << ADAPTER, "the seeded row is the groups slice's");
+    }
+
+    #[test]
+    fn a_changed_readback_retries_only_the_device_bank_when_the_desired_row_is_already_saved() {
+        let store = store_with_bound_lamp(Some(0));
+        let slices = ProbeStore::default();
+        let row = GroupMatrixDesiredRow { virtual_lamp_id: VL, desired_groups_mask: MEMBERSHIP };
+        let groups = SliceKey::Groups { adapter_id: ADAPTER };
+        let bank = SliceKey::PhysicalDeviceBank { adapter_id: ADAPTER, bank: SHORT / SliceKey::DEVICES_PER_BANK };
+        assert!(store.apply_group_matrix_rows(ADAPTER, &[row]));
+        store.flush_dirty_slices(&slices);
+        assert_eq!(slices.written(), [groups]);
+        slices.refuse_writes_to(Some(bank));
+        assert!(store.apply_group_membership_readback(ADAPTER, SHORT, MEMBERSHIP));
+        store.flush_dirty_slices(&slices);
+        assert_eq!(slices.written(), [groups], "the desired row did not change");
+        assert!(!store.apply_group_membership_readback(ADAPTER, SHORT, MEMBERSHIP));
+        slices.refuse_writes_to(None);
+        store.flush_dirty_slices(&slices);
+        assert_eq!(slices.written(), [groups, bank]);
+        assert!(!store.dirty.any_dirty());
+    }
+
+    #[test]
+    fn equal_member_counts_on_different_lamps_still_leave_edits_pending() {
+        let store = store_with_bound_lamp(Some(MEMBERSHIP));
+        let other = VIRTUAL_LAMP_COUNT - 1;
+        let row = GroupMatrixDesiredRow { virtual_lamp_id: other, desired_groups_mask: MEMBERSHIP };
+        assert!(store.apply_group_matrix_rows(ADAPTER, &[row]));
+        let matrix = store.group_membership_matrix_view(ADAPTER).unwrap();
+        assert!(matrix.dirty);
+        let views = store.list_group_views(ADAPTER);
+        assert_eq!(views.len(), usize::from(GROUP_COUNT));
+        for (group, view) in matrix.groups.iter().zip(&views) {
+            assert_eq!(&store.group_view(ADAPTER, group.group_id).unwrap(), view);
+            let member = MEMBERSHIP & (1 << group.group_id) != 0;
+            assert_eq!(view.member_count_desired, u8::from(member));
+            assert_eq!(view.member_count_applied, u8::from(member));
+            assert_eq!((group.dirty, view.dirty), (member, member));
+        }
     }
 }
