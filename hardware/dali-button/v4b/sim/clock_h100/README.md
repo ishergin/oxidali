@@ -2,8 +2,7 @@
 
 The recorded files here come from the C build of the firmware, which the
 Rust images replaced. The commands run the Rust `device` image. With it the
-nominal case has a TIM2 response of 754 of 1371 cycles and a longest STORE
-pair interval of 14.3 ms.
+nominal case has a TIM2 response of 754 of 1371 cycles and a longest STORE pair interval of 14.2 ms.
 
 The firmware uses the STM32L071's 1.5 V
 core regulator (VOS range 2) and MSI range 6. It selects VOS2 while at

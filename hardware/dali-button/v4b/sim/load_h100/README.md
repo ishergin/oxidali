@@ -130,15 +130,16 @@ The same fixtures with the Rust image, which sends the short press as
 
 | Metric | 4.194304 MHz, 2.397 MIPS | 3.7888 MHz, 2.165 MIPS |
 | --- | ---: | ---: |
-| TIM2 response, cycles of the limit | 754 of 1371 | 766 of 1238 |
-| Longest PendSV pass, cycles | 6516 | 6516 |
-| Longest STORE pair interval | 17.9 ms | 19.2 ms |
+| TIM2 response, cycles of the limit | 763 of 1371 | 766 of 1238 |
+| Longest PendSV pass, cycles | 6515 | 6472 |
+| Longest STORE pair interval | 18.1 ms | 19.3 ms |
 | Reference captures, I²C bytes | 27, 161 | 27, 161 |
 
 The service runs in an interrupt of its own, so the interrupt share of the
-busiest 20 ms includes it and is 95 %. Provisioning under the same traffic at
-2.000 MIPS fails: a STORE sample passes the 20 ms limit and the gate cancels
-the tag. It is the optional stress case.
+busiest 20 ms includes it and is 95 %. Provisioning under the same traffic depends on when the traffic starts. Of 14
+starts 10 ms apart it completes in all at 2.397 MIPS and in 13 at 2.000 MIPS,
+the optional stress case. In the other one the tag is released before the
+record is complete.
 
 ## Clock and fixture scope
 
