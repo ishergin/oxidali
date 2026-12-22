@@ -820,7 +820,7 @@ mod tests {
 
     fn button_gone_quiet(short_address: u8) -> ButtonPresenceChangedEvent {
         let presence = ButtonPresence {
-            link: ButtonLink::Paused,
+            link: Some(ButtonLink::Paused),
             paused_by: Some(ButtonPause::QuiescentMode),
             fallback_armed: Some(false),
             controllers_group: Some(31),

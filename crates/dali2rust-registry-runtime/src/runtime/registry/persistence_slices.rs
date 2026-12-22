@@ -66,6 +66,15 @@ pub fn decode_versioned_slice<T: DeserializeOwned>(
     postcard::from_bytes(body).map_err(SliceDecodeError::Malformed)
 }
 
+pub fn decode_grown_slice<Now: DeserializeOwned, Before: DeserializeOwned>(
+    bytes: &[u8],
+    version: u32,
+    grow: impl FnOnce(Before) -> Now,
+) -> Result<Now, SliceDecodeError> {
+    decode_versioned_slice(bytes, version)
+        .or_else(|whole| decode_versioned_slice(bytes, version).map(grow).map_err(|_| whole))
+}
+
 #[derive(Debug)]
 pub enum SliceDecodeError {
     Version { found: u32, expected: u32 },
@@ -130,6 +139,19 @@ pub struct PersistableHclPoint {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
 pub struct PersistablePollerSettingsSlice {
+    pub enabled: bool,
+    pub interval_ms: u32,
+    pub attribute_groups_mask: u16,
+    pub include_dt8_color: bool,
+    pub skip_unbound_virtual_lamps: bool,
+    pub include_energy: bool,
+    pub include_diagnostics: bool,
+    pub power_cycle_watch: bool,
+    pub button_watch: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+pub struct PollerSettingsBeforeButtonWatchSlice {
     pub enabled: bool,
     pub interval_ms: u32,
     pub attribute_groups_mask: u16,

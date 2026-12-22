@@ -1101,6 +1101,7 @@ mod tests {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         };
         let target = PollTargetView {
             short_address: 3,
@@ -1142,6 +1143,7 @@ mod tests {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         })
     }
 

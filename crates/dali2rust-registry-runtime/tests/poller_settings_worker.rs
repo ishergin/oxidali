@@ -29,6 +29,7 @@ fn only_interval_patch(interval_ms: u32) -> PollerSettingsUpdateCommand {
         include_energy: false,
         include_diagnostics: false,
         power_cycle_watch: false,
+        button_watch: true,
         skip_unbound_virtual_lamps: false,
     }
 }
@@ -127,6 +128,7 @@ fn poll_targets_carry_the_effective_type_flags() {
                 include_energy: false,
                 include_diagnostics: false,
                 power_cycle_watch: false,
+                button_watch: true,
                 skip_unbound_virtual_lamps: false,
             },
         ),
@@ -192,6 +194,7 @@ fn unbound_devices_are_filtered_by_the_port_when_the_setting_asks() {
                 include_energy: false,
                 include_diagnostics: false,
                 power_cycle_watch: false,
+                button_watch: true,
                 skip_unbound_virtual_lamps: false,
             },
         ),

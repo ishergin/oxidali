@@ -13,6 +13,7 @@ impl WatchedButtons {
         let buttons = Self::default();
         buttons.change(|view| {
             view.adapter_enabled = true;
+            view.watched = true;
             view.short_addresses = short_addresses.iter().fold(0, |mask, short| mask | 1 << short);
             view.controllers_group = controllers_group;
         });

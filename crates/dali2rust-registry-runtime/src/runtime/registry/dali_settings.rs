@@ -12,7 +12,7 @@ use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::{BusUnitNvm, BusUnitSnapshot};
 
 use super::persistence_slices::{
-    decode_versioned_slice, DaliSettingsBeforeBusUnitSlice, PersistableDaliSettingsSlice,
+    decode_grown_slice, DaliSettingsBeforeBusUnitSlice, PersistableDaliSettingsSlice,
     SliceDecodeError, DALI_SETTINGS_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore};
@@ -356,11 +356,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableDaliSettingsSlic
 pub(crate) fn decode_dali_settings_slice(
     bytes: &[u8],
 ) -> Result<PersistableDaliSettingsSlice, SliceDecodeError> {
-    decode_versioned_slice(bytes, DALI_SETTINGS_SLICE_VERSION).or_else(|whole| {
-        decode_versioned_slice(bytes, DALI_SETTINGS_SLICE_VERSION)
-            .map(with_factory_bus_unit)
-            .map_err(|_| whole)
-    })
+    decode_grown_slice(bytes, DALI_SETTINGS_SLICE_VERSION, with_factory_bus_unit)
 }
 
 fn with_factory_bus_unit(before: DaliSettingsBeforeBusUnitSlice) -> PersistableDaliSettingsSlice {
@@ -452,7 +448,9 @@ mod bus_unit_evidence_tests {
     use super::*;
     use dali2rust_domain::registry::HomeAssistantSettingsReadPort;
     use crate::runtime::registry::persistence::validate_registry_slice;
-    use crate::runtime::registry::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
+    use crate::runtime::registry::persistence_slices::{
+        decode_versioned_slice, encode_persistence_blob, PersistenceEnvelope,
+    };
 
     const FACTORY: BusUnitNvmRow = BusUnitNvmRow {
         short_address: None,

@@ -404,7 +404,7 @@ impl ButtonReadout {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ButtonPresence {
-    pub link: ButtonLink,
+    pub link: Option<ButtonLink>,
     pub paused_by: Option<ButtonPause>,
     pub fallback_armed: Option<bool>,
     pub controllers_group: Option<u8>,
@@ -412,7 +412,7 @@ pub struct ButtonPresence {
 
 impl ButtonPresence {
     pub const WORST: Self = Self {
-        link: ButtonLink::Unknown,
+        link: Some(ButtonLink::Unknown),
         paused_by: Some(ButtonPause::BusJob),
         fallback_armed: Some(true),
         controllers_group: Some(31),

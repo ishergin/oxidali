@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
-use dali2rust_contracts::msg::Dali103ScanProgressEvent;
+use dali2rust_contracts::msg::{
+    Dali103ScanProgressEvent, DaliInputEventObservedEvent, InputEventKind, PollerSettingsUpdateCommand,
+};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
 
 use crate::runtime::registry::RegistryStore;
@@ -17,6 +19,38 @@ pub(crate) fn scan_input_device(store: &RegistryStore, short_address: u8) -> boo
         version_number: None,
     };
     store.apply_input_scan_progress(&progress, 0)
+}
+
+pub(crate) fn input_event(registry_adapter_id: u8, short_address: u8) -> DaliInputEventObservedEvent {
+    DaliInputEventObservedEvent {
+        registry_adapter_id,
+        scheme: 2,
+        short_address: Some(short_address),
+        device_group: None,
+        instance_group: None,
+        instance_number: Some(0),
+        instance_type: None,
+        event_info: 2,
+        typed: InputEventKind::Generic,
+        typed_value: 0,
+        observed_at_ms: 0,
+        observed_at_mono_ms: 0,
+    }
+}
+
+pub(crate) fn button_watch_patch(button_watch: bool) -> PollerSettingsUpdateCommand {
+    PollerSettingsUpdateCommand {
+        patch_mask: PollerSettingsUpdateCommand::PATCH_BUTTON_WATCH,
+        enabled: true,
+        interval_ms: 0,
+        attribute_groups_mask: 0,
+        include_dt8_color: false,
+        skip_unbound_virtual_lamps: false,
+        include_energy: true,
+        include_diagnostics: true,
+        power_cycle_watch: true,
+        button_watch,
+    }
 }
 
 #[derive(Default)]

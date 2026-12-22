@@ -135,3 +135,60 @@ Feature: A DB4B button can find a running controller, and the controller knows t
     When the mock transport 24-bit trace is cleared
     And input devices are scanned on adapter 0 and the scan succeeds
     Then the 24-bit frames after the scan should be exactly "0B FE 30" at priority 5 and no more for 2000 ms
+
+  @id:KEYPAD-022
+  Scenario: A press shows at once that a button given up for gone is there
+    Given in-memory slice persistence is enabled for the host stack
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"
+    When the button at address 5 stops answering
+    And I restart the host stack
+    Then the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "not_answering"
+    When a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"
+    And the JSON pointer "/input_devices/0/present" at "/api/v1/adapters/0/input-devices" should eventually be "true"
+
+  @id:KEYPAD-023
+  Scenario: With the button watch off a restarted controller asks no button, and switching it on asks at once
+    Given in-memory slice persistence is enabled for the host stack
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
+    Then the response status should be 200
+    When I restart the host stack
+    Then the mock transport 24-bit trace should stay exactly "" for 2000 ms
+    And the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be null
+    And the JSON pointer "/input_devices/0/product" at "/api/v1/adapters/0/input-devices" should eventually be "db4b"
+    And the JSON pointer "/input_devices/0/link" at "/api/v1/adapters/0/input-devices" should eventually be null
+    And the JSON pointer "/input_devices/0/present" at "/api/v1/adapters/0/input-devices" should eventually be "false"
+    When a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the JSON pointer "/input_devices/0/present" at "/api/v1/adapters/0/input-devices" should eventually be "true"
+    When I PATCH JSON {"button_watch":true} to "/api/v1/settings/poller"
+    Then the mock transport 24-bit trace should eventually be exactly "0B FE 30"
+    And the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"
+
+  @id:KEYPAD-024
+  Scenario: With the button watch off a scan still finds the controllers' group, and a second scan asks nothing more
+    Given a DB4B button answers at control-device address 5
+    When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
+    And input devices are scanned on adapter 0 and the scan succeeds
+    Then the 24-bit frames after the scan should be exactly "BF FE 30, BF FE 30, 0B FE 30" at priority 5 and no more for 2000 ms
+    And the JSON pointer "/device_groups/0" at "/api/v1/settings/dali" should eventually be 31
+    When the mock transport 24-bit trace is cleared
+    And input devices are scanned on adapter 0 and the scan succeeds
+    Then no 24-bit frame should follow the scan for 2000 ms
+
+  @id:KEYPAD-025
+  Scenario: Moving the button watch tells a WebSocket client what each button shows now
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "input"
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the WebSocket client should receive a "ButtonPresenceChangedEvent" frame on channel "input" whose payload "link" is "present"
+    When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
+    Then the WebSocket client should receive a "ButtonPresenceChangedEvent" frame on channel "input" whose payload "link" is null
+    Given the WebSocket client drops the frames it has already received
+    When I PATCH JSON {"button_watch":true} to "/api/v1/settings/poller"
+    Then the WebSocket client should receive a "ButtonPresenceChangedEvent" frame on channel "input" whose payload "link" is "present"

@@ -132,7 +132,7 @@ pub struct InputButtonDto {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct ButtonPresenceDto {
-    pub link: &'static str,
+    pub link: Option<&'static str>,
     pub paused_by: Option<&'static str>,
     pub fallback_armed: Option<bool>,
     pub controllers_group: Option<u8>,
@@ -141,7 +141,7 @@ pub struct ButtonPresenceDto {
 impl From<ButtonPresence> for ButtonPresenceDto {
     fn from(presence: ButtonPresence) -> Self {
         Self {
-            link: button_link_name(presence.link),
+            link: presence.link.map(button_link_name),
             paused_by: presence.paused_by.map(button_pause_name),
             fallback_armed: presence.fallback_armed,
             controllers_group: presence.controllers_group,
@@ -272,7 +272,7 @@ mod tests {
 
     const SERIAL: [u8; 8] = [0xDB, 0x4B, 0x00, 0x0A, 0x90, 0x13, 0x5C, 0xE8];
     const HERE: ButtonPresence =
-        ButtonPresence { link: ButtonLink::Present, paused_by: None, fallback_armed: Some(true), controllers_group: Some(31) };
+        ButtonPresence { link: Some(ButtonLink::Present), paused_by: None, fallback_armed: Some(true), controllers_group: Some(31) };
     const UNREAD: ButtonIdentity = ButtonIdentity { gtin: None, firmware: None, serial: SERIAL, hardware: None };
 
     #[test]

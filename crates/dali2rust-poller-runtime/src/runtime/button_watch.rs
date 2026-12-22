@@ -46,11 +46,19 @@ struct Turn {
     next_at: Instant,
     silences: u8,
     lost_tries: u8,
+    given_up: bool,
 }
 
 impl Turn {
     const fn due(at: Instant) -> Self {
-        Self { next_at: at, silences: 0, lost_tries: 0 }
+        Self { next_at: at, silences: 0, lost_tries: 0, given_up: false }
+    }
+
+    fn follow_the_registry(&mut self, given_up: bool) {
+        if self.given_up && !given_up {
+            self.silences = 0;
+        }
+        self.given_up = given_up;
     }
 
     fn heard(&mut self, answer: ButtonAnswer, pacing: ButtonPacing, now: Instant) {
@@ -68,6 +76,7 @@ impl Turn {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Segment {
+    watched: bool,
     paused_by: Option<ButtonPause>,
     known_paused_by: Option<ButtonPause>,
     told: Option<(Option<ButtonPause>, Instant)>,
@@ -102,14 +111,16 @@ impl ButtonWatch {
     fn observe(&mut self, adapter_id: u8, view: &ButtonWatchView, paused_by: Option<ButtonPause>, now: Instant) {
         self.turns.retain(|(adapter, short), _| *adapter != adapter_id || view.lists(*short));
         for short_address in view.listed() {
-            self.turns.entry((adapter_id, short_address)).or_insert(Turn::due(now));
+            let turn = self.turns.entry((adapter_id, short_address)).or_insert(Turn::due(now));
+            turn.follow_the_registry(view.gives_up(short_address));
         }
         let segment = self.segments.entry(adapter_id).or_default();
         segment.wants_group = view.controllers_group.is_none();
         segment.known_paused_by = view.paused_by;
         let resumed = segment.paused_by.is_some() && paused_by.is_none();
-        segment.paused_by = paused_by;
-        if resumed {
+        let switched_on = view.watched && !segment.watched;
+        (segment.paused_by, segment.watched) = (paused_by, view.watched);
+        if resumed || switched_on {
             segment.search_rests_until = None;
             self.ask_every_button_of(adapter_id, now);
         }
@@ -130,9 +141,17 @@ impl ButtonWatch {
         if self.asked.is_some() {
             return None;
         }
-        let asks = |adapter_id: u8| self.segments.get(&adapter_id).is_some_and(|segment| segment.paused_by.is_none());
-        let turns = self.turns.iter().filter(|(key, _)| asks(key.0));
-        turns.map(|(key, turn)| (*key, turn.next_at)).min_by_key(|(_, next_at)| *next_at)
+        let turns = self.turns.iter().filter_map(|(key, turn)| Some((*key, self.asks_at(key.0, turn)?)));
+        turns.min_by_key(|(_, next_at)| *next_at)
+    }
+
+    fn asks_at(&self, adapter_id: u8, turn: &Turn) -> Option<Instant> {
+        let segment = self.segments.get(&adapter_id).filter(|segment| segment.paused_by.is_none())?;
+        if segment.watched {
+            return Some(turn.next_at);
+        }
+        let search_at = segment.search_rests_until.map_or(turn.next_at, |until| turn.next_at.max(until));
+        segment.wants_group.then_some(search_at)
     }
 
     fn due(&self, now: Instant) -> Option<ButtonKey> {
@@ -165,8 +184,10 @@ impl ButtonWatch {
         now: Instant,
     ) -> Option<Instant> {
         let asked = self.take_asked(corr)?;
+        let watched = self.segments.get(&asked.key.0).is_some_and(|segment| segment.watched);
+        let period = if watched { pacing.period } else { GROUP_SEARCH_REST };
         if let Some(turn) = self.turns.get_mut(&asked.key) {
-            turn.heard(read.answer, pacing, now);
+            turn.heard(read.answer, ButtonPacing { period, ..pacing }, now);
         }
         let segment = self.segments.get_mut(&asked.key.0);
         if let Some(segment) = segment.filter(|_| asked.searched && read.answer != ButtonAnswer::Silence) {

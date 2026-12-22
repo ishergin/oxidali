@@ -230,8 +230,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   (active) and put a stood-down standby back on the wire, after an update or after a
   rollback to the image before it. So that slice never bumps: it grows only at its tail,
   an older image reads the fields it knows and ignores the rest, and a newer one starts a
-  field the stored slice lacks from its factory value. Redundancy settings keep a slice of
-  their own, whose reset (`enabled: false`) only switches the mechanism off.
+  field the stored slice lacks from its factory value (`decode_grown_slice`). The poller
+  settings took `button_watch` the same way, to keep what an installation had chosen; their
+  slice may bump. Redundancy settings keep a slice of their own, whose reset
+  (`enabled: false`) only switches the mechanism off.
 - A stored cluster settings slice that breaks a rule the REST resource enforces — a field
   out of its range, an enabled node without a cluster name, a shared wire naming this
   node, the storm combination — does not decode, and is rejected and rewritten with
@@ -360,7 +362,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   recognised button: a search would find its pair answering there and move on.
 - Whether a button answers is not persisted: the last answer, the count of silences and the
   cause of a pause live beside the record, and `ButtonPresenceChangedEvent` goes out only
-  when the state they make has moved.
+  when the state they make has moved, or when a reload replaced what it is made of. An event
+  or a notification from the button counts as an answer. With
+  `button_watch` off the state has neither a link nor a pause: the record's `present`, which
+  scans and events keep, is all that is known.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

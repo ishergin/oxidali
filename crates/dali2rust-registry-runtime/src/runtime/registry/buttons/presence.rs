@@ -24,9 +24,11 @@ impl Heard {
     const fn after(self, answer: ButtonAnswer) -> Self {
         match answer {
             ButtonAnswer::Silence => Self { silences: self.silences.saturating_add(1), ..self },
-            ButtonAnswer::Garbled | ButtonAnswer::Status(_) => Self { answered: true, silences: 0 },
+            ButtonAnswer::Garbled | ButtonAnswer::Status(_) => Self::ALIVE,
         }
     }
+
+    const ALIVE: Self = Self { answered: true, silences: 0 };
 
     const fn link(self) -> ButtonLink {
         if self.silences >= SILENCES_UNTIL_GONE {
@@ -81,10 +83,12 @@ impl Inner {
     pub(crate) fn button_presence(&self, key: DeviceKey) -> Option<ButtonPresence> {
         let device = self.input_devices.get(&key)?;
         let button = self.buttons.held.get(&key)?;
+        let watched = self.poller_settings.button_watch;
         let Segment { controllers_group, paused_by } = self.buttons.segment(key.0);
+        let link = if paused_by.is_some() { ButtonLink::Paused } else { button.heard.link() };
         Some(ButtonPresence {
-            link: if paused_by.is_some() { ButtonLink::Paused } else { button.heard.link() },
-            paused_by,
+            link: watched.then_some(link),
+            paused_by: paused_by.filter(|_| watched),
             fallback_armed: device.device_status.map(|status| status & STATUS_APPLICATION_ACTIVE != 0),
             controllers_group,
         })
@@ -113,6 +117,18 @@ impl Inner {
     fn presences_moved(&self, before: &[(DeviceKey, ButtonPresence)]) -> ReplacedEntities {
         let moved = before.iter().filter(|(key, was)| self.button_presence(*key) != Some(*was));
         ReplacedEntities::button_presences(moved.map(|(key, _)| *key).collect())
+    }
+
+    pub(crate) fn known_buttons(&self) -> Vec<DeviceKey> {
+        self.buttons.held.keys().filter(|key| self.input_devices.contains_key(key)).copied().collect()
+    }
+
+    pub(crate) fn hear_from_button(&mut self, key: DeviceKey) -> bool {
+        let before = self.button_presence(key);
+        if let Some(button) = self.buttons.held.get_mut(&key) {
+            button.heard = Heard::ALIVE;
+        }
+        self.button_presence(key) != before
     }
 
     fn hear_button(&mut self, key: DeviceKey, answer: ButtonAnswer, now_ms: u64) -> bool {
@@ -191,14 +207,20 @@ impl ButtonWatchReadPort for RegistryStore {
     fn button_watch(&self, adapter_id: u8) -> ButtonWatchView {
         let inner = self.read_inner();
         let row = inner.adapters.get(usize::from(adapter_id));
-        let known = inner.buttons.held.keys().filter(|key| key.0 == adapter_id && inner.input_devices.contains_key(key));
-        let bit = |short: u8| 1u64.checked_shl(u32::from(short)).unwrap_or(0);
+        let mut view = ButtonWatchView::default();
+        let on_adapter = |key: &DeviceKey| key.0 == adapter_id && inner.input_devices.contains_key(key);
+        for (key, button) in inner.buttons.held.iter().filter(|(key, _)| on_adapter(key)) {
+            let bit = 1u64.checked_shl(u32::from(key.1)).unwrap_or(0);
+            view.short_addresses |= bit;
+            view.given_up |= if button.heard.link() == ButtonLink::NotAnswering { bit } else { 0 };
+        }
         let Segment { controllers_group, paused_by } = inner.buttons.segment(adapter_id);
         ButtonWatchView {
             adapter_enabled: row.is_some_and(|adapter| adapter.enabled),
-            short_addresses: known.fold(0, |mask, (_, short)| mask | bit(*short)),
             controllers_group,
             paused_by,
+            watched: inner.poller_settings.button_watch,
+            ..view
         }
     }
 }

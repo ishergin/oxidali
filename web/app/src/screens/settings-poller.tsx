@@ -46,6 +46,7 @@ function changedKeys(next: PollerSettings, base: PollerSettings): (keyof PollerS
     'include_energy',
     'include_diagnostics',
     'power_cycle_watch',
+    'button_watch',
   ]
   return keys.filter((k) =>
     k === 'attribute_groups_default'
@@ -113,7 +114,7 @@ export function SettingsPoller() {
       <Card title="Cycle">
         <FieldRow
           label="Enabled"
-          hint="Off by default; while this is off nothing is polled but the power-cycle watch's sweeps."
+          hint="Off by default; while this is off nothing is polled but what the two watches below ask."
         >
           <Switch on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
@@ -126,6 +127,13 @@ export function SettingsPoller() {
             on={s.power_cycle_watch}
             onToggle={() => edit({ power_cycle_watch: !s.power_cycle_watch })}
           />
+        </FieldRow>
+
+        <FieldRow
+          label="DB4B button watch"
+          hint="On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press."
+        >
+          <Switch on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
         </FieldRow>
 
         <FieldRow label="Interval" hint={`${MIN_INTERVAL_MS} ms … 1 h between cycles.`}>

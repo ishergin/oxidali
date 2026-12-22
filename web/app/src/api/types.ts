@@ -1725,7 +1725,7 @@ export type ButtonLink = 'present' | 'not_answering' | 'paused' | 'unknown'
 export type ButtonPause = 'standby' | 'quiescent_mode' | 'adapter_disabled' | 'bus_job'
 
 export type ButtonPresence = {
-  link: ButtonLink
+  link: ButtonLink | null
   paused_by: ButtonPause | null
   fallback_armed: boolean | null
   controllers_group: number | null
@@ -1809,6 +1809,7 @@ export interface PollerSettings {
   include_diagnostics: boolean
   skip_unbound_virtual_lamps: boolean
   power_cycle_watch: boolean
+  button_watch: boolean
 }
 
 export type DisplayPage = 'summary' | 'network' | 'bus' | 'activity'

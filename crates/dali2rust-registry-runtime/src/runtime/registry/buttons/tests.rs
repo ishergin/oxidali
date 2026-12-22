@@ -54,7 +54,7 @@ fn held(store: &RegistryStore, key: DeviceKey) -> Option<ButtonReadout> {
 }
 
 fn is_button(store: &RegistryStore, key: DeviceKey) -> bool {
-    store.input_device_detail(key.0, key.1).expect("a scanned device").summary.button_link.is_some()
+    store.input_device_detail(key.0, key.1).expect("a scanned device").summary.button.is_some()
 }
 
 pub(super) fn booted(slices: &ProbeStore) -> RegistryStore {

@@ -958,8 +958,7 @@ export function InputDeviceDetailScreen({
                 </>
               ) : (
                 <>
-                  Only the status is read since boot: the controller asks a button for
-                  it once a minute. Run a scan to read the rest.
+                  Only the status is read since boot. Run a scan to read the rest.
                 </>
               )}
               <div class="emptyact">

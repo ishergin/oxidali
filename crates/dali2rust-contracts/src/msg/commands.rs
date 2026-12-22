@@ -642,7 +642,7 @@ declare_bus_payloads! {
     };
 
     pub struct PollerSettingsUpdateCommand {
-        pub patch_mask: u8,
+        pub patch_mask: u16,
         pub enabled: bool,
         pub interval_ms: u32,
         pub attribute_groups_mask: u16,
@@ -651,9 +651,10 @@ declare_bus_payloads! {
         pub include_energy: bool,
         pub include_diagnostics: bool,
         pub power_cycle_watch: bool,
+        pub button_watch: bool,
     }
     budget = PollerSettingsUpdateCommand {
-        patch_mask: u8::MAX,
+        patch_mask: u16::MAX,
         enabled: true,
         interval_ms: u32::MAX,
         attribute_groups_mask: u16::MAX,
@@ -662,6 +663,7 @@ declare_bus_payloads! {
         include_energy: true,
         include_diagnostics: true,
         power_cycle_watch: true,
+        button_watch: true,
     };
 
     pub struct HclOverrideClearCommand {
@@ -1659,14 +1661,15 @@ impl AdapterSettingsUpdateCommand {
 }
 
 impl PollerSettingsUpdateCommand {
-    pub const PATCH_ENABLED: u8 = 1;
-    pub const PATCH_INTERVAL_MS: u8 = 2;
-    pub const PATCH_POWER_CYCLE_WATCH: u8 = 4;
-    pub const PATCH_ATTRIBUTE_GROUPS_MASK: u8 = 8;
-    pub const PATCH_INCLUDE_DT8_COLOR: u8 = 16;
-    pub const PATCH_SKIP_UNBOUND_VIRTUAL_LAMPS: u8 = 32;
-    pub const PATCH_INCLUDE_ENERGY: u8 = 64;
-    pub const PATCH_INCLUDE_DIAGNOSTICS: u8 = 128;
+    pub const PATCH_ENABLED: u16 = 1;
+    pub const PATCH_INTERVAL_MS: u16 = 2;
+    pub const PATCH_POWER_CYCLE_WATCH: u16 = 4;
+    pub const PATCH_ATTRIBUTE_GROUPS_MASK: u16 = 8;
+    pub const PATCH_INCLUDE_DT8_COLOR: u16 = 16;
+    pub const PATCH_SKIP_UNBOUND_VIRTUAL_LAMPS: u16 = 32;
+    pub const PATCH_INCLUDE_ENERGY: u16 = 64;
+    pub const PATCH_INCLUDE_DIAGNOSTICS: u16 = 128;
+    pub const PATCH_BUTTON_WATCH: u16 = 256;
 }
 
 impl DisplaySettingsUpdateCommand {

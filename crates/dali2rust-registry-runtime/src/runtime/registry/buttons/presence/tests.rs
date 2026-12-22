@@ -4,7 +4,7 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::tests::{booted, button, held_by_a_standby, scanned, store_with, NEW, OLD};
 use super::*;
-use crate::test_support::ProbeStore;
+use crate::test_support::{button_watch_patch, input_event, ProbeStore};
 
 const NOW_MS: u64 = 900;
 const ARMED: u8 = 0x08;
@@ -38,7 +38,7 @@ fn presence(store: &RegistryStore, key: DeviceKey) -> ButtonPresence {
 }
 
 fn link(store: &RegistryStore, key: DeviceKey) -> ButtonLink {
-    presence(store, key).link
+    presence(store, key).link.expect("the watch is on")
 }
 
 fn device_groups(store: &RegistryStore) -> u32 {
@@ -116,6 +116,102 @@ fn a_pause_covers_every_button_of_its_adapter_and_ends_where_it_began() {
     store.apply_button_watch(0, None);
     assert_eq!((link(&store, OLD), link(&store, NEW)), (ButtonLink::Present, ButtonLink::Unknown));
     assert_eq!(presence(&store, OLD).paused_by, None);
+}
+
+#[test]
+fn an_event_is_as_good_as_an_answer_and_ends_the_silence() {
+    let store = given_up();
+    assert!(store.apply_input_event(&input_event(NEW.0, NEW.1)));
+    assert_eq!((link(&store, OLD), link(&store, NEW)), (ButtonLink::NotAnswering, ButtonLink::Present));
+    assert_eq!(store.announcements_queued(), 2);
+    assert!(store.apply_input_event(&input_event(OLD.0, OLD.1)));
+    assert_eq!(link(&store, OLD), ButtonLink::Present);
+    store.apply_button_status(&heard(OLD, ButtonAnswer::Silence), NOW_MS);
+    assert_eq!(link(&store, OLD), ButtonLink::Present, "the silences are counted from the event");
+}
+
+fn given_up() -> RegistryStore {
+    let store = with_buttons();
+    (0..SILENCES_UNTIL_GONE).for_each(|_| {
+        store.apply_button_status(&heard(OLD, ButtonAnswer::Silence), NOW_MS);
+    });
+    assert_eq!(link(&store, OLD), ButtonLink::NotAnswering);
+    store
+}
+
+#[test]
+fn a_button_that_says_it_got_its_power_back_is_there() {
+    let store = given_up();
+    assert!(store.note_input_device_power_cycle(OLD.0, OLD.1, NOW_MS));
+    assert_eq!(link(&store, OLD), ButtonLink::Present);
+}
+
+#[test]
+fn a_manual_change_speaks_for_the_button_that_holds_the_address_only() {
+    let store = given_up();
+    assert!(store.note_input_device_manual_config(OLD.0, OLD.1, NOW_MS, false));
+    assert_eq!(link(&store, OLD), ButtonLink::NotAnswering, "it left this address");
+    assert!(store.note_input_device_manual_config(OLD.0, OLD.1, NOW_MS, true));
+    assert_eq!(link(&store, OLD), ButtonLink::Present);
+}
+
+#[test]
+fn the_poller_is_told_of_the_switch_and_of_each_button_given_up() {
+    let store = given_up();
+    let bit = |key: DeviceKey| 1u64 << key.1;
+    assert_eq!((store.button_watch(0).watched, store.button_watch(0).given_up), (true, bit(OLD)));
+    store.apply_input_event(&input_event(OLD.0, OLD.1));
+    store.apply_poller_settings_from_command(&button_watch_patch(false));
+    assert_eq!((store.button_watch(0).watched, store.button_watch(0).given_up), (false, 0));
+}
+
+#[test]
+fn an_event_under_a_pause_counts_after_it() {
+    let store = with_buttons();
+    store.apply_button_watch(0, Some(ButtonPause::QuiescentMode));
+    assert!(store.apply_input_event(&input_event(OLD.0, OLD.1)));
+    assert_eq!(link(&store, OLD), ButtonLink::Paused);
+    store.apply_button_watch(0, None);
+    assert_eq!((link(&store, OLD), link(&store, NEW)), (ButtonLink::Present, ButtonLink::Unknown));
+}
+
+#[test]
+fn an_event_that_moves_no_presence_announces_nothing() {
+    let store = with_buttons();
+    store.write_inner().poller_settings.button_watch = false;
+    assert!(store.apply_input_event(&input_event(OLD.0, OLD.1)));
+    assert_eq!(store.announcements_queued(), 0);
+}
+
+#[test]
+fn with_the_watch_off_a_button_has_neither_a_link_nor_a_pause_and_keeps_the_rest() {
+    let store = in_group();
+    store.apply_button_watch(0, Some(ButtonPause::BusJob));
+    let shown = presence(&store, OLD);
+    store.apply_poller_settings_from_command(&button_watch_patch(false));
+    assert_eq!(presence(&store, OLD), ButtonPresence { link: None, paused_by: None, ..shown });
+    store.apply_poller_settings_from_command(&button_watch_patch(true));
+    assert_eq!(presence(&store, OLD), shown, "what was heard is kept meanwhile");
+}
+
+#[test]
+fn only_a_moved_switch_is_told_and_then_for_every_button() {
+    let store = with_buttons();
+    store.apply_poller_settings_from_command(&button_watch_patch(true));
+    assert_eq!(store.announcements_queued(), 0);
+    store.apply_poller_settings_from_command(&button_watch_patch(false));
+    assert_eq!(store.announcements_queued(), 2);
+}
+
+#[test]
+fn a_standby_takes_the_switch_and_tells_what_it_did_to_its_buttons() {
+    let active = with_buttons();
+    active.apply_poller_settings_from_command(&button_watch_patch(false));
+    let standby = held_by_a_standby(&active, with_buttons());
+    assert_eq!(presence(&standby, OLD).link, None);
+    let replaced = standby.replaced_entities(standby.watch_reload(&[SliceKey::PollerSettings], 1));
+    standby.queue_announcements(replaced);
+    assert_eq!(standby.announcements_queued(), 3, "the settings and both buttons");
 }
 
 #[test]
@@ -291,7 +387,7 @@ fn the_watch_lists_the_buttons_of_its_adapter_that_the_registry_lists() {
     let view = store.button_watch(0);
     assert_eq!(view.listed().collect::<Vec<_>>(), [OLD.1, NEW.1]);
     assert!(view.adapter_enabled);
-    assert_eq!(store.button_watch(1), ButtonWatchView::default());
+    assert_eq!(store.button_watch(1), ButtonWatchView { watched: true, ..ButtonWatchView::default() });
     store.apply_button_watch(0, Some(ButtonPause::BusJob));
     assert_eq!(store.button_watch(0).paused_by, Some(ButtonPause::BusJob), "the poller sees what the registry took");
     store.forget_input_device(OLD.0, OLD.1);

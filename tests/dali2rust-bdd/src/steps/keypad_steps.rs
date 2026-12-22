@@ -124,7 +124,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -157,7 +157,7 @@ async fn given_occupied_group(world: &mut DaliWorld, group: u8) {
     world.dali_mock().lock().expect("mock lock").script_frame24_answer(query.as_bytes(), STATUS_CLEAR);
 }
 
-// KEYPAD-014
+// KEYPAD-014 KEYPAD-022
 #[when(regex = r"^the button at address (\d+) stops answering$")]
 async fn button_stops_answering(world: &mut DaliWorld, short: u8) {
     world.keypads.retain(|known| known.short != short);
@@ -195,7 +195,7 @@ fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
     frames.iter().copied().zip(claims).skip(start).collect()
 }
 
-// KEYPAD-010 KEYPAD-018 KEYPAD-021
+// KEYPAD-010 KEYPAD-018 KEYPAD-021 KEYPAD-024
 #[then(regex = r#"^the 24-bit frames after the scan should be exactly "([0-9A-F ,]+)" at priority 5 and no more for (\d+) ms$"#)]
 async fn frames_after_the_scan_are(world: &mut DaliWorld, expected: String, window_ms: u64) {
     let times = expected.split(',').count();
@@ -207,6 +207,14 @@ async fn frames_after_the_scan_are(world: &mut DaliWorld, expected: String, wind
     assert!(held, "nothing may follow for {window_ms} ms");
     let quiet = |claim: &FrameClaim| matches!(claim, FrameClaim::Priority(SUPERVISION_PRIORITY) | FrameClaim::BusRelease);
     assert!(sent.iter().all(|(_, claim)| quiet(claim)), "every query is priority 5: {sent:?}");
+}
+
+// KEYPAD-024
+#[then(regex = r"^no 24-bit frame should follow the scan for (\d+) ms$")]
+async fn nothing_follows_the_scan(world: &mut DaliWorld, window_ms: u64) {
+    let held = remains_false_for(|| !frames_after_the_scan(world).is_empty(), Duration::from_millis(window_ms));
+    let frames: Vec<[u8; 3]> = frames_after_the_scan(world).iter().map(|(frame, _)| *frame).collect();
+    assert!(held, "nothing may follow the scan: {}", shown(&frames));
 }
 
 fn shown(frames: &[[u8; 3]]) -> String {

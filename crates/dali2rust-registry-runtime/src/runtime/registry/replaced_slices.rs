@@ -186,6 +186,9 @@ impl ReplacedEntities {
         if key == SliceKey::Policies {
             self.note_policy_drift(inner);
         }
+        if key == SliceKey::PollerSettings {
+            self.button_presences.extend(inner.known_buttons());
+        }
         if let Some(record) = record_bit(key) {
             self.records |= record;
         } else if let Some((adapter_id, banks)) = device_banks(key) {

@@ -355,8 +355,7 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>What the device declares — a DB4B after a reboot</h3></header>
       <div class="empty">
-        Only the status is read since boot: the controller asks a button for it once a
-        minute. Run a scan to read the rest.
+        Only the status is read since boot. Run a scan to read the rest.
         <div class="emptyact"><button class="btn">⌕ Scan</button></div>
       </div>
       <div class="attr controls"><span class="k">Status</span>
@@ -684,13 +683,14 @@ h2:first-of-type { margin-top: 0; }
        number is written by bytes, as on the label, so it can be compared by
        eye. Two rows say what stands behind a press. "Without the controller":
        the button's own application controller, from the status byte it answers
-       once a minute; disabled, the keys do nothing when no controller runs, so
-       the chip warns and the hint names the cause. "Controllers' group": the
+       once a minute while the poller's button watch is on; disabled, the keys do
+       nothing when no controller runs, so the chip warns and the hint names the
+       cause. "Controllers' group": the
        device group this controller has joined for its buttons to ask, a dash
        until one is chosen. The chip in the heading is the list's: present, not
-       answering, or not asked with the cause beside it. A device of any other
-       make has neither the badge nor the rows, and its chip is present or not
-       seen. -->
+       answering, or not asked with the cause beside it; with the watch off it is
+       present or not seen, as for a device of any other make, which has neither
+       the badge nor the rows. -->
   <div class="head" style="margin-top:26px">
     <h1>зал, у двери</h1>
     <span class="badge addr">SA 05</span>

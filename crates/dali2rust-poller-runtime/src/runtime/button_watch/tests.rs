@@ -29,7 +29,12 @@ const ARMED: ButtonAnswer = ButtonAnswer::Status(0x08);
 
 fn view(shorts: &[u8], controllers_group: Option<u8>) -> ButtonWatchView {
     let short_addresses = shorts.iter().fold(0, |mask, short| mask | 1 << short);
-    ButtonWatchView { adapter_enabled: true, short_addresses, controllers_group, ..ButtonWatchView::default() }
+    let known = ButtonWatchView { short_addresses, controllers_group, ..ButtonWatchView::default() };
+    ButtonWatchView { adapter_enabled: true, watched: true, ..known }
+}
+
+fn unwatched(shorts: &[u8], controllers_group: Option<u8>) -> ButtonWatchView {
+    ButtonWatchView { watched: false, ..view(shorts, controllers_group) }
 }
 
 fn read(key: ButtonKey, answer: ButtonAnswer) -> Dali103ButtonStatusReadEvent {
@@ -44,9 +49,17 @@ struct Asking {
 
 impl Asking {
     fn of(shorts: &[u8], controllers_group: Option<u8>) -> Self {
+        Self::seeing(&view(shorts, controllers_group))
+    }
+
+    fn seeing(view: &ButtonWatchView) -> Self {
         let mut asking = Self { watch: ButtonWatch::default(), now: Instant::now(), next_id: 1 };
-        asking.watch.observe(0, &view(shorts, controllers_group), None, asking.now);
+        asking.see(view);
         asking
+    }
+
+    fn see(&mut self, view: &ButtonWatchView) {
+        self.watch.observe(0, view, None, self.now);
     }
 
     fn ask(&mut self) -> Option<Asked> {
@@ -177,6 +190,10 @@ fn a_button_known_to_be_gone_is_asked_once_when_a_pause_ends() {
     assert_eq!(asking.asked_again_after(), BUTTON_PERIOD);
 }
 
+fn scanned(button: Option<ButtonReadout>) -> Dali103ButtonReadEvent {
+    Dali103ButtonReadEvent { registry_adapter_id: 0, short_address: 5, button }
+}
+
 #[test]
 fn a_button_a_scan_read_is_asked_at_once_as_a_new_one() {
     let mut asking = Asking::of(&[5], Some(31));
@@ -185,7 +202,6 @@ fn a_button_a_scan_read_is_asked_at_once_as_a_new_one() {
         asking.hear(ButtonAnswer::Silence);
         asking.now += wait;
     }
-    let scanned = |button| Dali103ButtonReadEvent { registry_adapter_id: 0, short_address: 5, button };
     asking.watch.found_by_a_scan(&scanned(None), asking.now);
     assert!(asking.ask().is_none(), "proved to be no button");
     asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), asking.now);
@@ -230,6 +246,83 @@ fn a_known_group_is_never_searched_for_and_a_pause_s_end_ends_the_rest() {
     asking.watch.observe(0, &view(&[5], None), Some(ButtonPause::Standby), asking.now);
     asking.watch.observe(0, &view(&[5], None), None, asking.now);
     assert!(asking.ask().expect("due").searched);
+}
+
+#[test]
+fn with_the_watch_off_a_button_is_asked_only_until_the_group_is_found() {
+    let mut asking = Asking::seeing(&unwatched(&[5, 9], None));
+    let asked = asking.ask().expect("no group yet");
+    assert!(asked.searched);
+    let found = Dali103ButtonStatusReadEvent { controllers_group: Some(31), ..read(asked.key, ARMED) };
+    asking.watch.heard(asked.correlation_id, &found, PACING, asking.now);
+    assert!(asking.ask().is_none(), "the registry has the group in a moment");
+    asking.see(&unwatched(&[5, 9], Some(31)));
+    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), asking.now);
+    asking.now += GROUP_SEARCH_REST;
+    assert!(asking.watch.next_turn().is_none());
+}
+
+#[test]
+fn with_the_watch_off_a_search_that_got_its_answer_rests_and_a_lost_one_does_not() {
+    let mut asking = Asking::seeing(&unwatched(&[5], None));
+    asking.ask().expect("no group yet");
+    asking.lose();
+    assert_eq!(asking.asked_again_after(), BUTTON_RETRY, "a lost question said nothing");
+    asking.now += BUTTON_RETRY;
+    asking.ask().expect("due");
+    asking.hear(ARMED);
+    assert_eq!(asking.asked_again_after(), GROUP_SEARCH_REST, "every group is taken");
+    asking.now += GROUP_SEARCH_REST;
+    for wait in [BUTTON_RETRY, BUTTON_RETRY, GROUP_SEARCH_REST] {
+        assert!(asking.ask().expect("due").searched);
+        asking.hear(ButtonAnswer::Silence);
+        assert_eq!(asking.asked_again_after(), wait, "a button that is gone is not asked every minute");
+        asking.now += wait;
+    }
+}
+
+#[test]
+fn switching_the_watch_on_asks_each_button_once_at_once() {
+    let mut asking = Asking::seeing(&unwatched(&[5, 9], Some(31)));
+    assert!(asking.ask().is_none());
+    asking.now += BUTTON_PERIOD;
+    asking.see(&view(&[5, 9], Some(31)));
+    for _ in 0..2 {
+        asking.ask().expect("due at once");
+        asking.hear(ARMED);
+    }
+    asking.see(&view(&[5, 9], Some(31)));
+    assert!(asking.ask().is_none(), "the switch did not move");
+    asking.see(&unwatched(&[5, 9], Some(31)));
+    asking.now += BUTTON_PERIOD;
+    assert!(asking.ask().is_none());
+}
+
+#[test]
+fn switching_the_watch_on_ends_the_rest_it_took_while_off() {
+    let mut asking = Asking::seeing(&unwatched(&[5], None));
+    asking.ask().expect("no group yet");
+    asking.hear(ARMED);
+    asking.see(&view(&[5], None));
+    asking.ask().expect("due at once");
+}
+
+#[test]
+fn a_button_heard_after_it_was_given_up_is_given_three_quick_questions_again() {
+    let mut asking = Asking::of(&[5], Some(31));
+    let silent = |asking: &mut Asking, given_up| {
+        asking.ask().expect("due");
+        asking.hear(ButtonAnswer::Silence);
+        asking.see(&ButtonWatchView { given_up, ..view(&[5], Some(31)) });
+        let wait = asking.asked_again_after();
+        asking.now += wait;
+        wait
+    };
+    let gone = 1 << 5;
+    assert_eq!([0, 0, 0].map(|not_yet| silent(&mut asking, not_yet)), [BUTTON_RETRY, BUTTON_RETRY, BUTTON_PERIOD]);
+    assert_eq!([gone, gone].map(|gone| silent(&mut asking, gone)), [BUTTON_PERIOD; 2]);
+    asking.see(&view(&[5], Some(31)));
+    assert_eq!([0, 0, gone].map(|gone| silent(&mut asking, gone)), [BUTTON_RETRY, BUTTON_RETRY, BUTTON_PERIOD]);
 }
 
 #[test]

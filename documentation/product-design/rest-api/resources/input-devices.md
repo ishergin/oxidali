@@ -53,8 +53,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   ([`dali-button`](../../runtime-modules/dali-button/README.md) §Узнавание), и узнанное
   переживает перезагрузку. Что изделие о себе сообщило — [`GET …/button`](#get-button).
 - `link` — отвечает ли кнопка DB4B: `present`, `not_answering`, `paused`, `unknown`
-  ([`GET …/button`](#get-button), поле `presence.link`); у остальных устройств `null`: их
-  спрашивает только скан.
+  ([`GET …/button`](#get-button), поле `presence.link`); у остальных устройств и при
+  выключенном `button_watch` — `null`: их спрашивает только скан.
 - `present` — устройство ответило или прислало событие с начала последнего скана или с загрузки.
   Кнопка DB4B теряет его и между сканами, когда `link` становится `not_answering`.
 - Значения, прочитанные с устройства, — пары `{value, read_at_ms}`; `{null, null}`
@@ -113,7 +113,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 - `presence` — на месте ли кнопка сейчас; контроллер спрашивает её сам
   ([`dali-button`](../../runtime-modules/dali-button/README.md) §На месте ли кнопка):
   - `link` — `present`, `not_answering` (три запроса подряд без ответа), `paused` (не
-    спрашиваем) или `unknown` (с загрузки ответа ещё не было);
+    спрашиваем) или `unknown` (с загрузки ответа ещё не было); событие и уведомление кнопки — тоже ответ;
+    `null` — запрос выключен настройкой [`button_watch`](settings-poller.md);
   - `paused_by` — причина паузы: `standby`, `adapter_disabled`, `quiescent_mode`, `bus_job`;
     `null`, если паузы нет;
   - `fallback_armed` — включён ли контроллер приложения самой кнопки; `null` — не прочитано;

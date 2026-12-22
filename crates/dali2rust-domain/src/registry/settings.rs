@@ -37,6 +37,7 @@ pub struct PollerSettingsView {
     pub include_diagnostics: bool,
     pub skip_unbound_virtual_lamps: bool,
     pub power_cycle_watch: bool,
+    pub button_watch: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
