@@ -304,7 +304,11 @@ fn assert_every_key_set_up(stack: &Stack, wanted: &Settings, place: &str) {
     let keys = wanted.port_mode().instances();
     let set_up = |(_, _, scheme): &(u8, Option<u8>, Option<u8>)| *scheme == BY_DEVICE_AND_INSTANCE;
     wait_until(|| stack.keys(BUTTON).len() == keys && stack.keys(BUTTON).iter().all(set_up), WAIT);
-    for key in 0..keys as u8 {
+    assert_schemes_on_the_wire(stack, wanted, place);
+}
+
+fn assert_schemes_on_the_wire(stack: &Stack, wanted: &Settings, place: &str) {
+    for key in 0..wanted.port_mode().instances() as u8 {
         assert_eq!(stack.scheme_on_the_wire(BUTTON, key), TransferOutcome::Answer(2), "key {key}, {place}");
     }
 }
@@ -321,6 +325,9 @@ fn sweep(fault: Fault, records: [Settings; 2]) -> BTreeSet<String> {
         let struck = stack.heal();
         let place = format!("{fault:?} at exchange {at}, which ended the first write with {first:?}");
         assert_ne!(first, Err("settings_changed".to_string()), "{place}");
+        if first.is_ok() {
+            assert_schemes_on_the_wire(&stack, wanted, &place);
+        }
         let cut = SettingsHeader::parse(&stack.header_on_the_wire()).expect("a header");
         if cut.generation != base {
             told_after_the_commit.extend(first.err());
