@@ -9,8 +9,7 @@ use dali2rust_dali_runtime::runtime::executor::helpers::{
 };
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::{
-    crc16, identity_bytes, port_mode_code, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, RECORD,
-    RECORD_LEN, SETTINGS_BANK,
+    identity_bytes, port_mode_code, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Special103Command};
 use dali2rust_platform::dali::{
@@ -22,10 +21,15 @@ const BUTTON: u8 = 5;
 const PANEL: u8 = 9;
 const IDENTITY_BANK: u8 = 0;
 const LAST_BANK_AT: usize = 0x02;
-const STATE_AT: usize = 0x01;
+const STATE_AT: u16 = 0x01;
 const GENERATION: u16 = 7;
 const FOREIGN_OFFSET: u8 = 0x40;
-const RECORD_READS_BEFORE_THE_DISTURBANCE: usize = 40;
+const PORT_MODE_AT: usize = 0x10;
+const UNCHECKED: u16 = 0xBEEF;
+const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
+const MARK_IN_IDENTITY: u16 = 8;
+const READS_BEFORE_THE_DISTURBANCE: usize = 10;
+const READS_UP_TO_THE_PORT_MODE: usize = 1 + (IDENTITY.length + HEADER.length) as usize;
 const WRONG_BYTE: u8 = 0x5A;
 
 type Disturbance = Box<dyn FnMut(&mut MockDaliTransport, [u8; 3], usize) -> Option<TransferOutcome> + Send>;
@@ -81,7 +85,7 @@ fn button() -> ButtonReadout {
         identity: ButtonIdentity {
             gtin: Some([0x04, 0x65, 0x2A, 0x10, 0x20, 0x30]),
             firmware: Some([1, 2]),
-            serial: Some([1, 2, 3, 4, 5, 6, 7, 8]),
+            serial: SERIAL,
             hardware: Some([4, 1]),
         },
         port_mode: Some(ButtonPortMode::EncoderAndTwoKeys),
@@ -89,38 +93,36 @@ fn button() -> ButtonReadout {
     }
 }
 
-fn record() -> [u8; RECORD_LEN] {
-    let mut record = [0; RECORD_LEN];
-    record[0] = port_mode_code(ButtonPortMode::EncoderAndTwoKeys);
-    record
-}
-
-fn header(state: RecordState, checksum: u16) -> SettingsHeader {
-    SettingsHeader { state, generation: GENERATION, checksum }
-}
-
 fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
+    identity_bank_of(last_bank, SERIAL)
+}
+
+fn identity_bank_of(last_bank: u8, serial: [u8; 8]) -> Vec<Option<u8>> {
     let mut bank = vec![Some(0x1A), None, None];
     bank[LAST_BANK_AT] = Some(last_bank);
-    bank.extend(identity_bytes(&button().identity).map(Some));
+    bank.extend(identity_bytes(&ButtonIdentity { serial, ..button().identity }).map(Some));
     assert_eq!(bank.len(), usize::from(IDENTITY.start + IDENTITY.length));
     bank
 }
 
+fn header(state: RecordState) -> SettingsHeader {
+    SettingsHeader { state, generation: GENERATION, checksum: UNCHECKED }
+}
+
+fn applied() -> SettingsHeader {
+    header(RecordState::Applied)
+}
+
 fn settings_bank(header: SettingsHeader) -> Vec<Option<u8>> {
     let mut bank: Vec<Option<u8>> = header.to_bytes().map(Some).to_vec();
-    bank.resize(usize::from(RECORD.start), None);
-    bank.extend(record().map(Some));
+    bank.resize(PORT_MODE_AT, None);
+    bank.push(Some(port_mode_code(ButtonPortMode::EncoderAndTwoKeys)));
     bank
 }
 
 fn hold_button(mock: &MockDaliTransport, header: SettingsHeader) {
     mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
     mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, settings_bank(header));
-}
-
-fn applied() -> SettingsHeader {
-    header(RecordState::Applied, crc16(&record()))
 }
 
 fn undisturbed() -> Disturbance {
@@ -148,8 +150,32 @@ fn verdict_on_the_button(header: SettingsHeader, disturb: Disturbance) -> Button
 }
 
 #[test]
-fn a_record_its_checksum_vouches_for_makes_a_button() {
+fn a_marked_serial_number_over_a_settings_header_makes_a_button() {
     assert_eq!(verdict_on_the_button(applied(), undisturbed()), ButtonVerdict::Button(button()));
+}
+
+#[test]
+fn a_button_costs_70_exchanges() {
+    let (_, _, frames) = judge(|mock| hold_button(mock, applied()), &[BUTTON], undisturbed());
+    assert_eq!(frames.iter().filter(|frame| is_read(**frame)).count(), READS_UP_TO_THE_PORT_MODE + 1);
+    let [last_bank, identity, header, port_mode] = [9, 34, 18, 9];
+    assert_eq!(frames.len(), last_bank + identity + header + port_mode);
+}
+
+#[test]
+fn a_panel_without_the_mark_is_left_before_its_second_bank() {
+    for foreign in [[0xDB, 0x4C, 3, 4, 5, 6, 7, 8], [0, 0, 0, 0, 0, 0, 0xDB, 0x4B], [0xFF; 8]] {
+        let hold = |mock: &MockDaliTransport| {
+            mock.hold_memory_bank24(PANEL, IDENTITY_BANK, identity_bank_of(SETTINGS_BANK, foreign));
+            mock.hold_memory_bank24(PANEL, SETTINGS_BANK, settings_bank(applied()));
+        };
+        let (outcome, verdicts, frames) = judge(hold, &[PANEL], undisturbed());
+        assert_eq!((outcome, verdicts), (Ok(()), vec![(PANEL, ButtonVerdict::NotAButton)]), "{foreign:02X?}");
+        let second_bank = Special103Command::Dtr1.frame(SETTINGS_BANK).as_bytes();
+        assert!(!frames.contains(&second_bank), "{foreign:02X?}");
+        let [last_bank, identity, mark] = [9, 34, 10];
+        assert_eq!(frames.len(), last_bank + identity + mark, "the identity once, its mark twice");
+    }
 }
 
 // IEC 62386-103 §9.10.3, §9.10.4
@@ -181,57 +207,84 @@ fn a_second_bank_of_another_shape_is_left_after_its_header() {
     let (outcome, verdicts, frames) = judge(hold, &[PANEL], undisturbed());
     assert_eq!((outcome, verdicts), (Ok(()), vec![(PANEL, ButtonVerdict::NotAButton)]));
     let reads = frames.iter().filter(|frame| is_read(**frame)).count();
-    assert_eq!(reads, 1 + 2 * usize::from(HEADER.length), "the header is read twice, the record never");
+    let twice = READS_UP_TO_THE_PORT_MODE + usize::from(HEADER.length);
+    assert_eq!(reads, twice, "the header is read twice, the port mode never");
 }
 
 #[test]
-fn a_last_bank_that_names_an_absent_second_bank_is_no_button() {
-    let hold = |mock: &MockDaliTransport| mock.hold_memory_bank24(PANEL, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
-    let (outcome, verdicts, _) = judge(hold, &[PANEL], undisturbed());
-    assert_eq!((outcome, verdicts), (Ok(()), vec![(PANEL, ButtonVerdict::NotAButton)]));
+fn a_marked_device_whose_second_bank_stays_silent_is_left_unsettled() {
+    let hold = |mock: &MockDaliTransport| mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
+    let (outcome, verdicts, _) = judge(hold, &[BUTTON], undisturbed());
+    assert_eq!(outcome, Ok(()));
+    assert!(matches!(verdicts.as_slice(), [(BUTTON, ButtonVerdict::Unsettled(_))]), "{verdicts:?}");
 }
 
 #[test]
-fn an_applied_record_that_fails_its_checksum_makes_no_button_and_unmakes_none() {
-    let unsound = header(RecordState::Applied, !crc16(&record()));
-    let verdict = verdict_on_the_button(unsound, undisturbed());
-    assert_eq!(verdict, ButtonVerdict::Unsettled("button_record_unsound"));
-}
-
-#[test]
-fn a_record_somebody_is_writing_settles_nothing() {
-    for state in [RecordState::Staged, RecordState::Refused, RecordState::Unread] {
-        let verdict = verdict_on_the_button(header(state, !crc16(&record())), undisturbed());
-        assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "{state:?}: {verdict:?}");
-    }
-}
-
-#[test]
-fn an_indicator_byte_nobody_answered_does_not_hide_a_sound_record() {
-    let mut bank = settings_bank(applied());
-    bank[STATE_AT] = None;
+fn a_bank_after_the_settings_does_not_cost_the_button() {
     let hold = |mock: &MockDaliTransport| {
-        mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
-        mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, bank);
+        mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(SETTINGS_BANK + 1));
+        mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, settings_bank(applied()));
     };
     let (_, verdicts, _) = judge(hold, &[BUTTON], undisturbed());
     assert_eq!(verdicts, vec![(BUTTON, ButtonVerdict::Button(button()))]);
 }
 
 #[test]
-fn a_record_applied_while_it_was_read_settles_nothing() {
+fn a_record_somebody_is_writing_settles_nothing() {
+    for state in [RecordState::Staged, RecordState::Refused, RecordState::Unread] {
+        let verdict = verdict_on_the_button(header(state), undisturbed());
+        assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "{state:?}: {verdict:?}");
+    }
+}
+
+#[test]
+fn one_foreign_header_is_no_proof_against_a_record_in_change() {
+    for read in [1, 2] {
+        let wrong = location_answers_at(read, (HEADER, 0), TransferOutcome::Answer(WRONG_BYTE));
+        let verdict = verdict_on_the_button(header(RecordState::Staged), wrong);
+        assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "read {read}: {verdict:?}");
+    }
+}
+
+#[test]
+fn a_state_that_fell_silent_once_does_not_cost_the_button() {
+    let silent = location_answers_once(HEADER, STATE_AT, TransferOutcome::NoAnswer);
+    assert_eq!(verdict_on_the_button(applied(), silent), ButtonVerdict::Button(button()));
+}
+
+#[test]
+fn settings_applied_while_the_button_is_read_leave_the_older_generation() {
     let disturb: Disturbance = Box::new(move |mock, _, reads| {
-        if reads == RECORD_READS_BEFORE_THE_DISTURBANCE {
-            mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, settings_bank(applied()));
+        if reads == READS_UP_TO_THE_PORT_MODE {
+            let mut bank = settings_bank(SettingsHeader { generation: GENERATION + 1, ..applied() });
+            bank[PORT_MODE_AT] = Some(port_mode_code(ButtonPortMode::FourKeys));
+            mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, bank);
         }
         None
     });
-    let verdict = verdict_on_the_button(header(RecordState::Applied, !crc16(&record())), disturb);
-    assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "{verdict:?}");
+    let seen = ButtonReadout { port_mode: Some(ButtonPortMode::FourKeys), ..button() };
+    assert_eq!(verdict_on_the_button(applied(), disturb), ButtonVerdict::Button(seen));
+}
+
+#[test]
+fn a_port_mode_without_a_name_leaves_the_button_recognised() {
+    let mut bank = settings_bank(applied());
+    bank[PORT_MODE_AT] = Some(3);
+    let hold = |mock: &MockDaliTransport| {
+        mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
+        mock.hold_memory_bank24(BUTTON, SETTINGS_BANK, bank);
+    };
+    let (_, verdicts, _) = judge(hold, &[BUTTON], undisturbed());
+    let unnamed = ButtonReadout { port_mode: None, ..button() };
+    assert_eq!(verdicts, vec![(BUTTON, ButtonVerdict::Button(unnamed))]);
 }
 
 fn location_answers_once(span: BankSpan, offset: u16, outcome: TransferOutcome) -> Disturbance {
-    let mut due = true;
+    location_answers_at(1, (span, offset), outcome)
+}
+
+fn location_answers_at(read: usize, (span, offset): (BankSpan, u16), outcome: TransferOutcome) -> Disturbance {
+    let mut seen = 0;
     let mut staged = [0; 2];
     Box::new(move |_, frame, _| {
         let [selector, register, value] = frame;
@@ -242,8 +295,8 @@ fn location_answers_once(span: BankSpan, offset: u16, outcome: TransferOutcome) 
         } else if is_read(frame) {
             let here = (u16::from(staged[1]), staged[0]) == (span.start + offset, span.bank);
             staged[1] = staged[1].saturating_add(1);
-            if here && due {
-                due = false;
+            seen += usize::from(here);
+            if here && seen == read {
                 return Some(outcome);
             }
         }
@@ -266,20 +319,19 @@ fn register_of(command: Special103Command) -> [u8; 2] {
 
 #[test]
 fn one_wrong_byte_is_no_proof_against_the_button() {
-    let verdict_with = |span: BankSpan, offset| {
+    let marked = [(IDENTITY, MARK_IN_IDENTITY), (IDENTITY, MARK_IN_IDENTITY + 1)];
+    let headed = [(HEADER, 0), (HEADER, STATE_AT), (HEADER, 3)];
+    for (span, offset) in marked.into_iter().chain(headed) {
         let wrong = location_answers_once(span, offset, TransferOutcome::Answer(WRONG_BYTE));
-        verdict_on_the_button(applied(), wrong)
-    };
-    assert_eq!(verdict_with(HEADER, 0), ButtonVerdict::Button(button()));
-    for (span, offset) in [(HEADER, 7), (RECORD, 0), (RECORD, 115)] {
-        let verdict = verdict_with(span, offset);
-        assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "{span:?} + {offset}: {verdict:?}");
+        assert_eq!(verdict_on_the_button(applied(), wrong), ButtonVerdict::Button(button()), "{span:?} + {offset}");
     }
 }
 
 #[test]
 fn a_location_that_stays_silent_settles_nothing() {
-    for (bank, location) in [(SETTINGS_BANK, 0x04), (SETTINGS_BANK, 0x30), (IDENTITY_BANK, 0x0A)] {
+    let settings = [0x00, 0x04, PORT_MODE_AT].map(|location| (SETTINGS_BANK, location));
+    let identity = [0x0A, 0x0C].map(|location| (IDENTITY_BANK, location));
+    for (bank, location) in settings.into_iter().chain(identity) {
         let hold = |mock: &MockDaliTransport| {
             let cut = |held: u8, mut locations: Vec<Option<u8>>| {
                 locations.truncate(if held == bank { location } else { locations.len() });
@@ -297,7 +349,7 @@ fn a_location_that_stays_silent_settles_nothing() {
 #[test]
 fn one_garbled_answer_does_not_cost_the_button() {
     let garbled: Disturbance = Box::new(|_, frame, reads| {
-        (is_read(frame) && reads == RECORD_READS_BEFORE_THE_DISTURBANCE).then_some(TransferOutcome::CorruptedInWindow)
+        (is_read(frame) && reads == READS_BEFORE_THE_DISTURBANCE).then_some(TransferOutcome::CorruptedInWindow)
     });
     assert_eq!(verdict_on_the_button(applied(), garbled), ButtonVerdict::Button(button()));
 }
@@ -306,7 +358,7 @@ fn one_garbled_answer_does_not_cost_the_button() {
 fn a_pointer_another_master_moved_is_read_again_from_the_start() {
     let mut moved = false;
     let foreign: Disturbance = Box::new(move |mock, frame, reads| {
-        let due = !moved && !is_read(frame) && reads >= RECORD_READS_BEFORE_THE_DISTURBANCE;
+        let due = !moved && !is_read(frame) && reads >= READS_BEFORE_THE_DISTURBANCE;
         if due {
             moved = true;
             stage_as_another_master(mock);
@@ -316,16 +368,16 @@ fn a_pointer_another_master_moved_is_read_again_from_the_start() {
     let hold = |mock: &MockDaliTransport| hold_button(mock, applied());
     let (_, verdicts, frames) = judge(hold, &[BUTTON], foreign);
     assert_eq!(verdicts, vec![(BUTTON, ButtonVerdict::Button(button()))]);
-    let record_start = Special103Command::Dtr0.frame(0x10).as_bytes();
-    let starts = frames.iter().filter(|frame| **frame == record_start).count();
-    assert_eq!(starts, 2, "the pointer was moved, so the record was read again");
+    let identity_start = Special103Command::Dtr0.frame(0x03).as_bytes();
+    let starts = frames.iter().filter(|frame| **frame == identity_start).count();
+    assert_eq!(starts, 2, "the pointer was moved, so the identity was read again");
 }
 
 #[test]
 fn a_foreign_frame_in_the_answer_window_does_not_cost_the_button() {
     let mut due = true;
     let foreign: Disturbance = Box::new(move |_, frame, reads| {
-        let hit = due && !is_read(frame) && reads == RECORD_READS_BEFORE_THE_DISTURBANCE;
+        let hit = due && !is_read(frame) && reads == READS_BEFORE_THE_DISTURBANCE;
         due &= !hit;
         hit.then_some(TransferOutcome::ForeignInWindow)
     });
@@ -368,7 +420,7 @@ fn an_operator_ends_the_read_and_nothing_is_said_of_the_device() {
     let gate = Arc::new(WireActivity::new());
     let arrival = Arc::clone(&gate);
     let disturb: Disturbance = Box::new(move |_, _, reads| {
-        if reads == RECORD_READS_BEFORE_THE_DISTURBANCE {
+        if reads == READS_BEFORE_THE_DISTURBANCE {
             arrival.note_arrival(WirePriority::Interactive);
         }
         None

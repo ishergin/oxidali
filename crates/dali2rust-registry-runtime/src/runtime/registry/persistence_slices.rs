@@ -225,7 +225,7 @@ pub struct PersistableButton {
     pub short_address: u8,
     pub gtin: Option<[u8; 6]>,
     pub firmware: Option<[u8; 2]>,
-    pub serial: Option<[u8; 8]>,
+    pub serial: [u8; 8],
     pub hardware: Option<[u8; 2]>,
     pub port_mode: Option<u8>,
     pub generation: u16,

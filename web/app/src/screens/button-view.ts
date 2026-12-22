@@ -23,6 +23,6 @@ export function buttonNote(button: InputButton): string | null {
   return known.length > 0 ? known.join(' · ') : null
 }
 
-export function serialText(serial: string | null): string | null {
-  return serial === null ? null : (serial.match(SERIAL_BYTE) ?? []).join(' ')
+export function serialText(serial: string): string {
+  return (serial.match(SERIAL_BYTE) ?? []).join(' ')
 }

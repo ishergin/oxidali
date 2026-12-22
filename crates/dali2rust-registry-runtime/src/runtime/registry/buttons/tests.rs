@@ -11,12 +11,12 @@ const OLD: DeviceKey = (0, 5);
 const NEW: DeviceKey = (0, 9);
 const SCANNED_AT_MS: u64 = 500;
 
-fn button(serial: Option<u8>) -> ButtonReadout {
+fn button(last_of_serial: u8) -> ButtonReadout {
     ButtonReadout {
         identity: ButtonIdentity {
             gtin: Some([4, 0x65, 0x2A, 0x10, 0x20, 0x30]),
             firmware: Some([1, 2]),
-            serial: serial.map(|last| [1, 2, 3, 4, 5, 6, 7, last]),
+            serial: [0xDB, 0x4B, 3, 4, 5, 6, 7, last_of_serial],
             hardware: None,
         },
         port_mode: Some(ButtonPortMode::EncoderWithPushAndKey),
@@ -61,50 +61,42 @@ fn booted(slices: &ProbeStore) -> RegistryStore {
 fn a_recognised_button_is_named_in_the_list_and_a_repeat_changes_nothing() {
     let store = store_with(&[OLD, NEW]);
     let before = store.input_devices_revision();
-    assert_eq!(store.apply_button_read(OLD, Some(button(Some(8)))), [OLD]);
-    assert_eq!(held(&store, OLD), Some(button(Some(8))));
+    assert_eq!(store.apply_button_read(OLD, Some(button(8))), [OLD]);
+    assert_eq!(held(&store, OLD), Some(button(8)));
     assert!(store.input_devices_revision() > before);
     assert_eq!((is_button(&store, OLD), is_button(&store, NEW)), (true, false));
     assert!(store.dirty.take_buttons_dirty());
-    assert_eq!(store.apply_button_read(OLD, Some(button(Some(8)))), []);
+    assert_eq!(store.apply_button_read(OLD, Some(button(8))), []);
     assert!(!store.dirty.take_buttons_dirty(), "a repeated scan writes no flash");
 }
 
 #[test]
 fn a_device_the_registry_does_not_list_gets_no_button() {
     let store = store_with(&[]);
-    assert_eq!(store.apply_button_read(OLD, Some(button(Some(8)))), []);
+    assert_eq!(store.apply_button_read(OLD, Some(button(8))), []);
     assert_eq!(store.read_inner().buttons, Buttons::default());
 }
 
 #[test]
 fn a_known_serial_number_at_another_address_is_the_same_button_moved() {
     let store = store_with(&[OLD, NEW]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
-    assert_eq!(store.apply_button_read(NEW, Some(button(Some(8)))), [OLD, NEW]);
-    assert_eq!((held(&store, OLD), held(&store, NEW)), (None, Some(button(Some(8)))));
-}
-
-#[test]
-fn an_unknown_serial_number_proves_no_move() {
-    let store = store_with(&[OLD, NEW]);
-    store.apply_button_read(OLD, Some(button(None)));
-    assert_eq!(store.apply_button_read(NEW, Some(button(None))), [NEW]);
-    assert!(is_button(&store, OLD));
+    store.apply_button_read(OLD, Some(button(8)));
+    assert_eq!(store.apply_button_read(NEW, Some(button(8))), [OLD, NEW]);
+    assert_eq!((held(&store, OLD), held(&store, NEW)), (None, Some(button(8))));
 }
 
 #[test]
 fn another_serial_number_at_the_same_address_replaces_the_button() {
     let store = store_with(&[OLD]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
-    assert_eq!(store.apply_button_read(OLD, Some(button(Some(9)))), [OLD]);
-    assert_eq!(held(&store, OLD), Some(button(Some(9))));
+    store.apply_button_read(OLD, Some(button(8)));
+    assert_eq!(store.apply_button_read(OLD, Some(button(9))), [OLD]);
+    assert_eq!(held(&store, OLD), Some(button(9)));
 }
 
 #[test]
 fn a_device_proved_no_button_loses_the_product_once() {
     let store = store_with(&[OLD]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
+    store.apply_button_read(OLD, Some(button(8)));
     assert_eq!(store.apply_button_read(OLD, None), [OLD]);
     assert!(!is_button(&store, OLD));
     store.dirty.take_buttons_dirty();
@@ -115,7 +107,7 @@ fn a_device_proved_no_button_loses_the_product_once() {
 #[test]
 fn forgetting_the_device_forgets_the_button() {
     let store = store_with(&[OLD]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
+    store.apply_button_read(OLD, Some(button(8)));
     store.dirty.take_buttons_dirty();
     assert!(store.forget_input_device(OLD.0, OLD.1));
     assert!(store.dirty.take_buttons_dirty());
@@ -127,12 +119,12 @@ fn forgetting_the_device_forgets_the_button() {
 fn a_restart_keeps_the_button_without_a_scan() {
     let slices = ProbeStore::default();
     let store = store_with(&[OLD, NEW]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
-    store.apply_button_read(NEW, Some(button(None)));
+    store.apply_button_read(OLD, Some(button(8)));
+    store.apply_button_read(NEW, Some(button(9)));
     store.flush_dirty_slices(&slices);
     let rebooted = booted(&slices);
-    assert_eq!(held(&rebooted, OLD), Some(button(Some(8))));
-    assert_eq!(held(&rebooted, NEW), Some(button(None)));
+    assert_eq!(held(&rebooted, OLD), Some(button(8)));
+    assert_eq!(held(&rebooted, NEW), Some(button(9)));
     assert!(is_button(&rebooted, OLD));
     assert!(!rebooted.dirty.take_buttons_dirty(), "a read slice is not written back");
 }
@@ -141,7 +133,7 @@ fn a_restart_keeps_the_button_without_a_scan() {
 fn a_standby_takes_the_buttons_with_the_input_devices() {
     let (of_active, of_standby) = (ProbeStore::default(), ProbeStore::default());
     let active = store_with(&[OLD]);
-    active.apply_button_read(OLD, Some(button(Some(8))));
+    active.apply_button_read(OLD, Some(button(8)));
     active.flush_dirty_slices(&of_active);
     let staged: Vec<StagedSlice> = transferable_slices(1)
         .into_iter()
@@ -154,7 +146,7 @@ fn a_standby_takes_the_buttons_with_the_input_devices() {
     standby.write_staged(&of_standby, &decodable).expect("written");
     let (reading, snapshot) = standby.reload_snapshot(&of_standby, &keys, 1);
     standby.hydrate_counts_of(&snapshot, 1, reading);
-    assert_eq!(held(&standby, OLD), Some(button(Some(8))));
+    assert_eq!(held(&standby, OLD), Some(button(8)));
     assert!(is_button(&standby, OLD));
 }
 
@@ -186,7 +178,7 @@ fn row((adapter_id, short_address): DeviceKey) -> PersistableButton {
         short_address,
         gtin: Some([u8::MAX; 6]),
         firmware: Some([u8::MAX; 2]),
-        serial: Some([u8::MAX; 8]),
+        serial: [u8::MAX; 8],
         hardware: Some([u8::MAX; 2]),
         port_mode: Some(u8::MAX),
         generation: u16::MAX,
@@ -227,7 +219,7 @@ fn a_record_whose_device_is_gone_is_dropped_with_the_next_change() {
     let slice = PersistableButtonsSlice { buttons: vec![row(NEW)] };
     hydrate_buttons_inner(&mut store.write_inner(), &slice);
     assert_eq!(held(&store, NEW), None, "no device, no button");
-    store.apply_button_read(OLD, Some(button(Some(8))));
+    store.apply_button_read(OLD, Some(button(8)));
     assert_eq!(store.read_inner().buttons.at(NEW), None);
 }
 
@@ -239,7 +231,7 @@ fn a_record_whose_device_is_only_unread_is_kept() {
     scanned(&store, OLD);
     let slice = PersistableButtonsSlice { buttons: vec![row(NEW)] };
     hydrate_buttons_inner(&mut store.write_inner(), &slice);
-    store.apply_button_read(OLD, Some(button(Some(8))));
+    store.apply_button_read(OLD, Some(button(8)));
     assert!(store.read_inner().buttons.at(NEW).is_some());
 }
 
@@ -247,7 +239,7 @@ fn a_record_whose_device_is_only_unread_is_kept() {
 fn a_refused_write_is_tried_again() {
     let slices = ProbeStore::default();
     let store = store_with(&[OLD]);
-    store.apply_button_read(OLD, Some(button(Some(8))));
+    store.apply_button_read(OLD, Some(button(8)));
     slices.refuse_writes_to(Some(SliceKey::Buttons));
     store.flush_dirty_slices(&slices);
     assert!(slices.load(SliceKey::Buttons).is_err());

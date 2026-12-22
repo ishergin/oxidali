@@ -1722,7 +1722,7 @@ export type ButtonPortMode = 'four_keys' | 'encoder_and_two_keys' | 'encoder_wit
 export type InputButtonIdentity = {
   gtin: string | null
   firmware: string | null
-  serial: string | null
+  serial: string
   hardware: string | null
 }
 

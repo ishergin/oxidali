@@ -729,7 +729,7 @@ function ButtonRows({ button }: { button: InputButton }) {
         <span class="unit" />
       </Row>
       <Row controls k="Serial number">
-        <span class="mono">{serialText(serial) ?? '—'}</span>
+        <span class="mono">{serialText(serial)}</span>
       </Row>
     </>
   )

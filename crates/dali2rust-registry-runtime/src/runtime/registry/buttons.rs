@@ -35,7 +35,7 @@ impl Buttons {
     }
 
     fn leave_other_addresses(&mut self, key: DeviceKey, identity: &ButtonIdentity) -> Vec<DeviceKey> {
-        let same = |other: &ButtonReadout| identity.serial.is_some() && other.identity.serial == identity.serial;
+        let same = |other: &ButtonReadout| other.identity.serial == identity.serial;
         let left: Vec<DeviceKey> =
             self.0.iter().filter(|(at, other)| **at != key && same(other)).map(|(at, _)| *at).collect();
         for at in &left {

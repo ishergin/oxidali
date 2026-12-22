@@ -378,7 +378,7 @@ mod setpoint_wire_tests {
 pub struct ButtonIdentity {
     pub gtin: Option<[u8; 6]>,
     pub firmware: Option<[u8; 2]>,
-    pub serial: Option<[u8; 8]>,
+    pub serial: [u8; 8],
     pub hardware: Option<[u8; 2]>,
 }
 
@@ -394,7 +394,7 @@ impl ButtonReadout {
         identity: ButtonIdentity {
             gtin: Some([u8::MAX; 6]),
             firmware: Some([u8::MAX; 2]),
-            serial: Some([u8::MAX; 8]),
+            serial: [u8::MAX; 8],
             hardware: Some([u8::MAX; 2]),
         },
         port_mode: Some(ButtonPortMode::EncoderWithPushAndKey),

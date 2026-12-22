@@ -130,7 +130,7 @@ pub struct InputButtonDto {
 pub struct InputButtonIdentityDto {
     pub gtin: Option<String>,
     pub firmware: Option<String>,
-    pub serial: Option<String>,
+    pub serial: String,
     pub hardware: Option<String>,
 }
 
@@ -141,7 +141,7 @@ impl From<&ButtonReadout> for InputButtonDto {
             identity: InputButtonIdentityDto {
                 gtin: identity.gtin.map(gtin_text),
                 firmware: identity.firmware.map(version_text),
-                serial: identity.serial.map(serial_text),
+                serial: serial_text(identity.serial),
                 hardware: identity.hardware.map(version_text),
             },
             port_mode: button.port_mode.map(port_mode_name),
@@ -226,14 +226,15 @@ mod tests {
     use super::*;
     use dali2rust_contracts::msg::ButtonIdentity;
 
-    const UNREAD: ButtonIdentity = ButtonIdentity { gtin: None, firmware: None, serial: None, hardware: None };
+    const SERIAL: [u8; 8] = [0xDB, 0x4B, 0x00, 0x0A, 0x90, 0x13, 0x5C, 0xE8];
+    const UNREAD: ButtonIdentity = ButtonIdentity { gtin: None, firmware: None, serial: SERIAL, hardware: None };
 
     #[test]
     fn a_button_writes_its_numbers_the_way_its_label_does() {
         let identity = ButtonIdentity {
             gtin: Some([0x04, 0x65, 0x2A, 0x10, 0x20, 0x30]),
             firmware: Some([1, 2]),
-            serial: Some([0x00, 0x1D, 0x42, 0x7A, 0x90, 0x13, 0x5C, 0xE8]),
+            serial: SERIAL,
             hardware: Some([4, 10]),
         };
         let button = ButtonReadout { identity, port_mode: Some(ButtonPortMode::FourKeys), generation: 7 };
@@ -242,7 +243,7 @@ mod tests {
             "identity": {
                 "gtin": "4832543907888",
                 "firmware": "1.2",
-                "serial": "001D427A90135CE8",
+                "serial": "DB4B000A90135CE8",
                 "hardware": "4.10",
             },
             "port_mode": "four_keys",
@@ -255,7 +256,7 @@ mod tests {
         let button = ButtonReadout { identity: UNREAD, port_mode: None, generation: 0 };
         let dto = serde_json::to_value(InputButtonDto::from(&button)).expect("json");
         assert_eq!(dto["port_mode"], serde_json::Value::Null);
-        for field in ["gtin", "firmware", "serial", "hardware"] {
+        for field in ["gtin", "firmware", "hardware"] {
             assert_eq!(dto["identity"][field], serde_json::Value::Null, "{field}");
         }
     }

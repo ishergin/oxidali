@@ -818,7 +818,7 @@ mod tests {
         decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap, Special103Command,
     };
     use dali2rust_domain::dali::db4b::{
-        BankSpan, SettingsHeader, HEADER, HEADER_LEN, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD, SETTINGS_BANK,
+        crc16, BankSpan, SettingsHeader, HEADER, HEADER_LEN, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD, SETTINGS_BANK,
     };
 
     fn panel(dialect: FeedbackDialect) -> DeviceFleet {
@@ -1092,7 +1092,7 @@ mod tests {
         let header = SettingsHeader::parse(&whole(span(BUTTON, HEADER))).expect("a header of format 1");
         let record = whole(span(BUTTON, RECORD));
         assert_eq!((header.generation, record[0]), (0x0203, 1));
-        assert!(header.vouches_for(&record));
+        assert_eq!(header.checksum, crc16(&record));
         assert_eq!(span(PANEL, LAST_BANK), [Some(LAST_BANK.bank)]);
         assert_eq!(span(PANEL, HEADER), [None; HEADER_LEN]);
     }

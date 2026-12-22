@@ -1,8 +1,8 @@
-use dali2rust_contracts::msg::ButtonReadout;
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::{
-    parse_identity, readout, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK, RECORD,
-    SETTINGS_BANK,
+    bears_mark, parse_identity, port_mode_from, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
+    MARK, PORT_MODE, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::Device103Address;
 
@@ -13,7 +13,6 @@ use super::memory_bank::{
 use crate::runtime::executor::SemanticDaliError;
 
 const RECORD_IN_CHANGE: &str = "button_record_in_change";
-const RECORD_UNSOUND: &str = "button_record_unsound";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVerdict {
@@ -55,28 +54,39 @@ fn judge(
     if last_bank.iter().any(|last| *last < SETTINGS_BANK) {
         return Ok(ButtonVerdict::NotAButton);
     }
-    let Some(header) = read_header(controller, holder)? else {
+    let Some(identity) = read_identity(controller, holder)? else {
         return Ok(ButtonVerdict::NotAButton);
     };
-    let record = read_span(controller, holder, RECORD)?;
-    if !header.vouches_for(&record) {
-        let applied = header.state == RecordState::Applied;
-        return Ok(ButtonVerdict::Unsettled(if applied { RECORD_UNSOUND } else { RECORD_IN_CHANGE }));
+    match read_header(controller, holder)? {
+        [_, Some(header)] if header.state == RecordState::Applied => {
+            let port_mode = read_span(controller, holder, PORT_MODE)?.first().copied().and_then(port_mode_from);
+            Ok(ButtonVerdict::Button(ButtonReadout { identity, port_mode, generation: header.generation }))
+        }
+        [None, None] => Ok(ButtonVerdict::NotAButton),
+        _ => Ok(ButtonVerdict::Unsettled(RECORD_IN_CHANGE)),
     }
+}
+
+fn read_identity(
+    controller: &mut impl DaliApplicationController,
+    holder: BankHolder,
+) -> Result<Option<ButtonIdentity>, SemanticDaliError> {
     let identity = parse_identity(&read_span(controller, holder, IDENTITY)?);
-    let button = identity.and_then(|identity| readout(identity, &header, &record));
-    Ok(button.map_or(ButtonVerdict::Unsettled(RECORD_UNSOUND), ButtonVerdict::Button))
+    if identity.is_some() || !bears_mark(&read_span(controller, holder, MARK)?) {
+        return Ok(identity);
+    }
+    Ok(parse_identity(&read_span(controller, holder, IDENTITY)?))
 }
 
 fn read_header(
     controller: &mut impl DaliApplicationController,
     holder: BankHolder,
-) -> Result<Option<SettingsHeader>, SemanticDaliError> {
-    let header = SettingsHeader::parse(&read_span(controller, holder, HEADER)?);
-    if header.is_some() {
-        return Ok(header);
+) -> Result<[Option<SettingsHeader>; 2], SemanticDaliError> {
+    let first = SettingsHeader::parse(&read_span(controller, holder, HEADER)?);
+    if first.is_some_and(|header| header.state == RecordState::Applied) {
+        return Ok([first; 2]);
     }
-    Ok(SettingsHeader::parse(&read_span(controller, holder, HEADER)?))
+    Ok([first, SettingsHeader::parse(&read_span(controller, holder, HEADER)?)])
 }
 
 fn read_span(
@@ -98,12 +108,7 @@ fn read_span_once(
     let read = read_held_bank(controller, holder, span.bank, (span.start, span.length));
     match read.error {
         Some(error) => Err(error),
-        None if read.bytes.len() == usize::from(span.length) || shows_no_bank(span, &read.bytes) => Ok(read.bytes),
+        None if read.bytes.len() == usize::from(span.length) => Ok(read.bytes),
         None => Err(SemanticDaliError::OperationFailed(MEMORY_LOCATION_UNANSWERED)),
     }
-}
-
-// IEC 62386-103 §9.10.4
-fn shows_no_bank(span: BankSpan, bytes: &[u8]) -> bool {
-    span.start == 0 && bytes.is_empty()
 }

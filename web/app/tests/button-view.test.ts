@@ -5,7 +5,7 @@ import type { InputButton } from '../src/api/types.js'
 import { buttonAddresses, buttonNote, portModeText, serialText } from '../src/screens/button-view.js'
 
 const button: InputButton = {
-  identity: { gtin: '4832543907888', firmware: '1.0', serial: '001D427A90135CE8', hardware: '4.1' },
+  identity: { gtin: '4832543907888', firmware: '1.0', serial: 'DB4B427A90135CE8', hardware: '4.1' },
   port_mode: 'four_keys',
   generation: 7,
 }
@@ -37,6 +37,5 @@ test('each port mode has its own words', () => {
 })
 
 test('a serial number is written by bytes, as on the label', () => {
-  assert.equal(serialText(button.identity.serial), '00 1D 42 7A 90 13 5C E8')
-  assert.equal(serialText(null), null)
+  assert.equal(serialText(button.identity.serial), 'DB 4B 42 7A 90 13 5C E8')
 })

@@ -343,10 +343,9 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
 - What a scan learnt of the DB4B buttons lives in its own slice, `buttons`, at version 1,
   beside the input devices and never inside them: a button's identity, port mode and
   settings generation under the address it answered at. The serial number names the
-  button, so a known serial read at another address moves the record there; a button with
-  no serial number is known by its address alone. A record at an address without an input
-  device is never served, and the next change drops it unless an input-device bank is
-  still unread. Forgetting the device forgets its button. The slice is transferred to a
+  button, so a known serial read at another address moves the record there. A record at an
+  address without an input device is never served, and the next change drops it unless an
+  input-device bank is still unread. Forgetting the device forgets its button. The slice is transferred to a
   standby after the input devices. A missing or broken slot loses only what the next scan
   reads again. Its flash slot is sized for the settings copy each record is to carry, and
   installed slots do not move.

@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonReadout};
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
 
 use super::banks::identity::MASK;
 
@@ -16,19 +16,25 @@ const GTIN_LEN: usize = 6;
 const VERSION_LEN: usize = 2;
 const SERIAL_LEN: usize = 8;
 pub const IDENTITY_LEN: usize = GTIN_LEN + VERSION_LEN + SERIAL_LEN + VERSION_LEN;
+const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
 pub const HEADER_LEN: usize = 8;
 pub const RECORD_LEN: usize = 116;
 
 // IEC 62386-103 §9.10.6
 pub const LAST_BANK: BankSpan = BankSpan { bank: IDENTITY_BANK, start: 0x02, length: 1 };
 pub const IDENTITY: BankSpan = BankSpan { bank: IDENTITY_BANK, start: 0x03, length: IDENTITY_LEN as u16 };
+pub const MARK: BankSpan = BankSpan {
+    bank: IDENTITY_BANK,
+    start: IDENTITY.start + (GTIN_LEN + VERSION_LEN) as u16,
+    length: SERIAL_MARK.len() as u16,
+};
 pub const HEADER: BankSpan = BankSpan { bank: SETTINGS_BANK, start: 0x00, length: HEADER_LEN as u16 };
 pub const RECORD: BankSpan = BankSpan { bank: SETTINGS_BANK, start: 0x10, length: RECORD_LEN as u16 };
+pub const PORT_MODE: BankSpan = BankSpan { length: 1, ..RECORD };
 
 const LAST_LOCATION: u8 = (RECORD.start + RECORD.length - 1) as u8;
 const LOCKED: u8 = 0xFF;
 const FORMAT_1: u8 = 1;
-const PORT_MODE_AT: usize = 0;
 
 const CRC16_REFLECTED: u16 = 0xA001;
 
@@ -101,11 +107,11 @@ impl SettingsHeader {
             generation_high, generation_low, checksum_high, checksum_low,
         ]
     }
+}
 
-    #[must_use]
-    pub fn vouches_for(&self, record: &[u8]) -> bool {
-        record.len() == RECORD_LEN && crc16(record) == self.checksum
-    }
+#[must_use]
+pub fn bears_mark(serial: &[u8]) -> bool {
+    serial.starts_with(&SERIAL_MARK)
 }
 
 // IEC 62386-103 §9.10.6
@@ -116,10 +122,10 @@ pub fn parse_identity(bytes: &[u8]) -> Option<ButtonIdentity> {
     let (firmware, rest) = rest.split_first_chunk::<VERSION_LEN>()?;
     let (serial, rest) = rest.split_first_chunk::<SERIAL_LEN>()?;
     let (hardware, _) = rest.split_first_chunk::<VERSION_LEN>()?;
-    Some(ButtonIdentity {
+    bears_mark(serial).then(|| ButtonIdentity {
         gtin: unmasked(gtin),
         firmware: unmasked(firmware),
-        serial: unmasked(serial),
+        serial: *serial,
         hardware: unmasked(hardware),
     })
 }
@@ -132,7 +138,7 @@ fn unmasked<const N: usize>(bytes: &[u8; N]) -> Option<[u8; N]> {
 pub fn identity_bytes(identity: &ButtonIdentity) -> [u8; IDENTITY_LEN] {
     let fields = identity.gtin.unwrap_or([MASK; GTIN_LEN]).into_iter()
         .chain(identity.firmware.unwrap_or([MASK; VERSION_LEN]))
-        .chain(identity.serial.unwrap_or([MASK; SERIAL_LEN]))
+        .chain(identity.serial)
         .chain(identity.hardware.unwrap_or([MASK; VERSION_LEN]));
     let mut bytes = [MASK; IDENTITY_LEN];
     for (slot, byte) in bytes.iter_mut().zip(fields) {
@@ -158,15 +164,6 @@ pub const fn port_mode_from(code: u8) -> Option<ButtonPortMode> {
         2 => Some(ButtonPortMode::EncoderWithPushAndKey),
         _ => None,
     }
-}
-
-#[must_use]
-pub fn readout(identity: ButtonIdentity, header: &SettingsHeader, record: &[u8]) -> Option<ButtonReadout> {
-    header.vouches_for(record).then(|| ButtonReadout {
-        identity,
-        port_mode: record.get(PORT_MODE_AT).copied().and_then(port_mode_from),
-        generation: header.generation,
-    })
 }
 
 #[cfg(test)]
