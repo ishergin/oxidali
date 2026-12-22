@@ -100,7 +100,6 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
 .num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
 .num { width: 58px; text-align: right; } input[type="time"].num { width: 92px; }
-.unit { font: 11px var(--mono); color: var(--text-muted); }
 input[type="range"] { flex: 1 1 110px; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
 input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
@@ -155,10 +154,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
   <div><div class="card"><header><h3>Without the controller</h3></header>
     <div class="attr "><span class="k">Send DALI commands in its place<span class="rowhint">For what the controller does otherwise: see Keys, «Without it». What the button always does itself does not depend on this.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Send DALI commands in its place"></button>
 </span></div>
-    <div class="attr "><span class="k">The controller is gone when<span class="rowhint">What the controller does is lost until then.</span></span><span class="v" role="group" aria-label="The controller is gone when"><button class="selchip" aria-pressed="true">It is silent for a time</button>
-<button class="selchip" aria-pressed="false">It does not answer a press</button>
-</span></div>
-<div class="attr "><span class="k">Silent for</span><span class="v"><input class="num" type="number" min="10" max="255" value="30" aria-label="Seconds"><span class="unit">s</span></span></div>
+    <div class="attr "><span class="k">How it knows<span class="rowhint">At each press left to the controller the button asks whether one is running. No answer, twice: the button does it itself.</span></span><span class="v"><b>It asks at the press</b></span></div>
+<div class="attr "><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Set with the first Save.</span></span><span class="v"><b>Device group 31</b></span></div>
 </div>
 </div>
 </div>
@@ -202,10 +199,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
   <div><div class="card"><header><h3>Without the controller</h3></header>
     <div class="attr "><span class="k">Send DALI commands in its place<span class="rowhint">For what the controller does otherwise: see Keys, «Without it». What the button always does itself does not depend on this.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Send DALI commands in its place"></button>
 </span></div>
-    <div class="attr "><span class="k">The controller is gone when<span class="rowhint">What the controller does is lost until then.</span></span><span class="v" role="group" aria-label="The controller is gone when"><button class="selchip" aria-pressed="true">It is silent for a time</button>
-<button class="selchip" aria-pressed="false">It does not answer a press</button>
-</span></div>
-<div class="attr "><span class="k">Silent for</span><span class="v"><input class="num" type="number" min="10" max="255" value="30" aria-label="Seconds"><span class="unit">s</span></span></div>
+    <div class="attr "><span class="k">How it knows<span class="rowhint">At each press left to the controller the button asks whether one is running. No answer, twice: the button does it itself.</span></span><span class="v"><b>It asks at the press</b></span></div>
+<div class="attr "><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Set with the first Save.</span></span><span class="v"><b>Device group 31</b></span></div>
 </div>
 </div>
 </div>
@@ -244,10 +239,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
   <div><div class="card"><header><h3>Without the controller</h3></header>
     <div class="attr "><span class="k">Send DALI commands in its place<span class="rowhint">For what the controller does otherwise: see Keys, «Without it». What the button always does itself does not depend on this.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Send DALI commands in its place"></button>
 </span></div>
-    <div class="attr "><span class="k">The controller is gone when<span class="rowhint">What the controller does is lost until then.</span></span><span class="v" role="group" aria-label="The controller is gone when"><button class="selchip" aria-pressed="true">It is silent for a time</button>
-<button class="selchip" aria-pressed="false">It does not answer a press</button>
-</span></div>
-<div class="attr "><span class="k">Silent for</span><span class="v"><input class="num" type="number" min="10" max="255" value="30" aria-label="Seconds"><span class="unit">s</span></span></div>
+    <div class="attr "><span class="k">How it knows<span class="rowhint">At each press left to the controller the button asks whether one is running. No answer, twice: the button does it itself.</span></span><span class="v"><b>It asks at the press</b></span></div>
+<div class="attr "><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Set with the first Save.</span></span><span class="v"><b>Device group 31</b></span></div>
 </div>
 </div>
 </div>
