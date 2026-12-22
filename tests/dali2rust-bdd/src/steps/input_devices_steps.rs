@@ -205,7 +205,7 @@ async fn given_frame24_answer(
     );
 }
 
-// INP-113 INP-114 INP-109 INP-120 INP-121 INP-122 INP-126 KEYPAD-013 RED-042
+// INP-113 INP-114 INP-109 INP-120 INP-121 INP-122 INP-126 RED-042
 #[then(regex = r#"^the JSON pointer "([^"]*)" at "([^"]+)" should eventually be (null|\d+)$"#)]
 async fn then_pointer_eventually_is(world: &mut DaliWorld, pointer: String, path: String, expected: String) {
     let expected: serde_json::Value = serde_json::from_str(&expected).expect("a JSON scalar");
@@ -256,7 +256,7 @@ async fn then_frames24_trace_exactly(world: &mut DaliWorld, trace: String) {
     );
 }
 
-// RULE-065 RULE-066 SET-DALI-012 SET-DALI-013 SET-DALI-014 KEYPAD-011 KEYPAD-012 KEYPAD-016 KEYPAD-017
+// RULE-065 RULE-066 SET-DALI-012 SET-DALI-013 SET-DALI-014 KEYPAD-011 KEYPAD-016 KEYPAD-017
 #[then(regex = r#"^the mock transport 24-bit trace should eventually be exactly "([0-9A-Fa-f ,]+)"$"#)]
 async fn then_frames24_trace_eventually_exactly(world: &mut DaliWorld, trace: String) {
     let expected = parse_frames24(&trace);
@@ -266,7 +266,7 @@ async fn then_frames24_trace_eventually_exactly(world: &mut DaliWorld, trace: St
     assert_eq!(sent(), expected, "the frames, their address bytes and their order are the contract");
 }
 
-// SET-DALI-015 SET-DALI-017 KEYPAD-012
+// SET-DALI-015 SET-DALI-017
 #[then(regex = r#"^the mock transport 24-bit trace should be exactly "([0-9A-Fa-f ,]+)" within (\d+) ms$"#)]
 async fn then_frames24_trace_exactly_within(world: &mut DaliWorld, trace: String, deadline_ms: u64) {
     let expected = parse_frames24(&trace);
@@ -276,7 +276,7 @@ async fn then_frames24_trace_exactly_within(world: &mut DaliWorld, trace: String
     assert_eq!(sent(), expected, "the frames, their address bytes and their order are the contract");
 }
 
-// SET-DALI-015 SET-DALI-016 KEYPAD-011 KEYPAD-012 KEYPAD-016
+// SET-DALI-015 SET-DALI-016 KEYPAD-011 KEYPAD-016 KEYPAD-014
 #[then(regex = r#"^the mock transport 24-bit trace should stay exactly "([0-9A-Fa-f ,]*)" for (\d+) ms$"#)]
 async fn then_frames24_trace_stays_exactly(world: &mut DaliWorld, trace: String, window_ms: u64) {
     let expected = parse_frames24(&trace);
@@ -364,7 +364,7 @@ async fn given_empty_segment(world: &mut DaliWorld) {
     guard.clear_frame24_answers();
 }
 
-// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132 RULE-102 MQTT-055 INP-133 KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-015 KEYPAD-016 KEYPAD-017 RED-042
+// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132 RULE-102 MQTT-055 INP-133 KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-015 KEYPAD-016 KEYPAD-017 RED-042
 #[when("input devices are scanned on adapter 0 and the scan succeeds")]
 async fn when_scan_succeeds(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/input-devices/scan", None, "");

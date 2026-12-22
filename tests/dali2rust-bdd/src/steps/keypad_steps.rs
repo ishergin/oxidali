@@ -36,11 +36,7 @@ const SETTINGS_LAST: u8 = 0x83;
 const LOCKED: u8 = 0xFF;
 const FORMAT_VERSION: u8 = 1;
 const GENERATION: u16 = 7;
-const LOSS_TIMEOUT_BYTE: usize = 2;
-const RETURN_QUERIES_BYTE: usize = 3;
 const TRANSITIONS_BYTE: usize = 6;
-const DEFAULT_LOSS_TIMEOUT_S: u8 = 30;
-const DEFAULT_RETURN_QUERIES: u8 = 2;
 const DEFAULT_TRANSITIONS: u8 = 4;
 
 const CRC16_REFLECTED: u16 = 0xA001;
@@ -65,10 +61,8 @@ fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
     locations
 }
 
-fn settings_record(loss_timeout_s: u8, return_queries: u8) -> [u8; SETTINGS_BYTES] {
+fn settings_record() -> [u8; SETTINGS_BYTES] {
     let mut record = [0; SETTINGS_BYTES];
-    record[LOSS_TIMEOUT_BYTE] = loss_timeout_s;
-    record[RETURN_QUERIES_BYTE] = return_queries;
     record[TRANSITIONS_BYTE] = DEFAULT_TRANSITIONS;
     record
 }
@@ -110,13 +104,9 @@ pub struct Keypad {
 }
 
 impl Keypad {
-    fn armed(short: u8, loss_timeout_s: u8, return_queries: u8) -> Self {
-        let record = settings_record(loss_timeout_s, return_queries);
-        Self { short, status: STATUS_APPLICATION_ACTIVE, record, checksum: crc16(&record) }
-    }
-
     fn factory(short: u8) -> Self {
-        Self::armed(short, DEFAULT_LOSS_TIMEOUT_S, DEFAULT_RETURN_QUERIES)
+        let record = settings_record();
+        Self { short, status: STATUS_APPLICATION_ACTIVE, record, checksum: crc16(&record) }
     }
 
     pub fn answer_on(&self, mock: &MockDaliTransport) {
@@ -132,7 +122,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-004 KEYPAD-010 KEYPAD-013 KEYPAD-016 KEYPAD-017 RED-042
+// KEYPAD-001 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 RED-042
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -142,13 +132,6 @@ async fn given_button(world: &mut DaliWorld, short: u8) {
 #[given(regex = r"^a DB4B button with its application controller disabled answers at control-device address (\d+)$")]
 async fn given_disarmed_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { status: STATUS_CLEAR, ..Keypad::factory(short) });
-}
-
-// KEYPAD-011 KEYPAD-012 KEYPAD-014
-#[given(regex = r"^a DB4B button answers at control-device address (\d+) with a loss timeout of (\d+) s and (\d+) return queries$")]
-#[when(regex = r"^a DB4B button answers at control-device address (\d+) with a loss timeout of (\d+) s and (\d+) return queries$")]
-async fn button_with_timing(world: &mut DaliWorld, short: u8, loss_timeout_s: u8, return_queries: u8) {
-    put_on_the_bus(world, Keypad::armed(short, loss_timeout_s, return_queries));
 }
 
 // KEYPAD-003
@@ -188,7 +171,7 @@ fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
 }
 
 // KEYPAD-010
-#[then(regex = r"^after the scan only button (\d+) should be asked for its status, (\d+) times at priority 5 and no more for (\d+) ms$")]
+#[then(regex = r"^after the scan only button (\d+) should be asked for its status, (\d+) times? at priority 5 and no more for (\d+) ms$")]
 async fn only_button_asked(world: &mut DaliWorld, short: u8, times: usize, window_ms: u64) {
     let status = Device103Command::QueryDeviceStatus.frame(Device103Address::Short(short)).as_bytes();
     try_wait_until(|| frames_after_the_scan(world).len() >= times, QUERY_TIMEOUT);
