@@ -340,6 +340,15 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   both maps breaks the slice. While it, the cluster settings, the placement or the
   redundancy settings is unread,
   the bridge announces nothing, and the re-read that settles them wakes it.
+- What a scan learnt of the DB4B buttons lives in its own slice, `buttons`, at version 1,
+  beside the input devices and never inside them: a button's identity, port mode and
+  settings generation under the address it answered at. The serial number names the
+  button, so a known serial read at another address moves the record there. A record at an
+  address without an input device is never served, and the next change drops it unless an
+  input-device bank is still unread. Forgetting the device forgets its button. The slice is transferred to a
+  standby after the input devices. A missing or broken slot loses only what the next scan
+  reads again. Its flash slot is sized for the settings copy each record is to carry, and
+  installed slots do not move.
 - The registry takes a record of its own block back only on the cluster worker's command,
   and never on the standby: it adopts a copy into an empty position whose generation memory
   is below the copy's generation, raises the memory of a position, live or empty, to the

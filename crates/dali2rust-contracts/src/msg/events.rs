@@ -15,12 +15,12 @@ use super::kinds::{
 };
 use super::payload_macros::declare_bus_payloads;
 use super::state::{
-    Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, LightSetpoint, RuntimeObservation, SetpointDimensions,
+    ButtonReadout, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, LightSetpoint, RuntimeObservation, SetpointDimensions,
     MAX_EXTENDED_VERSIONS,
 };
 use super::wire::DaliEventPayload;
 
-pub const MAX_PERSISTENCE_SLICES: usize = 159;
+pub const MAX_PERSISTENCE_SLICES: usize = 160;
 pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
@@ -51,6 +51,7 @@ pub enum PersistenceSliceKind {
     ClusterSceneCopies,
     ClusterPlacement,
     HaDelivered,
+    Buttons,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1109,6 +1110,17 @@ declare_bus_payloads! {
         part_3xx: Some(u8::MAX),
         feature: Some(u8::MAX),
         written: u8::MAX,
+    };
+
+    pub struct Dali103ButtonReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub button: Option<ButtonReadout>,
+    }
+    budget = Dali103ButtonReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        button: Some(ButtonReadout::WORST),
     };
 
 }

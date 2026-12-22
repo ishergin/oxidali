@@ -138,8 +138,8 @@ pub trait DaliApplicationController: DaliProductController {
         &mut self,
         frame: [u8; 3],
         expects_backward: bool,
-    ) -> Result<DaliResponse, Frame24Fault> {
-        self.send_frame24(frame, expects_backward)
+    ) -> Result<(DaliResponse, bool), Frame24Fault> {
+        Ok((self.send_frame24(frame, expects_backward)?, false))
     }
 
     // IEC 62386-101 §9.3

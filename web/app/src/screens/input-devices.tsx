@@ -1,10 +1,12 @@
 import { api } from '../api/client'
-import type { InputDeviceSummary } from '../api/types'
+import type { InputButton, InputDeviceSummary } from '../api/types'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, ago, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { runOp } from '../toast'
+import { buttonNote } from './button-view'
+import { useButtons } from './use-buttons'
 
 function presence(d: InputDeviceSummary) {
   if (d.present) return <Chip cls="ok">yes</Chip>
@@ -28,6 +30,17 @@ function instanceTypeLabel(d: InputDeviceSummary) {
   return <Badge>{name}</Badge>
 }
 
+function deviceType(d: InputDeviceSummary, button: InputButton | undefined) {
+  if (d.product !== 'db4b') return instanceTypeLabel(d)
+  const note = button && buttonNote(button)
+  return (
+    <>
+      <Badge>DB4B</Badge>
+      {note && <span class="note">{note}</span>}
+    </>
+  )
+}
+
 export function InputDevicesScreen() {
   const list = useLive(async () => {
     const devices = await api.inputDevices(ADAPTER)
@@ -36,6 +49,8 @@ export function InputDevicesScreen() {
   }, ['input'])
   const rows = list.data?.input_devices ?? []
   const silent = rows.filter((d) => !d.present).length
+  const { buttons, reload: reloadButtons } = useButtons(rows)
+  const afterScan = () => Promise.all([list.reload(), reloadButtons()])
 
   return (
     <div class="input-devices">
@@ -51,7 +66,7 @@ export function InputDevicesScreen() {
         <button
           class="btn"
           onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(list.reload)
+            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
           }
         >
           ⌕ Scan
@@ -60,9 +75,7 @@ export function InputDevicesScreen() {
           class="btn warned"
           title="Opens a 15-minute INITIALISE session and silences event traffic while it runs"
           onClick={() =>
-            void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(
-              list.reload,
-            )
+            void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(afterScan)
           }
         >
           Commission
@@ -104,7 +117,7 @@ export function InputDevicesScreen() {
                     <span class="nm faint">— unnamed</span>
                   )}
                 </td>
-                <td>{instanceTypeLabel(d)}</td>
+                <td>{deviceType(d, buttons.get(d.short_address))}</td>
                 <td>{presence(d)}</td>
                 <td>{d.instance_count}</td>
                 <td>

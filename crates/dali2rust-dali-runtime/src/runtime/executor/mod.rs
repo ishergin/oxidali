@@ -4,6 +4,7 @@ pub mod bus_health;
 pub mod bus_unit;
 pub mod commissioning;
 pub mod dev103;
+pub mod dev103_button;
 pub mod dev103_feedback;
 pub mod dev103_manual;
 pub mod discovery;

@@ -1,7 +1,7 @@
 use super::*;
 
 use dali2rust_contracts::msg::{
-    Dali103ApplicationControllerSetCommand, Dali103DeviceConfiguredEvent,
+    Dali103ApplicationControllerSetCommand, Dali103ButtonReadEvent, Dali103DeviceConfiguredEvent,
     Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceActionCommand,
     Dali103InstanceConfigureCommand, Dali103ScanCommand, Dali103ScanProgressEvent, ErrorCode,
     InstancePatchField,
@@ -13,11 +13,13 @@ use crate::runtime::executor::dev103::{
     set_instance_enabled_verified,
     commission_control_devices, identify_device, run_instance_action, scan_control_devices,
     set_button_timer_verified, set_event_filter_verified, set_event_priority_verified,
-    set_event_scheme_verified, set_instance_group_verified, ScannedDevice,
+    set_event_scheme_verified, set_instance_group_verified, Scan103Summary, ScannedDevice,
 };
+use crate::runtime::executor::dev103_button::{recognise_buttons, ButtonVerdict};
 
 const NOT_AN_OCCUPANCY_SENSOR: &str = "input_instance_not_occupancy";
 const INSTANCE_CONFIGURED_LOST: &str = "instance_configured_event_lost";
+const BUTTON_READ_LOST: &str = "button_read_event_lost";
 const DEVICE_CONFIGURED_LOST: &str = "device_configured_event_lost";
 const FEEDBACK_CONFIGURED_LOST: &str = "feedback_configured_event_lost";
 use crate::runtime::executor::dev103_feedback::{
@@ -34,25 +36,40 @@ pub(super) fn handle_103_scan(
 ) {
     publish_scan_started(publisher, adapter_id, correlation_id, cmd.registry_adapter_id, counters);
     let registry_adapter_id = cmd.registry_adapter_id;
+    let mut single = Vec::new();
     let mut on_device = |device: &ScannedDevice| {
-        publish_scan_progress(
-            publisher,
-            adapter_id,
-            correlation_id,
-            registry_adapter_id,
-            device,
-            counters,
-        );
-        publish_scan_feedback(
-            publisher,
-            adapter_id,
-            correlation_id,
-            registry_adapter_id,
-            device,
-            counters,
-        );
+        single.extend((!device.presence_unproven).then_some(device.short_address));
+        publish_scan_progress(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
+        publish_scan_feedback(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
     };
-    match scan_control_devices(controller, &mut on_device) {
+    let listed = scan_control_devices(controller, &mut on_device);
+    let mut recorded = true;
+    let recognised = listed.and_then(|summary| {
+        let mut on_verdict = |short_address: u8, verdict: ButtonVerdict| {
+            let device = (registry_adapter_id, short_address);
+            recorded &= publish_verdict(publisher, (adapter_id, correlation_id), device, verdict, counters);
+        };
+        recognise_buttons(controller, &single, &mut on_verdict).map(|()| summary)
+    });
+    close_scan(publisher, adapter_id, correlation_id, (recognised, recorded), counters);
+}
+
+fn close_scan(
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    (outcome, recorded): (Result<Scan103Summary, SemanticDaliError>, bool),
+    counters: &DaliWorkerCounters,
+) {
+    match outcome {
+        Ok(_) if !recorded => super::publish::fail_operation_over_lost_fact(
+            publisher,
+            adapter_id,
+            correlation_id,
+            dali2rust_contracts::msg::Origin::Api,
+            BUTTON_READ_LOST,
+            counters,
+        ),
         Ok(summary) => {
             counters.input_scans_completed.fetch_add(1, Ordering::Relaxed);
             publish_worker_succeeded(publisher, adapter_id, correlation_id, counters);
@@ -65,6 +82,31 @@ pub(super) fn handle_103_scan(
         }
         Err(error) => fail_operation(publisher, adapter_id, correlation_id, error, counters),
     }
+}
+
+fn publish_verdict(
+    publisher: &BusPublisher,
+    (adapter_id, correlation_id): (BusId, u64),
+    (registry_adapter_id, short_address): (u8, u8),
+    verdict: ButtonVerdict,
+    counters: &DaliWorkerCounters,
+) -> bool {
+    let button = match verdict {
+        ButtonVerdict::Button(button) => Some(button),
+        ButtonVerdict::NotAButton => None,
+        ButtonVerdict::Unsettled(cause) => {
+            log::info!("DALI worker: input device s{short_address} left unidentified: {cause}");
+            return true;
+        }
+    };
+    let ev = dali2rust_contracts::bus::event_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        correlation_id,
+        adapter_id.0,
+        Some(dali2rust_contracts::msg::Origin::Api),
+        Dali103ButtonReadEvent { registry_adapter_id, short_address, button },
+    );
+    publish_event_required(publisher, ev, counters, PublishKind::Series, "input-button-read")
 }
 
 pub(super) fn handle_103_commission(

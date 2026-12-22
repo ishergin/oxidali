@@ -141,7 +141,8 @@ fn record_bit(key: SliceKey) -> Option<u8> {
         | SliceKey::Rules { .. }
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ClusterPlacement
-        | SliceKey::HaDelivered => None,
+        | SliceKey::HaDelivered
+        | SliceKey::Buttons => None,
     }
 }
 
@@ -195,7 +196,7 @@ impl ReplacedEntities {
             SliceKey::Scene { adapter_id, scene_id } => {
                 or_into(&mut self.scenes, adapter_id, bit(scene_id));
             }
-            SliceKey::InputDevices { .. } => {
+            SliceKey::InputDevices { .. } | SliceKey::Buttons => {
                 self.input_devices.extend(inner.input_devices.keys().copied());
             }
             SliceKey::HclSchedules => self.schedules.extend(inner.hcl_schedules.keys().cloned()),

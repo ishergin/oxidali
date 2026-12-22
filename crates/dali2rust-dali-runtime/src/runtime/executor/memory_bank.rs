@@ -5,15 +5,11 @@ use dali2rust_domain::dali::banks::{
 };
 use dali2rust_domain::dali::commands::DaliResponse;
 use dali2rust_domain::dali::controller::DaliApplicationController;
-use dali2rust_domain::dali::net::address::DaliAddress;
-use dali2rust_domain::dali::pres::special::SpecialCommand;
-use dali2rust_domain::dali::pres::standard::StandardCommand;
 
 use dali2rust_contracts::msg::MemoryBankReadPreset;
 
 use crate::runtime::executor::helpers::{
-    dali_short_address, send_raw_query_once_response, send_special, send_standard_response,
-    SemanticDaliError, BUS_CONTENDED_MESSAGE, READ_MEMORY_LOCATION_OPCODE,
+    dali_short_address, SemanticDaliError, BUS_CONTENDED_MESSAGE,
 };
 
 const BANK0_IDENTITY_LAST_OFFSET: u16 =
@@ -26,7 +22,7 @@ const MEMORY_NO_ANSWER_PLACEHOLDER: u8 = 0xFF;
 const MEMORY_READ_LOCATION_RETRIES: u8 = 2;
 const BANK_ARM_RETRIES: u8 = 2;
 pub(crate) const MEMORY_MISALIGNED: &str = "memory_bank_read_misaligned";
-const MEMORY_POINTER_UNCONFIRMED: &str = "memory_bank_pointer_unconfirmed";
+pub(crate) const MEMORY_POINTER_UNCONFIRMED: &str = "memory_bank_pointer_unconfirmed";
 pub(crate) const MEMORY_LATCH_LOST: &str = "memory_bank_latch_lost";
 pub(crate) const MEMORY_LOCATION_UNANSWERED: &str = "memory_bank_location_unanswered";
 
@@ -66,16 +62,22 @@ pub fn read_memory_bank(
     if let Err(error) = validate_memory_read_range(start, length) {
         return MemoryReadExecution::failed(error);
     }
-    let address = match dali_short_address(short_address) {
-        Ok(address) => address,
-        Err(error) => {
-            return MemoryReadExecution::failed(error);
-        }
-    };
-    if let Err(error) = arm_memory_pointer(controller, address, bank, start) {
+    match dali_short_address(short_address) {
+        Ok(address) => read_held_bank(controller, BankHolder::Gear(address), bank, (start, length)),
+        Err(error) => MemoryReadExecution::failed(error),
+    }
+}
+
+pub fn read_held_bank(
+    controller: &mut impl DaliApplicationController,
+    holder: BankHolder,
+    bank: u8,
+    (start, length): (u16, u16),
+) -> MemoryReadExecution {
+    if let Err(error) = arm_memory_pointer(controller, holder, bank, start) {
         return MemoryReadExecution::failed(error);
     }
-    collect_memory_bank_bytes(controller, address, bank, start, length)
+    collect_memory_bank_bytes(controller, holder, bank, start, length)
 }
 
 const MEMORY_READ_CHUNK: u16 = 4;
@@ -89,16 +91,15 @@ fn validate_memory_read_range(start: u16, length: u16) -> Result<(), SemanticDal
 
 fn arm_memory_pointer(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     offset: u16,
 ) -> Result<(), SemanticDaliError> {
     let mut proof = PointerProof::Unanswered;
     for _ in 0..=BANK_ARM_RETRIES {
         proof = controller.transaction(|controller| {
-            send_special(controller, SpecialCommand::Dtr1(bank))?;
-            send_special(controller, SpecialCommand::Dtr0(offset as u8))?;
-            pointer_proof(controller, address, bank, (offset as u8, false))
+            holder.stage_pointer(controller, bank, offset as u8)?;
+            pointer_proof(controller, holder, bank, (offset as u8, false))
         })?;
         if proof == PointerProof::Held {
             return Ok(());
@@ -151,20 +152,17 @@ impl PointerProof {
 // IEC 62386-101 §8.2.5
 fn pointer_proof(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     expected: (u8, bool),
 ) -> Result<PointerProof, SemanticDaliError> {
-    let armed_bank = send_standard_response(controller, address, StandardCommand::QueryContentDtr1)?;
-    let armed_offset =
-        send_standard_response(controller, address, StandardCommand::QueryContentDtr0)?;
-    Ok(PointerProof::of(bank, expected, [armed_bank, armed_offset]))
+    Ok(PointerProof::of(bank, expected, holder.query_pointer(controller)?))
 }
 
 // IEC 62386-102 §9.10.4
 fn confirm_final_position(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     (start, read): (u16, u16),
     stop: ReadStop,
@@ -173,7 +171,7 @@ fn confirm_final_position(
     let counted = start.saturating_add(read).min(u16::from(u8::MAX)) as u8;
     let ended = stop == ReadStop::BankEnded;
     let proof = controller
-        .transaction(|controller| pointer_proof(controller, address, bank, (counted, ended)))?;
+        .transaction(|controller| pointer_proof(controller, holder, bank, (counted, ended)))?;
     match proof {
         PointerProof::Held => Ok(()),
         other => Err(other.failure()),
@@ -182,20 +180,20 @@ fn confirm_final_position(
 
 fn collect_memory_bank_bytes(
     controller: &mut impl DaliApplicationController,
-    address: dali2rust_domain::dali::net::address::DaliAddress,
+    holder: BankHolder,
     bank: u8,
     start: u16,
     length: u16,
 ) -> MemoryReadExecution {
     let mut bytes = Vec::with_capacity(length as usize);
-    let (stop, indicator_unread) = match read_in_chunks(controller, address, bank, start, length, &mut bytes) {
+    let (stop, indicator_unread) = match read_in_chunks(controller, holder, bank, start, length, &mut bytes) {
         Ok(read) => read,
         Err(error) => {
             return MemoryReadExecution::failed(error)
         }
     };
     let read = bytes.len() as u16;
-    match confirm_final_position(controller, address, bank, (start, read), stop) {
+    match confirm_final_position(controller, holder, bank, (start, read), stop) {
         Ok(()) => MemoryReadExecution { bytes, indicator_unread, error: None },
         Err(error) => MemoryReadExecution::failed(error),
     }
@@ -203,17 +201,17 @@ fn collect_memory_bank_bytes(
 
 fn read_in_chunks(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     start: u16,
     length: u16,
     bytes: &mut Vec<u8>,
 ) -> Result<(ReadStop, bool), SemanticDaliError> {
-    let mut cursor = ChunkCursor::armed(address, bank, start);
+    let mut cursor = ChunkCursor::armed(holder, bank, start);
     while cursor.done < length {
         let (chunk_start, take) = cursor.next_chunk(length);
         controller.step_boundary();
-        let read = read_proved_chunk(controller, address, bank, (chunk_start, take), bytes)?;
+        let read = read_proved_chunk(controller, holder, bank, (chunk_start, take), bytes)?;
         if let Some(stop) = cursor.settle(controller, (chunk_start, take), read, bytes)? {
             return Ok((stop, cursor.indicator_unread));
         }
@@ -304,7 +302,7 @@ enum ChunkRead {
 }
 
 struct ChunkCursor {
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     start: u16,
     done: u16,
@@ -318,9 +316,9 @@ struct ChunkCursor {
 }
 
 impl ChunkCursor {
-    const fn armed(address: DaliAddress, bank: u8, start: u16) -> Self {
+    const fn armed(holder: BankHolder, bank: u8, start: u16) -> Self {
         Self {
-            address,
+            holder,
             bank,
             start,
             done: 0,
@@ -406,7 +404,7 @@ impl ChunkCursor {
         self.done = resume - self.start;
         self.placeholder_pending = false;
         self.freshly_armed = true;
-        arm_memory_pointer(controller, self.address, self.bank, resume)
+        arm_memory_pointer(controller, self.holder, self.bank, resume)
     }
 
     // IEC 62386-102 §9.10.2, Table 8, Table 10
@@ -427,7 +425,7 @@ impl ChunkCursor {
         if let Some(stop) = self.spend_retry((resume, at), failure)? {
             return Ok(Some(stop));
         }
-        arm_memory_pointer(controller, self.address, self.bank, resume)?;
+        arm_memory_pointer(controller, self.holder, self.bank, resume)?;
         self.done = resume - self.start;
         self.freshly_armed = true;
         Ok(None)
@@ -468,17 +466,17 @@ fn give_up(evidence: ResumeEvidence) -> SemanticDaliError {
 // DiiA 252 §9.2.2
 fn read_proved_chunk(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     bank: u8,
     (chunk_start, take): (u16, u16),
     bytes: &mut Vec<u8>,
 ) -> Result<ChunkRead, SemanticDaliError> {
     let read = |controller: &mut _| {
-        let proof = pointer_proof(controller, address, bank, (chunk_start as u8, false))?;
+        let proof = pointer_proof(controller, holder, bank, (chunk_start as u8, false))?;
         if proof != PointerProof::Held {
             return Ok(ChunkRead::Unproved(proof));
         }
-        Ok(read_planned_locations(controller, address, (chunk_start, take), bytes))
+        Ok(read_planned_locations(controller, holder, (chunk_start, take), bytes))
     };
     if take > MEMORY_READ_CHUNK {
         controller.transaction_exempt(read)
@@ -489,12 +487,12 @@ fn read_proved_chunk(
 
 fn read_planned_locations(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     (start, length): (u16, u16),
     bytes: &mut Vec<u8>,
 ) -> ChunkRead {
     for offset in start..start + length {
-        match read_location(controller, address, offset) {
+        match read_location(controller, holder, offset) {
             Ok(Some(value)) => bytes.push(value),
             Ok(None) => {
                 bytes.push(MEMORY_NO_ANSWER_PLACEHOLDER);
@@ -510,10 +508,10 @@ fn read_planned_locations(
 // IEC 62386-102 §9.10.4, Table 9
 fn read_location(
     controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
+    holder: BankHolder,
     offset: u16,
 ) -> Result<Option<u8>, ReadFailure> {
-    match send_raw_query_once_response(controller, address, READ_MEMORY_LOCATION_OPCODE) {
+    match holder.read_location(controller) {
         Ok((DaliResponse::Answer(value), false)) => Ok(Some(value)),
         Ok((DaliResponse::NoAnswer, false)) if offset == MEMORY_RESERVED_OFFSET => Ok(None),
         Ok((DaliResponse::NoAnswer, false)) => Err(ReadFailure::Silent),
@@ -708,8 +706,10 @@ fn upper_bank_length(last_address: u8, preset: MemoryBankReadPreset) -> u16 {
     }
 }
 
+mod holder;
 mod write;
 
+pub use holder::BankHolder;
 pub use write::{
     write_memory_luminaire, LuminaireWriteFailure, HEADER_SUBJECT, IDENTITY_CHANGED, IDENTITY_SUBJECT,
     LOCK_SUBJECT, READBACK_SUBJECT, RELOCK_SUBJECT,

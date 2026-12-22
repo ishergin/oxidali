@@ -73,6 +73,7 @@ pub(super) fn send_once(
 ) -> Result<DaliResponse, SemanticDaliError> {
     controller
         .send_frame24_once(frame.as_bytes(), expects_backward)
+        .map(|(response, _)| response)
         .map_err(fault_to_error)
 }
 

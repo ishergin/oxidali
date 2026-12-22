@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { InputDeviceDetail, InputInstance, ReadValue } from '../api/types'
+import type { InputButton, InputDeviceDetail, InputInstance, ReadValue } from '../api/types'
 import {
   Badge,
   BitChips,
@@ -17,7 +17,9 @@ import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } f
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
+import { serialText } from './button-view'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
+import { useButtons } from './use-buttons'
 import {
   CHANNELS,
   CHANNEL_LEVELS,
@@ -714,6 +716,25 @@ function InstancePanel({
   )
 }
 
+function ButtonRows({ button }: { button: InputButton }) {
+  const { firmware, hardware, serial } = button.identity
+  return (
+    <>
+      <Row k="Firmware">
+        <span class="mono">{firmware ?? '—'}</span>
+        <span class="unit" />
+      </Row>
+      <Row k="Board">
+        <span class="mono">{hardware ?? '—'}</span>
+        <span class="unit" />
+      </Row>
+      <Row controls k="Serial number">
+        <span class="mono">{serialText(serial)}</span>
+      </Row>
+    </>
+  )
+}
+
 export function InputDeviceDetailScreen({
   short,
   instance,
@@ -726,6 +747,8 @@ export function InputDeviceDetailScreen({
     ['input'],
     { deps: [short] },
   )
+  const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
+  const afterScan = () => Promise.all([reload(), reloadButtons()])
   const [armed, confirmTap] = useConfirmTap<'forget'>()
   const cluster = useClusterDevice()
   if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
@@ -733,6 +756,7 @@ export function InputDeviceDetailScreen({
 
   const tab = instance !== undefined ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
   const active = d.instances.find((i) => i.instance_number === tab) ?? d.instances[0]
+  const button = buttons.get(d.short_address)
   const now = deviceNow()
   const settling =
     d.nvm_settling_until_ms !== null && now !== null && d.nvm_settling_until_ms > now
@@ -764,6 +788,7 @@ export function InputDeviceDetailScreen({
           <span class="pencil">✎</span>
         </span>
         <Badge cls="addr">SA {pad2(short)}</Badge>
+        {d.product === 'db4b' && <Badge>DB4B</Badge>}
         <Badge>{d.instance_count} instances</Badge>
         {d.present ? (
           <Chip cls="ok">Present</Chip>
@@ -777,7 +802,7 @@ export function InputDeviceDetailScreen({
           class="btn"
           title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs."
           onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(reload)
+            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
           }
         >
           ⌕ Scan
@@ -833,6 +858,7 @@ export function InputDeviceDetailScreen({
             )}
             <span class="unit" />
           </Row>
+          {button && <ButtonRows button={button} />}
           <Row
             k="Last seen"
             title="When this device last answered. `null` after a reboot until the next scan — presence is a runtime fact and deliberately not persisted, so `not probed` is a third state and not the same claim as `not answering`."
@@ -914,7 +940,7 @@ export function InputDeviceDetailScreen({
                 <button
                   class="btn"
                   onClick={() =>
-                    void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(reload)
+                    void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
                   }
                 >
                   ⌕ Scan

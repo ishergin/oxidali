@@ -89,6 +89,7 @@ tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(42,51,64,.5); vertic
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: rgba(35,44,56,.5); cursor: pointer; }
 tbody tr.hovered td { background: var(--overlay); }
+td .note { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
 
 td .nm { font-size: 13px; font-weight: 550; }
 td .nm.faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
@@ -113,7 +114,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
 
   <div class="head">
     <h1>Input devices</h1>
-    <span class="sub">3 known · 1 not answering</span>
+    <span class="sub">5 known · 1 not answering</span>
     <span class="spacer"></span>
     <button class="btn">⌕ Scan</button>
     <button class="btn warned" title="Opens a 15-minute INITIALISE session and silences event traffic while it runs">Commission</button>
@@ -161,6 +162,27 @@ td .inst { font-family: var(--mono); font-size: 12px; }
           <td><span class="inst">4</span></td>
           <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
           <td><span class="seen never">2 d ago</span></td>
+        </tr>
+        <!-- A recognised product says its name in the type column, with what is
+             wired to it and its firmware. Every other column stays the same as
+             for any input. -->
+        <tr>
+          <td><span class="badge addr">SA 05</span></td>
+          <td><span class="nm">зал, у двери</span></td>
+          <td><span class="badge">DB4B</span><span class="note">4 keys · 1.0</span></td>
+          <td><span class="chip ok"><span class="dot"></span>yes</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
+          <td><span class="seen">40 s ago</span></td>
+        </tr>
+        <tr>
+          <td><span class="badge addr">SA 14</span></td>
+          <td><span class="nm faint">— unnamed</span></td>
+          <td><span class="badge">DB4B</span><span class="note">Knob + 2 keys · 1.0</span></td>
+          <td><span class="chip ok"><span class="dot"></span>yes</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
+          <td><span class="seen never">—</span></td>
         </tr>
       </tbody>
     </table>

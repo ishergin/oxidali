@@ -13,7 +13,7 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 
 use super::super::dev103::verify_readback;
 use super::{
-    pointer_proof, read_memory_bank, MemoryReadExecution, PointerProof, BANK_ARM_RETRIES,
+    pointer_proof, BankHolder, read_memory_bank, MemoryReadExecution, PointerProof, BANK_ARM_RETRIES,
     MEMORY_LATCH_LOST, MEMORY_LOCATION_UNANSWERED, MEMORY_MISALIGNED, MEMORY_POINTER_UNCONFIRMED,
 };
 use crate::runtime::executor::helpers::{
@@ -158,7 +158,7 @@ fn arm_then<C: DaliApplicationController, R>(
 ) -> Result<Result<R, PointerProof>, SemanticDaliError> {
     send_special(controller, SpecialCommand::Dtr1(BANK1))?;
     send_special(controller, SpecialCommand::Dtr0(offset))?;
-    match pointer_proof(controller, address, BANK1, (offset, false))? {
+    match pointer_proof(controller, BankHolder::Gear(address), BANK1, (offset, false))? {
         PointerProof::Held => {
             *reached = true;
             act(controller).map(Ok)

@@ -24,6 +24,7 @@ pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
 pub const HA_DELIVERED_SLICE_VERSION: u32 = 1;
+pub const BUTTONS_SLICE_VERSION: u32 = 1;
 
 
 
@@ -216,6 +217,23 @@ pub struct PersistableHaDeliveredSlice {
     pub identity: u32,
     pub cluster_tag: u32,
     pub adapters: Vec<PersistableHaDeliveredRow>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableButton {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub gtin: Option<[u8; 6]>,
+    pub firmware: Option<[u8; 2]>,
+    pub serial: [u8; 8],
+    pub hardware: Option<[u8; 2]>,
+    pub port_mode: Option<u8>,
+    pub generation: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonsSlice {
+    pub buttons: Vec<PersistableButton>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
