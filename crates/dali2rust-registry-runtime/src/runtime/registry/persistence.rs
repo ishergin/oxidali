@@ -50,7 +50,7 @@ use super::persistence_stream::{
 use super::scenes::{SceneDesiredRowRecord, SceneRecord, SCENE_COUNT};
 use super::physical_devices::{MemoryBankRangeRecord, MemoryBankRecord, PhysicalDeviceRecord};
 use super::store::{Inner, RegistryStore};
-use super::withheld_slices::{HeldSlices, EVERY_DEVICE_BANK};
+use super::withheld_slices::{HeldSlices, BUTTONS, EVERY_DEVICE_BANK};
 
 pub struct PersistenceHydrateReport {
     pub loaded_slices: PersistenceSliceList,
@@ -261,7 +261,9 @@ impl crate::runtime::registry::store::RegistryStore {
         let unread = self.unread_slices(adapter_count);
         self.persist_counters.unread_slices.store(unread, Ordering::Relaxed);
         self.join_the_controllers_group();
-        self.forget_confirmations_of_other_groups();
+        if !self.dirty.withheld.global(BUTTONS) {
+            self.forget_confirmations_of_other_groups();
+        }
         self.publish_bus_unit();
     }
 

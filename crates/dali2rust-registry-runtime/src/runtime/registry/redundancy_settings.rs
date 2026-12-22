@@ -28,6 +28,7 @@ pub(crate) struct RedundancySettingsRecord {
     pub peer_device_short_address: Option<u8>,
     pub peer_url: String,
     pub confirmed_groups: ConfirmedGroups,
+    pub joined_groups: u32,
 }
 
 impl Default for RedundancySettingsRecord {
@@ -41,6 +42,7 @@ impl Default for RedundancySettingsRecord {
             peer_device_short_address: None,
             peer_url: String::new(),
             confirmed_groups: ConfirmedGroups::default(),
+            joined_groups: 0,
         }
     }
 }
@@ -99,6 +101,7 @@ impl RegistryStore {
         let applied = g.redundancy_settings.clone();
         drop(g);
         self.dirty.mark_redundancy_settings_dirty();
+        self.join_the_controllers_group();
         applied
     }
 
@@ -132,6 +135,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableRedundancySettin
         peer_device_short_address: inner.redundancy_settings.peer_device_short_address,
         peer_url: inner.redundancy_settings.peer_url.clone(),
         confirmed_groups: persistable_confirmed_groups(&inner.redundancy_settings.confirmed_groups),
+        joined_groups: inner.redundancy_settings.joined_groups,
     }
 }
 
@@ -150,6 +154,7 @@ fn with_no_group_confirmed(before: RedundancySettingsBeforeConfirmedGroupsSlice)
         peer_device_short_address: before.peer_device_short_address,
         peer_url: before.peer_url,
         confirmed_groups: Vec::new(),
+        joined_groups: 0,
     }
 }
 
@@ -172,6 +177,7 @@ pub(crate) fn hydrate_redundancy_settings_inner(
             .filter(|a| *a <= MAX_DEVICE_SHORT_ADDRESS),
         peer_url: slice.peer_url.clone(),
         confirmed_groups: restored_confirmed_groups(&slice.confirmed_groups),
+        joined_groups: slice.joined_groups | inner.redundancy_settings.joined_groups,
     };
 }
 
@@ -283,6 +289,7 @@ mod tests {
                 peer_device_short_address: Some(200),
                 peer_url: "http://peer.example".to_string(),
                 confirmed_groups: Vec::new(),
+                joined_groups: 0,
             },
         );
         assert_eq!(inner.redundancy_settings.probe_interval_ms, MIN_PROBE_INTERVAL_MS);
@@ -317,7 +324,7 @@ mod tests {
         assert!(slice.enabled && slice.standby_role);
         assert_eq!((slice.probe_interval_ms, slice.takeover_after_missed, slice.boot_listen_ms), (500, 3, 1_000));
         assert_eq!((slice.peer_device_short_address, slice.peer_url.as_str()), (Some(3), "http://peer.example"));
-        assert!(slice.confirmed_groups.is_empty());
+        assert!(slice.confirmed_groups.is_empty() && slice.joined_groups == 0);
     }
 
     #[test]
@@ -334,10 +341,12 @@ mod tests {
         let mut inner = store.write_inner();
         inner.redundancy_settings.enabled = true;
         inner.redundancy_settings.confirmed_groups[0] = Some(31);
+        inner.redundancy_settings.joined_groups = 1 << 31;
         let bytes = stored_as(&persistable_snapshot(&inner));
         let (_, older): (u32, RedundancySettingsBeforeConfirmedGroupsSlice) =
             postcard::from_bytes(&bytes).expect("decode");
         assert!(older.enabled);
-        assert_eq!(decode_redundancy_settings(&bytes).expect("decode").confirmed_groups.len(), 1);
+        let slice = decode_redundancy_settings(&bytes).expect("decode");
+        assert_eq!((slice.confirmed_groups.len(), slice.joined_groups), (1, 1 << 31));
     }
 }

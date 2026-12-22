@@ -124,6 +124,7 @@ fn redundancy_bytes() -> Vec<u8> {
         peer_device_short_address: None,
         peer_url: String::new(),
         confirmed_groups: Vec::new(),
+        joined_groups: 0,
     };
     encode_persistence_blob(&PersistenceEnvelope::new(REDUNDANCY_SETTINGS_SLICE_VERSION, slice)).expect("encode redundancy slice")
 }

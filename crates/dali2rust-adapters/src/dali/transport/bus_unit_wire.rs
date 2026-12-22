@@ -337,9 +337,10 @@ struct InjectedState {
 }
 
 impl InjectedState {
-    fn poll(&mut self, at_ms: u32) {
-        let (reports, _) = self.tap.on_poll(self.inputs.as_deref(), at_ms, true);
+    fn poll(&mut self, at_ms: u32) -> Option<AnswerTableImage> {
+        let (reports, table) = self.tap.on_poll(self.inputs.as_deref(), at_ms, true);
         self.send(reports);
+        table
     }
 
     fn send(&self, reports: UnitReports) {
@@ -416,12 +417,23 @@ impl InjectedWire {
         if forward_length {
             state.epoch = state.epoch.wrapping_add(1);
         }
-        state.poll(at_ms);
+        let _ = state.poll(at_ms);
         let frame = Some(unit_frame(kind, bytes));
         let capture = Capture { after_gap: false, epoch: state.epoch, forward_length, frame, at_ms };
         let observed = state.tap.on_capture(capture);
         state.send(observed);
         sent
+    }
+
+    #[cfg(not(target_os = "espidf"))]
+    pub fn answer_to(&self, frame: [u8; 3]) -> Option<u8> {
+        let mut state = self.state();
+        let table = state.poll(dali2rust_bsp::monotonic_clock::observation_stamp_ms())?;
+        let lease_ms = state.inputs.as_ref()?.lease_remaining_ms(dali2rust_platform::liveness::monotonic_ms());
+        let cell = dali2rust_dali_phy::AnswerTableCell::new();
+        cell.publish(&table, 0, 0);
+        cell.set_lease_for_ms(0, lease_ms);
+        cell.answer(frame, 0, 0)
     }
 
     fn state(&self) -> MutexGuard<'_, InjectedState> {
@@ -444,7 +456,7 @@ mod host_pump {
         std::thread::spawn(move || {
             while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(HOST_POLL) {
                 let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-                state.poll(dali2rust_bsp::monotonic_clock::observation_stamp_ms());
+                let _ = state.poll(dali2rust_bsp::monotonic_clock::observation_stamp_ms());
             }
         });
         stop
@@ -986,6 +998,20 @@ mod tests {
         assert_eq!(items.len(), frames.len() + 1, "{items:?}");
         assert!(items[..frames.len()].iter().all(|item| matches!(item, ObservedItem::Frame(_))));
         assert!(matches!(items[frames.len()], ObservedItem::BusUnit(_)), "{items:?}");
+    }
+
+    #[test]
+    fn the_host_wire_tells_what_its_unit_would_answer() {
+        let joined = BusUnitNvm { device_groups: 1 << 31, ..operator_nvm() };
+        let inputs = Arc::new(inputs_at(joined, ADOPTED_REVISION, 0));
+        let mut wire = InjectedWire::default();
+        assert_eq!(wire.answer_to([0xBF, 0xFE, 0x3D]), None, "no unit yet");
+        wire.set_answer_inputs(Arc::clone(&inputs));
+        wire.set_identity(&IDENTITY);
+        assert_eq!(wire.answer_to([0xBF, 0xFE, 0x3D]), None, "nobody renewed the lease");
+        inputs.extend_lease(dali2rust_platform::liveness::monotonic_ms(), 60_000);
+        assert_eq!(wire.answer_to([0xBF, 0xFE, 0x3D]), Some(0xFF));
+        assert_eq!(wire.answer_to([0xBD, 0xFE, 0x3D]), None, "not in that group");
     }
 
     #[test]

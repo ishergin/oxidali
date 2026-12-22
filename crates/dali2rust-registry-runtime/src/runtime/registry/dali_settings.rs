@@ -417,7 +417,7 @@ impl RegistryStore {
         }
         let before = *row;
         row.apply_wire(body);
-        let rejoined = g.follow_controllers_groups();
+        let rejoined = g.rejoin_controllers_groups();
         let record = g.dali_settings;
         drop(g);
         if rejoined {

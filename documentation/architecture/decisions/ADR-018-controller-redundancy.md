@@ -87,6 +87,11 @@ a standby would never take over.
   switch included.
 - **A question that got no window is no verdict**, and the segment is not asked after it. The
   two questions are independent exchanges, so an operator is served between them.
+- **A new number leaves no gap.** A standby learns a new number only by pulling it, and once it
+  has taken the bus it pulls nothing. So while redundancy is enabled, a controller given another
+  number joins the new group and stays in the ones it joined before, and it leaves them when
+  redundancy is switched off. A button asks one number, so a further group costs nothing. The
+  joined groups are stored with the pair's settings.
 - **An unconfirmed group is visible.** While a standby still asks the segment and buttons that
   may act are on it, `takeover_blocked_by` in `/api/v1/redundancy` and the screen say that no
   takeover will happen.
@@ -185,7 +190,11 @@ and for the length of a scan.
   takes no more probes, only longer ones.
 - A primary replaced by a new unit is heard again only once it is in the group the standby asks.
   Until then a standby holding the bus keeps it and both units are active, so the new unit
-  needs the pair's configuration before it is made active.
+  needs the pair's configuration before it is made active. A primary that lost its DALI settings,
+  its buttons and its pair's settings together counts as a replaced unit; any one of the three
+  that survives puts it back into a group it had joined.
+- A primary whose own redundancy is switched off still answers the probe, but leaves its old
+  group at once when the number changes, so both units of a pair have it enabled.
 - Input-device instances are not gated by arbitration (351 §7), so panel events keep
   flowing in both roles, and the active unit acts on them with the same replicated rules.
 - Host BDD models one controller; two controllers on one wire are proved only on the

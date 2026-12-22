@@ -103,11 +103,14 @@ Feature: Buttons with an application controller of their own do not hide a dead 
     And the mock bus answers 24-bit query "FF FE 3D" with "FF"
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
-    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":1500} to "/api/v1/settings/redundancy"
     Then the JSON pointer "/controllers_group_confirmed" at "/api/v1/redundancy" should eventually be "true"
-    When the mock bus no longer answers 24-bit query "BF FE 3D"
-    And I restart the host stack
-    Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+    When I restart the host stack
+    And the mock bus answers 24-bit query "FF FE 3D" with "FF"
+    And the mock bus no longer answers 24-bit query "BF FE 3D"
+    Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"
     And the first 2 arbitration probes should eventually be exactly "BF FE 3D, BF FE 3D"
 
   @id:RED-047
@@ -152,4 +155,55 @@ Feature: Buttons with an application controller of their own do not hide a dead 
     Then the response status should be 200
     And the first 1 arbitration probes should eventually be exactly "7B FE 3D"
     And the JSON pointer "/transitions/0/reason" at "/api/v1/redundancy" should eventually be "handover"
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+
+  @id:RED-050
+  Scenario: A primary whose group gets another number stays in the group its standby still asks
+    Given in-memory slice persistence is enabled for the host stack
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/device_groups/0" at "/api/v1/settings/dali" should eventually be 31
+    When I export "/api/v1/config/slices/buttons" once it is stored and keep the body
+    And I PATCH JSON {"enabled":true,"role":"primary","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When I PUT the kept buttons to "/api/v1/config/slices/buttons" with controllers' group 30
+    Then the JSON pointer "/controllers_group" at "/api/v1/redundancy" should eventually be 30
+    And the JSON pointer "/device_groups/0" at "/api/v1/settings/dali" should eventually be 30
+    And the JSON pointer "/device_groups/1" at "/api/v1/settings/dali" should eventually be 31
+    And the 24-bit query BD FE 3D should eventually be answered with FF by this controller
+    And the 24-bit query BF FE 3D should eventually be answered with FF by this controller
+    And the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be null
+    When I PATCH JSON {"enabled":false} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    And the JSON list "/device_groups" at "/api/v1/settings/dali" should eventually be [30]
+    And the 24-bit query BF FE 3D should eventually be left unanswered by this controller
+
+  @id:RED-051
+  Scenario: A controller without a standby leaves the group whose number was replaced
+    Given in-memory slice persistence is enabled for the host stack
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/device_groups/0" at "/api/v1/settings/dali" should eventually be 31
+    When I export "/api/v1/config/slices/buttons" once it is stored and keep the body
+    And I PUT the kept buttons to "/api/v1/config/slices/buttons" with controllers' group 30
+    Then the JSON list "/device_groups" at "/api/v1/settings/dali" should eventually be [30]
+
+  @id:RED-052
+  Scenario: A standby stays passive while the number of the group moves under a living primary
+    Given in-memory slice persistence is enabled for the host stack
+    And a DB4B button answers at control-device address 5
+    And the mock bus answers 24-bit query "BF FE 3D" with "FF"
+    And the mock bus answers 24-bit query "BD FE 3D" with "FF"
+    And the mock bus answers 24-bit query "FF FE 3D" with "FF"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I export "/api/v1/config/slices/buttons" once it is stored and keep the body
+    And I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    Then the JSON pointer "/controllers_group_confirmed" at "/api/v1/redundancy" should eventually be "true"
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+    When I PUT the kept buttons to "/api/v1/config/slices/buttons" with controllers' group 30
+    Then the JSON pointer "/controllers_group" at "/api/v1/redundancy" should eventually be 30
+    And the JSON pointer "/controllers_group_confirmed" at "/api/v1/redundancy" should eventually be "true"
+    And the arbitration probe "BD FE 3D" should eventually be followed by "BD FE 3D"
+    And the JSON pointer "/takeovers" at "/api/v1/redundancy" should eventually be 0
     And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"

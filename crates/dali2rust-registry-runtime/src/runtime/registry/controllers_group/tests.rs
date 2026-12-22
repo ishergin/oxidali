@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{ButtonAnswer, Dali103ButtonStatusReadEvent, ProbeAudience};
-use dali2rust_platform::slice_store::SliceKey;
+use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
 use super::super::buttons::tests::{booted, button, held_by_a_standby, scanned, store_with, NEW, OLD};
 use super::super::buttons::DeviceKey;
@@ -127,12 +127,45 @@ fn a_probe_during_a_reload_does_not_trust_the_answer_of_another_number() {
 #[test]
 fn a_confirmation_whose_number_was_lost_is_forgotten() {
     let slices = ProbeStore::default();
+    let before = confirmed();
+    before.dirty.take_buttons_dirty();
+    before.flush_dirty_slices(&slices);
+    assert!(slices.load(SliceKey::Buttons).is_err(), "the number is nowhere");
+    let restarted = booted(&slices);
+    assert_eq!(audience(&restarted), ProbeAudience::Segment);
+    assert!(restarted.dirty.take_redundancy_settings_dirty());
+    restarted.apply_button_read(OLD, Some(button(8)));
+    assert_eq!(audience(&restarted), ProbeAudience::GroupThenSegment(GROUP), "the number returned, its proof did not");
+}
+
+#[test]
+fn a_number_that_only_was_not_read_yet_keeps_its_confirmation() {
+    let slices = ProbeStore::default();
     confirmed().flush_dirty_slices(&slices);
     slices.fail_reads_of(Some(SliceKey::Buttons));
     let restarted = booted(&slices);
     assert_eq!(audience(&restarted), ProbeAudience::Segment);
-    restarted.apply_button_read(OLD, Some(button(8)));
-    assert_eq!(audience(&restarted), ProbeAudience::GroupThenSegment(GROUP), "the number returned, its proof did not");
+    slices.fail_reads_of(None);
+    read_held_slices(&restarted, &slices);
+    assert_eq!(audience(&restarted), ProbeAudience::Group(GROUP));
+    assert!(!restarted.dirty.take_redundancy_settings_dirty(), "nothing was forgotten meanwhile");
+}
+
+#[test]
+fn a_late_read_that_brings_another_number_forgets_the_confirmation() {
+    let slices = ProbeStore::default();
+    confirmed().flush_dirty_slices(&slices);
+    in_group(OTHER_GROUP).flush_dirty_slices(&slices);
+    slices.fail_reads_of(Some(SliceKey::Buttons));
+    let restarted = booted(&slices);
+    slices.fail_reads_of(None);
+    read_held_slices(&restarted, &slices);
+    assert_eq!(audience(&restarted), ProbeAudience::GroupThenSegment(OTHER_GROUP));
+}
+
+fn read_held_slices(store: &RegistryStore, slices: &ProbeStore) {
+    let (held, snapshot) = store.held_snapshot(slices, 1).expect("a held slice");
+    store.hydrate_counts_of(&snapshot, 1, held);
 }
 
 #[test]
@@ -175,3 +208,5 @@ fn the_button_watch_switch_changes_neither_the_audience_nor_the_warning() {
     store.apply_poller_settings_from_command(&button_watch_patch(false));
     assert_eq!(store.controllers_group(ADAPTER), before);
 }
+
+mod membership;

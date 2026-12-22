@@ -124,13 +124,13 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 RED-043 RED-045 RED-046 RED-048 RED-049
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 RED-043 RED-045 RED-046 RED-048 RED-049 RED-050 RED-051 RED-052
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
 }
 
-// KEYPAD-015 RED-047
+// KEYPAD-015 RED-047 RED-053
 #[given(regex = r"^a DB4B button with its application controller disabled answers at control-device address (\d+)$")]
 async fn given_disarmed_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { status: STATUS_CLEAR, ..Keypad::factory(short) });
@@ -237,7 +237,7 @@ async fn first_probes_are(world: &mut DaliWorld, count: usize, expected: String)
     assert_eq!(shown(&probes[..count.min(probes.len())]), expected, "whom a standby asks is the contract");
 }
 
-// RED-043
+// RED-043 RED-052
 #[then(regex = r#"^the arbitration probe "([0-9A-F ]+)" should eventually be followed by "([0-9A-F ]+)"$"#)]
 async fn probe_is_followed_by(world: &mut DaliWorld, first: String, second: String) {
     let after_the_first = |world: &DaliWorld| {

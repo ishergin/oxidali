@@ -193,6 +193,7 @@ pub struct PersistableRedundancySettingsSlice {
     pub peer_device_short_address: Option<u8>,
     pub peer_url: String,
     pub confirmed_groups: Vec<PersistableControllersGroup>,
+    pub joined_groups: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

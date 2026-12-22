@@ -234,9 +234,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   settings took `button_watch` the same way, to keep what an installation had chosen; their
   slice may bump. Redundancy settings keep a slice of their own, whose reset
   (`enabled: false`) only switches the mechanism off. A standby that quietly stops standing by
-  is still a loss, so the confirmed controllers' groups
-  ([ADR-018](decisions/ADR-018-controller-redundancy.md)) joined that slice at its tail: one
-  stored without them decodes with no group confirmed.
+  is still a loss, so the confirmed controllers' groups and the device groups this controller
+  joined for its pair ([ADR-018](decisions/ADR-018-controller-redundancy.md)) joined that slice
+  at its tail: one stored without them decodes with neither. A confirmation is checked against
+  the number in `buttons`, so nothing is forgotten while that slice has not been read.
 - A stored cluster settings slice that breaks a rule the REST resource enforces — a field
   out of its range, an enabled node without a cluster name, a shared wire naming this
   node, the storm combination — does not decode, and is rejected and rewritten with
@@ -357,8 +358,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   group the buttons ask for a controller. A bump of the slice resets both until the next
   scan.
 - The registry keeps the controller in its buttons' device group: it joins at hydration, at
-  the choice and at an import that names another number, leaving the group it had joined, and
-  a wire command that removed it puts it back under the same lock, so no reader sees it out.
+  the choice and at an import that names another number, and a wire command that removed it
+  puts it back under the same lock, so no reader sees it out. It leaves the group of a replaced
+  number at once only as a single controller. While redundancy is enabled it stays in every
+  group it joined, and switching redundancy off leaves all but the current ones.
   `set_by.device_groups` then says `controller`. The DALI settings slice, which is this
   unit's own, follows; the number travels to the standby in `buttons`. A unit that lost the
   number but is in exactly one group, joined by itself, takes that one back at the first

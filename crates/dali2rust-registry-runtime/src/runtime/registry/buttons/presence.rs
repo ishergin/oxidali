@@ -6,6 +6,7 @@ use dali2rust_domain::registry::{BusUnitSetter, ButtonWatchReadPort, ButtonWatch
 
 use super::super::replaced_slices::ReplacedEntities;
 use super::super::store::{Inner, RegistryStore};
+use super::super::withheld_slices::REDUNDANCY_SETTINGS;
 use super::{Buttons, DeviceKey, HeldButton};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,6 +40,12 @@ impl Heard {
             ButtonLink::Unknown
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct GroupsFollowed {
+    unit_moved: bool,
+    record_moved: bool,
 }
 
 impl HeldButton {
@@ -118,10 +125,22 @@ impl Inner {
         its_own && self.buttons.controllers_groups() == 0 && self.buttons.adopt_controllers_group(adapter_id, group)
     }
 
-    pub(crate) fn follow_controllers_groups(&mut self) -> bool {
+    fn follow_controllers_groups(&mut self, pair_unread: bool) -> GroupsFollowed {
         let wanted = self.buttons.controllers_groups();
-        let left = std::mem::replace(&mut self.buttons.joined_groups, wanted) & !wanted;
-        self.dali_settings.move_device_groups(left, wanted)
+        let was = std::mem::replace(&mut self.buttons.joined_groups, wanted);
+        let pair = &mut self.redundancy_settings;
+        let joined = pair.joined_groups | was | wanted;
+        let number_unknown = was | wanted == 0;
+        let (stays_in, record) =
+            if pair.enabled || pair_unread || number_unknown { (joined, joined) } else { (wanted, 0) };
+        let record_moved = std::mem::replace(&mut pair.joined_groups, record) != record;
+        let unit_moved = self.dali_settings.move_device_groups(joined & !stays_in, stays_in);
+        GroupsFollowed { unit_moved, record_moved }
+    }
+
+    pub(crate) fn rejoin_controllers_groups(&mut self) -> bool {
+        let joined = self.buttons.controllers_groups() | self.redundancy_settings.joined_groups;
+        self.dali_settings.move_device_groups(0, joined)
     }
 
     fn presences_on(&self, adapter_id: u8) -> Vec<(DeviceKey, ButtonPresence)> {
@@ -194,15 +213,20 @@ impl RegistryStore {
         if chosen {
             self.dirty.mark_buttons_dirty();
             self.join_the_controllers_group();
-            self.publish_bus_unit();
         }
         status_moved
     }
 
     pub(crate) fn join_the_controllers_group(&self) {
-        if self.write_inner().follow_controllers_groups() {
+        let pair_unread = self.dirty.withheld.global(REDUNDANCY_SETTINGS);
+        let followed = self.write_inner().follow_controllers_groups(pair_unread);
+        if followed.record_moved {
+            self.dirty.mark_redundancy_settings_dirty();
+        }
+        if followed.unit_moved {
             self.dirty.mark_dali_settings_dirty();
             self.queue_announcements(ReplacedEntities::dali_settings());
+            self.publish_bus_unit();
         }
     }
 
