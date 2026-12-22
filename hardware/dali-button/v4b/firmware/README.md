@@ -358,7 +358,8 @@ record every PC and peripheral access, and prices each instruction with
 the Cortex-M0+ cycle counts: 1 for most, 2 for loads, stores and taken
 branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
 1 + N for multiple-register transfers, 2 more for a `pop` that writes PC,
-1 for `muls`, 15 for exception entry and 13 for exception return. It
+1 for `muls`, 15 for exception entry and 13 for exception return. A `bl`
+within one function is a long jump, not a call. It
 fails when:
 
 - the worst TIM2 handler plus the longest interrupt-masked window exceeds

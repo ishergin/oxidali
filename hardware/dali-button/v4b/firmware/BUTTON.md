@@ -8,7 +8,6 @@ The `device` image: a Part 103 control device with push buttons, an optional enc
 | --- | --- |
 | All behaviour: Parts 103, 105, 301, 302, 332, the question at a press, replacement actions, settings, outbox | `crates/dali2rust-button-core` |
 | Settings record, shared with the controller | `crates/dali2rust-button-record` |
-
 | Link layer: capture, arbitration, transmission | `crates/dali2rust-button-link`: [wire](../../../../crates/dali2rust-button-link/src/wire/mod.rs), [capture](../../../../crates/dali2rust-button-link/src/capture.rs), [fast_tx](../../../../crates/dali2rust-button-link/src/fast_tx.rs) |
 | Storage, update, restart, lights, tag requests | The same crate: [service](../../../../crates/dali2rust-button-link/src/service/mod.rs), [journal](../../../../crates/dali2rust-button-link/src/journal.rs), [tag](../../../../crates/dali2rust-button-link/src/tag/mod.rs) |
 | Registers, interrupts, watchdog | [src](src/lib.rs), [src/mcu](src/mcu/mod.rs) |
