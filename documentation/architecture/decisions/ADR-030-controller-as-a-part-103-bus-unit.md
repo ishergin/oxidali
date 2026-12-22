@@ -308,7 +308,8 @@ the rest.
   came from.
 - A master's commissioning run stops this controller from driving light for its length,
   and at most 15 min after a `START QUIESCENT MODE` without a `STOP`.
-- The redundancy pair's arbitration probe keeps its frame and its broadcast, answered by
+- The redundancy pair's arbitration probe keeps its query, whomever it is addressed to
+  ([ADR-018](ADR-018-controller-redundancy.md)), answered by
   the model; the lease's lapse becomes a reported application-controller error.
 - No task latency reaches the answer slot. The drain runs at the 10 ms pace in both roles,
   and the interrupt carries one decode and one lookup per 24-bit frame.

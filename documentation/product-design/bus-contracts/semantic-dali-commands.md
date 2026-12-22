@@ -189,7 +189,7 @@ min/max — только когда ответы так и не устоялис
 | `Dali103FeedbackConfigureCommand` | NVM-переменные видимой индикации Part 332; каждое поле с readback'ом | по шагу |
 | `Dali103FeedbackDriveCommand` | `ACTIVATE` / `STOP` / `SELECT FEEDBACK` одним кадром; REST-двери нет | по кадру |
 | `Dali103InstanceActionCommand` | Part 303 `CANCEL HOLD TIMER` / `CATCH MOVEMENT` одним кадром на адрес инстанса; инстанс, который реестр не знает как датчик присутствия, отвергается `input_instance_not_occupancy`; REST-двери нет | по кадру |
-| `Dali103ArbitrationProbeCommand` | Широковещательный `QUERY APPLICATION CONTROLLER ENABLED` (DiiA 351 §7) на приоритете 5; проходит гейт пассивного контроллера | никогда |
+| `Dali103ArbitrationProbeCommand` | `QUERY APPLICATION CONTROLLER ENABLED` (DiiA 351 §7) на приоритете 5; `audience` называет, кого спросить: сегмент, группу контроллеров или группу, а при её тишине сегмент; проходит гейт пассивного контроллера | по шагу, между двумя вопросами |
 | `Dali103ButtonStatusReadCommand` | `QUERY DEVICE STATUS` кнопке DB4B на приоритете 5; с `find_controllers_group` сначала ищет группу устройств без единого устройства, от 31 вниз, по две тишины на группу; отказ без вердикта — только подтверждение | по кадру |
 | `Dali103HandoverCommand` | Пара `ENABLE APPLICATION CONTROLLER` пиру и `QUERY APPLICATION CONTROLLER ENABLED` по его адресу одной транзакцией, затем собственный уход в пассив, только после чистого ответа; коллизия на вопросе повторяет только вопрос; направление одно (103 §9.9.1) | никогда |
 | `Dali103TestFrameCommand` | `SEND TESTFRAME` чужого контроллера (103 §11.10.21): кадр из DTR0–DTR2 на приоритете `PPP`, повторы `RR`, при `T` — в транзакции; проходит гейт пассивного контроллера, не проходит quiescent; REST-двери нет | никогда |
@@ -225,4 +225,4 @@ min/max — только когда ответы так и не устоялис
 | коммиссионинг | `DaliDeviceIdentifiedEvent`, `DaliAddressingCompletedEvent`, `DaliDeviceReplacedEvent`; шаг — подтверждение | трекер; реестр переносит запись и публикует `PhysicalDeviceChangedEvent` обоих адресов и `VirtualLampChangedEvent` каждой лампы, чья привязка или прибор сменились; если лампа отказавшего осталась на адресе — ещё один `GroupMatrixChangedEvent` и `SceneMatrixChangedEvent` каждой сцены |
 | Part 103 | прогресс скана, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, сигнал операции | реестр устройств ввода |
 | `Dali103ButtonStatusReadCommand` | `Dali103ButtonStatusReadEvent` | реестр: присутствие кнопки и группа контроллеров; поллер: слот вопроса и срок следующего |
-| арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent` | воркер арбитража |
+| арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent`; при первом «да» группы — `Dali103ControllersGroupAnsweredEvent` | воркер арбитража; реестр: подтверждение группы |

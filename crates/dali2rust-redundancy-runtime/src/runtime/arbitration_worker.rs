@@ -9,7 +9,8 @@ use dali2rust_contracts::msg::{
     RedundancyTransitionEvent,
 };
 use dali2rust_domain::registry::{
-    AdapterEnabledReadPort, ApplicationActiveMover, DaliSettingsReadPort, RedundancySettingsReadPort,
+    AdapterEnabledReadPort, ApplicationActiveMover, ControllersGroupReadPort, DaliSettingsReadPort,
+    RedundancySettingsReadPort,
 };
 
 use super::arbitration::{
@@ -56,6 +57,7 @@ pub struct ArbitrationWorkerDeps {
     pub redundancy: Arc<dyn RedundancySettingsReadPort>,
     pub dali: Arc<dyn DaliSettingsReadPort>,
     pub adapters: Arc<dyn AdapterEnabledReadPort>,
+    pub controllers: Arc<dyn ControllersGroupReadPort>,
     pub counters: Arc<ArbitrationWorkerCounters>,
     pub transitions: SharedTransitionLog,
 }
@@ -215,6 +217,7 @@ fn publish_probe(deps: &ArbitrationWorkerDeps) {
         Some(Origin::Poller),
         Dali103ArbitrationProbeCommand {
             registry_adapter_id: deps.registry_adapter_id,
+            audience: deps.controllers.controllers_group(deps.registry_adapter_id).audience(),
         },
     );
     if deps

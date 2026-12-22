@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_contracts::msg::ProbeAudience;
 use dali2rust_dali_runtime::runtime::controller::DaliController;
 use dali2rust_dali_runtime::runtime::executor::arbitration::probe_application_controller;
 use dali2rust_dali_runtime::runtime::executor::dev103::{
@@ -682,7 +683,7 @@ fn a_collided_arbitration_probe_is_not_sent_again() {
         .expect("mock lock")
         .script_frame24_outcome(TransferOutcome::Collision);
 
-    let outcome = probe_application_controller(&mut controller);
+    let outcome = probe_application_controller(&mut controller, ProbeAudience::Segment);
 
     assert_eq!(
         outcome.err().map(|error| error.message()),
@@ -728,11 +729,11 @@ fn the_arbitration_probe_leaves_at_priority_five() {
 
     controller
         .with_wire_class(Some(TransactionPriority::PeriodicQuery), |c| {
-            probe_application_controller(c)
+            probe_application_controller(c, ProbeAudience::GroupThenSegment(31))
         })
         .expect("a silent mock is an unowned bus, not a fault");
 
-    assert_eq!(priorities24(&transport), vec![DaliPriority::PeriodicQuery]);
+    assert_eq!(priorities24(&transport), vec![DaliPriority::PeriodicQuery; 2], "each question is its own");
 }
 
 #[test]

@@ -32,8 +32,8 @@ this record keeps the decisions and their reasons.
 
 - **Roles are configured, not negotiated.** The primary behaves as a 351 type A/C unit:
   dominant, it never asks and never stands itself down. The standby behaves as a type B
-  unit: it probes with `QUERY APPLICATION CONTROLLER ENABLED` at the lowest priority and
-  reads any reply, a corrupted one included, as "the bus has an owner" and silence as "it
+  unit: it probes with `QUERY APPLICATION CONTROLLER ENABLED` at the lowest priority
+  (§The standby asks the controllers' group) and reads any reply, a corrupted one included, as "the bus has an owner" and silence as "it
   has none". There is no election and no identity comparison.
 - **The arbitration answer is the bus unit's**
   ([ADR-030](ADR-030-controller-as-a-part-103-bus-unit.md)): YES while
@@ -63,6 +63,40 @@ this record keeps the decisions and their reasons.
   DALI worker's one gate; quiescent mode stops the probe as well, and a probe that was not
   sent is no verdict. The Home Assistant bridge, the HCL scheduler and the poller run only
   in the active role.
+
+### The standby asks the controllers' group, not the segment
+
+103 §11.6.16 makes every device with an enabled application controller answer the query. A
+bus-powered button that acts by itself when the controller is gone has one, enabled from
+the factory, so on a segment with such buttons the broadcast question always hears YES and
+a standby would never take over.
+
+- **The probe is addressed to the device group that holds only controllers**, the one the
+  buttons ask at a press ([dali-button](../../product-design/runtime-modules/dali-button/README.md)).
+  The primary finds a free group and joins it by itself, and the number reaches the standby
+  with the configuration it pulls, so there is nothing to set up. Each adapter has its own
+  number. Without a number the probe is the segment-wide broadcast of 351 §7.
+- **A group is trusted only after it has answered.** A primary that never joined the group is
+  as silent there as a dead one, and believing that silence would put two controllers on the
+  bus. So until the group has answered YES under its present number, its silence is followed
+  by the broadcast question in the same probe, and the broadcast decides. The first clean YES
+  confirms the group, and from then on it alone is asked. A garbled answer still means "the
+  bus has an owner", but confirms nothing.
+- **The confirmation belongs to the number.** It is stored with the pair's settings, per
+  adapter, and a changed or lost number discards it; so does nothing else, the button watch's
+  switch included.
+- **A question that got no window is no verdict**, and the segment is not asked after it. The
+  two questions are independent exchanges, so an operator is served between them.
+- **An unconfirmed group is visible.** While a standby still asks the segment and buttons that
+  may act are on it, `takeover_blocked_by` in `/api/v1/redundancy` and the screen say that no
+  takeover will happen.
+- **The planned switchover keeps the peer's own address**: its `ENABLE` names one unit.
+
+Rejected: asking the primary at its short address — an address set on one controller and typed
+into the other, where a forgotten setting cancels the redundancy; disabling the buttons'
+application controllers while a controller is alive — a button disabled that way does nothing
+exactly when it is needed; a different answer from the button — the answer is normative, and
+third-party devices rely on it.
 
 ### Functional liveness: a lease that a wedged worker cannot renew
 
@@ -143,9 +177,15 @@ and for the length of a scan.
 - `dali2rust-redundancy-runtime` holds the supervisor, the arbitration worker and the
   replication worker; redundancy has its own settings slice and is off by default, in
   which case the controller behaves as a single controller.
-- A third-party 351 type B device on the segment participates correctly, and a
-  third-party application controller can stand our standby down without knowing what it
-  is.
+- A third-party 351 type B device on the segment participates correctly. A third-party
+  application controller stands our standby down without knowing what it is only while the
+  standby asks the segment: outside the controllers' group a confirmed standby does not hear
+  it, as it does not hear a button.
+- A probe to an unconfirmed silent group costs two exchanges instead of one. The takeover then
+  takes no more probes, only longer ones.
+- A primary replaced by a new unit is heard again only once it is in the group the standby asks.
+  Until then a standby holding the bus keeps it and both units are active, so the new unit
+  needs the pair's configuration before it is made active.
 - Input-device instances are not gated by arbitration (351 §7), so panel events keep
   flowing in both roles, and the active unit acts on them with the same replicated rules.
 - Host BDD models one controller; two controllers on one wire are proved only on the

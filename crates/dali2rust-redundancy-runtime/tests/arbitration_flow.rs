@@ -3,10 +3,11 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, Dali103ArbitrationProbedEvent, DaliSettingsUpdateCommand,
+    BusCommandPayload, BusEventPayload, Dali103ArbitrationProbedEvent, DaliSettingsUpdateCommand, ProbeAudience,
 };
 use dali2rust_domain::registry::{
-    AdapterEnabledReadPort, DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort,
+    AdapterEnabledReadPort, ControllersGroupReadPort, ControllersGroupView, DaliSettingsReadPort, DaliSettingsView,
+    RedundancySettingsReadPort,
     RedundancySettingsView,
 };
 use dali2rust_redundancy_runtime::{
@@ -22,6 +23,14 @@ struct FakeSettings {
     active: AtomicBool,
     mover: AtomicU8,
     adapter_enabled: AtomicBool,
+    controllers: Mutex<ControllersGroupView>,
+}
+
+impl ControllersGroupReadPort for FakeSettings {
+    fn controllers_group(&self, adapter_id: u8) -> ControllersGroupView {
+        assert_eq!(adapter_id, ADAPTER, "the number belongs to the adapter that is probed");
+        *self.controllers.lock().expect("controllers lock")
+    }
 }
 
 impl AdapterEnabledReadPort for FakeSettings {
@@ -81,6 +90,7 @@ fn rig(standby: bool) -> Rig {
         standby: AtomicBool::new(standby),
         active: AtomicBool::new(false),
         adapter_enabled: AtomicBool::new(true),
+        controllers: Mutex::new(ControllersGroupView::default()),
     });
     Rig {
         deps: ArbitrationWorkerDeps {
@@ -90,6 +100,7 @@ fn rig(standby: bool) -> Rig {
             redundancy: Arc::clone(&settings) as Arc<dyn RedundancySettingsReadPort>,
             dali: Arc::clone(&settings) as Arc<dyn DaliSettingsReadPort>,
             adapters: Arc::clone(&settings) as Arc<dyn AdapterEnabledReadPort>,
+            controllers: Arc::clone(&settings) as Arc<dyn ControllersGroupReadPort>,
             counters: Arc::new(ArbitrationWorkerCounters::default()),
             transitions: Arc::new(Mutex::new(Vec::new())),
         },
@@ -158,6 +169,34 @@ fn a_standby_probes_and_does_not_touch_the_bus_while_the_peer_answers() {
         assert_eq!(drain_at_least(&rig, 1), vec!["probe"], "tick {tick}");
     }
     assert_eq!(state.state(), ArbitrationState::PASSIVE);
+}
+
+fn audience_of_the_probe(rig: &Rig) -> ProbeAudience {
+    let frame = rig.cmd_rx.recv_timeout(std::time::Duration::from_secs(2)).expect("a probe");
+    match frame {
+        BusFrame::Command(ce) => match &ce.payload {
+            BusCommandPayload::Dali103ArbitrationProbeCommand(probe) => probe.audience,
+            other => panic!("not a probe: {other:?}"),
+        },
+        other => panic!("not a command: {other:?}"),
+    }
+}
+
+#[test]
+fn each_probe_asks_whom_the_registry_names_at_that_moment() {
+    let rig = rig(true);
+    let mut state = WorkerStateHandle::new();
+    let steps = [
+        (ControllersGroupView::default(), ProbeAudience::Segment),
+        (ControllersGroupView { number: Some(31), ..Default::default() }, ProbeAudience::GroupThenSegment(31)),
+        (ControllersGroupView { number: Some(31), confirmed: true, ..Default::default() }, ProbeAudience::Group(31)),
+        (ControllersGroupView { number: Some(30), ..Default::default() }, ProbeAudience::GroupThenSegment(30)),
+    ];
+    for (now_ms, (view, audience)) in (1_000..).step_by(250).zip(steps) {
+        *rig.settings.controllers.lock().expect("controllers lock") = view;
+        run_turn(&mut state, &rig.deps, now_ms);
+        assert_eq!(audience_of_the_probe(&rig), audience);
+    }
 }
 
 #[test]

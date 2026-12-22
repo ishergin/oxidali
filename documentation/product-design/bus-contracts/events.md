@@ -225,6 +225,9 @@
 - `Dali103ArbitrationProbedEvent` (best-effort, воркер арбитража) — вердикт зонда
   ([`../runtime-modules/redundancy/README.md`](../runtime-modules/redundancy/README.md)
   §Обнаружение).
+- `Dali103ControllersGroupAnsweredEvent` (**required**, `DaliWorker` → реестр) — ещё не
+  подтверждённая группа контроллеров ответила на зонд чистым «да»; номер — тот, который
+  спросили, и реестр сверяет его со своим. Следующие «да» той же группы события не дают.
 - `Dali103HandoverSentEvent` (best-effort, воркер арбитража) — пир включён и ответил
   чистым кадром на `QUERY APPLICATION CONTROLLER ENABLED`, можно уходить в пассив.
 - `RedundancyTransitionEvent` (best-effort, правила: `controller becomes active`) —

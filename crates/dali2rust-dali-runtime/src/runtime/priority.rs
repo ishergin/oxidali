@@ -213,7 +213,7 @@ const WIRE_CLASSES: &[WireClass] = &[
     class(
         "Dali103ArbitrationProbeCommand",
         WirePriority::Unattended,
-        YieldGranularity::Never,
+        YieldGranularity::Step,
         false,
         TransactionPriority::PeriodicQuery,
     ),
