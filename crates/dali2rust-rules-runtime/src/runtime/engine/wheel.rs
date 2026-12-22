@@ -53,6 +53,7 @@ fn resume(env: &mut ExecEnv<'_>, cont: Continuation) -> ActivationOutcome {
         ctx: cont.ctx,
         budget_left: cont.budget_left,
         steps: cont.steps.into(),
+        dim: None,
     };
     let run = run_steps(env, job);
     super::activate::finish_wet(env, &run, cont.depth, false);

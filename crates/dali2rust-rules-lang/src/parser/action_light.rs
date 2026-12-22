@@ -255,12 +255,23 @@ fn light_op(verb: &str, pos: Pos, bag: &mut ArgBag) -> Result<LightOp, CompileEr
             g: rgb_channel(bag, "g", pos)?,
             b: rgb_channel(bag, "b", pos)?,
         }),
-        "last_active" => Ok(LightOp::LastActive),
-        "stop_fade" => Ok(LightOp::StopFade),
-        "recall_max" => Ok(LightOp::RecallMax),
-        "recall_min" => Ok(LightOp::RecallMin),
-        _ => Err(pos.err(format!("unknown light action \"{verb}\""))),
+        _ => bare_verb(verb).ok_or_else(|| pos.err(format!("unknown light action \"{verb}\""))),
     }
+}
+
+fn bare_verb(verb: &str) -> Option<LightOp> {
+    const VERBS: [(&str, LightOp); 9] = [
+        ("last_active", LightOp::LastActive),
+        ("stop_fade", LightOp::StopFade),
+        ("recall_max", LightOp::RecallMax),
+        ("recall_min", LightOp::RecallMin),
+        ("step_up", LightOp::StepUp),
+        ("step_down", LightOp::StepDown),
+        ("on_and_step_up", LightOp::OnAndStepUp),
+        ("step_down_and_off", LightOp::StepDownAndOff),
+        ("dim_alternate", LightOp::DimAlternate),
+    ];
+    VERBS.into_iter().find(|(name, _)| *name == verb).map(|(_, op)| op)
 }
 
 fn steps_from_current(op: &LightOp) -> bool {

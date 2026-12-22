@@ -353,7 +353,7 @@ fn check_scene_payload(owner: &str, scene: &SceneAction) -> Result<(), ModelErro
     };
     match scene {
         SceneAction::Recall { scene, .. } | SceneAction::Apply { scene } => literal_scene(scene),
-        SceneAction::Cycle { scenes } => {
+        SceneAction::Cycle { scenes, .. } => {
             if scenes.len() > MAX_SCENE_CYCLE_ENTRIES {
                 return Err(ModelError::SceneCycleTooLong { rule: owner.into(), count: scenes.len() });
             }

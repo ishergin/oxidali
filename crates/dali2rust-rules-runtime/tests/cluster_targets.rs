@@ -224,7 +224,7 @@ fn a_verb_that_needs_the_state_of_a_lamp_the_cache_does_not_know_is_refused_by_n
 #[test]
 fn a_lamp_refuses_the_verbs_the_cluster_does_not_carry_to_a_lamp() {
     let port = known_cluster();
-    for action in ["dim_up()", "dim_down()", "stop_fade()"] {
+    for action in ["dim_up()", "dim_down()", "stop_fade()", "step_up()", "step_down_and_off()", "dim_alternate()"] {
         let cause = refused(&format!("cluster.lamp(2, 6).{action}"), &port);
         assert_eq!(cause, Some(PartialReason::ClusterCommandUnsupported), "{action}");
     }

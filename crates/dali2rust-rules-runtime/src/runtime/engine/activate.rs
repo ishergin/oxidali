@@ -133,6 +133,7 @@ fn execute(
         ctx,
         budget_left: Job::budget_for_activation(),
         steps: flatten_rule(&rule.actions, &env.rules.blocks),
+        dim: None,
     };
     if dry {
         bump(&mut env.counters.activations_dry);

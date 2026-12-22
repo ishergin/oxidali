@@ -203,6 +203,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "DaliStopFadeCommand",
     "DaliRecallLevelPresetCommand",
     "DaliDimCommand",
+    "DaliStepCommand",
     "SceneApplyExecuteCommand",
     "OperationBeginCommand",
     "Dali103FeedbackDriveCommand",
@@ -1417,6 +1418,41 @@ fn the_old_dim_hold_spelling_dims_by_its_sign() {
     );
 }
 
+#[test]
+fn a_step_publishes_its_own_kind_on_its_scope_and_carries_the_rule_s_hold() {
+    use dali2rust_contracts::msg::{BusCommandPayload, StepKind};
+    let h = harness("rules-steps");
+    publish_document(
+        &h,
+        1,
+        "rule \"шаги\" hold_hcl false {\n  when http trigger\n  do group(2).step_up()\n     group(2).step_down()\n     \
+         group(2).on_and_step_up()\n     broadcast.step_down_and_off()\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 1).error.is_none());
+    wait_revision(&h.store, 1);
+    publish(&h, 2, dali2rust_contracts::msg::RuleRunCommand { name: dali2rust_contracts::msg::fixed_text_64("шаги"), dry: false });
+
+    let mut published = Vec::new();
+    while published.len() < 4 {
+        let step = dali2rust_test_support::try_recv_command_matching(&h.out_rx, COMMAND_WAIT, |payload| {
+            matches!(payload, BusCommandPayload::DaliStepCommand(_))
+        });
+        let BusCommandPayload::DaliStepCommand(cmd) = step.expect("a step must reach the bus").payload else {
+            unreachable!("filtered above")
+        };
+        published.push((cmd.scope, cmd.group_id, cmd.step, cmd.hold_hcl));
+    }
+    let group = DaliTargetScope::Group;
+    let expected = [
+        (group, 2, StepKind::Up, false),
+        (group, 2, StepKind::Down, false),
+        (group, 2, StepKind::OnAndUp, false),
+        (DaliTargetScope::Broadcast, 0, StepKind::DownAndOff, false),
+    ];
+    assert_eq!(published, expected);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Landing {
     Bus(&'static str),
@@ -1438,6 +1474,11 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("light_stop_fade", "broadcast.stop_fade()", Landing::Bus("DaliStopFadeCommand")),
     ("light_recall_max", "broadcast.recall_max()", Landing::Bus("DaliRecallLevelPresetCommand")),
     ("light_recall_min", "broadcast.recall_min()", Landing::Bus("DaliRecallLevelPresetCommand")),
+    ("light_step_up", "broadcast.step_up()", Landing::Bus("DaliStepCommand")),
+    ("light_step_down", "broadcast.step_down()", Landing::Bus("DaliStepCommand")),
+    ("light_on_and_step_up", "broadcast.on_and_step_up()", Landing::Bus("DaliStepCommand")),
+    ("light_step_down_and_off", "broadcast.step_down_and_off()", Landing::Bus("DaliStepCommand")),
+    ("light_dim_alternate", "broadcast.dim_alternate()", Landing::Bus("DaliDimCommand")),
     ("scene_recall", "scene(3).recall(broadcast)", Landing::Bus("DaliRecallSceneCommand")),
     ("scene_apply", "scene(3).apply()", Landing::Bus("SceneApplyExecuteCommand")),
     ("scene_cycle", "scene.cycle(1, 3, 7)", Landing::Bus("DaliRecallSceneCommand")),

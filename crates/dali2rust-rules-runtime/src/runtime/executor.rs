@@ -5,7 +5,8 @@ use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, CorrelationIdAllo
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, DaliDimCommand,
-    DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStopFadeCommand, DaliTargetScope,
+    DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStepCommand,
+    DaliStopFadeCommand, DaliTargetScope, StepKind,
     ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, DimDirection, ErrorCode, FixedText32,
     LevelTransition, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
     HclScheduleEnableCommand, LevelPreset, LightSetpoint, MqttPublishCommand, OperationBeginCommand, OperationKey,
@@ -316,6 +317,7 @@ impl EffectExecutor<'_> {
             LightVerb::StopFade => self.stop_fade(target, snapshot, corr),
             LightVerb::DimUp => self.dim(target, DimDirection::Up, hold_hcl, snapshot, corr),
             LightVerb::DimDown => self.dim(target, DimDirection::Down, hold_hcl, snapshot, corr),
+            LightVerb::Step(step) => self.step(target, step, hold_hcl, snapshot, corr),
             _ => self.misrouted(),
         }
     }
@@ -374,6 +376,19 @@ impl EffectExecutor<'_> {
                 direction,
                 hold_hcl,
             }
+        })
+    }
+
+    // IEC 62386-102 §11.3.5, §11.3.6, §11.3.9, §11.3.10
+    fn step(&self, target: &LightTarget, step: StepKind, hold_hcl: bool, snapshot: &WorldSnapshot, corr: u64) -> bool {
+        self.publish_scoped(target, snapshot, corr, |(scope, virtual_lamp_id, group_id, adapter)| DaliStepCommand {
+            registry_adapter_id: adapter,
+            scope,
+            virtual_lamp_id,
+            short_address: 0,
+            group_id,
+            step,
+            hold_hcl,
         })
     }
 
@@ -592,7 +607,8 @@ fn setpoint_of(verb: &LightVerb, current: Option<&crate::runtime::engine::LampSt
         | LightVerb::RecallMax
         | LightVerb::RecallMin
         | LightVerb::DimUp
-        | LightVerb::DimDown => return None,
+        | LightVerb::DimDown
+        | LightVerb::Step(_) => return None,
     })
 }
 
@@ -602,6 +618,7 @@ fn cluster_verb(verb: &LightVerb) -> Option<ClusterLightVerb> {
         LightVerb::RecallMin => ClusterLightVerb::Transition(LevelTransition::RecallMinLevel),
         LightVerb::DimUp => ClusterLightVerb::Transition(LevelTransition::Up),
         LightVerb::DimDown => ClusterLightVerb::Transition(LevelTransition::Down),
+        LightVerb::Step(step) => ClusterLightVerb::Transition(step.transition()),
         LightVerb::StopFade => ClusterLightVerb::StopFade,
         LightVerb::Dim { .. } | LightVerb::CctRelative { .. } => return None,
         absolute => ClusterLightVerb::Setpoint(setpoint_of(absolute, None)?),

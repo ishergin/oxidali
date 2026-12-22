@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use dali2rust_rules_model::{LightTarget, VarValue};
+use dali2rust_rules_model::{DimDirection, LightTarget, VarValue};
 
 use super::exec::FlatStep;
 use super::world::HclTargetKey;
@@ -71,6 +71,7 @@ pub(crate) struct EverySlot {
 pub(crate) struct Volatile {
     pub last_activation_ms: BTreeMap<String, u64>,
     pub cycle_pos: BTreeMap<String, usize>,
+    pub dimmed: BTreeMap<String, DimDirection>,
     pub vars: BTreeMap<String, VarValue>,
     pub timers: Vec<NamedTimer>,
     pub continuations: Vec<Continuation>,
@@ -124,6 +125,20 @@ impl Volatile {
     pub fn retain_rule_names(&mut self, survives: &dyn Fn(&str) -> bool) {
         self.last_activation_ms.retain(|name, _| survives(name));
         self.cycle_pos.retain(|name, _| survives(name));
+        self.dimmed.retain(|name, _| survives(name));
+    }
+
+    pub fn next_dim(&mut self, rule: &str, starts: bool, dry: bool) -> DimDirection {
+        let next = match self.dimmed.get(rule) {
+            None => DimDirection::Up,
+            Some(last) if !starts => *last,
+            Some(DimDirection::Up) => DimDirection::Down,
+            Some(DimDirection::Down) => DimDirection::Up,
+        };
+        if !dry {
+            self.dimmed.insert(rule.to_owned(), next);
+        }
+        next
     }
 
     pub fn keep_vars(&mut self, names: &[&str]) {

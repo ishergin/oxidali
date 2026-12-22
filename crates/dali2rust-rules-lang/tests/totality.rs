@@ -17,6 +17,15 @@ def "night" {
   timer("t1").restart(3m)
 }
 
+def "steps" {
+  lamp("коридор").step_up()
+  lamp("коридор").step_down()
+  lamp("коридор").on_and_step_up()
+  lamp("коридор").step_down_and_off()
+  group("кухня").dim_alternate()
+  scene.cycle(1, 2, group("кухня"))
+}
+
 rule "buttons" {
   when input(dev=3, inst=0) is short_press
   when input(group=4, type=button) is press
@@ -98,6 +107,7 @@ rule "periodic" {
   do lamp("коридор").level(lamp("шкаф").last_level)
      group("кухня").dim_up()
      broadcast.dim_down()
+     call("steps")
 }
 
 rule "lamp state" {

@@ -28,6 +28,11 @@ pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
     ActionKind::LightStopFade,
     ActionKind::LightRecallMax,
     ActionKind::LightRecallMin,
+    ActionKind::LightStepUp,
+    ActionKind::LightStepDown,
+    ActionKind::LightOnAndStepUp,
+    ActionKind::LightStepDownAndOff,
+    ActionKind::LightDimAlternate,
     ActionKind::SceneCycle,
     ActionKind::SceneRecall,
     ActionKind::SceneApply,
@@ -197,7 +202,12 @@ fn scene_spec(c: &mut Cursor<'_>) -> Result<SceneSpec, CompileError> {
 fn scene_cycle(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     c.expect(&TokenKind::LParen, "`(` after cycle")?;
     let mut scenes = Vec::new();
+    let mut target = None;
     loop {
+        if !scenes.is_empty() && !matches!(c.peek().map(|t| &t.kind), Some(TokenKind::Int(_))) {
+            target = Some(refs::light_target(c)?);
+            break;
+        }
         let (scene, pos) = c.expect_int_in("scene", 0, i64::from(MAX_SCENE))?;
         scenes.push(scene as u8);
         if scenes.len() > MAX_SCENE_CYCLE_ENTRIES {
@@ -208,7 +218,7 @@ fn scene_cycle(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
         }
     }
     c.expect(&TokenKind::RParen, "`)`")?;
-    Ok(Action::Scene(SceneAction::Cycle { scenes }))
+    Ok(Action::Scene(SceneAction::Cycle { scenes, target }))
 }
 
 fn hcl_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {

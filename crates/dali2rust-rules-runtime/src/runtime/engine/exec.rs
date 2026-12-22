@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use dali2rust_contracts::msg::StepKind;
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::limits::{
     MAX_ACTIONS_EXPANDED, MAX_BLOCK_CALL_DEPTH, MAX_INSTANCE_GROUP, MAX_LEVEL, MAX_REPEAT,
     MAX_SCENE, MAX_VAR_TEXT_BYTES,
@@ -179,6 +181,7 @@ pub(crate) struct Job {
     pub ctx: EventCtx,
     pub budget_left: u32,
     pub steps: VecDeque<FlatStep>,
+    pub dim: Option<DimDirection>,
 }
 
 impl Job {
@@ -348,7 +351,27 @@ pub(crate) fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> R
     eval_value(&eval_env, expr)
 }
 
+fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Option<Action> {
+    let mut action = action.clone();
+    let op = match &mut action {
+        Action::Light(light) => &mut light.op,
+        Action::ClusterLight(light) => &mut light.op,
+        _ => return None,
+    };
+    if *op != LightOp::DimAlternate {
+        return None;
+    }
+    let direction = *job.dim.get_or_insert_with(|| {
+        let starts = job.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
+        env.vol.next_dim(&job.rule, starts, job.dry)
+    });
+    *op = LightOp::DimHold { direction };
+    Some(action)
+}
+
 fn run_prim(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action, out: &mut RunOutput) {
+    let alternated = alternated(env, job, action);
+    let action = alternated.as_ref().unwrap_or(action);
     let executed = match action {
         Action::Light(light) => prim_light(env, job, light).map_err(Stop::from),
         Action::Scene(scene) => prim_scene(env, job, scene).map_err(Stop::from),
@@ -419,11 +442,22 @@ fn light_verb(
             g: *g,
             b: *b,
         })),
-        LightOp::LastActive => Ok(Some(LightVerb::LastActive)),
-        LightOp::StopFade => Ok(Some(LightVerb::StopFade)),
-        LightOp::RecallMax => Ok(Some(LightVerb::RecallMax)),
-        LightOp::RecallMin => Ok(Some(LightVerb::RecallMin)),
+        bare => bare_verb(bare).map(Some).ok_or(Unevaluable),
     }
+}
+
+pub(crate) fn bare_verb(op: &LightOp) -> Option<LightVerb> {
+    Some(match op {
+        LightOp::LastActive => LightVerb::LastActive,
+        LightOp::StopFade => LightVerb::StopFade,
+        LightOp::RecallMax => LightVerb::RecallMax,
+        LightOp::RecallMin => LightVerb::RecallMin,
+        LightOp::StepUp => LightVerb::Step(StepKind::Up),
+        LightOp::StepDown => LightVerb::Step(StepKind::Down),
+        LightOp::OnAndStepUp => LightVerb::Step(StepKind::OnAndUp),
+        LightOp::StepDownAndOff => LightVerb::Step(StepKind::DownAndOff),
+        _ => return None,
+    })
 }
 
 pub(crate) fn opt_level(
@@ -516,7 +550,7 @@ fn prim_scene(
             scene: scene_number(env, job, scene)?,
             hold_hcl: job.hold_hcl,
         })),
-        SceneAction::Cycle { scenes } => cycle_effect(env, job, scenes),
+        SceneAction::Cycle { scenes, target } => cycle_effect(env, job, scenes, *target),
     }
 }
 
@@ -533,6 +567,7 @@ fn cycle_effect(
     env: &mut ExecEnv<'_>,
     job: &Job,
     scenes: &[u8],
+    target: Option<LightTarget>,
 ) -> Result<Option<Effect>, Unevaluable> {
     if scenes.is_empty() {
         return Err(Unevaluable);
@@ -543,7 +578,7 @@ fn cycle_effect(
     }
     Ok(Some(Effect::SceneRecall {
         scene: scenes[pos],
-        target: None,
+        target,
         hold_hcl: job.hold_hcl,
     }))
 }
