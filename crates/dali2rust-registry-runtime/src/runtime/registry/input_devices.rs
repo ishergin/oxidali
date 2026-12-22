@@ -241,6 +241,14 @@ impl InputDeviceRecord {
         changed
     }
 
+    pub(crate) fn reports_events_of(&self, instances: u8) -> bool {
+        let reports = |number| {
+            let held = self.instances.iter().find(|held| held.instance_number == number);
+            held.is_some_and(|held| held.event_scheme.value == Some(EventScheme::DeviceInstance.code()))
+        };
+        (0..instances).all(reports)
+    }
+
     pub(crate) fn apply_input_event(
         &mut self,
         event: &DaliInputEventObservedEvent,

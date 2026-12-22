@@ -12,6 +12,7 @@ use dali2rust_platform::dali::{
 use super::*;
 use crate::runtime::clock::StdClock;
 use crate::runtime::controller::{DaliController, TRANSACTION_BUDGET_MS};
+use crate::runtime::executor::dev103_button_settings::read_button_settings;
 use crate::runtime::executor::helpers::PREEMPTED_MESSAGE;
 
 const BUTTON: u8 = 5;
@@ -128,7 +129,7 @@ fn write(held: Settings, wanted: &Settings, at_a_store: Disturbance) -> Written 
 
 fn assert_in_force(written: &Written, wanted: &Settings) {
     let (state, generation, checksum) = (RecordState::Applied, GENERATION + 1, crc16(wanted.bytes()));
-    let header = SettingsHeader { state, generation, checksum };
+    let header = SettingsHeader { state, lock: UNLOCKED, generation, checksum };
     assert_eq!(written.outcome, Ok(SettingsWritten { header, locked: true }));
     assert_eq!((written.in_force(), written.lock()), (*wanted, Some(LOCKED)));
 }
@@ -226,26 +227,134 @@ fn a_write_an_operator_interrupted_leaves_the_old_settings_and_the_next_one_fini
     let write = SettingsWrite { base_generation: GENERATION, wanted: &wanted, known: Some(&known) };
     let broken = write_with(ButtonMemory::new(held, GENERATION), &write, Box::new(disturb), &gate);
     assert_eq!(broken.outcome, Err(SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE)));
-    assert_eq!(stored(&broken.asked), [UNLOCKED, 1], "nothing follows the arrival");
-    assert_eq!(broken.in_force(), held);
+    assert_eq!(stored(&broken.asked), [UNLOCKED, 1, LOCKED], "only the lock follows the arrival");
+    assert_eq!((broken.in_force(), broken.lock()), (held, Some(LOCKED)));
     let finished = write_with(broken.button(), &write, undisturbed(), &Arc::default());
     assert_in_force(&finished, &wanted);
 }
 
-#[test]
-fn a_record_in_force_under_bytes_another_tool_staged_is_committed_again() {
-    let (wanted, theirs) = (settings(true), settings(false));
-    let mut held = ButtonMemory::new(wanted, GENERATION);
+fn half_written(in_force: Settings, staged: &Settings) -> ButtonMemory {
+    let mut held = ButtonMemory::new(in_force, GENERATION);
     held.write(LOCK_AT, UNLOCKED).expect("the lock opens");
-    for (at, byte) in (SETTINGS_AT..).zip(theirs.bytes()) {
+    for (at, byte) in (SETTINGS_AT..).zip(staged.bytes()) {
         held.write(at, *byte).expect("a staged byte");
     }
-    let known = copy(wanted);
+    held
+}
+
+fn staged(button: &ButtonMemory) -> Vec<u8> {
+    (SETTINGS_AT..).take(SETTINGS_BYTES).map_while(|at| button.read(at)).collect()
+}
+
+fn write_over(held: ButtonMemory, base_generation: u16, wanted: &Settings, at_a_store: Disturbance) -> Written {
+    let known = copy(*held.settings());
+    let write = SettingsWrite { base_generation, wanted, known: Some(&known) };
+    write_with(held, &write, at_a_store, &Arc::default())
+}
+
+#[test]
+fn a_record_in_force_is_success_whatever_the_base_and_a_bank_left_open_is_closed() {
+    let (wanted, theirs) = (settings(true), settings(false));
+    for base in [GENERATION, GENERATION - 1] {
+        let written = write_over(half_written(wanted, &theirs), base, &wanted, undisturbed());
+        assert!(written.outcome.is_ok_and(|written| written.locked && written.header.generation == GENERATION));
+        assert_eq!(stored(&written.asked), [LOCKED], "base {base}");
+        assert_eq!((staged(&written.button()), written.lock()), (wanted.bytes().to_vec(), Some(LOCKED)));
+    }
+}
+
+#[test]
+fn a_bank_left_open_that_would_not_close_is_not_called_locked() {
+    let wanted = settings(true);
+    let deaf = |_: &mut MockDaliTransport, _, _| Some(TransferOutcome::NoAnswer);
+    let written = write_over(half_written(wanted, &wanted), GENERATION, &wanted, Box::new(deaf));
+    assert!(written.outcome.is_ok_and(|written| !written.locked));
+}
+
+#[test]
+fn a_changed_button_left_open_is_closed_once_and_not_written() {
+    let (theirs, wanted) = (settings(false), settings(true));
+    let written = write_over(half_written(theirs, &wanted), GENERATION - 1, &wanted, undisturbed());
+    assert_eq!(written.outcome, Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)));
+    assert_eq!(stored(&written.asked), [LOCKED]);
+    assert_eq!((written.in_force(), staged(&written.button())), (theirs, theirs.bytes().to_vec()));
+}
+
+#[test]
+fn a_phone_that_writes_while_we_stage_wins_and_its_record_can_be_read() {
+    let theirs = SettingsWriter::new(PortMode::FourKeys).controllers_group(Some(3)).finish().expect("a valid record");
+    let phone = |after| {
+        move |mock: &mut MockDaliTransport, stores, _| {
+            if stores == after {
+                let mut open = ButtonMemory::new(theirs, GENERATION + 1);
+                open.write(LOCK_AT, UNLOCKED).expect("the phone leaves the lock");
+                mock.hold_button_settings24(BUTTON, open);
+            }
+            None
+        }
+    };
+    for after in [2, 3] {
+        let written = write(settings(false), &encoder(), Box::new(phone(after)));
+        assert_eq!(written.outcome, Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)), "store {after}");
+        assert_eq!((written.in_force(), written.lock()), (theirs, Some(LOCKED)), "store {after}");
+        let mut controller = DaliController::new(Arc::new(Mutex::new(written.mock)), Box::new(StdClock::new()));
+        let read = read_button_settings(&mut controller, BUTTON, None).expect("a settled record");
+        assert_eq!(read.changed, Some(theirs), "store {after}");
+    }
+}
+
+#[test]
+fn a_phone_that_writes_after_a_lost_commit_is_not_written_over() {
+    let theirs = settings(true);
+    let disturb = move |mock: &mut MockDaliTransport, _, value| {
+        (value == COMMIT).then(|| {
+            mock.hold_button_settings24(BUTTON, ButtonMemory::new(theirs, GENERATION + 1));
+            TransferOutcome::NoAnswer
+        })
+    };
+    let written = write(settings(false), &encoder(), Box::new(disturb));
+    assert_eq!(written.outcome, Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)));
+    assert_eq!(written.in_force(), theirs);
+}
+
+#[test]
+fn an_operator_who_comes_after_the_commit_byte_waits_for_its_verdict_and_for_the_lock() {
+    let gate = Arc::new(WireActivity::new());
+    let arrival = Arc::clone(&gate);
+    let disturb = move |_: &mut MockDaliTransport, _, value| {
+        if value == COMMIT {
+            arrival.note_arrival(WirePriority::Interactive);
+        }
+        None
+    };
+    let (held, wanted) = (settings(false), settings(true));
+    let known = copy(held);
     let write = SettingsWrite { base_generation: GENERATION, wanted: &wanted, known: Some(&known) };
-    let written = write_with(held, &write, undisturbed(), &Arc::default());
+    let written = write_with(ButtonMemory::new(held, GENERATION), &write, Box::new(disturb), &gate);
     assert_in_force(&written, &wanted);
-    let staged: Vec<_> = (SETTINGS_AT..).take(SETTINGS_BYTES).map_while(|at| written.button().read(at)).collect();
-    assert_eq!(staged, wanted.bytes());
+}
+
+#[test]
+fn a_commit_nobody_could_judge_is_an_unknown_result_and_not_old_settings_kept() {
+    let disturb = |mock: &mut MockDaliTransport, _, value| {
+        if value == COMMIT {
+            mock.forget_memory_banks24(BUTTON);
+        }
+        None
+    };
+    let written = write(settings(false), &settings(true), Box::new(disturb));
+    assert_eq!(written.outcome, Err(SemanticDaliError::OperationFailed(RESULT_UNKNOWN)));
+}
+
+#[test]
+fn a_unit_another_frame_broke_into_is_repeated() {
+    let mut broken = false;
+    let disturb = move |_: &mut MockDaliTransport, stores, _| {
+        let breaks = stores == 2 && !std::mem::replace(&mut broken, true);
+        breaks.then_some(TransferOutcome::ForeignInWindow)
+    };
+    let wanted = settings(true);
+    assert_in_force(&write(settings(false), &wanted, Box::new(disturb)), &wanted);
 }
 
 #[test]

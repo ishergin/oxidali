@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::{
-    bears_mark, parse_identity, port_mode_from, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
+    bears_mark, parse_identity, port_mode_from, BankSpan, ButtonSerial, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
     MARK, PORT_MODE, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::Device103Address;
@@ -65,6 +65,14 @@ fn judge(
         [None, None] => Ok(ButtonVerdict::NotAButton),
         _ => Ok(ButtonVerdict::Unsettled(RECORD_IN_CHANGE)),
     }
+}
+
+pub fn read_serial(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+) -> Result<Option<ButtonSerial>, SemanticDaliError> {
+    let identity = read_identity(controller, BankHolder::Device(Device103Address::Short(short_address)))?;
+    Ok(identity.map(|identity| identity.serial))
 }
 
 fn read_identity(

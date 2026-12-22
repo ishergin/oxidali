@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_domain::dali::db4b::record::bank::{FORMAT_AT, FORMAT_VERSION};
+use dali2rust_domain::dali::db4b::record::bank::{FORMAT_AT, FORMAT_VERSION, LOCKED};
 use dali2rust_domain::dali::db4b::record::{PortMode, SettingsWriter};
 use dali2rust_domain::dali::db4b::SETTINGS_BANK;
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, TransferOutcome};
@@ -19,7 +19,7 @@ fn settings(indicators: bool) -> Settings {
 }
 
 fn applied(generation: u16, record: &[u8; SETTINGS_BYTES]) -> SettingsHeader {
-    SettingsHeader { state: RecordState::Applied, generation, checksum: crc16(record) }
+    SettingsHeader { state: RecordState::Applied, lock: LOCKED, generation, checksum: crc16(record) }
 }
 
 fn bank(header: SettingsHeader, record: &[u8; SETTINGS_BYTES]) -> Vec<Option<u8>> {
@@ -109,6 +109,15 @@ fn a_record_the_registry_holds_costs_only_the_header() {
         let (outcome, _) = read(bank(header, record.bytes()), Some(&stale));
         assert_eq!(outcome, Ok(whole(header, record)), "{stale:?}");
     }
+}
+
+#[test]
+fn a_known_record_is_known_whatever_another_tool_has_staged_over_it() {
+    let record = settings(true);
+    let header = SettingsHeader { state: RecordState::Staged, ..applied(7, record.bytes()) };
+    let known = ButtonSettingsCopy { generation: 7, read_at_ms: 0, settings: record };
+    let (outcome, _) = read(bank(header, settings(false).bytes()), Some(&known));
+    assert_eq!(outcome, Ok(SettingsRead { header, changed: None }));
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use dali2rust_button_record::PortMode;
-use dali2rust_button_record::bank::{FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_LAST};
+use dali2rust_button_record::bank::{FORMAT_VERSION, SETTINGS_AT, SETTINGS_LAST, UNLOCKED};
 pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
 pub use dali2rust_button_record as record;
 pub use dali2rust_button_record::{Settings, SETTINGS_BYTES};
@@ -21,6 +21,7 @@ const GTIN_LEN: usize = 6;
 const VERSION_LEN: usize = 2;
 const SERIAL_LEN: usize = 8;
 pub const IDENTITY_LEN: usize = GTIN_LEN + VERSION_LEN + SERIAL_LEN + VERSION_LEN;
+pub type ButtonSerial = [u8; SERIAL_LEN];
 const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
 pub const HEADER_LEN: usize = 8;
 
@@ -67,6 +68,7 @@ impl RecordState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsHeader {
     pub state: RecordState,
+    pub lock: u8,
     pub generation: u16,
     pub checksum: u16,
 }
@@ -75,9 +77,10 @@ impl SettingsHeader {
     #[must_use]
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         match *bytes {
-            [SETTINGS_LAST, state, _, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low] => {
+            [SETTINGS_LAST, state, lock, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low] => {
                 Some(Self {
                     state: RecordState::of(state),
+                    lock,
                     generation: u16::from_be_bytes([generation_high, generation_low]),
                     checksum: u16::from_be_bytes([checksum_high, checksum_low]),
                 })
@@ -87,11 +90,16 @@ impl SettingsHeader {
     }
 
     #[must_use]
+    pub fn is_settled(&self) -> bool {
+        self.state == RecordState::Applied && self.lock != UNLOCKED
+    }
+
+    #[must_use]
     pub const fn to_bytes(self) -> [u8; HEADER_LEN] {
         let [generation_high, generation_low] = self.generation.to_be_bytes();
         let [checksum_high, checksum_low] = self.checksum.to_be_bytes();
         [
-            SETTINGS_LAST, self.state.code(), LOCKED, FORMAT_VERSION,
+            SETTINGS_LAST, self.state.code(), self.lock, FORMAT_VERSION,
             generation_high, generation_low, checksum_high, checksum_low,
         ]
     }

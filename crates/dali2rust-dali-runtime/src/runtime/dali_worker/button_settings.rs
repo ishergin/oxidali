@@ -6,16 +6,21 @@ use dali2rust_contracts::msg::{
     BusEventPayload, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsReadEvent,
     Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand,
 };
+use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{settings_chunks, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::button_status::end_unanswered;
-use super::event_setup::set_up_events;
+use super::dev103::publish_verdict;
+use super::event_setup::{set_up_events, EVENTS_NOT_SET_UP};
+use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
 use crate::runtime::executor::dev103_button_settings::{
     read_button_settings, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
 };
 
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
 const RECORD_INCOMPLETE: &str = "button_settings_incomplete";
+const ANOTHER_BUTTON: &str = "button_replaced";
 const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
 
 #[derive(Default)]
@@ -73,11 +78,36 @@ pub(super) fn handle_button_settings_write(
     job.close(recorded);
 }
 
+fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
+    if error.is_preempted() {
+        return error;
+    }
+    log::warn!("DALI worker: the settings are in force, their events are not set up: {}", error.message());
+    SemanticDaliError::OperationFailed(EVENTS_NOT_SET_UP)
+}
+
 impl ButtonJob<'_> {
     fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let read = read_button_settings(controller, self.short_address, known.as_ref())?;
+        if read.changed.is_some() && !self.is_the_known_button(controller)? {
+            self.identify_again(controller)?;
+            return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
+        }
         Ok(self.tell(read.header, read.changed.as_ref()))
+    }
+
+    fn is_the_known_button(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
+        Ok(known.is_none() || known == read_serial(controller, self.short_address)?)
+    }
+
+    fn identify_again(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
+        let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
+        recognise_buttons(controller, &[self.short_address], &mut |short_address, verdict| {
+            let device = (self.registry_adapter_id, short_address);
+            publish_verdict(publisher, (adapter_id, self.correlation_id), device, verdict, counters);
+        })
     }
 
     #[inline(never)]
@@ -92,10 +122,16 @@ impl ButtonJob<'_> {
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write)?;
         let mut recorded = self.tell(written.header, Some(wanted));
-        if known.is_none_or(|known| known.settings.port_mode() != wanted.port_mode()) {
-            recorded &= set_up_events(controller, self)?;
+        if !self.events_are_set_up(known.as_ref(), wanted.port_mode()) {
+            recorded &= set_up_events(controller, self).map_err(as_events_not_set_up)?;
         }
         if written.locked { Ok(recorded) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+    }
+
+    fn events_are_set_up(&self, known: Option<&ButtonSettingsCopy>, mode: PortMode) -> bool {
+        let same_keys = known.is_some_and(|known| known.settings.port_mode() == mode);
+        let (adapter_id, short_address) = (self.registry_adapter_id, self.short_address);
+        same_keys && self.env.read_port.events_are_set_up(adapter_id, short_address, mode.instances() as u8)
     }
 
     pub(super) fn tell(&self, header: SettingsHeader, settings: Option<&Settings>) -> bool {

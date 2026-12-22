@@ -7,6 +7,8 @@ use super::button_settings::ButtonJob;
 use super::dev103::{configured_event_base, publish_scanned_device};
 use crate::runtime::executor::dev103::{ensure_event_scheme, read_control_device};
 
+pub(super) const EVENTS_NOT_SET_UP: &str = "button_events_not_set_up";
+
 pub(super) fn handle_event_setup(
     controller: &mut impl DaliApplicationController,
     env: &WorkerEnv<'_>,
@@ -29,10 +31,10 @@ pub(super) fn set_up_events(
     let WorkerEnv { publisher, adapter_id, counters, .. } = *job.env;
     publish_scanned_device(publisher, adapter_id, job.correlation_id, job.registry_adapter_id, &device, counters);
     let mut recorded = true;
-    for (number, _) in &device.instances {
+    for number in 0..device.instance_count {
         controller.step_boundary();
-        ensure_event_scheme(controller, job.short_address, *number, EventScheme::DeviceInstance)?;
-        let mut told = configured_event_base(job.registry_adapter_id, job.short_address, *number);
+        ensure_event_scheme(controller, job.short_address, number, EventScheme::DeviceInstance)?;
+        let mut told = configured_event_base(job.registry_adapter_id, job.short_address, number);
         told.event_scheme = Some(EventScheme::DeviceInstance.code());
         recorded &= job.publish(told.into());
     }

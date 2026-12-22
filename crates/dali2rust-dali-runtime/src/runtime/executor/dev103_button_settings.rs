@@ -29,14 +29,13 @@ pub fn read_button_settings(
     known: Option<&ButtonSettingsCopy>,
 ) -> Result<SettingsRead, SemanticDaliError> {
     let holder = BankHolder::Device(Device103Address::Short(short_address));
-    let known = known.map(|copy| (copy.generation, copy.checksum()));
     let mut before = header(controller, holder)?;
     for _ in 0..READ_ATTEMPTS {
+        if known.is_some_and(|known| is_copy_of(known, &before)) {
+            return Ok(SettingsRead { header: before, changed: None });
+        }
         if before.state != RecordState::Applied {
             return Err(SemanticDaliError::Conflict(RECORD_IN_CHANGE));
-        }
-        if known == Some((before.generation, before.checksum)) {
-            return Ok(SettingsRead { header: before, changed: None });
         }
         let record = read_record(controller, holder)?;
         let after = header(controller, holder)?;
@@ -47,6 +46,10 @@ pub fn read_button_settings(
         before = after;
     }
     Err(SemanticDaliError::Conflict(RECORD_IN_CHANGE))
+}
+
+fn is_copy_of(known: &ButtonSettingsCopy, header: &SettingsHeader) -> bool {
+    (known.generation, known.checksum()) == (header.generation, header.checksum)
 }
 
 fn header(

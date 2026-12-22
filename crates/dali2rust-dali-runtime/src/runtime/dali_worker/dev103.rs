@@ -83,7 +83,7 @@ fn close_scan(
     }
 }
 
-fn publish_verdict(
+pub(super) fn publish_verdict(
     publisher: &BusPublisher,
     (adapter_id, correlation_id): (BusId, u64),
     (registry_adapter_id, short_address): (u8, u8),

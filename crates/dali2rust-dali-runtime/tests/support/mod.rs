@@ -23,6 +23,7 @@ use dali2rust_domain::dali::banks::IdentityRead;
 use dali2rust_domain::dali::pres::command::DaliCommand;
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
+use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::registry::{
     AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
@@ -393,6 +394,14 @@ impl RegistryReadPort for ReadPortDouble {
 
     fn button_settings(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSettingsCopy> {
         None
+    }
+
+    fn button_serial(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSerial> {
+        None
+    }
+
+    fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
+        false
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {

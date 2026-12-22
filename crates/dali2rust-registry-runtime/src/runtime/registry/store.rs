@@ -7,6 +7,7 @@ use dali2rust_bsp::psram::PsramBox;
 use dali2rust_bsp::unix_clock::unix_wall_clock_millis;
 use dali2rust_contracts::msg::fixed_text_64;
 use dali2rust_domain::dali::banks::IdentityRead;
+use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::registry::{ButtonSettingsCopy, HaInputInstanceView, RegistryReadPort};
 use dali2rust_platform::arbitration::AnswerInputs;
 
@@ -843,6 +844,15 @@ impl RegistryReadPort for RegistryStore {
 
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsCopy> {
         self.input_device_button_settings(adapter_id, short_address)
+    }
+
+    fn button_serial(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSerial> {
+        self.input_device_button(adapter_id, short_address).map(|button| button.identity.serial)
+    }
+
+    fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool {
+        let inner = self.read_inner();
+        inner.input_devices.get(&(adapter_id, short_address)).is_some_and(|device| device.reports_events_of(instances))
     }
 
     fn physical_device_identity(&self, adapter_id: u8, short_address: u8) -> IdentityRead {

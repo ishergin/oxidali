@@ -1,3 +1,4 @@
+use super::record::bank::LOCKED;
 use super::record::{Condition, Gesture, NewAction, PortMode, SettingsWriter, Source, Step, Target};
 use super::*;
 
@@ -5,7 +6,7 @@ const IDENTITY_BYTES: [u8; IDENTITY_LEN] =
     [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30, 1, 2, 0xDB, 0x4B, 3, 4, 5, 6, 7, 8, 4, 1];
 const SERIAL_AT: usize = GTIN_LEN + VERSION_LEN;
 const APPLIED: SettingsHeader =
-    SettingsHeader { state: RecordState::Applied, generation: 0x0107, checksum: 0xABCD };
+    SettingsHeader { state: RecordState::Applied, lock: LOCKED, generation: 0x0107, checksum: 0xABCD };
 
 #[test]
 fn crc16_matches_both_vectors_of_the_standard() {
@@ -31,6 +32,15 @@ fn every_state_the_button_names_is_told_apart_from_one_nobody_read() {
         let header = SettingsHeader { state, ..APPLIED };
         assert_eq!(SettingsHeader::parse(&header.to_bytes()), Some(header));
     }
+}
+
+#[test]
+fn a_bank_is_settled_only_when_it_is_locked_with_nothing_staged() {
+    assert!(APPLIED.is_settled());
+    assert!(!SettingsHeader { lock: UNLOCKED, ..APPLIED }.is_settled());
+    assert!(!SettingsHeader { state: RecordState::Staged, ..APPLIED }.is_settled());
+    let opened = [0xFB, 0, 0x55, 2, 0x01, 0x07, 0xAB, 0xCD];
+    assert_eq!(SettingsHeader::parse(&opened), Some(SettingsHeader { lock: UNLOCKED, ..APPLIED }));
 }
 
 #[test]
