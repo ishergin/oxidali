@@ -14,6 +14,7 @@ The `device` image: a Part 103 control device with push buttons, an optional enc
 | Registers, interrupts, watchdog | [button_stm32.c](button_stm32.c), [app_stm32.c](app_stm32.c), [app_store.c](app_store.c), [flash_stm32.c](flash_stm32.c), [nv_stm32.c](nv_stm32.c) | C |
 | Bootloader | [boot_stm32.c](boot_stm32.c), [boot.c](boot.c), [boot_store.c](boot_store.c) | C |
 | Host simulation of several buttons, lamps, a controller and a phone on one bus | `crates/dali2rust-button-sim` | Rust around the same C files |
+| The controller's composed stack and the button's firmware on one simulated bus | `tests/dali2rust-bdd/src/button_wire.rs`, `features/button/controller.feature` | Rust |
 
 The simulator compiles the link layer and the portable glue of the device. Only the register files differ, and the emulator runs those.
 

@@ -13,14 +13,14 @@ use dali2rust_button_sim::phone::Outcome;
 use super::button_plan::{Mapping, Plan};
 use crate::DaliWorld;
 
-const MILLISECOND: u64 = 1_000;
+pub(super) const MILLISECOND: u64 = 1_000;
 pub(super) const SECOND: u64 = 1_000 * MILLISECOND;
 // IEC 62386-101 Table 22
 const TRANSACTION_GAP: std::ops::RangeInclusive<u64> = 13_500..=14_700;
 const FORWARD_16: u8 = 16;
 const BACKWARD: u8 = 8;
 const START: u64 = SECOND;
-const REST: u64 = SECOND;
+pub(super) const REST: u64 = SECOND;
 const BLINK_SAMPLE: u64 = 100 * MILLISECOND;
 const BLINK_SAMPLES: usize = 20;
 const FACTORY_VERSION: [u8; 2] = [1, 0];
@@ -39,7 +39,7 @@ const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
 
 #[derive(Debug)]
 pub struct ButtonRig {
-    pub(super) bus: Bus,
+    pub(crate) bus: Bus,
     addresses: BTreeMap<u8, usize>,
     plans: BTreeMap<u8, Plan>,
     supervision: Option<u64>,
@@ -167,7 +167,7 @@ impl ButtonRig {
             .collect()
     }
 
-    fn take_button_frames(&mut self) -> Vec<String> {
+    pub(super) fn take_button_frames(&mut self) -> Vec<String> {
         let frames = self.button_frames();
         self.checked = self.bus.heard.len();
         frames
@@ -202,7 +202,7 @@ fn numbers(text: &str) -> Vec<u8> {
     text.split([',', ' ']).filter(|part| !part.is_empty()).map(|part| part.parse().expect("a number")).collect()
 }
 
-fn frames(text: &str) -> Vec<String> {
+pub(super) fn frames(text: &str) -> Vec<String> {
     text.split(',').map(|frame| frame.trim().to_string()).filter(|frame| !frame.is_empty()).collect()
 }
 
@@ -214,7 +214,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -228,7 +228,7 @@ async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     world.button = Some(rig);
 }
 
-// BTN-010 BTN-013
+// BTN-010 BTN-013 BTN-075
 #[given(regex = r"^a DALI bus with (\d+) buttons without addresses$")]
 async fn new_buttons(world: &mut DaliWorld, count: usize) {
     let mut rig = ButtonRig::new();
@@ -456,7 +456,7 @@ async fn primary_group(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
     rig(world).configure(address, key - 1, 0x64, group);
 }
 
-// BTN-002 BTN-004 BTN-011
+// BTN-002 BTN-004 BTN-011 BTN-077
 #[given(regex = r"^key (\d) of button (\d+) uses event scheme (\d)$")]
 async fn event_scheme(world: &mut DaliWorld, key: u8, address: u8, scheme: u8) {
     rig(world).configure(address, key - 1, 0x67, scheme);
@@ -558,7 +558,7 @@ async fn port_mode(world: &mut DaliWorld, address: u8, mode: u8) {
     rig(world).plan(address, |plan| plan.mode = PortMode::from_byte(mode).expect("a port mode"));
 }
 
-// BTN-040 BTN-041 BTN-042 BTN-043
+// BTN-040 BTN-041 BTN-042 BTN-043 BTN-081
 #[given(regex = r"^button (\d+) has indicators fitted$")]
 async fn indicators(world: &mut DaliWorld, address: u8) {
     rig(world).plan(address, |plan| plan.indicators = true);
@@ -604,7 +604,7 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080
 #[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);
@@ -615,7 +615,7 @@ async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080
 #[given(regex = r"^button (\d+) asks the controllers of device group (\d+)$")]
 async fn asks_group(world: &mut DaliWorld, address: u8, group: u8) {
     rig(world).plan(address, |plan| plan.group = Some(group));
@@ -628,7 +628,7 @@ async fn controllers_present(world: &mut DaliWorld, count: usize, group: u8) {
     rig(world).bus.controllers = vec![group; count];
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080
 #[given(regex = r"^key (\d) of button (\d+) toggles group (\d+)$")]
 async fn toggles(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
     rig(world).plan(address, |plan| plan.map(Mapping::toggle(key - 1, Target::Group(group))));

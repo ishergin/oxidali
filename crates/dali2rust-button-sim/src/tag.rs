@@ -38,6 +38,9 @@ pub struct TagIo {
     data: *mut u8,
 }
 
+// SAFETY: the buffer it points into belongs to the same button and moves with it.
+unsafe impl Send for TagIo {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     None,
