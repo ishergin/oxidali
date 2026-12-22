@@ -7,12 +7,19 @@ import shutil
 from pathlib import Path
 
 import emulate
-from emulate import HERE, MSI_HZ, Speed, board, honest_mips, platform_text, renode, verify_speed, words
+from cycle_budget import STORE, source_constant
+from emulate import HERE, MSI_HZ, PERMITTED, Speed, board, honest_mips, platform_text, renode, verify_speed, words
 from emulate_tx import PLATFORM_FIXTURE, device_edges, echo, verify_press
 
 TEST_FRAMES = ((0x000000, 24), (0x010000, 24), (0x00FF, 16))
 FOREIGN_HALF_US = 333.4
 START_INSTRUCTIONS = 108_000
+PULSE_S, SETTLED_S, PROVISIONED_S = 0.001, 0.934, 1.
+FRAMES_S = (0.055, 0.078, 0.136)
+US_PER_S = 1e6
+FRESH_MS = source_constant("STORE_FRESH_US", STORE) / 1000
+CONVERSION_MS = 1.
+REFERENCE_FAULT_S = (0.055, 0.078)
 FACTORY_REGISTER = 0x1ff80078
 VREF_FACTORY = 1650
 CLOCK_REGISTERS = (0x40021050, 0x40021004, 0x40007000, 0x40021000,
@@ -45,6 +52,11 @@ def start_s(speed):
     return START_INSTRUCTIONS / (speed.mips * 1e6)
 
 
+def frames_ms(speed, phase_s, separate):
+    traffic = start_s(speed) + PULSE_S + SETTLED_S + (PROVISIONED_S if separate else 0.) + phase_s
+    return [round((traffic + at) * 1e3, 3) for at in FRAMES_S]
+
+
 def initialize(image, speed, trace):
     yield "include @load_fixture.cs"
     yield "include @EmulatorEcho.cs"
@@ -74,11 +86,16 @@ def read_words(addresses):
     return [f"sysbus ReadDoubleWord 0x{x:x}" for x in addresses]
 
 
-def latency_hooks():
-    yield ('sysbus AddWatchpointHook 0x40000034 DoubleWord Read '
-           '"print(\'CTREAD %d\'%cpu.GetMachine().SystemBus.ReadDoubleWord(0x40000024))"')
-    yield ('sysbus AddWatchpointHook 0x40012440 DoubleWord Read '
-           '"print(\'ADCREAD %0.9f\'%cpu.GetMachine().ElapsedVirtualTime.TimeElapsed.TotalSeconds)"')
+def latency_hook():
+    return ('sysbus AddWatchpointHook 0x40000034 DoubleWord Read '
+            '"print(\'CTREAD %d\'%cpu.GetMachine().SystemBus.ReadDoubleWord(0x40000024))"')
+
+
+def supply_hooks(image):
+    now = "cpu.GetMachine().ElapsedVirtualTime.TimeElapsed.TotalSeconds"
+    yield f'sysbus AddWatchpointHook 0x40012440 DoubleWord Read "print(\'ADCREAD %0.9f\'%{now})"'
+    yield (f'sysbus AddWatchpointHook 0x{image.status[PERMITTED]:x} DoubleWord Write '
+           f'"print(\'PERMIT %0.9f %d\'%({now},value))"')
 
 
 def after_provision(actual):
@@ -87,35 +104,44 @@ def after_provision(actual):
     return actual[3:]
 
 
-def monitor(image, speed, trace, smoke=False, latency=False, separate=False):
+def stimulus(speed, phase_s):
+    press, first, second, third = (at + phase_s for at in (0., *FRAMES_S))
+    events = ((press, "sysbus.gpioPortB OnGPIO 12 false"),
+              (REFERENCE_FAULT_S[0], "sysbus.timer21 ClockSpan 7000"),
+              (first, foreign(TEST_FRAMES[0])),
+              (REFERENCE_FAULT_S[1], f"sysbus.timer21 ClockSpan {round(speed.clock_hz / 512)}"),
+              (second, foreign(TEST_FRAMES[1])),
+              (third, "sysbus.gpioPortB OnGPIO 12 true"),
+              (third, foreign(TEST_FRAMES[2])))
+    now = 0.
+    for at, command in sorted(events, key=lambda event: event[0]):
+        if at > now:
+            yield speed.run_for(at - now)
+            now = at
+        yield command
+    yield speed.run_for(0.185)
+
+
+def monitor(image, speed, trace, smoke=False, latency=False, separate=False, phase_s=0.):
     yield from initialize(image, speed, trace)
     if latency:
-        yield from latency_hooks()
+        yield latency_hook()
     if smoke:
         yield speed.run_for(start_s(speed))
         yield from read_words(read_registers(image, 0))
         yield from read_words(CLOCK_REGISTERS)
         return
+    yield from supply_hooks(image)
     yield speed.run_for(start_s(speed))
     yield "sysbus.db4bEcho Peer true"
-    yield speed.run_for(0.001)
+    yield speed.run_for(PULSE_S)
     yield "sysbus.db4bEcho Peer false"
-    yield speed.run_for(0.934)
+    yield speed.run_for(SETTLED_S)
     if separate:
-        yield speed.run_for(1.)
+        yield speed.run_for(PROVISIONED_S)
         yield from read_words(read_registers(image, 0)[-2:])
         yield "sysbus.i2c1 TextLength"
-    yield "sysbus.gpioPortB OnGPIO 12 false"
-    yield speed.run_for(0.055)
-    yield "sysbus.timer21 ClockSpan 7000"
-    yield foreign(TEST_FRAMES[0])
-    yield speed.run_for(0.023)
-    yield f"sysbus.timer21 ClockSpan {round(speed.clock_hz / 512)}"
-    yield foreign(TEST_FRAMES[1])
-    yield speed.run_for(0.058)
-    yield "sysbus.gpioPortB OnGPIO 12 true"
-    yield foreign(TEST_FRAMES[2])
-    yield speed.run_for(0.185)
+    yield from stimulus(speed, phase_s)
     yield from read_words(read_registers(image, len(TEST_FRAMES)))
     for name in ("sysbus.adc1 Samples", "sysbus.timer21 Captures", "sysbus.timer21 Misses",
                  "sysbus.i2c1 WireBytes", "sysbus.i2c1 Writes", "sysbus.i2c1 TextLength",
@@ -129,6 +155,28 @@ def build(work, provision=True):
     for source in ("load_fixture.cs", "EmulatorEcho.cs"):
         shutil.copyfile(HERE / source, work / source)
     return image
+
+
+def supply(stdout, dilation):
+    stamps = [float(at) * dilation * 1e3 for at in re.findall(r"^ADCREAD (\d+\.\d+)$", stdout, re.M)]
+    pairs = list(zip(stamps[::2], stamps[1::2]))
+    if len(pairs) < 2 or max(last - first for first, last in pairs) >= CONVERSION_MS:
+        raise ValueError(f"no whole STORE samples in the log: {len(stamps)} converter reads")
+    gates = [int(value) for value in re.findall(r"^PERMIT \d+\.\d+ (\d+)$", stdout, re.M)]
+    if 1 not in gates:
+        raise ValueError("the log never shows the transmit gate open")
+    gaps = [after - before for (_, before), (_, after) in zip(pairs, pairs[1:])]
+    opened = gates[gates.index(1):]
+    return max(gaps), sum(before and not after for before, after in zip(opened, opened[1:]))
+
+
+def verify_supply(stdout, dilation):
+    gap_ms, closures = supply(stdout, dilation)
+    if gap_ms >= FRESH_MS or closures:
+        raise ValueError(f"STORE sample {gap_ms:.3f} ms old of {FRESH_MS:.0f}, transmit gate closed {closures} times")
+    print(f"STORE samples at most {gap_ms:.3f} ms apart, limit {FRESH_MS:.0f} ms; the transmit gate stayed open",
+          flush=True)
+    return gap_ms
 
 
 def validate(actual, speed, provision=True):
@@ -160,39 +208,56 @@ def validate_clock(actual):
         raise ValueError(f"voltage, prescaler or flash configuration: {actual}")
 
 
-def run(args, speed):
-    work = args.out / args.name
+def prepare(work, platform, speed, provision, separate=False, phase_s=0., **metadata):
     work.mkdir(parents=True, exist_ok=True)
-    image = build(work, not args.dali_only)
-    metadata = dict(clock_hz=speed.clock_hz, mips=speed.mips, dilation=speed.dilation,
-                    nfc_provision=not args.dali_only, latency=args.latency, after_provision=args.after_provision,
-                    binary_sha256=hashlib.sha256((work/"application.bin").read_bytes()).hexdigest())
+    image = build(work, provision)
+    metadata |= dict(clock_hz=speed.clock_hz, mips=speed.mips, dilation=speed.dilation, nfc_provision=provision,
+                     frames_ms=frames_ms(speed, phase_s, separate),
+                     binary_sha256=hashlib.sha256((work/"application.bin").read_bytes()).hexdigest())
     (work/"run.json").write_text(json.dumps(metadata, indent=2)+"\n")
-    verify_speed(work, args.platform, speed)
-    (work / "platform.repl").write_text(fixture_platform(args.platform, speed))
-    trace = work / "load.trace" if args.trace else None
-    commands = list(monitor(image, speed, trace, args.smoke, args.latency, args.after_provision))
-    print(f"Running {args.name} at {speed}, clock {speed.clock_hz} Hz", flush=True)
+    verify_speed(work, platform, speed)
+    (work / "platform.repl").write_text(fixture_platform(platform, speed))
+    return image
+
+
+def emulated(work, commands):
     result = renode(work, commands)
     (work / "monitor.log").write_text(result.stdout)
     if result.returncode or "There was an error executing command" in result.stdout or "Python runtime error" in result.stdout:
         raise SystemExit(result.stdout)
-    actual = words(result.stdout)
+    return result.stdout
+
+
+def verify_traffic(work, stdout, actual, speed, provision):
+    edges = device_edges(stdout, speed)
+    with (work / "pa1_edges.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("bus_us", "pa1"))
+        writer.writerows((round(at, 3), int(level)) for at, level in edges)
+    status = validate(actual, speed, provision)
+    verify_press(edges)
+    return status
+
+
+def run(args, speed):
+    work, provision = args.out / args.name, not args.dali_only
+    image = prepare(work, args.platform, speed, provision, args.after_provision, args.phase / US_PER_S,
+                    latency=args.latency)
+    trace = work / "load.trace" if args.trace else None
+    print(f"Running {args.name} at {speed}, clock {speed.clock_hz} Hz", flush=True)
+    stdout = emulated(work, monitor(image, speed, trace, args.smoke, args.latency, args.after_provision,
+                                    args.phase / US_PER_S))
+    actual = words(stdout)
     print(f"MMIO / RAM reads: {actual}", flush=True)
     if args.after_provision:
         actual = after_provision(actual)
     if args.smoke:
         validate_clock(actual[-len(CLOCK_REGISTERS):])
-    else:
-        edges = device_edges(result.stdout, speed)
-        with (work / "pa1_edges.csv").open("w", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(("bus_us", "pa1"))
-            writer.writerows((round(at, 3), int(level)) for at, level in edges)
-        status = validate(actual, speed, not args.dali_only)
-        verify_press(edges)
-        print(f"PASS: TX, RX history, STORE {status[2]} mV, span {status[1]}, NFC requests {status[5]}", flush=True)
-    return result.stdout
+        return stdout
+    status = verify_traffic(work, stdout, actual, speed, provision)
+    verify_supply(stdout, speed.dilation)
+    print(f"PASS: TX, RX history, STORE {status[2]} mV, span {status[1]}, NFC requests {status[5]}", flush=True)
+    return stdout
 
 
 def main():
@@ -204,6 +269,7 @@ def main():
     parser.add_argument("--mips", type=float)
     parser.add_argument("--dali-only", action="store_true")
     parser.add_argument("--after-provision", action="store_true")
+    parser.add_argument("--phase", type=float, default=0., help="delay of the bus traffic in microseconds")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--trace", action="store_true")
     parser.add_argument("--latency", action="store_true")

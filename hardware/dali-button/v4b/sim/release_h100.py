@@ -210,7 +210,7 @@ def supplementary(root, dest):
     for clock in (4194304, 3788800):
         folder = root/f"dali-{clock}"
         summary = json.loads((folder/"cycle_summary.json").read_text())
-        if summary["clock_hz"] != clock or summary["i2c_byte_accesses"] or summary["adc_max_pair_gap_ms_approx"] >= 20:
+        if summary["clock_hz"] != clock or summary["i2c_byte_accesses"] or not summary["adc_freshness_ok"]:
             raise ValueError("standalone DALI coverage")
         if min(numbers(table(folder/"power.csv",4),"rail_min")) < 3:
             raise ValueError("standalone DALI power")

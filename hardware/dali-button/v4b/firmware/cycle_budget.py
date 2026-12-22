@@ -11,7 +11,7 @@ EXCEPTION_EXIT_CYCLES = 13
 LOAD_LIMIT = 0.9
 EDGE_HANDLER = "timer_irq"
 DEFERRED_HANDLER = "wire_service"
-HANDLERS = (EDGE_HANDLER, DEFERRED_HANDLER)
+HANDLERS = (EDGE_HANDLER, "reference_irq", "sampler_irq", DEFERRED_HANDLER)
 CAPTURE = "capture_edge"
 COMPARE = "tx_compare"
 DEADLINE = "wire_deadline"
@@ -21,6 +21,7 @@ TIMER_WRAP = 1 << 16
 TIMER_COMPARES = (0x40000038, 0x4000003C, 0x40000040)
 TRACE_PC = re.compile(r"^(?:Couldn't disassemble opcode at PC )?0x([0-9A-Fa-f]+)")
 TRACE_IO = re.compile(r"^MemoryIO(Read|Write) with address 0x([0-9A-Fa-f]+), value 0x([0-9A-Fa-f]+)")
+LOCAL_JUMP = re.compile(r"<(.+)\+0x[0-9a-f]+>")
 LISTING = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{4} )+)\s*(\S+)\s*(.*)$")
 SYMBOL = re.compile(r"^([0-9a-f]+) <([^>]+)>:$")
 LOADS = ("ldr", "ldrb", "ldrh", "ldrsb", "ldrsh", "str", "strb", "strh")
@@ -43,10 +44,12 @@ CHECK_US = source_constant("CHECK_US")
 LATE_US = source_constant("LATE_US")
 RX_HALF_MIN_US = source_constant("RX_HALF_MIN")
 RX_STOP_US = source_constant("RX_STOP_US")
+EVENT_COUNT = source_constant("EVENT_COUNT", HERE / "src/mcu/edges.rs")
+LOAD_WINDOW_US = EVENT_COUNT * RX_HALF_MIN_US
 
 
-def cycles_in(us):
-    return int(us * MSI_HZ / 1e6)
+def cycles_in(us, clock_hz=MSI_HZ):
+    return int(us * clock_hz / 1e6)
 
 
 RESPONSE_BUDGET_CYCLES = min(cycles_in(RX_HALF_MIN_US), cycles_in(TX_HALF_US - LATE_US - CHECK_US))
@@ -66,6 +69,11 @@ class Invocation:
     depth: int = 0
     symbols: set = field(default_factory=set)
     captured: int | None = None
+    start: int = 0
+    dated: bool = False
+
+    def overlap(self, begin, end):
+        return max(0, min(self.start + self.cycles, end) - max(self.start, begin))
 
 
 @dataclass
@@ -74,7 +82,7 @@ class Clock:
     now: int = 0
 
     def read(self, value):
-        self.now += 0 if self.raw is None else (value - self.raw) % TIMER_WRAP
+        self.now = value if self.raw is None else self.now + (value - self.raw) % TIMER_WRAP
         self.raw = value
 
     def at(self, value):
@@ -91,16 +99,28 @@ class Measurement:
     lead: tuple = (0, TIMER_WRAP)
 
 
+def verify_local(instruction, function):
+    jump = LOCAL_JUMP.search(instruction.operands) if instruction.mnemonic == "bl" else None
+    if jump and jump[1] != function:
+        raise ValueError(f"{function} jumps with bl into the middle of {jump[1]}")
+
+
 def disassemble(elf):
     listing = subprocess.check_output(
         ["objdump", "-d", "--triple=thumbv6m-none-eabi", "--mcpu=cortex-m0plus", str(elf)], text=True)
+    return parse_listing(listing)
+
+
+def parse_listing(listing):
     code, symbols, current = {}, {}, None
     for line in listing.splitlines():
         if match := SYMBOL.match(line):
             current = match[2]
             symbols[current] = int(match[1], 16)
         elif (match := LISTING.match(line)) and current:
-            code[int(match[1], 16)] = (Instruction(len(match[2].split()) * 2, match[3], match[4]), current)
+            instruction = Instruction(len(match[2].split()) * 2, match[3], match[4])
+            verify_local(instruction, current)
+            code[int(match[1], 16)] = (instruction, current)
     return code, symbols
 
 
@@ -129,7 +149,7 @@ def cost(instruction, address, next_address):
 
 
 def calls(instruction):
-    return instruction.mnemonic in ("bl", "blx") and "+0x" not in instruction.operands
+    return instruction.mnemonic in ("bl", "blx") and not LOCAL_JUMP.search(instruction.operands)
 
 
 def returns(instruction):
@@ -152,11 +172,25 @@ def steps(trace):
         yield address, accesses
 
 
-def account(active, finished, instruction, symbol, spent, captured):
+def observe(clock, accesses):
+    captured, now = None, None
+    for direction, target, value in accesses:
+        if direction == "Read" and target == TIMER_COUNTER:
+            clock.read(value)
+            now = clock.now
+        elif direction == "Read" and target == TIMER_CAPTURE:
+            captured = now = clock.at(value)
+    return captured, now
+
+
+def account(active, finished, instruction, symbol, spent, seen):
+    captured, now = seen
     current = active[-1]
     current.cycles += spent
     if captured is not None and current.captured is None:
         current.captured = captured
+    if now is not None and not current.dated:
+        current.start, current.dated = now, True
     current.symbols.add(symbol)
     if calls(instruction):
         current.depth += 1
@@ -179,17 +213,12 @@ def measure(elf, trace):
         if address not in code and not active:
             continue
         if address in entries:
-            active.append(Invocation(entries[address]))
+            active.append(Invocation(entries[address], start=clock.now))
         instruction, symbol = code[address]
         spent = cost(instruction, address, following)
-        captured = None
-        for direction, target, value in accesses:
-            if direction == "Read" and target == TIMER_COUNTER:
-                clock.read(value)
-            elif direction == "Read" and target == TIMER_CAPTURE:
-                captured = clock.at(value)
+        seen = observe(clock, accesses)
         if active:
-            account(active, result.invocations, instruction, symbol, spent, captured)
+            account(active, result.invocations, instruction, symbol, spent, seen)
         if instruction.mnemonic == "cpsid":
             masked, since_counter = 0, None
         elif instruction.mnemonic == "cpsie" and masked is not None:
@@ -226,21 +255,21 @@ def microseconds(cycles):
     return cycles * 1e6 / MSI_HZ
 
 
-def frames(invocations):
+def frames(invocations, clock_hz=MSI_HZ):
     captures = [(i, invocation.captured) for i, invocation in enumerate(invocations)
                 if invocation.captured is not None]
     frame = captures[:1]
     for capture in captures[1:]:
-        if capture[1] - frame[-1][1] > cycles_in(RX_STOP_US):
+        if capture[1] - frame[-1][1] > cycles_in(RX_STOP_US, clock_hz):
             yield frame
             frame = []
         frame.append(capture)
-    if len(frame) > 1:
+    if frame:
         yield frame
 
 
-def classified(invocations):
-    for frame in frames(invocations):
+def classified(invocations, clock_hz=MSI_HZ):
+    for frame in frames(invocations, clock_hz):
         first, last = frame[0][0], frame[-1][0]
         yield frame, any(COMPARE in invocation.symbols for invocation in invocations[first:last + 1])
 
@@ -250,16 +279,26 @@ def transmitting(invocations):
             for index in range(frame[0][0], frame[-1][0] + 1)}
 
 
-def load(invocations, transmit):
+def receive_load(invocations, clock_hz=MSI_HZ):
     worst, edges = 0.0, 0
-    for frame, sent in classified(invocations):
-        if len(frame) < 2 or sent != transmit:
+    for frame, sent in classified(invocations, clock_hz):
+        if len(frame) < 2 or sent:
             continue
-        shortest = (len(frame) - 1) * cycles_in(RX_HALF_MIN_US)
-        span = frame[-1][1] - frame[0][1] if transmit else min(frame[-1][1] - frame[0][1], shortest)
+        span = min(frame[-1][1] - frame[0][1], (len(frame) - 1) * cycles_in(RX_HALF_MIN_US, clock_hz))
         busy = sum(invocation.cycles for invocation in invocations[frame[0][0]:frame[-1][0]])
         if busy / span > worst:
             worst, edges = busy / span, len(frame)
+    return worst, edges
+
+
+def transmit_load(invocations, clock_hz=MSI_HZ):
+    window = cycles_in(LOAD_WINDOW_US, clock_hz)
+    worst, edges = 0.0, 0
+    for frame, sent in classified(invocations, clock_hz):
+        for _, begin in frame if sent else ():
+            share = sum(invocation.overlap(begin, begin + window) for invocation in invocations) / window
+            if share > worst:
+                worst, edges = share, sum(begin <= at < begin + window for _, at in frame)
     return worst, edges
 
 
@@ -279,21 +318,23 @@ def report_trace(trace, failures):
         raise ValueError(f"{trace.stem} contains no transmit activity")
     worst = {}
     for index, invocation in enumerate(measured.invocations):
-        key = kind(invocation, index in sent) if invocation.handler == EDGE_HANDLER else DEFERRED_HANDLER
+        key = kind(invocation, index in sent) if invocation.handler == EDGE_HANDLER else invocation.handler
         cycles, count = worst.get(key, (0, 0))
         worst[key] = (max(cycles, invocation.cycles), count + 1)
     for name, (cycles, count) in sorted(worst.items()):
         print(f"{trace.stem} {name}: worst {cycles} cycles {microseconds(cycles):.1f} us over {count} entries")
-    edge = max((cycles for name, (cycles, _) in worst.items() if name != DEFERRED_HANDLER), default=0)
+    edge = max((cycles for name, (cycles, _) in worst.items() if name not in HANDLERS), default=0)
     response = edge + measured.masked
     check(failures, f"{trace.stem} response", response, RESPONSE_BUDGET_CYCLES,
           f"worst {EDGE_HANDLER} {edge} + masked {measured.masked} = {response} cycles "
           f"{microseconds(response):.1f} us")
-    for transmit, pace in ((True, "as sent"), (False, f"with every edge {RX_HALF_MIN_US} us apart")):
-        share, edges = load(measured.invocations, transmit)
+    for name, load, part in (
+            ("transmit", transmit_load, f"{LOAD_WINDOW_US} us from an edge"),
+            ("receive", receive_load, f"frame with every edge {RX_HALF_MIN_US} us apart")):
+        share, edges = load(measured.invocations)
         if edges:
-            check(failures, f"{trace.stem} {'transmit' if transmit else 'receive'} load", round(share, 3),
-                  LOAD_LIMIT, f"handlers take {share:.3f} of the busiest frame, {edges} edges {pace}")
+            check(failures, f"{trace.stem} {name} load", round(share, 3), LOAD_LIMIT,
+                  f"handlers take {share:.3f} of the busiest {part}, {edges} edges")
     spent, lead = measured.lead
     check(failures, f"{trace.stem} lead", spent, lead,
           f"tightest compare is written {spent} cycles after the counter read that set it {lead} ticks ahead")

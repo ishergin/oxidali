@@ -33,17 +33,17 @@ class ControllerTests(unittest.TestCase):
 
     def test_adc_cadence_and_sample_hold(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (37000, 1))
-        raw[3380:3400, 1] = 0
+        raw[3620:3640, 1] = 0
         raw[14300:14700, 1] = 0
         raw[24400:, 2] = 4095
         state = loopback.controller(self.binary, raw.tobytes())
-        self.assertEqual(state["adc"], [(3600, 7978), (14600, 0), (25600, 0), (36600, 0)])
+        self.assertEqual(state["adc"], [(3794, 7978), (14761, 0), (25728, 0), (36695, 0)])
 
     def test_adc_power_cycle(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (10000, 1))
         raw[3300:4000, 0] = 0
         state = loopback.controller(self.binary, raw.tobytes())
-        self.assertEqual(state["adc"], [(7600, 7978)])
+        self.assertEqual(state["adc"], [(7794, 7978)])
 
     def test_missing_arm_runs(self):
         with TemporaryDirectory() as workspace, patch.object(cycle_budget, "report_trace"):
@@ -55,6 +55,31 @@ class ControllerTests(unittest.TestCase):
         with patch.object(cycle_budget, "measure", return_value=cycle_budget.Measurement()):
             with self.assertRaisesRegex(ValueError, "TIM2"):
                 cycle_budget.report_trace(Path("rx-app.trace"), [])
+
+    def test_a_jump_into_another_function_is_rejected(self):
+        listing = ("08001000 <one>:\n 8001000: f000 f801     \tbl\t0x8001006 <one+0x6>\n"
+                   " 8001004: 4770         \tbx\tlr\n")
+        code, symbols = cycle_budget.parse_listing(listing)
+        self.assertEqual((symbols, code[0x8001000][1]), ({"one": 0x8001000}, "one"))
+        self.assertFalse(cycle_budget.calls(code[0x8001000][0]))
+        call = cycle_budget.parse_listing(listing.replace("<one+0x6>", "<two>"))[0][0x8001000][0]
+        self.assertTrue(cycle_budget.calls(call))
+        with self.assertRaisesRegex(ValueError, "middle of two"):
+            cycle_budget.parse_listing(listing.replace("<one+0x6>", "<two+0x6>"))
+
+    def invocations(self, count, gap, cycles):
+        start = [cycle_budget.Invocation("timer_irq", cycles, symbols={cycle_budget.COMPARE}, captured=index * gap,
+                                         start=index * gap, dated=True) for index in range(count)]
+        return [*start, cycle_budget.Invocation("wire_service", cycles, start=count * gap, dated=True)]
+
+    def test_transmit_load_of_a_fragment_counts_the_time_its_queue_covers(self):
+        window = cycle_budget.cycles_in(cycle_budget.LOAD_WINDOW_US)
+        half = cycle_budget.cycles_in(cycle_budget.TX_HALF_US)
+        share, edges = cycle_budget.transmit_load(self.invocations(2, half, 1500))
+        self.assertAlmostEqual(share, 3 * 1500 / window)
+        self.assertEqual(edges, 2)
+        share, _ = cycle_budget.transmit_load(self.invocations(40, half, round(.95 * half)))
+        self.assertGreater(share, cycle_budget.LOAD_LIMIT)
 
     def test_recharge_checks_every_received_frame(self):
         import emulate_tx as tx
@@ -89,15 +114,15 @@ class ControllerTests(unittest.TestCase):
         template = Path(self.folder.name) / "chip.repl"
         speed = speeds(MSI_HZ)[0]
         other = "timer3: Timers.STM32_Timer @ sysbus 0x40000400\n    frequency: 10000000\n"
-        template.write_text(other)
-        with self.assertRaises(ValueError):
-            platform_text(template, speed)
-        timer = other.replace("timer3", "timer2").replace("0400", "0000")
-        template.write_text(timer + other)
-        self.assertEqual(platform_text(template, speed), timer.replace("10000000", str(speed.timer_hz)) + other)
-        template.write_text(timer + timer)
-        with self.assertRaises(ValueError):
-            platform_text(template, speed)
+        clocked = [other.replace("timer3", name).replace("0400", base)
+                   for name, base in (("timer2", "0000"), ("timer6", "1000"))]
+        template.write_text("".join(clocked) + other)
+        scaled = "".join(clocked).replace("10000000", str(speed.timer_hz))
+        self.assertEqual(platform_text(template, speed), scaled + other)
+        for wrong in (other, clocked[0] + other, clocked[1] + other, "".join(clocked) + clocked[1]):
+            template.write_text(wrong)
+            with self.assertRaises(ValueError):
+                platform_text(template, speed)
 
     def test_scope_preserves_controller_events(self):
         records = [dict(event=k, time_us=str(t), value=str(v)) for k, t, v in

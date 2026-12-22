@@ -54,6 +54,7 @@ done
     "$py" load_emulate.py "$platform" --out "$out/load" --name after-provision --mips 2 --after-provision
     "$py" load_emulate.py "$platform" --out "$out/load" --name min-clock --clock 3788800 --trace
     "$py" load_measure.py "$out/load/min-clock" --clock 3788800 --out "$out/load/min-report"
+    "$py" load_sweep.py "$platform" --out "$out/sweep"
 )
 for test in fault thermal fault-surge fault-surge-inert pulse extra receiver; do
     "$py" hvcheck.py "$test" > "$out/hvcheck-$test.csv"

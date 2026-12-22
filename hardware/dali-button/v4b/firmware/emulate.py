@@ -26,6 +26,7 @@ RECEIVE_S = 0.005
 TIM2_DIER = 0x4000000C
 TIM2_SR = 0x40000010
 TIMER_IDLE_INTERRUPTS = 0x1B
+CLOCKED_TIMERS = (("timer2", 0x40000000), ("timer6", 0x40001000))
 PAD_CAPTURE = r"^(gpioPortA:[ \t]*\n)[ \t]+0 -> timer2@00[ \t]*\n"
 
 
@@ -59,10 +60,12 @@ def speeds(clock_hz):
 
 def platform_text(platform, speed, fixture=""):
     lines = [line for line in platform.read_text().splitlines() if "ApplySVD" not in line]
-    pattern = r"^(timer2:\s+Timers\.STM32_Timer @ sysbus 0x40000000[ \t]*\n[ \t]+frequency:[ \t]*)\d+[ \t]*$"
-    text, count = re.subn(pattern, lambda m: m[1] + str(speed.timer_hz), "\n".join(lines), flags=re.MULTILINE)
-    if count != 1:
-        raise ValueError(f"Expected one STM32 TIM2 clock at 0x40000000, got {count}")
+    text = "\n".join(lines)
+    for name, base in CLOCKED_TIMERS:
+        pattern = rf"^({name}:\s+Timers\.STM32_Timer @ sysbus 0x{base:x}[ \t]*\n[ \t]+frequency:[ \t]*)\d+[ \t]*$"
+        text, count = re.subn(pattern, lambda m: m[1] + str(speed.timer_hz), text, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"Expected one STM32 {name} clock at 0x{base:x}, got {count}")
     if fixture:
         text, count = re.subn(PAD_CAPTURE, r"\1", text, flags=re.MULTILINE)
         if count != 1:

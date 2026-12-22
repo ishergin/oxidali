@@ -24,6 +24,8 @@ STORE_DIP_AFTER_BREAK_US = 200
 STORE_RESTORE_AFTER_BREAK_US = 100000
 SHORT_FRAME = (0x01A0, 16)
 LONG_FRAME = (0x123456, 24)
+COLLISION_US = 624
+LATER_COLLISIONS = ((2636, 1), (3904, 1), (5172, 1), (8131, 1), (9108, 0), (11062, 1), (15947, 0), (19855, 1))
 PLATFORM_FIXTURE = """
 db4bEcho: Miscellaneous.Db4bEcho @ sysbus
     Rx -> gpioPortA@0
@@ -39,6 +41,8 @@ class Scenario:
     name: str
     description: str = ""
     collision: bool = False
+    collision_us: int = COLLISION_US
+    slow_too: bool = True
     recovery_frame: tuple = None
     recharge_frames: tuple = ()
     expected: tuple = (1, 0, 0, 0, 0)
@@ -59,6 +63,8 @@ SCENARIOS = (
     Scenario("busy-recharge", ", 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, "
              "retry only after the store recovers", collision=True, recharge_frames=(SHORT_FRAME, LONG_FRAME),
              expected=(1, 1, 0, 0, 0), run_s=0.2),
+    *(Scenario(f"tx-collision-{at}", f" after a collision {at} us into the frame", collision=True, collision_us=at,
+               expected=(1, 1, recovered, 0, 0), slow_too=False) for at, recovered in LATER_COLLISIONS),
 )
 
 
@@ -85,6 +91,7 @@ def monitor(image, speed, scenario, trace):
     yield speed.run_for(0.001)
     yield "sysbus.db4bEcho Peer false"
     yield speed.run_for(0.01)
+    yield f"sysbus.db4bEcho CollisionStartMicroseconds {scenario.collision_us}"
     yield f"sysbus.db4bEcho InjectCollision {str(scenario.collision).lower()}"
     if scenario.recovery_frame:
         yield foreign(scenario.recovery_frame, RECOVERY_FRAME_AFTER_BREAK_US)
@@ -203,4 +210,5 @@ if __name__ == "__main__":
             verify_speed(work, args.platform, speed)
             (work / "platform.repl").write_text(platform_text(args.platform, speed, PLATFORM_FIXTURE))
             for scenario in SCENARIOS:
-                verify(work, image, speed, scenario, trace if index == 0 else None)
+                if index == 0 or scenario.slow_too:
+                    verify(work, image, speed, scenario, trace if index == 0 else None)
