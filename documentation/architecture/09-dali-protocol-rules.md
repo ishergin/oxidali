@@ -46,11 +46,11 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   `memory_luminaire` write is `Attended` like `write-attributes`: a Home Assistant or HCL
   light command waits for all of it, as yielding between text stages empties the field.
 - `YieldGranularity` says where a sequence may stop: `Frame` for reads and the
-  bus-health probe, `Step` for
-  configuration writes (`write-attributes`, Part 103 instance and feedback configuration)
-  at a confirmed DTR → SET → read-back boundary and for the bank 1 `memory_luminaire` write
-  between lock sessions, for a button's settings between units, `Never` for discovery, commissioning and other units whose
-  interruption leaves gear half-programmed. A sequence that must not stop inside a span
+  bus-health probe; `Step` for configuration writes (`write-attributes`, Part 103
+  configuration) at a DTR → SET → read-back boundary, the bank 1 `memory_luminaire` write
+  between lock sessions, a button's settings between units and the arbitration probe between
+  questions; `Never` for discovery, commissioning and units whose interruption leaves gear
+  half-programmed. A sequence that must not stop inside a span
   runs it in `controller.step`, which narrows any lease to `Step` for the span and makes
   its start the span's only boundary. Nothing inside marks another: no nested `step`, no
   `step_boundary`, so no memory-bank read, whose every chunk marks one.

@@ -82,7 +82,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
+.toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
   border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
 .toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
   background: var(--text-faint); }
@@ -183,7 +183,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
       <div class="srow">
         <div class="lbl">
           <div class="n">Probe interval, ms</div>
-          <div class="d">How often a standby asks the segment whether it still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus.</div>
+          <div class="d">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus.</div>
         </div>
         <div class="ctl"><input class="inp" value="400" readonly></div>
       </div>
@@ -207,9 +207,21 @@ td.mono { font-family: var(--mono); color: var(--text); }
       <div class="srow">
         <div class="lbl">
           <div class="n">Peer short address</div>
-          <div class="d">The peer&rsquo;s Part&nbsp;103 control-device address (0&ndash;63, empty = none). Needed only for a planned switchover; the probe is broadcast.</div>
+          <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). Needed only for a planned switchover.</div>
         </div>
         <div class="ctl"><input class="inp" value="3" readonly></div>
+      </div>
+      <!-- Nothing to type: the group comes with the pulled configuration. A
+           controller missing from it would look like a dead peer, so until
+           the group has answered once its silence is checked against the
+           whole segment. The pill tells of that one answer; whether the group
+           answers now is in the probe counts. -->
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Who is asked</div>
+          <div class="d">The device group that holds only the controllers; buttons ask it too. Joined by itself once a button is found.</div>
+        </div>
+        <div class="ctl"><span class="val">group 31</span> <span class="pill ok">has answered</span></div>
       </div>
     </div>
   </div>
@@ -379,6 +391,42 @@ td.mono { font-family: var(--mono); color: var(--text); }
             <tr><td><span class="pill">standby</span></td><td class="mono">boot</td><td class="mono">4 ms</td><td class="mono">0</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="state-label"><span>The controllers&rsquo; group has not answered yet, and buttons on the bus can act by themselves</span><span class="ln"></span></div>
+
+  <div class="warnbar"><b>The standby will not take over.</b> Buttons SA&nbsp;05, SA&nbsp;06 and SA&nbsp;09 answer the question to the whole segment, so a dead controller looks alive. This ends by itself once the other controller answers in group&nbsp;31: check that it is on, runs the same version and knows these buttons.</div>
+
+  <div class="panel">
+    <h2>Detection</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Who is asked</div>
+          <div class="d">The controllers&rsquo; group first, then the whole segment, until the group has answered once.</div>
+        </div>
+        <div class="ctl"><span class="val">group 31</span> <span class="pill">no answer yet</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="state-label"><span>The same, but no known button is to blame: only the answer on the wire tells of it</span><span class="ln"></span></div>
+
+  <div class="warnbar"><b>The standby will not take over.</b> Group&nbsp;31 was silent and something else on the bus answered for the whole segment, so a dead controller looks alive. This ends by itself once the other controller answers in group&nbsp;31: check that it is on, runs the same version and knows these buttons.</div>
+
+  <div class="state-label"><span>No button has been found, so there is no group and no way to tell who answers</span><span class="ln"></span></div>
+
+  <div class="panel">
+    <h2>Detection</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Who is asked</div>
+          <div class="d">There is no controllers&rsquo; group to ask yet: no button has been found on this bus. The answer names nobody, so a device this controller does not know would hide a dead one.</div>
+        </div>
+        <div class="ctl"><span class="val">the whole segment</span></div>
       </div>
     </div>
   </div>

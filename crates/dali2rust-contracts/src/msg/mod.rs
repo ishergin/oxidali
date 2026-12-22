@@ -44,7 +44,7 @@ pub use kinds::{
     MemoryBankReadPreset,
     CommissioningStep, IdentifyMechanism, InitialiseScope, InputDeviceLifecycleKind,
     InputEventKind, ManualConfigSource, MessageKind, ObservedFrameWidth, ObservedKind,
-    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, RuntimeSource,
+    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, ProbeAudience, RuntimeSource,
 };
 pub use state::{
     ButtonIdentity, ButtonPresence, ButtonReadout, CapabilityFlags, ColorValue, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, FailureStatus, Level,
@@ -154,8 +154,10 @@ pub use events::{
     BusHealthVerdict, BusUnitIdentificationObservedEvent, BusUnitNvmObservedEvent,
     BusUnitQuiescenceObservedEvent, DaliLevelTransitionAppliedEvent,
     Dali103ApplicationControlObservedEvent,
-    ButtonPresenceChangedEvent, ButtonWatchChangedEvent,
-    ButtonPortModeChangedEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent, Dali103ManualConfigReadEvent,
+    ButtonPortModeChangedEvent, ButtonPresenceChangedEvent, ButtonWatchChangedEvent,
+    Dali103ControllersGroupAnsweredEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent,
+    Dali103ButtonSettingsReadEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
+    Dali103ManualConfigReadEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
     Dali103InstanceConfiguredEvent,
     Dali103ScanProgressEvent,

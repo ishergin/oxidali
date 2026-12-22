@@ -704,11 +704,12 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
             args.publisher.clone(),
             Arc::clone(&args.slots),
             args.counters.clone(),
-            args.store,
+            Arc::clone(&args.store),
         )),
         redundancy: Arc::new(http_bridges::RedundancyBridge::new(
             Arc::clone(&args.redundancy_settings),
             Arc::clone(&args.dali_settings),
+            Arc::clone(&args.store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
             args.counters.clone(),
             args.transitions,
         )),

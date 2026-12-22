@@ -271,6 +271,7 @@ dali2rust_contracts::dispatch_bus_events! {
             publish_input_device_changed(publisher, corr, body.registry_adapter_id, body.short_address);
         }
     },
+    Dali103ControllersGroupAnsweredEvent(body) => store.confirm_controllers_group(body.registry_adapter_id, body.group),
     Dali103ButtonSettingsChunkEvent(body) => {
         let key = (body.registry_adapter_id, body.short_address);
         store.stage_button_settings(corr, key, body.chunk_index, &body.bytes);

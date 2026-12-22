@@ -48,6 +48,7 @@ use crate::runtime::executor::{
 };
 use dali2rust_bsp::esp_thread;
 
+mod arbitration_probe;
 mod attribute_read;
 mod blocked;
 mod button_settings;
@@ -71,6 +72,7 @@ mod target_state;
 mod wire;
 mod write_attributes;
 
+use arbitration_probe::handle_arbitration_probe;
 use attribute_read::handle_read_attributes;
 use blocked::{adapter_command_blocked, controller_passive_blocked, controller_quiescent_blocked, GateHolds};
 use dev103::{
@@ -581,36 +583,6 @@ fn stand_down_after_handover(
             .handover_stand_down_failed
             .fetch_add(1, Ordering::Relaxed);
     }
-}
-
-fn handle_arbitration_probe(
-    controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
-    correlation_id: u64,
-    cmd: &dali2rust_contracts::msg::Dali103ArbitrationProbeCommand,
-    counters: &DaliWorkerCounters,
-) {
-    let owned = match arbitration::probe_application_controller(controller) {
-        Ok(owned) => owned,
-        Err(error) => {
-            if !error.is_held() {
-                counters.arbitration_probe_failed.fetch_add(1, Ordering::Relaxed);
-            }
-            return;
-        }
-    };
-    let ev = dali2rust_contracts::bus::event_envelope(
-        SOURCE_ID_UNSPECIFIED,
-        correlation_id,
-        adapter_id.0,
-        Some(dali2rust_contracts::msg::Origin::Poller),
-        dali2rust_contracts::msg::Dali103ArbitrationProbedEvent {
-            registry_adapter_id: cmd.registry_adapter_id,
-            owned,
-        },
-    );
-    publish_event_typed(publisher, ev);
 }
 
 fn handle_test_frame(

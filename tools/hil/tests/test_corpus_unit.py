@@ -313,3 +313,28 @@ def test_git_is_asked_in_the_c_locale_whatever_the_shell_speaks(monkeypatch, tmp
 
     monkeypatch.setattr(corpus.subprocess, "run", localized_git)
     assert corpus._secrets_refusal(tmp_path) is None
+
+
+@pytest.mark.parametrize("probe", ["FF FE 3D", "BF FE 3D", "BD FE 3D", "81 FE 3D"])
+def test_an_arbitration_probe_to_the_segment_or_to_a_group_is_kept_off_the_screen(probe, capsys):
+    frames = []
+    msg = {"channel": "sniffer", "payload": {"frames": [{"width": "forward24", "hex": probe}]}}
+    corpus._panel_record(msg, frames, [])
+    assert corpus.is_arbitration_probe(frames[0])
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("frame", [
+    {"width": "forward24", "hex": "7B FE 3D"},
+    {"width": "forward24", "hex": "BF FE 30"},
+    {"width": "forward24", "hex": "C1 FE 3D"},
+    {"width": "forward24", "hex": "FD FE 3D"},
+    {"width": "forward24", "hex": "BE FE 3D"},
+    {"width": "forward24", "hex": "0A 80 02"},
+    {"width": "forward16", "hex": "FF 90"},
+    {"width": "forward24"},
+])
+def test_the_switchover_question_and_everything_else_is_shown(frame, capsys):
+    corpus._panel_record({"channel": "sniffer", "payload": {"frames": [frame]}}, [], [])
+    assert not corpus.is_arbitration_probe(frame)
+    assert (capsys.readouterr().out != "") == (frame["width"] == "forward24")

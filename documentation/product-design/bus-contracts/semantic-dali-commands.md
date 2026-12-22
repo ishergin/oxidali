@@ -189,7 +189,7 @@ min/max — только когда ответы так и не устоялис
 | `Dali103FeedbackConfigureCommand` | NVM-переменные видимой индикации Part 332; каждое поле с readback'ом | по шагу |
 | `Dali103FeedbackDriveCommand` | `ACTIVATE` / `STOP` / `SELECT FEEDBACK` одним кадром; REST-двери нет | по кадру |
 | `Dali103InstanceActionCommand` | Part 303 `CANCEL HOLD TIMER` / `CATCH MOVEMENT` одним кадром на адрес инстанса; инстанс, который реестр не знает как датчик присутствия, отвергается `input_instance_not_occupancy`; REST-двери нет | по кадру |
-| `Dali103ArbitrationProbeCommand` | Широковещательный `QUERY APPLICATION CONTROLLER ENABLED` (DiiA 351 §7) на приоритете 5; проходит гейт пассивного контроллера | никогда |
+| `Dali103ArbitrationProbeCommand` | `QUERY APPLICATION CONTROLLER ENABLED` (DiiA 351 §7) на приоритете 5; `audience` называет, кого спросить: сегмент, группу контроллеров или группу, а при её тишине сегмент; проходит гейт пассивного контроллера | по шагу, между двумя вопросами |
 | `Dali103ButtonStatusReadCommand` | `QUERY DEVICE STATUS` кнопке DB4B на приоритете 5; с `find_controllers_group` сначала ищет группу устройств без единого устройства, от 31 вниз, по две тишины на группу; отказ без вердикта — только подтверждение | по кадру |
 | `Dali103ButtonSettingsReadCommand` | Настройки кнопки DB4B из банка 2: заголовок, запись, снова заголовок; заголовки и CRC обязаны сойтись, иначе чтение повторяется. Новая запись берётся только у кнопки с известным серийным номером. Известная реестру запись не перечитывается | по кадру |
 | `Dali103ButtonSettingsStageCommand` | Часть новой записи настроек; `DaliWorker` держит части одного `correlation_id`, на провод ничего не уходит | — |
@@ -232,4 +232,4 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonSettingsReadCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, сигнал операции | реестр: копия записи; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsWriteCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, `Dali103InstanceConfiguredEvent` при настройке событий, сигнал операции | реестр: копия записи и состав инстансов |
 | `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |
-| арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent` | воркер арбитража |
+| арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent`; при первом «да» группы — `Dali103ControllersGroupAnsweredEvent` | воркер арбитража; реестр: подтверждение группы |

@@ -6,6 +6,7 @@ use dali2rust_domain::registry::{BusUnitSetter, ButtonWatchReadPort, ButtonWatch
 
 use super::super::replaced_slices::ReplacedEntities;
 use super::super::store::{Inner, RegistryStore};
+use super::super::withheld_slices::REDUNDANCY_SETTINGS;
 use super::{Buttons, DeviceKey, HeldButton};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +42,12 @@ impl Heard {
     }
 }
 
+#[derive(Clone, Copy)]
+struct GroupsFollowed {
+    unit_moved: bool,
+    record_moved: bool,
+}
+
 impl HeldButton {
     pub(super) fn heard_if_same(&self, readout: &ButtonReadout) -> Heard {
         if self.readout.identity.serial == readout.identity.serial { self.heard } else { Heard::default() }
@@ -73,6 +80,10 @@ impl Buttons {
         true
     }
 
+    pub(crate) fn controllers_group(&self, adapter_id: u8) -> Option<u8> {
+        self.segment(adapter_id).controllers_group
+    }
+
     fn controllers_groups(&self) -> u32 {
         let numbered = self.segments.iter().filter_map(|segment| segment.controllers_group);
         numbered.fold(0, |mask, group| mask | 1u32.checked_shl(u32::from(group)).unwrap_or(0))
@@ -94,6 +105,17 @@ impl Inner {
         })
     }
 
+    // IEC 62386-103 §11.6.16
+    pub(crate) fn armed_buttons(&self, adapter_id: u8) -> u64 {
+        let armed = |(key, button): (&DeviceKey, &HeldButton)| {
+            let may_act = |status: u8| status & STATUS_APPLICATION_ACTIVE != 0;
+            let armed = self.input_devices.get(key).is_some_and(|device| device.device_status.is_none_or(may_act));
+            key.0 == adapter_id && armed && button.heard.link() != ButtonLink::NotAnswering
+        };
+        let shorts = self.buttons.held.iter().filter(|held| armed(*held)).map(|(key, _)| key.1);
+        shorts.fold(0, |mask, short| mask | 1u64.checked_shl(u32::from(short)).unwrap_or(0))
+    }
+
     pub(super) fn readopt_controllers_group(&mut self, adapter_id: u8) -> bool {
         let unit = &self.dali_settings;
         let its_own = unit.set_by.device_groups == BusUnitSetter::Controller && unit.device_groups.is_power_of_two();
@@ -103,10 +125,22 @@ impl Inner {
         its_own && self.buttons.controllers_groups() == 0 && self.buttons.adopt_controllers_group(adapter_id, group)
     }
 
-    pub(crate) fn follow_controllers_groups(&mut self) -> bool {
+    fn follow_controllers_groups(&mut self, pair_unread: bool) -> GroupsFollowed {
         let wanted = self.buttons.controllers_groups();
-        let left = std::mem::replace(&mut self.buttons.joined_groups, wanted) & !wanted;
-        self.dali_settings.move_device_groups(left, wanted)
+        let was = std::mem::replace(&mut self.buttons.joined_groups, wanted);
+        let pair = &mut self.redundancy_settings;
+        let joined = pair.joined_groups | was | wanted;
+        let number_unknown = was | wanted == 0;
+        let (stays_in, record) =
+            if pair.enabled || pair_unread || number_unknown { (joined, joined) } else { (wanted, 0) };
+        let record_moved = std::mem::replace(&mut pair.joined_groups, record) != record;
+        let unit_moved = self.dali_settings.move_device_groups(joined & !stays_in, stays_in);
+        GroupsFollowed { unit_moved, record_moved }
+    }
+
+    pub(crate) fn rejoin_controllers_groups(&mut self) -> bool {
+        let joined = self.buttons.controllers_groups() | self.redundancy_settings.joined_groups;
+        self.dali_settings.move_device_groups(0, joined)
     }
 
     fn presences_on(&self, adapter_id: u8) -> Vec<(DeviceKey, ButtonPresence)> {
@@ -179,15 +213,20 @@ impl RegistryStore {
         if chosen {
             self.dirty.mark_buttons_dirty();
             self.join_the_controllers_group();
-            self.publish_bus_unit();
         }
         status_moved
     }
 
     pub(crate) fn join_the_controllers_group(&self) {
-        if self.write_inner().follow_controllers_groups() {
+        let pair_unread = self.dirty.withheld.global(REDUNDANCY_SETTINGS);
+        let followed = self.write_inner().follow_controllers_groups(pair_unread);
+        if followed.record_moved {
+            self.dirty.mark_redundancy_settings_dirty();
+        }
+        if followed.unit_moved {
             self.dirty.mark_dali_settings_dirty();
             self.queue_announcements(ReplacedEntities::dali_settings());
+            self.publish_bus_unit();
         }
     }
 

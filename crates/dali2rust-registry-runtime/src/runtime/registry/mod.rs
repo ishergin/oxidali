@@ -16,6 +16,7 @@ pub(crate) mod physical_devices;
 mod physical_device_banks;
 pub(crate) mod dali_settings;
 pub(crate) mod policies;
+mod controllers_group;
 pub(crate) mod redundancy_settings;
 pub mod transfer;
 pub(crate) mod poller_settings;
@@ -46,6 +47,7 @@ mod withheld_slices;
 
 pub use persistence_slices::{
     decode_persistence_blob, decode_versioned_slice, encode_persistence_blob, ClusterSettingsBeforeTombstonesSlice, PersistableAdapterRow,
+    PersistableButtonsSlice, PersistableControllersGroup, BUTTONS_SLICE_VERSION,
     PersistableAdapterSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableGroupMatrixRow,
     PersistableRedundancySettingsSlice,
     PersistableGroupRecord, PersistableGroupsSlice, PersistableHomeAssistantSettingsSlice,
