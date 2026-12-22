@@ -17,7 +17,7 @@ use super::cluster::Stop;
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::{
-    ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS,
+    ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_VARS,
 };
 use super::world::WorldSnapshot;
 
@@ -167,6 +167,7 @@ fn flatten_branch(
 pub(crate) struct ExecEnv<'a> {
     pub world: &'a WorldSnapshot,
     pub rules: &'a RuleSet,
+    pub document: usize,
     pub enabled: &'a mut Vec<bool>,
     pub vol: &'a mut Volatile,
     pub counters: &'a mut EngineCounters,
@@ -266,7 +267,7 @@ fn schedule_continuation(
     steps: Vec<FlatStep>,
     out: &mut RunOutput,
 ) {
-    if env.vol.continuations.len() >= MAX_PENDING_CONTINUATIONS {
+    if env.vol.continuations_like(&job.rule) >= MAX_PENDING_CONTINUATIONS {
         bump(&mut env.counters.continuations_dropped);
         note_partial(&mut out.partial, PartialReason::EffectBudget);
         return;
@@ -665,7 +666,7 @@ fn arm_timer(env: &mut ExecEnv<'_>, job: &Job, name: &str, duration_ms: u32) -> 
     if job.dry {
         return Ok(());
     }
-    if env.vol.timers.len() >= MAX_TIMERS {
+    if !env.vol.has_room_for_timer(name) {
         return Err(Unevaluable);
     }
     env.vol.timers.push(super::state::NamedTimer {
@@ -758,12 +759,7 @@ pub(crate) fn flip_rule_bit(
         *bit = value;
     }
     if !value {
-        let before = vol.continuations.len();
-        vol.continuations.retain(|c| c.rule != rule);
-        let dropped = before - vol.continuations.len();
-        counters.continuations_dropped = counters
-            .continuations_dropped
-            .saturating_add(dropped as u32);
+        counters.note_dropped(vol.keep_continuations(&|held| held.rule != rule));
     }
 }
 

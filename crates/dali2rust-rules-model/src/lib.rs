@@ -5,6 +5,7 @@ pub mod condition;
 pub mod coverage;
 pub mod docs;
 pub mod error;
+pub mod keys;
 pub mod limits;
 pub mod refs;
 pub mod rule;
@@ -25,6 +26,7 @@ pub use cluster::{
 pub use compiler::{NameResolver, RuleCompiler};
 pub use condition::{Cmp, Condition, ConditionKind, HclState, VarOperand};
 pub use error::{CompileError, ModelError};
+pub use keys::{is_reserved_name, key_rules, reserved_name, rule_text, KeyOrigin};
 pub use limits::{expanded_action_count, stat_names, validate, var_names};
 pub use refs::{
     DeviceRef, GroupRef, InputDeviceRef, InputGroupSelector, InputRef, InputSelector, LampRef,

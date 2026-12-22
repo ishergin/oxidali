@@ -17,6 +17,7 @@ pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
     ConditionKind::LampLevel,
     ConditionKind::LampCct,
     ConditionKind::GroupState,
+    ConditionKind::BroadcastState,
     ConditionKind::InputOccupancy,
     ConditionKind::InputLight,
     ConditionKind::HclState,
@@ -36,6 +37,7 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
         "sun" => sun_condition(c),
         "lamp" => lamp_condition(c),
         "group" => group_condition(c),
+        "broadcast" => broadcast_condition(c),
         "input" => input_condition(c),
         "hcl" => hcl_condition(c),
         "device" => device_condition(c),
@@ -111,6 +113,11 @@ fn group_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     let (group, reads) = refs::group_read(c)?;
     let state = group_aggregate(c)?;
     Ok(Condition::GroupState { group, state, reads })
+}
+
+fn broadcast_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
+    let adapter_id = c.resolver.primary_adapter();
+    Ok(Condition::BroadcastState { adapter_id, state: group_aggregate(c)? })
 }
 
 fn input_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {

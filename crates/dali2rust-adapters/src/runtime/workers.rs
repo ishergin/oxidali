@@ -671,6 +671,7 @@ fn spawn_rules(
             resolver: rules_deps.resolver,
             slices: rules_deps.slices,
             world,
+            keys: rules_deps.registry,
             correlation: rules_deps.correlation,
             cluster: Some(rules_deps.cluster),
             confirmations: Some(rules_conf),

@@ -11,8 +11,10 @@ use dali2rust_contracts::msg::{
     MAX_RULES_SOURCE_BYTES,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_domain::key_actions::KeyActionsReadPort;
+use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
-use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
+use dali2rust_rules_model::{is_reserved_name, InputDeviceRef, NameResolver, RuleCompiler};
 
 use super::persistence::{
     apply_enable_table, enable_table_of, fnv1a32, reassemble, text_banks, RulesManifest,
@@ -82,6 +84,9 @@ struct RulesWorker {
     engine: crate::runtime::engine::Engine,
     engine_cells: Arc<crate::runtime::stats::RulesEngineCells>,
     engine_revision: u32,
+    keys: Arc<dyn KeyActionsReadPort>,
+    keys_loaded: Option<(u32, bool)>,
+    clock_is_set: bool,
     funnel: super::funnel::FunnelState,
     latency: crate::runtime::stats::LatencyWindow,
     names_dirty: bool,
@@ -117,6 +122,7 @@ pub struct RulesWorkerSeams {
     pub resolver: Arc<dyn NameResolver>,
     pub slices: Option<Arc<dyn SliceStore>>,
     pub world: Arc<dyn crate::runtime::world_port::RulesWorldPort>,
+    pub keys: Arc<dyn KeyActionsReadPort>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub cluster: Option<crate::runtime::cluster_port::ClusterReader>,
     pub confirmations: Option<dali2rust_bus::BusSubscriberRx>,
@@ -139,6 +145,7 @@ pub fn spawn_rules_worker(
             let mut worker = RulesWorker::assemble(publisher, bus_id, seams, counters, engine_cells, liveness);
             worker.hydrate();
             worker.reload_engine_if_moved();
+            worker.reload_keys_on_a_tick();
             worker.feed(crate::runtime::engine::EngineInput::ControllerStarts, None);
             let active = worker.world.controller_active();
             if active {
@@ -178,6 +185,9 @@ impl RulesWorker {
             engine: crate::runtime::engine::Engine::new(now),
             engine_cells,
             engine_revision: u32::MAX,
+            keys: seams.keys,
+            keys_loaded: None,
+            clock_is_set: false,
             funnel: super::funnel::FunnelState::default(),
             latency: crate::runtime::stats::LatencyWindow::default(),
             names_dirty: false,
@@ -291,6 +301,7 @@ impl RulesWorker {
 
     fn on_frame(&mut self, frame: BusFrame) {
         self.reload_engine_if_moved();
+        self.reload_keys_if_moved();
         match frame {
             BusFrame::Command(ce) => {
                 let correlation_id = ce.meta.correlation_id;
@@ -326,6 +337,7 @@ impl RulesWorker {
             self.recompile_in_place();
         }
         self.reload_engine_if_moved();
+        self.reload_keys_on_a_tick();
         let edges = self.funnel.tick_edges(self.world.as_ref());
         for input in edges {
             self.feed(input, None);
@@ -466,7 +478,9 @@ impl RulesWorker {
         }
         let (result, error) = classify(outcome.partial, report.executed, report.failed);
         let firing = Firing { at_ms: self.world.unix_ms(), latency_ms: latency, outcome: result, error };
-        self.store.record_firing(&outcome.rule, firing);
+        if !is_reserved_name(&outcome.rule) {
+            self.store.record_firing(&outcome.rule, firing);
+        }
         report.failed > 0 || outcome.partial.is_some()
     }
 
@@ -581,6 +595,23 @@ impl RulesWorker {
         self.engine.set_rules(doc.compiled, self.world.now_ms());
         self.follow_engine_watches();
         self.take_state_baselines();
+        self.store_engine_cells();
+    }
+
+    fn reload_keys_on_a_tick(&mut self) {
+        self.clock_is_set = self.world.wall().is_some();
+        self.reload_keys_if_moved();
+    }
+
+    fn reload_keys_if_moved(&mut self) {
+        let wanted = (self.keys.key_actions_revision(), self.clock_is_set);
+        if self.keys_loaded == Some(wanted) {
+            return;
+        }
+        self.keys_loaded = Some(wanted);
+        let adapters: Vec<u8> = (0..MAX_ADAPTERS).filter(|id| self.resolver.adapter_exists(*id)).collect();
+        let rules = super::keys::rules_of(&self.keys.key_actions(), &adapters, self.clock_is_set);
+        self.engine.set_key_rules(rules, self.world.now_ms());
         self.store_engine_cells();
     }
 

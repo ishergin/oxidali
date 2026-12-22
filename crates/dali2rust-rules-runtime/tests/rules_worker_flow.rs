@@ -19,6 +19,11 @@ use dali2rust_rules_runtime::runtime::persistence::{fnv1a32, RULES_MANIFEST_KEY}
 use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounters};
 use dali2rust_rules_model::action::ActionKind;
 
+#[path = "rules_worker_flow/keys.rs"]
+mod keys;
+
+use keys::HeldKeys;
+
 const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
 struct EmptyWorld {
@@ -30,6 +35,7 @@ struct EmptyWorld {
     idle_second_schedule: bool,
     cluster: Option<dali2rust_rules_runtime::ClusterReader>,
     lamp_reads: Arc<std::sync::atomic::AtomicU32>,
+    keys: Arc<HeldKeys>,
 }
 
 const OWN_NODE: u8 = 1;
@@ -315,7 +321,7 @@ fn harness_spawn_through(
             reg.subscribe_confirmations(16),
         )
     });
-    let cluster = world.cluster.clone();
+    let (cluster, keys) = (world.cluster.clone(), world.keys.clone());
     let store = Arc::new(RulesStore::new());
     let cells = Arc::new(dali2rust_rules_runtime::RulesEngineCells::default());
     let counters = Arc::new(RulesWorkerCounters::default());
@@ -329,6 +335,7 @@ fn harness_spawn_through(
             resolver,
             slices: Some(worker_slices),
             world: Arc::new(world),
+            keys,
             cluster,
             confirmations: Some(conf_rx),
             correlation: Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
@@ -2494,6 +2501,7 @@ fn empty_world() -> EmptyWorld {
         idle_second_schedule: false,
         cluster: known_cluster(),
         lamp_reads: Arc::new(std::sync::atomic::AtomicU32::new(0)),
+        keys: Arc::new(HeldKeys::default()),
     }
 }
 

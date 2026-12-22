@@ -120,7 +120,7 @@ rule "lamp state" {
 rule "aggregates" {
   when group("кухня") becomes all_off
   when scene(3) recalled
-  if var("o") == input(dev=5, inst=0).occupied and lamp("шкаф").level >= input(dev=6, inst=0).light
+  if broadcast any_on and var("o") == input(dev=5, inst=0).occupied and lamp("шкаф").level >= input(dev=6, inst=0).light
   do lamp("шкаф").level(-8)
 }
 

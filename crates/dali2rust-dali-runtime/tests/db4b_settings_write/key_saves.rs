@@ -112,6 +112,20 @@ fn a_save_the_button_refused_changes_neither_side_and_frees_its_place() {
 }
 
 #[test]
+fn a_save_over_settings_changed_on_the_button_brings_them_to_the_controller() {
+    let stack = Stack::scanned();
+    let base = stack.copy().expect("a copy");
+    let serial = stack.store.input_device_button(ADAPTER, BUTTON).expect("the button").identity.serial;
+    stack.answers_as(serial);
+    let pressed = key(BUTTON, ButtonEvent::ShortPress);
+    let wanted = with_the_toggle(&base.settings, ButtonEvent::ShortPress);
+    let refused = stack.save(WRITE, pressed, Some((&wanted, base.generation)), button_filter::SHORT_PRESS);
+    assert_eq!(refused, Err("settings_changed".to_string()));
+    wait_until(|| stack.copy().is_some_and(|copy| copy.generation == OTHER_GENERATION), WAIT);
+    assert_eq!(stack.store.key_action(&pressed), None);
+}
+
+#[test]
 fn a_standard_button_gets_its_event_opened_and_keeps_what_was_open() {
     let stack = Stack::scanned_with(PANEL, button_filter::PRESS);
     let pressed = key(PANEL, ButtonEvent::ShortPress);

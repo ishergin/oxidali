@@ -209,6 +209,9 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
             reading_cmp(env, &Reading::LampCct { lamp: *lamp }, *cmp, value)
         }
         Condition::GroupState { group, state, reads } => group_state_cond(env, group, *state, *reads),
+        Condition::BroadcastState { adapter_id, state } => {
+            Ok(env.world.any_lamp_on(*adapter_id) == (*state == GroupAggregate::AnyOn))
+        }
         Condition::InputOccupancy { input, occupied } => {
             let left = eval_reading(env, &Reading::InputOccupied { input: *input })?;
             Ok((left != 0) == *occupied)

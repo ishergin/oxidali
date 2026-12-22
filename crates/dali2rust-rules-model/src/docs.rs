@@ -38,6 +38,7 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "lamp_level",
     "lamp_cct",
     "group_state",
+    "broadcast_state",
     "input_occupancy",
     "input_light",
     "hcl_state",

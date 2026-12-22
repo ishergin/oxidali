@@ -178,6 +178,20 @@ impl Stack {
         publish_queued(&self.publisher, BusChannel::Commands, BusFrame::command(envelope));
     }
 
+    fn answers_as(&self, serial: [u8; 8]) {
+        let identity = identity_bytes(&ButtonIdentity { serial, gtin: None, firmware: None, hardware: None });
+        let mode = PortMode::EncoderAndTwoKeys;
+        let button = InputDeviceSpec {
+            short_address: Some(BUTTON),
+            random_address: 0,
+            application_controller: true,
+            manual_config: None,
+            button: Some(ButtonSpec { identity, port_mode: mode, generation: OTHER_GENERATION }),
+            instances: instances_of(mode),
+        };
+        *self.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![button]);
+    }
+
     fn write(&self, settings: &Settings, base_generation: u16, chunks: usize) -> Result<(), String> {
         for (chunk_index, bytes) in settings_chunks(settings).take(chunks) {
             self.publish(WRITE, Dali103ButtonSettingsStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
@@ -374,17 +388,7 @@ fn a_change_of_the_port_mode_cut_at_any_exchange_is_finished_by_the_same_request
 fn a_button_replaced_since_the_scan_is_identified_again_and_its_record_is_not_taken_for_the_old_one() {
     let stack = Stack::scanned();
     let read = || Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON };
-    let identity = identity_bytes(&ButtonIdentity { serial: OTHER_SERIAL, gtin: None, firmware: None, hardware: None });
-    let mode = PortMode::EncoderAndTwoKeys;
-    let other = InputDeviceSpec {
-        short_address: Some(BUTTON),
-        random_address: 0,
-        application_controller: true,
-        manual_config: None,
-        button: Some(ButtonSpec { identity, port_mode: mode, generation: OTHER_GENERATION }),
-        instances: instances_of(mode),
-    };
-    *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![other]);
+    stack.answers_as(OTHER_SERIAL);
     stack.publish(READ, read());
     assert_eq!(stack.outcome(READ), Err("button_replaced".to_string()));
     let serial = || stack.store.input_device_button(ADAPTER, BUTTON).map(|button| button.identity.serial);

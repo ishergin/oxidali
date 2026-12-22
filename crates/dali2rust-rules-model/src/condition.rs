@@ -14,6 +14,7 @@ pub enum ConditionKind {
     LampLevel,
     LampCct,
     GroupState,
+    BroadcastState,
     InputOccupancy,
     InputLight,
     HclState,
@@ -31,7 +32,7 @@ pub enum ConditionKind {
     ClusterInputLight,
 }
 
-pub const CONDITION_KIND_COUNT: usize = 22;
+pub const CONDITION_KIND_COUNT: usize = 23;
 
 const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "time_in_range",
@@ -41,6 +42,7 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "lamp_level",
     "lamp_cct",
     "group_state",
+    "broadcast_state",
     "input_occupancy",
     "input_light",
     "hcl_state",
@@ -67,6 +69,7 @@ impl ConditionKind {
         ConditionKind::LampLevel,
         ConditionKind::LampCct,
         ConditionKind::GroupState,
+        ConditionKind::BroadcastState,
         ConditionKind::InputOccupancy,
         ConditionKind::InputLight,
         ConditionKind::HclState,
@@ -160,6 +163,10 @@ pub enum Condition {
         #[serde(skip_serializing_if = "ReadScope::is_default")]
         reads: ReadScope,
     },
+    BroadcastState {
+        adapter_id: u8,
+        state: GroupAggregate,
+    },
     InputOccupancy {
         #[serde(flatten)]
         input: InputRef,
@@ -237,6 +244,7 @@ impl Condition {
             Condition::LampLevel { .. } => ConditionKind::LampLevel,
             Condition::LampCct { .. } => ConditionKind::LampCct,
             Condition::GroupState { .. } => ConditionKind::GroupState,
+            Condition::BroadcastState { .. } => ConditionKind::BroadcastState,
             Condition::InputOccupancy { .. } => ConditionKind::InputOccupancy,
             Condition::InputLight { .. } => ConditionKind::InputLight,
             Condition::HclState { .. } => ConditionKind::HclState,
