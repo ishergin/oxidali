@@ -78,7 +78,24 @@ pub(super) fn handle_button_settings_write(
     job.close(recorded);
 }
 
-fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
+pub(super) struct Recorded {
+    told: bool,
+    events_set_up: bool,
+    locked: bool,
+}
+
+impl Recorded {
+    pub(super) fn with_events(
+        self,
+        controller: &mut impl DaliApplicationController,
+        job: &ButtonJob<'_>,
+    ) -> Result<bool, SemanticDaliError> {
+        let set_up = self.events_set_up || set_up_events(controller, job).map_err(as_events_not_set_up)?;
+        if self.locked { Ok(self.told && set_up) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+    }
+}
+
+pub(super) fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
     if error.is_preempted() {
         return error;
     }
@@ -87,7 +104,7 @@ fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
 }
 
 impl ButtonJob<'_> {
-    fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+    pub(super) fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let read = read_button_settings(controller, self.short_address, known.as_ref())?;
         if read.changed.is_some() && !self.is_the_known_button(controller)? {
@@ -110,22 +127,31 @@ impl ButtonJob<'_> {
         })
     }
 
-    #[inline(never)]
     fn write(
         &self,
         controller: &mut impl DaliApplicationController,
         base_generation: u16,
     ) -> Result<bool, SemanticDaliError> {
+        let recorded = self.record(controller, base_generation)?;
+        recorded.with_events(controller, self)
+    }
+
+    #[inline(never)]
+    pub(super) fn record(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        base_generation: u16,
+    ) -> Result<Recorded, SemanticDaliError> {
         let staged = self.env.settings_stage.take(self.correlation_id);
         let wanted = &staged.ok_or(SemanticDaliError::Conflict(RECORD_INCOMPLETE))?;
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write)?;
-        let mut recorded = self.tell(written.header, Some(wanted));
-        if !self.events_are_set_up(known.as_ref(), wanted.port_mode()) {
-            recorded &= set_up_events(controller, self).map_err(as_events_not_set_up)?;
-        }
-        if written.locked { Ok(recorded) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+        Ok(Recorded {
+            told: self.tell(written.header, Some(wanted)),
+            events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
+            locked: written.locked,
+        })
     }
 
     fn events_are_set_up(&self, known: Option<&ButtonSettingsCopy>, mode: PortMode) -> bool {

@@ -829,6 +829,7 @@ dependencies = [
  "dali2rust-contracts",
  "dali2rust-dali-phy",
  "dali2rust-platform",
+ "postcard",
  "serde",
 ]
 

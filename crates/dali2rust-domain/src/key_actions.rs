@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_contracts::msg::{ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES};
 use serde::{Deserialize, Serialize};
 
 use crate::dali::dev103::ButtonEvent;
@@ -129,6 +129,21 @@ pub trait KeyActionsReadPort: Send + Sync {
     fn key_actions_revision(&self) -> u32;
     fn key_actions(&self) -> Vec<(KeyAddress, KeyAction)>;
     fn key_action(&self, key: &KeyAddress) -> Option<KeyAction>;
+}
+
+#[must_use]
+pub fn action_bytes(action: &KeyAction) -> Vec<u8> {
+    postcard::to_allocvec(action).unwrap_or_default()
+}
+
+#[must_use]
+pub fn action_from(bytes: &[u8]) -> Option<KeyAction> {
+    postcard::from_bytes(bytes).ok()
+}
+
+pub fn action_chunks(bytes: &[u8]) -> impl Iterator<Item = (u8, ButtonSettingsChunk)> + '_ {
+    let chunks = bytes.chunks(BUTTON_SETTINGS_CHUNK_BYTES);
+    (0..).zip(chunks.map(|chunk| chunk.iter().copied().collect()))
 }
 
 const fn is_white(kelvin: u16) -> bool {

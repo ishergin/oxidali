@@ -10,7 +10,7 @@ use crate::runtime::registry::buttons::Relisted;
 use crate::runtime::registry::{ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
-use dali2rust_contracts::msg::{BusEventPayload, LevelTransition};
+use dali2rust_contracts::msg::{BusEventPayload, LevelTransition, OperationWorkerSignal};
 use dali2rust_domain::registry::SCENE_COUNT;
 
 fn apply_and_publish_pd(
@@ -283,9 +283,14 @@ dali2rust_contracts::dispatch_bus_events! {
         let learn = || store.apply_button_settings(corr, body, now_ms).then_some(key).into_iter().collect();
         follow_button(store, publisher, corr, key, Relisted::BySettings, learn);
     },
-    Dali103KeySavedEvent(body) => {
-        if let Some(device) = store.settle_key_action(corr, body.saved) {
+    Dali103KeySavedEvent(_saved) => {
+        if let Some(device) = store.settle_key_action(corr) {
             publish_key_actions_changed(publisher, corr, device);
+        }
+    },
+    OperationWorkerSignalEvent(body) => {
+        if body.signal == OperationWorkerSignal::WorkerFailed {
+            store.drop_key_save(body.workflow_correlation_id);
         }
     },
     ButtonWatchChangedEvent(body) => store.apply_button_watch(body.registry_adapter_id, body.paused_by),

@@ -2,7 +2,7 @@ use dali2rust_domain::dali::controller::{DaliApplicationController, Frame24Fault
 use dali2rust_contracts::msg::Dali103InstanceAction;
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::dali::dev103::{
-    instance_type, Button301Command, Device103Address, Device103Command, EventScheme,
+    button_filter, instance_type, Button301Command, Device103Address, Device103Command, EventScheme,
     InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress,
     Occupancy303Command, ShortAddressOperand, Special103Command, MAX_INSTANCE_INDEX,
     MAX_SHORT_ADDRESS,
@@ -369,7 +369,7 @@ pub fn set_button_timer_verified(
     let frame = |cmd: Button301Command| {
         ForwardFrame24::command(address, instance, cmd.metadata().opcode)
     };
-    let double_off = slot == 1 && value == 0;
+    let double_off = slot == DOUBLE_TIMER_SLOT && value == 0;
     if let (Some(min_query), false) = (min_query, double_off) {
         let min = send(controller, frame(min_query), true)?.value().unwrap_or(0);
         if value < min {
@@ -417,6 +417,66 @@ pub fn ensure_event_scheme(
         return Ok(());
     }
     set_event_scheme_verified(controller, short_address, instance_number, scheme)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenedKey {
+    pub filter: [u8; 3],
+    pub double_timer: Option<u8>,
+}
+
+const DOUBLE_TIMER_SLOT: usize = 1;
+const DOUBLE_PRESS_TIME: u8 = 20;
+
+// IEC 62386-301 §9.4.6, §9.5.1
+pub fn open_key_event(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    instance_number: u8,
+    opens: u8,
+) -> Result<OpenedKey, SemanticDaliError> {
+    ensure_event_scheme(controller, short_address, instance_number, EventScheme::DeviceInstance)?;
+    controller.step_boundary();
+    let filter = ensure_filter_passes(controller, short_address, instance_number, opens)?;
+    controller.step_boundary();
+    let double = opens & button_filter::DOUBLE_PRESS != 0;
+    let double_timer = double.then(|| ensure_double_press(controller, short_address, instance_number)).transpose()?;
+    Ok(OpenedKey { filter, double_timer })
+}
+
+fn ensure_filter_passes(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    instance_number: u8,
+    opens: u8,
+) -> Result<[u8; 3], SemanticDaliError> {
+    let (address, instance) = (Device103Address::Short(short_address), InstanceAddress::Number(instance_number));
+    let query = Instance103Command::QueryEventFilter0To7.frame(address, instance);
+    let held = verify_readback(send(controller, query, true)?, |_| true)?;
+    if held & opens == opens {
+        return Ok([held, ABSENT_FILTER_BYTE, ABSENT_FILTER_BYTE]);
+    }
+    let wanted = [held | opens, ABSENT_FILTER_BYTE, ABSENT_FILTER_BYTE];
+    set_event_filter_verified(controller, short_address, instance_number, wanted)
+}
+
+fn ensure_double_press(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    instance_number: u8,
+) -> Result<u8, SemanticDaliError> {
+    let (address, instance) = (Device103Address::Short(short_address), InstanceAddress::Number(instance_number));
+    let mut asked = |cmd: Button301Command| {
+        let frame = ForwardFrame24::command(address, instance, cmd.metadata().opcode);
+        verify_readback(send(controller, frame, true)?, |_| true)
+    };
+    let held = asked(Button301Command::QueryDoubleTimer)?;
+    if held != 0 {
+        return Ok(held);
+    }
+    let time = DOUBLE_PRESS_TIME.max(asked(Button301Command::QueryDoubleTimerMin)?);
+    set_button_timer_verified(controller, short_address, instance_number, DOUBLE_TIMER_SLOT, time)?;
+    Ok(time)
 }
 
 // IEC 62386-103 §9.6.4, §11.8.9

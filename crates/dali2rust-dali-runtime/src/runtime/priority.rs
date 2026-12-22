@@ -234,6 +234,14 @@ const WIRE_CLASSES: &[WireClass] = &[
         TransactionPriority::Configuration,
     ),
     // IEC 62386-103 §9.13.1
+    class(
+        "Dali103KeySaveCommand",
+        WirePriority::Attended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
+    // IEC 62386-103 §9.13.1
     // IEC 62386-101 §9.2, §9.3
     class(
         "Dali103HandoverCommand",

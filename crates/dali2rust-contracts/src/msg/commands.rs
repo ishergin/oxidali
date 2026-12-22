@@ -1609,10 +1609,12 @@ declare_bus_payloads! {
     pub struct Dali103KeySaveCommand {
         pub key: KeyAddress,
         pub base_generation: Option<u16>,
+        pub opens: u8,
     }
     budget = Dali103KeySaveCommand {
         key: KeyAddress::WORST,
         base_generation: Some(u16::MAX),
+        opens: u8::MAX,
     };
 }
 

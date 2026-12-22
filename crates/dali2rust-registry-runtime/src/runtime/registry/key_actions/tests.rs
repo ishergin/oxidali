@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::{ButtonReadout, Dali103ButtonSettingsReadEvent};
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
-use dali2rust_domain::key_actions::{KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
+use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
@@ -27,9 +27,9 @@ fn toggle(group: u8) -> KeyAction {
 }
 
 fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAction>) -> Result<(), Refusal> {
-    let bytes = action.map(|action| postcard::to_allocvec(action).expect("encodes")).unwrap_or_default();
-    for (index, chunk) in (0u8..).zip(bytes.chunks(BUTTON_SETTINGS_CHUNK_BYTES)) {
-        store.stage_key_action(corr, index, &chunk.iter().copied().collect());
+    let bytes = action.map(|action| action_bytes(action)).unwrap_or_default();
+    for (index, chunk) in action_chunks(&bytes) {
+        store.stage_key_action(corr, index, &chunk);
     }
     let total_len = u16::try_from(bytes.len()).expect("fits");
     store.hold_key_action(corr, &KeyActionCommitCommand { key, total_len, awaits_the_button: true })
@@ -37,7 +37,7 @@ fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAc
 
 fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> Option<DeviceKey> {
     hold(store, SAVE, key, action).expect("held");
-    store.settle_key_action(SAVE, true)
+    store.settle_key_action(SAVE)
 }
 
 fn widest() -> KeyAction {
@@ -58,8 +58,8 @@ fn a_save_is_in_force_only_once_the_button_took_its_part() {
     assert_eq!(hold(&store, SAVE, key, Some(&widest())), Err((ErrorCode::InvalidValue, KEY_ACTION_REFUSED)), "repeats");
     assert_eq!(hold(&store, SAVE, key, Some(&toggle(2))), Ok(()));
     assert_eq!((store.key_action(&key), store.key_actions_revision()), (None, revision));
-    assert_eq!(store.settle_key_action(SAVE, false), None);
-    assert_eq!(store.settle_key_action(SAVE, true), None, "a refused save is gone");
+    store.drop_key_save(SAVE);
+    assert_eq!(store.settle_key_action(SAVE), None, "a refused save is gone");
     assert_eq!((store.key_action(&key), store.dirty.take_key_actions_dirty()), (None, false));
 
     assert_eq!(save(&store, key, Some(&toggle(2))), Some(OLD));
@@ -74,8 +74,8 @@ fn a_save_is_in_force_only_once_the_button_took_its_part() {
 fn a_save_that_came_incomplete_or_for_an_unknown_device_is_refused() {
     let store = store_with(&[OLD]);
     let hold_key = at(OLD, 0, HOLD);
-    let bytes = postcard::to_allocvec(&widest()).expect("encodes");
-    let chunks: Vec<_> = bytes.chunks(BUTTON_SETTINGS_CHUNK_BYTES).map(|chunk| chunk.iter().copied().collect()).collect();
+    let bytes = action_bytes(&widest());
+    let chunks: Vec<_> = action_chunks(&bytes).map(|(_, chunk)| chunk).collect();
     assert_eq!(chunks.len(), MAX_KEY_ACTION_CHUNKS);
     store.stage_key_action(SAVE, 0, &chunks[0]);
     store.stage_key_action(SAVE, 2, &chunks[2]);
@@ -112,7 +112,7 @@ fn a_full_slice_takes_a_changed_key_and_refuses_one_more() {
     assert_eq!(hold(&store, 1, keys[MAX_KEY_ACTIONS - 1], Some(&toggle(1))), Ok(()));
     let more = hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1)));
     assert_eq!(more, Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)), "the last place is promised to a save under way");
-    assert!(store.settle_key_action(1, true).is_some());
+    assert!(store.settle_key_action(1).is_some());
     assert_eq!(hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1))), Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)));
     assert!(save(&store, keys[0], Some(&toggle(9))).is_some());
 }
@@ -249,10 +249,10 @@ fn row(key: KeyAddress, action: KeyAction) -> PersistableKeyAction {
 
 #[test]
 fn the_fullest_slice_fits_its_slot_and_every_save_fits_its_stage() {
-    let bytes = postcard::to_allocvec(&widest()).expect("encodes").len();
+    let bytes = action_bytes(&widest()).len();
     assert!(bytes <= MAX_KEY_ACTION_BYTES, "{bytes} B");
     let named = KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 7, id: 63 }; MAX_KEY_TARGETS], ..toggle(0) };
-    assert!(postcard::to_allocvec(&named).expect("encodes").len() < bytes);
+    assert!(action_bytes(&named).len() < bytes);
     let full = vec![row(KeyAddress::WORST, widest()); MAX_KEY_ACTIONS];
     let bytes = encoded(KEY_ACTIONS_SLICE_VERSION, full).len();
     assert!(bytes <= dali2rust_bsp::slice_layout::KEY_ACTIONS_SLOT_PAYLOAD_BYTES as usize, "{bytes} B");

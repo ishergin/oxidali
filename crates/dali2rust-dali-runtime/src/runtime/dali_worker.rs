@@ -60,6 +60,7 @@ mod dev103;
 mod dev103_manual;
 mod device_firmware;
 mod event_setup;
+mod key_save;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -490,6 +491,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     Dali103ButtonSettingsWriteCommand(write) =>
         button_settings::handle_button_settings_write(controller, env, correlation_id, origin, write),
     Dali103EventSetupCommand(setup) => event_setup::handle_event_setup(controller, env, correlation_id, origin, setup),
+    Dali103KeySaveCommand(save) => key_save::handle_key_save(controller, env, correlation_id, origin, save),
     Dali105FirmwareStepCommand(step) =>
         device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
     Dali105FirmwareBlockCommand(block) =>

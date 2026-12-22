@@ -8,7 +8,7 @@ use dali2rust_domain::dali::db4b::record::Target;
 use dali2rust_domain::dali::db4b::{instance_type_of, ButtonSerial, Settings};
 use dali2rust_domain::dali::dev103::{ButtonEvent, MAX_INSTANCE_INDEX};
 use dali2rust_domain::key_actions::standin::{adopted, event_of, Standin};
-use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyTarget, MAX_KEY_ACTIONS};
+use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyTarget, MAX_KEY_ACTIONS};
 use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::StoreError;
 
@@ -65,7 +65,7 @@ impl KeySave {
         if self.bytes.is_empty() {
             return Ok(None);
         }
-        let action = postcard::from_bytes::<KeyAction>(&self.bytes).ok();
+        let action = action_from(&self.bytes);
         let action = action.filter(|action| is_possible(&commit.key, action));
         action.map(Some).ok_or((ErrorCode::InvalidValue, KEY_ACTION_REFUSED))
     }
@@ -143,8 +143,8 @@ impl KeyActions {
         Ok(())
     }
 
-    fn settle(&mut self, corr: u64, saved: bool) -> Option<DeviceKey> {
-        let (key, action) = self.saves.remove(&corr)?.ready.filter(|_| saved)?;
+    fn settle(&mut self, corr: u64) -> Option<DeviceKey> {
+        let (key, action) = self.saves.remove(&corr)?.ready?;
         let before = match action.clone() {
             Some(action) => self.held.insert(key, action),
             None => self.held.remove(&key),
@@ -238,9 +238,13 @@ impl RegistryStore {
         inner.key_actions.hold(corr, commit)
     }
 
-    pub(crate) fn settle_key_action(&self, corr: u64, saved: bool) -> Option<DeviceKey> {
+    pub(crate) fn drop_key_save(&self, corr: u64) {
+        self.write_inner().key_actions.saves.remove(&corr);
+    }
+
+    pub(crate) fn settle_key_action(&self, corr: u64) -> Option<DeviceKey> {
         let mut inner = self.write_inner();
-        let changed = inner.key_actions.settle(corr, saved)?;
+        let changed = inner.key_actions.settle(corr)?;
         inner.note_key_actions();
         drop(inner);
         self.dirty.mark_key_actions_dirty();
