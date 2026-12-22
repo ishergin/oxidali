@@ -5,7 +5,7 @@ pub const FORWARD24_SAMPLE_COUNT: u16 = 27;
 pub const FORWARD32_SAMPLE_COUNT: u16 = 35;
 pub const FORWARD_LENGTH_MIN_SAMPLES: u16 = FORWARD16_SAMPLE_COUNT;
 pub const FORWARD24_LENGTH_MIN_SAMPLES: u16 = 23;
-pub const FORWARD32_LENGTH_MIN_SAMPLES: u16 = 31;
+pub const FORWARD32_LENGTH_MIN_SAMPLES: u16 = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameLengthClass {
@@ -53,12 +53,12 @@ mod tests {
 
     // IEC 62386-101 Table 16
     #[test]
-    fn the_twenty_four_bit_band_ends_below_the_shortest_thirty_two_bit_frame() {
-        let stretched = |samples: u16, percent: u16| samples * percent / 100;
-        assert!(is_forward24_length(stretched(FORWARD24_SAMPLE_COUNT, 90)));
-        assert!(is_forward24_length(stretched(FORWARD24_SAMPLE_COUNT, 110)));
-        assert!(!is_forward24_length(stretched(FORWARD32_SAMPLE_COUNT, 90)));
-        assert!(!is_forward24_length(stretched(FORWARD32_SAMPLE_COUNT, 110)));
+    fn the_twenty_four_bit_band_takes_every_length_a_twenty_four_bit_frame_can_have() {
+        const SLOWEST_FORWARD24_SAMPLES: u16 = 31;
         assert!(!is_forward24_length(FORWARD16_SAMPLE_COUNT));
+        assert!(is_forward24_length(FORWARD24_LENGTH_MIN_SAMPLES));
+        assert!(is_forward24_length(SLOWEST_FORWARD24_SAMPLES));
+        assert!(!is_forward24_length(SLOWEST_FORWARD24_SAMPLES + 1));
+        assert!(!is_forward24_length(FORWARD32_SAMPLE_COUNT));
     }
 }

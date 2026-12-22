@@ -151,10 +151,12 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - A capture of 24-bit length (`FORWARD24_LENGTH_MIN_SAMPLES`) is held in the interrupt
   and decoded there one phase per tick (`manchester::BestPhaseSearch`); the drain takes it
   decoded. The other lengths are decoded by the drain.
-- A 32-bit capture (`FORWARD32_LENGTH_MIN_SAMPLES` and up, 105 §7.2) goes undecoded to the
-  drain, reaches the sniffer as `forward32` and is counted under that name; the interrupt
-  never answers one, and the bus-unit model reads it as a frame it cannot read. The 24-bit
-  band ends where the 32-bit one starts, so neither length is taken for the other.
+- A 32-bit frame (105 §7.2) reaches the sniffer as `forward32` and is counted under that
+  name, and the bus-unit model reads it as a frame it cannot read. Its capture goes
+  undecoded to the drain from `FORWARD32_LENGTH_MIN_SAMPLES` up. The two lengths meet at
+  the limits of 101 Table 16: the 24-bit band holds the slowest 24-bit frame, so the fastest
+  32-bit one falls into it too. The interrupt decodes that one as well and never answers it,
+  because it asks the table only for a capture that decoded to 24 bits.
 - Every capture pushed to the sniffer ring, or dropped because it was full, moves
   `sniff_seq`, and the capture carries it; our own frames and a backward-length capture a
   waiting session took do not move it. A frame of ours reports the `sniff_seq` of the tick

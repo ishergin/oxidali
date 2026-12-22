@@ -471,6 +471,10 @@ pub static PHY_IDLE_TICKS: core::sync::atomic::AtomicU32 =
     core::sync::atomic::AtomicU32::new(u32::MAX);
 
 pub const PHY_TICK_US: u32 = 104;
+pub const TX_HALF_BIT_TICKS: u32 = 4;
+// IEC 62386-101 §7.4.4
+pub const FORWARD32_HALF_BITS: u32 = 70;
+pub const BACKWARD_WAIT_MS: u64 = 25;
 
 pub const TX_ARM_LEAD_TICKS: u8 = 3;
 

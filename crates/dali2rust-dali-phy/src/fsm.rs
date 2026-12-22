@@ -7,12 +7,11 @@ use crate::manchester::IsrDecode;
 
 pub const DALI_RX_SAMPLE_BUF_LEN: usize = 64;
 const MAX_RX_IDX: usize = DALI_RX_SAMPLE_BUF_LEN - 1;
-pub use dali2rust_platform::dali::PHY_TICK_US;
+pub use dali2rust_platform::dali::{PHY_TICK_US, TX_HALF_BIT_TICKS};
 
 pub const RX_IDLE_LINE_HIGH_TICKS: u8 = 16;
 
 pub const RX_START_DEBOUNCE_TICKS: u8 = 2;
-pub const TX_HALF_BIT_TICKS: u32 = 4;
 
 // IEC 62386-101 §4.11, Table 4
 pub const BUS_POWER_DOWN_TICKS: u16 = 433;
