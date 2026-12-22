@@ -33,7 +33,7 @@
   <rect x="225" y="121" width="237" height="100" rx="9" class="hot"/>
   <text x="344" y="149" class="head">F1 · RV1 · BR1</text><text x="344" y="176">Q2 в обратном плече</text><text x="344" y="201" class="hint">R28 1 Ом · Q3–Q5</text>
   <rect x="506" y="121" width="214" height="100" rx="9" class="power"/>
-  <text x="613" y="149" class="head">U1 · LT3092</text><text x="613" y="176">R2 120 Ом · D2</text><text x="613" y="201" class="hint">2,085 мА в заряд</text>
+  <text x="613" y="149" class="head">R47 → U1 · LT3092</text><text x="613" y="176">D10 · R2 120 Ом · D2</text><text x="613" y="201" class="hint">2,085 мА в заряд</text>
   <rect x="767" y="121" width="222" height="100" rx="9" class="power"/>
   <text x="878" y="149" class="head">C2 · STORE</text><text x="878" y="176">U2 разрешает RUN</text><text x="878" y="201" class="hint">ADC на PA2</text>
   <rect x="1046" y="121" width="258" height="100" rx="9" class="power"/>

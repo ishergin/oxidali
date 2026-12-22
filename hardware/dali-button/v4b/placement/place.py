@@ -23,7 +23,7 @@ BODY_MM = {
     "F1": (6.5, 2.6), "RV1": (9, 5), "C2": (6.3, 6.3), "L1": (3.2, 3.2),
     "BR1": (5.25, 4.65), "Y1": (3.2, 1.5), "U1": (3.1, 3.1), "U8": (7.2, 7.2),
     "U9": (4, 5), "Q2": (6.3, 6.8), "D1": (4.8, 2.9),
-    **dict.fromkeys("D2 D3 D4 D5 D6 D7".split(), (3, 1.9)),
+    **dict.fromkeys("D2 D3 D4 D5 D6 D7 D10".split(), (3, 1.9)),
     **dict.fromkeys("Q1 Q3 Q4 Q5 D8 D9 U2 U4 U5 U6 U7".split(), (1.85, 3.1)),
 }
 CHIP_MM = {"0402": (1.1, .6), "DB4T_C30_HAND": (1.7, .9), "0603": (1.7, .9), "0805": (2.1, 1.35), "1206": (3.3, 1.7)}
@@ -70,9 +70,19 @@ def gap(a, b):
     return math.hypot(dx, dy)
 
 
+def pad_gap(a, b):
+    def core(pad):
+        x, y, u, v = pad["box"]
+        r = pad.get("radius", 0)
+        return x + r, y + r, u - r, v - r
+
+    return max(0, gap(core(a), core(b)) - a.get("radius", 0) - b.get("radius", 0))
+
+
 def load():
     parts = json.loads((HERE / "parts.json").read_text())
-    rows = list(csv.DictReader((HERE / "placement.csv").open()))
+    with (HERE / "placement.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
     placed = {r["Designator"]: (float(r["X mm"]), float(r["Y mm"]), int(r["Rotation"]), r["Side"]) for r in rows}
     return parts, placed
 
@@ -96,7 +106,8 @@ def layout(parts, placed):
             dx, dy = turn(p["x"], flip * p["y"], rot)
             b = box(x + dx, y + dy, p["w"], p["h"], rot)
             boxes.append(b)
-            pads.append({"des": des, "n": p["n"], "net": p["net"], "box": b, "side": "Both" if p["hole"] else side})
+            radius = p["w"] / 2 if p.get("shape") == "circle" else 0
+            pads.append({"radius": radius, "des": des, "n": p["n"], "net": p["net"], "box": b, "side": "Both" if p["hole"] else side})
         envelope = body(des, parts[des]["footprint"], x, y, rot)
         if envelope:
             boxes.append(envelope)
@@ -130,7 +141,7 @@ def check(pads, bodies):
         need = required(a["net"], b["net"]) or LOW
         if need <= LOW and not meets(a["side"], b["side"]):
             continue
-        d = gap(a["box"], b["box"])
+        d = pad_gap(a, b)
         key = tuple(sorted((group(a["net"]), group(b["net"]))))
         inside = a["des"] if a["des"] == b["des"] else ""
         slot = worst.setdefault((key, inside), (d, a, b, need))
@@ -143,7 +154,7 @@ def check(pads, bodies):
 
 def report(worst):
     with (HERE / "clearance.csv").open("w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["Groups", "Scope", "Tightest pair", "Gap mm", "Required mm"])
         for (key, inside), (d, a, b, need) in sorted(worst.items()):
             pair = "%s.%s %s / %s.%s %s" % (a["des"], a["n"], a["net"], b["des"], b["n"], b["net"])
@@ -174,7 +185,7 @@ def draw(pads, bodies):
                 continue
             b = p["box"]
             x, y = px(b[0], b[3])
-            out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" opacity="%s"/>' % (x, y, (b[2] - b[0]) * s, (b[3] - b[1]) * s, COLOR[group(p["net"])], "0.9" if p["side"] != "Both" or side == "Top" else "0.55"))
+            out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s" opacity="%s"/>' % (x, y, (b[2] - b[0]) * s, (b[3] - b[1]) * s, p["radius"] * s, COLOR[group(p["net"])], "0.9" if p["side"] != "Both" or side == "Top" else "0.55"))
         for des, b in bodies.items():
             if b[4] != side:
                 continue

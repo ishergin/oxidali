@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "placement"))
 import place
 
-DIGEST = "961004b2bbe0bb847f0770277b76af8e9820157be8893759a9d59cc294b02290"
+DIGEST = "c1a6dd9463514576097969bba9278d6f958966f75fae66477fa0e854f54f2dd0"
 
 
 def pad_nets():

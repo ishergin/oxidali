@@ -1,5 +1,7 @@
 # Historical V4B analog comparison at 150–180 Ω
 
+> Earlier design study. Numerical tables here predate C1 = 220 pF and the 300 kΩ strings. Use the [current simulation summary](README.md) for the fitted circuit.
+
 **Archived operating points.** The 38 mm design uses R2 = 120 Ω and an ABS10. Use the [current simulation report](README.md) for power, the [J1 charge model](inrush_review.md) for live connection, and the [recovery study](service.md) for mains exposure. The variants and recommended values below belong to the earlier circuit. The old constant-capacitance model understates fast inrush. The updated event tables supersede the historical event examples below.
 
 ## Both buck options at 180 Ω

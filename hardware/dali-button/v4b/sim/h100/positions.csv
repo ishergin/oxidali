@@ -1,0 +1,128 @@
+ref,resolution,block,value,variant,easyeda_bom_flag
+BR1,SPICE,input,ABS10,ALL,yes
+F1,SPICE,input,NFR25H0003308JR500,ALL,yes
+RV1,SPICE,input,07D431K,ALL,yes
+C1,SPICE,input,220p 100V,ALL,yes
+R28,SPICE,input,1Ω,ALL,yes
+Q2,SPICE,input,IPD95R1K2P7,ALL,yes
+Q3,SPICE,input,MMBT2222A,ALL,yes
+Q4,SPICE,input,BC847B,ALL,yes
+Q5,SPICE,input,BC847B,ALL,yes
+R32,SPICE,input,330kΩ,ALL,yes
+R33,SPICE,input,100Ω,ALL,yes
+C35,SPICE,input,22nF,ALL,yes
+C36,SPICE,input,2.2nF,ALL,yes
+R37,SPICE,input,47kΩ,ALL,yes
+D1,SPICE,input,SMAJ28CA,ALL,yes
+D3,SPICE,input,1N4148W,ALL,yes
+D4,SPICE,input,BZT52C10,ALL,yes
+D5,SPICE,input,BZT52C24,ALL,yes
+D6,SPICE,input,1N4148W,ALL,yes
+R29,aggregate,series resistance,220kΩ,ALL,yes
+R30,aggregate,series resistance,220kΩ,ALL,yes
+R31,aggregate,series resistance,220kΩ,ALL,yes
+R34,aggregate,series resistance,100kΩ,ALL,yes
+R35,aggregate,series resistance,100kΩ,ALL,yes
+R36,aggregate,series resistance,100kΩ,ALL,yes
+R38,aggregate,series resistance,100kΩ,ALL,yes
+R39,aggregate,series resistance,100kΩ,ALL,yes
+R40,aggregate,series resistance,100kΩ,ALL,yes
+R41,aggregate,series resistance,100kΩ,ALL,yes
+R42,aggregate,series resistance,100kΩ,ALL,yes
+R43,aggregate,series resistance,100kΩ,ALL,yes
+R47,SPICE,charge clamp,100R 1%,ALL,yes
+D10,SPICE,charge clamp,BZT52H-B24,ALL,yes
+D2,SPICE,charge clamp,PMEG4010CEH,ALL,yes
+D7,SPICE,charge clamp,BZT52C24,ALL,yes
+U1,behavioral,current regulator,LT3092ITS8#TRMPBF,ALL,yes
+R1,behavioral,current regulator,24k9 0.1%,ALL,yes
+R2,behavioral,current regulator,120R 1%,ALL,yes
+C2,aggregate,STORE and ESR,100u 35V,ALL,yes
+C6,aggregate,STORE and ESR,10u 50V,BUCK,yes
+C10,aggregate,STORE and ESR,10u 50V,ALL,yes
+C34,aggregate,STORE and ESR,100n,ALL,yes
+U2,behavioral,supervisor,MAX16052AUT+T,ALL,yes
+C3,behavioral,supervisor,1n,ALL,yes
+R3,behavioral,supervisor,1M,ALL,yes
+R4,behavioral,supervisor,100k,ALL,yes
+R5,behavioral,supervisor,3M,ALL,yes
+R6,behavioral,supervisor,100k,ALL,yes
+U4,averaged,AP63200 and DC feedback,AP63200WU-7,BUCK,yes
+R45,averaged,AP63200 and DC feedback,196kΩ,BUCK,yes
+R46,averaged,AP63200 and DC feedback,62kΩ,FBADJ,yes
+C7,omitted,buck switch node and phase compensation,100n,BUCK,yes
+C41,omitted,buck switch node and phase compensation,100p C0G,FBADJ,yes
+L1,omitted,buck switch node and phase compensation,SWPA3015S6R8MT,BUCK,yes
+C8,aggregate,effective 3V3 capacitance,22u 25V,BUCK,yes
+C9,aggregate,effective 3V3 capacitance,22u 25V,BUCK,yes
+C12,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C15,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C19,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C20,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C21,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C22,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C23,aggregate,effective 3V3 capacitance,100n,ALL,yes
+C24,aggregate,effective 3V3 capacitance,10u 10V,ALL,yes
+C32,aggregate,effective 3V3 capacitance,1u 50V,ALL,yes
+C11,aggregate,effective VDRV capacitance,10u 10V,ALL,yes
+C13,aggregate,effective VDRV capacitance,100n,ALL,yes
+U5,behavioral,VDRV and logic translator,TPS70950DBVR,ALL,yes
+U6,behavioral,VDRV and logic translator,SN74LVC1T45DBVR,ALL,yes
+Q1,SPICE,TX and pulldown,SSM3K341R,ALL,yes
+C14,SPICE,TX and pulldown,330p C0G,ALL,yes
+C33,SPICE,TX and pulldown,220p C0G,ALL,yes
+R7,SPICE,TX and pulldown,100k,ALL,yes
+R8,SPICE,TX and pulldown,4k7,ALL,yes
+R9,SPICE,TX and pulldown,100k,ALL,yes
+R44,SPICE,TX and pulldown,2.2kΩ,ALL,yes
+D9,SPICE,TX and pulldown,BAT54C,ALL,yes
+C37,aggregate,AC coupling,100nF,ALL,yes
+C38,aggregate,AC coupling,100nF,ALL,yes
+R10,SPICE,RX ADC and key 1,10k,ALL,yes
+R11,SPICE,RX ADC and key 1,43k,ALL,yes
+D8,SPICE,RX ADC and key 1,BAV170,ALL,yes
+R12,SPICE,RX ADC and key 1,330k,ALL,yes
+R13,SPICE,RX ADC and key 1,95.3k,ALL,yes
+C16,SPICE,RX ADC and key 1,22p,ALL,yes
+C17,SPICE,RX ADC and key 1,100n,ALL,yes
+R14,SPICE,RX ADC and key 1,1M,ALL,yes
+R15,SPICE,RX ADC and key 1,100k,ALL,yes
+C18,SPICE,RX ADC and key 1,1n,ALL,yes
+R17,SPICE,RX ADC and key 1,1k,ALL,yes
+C26,SPICE,RX ADC and key 1,100n,ALL,yes
+U7,behavioral,comparator,TLV7011DBVR,ALL,yes
+U8,ARM,processor and interrupt execution,STM32L071CZT6,ALL,yes
+Y1,digital,reference clock and captures,32.768kHz,ALL,yes
+C39,omitted,crystal startup and reset network,10pF,ALL,yes
+C40,omitted,crystal startup and reset network,10pF,ALL,yes
+C25,omitted,crystal startup and reset network,100n,ALL,yes
+R16,omitted,crystal startup and reset network,10k,ALL,yes
+C27,digital,host tests for keys 2 to 4,100n,ALL,yes
+C28,digital,host tests for keys 2 to 4,100n,ALL,yes
+C29,digital,host tests for keys 2 to 4,100n,ALL,yes
+R18,digital,host tests for keys 2 to 4,1k,ALL,yes
+R19,digital,host tests for keys 2 to 4,1k,ALL,yes
+R20,digital,host tests for keys 2 to 4,1k,ALL,yes
+U9,digital,NFC I2C peripheral,ST25DV64KC-IE6S3,NFC,no
+R25,omitted,NFC rail and pullups,4k7,NFC,yes
+R26,omitted,NFC rail and pullups,4k7,NFC,yes
+R27,omitted,NFC rail and pullups,100k,NFC,yes
+C31,omitted,NFC rail and pullups,100n,NFC,yes
+C30,DNP,external antenna tuning,DNP tune,TUNE,no
+R21,omitted,optional indicators,10k,LED,yes
+R22,omitted,optional indicators,10k,LED,yes
+R23,omitted,optional indicators,10k,LED,yes
+R24,omitted,optional indicators,10k,LED,yes
+J1,port,external access,DA / DA,ALL,no
+J2,port,external access,SWD 2.54,ALL,no
+J3,port,external access,Contacts,ALL,no
+J4,port,external access,Indicators,ALL,no
+J5,port,external access,NFC coil,ALL,no
+TP1,port,external access,RECT,ALL,no
+TP2,port,external access,STORE,ALL,no
+TP3,port,external access,VDRV,ALL,no
+TP4,port,external access,RX,ALL,no
+TP5,port,external access,TX,ALL,no
+TP6,port,external access,GND,ALL,no
+TP7,port,external access,3V3,ALL,no
+TP8,port,external access,RUN,ALL,no

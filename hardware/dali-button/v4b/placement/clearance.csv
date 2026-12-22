@@ -1,5 +1,5 @@
 Groups,Scope,Tightest pair,Gap mm,Required mm
-G-G,between parts,R12.2 3V3 / TP2.1 STORE,0.17,0.15
+G-G,between parts,J2.5 3V3 / C6.2 GND,0.17,0.15
 G-G,inside C1,C1.1 GND / C1.2 RECT,0.95,0.15
 G-G,inside C10,C10.1 STORE / C10.2 GND,1.65,0.15
 G-G,inside C11,C11.1 VDRV / C11.2 GND,0.75,0.15
@@ -38,13 +38,14 @@ G-G,inside C7,C7.1 BST / C7.2 SW,0.75,0.15
 G-G,inside C8,C8.1 GND / C8.2 3V3,0.95,0.15
 G-G,inside C9,C9.1 GND / C9.2 3V3,0.95,0.15
 G-G,inside D1,D1.1 GND / D1.2 RECT,2.00,0.15
+G-G,inside D10,D10.1 U1_IN / D10.2 CHARGE,2.30,0.15
 G-G,inside D2,D2.1 STORE / D2.2 CHARGE,1.75,0.15
 G-G,inside D7,D7.1 STORE / D7.2 GND,2.36,0.15
 G-G,inside D8,D8.1 GND / D8.3 VIN_N,1.44,0.15
 G-G,inside D9,D9.2 GND / D9.3 GX,1.44,0.15
 G-G,inside J2,J2.2 SWCLK / J2.3 SWDIO,0.84,0.15
-G-G,inside J3,J3.3 KEY2 / J3.4 KEY1,0.64,0.15
-G-G,inside J4,J4.2 LED2 / J4.3 LED3,0.64,0.15
+G-G,inside J3,J3.1 KEY4 / J3.2 KEY3,0.64,0.15
+G-G,inside J4,J4.3 LED3 / J4.4 LED4,0.64,0.15
 G-G,inside J5,J5.1 AC0 / J5.2 AC1,0.89,0.15
 G-G,inside L1,L1.1 SW / L1.2 3V3,1.40,0.15
 G-G,inside Q1,Q1.2 GND / Q1.3 RECT,1.18,0.15
@@ -73,12 +74,13 @@ G-G,inside R4,R4.1 UVS / R4.2 GND,0.75,0.15
 G-G,inside R44,R44.1 GND / R44.2 DRV,0.45,0.15
 G-G,inside R45,R45.1 3V3 / R45.2 FB,0.70,0.15
 G-G,inside R46,R46.1 GND / R46.2 FB,0.70,0.15
+G-G,inside R47,R47.1 RECT / R47.2 U1_IN,1.75,0.15
 G-G,inside R5,R5.1 RUN / R5.2 UVS,0.75,0.15
 G-G,inside R6,R6.1 RUN / R6.2 VDRV,0.45,0.15
 G-G,inside R7,R7.1 TX / R7.2 GND,0.45,0.15
 G-G,inside R8,R8.1 GX / R8.2 GATE,0.45,0.15
 G-G,inside R9,R9.1 GATE / R9.2 GND,0.45,0.15
-G-G,inside U1,U1.6  / U1.7 RECT,0.24,0.15
+G-G,inside U1,U1.6  / U1.7 U1_IN,0.24,0.15
 G-G,inside U2,U2.1 STORE / U2.2 GND,0.35,0.15
 G-G,inside U4,U4.2 RUN / U4.3 STORE,0.35,0.15
 G-G,inside U5,U5.1 STORE / U5.2 GND,0.35,0.15
@@ -87,12 +89,12 @@ G-G,inside U7,U7.1 RX / U7.2 GND,0.35,0.15
 G-G,inside U8,U8.17 PWM2 / U8.18 PWM3,0.21,0.15
 G-G,inside U9,U9.1  / U9.2 AC0,0.62,0.15
 G-G,inside Y1,Y1.1 OSC32_IN / Y1.2 OSC32_OUT,1.50,0.15
-G-LA,between parts,F1.1 DA_A / D7.2 GND,2.57,2.50
-G-LB,between parts,R41.1 DA_B / D7.2 GND,2.94,2.50
+G-LA,between parts,J1.1 DA_A / D7.2 GND,3.76,2.50
+G-LB,between parts,R41.1 DA_B / C2.2 GND,4.09,2.50
 G-LB,inside BR1,BR1.1 DA_B / BR1.3 RECT,5.33,2.50
-G-LF,between parts,F1.2 DA_F / C1.1 GND,2.62,2.50
+G-LF,between parts,BR1.2 DA_F / C1.1 GND,2.85,2.50
 G-LF,inside BR1,BR1.2 DA_F / BR1.3 RECT,4.40,2.50
-G-M,between parts,Q2.2 GND / Q4.3 HVG,2.59,2.50
+G-M,between parts,R36.2 DETZ / R45.1 3V3,2.58,2.50
 G-M,inside BR1,BR1.3 RECT / BR1.4 BRM,3.00,2.50
 G-M,inside Q2,Q2.1 HVG / Q2.2 GND,2.55,2.50
 G-mix,between parts,R29.2 HVB1 / D1.1 GND,1.04,1.00
@@ -100,24 +102,24 @@ G-mix,inside R29,R29.1 RECT / R29.2 HVB1,1.18,1.00
 G-mix,inside R34,R34.1 RECT / R34.2 DET1,1.18,1.00
 G-mix,inside R40,R40.1 RXA2 / R40.2 VIN_N,1.18,1.00
 G-mix,inside R43,R43.1 RXB2 / R43.2 VIN_N,1.18,1.00
-LA-LB,between parts,RV1.1 DA_B / F1.1 DA_A,2.58,2.50
+LA-LB,between parts,RV1.1 DA_B / F1.1 DA_A,2.82,2.50
 LA-LB,inside J1,J1.1 DA_A / J1.2 DA_B,2.83,2.50
-LA-LF,between parts,RV1.2 DA_F / F1.1 DA_A,5.34,2.50
+LA-LF,between parts,RV1.2 DA_F / F1.1 DA_A,6.02,2.50
 LA-LF,inside F1,F1.1 DA_A / F1.2 DA_F,8.15,2.50
-LA-M,between parts,F1.1 DA_A / BR1.4 BRM,15.52,2.50
-LA-mix,between parts,F1.1 DA_A / R41.2 RXB1,4.65,2.50
-LB-LF,between parts,RV1.2 DA_F / BR1.1 DA_B,2.78,2.50
+LA-M,between parts,F1.1 DA_A / BR1.4 BRM,15.83,2.50
+LA-mix,between parts,F1.1 DA_A / R41.2 RXB1,5.58,2.50
+LB-LF,between parts,R38.1 DA_F / R41.1 DA_B,2.58,2.50
 LB-LF,inside BR1,BR1.1 DA_B / BR1.2 DA_F,3.00,2.50
 LB-LF,inside RV1,RV1.1 DA_B / RV1.2 DA_F,3.20,2.50
 LB-M,between parts,BR1.1 DA_B / R28.1 BRM,7.22,2.50
 LB-M,inside BR1,BR1.1 DA_B / BR1.4 BRM,4.40,2.50
-LB-mix,between parts,R38.2 RXA1 / R41.1 DA_B,3.22,2.50
+LB-mix,between parts,R38.2 RXA1 / R41.1 DA_B,2.84,2.50
 LB-mix,inside R41,R41.1 DA_B / R41.2 RXB1,1.18,1.00
 LF-M,between parts,BR1.2 DA_F / R28.1 BRM,7.53,2.50
 LF-M,inside BR1,BR1.2 DA_F / BR1.4 BRM,5.33,2.50
-LF-mix,between parts,R38.1 DA_F / R41.2 RXB1,3.19,2.50
+LF-mix,between parts,R38.1 DA_F / R41.2 RXB1,2.84,2.50
 LF-mix,inside R38,R38.1 DA_F / R38.2 RXA1,1.18,1.00
-M-M,between parts,R31.2 HVX / R36.2 DETZ,0.26,0.15
+M-M,between parts,R31.2 HVX / R36.2 DETZ,0.23,0.15
 M-M,inside C35,C35.1 BRM / C35.2 HVB,0.60,0.15
 M-M,inside C36,C36.1 BRM / C36.2 DETB,0.60,0.15
 M-M,inside D3,D3.1 HVB / D3.2 HVX,2.37,0.15
@@ -132,10 +134,10 @@ M-M,inside R28,R28.1 BRM / R28.2 HVS,1.75,0.15
 M-M,inside R32,R32.1 HVB / R32.2 HVG,0.45,0.15
 M-M,inside R33,R33.1 LIMB / R33.2 HVS,0.45,0.15
 M-M,inside R37,R37.1 BRM / R37.2 DETB,0.45,0.15
-M-mix,between parts,C36.1 BRM / R31.1 HVB2,1.13,1.00
+M-mix,between parts,R31.1 HVB2 / R36.2 DETZ,1.20,1.00
 M-mix,inside R31,R31.1 HVB2 / R31.2 HVX,1.18,1.00
 M-mix,inside R36,R36.1 DET2 / R36.2 DETZ,1.18,1.00
-mix-mix,between parts,R30.2 HVB2 / R36.1 DET2,0.25,0.15
+mix-mix,between parts,R29.2 HVB1 / R34.2 DET1,0.23,0.15
 mix-mix,inside R30,R30.1 HVB1 / R30.2 HVB2,1.18,1.00
 mix-mix,inside R35,R35.1 DET1 / R35.2 DET2,1.18,1.00
 mix-mix,inside R39,R39.1 RXA1 / R39.2 RXA2,1.18,1.00

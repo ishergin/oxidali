@@ -1,0 +1,12 @@
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+PASS at 2.397 MIPS tx-clean: ARM TIM2 PA1 0x008002 and virtual PA0 echo
+PASS at 2.397 MIPS tx-collision: ARM TIM2 PA1 0x008002 and virtual PA0 echo after collision break and retry
+PASS at 2.397 MIPS busy-recovery-16: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 16-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.397 MIPS busy-recovery-24: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 24-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.397 MIPS busy-recharge: ARM TIM2 PA1 0x008002 and virtual PA0 echo, 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, retry only after the store recovers
+SPEED 2.000 MIPS: 2.0970 timer ticks per instruction, expected 2.0972
+PASS at 2.000 MIPS tx-clean: ARM TIM2 PA1 0x008002 and virtual PA0 echo
+PASS at 2.000 MIPS tx-collision: ARM TIM2 PA1 0x008002 and virtual PA0 echo after collision break and retry
+PASS at 2.000 MIPS busy-recovery-16: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 16-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.000 MIPS busy-recovery-24: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 24-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.000 MIPS busy-recharge: ARM TIM2 PA1 0x008002 and virtual PA0 echo, 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, retry only after the store recovers

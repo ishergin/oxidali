@@ -1,5 +1,7 @@
 # DB4B recovery and bus timing
 
+> Earlier design study. Numerical tables here predate C1 = 220 pF and the 300 kΩ strings. Use the [current simulation summary](README.md) for the fitted circuit.
+
 **Engineering test only.** The installation fault is 230 V RMS at 50 Hz across DA and DA for up to 60 seconds, with 253 V as a higher test point. The goal is automatic service after correct reconnection, without replacing F1. The modeled cutoff stays intact. Nobody needs to short Q2 on a prototype. The [independent internal failure study](fault_review.md) explains the remaining consequences of a drain-to-source short.
 
 ## Current limiting and pulse stress
@@ -35,11 +37,11 @@ The original 416 µs symmetric schedule produces a 391.02 µs low in the repeate
 
 The [R8 sensitivity](driver_sweep.csv) uses the old fixed schedule. The shortest modeled falling edge is 3.131, 3.429 and 3.717 µs at 3.3, 3.6 and 3.9 kΩ, so none drops below 3 µs. Timing fails in 7 cases at 3.3 kΩ, 8 at 3.6 kΩ, 9 at 3.9 kΩ and 11 at 4.3 and 4.7 kΩ, mostly weak-drive cases; at 4.3 and 4.7 kΩ both 22.5 V cases with the 2.7 V Q1 threshold also fail. A lower R8 removes timing failures without an edge below 3 µs; 4.7 kΩ stays fitted until the weak-drive cases are measured. The weak-drive rows contain only repeated intervals. Edge times use the separate baseline TX waveform at 12 V and above.
 
-The [current comparison](bit_feedback.csv) probes the first U7 echo, adds the modeled 24 µs filter and applies the same release rule as the firmware. Three of the 33 cases fail the interval screen, all in the weak set at 4.25 V: the margin reaches −79.79 µs at 22.5 V, −68.04 µs at 20.5 V and −6.01 µs at 12 V. The minimum margin in the base set is 8.18 µs. The 4.25 V drive is externally imposed. See [closed-loop tests](linked.md) for the actual power path, receiver and host replay.
+The [current comparison](bit_feedback.csv) probes the first U7 echo, uses a nominal 24 µs filter with the legacy microsecond rule. The calibrated TIM2 path is covered by the [coupled tests](loopback.csv). Three of the 33 cases fail the interval screen, all in the weak set at 4.25 V: the margin reaches −79.79 µs at 22.5 V, −68.04 µs at 20.5 V and −7.00 µs at 12 V. The minimum margin in the base set is 8.18 µs. The 4.25 V drive is externally imposed. See [closed-loop tests](linked.md) for the actual power path, receiver and host replay.
 
 ## Reproduction
 
-Run in this directory with ngspice 47. The last command exits 1 at the bit-feedback control count, which finds 11 cases with a negative fixed-offset margin instead of the expected 4, before its budget and startup checks. The full-duration calculation can take several minutes.
+Run in this directory with ngspice 47. The checks identify named negative and positive controls, then evaluate the electrical limits. The last command returns HOLD while any of these limits fail. The 60 second simulations are computationally expensive.
 
 ```sh
 python3 -B mains.py > mains.csv

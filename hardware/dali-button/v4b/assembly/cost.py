@@ -84,9 +84,9 @@ def read_prices():
         source = row["Estimate source"]
         prices[row["LCSC"]] = {
             "Catalog": row["JLC class"], "Stock": row["Listed stock"],
-            "USD reference": row["USD each"] if source != "Separate" else "",
-            "Date": "2026-12-17", "Source": source, "URL": row["Price URL"],
-            "Manufacturer part": row["MPN"],
+            "USD reference": row["USD each"],
+            "Date": row["JLC snapshot date"], "Source": source, "URL": row["Price URL"],
+            "Manufacturer part": row["MPN"], "Separate price tiers USD": row["Separate price tiers USD"],
         }
     return prices
 
@@ -208,9 +208,21 @@ def feeder_fee(mode, catalog):
 
 
 def value(part, prices):
-    if part.ref == "U9":
+    if prices[part.code]["Source"] == "Separate":
         return ZERO
     return D(prices[part.code]["USD reference"])
+
+
+def separate_material_lot(parts, qty, prices):
+    total = ZERO
+    for code, group in code_groups(parts).items():
+        row = prices[code]
+        if row["Source"] == "Separate":
+            count = qty * len(group)
+            tiers = dict(item.split(":") for item in row["Separate price tiers USD"].split())
+            price_break = max(int(number) for number in tiers if int(number) <= count)
+            total += count * D(tiers[str(price_break)])
+    return total
 
 
 def shortage_notes(parts, mounted, qty, prices):
@@ -219,7 +231,9 @@ def shortage_notes(parts, mounted, qty, prices):
     for code, group in sorted(code_groups(parts).items()):
         row = prices[code]
         if row["Source"] == "Separate":
-            flags.append(code + " owner supplied, excluded from material cost")
+            flags.append(code + " separately purchased and quoted")
+            if int(row["Stock"]) < qty * len(group):
+                flags.append(code + " separate supply needed")
             continue
         is_factory = any(p.ref in assembled for p in group)
         stock = row["Stock"].replace(",", "")
@@ -245,13 +259,15 @@ def cost_row(label, mode, target, parts, mounted, prices, opts):
     labor = opts.hand_rate * len(hand) * qty
     cash = (parts_each * qty) + fixed + feeder + smt + tht + packing + bare + tooling
     notes = shortage_notes(parts, mounted, qty, prices)
+    separate = separate_material_lot(parts, qty, prices)
     return (label, mode, target, qty, units_assembled, fab_qty,
             sum(p.side == "Top" for p in mounted), sum(p.side == "Bottom" for p in mounted),
             sum(p.tht for p in mounted), len(hand), len({p.code for p in mounted}),
             f"{parts_each:.4f}", f"{installed_each * qty:.2f}", f"{(parts_each - installed_each) * qty:.2f}",
             f"{bare:.2f}", f"{fixed:.2f}", f"{feeder:.2f}", f"{smt:.2f}", f"{tht:.2f}",
             f"{packing:.2f}", f"{tooling:.2f}", f"{cash:.2f}", f"{cash / qty:.2f}", f"{cash / target:.2f}",
-            f"{labor:.2f}", f"{(cash + labor) / qty:.2f}", f"{(cash + labor) / target:.2f}", notes)
+            f"{labor:.2f}", f"{(cash + labor) / qty:.2f}", f"{(cash + labor) / target:.2f}", notes,
+            f"{separate:.2f}", f"{cash + separate:.2f}", f"{cash + separate + labor:.2f}")
 
 
 def included_modes(target):
@@ -306,7 +322,8 @@ def main():
               "SMT joint fees USD", "THT fees USD", "Packing USD", "Fixture allowance USD",
               "Lot cash USD", "Cash USD per finished board", "Cash USD per target board",
               "Hand labor lot USD", "Cash + labor USD per finished board",
-              "Cash + labor USD per target board", "Stock checks"),
+              "Cash + labor USD per target board", "Stock checks", "Separate material lot USD",
+              "Lot cash incl separate material USD", "Lot cash + labor incl separate material USD"),
               (cost for cost, _ in results))
     write_csv(opts.output / "allocation.csv", ("Variant", "Plan", "Target boards", "Finished boards",
               "Factory fit", "Hand fit", "DNP"), (allocation for _, allocation in results))

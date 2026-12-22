@@ -5,22 +5,49 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 SIM = HERE.parent / "sim"
-NODES = {"daf": "DA_F", "pb": "DA_B", "rect": "RECT", "brm": "BRM", "0": "GND", "hvg": "HVG", "hvb": "HVB", "src": "HVS",
+sys.path.insert(0, str(SIM))
+from release_h100 import MODEL_GROUPS
+
+NODES = {"uin": "U1_IN", "lnode": "U1_IN", "chg": "CHARGE", "daf": "DA_F", "pb": "DA_B", "rect": "RECT", "brm": "BRM", "0": "GND", "hvg": "HVG", "hvb": "HVB", "src": "HVS",
          "b3": "LIMB", "b4": "DETB", "g": "GATE", "gx": "GX", "s1": "DRV", "store": "STORE", "n": "VIN_N", "ninp": "VIN_RX",
-         "qd": "GND", "c3": "HVG", "c4": "HVG", "c5": "HVB", "qx": "RECT", "tx": "RECT"}
-MAP = [("Rs", "R28", "series"), ("Rstr", "R29 R30 R31 D3", "series"), ("Cb", "C35", "series"), ("Dz", "D4", "series"),
+         "qd": "GND", "c3": "HVG", "c4": "HVG", "c5": "HVB", "qx": "RECT", "tx": "RECT", "hx": "HVX", "hy": "DETZ", "hz": "DETA",
+         "rail": "3V3", "ref": "VREF", "adc": "ADC", "k1": "K1", "key1": "KEY1", "pa1": "TX", "run": "RUN", "uvs": "UVS", "vdrive": "VDRV"}
+MAP = [("Ru", "R47", "series"), ("Dl", "D10", "series"),
+       ("Rs", "R28", "series"), ("Rstr", "R29 R30 R31 D3", "series"), ("Cb", "C35", "series"), ("Dz", "D4", "series"),
        ("Rg", "R32", "series"), ("Rb3", "R33", "series"), ("Rdet", "R34 R35 R36 D5 D6", "series"), ("Rbe", "R37", "series"),
        ("Cbe", "C36", "series"), ("C1", "C1", "series"), ("R9", "R9", "series"), ("R8", "R8", "series"), ("Cc", "C37 C38", "parallel"),
        ("Dr", "D9", "series"), ("Rpd", "R44", "series"), ("Dzs", "D7", "series"), ("Ra", "R38 R39 R40", "series"),
        ("Rb", "R41 R42 R43", "series"), ("Dcl", "D8", "series"), ("R10", "R10", "series"), ("R11", "R11", "series"),
        ("C16", "C16", "series"), ("Cgd", "C14", "series"), ("Cgs", "C33", "series"), ("Dt1", "D1", "series")]
 ENDS = {"Rstr": ("rect", "hvb"), "Rdet": ("rect", "b4"), "Dt1": ("rect", "0"), "Cgs": ("g", "0"), "Cgd": ("g", "rect")}
-TRANSISTORS = [("Mh", "Q2", {"1": "hvg", "2": "qd", "3": "src"}), ("Qlim", "Q3", {"3": "c3", "1": "b3", "2": "brm"}),
+TRANSISTORS = [("Xq2", "Q2", {"1": "hvg", "2": "qd", "3": "src"}), ("Qlim", "Q3", {"3": "c3", "1": "b3", "2": "brm"}),
                ("Qov", "Q4", {"3": "c4", "1": "b4", "2": "brm"}), ("Qhold", "Q5", {"3": "c5", "1": "b4", "2": "brm"}),
-               ("Mtx", "Q1", {"3": "qx", "1": "g", "2": "0"})]
+               ("Xq1", "Q1", {"3": "qx", "1": "g", "2": "0"})]
 VALUES = {"Rs": "rs", "Rstr": "rstr", "Cb": "cb", "Rg": "rg", "Rdet": "rdet", "Rbe": "rbe", "Cbe": "cbe", "R8": "r8", "Cc": "cc",
           "Rpd": "rpd", "Ra": "rleg", "Rb": "rleg", "R11": "rn", "Cgd": "c14", "Cgs": "c33"}
-FIXED = {"Rb3": 100.0, "C1": 2.2e-9, "R9": 100e3, "R10": 10e3, "C16": 22e-12}
+FIXED = {"Ru": 100.0, "Rb3": 100.0, "C1": 220e-12, "R9": 100e3, "R10": 10e3, "C16": 22e-12}
+SUPERVISOR = {"Rsuphi": "R3", "Rsuplo": "R4", "Rhys": "R5", "Rpull": "R6"}
+DELAY_OHM = 4e6
+BULK = {"STORE": ("C2 C6 C10 C34", 120.1e-6), "VDRV": ("C11 C13", 10.1e-6),
+        "3V3": ("C8 C9 C12 C15 C19 C20 C21 C22 C23 C24 C32", 55.7e-6)}
+CONVERTER = {"C7": ("cboot", "BST SW"), "C41": ("cff", "3V3 FB")}
+FEEDBACK = {"R45": ("rtop", "3V3 FB"), "R46": ("rbot", "FB GND")}
+DIODES = {"D2": ("Dd2", "2", "1", "pmeg", "PMEG4010CEH,115"), "D3": ("Db", "2", "1", "d4148", "1N4148W"),
+          "D4": ("Dz", "2", "1", "z10", "BZT52C10"), "D5": ("Dzd", "2", "1", "z24", "BZT52C24"),
+          "D6": ("Ds", "2", "1", "d4148", "1N4148W"), "D7": ("Dzs", "2", "1", "z24", "BZT52C24"),
+          "D8": ("Dcl", "12", "3", "bav170", "BAV170,215"), "D9": ("Dr", "12", "3", "bat54", "BAT54C"),
+          "D10": ("Dl", "2", "1", "zcharge", "BZT52H-B24,115")}
+MODELS = {"Q1": "ssm3k341r", "Q2": "ipd95r1k2p7", "Q3": "qlim", "Q4": "qn", "Q5": "qn"}
+PARTS = {"BR1": "ABS10", "D1": "SMAJ28CA", "F1": "NFR25H0003308JR500", "RV1": "07D431K", "L1": "SWPA3015S6R8MT",
+         "Q1": "SSM3K341R,LF", "Q2": "IPD95R1K2P7", "Q3": "MMBT2222ALT1G", "Q4": "BC847B,215", "Q5": "BC847B,215",
+         "U1": "LT3092ITS8#TRMPBF", "U2": "MAX16052AUT+T", "U4": "AP63200WU-7", "U5": "TPS70950DBVR",
+         "U6": "SN74LVC1T45DBVR", "U7": "TLV7011DBVR"} | {ref: row[-1] for ref, row in DIODES.items()}
+NAMES = {"D2": "PMEG4010CEH", "D8": "BAV170", "D10": "BZT52H-B24", "Q1": "SSM3K341R", "Q3": "MMBT2222A", "Q4": "BC847B", "Q5": "BC847B"}
+UNPOLARIZED = {"D1": "GND RECT", "F1": "DA_A DA_F", "RV1": "DA_B DA_F", "L1": "SW 3V3", "R1": "ISET CHARGE", "R2": "CHARGE IOUT",
+               "C3": "DLY GND", "R12": "VREF 3V3", "R13": "VREF GND"}
+PINS = {"U1": "- IOUT IOUT IOUT ISET - U1_IN U1_IN", "U2": "STORE GND UVS RUN STORE DLY", "U4": "FB RUN STORE GND SW BST",
+        "U5": "STORE GND - - VDRV", "U6": "3V3 GND TX DRV 3V3 VDRV", "U7": "RX GND VIN_RX VREF 3V3", "C2": "STORE GND"}
+UNCHECKED = {"omitted", "DNP", "port", "digital", "ARM"}
 SCALE = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "R": 1.0}
 
 
@@ -41,7 +68,7 @@ def base_params():
 
 def deck_elements():
     out = {}
-    for line in (SIM / "board.inc").read_text().splitlines():
+    for line in (SIM / "board_h100.inc").read_text().splitlines():
         parts = line.split()
         if parts and not line.startswith("."):
             out[parts[0]] = parts[1:]
@@ -66,9 +93,132 @@ def total(parts, kind, net):
     return sum(vals) if parts[0][0] == "R" else vals[0]
 
 
-def main():
-    net = json.loads((HERE / "netlist.json").read_text())
-    base, deck, bad = base_params(), deck_elements(), []
+def pin_errors(deck, net):
+    errors = []
+    for name, ref, pins in TRANSISTORS:
+        order = "213" if name == "Xq2" else "312"
+        nodes = dict(zip(order, deck[name][:3], strict=True))
+        for pin, node in nodes.items():
+            if node != pins[pin] or net[ref]["pins"][pin] != NODES[node]:
+                errors.append(f"{name} {ref}.{pin} wrong node {node}")
+    if deck["Vl"] != ["uin", "lnode", "0"] or deck["Dl"] != ["chg", "lnode", "zcharge"]:
+        errors.append("D10 current probe or diode polarity")
+    if net["D10"]["pins"] != {"1": "U1_IN", "2": "CHARGE"}:
+        errors.append("D10 pin assignment")
+    if deck["Bchg"][:2] != ["uin", "chg"] or any(net["U1"]["pins"][p] != "U1_IN" for p in "78"):
+        errors.append("LT3092 input bypasses R47")
+    bridge = net["BR1"]["pins"]
+    for index, pair in enumerate(("23", "13", "42", "41"), 1):
+        if [bridge[k] for k in pair] != [NODES[k] for k in deck[f"Dbr{index}"][:2]]:
+            errors.append(f"BR1 diode {index} pin assignment")
+    return errors
+
+
+def reference_errors(deck, net, base):
+    errors = []
+    for name, key in VALUES.items():
+        if deck[name][2] != "{" + key + "}":
+            errors.append(f"{name} not using {key}")
+    for name, value in FIXED.items():
+        if abs(number(deck[name][2]) - value) > 1e-6 * value:
+            errors.append(f"{name} wrong deck constant")
+    top, bottom = [number(net[k]["value"]) for k in ("R12", "R13")]
+    if abs(number(base["vref"]) - 3.3 * bottom / (top + bottom)) > 1e-6:
+        errors.append("VREF disagrees with the fitted receiver divider")
+    return errors
+
+
+def block(path, name):
+    return re.search(name + r' = """(.*?)"""', (SIM / path).read_text(), re.S).group(1)
+
+
+def off(actual, expected, tolerance=1e-3):
+    return abs(actual - expected) > tolerance * abs(expected)
+
+
+def inventory():
+    checked = {ref for _, refs, _ in MAP for ref in refs.split()} | {ref for _, ref, _ in TRANSISTORS}
+    checked |= set(PARTS) | set(UNPOLARIZED) | set(PINS) | set(SUPERVISOR.values()) | set(CONVERTER) | set(FEEDBACK)
+    checked |= {ref for refs, _ in BULK.values() for ref in refs.split()} | {row[0] for row in companion()}
+    skipped = {ref for mode, _, refs in MODEL_GROUPS if mode in UNCHECKED for ref in refs.split()} - checked
+    return checked, skipped
+
+
+def companion():
+    rows = [line.split() for line in block("loopback.py", "SENSE").splitlines()]
+    return [row for row in rows if re.fullmatch(r"[RC]\d+", row[0] if row else "")]
+
+
+def inventory_errors(net):
+    checked, skipped = inventory()
+    return ([f"{ref} is modelled but missing from the schematic" for ref in sorted(checked - set(net))]
+            + [f"{ref} is listed as not modelled but missing from the schematic" for ref in sorted(skipped - set(net))]
+            + [f"{ref} is neither modelled nor listed as not modelled" for ref in sorted(set(net) - checked - skipped)])
+
+
+def part_errors(net):
+    errors = []
+    for ref, mpn in PARTS.items():
+        if net[ref]["mpn"] != mpn or net[ref]["value"] != NAMES.get(ref, mpn):
+            errors.append(f"{ref} model fits {mpn}, schematic has {net[ref]['value']} / {net[ref]['mpn']}")
+    for ref, ends in UNPOLARIZED.items():
+        if sorted(net[ref]["pins"].values()) != sorted(ends.split()):
+            errors.append(f"{ref} ends: expected {ends}")
+    for ref, nets in PINS.items():
+        if [net[ref]["pins"].get(str(i)) or "-" for i in range(1, len(nets.split()) + 1)] != nets.split():
+            errors.append(f"{ref} pins: expected {nets}")
+    return errors
+
+
+def diode_errors(deck, net):
+    errors = []
+    for ref, (name, anodes, cathode, model, _) in DIODES.items():
+        a, k, used = deck[name][:3]
+        pins = net[ref]["pins"]
+        if used != model or any(pins[p] != NODES[a] for p in anodes) or pins[cathode] != NODES[k]:
+            errors.append(f"{ref} polarity or model differs from {name}")
+    for name, ref, _ in TRANSISTORS:
+        if MODELS[ref] not in deck[name]:
+            errors.append(f"{ref} not simulated with {MODELS[ref]}")
+    return errors
+
+
+def supply_errors(deck, net):
+    text = (SIM / "cross_review_power.inc").read_text()
+    lines = {row[0]: row[1:] for row in map(str.split, text.splitlines()) if row}
+    rows = [[ref, *lines[name][:3]] for name, ref in SUPERVISOR.items()] + companion()
+    errors = []
+    for ref, a, b, value in rows:
+        if {NODES[a], NODES[b]} != set(net[ref]["pins"].values()) or off(number(net[ref]["value"]), number(value)):
+            errors.append(f"{ref} differs from its deck row {a} {b} {value}")
+    delay = number(re.search(r"tdelay=(\w+)", text).group(1))
+    if off(DELAY_OHM * number(net["C3"]["value"]), delay):
+        errors.append(f"C3 does not give the modelled delay {delay:g} s")
+    for rail, (refs, farads) in BULK.items():
+        ends = all(set(net[ref]["pins"].values()) == {rail, "GND"} for ref in refs.split())
+        if not ends or off(sum(number(net[ref]["value"]) for ref in refs.split()), farads):
+            errors.append(f"{rail} capacitance differs from the modelled {farads:g} F")
+    if off(number(re.match(r"[\d.]+[a-z]", deck["Cst"][2]).group()), BULK["STORE"][1], 1e-2):
+        errors.append("Cst differs from the STORE capacitance")
+    return errors
+
+
+def converter_errors(net):
+    fields = dict(re.findall(r"(\w+): float = ([\d.e-]+)", (SIM / "buck_h100.py").read_text()))
+    constants = dict(re.findall(r"(\w+) = ([\d.]+)", (SIM / "buck_h100.cpp").read_text()))
+    errors = []
+    for table, values in ((CONVERTER, fields), (FEEDBACK, constants)):
+        for ref, (key, ends) in table.items():
+            if set(net[ref]["pins"].values()) != set(ends.split()) or off(number(net[ref]["value"]), float(values[key])):
+                errors.append(f"{ref} differs from {key} in the converter model")
+    return errors
+
+
+def differences(net):
+    bad = inventory_errors(net)
+    if bad:
+        return bad
+    base, deck = base_params(), deck_elements()
     current = 10e-6 * (1 + number(net["R1"]["value"]) / number(net["R2"]["value"]))
     if abs(number(base["iset"]) - current) > 1e-8:
         bad.append("LT3092 current disagrees with R1/R2")
@@ -84,17 +234,19 @@ def main():
             val = total(parts, kind, net)
             if abs(val - ref) > 1e-3 * ref:
                 bad.append("%s value: deck %g, schematic %g" % (name, ref, val))
-    for name, ref, pins in TRANSISTORS:
-        for pin, node in pins.items():
-            if net[ref]["pins"][pin] != NODES[node]:
-                bad.append("%s pin %s: deck %s, schematic %s" % (ref, pin, NODES[node], net[ref]["pins"][pin]))
-    distinct = {net["BR1"]["pins"]["4"], net["Q2"]["pins"]["2"], net["BR1"]["pins"]["3"], net["BR1"]["pins"]["2"], net["BR1"]["pins"]["1"]}
-    if distinct != {"BRM", "GND", "RECT", "DA_F", "DA_B"}:
-        bad.append("BRM, GND, RECT, DA_F and DA_B are not five separate nets")
+    return (bad + pin_errors(deck, net) + reference_errors(deck, net, base) + part_errors(net) + diode_errors(deck, net)
+            + supply_errors(deck, net) + converter_errors(net))
+
+
+def main():
+    net = json.loads((HERE / "netlist.json").read_text())
+    bad = differences(net)
+    checked, skipped = inventory()
     for line in bad:
         print("FAIL", line)
-    print("LT3092 %.5f mA" % (current * 1e3))
-    print("%d mapped elements, %d transistors, %d differences" % (len(MAP), len(TRANSISTORS), len(bad)))
+    print("LT3092 %s mA" % base_params()["iset"].removesuffix("m"))
+    print("%d parts compared with the decks, %d differences" % (len(checked), len(bad)))
+    print("%d parts not compared: %s" % (len(skipped), " ".join(sorted(skipped, key=lambda r: (r.rstrip("0123456789"), int(r.lstrip("BCDJLPQRTUVY") or 0))))))
     return 1 if bad else 0
 
 

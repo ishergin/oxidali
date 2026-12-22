@@ -1,0 +1,5 @@
+Via to through pad drill gap 0.7050 mm, via drill centers and diameters match both files
+110 vias: ring 0.1250, drill gap 0.4500, drill to foreign track 0.2950 mm
+25 PTH pads: ring 0.2999, drill gap 1.0371, drill to foreign track 0.5700 mm
+Inner1 GND: 560.163 mm2, 1 island, 22 through contacts, foreign pads 0.2565 mm, full voltage 2.6482 mm at D5.2
+Gerber continuity: 72 nets, 479 connected copper regions on four layers

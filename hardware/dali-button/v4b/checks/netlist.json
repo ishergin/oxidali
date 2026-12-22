@@ -14,9 +14,9 @@
   }
  },
  "C1": {
-  "value": "2n2 100V",
-  "lcsc": "C107136",
-  "mpn": "CC0805KRX7R0BB222",
+  "value": "220p 100V",
+  "lcsc": "C5375933",
+  "mpn": "TCC0805COG221J101BT",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "DB4_0805",
@@ -278,9 +278,9 @@
   }
  },
  "C3": {
-  "value": "1n",
-  "lcsc": "C14442",
-  "mpn": "CL05B102KB5NNNC",
+  "value": "15n",
+  "lcsc": "C501821",
+  "mpn": "0402B153K500NT",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -421,6 +421,18 @@
    "2": "OSC32_OUT"
   }
  },
+ "C41": {
+  "value": "100p C0G",
+  "lcsc": "C14858",
+  "mpn": "CL10C101JB8NNNC",
+  "variant": "FBADJ",
+  "bom": "yes",
+  "footprint": "DB4_0603",
+  "pins": {
+   "1": "3V3",
+   "2": "FB"
+  }
+ },
  "C6": {
   "value": "10u 50V",
   "lcsc": "C13585",
@@ -479,6 +491,18 @@
   "pins": {
    "1": "GND",
    "2": "RECT"
+  }
+ },
+ "D10": {
+  "value": "BZT52H-B24",
+  "lcsc": "C478190",
+  "mpn": "BZT52H-B24,115",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "SOD-123F_L2.8-W1.8-LS3.7-RD",
+  "pins": {
+   "1": "U1_IN",
+   "2": "CHARGE"
   }
  },
  "D2": {
@@ -762,9 +786,9 @@
   }
  },
  "R11": {
-  "value": "47k",
-  "lcsc": "C25792",
-  "mpn": "0402WGF4702TCE",
+  "value": "43k",
+  "lcsc": "C8329",
+  "mpn": "0402WGF4302TCE",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -786,9 +810,9 @@
   }
  },
  "R13": {
-  "value": "91k",
-  "lcsc": "C137671",
-  "mpn": "RC0603FR-0791KL",
+  "value": "95.3k",
+  "lcsc": "C137667",
+  "mpn": "RC0603FR-0795K3L",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "DB4_0603",
@@ -798,9 +822,9 @@
   }
  },
  "R14": {
-  "value": "1M",
-  "lcsc": "C26083",
-  "mpn": "0402WGF1004TCE",
+  "value": "470k",
+  "lcsc": "C319591",
+  "mpn": "AR02BTC4703",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -810,9 +834,9 @@
   }
  },
  "R15": {
-  "value": "100k",
-  "lcsc": "C25741",
-  "mpn": "0402WGF1003TCE",
+  "value": "47k",
+  "lcsc": "C5122071",
+  "mpn": "ARG02BTC4702",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0402",
@@ -1062,9 +1086,9 @@
   }
  },
  "R34": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1074,9 +1098,9 @@
   }
  },
  "R35": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1086,9 +1110,9 @@
   }
  },
  "R36": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1110,9 +1134,9 @@
   }
  },
  "R38": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1122,9 +1146,9 @@
   }
  },
  "R39": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1146,9 +1170,9 @@
   }
  },
  "R40": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1158,9 +1182,9 @@
   }
  },
  "R41": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1170,9 +1194,9 @@
   }
  },
  "R42": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1182,9 +1206,9 @@
   }
  },
  "R43": {
-  "value": "110kΩ",
-  "lcsc": "C17422",
-  "mpn": "0805W8F1103T5E",
+  "value": "100kΩ",
+  "lcsc": "C414833",
+  "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "0805",
@@ -1227,6 +1251,18 @@
   "pins": {
    "1": "GND",
    "2": "FB"
+  }
+ },
+ "R47": {
+  "value": "100R 1%",
+  "lcsc": "C844642",
+  "mpn": "CRCW1206100RFKEAHP",
+  "variant": "ALL",
+  "bom": "yes",
+  "footprint": "R1206",
+  "pins": {
+   "1": "RECT",
+   "2": "U1_IN"
   }
  },
  "R5": {
@@ -1403,8 +1439,8 @@
    "4": "IOUT",
    "5": "ISET",
    "6": "",
-   "7": "RECT",
-   "8": "RECT"
+   "7": "U1_IN",
+   "8": "U1_IN"
   }
  },
  "U2": {
@@ -1544,9 +1580,9 @@
   }
  },
  "U9": {
-  "value": "ST25DV04KC-IE6S3",
-  "lcsc": "C3304276",
-  "mpn": "ST25DV04KC-IE6S3",
+  "value": "ST25DV64KC-IE6S3",
+  "lcsc": "C3304275",
+  "mpn": "ST25DV64KC-IE6S3",
   "variant": "NFC",
   "bom": "no",
   "footprint": "DB4T_U9_HAND",
@@ -1571,18 +1607,6 @@
   "pins": {
    "1": "OSC32_IN",
    "2": "OSC32_OUT"
-  }
- },
- "C41": {
-  "value": "100p C0G",
-  "lcsc": "C14858",
-  "mpn": "CL10C101JB8NNNC",
-  "variant": "FBADJ",
-  "bom": "yes",
-  "footprint": "DB4_0603",
-  "pins": {
-   "1": "3V3",
-   "2": "FB"
   }
  }
 }

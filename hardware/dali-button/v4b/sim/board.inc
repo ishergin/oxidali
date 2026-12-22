@@ -131,7 +131,7 @@ Vit rect tx0 0
 Ltvs tx0 tx {ltvs}
 Dt1 tx tm tvs
 Dt2 0 tm tvs
-C1 rect 0 2.2n
+C1 rect 0 220p
 Viq rect qx 0
 Xq1 qx g 0 ssm3k341r w={q1w} vth={vth} ron={q1ron} cs={cs}
 Cgs g 0 {c33} ic={vg0}

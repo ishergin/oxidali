@@ -25,14 +25,14 @@ footer{margin:12px 0;color:#849fbd;font-size:12px;line-height:1.55}#events butto
 <main><canvas id="scope" aria-label="Synchronized transient waveforms"></canvas></main>
 <aside><span id="time"></span><span>Move for values · Drag to zoom · Double-click to reset</span></aside>
 <nav id="events"></nav>
-<footer>ngspice · Simulated waveforms · AP63200 / 120 Ω / 88 µF effective storage in controller runs. Voltage scales follow each visible interval except digital channels. J1 current includes bus sinking during TX. Traces are simplified for display. Re-run the model to change inputs.</footer>
+<footer>ngspice · 4.194304 MHz · RX load 0.60 mA · TX load 1.50 mA · accelerated clock startup · AP63200 / 120 Ω / 88 µF effective storage in controller runs. STORE · MCU holds the last ADC result and shows zero before the first sample. TIM2 · RX shows the filtered capture level after boot. Voltage scales follow each visible interval except digital channels. J1 current includes bus sinking during TX. Traces are simplified for display. Re-run the model to change inputs.</footer>
 <script>
 'use strict';
 const runs=__SWEEPS__;
 const $=id=>document.getElementById(id), canvas=$("scope"), ctx=canvas.getContext("2d");
 const colors=["#67e6cc","#eea4b8","#9cc9ff","#ffce78","#c3afff","#96f1a3","#f49775","#76e1f4"];
 const states=["Idle","TX","Stop","Break","Release","Recovery","Arm","Verify","Recharge"];
-const groups=["line peer rxo pa1 g k1 store rail draw","line draw store adc rail vdrive run k1","line peer pa1 s1 g ninp ref rxo",""];
+const groups=["line peer rxo pa1 g k1 store rail draw","line draw store adc_code adc rail vdrive run k1","line peer pa1 s1 g ninp ref rxo capture_code",""];
 let run,all=[],visible=[],W,H,L,A,B,T,mark,drag=null,plug,dy,selection=0;
 const bound=(v,a,b)=>Math.min(b,Math.max(a,v)), X=v=>L+(v-A)*(W-L)/(B-A);
 const fraction=e=>bound((e.clientX-canvas.getBoundingClientRect().left-L)/(W-L),0,1);
@@ -68,7 +68,7 @@ function limits(ch,a,b){
  const s=ch.data;
  let lo=Math.min(value(s,A),value(s,B)),hi=Math.max(value(s,A),value(s,B));
  for(let i=a+2;i<=b;i+=2){lo=Math.min(lo,s[i+1]/10000);hi=Math.max(hi,s[i+1]/10000)}
- if(["k1","pa1","rxo","peer","s1","run"].includes(ch.id))return [Math.min(0,ch.lo),ch.hi];
+ if(["k1","pa1","capture_code","rxo","peer","s1","run"].includes(ch.id))return [Math.min(0,ch.lo),ch.hi];
  if(hi-lo<.005){lo=Math.min(0,ch.lo);hi=Math.max(.01,ch.hi)}
  return [lo,hi];
 }
@@ -122,7 +122,7 @@ function presets(){
 function cards(){
  const details=plug?[["Cable","10 m · 10 nF"],["Contact","50 ns"],["Upstream limit","250 mA"],["Peak at J1",all.at(-1).hi+" mA"]]:
  [["Boot at 3 V",(+run.boot_us/1000).toFixed(2)+" ms"],["Observed frames",run.line],
- ["Collisions",run.collisions],["RX errors",run.errors],["TX · STORE min",(+run.floor_v).toFixed(3)+" V"]];
+ ["TX margin",(+run.margin_us).toFixed(2)+" µs"],["Collisions",run.collisions],["RX errors",run.errors],["TX · STORE min",(+run.floor_v).toFixed(3)+" V"]];
  $("cards").innerHTML=details.map(([k,v])=>"<div>"+k+"<b>"+v+"</b></div>").join("");
  $("conditions").textContent=" · "+run.bus_v+" V · "+run.temp_c+" °C"+(run.polarity<0?" · reversed":"");
 }

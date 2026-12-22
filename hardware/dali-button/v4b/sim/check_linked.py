@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+from service_check import negative_controls
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -71,6 +72,38 @@ def test_budget():
         assert f"_{run.R2}_" in row["case"]
 
 
+def test_startup():
+    import run
+    from inrush_screen import NOMINAL, UPPER
+    from ramp_profile import PARTS
+
+    assert NOMINAL.c1 == PARTS["nominal_c1"] == "220p" and UPPER.c1 == PARTS["upper_c1"] == "231p"
+    rows = [x for x in table("current_budget", 108) if int(x["r2"]) == run.R2]
+    controlled = [x for x in rows if int(x["ramp_us"]) >= 30]
+    assert len(controlled) == 48 and all(0 < float(x["peak_ma"]) <= run.BUDGET_MA for x in controlled)
+    assert any(float(x["peak_ma"]) > run.BUDGET_MA for x in rows if x["ramp_us"] == "10")
+    refined = {r["case"]: r for r in table("ramp_edges", 120)}
+    for row in rows:
+        name = row["case"]
+        peaks = []
+        for step in (50, 20):
+            record = refined[f"{name}_{step}ns"]
+            assert record["source"] == name and int(record["marker_ns"]) == step
+            peaks.append(float(record["peak_ma"]))
+        assert abs(peaks[0] - peaks[1]) < 0.005 and min(peaks) > 0
+        if int(row["ramp_us"]) >= 30:
+            assert max(peaks) <= run.BUDGET_MA
+    profiles = {r["case"]: r for r in table("ramp_profile", 12)}
+    for window, steps in [("early", (2, 10)), ("late", (100, 250))]:
+        for name, value in PARTS.items():
+            fine, coarse = [profiles[f"{name}_{window}_{step}ns"] for step in steps]
+            assert fine["c1"] == coarse["c1"] == value
+            assert abs(float(fine["peak_ma"]) - float(coarse["peak_ma"])) < 0.005
+            assert abs(float(fine["rise_10_90_us"]) - 24) < 0.01
+            assert (float(fine["peak_ma"]) > run.BUDGET_MA) == (name == "previous")
+            assert (float(fine["over_3ma_us"]) > 0) == (name == "previous")
+
+
 def test_tx():
     rows = table("linked_tx", 1600)
     assert {int(x["temp_c"]) for x in rows} == {-20, 0, 25, 70, 85}
@@ -82,15 +115,39 @@ def test_tx():
         echo = int(x["echo_us"]) if x["echo_us"] else None
         expected = 0 if echo is None or not 0 <= echo <= 64 else max(-3, min(26, echo - 32))
         assert int(x["offset_us"]) == expected, x
-        if float(x["initial_v"]) >= 5.25 and float(x["load_ma"]) <= 3:
+        if float(x["initial_v"]) >= 6 and float(x["load_ma"]) <= 3:
             assert int(x["pass"]) == 1 and float(x["margin_us"]) > 0, x
     assert any(x["pass"] == "0" for x in rows)
     for x in table("linked_echo", 59):
         assert int(x["same_drive"]) == int(x["observed"]) == int(x["sent"]) == 1, x
         assert float(x["margin_us"]) > 0 and int(x["faults"]) == 0
     old = table("bit_feedback", 33)
-    assert sum(float(x["old_margin_us"]) < 0 for x in old) == 4
-    assert min(float(x["margin_us"]) for x in old) > 2
+    negative_controls(old)
+
+
+def test_guard():
+    import hotplug_guard
+    hotplug_guard.check()
+    timer = table("tx_timer", 32)
+    for initial in (6, 6.1):
+        points = [r for r in timer if float(r["initial_v"]) == initial]
+        assert {int(r["phase"]) for r in points} == set(range(16))
+        for r in points:
+            assert int(r["edges_ok"]) and float(r["margin_us"]) > 0, r
+            assert 0 < float(r["max_echo_us"]) <= 64 and int(r["last_tick"]) > 65535
+    phase = table("contact_phase", 108)
+    assert {int(r["span"]) for r in phase} == {7400, 8192, 8800}
+    assert all(int(r["decoded"]) == 16 for r in phase)
+    controls = table("tx_uncalibrated", 65)
+    fixed = table("tx_guard", 60)
+    assert {int(r["capture_us"]) for r in fixed} == {21, 27}
+    assert any(float(r["initial_v"]) >= 6.1 and r["pass"] == "0" for r in controls)
+    for row in fixed + controls:
+        assert abs(float(row["charge_error_uc"])) < 0.2
+        assert float(row["u5_uc"]) > 0 and float(row["u6_uc"]) > 0
+    for row in fixed:
+        if float(row["initial_v"]) >= 6:
+            assert int(row["pass"]) and float(row["margin_us"]) > 0, row
 
 
 def test_receiver():
@@ -101,9 +158,8 @@ def test_receiver():
     old = [x for x in measurements if x["quantity"] == "v_n_min" and float(x["value"]) < -0.45]
     assert len(old) >= 12
     bounds = {x["case"]: x for x in measurements if x["quantity"] == "i_rx_neg_bound"}
-    assert sum(bounds[x["case"]]["verdict"] == "ok" for x in old) == 12
+    assert all(float(bounds[x["case"]]["value"]) <= 1e-4 for x in old)
     assert all(math.isclose(float(bounds[x["case"]]["value"]), -float(x["value"]) / 9900, rel_tol=1e-5) for x in old)
-    assert all(x["verdict"] != "FAIL" for x in measurements)
     for x in table("clamp", 24):
         assert float(x["negative_ua"]) < 100 and float(x["positive_ua"]) == 0
         assert float(x["rx_unclamped_max_v"]) < 6
@@ -118,7 +174,7 @@ def test_storage():
             assert x["hold_ok"] == "1" and float(x["adc_low_v"]) > 5.0, x
             assert float(x["run_min"]) > 1.23 and float(x["rail_min"]) > 3
     assert any(x["history"] == "retry" and x["hold_ok"] == "0" for x in rows)
-    for x in table("traffic", 64):
+    for x in table("traffic", 64) + table("traffic_msi", 64):
         assert float(x["pre_adc_v"]) >= 6.0 and float(x["hold_adc_v"]) >= 4.95, x
         assert float(x["rail_min_v"]) > 3 and float(x["run_min_v"]) > 1.23
     for x in table("low_bus", 36):
@@ -131,16 +187,26 @@ def test_storage():
 def test_edges():
     pulses = table("contact_current", 18)
     for x in pulses:
+        assert float(x["peak_ma"]) > 0 and float(x["charge_nc"]) > 0
         assert float(x["longest_2ma_ns"]) <= float(x["total_2ma_ns"]) <= float(x["last_2ma_ns"]) + 0.01
-        if x["bus_v"] == "16" and x["contact_ns"] == "50":
-            assert 650 < float(x["peak_ma"]) < 670 and 39 < float(x["first_fwhm_ns"]) < 41
-            assert 195 < float(x["total_2ma_ns"]) < 200 and 370 < float(x["last_2ma_ns"]) < 375
+    for x in pulses:
+        if x["step_ns"] != "0.5":
+            continue
+        match = [r for r in pulses if r["step_ns"] == "0.25" and
+                 (r["bus_v"], r["contact_ns"]) == (x["bus_v"], x["contact_ns"])]
+        assert len(match) == 1
+        for key in ("peak_ma", "charge_nc", "first_fwhm_ns", "total_2ma_ns"):
+            assert math.isclose(float(x[key]), float(match[0][key]), rel_tol=0.02, abs_tol=0.5), x
+    assert sum(x["step_ns"] == "0.5" for x in pulses) == 9
     idle = table("plug_edges", 107)
     assert {int(x["length_m"]) for x in idle} == {1, 10, 100, 300}
     assert all(math.isfinite(float(x["rise_ns"])) and float(x["rise_ns"]) > 0 for x in idle)
     reference = [x for x in idle if x["case"].startswith("typ_10m_250mA_10n_16V_50ns_current_") and x["temp_c"] == "25"]
     assert len(reference) == 4
-    assert all(33 < float(x["rise_ns"]) < 36 and float(x["min_tap_v"]) > 12 for x in reference)
+    assert all(float(x["min_tap_v"]) > 12 and float(x["under8_us"]) == 0 for x in reference)
+    for key in ("rise_ns", "peak_ma", "charge_nc"):
+        values = [float(x[key]) for x in reference]
+        assert max(values) <= min(values) * 1.02, key
 
 
 def test_frames():
@@ -171,14 +237,39 @@ def test_reconnect():
     assert any(int(x["lost_decoded_ok"]) for x in contacts if x["line"] == "starved")
 
 
+def release_limits():
+    with (HERE / "results.csv").open() as stream:
+        results = list(csv.DictReader(stream))
+    from run import cases
+    required = {(c["name"], key) for c in cases() for key, _, _ in c["checks"]}
+    measured = {(r["case"], r["quantity"]) for r in results if r["verdict"]}
+    assert measured == required, "incomplete SPICE results"
+    failed = [r for r in results if r["verdict"] == "FAIL"]
+    stress = [r for r in table("linked_tx", 1600) + table("linked_limits", 616)
+              if 5.25 <= float(r["initial_v"]) < 6 and float(r["load_ma"]) <= 3 and not int(r["pass"])]
+    feedback = [r for r in table("bit_feedback", 33) if float(r["margin_us"]) <= 2]
+    guards = [x for x in table("tx_guard", 60) if float(x["initial_v"]) >= 6]
+    assert len(guards) == 52
+    margin = min(float(r["margin_us"]) for r in guards)
+    print("Current SPICE violations", len(failed), "allowed starts", len(guards), "min TX margin us", margin)
+    print("Earlier controls, low STORE timing failures", len(stress), "feedback margin <=2 us", len(feedback))
+    for r in stress + feedback:
+        print(r["case"], r["margin_us"], "us")
+    if failed or stress or feedback or margin <= 2:
+        raise SystemExit("HOLD. Electrical limits are open.")
+
+
 if __name__ == "__main__":
     test_driver_nets()
     test_sense_nets()
     test_budget()
+    test_startup()
     test_reconnect()
     test_tx()
+    test_guard()
     test_receiver()
     test_storage()
     test_edges()
     test_frames()
-    print("PASS scenario coverage, charge balance, TX guard bands, contact and decoder regressions")
+    print("PASS scenario coverage, charge balance, TX start gate, contact and decoder regressions")
+    release_limits()

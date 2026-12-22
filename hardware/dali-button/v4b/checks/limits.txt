@@ -1,0 +1,27 @@
+Fixed-offset controls below zero 11
+PASS 156 insertions, six open references, six short controls
+PASS scenario coverage, charge balance, TX start gate, contact and decoder regressions
+Current SPICE violations 26 allowed starts 52 min TX margin us 1.806151
+Earlier controls, low STORE timing failures 4 feedback margin <=2 us 4
+base_heavy_adj_-20_22.5_5.25_1.5_100_8002_1e-06_0.25 -1.455247 us
+base_heavy_fixed_-20_22.5_5.25_1.5_100_8002_1e-06_0.25 -1.042325 us
+filter17_slow_adj_-20_22.5_5.75_1.5_100_8002_1e-06_0.25 -1.278454 us
+filter17_heavy_adj_-20_22.5_5.75_1.5_100_8002_1e-06_0.25 -2.19688 us
+weak_12V_4.25V -7.0 us
+weak_20.5V_4.25V -68.04 us
+weak_22.5V_4.25V -79.79 us
+weak_22.5V_4.75V 0.82 us
+HOLD. Electrical limits are open.
+mains.csv 4 intact-model and forced echo screens passed
+residual.csv 8 intact-model and forced echo screens passed
+mains_msi.csv 2 intact-model and forced echo screens passed
+mains_msi_60s.csv 2 intact-model and forced echo screens passed
+residual_msi.csv 4 intact-model and forced echo screens passed
+clamp_msi_60s.csv 2 intact-model and forced echo screens passed
+cutoff.csv 156 comparisons, Q2 peak W and energy J [[649.725, 0.000330173], [156.37, 0.00020389]]
+Fixed-offset controls below zero 11
+tx_ adaptive release minimum margin, us 8.18
+weak_ adaptive release minimum margin, us -79.79
+J1 controlled ramps, worst case 120r_-20c_30us_cold_-1_22.5v mA 2.94549
+J1 upper cold 1 us, mA 114.707
+HOLD. Open electrical limits. See service.md and inrush_review.md.

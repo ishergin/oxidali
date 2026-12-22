@@ -1,0 +1,98 @@
+[16:59:38.0489] [INFO] Loaded monitor commands from: /opt/homebrew/Cellar/renode/1.17.1/libexec/scripts/monitor.py
+Renode, version 1.17.1 (1.17.1+20261126gite91f8232b)
+
+
+(monitor) include @monitor.resc;  quit
+
+[16:59:38.0743] [INFO] Including script(s): /private/tmp/db4b-four-h100/test2/scripted/monitor.resc
+[16:59:38.9592] [INFO] System bus created.
+[16:59:39.6717] [WARNING] Translation cache size 536870912 is larger than maximum allowed 134217728. It will be clamped to maximum
+[16:59:40.0492] [INFO] sysbus: Loading block of 192 bytes length at 0x8000000.
+[16:59:40.0540] [INFO] sysbus: Loading block of 21648 bytes length at 0x80000C0.
+[16:59:40.0541] [INFO] sysbus: Loading block of 1604 bytes length at 0x20000000.
+0x0000000B
+
+0x00000000
+
+0x00000000
+
+0x00C13007
+
+0x00FFFE14
+
+0x00FFFE14
+
+0x00C13005
+
+0x000F0061
+
+0x000F0061
+
+0x00C13002
+
+0x000F0067
+
+0x000F0067
+
+0x000FFE21
+
+0x000FFE21
+
+0x00000001
+
+0x00000019
+
+0x00000001
+
+0x00000000
+
+EDGE 0.415200134 True
+EDGE 0.415405334 False
+EDGE 0.415799934 True
+EDGE 0.416004934 False
+EDGE 0.416199734 True
+EDGE 0.416404734 False
+EDGE 0.416599534 True
+EDGE 0.416804534 False
+EDGE 0.416999334 True
+EDGE 0.417204334 False
+EDGE 0.417399134 True
+EDGE 0.417804134 False
+EDGE 0.418198734 True
+EDGE 0.418603534 False
+EDGE 0.434160295 True
+EDGE 0.434365695 False
+EDGE 0.434760295 True
+EDGE 0.434965295 False
+EDGE 0.435160095 True
+EDGE 0.435365095 False
+EDGE 0.435559695 True
+EDGE 0.435764895 False
+EDGE 0.435959495 True
+EDGE 0.436164695 False
+EDGE 0.436359295 True
+EDGE 0.436564295 False
+EDGE 0.436759095 True
+EDGE 0.437164095 False
+EDGE 0.437558695 True
+EDGE 0.437763695 False
+0x00000001
+
+0x00000000
+
+0x00000000
+
+0x00000000
+
+0x00000002
+
+0x00000000
+
+0x00000002
+
+0x00000000
+
+0x00000000
+
+Renode is quitting
+

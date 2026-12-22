@@ -288,13 +288,14 @@ def reconnects(binary):
             yield binary, line, bits, kind, at, 2e-6
 
 
-def compile_decoder(binary):
+def compile_decoder(binary, prefiltered=False):
     subprocess.run(
         [
             os.environ.get("CC", "cc"),
             "-std=c11",
             "-O2",
             "-DREPLAY_STEP_US=1",
+            *(["-DREPLAY_FILTER_US=0"] if prefiltered else []),
             FW / "replay.c",
             FW / "wire.c",
             "-o",

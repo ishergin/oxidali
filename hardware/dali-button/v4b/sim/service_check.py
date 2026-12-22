@@ -21,24 +21,37 @@ def check(ok, reason):
         raise ValueError(reason)
 
 
+def check_recovery(file, r):
+    name = r["case"]
+    check(f"_{run.R2}r_" in name, "wrong recovery charge setting")
+    x = {k: float(v) for k, v in r.items() if k not in ("case", "local")}
+    check(all(map(math.isfinite, x.values())), name)
+    check(x["vds2"] < 950 and x["u1"] < 40 and x["store_pk"] < 28, name)
+    check(max(x["vgs1"], x["vgs2"]) < 20 and x["late_vgs"] < 2.5, name)
+    check(x["rail_recovered"] >= 3 and x["gate_recovered"] >= 4.75, name)
+    check(x["tx_low"] <= 4.5 and x["tx_high"] >= 9.5, name)
+    check(x["rx_errors"] == 0 and x["released"] > 2.3, name)
+    if file.startswith("clamp"):
+        check(r["local"] == "True", name)
+    if "_msi" in file:
+        check(x["load_ma"] == 0.6 and name.startswith("adj_"), name)
+    if file.startswith("residual"):
+        check(6 <= x["store_pre"] < 21 and 0 < x["store_ready"] < 9, name)
+        if "_msi" in file:
+            check(0 < x["allow_early"] < x["store_ready"] < x["allow_late"] < 9, name)
+    else:
+        duration = 1 if file == "mains_msi.csv" else 60
+        check(f"_{duration}s_" in name and name.endswith(f"_{run.BASE['rs']}ohm"), name)
+
+
 def recovery():
-    for file, count in (("mains.csv", 4), ("residual.csv", 8)):
+    runs = [("mains.csv", 4), ("residual.csv", 8), ("mains_msi.csv", 2), ("mains_msi_60s.csv", 2)]
+    runs.extend([("residual_msi.csv", 4), ("clamp_msi_60s.csv", 2)])
+    for file, count in runs:
         trials = rows(file, count)
         check(len({r["case"] for r in trials}) == count, file)
         for r in trials:
-            name = r["case"]
-            check(f"_{run.R2}r_" in name, "wrong recovery charge setting")
-            x = {k: float(v) for k, v in r.items() if k != "case"}
-            check(all(map(math.isfinite, x.values())), name)
-            check(x["vds2"] < 950 and x["u1"] < 40 and x["store_pk"] < 28, name)
-            check(max(x["vgs1"], x["vgs2"]) < 20 and x["late_vgs"] < 2.5, name)
-            check(x["rail_recovered"] >= 3 and x["gate_recovered"] >= 4.75, name)
-            check(x["tx_low"] <= 4.5 and x["tx_high"] >= 9.5, name)
-            check(x["rx_errors"] == 0 and x["released"] > 2.3, name)
-            if file == "mains.csv":
-                check("_60s_" in name and name.endswith(f"_{run.BASE['rs']}ohm"), name)
-            else:
-                check(6 <= x["store_pre"] < 21 and 0 < x["store_ready"] < 9, name)
+            check_recovery(file, r)
         print(file, count, "intact-model and forced echo screens passed")
 
 
@@ -53,9 +66,19 @@ def pulse():
     print(f"cutoff.csv {CUTOFF_ROWS} comparisons, Q2 peak W and energy J", values)
 
 
+def negative_controls(data):
+    cases = {r["case"]: r for r in data}
+    check(len(cases) == len(data), "duplicate timing control")
+    for name in ("weak_20.5V_4.25V", "weak_22.5V_4.25V", "tx_22.5_100n_vth2.7"):
+        check(float(cases[name]["old_margin_us"]) < 0, name)
+    check(float(cases["tx_12_10n_vth1.2"]["old_margin_us"]) > 0, "nominal reference")
+    check(all(math.isfinite(float(r[k])) for r in data for k in ("margin_us", "old_margin_us")), "invalid timing")
+    print("Fixed-offset controls below zero", sum(float(x["old_margin_us"]) < 0 for x in data))
+
+
 def timing():
     data = rows("bit_feedback.csv", 33)
-    check(sum(float(x["old_margin_us"]) < 0 for x in data) == 4, "previous fixed offset controls")
+    negative_controls(data)
     for prefix in ("tx_", "weak_"):
         group = [x for x in data if x["case"].startswith(prefix)]
         print(prefix, "adaptive release minimum margin, us", min(float(x["margin_us"]) for x in group))

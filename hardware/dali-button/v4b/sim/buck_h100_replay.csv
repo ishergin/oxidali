@@ -1,0 +1,2 @@
+ode_rail_min_v,spice_rail_min_v,ode_rail_max_v,spice_rail_max_v,max_rail_difference_mv,ode_il_peak_a,spice_il_peak_a,il_sample_rms_difference_a
+3.32509,3.3250594073690913,3.33724,3.337239846114411,0.10106596280801128,0.456077,0.45581266955154415,8.14083838489009e-05

@@ -1,66 +1,77 @@
 # OXIDALI DB4B · 38 × 38 mm
 
+[Routing and simulation review](checks/review/README.md)
+
+[Current H100 board, C3 15 nF, startup and load tests](sim/c315/README.md) · [Earlier divider study](sim/precision_h100/README.md)
+
+[Previous H100 clock, 9.5 V TX, persistent settings and startup reserve](sim/tx95/README.md)
+
 [EasyEDA Pro project](Dali_Button_V4B/Dali_Button_V4B.eprj3) · [Top assembly](previews/assembly.svg) · [Both faces](previews/surfaces.png) · [BOM](assembly/bom.csv) · [Prices and stock](assembly/prices.csv)
 
-**Non-isolated DALI prototype. Hold fabrication and field use.** Open the .eprj3 with its adjacent pcb and sch folders. This is the main four-layer V4B design with a 1,444 mm² bounding rectangle. The layout uses the top face for every component, including through-hole parts. Bottom copper and wire labels remain.
+**H100-P1b is frozen for bench prototyping.** Its circuit is that of H100-P1, so the simulations named after P1 apply to it. The DALI board has no galvanic isolation. Field use and production remain on hold. Open the .eprj3 with its adjacent pcb and sch folders. This is the main four-layer V4B design with a 1,444 mm² bounding rectangle. The layout uses the top face for every component, including through-hole parts. Bottom copper and wire labels remain.
+
+R38–R43 form two columns on a 2.975 mm pitch. All six references are printed on top. The [silkscreen index](checks/legends.csv) lists 38 references on top and 76 on the back. The [assembly map](previews/assembly.svg) also shows the connectors and test points. See the [last eight placement changes](sim/c315/prototype.csv).
 
 ## Input budget and design
 
 [Simulation report](sim/README.md) · [Firmware](firmware/README.md) · [NFC provisioning](firmware/NFC.md)
 
-**3 mA is the target for the complete board at J1.** With R1 at 24.9 kΩ and [R2 at 120 Ω ±1%, C22787](https://jlcpcb.com/partdetail/0603WAF1200T5E/C22787), the nominal LT3092 charging current is 2.085 mA. The separate [current budget](sim/current_budget.csv) tracks startup and load cases. The target alone does not guarantee peak current during connection.
+**J1 target current is 3 mA for the complete board.** R1 = 24.9 kΩ and R2 = 120 Ω set 2.085 mA nominal LT3092 current. [C1](https://jlcpcb.com/partdetail/C5375933) is 220 pF, 100 V C0G. The [H100 review](sim/f1/report.md) covers the fitted protection and F1 alternatives. The earlier [30 µs rise test](sim/ramp_profile.csv) uses a 0 to 22.5 V ramp from a 3 Ω source. A live contact can charge the exposed capacitances much faster. [Startup traces](previews/startup.svg) and [sweep](sim/current_budget.csv).
 
 [Block diagram](previews/system.svg) · [Power and analog](previews/analog.svg) · [MCU and interfaces](previews/digital.svg) · [Protection](previews/protection.svg)
 
-J1 feeds F1, RV1 and BR1. The return path uses Q2 and R28 (1 Ω). U1 charges C2 (100 µF, 35 V) through D2. U2 enables U4 from STORE. U5 supplies the gate driver. The receive network reaches U7 through R10. D8 is BAV170,215 on VIN_N. D9 is BAT54C on GX. U8 receives on PA0, drives TX on PA1 through U6 and Q1, and measures STORE on PA2. Confirm timing, polarity, leakage, fault energy and power margins on hardware.
+J1 feeds F1, RV1 and BR1. The return path uses Q2 and R28 (1 Ω). R47 (100 Ω, C844642) feeds U1_IN. D10 (BZT52H-B24,115, C478190) connects its cathode to U1_IN and anode to CHARGE. U1 charges C2 (100 µF, 35 V) through D2. U2 enables U4 about 60 ms after STORE crosses the rising threshold with C3 at 15 nF. U5 supplies the gate driver. The receive network reaches U7 through R10. D8 is BAV170,215 on VIN_N. D9 is BAT54C on GX. U8 receives on PA0, drives TX on PA1 through U6 and Q1, and measures STORE on PA2. Confirm timing, polarity, leakage, fault energy and power margins on hardware.
 
 [Assembly instructions](assembly/README.md) · [Allocation by plan](assembly/allocation.csv) · [Estimated costs](assembly/cost.csv)
 
 ## Assembly and sourcing
 
-[Placement](placement/placement.csv) lists all 125 CAD origins in mm from the lower left, viewed from above. Rotations are counterclockwise. Check machine library rotations and centroids before assembly. Dots mark pin 1. Match BR1 and C2 to the polarity marks.
+[Placement](placement/placement.csv) lists all 127 CAD origins in mm from the lower left, viewed from above. Rotations are counterclockwise. Check machine library rotations and centroids before assembly. Dots mark pin 1. Match BR1 and C2 to the polarity marks.
 
 | Population | Quantity per board | Instructions |
 | --- | ---: | --- |
-| Top reflow | 106 | JLCPCB rows marked SMT in the BOM |
+| Top reflow | 108 | JLCPCB rows marked SMT in the BOM |
 | Top through-hole | 3 | Fit C2, F1 and RV1 from above |
 | D8 | 1 | Hand fit the specified Nexperia BAV170,215 |
-| U9 | 1 | Procure ST25DV04KC-IE6S3 separately and hand fit for NFC. C31 and R25–R27 are in the reflow set |
+| U9 | 1 | Procure ST25DV64KC-IE6S3 separately and hand fit for NFC. C31 and R25–R27 are in the reflow set |
 | Unfilled | 14 | Leave C30 open. J1–J5 and TP1–TP8 are PCB features |
 
 U4 uses [AP63200WU-7](https://jlcpcb.com/partdetail/C2071868), L1 6.8 µH, R45 196 kΩ, R46 62 kΩ and C41 100 pF. Keep these together. The schematic also shows the legacy fixed alternative for reference. The CAD BOM excludes U9 and C30. D8 stays in the parts list for separate purchase. The stencil excludes all three and the test points.
 
-The [component estimate](assembly/prices.csv) for ten boards is **$154.6100 excluding U9** ($15.46 each rounded). JLCPCB accounts for $153.1000. [D8 at JLCPCB](https://jlcpcb.com/partdetail/C109309) showed six. [Mouser](https://www.mouser.com/en/ProductDetail/Nexperia/BAV170215?qs=me8TqzrmIYWsp%252BbHAdDOXA%3D%3D) listed the same diode at $1.51 for ten. [U9](https://jlcpcb.com/partdetail/C3304276) showed eight, so the table gives its single-unit reference price only. Stock is a catalog snapshot. Prices use aggregate quantities and exclude attrition, minimum order adjustments, assembly, feeder fees, boards, shipping and taxes. No parts were reserved.
+The [material estimate](assembly/prices.csv) is $154.733 for ten sets excluding the separately purchased NFC tags. Including U9, ten sets cost $168.061. The [Economic Top estimate](assembly/README.md) including U9 is $300.56 before hand labor. Confirm stock, assembly and the board quote before purchase.
 
-There are 26 resistors and 19 capacitors in 0402 and 12 divider resistors in 0805. These 57 parts cost $0.1342 per board. The 16 V [100 nF capacitors](https://jlcpcb.com/partdetail/C1525) serve low-voltage nodes. C7, C34, C37 and C38 retain their original parts. R28 remains 1206.
+C7, C34, C37 and C38 retain their original parts. R28 remains 1206. R13 is 95.3 kΩ. U9 is the SO8N ST25DV64KC-IE6S3 with a 504-byte NDEF area.
 
 ## Electrical and mechanical review
 
-- [Native checks](checks/easyeda.json) cover a fresh reopen with no schematic import, a rebuilt GND pour, ERC, DRC and a Gerber export. All 336 pin assignments agree with the original netlist. The stencil covers 290 pads with 293 openings, including four windows on the Q2 tab. There is no bottom stencil. Check the 0.0836 mm minimum mask web, 0.50/0.25 mm vias and panel margins with the [fabricator](https://jlcpcb.com/capabilities/pcb-capabilities).
+- [Native checks](checks/easyeda.json) cover all three schematic sheets, PCB DRC, 340 pin assignments, 127 references and the component properties. [The release check](checks/release_files.py) binds this evidence to six native file digests.
 - Run `python3 checks/verify.py` with Shapely 2.1 or later in this checkout. The [result](checks/verification.txt) includes nominal envelopes, connectivity independent of the pour, and the [V4B spacing rules](placement/place.py). The projected full-voltage target across layers is 2.50 mm. Intact divider sections use proportional spacing with a 1 mm floor. Ordinary same-group copper uses 0.15 mm on the same layer. Native DRC checks ordinary pour clearance.
 - BR1 uses [MDD ABS10](https://datasheet.lcsc.com/datasheet/pdf/b613c3587cc45abe0760b7c155d1bb59.pdf#page=3), 4.00 × 5.72 mm pad centers and 1.00 × 1.32 mm lands. Confirm the exact supplied lead geometry and polarity. The AC pair is on the left, positive at lower right and negative at upper right.
-- Q2 remains [IPD95R1K2P7](https://jlcpcb.com/partdetail/C536916) in DPAK. The custom pattern increases tab-to-lead pad center spacing from 6.30 to 6.85 mm along the body axis relative to the [Infineon drawing](https://www.infineon.com/package/PG-TO252-3-345). The resulting nominal copper gap is 2.55 mm. Verify heel and tab overlap, solder mask, tolerances, stencil and heat transfer on a sample. Package leads can have smaller gaps than the PCB lands.
-- R29–R31 use [220 kΩ, 400 V](https://jlcpcb.com/partdetail/C50670358). R34–R36 and R38–R43 use [110 kΩ, 150 V](https://jlcpcb.com/partdetail/18110-0805W8F1103T5E/C17422). Both are 125 mW parts. Check temperature derating, pulses, uneven division and resistor faults. Confirm L1 saturation at startup, D3/D6 fit, wiring exits and enclosure space. Models are missing for BR1, C2, F1, RV1 and unfilled C30.
-- The stated differential surge level is 1 kV through 42 Ω: F1 carries the surge current and its pulse rating ends between 1 and 2 kV there; through 2 Ω a 1 kV surge exceeds it about 15 times ([sim](sim/README.md#review-questions)). Proposed part changes and open points are in the [review](REVIEW.md).
+- Q2 remains [IPD95R1K2P7](https://jlcpcb.com/partdetail/C536916) in DPAK. The custom pattern increases tab-to-lead pad center spacing from 6.30 to 6.85 mm along the body axis relative to the [Infineon drawing](https://www.infineon.com/package/PG-TO252-3-345). The resulting nominal copper gap is 2.55 mm. The lead lands reach 0.36 mm past the heel of a nominal package. Verify heel and tab overlap, solder mask, tolerances, stencil and heat transfer on a sample. Package leads can have smaller gaps than the PCB lands.
+- R29–R31 use [220 kΩ HV0805](https://jlcpcb.com/partdetail/C50670358). R34–R36 and R38–R43 use [100 kΩ HV0805](https://jlcpcb.com/partdetail/C414833) with [43 kΩ at R11](https://jlcpcb.com/partdetail/C8329). With 253 V RMS across a three-resistor string, the ideal equal share is 119.3 V peak and 71.1 mW per 100 kΩ part. Check pulse sharing and temperature derating.
+- F1 is upstream of RV1. The 1 kV, 2 Ω experiment exceeds the repetitive pulse chart. Single-shot survival and fault interruption remain unverified. See the [F1 comparison](sim/f1/report.md).
 - Power, timing and fault energy still require hardware qualification. The copper screen cannot establish [clearance and creepage compliance](https://www.ti.com/document-viewer/lit/html/SSZTBV8/GUID-07C2F756-E174-4D11-BF2D-3E5BE1BDA530) or survival of a 230 V misconnection. All contacts, SWD and the antenna may become live.
 
 ## Routing and inspection
 
 [Placement](placement/placement.svg) · [Tracks](previews/tracks.svg) · [BR1 and Q2](previews/gaps.svg) · [Silkscreen check](checks/silk.txt) · [Top 3D](previews/3d_top.png) · [Bottom 3D](previews/3d_bottom.png)
 
-All 71 named nets are connected without relying on the shaped GND pour on Inner1. Top, Inner2 and bottom carry 678 track segments. There are 109 through vias. No copper of another net lies on the top layer under the bodies of F1 and RV1: DA_B passes below F1 on the bottom layer, and the copper check refuses a board where it does not. The [copper check](checks/copper.txt) found no project rule violations. Full-voltage pairs reach their minimum of 2.55 mm at Q2. Each AC and DC pair on BR1 measures 3.00 mm. The nominal envelope margin between parts is 0.15 mm. The 3D views use [107 models](checks/models.csv). Use the assembly map for a complete reference.
+All 72 named nets are connected without relying on the shaped GND pour on Inner1. Top, Inner2 and bottom carry 683 track segments. There are 110 through vias. No copper of another net lies on the top layer under the bodies of F1 and RV1: DA_B passes below F1 on the bottom layer, and the copper check refuses a board where it does not. The [copper check](checks/copper.txt) found no project rule violations. The tightest full-voltage spacing is 2.550 mm between the pads of Q2. Each AC and DC pair on BR1 measures 3.00 mm. The nominal envelope margin between parts is 0.15 mm. The 3D views use [109 models](checks/models.csv). Use the assembly map for a complete reference.
 
 ## Reproduction
 
-Run from this directory with Python 3, Shapely 2.1+, clang++ and patch. For the final command supply an unpacked native Gerber export. The placement, views and cost commands rebuild their reports. The router applies the V4B patch to the bundled solver in a temporary directory. Replay closes at iteration 35, and smoothing reduces 935 segments to 677. The DA_B escape below F1 is then placed by hand on the bottom layer with one more via, which gives 678 segments and 109 vias; every other route and via matches the solver output. The Gerber comparison in [easyeda.json](checks/easyeda.json) names the board hash it was taken from; export again before ordering.
+Run here with Python 3, NumPy 2, Shapely 2.1+, ngspice, clang++ and patch. Use the extracted native Gerber directory for the silk check. The router replay reached zero unresolved nets at iteration 69 on the updated pads. It checks a separate solver run. The H100-P1b PCB includes manual escape routing, local adjustments and the EasyEDA ground pour. Its geometry is verified by checks/verify.py and the native exports.
 
 ```sh
+python3 checks/release_files.py
 python3 checks/deck.py
+python3 -m unittest discover -s checks
 python3 placement/place.py
 python3 checks/copper.py
 python3 checks/verify.py
 python3 checks/views.py
 python3 routing/replay.py | python3 routing/smooth.py > /tmp/db4b-routes
 python3 assembly/cost.py
+python3 checks/legends.py
 python3 checks/silk.py /path/to/unpacked-gerbers
 ```

@@ -9,27 +9,10 @@ import gbr
 
 
 def mask_windows(path):
-    codes = {}
-    for line in path.read_text().splitlines():
-        match = re.match(r"%ADD(\d+)RoundRect,([\d.]+)X", line)
-        if match:
-            codes[match[1]] = float(match[2]) / 2
-    radii = []
-    for line in path.read_text().splitlines():
-        select = re.fullmatch(r"G54D(\d+)\*", line)
-        if select:
-            radius = codes.get(select[1], 0)
-        if line.endswith("D03*"):
-            radii.append(radius)
     pads = gbr.read(path)
-    if len(radii) != len(pads) or any(kind != "flash" for kind, _, _ in pads):
+    if not pads or any(kind != "flash" for kind, _, _ in pads):
         raise ValueError("Expected a mask made only of pad flashes")
-    return [round_rect(shape, r) if r else shape for (_, shape, _), r in zip(pads, radii)]
-
-
-def round_rect(shape, r):
-    a, b, c, d = shape.bounds
-    return box(a + 2*r, b + 2*r, c - 2*r, d - 2*r).buffer(r, 16)
+    return [shape for _, shape, _ in pads]
 
 
 def holes(path, exclude=()):

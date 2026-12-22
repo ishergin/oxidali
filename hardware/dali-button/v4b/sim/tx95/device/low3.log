@@ -1,0 +1,8 @@
+margin
+SPEED 1.804 MIPS: 2.1000 timer ticks per instruction, expected 2.1002
+STORE 5762 mV at reset with TX blocked
+PASS 1.804 MIPS: EEPROM generation 1, 26 word writes, 1 commits; machine reset restores address 7, priority 5, scheme 2
+nominal
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+STORE 5762 mV at reset with TX blocked
+PASS 2.397 MIPS: EEPROM generation 1, 27 word writes, 1 commits; machine reset restores address 7, priority 5, scheme 2

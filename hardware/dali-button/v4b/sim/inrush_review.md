@@ -1,5 +1,7 @@
 # V4B input inrush and hot-plug review
 
+> Earlier design study. Numerical tables here predate C1 = 220 pF and the 300 kΩ strings. Use the [current simulation summary](README.md) for the fitted circuit.
+
 The 38 mm build uses R2 = 120 Ω, R28 = 1 Ω, C1 = 2.2 nF, the 07D431K MOV, MDD ABS10 and IPD95R1K2P7. The whole-board target is 3 mA at J1 during startup. Across the selected temperature and tolerance cases, [controlled ramps](current_budget.csv) of 50 µs stay at 2.947 mA or below through 70 ms except the two cold cases at 22.5 V and 85 °C, which reach 3.050 mA, and six 30 µs cases at 22.5 V exceed the target, up to 3.268 mA at 85 °C reversed. Fast connection remains an open electrical limit. The controlled-ramp result is conditional on the applied waveform and cannot be extended to arbitrary bus contacts or signal transitions.
 
 ## What the current probe measures

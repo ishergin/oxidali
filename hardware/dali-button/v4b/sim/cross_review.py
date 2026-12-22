@@ -60,8 +60,8 @@ RX_MODEL = """Bcmp rxraw 0 V=3.3*min(1,max(0,(v(ninp,refs)+v(coupled)-2.1m+4.2m*
 Rcmp rxraw rxo 1k
 Ccmp rxo 0 0.26n
 R12 vlogic refs 330k
-R13 refs 0 91k
-C17 refs 0 100n ic=0.71330
+R13 refs 0 95.3k
+C17 refs 0 100n ic=0.7394545
 Vlogic vlogic 0 SIN(3.3 {vripple} 7k)
 Vcoupled coupled 0 SIN(0 {vcoupled} 250k)
 """

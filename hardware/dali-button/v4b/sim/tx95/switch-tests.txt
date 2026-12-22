@@ -1,0 +1,10 @@
+test_cold_start_has_soft_start_and_valid_store_accounting (buck_h100_test.SwitchingScenarios.test_cold_start_has_soft_start_and_valid_store_accounting) ... ok
+test_light_load_packets_regulate (buck_h100_test.SwitchingScenarios.test_light_load_packets_regulate) ... ok
+test_physical_parameters_are_separate_from_sensitivity (buck_h100_test.SwitchingScenarios.test_physical_parameters_are_separate_from_sensitivity) ... ok
+test_recorded_matrix_preserves_weak_start_failure (buck_h100_test.SwitchingScenarios.test_recorded_matrix_preserves_weak_start_failure) ... ok
+test_recorded_switch_stage_agrees_with_ngspice (buck_h100_test.SwitchingScenarios.test_recorded_switch_stage_agrees_with_ngspice) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.618s
+
+OK

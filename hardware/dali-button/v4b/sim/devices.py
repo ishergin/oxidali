@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import math
 from pathlib import Path
@@ -42,10 +43,10 @@ ABS10_IFSM = 35
 MOV_8_20_A = 1200
 MOV_ENERGY_J = 28
 LT3092_ABS_V = 40
-CUTOFF_PARAMS = dict(rs=0.56, bvt=34.4, vst0=13, vcb0=9.5, vg0=5, vthh=2.5, isat=14, bfq=100)
+CUTOFF_PARAMS = dict(bvt=34.4, vst0=13, vcb0=9.5, vg0=5, vthh=2.5, isat=14, bfq=100)
 SMAJ24CA_MAX = 29.5
 SMAJ24CA_RS = 0.42
-CUTOFF_STATES = (("tx", 0), ("tx", 90), ("idle", 0), ("cold", 0))
+CUTOFF_STATES = (("tx", 0), ("tx", 90), ("idle", 0), ("cold_prebiased", 0), ("cold", 0))
 CUTOFF_END = 120e-6
 PREROLL = 3e-3
 TX_LEAD = 100e-6
@@ -90,13 +91,13 @@ def traces(board, params, body, vectors, end, step, ps=False):
         options = body.replace(run.OPTS, run.OPTS.replace("reltol=1m", f"reltol={scale}m"))
         try:
             data = (vendor_traces if ps else transient.simulate)(params, board + options, vectors, end, step)
-        except RuntimeError as error:
+        except (RuntimeError, ValueError) as error:
             failure = error
             continue
         if scale != RETRY_RELTOL[0]:
             print(f"retried reltol={scale}m", file=sys.stderr)
         return data
-    raise failure
+    raise RuntimeError(str(failure)) from failure
 
 
 def vendor_traces(params, deck, vectors, end, step):
@@ -107,7 +108,10 @@ def vendor_traces(params, deck, vectors, end, step):
     with TemporaryDirectory(prefix="db4b-raw-") as folder:
         raw = Path(folder) / "run.raw"
         raw.write_bytes(blob)
-        return transient.binary(raw)
+        data = transient.binary(raw)
+    if data["time"][-1] < end - 1e-11:
+        raise RuntimeError("Truncated vendor transient run")
+    return data
 
 
 def branch(data, name):
@@ -158,8 +162,9 @@ def q2_stress(t, vds, ich, case_c):
     peak = float(p.max())
     width = energy / peak if peak > 0 else 0.0
     ratio = max((i / soa_limit(max(v, 1), width, case_c) for v, i in zip(vds, ich) if i > 0 and v > 1), default=0.0)
+    rise = zth_rise(t, p)
     return dict(i_peak_a=float(ich.max()), vds_peak_v=float(vds.max()), p_peak_w=peak, energy_j=energy,
-                width_s=width, tj_rise_k=zth_rise(t, p), tj_peak_c=case_c + zth_rise(t, p), soa_ratio=ratio)
+                width_s=width, tj_rise_k=rise, tj_peak_c=case_c + rise, soa_ratio=ratio)
 
 
 def cutoff_board(model, tvs):
@@ -182,19 +187,23 @@ def warm_source(phase, mode):
 
 
 def cutoff_case(model, temp, mode, phase, tvs="SMAJ28CA"):
-    warm = mode != "cold"
+    warm = mode not in ("cold", "cold_prebiased")
     params = run.BASE | CUTOFF_PARAMS | dict(bvt24=SMAJ24CA_MAX, vst0=13 * warm, vcb0=9.5 * warm, vg0=0)
-    body = warm_source(phase, mode) + run.OPTS + f".temp {temp}\n"
-    channel = "i(v.xq2.vch)" if model == "fitted" else "i(Vih)"
+    start = 0 if mode == "cold" else PREROLL
+    source = (fs.drive_mains(math.pi / 2 + math.radians(phase), MAINS_R, 1) + "Cline pa pb 100n\n"
+              if mode == "cold" else warm_source(phase, mode))
+    body = source + run.OPTS + f".temp {temp}\n"
+    channel = "i(v.xq2.vch)" if model == "fitted" else "i(v.xq2.x1.v_ichannel)"
     vectors = ["v(src)", "v(rect)", "v(chg)", "i(Vih)", channel]
-    data = traces(cutoff_board(model, tvs), params, body, vectors, PREROLL + CUTOFF_END, CUTOFF_STEP,
+    data = traces(cutoff_board(model, tvs), params, body, vectors, start + CUTOFF_END, CUTOFF_STEP,
                   ps=model == "vendor")
-    keep = data["time"] >= PREROLL
+    keep = data["time"] >= start
     data = {k: v[keep] for k, v in data.items()}
     t = data["time"]
     vds = -data["v(src)"]
-    ich = np.abs(branch(data, "xq2.vch") if model == "fitted" else data["i(vih)"])
-    out = dict(question="a_mains_cutoff", model=model, tvs=tvs, mode=mode, phase_deg=phase, temp_c=temp)
+    ich = np.abs(data[channel])
+    out = dict(question="a_mains_cutoff", model=model, tvs=tvs, mode=mode, phase_deg=phase, temp_c=temp,
+               r28_ohm=params["rs"])
     for case_c in sorted({25, max(temp, 25)}):
         out |= {f"{k}_case{case_c}": v for k, v in q2_stress(t, vds, ich, case_c).items()}
     out |= dict(i_port_peak_a=float(np.abs(data["i(vih)"]).max()), v_rect_peak_v=float(data["v(rect)"].max()),
@@ -257,12 +266,19 @@ def store_dip():
     return rows
 
 
-def surge_case(volts, ohms, tag, kw):
-    params = run.BASE | kw
+def surge_waveform(volts, ohms, params, q1_inert):
+    board = fs.diode_sensors(BOARD)
+    if q1_inert:
+        board = fs.disable_q1(board)
     body = run.surge(volts, ohms) + run.OPTS + ".temp 25\n"
     vectors = ["v(src)", "v(rect)", "v(chg)", "i(Vif)", "i(Vimov)", "i(Vit)", "i(v.xq2.vch)", "v(daf)", "v(pb)",
-               "v(n)", "v(store)", "v(mvx)"]
-    data = traces(BOARD, params, body, vectors, SURGE_END, SURGE_STEP)
+               "v(n)", "v(store)", "v(mvx)", "i(Vb1)", "i(Vb2)", "i(Vb3)", "i(Vb4)"]
+    return traces(board, params, body, vectors, SURGE_END, SURGE_STEP)
+
+
+def surge_case(volts, ohms, tag, kw, q1_inert=False):
+    params = run.BASE | kw
+    data = surge_waveform(volts, ohms, params, q1_inert)
     t = data["time"]
     p_f1 = data["i(vif)"] ** 2 * params["rf"]
     e_f1 = float(np.trapezoid(p_f1, t))
@@ -273,11 +289,13 @@ def surge_case(volts, ohms, tag, kw):
     e_mov = float(np.trapezoid(np.abs((data["v(mvx)"] - data["v(pb)"]) * data["i(vimov)"]), t))
     q2 = q2_stress(t, -data["v(src)"], np.abs(branch(data, "xq2.vch")), 25)
     leg = np.maximum(np.abs(data["v(daf)"] - data["v(n)"]), np.abs(data["v(pb)"] - data["v(n)"]))
+    bridge_peak = max(float(data[f"i(vb{leg})"].max()) for leg in range(1, 5))
     return dict(question="g_surge", model="fitted", surge=f"{volts}V_{ohms}ohm", state=tag,
+                q1="inert" if q1_inert else "fitted",
                 f1_p_peak_w=float(p_f1.max()), f1_width_s=w_f1, f1_rating_w=pulse_rating(NFR25H_PULSE, w_f1),
                 f1_energy_j=e_f1, mov_i_peak_a=float(np.abs(data["i(vimov)"]).max()), mov_energy_j=e_mov,
                 mov_i_rating_a=MOV_8_20_A, mov_energy_rating_j=MOV_ENERGY_J,
-                br1_i_peak_a=float(np.abs(data["i(vif)"]).max()), br1_ifsm_a=ABS10_IFSM,
+                br1_i_peak_a=bridge_peak, br1_ifsm_a=ABS10_IFSM,
                 d1_p_peak_w=float(p_tvs.max()), d1_width_s=w_tvs,
                 d1_rating_w=SMAJ_PPP_1US * (max(w_tvs, 1e-6) / 1e-6) ** SMAJ_PPP_SLOPE,
                 q2_vds_peak_v=q2["vds_peak_v"], q2_energy_j=q2["energy_j"], q2_tj_rise_k=q2["tj_rise_k"],
@@ -289,19 +307,35 @@ def guarded(study, *args):
     try:
         return study(*args)
     except RuntimeError as error:
-        print(f"aborted {study.__name__}{args}: {str(error).splitlines()[0]}", file=sys.stderr)
-        return None
+        raise RuntimeError(f"aborted {study.__name__}{args}") from error
 
 
-def studies(selected):
-    if "a" in selected:
-        models = ("fitted", "vendor") if vendor.available("ipd95r1k2p7") else ("fitted",)
-        for model in models:
-            for mode, phase in CUTOFF_STATES:
-                for temp in TEMPS:
-                    yield guarded(cutoff_case, model, temp, mode, phase)
+def cutoff_cases():
+    models = ("fitted", "vendor") if vendor.available("ipd95r1k2p7") else ("fitted",)
+    for model in models:
         for mode, phase in CUTOFF_STATES:
-            yield guarded(cutoff_case, "fitted", 85, mode, phase, "SMAJ24CA")
+            for temp in TEMPS:
+                yield model, temp, mode, phase
+    for mode, phase in CUTOFF_STATES:
+        yield "fitted", 85, mode, phase, "SMAJ24CA"
+
+
+def surge_cases():
+    for volts, ohms in SURGE_CASES:
+        for tag, kw in (("empty", dict(vst0=0)), ("worst", WORST)):
+            yield volts, ohms, tag, kw
+            for sign in (-1, 1):
+                yield sign * volts, ohms, tag, kw, True
+
+
+def parallel_studies(study, cases, jobs):
+    with ThreadPoolExecutor(jobs) as executor:
+        yield from executor.map(lambda case: guarded(study, *case), cases)
+
+
+def studies(selected, jobs=1):
+    if "a" in selected:
+        yield from parallel_studies(cutoff_case, cutoff_cases(), jobs)
     if "b" in selected:
         for rstr in ("660k",):
             for leak in LEAKAGE:
@@ -316,20 +350,19 @@ def studies(selected):
     if "d" in selected:
         yield from store_dip()
     if "g" in selected:
-        for volts, ohms in SURGE_CASES:
-            for tag, kw in (("empty", dict(vst0=0)), ("worst", WORST)):
-                yield guarded(surge_case, volts, ohms, tag, kw)
+        yield from parallel_studies(surge_case, surge_cases(), jobs)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("questions", nargs="*", default=["a", "b", "c", "d", "g"])
+    parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
+    if args.jobs < 1 or set(args.questions) - set("abcdg"):
+        parser.error("expected a positive job count and study IDs a, b, c, d, g")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("question", "model", "case", "quantity", "value"))
-    for row in studies(set(args.questions)):
-        if row is None:
-            continue
+    for row in studies(set(args.questions), args.jobs):
         keys = ("question", "model")
         label = "/".join(f"{k}={row[k]}" for k in row if k not in keys and not isinstance(row[k], float))
         for k, v in row.items():

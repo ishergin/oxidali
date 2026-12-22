@@ -1,6 +1,10 @@
 # Driver supply and live connection
 
+> Earlier design study. Numerical tables here predate C1 = 220 pF and the 300 kΩ strings. Use the [current simulation summary](README.md) for the fitted circuit.
+
 The board is a non-isolated engineering sample. This is a DALI-voltage transient study. The scripts model one unit connecting across an energized pair, with no wire short except in the explicit positive controls. They do not qualify the unit for mains exposure or certify DALI compliance.
+
+The large sweeps below use the earlier R13 and microsecond timing model. Current [timer-driven feedback](loopback.csv), [phase stress](tx_guard.csv), [contact replay](hotplug_guard.csv) and [filter tests](contact_phase.csv) are described in the [simulation report](README.md).
 
 ## Reproduction
 
@@ -60,7 +64,7 @@ The ngspice temperature is swept from −20 to +85 °C. Deterministic runs use �
 - The [receiver sweep](receiver_margin.csv) drives J1 at exactly 6.5 and 9.5 V with both polarities. It combines ±1% on each 330 kΩ chain with adverse 1% R10–R13 tolerances, 3% rail variation and a separate 10.1 mV threshold allowance. Leakage injection spans 0–320 nA. R12 and R13 define the DC reference. This test does not model noise on the reference or propagation delay.
 - The silicon clamp permits VIN_N to go below the previous −0.45 V Schottky screen in all 12 cases where it was enforced. The complete table contains 30 excursions including extra diagnostics. That node is upstream of R10. Raw minima remain in [results](results.csv). The revised test bounds reverse drive through R10 at 99% of 10 kΩ, assuming a clamp at 0 V. The engineering target is 100 µA. [TLV7011 note 2](https://www.ti.com/lit/ds/symlink/tlv7011.pdf#page=5) requires a limit of 10 mA for inputs below VEE − 0.3 V. The [separate AC sweep](clamp.csv) shows the unclamped input estimate and available current for a −0.3 V clamp over the first 40 ms of 230/253 V exposure. Neither estimate is a model of internal ESD junctions, damage or immunity.
 
-For 24 bits plus start the program schedules 417 µs halves. One filtered first echo shifts all releases by clamp(elapsed − 32, −3, 26) µs and leaves subsequent assertion times unchanged. The default 24 µs filter is also tested at 17 and 27 µs. At the 9.5 V endpoint the TX source is 9.506 V before 2 Ω to allow for up to 3 mA of load. The terminal midpoint check remains 9.5 V. The cold plug study sets the source to 9.5 V.
+For 24 bits plus start the microsecond replay schedules 417 µs halves. One filtered first echo shifts all releases by clamp(elapsed − 32, −3, 26) µs and leaves subsequent assertion times unchanged. The default 24 µs filter is also tested at 17 and 27 µs. At the 9.5 V endpoint the TX source is 9.506 V before 2 Ω to allow for up to 3 mA of load. The terminal midpoint check remains 9.5 V. The cold plug study sets the source to 9.5 V.
 
 The first millisecond settles the initialized line. The timing test interpolates 8 V crossings, checks edge count and sign, then checks all intervals against the project's 400–433.3 and 800–866.7 µs windows. [Published timing example](https://hosted-files.sched.co/osselceu2026/f6/2026_10_06_OSS_DALI_Sven_2.pdf#page=11) · [IEC 62386-101](https://webstore.iec.ch/en/publication/67777). The columns short_us and long_us are the minimum and maximum single interval. The margin includes double intervals. The 4.5–11.5 V slope columns are separate diagnostics where both levels exist.
 

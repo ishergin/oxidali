@@ -1,0 +1,87 @@
+PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, 16- and 24-bit frames at 332 us half bits during arming, recovery and the recharge wait, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan
+NFC provisioning, Type 5 readback, RF arbitration and recovery passed
+NFC STM32 I2C1 register sequencing passed
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 2.772s
+
+OK
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+PASS at 2.397 MIPS: combined ARM ELF reset, TIM2 PA0 receive after a missed capture, history and fail-closed TX gates
+SPEED 2.000 MIPS: 2.0970 timer ticks per instruction, expected 2.0972
+PASS at 2.000 MIPS: combined ARM ELF reset, TIM2 PA0 receive after a missed capture, history and fail-closed TX gates
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+PASS at 2.397 MIPS tx-clean: ARM TIM2 PA1 0x008002 and virtual PA0 echo
+PASS at 2.397 MIPS tx-collision: ARM TIM2 PA1 0x008002 and virtual PA0 echo after collision break and retry
+PASS at 2.397 MIPS busy-recovery-16: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 16-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.397 MIPS busy-recovery-24: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 24-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.397 MIPS busy-recharge: ARM TIM2 PA1 0x008002 and virtual PA0 echo, 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, retry only after the store recovers
+SPEED 2.000 MIPS: 2.0970 timer ticks per instruction, expected 2.0972
+PASS at 2.000 MIPS tx-clean: ARM TIM2 PA1 0x008002 and virtual PA0 echo
+PASS at 2.000 MIPS tx-collision: ARM TIM2 PA1 0x008002 and virtual PA0 echo after collision break and retry
+PASS at 2.000 MIPS busy-recovery-16: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 16-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.000 MIPS busy-recovery-24: ARM TIM2 PA1 0x008002 and virtual PA0 echo, a 24-bit frame at 333.4 us half bits received during recovery, then the retry
+PASS at 2.000 MIPS busy-recharge: ARM TIM2 PA1 0x008002 and virtual PA0 echo, 16- and 24-bit frames at 333.4 us half bits received during the recharge wait, retry only after the store recovers
+busy-recharge deadline: worst 212 cycles 50.5 us over 21 entries
+busy-recharge other: worst 148 cycles 35.3 us over 120 entries
+busy-recharge rx edge: worst 279 cycles 66.5 us over 67 entries
+busy-recharge tx compare: worst 230 cycles 54.8 us over 42 entries
+busy-recharge tx compare and echo: worst 398 cycles 94.9 us over 5 entries
+busy-recharge tx echo: worst 316 cycles 75.3 us over 45 entries
+busy-recharge wire_service: worst 3784 cycles 902.2 us over 122 entries
+busy-recharge response worst timer_irq 398 + masked 105 = 503 cycles 119.9 us, budget 1371 ok
+busy-recharge transmit load handlers take 0.482 of the busiest frame, 4 edges as sent, budget 0.9 ok
+busy-recharge receive load handlers take 0.650 of the busiest frame, 36 edges with every edge 329 us apart, budget 0.9 ok
+busy-recharge lead counter read to compare write 67 cycles, budget 96 ok
+busy-recovery-16 deadline: worst 169 cycles 40.3 us over 15 entries
+busy-recovery-16 other: worst 148 cycles 35.3 us over 71 entries
+busy-recovery-16 rx edge: worst 279 cycles 66.5 us over 31 entries
+busy-recovery-16 tx compare: worst 273 cycles 65.1 us over 44 entries
+busy-recovery-16 tx compare and echo: worst 398 cycles 94.9 us over 3 entries
+busy-recovery-16 tx echo: worst 318 cycles 75.8 us over 47 entries
+busy-recovery-16 wire_service: worst 3784 cycles 902.2 us over 80 entries
+busy-recovery-16 response worst timer_irq 398 + masked 105 = 503 cycles 119.9 us, budget 1371 ok
+busy-recovery-16 transmit load handlers take 0.482 of the busiest frame, 4 edges as sent, budget 0.9 ok
+busy-recovery-16 receive load handlers take 0.552 of the busiest frame, 30 edges with every edge 329 us apart, budget 0.9 ok
+busy-recovery-16 lead counter read to compare write 67 cycles, budget 96 ok
+busy-recovery-24 deadline: worst 169 cycles 40.3 us over 16 entries
+busy-recovery-24 other: worst 148 cycles 35.3 us over 71 entries
+busy-recovery-24 rx edge: worst 279 cycles 66.5 us over 37 entries
+busy-recovery-24 tx compare: worst 230 cycles 54.8 us over 45 entries
+busy-recovery-24 tx compare and echo: worst 356 cycles 84.9 us over 2 entries
+busy-recovery-24 tx echo: worst 322 cycles 76.8 us over 48 entries
+busy-recovery-24 wire_service: worst 3784 cycles 902.2 us over 81 entries
+busy-recovery-24 response worst timer_irq 356 + masked 105 = 461 cycles 109.9 us, budget 1371 ok
+busy-recovery-24 transmit load handlers take 0.482 of the busiest frame, 4 edges as sent, budget 0.9 ok
+busy-recovery-24 receive load handlers take 0.570 of the busiest frame, 36 edges with every edge 329 us apart, budget 0.9 ok
+busy-recovery-24 lead counter read to compare write 67 cycles, budget 96 ok
+rx-app deadline: worst 169 cycles 40.3 us over 12 entries
+rx-app other: worst 146 cycles 34.8 us over 44 entries
+rx-app rx edge: worst 302 cycles 72.0 us over 32 entries
+rx-app wire_service: worst 1974 cycles 470.6 us over 98 entries
+rx-app response worst timer_irq 302 + masked 77 = 379 cycles 90.4 us, budget 1371 ok
+rx-app receive load handlers take 0.496 of the busiest frame, 30 edges with every edge 329 us apart, budget 0.9 ok
+rx-app lead counter read to compare write 29 cycles, budget 96 ok
+tx-clean deadline: worst 169 cycles 40.3 us over 4 entries
+tx-clean other: worst 146 cycles 34.8 us over 73 entries
+tx-clean rx edge: worst 209 cycles 49.8 us over 1 entries
+tx-clean tx compare: worst 230 cycles 54.8 us over 42 entries
+tx-clean tx compare and echo: worst 398 cycles 94.9 us over 3 entries
+tx-clean tx echo: worst 341 cycles 81.3 us over 43 entries
+tx-clean wire_service: worst 3784 cycles 902.2 us over 65 entries
+tx-clean response worst timer_irq 398 + masked 105 = 503 cycles 119.9 us, budget 1371 ok
+tx-clean transmit load handlers take 0.318 of the busiest frame, 46 edges as sent, budget 0.9 ok
+tx-clean lead counter read to compare write 67 cycles, budget 96 ok
+tx-collision deadline: worst 169 cycles 40.3 us over 5 entries
+tx-collision other: worst 148 cycles 35.3 us over 75 entries
+tx-collision rx edge: worst 209 cycles 49.8 us over 1 entries
+tx-collision tx compare: worst 230 cycles 54.8 us over 45 entries
+tx-collision tx compare and echo: worst 356 cycles 84.9 us over 2 entries
+tx-collision tx echo: worst 318 cycles 75.8 us over 48 entries
+tx-collision wire_service: worst 3784 cycles 902.2 us over 68 entries
+tx-collision response worst timer_irq 356 + masked 105 = 461 cycles 109.9 us, budget 1371 ok
+tx-collision transmit load handlers take 0.482 of the busiest frame, 4 edges as sent, budget 0.9 ok
+tx-collision lead counter read to compare write 67 cycles, budget 96 ok
+PASS cycle budget
+PASS coupled bus, controller, observer, power and error injection
+PASS all 10 scenarios × 4 channel presets × 2 canvas widths 5444709

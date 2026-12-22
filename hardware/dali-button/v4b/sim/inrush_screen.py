@@ -18,7 +18,7 @@ from cross_review import TVS_SLOPE
 
 @dataclass(frozen=True)
 class FrontEnd:
-    c1: str = "2.2n"
+    c1: str = "220p"
     mov: str = "115p"
     bridge: str = "34p"
     tvs: str = "490p"
@@ -34,7 +34,7 @@ class FrontEnd:
 
 
 NOMINAL = FrontEnd()
-UPPER = replace(NOMINAL, mov="145p", bridge="45p", tvs="980p", q2cs=1.39, port="5p", leak="281.25k", lin="1u")
+UPPER = replace(NOMINAL, c1="231p", mov="145p", bridge="45p", tvs="980p", q2cs=1.39, port="5p", leak="281.25k", lin="1u")
 PROFILES = {
     "legacy": replace(NOMINAL, mov="140p", bridge="15p", tvs="300p", q2cs=0.01, port="1f", lin="1u"),
     "current": NOMINAL,
@@ -56,7 +56,10 @@ def add_probes(netlist):
     netlist = swap(netlist, "Dbr1 daf rect brd", "Vbridge daf acone 0\nDbr1 acone rect brd")
     netlist = swap(netlist, "Dbr3 brm daf brd", "Dbr3 brm acone brd")
     netlist = swap(netlist, "C1 rect 0", "Vc1 rect cp 0\nC1 cp 0")
-    netlist = swap(netlist, "Bchg rect chg", "Vharvest rect harvest 0\nBchg harvest chg")
+    if "Bchg uin chg" in netlist:
+        netlist = swap(netlist, "Ru rect uin 100", "Vharvest rect harvest 0\nRu harvest uin 100")
+    else:
+        netlist = swap(netlist, "Bchg rect chg", "Vharvest rect harvest 0\nBchg harvest chg")
     return netlist + """Vsjack jack pa 0
 Vpad pa pad 0
 Cpad pad pb {cport}
@@ -68,7 +71,7 @@ Rleak daf pb {rleak}
 
 
 def protection_model(netlist, profile):
-    adjusted = swap(netlist, "C1 rect 0 2.2n", "C1 rect 0 {crect}")
+    adjusted = swap(netlist, "C1 rect 0 220p", "C1 rect 0 {crect}")
     adjusted = swap(adjusted, "Lin pa pl 1u", "Lin pa pl {lboard}")
     if profile.mov_gap:
         adjusted = swap(adjusted, "Bmov mvx pb I=", "Bmov mvx pb I={hybrid_on}*")

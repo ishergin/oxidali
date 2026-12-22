@@ -1,0 +1,35 @@
+# Fitted H100 system verification
+
+**HOLD**. This is a model and firmware review of the 38 × 38 mm board, F1 3.3 Ω, AP63200, R2 120 Ω, C1 220 pF, R47 100 Ω and D10 BZT52H-B24. No TBU. The unmodified original board.inc is a historical baseline. The [index](index.json) records the actual include, native netlist and normal MCU binary hashes. [Model coverage](positions.csv) accounts for every reference once. The EasyEDA BOM flag is raw CAD metadata. Consult the [assembly table](../../assembly/bom.csv) for separately installed U9 and other options.
+
+## Current H100-P1 replay
+
+The [layout review](../../checks/review/README.md) covers the rerun with C3 at 15 nF. The files in this folder are an earlier reference. The current validation follows new ADC results during TX recovery. At 2 MIPS the required cases run DALI alone and after completed NFC provisioning. The latter checks the tag status and 48-byte length before pressing the key. The simultaneous 2 MIPS stress case remains reproducible with `DB4B_NFC_OVERLAP=1`. It fails on H100-P1. The controller cancels provisioning with NFC_POWER_LOW and misses the local TX. It receives all three test frames. The binary matches the successful sequential test. The overlap experiment runs last so its failure does not prevent the fault and recovery checks.
+
+The release auditor requires both 60 s cases with their corresponding temperature and MOV corner, finite transistor readings, the restored rail, an idle line and all forced half-bit levels. The [protection replay](../hvcheck.md) uses distinct peak measurement names so the stored vectors remain available for averages and late gate voltage readings.
+
+## Reproduce
+
+Run from the parent sim directory with ngspice, Renode 1.17.1, Python with NumPy, host CC, clang and the firmware LLVM tools on PATH. Use a fresh output path. The full sequence includes long transient integrations.
+
+```sh
+sh run_h100.sh /opt/homebrew/opt/renode/libexec/platforms/cpus/stm32l071.repl /tmp/db4b-h100-run
+```
+
+The runner makes an isolated copy for older scripts, substitutes board_h100.inc there and measures U1 across UIN and CHARGE. Original-directory pulse and ARM runs apply the H100 conversion once to the baseline. Never apply both transformations to one deck. Failed circuit limits are preserved in [holds.csv](holds.csv). The [supply reserve at 9.5 V](../c315/reserve.csv) is a separate table with its own verdicts. Successful script execution establishes test completion only. [The raw results](results.csv) include values without limits. The 415 checks include distinct limits on the same current. The simple open-loop gate checks and the calibrated controller experiment use different stimuli. Their results remain separate.
+
+## Evidence and boundaries
+
+- [Settling and breaks](gaps.csv) use the 8 V line crossings. [Controller traces](loop/loopback.csv) use host C with an accelerated clock startup. [The ARM runs](arm_low_result.json) use the compiled address-0 bench application on an already powered board, scripted TIM21 and ADC registers, 200 µs ADC input updates, a midpoint capture filter and iterated SPICE feedback. They require all 46 PA1 transitions to converge within 10 ns and the rail to remain above 3 V throughout. Peer RX and local TX are separated. The overlapping masters and intentional noise injections are separate tests.
+- The [old ARM pin trace](uncorrected-pa1.csv) fed [36 electrical cases](uncompensated.csv). Nine missed Table 21. The [adjusted plan](compensated.csv) uses compiled C, simulated first PA0 capture and a second solve to confirm that the same timer schedule is reproduced. Four driver models, three voltages and three temperatures at two filter phases passed. This harness assumes prompt ISR service. [Experimental device firmware](../../firmware/README.md) remains simulator-only. No assertion of full commissioning, overlapping reply or Part 103/301 compliance.
+- [Stream decoding](stream.csv) replays 24 digital inputs through the real C decoder, using the same bit layouts as the [energy runs](schedule.csv). These are independent tests. The energy model uses a 9.5 V source, minimum programmed charge, 88 µF effective capacitance, 45 µA leakage, 50% efficiency and 8 µs transitions. Constant loads are specified at 3.3 V. Duty cycles characterize a busy line with multiple sources. Frame content is illustrative. The minimum and transaction rows are timing envelopes. The stress rows deliberately violate forward-frame timing. The 400 ms fairness recommendation still applies.
+- [DALI only](dali-4194304/cycle_summary.json) is the normal workload. A [separate provisioning stress run](../load_h100/README.md) adds a tag write and readback during reception and transmission. The [dynamic load estimates](active.csv) approximate consumption from measured instruction bins with 0.24–0.77 mA for CPU, 0.08 mA peripherals, 0.05 mA in ADC bins, tag current, approximate pull-up duty and 0 or 0.2 mA extra. These are one-way load replays. The zero-tag-current rows here retain the provisioning program's CPU trace. See the standalone DALI folders for the ordinary program.
+- [Fault and recovery](../hvcheck.md) and [component limits](../f1/report.md) are separate checks. Inspect the pulse envelope, thermal assumptions and single faults before interpreting an intact-board restart. The models have no arc, permanent damage or interrupting-capacity mechanism.
+
+## Additional checks
+
+- [First-echo feedback with the ARM device profile](reply_arm.csv) covers eight runs including the slow driver at −20 °C, 22.5 V and the fast driver at +85 °C, 9.5 V. The first PA0 echo comes from the analog probe. Later echoes use a virtual 40 µs delay. The ARM PA1 waveform drives ngspice, and the capture for the first edge must reproduce the probe. The response gap combines the scripted query reference and the analog response delay. `pa1_idle_us` is pin idle. The bus must stay released after the final crossing. [All sixteen filter phases](reply_phases.csv) are also screened with the compiled C scheduler for the limiting driver case.
+- [DALI at the lower accepted clock](dali-3788800/cycle_summary.json) covers the unmodified numeric bench firmware. Both stand-alone builds ran with NFC_PROVISION=0. The CPU load models use the instruction traces of the selected clock.
+- [Long power sweeps](minute.csv) use 1,700 frames or pairs. [Cold power-up](boot.csv) begins with no STORE charge. The idle 10 V case is relevant to the Part 101 receiver start requirement. Rail rise does not imply an initialized receiver.
+- [Weak source](low_contact.csv) uses a 10 m line and 50 mA limit. A 9.5 V source leaves no margin to the highest tested threshold. Compare each insertion with the open reference.
+- [Upper STORE inhibit](discharge.csv) uses the two measured 60 s peak voltages as conservative initial conditions for separately simulated discharge into a 0.6 mA workload. The 100 and 250 µs maximum steps agree. The ADC tolerance sweep gives up to 1.741 s until the upper gate can permit TX. This is independent of the forced analog pattern at 0.95 s. See the [60 s records](../hvcheck-recovery.csv).

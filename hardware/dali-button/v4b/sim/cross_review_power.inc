@@ -1,12 +1,12 @@
 .func ramp(x) {min(1,max(0,x))}
-.param tdelay=4m tsoft=4m runhigh=0.5 runlow=0.495
+.param tdelay=60m tsoft=4m runhigh=0.5 runlow=0.495
 .param r_pull=2.2k c_drive=6u vdrive_max=5 vdrop_drive=0.15
 Rsuphi store uvs 1meg
 Rsuplo uvs 0 100k
 Rhys run uvs 3meg
 Rpull vdrive run 100k
 Bsqi store 0 I=18u*ramp(v(store)/2)
-Radc store 0 1.1meg
+Radc store 0 517k
 Buv uva 0 V=ramp((v(uvs)-{runhigh}+({runhigh}-{runlow})*v(uvok))/100u+0.5)
 Ruv uva uvok 1k
 Cuv uvok 0 18n

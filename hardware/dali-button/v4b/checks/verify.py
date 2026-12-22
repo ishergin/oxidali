@@ -1,12 +1,16 @@
 import csv
 import itertools
+import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from shapely import STRtree, box
 
-HERE = Path(__file__).resolve().parents[1]
 from copper import read_board, MM, THROUGH, place, read_pads, routes, violations
+
+HERE = Path(__file__).resolve().parents[1]
+F1_STANDOFF_MM = 3.1
+CHIP_TERMINAL_MM = .6
 
 
 def placement(pcb, pads):
@@ -56,7 +60,7 @@ def connections(shapes, pours):
                 name, other, side, _ = shapes[k]
                 if other == net and name not in pours and (side == layer or THROUGH in (side, layer)):
                     pending.add(k)
-    assert len(networks) == 71 and set(networks.values()) == {1}, networks.most_common(5)
+    assert len(networks) == 72 and set(networks.values()) == {1}, networks.most_common(5)
 
 
 def clearances(shapes, pours):
@@ -113,6 +117,23 @@ def covered(pcb, shapes):
     print(f"High-voltage through-hole bodies over top copper of their own nets only {count}")
 
 
+def standoff(pcb, pads):
+    refs = {v["value"]: v["parentId"] for v in pcb["ATTR"].values() if v["key"] == "Designator"}
+    part = pcb["COMPONENT"][refs["F1"]]
+    body = box(*place.body("F1", "", part["x"] * MM, part["y"] * MM, part["angle"]))
+    own = {net for key, net, _, _ in pads if key.startswith("F1.")}
+    heights = []
+    for key, net, _, geom in pads:
+        need = 0 if net in own else max(place.required(net, other) for other in own)
+        gap = geom.distance(body)
+        if gap < need:
+            heights.append((math.sqrt(need**2 - gap**2) + CHIP_TERMINAL_MM, gap, key, net))
+    height, gap, key, net = max(heights)
+    print(f"F1 body to {key} {net} = {gap:.4f} mm in plan. Underside at least {height:.2f} mm above the board, "
+          f"assembly instruction {F1_STANDOFF_MM} mm")
+    assert height <= F1_STANDOFF_MM
+
+
 def main():
     docs, pcb = read_board()
     rect = pcb["POLY"]["e263"]["path"]
@@ -122,9 +143,10 @@ def main():
     print(f"38 x 38 mm. {len(pads)} pads match V4B netlist. {len(pcb['LINE'])} tracks, {len(pcb['VIA'])} vias.")
     placement(pcb, pads)
     connections(shapes, pcb["POUR"])
-    print("Connected named nets without relying on planes 71")
+    print("Connected named nets without relying on planes 72")
     clearances(shapes, pcb["POUR"])
     covered(pcb, shapes)
+    standoff(pcb, pads)
 
 
 if __name__ == "__main__":

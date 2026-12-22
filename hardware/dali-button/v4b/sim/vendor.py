@@ -52,7 +52,7 @@ def run_ps(deck, raw_name="run.raw", timeout=600):
         result = subprocess.run(["ngspice", "-b", "-r", raw_name, "run.cir"], cwd=root, capture_output=True, text=True,
                                 timeout=timeout)
         raw = root / raw_name
-        if result.returncode or "aborted" in result.stderr or not raw.exists():
+        if result.returncode or "aborted" in result.stderr + result.stdout or not raw.exists():
             raise RuntimeError(result.stderr[-1500:] + result.stdout[-500:])
         return result.stdout, raw.read_bytes()
 

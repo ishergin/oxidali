@@ -1,0 +1,49 @@
+{
+  "clock_hz": 3788800,
+  "handler": {
+    "timer_irq": {
+      "count": 816,
+      "max_cycles": 378,
+      "mean_cycles": 163.8
+    },
+    "reference_irq": {
+      "count": 27,
+      "max_cycles": 65,
+      "mean_cycles": 60.7
+    },
+    "wire_service": {
+      "count": 431,
+      "max_cycles": 3776,
+      "mean_cycles": 1029.2
+    }
+  },
+  "max_masked_cycles": 111,
+  "adc_reads": 152,
+  "adc_max_pair_gap_ms_approx": 19.004,
+  "i2c_byte_accesses": 0,
+  "reference_capture_reads": 27,
+  "co_load_ms": [],
+  "ref_with_i2c_ms": [],
+  "worst_interrupt_windows": {
+    "1ms": {
+      "start_ms": 1007,
+      "irq_share": 1.038,
+      "total_cpu_demand": 1.038
+    },
+    "5ms": {
+      "start_ms": 1006,
+      "irq_share": 0.747,
+      "total_cpu_demand": 0.938
+    },
+    "10ms": {
+      "start_ms": 1001,
+      "irq_share": 0.624,
+      "total_cpu_demand": 0.88
+    },
+    "20ms": {
+      "start_ms": 993,
+      "irq_share": 0.511,
+      "total_cpu_demand": 0.752
+    }
+  }
+}

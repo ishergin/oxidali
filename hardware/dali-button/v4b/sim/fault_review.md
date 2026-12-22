@@ -1,5 +1,7 @@
 # DB4B mains misconnection and recovery
 
+> Earlier design study. Numerical tables here predate C1 = 220 pF and the 300 kΩ strings. Use the [current simulation summary](README.md) for the fitted circuit.
+
 **Engineering hold.** An intact cutoff can recover in the model. A short across Q2 defeats it. F1 may reduce follow-on damage if coordinated, but an open F1 requires service. See the [38 mm geometry check](../checks/verification.txt) and [system model](README.md).
 
 ## Recovery over 60 seconds

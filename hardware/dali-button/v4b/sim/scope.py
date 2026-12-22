@@ -15,7 +15,8 @@ LABELS = {
     "long": "64 µs interruption",
     "low": "Cold + weak supply",
     "hot": "Two masters + heat",
-    "droop": "Low voltage + retry",
+    "retry": "Warm immediate retry",
+    "droop": "Cold deferred retry",
 }
 SIGNALS = {
     "line": "J1 · bus",
@@ -73,8 +74,25 @@ def channel(w, key):
     )
 
 
-def encode(w, keys):
-    channels = [channel(w, k) for k in keys]
+def register_trace(records, event, label, scale, unit):
+    from loopback import END
+
+    points = [0, 0]
+    for row in records:
+        kind = row["event"]
+        if kind != event and kind != "boot":
+            continue
+        tick = int(row["time_us"]) * 10**8
+        value = (int(event == "capture") if kind == "boot" else int(row["value"])) * scale
+        if value != points[-1]:
+            points.extend((tick, points[-1], tick, value))
+    points.extend((END * 10**8, points[-1]))
+    return dict(id=event + "_code", label=label, unit=unit, data=points,
+                error=0, lo=0, hi=max(points[1::2]) / 10000)
+
+
+def encode(w, keys, extra=()):
+    channels = [channel(w, k) for k in keys] + list(extra)
     raw = json.dumps(channels, separators=(",", ":")).encode()
     return base64.b64encode(gzip.compress(raw, compresslevel=6, mtime=0)).decode()
 
@@ -82,9 +100,12 @@ def encode(w, keys):
 def example(path, row):
     name = row["case"]
     with (path / f"{name}.csv").open() as f:
-        events = [r for r in csv.DictReader(f) if r["event"] in ("observer", "state", "boot")]
+        records = list(csv.DictReader(f))
+        events = [r for r in records if r["event"] in ("observer", "state", "boot")]
     with np.load(path / f"{name}.npz") as w:
-        packed = encode(w, list(SIGNALS)[:15])
+        registers = [register_trace(records, "adc", "STORE · MCU", 10, "V"),
+                     register_trace(records, "capture", "TIM2 · RX", 10000, "bit")]
+        packed = encode(w, list(SIGNALS)[:15], registers)
     return dict(**row, name=LABELS[name], events=events, packed=packed)
 
 

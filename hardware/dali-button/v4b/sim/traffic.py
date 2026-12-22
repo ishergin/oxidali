@@ -34,5 +34,6 @@ def measure(case):
 
 
 if __name__ == "__main__":
-    tests = [c for c in cases() if "rx0.3ma_tx1.5ma" in c[0]]
-    save("traffic", [x for rows in sweep(measure, tests, 2) for x in rows])
+    for load, name in ((0.6, "traffic_msi"), (0.3, "traffic")):
+        tests = [c for c in cases() if f"rx{load}ma_tx1.5ma" in c[0]]
+        save(name, [x for rows in sweep(measure, tests, 2) for x in rows])

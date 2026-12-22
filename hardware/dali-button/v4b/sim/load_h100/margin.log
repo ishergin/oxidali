@@ -1,0 +1,128 @@
+[15:42:13.9448] [INFO] Loaded monitor commands from: /opt/homebrew/Cellar/renode/1.17.1/libexec/scripts/monitor.py
+Renode, version 1.17.1 (1.17.1+20261126gite91f8232b)
+
+
+(monitor) include @monitor.resc;  quit
+
+[15:42:14.0127] [INFO] Including script(s): /private/tmp/db4bload/final-margin/monitor.resc
+[15:42:16.5492] [INFO] System bus created.
+[15:42:20.2282] [WARNING] Translation cache size 536870912 is larger than maximum allowed 134217728. It will be clamped to maximum
+[15:42:20.8171] [INFO] sysbus: Loading block of 192 bytes length at 0x8000000.
+[15:42:20.8501] [INFO] sysbus: Loading block of 14772 bytes length at 0x80000C0.
+[15:42:20.8502] [INFO] sysbus: Loading block of 1388 bytes length at 0x20000000.
+EDGE 0.4416938 True
+EDGE 0.4418652 False
+EDGE 0.4421944 True
+EDGE 0.4423656 False
+EDGE 0.442528 True
+EDGE 0.4426992 False
+EDGE 0.4428616 True
+EDGE 0.4430328 False
+EDGE 0.4431952 True
+EDGE 0.4433664 False
+EDGE 0.4435288 True
+EDGE 0.4437 False
+EDGE 0.4438624 True
+EDGE 0.4440336 False
+EDGE 0.4441958 True
+EDGE 0.444367 False
+EDGE 0.4445296 True
+EDGE 0.4448674 False
+EDGE 0.4451968 True
+EDGE 0.4453678 False
+EDGE 0.4455304 True
+EDGE 0.4457014 False
+EDGE 0.4458638 True
+EDGE 0.446035 False
+EDGE 0.4461974 True
+EDGE 0.4463684 False
+EDGE 0.446531 True
+EDGE 0.446702 False
+EDGE 0.4468646 True
+EDGE 0.4470358 False
+EDGE 0.4471984 True
+EDGE 0.4473694 False
+EDGE 0.4475318 True
+EDGE 0.447703 False
+EDGE 0.4478656 True
+EDGE 0.4480366 False
+EDGE 0.448199 True
+EDGE 0.4483702 False
+EDGE 0.4485326 True
+EDGE 0.4487038 False
+EDGE 0.4488664 True
+EDGE 0.4490374 False
+EDGE 0.4491998 True
+EDGE 0.4495378 False
+EDGE 0.449867 True
+EDGE 0.4500382 False
+0x00000001
+
+0x00000000
+
+0x00000000
+
+0x00000000
+
+0x00000003
+
+0x000000FF
+
+0x00000010
+
+0x00000003
+
+0x00000000
+
+0x00000000
+
+0x00000000
+
+0x00000018
+
+0x00010000
+
+0x00000018
+
+0x000000FF
+
+0x00000010
+
+0x00000000
+
+0x00002000
+
+0x00001F2A
+
+0x00000001
+
+0x00000328
+
+0x00000001
+
+0x00000002
+
+0x00000098
+
+0x0000001B
+
+0x00000000
+
+0x000000A1
+
+0x0000003B
+
+0x00000030
+
+0x00000095
+
+True
+
+0x0C041300
+
+0x0000D000
+
+0x00001800
+
+Renode is quitting
+

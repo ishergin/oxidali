@@ -30,6 +30,7 @@ class Trial:
     rs: float = run.BASE["rs"]
     residual: bool = False
     capacitance: str = "88u"
+    load: str = LOAD
 
     @property
     def delay(self):
@@ -62,7 +63,7 @@ def drive(t, reconnect):
     if stim.count("(time-5m))") != 1:
         raise ValueError("unexpected source expression")
     stim = stim.split("Vcommand")[0].replace("(time-5m))", f"(time-5m)+{math.radians(t.phase)})")
-    return stim + pattern(reconnect + t.delay) + f"Vload load 0 {LOAD}\n"
+    return stim + pattern(reconnect + t.delay) + f"Vload load 0 {t.load}\n"
 
 
 def measures(reconnect, end, delay, residual):
@@ -117,13 +118,25 @@ def netlist(t):
     rec = t.duration + 0.015
     end = rec + t.delay + 0.05
     body = b + drive(t, rec) + measures(rec, end, t.delay, t.residual)
+    if t.residual and t.load != LOAD:
+        for key, limit in (("early", 21.03 / 0.96), ("late", 20.97 / 1.04)):
+            body += f".meas tran allow_{key} when v(store)={limit} fall=1 td={rec}\n"
     return t.label + "\n" + params + body + f".tran {t.step} {end} 0 {t.step} uic\n.end\n"
 
 
 def postprocess(t, result):
     measured = {k: float(v) for k, v in fs.RESULT.findall(result.stdout.lower())}
+    fields = "u1 vgs1 vgs2 vds2 ipeak p2 p_start p_sense p_leg1 p_leg2 p_fuse p_mov p_q2"
+    required = set((fields + " late_vgs store_pk rail_end rail_recovered gate_recovered released").split())
     if t.residual:
-        measured["store_ready"] -= t.duration + 0.015
+        required.update("rx_min rx_max store_fast store_ready store_pre".split())
+    required.update(f"{key}{i}" for i in range(len(frame())) for key in ("bus", "rx"))
+    invalid = sorted(name for name in required if not math.isfinite(measured.get(name, math.nan)))
+    if invalid:
+        raise ValueError(f"{t.label} missing or invalid readings {invalid}")
+    if t.residual:
+        for key in (["store_ready"] if t.load == LOAD else ["store_ready", "allow_early", "allow_late"]):
+            measured[key] -= t.duration + 0.015
     levels = [measured.pop(f"bus{i}") for i in range(len(frame()))]
     errors = sum((measured.pop(f"rx{i}") < 1.65) != bool(x) for i, x in enumerate(frame()))
     low = max(v for v, x in zip(levels, frame()) if x)
@@ -136,7 +149,7 @@ def evaluate(t):
     with TemporaryDirectory(prefix="db4b-service-") as path:
         deck = Path(path) / "line.cir"
         deck.write_text(netlist(t))
-        result = subprocess.run(["ngspice", "-b", str(deck)], text=True, capture_output=True, timeout=3600)
+        result = subprocess.run(["ngspice", "-n", "-b", str(deck)], text=True, capture_output=True, timeout=3600)
     if result.returncode or "aborted" in result.stderr or "failed!" in result.stderr.lower():
         raise RuntimeError(t.label + result.stderr[-1400:] + result.stdout[-600:])
     return postprocess(t, result)

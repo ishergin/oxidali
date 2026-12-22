@@ -1,4 +1,6 @@
 import csv
+from concurrent.futures import ThreadPoolExecutor
+import os
 import pathlib
 import re
 import subprocess
@@ -12,9 +14,9 @@ HALF = 416.7e-6
 R2 = 120
 BUDGET_MA = 3.0
 BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, vz27=27, bvt=32.75, bvt24=28.1, vmov=430, isat=9.6, rdr=1.0, vthh=3.0,
-            rs=1.0, rstr="660k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="330k", rbe="47k", cbe="2.2n", bfq=290, q1w="1u", vth=2.0,
+            rs=1.0, rstr="660k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="300k", rbe="47k", cbe="2.2n", bfq=290, q1w="1u", vth=2.0,
             c33="220p", c14="330p", r8="4.7k", cc="200n", rdrv=40, rpd="2.2k", vg0=0, iset="2.085m", vst0=13, iload="1m",
-            rleg="330k", rn="47k", vref=0.7133, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
+            rleg="300k", rn="43k", vref=0.7394545, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
             isbat=4.44e-8, zleak=1, tvsleak=1, nmov=34.8, kmov=80.8, bmov=10.68, imov=0.362, hmov=7.65, tcmov=-5e-4,
             icb="50p", q1ron="36m", cs=1, vos=0, ltrk="15n", ltvs="8n", q2ilk=1, q2cs=1, q2igs=0, q2gd=0.5)
 RUN_RISE_V = 5.67
@@ -100,8 +102,8 @@ def signal_cases():
     out.append(tx_case("tx_16_10n_hot_weak_gate", 16, "10n", vthh=3.5, rdr=1.92, isat=5.2, igl="1.5u", brk=10))
     out.append(tx_case("tx_10_10n_weak_gate", 10, "10n", vthh=3.5, rdr=1.92, isat=5.2, igl="1.5u", vz10=9.4))
     out.append(tx_case("tx_16_220n", 16, "220n"))
-    for tag, kw in (("typ", {}), ("lo", dict(vref=0.692, rn="47.94k", rleg="326.7k", brk=10)),
-                    ("hi", dict(vref=0.735, rn="46.06k", rleg="333.3k", brk=0.1))):
+    for tag, kw in (("typ", {}), ("lo", dict(vref=0.71727, rn="43.86k", rleg="297k", brk=10)),
+                    ("hi", dict(vref=0.76164, rn="42.14k", rleg="303k", brk=0.1))):
         body = ("Vb pa pb PWL(0 16 1m 16 9m 4 10m 4 18m 16)\nVdrv drv 0 0\n" + OPTS + ".tran 2u 18m uic\n"
                 ".meas tran th_fall find v(vbus) when v(rxo)=1.65 fall=1 td=1m\n"
                 ".meas tran th_rise find v(vbus) when v(rxo)=1.65 rise=1 td=1m\n")
@@ -228,25 +230,30 @@ def write_deck(case):
 
 def run_deck(path):
     original = path.read_text()
-    for reltol, text in tolerance_variants(original):
-        path.write_text(text)
-        vals = run_once(path)
-        if not vals["_aborted"]:
-            break
-    path.write_text(original)
+    try:
+        for reltol, text in tolerance_variants(original):
+            path.write_text(text)
+            vals = run_once(path)
+            if not vals["_aborted"]:
+                break
+        else:
+            raise RuntimeError(f"{path.name}: all integration tolerances failed")
+    finally:
+        path.write_text(original)
     if reltol != RELTOL_STEPS[0]:
         vals["reltol_m"] = float(reltol[:-1])
     return vals
 
 
 def run_once(path):
-    res = subprocess.run(["ngspice", "-b", path.name], cwd=OUT, capture_output=True, text=True)
+    res = subprocess.run(["ngspice", "-n", "-b", path.name], cwd=path.parent, capture_output=True, text=True, timeout=1500)
     vals = {}
     for line in res.stdout.splitlines():
         m = re.match(r"^([a-z_0-9]+)\s+=\s+([-+0-9.eE]+)", line)
         if m:
             vals[m.group(1)] = float(m.group(2))
-    vals["_aborted"] = 1.0 if ("aborted" in res.stdout + res.stderr) else 0.0
+    log = (res.stdout + res.stderr).lower()
+    vals["_aborted"] = bool(res.returncode or not vals or "aborted" in log or "fatal error" in log)
     return vals
 
 
@@ -265,17 +272,22 @@ def derive(case, v):
         v["t_run"] = v["t_run_abs"] - (0.030 if "recover" in case["name"] else 0.0)
     if "t_off_abs" in v and "t_back_abs" in v:
         v["t_blind"] = v["t_back_abs"] - v["t_off_abs"]
-    elif "t_back_abs" in case["body"]:
-        v["t_blind"] = 0.0
     return v
+
+
+def simulate_case(case):
+    return derive(case, run_deck(write_deck(case)))
 
 
 def main(argv):
     OUT.mkdir(exist_ok=True)
     selected = [c for c in cases() if not argv or any(a in c["name"] for a in argv)]
     rows, failed = [], 0
-    for case in selected:
-        v = derive(case, run_deck(write_deck(case)))
+    if not selected:
+        raise ValueError("No matching simulations")
+    with ThreadPoolExecutor(int(os.environ.get("DB4B_JOBS", 1))) as pool:
+        traces = list(pool.map(simulate_case, selected))
+    for case, v in zip(selected, traces, strict=True):
         for name, lo, hi in case["checks"]:
             val = v.get(name)
             ok = val is not None and lo <= val <= hi and not v["_aborted"]
@@ -283,8 +295,10 @@ def main(argv):
             rows.append((case["name"], name, "" if val is None else "%.6g" % val, "%g" % lo, "%g" % hi, "ok" if ok else "FAIL"))
         for name in sorted(k for k in v if k not in {c[0] for c in case["checks"]} and not k.startswith("_")):
             rows.append((case["name"], name, "%.6g" % v[name], "", "", ""))
-    with open(HERE / "results.csv", "w", newline="") as f:
-        csv.writer(f).writerows([("case", "quantity", "value", "min", "max", "verdict")] + rows)
+    output = HERE / ("selected.csv" if argv else "results.csv")
+    with open(output.with_suffix(".tmp"), "w", newline="") as f:
+        csv.writer(f, lineterminator="\n").writerows([("case", "quantity", "value", "min", "max", "verdict")] + rows)
+    output.with_suffix(".tmp").replace(output)
     for r in rows:
         if r[5]:
             print("%-34s %-13s %12s  [%s, %s] %s" % r)

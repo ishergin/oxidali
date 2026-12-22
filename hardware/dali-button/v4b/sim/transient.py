@@ -10,6 +10,8 @@ import numpy as np
 def binary(raw):
     header, data = raw.read_bytes().split(b"Binary:\n", 1)
     fields = [line.split()[1] for line in header.decode().split("Variables:\n")[1].splitlines() if line.strip()]
+    if not fields or fields[0] != "time" or len(fields) != len(set(fields)) or not data:
+        raise ValueError("Empty or ambiguous waveform")
     samples = np.frombuffer(data, dtype="=f8").reshape(-1, len(fields))
     if not np.isfinite(samples).all() or not np.all(np.diff(samples[:, 0]) >= 0):
         raise ValueError("Invalid transient waveform")
@@ -28,6 +30,9 @@ def simulate(params, deck, vectors, end, step):
         if result.returncode or "aborted" in result.stderr or not raw.exists():
             raise RuntimeError(result.stderr[-750:] + result.stdout[-250:])
         traces = binary(raw)
+    missing = {k.lower() for k in vectors} - set(traces)
+    if missing:
+        raise ValueError(f"Missing vectors {missing}")
     if traces["time"][-1] < end - 1e-11:
         raise ValueError("Truncated run")
     return traces

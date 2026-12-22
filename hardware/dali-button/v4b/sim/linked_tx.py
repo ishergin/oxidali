@@ -60,6 +60,7 @@ class Trial:
     leakage: float = 0.0444
     capture_us: int = 24
     d8_na: float = 160
+    extra_leak_ua: float = 0
 
     @property
     def case(self):
@@ -129,17 +130,20 @@ def analog(powered=True):
     return model
 
 
-def simulate_drive(x, trim, end):
+def simulate_drive(x, trim, end, plan=None):
     params = run.BASE | power_params(x.buck + f"_{run.R2}r") | device_values(x)
     supply = x.bus + (2e-3 * run.BUDGET_MA if x.bus == 9.5 else 0)
     vbus = run.bus(supply, f"{x.line}n").replace("min(0.25,", f"min({x.source},")
-    ctrl = run.drv([t for t, _ in commands(x.word, trim)], 1).replace("Vdrv drv", "Vcmd cmd")
+    edges = [t for t, _ in commands(x.word, trim)] if plan is None else plan
+    ctrl = run.drv(edges, 1).replace("Vdrv drv", "Vcmd cmd")
     model = (
         swap(analog(), "I=160n*tanh", f"I={x.d8_na}n*tanh")
         + vbus
         + ctrl
         + f"\nVload load 0 {x.load}m\n.temp {x.temp}\n"
     )
+    if x.extra_leak_ua:
+        model += f"Bcapleak store 0 I={x.extra_leak_ua}u*ramp(v(store)/2)\n"
     return simulate(params, model + run.OPTS, VECTORS, end, x.step)
 
 
