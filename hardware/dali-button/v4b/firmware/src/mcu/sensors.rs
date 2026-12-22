@@ -1,39 +1,36 @@
 use dali2rust_button_link::clock;
-use dali2rust_button_link::time::{sooner, Micros};
+use dali2rust_button_link::time::Micros;
 
 use super::cpu::{Chip, CHIP};
-use crate::adc::StoreAdc;
+use crate::adc::{factory_reference, Codes, StoreAdc};
 use crate::reference::{Captures, Reference};
+
+pub type Store = StoreAdc<Chip>;
 
 static CAPTURES: Captures = Captures::new();
 
-pub struct Sensors {
-    store: StoreAdc<Chip>,
-    reference: Reference<Chip>,
+pub const fn store() -> Store {
+    StoreAdc::new(CHIP)
 }
 
-impl Sensors {
+pub fn millivolts(codes: Codes) -> u16 {
+    codes.millivolts(factory_reference(CHIP))
+}
+
+pub struct ClockSource(Reference<Chip>);
+
+impl ClockSource {
     pub fn start() -> Self {
-        Self { store: StoreAdc::new(CHIP), reference: Reference::start(CHIP, &CAPTURES) }
+        Self(Reference::start(CHIP, &CAPTURES))
     }
 
-    pub fn store(&mut self, now: Micros) -> Option<u16> {
-        self.store.service(now)
+    pub fn measure(&mut self, now: Micros) -> &clock::Reference {
+        self.0.service(now);
+        &self.0.measured
     }
 
-    pub fn clock(&mut self, now: Micros) -> &clock::Reference {
-        self.reference.service(now);
-        &self.reference.measured
-    }
-
-    pub fn hasten_store(&mut self, now: Micros, latest: Micros) {
-        if self.store.is_idle() {
-            self.store.due = sooner(now, self.store.due, latest);
-        }
-    }
-
-    pub fn due(&self, now: Micros) -> Micros {
-        sooner(now, self.store.due, self.reference.measured.due)
+    pub fn due(&self) -> Micros {
+        self.0.measured.due
     }
 }
 

@@ -1,58 +1,74 @@
 use dali2rust_button_link::clock::{Reference, NOMINAL_SPAN};
-use dali2rust_button_link::store::millivolts;
-use dali2rust_button_link::time::{reached, sooner, Micros};
+use dali2rust_button_link::time::{reached, Micros};
 
 use super::cpu::CHIP;
+use crate::adc::{ticks, Codes, Step};
 use crate::registers::{bit, gpio, Registers};
 
 const FIRST_SAMPLE_US: Micros = 8_000;
 const REFERENCE_PERIOD_US: Micros = 1_000_000;
-const STORE_PERIOD_US: Micros = 12_000;
-const NOMINAL_SENSE: u32 = 900;
-const DIPPED_SENSE: u32 = 660;
-const REFERENCE_SAMPLE: u32 = 1_500;
+const LOOK: u32 = ticks(1_400);
+const FIRST_LOOKS: u32 = 6;
+const SAMPLE_LOOKS: u32 = 8;
+const NOMINAL_SENSE: u16 = 900;
+const DIPPED_SENSE: u16 = 660;
+const REFERENCE_SAMPLE: u16 = 1_500;
 const REFERENCE_FACTORY: u32 = 1_650;
 const DIP_INPUT: u32 = bit(0);
 const DIP_MODE: u32 = 3;
 
-pub struct Sensors {
-    store_due: Micros,
+pub struct Store {
+    looks: u32,
     dipped: bool,
-    reference: Reference,
 }
 
-impl Sensors {
-    pub fn start() -> Self {
-        CHIP.clear(gpio::B + gpio::MODE, DIP_MODE);
-        let reference = Reference { due: FIRST_SAMPLE_US, ..Reference::default() };
-        Self { store_due: FIRST_SAMPLE_US, dipped: false, reference }
+pub const fn store() -> Store {
+    Store { looks: FIRST_LOOKS, dipped: false }
+}
+
+impl Store {
+    pub const fn is_idle(&self) -> bool {
+        false
     }
 
-    pub fn store(&mut self, now: Micros) -> Option<u16> {
+    pub fn step(&mut self) -> Step {
         let dipped = CHIP.has(gpio::B + gpio::INPUT, DIP_INPUT);
-        if dipped == self.dipped && !reached(now, self.store_due) {
-            return None;
+        self.looks -= 1;
+        if dipped == self.dipped && self.looks != 0 {
+            return Step { wait: LOOK, measured: None };
         }
         self.dipped = dipped;
-        self.store_due = now.wrapping_add(STORE_PERIOD_US);
+        self.looks = SAMPLE_LOOKS;
         let sense = if dipped { DIPPED_SENSE } else { NOMINAL_SENSE };
-        Some(millivolts(sense, REFERENCE_SAMPLE, REFERENCE_FACTORY))
+        Step { wait: LOOK, measured: Some(Codes { sense, reference: REFERENCE_SAMPLE }) }
+    }
+}
+
+pub fn millivolts(codes: Codes) -> u16 {
+    codes.millivolts(REFERENCE_FACTORY)
+}
+
+pub struct ClockSource(Reference);
+
+impl ClockSource {
+    pub fn start() -> Self {
+        CHIP.clear(gpio::B + gpio::MODE, DIP_MODE);
+        Self(Reference { due: FIRST_SAMPLE_US, ..Reference::default() })
     }
 
-    pub fn clock(&mut self, now: Micros) -> &Reference {
-        if reached(now, self.reference.due) {
-            self.reference.last = now;
-            self.reference.span = NOMINAL_SPAN;
-            self.reference.due = now.wrapping_add(REFERENCE_PERIOD_US);
+    pub fn measure(&mut self, now: Micros) -> &Reference {
+        let reference = &mut self.0;
+        if reached(now, reference.due) {
+            reference.last = now;
+            reference.span = NOMINAL_SPAN;
+            reference.due = now.wrapping_add(REFERENCE_PERIOD_US);
         }
-        self.reference.expire(now);
-        &self.reference
+        reference.expire(now);
+        reference
     }
 
-    pub fn hasten_store(&mut self, _: Micros, _: Micros) {}
-
-    pub fn due(&self, now: Micros) -> Micros {
-        sooner(now, self.store_due, self.reference.due)
+    pub fn due(&self) -> Micros {
+        self.0.due
     }
 }
 

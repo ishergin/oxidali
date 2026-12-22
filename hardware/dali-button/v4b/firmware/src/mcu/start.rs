@@ -11,7 +11,7 @@ use super::edges::{pad_high, set_timer, timer, Output, EDGES, IRQ};
 use super::panel::{pend_service, watch_keys, KEY_FIELDS};
 use super::service::{Board, Foreground, BUTTON, FOREGROUND};
 use super::wire::{Wire, APP, MIN_LEAD_TICKS, WIRE};
-use super::{background, watchdog, Inputs, INPUTS, RELEASE_LINE};
+use super::{background, sampler, watchdog, Inputs, INPUTS, RELEASE_LINE};
 use crate::identity::{identity, random_seed};
 use crate::registers::system::{set_pendsv_priority, set_priority, Priority, NVIC_ISER};
 use crate::registers::timer::{
@@ -113,6 +113,7 @@ extern "C" fn start() -> ! {
     watchdog::start();
     BROWNOUT.store(CHIP.read(flash::OPTR) >> BROWNOUT_SHIFT & BROWNOUT_MASK, Relaxed);
     start_button();
+    sampler::start();
     masked(|| {
         watch_keys();
         start_timer();

@@ -14,6 +14,8 @@ use super::edges::{
     acknowledge, arm_toggle, counter, interrupts_off, interrupts_on, output, pad_high, pend_wire, set_timer,
     start_toggling, timer, Event, Output, Phase, EDGES, OUTPUT_MASK, TIMER_WRAP,
 };
+use super::sampler::{latest_masked, Sample};
+use super::sensors::millivolts;
 use super::{Inputs, HOLD, INPUTS, STATUS};
 use crate::registers::timer::{CCMR1, CCR2, CCR3, CHANNEL_1, CHANNEL_1_OVERRUN, CHANNEL_2, CHANNEL_3, SR};
 
@@ -28,8 +30,16 @@ pub type App = Listener<Core>;
 pub static APP: Shared<App> = Shared::new();
 pub static WIRE: Shared<Wire> = Shared::new();
 
+#[derive(Clone, Copy, Default)]
+pub struct Supply {
+    pub at: Micros,
+    pub mv: u16,
+    ticks: u32,
+}
+
 pub struct Wire {
     pub clock: AppClock,
+    pub supply: Supply,
     timing: FastTiming,
     plan_frame: u32,
     reference_used: Micros,
@@ -71,6 +81,11 @@ fn miss_compare(app: &mut App, now: Micros) {
     set_driver(false);
 }
 
+pub fn announce() {
+    HOLD.serial.store(HOLD.serial.load(Relaxed).wrapping_add(1), Relaxed);
+    pend_wire();
+}
+
 fn arm_deadline(target: u32) {
     let ahead = masked(|| {
         let now = EDGES.ticks();
@@ -96,6 +111,7 @@ impl Wire {
         let clock = AppClock::NOMINAL;
         Self {
             clock,
+            supply: Supply { at: 0, mv: 0, ticks: 0 },
             timing: clock.fast_timing(),
             plan_frame: 0,
             reference_used: 0,
@@ -310,13 +326,22 @@ impl Wire {
         true
     }
 
-    fn apply_inputs(&mut self, app: &mut App, raw: u32, now: Micros) {
+    fn take_supply(&mut self, sample: Sample) -> Supply {
+        if sample.ticks != self.supply.ticks {
+            let at = self.clock.micros(sample.ticks);
+            self.supply = Supply { at, mv: millivolts(sample.codes), ticks: sample.ticks };
+        }
+        self.supply
+    }
+
+    fn apply_inputs(&mut self, app: &mut App, raw: u32, sample: Sample, now: Micros) {
         // SAFETY: the service writes the inputs with interrupts masked, and this level preempts it.
         let inputs = unsafe { &*INPUTS.get() };
         let clock_ok = self.follow_reference(app, inputs, raw, now);
-        let age = now.wrapping_sub(inputs.store_at);
-        let good = store::apply(&mut app.board, clock_ok, inputs.store_mv, age, now);
-        STATUS.store_mv.store(inputs.store_mv.into(), Relaxed);
+        let Supply { at, mv, .. } = self.take_supply(sample);
+        let age = now.wrapping_sub(at);
+        let good = store::apply(&mut app.board, clock_ok, mv, age, now);
+        STATUS.store_mv.store(mv.into(), Relaxed);
         STATUS.store_permitted.store(good.into(), Relaxed);
         if inputs.key_at != self.keys_used {
             self.keys_used = inputs.key_at;
@@ -448,7 +473,7 @@ impl Wire {
     }
 
     fn serve(&mut self, app: &mut App) {
-        let Snapshot { head, cut, serial, compares, phase, raw } = snapshot();
+        let Snapshot { head, cut, serial, compares, phase, raw, sample } = snapshot();
         self.compares = compares;
         let now = self.clock.micros(raw);
         if phase >= Phase::ENDED {
@@ -464,7 +489,7 @@ impl Wire {
             return;
         }
         self.serial = serial;
-        self.apply_inputs(app, raw, pass.now);
+        self.apply_inputs(app, raw, sample, pass.now);
         if phase != Phase::ON || self.take_over(app, &mut pass) {
             self.run(app, &pass);
         }
@@ -478,6 +503,7 @@ struct Snapshot {
     compares: u32,
     phase: u8,
     raw: u32,
+    sample: Sample,
 }
 
 #[inline(always)]
@@ -488,8 +514,9 @@ fn snapshot() -> Snapshot {
     let compares = EDGES.compares.load(Relaxed);
     let phase = EDGES.phase();
     let raw = EDGES.ticks();
+    let sample = latest_masked();
     irq_on();
-    Snapshot { head, cut, serial, compares, phase, raw }
+    Snapshot { head, cut, serial, compares, phase, raw, sample }
 }
 
 fn abort_fast() -> bool {

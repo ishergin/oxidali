@@ -8,11 +8,10 @@ use dali2rust_button_link::fast_tx::FastTx;
 use dali2rust_button_link::store;
 use dali2rust_button_link::time::{reached, Micros};
 use dali2rust_button_link::wire::{Board, TxState};
-use db4b_firmware::adc::StoreAdc;
 
 mod converter;
 
-use converter::Converter;
+use converter::{Converter, Sampler, NOMINAL_HZ};
 
 const RX: u16 = 1;
 const KEY: u16 = 2;
@@ -47,7 +46,7 @@ impl Sample {
 struct Circuit<'a, W> {
     out: W,
     converter: &'a Converter,
-    adc: StoreAdc<&'a Converter>,
+    adc: Sampler<'a>,
     board: Board<ShortPresses>,
     clock: AppClock,
     fast: FastTx,
@@ -70,7 +69,7 @@ impl<'a, W: Write> Circuit<'a, W> {
         Self {
             out,
             converter,
-            adc: StoreAdc::new(converter),
+            adc: Sampler::new(converter),
             board: Board::new(ShortPresses::default(), 0, false, SEED),
             clock: AppClock::NOMINAL,
             fast: FastTx::NEW,
@@ -105,7 +104,7 @@ impl<'a, W: Write> Circuit<'a, W> {
         self.clock = AppClock::NOMINAL;
         self.clock.us = now;
         self.converter.reset();
-        self.adc = StoreAdc::new(self.converter);
+        self.adc = Sampler::new(self.converter);
         self.running = true;
         self.stable = 0;
         self.capture = CAPTURE_TICKS;
@@ -156,7 +155,7 @@ impl<'a, W: Write> Circuit<'a, W> {
     fn inputs(&mut self, now: Micros, sample: &Sample) -> io::Result<()> {
         let elapsed = now - self.boot;
         self.converter.run(elapsed, sample.sense, sample.reference);
-        if let Some(mv) = self.adc.service(elapsed) {
+        if let Some(mv) = self.adc.run(elapsed, 0) {
             self.mv = mv;
             self.read_at = now;
             writeln!(self.out, "adc,{now},{mv}")?;
@@ -234,7 +233,7 @@ fn main() -> io::Result<ExitCode> {
     if samples.is_empty() || samples.len() % SAMPLE_BYTES != 0 {
         return Ok(ExitCode::from(2));
     }
-    let converter = Converter::default();
+    let converter = Converter::new(NOMINAL_HZ);
     let mut circuit = Circuit::new(&converter, reference_us, io::BufWriter::new(io::stdout().lock()));
     for (now, sample) in (0..).zip(samples.chunks_exact(SAMPLE_BYTES)) {
         circuit.update(now, &Sample::new(sample))?;

@@ -62,6 +62,7 @@ pub mod rcc {
     pub const ADC: u32 = bit(9);
     pub const TIM2: u32 = bit(0);
     pub const TIM3: u32 = bit(1);
+    pub const TIM6: u32 = bit(4);
     pub const I2C1: u32 = bit(21);
     pub const PWR: u32 = bit(28);
     pub const I2C1_SOURCE: u32 = 3 << 12;
@@ -101,6 +102,7 @@ pub mod timer {
 
     pub const TIM2: u32 = 0x4000_0000;
     pub const TIM3: u32 = 0x4000_0400;
+    pub const TIM6: u32 = 0x4000_1000;
     pub const TIM21: u32 = 0x4001_0800;
     pub const CR1: u32 = 0x00;
     pub const DIER: u32 = 0x0C;
@@ -119,6 +121,8 @@ pub mod timer {
     pub const OPTION: u32 = 0x50;
 
     pub const RUN: u32 = 1;
+    pub const ONLY_OVERFLOWS: u32 = bit(2);
+    pub const ONE_PULSE: u32 = bit(3);
     pub const LOAD: u32 = 1;
     pub const OVERFLOW: u32 = bit(0);
     pub const CHANNEL_1: u32 = bit(1);
@@ -194,7 +198,7 @@ pub mod system {
     #[repr(u32)]
     pub enum Priority {
         Edges,
-        Reference,
+        Sensors,
         Wire,
         Service,
     }

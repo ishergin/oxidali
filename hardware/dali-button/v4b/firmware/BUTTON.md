@@ -20,9 +20,9 @@ All of it is Rust. The three crates are `no_std` and have no `unsafe`. The simul
 | Priority | Interrupt | Work |
 | --- | --- | --- |
 | 0 | TIM2 | Edges, compares, the running transmission |
-| 1 | TIM21 | Clock reference |
+| 1 | TIM21, TIM6 | Clock reference, STORE sampling |
 | 2 | PendSV | Wire state machine, received frames into the core, next frame out of it |
-| 3 | Service (software) and key lines | Supply samples, storage, update, lights, tag |
+| 3 | Service (software) and key lines | Keys, storage, update, lights, tag |
 | Thread | — | Check of a received image, sleep |
 
 The service level holds the core only for short exchanges. PendSV that arrives meanwhile is asked again when the core is released.

@@ -6,15 +6,15 @@ use dali2rust_button_link::boot;
 use dali2rust_button_link::clock::{AppClock, CLOCK_STALE_US};
 use dali2rust_button_link::fast_tx::is_ahead;
 use dali2rust_button_link::io::Io;
-use dali2rust_button_link::journal::ADC_RESTART_US;
 use dali2rust_button_link::service::{Machine, Power, Service};
 use dali2rust_button_link::time::{reached, sooner, Micros};
 
 use super::cpu::{irq_off, irq_on, masked, Chip, Shared, CHIP};
 use super::edges::{acknowledge, counter, pad_high, pend_wire, set_timer, timer, Phase, EDGES};
 use super::panel::{acknowledge_keys, keys_moved, pend_service, pressed_keys, Lights};
-use super::sensors::Sensors;
-use super::wire::{App, APP, MAX_COMPARE_TICKS, MIN_LEAD_TICKS, WIRE};
+use super::sampler;
+use super::sensors::ClockSource;
+use super::wire::{announce, App, Supply, APP, MAX_COMPARE_TICKS, MIN_LEAD_TICKS, WIRE};
 use super::{background, restart, watchdog, Inputs, HOLD, INPUTS};
 use crate::eeprom::DataEeprom;
 use crate::flash::Flash;
@@ -36,11 +36,12 @@ pub struct Board {
 }
 
 pub struct Foreground {
-    sensors: Sensors,
+    reference: ClockSource,
     board: Board,
     #[cfg(feature = "nfc")]
     tag: super::tag::TagUnit,
     inputs: Inputs,
+    supply: Supply,
     key_due: Micros,
     app_due: Micros,
     keys_quiet_at: Micros,
@@ -51,13 +52,13 @@ fn with_app<T>(work: impl FnOnce(&mut App) -> T) -> T {
     masked(|| work(unsafe { &mut *APP.get() }))
 }
 
-fn wall_clock() -> (Micros, AppClock) {
-    let (raw, clock) = masked(|| {
+fn wall_clock() -> (Micros, AppClock, Supply) {
+    let (raw, clock, supply) = masked(|| {
         // SAFETY: the wire's level cannot run while interrupts are masked.
-        let clock = unsafe { (*WIRE.get()).clock };
-        (EDGES.ticks(), clock)
+        let wire = unsafe { &*WIRE.get() };
+        (EDGES.ticks(), wire.clock, wire.supply)
     });
-    (clock.micros(raw), clock)
+    (clock.micros(raw), clock, supply)
 }
 
 fn hold_core() -> bool {
@@ -160,8 +161,7 @@ fn publish(inputs: &Inputs) {
     masked(|| {
         // SAFETY: the wire's level reads the inputs only while interrupts are not masked here.
         unsafe { INPUTS.get().write(*inputs) };
-        HOLD.serial.store(HOLD.serial.load(Relaxed).wrapping_add(1), Relaxed);
-        pend_wire();
+        announce();
     });
 }
 
@@ -186,11 +186,12 @@ fn arm_wake_at(now: Micros, clock: &AppClock, when: Micros) -> bool {
 impl Foreground {
     pub fn start(board: Board) -> Self {
         Self {
-            sensors: Sensors::start(),
+            reference: ClockSource::start(),
             board,
             #[cfg(feature = "nfc")]
             tag: super::tag::TagUnit::start(),
             inputs: Inputs::default(),
+            supply: Supply::default(),
             key_due: 0,
             app_due: 0,
             keys_quiet_at: 0,
@@ -220,33 +221,24 @@ impl Foreground {
         true
     }
 
-    fn sample_supply(&mut self, now: Micros) -> bool {
-        let sample = self.sensors.store(now);
-        if let Some(mv) = sample {
-            self.inputs.store_mv = mv;
-            self.inputs.store_at = now;
-        }
-        sample.is_some()
+    fn take_supply(&mut self, supply: Supply) -> bool {
+        let news = supply.at != self.supply.at;
+        self.supply = supply;
+        news
     }
 
     fn sample_clock(&mut self, now: Micros) -> bool {
-        let reference = self.sensors.clock(now);
+        let reference = self.reference.measure(now);
         let news = reference.last != self.inputs.clock_at || reference.span != self.inputs.clock_span;
         self.inputs.clock_span = reference.span;
         self.inputs.clock_at = reference.last;
         news
     }
 
-    fn sample_all(&mut self, now: Micros) -> bool {
-        let keys = self.sample_keys(now);
-        let supply = self.sample_supply(now);
-        self.sample_clock(now) || supply || keys
-    }
-
     fn serve_button(&mut self, button: &mut Service, now: Micros) {
         let inputs = &self.inputs;
         let clock_ok = inputs.clock_span != 0 && now.wrapping_sub(inputs.clock_at) < CLOCK_STALE_US;
-        let power = Power { now, store_at: inputs.store_at, store_mv: inputs.store_mv, clock_ok };
+        let power = Power { now, store_at: self.supply.at, store_mv: self.supply.mv, clock_ok };
         watchdog::refresh();
         self.app_due = button.run(&mut self.board, &power, now.wrapping_add(KEY_IDLE_POLL_US));
         #[cfg(feature = "nfc")]
@@ -256,12 +248,8 @@ impl Foreground {
     }
 
     fn sleep(&mut self) {
-        let (now, clock) = wall_clock();
-        if self.sample_supply(now) {
-            publish(&self.inputs);
-            self.app_due = now;
-        }
-        let next = sooner(now, sooner(now, self.key_due, self.sensors.due(now)), self.app_due);
+        let (now, clock, _) = wall_clock();
+        let next = sooner(now, sooner(now, self.key_due, self.reference.due()), self.app_due);
         if !arm_wake_at(now, &clock, next) {
             pend_service();
         }
@@ -269,16 +257,17 @@ impl Foreground {
     }
 
     fn run(&mut self, button: &mut Service) {
-        let (now, _) = wall_clock();
-        let changed = self.sample_all(now);
+        let (now, _, supply) = wall_clock();
+        let keys = self.sample_keys(now);
+        let changed = self.sample_clock(now) || keys;
         if changed {
             publish(&self.inputs);
         }
-        if changed || reached(now, self.app_due) {
+        if self.take_supply(supply) || changed || reached(now, self.app_due) {
             self.serve_button(button, now);
         }
         if button.is_storing() {
-            self.sensors.hasten_store(now, now.wrapping_add(ADC_RESTART_US));
+            sampler::hasten();
         }
         self.sleep();
     }

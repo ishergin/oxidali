@@ -1,6 +1,7 @@
 use super::cpu::{wait_for_interrupt, CHIP};
 use super::edges::{timer_irq, IRQ};
 use super::panel::{KEY_LINES_IRQ, SERVICE_IRQ};
+use super::sampler::{self, sampler_irq};
 use super::sensors::reference_irq;
 use super::service::{key_lines_irq, service_irq};
 use super::wire::wire_service;
@@ -44,6 +45,7 @@ pub const fn application() -> [Vector; APPLICATION_VECTORS] {
     vectors[PENDSV] = Vector { handler: wire_service };
     vectors[FIRST_IRQ + KEY_LINES_IRQ as usize] = Vector { handler: key_lines_irq };
     vectors[FIRST_IRQ + IRQ as usize] = Vector { handler: timer_irq };
+    vectors[FIRST_IRQ + sampler::IRQ as usize] = Vector { handler: sampler_irq };
     vectors[FIRST_IRQ + reference::IRQ as usize] = Vector { handler: reference_irq };
     vectors[FIRST_IRQ + SERVICE_IRQ as usize] = Vector { handler: service_irq };
     vectors

@@ -3,6 +3,7 @@ pub mod cpu;
 mod edges;
 mod layout;
 mod panel;
+mod sampler;
 #[cfg_attr(feature = "emulation", path = "scripted.rs")]
 mod sensors;
 mod service;
@@ -28,9 +29,7 @@ const RELEASE_LINE: u32 = 1 << 1 << gpio::RESET_SHIFT;
 pub struct Inputs {
     clock_span: u32,
     clock_at: Micros,
-    store_at: Micros,
     key_at: Micros,
-    store_mv: u16,
     keys: u8,
 }
 

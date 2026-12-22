@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use db4b_firmware::adc::{factory_reference, Step, StoreAdc, TICK_CYCLES};
 use db4b_firmware::registers::Registers;
 
 const ISR: u32 = 0x4001_2400;
@@ -18,21 +19,56 @@ const STOP: u32 = 1 << 4;
 const CALIBRATE: u32 = 1 << 31;
 const STORE_CHANNEL: u32 = 1 << 2;
 
-const HOLD_US: u32 = 157;
-const RESULT_US: u32 = 171;
+const TRIGGER_CYCLES: u32 = 17;
+const HOLD_CYCLES: u32 = 642;
+const RESULT_CYCLES: u32 = 59;
 const FACTORY_CODE: u32 = 1650;
+const US_PER_S: u64 = 1_000_000;
 
-#[derive(Default)]
+pub const NOMINAL_HZ: u32 = 4_194_304;
+
+const fn micros(cycles: u32, clock_hz: u32) -> u32 {
+    (cycles as u64 * US_PER_S).div_ceil(clock_hz as u64) as u32
+}
+
 struct State {
+    clock_hz: u32,
     cells: BTreeMap<u32, u32>,
     now: u32,
     begun: u32,
     held: u32,
 }
 
-#[derive(Default)]
+impl State {
+    const fn at(clock_hz: u32) -> Self {
+        Self { clock_hz, cells: BTreeMap::new(), now: 0, begun: 0, held: 0 }
+    }
+}
+
 pub struct Converter {
     state: RefCell<State>,
+}
+
+pub struct Sampler<'a> {
+    converter: &'a Converter,
+    adc: StoreAdc<&'a Converter>,
+    clock_hz: u32,
+    due: u32,
+}
+
+impl<'a> Sampler<'a> {
+    pub fn new(converter: &'a Converter) -> Self {
+        Self { converter, adc: StoreAdc::new(converter), clock_hz: converter.state.borrow().clock_hz, due: 0 }
+    }
+
+    pub fn run(&mut self, now: u32, late: u32) -> Option<u16> {
+        if now < self.due + late {
+            return None;
+        }
+        let Step { wait, measured } = self.adc.step();
+        self.due = now + micros(wait * TICK_CYCLES, self.clock_hz);
+        measured.map(|codes| codes.millivolts(factory_reference(self.converter)))
+    }
 }
 
 impl State {
@@ -41,10 +77,11 @@ impl State {
     }
 
     fn convert(&mut self, spent: u32, sense: u32, reference: u32) {
-        if spent == HOLD_US {
+        let hold = micros(TRIGGER_CYCLES + HOLD_CYCLES, self.clock_hz);
+        if spent == hold {
             self.held = if *self.cell(CHSELR) == STORE_CHANNEL { sense } else { reference };
         }
-        if spent >= RESULT_US {
+        if spent >= hold + micros(RESULT_CYCLES, self.clock_hz) {
             *self.cell(DR) = self.held;
             *self.cell(CR) &= !START;
             *self.cell(ISR) |= CONVERTED;
@@ -53,9 +90,14 @@ impl State {
 }
 
 impl Converter {
+    pub const fn new(clock_hz: u32) -> Self {
+        Self { state: RefCell::new(State::at(clock_hz)) }
+    }
+
     #[allow(dead_code, reason = "the register tests build a fresh converter instead")]
     pub fn reset(&self) {
-        *self.state.borrow_mut() = State::default();
+        let mut state = self.state.borrow_mut();
+        *state = State::at(state.clock_hz);
     }
 
     pub fn run(&self, now: u32, sense: u32, reference: u32) {

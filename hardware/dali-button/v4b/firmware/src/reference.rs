@@ -85,7 +85,7 @@ impl<R: Registers> Reference<R> {
         registers.set(rcc::CSR, rcc::LSE_DRIVE_MEDIUM_HIGH);
         registers.set(rcc::CSR, rcc::LSE_ON);
         registers.clear(pwr::CR, pwr::BACKUP_ACCESS);
-        set_priority(registers, IRQ, Priority::Reference);
+        set_priority(registers, IRQ, Priority::Sensors);
         registers.write(NVIC_ISER, bit(IRQ));
         Self { registers, captures, measured: clock::Reference::default() }
     }
