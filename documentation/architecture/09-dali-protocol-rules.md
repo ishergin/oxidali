@@ -44,8 +44,7 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   producers answer differently: a poller read is `Unattended`, HCL, Home Assistant and
   cluster light commands are `Attended`, a rule's are `Interactive`. The bank 1
   `memory_luminaire` write is `Attended` like `write-attributes`: a Home Assistant or HCL
-  light command waits for the whole write, because a write that yields between text
-  stages leaves the field empty.
+  light command waits for all of it, as yielding between text stages empties the field.
 - `YieldGranularity` says where a sequence may stop: `Frame` for reads and the
   bus-health probe, `Step` for
   configuration writes (`write-attributes`, Part 103 instance and feedback configuration)
@@ -53,9 +52,8 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   between lock sessions, for a button's settings between units, `Never` for discovery, commissioning and other units whose
   interruption leaves gear half-programmed. A sequence that must not stop inside a span
   runs it in `controller.step`, which narrows any lease to `Step` for the span and makes
-  its start the span's only boundary. Nothing inside a step marks another: no nested
-  `controller.step` and no `step_boundary`, so no memory-bank read, whose every chunk
-  marks one.
+  its start the span's only boundary. Nothing inside marks another: no nested `step`, no
+  `step_boundary`, so no memory-bank read, whose every chunk marks one.
 - Background work never delays an operator, and that is not a setting: a quiet window,
   interactive-first ordering with preemption at frame boundaries, and a wire-time budget
   (after a background read of cost *d* the poller rests 3×*d*, so background holds at
@@ -320,8 +318,9 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
 - Bank 0 `0x1C` is one byte whose bit x is Part 15x (DiiA(SW)098bp Table 4); a byte with
   a bit outside that range claims no part.
 - Memory-bank writes are typed, never a raw cell: Part 251 fields of bank 1 in gear, and a
-  DB4B button's settings in its bank 2, whose units differ from the gear's below in one
-  thing: the enable goes twice (103 §9.10.5). Its commit is never repeated; the header judges it.
+  DB4B button's settings in its bank 2, where the enable goes twice (103 §9.10.5). Its
+  commit is never repeated; the header judges it. Commit, header and lock exceed 400 ms, so
+  they are three transactions under a lease of `Never` (`controller.unyielding`).
 - Before any write frame to gear the executor proves it is the one the registry read. It
   reads bank 0 from `0x00` through `0x1A` and judges it as the registry judges its own
   read (`IdentityRead::of_bank0`), then compares the GTIN and identification number —
