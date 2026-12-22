@@ -41,6 +41,10 @@ def fixture_platform(platform, speed):
     return result + REGISTER_FIXTURES
 
 
+def start_s(speed):
+    return START_INSTRUCTIONS / (speed.mips * 1e6)
+
+
 def initialize(image, speed, trace):
     yield "include @load_fixture.cs"
     yield "include @EmulatorEcho.cs"
@@ -88,11 +92,11 @@ def monitor(image, speed, trace, smoke=False, latency=False, separate=False):
     if latency:
         yield from latency_hooks()
     if smoke:
-        yield speed.run_for(START_INSTRUCTIONS / (speed.mips * 1e6))
+        yield speed.run_for(start_s(speed))
         yield from read_words(read_registers(image, 0))
         yield from read_words(CLOCK_REGISTERS)
         return
-    yield speed.run_for(START_INSTRUCTIONS / (speed.mips * 1e6))
+    yield speed.run_for(start_s(speed))
     yield "sysbus.db4bEcho Peer true"
     yield speed.run_for(0.001)
     yield "sysbus.db4bEcho Peer false"

@@ -91,6 +91,7 @@ def adc_inputs(x,w):
 def commands(x,w,drive,speed,image,measurement=adc_inputs,checkpoints=()):
     peer, feedback = captures(w,drive)
     yield from arm.initialize(image,speed,None)
+    yield speed.run_for(arm.start_s(speed))
     yield "sysbus.db4bEcho ScheduleRx 2000 false"
     yield "sysbus.db4bEcho ScheduleRx 3000 true"
     for t,high in peer:
@@ -127,7 +128,8 @@ def execute(x,w,drive,speed,work,image,iteration,measurement=adc_inputs,checkpoi
     tx.verify_registers(target,values[:4]+(values[12],)+values[4:12])
     if values[12] or not values[15] or values[13]!=8192:
         raise ValueError(f"invalid TIM2/reference/STORE: {values}")
-    actual = tx.device_edges(result.stdout, speed)
+    started = arm.start_s(speed) * 1e6
+    actual = [(at-started,level) for at,level in tx.device_edges(result.stdout, speed)]
     tx.verify_press(actual)
     return actual,values,samples
 

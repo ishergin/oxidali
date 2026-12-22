@@ -282,10 +282,11 @@ def batch(folder, jobs):
     return rows
 
 
-def check_timing(w, start):
+def check_timing(w, start, word):
     times, rising = cross(w["time"] * 1e6, w["v(line)"], 8)
     select = (times >= start - 1) & (times <= start + 21000)
-    assert sum(select) == 46 and np.array_equal(rising[select], np.arange(46) % 2 != 0)
+    count = len(manchester(word, 24))
+    assert sum(select) == count and np.array_equal(rising[select], np.arange(count) % 2 != 0)
     widths = np.diff(times[select])
     singles = widths < 600
     lower = np.where(singles, 400, 800)
@@ -304,7 +305,7 @@ def check_word(w, start, word=0x008002):
     assert np.all(levels[low] <= 4.5) and np.all(levels[~low] >= 9.5)
     bits = "".join("1" if level else "0" for level in low[2::2])
     assert int(bits, 2) == word
-    return dict(last_us=start, low_v=round(levels[low].max(), 6), high_v=round(levels[~low].min(), 6)) | check_timing(w, start)
+    return dict(last_us=start, low_v=round(levels[low].max(), 6), high_v=round(levels[~low].min(), 6)) | check_timing(w, start, word)
 
 
 def validate(row, history, deferred_cases=("droop",)):

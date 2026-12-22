@@ -134,6 +134,12 @@ class DynamicLoad(unittest.TestCase):
         self.assertGreater(max(active),1.)
         self.assertEqual(light[950],active[950])
 
+    def test_work_of_the_service_interrupt_draws_current(self):
+        import h100_load as h
+        row = dict.fromkeys(("foreground", "timer_irq", "reference_irq", "wire_service", "adc_data", "i2c_data", "timer_ms"), "0")
+        idle, busy = h.series([row, row | {"service_irq": str(h.CYCLES_MS/2)}], 0)
+        self.assertAlmostEqual(busy - idle, .53/2)
+
     def test_power_cannot_be_inferred_after_an_injected_brownout(self):
         import arm_h100 as a
         with self.assertRaises(ValueError):

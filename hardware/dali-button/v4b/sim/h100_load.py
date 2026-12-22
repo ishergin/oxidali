@@ -8,10 +8,12 @@ import numpy as np
 import power_sweep as power
 from h100_traffic import edges
 from transient import sweep
-from release_h100 import as_table
+from release_h100 import SHORT_PRESS_EDGES, as_table
 
 DATA = Path(__file__).parent / "load_h100"
 CYCLES_MS = 4194.304
+RECORDED_EDGES = 46
+HANDLERS = ("foreground", "timer_irq", "reference_irq", "wire_service", "service_irq")
 PEERS = ((995,24,0), (1018,24,0x010000), (1076,16,0xff))
 
 
@@ -22,7 +24,7 @@ def read(folder=None):
         bins = list(csv.DictReader(stream))
     with (data/filename).open() as stream:
         drive = [(float(r["bus_us"])*1e-6,int(r["pa1"])) for r in csv.DictReader(stream)]
-    if len(drive) != 46 or sum(int(r["i2c_data"]) for r in bins) != (0 if folder else 161):
+    if len(drive) != (SHORT_PRESS_EDGES if folder else RECORDED_EDGES) or sum(int(r["i2c_data"]) for r in bins) != (0 if folder else 161):
         raise ValueError("missing controller activity")
     return bins, drive
 
@@ -30,7 +32,7 @@ def read(folder=None):
 def series(bins, tag, clock=CYCLES_MS):
     values = []
     for row in bins:
-        cycles = sum(float(row[k]) for k in ("foreground","timer_irq","reference_irq","wire_service"))
+        cycles = sum(float(row.get(k, 0)) for k in HANDLERS)
         cpu = .24 + .53 * min(1,cycles/clock)
         adc = .05 if int(row["adc_data"]) else 0.
         i2c = min(1.,int(row["i2c_data"]) * 9 / 52)

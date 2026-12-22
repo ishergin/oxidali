@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 FIRMWARE = HERE.parent / "firmware"
 REPOSITORY = HERE.parents[3]
 CRATES = "../../../../crates"
+SHORT_PRESS_EDGES = 44
 
 
 def stage_workspace(target):
@@ -190,9 +191,9 @@ def arm_checks(root, dest):
         record = json.loads((folder/"result.json").read_text())
         if record["case"] != profile or record["rx_hex"] != "01A0" or record["tx_hex"] != "828002":
             raise ValueError(f"{profile} word mismatch")
-        if not (record["edges"] == 46 and record["rail_full_min_v"] >= 3 and record["margin_us"] > 0):
+        if not (record["edges"] == SHORT_PRESS_EDGES and record["rail_full_min_v"] >= 3 and record["margin_us"] > 0):
             raise ValueError(f"{profile} not qualified")
-        numbers(table(folder/"edges.csv",46),"analog_filtered_echo_delay_us")
+        numbers(table(folder/"edges.csv",SHORT_PRESS_EDGES),"analog_filtered_echo_delay_us")
         images.add(fingerprint(folder/"application.bin"))
         for name in ("edges.csv", "result.json"):
             shutil.copyfile(folder/name, dest/f"arm_{profile}_{name}")
