@@ -30,7 +30,7 @@
 | Обновление прошивки | `dali2rust-ota-runtime` | Загрузка образа по сети в неактивный слот ([`ADR-024`](../../architecture/decisions/ADR-024-ota-over-ethernet.md), [REST](../rest-api/resources/firmware.md)) |
 | [`cluster`](cluster/README.md) | `dali2rust-cluster-runtime` | Несколько контроллеров одного сегмента Ethernet как одна система: каналы и сцены кластера, лампы и входы соседей, передача правки узлу записи |
 | [`dali-proxy`](dali-proxy/README.md) | — | Запланирован (`I7`) |
-| [`dali-button`](dali-button/README.md) ([сценарии](dali-button/use-cases.md)) | — | Запланирован (`R18`): связь с кнопкой DB4B, её настройки в банке памяти, запасные действия, обновление по шине |
+| [`dali-button`](dali-button/README.md) ([действия клавиш](dali-button/key-actions.md), [сценарии](dali-button/use-cases.md)) | — | Запланирован (`R18`): связь с кнопкой DB4B, её настройки в банке памяти, запасные действия, обновление по шине |
 
 `dali2rust-adapters` модулем не является: он только подписывает воркеров на шину,
 спавнит их и связывает порты
