@@ -1507,6 +1507,17 @@ declare_bus_payloads! {
         part_3xx: Some(u8::MAX),
         feature: Some(u8::MAX),
     };
+
+    pub struct Dali103ButtonStatusReadCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub find_controllers_group: bool,
+    }
+    budget = Dali103ButtonStatusReadCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        find_controllers_group: true,
+    };
 }
 
 impl FirmwareUpdateBeginCommand {

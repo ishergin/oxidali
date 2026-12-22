@@ -210,12 +210,22 @@ impl DaliSettingsRecord {
         *setter_of(&mut self.set_by, field) = BusUnitSetter::Wire;
     }
 
-    fn apply_wire(&mut self, body: &BusUnitNvmObservedEvent) -> bool {
+    pub(crate) fn move_device_groups(&mut self, leave: u32, join: u32) -> bool {
+        let groups = (self.device_groups & !leave) | join;
+        if groups == self.device_groups {
+            return false;
+        }
+        self.device_groups = groups;
+        self.set_by.device_groups = BusUnitSetter::Controller;
+        self.bus_unit_revision = self.bus_unit_revision.wrapping_add(1);
+        true
+    }
+
+    fn apply_wire(&mut self, body: &BusUnitNvmObservedEvent) {
         let base = self
             .wire_applied
             .filter(|(revision, _)| *revision == body.adopted_revision)
             .map_or(body.adopted, |(_, observed)| observed);
-        let before = self.bus_unit_nvm();
         for field in EVERY_UNIT_FIELD {
             if self.wire_may_move(&base, body, field) {
                 self.set_from_wire(&body.observed, field);
@@ -224,7 +234,6 @@ impl DaliSettingsRecord {
         self.wire_applied = Some((body.adopted_revision, body.observed));
         self.wire_acknowledged = body.wire_sequence;
         self.bus_unit_revision = self.bus_unit_revision.wrapping_add(1);
-        self.bus_unit_nvm() != before
     }
 }
 
@@ -410,20 +419,26 @@ impl RegistryStore {
         if !is_newer(body.wire_sequence, row.wire_acknowledged) {
             return None;
         }
-        let was_active = row.application_active;
-        let nvm_changed = row.apply_wire(body);
-        let record = *row;
+        let before = *row;
+        row.apply_wire(body);
+        let rejoined = g.follow_controllers_groups();
+        let record = g.dali_settings;
         drop(g);
+        if rejoined {
+            log::warn!("registry: the wire took this controller out of its buttons' device group, it joined again");
+        }
+        Some(self.settle_wire_evidence(&before, record))
+    }
+
+    fn settle_wire_evidence(&self, before: &DaliSettingsRecord, record: DaliSettingsRecord) -> WireApplied {
+        let nvm_changed = record.bus_unit_nvm() != before.bus_unit_nvm();
+        let application_active_moved = record.application_active != before.application_active;
         if nvm_changed {
             self.dirty.mark_dali_settings_dirty();
         }
-        self.forget_ha_delivered_on_role_change(record.application_active != was_active);
+        self.forget_ha_delivered_on_role_change(application_active_moved);
         self.publish_bus_unit();
-        Some(WireApplied {
-            record,
-            nvm_changed,
-            application_active_moved: record.application_active != was_active,
-        })
+        WireApplied { record, nvm_changed, application_active_moved }
     }
 }
 

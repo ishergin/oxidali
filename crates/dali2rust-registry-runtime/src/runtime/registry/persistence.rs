@@ -258,6 +258,7 @@ impl crate::runtime::registry::store::RegistryStore {
         self.hydrate_globals(slices, reading, sink);
         let unread = self.unread_slices(adapter_count);
         self.persist_counters.unread_slices.store(unread, Ordering::Relaxed);
+        self.join_the_controllers_group();
         self.publish_bus_unit();
     }
 

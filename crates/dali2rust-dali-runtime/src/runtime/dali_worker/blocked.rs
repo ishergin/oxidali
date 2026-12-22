@@ -224,6 +224,7 @@ fn is_confirmed_request(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103TestFrameCommand(_)
             | BusCommandPayload::Dali103PowerNotificationCommand(_)
             | BusCommandPayload::DaliBusHealthProbeCommand(_)
+            | BusCommandPayload::Dali103ButtonStatusReadCommand(_)
     )
 }
 
@@ -314,6 +315,7 @@ fn bus_unit_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::Dali103InstanceActionCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103ArbitrationProbeCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103HandoverCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103ButtonStatusReadCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103TestFrameCommand(Dali103TestFrameCommand { registry_adapter_id, .. })
         | BusCommandPayload::Dali103PowerNotificationCommand(Dali103PowerNotificationCommand {
             registry_adapter_id,

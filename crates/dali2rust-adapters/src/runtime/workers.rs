@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_api::confirmation_bridge::{spawn_confirmation_bridge, PendingConfirmationSlots};
 use dali2rust_bus::{BusId, BusPublisher, BusSubscriberRx};
 use dali2rust_display_runtime::{spawn_display_worker, DisplayView, HardwareDisplay};
-use dali2rust_domain::registry::{InputInstanceTypeReadPort, ProjectorReadPort, RegistryReadPort};
+use dali2rust_domain::registry::{InputInstanceTypeReadPort, OperationReadPort, ProjectorReadPort, RegistryReadPort};
 use dali2rust_fanout_runtime::{
     spawn_projector_worker, spawn_sniffer_translator_worker, ProjectorCounters,
     SnifferTranslatorCounters,
@@ -191,6 +191,7 @@ pub(crate) struct DisplaySeams {
 #[derive(Clone)]
 pub(crate) struct PollerWorkerDeps {
     pub read_port: Arc<dyn dali2rust_domain::registry::PollerReadPort>,
+    pub buttons: Arc<dyn dali2rust_domain::registry::ButtonWatchReadPort>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
@@ -473,7 +474,7 @@ fn spawn_poller_worker_thread(
     bus_id: BusId,
     adapter_count: u8,
     poller: PollerWorkerDeps,
-    interactive: Arc<dali2rust_platform::dali::WireActivity>,
+    (interactive, operations): (Arc<dali2rust_platform::dali::WireActivity>, Arc<dyn OperationReadPort>),
 ) -> (
     std::thread::JoinHandle<()>,
     Arc<dali2rust_poller_runtime::PollerCounters>,
@@ -485,6 +486,8 @@ fn spawn_poller_worker_thread(
         dali2rust_poller_runtime::PollerWiring {
             publisher: publisher.clone(),
             read_port: poller.read_port,
+            buttons: poller.buttons,
+            operations,
             correlation: poller.correlation,
             bus_id,
             adapter_count,
@@ -693,6 +696,7 @@ fn spawn_periodic_workers(
         poller,
         rules: rules_deps,
         interactive,
+        operations,
         beats,
     } = inputs;
     let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats);
@@ -703,7 +707,7 @@ fn spawn_periodic_workers(
         bus_id,
         adapter_count,
         poller,
-        interactive,
+        (interactive, operations),
     );
     let RulesWorker {
         rules,
@@ -761,11 +765,12 @@ fn spawn_service_workers(
         channels, publisher, bus_id, adapter_count, registry_store: orchestrator_store, slots,
         hardware_display, hcl, poller, interactive, sniffer_tap, rules, transfer, persisted, cluster_wire, ..
     } = inputs;
-    let periodic_inputs = PeriodicInputs { hcl, poller, rules, interactive, beats };
     let (cmd, ev, conf) = (channels.operation_cmd, channels.operation_ev, channels.operation_conf);
     let (apply_cmd, apply_ev) = (channels.apply_cmd, channels.apply_ev);
     let ops = OperationsChannels { cmd, ev, conf, apply_cmd, apply_ev };
     let operations = spawn_operations_workers(ops, &publisher, bus_id, (Arc::clone(&orchestrator_store), cluster_wire));
+    let running = Arc::new(OperationTrackerHttpRead(Arc::clone(&operations.tracker_inner)));
+    let periodic_inputs = PeriodicInputs { hcl, poller, rules, interactive, operations: running, beats };
     let fanout = spawn_fanout_workers(
         channels.projector_ev,
         &publisher,
@@ -954,6 +959,7 @@ struct PeriodicInputs<'a> {
     poller: PollerWorkerDeps,
     rules: RulesWorkerDeps,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
+    operations: Arc<dyn OperationReadPort>,
     beats: &'a RedundancyBeats,
 }
 

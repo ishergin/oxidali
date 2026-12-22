@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_64, AdapterSettingsChangedEvent, FixedText32, GroupChangedEvent,
+    fixed_text_64, AdapterSettingsChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, GroupChangedEvent,
     GroupMatrixChangedEvent, HclScheduleChangedEvent, HomeAssistantSettingsChangedEvent,
     InputDeviceChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
     RuntimeStateChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
@@ -40,6 +40,14 @@ where
 
 pub(crate) fn input_device_changed(adapter_id: u8, short_address: u8) -> InputDeviceChangedEvent {
     InputDeviceChangedEvent { adapter_id, short_address }
+}
+
+pub(crate) fn button_presence_changed(
+    adapter_id: u8,
+    short_address: u8,
+    presence: ButtonPresence,
+) -> ButtonPresenceChangedEvent {
+    ButtonPresenceChangedEvent { adapter_id, short_address, presence }
 }
 
 pub(crate) fn publish_input_device_changed(

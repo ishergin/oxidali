@@ -19,6 +19,7 @@ import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
 import { serialText } from './button-view'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
+import { InputState } from './input-state'
 import { useButtons } from './use-buttons'
 import {
   CHANNELS,
@@ -58,6 +59,8 @@ const DEV_STATUS: (readonly [number, string, string])[] = [
 ]
 
 const CAP_APPLICATION_CONTROLLER = 1 << 0
+const hasApplicationController = (d: Pick<InputDeviceDetail, 'product' | 'device_capabilities'>) =>
+  d.product === 'db4b' || ((d.device_capabilities ?? 0) & CAP_APPLICATION_CONTROLLER) !== 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
 
 const APPLICATION_CONTROLLER_TITLE =
@@ -718,6 +721,7 @@ function InstancePanel({
 
 function ButtonRows({ button }: { button: InputButton }) {
   const { firmware, hardware, serial } = button.identity
+  const { fallback_armed, controllers_group } = button.presence
   return (
     <>
       <Row k="Firmware">
@@ -730,6 +734,25 @@ function ButtonRows({ button }: { button: InputButton }) {
       </Row>
       <Row controls k="Serial number">
         <span class="mono">{serialText(serial)}</span>
+      </Row>
+      <Row
+        controls
+        k="Without the controller"
+        title="The button's own application controller, bit 3 of its status byte. While it is enabled the button does its keys' actions itself when no controller answers."
+        hint={fallback_armed === false ? 'its application controller is disabled' : undefined}
+      >
+        {fallback_armed === null ? (
+          <span class="faint">not read</span>
+        ) : (
+          <Chip cls={fallback_armed ? 'ok' : 'warn'}>{fallback_armed ? 'acts itself' : 'only sends events'}</Chip>
+        )}
+      </Row>
+      <Row
+        k="Controllers' group"
+        title="The device group that only controllers belong to. This controller is in it, so a button that asks the group after a press gets an answer."
+      >
+        <span class="mono">{controllers_group ?? '—'}</span>
+        <span class="unit" />
       </Row>
     </>
   )
@@ -790,13 +813,7 @@ export function InputDeviceDetailScreen({
         <Badge cls="addr">SA {pad2(short)}</Badge>
         {d.product === 'db4b' && <Badge>DB4B</Badge>}
         <Badge>{d.instance_count} instances</Badge>
-        {d.present ? (
-          <Chip cls="ok">Present</Chip>
-        ) : d.last_seen_ms === null ? (
-          <Chip cls="idle">not probed</Chip>
-        ) : (
-          <Chip cls="warn">not answering</Chip>
-        )}
+        <InputState device={d} button={button} />
         <span class="spacer" />
         <button
           class="btn"
@@ -861,10 +878,10 @@ export function InputDeviceDetailScreen({
           {button && <ButtonRows button={button} />}
           <Row
             k="Last seen"
-            title="When this device last answered. `null` after a reboot until the next scan — presence is a runtime fact and deliberately not persisted, so `not probed` is a third state and not the same claim as `not answering`."
+            title="When this device last answered or sent an event. Presence is a runtime fact and deliberately not persisted, so a restart and the start of a scan blank it."
           >
             <span class="mono">
-              {d.last_seen_ms !== null ? ago(d.last_seen_ms) : 'not probed'}
+              {d.last_seen_ms !== null ? ago(d.last_seen_ms) : 'not seen'}
             </span>
             <span class="unit" />
           </Row>
@@ -929,13 +946,22 @@ export function InputDeviceDetailScreen({
         </Card>
 
         <Card title="What the device declares">
-          {d.device_capabilities === null && d.device_status === null ? (
+          {d.device_capabilities === null && (
             <div class="empty">
-              Nothing read since boot. Every byte in this card is volatile by
-              construction — 103 Table 15 moves when another master enables the
-              application and a mains cycle sets <i>power cycle seen</i>, so it
-              is never persisted and reads blank after every reboot. Run a scan
-              to fill it.
+              {d.device_status === null ? (
+                <>
+                  Nothing read since boot. Every byte in this card is volatile by
+                  construction — 103 Table 15 moves when another master enables the
+                  application and a mains cycle sets <i>power cycle seen</i>, so it
+                  is never persisted and reads blank after every reboot. Run a scan
+                  to fill it.
+                </>
+              ) : (
+                <>
+                  Only the status is read since boot: the controller asks a button for
+                  it once a minute. Run a scan to read the rest.
+                </>
+              )}
               <div class="emptyact">
                 <button
                   class="btn"
@@ -947,7 +973,8 @@ export function InputDeviceDetailScreen({
                 </button>
               </div>
             </div>
-          ) : (
+          )}
+          {(d.device_capabilities !== null || d.device_status !== null) && (
             <>
               {d.device_capabilities !== null && (
                 <Row
@@ -964,26 +991,25 @@ export function InputDeviceDetailScreen({
                 <Row
                   controls
                   k="Status"
-                  title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan."
+                  title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer."
                 >
                   <span class="chips">
                     <BitChips value={d.device_status} bits={DEV_STATUS} />
                   </span>
                 </Row>
               )}
-              {d.device_capabilities !== null &&
-                (d.device_capabilities & CAP_APPLICATION_CONTROLLER) !== 0 && (
-                  <ApplicationControllerRow
-                    short={short}
-                    active={
-                      d.device_status === null
-                        ? null
-                        : (d.device_status & STATUS_APPLICATION_ACTIVE) !== 0
-                    }
-                    redundancyPeer={d.redundancy_peer}
-                    reload={reload}
-                  />
-                )}
+              {hasApplicationController(d) && (
+                <ApplicationControllerRow
+                  short={short}
+                  active={
+                    d.device_status === null
+                      ? null
+                      : (d.device_status & STATUS_APPLICATION_ACTIVE) !== 0
+                  }
+                  redundancyPeer={d.redundancy_peer}
+                  reload={reload}
+                />
+              )}
               <DeviceManualConfig short={short} d={d} reload={reload} />
             </>
           )}

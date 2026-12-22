@@ -1182,7 +1182,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
 }
 
 use dali2rust_views::http::input_device_state::{
-    instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
+    button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto, PRODUCT_DB4B,
 };
 
@@ -1242,7 +1242,9 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     }
 
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto> {
-        self.store.input_device_button(adapter_id, short_address).as_ref().map(InputButtonDto::from)
+        let presence = self.store.button_presence(adapter_id, short_address)?;
+        let button = self.store.input_device_button(adapter_id, short_address)?;
+        Some(InputButtonDto::new(&button, presence))
     }
 
     fn revision(&self) -> u32 {
@@ -1254,7 +1256,8 @@ fn summary_dto(s: InputDeviceSummary) -> InputDeviceSummaryDto {
     InputDeviceSummaryDto {
         adapter_id: s.adapter_id,
         short_address: s.short_address,
-        product: s.is_button.then_some(PRODUCT_DB4B),
+        product: s.button_link.map(|_| PRODUCT_DB4B),
+        link: s.button_link.map(button_link_name),
         name: s.name,
         present: s.present,
         instance_count: s.instance_count,
@@ -2449,7 +2452,7 @@ mod tests {
     use dali2rust_redundancy_runtime::{PulledSlice, ReplicationSink};
     use dali2rust_registry_runtime::{InputDeviceSummary, RegistryStore, StagedSlice};
     use dali2rust_test_support::write_slice;
-    use dali2rust_contracts::msg::{HclTargetScope, PowerState};
+    use dali2rust_contracts::msg::{ButtonLink, HclTargetScope, PowerState};
     use dali2rust_rules_model::{GroupRef, LightTarget};
     use crate::dali::transport::mock::MockDaliTransport;
     use dali2rust_contracts::msg::GroupMembershipAction;
@@ -2707,9 +2710,9 @@ mod tests {
             ha_on_cluster: true,
             last_seen_ms: Some(8),
             last_event_at_ms: Some(9),
-            is_button: true,
+            button_link: Some(ButtonLink::NotAnswering),
         });
-        assert_eq!(dto.product, Some("db4b"));
+        assert_eq!((dto.product, dto.link), (Some("db4b"), Some("not_answering")));
         assert_eq!((dto.adapter_id, dto.short_address, dto.instance_count), (1, 5, 6));
         assert_eq!((dto.present, dto.ha_expose, dto.first_instance_type), (true, false, Some(7)));
         assert_eq!((dto.last_seen_ms, dto.last_event_at_ms), (Some(8), Some(9)));

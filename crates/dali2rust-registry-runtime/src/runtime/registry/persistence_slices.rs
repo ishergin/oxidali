@@ -24,7 +24,7 @@ pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
 pub const HA_DELIVERED_SLICE_VERSION: u32 = 1;
-pub const BUTTONS_SLICE_VERSION: u32 = 1;
+pub const BUTTONS_SLICE_VERSION: u32 = 2;
 
 
 
@@ -232,8 +232,15 @@ pub struct PersistableButton {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableControllersGroup {
+    pub adapter_id: u8,
+    pub group: u8,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableButtonsSlice {
     pub buttons: Vec<PersistableButton>,
+    pub controllers_groups: Vec<PersistableControllersGroup>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

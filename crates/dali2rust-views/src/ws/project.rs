@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    BusEventPayload, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
+    BusEventPayload, ButtonPresenceChangedEvent, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
     LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
     RulesChangedEvent, RulesPartialCause, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
 };
@@ -12,7 +12,7 @@ use crate::http::physical_device_state::{
     XyDto,
 };
 use crate::ws::protocol::{event_frame_with_payload, Channel};
-use crate::http::input_device_state::typed_event_name;
+use crate::http::input_device_state::{typed_event_name, ButtonPresenceDto};
 
 const RUNTIME_STATE_CHANNELS: &[Channel] = &[Channel::VirtualLamps, Channel::PhysicalDevices];
 
@@ -29,6 +29,7 @@ enum ProjectionBody<'a> {
     RulesActivation(&'a RulesActivationEvent),
     InputEvent(&'a DaliInputEventObservedEvent),
     ClusterInputEvent(&'a ClusterInputEventObservedEvent),
+    ButtonPresence(&'a ButtonPresenceChangedEvent),
     Identity(IdentityIds),
 }
 
@@ -52,6 +53,7 @@ impl ProjectionBody<'_> {
             }),
             Self::InputEvent(ev) => input_event_payload(ev),
             Self::ClusterInputEvent(ev) => cluster_input_event_payload(ev),
+            Self::ButtonPresence(ev) => button_presence_payload(ev),
             Self::Identity(ids) => json!(ids),
         }
     }
@@ -118,6 +120,10 @@ pub fn coalesce_key(envelope: &EventEnvelope) -> Option<CoalesceKey> {
             return None
         }
         ProjectionBody::RulesChanged(_) => KeyDetail::Identity(IdentityIds::adapter(0)),
+        ProjectionBody::ButtonPresence(ev) => KeyDetail::Identity(IdentityIds {
+            short_address: Some(ev.short_address),
+            ..IdentityIds::adapter(ev.adapter_id)
+        }),
         ProjectionBody::Identity(ids) => KeyDetail::Identity(ids),
     };
     Some(CoalesceKey {
@@ -142,6 +148,7 @@ pub const WS_PROJECTED_EVENTS: &[&str] = &[
     "RulesChangedEvent",
     "RulesActivationEvent",
     "ClusterInputEventObservedEvent",
+    "ButtonPresenceChangedEvent",
 ];
 
 fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
@@ -174,6 +181,9 @@ fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
             ),
             BusEventPayload::ClusterInputEventObservedEvent(ev) => {
                 ("ClusterInputEventObservedEvent", &[Channel::Input], ProjectionBody::ClusterInputEvent(ev))
+            }
+            BusEventPayload::ButtonPresenceChangedEvent(ev) => {
+                ("ButtonPresenceChangedEvent", &[Channel::Input], ProjectionBody::ButtonPresence(ev))
             }
             other => return identity_projection(other),
         };
@@ -358,6 +368,18 @@ fn cluster_input_event_payload(ev: &ClusterInputEventObservedEvent) -> Value {
     })
 }
 
+fn button_presence_payload(ev: &ButtonPresenceChangedEvent) -> Value {
+    let presence = ButtonPresenceDto::from(ev.presence);
+    json!({
+        "adapter_id": ev.adapter_id,
+        "short_address": ev.short_address,
+        "link": presence.link,
+        "paused_by": presence.paused_by,
+        "fallback_armed": presence.fallback_armed,
+        "controllers_group": presence.controllers_group,
+    })
+}
+
 fn input_event_name(ev: &DaliInputEventObservedEvent) -> Option<&'static str> {
     typed_event_name(ev.typed, ev.event_info)
 }
@@ -447,7 +469,7 @@ mod tests {
     use crate::http::input_device_state::InstanceRuntimeDto;
     use dali2rust_domain::dali::dev103::event::type_event;
     use dali2rust_contracts::msg::{
-        AdapterSettingsChangedEvent, ColorValue, InputEventKind, GroupChangedEvent, GroupMatrixChangedEvent,
+        AdapterSettingsChangedEvent, ButtonLink, ButtonPause, ButtonPresence, ColorValue, InputEventKind, GroupChangedEvent, GroupMatrixChangedEvent,
         PhysicalDeviceChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
         VirtualLampChangedEvent,
     };
@@ -792,7 +814,37 @@ mod tests {
                 trigger_to_publish_ms: 5,
             }),
             envelope(neighbour_press()),
+            envelope(button_gone_quiet(3)),
         ]
+    }
+
+    fn button_gone_quiet(short_address: u8) -> ButtonPresenceChangedEvent {
+        let presence = ButtonPresence {
+            link: ButtonLink::Paused,
+            paused_by: Some(ButtonPause::QuiescentMode),
+            fallback_armed: Some(false),
+            controllers_group: Some(31),
+        };
+        ButtonPresenceChangedEvent { adapter_id: 1, short_address, presence }
+    }
+
+    #[test]
+    fn a_button_s_presence_travels_whole_and_the_newest_of_one_button_stands_for_the_older() {
+        let frames = project_event(&envelope(button_gone_quiet(3)), EVENT_TS_MS);
+        let (channel, frame) = frames.first().expect("one frame");
+        let frame: Value = serde_json::from_str(frame).expect("json");
+        assert_eq!((*channel, &frame["type"]), (Channel::Input, &json!("ButtonPresenceChangedEvent")));
+        assert_eq!(frame["payload"], json!({
+            "adapter_id": 1,
+            "short_address": 3,
+            "link": "paused",
+            "paused_by": "quiescent_mode",
+            "fallback_armed": false,
+            "controllers_group": 31,
+        }));
+        let key = |short| coalesce_key(&envelope(button_gone_quiet(short)));
+        assert_eq!(key(3), key(3));
+        assert_ne!(key(3), key(4), "two buttons are two states");
     }
 
     fn neighbour_press() -> ClusterInputEventObservedEvent {

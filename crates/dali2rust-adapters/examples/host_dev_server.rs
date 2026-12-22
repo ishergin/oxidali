@@ -90,7 +90,7 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
 }
 
 const CONSOLE_HELP: &str =
-    "press D I | release D I | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
+    "press D I | release D I | unplug D | plug D | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
 
 fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> usize {
     let frames = transport.lock().expect("sim transport lock").sent_frames();
@@ -119,6 +119,7 @@ fn console_command(
             let sent = sim.press_button(device, instance, verb == "press");
             Ok(format!("{verb} dev={device} inst={instance}: {sent} event frame(s)"))
         }
+        "unplug" | "plug" => plug_or_unplug(&mut sim, verb, args),
         "foreign" => {
             let raw = args.first().ok_or("foreign needs a 16-bit frame in hex")?;
             let frame = u16::from_str_radix(raw.trim_start_matches("0x"), 16)
@@ -142,6 +143,15 @@ fn console_command(
         "levels" => Ok(levels_line(&sim)),
         "help" => Ok(CONSOLE_HELP.to_string()),
         other => Err(format!("unknown command {other:?} — {CONSOLE_HELP}")),
+    }
+}
+
+fn plug_or_unplug(sim: &mut SimDaliTransport, verb: &str, args: &[&str]) -> Result<String, String> {
+    let device = number(args.first(), "DEVICE")?;
+    if sim.input_fleet_mut().set_on_the_line(device, verb == "plug") {
+        Ok(format!("{verb} dev={device}"))
+    } else {
+        Err(format!("no input device {device}"))
     }
 }
 

@@ -22,7 +22,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_poller_runtime::runtime::power_cycle::RESWEEP_AFTER_YES;
 use dali2rust_poller_runtime::{spawn_poller_worker, PollerConfig, PollerCounters, PollerWiring};
-use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
+use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until, RunningOperation, WatchedButtons};
 
 const WAIT: Duration = Duration::from_secs(3);
 const SKIPPED_CYCLES: u32 = 2;
@@ -258,6 +258,8 @@ fn spawn_harness_configured(
         PollerWiring {
             publisher: publisher.clone(),
             read_port,
+            buttons: Arc::new(WatchedButtons::default()),
+            operations: Arc::new(RunningOperation::default()),
             correlation: Arc::new(CorrelationIdAllocator::new()),
             bus_id: BUS_ID,
             adapter_count,
@@ -996,13 +998,13 @@ fn spawn_watch_harness(
     probe_period: Duration,
 ) -> Harness {
     let port = Arc::new(poller_off_registry(devices, true));
-    spawn_harness_configured(port, true, auto_respond, 1, PollerConfig { probe_period })
+    spawn_harness_configured(port, true, auto_respond, 1, PollerConfig { probe_period, ..PollerConfig::default() })
 }
 
 #[test]
 fn pol_033_a_disabled_poller_publishes_no_probe() {
     let port = Arc::new(poller_off_registry(vec![device(1)], false));
-    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(port, true, None, 1, config);
 
     wait_until(|| h.counters.cycles_total.load(Ordering::Relaxed) >= 2, WAIT);
@@ -1056,7 +1058,7 @@ fn switchable_watch_harness(enabled: bool, power_cycle_watch: bool) -> (Arc<Repl
         devices: Vec::new(),
         settings: Mutex::new(settings),
     });
-    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     (port, h)
 }
@@ -1149,7 +1151,7 @@ fn slow_cycle_harness(attribute_groups_mask: u16) -> Harness {
     registry.settings.enabled = true;
     registry.settings.interval_ms = 100_000;
     registry.settings.attribute_groups_mask = attribute_groups_mask;
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::new(registry), true, Some(AttributeGroupReadOutcome::Success), 1, config);
     wait_until(|| h.counters.reads_completed.load(Ordering::Relaxed) == 1, WAIT);
     assert_eq!(sweep_reads(&h), 0, "a cycle read is no sweep read");
@@ -1169,7 +1171,7 @@ fn a_cycle_switched_on_to_read_the_status_takes_over_a_sweep_in_progress() {
         devices: vec![device(1), device(2)],
         settings: Mutex::new(PollerSettingsView { power_cycle_watch: true, ..disabled_fast_settings() }),
     });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     yes_until(&h, 1);
     wait_until(|| h.seen_len() == 1, WAIT);
@@ -1499,7 +1501,7 @@ impl PollerSettingsReadPort for AdapterZeroSwitch {
 
 fn adapter_zero_switch_harness(auto_respond: Option<AttributeGroupReadOutcome>) -> (Arc<AdapterZeroSwitch>, Harness) {
     let gate = Arc::new(AdapterZeroSwitch { enabled: AtomicBool::new(true) });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&gate) as Arc<dyn PollerReadPort>, true, auto_respond, 2, config);
     (gate, h)
 }
@@ -2057,7 +2059,7 @@ fn a_read_back_owed_beside_a_sweep_read_outlives_the_sweep() {
         devices: vec![device(1), device(2)],
         settings: Mutex::new(PollerSettingsView { power_cycle_watch: true, ..disabled_fast_settings() }),
     });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     yes_until(&h, 1);
     wait_until(|| h.seen_len() == 1, WAIT);

@@ -1822,6 +1822,7 @@ const fn adapter_scoped_key_families(
     operation_type: OperationType,
 ) -> Option<&'static [&'static str]> {
     match operation_type {
+        OperationType::Discovery => Some(&["pd-disc", "inp-scan"]),
         OperationType::GroupApply => Some(&["grp-apply"]),
         OperationType::ClusterLamps => Some(&["cl-lamps"]),
         OperationType::SceneApply => Some(&["scn-apply"]),

@@ -3,10 +3,9 @@ import { useEffect, useRef } from 'preact/hooks'
 import { api } from '../api/client'
 import type { InputDeviceSummary } from '../api/types'
 import { ADAPTER } from '../format'
-import { RECONCILE_MS, useLive } from '../hooks'
+import { useLive } from '../hooks'
 import { NO_BUTTONS, readButtons } from './button-reads'
-import { buttonAddresses } from './button-view'
-import { OWN_DEVICE_TYPES } from './cluster-inputs-view'
+import { BUTTON_TYPES, buttonAddresses } from './button-view'
 
 export function useButtons(rows: Pick<InputDeviceSummary, 'short_address' | 'product'>[]) {
   const addresses = buttonAddresses(rows)
@@ -21,9 +20,8 @@ export function useButtons(rows: Pick<InputDeviceSummary, 'short_address' | 'pro
   }
   useEffect(() => () => void ++round.current, [])
   const { data, reload } = useLive(read, ['input'], {
-    intervalMs: RECONCILE_MS,
     deps: [addresses.join(',')],
-    onEvent: (event) => !OWN_DEVICE_TYPES.has(event.type),
+    onEvent: (event) => !BUTTON_TYPES.has(event.type),
   })
   return { buttons: data ?? NO_BUTTONS, reload }
 }

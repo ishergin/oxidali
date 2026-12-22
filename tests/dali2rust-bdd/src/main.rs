@@ -211,7 +211,7 @@ impl DaliWorld {
     }
 
     pub fn restart_server_with_probe_period(&mut self, probe_period: Duration) {
-        self.poller_config = PollerConfig { probe_period };
+        self.poller_config = PollerConfig { probe_period, ..PollerConfig::default() };
         self.restart_server();
     }
 

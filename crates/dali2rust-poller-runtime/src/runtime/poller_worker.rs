@@ -9,13 +9,16 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     AttributeGroupReadOutcome, BusEventPayload, DaliAttributeGroup,
     BusHealthVerdict, ConfirmationEnvelope, DaliAttributeReadOutcomesEvent, DaliBusHealthProbeCommand,
-    DaliBusHealthProbedEvent, DaliLevelTransitionAppliedEvent, DaliReadAttributesCommand, DeliveryStatus, ErrorCode,
-    MemoryBankReadPreset, Origin,
+    Dali103ButtonStatusReadEvent, DaliBusHealthProbedEvent, DaliLevelTransitionAppliedEvent, DaliReadAttributesCommand,
+    DeliveryStatus, ErrorCode, MemoryBankReadPreset, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::frame::HoldCause;
-use dali2rust_domain::registry::{PollTargetView, PollerReadPort, PollerSettingsView};
+use dali2rust_domain::registry::{ButtonWatchReadPort, OperationReadPort, PollTargetView, PollerReadPort, PollerSettingsView};
 
+use super::button_watch::{
+    ask_a_button, give_up_a_lost_question, note_button_answer, note_no_answer, observe_buttons, ButtonWatch,
+};
 use super::power_cycle::{short_bit, PollerConfig, PowerCycleWatch};
 use super::settle::settle_shorts;
 
@@ -125,6 +128,7 @@ struct PollerState {
     cursor: Option<(u8, u8)>,
     last_cycle: Instant,
     next_cycle: Instant,
+    buttons: ButtonWatch,
 }
 
 impl PollerState {
@@ -149,6 +153,7 @@ impl PollerState {
             cursor: None,
             last_cycle: now,
             next_cycle: now,
+            buttons: ButtonWatch::default(),
         }
     }
 }
@@ -156,6 +161,8 @@ impl PollerState {
 pub struct PollerWiring {
     pub publisher: BusPublisher,
     pub read_port: Arc<dyn PollerReadPort>,
+    pub buttons: Arc<dyn ButtonWatchReadPort>,
+    pub operations: Arc<dyn OperationReadPort>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub bus_id: BusId,
     pub adapter_count: u8,
@@ -195,6 +202,8 @@ fn run_loop(ev_rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: PollerWiring
             start_probe_round(&mut state, &deps);
         }
         pump_queue(&mut state, &deps);
+        observe_buttons(&mut state.buttons, &deps);
+        ask_a_due_button(&mut state, &deps);
         match ev_rx.recv_timeout(next_wait(&state, next_probe_round)) {
             Ok(frame) => apply_event(&mut state, &deps, &frame),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -208,7 +217,8 @@ fn run_loop(ev_rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: PollerWiring
 fn next_wait(state: &PollerState, next_probe_round: Option<Instant>) -> Duration {
     let now = Instant::now();
     let rest_ends = (state.rest_until > now && work_is_ready(state)).then_some(state.rest_until);
-    [Some(state.next_cycle), next_probe_round, rest_ends]
+    let next_button = state.buttons.next_at(now, state.rest_until, INTERACTIVE_QUIET);
+    [Some(state.next_cycle), next_probe_round, rest_ends, next_button]
         .into_iter()
         .flatten()
         .min()
@@ -479,16 +489,7 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
     }
     let probe_ready = probe_ready(state);
     let read_ready = read_ready(state);
-    if !probe_ready && !read_ready {
-        return;
-    }
-    if !deps.interactive.quiet_for(INTERACTIVE_QUIET) {
-        charge_interactive_deferral(state, deps);
-        return;
-    }
-    state.interactive_deferred_open = false;
-    if Instant::now() < state.rest_until {
-        charge_duty_deferral(state, deps);
+    if !(probe_ready || read_ready) || !background_may_start(state, deps) {
         return;
     }
     if probe_ready {
@@ -499,6 +500,25 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
         .flatten()
     {
         publish_read(state, deps, target);
+    }
+}
+
+fn background_may_start(state: &mut PollerState, deps: &PollerWiring) -> bool {
+    if !deps.interactive.quiet_for(INTERACTIVE_QUIET) {
+        charge_interactive_deferral(state, deps);
+        return false;
+    }
+    state.interactive_deferred_open = false;
+    if Instant::now() < state.rest_until {
+        charge_duty_deferral(state, deps);
+        return false;
+    }
+    true
+}
+
+fn ask_a_due_button(state: &mut PollerState, deps: &PollerWiring) {
+    if state.buttons.is_due(Instant::now()) && background_may_start(state, deps) {
+        ask_a_button(&mut state.buttons, deps);
     }
 }
 
@@ -579,6 +599,10 @@ fn drain_confirmations(state: &mut PollerState, deps: &PollerWiring, conf_rx: &B
             end_probe_without_verdict(state, deps, &conf, probe);
             continue;
         }
+        if let Some(asked_at) = note_no_answer(&mut state.buttons, deps, conf.meta.correlation_id) {
+            charge_a_lost_question(state, &conf, asked_at);
+            continue;
+        }
         end_read_without_outcome(state, deps, &conf);
     }
 }
@@ -617,12 +641,21 @@ fn end_probe_without_verdict(state: &mut PollerState, deps: &PollerWiring, ended
     }
 }
 
+fn charge_a_lost_question(state: &mut PollerState, ended: &ConfirmationEnvelope, asked_at: Instant) {
+    if ended.status != DeliveryStatus::DeliveryRejected && !refused_before_the_wire(ended) {
+        charge_wire_time(state, asked_at.elapsed());
+    }
+}
+
 fn refused_before_the_wire(ended: &ConfirmationEnvelope) -> bool {
     ended.confirmation.error.as_ref().is_some_and(|error| error.code == ErrorCode::Conflict)
 }
 
 fn sweep_stale(state: &mut PollerState, deps: &PollerWiring) {
     sweep_stale_probe(state, deps);
+    if let Some((correlation_id, asked_at)) = give_up_a_lost_question(&mut state.buttons, deps) {
+        push_tombstone(state, correlation_id, asked_at);
+    }
     let Some(o) = state.outstanding.filter(|o| o.deadline <= Instant::now()) else {
         return;
     };
@@ -702,6 +735,15 @@ dali2rust_contracts::dispatch_bus_events! {
     DaliAttributeReadOutcomesEvent(body) => complete_read(state, deps, corr, body),
     DaliBusHealthProbedEvent(body) => record_health_probe(state, deps, corr, body),
     DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, body),
+    Dali103ButtonReadEvent(body) => state.buttons.found_by_a_scan(body, Instant::now()),
+    Dali103ButtonStatusReadEvent(body) => hear_a_button(state, deps, corr, body),
+}
+
+fn hear_a_button(state: &mut PollerState, deps: &PollerWiring, corr: u64, body: &Dali103ButtonStatusReadEvent) {
+    let asked_at = note_button_answer(&mut state.buttons, deps, corr, body);
+    if let Some(at) = asked_at.or_else(|| take_tombstone(state, corr).map(|late| late.published_at)) {
+        charge_wire_time(state, at.elapsed());
+    }
 }
 
 fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, body: &DaliLevelTransitionAppliedEvent) {
@@ -987,7 +1029,8 @@ fn cool_absent_device(state: &mut PollerState, counters: &PollerCounters, adapte
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_test_support::ActiveRole;
+    use dali2rust_contracts::msg::ButtonAnswer;
+    use dali2rust_test_support::{try_wait_until, ActiveRole, RunningOperation, WatchedButtons};
 
     fn outcomes(identity: AttributeGroupReadOutcome) -> DaliAttributeReadOutcomesEvent {
         let unrequested = AttributeGroupReadOutcome::NotRequested;
@@ -1171,6 +1214,8 @@ mod tests {
             role: Arc::new(ActiveRole),
             publisher,
             read_port,
+            buttons: Arc::new(WatchedButtons::default()),
+            operations: Arc::new(RunningOperation::default()),
             correlation: Arc::new(CorrelationIdAllocator::new()),
             bus_id: BusId::default(),
             adapter_count: 1,
@@ -1631,6 +1676,94 @@ mod tests {
                 reached_the_wire,
                 "{code:?}: only a probe that reached the wire buys rest; a gate's refusal sent nothing"
             );
+        }
+    }
+
+    fn a_button_due(t: &mut TestDeps) -> PollerState {
+        t.deps.buttons = Arc::new(WatchedButtons::at(&[5], Some(31)));
+        let mut state = test_state();
+        observe_buttons(&mut state.buttons, &t.deps);
+        state
+    }
+
+    fn silence_of_the_button() -> Dali103ButtonStatusReadEvent {
+        Dali103ButtonStatusReadEvent {
+            registry_adapter_id: 0,
+            short_address: 5,
+            answer: ButtonAnswer::Silence,
+            controllers_group: None,
+        }
+    }
+
+    #[test]
+    fn a_question_to_a_button_waits_for_the_operator_and_for_the_background_s_rest() {
+        let mut t = test_deps();
+        let mut state = a_button_due(&mut t);
+        t.deps.interactive.note_activity();
+        ask_a_due_button(&mut state, &t.deps);
+        assert_eq!(state.buttons.asked_now(), None, "the operator is on the wire");
+        t.deps.interactive = Arc::new(dali2rust_platform::dali::WireActivity::new());
+        state.rest_until = Instant::now() + Duration::from_secs(30);
+        ask_a_due_button(&mut state, &t.deps);
+        assert_eq!(state.buttons.asked_now(), None, "the background rests");
+        assert_eq!(t.deps.counters.interactive_deferred.load(Ordering::Relaxed), 1);
+        assert_eq!(t.deps.counters.duty_deferred.load(Ordering::Relaxed), 1);
+        state.rest_until = Instant::now();
+        ask_a_due_button(&mut state, &t.deps);
+        assert!(state.buttons.asked_now().is_some(), "put off, not dropped");
+    }
+
+    #[test]
+    fn a_question_that_reached_the_wire_buys_rest_however_it_ended() {
+        let long_ago = Duration::from_secs(10);
+        let rests = |end: fn(&mut PollerState, &PollerWiring, u64)| {
+            let mut t = test_deps();
+            let mut state = a_button_due(&mut t);
+            ask_a_due_button(&mut state, &t.deps);
+            let corr = state.buttons.asked_now().expect("on the wire");
+            state.buttons.asked_earlier(long_ago);
+            let before = Instant::now();
+            end(&mut state, &t.deps, corr);
+            state.rest_until >= before + long_ago * 2
+        };
+        assert!(rests(|state, deps, corr| hear_a_button(state, deps, corr, &silence_of_the_button())));
+        assert!(!rests(|state, deps, corr| hear_a_button(state, deps, corr + 1, &silence_of_the_button())));
+        assert!(rests(|state, deps, corr| {
+            state.buttons.asked_earlier(OUTSTANDING_ABANDON_TTL);
+            sweep_stale(state, deps);
+            assert_eq!(state.buttons.asked_now(), None, "given up");
+            hear_a_button(state, deps, corr, &silence_of_the_button());
+        }));
+    }
+
+    #[test]
+    fn a_question_that_ended_without_an_answer_frees_its_slot_through_the_inbox() {
+        let mut t = test_deps();
+        let mut state = a_button_due(&mut t);
+        ask_a_due_button(&mut state, &t.deps);
+        let corr = state.buttons.asked_now().expect("on the wire");
+        let (_host, publisher, conf_rx) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_confirmations(8));
+        let preempted = BusFrame::confirmation(ended(corr, ErrorCode::Preempted, "preempted"));
+        assert_eq!(publisher.try_publish(BusChannel::Confirmations, preempted), PublishResult::Queued);
+        let freed = try_wait_until(
+            || {
+                drain_confirmations(&mut state, &t.deps, &conf_rx);
+                state.buttons.asked_now().is_none()
+            },
+            Duration::from_secs(3),
+        );
+        assert!(freed, "the operator took the wire, and the button is asked again soon");
+        assert!(!state.buttons.is_due(Instant::now()));
+        assert!(state.buttons.is_due(Instant::now() + t.deps.config.buttons.retry));
+    }
+
+    #[test]
+    fn a_question_refused_before_the_wire_owes_no_rest() {
+        for (code, reached_the_wire) in [(ErrorCode::Conflict, false), (ErrorCode::Preempted, true)] {
+            let mut state = test_state();
+            let before = Instant::now();
+            charge_a_lost_question(&mut state, &ended(1, code, "cause"), before - Duration::from_secs(10));
+            assert_eq!(state.rest_until >= before + Duration::from_secs(20), reached_the_wire, "{code:?}");
         }
     }
 

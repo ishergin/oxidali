@@ -268,7 +268,8 @@ value is an unset one, and a refused combination stops the server with exit code
 
 The stdin console plays the wire's other side
 ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)): `press D I`,
-`release D I`, `occupancy D I VALUE INFO` (input device events), `foreign HEX16` (a foreign
+`release D I`, `occupancy D I VALUE INFO` (input device events), `unplug D` and `plug D` (the
+input device leaves the line and returns; device 2 is the DB4B), `foreign HEX16` (a foreign
 master's frame), `frames` (the 16-bit frames sent since the last `frames`) and `levels`
 (each simulated gear's level by short address).
 

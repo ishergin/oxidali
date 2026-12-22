@@ -124,7 +124,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 RED-042 KEYPAD-012 RED-039 RED-040 RED-041
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -148,6 +148,13 @@ async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
     answer_device_queries(&mock, short, STATUS_CLEAR);
     mock.hold_memory_bank24(short, IDENTITY_BANK, identity_bank(IDENTITY_BANK));
+}
+
+// KEYPAD-018
+#[given(regex = r"^a foreign control device answers in device group (\d+)$")]
+async fn given_occupied_group(world: &mut DaliWorld, group: u8) {
+    let query = Device103Command::QueryDeviceStatus.frame(Device103Address::Group(group));
+    world.dali_mock().lock().expect("mock lock").script_frame24_answer(query.as_bytes(), STATUS_CLEAR);
 }
 
 // KEYPAD-014
@@ -188,17 +195,24 @@ fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
     frames.iter().copied().zip(claims).skip(start).collect()
 }
 
-// KEYPAD-010
-#[then(regex = r"^after the scan only button (\d+) should be asked for its status, (\d+) times? at priority 5 and no more for (\d+) ms$")]
-async fn only_button_asked(world: &mut DaliWorld, short: u8, times: usize, window_ms: u64) {
-    let status = Device103Command::QueryDeviceStatus.frame(Device103Address::Short(short)).as_bytes();
+// KEYPAD-010 KEYPAD-018 KEYPAD-021
+#[then(regex = r#"^the 24-bit frames after the scan should be exactly "([0-9A-F ,]+)" at priority 5 and no more for (\d+) ms$"#)]
+async fn frames_after_the_scan_are(world: &mut DaliWorld, expected: String, window_ms: u64) {
+    let times = expected.split(',').count();
     try_wait_until(|| frames_after_the_scan(world).len() >= times, QUERY_TIMEOUT);
     let held = remains_false_for(|| frames_after_the_scan(world).len() > times, Duration::from_millis(window_ms));
     let sent = frames_after_the_scan(world);
-    assert!(held && sent.len() == times, "expected {times} status queries after the scan, got {sent:02X?}");
-    assert!(sent.iter().all(|(frame, _)| *frame == status), "only {status:02X?} may follow the scan: {sent:02X?}");
+    let frames: Vec<[u8; 3]> = sent.iter().map(|(frame, _)| *frame).collect();
+    assert_eq!(shown(&frames), expected, "what follows the scan is the contract");
+    assert!(held, "nothing may follow for {window_ms} ms");
     let quiet = |claim: &FrameClaim| matches!(claim, FrameClaim::Priority(SUPERVISION_PRIORITY) | FrameClaim::BusRelease);
     assert!(sent.iter().all(|(_, claim)| quiet(claim)), "every query is priority 5: {sent:?}");
+}
+
+fn shown(frames: &[[u8; 3]]) -> String {
+    let texts: Vec<String> =
+        frames.iter().map(|[address, instance, opcode]| format!("{address:02X} {instance:02X} {opcode:02X}")).collect();
+    texts.join(", ")
 }
 
 fn arbitration_probes(world: &DaliWorld) -> Vec<[u8; 3]> {
@@ -212,10 +226,5 @@ fn arbitration_probes(world: &DaliWorld) -> Vec<[u8; 3]> {
 async fn first_probes_are(world: &mut DaliWorld, count: usize, expected: String) {
     try_wait_until(|| arbitration_probes(world).len() >= count, PROBE_TIMEOUT);
     let probes = arbitration_probes(world);
-    let shown: Vec<String> = probes
-        .iter()
-        .take(count)
-        .map(|[address, instance, opcode]| format!("{address:02X} {instance:02X} {opcode:02X}"))
-        .collect();
-    assert_eq!(shown.join(", "), expected, "whom a standby asks is the contract");
+    assert_eq!(shown(&probes[..count.min(probes.len())]), expected, "whom a standby asks is the contract");
 }

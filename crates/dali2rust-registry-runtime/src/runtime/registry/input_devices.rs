@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use dali2rust_contracts::msg::{
+    ButtonLink,
     ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
@@ -515,6 +516,7 @@ impl RegistryStore {
         if placed {
             self.dirty.mark_cluster_placement_dirty();
         }
+        self.announce_button_presence(key);
         true
     }
 
@@ -616,7 +618,7 @@ pub struct InputDeviceSummary {
     pub ha_on_cluster: bool,
     pub last_seen_ms: Option<u64>,
     pub last_event_at_ms: Option<u64>,
-    pub is_button: bool,
+    pub button_link: Option<ButtonLink>,
 }
 
 impl InputDeviceSummary {
@@ -640,7 +642,7 @@ impl InputDeviceSummary {
                 .iter()
                 .filter_map(|i| i.last_event_at_ms)
                 .max(),
-            is_button: inner.buttons.at((record.adapter_id, record.short_address)).is_some(),
+            button_link: inner.button_presence((record.adapter_id, record.short_address)).map(|p| p.link),
         }
     }
 }
@@ -849,6 +851,7 @@ impl RegistryStore {
         record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
+        self.announce_button_presence((adapter_id, short_address));
         true
     }
 
