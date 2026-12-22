@@ -403,7 +403,9 @@ so it falls behind by more than its 3 µs limit during a frame.
 
 Renode differs from the board in places the runs cannot cover. A
 compare written behind the counter fires at once in Renode, while the
-timer waits a full 16-bit wrap. Renode 1.17.1 raises no event for the TIM2 CC3G
+timer waits a full 16-bit wrap. A compare value of 0 matches as the counter
+wraps on the board and never in Renode, so the scripts write 1 in its place.
+Renode 1.17.1 raises no event for the TIM2 CC3G
 event-generation bit, so the firmware does not use event generation. The emulator
 image replaces the TIM21 reference and ADC sequences with scripted
 values. The [combined clock-load qualification](../sim/clock_h100/README.md)

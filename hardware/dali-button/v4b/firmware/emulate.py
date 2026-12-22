@@ -69,9 +69,13 @@ def platform_text(platform, speed, fixture=""):
     return text + "\n" + fixture
 
 
+ZERO_COMPARE_FIRES = 'sysbus SetHookBeforePeripheralWrite sysbus.timer2 "value = value or 1" <0x34 0x10>'
+
+
 def machine(image, trace=None, vectors=0x08000000):
     yield "mach create"
     yield "machine LoadPlatformDescription @platform.repl"
+    yield ZERO_COMPARE_FIRES
     yield f"sysbus LoadELF @{image}"
     yield f"sysbus.cpu VectorTableOffset 0x{vectors:08x}"
     yield f"sysbus.cpu PerformanceInMips {EMULATED_MIPS}"
