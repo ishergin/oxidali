@@ -7,6 +7,7 @@ use crate::variables::{instance_count, Variables, ADDRESS_MAX, GROUP_MAX, MASK, 
 
 pub const MODE_TIMEOUT: Micros = 900 * SECOND;
 const IDENTIFY_TIME: Micros = 10 * SECOND;
+const BANK_OPEN_TIME: Micros = 60 * SECOND;
 
 const SPECIAL: u8 = 0xC1;
 const DIRECT_WRITE: u8 = 0xC5;
@@ -76,6 +77,7 @@ pub struct Device {
     initialised_until: Timer,
     quiescent_until: Timer,
     identify_until: Timer,
+    bank_open_until: Timer,
     twice: SendTwice,
     write_enabled: bool,
     power_cycle_seen: bool,
@@ -108,6 +110,7 @@ impl Device {
             initialised_until: Timer::STOPPED,
             quiescent_until: Timer::STOPPED,
             identify_until: Timer::STOPPED,
+            bank_open_until: Timer::STOPPED,
             twice: SendTwice::NEW,
             write_enabled: false,
             power_cycle_seen: true,
@@ -140,6 +143,9 @@ impl Device {
         if self.initialised_until.take_expired(now) {
             self.initialisation = Initialisation::Disabled;
         }
+        if self.bank_open_until.take_expired(now) {
+            self.bank.relock(&self.settings);
+        }
     }
 
     pub fn receive(&mut self, frame: &Received, inputs: &Inputs, entropy: u32) -> Reply {
@@ -157,7 +163,7 @@ impl Device {
             SPECIAL => self.special(command, entropy),
             DIRECT_WRITE => {
                 self.dtr[0] = if self.accepts_memory_write() { instance } else { self.dtr[0] };
-                self.write_memory(opcode)
+                self.write_memory(opcode, command.now)
             }
             LOAD_DTR1_DTR0 => self.load_dtr(1, instance, opcode),
             LOAD_DTR2_DTR1 => self.load_dtr(2, instance, opcode),
@@ -269,7 +275,7 @@ impl Device {
         if selected && self.bank.is_unlocked() {
             self.commit(Settings::DEFAULT);
             self.bank.applied(&Settings::DEFAULT);
-            self.bank.relock();
+            self.bank.relock(&Settings::DEFAULT);
         }
     }
 
@@ -298,9 +304,9 @@ impl Device {
     fn special(&mut self, command: Command, entropy: u32) -> Reply {
         let Command { instance: opcode, opcode: value, .. } = command;
         match opcode {
-            0x20 => return self.write_memory(value),
+            0x20 => return self.write_memory(value, command.now),
             0x21 => {
-                self.write_memory(value);
+                self.write_memory(value, command.now);
                 return Reply::None;
             }
             0x30..=0x32 => {
@@ -395,7 +401,7 @@ impl Device {
     }
 
     // IEC 62386-103 §9.10.5
-    fn write_memory(&mut self, value: u8) -> Reply {
+    fn write_memory(&mut self, value: u8, now: Micros) -> Reply {
         if !self.accepts_memory_write() {
             return Reply::None;
         }
@@ -403,7 +409,8 @@ impl Device {
         if self.dtr[1] != SETTINGS_BANK {
             return Reply::None;
         }
-        match self.bank.write(location, value) {
+        self.bank_open_until = Timer::until(now.wrapping_add(BANK_OPEN_TIME));
+        match self.bank.write(&self.settings, location, value) {
             BankWrite::Refused => return Reply::None,
             BankWrite::Stored => {}
             BankWrite::Recentre => self.effects.recentre = true,

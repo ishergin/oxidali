@@ -37,7 +37,7 @@ impl ButtonMemory {
 
     // IEC 62386-103 §9.10.5
     pub fn write(&mut self, location: u8, value: u8) -> Option<u8> {
-        match self.bank.write(location, value) {
+        match self.bank.write(&self.active, location, value) {
             BankWrite::Refused => return None,
             BankWrite::Commit => self.active = self.bank.commit().unwrap_or(self.active),
             BankWrite::Stored | BankWrite::Recentre => {}
