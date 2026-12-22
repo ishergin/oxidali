@@ -48,6 +48,15 @@ Feature: WebSocket DALI sniffer channel
     Then the WebSocket client should receive a sniffer batch
     And the sniffer batch should contain a "rx" frame named "DTR0"
 
+  @id:WS-064
+  Scenario: A 32-bit frame of another master is shown by its name
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "sniffer"
+    When a 32-bit frame 15 FB 00 00 is observed on the bus
+    Then the WebSocket client should receive a sniffer batch
+    And the sniffer batch should contain a "rx" frame named "START FW TRANSFER"
+    And diagnostics sniffer_translator unknown_seen should be at least 1
+
   @id:WS-044
   Scenario: A query frame is flagged so a missing answer is visible
     Given a DALI mock transport with response 200

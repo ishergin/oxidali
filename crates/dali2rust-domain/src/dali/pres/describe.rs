@@ -1,7 +1,10 @@
 use crate::dali::dev103::{
     decode_event, instance_type, ButtonEvent, EventSource, ForwardFrame24, InputEvent,
 };
-use dali2rust_contracts::msg::ManualConfigSource;
+use crate::dali::dev105::{step_wire, FirmwareFrame, ForwardFrame32};
+use dali2rust_contracts::msg::{
+    DeviceCommandScope, DeviceFirmwareAction, DeviceFirmwareStep, FirmwareSessionAction, ManualConfigSource,
+};
 use crate::dali::devices::dt7_switching::Dt7Command;
 use crate::dali::devices::{DeviceCommandMetadata, DeviceType};
 use crate::dali::net::address::{decode_wire_address, DaliAddress};
@@ -451,6 +454,61 @@ fn describe_manual_config(short_address: Option<u8>, source: ManualConfigSource)
     format!("{device}, {changed}")
 }
 
+// IEC 62386-105 Table 5
+pub fn describe_forward32(bytes: [u8; 4]) -> FrameDescription {
+    let frame = ForwardFrame32::from_bytes(bytes);
+    let (target, name, detail) = match frame.decode() {
+        Some(FirmwareFrame::Step(step)) => return describe_firmware_step(step),
+        Some(FirmwareFrame::BeginBlock(block)) => (None, "BEGIN BLOCK", format!("block {block}")),
+        Some(FirmwareFrame::BlockData([high, middle, low])) => {
+            (None, "TRANSFER BLOCK DATA", format!("0x{high:02X} 0x{middle:02X} 0x{low:02X}"))
+        }
+        None => (None, "32-BIT FRAME", format!("0x{:08X}", u32::from_be_bytes(bytes))),
+    };
+    FrameDescription { target, name: name.to_string(), detail: Some(detail), is_query: false }
+}
+
+fn describe_firmware_step(step: DeviceFirmwareStep) -> FrameDescription {
+    let (target, name) = match step {
+        DeviceFirmwareStep::Device { scope, action } => (Some(firmware_target(scope)), device_firmware_name(action)),
+        DeviceFirmwareStep::Session(action) => (None, firmware_session_name(action)),
+    };
+    let wire = step_wire(step);
+    FrameDescription {
+        target,
+        name: name.to_string(),
+        detail: Some("IEC 62386-105".to_string()),
+        is_query: wire.expects_backward && !wire.send_twice,
+    }
+}
+
+const fn firmware_target(scope: DeviceCommandScope) -> FrameTarget {
+    match scope {
+        DeviceCommandScope::Broadcast => FrameTarget::Broadcast,
+        DeviceCommandScope::Unaddressed => FrameTarget::BroadcastUnaddressed,
+        DeviceCommandScope::Short(short) => FrameTarget::Short(short),
+    }
+}
+
+const fn device_firmware_name(action: DeviceFirmwareAction) -> &'static str {
+    match action {
+        DeviceFirmwareAction::StartTransfer => "START FW TRANSFER",
+        DeviceFirmwareAction::Restart => "RESTART FW",
+        DeviceFirmwareAction::EnableRestart => "ENABLE RESTART",
+        DeviceFirmwareAction::QueryFeatures => "QUERY FW UPDATE FEATURES",
+        DeviceFirmwareAction::QueryRestartEnabled => "QUERY FW RESTART ENABLED",
+    }
+}
+
+const fn firmware_session_name(action: FirmwareSessionAction) -> &'static str {
+    match action {
+        FirmwareSessionAction::Finish => "FINISH FW UPDATE",
+        FirmwareSessionAction::Cancel => "CANCEL FW UPDATE",
+        FirmwareSessionAction::QueryRunning => "QUERY FW UPDATE RUNNING",
+        FirmwareSessionAction::QueryBlockFault => "QUERY BLOCK FAULT",
+    }
+}
+
 pub fn describe_backward8(value: u8) -> FrameDescription {
     FrameDescription {
         target: None,
@@ -476,6 +534,21 @@ mod tests {
         assert_eq!(d.name, "DAPC");
         assert_eq!(d.detail.as_deref(), Some("level 120"));
         assert!(!d.is_query);
+    }
+
+    #[test]
+    fn a_thirty_two_bit_frame_is_named_by_the_firmware_update_table() {
+        let start = describe_forward32([0x15, 0xFB, 0x00, 0x00]);
+        assert_eq!((start.name.as_str(), start.is_query), ("START FW TRANSFER", false));
+        assert_eq!(start.target, Some(FrameTarget::Short(10)));
+        let fault = describe_forward32([0xBF, 0xFB, 0x08, 0x00]);
+        assert_eq!((fault.name.as_str(), fault.is_query, fault.target), ("QUERY BLOCK FAULT", true, None));
+        let begin = describe_forward32([0xCB, 0x00, 0x01, 0x02]);
+        assert_eq!((begin.name.as_str(), begin.detail.as_deref()), ("BEGIN BLOCK", Some("block 258")));
+        let data = describe_forward32([0xBD, 0x0A, 0x0B, 0x0C]);
+        assert_eq!((data.name.as_str(), data.detail.as_deref()), ("TRANSFER BLOCK DATA", Some("0x0A 0x0B 0x0C")));
+        let other = describe_forward32([0x14, 0xFB, 0x00, 0x00]);
+        assert_eq!((other.name.as_str(), other.detail.as_deref()), ("32-BIT FRAME", Some("0x14FB0000")));
     }
 
     #[test]

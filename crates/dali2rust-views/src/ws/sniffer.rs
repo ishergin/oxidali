@@ -1,6 +1,6 @@
 use dali2rust_domain::dali::pres::{
-    describe_backward8, describe_forward16, describe_forward24, DescribeContext, FrameDescription,
-    FrameTarget, ENABLE_DEVICE_TYPE_ADDRESS,
+    describe_backward8, describe_forward16, describe_forward24, describe_forward32, DescribeContext,
+    FrameDescription, FrameTarget, ENABLE_DEVICE_TYPE_ADDRESS,
 };
 use dali2rust_platform::dali::{FrameDirection, ObservedRawFrameKind, SnifferRecord};
 use serde_json::{json, Value};
@@ -38,7 +38,11 @@ impl SnifferDecoderState {
             ObservedRawFrameKind::Forward16 => {
                 describe_forward16(record.bytes[0], record.bytes[1], ctx)
             }
-            ObservedRawFrameKind::Forward24 => describe_forward24(record.bytes),
+            ObservedRawFrameKind::Forward24 => {
+                let [address, instance, opcode, _] = record.bytes;
+                describe_forward24([address, instance, opcode])
+            }
+            ObservedRawFrameKind::Forward32 => describe_forward32(record.bytes),
             ObservedRawFrameKind::Backward8 => describe_backward8(record.bytes[0]),
         }
     }
@@ -56,6 +60,7 @@ const fn width_name(kind: ObservedRawFrameKind) -> &'static str {
     match kind {
         ObservedRawFrameKind::Forward16 => "forward16",
         ObservedRawFrameKind::Forward24 => "forward24",
+        ObservedRawFrameKind::Forward32 => "forward32",
         ObservedRawFrameKind::Backward8 => "backward8",
     }
 }
@@ -66,6 +71,7 @@ fn hex(record: &SnifferRecord) -> String {
         ObservedRawFrameKind::Backward8 => 1,
         ObservedRawFrameKind::Forward16 => 2,
         ObservedRawFrameKind::Forward24 => 3,
+        ObservedRawFrameKind::Forward32 => 4,
     };
     let mut out = String::with_capacity(used * 3 - 1);
     for (index, byte) in record.bytes[..used].iter().enumerate() {
@@ -202,7 +208,7 @@ mod tests {
             at_ms: 1_000,
             direction,
             kind: ObservedRawFrameKind::Forward16,
-            bytes: [bytes[0], bytes[1], 0],
+            bytes: [bytes[0], bytes[1], 0, 0],
             adapter_id: 0,
             attempt: 0,
         }
@@ -257,7 +263,7 @@ mod tests {
             at_ms: 0,
             direction: FrameDirection::Reply,
             kind: ObservedRawFrameKind::Backward8,
-            bytes: [0xFE, 0, 0],
+            bytes: [0xFE, 0, 0, 0],
             adapter_id: 0,
             attempt: 0,
         };
@@ -265,6 +271,21 @@ mod tests {
         assert_eq!(f["hex"], "FE");
         assert_eq!(f["dir"], "reply");
         assert_eq!(f["name"], "REPLY");
+    }
+
+    #[test]
+    fn a_thirty_two_bit_record_shows_all_four_bytes_and_its_name() {
+        let mut state = SnifferDecoderState::default();
+        let record = SnifferRecord {
+            kind: ObservedRawFrameKind::Forward32,
+            bytes: [0xBF, 0xFB, 0x08, 0x00],
+            ..forward16([0, 0], FrameDirection::Tx)
+        };
+        let f = first_frame(&sniffer_batch_frame(&mut state, &[record], 0, 0).0);
+        assert_eq!(f["width"], "forward32");
+        assert_eq!(f["hex"], "BF FB 08 00");
+        assert_eq!(f["name"], "QUERY BLOCK FAULT");
+        assert_eq!(f["is_query"], true);
     }
 
     #[test]
@@ -331,7 +352,7 @@ mod tests {
             at_ms: 0,
             direction: FrameDirection::Reply,
             kind: ObservedRawFrameKind::Backward8,
-            bytes: [0xFE, 0, 0],
+            bytes: [0xFE, 0, 0, 0],
             adapter_id: 0,
             attempt: 0,
         };

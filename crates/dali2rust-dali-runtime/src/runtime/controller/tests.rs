@@ -3,6 +3,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::commands::{ExtendedCommand, SpecialCommand, StandardCommand};
 use dali2rust_domain::dali::types::DaliAddress;
+use dali2rust_platform::dali::Frame24Error;
 use crate::runtime::executor::test_helpers::shared::{assert_script_consumed, priorities_of};
 use dali2rust_test_support::{AdvancingClock, StoppedClock};
 use std::time::Instant;
@@ -1719,7 +1720,7 @@ fn a_24_bit_exchange_is_offered_to_the_sniffer_tap_as_forward24() {
 
     let record = records.try_recv().expect("the tap saw our frame");
     assert_eq!(record.kind, dali2rust_platform::dali::ObservedRawFrameKind::Forward24);
-    assert_eq!(record.bytes, PROBE_24);
+    assert_eq!(record.bytes, [PROBE_24[0], PROBE_24[1], PROBE_24[2], 0]);
     assert_eq!(record.direction, dali2rust_platform::dali::FrameDirection::Tx);
 }
 

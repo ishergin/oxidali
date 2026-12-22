@@ -6,7 +6,7 @@ use std::time::Instant;
 use dali2rust_dali_codec::rx_decode::{SniffedDecode, SniffedFrame};
 use dali2rust_dali_phy::{
     LateTick, BACKWARD8_SAMPLE_COUNT, FORWARD16_SAMPLE_COUNT, FORWARD24_SAMPLE_COUNT,
-    LINE_HELD_TICKS, PHY_TICK_US,
+    FORWARD32_SAMPLE_COUNT, LINE_HELD_TICKS, PHY_TICK_US,
 };
 
 use super::{IsrTickLedger, LateReportLine, MICROS_PER_MILLI};
@@ -45,6 +45,15 @@ impl core::fmt::Display for LateTaskKey {
     }
 }
 
+#[derive(Default)]
+struct SampleLengths {
+    backward8: u32,
+    forward16: u32,
+    forward24: u32,
+    forward32: u32,
+    other: u32,
+}
+
 pub(crate) struct SnifferDiagnostics {
     last_report: Instant,
     line_held: (u32, u32),
@@ -68,16 +77,14 @@ pub(crate) struct SnifferDiagnostics {
     frames: u32,
     forward16: u32,
     forward24: u32,
+    forward32: u32,
     backward8: u32,
     decode_failed: u32,
     decode_failed_forward16_len: u32,
     phase_adjusted: u32,
     unsupported_len: u32,
     dropped: u32,
-    samples_backward8: u32,
-    samples_forward16: u32,
-    samples_forward24: u32,
-    samples_other: u32,
+    samples: SampleLengths,
     min_samples: u16,
     max_samples: u16,
     last_persist_sample: (u32, u32),
@@ -113,16 +120,14 @@ impl SnifferDiagnostics {
             frames: 0,
             forward16: 0,
             forward24: 0,
+            forward32: 0,
             backward8: 0,
             decode_failed: 0,
             decode_failed_forward16_len: 0,
             phase_adjusted: 0,
             unsupported_len: 0,
             dropped: 0,
-            samples_backward8: 0,
-            samples_forward16: 0,
-            samples_forward24: 0,
-            samples_other: 0,
+            samples: SampleLengths::default(),
             min_samples: u16::MAX,
             max_samples: 0,
         }
@@ -147,10 +152,11 @@ impl SnifferDiagnostics {
 
     fn record_sample_length(&mut self, sample_count: u16) {
         let slot = match sample_count {
-            BACKWARD8_SAMPLE_COUNT => &mut self.samples_backward8,
-            FORWARD16_SAMPLE_COUNT => &mut self.samples_forward16,
-            FORWARD24_SAMPLE_COUNT => &mut self.samples_forward24,
-            _ => &mut self.samples_other,
+            BACKWARD8_SAMPLE_COUNT => &mut self.samples.backward8,
+            FORWARD16_SAMPLE_COUNT => &mut self.samples.forward16,
+            FORWARD24_SAMPLE_COUNT => &mut self.samples.forward24,
+            FORWARD32_SAMPLE_COUNT => &mut self.samples.forward32,
+            _ => &mut self.samples.other,
         };
         *slot = slot.saturating_add(1);
     }
@@ -159,6 +165,7 @@ impl SnifferDiagnostics {
         let slot = match frame {
             SniffedFrame::Forward16(_) => &mut self.forward16,
             SniffedFrame::Forward24(_) => &mut self.forward24,
+            SniffedFrame::Forward32(_) => &mut self.forward32,
             SniffedFrame::Backward8(_) => &mut self.backward8,
             SniffedFrame::UnsupportedLength(_) => &mut self.unsupported_len,
             SniffedFrame::DecodeFailed => &mut self.decode_failed,
@@ -292,7 +299,10 @@ impl SnifferDiagnostics {
     pub(crate) fn calibration_dump_due(&mut self, frame: SniffedFrame) -> bool {
         if !matches!(
             frame,
-            SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_) | SniffedFrame::Backward8(_)
+            SniffedFrame::Forward16(_)
+                | SniffedFrame::Forward24(_)
+                | SniffedFrame::Forward32(_)
+                | SniffedFrame::Backward8(_)
         ) {
             return false;
         }
@@ -377,20 +387,22 @@ impl SnifferDiagnostics {
             self.min_samples
         };
         log::info!(
-            "DALI sniff diag: frames={} ok={{b8:{}, f16:{}, f24:{}}} failed={} (samples19={}) phase_adjusted={} unsupported={} dropped={} samples={{11:{}, 19:{}, 27:{}, other:{}, min:{}, max:{}}}",
+            "DALI sniff diag: frames={} ok={{b8:{}, f16:{}, f24:{}, f32:{}}} failed={} (samples19={}) phase_adjusted={} unsupported={} dropped={} samples={{11:{}, 19:{}, 27:{}, 35:{}, other:{}, min:{}, max:{}}}",
             self.frames,
             self.backward8,
             self.forward16,
             self.forward24,
+            self.forward32,
             self.decode_failed,
             self.decode_failed_forward16_len,
             self.phase_adjusted,
             self.unsupported_len,
             self.dropped,
-            self.samples_backward8,
-            self.samples_forward16,
-            self.samples_forward24,
-            self.samples_other,
+            self.samples.backward8,
+            self.samples.forward16,
+            self.samples.forward24,
+            self.samples.forward32,
+            self.samples.other,
             min_samples,
             self.max_samples
         );
@@ -484,11 +496,15 @@ mod tests {
         d.record_frame(19, decode(SniffedFrame::Forward16(0x82A9), 0));
         d.record_frame(27, decode(SniffedFrame::Forward24([1, 2, 3]), 0));
         d.record_frame(27, decode(SniffedFrame::Forward24([4, 5, 6]), 0));
+        for _ in 0..3 {
+            d.record_frame(35, decode(SniffedFrame::Forward32([1, 2, 3, 4]), 0));
+        }
         d.record_frame(11, decode(SniffedFrame::Backward8(0x55), 0));
         d.record_frame(23, decode(SniffedFrame::UnsupportedLength(12), 0));
         d.record_frame(19, decode(SniffedFrame::DecodeFailed, 0));
-        assert_eq!(d.frames, 6);
-        assert_eq!((d.forward16, d.forward24, d.backward8), (1, 2, 1));
+        assert_eq!(d.frames, 9);
+        assert_eq!((d.forward16, d.forward24, d.forward32, d.backward8), (1, 2, 3, 1));
+        assert_eq!(d.samples.forward32, 3);
         assert_eq!((d.unsupported_len, d.decode_failed), (1, 1));
     }
 
@@ -501,10 +517,10 @@ mod tests {
         d.record_frame(FORWARD24_SAMPLE_COUNT, decode(SniffedFrame::DecodeFailed, 0));
         d.record_frame(BACKWARD8_SAMPLE_COUNT + 1, decode(SniffedFrame::DecodeFailed, 0));
         d.record_frame(0, decode(SniffedFrame::DecodeFailed, 0));
-        assert_eq!(d.samples_backward8, 1);
-        assert_eq!(d.samples_forward16, 2);
-        assert_eq!(d.samples_forward24, 1);
-        assert_eq!(d.samples_other, 2);
+        assert_eq!(d.samples.backward8, 1);
+        assert_eq!(d.samples.forward16, 2);
+        assert_eq!(d.samples.forward24, 1);
+        assert_eq!(d.samples.other, 2);
     }
 
     #[test]
@@ -551,11 +567,11 @@ mod tests {
         let mut d = SnifferDiagnostics::new();
         d.frames = u32::MAX;
         d.forward16 = u32::MAX;
-        d.samples_forward16 = u32::MAX;
+        d.samples.forward16 = u32::MAX;
         d.phase_adjusted = u32::MAX;
         d.record_frame(FORWARD16_SAMPLE_COUNT, decode(SniffedFrame::Forward16(7), 1));
         assert_eq!(
-            (d.frames, d.forward16, d.samples_forward16, d.phase_adjusted),
+            (d.frames, d.forward16, d.samples.forward16, d.phase_adjusted),
             (u32::MAX, u32::MAX, u32::MAX, u32::MAX)
         );
     }

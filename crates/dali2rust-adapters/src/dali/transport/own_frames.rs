@@ -11,6 +11,7 @@ const HALF_SEQUENCE_SPACE: u32 = 1 << 31;
 pub enum OwnFrame {
     Forward16(u16),
     Forward24,
+    Forward32,
 }
 
 impl OwnFrame {
@@ -18,6 +19,7 @@ impl OwnFrame {
         match self {
             Self::Forward16(frame) => ObservedItem::OwnForward16(frame.to_be_bytes()),
             Self::Forward24 => ObservedItem::OwnForward24,
+            Self::Forward32 => ObservedItem::OwnForward32,
         }
     }
 }

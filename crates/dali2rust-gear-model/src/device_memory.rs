@@ -8,6 +8,9 @@ use dali2rust_domain::dali::db4b::{
 
 const LAST_LOCATION: u8 = 0xFF;
 const PORT_MODE_AT: usize = 0;
+const GTIN_LEN: u16 = 6;
+// IEC 62386-103 Table 9
+const FIRMWARE_VERSION: BankSpan = BankSpan { bank: IDENTITY.bank, start: IDENTITY.start + GTIN_LEN, length: 2 };
 
 #[derive(Debug, Clone, Copy)]
 pub struct ButtonSpec {
@@ -49,6 +52,10 @@ impl DeviceMemory {
         memory.hold(HEADER, &header.to_bytes());
         memory.hold(RECORD, &record);
         memory
+    }
+
+    pub fn hold_firmware_version(&mut self, version: [u8; 2]) {
+        self.hold(FIRMWARE_VERSION, &version);
     }
 
     fn hold(&mut self, span: BankSpan, bytes: &[u8]) {

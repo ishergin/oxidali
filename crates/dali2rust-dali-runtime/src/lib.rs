@@ -7,6 +7,6 @@ pub use runtime::clock::StdClock;
 pub use runtime::config::{ContentConfirmPolicy, DaliRuntimeConfig};
 pub use runtime::controller::DaliController;
 pub use runtime::dali_worker::{
-    spawn_dali_worker, DaliWorkerCounters, DALI_WORKER_HANDLED_COMMANDS,
+    spawn_dali_worker, spawn_dali_worker_with_firmware_blocks, DaliWorkerCounters, DALI_WORKER_HANDLED_COMMANDS,
     DALI_WORKER_REQUIRED_EVENTS,
 };

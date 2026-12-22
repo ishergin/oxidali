@@ -77,7 +77,7 @@ pub(super) fn send_once(
         .map_err(fault_to_error)
 }
 
-fn fault_to_error(fault: Frame24Fault) -> SemanticDaliError {
+pub(super) fn fault_to_error(fault: Frame24Fault) -> SemanticDaliError {
     match fault {
         Frame24Fault::Unsupported => SemanticDaliError::OperationFailed(TRANSPORT_UNSUPPORTED_24BIT),
         Frame24Fault::Contended(cause) => SemanticDaliError::OperationFailed(cause.message()),

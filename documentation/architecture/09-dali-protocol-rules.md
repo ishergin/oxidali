@@ -6,8 +6,7 @@ it, where one was taken, is in the linked ADR.
 
 Scope: what goes on the wire and how answers are read, above the PHY. The interrupt, the
 transport and flash → [08](08-dali-phy-and-transport.md); what the product does not
-implement → [conformance gaps](../reference/iec62386-conformance-gaps.md). The standards'
-PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
+implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
 
 ## Product path and diagnostic path
 
@@ -17,9 +16,9 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   physical devices or virtual lamps.
 - Types hold the split: product code depends on `DaliProductController`; only the worker
   and diagnostics use `DaliApplicationController`, which adds `send_raw`.
-- A 24-bit Part 103 frame is its own payload shape, worker branch and
-  `exchange_frame24_with_settle`, never an overload of the 16-bit `wire_address` +
-  `command` pair.
+- A 24-bit Part 103 frame and a 32-bit Part 105 one
+  ([transfer](../product-design/runtime-modules/dali-worker/README.md)) have their own
+  payloads, worker branches and `exchange_frameNN_with_settle`, never the 16-bit pair.
 
 ## Priority and yielding
 
@@ -36,7 +35,7 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   Part 303 occupancy-sensor instructions and every commissioning kind (discovery, addressing, replacement, handover, the Part 103 scan and
   commissioning) open at priority 2, which §9.13.1 also allows for commissioning;
   configuration writes and group and scene programming at 3; an HCL tick, a neighbour's too, at 4;
-  attribute and memory-bank reads and both probes at 5 (the arbitration probe by DiiA 351
+  attribute and memory-bank reads, a firmware transfer and both probes at 5 (the arbitration probe by DiiA 351
   §7).
 - `WirePriority` says who is waiting: `Interactive` (a caller holds the HTTP task),
   `Attended` (answered `202` + operation id; someone watches), `Unattended` (nobody).

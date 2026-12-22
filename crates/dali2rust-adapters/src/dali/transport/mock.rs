@@ -42,6 +42,10 @@ pub enum BusFrameSource {
 struct MockInner {
     sent_frames: Vec<u16>,
     sent_frames24: Vec<[u8; 3]>,
+    sent_frames32: Vec<[u8; 4]>,
+    sent_frame32_min_idle_us: Vec<u32>,
+    frame32_answers: std::collections::HashMap<[u8; 4], u8>,
+    frame32_outcomes: VecDeque<TransferOutcome>,
     frame24_answers: std::collections::HashMap<[u8; 3], u8>,
     banks24: ControlDeviceBanks,
     frame_answers: std::collections::HashMap<u16, Option<u8>>,
@@ -72,6 +76,10 @@ impl Default for MockInner {
         Self {
             sent_frames: Vec::new(),
             sent_frames24: Vec::new(),
+            sent_frames32: Vec::new(),
+            sent_frame32_min_idle_us: Vec::new(),
+            frame32_answers: std::collections::HashMap::new(),
+            frame32_outcomes: VecDeque::new(),
             frame24_answers: std::collections::HashMap::new(),
             banks24: ControlDeviceBanks::default(),
             frame_answers: std::collections::HashMap::new(),
@@ -229,6 +237,22 @@ impl MockDaliTransport {
         self.inner.lock().unwrap().sent_frames24.clone()
     }
 
+    pub fn script_frame32_answer(&self, frame: [u8; 4], answer: u8) {
+        self.inner.lock().unwrap().frame32_answers.insert(frame, answer);
+    }
+
+    pub fn script_frame32_outcome(&self, outcome: TransferOutcome) {
+        self.inner.lock().unwrap().frame32_outcomes.push_back(outcome);
+    }
+
+    pub fn sent_frames32(&self) -> Vec<[u8; 4]> {
+        self.inner.lock().unwrap().sent_frames32.clone()
+    }
+
+    pub fn sent_frame32_settle_us(&self) -> Vec<u32> {
+        self.inner.lock().unwrap().sent_frame32_min_idle_us.clone()
+    }
+
     pub fn clear_sent_frames24(&self) {
         let mut g = self.inner.lock().unwrap();
         g.sent_frames24.clear();
@@ -296,6 +320,8 @@ impl MockDaliTransport {
         let mut g = self.inner.lock().unwrap();
         g.sent_frames.clear();
         g.sent_frames24.clear();
+        g.sent_frames32.clear();
+        g.sent_frame32_min_idle_us.clear();
         g.sent_frame_min_idle_us.clear();
         g.sent_frame24_min_idle_us.clear();
         g.sent_frame_times.clear();
@@ -376,6 +402,16 @@ fn report_own_frame24(g: &mut MockInner, outcome: TransferOutcome) {
             g.wire.report_unseen();
         }
         _ => g.wire.report_own_forward24(),
+    }
+}
+
+fn report_own_frame32(g: &mut MockInner, outcome: TransferOutcome) {
+    match outcome {
+        TransferOutcome::BusBusy => {}
+        TransferOutcome::Collision => {
+            g.wire.report_unseen();
+        }
+        _ => g.wire.report_own_forward32(),
     }
 }
 
@@ -525,6 +561,10 @@ impl MockDaliTransport {
         self.inner.lock().unwrap().wire.inject(bytes, kind)
     }
 
+    pub fn inject_forward32(&self, bytes: [u8; 4]) -> bool {
+        self.inner.lock().unwrap().wire.inject_forward32(bytes)
+    }
+
     pub fn inject_unseen_frame(&self) -> bool {
         self.inner.lock().unwrap().wire.report_unseen()
     }
@@ -586,6 +626,31 @@ impl DaliTransport for MockDaliTransport {
     }
 
     fn supports_frame24(&self) -> bool {
+        true
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, dali2rust_platform::dali::Frame32Error<Self::Error>> {
+        let g = self.inner.lock().unwrap();
+        let mut g = self.wait_if_blocked(g);
+        g.sent_frames32.push(frame);
+        g.sent_frame32_min_idle_us.push(min_idle_us);
+        note_own_transmission(&mut g);
+        let scripted = g.frame32_outcomes.pop_front();
+        let answered = g.frame32_answers.get(&frame).filter(|_| expects_backward);
+        let outcome = scripted
+            .or(answered.copied().map(TransferOutcome::Answer))
+            .unwrap_or(TransferOutcome::NoAnswer);
+        report_own_frame32(&mut g, outcome);
+        note_window_capture(&mut g, outcome, expects_backward);
+        Ok(outcome)
+    }
+
+    fn supports_frame32(&self) -> bool {
         true
     }
 

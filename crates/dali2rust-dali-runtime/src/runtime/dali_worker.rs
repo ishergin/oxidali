@@ -29,6 +29,7 @@ use dali2rust_platform::dali::{WirePriority, YieldGranularity};
 use crate::runtime::config::DaliRuntimeConfig;
 use dali2rust_domain::dali::devices::dt8_color::gear_features_automatic_activation;
 use dali2rust_domain::dali::dev103::bus_unit::TestFrame;
+use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, NoFirmwareBlocks};
 
 use crate::runtime::required_publish::Kind as PublishKind;
 use crate::runtime::executor::arbitration;
@@ -55,6 +56,7 @@ mod commissioning;
 mod counters;
 mod dev103;
 mod dev103_manual;
+mod device_firmware;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -115,6 +117,7 @@ struct WorkerInputs<C> {
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    firmware: Arc<dyn FirmwareBlockReadPort>,
 }
 
 #[allow(
@@ -132,6 +135,36 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
 ) -> std::thread::JoinHandle<()> {
+    spawn_dali_worker_with_firmware_blocks(
+        cmd_rx,
+        controller,
+        runtime_config,
+        read_port,
+        publisher,
+        adapter_id,
+        counters,
+        interactive,
+        correlation,
+        Arc::new(NoFirmwareBlocks),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the entry point above plus the read port over the stored firmware package"
+)]
+pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Send + 'static>(
+    cmd_rx: BusSubscriberRx,
+    controller: C,
+    runtime_config: DaliRuntimeConfig,
+    read_port: Arc<dyn RegistryReadPort>,
+    publisher: BusPublisher,
+    adapter_id: BusId,
+    counters: Arc<DaliWorkerCounters>,
+    interactive: Arc<dali2rust_platform::dali::WireActivity>,
+    correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    firmware: Arc<dyn FirmwareBlockReadPort>,
+) -> std::thread::JoinHandle<()> {
     let mut inputs = Box::new(WorkerInputs {
         cmd_rx,
         controller,
@@ -142,6 +175,7 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
         counters,
         interactive,
         correlation,
+        firmware,
     });
     esp_thread::spawn_named_stack(
         c"dali_worker",
@@ -159,6 +193,7 @@ struct WorkerEnv<'a> {
     adapter_id: BusId,
     counters: &'a DaliWorkerCounters,
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
+    firmware: &'a dyn FirmwareBlockReadPort,
 }
 
 #[inline(never)]
@@ -442,6 +477,10 @@ dali2rust_contracts::dispatch_bus_commands! {
         read,
         counters,
     ),
+    Dali105FirmwareStepCommand(step) =>
+        device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
+    Dali105FirmwareBlockCommand(block) =>
+        device_firmware::handle_firmware_block(controller, env, correlation_id, origin, block),
 }
 
 fn handle_bus_health_probe(

@@ -1,4 +1,6 @@
 pub mod device_memory;
+pub mod firmware_image;
+pub mod firmware_receiver;
 pub mod fleet;
 pub mod gear;
 pub mod luminaire;

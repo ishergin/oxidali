@@ -151,6 +151,10 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - A capture of 24-bit length (`FORWARD24_LENGTH_MIN_SAMPLES`) is held in the interrupt
   and decoded there one phase per tick (`manchester::BestPhaseSearch`); the drain takes it
   decoded. The other lengths are decoded by the drain.
+- A 32-bit capture (`FORWARD32_LENGTH_MIN_SAMPLES` and up, 105 §7.2) goes undecoded to the
+  drain, reaches the sniffer as `forward32` and is counted under that name; the interrupt
+  never answers one, and the bus-unit model reads it as a frame it cannot read. The 24-bit
+  band ends where the 32-bit one starts, so neither length is taken for the other.
 - Every capture pushed to the sniffer ring, or dropped because it was full, moves
   `sniff_seq`, and the capture carries it; our own frames and a backward-length capture a
   waiting session took do not move it. A frame of ours reports the `sniff_seq` of the tick
@@ -219,7 +223,12 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   dev server and implements the observed-frame seam.
 - 24-bit frames are a capability of the one transport
   (`exchange_frame24_with_settle`); the trait's default refuses, and a Part 103 operation
-  on such a transport fails with `transport_unsupported_24bit`. `honours_settle()` says whether `min_idle_us` is
+  on such a transport fails with `transport_unsupported_24bit`. 32-bit frames
+  are the same kind of capability (`exchange_frame32_with_settle`,
+  `transport_unsupported_32bit`): the interrupt sends every length from one half-bit
+  buffer, so a longer frame adds ticks and no work per tick by construction, and the
+  interrupt's cost while a 32-bit frame is on the wire is not measured on a board.
+  `honours_settle()` says whether `min_idle_us` is
   enforced rather than dropped.
 
 ## Wire counters and the late-tick probe

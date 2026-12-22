@@ -41,6 +41,15 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
    `verify_readback`.
 4. The command kind gets its `WIRE_CLASSES` row, like any worker command.
 
+## A Part 105 (32-bit) command
+
+1. The frame lives in `dali2rust-domain::dali::dev105`: a row of `step_wire`, with its
+   send-twice and answer columns, and its reverse in `ForwardFrame32::decode`.
+2. It executes in `DaliWorker` (`dali_worker/device_firmware.rs`, `executor/dev105.rs`)
+   through `DaliTransport::exchange_frame32_with_settle`.
+3. The simulated DB4B button receives it with the button's own receiver
+   (`dali2rust-gear-model::firmware_receiver`), so a test proves the wire against that code.
+
 ## A bus command or event
 
 ([ADR-005](decisions/ADR-005-declarative-contract-macro.md))

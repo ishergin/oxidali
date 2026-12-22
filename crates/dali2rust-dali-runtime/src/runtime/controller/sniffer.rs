@@ -16,9 +16,12 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let (kind, bytes) = match frame {
             WireFrame::Forward16(f) => {
                 let raw = f.raw();
-                (ObservedRawFrameKind::Forward16, [(raw >> 8) as u8, raw as u8, 0])
+                (ObservedRawFrameKind::Forward16, [(raw >> 8) as u8, raw as u8, 0, 0])
             }
-            WireFrame::Forward24(bytes) => (ObservedRawFrameKind::Forward24, bytes),
+            WireFrame::Forward24([address, instance, opcode]) => {
+                (ObservedRawFrameKind::Forward24, [address, instance, opcode, 0])
+            }
+            WireFrame::Forward32(bytes) => (ObservedRawFrameKind::Forward32, bytes),
         };
         tap.record_frame(
             FrameDirection::Tx,
@@ -31,7 +34,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             tap.record_frame(
                 FrameDirection::Reply,
                 ObservedRawFrameKind::Backward8,
-                [byte, 0, 0],
+                [byte, 0, 0, 0],
                 self.sniffer_adapter_id,
                 attempt,
             );

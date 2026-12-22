@@ -5,6 +5,7 @@ use super::cluster::{ClusterHintTarget, ClusterLampsStage, ClusterRelayOutcome, 
 use super::commands::{
     DaliProgramTarget, DaliSceneTargetState, GroupMembershipAction, SceneProgramAction,
 };
+use super::device_firmware::{DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome};
 use super::errors::CompactErrorPayload;
 use super::kinds::{
     AttributeGroupReadOutcome, BusUnitNvmRow, ButtonAnswer, ButtonPause, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
@@ -1154,6 +1155,28 @@ declare_bus_payloads! {
         adapter_id: u8::MAX,
         short_address: 63,
         presence: ButtonPresence::WORST,
+    };
+
+    pub struct Dali105FirmwareStepEvent {
+        pub registry_adapter_id: u8,
+        pub step: DeviceFirmwareStep,
+        pub answer: DeviceFirmwareAnswer,
+    }
+    budget = Dali105FirmwareStepEvent {
+        registry_adapter_id: u8::MAX,
+        step: DeviceFirmwareStep::WORST,
+        answer: DeviceFirmwareAnswer::Value(u8::MAX),
+    };
+
+    pub struct Dali105FirmwareBlockEvent {
+        pub registry_adapter_id: u8,
+        pub block: u32,
+        pub outcome: FirmwareBlockOutcome,
+    }
+    budget = Dali105FirmwareBlockEvent {
+        registry_adapter_id: u8::MAX,
+        block: u32::MAX,
+        outcome: FirmwareBlockOutcome::Paused { next_frame: u8::MAX },
     };
 
 }

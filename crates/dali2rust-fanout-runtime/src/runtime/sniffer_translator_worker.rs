@@ -39,7 +39,7 @@ use dali2rust_platform::bus_unit::{
     BusUnitEvidence, BusUnitIdentification, BusUnitNvm, BusUnitQuiescence, PowerNotice,
 };
 use dali2rust_platform::dali::{
-    FrameDirection, ObservedItem, ObservedRawFrame, ObservedRawFrameKind, SnifferRecord,
+    FrameDirection, ObservedBytes, ObservedItem, ObservedRawFrame, ObservedRawFrameKind, SnifferRecord,
     SnifferTap,
 };
 
@@ -146,7 +146,7 @@ struct DecoderState {
     dtr2: Option<u8>,
     armed: Armed,
     colour_stage: Option<ColourStage>,
-    pending_scene_write: Option<([u8; 3], u32)>,
+    pending_scene_write: Option<(ObservedBytes, u32)>,
 }
 
 impl DecoderState {
@@ -272,7 +272,7 @@ impl Translator {
             ObservedItem::BusUnitTestFrame { data, dtr } => self.send_test_frame(data, dtr),
             ObservedItem::BusUnitPowerNotification(notice) => self.send_power_notification(notice),
             ObservedItem::OwnForward16(bytes) => track_own_forward16(&mut self.state, bytes),
-            ObservedItem::OwnForward24 => self.state.pending_scene_write = None,
+            ObservedItem::OwnForward24 | ObservedItem::OwnForward32 => self.state.pending_scene_write = None,
             ObservedItem::FrameUnseen => self.state.lose_sight(),
         }
     }
@@ -378,6 +378,7 @@ fn translate_raw_frame(
         ObservedRawFrameKind::Backward8 => {
             counters.backward_ignored.fetch_add(1, Ordering::Relaxed);
         }
+        ObservedRawFrameKind::Forward32 => count_unknown(counters),
         ObservedRawFrameKind::Forward24 => {
             translate_forward24(
                 publisher,
@@ -534,7 +535,7 @@ fn track_scene_write(
     publish: &Publish<'_>,
     state: &mut DecoderState,
     raw: &ObservedRawFrame,
-    held: Option<([u8; 3], u32)>,
+    held: Option<(ObservedBytes, u32)>,
     address: DaliAddress,
     (kind, scene): (ObservedKind, u8),
 ) {
@@ -993,7 +994,8 @@ fn translate_forward24(
     raw: &ObservedRawFrame,
     instance_types: &dyn InputInstanceTypeReadPort,
 ) {
-    let Some(decoded) = decode_event(ForwardFrame24::from_bytes(raw.bytes)) else {
+    let [address, instance, info, _] = raw.bytes;
+    let Some(decoded) = decode_event(ForwardFrame24::from_bytes([address, instance, info])) else {
         count_unknown(counters);
         return;
     };
@@ -1198,6 +1200,7 @@ fn publish_observed(
     raw: &ObservedRawFrame,
     fact: ObservedFact,
 ) {
+    let [first, second, third, _] = raw.bytes;
     publish_required_fact(publisher, bus_id, counters, DaliObservedFrameEvent {
         registry_adapter_id,
         observed_kind: fact.kind,
@@ -1208,7 +1211,7 @@ fn publish_observed(
         setpoint: fact.setpoint,
         dapc_observed: fact.dapc_observed,
         level_transition: fact.level_transition,
-        raw_frame: raw.bytes,
+        raw_frame: [first, second, third],
         raw_width: ObservedFrameWidth::Forward16,
         decode_status: DecodeStatus::Decoded,
         observed_at_ms: raw.observed_at_ms,

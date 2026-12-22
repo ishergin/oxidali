@@ -11,7 +11,7 @@ use dali2rust_platform::bus_unit::{
     BusUnitEvidence, BusUnitIdentification, BusUnitIdentity, BusUnitNvm, BusUnitQuiescence, PowerNotice,
 };
 use dali2rust_platform::dali::{
-    send_observed, ObservedFrameSender, ObservedItem, ObservedRawFrame, ObservedRawFrameKind,
+    send_observed, ObservedBytes, ObservedFrameSender, ObservedItem, ObservedRawFrame, ObservedRawFrameKind,
 };
 
 use super::MICROS_PER_MILLI;
@@ -216,10 +216,12 @@ pub fn controller_identity(version: &str, hardware_address: Option<[u8; 6]>) -> 
 }
 
 #[must_use]
-pub const fn unit_frame(kind: ObservedRawFrameKind, bytes: [u8; 3]) -> UnitFrame {
+pub const fn unit_frame(kind: ObservedRawFrameKind, [first, second, third, _]: ObservedBytes) -> UnitFrame {
     match kind {
-        ObservedRawFrameKind::Forward24 => UnitFrame::Forward24(bytes),
-        ObservedRawFrameKind::Forward16 | ObservedRawFrameKind::Backward8 => UnitFrame::Other,
+        ObservedRawFrameKind::Forward24 => UnitFrame::Forward24([first, second, third]),
+        ObservedRawFrameKind::Forward16
+        | ObservedRawFrameKind::Forward32
+        | ObservedRawFrameKind::Backward8 => UnitFrame::Other,
     }
 }
 
@@ -228,6 +230,7 @@ pub const fn sniffed_unit_frame(frame: SniffedFrame) -> UnitFrame {
     match frame {
         SniffedFrame::Forward24(bytes) => UnitFrame::Forward24(bytes),
         SniffedFrame::Forward16(_)
+        | SniffedFrame::Forward32(_)
         | SniffedFrame::Backward8(_)
         | SniffedFrame::UnsupportedLength(_)
         | SniffedFrame::DecodeFailed => UnitFrame::Other,
@@ -390,6 +393,10 @@ impl InjectedWire {
         self.report(ObservedItem::OwnForward24);
     }
 
+    pub fn report_own_forward32(&mut self) {
+        self.report(ObservedItem::OwnForward32);
+    }
+
     pub fn report_unseen(&mut self) -> bool {
         self.report(ObservedItem::FrameUnseen)
     }
@@ -399,7 +406,15 @@ impl InjectedWire {
         state.tx.as_ref().is_some_and(|tx| send_observed(tx, &state.lost, item))
     }
 
-    pub fn inject(&mut self, bytes: [u8; 3], kind: ObservedRawFrameKind) -> bool {
+    pub fn inject(&mut self, [first, second, third]: [u8; 3], kind: ObservedRawFrameKind) -> bool {
+        self.inject_bytes([first, second, third, 0], kind)
+    }
+
+    pub fn inject_forward32(&mut self, bytes: [u8; 4]) -> bool {
+        self.inject_bytes(bytes, ObservedRawFrameKind::Forward32)
+    }
+
+    fn inject_bytes(&mut self, bytes: ObservedBytes, kind: ObservedRawFrameKind) -> bool {
         let mut state = self.state();
         let Some(tx) = state.tx.clone() else {
             return false;
@@ -935,12 +950,15 @@ mod tests {
     #[test]
     fn only_a_24_bit_forward_frame_reaches_the_unit_as_itself() {
         let bytes = [0xC1, 0x30, 0x05];
-        assert_eq!(unit_frame(ObservedRawFrameKind::Forward24, bytes), UnitFrame::Forward24(bytes));
-        assert_eq!(unit_frame(ObservedRawFrameKind::Forward16, bytes), UnitFrame::Other);
-        assert_eq!(unit_frame(ObservedRawFrameKind::Backward8, bytes), UnitFrame::Other);
+        let observed = [bytes[0], bytes[1], bytes[2], 0];
+        assert_eq!(unit_frame(ObservedRawFrameKind::Forward24, observed), UnitFrame::Forward24(bytes));
+        assert_eq!(unit_frame(ObservedRawFrameKind::Forward16, observed), UnitFrame::Other);
+        assert_eq!(unit_frame(ObservedRawFrameKind::Forward32, observed), UnitFrame::Other);
+        assert_eq!(unit_frame(ObservedRawFrameKind::Backward8, observed), UnitFrame::Other);
         assert_eq!(sniffed_unit_frame(SniffedFrame::Forward24(bytes)), UnitFrame::Forward24(bytes));
         for other in [
             SniffedFrame::Forward16(0xFF00),
+            SniffedFrame::Forward32([0xC1, 0x30, 0x05, 0x00]),
             SniffedFrame::Backward8(0xFF),
             SniffedFrame::UnsupportedLength(20),
             SniffedFrame::DecodeFailed,
@@ -1047,10 +1065,11 @@ mod tests {
         rx.try_iter().any(|item| matches!(item, ObservedItem::BusUnit(_)))
     }
 
-    fn sends<T: DaliTransport>() -> [Send<T>; 2] {
+    fn sends<T: DaliTransport>() -> [Send<T>; 3] {
         [
             |transport| drop(transport.exchange_frame_with_settle(0xFF00, false, UNPACED_SETTLE_US)),
             |transport| drop(transport.exchange_frame24_with_settle([0xFF, 0xFE, 0x00], false, UNPACED_SETTLE_US)),
+            |transport| drop(transport.exchange_frame32_with_settle([0xBF, 0xFB, 0x07, 0x00], false, UNPACED_SETTLE_US)),
         ]
     }
 

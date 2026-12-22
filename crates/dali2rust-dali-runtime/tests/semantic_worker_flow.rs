@@ -52,6 +52,7 @@ struct TestController {
     session: DaliSession,
     sent: Arc<std::sync::Mutex<Vec<DaliCommand>>>,
     sent24: Arc<std::sync::Mutex<Vec<[u8; 3]>>>,
+    sent32: Arc<std::sync::Mutex<Vec<[u8; 4]>>>,
 }
 
 impl TestController {
@@ -61,6 +62,7 @@ impl TestController {
             session: DaliSession::new(),
             sent,
             sent24: Arc::new(std::sync::Mutex::new(Vec::new())),
+            sent32: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
     }
 }
@@ -117,6 +119,19 @@ impl DaliApplicationController for TestController {
     }
 
     fn supports_frame24(&self) -> bool {
+        true
+    }
+
+    fn send_frame32(
+        &mut self,
+        frame: [u8; 4],
+        _expects_backward: bool,
+    ) -> Result<DaliResponse, dali2rust_domain::dali::controller::Frame32Fault> {
+        self.sent32.lock().expect("sent32 lock").push(frame);
+        Ok(DaliResponse::NoAnswer)
+    }
+
+    fn supports_frame32(&self) -> bool {
         true
     }
 }
@@ -203,6 +218,7 @@ struct WorkerHarness {
     counters: Arc<DaliWorkerCounters>,
     sent_commands: Arc<std::sync::Mutex<Vec<DaliCommand>>>,
     sent_frames24: Arc<std::sync::Mutex<Vec<[u8; 3]>>>,
+    sent_frames32: Arc<std::sync::Mutex<Vec<[u8; 4]>>>,
     _worker: std::thread::JoinHandle<()>,
     _host: dali2rust_bus::BusHost,
 }
@@ -224,6 +240,7 @@ impl WorkerHarness {
         let sent_commands = Arc::new(std::sync::Mutex::new(Vec::new()));
         let controller = TestController::new(controller_mode, Arc::clone(&sent_commands));
         let sent_frames24 = Arc::clone(&controller.sent24);
+        let sent_frames32 = Arc::clone(&controller.sent32);
         let worker = spawn_dali_worker(
             worker_cmd,
             controller,
@@ -243,6 +260,7 @@ impl WorkerHarness {
             counters,
             sent_commands,
             sent_frames24,
+            sent_frames32,
             _worker: worker,
             _host: host,
         }
@@ -397,6 +415,8 @@ fn refused_requests() -> Vec<BusCommandPayload> {
         power_notification(),
         m::DaliBusHealthProbeCommand { registry_adapter_id: 0, query_power_failure: false }.into(),
         m::Dali103ButtonStatusReadCommand { registry_adapter_id: 0, short_address: 5, find_controllers_group: true }.into(),
+        m::Dali105FirmwareStepCommand { registry_adapter_id: 0, step: m::DeviceFirmwareStep::Session(m::FirmwareSessionAction::Cancel) }.into(),
+        m::Dali105FirmwareBlockCommand { registry_adapter_id: 0, block: 1, from_frame: 0 }.into(),
     ]
 }
 
@@ -409,6 +429,7 @@ fn power_notification() -> BusCommandPayload {
 fn assert_nothing_reached_the_wire(harness: &WorkerHarness, kind: &str) {
     assert!(harness.sent_commands.lock().unwrap().is_empty(), "{kind} sent a 16-bit frame");
     assert!(harness.sent_frames24.lock().unwrap().is_empty(), "{kind} sent a 24-bit frame");
+    assert!(harness.sent_frames32.lock().unwrap().is_empty(), "{kind} sent a 32-bit frame");
 }
 
 fn assert_refused(code: ErrorCode, message: &str, cause: &str, kind: &str) {

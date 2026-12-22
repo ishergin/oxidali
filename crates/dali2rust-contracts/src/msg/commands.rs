@@ -5,6 +5,7 @@ use super::cluster::{
     ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, HaHome, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
+use super::device_firmware::DeviceFirmwareStep;
 use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
@@ -1519,6 +1520,26 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
         find_controllers_group: true,
+    };
+
+    pub struct Dali105FirmwareStepCommand {
+        pub registry_adapter_id: u8,
+        pub step: DeviceFirmwareStep,
+    }
+    budget = Dali105FirmwareStepCommand {
+        registry_adapter_id: u8::MAX,
+        step: DeviceFirmwareStep::WORST,
+    };
+
+    pub struct Dali105FirmwareBlockCommand {
+        pub registry_adapter_id: u8,
+        pub block: u32,
+        pub from_frame: u8,
+    }
+    budget = Dali105FirmwareBlockCommand {
+        registry_adapter_id: u8::MAX,
+        block: u32::MAX,
+        from_frame: u8::MAX,
     };
 }
 

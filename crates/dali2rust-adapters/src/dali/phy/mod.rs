@@ -5,6 +5,7 @@ pub enum DecodedFrame {
     Forward16(u16),
     Backward8(u8),
     Forward24([u8; 3]),
+    Forward32([u8; 4]),
     DecodeFailed,
 }
 
@@ -14,6 +15,7 @@ impl DecodedFrame {
             SniffedFrame::Forward16(v) => Self::Forward16(v),
             SniffedFrame::Backward8(v) => Self::Backward8(v),
             SniffedFrame::Forward24(b) => Self::Forward24(b),
+            SniffedFrame::Forward32(b) => Self::Forward32(b),
             SniffedFrame::UnsupportedLength(_) | SniffedFrame::DecodeFailed => Self::DecodeFailed,
         }
     }
@@ -23,6 +25,7 @@ impl DecodedFrame {
             DecodedFrame::Forward16(_) => 16,
             DecodedFrame::Backward8(_) => 8,
             DecodedFrame::Forward24(_) => 24,
+            DecodedFrame::Forward32(_) => 32,
             DecodedFrame::DecodeFailed => 0,
         }
     }
@@ -30,7 +33,7 @@ impl DecodedFrame {
     pub const fn is_forward(&self) -> bool {
         matches!(
             self,
-            DecodedFrame::Forward16(_) | DecodedFrame::Forward24(_)
+            DecodedFrame::Forward16(_) | DecodedFrame::Forward24(_) | DecodedFrame::Forward32(_)
         )
     }
 
@@ -48,6 +51,7 @@ mod tests {
         assert_eq!(DecodedFrame::Forward16(0).bit_len(), 16);
         assert_eq!(DecodedFrame::Backward8(0).bit_len(), 8);
         assert_eq!(DecodedFrame::Forward24([0; 3]).bit_len(), 24);
+        assert_eq!(DecodedFrame::Forward32([0; 4]).bit_len(), 32);
         assert_eq!(DecodedFrame::DecodeFailed.bit_len(), 0);
     }
 
@@ -55,6 +59,7 @@ mod tests {
     fn decoded_frame_is_forward() {
         assert!(DecodedFrame::Forward16(0x1234).is_forward());
         assert!(DecodedFrame::Forward24([0; 3]).is_forward());
+        assert!(DecodedFrame::Forward32([0; 4]).is_forward());
         assert!(!DecodedFrame::Backward8(0x55).is_forward());
         assert!(!DecodedFrame::DecodeFailed.is_forward());
     }

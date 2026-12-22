@@ -321,6 +321,22 @@ const WIRE_CLASSES: &[WireClass] = &[
         false,
         TransactionPriority::UserAction,
     ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali105FirmwareStepCommand",
+        WirePriority::Attended,
+        YieldGranularity::Never,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali105FirmwareBlockCommand",
+        WirePriority::Unattended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
 ];
 
 fn row(variant: &str) -> Option<&'static WireClass> {

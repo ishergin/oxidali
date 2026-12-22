@@ -1,3 +1,4 @@
+use dali2rust_dali_phy::FORWARD32_BITS;
 pub use dali2rust_dali_phy::HalfBitBuffer;
 
 pub fn encode_to_half_bits(data: u32, bit_count: u8) -> HalfBitBuffer {
@@ -15,6 +16,11 @@ pub fn encode_forward24_raw(addr: u8, opcode: u8, data: u8) -> HalfBitBuffer {
     encode_to_half_bits(raw, 24)
 }
 
+#[inline]
+pub fn encode_forward32_raw(bytes: [u8; 4]) -> HalfBitBuffer {
+    encode_to_half_bits(u32::from_be_bytes(bytes), FORWARD32_BITS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -29,6 +35,15 @@ mod tests {
     fn forward24_halfbit_len_reasonable() {
         let b = encode_forward24_raw(0xA1, 0x02, 0x03);
         assert!(b.length > 48 && b.length <= HalfBitBuffer::MAX_DATA_HALF_BITS);
+    }
+
+    // IEC 62386-101 §7.4.4
+    #[test]
+    fn a_thirty_two_bit_frame_is_seventy_half_bits_address_first() {
+        let b = encode_forward32_raw([0xBD, 0x01, 0x02, 0x83]);
+        assert_eq!(b.length, 70);
+        assert!(b.length <= HalfBitBuffer::MAX_DATA_HALF_BITS);
+        assert_eq!(b.data, encode_to_half_bits(0xBD01_0283, 32).data);
     }
 
     #[test]

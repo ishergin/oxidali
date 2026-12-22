@@ -58,6 +58,14 @@ async fn when_another_controller_sends_quiescent_mode(world: &mut DaliWorld, ver
     inject_bytes(world, bytes);
 }
 
+// WS-064
+#[when(regex = r"^a 32-bit frame ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) is observed on the bus$")]
+async fn when_forward32_observed(world: &mut DaliWorld, b0: String, b1: String, b2: String, b3: String) {
+    let bytes = [b0, b1, b2, b3].map(|text| parse_hex_byte(&text));
+    let injected = world.dali_mock().lock().expect("mock lock").inject_forward32(bytes);
+    assert!(injected, "sniffer seam not attached or channel full");
+}
+
 fn inject_forward24(world: &DaliWorld, text: [&str; 3]) {
     inject_bytes(world, text.map(parse_hex_byte));
 }
@@ -71,7 +79,7 @@ fn inject_bytes(world: &DaliWorld, bytes: [u8; 3]) {
     assert!(injected, "sniffer seam not attached or channel full");
 }
 
-// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 INP-006 INP-103
+// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 INP-006 INP-103 WS-064
 #[then(regex = r"^diagnostics sniffer_translator ([a-z_0-9]+) should be at least (\d+)$")]
 async fn then_translator_counter_at_least(world: &mut DaliWorld, name: String, expected: u64) {
     wait_until(
