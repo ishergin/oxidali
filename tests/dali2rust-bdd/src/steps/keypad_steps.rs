@@ -122,7 +122,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 RED-042
+// KEYPAD-001 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 RED-042 KEYPAD-012 RED-039 RED-040 RED-041
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));

@@ -24,12 +24,11 @@ Feature: A DB4B button can find a running controller, and the controller knows t
     And the mock transport 24-bit trace should stay exactly "0B FE 30" for 2000 ms
 
   @id:KEYPAD-012
-  Scenario: The operator puts the controller into the device group its buttons ask
-    When I PATCH JSON {"device_groups":[31]} to "/api/v1/settings/dali"
-    Then the response status should be 200
-    And the JSON pointer "/device_groups/0" should be 31
-    And the JSON pointer "/device_groups/1" should be absent
-    And the JSON pointer "/set_by/device_groups" should be "operator"
+  Scenario: A controller that finds a button joins the device group its buttons ask
+    Given a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/device_groups/0" at "/api/v1/settings/dali" should eventually be 31
+    And the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
 
   @id:KEYPAD-013
   Scenario: An answering button is shown as present with its application controller enabled
