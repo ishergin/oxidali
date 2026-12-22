@@ -133,7 +133,7 @@ impl DaliTransport for PausedAtTheBanks {
     }
 
     fn honours_settle(&self) -> bool {
-        self.bus.honours_settle()
+        true
     }
 }
 
