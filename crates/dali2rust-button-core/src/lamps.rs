@@ -1,4 +1,4 @@
-use dali2rust_button_record::{Action, Step, Target};
+use dali2rust_button_record::{Step, Target};
 
 use crate::frame::{Reply, FORWARD_16, FORWARD_24};
 
@@ -225,14 +225,14 @@ const fn sets_colour(step: &Step) -> bool {
 }
 
 #[must_use]
-pub fn left_on(action: &Action<'_>, asked: Target, lit: bool) -> Option<bool> {
-    let steps = || action.steps(lit).filter(|step| step.target().is_some());
-    let decides = |step: &Step| step.target() == Some(asked) && !step.is_relative() && !sets_colour(step);
-    match steps().filter(decides).last() {
-        Some(step) => Some(step.leaves_on().unwrap_or(!lit)),
-        None if steps().any(|step| step.is_relative()) => None,
-        None => Some(!lit),
-    }
+pub fn leaves_unsaid<'a>(mut sent: impl Iterator<Item = Step> + 'a, asked: Target) -> bool {
+    let mut aimed = false;
+    let said = sent.any(|step| {
+        aimed |= step.target().is_some();
+        let says = step.leaves_on().is_some() || matches!(step, Step::Scene(..));
+        step.is_relative() || says && step.target() == Some(asked)
+    });
+    aimed && !said
 }
 
 #[must_use]

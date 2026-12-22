@@ -1,7 +1,7 @@
 use dali2rust_button_record::{Action, Condition, Gesture, Source, Step, Target, KEYS};
 
 use crate::frame::{Reply, FORWARD_16, FORWARD_24};
-use crate::lamps::{hue_after, left_on, level_query, lit_by_level, lit_by_presence, presence_query, unit, Course, LampMemory, Lit, Unit};
+use crate::lamps::{hue_after, leaves_unsaid, level_query, lit_by_level, lit_by_presence, presence_query, unit, Course, LampMemory, Lit, Unit};
 use crate::outbox::{Outcome, Transmit, KEY_COMMAND_PRIORITY, TRANSACTION_PRIORITY};
 use crate::settings::Settings;
 use crate::time::{Micros, Timer, MILLISECOND, SECOND};
@@ -34,6 +34,7 @@ enum Verdict {
 struct Session {
     verdict: Verdict,
     lit: Option<(Target, bool)>,
+    dimmed_off_by: Option<u8>,
     up: bool,
     directed: bool,
     hue: u8,
@@ -41,19 +42,30 @@ struct Session {
 }
 
 impl Session {
-    const NEW: Self = Self { verdict: Verdict::Open, lit: None, up: false, directed: false, hue: 0, until: Timer::STOPPED };
+    const NEW: Self = Self {
+        verdict: Verdict::Open, lit: None, dimmed_off_by: None, up: false, directed: false, hue: 0, until: Timer::STOPPED,
+    };
 
     fn restart(&mut self) {
         *self = Self { up: self.up, hue: self.hue, ..Self::NEW };
     }
 
-    fn known(&self, asked: Option<Target>) -> Option<bool> {
-        self.lit.filter(|&(target, _)| Some(target) == asked).map(|(_, lit)| lit)
+    fn known(&self, at: u8, asked: Option<Target>) -> Option<bool> {
+        let sure = self.dimmed_off_by.is_none_or(|by| by == at);
+        self.lit.filter(|_| sure).filter(|&(target, _)| Some(target) == asked).map(|(_, lit)| lit)
     }
 
     fn direct(&mut self, lit: bool) {
         self.up = if self.directed { self.up } else { !lit || !self.up };
         self.directed = true;
+    }
+
+    fn left(&mut self, asked: Option<Target>, target: Target, on: bool) {
+        let held = asked.or(self.lit.map(|(held, _)| held));
+        if on && asked.is_some() || held == Some(target) {
+            self.lit = held.map(|held| (held, on));
+            self.dimmed_off_by = None;
+        }
     }
 }
 
@@ -85,6 +97,15 @@ impl Run {
             Stage::Presence => true,
             Stage::Steps { frame, opening, .. } => frame > 0 || opening,
             Stage::Controller { .. } | Stage::Level => false,
+        }
+    }
+
+    const fn expendable(&self, instance: u8) -> u8 {
+        match self.stage {
+            _ if self.repeats => 0,
+            Stage::Steps { step: 1.., .. } => 3,
+            _ if self.instance == instance => 1,
+            _ => 2,
         }
     }
 
@@ -178,7 +199,7 @@ impl Runner {
             return;
         }
         self.cut_pause(action.instance, now);
-        self.make_room();
+        self.make_room(action.instance);
         let run = Run {
             id: self.free_id(), at, instance: action.instance, continues, repeats, lit: true,
             stage: Stage::Controller { silent: false }, wait: Timer::STOPPED, since: None, attempts: 0,
@@ -197,12 +218,12 @@ impl Runner {
         id
     }
 
-    fn make_room(&mut self) {
+    fn make_room(&mut self, instance: u8) {
         if self.runs.iter().any(Option::is_none) {
             return;
         }
-        let waiting = || self.runs.iter().flatten().filter(|run| !run.in_transaction());
-        if let Some(id) = waiting().find(|run| run.repeats).or_else(|| waiting().next()).map(|run| run.id) {
+        let waiting = self.runs.iter().flatten().filter(|run| !run.in_transaction());
+        if let Some(id) = waiting.min_by_key(|run| run.expendable(instance)).map(|run| run.id) {
             self.dropped = self.dropped.wrapping_add(1);
             self.drop_run(id);
         }
@@ -267,8 +288,14 @@ impl Runner {
             Stage::Steps { step, frame, opening } => {
                 let (current, following) = steps_at(&action, run.lit, step);
                 match current {
-                    None => self.finished(&run, &action),
-                    Some(Step::Pause(time)) => self.pause(&run, step, time, now),
+                    None => {
+                        self.conclude(&run, &action, step);
+                        Move::Done
+                    }
+                    Some(Step::Pause(time)) => {
+                        self.conclude(&run, &action, step);
+                        self.pause(&run, step, time, now)
+                    }
                     Some(current) => self.send(&run, unit(current, following, self.course(&run)), frame, opening),
                 }
             }
@@ -304,11 +331,12 @@ impl Runner {
         Move::Again
     }
 
-    fn finished(&mut self, run: &Run, action: &Action<'_>) -> Move {
-        if let Some(target) = action.asked() {
-            left_on(action, target, run.lit).into_iter().for_each(|on| self.memory.remember(target, on));
+    fn conclude(&mut self, run: &Run, action: &Action<'_>, sent: u8) {
+        if let Some(asked) = action.asked() {
+            if leaves_unsaid(action.steps(run.lit).take(usize::from(sent)), asked) {
+                self.memory.remember(asked, !run.lit);
+            }
         }
-        Move::Done
     }
 
     // IEC 62386-101 §9.2
@@ -341,7 +369,7 @@ impl Runner {
     }
 
     fn act(&mut self, run: &Run, action: &Action<'_>) -> Move {
-        let known = self.sessions[usize::from(run.instance)].known(action.asked()).filter(|_| run.continues);
+        let known = self.sessions[usize::from(run.instance)].known(run.at, action.asked()).filter(|_| run.continues);
         match (action.condition, known) {
             (Condition::Always, _) => self.decide(run, action, true, false),
             (_, Some(lit)) => self.decide(run, action, lit, false),
@@ -364,7 +392,10 @@ impl Runner {
         if action.steps(lit).any(|step| matches!(step, Step::DimAlternate(_))) {
             session.direct(lit);
         }
-        session.lit = action.asked().map_or(session.lit, |target| Some((target, lit)));
+        if let Some(target) = action.asked() {
+            session.lit = Some((target, lit));
+            session.dimmed_off_by = None;
+        }
         if let Some(run) = self.find(run.id) {
             run.lit = lit;
             let steps = Stage::Steps { step: 0, frame: 0, opening };
@@ -439,13 +470,15 @@ impl Runner {
         let session = &mut self.sessions[usize::from(run.instance)];
         session.hue = hue_after(&step, session.hue);
         let raised = matches!(step, Step::DimAlternate(_)) && session.up || matches!(step, Step::OnAndStepUp(_));
-        let on = step.leaves_on().or(raised.then_some(true))?;
-        let (target, asked) = (step.target()?, action.asked());
-        self.memory.remember(target, on);
-        if raised || asked == Some(target) {
-            session.lit = asked.map(|asked| (asked, on));
+        let scene = matches!(step, Step::Scene(..)).then_some(!run.lit || action.condition == Condition::Always);
+        let target = step.target()?;
+        if matches!(step, Step::StepDownAndOff(_)) {
+            session.dimmed_off_by = Some(run.at);
         }
-        Some(Shown { instance: run.instance, on })
+        let on = step.leaves_on().or(raised.then_some(true)).or(scene)?;
+        self.memory.remember(target, on);
+        session.left(action.asked(), target, on);
+        scene.is_none().then_some(Shown { instance: run.instance, on })
     }
 }
 

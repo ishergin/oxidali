@@ -132,7 +132,7 @@ impl Core {
         }
         if frame.bits >= FORWARD_16 {
             self.runner.interrupted(frame.end);
-            self.outbox.interrupted();
+            self.outbox.interrupted(frame.end);
         }
         let inputs = self.inputs_state();
         let reply = self.device.receive(frame, &inputs, entropy);

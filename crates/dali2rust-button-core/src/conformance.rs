@@ -456,6 +456,22 @@ fn a_test_frame_in_a_transaction_follows_itself_first() {
     }
 }
 
+// IEC 62386-103 §11.10.21
+#[test]
+fn foreign_frames_break_only_test_frames_of_one_transaction() {
+    for (control, expected) in [(0x1D, 4), (0x5D, 20)] {
+        let mut bus = Bus::new();
+        bus.send(0xC1_3300 | control);
+        let mut sent = 0;
+        while bus.core.next(bus.now).is_some() && sent < 50 {
+            bus.core.transmitted(bus.now, Outcome::Sent(Reply::None));
+            sent += 1;
+            bus.send(0xFF_FE30);
+        }
+        assert_eq!(sent, expected, "{control:02x}");
+    }
+}
+
 pub(crate) fn turn(bus: &mut Bus) -> Vec<u32> {
     [0b01, 0b11, 0b10, 0b00].into_iter().flat_map(|contacts| bus.keys(contacts, 8)).collect()
 }

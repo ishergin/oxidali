@@ -75,3 +75,31 @@ fn a_colour_broken_by_an_empty_store_and_another_master_is_staged_anew() {
     let broken = sent.iter().position(|&frame| frame == FOREIGN).expect("the foreign frame");
     assert_eq!(sent[broken + 1..], [0xA372, 0xC301, 0xC108, 0x29E7, 0xC108, 0x29E2]);
 }
+
+#[test]
+fn a_frame_that_took_the_line_after_a_collision_gets_its_answer() {
+    const MAX: u32 = 0x2905;
+    const ASK_LEVEL: u32 = 0x29A0;
+    const ANSWER_BITS: u8 = 8;
+    const LINE_IS_FREE_US: u64 = 13_000;
+    let steps = &[Step::Max(Target::Short(LAMP))];
+    let mut calm = button(None, steps);
+    press_and_wait_for(&mut calm, MAX);
+    let start = calm.heard.last().expect("the command").start;
+    for at in (900..9_000).step_by(700) {
+        let mut bus = button(None, steps);
+        press_and_wait_for(&mut bus, EVENT);
+        let other = bus.source(Speaker::Controller);
+        other.change(start + at, true);
+        other.change(start + at + 1_000, false);
+        bus.run_until(start + at + 3_000);
+        let broken = bus.idle_since().expect("the break is over");
+        bus.source(Speaker::Controller).frame(broken + 4_000, ASK_LEVEL, 16);
+        bus.run_for(SECOND);
+        let asked = bus.heard.iter().position(|heard| heard.frame == Some((ASK_LEVEL, 16))).expect("the question");
+        let [answer, command] = &bus.heard[asked + 1..asked + 3] else { panic!("nothing followed the question") };
+        assert!(matches!(answer.frame, Some((_, ANSWER_BITS))), "hit after {at} us: {:?}", answer.frame);
+        assert_eq!(command.frame, Some((MAX, 16)));
+        assert!(command.idle_before >= LINE_IS_FREE_US, "hit after {at} us: {} us", command.idle_before);
+    }
+}
