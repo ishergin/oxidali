@@ -13,6 +13,7 @@ pub use runtime::registry::{
     PersistenceHydrateReport,
     ClusterSettingsBeforeTombstonesSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableHomeAssistantSettingsSlice,
     PersistablePollerSettingsSlice, PersistableRedundancySettingsSlice, PersistableSceneSlice,
+    PersistableButtonsSlice, PersistableControllersGroup, BUTTONS_SLICE_VERSION,
     RegistryStore,
     ADAPTERS_SLICE_VERSION, CLUSTER_SETTINGS_SLICE_VERSION,
     DALI_SETTINGS_SLICE_VERSION, GROUPS_SLICE_VERSION, HCL_SCHEDULES_SLICE_VERSION,

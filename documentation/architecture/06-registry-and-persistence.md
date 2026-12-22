@@ -233,7 +233,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   field the stored slice lacks from its factory value (`decode_grown_slice`). The poller
   settings took `button_watch` the same way, to keep what an installation had chosen; their
   slice may bump. Redundancy settings keep a slice of their own, whose reset
-  (`enabled: false`) only switches the mechanism off.
+  (`enabled: false`) only switches the mechanism off. A standby that quietly stops standing by
+  is still a loss, so the confirmed controllers' groups
+  ([ADR-018](decisions/ADR-018-controller-redundancy.md)) joined that slice at its tail: one
+  stored without them decodes with no group confirmed.
 - A stored cluster settings slice that breaks a rule the REST resource enforces — a field
   out of its range, an enabled node without a cluster name, a shared wire naming this
   node, the storm combination — does not decode, and is rejected and rewritten with

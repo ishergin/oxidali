@@ -116,7 +116,7 @@ fn bus_command_payload_variant_order_is_frozen() {
     );
 }
 
-const FROZEN_EVENT_ORDER: [&str; 77] = [
+const FROZEN_EVENT_ORDER: [&str; 78] = [
     "DaliEventPayload",
     "IpAddressAssignedEvent",
     "RuntimeStateChangedEvent",
@@ -194,6 +194,7 @@ const FROZEN_EVENT_ORDER: [&str; 77] = [
     "Dali103ButtonStatusReadEvent",
     "ButtonWatchChangedEvent",
     "ButtonPresenceChangedEvent",
+    "Dali103ControllersGroupAnsweredEvent",
 ];
 
 #[test]

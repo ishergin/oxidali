@@ -73,6 +73,10 @@ impl Buttons {
         true
     }
 
+    pub(crate) fn controllers_group(&self, adapter_id: u8) -> Option<u8> {
+        self.segment(adapter_id).controllers_group
+    }
+
     fn controllers_groups(&self) -> u32 {
         let numbered = self.segments.iter().filter_map(|segment| segment.controllers_group);
         numbered.fold(0, |mask, group| mask | 1u32.checked_shl(u32::from(group)).unwrap_or(0))
@@ -92,6 +96,17 @@ impl Inner {
             fallback_armed: device.device_status.map(|status| status & STATUS_APPLICATION_ACTIVE != 0),
             controllers_group,
         })
+    }
+
+    // IEC 62386-103 §11.6.16
+    pub(crate) fn armed_buttons(&self, adapter_id: u8) -> u64 {
+        let armed = |(key, button): (&DeviceKey, &HeldButton)| {
+            let may_act = |status: u8| status & STATUS_APPLICATION_ACTIVE != 0;
+            let armed = self.input_devices.get(key).is_some_and(|device| device.device_status.is_none_or(may_act));
+            key.0 == adapter_id && armed && button.heard.link() != ButtonLink::NotAnswering
+        };
+        let shorts = self.buttons.held.iter().filter(|held| armed(*held)).map(|(key, _)| key.1);
+        shorts.fold(0, |mask, short| mask | 1u64.checked_shl(u32::from(short)).unwrap_or(0))
     }
 
     pub(super) fn readopt_controllers_group(&mut self, adapter_id: u8) -> bool {

@@ -192,6 +192,18 @@ pub struct PersistableRedundancySettingsSlice {
     pub boot_listen_ms: u32,
     pub peer_device_short_address: Option<u8>,
     pub peer_url: String,
+    pub confirmed_groups: Vec<PersistableControllersGroup>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct RedundancySettingsBeforeConfirmedGroupsSlice {
+    pub enabled: bool,
+    pub standby_role: bool,
+    pub probe_interval_ms: u32,
+    pub takeover_after_missed: u8,
+    pub boot_listen_ms: u32,
+    pub peer_device_short_address: Option<u8>,
+    pub peer_url: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]

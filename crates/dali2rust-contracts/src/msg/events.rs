@@ -1156,6 +1156,15 @@ declare_bus_payloads! {
         presence: ButtonPresence::WORST,
     };
 
+    pub struct Dali103ControllersGroupAnsweredEvent {
+        pub registry_adapter_id: u8,
+        pub group: u8,
+    }
+    budget = Dali103ControllersGroupAnsweredEvent {
+        registry_adapter_id: u8::MAX,
+        group: 31,
+    };
+
 }
 
 impl DaliInputManualConfigEvent {

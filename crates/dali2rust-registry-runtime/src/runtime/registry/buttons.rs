@@ -15,7 +15,7 @@ use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
 const LAST_SHORT_ADDRESS: u8 = 63;
 
-type DeviceKey = (u8, u8);
+pub(crate) type DeviceKey = (u8, u8);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Buttons {
