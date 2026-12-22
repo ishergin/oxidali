@@ -64,16 +64,20 @@ impl ControlDeviceBanks {
             return self.write(value);
         }
         self.follow_the_enable(frame, enabling);
-        let Some(holder) = self.holder_asked(frame, Device103Command::ReadMemoryLocation) else {
-            return self.listed_by(frame);
-        };
+        match self.holder_asked(frame, Device103Command::ReadMemoryLocation) {
+            Some(holder) => Some(self.read_by(holder)),
+            None => self.listed_by(frame),
+        }
+    }
+
+    fn read_by(&mut self, holder: u8) -> TransferOutcome {
         let location = self.dtr0;
         let value = match (self.buttons.get(&holder), self.banks.get(&(holder, self.dtr1))) {
             (Some(button), _) if self.dtr1 == SETTINGS_BANK => button.read(location),
             (_, Some(bank)) => bank.get(usize::from(location)).copied().flatten(),
-            _ => return Some(TransferOutcome::NoAnswer),
+            _ => return TransferOutcome::NoAnswer,
         };
-        Some(self.answer_and_move_on(value))
+        self.answer_and_move_on(value)
     }
 
     // IEC 62386-103 §9.10.5

@@ -123,7 +123,7 @@ struct Stack {
 }
 
 impl Stack {
-    fn scanned() -> Self {
+    fn on_the_wire() -> Self {
         let (host, publisher, (dali_rx, registry_rx, signals, port_modes)) = BusHost::spawn(BusConfig::default(), |reg| {
             (
                 reg.subscribe_commands(INBOX, DALI_WORKER_HANDLED_COMMANDS),
@@ -157,7 +157,11 @@ impl Stack {
             gate,
             Arc::new(CorrelationIdAllocator::new()),
         );
-        let stack = Self { store, publisher, transport, signals, port_modes, _host: host };
+        Self { store, publisher, transport, signals, port_modes, _host: host }
+    }
+
+    fn scanned() -> Self {
+        let stack = Self::on_the_wire();
         stack.publish(SCAN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
         wait_until(|| stack.store.input_device_summaries(ADAPTER).len() == DEVICES, WAIT);
         stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
@@ -296,6 +300,15 @@ fn in_force_at(generation: u16, wanted: &Settings) -> SettingsHeader {
     SettingsHeader { state: RecordState::Applied, lock: LOCKED, generation, checksum: crc16(wanted.bytes()) }
 }
 
+fn assert_every_key_set_up(stack: &Stack, wanted: &Settings, place: &str) {
+    let keys = wanted.port_mode().instances();
+    let set_up = |(_, _, scheme): &(u8, Option<u8>, Option<u8>)| *scheme == BY_DEVICE_AND_INSTANCE;
+    wait_until(|| stack.keys(BUTTON).len() == keys && stack.keys(BUTTON).iter().all(set_up), WAIT);
+    for key in 0..keys as u8 {
+        assert_eq!(stack.scheme_on_the_wire(BUTTON, key), TransferOutcome::Answer(2), "key {key}, {place}");
+    }
+}
+
 fn sweep(fault: Fault, records: [Settings; 2]) -> BTreeSet<String> {
     let stack = Stack::scanned();
     stack.publish(SETUP, Dali103EventSetupCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
@@ -319,12 +332,7 @@ fn sweep(fault: Fault, records: [Settings; 2]) -> BTreeSet<String> {
         base = base.wrapping_add(1);
         assert_eq!(SettingsHeader::parse(&stack.header_on_the_wire()), Some(in_force_at(base, wanted)), "{place}");
         wait_until(|| stack.copy().is_some_and(|copy| (copy.generation, &copy.settings) == (base, wanted)), WAIT);
-        let keys = wanted.port_mode().instances();
-        let set_up = |(_, _, scheme): &(u8, Option<u8>, Option<u8>)| *scheme == BY_DEVICE_AND_INSTANCE;
-        wait_until(|| stack.keys(BUTTON).len() == keys && stack.keys(BUTTON).iter().all(set_up), WAIT);
-        for key in 0..keys as u8 {
-            assert_eq!(stack.scheme_on_the_wire(BUTTON, key), TransferOutcome::Answer(2), "key {key}, {place}");
-        }
+        assert_every_key_set_up(&stack, wanted, &place);
         if !struck {
             break;
         }
