@@ -1,6 +1,6 @@
 ENTRY(reset)
 MEMORY {
-    SLOT (rx)   : ORIGIN = 0x08001000, LENGTH = 735 * 128
+    SLOT (rx)   : ORIGIN = 0x08001000, LENGTH = 736 * 128
     RAM (rwx)   : ORIGIN = 0x20000000, LENGTH = 20K
 }
 stack_top = ORIGIN(RAM) + LENGTH(RAM);

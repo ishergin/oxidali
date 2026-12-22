@@ -14,8 +14,8 @@ const PROTECTED: [(usize, u8); 7] =
 const OPEN: [(usize, u8); 3] = [(0x05, 0xFF), (0x07, 0xFF), (0x09, 0xFF)];
 
 const SETTINGS_AT: usize = 0x0200;
-const REQUEST_AT: usize = 0x0280;
-const STATUS_AT: usize = 0x0290;
+const REQUEST_AT: usize = 0x0300;
+const STATUS_AT: usize = 0x0310;
 const RECORD_VERSION: u8 = 1;
 const GENERATION_AT: usize = 6;
 const SETTINGS_VERDICT: usize = 12;
@@ -232,7 +232,7 @@ fn record(kind: u8, generation: u16, body: &[u8]) -> Vec<u8> {
     let mut bytes = vec![b'D', b'B', b'4', kind, RECORD_VERSION, body.len() as u8];
     bytes.extend(generation.to_be_bytes());
     bytes.extend(body);
-    let crc = dali2rust_button_core::crc::crc16(&bytes);
+    let crc = dali2rust_button_record::bank::crc16(&bytes);
     bytes.extend(crc.to_be_bytes());
     bytes
 }

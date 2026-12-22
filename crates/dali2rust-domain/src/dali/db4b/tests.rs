@@ -13,13 +13,13 @@ fn crc16_matches_both_vectors_of_the_standard() {
 }
 
 #[test]
-fn the_record_ends_the_bank_at_0x83() {
-    assert_eq!(LAST_LOCATION, 0x83);
+fn the_record_ends_the_bank_at_0xfb() {
+    assert_eq!(SETTINGS_LAST, 0xFB);
 }
 
 #[test]
 fn a_header_reads_back_what_the_button_shows() {
-    let bytes = [0x83, 0, 0xFF, 1, 0x01, 0x07, 0xAB, 0xCD];
+    let bytes = [0xFB, 0, 0xFF, 2, 0x01, 0x07, 0xAB, 0xCD];
     assert_eq!(SettingsHeader::parse(&bytes), Some(APPLIED));
     assert_eq!(APPLIED.to_bytes(), bytes);
 }
@@ -35,7 +35,7 @@ fn every_state_the_button_names_is_told_apart_from_one_nobody_read() {
 #[test]
 fn another_length_or_format_is_not_this_contract() {
     let ours = APPLIED.to_bytes();
-    for (location, value) in [(0, 0x82), (3, 0), (3, 2)] {
+    for (location, value) in [(0, 0xFA), (0, 0x83), (3, 1), (3, 3)] {
         let mut other = ours;
         other[location] = value;
         assert_eq!(SettingsHeader::parse(&other), None, "location {location} = {value}");

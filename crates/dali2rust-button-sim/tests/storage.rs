@@ -1,5 +1,5 @@
 use dali2rust_button_sim::bus::Bus;
-use dali2rust_button_sim::image::{Image, FACTORY_KEY};
+use dali2rust_button_sim::image::Image;
 
 const PAGES: usize = 3;
 const PAGE_WORDS: usize = 32;
@@ -28,7 +28,7 @@ fn a_block_is_stored_within_the_limit() {
     bus.add_button(&Image::new([1, 0], PAGES, true));
     bus.run_for(START_US);
     bus.start_transfer(0x7F);
-    let blocks = Image::new([2, 0], PAGES, true).package(FACTORY_KEY);
+    let blocks = Image::new([2, 0], PAGES, true).package();
     for (number, block) in blocks.iter().enumerate() {
         bus.send_block_data(number, block);
         if number > 0 {

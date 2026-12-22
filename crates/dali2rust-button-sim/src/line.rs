@@ -11,6 +11,7 @@ const POWER_DOWN_US: u64 = 45_000;
 pub enum Speaker {
     Supply,
     Controller,
+    Member(usize),
     Gear(usize),
     Button(usize),
 }

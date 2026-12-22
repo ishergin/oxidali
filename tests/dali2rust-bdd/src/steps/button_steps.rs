@@ -1,12 +1,16 @@
 use std::collections::BTreeMap;
 
 use cucumber::{given, then, when};
+use dali2rust_button_record::bank::{COMMIT, COMMIT_AT, SETTINGS_AT, SETTINGS_BANK};
+use dali2rust_button_record::settings::KEYS;
+use dali2rust_button_record::{Condition, Gesture, PortMode, Source, Step, Target, Turn};
 use dali2rust_button_sim::bus::Bus;
 use dali2rust_button_sim::controller::Answer;
-use dali2rust_button_sim::image::{Image, FACTORY_KEY, STRANGER_KEY};
+use dali2rust_button_sim::image::Image;
 use dali2rust_button_sim::line::{Heard, Speaker};
 use dali2rust_button_sim::phone::Outcome;
 
+use super::button_plan::{Mapping, Plan};
 use crate::DaliWorld;
 
 const MILLISECOND: u64 = 1_000;
@@ -14,9 +18,9 @@ pub(super) const SECOND: u64 = 1_000 * MILLISECOND;
 // IEC 62386-101 Table 22
 const TRANSACTION_GAP: std::ops::RangeInclusive<u64> = 13_500..=14_700;
 const FORWARD_16: u8 = 16;
+const BACKWARD: u8 = 8;
 const START: u64 = SECOND;
 const REST: u64 = SECOND;
-const KEYS: usize = 4;
 const BLINK_SAMPLE: u64 = 100 * MILLISECOND;
 const BLINK_SAMPLES: usize = 20;
 const FACTORY_VERSION: [u8; 2] = [1, 0];
@@ -24,25 +28,6 @@ const IMAGE_PAGES: usize = 4;
 
 const DEVICE: u8 = 0xFE;
 const UNADDRESSED: u8 = 0xFD;
-const SETTINGS_BANK: u8 = 2;
-const SETTINGS_AT: u8 = 0x10;
-const FLAGS_AT: u8 = 0x11;
-const LEVEL_CHECK_AT: u8 = 0x14;
-const ACTIONS_AT: u8 = 0x18;
-const COMMIT_AT: u8 = 0x08;
-const COMMIT: u8 = 0xA5;
-pub(super) const GESTURES: u8 = 9;
-const ACTION_BYTES: u8 = 3;
-pub(super) const SHORT: u8 = 2;
-const LONG_START: u8 = 4;
-const LONG_REPEAT: u8 = 5;
-pub(super) const GROUP_TARGET: u8 = 0x40;
-pub(super) const TOGGLE: u8 = 6;
-const DIM_ALTERNATE: u8 = 9;
-const DIM_UP: u8 = 7;
-const DIM_DOWN: u8 = 8;
-const CLOCKWISE: u8 = 0;
-const COUNTER_CLOCKWISE: u8 = 1;
 const EVERY: u8 = 0x7F;
 const LAMP_FRAME_TEXT: usize = 5;
 const SET_EVENT_FILTER: u8 = 0x68;
@@ -56,6 +41,7 @@ const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
 pub struct ButtonRig {
     pub(super) bus: Bus,
     addresses: BTreeMap<u8, usize>,
+    plans: BTreeMap<u8, Plan>,
     supervision: Option<u64>,
     supervised_at: u64,
     checked: usize,
@@ -63,7 +49,6 @@ pub struct ButtonRig {
     reading: (u8, Vec<Answer>),
     written: Vec<Answer>,
     pub(super) firmware: Image,
-    pub(super) key: &'static [u8],
     faults: Vec<usize>,
     pub(super) told: Option<Outcome>,
     pub(super) unanswered: Option<usize>,
@@ -74,6 +59,7 @@ impl ButtonRig {
         Self {
             bus: Bus::default(),
             addresses: BTreeMap::new(),
+            plans: BTreeMap::new(),
             supervision: None,
             supervised_at: 0,
             checked: 0,
@@ -81,7 +67,6 @@ impl ButtonRig {
             reading: (0, Vec::new()),
             written: Vec::new(),
             firmware: Image::new([2, 0], IMAGE_PAGES, true),
-            key: FACTORY_KEY,
             faults: Vec::new(),
             told: None,
             unanswered: None,
@@ -135,9 +120,12 @@ impl ButtonRig {
         self.bus.run_for(REST);
     }
 
-    fn map_action(&mut self, address: u8, key: u8, gesture: u8, action: [u8; 3]) {
-        let at = ACTIONS_AT + ((key - 1) * GESTURES + gesture) * ACTION_BYTES;
-        self.write_settings(address, at, &action);
+    fn plan(&mut self, address: u8, change: impl FnOnce(&mut Plan)) {
+        let plan = self.plans.entry(address).or_default();
+        change(plan);
+        let bytes = plan.record();
+        self.write_settings(address, SETTINGS_AT, &bytes);
+        self.commit_settings(address);
     }
 
     fn lose_power(&mut self, duration: u64) {
@@ -162,7 +150,7 @@ impl ButtonRig {
 
     fn transfer_until(&mut self, address: u8, last: usize) {
         assert_ne!(self.bus.start_transfer(address), Answer::None, "the transfer starts");
-        for (number, block) in self.firmware.package(self.key).iter().enumerate().take(last + 1) {
+        for (number, block) in self.firmware.package().iter().enumerate().take(last + 1) {
             assert!(self.bus.send_block(number, block));
         }
         assert!(self.bus.transfer_runs());
@@ -188,7 +176,7 @@ impl ButtonRig {
     fn transfer(&mut self, address: u8, damaged: Option<usize>) {
         assert_ne!(self.bus.start_transfer(address), Answer::None, "the transfer starts");
         self.faults.clear();
-        for (number, mut block) in self.firmware.package(self.key).into_iter().enumerate() {
+        for (number, mut block) in self.firmware.package().into_iter().enumerate() {
             if damaged == Some(number) {
                 block[20] ^= 0x10;
             }
@@ -226,7 +214,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -292,28 +280,13 @@ async fn supervise(world: &mut DaliWorld, seconds: u64) {
     rig.supervised_at = rig.bus.now;
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-060 BTN-061
-#[given(regex = r"^the controller falls silent for (\d+) seconds$")]
-#[when(regex = r"^the controller falls silent for (\d+) seconds$")]
-async fn controller_silent(world: &mut DaliWorld, seconds: u64) {
-    let rig = rig(world);
-    rig.supervision = None;
-    rig.run(seconds * SECOND);
-}
-
-// BTN-015 BTN-020 BTN-043 BTN-053 BTN-057 BTN-063
+// BTN-015 BTN-020 BTN-043 BTN-053 BTN-057 BTN-063 BTN-072
 #[when(regex = r"^(\d+) seconds pass$")]
 async fn time_passes(world: &mut DaliWorld, seconds: u64) {
     rig(world).run(seconds * SECOND);
 }
 
-// BTN-021
-#[when(regex = r"^the controller queries button (\d+) once$")]
-async fn query_once(world: &mut DaliWorld, address: u8) {
-    rig(world).bus.device_query(address, 0x30);
-}
-
-// BTN-001 BTN-002 BTN-003 BTN-005 BTN-007 BTN-008 BTN-009 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-027 BTN-028 BTN-060 BTN-061
+// BTN-001 BTN-002 BTN-003 BTN-005 BTN-007 BTN-008 BTN-009 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-027 BTN-028 BTN-060 BTN-061 BTN-070 BTN-071 BTN-072 BTN-073
 #[when(regex = r"^key (\d) of button (\d+) is held for (\d+) ms$")]
 async fn hold_key(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
     rig(world).press(&[address], key, duration * MILLISECOND);
@@ -353,7 +326,7 @@ async fn double_time(world: &mut DaliWorld, key: u8, address: u8, duration: u64)
     rig.configure(address, key - 1, SET_DOUBLE_TIMER, (duration / DOUBLE_UNIT_MS) as u8);
 }
 
-// BTN-008
+// BTN-008 BTN-074
 #[when(regex = r"^key (\d) of button (\d+) is pressed twice (\d+) ms apart$")]
 async fn press_twice(world: &mut DaliWorld, key: u8, address: u8, apart: u64) {
     let rig = rig(world);
@@ -369,11 +342,12 @@ async fn press_twice(world: &mut DaliWorld, key: u8, address: u8, apart: u64) {
 // BTN-026
 #[given(regex = r"^the encoder of button (\d+) dims group (\d+)$")]
 async fn encoder_dims(world: &mut DaliWorld, address: u8, group: u8) {
-    let rig = rig(world);
-    for (turn, verb) in [(CLOCKWISE, DIM_UP), (COUNTER_CLOCKWISE, DIM_DOWN)] {
-        rig.map_action(address, 1, turn, [GROUP_TARGET + group, verb, 0]);
-    }
-    rig.commit_settings(address);
+    let lamps = Target::Group(group);
+    let turn = |turn, lit, dark| Mapping::new(0, Source::Knob(turn), Condition::Lamp(lamps), &[lit], &[dark]);
+    rig(world).plan(address, |plan| {
+        plan.map(turn(Turn::Clockwise, Step::StepUp(lamps), Step::OnAndStepUp(lamps)));
+        plan.map(turn(Turn::CounterClockwise, Step::StepDown(lamps), Step::StepDown(lamps)));
+    });
 }
 
 // BTN-006 BTN-026
@@ -390,10 +364,16 @@ async fn turn(world: &mut DaliWorld, address: u8, detents: usize, duration: u64)
     rig.run(REST);
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-005 BTN-008 BTN-009 BTN-015 BTN-020 BTN-021 BTN-022 BTN-024 BTN-060 BTN-061
+// BTN-001 BTN-002 BTN-003 BTN-005 BTN-008 BTN-009 BTN-015 BTN-020 BTN-021 BTN-022 BTN-024 BTN-060 BTN-061 BTN-070 BTN-071 BTN-072 BTN-074
 #[then(regex = r#"^the buttons send exactly "([^"]+)"$"#)]
 async fn send_exactly(world: &mut DaliWorld, expected: String) {
     assert_eq!(rig(world).take_button_frames(), frames(&expected));
+}
+
+// BTN-071
+#[when("the buttons have sent what they had to send")]
+async fn forget_sent(world: &mut DaliWorld) {
+    rig(world).take_button_frames();
 }
 
 // BTN-005 BTN-009 BTN-020 BTN-027
@@ -409,7 +389,7 @@ async fn send_last(world: &mut DaliWorld, expected: String) {
     assert!(sent.ends_with(&expected), "{sent:?}");
 }
 
-// BTN-025 BTN-026
+// BTN-025 BTN-026 BTN-073
 #[then(regex = r#"^the lamp commands from the buttons are "([^"]+)"$"#)]
 async fn lamp_commands(world: &mut DaliWorld, expected: String) {
     let mut sent = rig(world).take_button_frames();
@@ -417,7 +397,7 @@ async fn lamp_commands(world: &mut DaliWorld, expected: String) {
     assert_eq!(sent, frames(&expected));
 }
 
-// BTN-028
+// BTN-028 BTN-073
 #[then(regex = r#"^the button sends "([^"]+)" as a transaction with "([^"]+)"$"#)]
 async fn one_transaction(world: &mut DaliWorld, last: String, first: String) {
     let heard = &rig(world).bus.heard;
@@ -425,10 +405,10 @@ async fn one_transaction(world: &mut DaliWorld, last: String, first: String) {
         let data = u32::from_str_radix(&expected.replace(' ', ""), 16).expect("hexadecimal bytes");
         move |frame: &&Heard| frame.frame == Some((data, FORWARD_16))
     };
-    let query = heard.iter().find(is(&first)).expect("the first frame");
-    let command = heard.iter().find(is(&last)).expect("the last frame");
-    let gap = command.start - query.end;
-    assert!(TRANSACTION_GAP.contains(&gap), "{gap} us");
+    let opened = heard.iter().position(|frame| is(&first)(&frame)).expect("the first frame");
+    let command = heard[opened + 1..].iter().find(|frame| !matches!(frame.frame, None | Some((_, BACKWARD))));
+    let command = command.filter(is(&last)).expect("the last frame follows the first");
+    assert!(TRANSACTION_GAP.contains(&command.idle_before), "{} us", command.idle_before);
 }
 
 // BTN-004
@@ -575,17 +555,13 @@ async fn instances(world: &mut DaliWorld, address: u8, count: u8) {
 // BTN-006 BTN-026
 #[given(regex = r"^button (\d+) is configured with port mode (\d)$")]
 async fn port_mode(world: &mut DaliWorld, address: u8, mode: u8) {
-    let rig = rig(world);
-    rig.write_settings(address, SETTINGS_AT, &[mode]);
-    rig.commit_settings(address);
+    rig(world).plan(address, |plan| plan.mode = PortMode::from_byte(mode).expect("a port mode"));
 }
 
 // BTN-040 BTN-041 BTN-042 BTN-043
 #[given(regex = r"^button (\d+) has indicators fitted$")]
 async fn indicators(world: &mut DaliWorld, address: u8) {
-    let rig = rig(world);
-    rig.write_settings(address, FLAGS_AT, &[1]);
-    rig.commit_settings(address);
+    rig(world).plan(address, |plan| plan.indicators = true);
 }
 
 // BTN-041
@@ -628,7 +604,7 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
 #[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);
@@ -639,26 +615,61 @@ async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
-#[given(regex = r"^key (\d) of button (\d+) toggles group (\d+) with a level check$")]
-async fn toggles(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
-    let rig = rig(world);
-    rig.map_action(address, key, SHORT, [GROUP_TARGET + group, TOGGLE, 0]);
-    rig.write_settings(address, LEVEL_CHECK_AT, &[1 << (key - 1)]);
-    rig.commit_settings(address);
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+#[given(regex = r"^button (\d+) asks the controllers of device group (\d+)$")]
+async fn asks_group(world: &mut DaliWorld, address: u8, group: u8) {
+    rig(world).plan(address, |plan| plan.group = Some(group));
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
+// BTN-020 BTN-070 BTN-071
+#[given(regex = r"^(\d) controllers? belongs? to device group (\d+)$")]
+#[when(regex = r"^(\d) controllers? belongs? to device group (\d+)$")]
+async fn controllers_present(world: &mut DaliWorld, count: usize, group: u8) {
+    rig(world).bus.controllers = vec![group; count];
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
+#[given(regex = r"^key (\d) of button (\d+) toggles group (\d+)$")]
+async fn toggles(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
+    rig(world).plan(address, |plan| plan.map(Mapping::toggle(key - 1, Target::Group(group))));
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074
 #[given(regex = r"^key (\d) of button (\d+) dims group (\d+) in alternating directions$")]
 async fn dims(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
-    let rig = rig(world);
-    for gesture in [LONG_START, LONG_REPEAT] {
-        rig.map_action(address, key, gesture, [GROUP_TARGET + group, DIM_ALTERNATE, 0]);
-    }
-    rig.commit_settings(address);
+    let lamps = Target::Group(group);
+    let (source, dim) = (Source::Key(Gesture::LongStart), [Step::DimAlternate(lamps)]);
+    let hold = Mapping::new(key - 1, source, Condition::Lamp(lamps), &dim, &dim).repeating();
+    rig(world).plan(address, |plan| plan.map(hold));
 }
 
-// BTN-022 BTN-023 BTN-025
+// BTN-072
+#[given(regex = r"^key (\d) of button (\d+) switches group (\d+) on and (\d+) ms later off$")]
+async fn staircase(world: &mut DaliWorld, key: u8, address: u8, group: u8, pause: u16) {
+    let lamps = Target::Group(group);
+    let steps = [Step::Max(lamps), Step::Pause(pause), Step::Off(lamps)];
+    let list = Mapping::new(key - 1, Source::Key(Gesture::Short), Condition::Always, &steps, &[]);
+    rig(world).plan(address, |plan| plan.map(list));
+}
+
+// BTN-073
+#[given(regex = r"^key (\d) of button (\d+) sets group (\d+) to (\d+) mirek at level (\d+)$")]
+async fn white(world: &mut DaliWorld, key: u8, address: u8, group: u8, mirek: u16, level: u8) {
+    let lamps = Target::Group(group);
+    let steps = [Step::Temperature(lamps, mirek), Step::Level(lamps, level)];
+    let list = Mapping::new(key - 1, Source::Key(Gesture::Short), Condition::Always, &steps, &[]);
+    rig(world).plan(address, |plan| plan.map(list));
+}
+
+// BTN-074
+#[given(regex = r"^two presses of key (\d) of button (\d+) switch group (\d+) to the maximum$")]
+async fn double_maximum(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
+    let steps = [Step::Max(Target::Group(group))];
+    let list = Mapping::new(key - 1, Source::Key(Gesture::Double), Condition::Always, &steps, &[]);
+    rig(world).plan(address, |plan| plan.map(list));
+}
+
+// BTN-022 BTN-023 BTN-025 BTN-028
 #[given(regex = r"^lamps (\d+) and (\d+) are on$")]
 async fn lamps_on(world: &mut DaliWorld, one: u8, two: u8) {
     let rig = rig(world);
@@ -668,7 +679,7 @@ async fn lamps_on(world: &mut DaliWorld, one: u8, two: u8) {
     }
 }
 
-// BTN-022 BTN-023 BTN-025
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-025 BTN-071 BTN-072
 #[then(regex = r"^lamps (\d+) and (\d+) are (on|off)$")]
 async fn lamps_are(world: &mut DaliWorld, one: u8, two: u8, state: String) {
     for lamp in [one, two] {
@@ -677,17 +688,17 @@ async fn lamps_are(world: &mut DaliWorld, one: u8, two: u8, state: String) {
 }
 
 // BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-064 BTN-065 BTN-066
-#[given(regex = r#"^firmware "(\d+)\.(\d+)" signed for the button$"#)]
+#[given(regex = r#"^firmware "(\d+)\.(\d+)" for the button$"#)]
 async fn firmware(world: &mut DaliWorld, major: u8, minor: u8) {
     let rig = rig(world);
     rig.firmware = Image::new([major, minor], IMAGE_PAGES, true);
-    rig.key = FACTORY_KEY;
 }
 
 // BTN-052 BTN-065
-#[given("the firmware is signed by a stranger")]
-async fn foreign_signature(world: &mut DaliWorld) {
-    rig(world).key = STRANGER_KEY;
+#[given("the firmware does not match its own checksum")]
+async fn damaged_firmware(world: &mut DaliWorld) {
+    let rig = rig(world);
+    rig.firmware = rig.firmware.clone().damaged();
 }
 
 // BTN-053
@@ -736,7 +747,7 @@ async fn one_faulty(world: &mut DaliWorld, block: usize) {
 #[when(regex = r"^the controller sends block (\d+) again and finishes$")]
 async fn resend(world: &mut DaliWorld, block: usize) {
     let rig = rig(world);
-    let blocks = rig.firmware.package(rig.key);
+    let blocks = rig.firmware.package();
     assert_eq!(rig.bus.finish_transfer(), Answer::Byte(0xFF), "a block is missing");
     assert!(rig.bus.send_block(block, &blocks[block]));
     assert_eq!(rig.bus.finish_transfer(), Answer::None);

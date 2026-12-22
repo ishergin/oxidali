@@ -1,25 +1,14 @@
 use cucumber::{given, then, when};
+use dali2rust_button_record::{Settings, Target};
 use dali2rust_button_sim::phone::{Outcome, Phone};
-use dali2rust_button_sim::tag::{Tag, Verdict, SETTINGS_BYTES};
+use dali2rust_button_sim::tag::{Tag, Verdict};
 
-use super::button_steps::{rig, ButtonRig, GROUP_TARGET, SECOND, SHORT, TOGGLE};
+use super::button_plan::{Mapping, Plan};
+use super::button_steps::{rig, ButtonRig, SECOND};
 use crate::DaliWorld;
 
 const GENERATION: u16 = 0x0107;
-const LOSS_TIMEOUT_S: u8 = 30;
-const RETURN_QUERIES: u8 = 2;
-const TRANSITIONS: u8 = 4;
-const ACTIONS: usize = 8;
-const ACTION_BYTES: usize = 3;
 const RESTART_US: u64 = 5 * SECOND;
-
-fn factory_settings() -> [u8; SETTINGS_BYTES] {
-    let mut settings = [0; SETTINGS_BYTES];
-    settings[2] = LOSS_TIMEOUT_S;
-    settings[3] = RETURN_QUERIES;
-    settings[6] = TRANSITIONS;
-    settings
-}
 
 fn phone(rig: &mut ButtonRig, address: u8) -> Phone<'_> {
     let button = rig.at(address);
@@ -46,16 +35,18 @@ async fn open_tag(world: &mut DaliWorld, address: u8) {
 // BTN-060 BTN-061 BTN-063
 #[when(regex = r"^a phone writes to the tag of button (\d+) that key (\d) toggles group (\d+)$")]
 async fn phone_maps(world: &mut DaliWorld, address: u8, key: u8, group: u8) {
-    let mut settings = factory_settings();
-    let at = ACTIONS + usize::from((key - 1) * super::button_steps::GESTURES + SHORT) * ACTION_BYTES;
-    settings[at..][..2].copy_from_slice(&[GROUP_TARGET + group, TOGGLE]);
+    let mut plan = Plan::default();
+    plan.map(Mapping::toggle(key - 1, Target::Group(group)));
+    let mut settings = *Settings::DEFAULT.bytes();
+    let record = plan.record();
+    settings[..record.len()].copy_from_slice(&record);
     phone(rig(world), address).tag().leave_settings(GENERATION, &settings);
 }
 
 // BTN-062
 #[when(regex = r"^a phone writes settings with the unknown port mode (\d+) to the tag of button (\d+)$")]
 async fn phone_writes_nonsense(world: &mut DaliWorld, mode: u8, address: u8) {
-    let mut settings = factory_settings();
+    let mut settings = *Settings::DEFAULT.bytes();
     settings[0] = mode;
     phone(rig(world), address).tag().leave_settings(GENERATION, &settings);
 }
@@ -76,7 +67,7 @@ async fn phone_reads(world: &mut DaliWorld, expected: String, address: u8) {
 #[when(regex = r"^a phone sends the firmware to button (\d+) and installs it$")]
 async fn phone_installs(world: &mut DaliWorld, address: u8) {
     let rig = rig(world);
-    let blocks = rig.firmware.package(rig.key);
+    let blocks = rig.firmware.package();
     let mut phone = phone(rig, address);
     phone.open_mailbox(GENERATION);
     phone.send_blocks(&blocks);
@@ -95,7 +86,7 @@ async fn phone_told(world: &mut DaliWorld, expected: String) {
 #[when(regex = r"^a phone sends the firmware to button (\d+) while the controller queries it$")]
 async fn phone_sends_under_queries(world: &mut DaliWorld, address: u8) {
     let rig = rig(world);
-    let blocks = rig.firmware.package(rig.key);
+    let blocks = rig.firmware.package();
     let button = rig.at(address);
     let mut phone = Phone::at(&mut rig.bus, button, Some(address));
     phone.open_mailbox(GENERATION);

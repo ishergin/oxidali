@@ -10,10 +10,10 @@
 #endif
 
 enum {
-    NDEF_END = 508, SETTINGS = 0x200, REQUEST = 0x280, STATUS = 0x290, ROW = 16, BLOCK = 4,
+    NDEF_END = 508, SETTINGS = 0x200, REQUEST = 0x300, STATUS = 0x310, ROW = 16, BLOCK = 4,
     EH_CTRL = 0x2002, RF_MNGT = 0x2003, SESSION = 0x2004, MB_CTRL = 0x2006, MAILBOX = 0x2008,
     PASSWORD = 0x900, PROGRAMMING_US = 5500, LOOP_US = 50, AT_ONCE_US = 200, KEY_POLL_US = 4000, SECOND = 1000000,
-    HEADER = 8, SETTINGS_RECORD = HEADER + NFC_SETTINGS_BYTES + 2, REQUEST_RECORD = HEADER + 2,
+    HEADER = 8, SETTINGS_RECORD = HEADER + NFC_SETTINGS_BYTES + 2, SETTINGS_ROOM = 256, REQUEST_RECORD = HEADER + 2,
     OUTCOME_ACCEPTED = 1, OUTCOME_REFUSED = 2, OUTCOME_UNPROTECTED = 3, GUARDED = 0x80,
     MB_EN = 1, HOST_PUT = 2, RF_PUT = 4, FIRST_BLOCK = 61, OTHER_BLOCK = 145
 };
@@ -353,8 +353,8 @@ static void header(uint8_t *record, char kind, uint8_t length, unsigned generati
     memcpy(record, start, sizeof start);
 }
 
-static void settings_record(uint8_t record[128], unsigned generation, uint8_t seed) {
-    memset(record, 0, 128);
+static void settings_record(uint8_t record[SETTINGS_ROOM], unsigned generation, uint8_t seed) {
+    memset(record, 0, SETTINGS_ROOM);
     header(record, 'S', NFC_SETTINGS_BYTES, generation);
     for (unsigned i = 0; i < NFC_SETTINGS_BYTES; ++i) record[HEADER + i] = (uint8_t)(seed + 3 * i);
     seal(record, NFC_SETTINGS_BYTES);
@@ -474,7 +474,7 @@ static void guarded_bench(void) {
 }
 
 static void write_settings(unsigned generation, uint8_t seed) {
-    uint8_t record[128];
+    uint8_t record[SETTINGS_ROOM];
     settings_record(record, generation, seed);
     assert(rf_write(SETTINGS, record, sizeof record));
 }
@@ -544,8 +544,8 @@ static void refused_settings_are_reported(void) {
     assert(settings_seen == 0 && status_writes == 1);
 }
 
-static void damaged_header_is_ignored(const uint8_t good[128], unsigned index) {
-    uint8_t bad[128];
+static void damaged_header_is_ignored(const uint8_t good[SETTINGS_ROOM], unsigned index) {
+    uint8_t bad[SETTINGS_ROOM];
     memcpy(bad, good, sizeof bad);
     ++bad[index];
     seal(bad, NFC_SETTINGS_BYTES);
@@ -555,7 +555,7 @@ static void damaged_header_is_ignored(const uint8_t good[128], unsigned index) {
 
 static void corrupt_settings_are_ignored(void) {
     guarded_bench();
-    uint8_t good[128], bad[128];
+    uint8_t good[SETTINGS_ROOM], bad[SETTINGS_ROOM];
     settings_record(good, 77, 9);
     for (unsigned bit = 0; bit < SETTINGS_RECORD * 8; ++bit) {
         memcpy(bad, good, sizeof bad);
@@ -571,11 +571,11 @@ static void corrupt_settings_are_ignored(void) {
 }
 
 static void torn_settings_are_never_applied(void) {
-    for (unsigned blocks = 1; blocks < 32; ++blocks) {
+    for (unsigned blocks = 1; blocks < (SETTINGS_RECORD + BLOCK - 1) / BLOCK; ++blocks) {
         guarded_bench();
         write_settings(1, 1);
         rest_quietly(SECOND);
-        uint8_t next[128];
+        uint8_t next[SETTINGS_ROOM];
         settings_record(next, 2, 101);
         assert(rf_write(SETTINGS, next, blocks * BLOCK));
         rest_quietly(SECOND);
@@ -588,10 +588,10 @@ static void torn_settings_are_never_applied(void) {
 
 static void slow_phone_gets_one_look(void) {
     guarded_bench();
-    uint8_t record[128];
+    uint8_t record[SETTINGS_ROOM];
     settings_record(record, 4, 4);
     unsigned before = transfers;
-    for (unsigned i = 0; i < 32; ++i) {
+    for (unsigned i = 0; i < (SETTINGS_RECORD + BLOCK - 1) / BLOCK; ++i) {
         assert(transfers == before && !powered);
         assert(rf_write(SETTINGS + i * BLOCK, record + i * BLOCK, BLOCK));
         run(30000);
@@ -625,7 +625,7 @@ static void open_tag_is_reported_and_refused(void) {
 static void strangers_cannot_write(void) {
     guarded_bench();
     rf_session = false;
-    uint8_t record[128];
+    uint8_t record[SETTINGS_ROOM];
     settings_record(record, 1, 1);
     assert(!rf_write(SETTINGS, record, sizeof record));
     rest_quietly(SECOND);
@@ -677,7 +677,7 @@ static void damaged_status_is_not_believed(void) {
 
 static void zero_key_is_still_news(void) {
     guarded_bench();
-    uint8_t record[128];
+    uint8_t record[SETTINGS_ROOM];
     settings_record(record, 0, 1);
     for (unsigned i = 0; i < 0x10000; ++i) {
         record[HEADER] = (uint8_t)i;

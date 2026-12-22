@@ -2,16 +2,12 @@ import argparse
 import datetime
 import secrets
 import struct
-import subprocess
 import sys
-import tempfile
 import zlib
 from pathlib import Path
 
-REPOSITORY = Path(__file__).resolve().parents[4]
 PAGE_BYTES = 128
 SLOT_PAGES = 736
-SIGNATURE_PAGES = 1
 IMAGE_PAGES_MIN = 2
 IMAGE_ADDRESS = 0x08001000
 MAGIC = b"DB4B"
@@ -25,8 +21,6 @@ ELF_PROGRAM = struct.Struct("<8I")
 ELF_SECTION = struct.Struct("<10I")
 ELF_CLASS_32, ELF_LITTLE_ENDIAN, ELF_ARM, ELF_LOAD = 1, 1, 40, 1
 SECTION_NO_BITS, SECTION_ALLOCATED = 8, 2
-P256_PREFIX = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
-COORDINATE_BYTES = 32
 CRC16_REFLECTED, CRC16_SEED = 0xA001, 0xFFFF
 INFORMATION_BYTES = 0x3D
 DEVICE_KEY = b"DB4B\x01\x01" + bytes(10)
@@ -94,55 +88,14 @@ def finalise(raw, firmware, hardware):
     if raw[HEADER_OFFSET:HEADER_OFFSET + len(MAGIC)] != MAGIC or len(raw) <= HEADER_END:
         raise PackageError(f"the image reserves no header at 0x{HEADER_OFFSET:x}")
     pages = max(IMAGE_PAGES_MIN, -(-len(raw) // PAGE_BYTES))
-    if pages + SIGNATURE_PAGES > SLOT_PAGES:
-        raise PackageError(f"{pages} pages and the signature exceed the {SLOT_PAGES} pages of a slot")
+    if pages > SLOT_PAGES:
+        raise PackageError(f"{pages} pages exceed the {SLOT_PAGES} pages of a slot")
     image = bytearray(raw.ljust(pages * PAGE_BYTES, b"\0"))
     check_vectors(image)
     HEADER.pack_into(image, HEADER_OFFSET, MAGIC, len(image), firmware, *hardware, 0)
     crc = zlib.crc32(image[HEADER_END:], zlib.crc32(image[:CRC_AT]))
     image[CRC_AT:HEADER_END] = struct.pack("<I", crc)
     return bytes(image)
-
-
-def openssl(*arguments):
-    try:
-        result = subprocess.run(["openssl", *map(str, arguments)], capture_output=True)
-    except FileNotFoundError:
-        raise PackageError("the openssl command is missing") from None
-    if result.returncode:
-        raise PackageError("openssl: " + result.stderr.decode(errors="replace").strip())
-    return result.stdout
-
-
-def public_key(key):
-    encoded = openssl("ec", "-in", key, "-pubout", "-outform", "DER")
-    if not encoded.startswith(P256_PREFIX) or len(encoded) != len(P256_PREFIX) + 2 * COORDINATE_BYTES:
-        raise PackageError(f"{key} is not a P-256 key")
-    return encoded[len(P256_PREFIX):]
-
-
-def der_integer(data, at):
-    if data[at] != 0x02:
-        raise PackageError("openssl returned an unexpected signature encoding")
-    end = at + 2 + data[at + 1]
-    return int.from_bytes(data[at + 2:end], "big").to_bytes(COORDINATE_BYTES, "big"), end
-
-
-def sign(image, key):
-    public_key(key)
-    with tempfile.TemporaryDirectory() as work:
-        message = Path(work) / "image"
-        message.write_bytes(image)
-        encoded = openssl("dgst", "-sha256", "-sign", key, message)
-    if encoded[0] != 0x30 or encoded[1] != len(encoded) - 2:
-        raise PackageError("openssl returned an unexpected signature encoding")
-    r, at = der_integer(encoded, 2)
-    s, _ = der_integer(encoded, at)
-    return r + s
-
-
-def signed_image(image, key):
-    return image + sign(image, key).ljust(SIGNATURE_PAGES * PAGE_BYTES, b"\0")
 
 
 def sealed(body):
@@ -160,8 +113,8 @@ def data_block(number, page, session):
     return sealed(len(page).to_bytes(2, "big") + session + number.to_bytes(3, "big") + crc16(page) + page)
 
 
-def blocks(signed, gtin, hardware, from_firmware, session):
-    pages = [signed[at:at + PAGE_BYTES] for at in range(0, len(signed), PAGE_BYTES)]
+def blocks(image, gtin, hardware, from_firmware, session):
+    pages = [image[at:at + PAGE_BYTES] for at in range(0, len(image), PAGE_BYTES)]
     yield information_block(len(pages), gtin, hardware, from_firmware, session)
     for number, page in enumerate(pages, 1):
         yield data_block(number, page, session)
@@ -205,11 +158,9 @@ def gtin_number(text):
 
 
 def arguments():
-    parser = argparse.ArgumentParser(description="Finalise, sign and pack a DB4B application")
+    parser = argparse.ArgumentParser(description="Finalise and pack a DB4B application")
     parser.add_argument("application", type=Path, nargs="?", help="linked ELF or raw image")
-    parser.add_argument("--key", type=Path, required=True, help="PEM private key kept outside the repository")
-    parser.add_argument("--print-public-key", action="store_true")
-    parser.add_argument("--image-only", action="store_true", help="write the signed image for wired programming")
+    parser.add_argument("--image-only", action="store_true", help="write the image for wired programming")
     parser.add_argument("--firmware", type=version, help="version of this image, 1.2")
     parser.add_argument("--hardware", type=version_range, help="hardware it runs on, 4.0-4.255")
     parser.add_argument("--from-firmware", type=version_range, default="0.0-255.255", help="versions it replaces")
@@ -218,8 +169,8 @@ def arguments():
     parser.add_argument("--notes", type=Path, help="text of the change log")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    needed = [] if args.print_public_key else ["application", "firmware", "hardware", "out"]
-    needed += [] if args.print_public_key or args.image_only else ["gtin", "notes"]
+    needed = ["application", "firmware", "hardware", "out"]
+    needed += [] if args.image_only else ["gtin", "notes"]
     missing = [name for name in needed if getattr(args, name) is None]
     if missing:
         parser.error("missing " + ", ".join(missing))
@@ -227,20 +178,14 @@ def arguments():
 
 
 def run(args):
-    if REPOSITORY in args.key.resolve().parents:
-        raise PackageError("the private key lies inside the repository")
-    if args.print_public_key:
-        print(",".join(f"0x{byte:02x}" for byte in public_key(args.key)))
-        return
     image = finalise(load_image(args.application), args.firmware, args.hardware)
-    signed = signed_image(image, args.key)
-    content = signed
+    content = image
     if not args.image_only:
         notes = release_notes(args.date, args.firmware, args.gtin, args.hardware, args.notes.read_text())
         session = secrets.token_bytes(SESSION_BYTES)
-        content = update_file(notes, blocks(signed, args.gtin, args.hardware, args.from_firmware, session))
+        content = update_file(notes, blocks(image, args.gtin, args.hardware, args.from_firmware, session))
     args.out.write_bytes(content)
-    print(f"{args.out}: {len(image)} bytes of image, {len(signed) // PAGE_BYTES} pages with the signature")
+    print(f"{args.out}: {len(image)} bytes, {len(image) // PAGE_BYTES} pages")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { NFC_SETTINGS_BYTES = 116, NFC_PASSWORD_BYTES = 8 };
+enum { NFC_SETTINGS_BYTES = 236, NFC_PASSWORD_BYTES = 8 };
 
 typedef enum {
     NFC_IDLE, NFC_BUSY, NFC_OK, NFC_EMPTY, NFC_FORMAT, NFC_RF_ACTIVE,

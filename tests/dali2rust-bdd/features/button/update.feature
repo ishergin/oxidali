@@ -3,10 +3,10 @@ Feature: Firmware reaches a button over the bus and never leaves it without a wo
 
   Background:
     Given a DALI bus with buttons at addresses "5"
-    And firmware "2.0" signed for the button
+    And firmware "2.0" for the button
 
   @id:BTN-050
-  Scenario: A complete signed transfer runs after the restart
+  Scenario: A complete transfer runs after the restart
     When the controller transfers the firmware to button 5
     Then every block is accepted
     When the controller restarts button 5
@@ -21,8 +21,8 @@ Feature: Firmware reaches a button over the bus and never leaves it without a wo
     Then button 5 runs firmware "2.0"
 
   @id:BTN-052
-  Scenario: Firmware with a foreign signature is never started
-    Given the firmware is signed by a stranger
+  Scenario: Firmware damaged before it was packed is never started
+    Given the firmware does not match its own checksum
     When the controller transfers the firmware to button 5
     And the controller restarts button 5
     Then button 5 runs firmware "1.0"
@@ -52,7 +52,7 @@ Feature: Firmware reaches a button over the bus and never leaves it without a wo
   @id:BTN-056
   Scenario: One broadcast transfer updates every button
     Given a DALI bus with buttons at addresses "5, 6"
-    And firmware "2.0" signed for the button
+    And firmware "2.0" for the button
     When the controller transfers the firmware to every button
     Then every block is accepted
     When the controller restarts every button

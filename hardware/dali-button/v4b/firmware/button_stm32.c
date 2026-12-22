@@ -171,9 +171,9 @@ static bool take_check(void) {
     return wanted;
 }
 
-static void finish_check(bool authentic) {
+static void finish_check(bool intact) {
     irq_off();
-    if (wanted_pages == checked_pages) check_result = authentic ? APP_IMAGE_AUTHENTIC : APP_IMAGE_REFUSED;
+    if (wanted_pages == checked_pages) check_result = intact ? APP_IMAGE_INTACT : APP_IMAGE_REFUSED;
     checked_pages = 0;
     irq_on();
 }
@@ -181,8 +181,8 @@ static void finish_check(bool authentic) {
 void button_hw_background(void) {
     for (;;) {
         if (!take_check()) continue;
-        const uint8_t *slot = (const uint8_t *)(uintptr_t)BOOT_OTHER_ADDRESS;
-        finish_check(image_check(slot, checked_pages, image_public_key) == IMAGE_AUTHENTIC);
+        const uint32_t *image = (const uint32_t *)(uintptr_t)BOOT_OTHER_ADDRESS;
+        finish_check(image_check(image, checked_pages) == IMAGE_INTACT);
     }
 }
 

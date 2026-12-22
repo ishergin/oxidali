@@ -1,10 +1,6 @@
-use dali2rust_button_core::crc::{crc16, crc32};
-use dali2rust_button_core::sha256::sha256;
+use dali2rust_button_core::crc::crc32;
 use dali2rust_button_core::update::PAGE_BYTES;
-
-pub const FACTORY_KEY: &[u8] = b"the maker of the button";
-pub const STRANGER_KEY: &[u8] = b"somebody else";
-pub const PUBLIC_KEY: &[u8] = FACTORY_KEY;
+use dali2rust_button_record::bank::crc16;
 
 const PAGE_WORDS: usize = PAGE_BYTES / 4;
 const HEADER_AT: usize = 48;
@@ -16,7 +12,6 @@ const CODE_AT: usize = HEADER_AT + 5;
 const STACK_TOP: u32 = 0x2000_5000;
 const ENTRY: u32 = 0x0800_1101;
 const HANGS: u32 = 0xDEAD_10CC;
-const DIGEST_WORDS: usize = 8;
 
 const SESSION: [u8; 8] = *b"BDD-0001";
 const DEVICE_KEY: [u8; 16] = *b"DB4B\x01\x01\0\0\0\0\0\0\0\0\0\0";
@@ -67,24 +62,15 @@ impl Image {
         slot[CODE_AT] == HANGS
     }
 
-    fn signature(words: &[u32], key: &[u8]) -> [u32; DIGEST_WORDS] {
-        let message: Vec<u8> = key.iter().copied().chain(words.iter().flat_map(|word| word.to_le_bytes())).collect();
-        let digest = sha256(&message);
-        core::array::from_fn(|at| u32::from_le_bytes(core::array::from_fn(|byte| digest[at * 4 + byte])))
+    #[must_use]
+    pub fn damaged(mut self) -> Self {
+        self.words[CRC_AT] ^= 1;
+        self
     }
 
     #[must_use]
-    pub fn authentic(slot: &[u32], pages: usize, key: &[u8]) -> bool {
-        let words = (pages - 1) * PAGE_WORDS;
-        slot[LENGTH_AT] as usize == words * 4 && slot[words..][..DIGEST_WORDS] == Self::signature(&slot[..words], key)
-    }
-
-    #[must_use]
-    pub fn package(&self, key: &[u8]) -> Vec<Vec<u8>> {
-        let mut signed = self.words.clone();
-        signed.extend(Self::signature(&self.words, key));
-        signed.resize(self.words.len() + PAGE_WORDS, 0);
-        let pages = signed.chunks(PAGE_WORDS);
+    pub fn package(&self) -> Vec<Vec<u8>> {
+        let pages = self.words.chunks(PAGE_WORDS);
         let information = self.information(pages.len());
         std::iter::once(information).chain((1..).zip(pages).map(|(number, page)| data_block(number, page))).collect()
     }

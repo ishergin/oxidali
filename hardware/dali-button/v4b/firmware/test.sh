@@ -7,10 +7,13 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 compile() { ${CC:-cc} -std=c11 -O2 -Wall -Wextra -Werror "$@"; }
 rust() { rustc --edition 2021 -O --target "$(rustc -vV | sed -n 's/^host: //p')" "$@"; }
+rust --crate-type rlib --crate-name dali2rust_button_record -o "$out/libdali2rust_button_record.rlib" \
+    "$root/crates/dali2rust-button-record/src/lib.rs"
 rust --crate-type rlib --crate-name dali2rust_button_core -o "$out/libdali2rust_button_core.rlib" \
+    --extern dali2rust_button_record="$out/libdali2rust_button_record.rlib" \
     "$root/crates/dali2rust-button-core/src/lib.rs"
 rust --crate-type staticlib --crate-name dali2rust_button_ffi -o "$out/libbutton.a" \
-    --extern dali2rust_button_core="$out/libdali2rust_button_core.rlib" \
+    -L "$out" --extern dali2rust_button_core="$out/libdali2rust_button_core.rlib" \
     "$root/crates/dali2rust-button-ffi/src/lib.rs"
 
 compile test.c capture.c wire.c store.c app_clock.c -o "$out/test"

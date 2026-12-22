@@ -16,7 +16,6 @@ static const ButtonIdentity identity = {
     .hardware = {DB4B_HARDWARE_MAJOR, DB4B_HARDWARE_MINOR}
 };
 static uint32_t good[SLOT_WORDS], slot[SLOT_WORDS];
-static uint8_t key[IMAGE_KEY_BYTES];
 static uint32_t pages;
 
 static size_t load(const char *directory, const char *name, void *to, size_t room) {
@@ -30,7 +29,7 @@ static size_t load(const char *directory, const char *name, void *to, size_t roo
 }
 
 static ImageResult check(const uint32_t *image, uint32_t count) {
-    return image_check((const uint8_t *)image, count, key);
+    return image_check(image, count);
 }
 
 static ImageResult check_flipped(uint32_t byte, unsigned bit) {
@@ -43,8 +42,8 @@ static void reseal(uint32_t *image) {
     image[IMAGE_CRC_WORD] = boot_crc32(image, image[LENGTH_WORD] / 4, IMAGE_CRC_WORD);
 }
 
-static void test_the_signed_image_is_authentic(void) {
-    assert(check(good, pages) == IMAGE_AUTHENTIC);
+static void test_the_packed_image_is_intact(void) {
+    assert(check(good, pages) == IMAGE_INTACT);
 }
 
 static void test_a_flipped_bit_is_noticed(void) {
@@ -52,18 +51,6 @@ static void test_a_flipped_bit_is_noticed(void) {
     for (uint32_t byte = sizeof(ImageHeader) + IMAGE_HEADER_OFFSET; byte < length; byte += 97)
         assert(check_flipped(byte, byte % 8) == IMAGE_BAD_CRC);
     assert(check_flipped(IMAGE_HEADER_OFFSET, 0) == IMAGE_BAD_HEADER);
-    for (uint32_t byte = 0; byte < IMAGE_SIGNATURE_BYTES; byte += 7)
-        assert(check_flipped(length + byte, byte % 8) == IMAGE_BAD_SIGNATURE);
-}
-
-static void test_a_resealed_change_fails_the_signature(void) {
-    memcpy(slot, good, sizeof(slot));
-    slot[IMAGE_CRC_WORD + 1] ^= 1;
-    reseal(slot);
-    assert(check(slot, pages) == IMAGE_BAD_SIGNATURE);
-    memcpy(slot, good, sizeof(slot));
-    memset((uint8_t *)slot + image_header(slot)->length, 0, IMAGE_SIGNATURE_BYTES);
-    assert(check(slot, pages) == IMAGE_BAD_SIGNATURE);
 }
 
 static void test_a_wrong_length_is_refused(void) {
@@ -71,16 +58,10 @@ static void test_a_wrong_length_is_refused(void) {
     memcpy(slot, good, sizeof(slot));
     slot[LENGTH_WORD] += IMAGE_PAGE_BYTES;
     reseal(slot);
-    assert(check(slot, pages) == IMAGE_WRONG_LENGTH && check(slot, pages + 1) == IMAGE_BAD_SIGNATURE);
+    assert(check(slot, pages) == IMAGE_WRONG_LENGTH);
 }
 
-static void test_other_keys_and_hardware_are_refused(const char *directory) {
-    static const uint8_t zero[IMAGE_KEY_BYTES];
-    uint8_t foreign[IMAGE_KEY_BYTES];
-    assert(load(directory, "foreign.bin", foreign, sizeof(foreign)) == sizeof(foreign));
-    assert(image_check((const uint8_t *)good, pages, foreign) == IMAGE_BAD_SIGNATURE);
-    assert(image_check((const uint8_t *)good, pages, zero) == IMAGE_UPDATES_REFUSED);
-    assert(image_check((const uint8_t *)good, pages, image_public_key) == IMAGE_UPDATES_REFUSED);
+static void test_other_hardware_is_refused(const char *directory) {
     size_t bytes = load(directory, "other-hardware.bin", slot, sizeof(slot));
     assert(check(slot, (uint32_t)bytes / IMAGE_PAGE_BYTES) == IMAGE_WRONG_HARDWARE);
 }
@@ -124,21 +105,19 @@ static void test_the_package_passes_the_receiver(const char *directory) {
     fclose(file);
     assert(button_install(&core) && button_restart(&core) == BUTTON_KEEP_RUNNING);
     assert(button_pages_to_check(&core) == pages && !memcmp(slot, good, sizeof(slot)));
-    button_checked(&core, check(slot, button_pages_to_check(&core)) == IMAGE_AUTHENTIC);
+    button_checked(&core, check(slot, button_pages_to_check(&core)) == IMAGE_INTACT);
     assert(button_restart(&core) == BUTTON_RESTART_NEW);
 }
 
 int main(int count, char **arguments) {
     assert(count == 2);
     const char *directory = arguments[1];
-    pages = (uint32_t)load(directory, "signed.bin", good, sizeof(good)) / IMAGE_PAGE_BYTES;
-    assert(load(directory, "key.bin", key, sizeof(key)) == sizeof(key));
-    test_the_signed_image_is_authentic();
+    pages = (uint32_t)load(directory, "image.bin", good, sizeof(good)) / IMAGE_PAGE_BYTES;
+    test_the_packed_image_is_intact();
     test_a_flipped_bit_is_noticed();
-    test_a_resealed_change_fails_the_signature();
     test_a_wrong_length_is_refused();
-    test_other_keys_and_hardware_are_refused(directory);
+    test_other_hardware_is_refused(directory);
     test_the_package_passes_the_receiver(directory);
-    puts("image signature checks and the package transfer passed");
+    puts("image checks and the package transfer passed");
     return 0;
 }

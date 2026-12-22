@@ -13,7 +13,7 @@ from pathlib import Path
 
 from emulate import HERE, MSI_HZ, Speed, machine, platform_text, renode, speeds, symbols, verify_speed, words
 from emulate_tx import PLATFORM_FIXTURE, ECHO_DELAY_US, device_edges, echo
-from package import HEADER_OFFSET, MAGIC, blocks, finalise, load_image, public_key, signed_image
+from package import HEADER_OFFSET, MAGIC, blocks, finalise, load_image
 
 BOOT_VECTORS, SLOT, OTHER_SLOT = 0x08000000, 0x08001000, 0x08019000
 BOOT_STATE_HIGH, BOOT_STATE_WORDS = 0x08081780, 30
@@ -194,23 +194,13 @@ def verify_answer_delay(results, script, speed):
     return min(delays), max(delays)
 
 
-class Keys:
-    def __init__(self, work):
-        self.own, self.stranger = work / "own.pem", work / "stranger.pem"
-        for key in (self.own, self.stranger):
-            subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key], check=True)
-        self.public = ",".join(f"0x{byte:02x}" for byte in public_key(self.own))
-
-
 def build(work, profile, nfc):
-    keys = Keys(work)
-    environment = {**os.environ, "DB4B_PUBLIC_KEY": keys.public, "DB4B_NFC": str(int(nfc))}
+    environment = {**os.environ, "DB4B_NFC": str(int(nfc))}
     subprocess.run(["sh", HERE / "build.sh", work, profile], env=environment, check=True)
     subprocess.run(["sh", HERE / "build_boot.sh", work], check=True, stdout=subprocess.DEVNULL)
     elf = work / f"db4b-{profile}.elf"
     image = finalise(load_image(elf), FIRMWARE, (HARDWARE, HARDWARE))
-    (work / "application.bin").write_bytes(signed_image(image, keys.own))
-    return keys
+    (work / "application.bin").write_bytes(image)
 
 
 def board(name, trace=None):
@@ -371,11 +361,13 @@ def update_frames(content):
             yield 0xBD000000 | int.from_bytes(block[at:at + 3].ljust(3, b"\0"), "big")
 
 
-def new_firmware(key):
+def new_firmware(damaged):
     raw = bytearray(0x100)
     struct.pack_into("<II", raw, 0, 0x20005000, SLOT + 0xE1)
     raw[HEADER_OFFSET:HEADER_OFFSET + len(MAGIC)] = MAGIC
-    return signed_image(finalise(bytes(raw), NEW_FIRMWARE, (HARDWARE, HARDWARE)), key)
+    image = bytearray(finalise(bytes(raw), NEW_FIRMWARE, (HARDWARE, HARDWARE)))
+    image[-1] ^= damaged
+    return bytes(image)
 
 
 def verify_stack(output):
@@ -385,39 +377,39 @@ def verify_stack(output):
     return STACK_BYTES - unused
 
 
-def update(work, platform, speed, keys, authentic):
+def update(work, platform, speed, intact):
     (work / "platform.repl").write_text(platform_text(platform, speed, PLATFORM_FIXTURE))
-    signed = new_firmware(keys.own if authentic else keys.stranger)
-    content = blocks(signed, GTIN, (HARDWARE, HARDWARE), (bytes(2), b"\xff\xff"), bytes(range(8)))
+    image = new_firmware(not intact)
+    content = blocks(image, GTIN, (HARDWARE, HARDWARE), (bytes(2), b"\xff\xff"), bytes(range(8)))
     data = [(frame, SILENCE) for frame in update_frames(content)]
     commands = ["include @EmulatorEcho.cs", *board("db4b-device-test.elf"), END_OF_PROGRAM, *prepare_bus(speed, False),
                 *play(speed, ASSIGN_ADDRESS_7), *play(speed, [START], 32, 0.06),
                 *play(speed, [STARTED], 32, TRANSFER_READY_SECONDS), *play(speed, data, 32, DATA_SECONDS),
                 *play(speed, AFTER_DATA, 32, 0.06), *play(speed, RESTART, 32, 0.05), *COARSE_TIME, speed.run_for(CHECK_SECONDS)]
-    commands += [f"sysbus ReadDoubleWord 0x{OTHER_SLOT + at:x}" for at in range(0, len(signed), 4)]
+    commands += [f"sysbus ReadDoubleWord 0x{OTHER_SLOT + at:x}" for at in range(0, len(image), 4)]
     commands += [f"sysbus ReadDoubleWord 0x{BOOT_STATE_HIGH + 4 * at:x}" for at in range(BOOT_STATE_WORDS)]
     commands += ['echo "STACK"', f"sysbus ReadBytes 0x{STACK_TOP - STACK_BYTES:x} {STACK_BYTES}"]
     result = renode(work, commands)
-    (work / f"update-{authentic}.log").write_text(result.stdout)
-    verify_update(result, speed, data, signed, authentic)
+    (work / f"update-{intact}.log").write_text(result.stdout)
+    verify_update(result, speed, data, image, intact)
 
 
-def verify_update(result, speed, data, signed, authentic):
+def verify_update(result, speed, data, image, intact):
     script = [*ASSIGN_ADDRESS_7, START, STARTED, *data, *AFTER_DATA, *RESTART]
     actual = words(result.stdout)
-    slot = struct.pack(f"<{len(signed) // 4}I", *actual[:len(signed) // 4])
-    state = actual[len(signed) // 4:]
+    slot = struct.pack(f"<{len(image) // 4}I", *actual[:len(image) // 4])
+    state = actual[len(image) // 4:]
     try:
         assert not result.returncode
         assert not verify_script(heard(result.stdout, speed), script)
-        assert any(state) == authentic, state
-        assert slot == (signed if authentic else bytes(128) + signed[128:]), slot.hex()
+        assert any(state) == intact, state
+        assert slot == (image if intact else bytes(128) + image[128:]), slot.hex()
         stack = verify_stack(result.stdout)
     except (AssertionError, StopIteration) as error:
         raise SystemExit(f"FAIL {speed} update: {error!r}\n{result.stdout[-3000:]}") from error
-    outcome = "is tried after the restart" if authentic else "loses its first page and is never tried"
-    print(f"PASS {speed}: {len(data)} data frames; an image signed by "
-          f"{'the owner' if authentic else 'a stranger'} {outcome}; "
+    outcome = "is tried after the restart" if intact else "loses its first page and is never tried"
+    print(f"PASS {speed}: {len(data)} data frames; "
+          f"{'an intact' if intact else 'a damaged'} image {outcome}; "
           f"the stack took {stack} of {STACK_BYTES} bytes", flush=True)
 
 
@@ -425,7 +417,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", type=Path)
     parser.add_argument("--persistent", action="store_true", help="check the EEPROM across a reset")
-    parser.add_argument("--update", choices=("own", "stranger"), help="transfer a small signed image")
+    parser.add_argument("--update", choices=("intact", "damaged"), help="transfer a small image")
     parser.add_argument("--real", action="store_true", help="run the bench image with its ADC and clock drivers")
     parser.add_argument("--margin", action="store_true", help="run at 3.7888 MHz and 1.804 MIPS")
     parser.add_argument("--save", choices=("low", "cut", "fail"),
@@ -452,7 +444,7 @@ def main():
         for source in ("EmulatorEcho.cs", "load_fixture.cs"):
             shutil.copyfile(HERE / source, work / source)
         profile = "device" if args.real else "device-test"
-        keys = build(work, profile, args.nfc)
+        build(work, profile, args.nfc)
         print(f"IMAGE {profile}: {PROFILES[profile]}", flush=True)
         chosen = [Speed(MARGIN_HZ, MARGIN_MIPS)] if args.margin else speeds(MSI_HZ)[:1 if args.persistent or args.update else None]
         traces = [args.trace.resolve() / "device-talk.trace"] if args.trace else []
@@ -463,7 +455,7 @@ def main():
             if args.persistent:
                 restart(work, args.platform, speed, args.real, args.save)
             elif args.update:
-                update(work, args.platform, speed, keys, args.update == "own")
+                update(work, args.platform, speed, args.update == "intact")
             else:
                 talk(work, args.platform, speed, traces.pop() if traces else None)
 
