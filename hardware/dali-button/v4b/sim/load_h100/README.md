@@ -4,11 +4,15 @@ These measurements cover the previous VOS3, 12 ms ADC-cadence NFC
 qualification. [The current VOS2 and 9 ms no-provisioning qualification](../clock_h100/README.md)
 includes the accepted oscillator-frequency limits and a slower CPU margin case.
 
-This experiment runs the compiled address-0 bench application with
+The recorded files here come from the C build of the firmware, which the
+Rust images replaced. The commands run the Rust `device` image. [Its figures](#rust-image) follow the
+recorded ones.
+
+This experiment runs the `device` image with
 `NFC_PROVISION=1` in Renode 1.17.1. The original virtual-transmit experiment
 uses replacement ADC and reference functions and excludes NFC. Here the production
-`app_clock.c`, `app_store.c`, `nfc.c` and `nfc_stm32.c` all execute,
-along with TIM2, the PendSV wire service, and the foreground loop.
+clock, STORE and tag drivers all execute, along with TIM2, the PendSV wire
+service, and the service loop.
 
 The case drives an idle PA0 before traffic, holds K1 long enough to qualify,
 and sends foreign 24-bit 0x000000, 24-bit 0x010000 and 16-bit 0x00FF frames
@@ -21,8 +25,8 @@ oracle.
 
 ## Reproduce
 
-From the firmware directory, with Renode, clang, Rust LLVM tools, objdump and
-the host C compiler available:
+From the firmware directory, with Renode, the Rust toolchain of the
+repository and objdump available:
 
 ```sh
 platform=/opt/homebrew/Cellar/renode/1.17.1/libexec/platforms/cpus/stm32l071.repl
@@ -118,6 +122,23 @@ interrupt-demand estimates are 62.6%, 60.3%, 49.0%.
 [PA1 edges](min_clock/pa1_edges.csv),
 [Cycle statistics](min_clock/cycle_summary.json),
 [1 ms series](min_clock/load_bins.csv).
+
+## Rust image
+
+The same fixtures with the Rust image, which sends the short press as
+`0x828002`. Both runs pass every oracle and price at most 267 masked cycles.
+
+| Metric | 4.194304 MHz, 2.397 MIPS | 3.7888 MHz, 2.165 MIPS |
+| --- | ---: | ---: |
+| TIM2 response, cycles of the limit | 754 of 1371 | 766 of 1238 |
+| Longest PendSV pass, cycles | 6516 | 6516 |
+| Longest STORE pair interval | 17.9 ms | 19.2 ms |
+| Reference captures, I²C bytes | 27, 161 | 27, 161 |
+
+The service runs in an interrupt of its own, so the interrupt share of the
+busiest 20 ms includes it and is 95 %. Provisioning under the same traffic at
+2.000 MIPS fails: a STORE sample passes the 20 ms limit and the gate cancels
+the tag. It is the optional stress case.
 
 ## Clock and fixture scope
 

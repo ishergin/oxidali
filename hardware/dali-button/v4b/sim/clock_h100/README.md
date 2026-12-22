@@ -1,6 +1,11 @@
 # H100 clock and controller load with NFC unpowered
 
-The production address-0 bench binary uses the STM32L071's 1.5 V
+The recorded files here come from the C build of the firmware, which the
+Rust images replaced. The commands run the Rust `device` image. With it the
+nominal case has a TIM2 response of 754 of 1371 cycles and a longest STORE
+pair interval of 14.3 ms.
+
+The firmware uses the STM32L071's 1.5 V
 core regulator (VOS range 2) and MSI range 6. It selects VOS2 while at
 the reset clock, waits for the regulator, raises MSI and waits for
 MSI ready plus sixteen CPU NOP cycles. The regulator and clock remain
@@ -40,7 +45,7 @@ Three foreign frames at 333.4 µs half intervals arrive in order:
 the local event 0x008002, independently decoded from PA1 transition
 times. The second reference measurement deliberately reports an
 invalid span of 7000 before a valid retry intersects the local TX.
-Production clock, ADC, TIM2, PendSV and foreground C paths run in
+Production clock, ADC, TIM2, PendSV and foreground paths run in
 Renode, with NFC initialization in its default unpowered state and
 no provisioning requests or I²C bytes. The virtual tag is idle.
 

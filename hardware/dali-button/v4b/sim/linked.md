@@ -72,7 +72,7 @@ The pass field checks timing, midpoint levels, rail and 50 echo samples. STORE p
 
 ## STORE interlock
 
-[Energy cases](store_budget.csv) · [policy](../firmware/store.c) · [thresholds](../firmware/store.h)
+[Energy cases](store_budget.csv) · [policy and thresholds](../../../../crates/dali2rust-button-link/src/store.rs)
 
 The [sweep](store_budget.py) tests two bucks, two capacitance corners, 9.5, 10 and 22.5 V, −20 and 85 °C and both measurement gain extremes. Assume a constant ±4% gain error over a burst, with 30 mV error in opposite directions at the initial and final readings. This is an engineering allocation for the 1 MΩ/100 kΩ divider, VDDA estimate and ADC. Check the high source impedance, leakage, VREFINT and settling against the [STM32L071 data sheet](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf). The error bound needs physical verification.
 
@@ -92,6 +92,6 @@ The tap has 0.1–100 nF local capacitance. The branch adds 200 nH with 200 Ω d
 
 The [startup study](plug_start.py) adds U5, U6 and the averaged supply chain from zero initial charge. It uses 0.30 mA additional 3V3 load, a 1.3 s observation and a 40 µs maximum step with 10 µs checks. Use the dedicated fine edge study for peak current. Rail and STORE crossings do not include oscillator lock, ADC qualification or bus access.
 
-The foreign transmitter sinks current toward a 2 V target with 2 Ω resistance and a 1 V/µs ramp. A separate observer at the tap has a 38 kΩ/22 pF equivalent filter. Sample at 6.5, 8 and 9.5 V with 1 µs resolution and the 24 µs replay filter in [replay.c](../firmware/replay.c) driving [wire.c](../firmware/wire.c). A correct result requires exactly one expected word and no decoder errors. Compare with a disconnected control at each threshold. Negative margins, extra crossings and count mismatches remain visible independently. Short controls inject an unrelated 80 µs shunt. Bounce opens 16 and 220 µs after first contact and closes again at 50 and 760 µs.
+The foreign transmitter sinks current toward a 2 V target with 2 Ω resistance and a 1 V/µs ramp. A separate observer at the tap has a 38 kΩ/22 pF equivalent filter. Sample at 6.5, 8 and 9.5 V with 1 µs resolution and the 24 µs replay filter in [decoder.rs](../firmware/host/decoder.rs) driving [the link layer](../../../../crates/dali2rust-button-link/src/wire/mod.rs). A correct result requires exactly one expected word and no decoder errors. Compare with a disconnected control at each threshold. Negative margins, extra crossings and count mismatches remain visible independently. Short controls inject an unrelated 80 µs shunt. Bounce opens 16 and 220 µs after first contact and closes again at 50 and 760 µs.
 
 The cold DUT presents a high-impedance driver. Charged reconnects instead start with 14 V STORE, 9 V on the Q2 reservoir and an idle driven-low DRV. Only the existing receiver is expected to capture a frame already in progress. Validate with an independent receiver and differential measurements of J1, the tap and branch current. The receiver model does not cover all commercial filter implementations, common-mode disturbances or simultaneous mechanical shorts.

@@ -1,22 +1,22 @@
 # DB4B button firmware
 
-The `device` image: a Part 103 control device with push buttons, an optional encoder, indicators, an application controller that replaces a silent one, and firmware update. [FEATURES.md](FEATURES.md) says what it must do and why, [README.md](README.md) describes the link layer below it and the bench images, [NFC.md](NFC.md) the tag. Nothing here has run on a board.
+The `device` image: a Part 103 control device with push buttons, an optional encoder, indicators, an application controller that replaces a silent one, and firmware update. [FEATURES.md](FEATURES.md) says what it must do and why, [README.md](README.md) describes the link layer below it and the emulation, [NFC.md](NFC.md) the tag. Nothing here has run on a board.
 
 ## Structure
 
-| Part | Where | Language |
-| --- | --- | --- |
-| All behaviour: Parts 103, 105, 301, 302, 332, the question at a press, replacement actions, settings, outbox | `crates/dali2rust-button-core` | Rust, `no_std`, no `unsafe` |
-| Settings record, shared with the controller | `crates/dali2rust-button-record` | Rust, `no_std` |
-| C boundary | `crates/dali2rust-button-ffi`, [button.h](button.h) | Rust |
-| Link layer: capture, arbitration, transmission | [wire.c](wire.c), [capture.c](capture.c), [fast_tx.h](fast_tx.h) | C |
-| Storage, update, restart, lights, tag requests | [button_app.c](button_app.c), [button_nfc.c](button_nfc.c) | portable C |
-| Registers, interrupts, watchdog | [button_stm32.c](button_stm32.c), [app_stm32.c](app_stm32.c), [app_store.c](app_store.c), [flash_stm32.c](flash_stm32.c), [nv_stm32.c](nv_stm32.c) | C |
-| Bootloader | [boot_stm32.c](boot_stm32.c), [boot.c](boot.c), [boot_store.c](boot_store.c) | C |
-| Host simulation of several buttons, lamps, a controller and a phone on one bus | `crates/dali2rust-button-sim` | Rust around the same C files |
-| The controller's composed stack and the button's firmware on one simulated bus | `tests/dali2rust-bdd/src/button_wire.rs`, `features/button/controller.feature` | Rust |
+| Part | Where |
+| --- | --- |
+| All behaviour: Parts 103, 105, 301, 302, 332, the question at a press, replacement actions, settings, outbox | `crates/dali2rust-button-core` |
+| Settings record, shared with the controller | `crates/dali2rust-button-record` |
 
-The simulator compiles the link layer and the portable glue of the device. Only the register files differ, and the emulator runs those.
+| Link layer: capture, arbitration, transmission | `crates/dali2rust-button-link`: [wire](../../../../crates/dali2rust-button-link/src/wire/mod.rs), [capture](../../../../crates/dali2rust-button-link/src/capture.rs), [fast_tx](../../../../crates/dali2rust-button-link/src/fast_tx.rs) |
+| Storage, update, restart, lights, tag requests | The same crate: [service](../../../../crates/dali2rust-button-link/src/service/mod.rs), [journal](../../../../crates/dali2rust-button-link/src/journal.rs), [tag](../../../../crates/dali2rust-button-link/src/tag/mod.rs) |
+| Registers, interrupts, watchdog | [src](src/lib.rs), [src/mcu](src/mcu/mod.rs) |
+| Bootloader | [boot.rs](src/bin/boot.rs), its decisions in [boot](../../../../crates/dali2rust-button-link/src/boot.rs) and [image](../../../../crates/dali2rust-button-link/src/image.rs) |
+| Host simulation of several buttons, lamps, a controller and a phone on one bus | `crates/dali2rust-button-sim` |
+| The controller's composed stack and the button's firmware on one simulated bus | `tests/dali2rust-bdd/src/button_wire.rs`, `features/button/controller.feature` |
+
+All of it is Rust. The three crates are `no_std` and have no `unsafe`. The simulator runs them as they are. Only the register code differs, and the emulator runs that.
 
 | Priority | Interrupt | Work |
 | --- | --- | --- |
@@ -112,10 +112,8 @@ A phone sends the same blocks through the tag's mailbox ([NFC.md](NFC.md)). A tr
 ## Checks
 
 ```sh
-cargo test -p dali2rust-button-record -p dali2rust-button-core -p dali2rust-button-ffi -p dali2rust-button-sim --target <host>
-ONLY_FEATURES=features/button/ cargo bdd
 sh test.sh
-sh test_update.sh
+ONLY_FEATURES=features/button/ cargo bdd
 python3 emulate_device.py <stm32l071.repl> --trace /tmp/db4b-trace
 python3 cycle_budget.py /tmp/db4b-trace --partial
 python3 emulate_device.py <stm32l071.repl> --persistent --real --margin
@@ -126,9 +124,9 @@ python3 emulate_device.py <stm32l071.repl> --update intact
 python3 emulate_device.py <stm32l071.repl> --update damaged
 ```
 
-The scenarios in `tests/dali2rust-bdd/features/button/` drive the bus, the keys, the supply and a phone, and see only frames, lamps and lights. `--save low` also presses a key while STORE is too low to transmit. `emulate_device.py --nfc` builds the image with the tag option and no tag fitted.
+`test.sh` runs the tests of the button crates, of the register drivers against register models and of the package tool. The scenarios in `tests/dali2rust-bdd/features/button/` drive the bus, the keys, the supply and a phone, and see only frames, lamps and lights. `--save low` also presses a key while STORE is too low to transmit. `emulate_device.py --nfc` builds the image with the tag option and no tag fitted.
 
-With `--real` the EEPROM has its locks, its key sequence, 3.94 ms per phase, the end-of-program flag and errors. `--save cut` resets the chip inside a word of a second save and expects the settings of the first; `--save fail` rejects the first word and expects the save to complete. The emulator does not model the bank swap or program flash; `emulate_device.py` supplies the end-of-program flag there. The simulator models those times and the swap; `flash_mmio_test.c`, `nv_test.c` and `boot_test.c` cover errors and cuts.
+With `--real` the EEPROM has its locks, its key sequence, 3.94 ms per phase, the end-of-program flag and errors. `--save cut` resets the chip inside a word of a second save and expects the settings of the first; `--save fail` rejects the first word and expects the save to complete. The emulator does not model the bank swap or program flash; `emulate_device.py` supplies the end-of-program flag there. The simulator models those times and the swap; the tests of the crate and [tests/flash.rs](tests/flash.rs) cover errors and cuts.
 
 ## Sources of the register sequences
 
