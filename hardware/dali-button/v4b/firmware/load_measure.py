@@ -7,10 +7,10 @@ from pathlib import Path
 
 from cycle_budget import (Clock, Invocation, account, cost, disassemble, steps,
                           EXCEPTION_ENTRY_CYCLES, EXCEPTION_EXIT_CYCLES, TIMER_COUNTER, TIMER_CAPTURE,
-                          TIMER_WRAP, RX_HALF_MIN_US, TX_HALF_US, LATE_US, CHECK_US, source_constant)
+                          TIMER_WRAP, RX_HALF_MIN_US, TX_HALF_US, LATE_US, CHECK_US, STORE, source_constant)
 from emulate import MSI_HZ
 
-HANDLERS = ("timer_irq", "reference_irq", "wire_service")
+HANDLERS = ("timer_irq", "reference_irq", "wire_service", "service_irq")
 FOREGROUND = "foreground"
 OWNERS = (FOREGROUND, *HANDLERS)
 ADC_DATA = 0x40012440
@@ -94,6 +94,8 @@ def steps_measured(elf, trace):
     timeline = Timeline()
     masked, max_mask = None, 0
     for (address, accesses), following in pairs(steps(trace)):
+        if address not in code and not active:
+            continue
         instruction, symbol = code[address]
         spent = cost(instruction, address, following)
         entry = entries.get(address)
@@ -186,13 +188,13 @@ def hook_statistics(work, timeline, clock_hz):
     stamps = list(map(float, re.findall(r"^ADCREAD (\d+\.\d+)$", log, re.M)))
     delays = capture_latency(timeline, clocks, clock_hz)
     gaps = adc_pair_gaps(timeline, stamps, metadata["dilation"])
-    limit_ms = source_constant("store.h", "STORE_FRESH_US") / 1000
+    limit_ms = source_constant("STORE_FRESH_US", STORE) / 1000
     return {"tim2_capture_reads": len(delays), "tim2_capture_max_read_latency_us": round(max(delays), 3),
             "adc_exact_pair_gap_ms": round(max(gaps), 3), "adc_freshness_ok": max(gaps) < limit_ms}
 
 
 def report(work, clock_hz, output):
-    timeline, invocations, max_mask = steps_measured(work / "db4b.elf", work / "load.trace")
+    timeline, invocations, max_mask = steps_measured(work / "db4b-device.elf", work / "load.trace")
     stats = service_statistics(invocations)
     bins = reduce_bins(timeline.intervals, clock_hz)
     write_bins(output / "load_bins.csv", bins)

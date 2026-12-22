@@ -2,18 +2,17 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
-from emulate import HERE, MSI_HZ, Speed, honest_mips, machine, platform_text, renode, symbols, verify_speed, words
-from emulate_tx import PLATFORM_FIXTURE, device_edges, echo, register_layout, verify_pulses
+import emulate
+from emulate import HERE, MSI_HZ, Speed, board, honest_mips, platform_text, renode, verify_speed, words
+from emulate_tx import PLATFORM_FIXTURE, device_edges, echo, verify_press
 
-IMAGE = "db4b.elf"
 TEST_FRAMES = ((0x000000, 24), (0x010000, 24), (0x00FF, 16))
 FOREIGN_HALF_US = 333.4
+START_INSTRUCTIONS = 108_000
 FACTORY_REGISTER = 0x1ff80078
 VREF_FACTORY = 1650
 CLOCK_REGISTERS = (0x40021050, 0x40021004, 0x40007000, 0x40021000,
@@ -42,10 +41,10 @@ def fixture_platform(platform, speed):
     return result + REGISTER_FIXTURES
 
 
-def initialize(speed, trace):
+def initialize(image, speed, trace):
     yield "include @load_fixture.cs"
     yield "include @EmulatorEcho.cs"
-    yield from machine(IMAGE, trace)
+    yield from board(image.name, trace)
     for name in ("db4bEcho", "adc1", "timer21", "i2c1"):
         yield f"sysbus.{name} Dilation {speed.dilation}"
     for name in ("adc1", "i2c1"):
@@ -62,15 +61,9 @@ def foreign(frame):
     return f"sysbus.db4bEcho PlayFrame 0x{data:x} {bits} {FOREIGN_HALF_US}"
 
 
-def read_registers(work, count):
-    tx, sent, collisions, recovered, faults, *values = register_layout(work)
-    *offsets, data, bits, stride = values
-    addrs = symbols(work / IMAGE)
-    board = addrs["db4b_app"]
-    counters = [board + tx + offset for offset in (sent, collisions, recovered, faults)]
-    history = [board + i * stride + offset for i in range(count) for offset in (data, bits)]
-    status = [addrs["db4b_status"] + offset for offset in range(0, 28, 4)]
-    return counters + [board + offset for offset in offsets] + history + status
+def read_registers(image, count):
+    frames = image.fields("db4b_app", ("frames",))
+    return [*image.transmission, *frames, *image.last, *image.reception, *image.history(count), *image.status]
 
 
 def read_words(addresses):
@@ -90,23 +83,23 @@ def after_provision(actual):
     return actual[3:]
 
 
-def monitor(work, speed, trace, smoke=False, latency=False, separate=False):
-    yield from initialize(speed, trace)
+def monitor(image, speed, trace, smoke=False, latency=False, separate=False):
+    yield from initialize(image, speed, trace)
     if latency:
         yield from latency_hooks()
     if smoke:
-        yield speed.run_for(0.05)
-        yield from read_words(read_registers(work, 0))
+        yield speed.run_for(START_INSTRUCTIONS / (speed.mips * 1e6))
+        yield from read_words(read_registers(image, 0))
         yield from read_words(CLOCK_REGISTERS)
         return
-    yield speed.run_for(0.005)
+    yield speed.run_for(START_INSTRUCTIONS / (speed.mips * 1e6))
     yield "sysbus.db4bEcho Peer true"
     yield speed.run_for(0.001)
     yield "sysbus.db4bEcho Peer false"
     yield speed.run_for(0.934)
     if separate:
         yield speed.run_for(1.)
-        yield from read_words(read_registers(work, 0)[-2:])
+        yield from read_words(read_registers(image, 0)[-2:])
         yield "sysbus.i2c1 TextLength"
     yield "sysbus.gpioPortB OnGPIO 12 false"
     yield speed.run_for(0.055)
@@ -119,7 +112,7 @@ def monitor(work, speed, trace, smoke=False, latency=False, separate=False):
     yield "sysbus.gpioPortB OnGPIO 12 true"
     yield foreign(TEST_FRAMES[2])
     yield speed.run_for(0.185)
-    yield from read_words(read_registers(work, len(TEST_FRAMES)))
+    yield from read_words(read_registers(image, len(TEST_FRAMES)))
     for name in ("sysbus.adc1 Samples", "sysbus.timer21 Captures", "sysbus.timer21 Misses",
                  "sysbus.i2c1 WireBytes", "sysbus.i2c1 Writes", "sysbus.i2c1 TextLength",
                  "sysbus.timer21 MaxReadLatencyUs", "sysbus.i2c1 RfAwake"):
@@ -128,11 +121,10 @@ def monitor(work, speed, trace, smoke=False, latency=False, separate=False):
 
 
 def build(work, provision=True):
-    env = os.environ.copy()
-    env["NFC_PROVISION"] = str(int(provision))
-    subprocess.run(["sh", HERE / "build.sh", work, "0"], env=env, check=True)
+    image = emulate.build(work, "device", NFC_PROVISION=provision)
     for source in ("load_fixture.cs", "EmulatorEcho.cs"):
         shutil.copyfile(HERE / source, work / source)
+    return image
 
 
 def validate(actual, speed, provision=True):
@@ -167,15 +159,15 @@ def validate_clock(actual):
 def run(args, speed):
     work = args.out / args.name
     work.mkdir(parents=True, exist_ok=True)
-    build(work, not args.dali_only)
+    image = build(work, not args.dali_only)
     metadata = dict(clock_hz=speed.clock_hz, mips=speed.mips, dilation=speed.dilation,
                     nfc_provision=not args.dali_only, latency=args.latency, after_provision=args.after_provision,
-                    binary_sha256=hashlib.sha256((work/"db4b.bin").read_bytes()).hexdigest())
+                    binary_sha256=hashlib.sha256((work/"application.bin").read_bytes()).hexdigest())
     (work/"run.json").write_text(json.dumps(metadata, indent=2)+"\n")
     verify_speed(work, args.platform, speed)
     (work / "platform.repl").write_text(fixture_platform(args.platform, speed))
     trace = work / "load.trace" if args.trace else None
-    commands = list(monitor(work, speed, trace, args.smoke, args.latency, args.after_provision))
+    commands = list(monitor(image, speed, trace, args.smoke, args.latency, args.after_provision))
     print(f"Running {args.name} at {speed}, clock {speed.clock_hz} Hz", flush=True)
     result = renode(work, commands)
     (work / "monitor.log").write_text(result.stdout)
@@ -194,7 +186,7 @@ def run(args, speed):
             writer.writerow(("bus_us", "pa1"))
             writer.writerows((round(at, 3), int(level)) for at, level in edges)
         status = validate(actual, speed, not args.dali_only)
-        verify_pulses(edges)
+        verify_press(edges)
         print(f"PASS: TX, RX history, STORE {status[2]} mV, span {status[1]}, NFC requests {status[5]}", flush=True)
     return result.stdout
 

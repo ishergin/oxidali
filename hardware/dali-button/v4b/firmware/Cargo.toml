@@ -1,0 +1,61 @@
+[workspace]
+
+[package]
+name = "db4b-firmware"
+description = "Images of the bus-powered DALI button for the STM32L071 and the register drivers they share"
+version = "0.1.0"
+authors = ["ishergin"]
+edition = "2021"
+rust-version = "1.82"
+
+[features]
+mcu = []
+nfc = []
+provision = ["nfc"]
+emulation = []
+
+[lib]
+name = "db4b_firmware"
+
+[[bin]]
+name = "db4b-device"
+path = "src/bin/device.rs"
+required-features = ["mcu"]
+
+[[bin]]
+name = "db4b-boot"
+path = "src/bin/boot.rs"
+required-features = ["mcu"]
+
+[[bin]]
+name = "db4b-speed"
+path = "src/bin/speed.rs"
+required-features = ["mcu"]
+
+[[example]]
+name = "decoder"
+path = "host/decoder.rs"
+
+[[example]]
+name = "loopback"
+path = "host/loopback.rs"
+
+[[example]]
+name = "plan"
+path = "host/plan.rs"
+
+[[example]]
+name = "ports"
+path = "host/ports.rs"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+dali2rust-button-core = { path = "../../../../crates/dali2rust-button-core" }
+dali2rust-button-link = { path = "../../../../crates/dali2rust-button-link" }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = true

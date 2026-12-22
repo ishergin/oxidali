@@ -28,19 +28,21 @@ BRANCHES = ("b", "beq", "bne", "bcs", "bhs", "bcc", "blo", "bmi", "bpl", "bvs", 
             "bge", "blt", "bgt", "ble")
 FIXED_CYCLES = {"bl": 3, "blx": 3, "bx": 3, "dsb": 3, "dmb": 3, "isb": 3, "mrs": 3, "msr": 3}
 LOAD_CYCLES = 2
+LINK = HERE.parents[3] / "crates/dali2rust-button-link/src"
+TIMING, STORE = LINK / "wire/timing.rs", LINK / "store.rs"
 TAKEN_BRANCH_CYCLES = 2
 POP_PC_EXTRA_CYCLES = 2
 
 
-def source_constant(file, name):
-    return int(re.search(rf"\b{name} = (\d+)", (HERE / file).read_text())[1])
+def source_constant(name, source=TIMING):
+    return int(re.search(rf"\bconst {name}: \w+ = ([\d_]+);", source.read_text())[1])
 
 
-TX_HALF_US = source_constant("wire.h", "TX_HALF_US")
-CHECK_US = source_constant("wire.h", "CHECK_US")
-LATE_US = source_constant("wire.h", "LATE_US")
-RX_HALF_MIN_US = source_constant("wire.c", "RX_HALF_MIN")
-RX_STOP_US = source_constant("wire.h", "RX_STOP_US")
+TX_HALF_US = source_constant("TX_HALF_US")
+CHECK_US = source_constant("CHECK_US")
+LATE_US = source_constant("LATE_US")
+RX_HALF_MIN_US = source_constant("RX_HALF_MIN")
+RX_STOP_US = source_constant("RX_STOP_US")
 
 
 def cycles_in(us):
@@ -126,6 +128,10 @@ def cost(instruction, address, next_address):
     return 1
 
 
+def calls(instruction):
+    return instruction.mnemonic in ("bl", "blx") and "+0x" not in instruction.operands
+
+
 def returns(instruction):
     if instruction.mnemonic == "pop":
         return "pc" in instruction.operands
@@ -152,7 +158,7 @@ def account(active, finished, instruction, symbol, spent, captured):
     if captured is not None and current.captured is None:
         current.captured = captured
     current.symbols.add(symbol)
-    if instruction.mnemonic in ("bl", "blx"):
+    if calls(instruction):
         current.depth += 1
     elif returns(instruction):
         current.depth -= 1

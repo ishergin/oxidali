@@ -7,7 +7,7 @@ import h100_traffic as traffic
 from release_h100 import as_table
 from transient import sweep
 
-STORE_H = Path(__file__).resolve().parent.parent / "firmware/store.h"
+STORE = Path(__file__).resolve().parents[4] / "crates/dali2rust-button-link/src/store.rs"
 LOADS_MA = (.6, .8, 1., 1.1, 1.2, 1.4)
 EFFICIENCIES = (.5, .65)
 RAIL_MIN_V = 3
@@ -16,7 +16,7 @@ STEP_US = 100
 
 
 def start_volts():
-    return int(re.search(r"STORE_TX_START_MV = (\d+)", STORE_H.read_text()).group(1)) / 1000
+    return int(re.search(r"STORE_TX_START_MV: u16 = ([\d_]+);", STORE.read_text()).group(1)) / 1000
 
 
 def verdict(store, rail, start):

@@ -8,17 +8,29 @@ import shutil
 from netlist import swap
 
 HERE = Path(__file__).resolve().parent
+FIRMWARE = HERE.parent / "firmware"
+REPOSITORY = HERE.parents[3]
+CRATES = "../../../../crates"
+
+
+def stage_workspace(target):
+    for part in ("src", "host"):
+        shutil.copytree(FIRMWARE / part, target / part)
+    shutil.copy2(REPOSITORY / "rust-toolchain.toml", target)
+    manifest = target / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace(CRATES, str(REPOSITORY / "crates")))
 
 
 def stage(folder):
     target = folder / "sim"
     target.mkdir(parents=True)
-    for parent, suffixes in ((HERE, (".py", ".inc")), (HERE.parent / "firmware", (".c", ".h", ".py", ".sh", ".ld", ".cs"))):
+    for parent, suffixes in ((HERE, (".py", ".inc")), (FIRMWARE, (".rs", ".toml", ".lock", ".py", ".sh", ".ld", ".cs"))):
         dest = folder / parent.name
         dest.mkdir(exist_ok=True)
         for path in parent.iterdir():
             if path.suffix in suffixes and path.is_file():
                 shutil.copy2(path, dest)
+    stage_workspace(folder / FIRMWARE.name)
     shutil.copyfile(target / "board_h100.inc", target / "board.inc")
     script = target / "run.py"
     script.write_text(swap(script.read_text(), "v_u1_pk max par('v(rect)-v(chg)')", "v_u1_pk max par('v(uin)-v(chg)')"))
@@ -176,12 +188,12 @@ def arm_checks(root, dest):
     for profile in ("normal", "low"):
         folder = root/"arm2"/profile
         record = json.loads((folder/"result.json").read_text())
-        if record["case"] != profile or record["rx_hex"] != "01A0" or record["tx_hex"] != "008002":
+        if record["case"] != profile or record["rx_hex"] != "01A0" or record["tx_hex"] != "828002":
             raise ValueError(f"{profile} word mismatch")
         if not (record["edges"] == 46 and record["rail_full_min_v"] >= 3 and record["margin_us"] > 0):
             raise ValueError(f"{profile} not qualified")
         numbers(table(folder/"edges.csv",46),"analog_filtered_echo_delay_us")
-        images.add(fingerprint(folder/"db4b.bin"))
+        images.add(fingerprint(folder/"application.bin"))
         for name in ("edges.csv", "result.json"):
             shutil.copyfile(folder/name, dest/f"arm_{profile}_{name}")
     if len(images) != 1:

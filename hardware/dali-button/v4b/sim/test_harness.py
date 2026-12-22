@@ -10,6 +10,7 @@ import devices
 import loopback
 import mains
 from contact_phase import filter_samples
+from h100_traffic import edges
 import run
 from transient import binary, cross, simulate
 
@@ -66,7 +67,7 @@ class SolverTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     binary(path)
 
-    def test_slow_reference_blocks_early_click(self):
+    def test_slow_reference_holds_early_click(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "controller"
             loopback.compile_controller(path)
@@ -74,7 +75,10 @@ class SolverTests(unittest.TestCase):
             raw[40000:100000, 0] |= 2
             state = loopback.controller(path, raw.tobytes(), 2000000)
             counts = dict(zip(loopback.COUNTS, state["result"][0], strict=True))
-            self.assertEqual((state["drive"], counts["dropped"]), ([], 1))
+            self.assertGreaterEqual(state["drive"][0][0], 2000000)
+            half = [round((at - state["drive"][0][0]) / 417) for at, _ in state["drive"]]
+            self.assertEqual(list(zip(half, (up for _, up in state["drive"]))), edges(24, 0x008002))
+            self.assertEqual((counts["sent"], counts["dropped"]), (1, 0))
 
 
 if __name__ == "__main__":

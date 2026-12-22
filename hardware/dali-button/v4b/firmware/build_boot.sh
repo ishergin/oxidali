@@ -7,14 +7,10 @@ out="$(cd "$1" && pwd)"
 cd "$(dirname "$0")"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 llvm="$(rustc --print sysroot)/lib/rustlib/$host/bin"
-set --
-for source in boot_stm32 boot boot_store boot_app crc_stm32 flash_stm32; do
-    clang --target=armv6m-none-eabi -mcpu=cortex-m0plus -mthumb -ffreestanding -fno-builtin \
-        -std=c11 -Os -g -Wall -Wextra -Werror -ffunction-sections -fdata-sections \
-        -c "$source.c" -o "$out/$source.o"
-    set -- "$@" "$out/$source.o"
-done
-"$llvm/rust-lld" -flavor gnu --gc-sections -T boot.ld "$@" -o "$out/db4b-boot.elf"
+cargo build --quiet --locked --release --target thumbv6m-none-eabi -Zbuild-std=core \
+    --target-dir target --features mcu --bin db4b-boot
+cp target/thumbv6m-none-eabi/release/db4b-boot "$out/db4b-boot.elf"
+sh no_panic.sh "$out/db4b-boot.elf"
 "$llvm/rust-objcopy" -O binary "$out/db4b-boot.elf" "$out/db4b-boot.bin"
 size="$(wc -c < "$out/db4b-boot.bin" | tr -d ' ')"
 echo "bootloader: $size of $BOOT_BYTES_MAX bytes"

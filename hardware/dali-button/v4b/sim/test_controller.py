@@ -12,7 +12,7 @@ import scope
 sys.path.insert(0, str(loopback.FW))
 from emulate import platform_text, speeds, MSI_HZ
 from contact_phase import filter_samples
-from emulate_tx import verify_pulses
+from emulate_tx import SHORT_PRESS, verify_press
 import cycle_budget
 
 
@@ -34,10 +34,10 @@ class ControllerTests(unittest.TestCase):
     def test_adc_cadence_and_sample_hold(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (37000, 1))
         raw[3380:3400, 1] = 0
-        raw[16100:16500, 1] = 0
-        raw[28000:, 2] = 4095
+        raw[14300:14700, 1] = 0
+        raw[24400:, 2] = 4095
         state = loopback.controller(self.binary, raw.tobytes())
-        self.assertEqual(state["adc"], [(3600, 7978), (16400, 0), (29200, 0)])
+        self.assertEqual(state["adc"], [(3600, 7978), (14600, 0), (25600, 0), (36600, 0)])
 
     def test_adc_power_cycle(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (10000, 1))
@@ -127,11 +127,11 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(result["capture"], edges)
 
     def test_no_spurious_replay_edge(self):
-        levels = [x for bit in "1" + f"{0x008002:024b}" for x in (bit == "1", bit == "0")]
+        levels = [x for bit in "1" + f"{SHORT_PRESS[0]:024b}" for x in (bit == "1", bit == "0")]
         edges = [(i * 417, x) for i, x in enumerate(levels + [False]) if i == 0 or levels[i-1] != x]
-        verify_pulses(edges)
+        verify_press(edges)
         with self.assertRaises((AssertionError, ValueError)):
-            verify_pulses(edges + [(edges[-1][0] + 417, False)])
+            verify_press(edges + [(edges[-1][0] + 417, False)])
 
 
 if __name__ == "__main__":
