@@ -8,7 +8,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from host_crates import host_crates
 
-EXTRA_TREES = ("crates/dali2rust-firmware/", "tests/dali2rust-bdd/", "tools/dali-gear-sim/")
+EXTRA_TREES = (
+    "crates/dali2rust-firmware/", "tests/dali2rust-bdd/", "tools/dali-gear-sim/", "hardware/dali-button/v4b/firmware/",
+)
 FN_HEAD = re.compile(r"\bfn\s+[A-Za-z_]\w*")
 MOD_HEAD = re.compile(r"\bmod\s+[A-Za-z_]\w*\s*$")
 USE_STATEMENT = re.compile(r"(?:^|(?<=[;{}\]]))(\s*)((?:pub(?:\([^)]*\))?\s+)?use(?:\s|\{))")

@@ -39,8 +39,9 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
 | --- | --- |
 | Host | `check`, `test` (`--all-targets` over `scripts/host_crates.txt`, so no doc-tests), `quick <crates…>` (check all, test the named crates and BDD), `clippy` (`-D warnings`), `clippy-pedantic-advisory`, `fmt` (manual; rustfmt is no gate — wrap only lines you touch) |
 | BDD | `bdd` (`bdd_shards=N` over N processes), `bdd-check`, `bdd-stage`, `check-stage-clean` |
-| Gates | `verify`; `ci` = clippy, test, bdd, verify, `esp-check`, `gear-sim-check`; `contracts-check`; `verify-release` (the maintainer's sync state: UI bundle, pushed cards) |
+| Gates | `verify`; `ci` = clippy, test, bdd, verify, `esp-check`, `gear-sim-check`, `button-fw-check`; `contracts-check`; `verify-release` (the maintainer's sync state: UI bundle, pushed cards) |
 | Firmware | `esp-check` (clippy on the P4 triple, denying only an undocumented `unsafe`), `p4-fw-build`, `p4-isr-iram-check`, `p4-fw-flash` |
+| DALI button | `button-fw-check`, the workspace of `hardware/dali-button/v4b/firmware`: its host tests, the product image with and without NFC, the bootloader, and clippy on the chip's target, denying warnings and an undocumented `unsafe` |
 | Other | emulator `gear-sim-check` / `gear-sim-isr-iram-check`; `gc`, `gc-status`; `hil-preflight`, `hil-smoke`, `hil-default`, `hil-slow` |
 
 - `just ci` before a commit lands and after anything that moves a contract, a wire order
@@ -203,9 +204,12 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
   `--lib` targets, so unit-test modules, integration tests and the BDD crate are outside
   it. `verify_fn_length_esp.py` finds ESP-only code by the literal
   `target_os = "espidf"` in a file, by `#[cfg(target_os = "espidf")] mod name;` on its
-  declaration, by the `esp_idf.rs` / `esp_ws.rs` file names, or by the firmware, BSP and
-  gear-emulator (`tools/dali-gear-sim/src`) paths; a module gated any other way is
+  declaration, by the `esp_idf.rs` / `esp_ws.rs` file names, or by the firmware, BSP,
+  gear-emulator (`tools/dali-gear-sim/src`) and button-firmware
+  (`hardware/dali-button/v4b/firmware/src`) paths; a module gated any other way is
   measured by neither gate.
+- The button's firmware is a cargo workspace of its own that no gate above compiles:
+  `button-fw-check` does, in `just ci` and in the host job of the GitHub workflow.
 
 | Script | Holds |
 | --- | --- |
@@ -216,13 +220,13 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
 | `verify_runtime_boundaries.sh` | no `#[path]` in a host crate, the firmware, the BDD crate or the gear emulator; fixed composition file set |
 | `verify_fixed_bus_guardrails.sh` | no `String`/`Vec`/`serde_json::Value` in bus messages, no JSON in registry state; no crate but `dali2rust-views` and `dali2rust-api` lists `serde_json` outside its dev-dependencies |
 | `verify_comments.py` | no comment outside the one-line markers; budget `scripts/comment_budget.txt` |
-| `verify_imports_at_module_level.py` | no `use` inside a function body, over the same trees as `#[path]` |
+| `verify_imports_at_module_level.py` | no `use` inside a function body, over the same trees as `#[path]` and the button's firmware |
 | `verify_spawn_sites.py` | every std thread start in non-test source — a call of the `esp_thread` or gear-emulator spawn helper, or a direct `std::thread` — has its line in `scripts/spawn_sites.txt` under a literal task name, every line has its call, a `host` line sits in code compiled off ESP-IDF only, and thread-per-occasion lines stay within a small cap ([02](02-runtime-and-threading.md)); tasks ESP-IDF creates itself, such as esp-mqtt's task per connect, are out of its reach |
 | `verify_web_assets.sh` | every embedded file present, `tsc -b`, UI tests |
 | `verify_web_classes_styled.py` | every `web/app` class has a CSS rule |
 | `verify_design_vocabulary.py` | every card's `:root` is the one in `tokens.css`; every class a card uses has a rule; a card's only dates are ones its mocked UI shows, each with its time, and none in a comment; `web/app` speaks card vocabulary; a `var()` without a fallback names a custom property its card or `web/app` declares |
 | `verify_ui_follows_design.sh` | a visual `web/app` change since `origin/main` changes a card, or declares `UI-Design: unchanged` |
-| `verify_fn_length.sh`, `verify_fn_length_esp.py` | no function over 40 lines, host and ESP-only code |
+| `verify_fn_length.sh`, `verify_fn_length_esp.py` | no function over 40 lines, host, ESP-only and button-firmware code |
 | `verify_counter_surface.py` | counter names agree across spellings ([04](04-contracts-and-api-bridge.md)) |
 | `verify_ts_dto_mirror.py` | every serialized or deserialized DTO under `dali2rust-views`' `http/` and `ws/` and `dali2rust-api`'s `http/`, and every struct the table names elsewhere with the structs it reaches, has the field names of its `web/app/src/api/types.ts` interface, nested ones and the type arguments of a generic wrapper included; an `Option` field serialised as `null` is nullable in TypeScript; the pairs, the shapes it cannot read and the recorded drift are in `scripts/ts_dto_mirror.txt`, and the drift budget only goes down |
 | `verify_read_surface.py` | every read-payload block reaches a screen: rendered, or the clock its delta column keys on |
