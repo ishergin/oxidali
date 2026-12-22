@@ -33,7 +33,8 @@ impl Device {
 
     #[must_use]
     pub fn instance_error(&self, index: usize, inputs: &Inputs) -> bool {
-        inputs.stuck[index] && passes(Gesture::Stuck, self.variables.instances[index].filter)
+        let instance = self.variables.instances.get(index).filter(|_| inputs.stuck.get(index) == Some(&true));
+        instance.is_some_and(|instance| passes(Gesture::Stuck, instance.filter))
     }
 
     // IEC 62386-103 Table 21
@@ -54,7 +55,7 @@ impl Device {
             return if count == 1 { self.latched(&selected) } else { Reply::None };
         }
         let mut reply = Reply::None;
-        for index in (0..KEYS).filter(|&index| selected[index]) {
+        for (index, _) in selected.iter().enumerate().filter(|(_, &hit)| hit) {
             if command.twice {
                 self.configure_instance(index, command.opcode);
             }
@@ -68,7 +69,9 @@ impl Device {
         let number = address & NUMBER_MASK;
         match address & !NUMBER_MASK {
             BY_NUMBER => usize::from(number) == index,
-            BY_GROUP => self.variables.instances[index].groups.contains(&number),
+            BY_GROUP => {
+                self.variables.instances.get(index).is_some_and(|instance| instance.groups.contains(&number))
+            }
             BY_TYPE => number == self.kind(index).type_number(),
             _ => address == ALL,
         }
@@ -93,13 +96,13 @@ impl Device {
     fn feature_command(&mut self, command: Command, selected: &[bool; KEYS]) -> Reply {
         let before = self.variables;
         let mut reply = Reply::None;
-        for index in (0..KEYS).filter(|&index| selected[index]) {
+        let features = self.variables.feedback.iter_mut().zip(&self.variables.instances).zip(&mut self.feedback);
+        for (((config, instance), feedback), _) in features.zip(selected).filter(|(_, &hit)| hit) {
             if command.twice {
-                configure(&mut self.variables.feedback[index], command.opcode, self.dtr[0]);
+                configure(config, command.opcode, self.dtr[0]);
             }
-            let group = self.variables.instances[index].groups[0];
-            self.feedback[index].command(command.opcode, group, command.now);
-            reply = reply.merged(self.feedback[index].query(command.opcode, &self.variables.feedback[index]));
+            feedback.command(command.opcode, instance.groups[0], command.now);
+            reply = reply.merged(feedback.query(command.opcode, config));
         }
         self.settle(&before);
         reply
@@ -109,7 +112,9 @@ impl Device {
         let before = self.variables;
         let kind = self.kind(index);
         let value = self.dtr[0];
-        let instance = &mut self.variables.instances[index];
+        let Some(instance) = self.variables.instances.get_mut(index) else {
+            return;
+        };
         if let Some(timer) = timer_of(kind, opcode) {
             if Instance::accepts_timer(kind, timer, value) {
                 instance.timers[timer] = value;
@@ -121,7 +126,9 @@ impl Device {
     }
 
     fn query_instance(&mut self, index: usize, opcode: u8, inputs: &Inputs) -> Reply {
-        let instance = self.variables.instances[index];
+        let Some(&instance) = self.variables.instances.get(index) else {
+            return Reply::None;
+        };
         let error = self.instance_error(index, inputs);
         match opcode {
             0x80 => Reply::Byte(self.kind(index).type_number()),
@@ -143,7 +150,7 @@ impl Device {
     fn input_value(&mut self, index: usize, inputs: &Inputs) -> Reply {
         if self.kind(index) == InstanceKind::Button {
             self.latch = None;
-            return Reply::Byte(if inputs.pressed[index] { 0xFF } else { 0 });
+            return Reply::Byte(if inputs.pressed.get(index) == Some(&true) { 0xFF } else { 0 });
         }
         let spare = u16::BITS - u32::from(RESOLUTION);
         let aligned = inputs.position << spare | inputs.position >> (u32::from(RESOLUTION) - spare);
@@ -155,7 +162,7 @@ impl Device {
     // IEC 62386-301 §9.3
     fn latched(&mut self, selected: &[bool; KEYS]) -> Reply {
         match self.latch {
-            Some((index, low)) if selected[usize::from(index)] => {
+            Some((index, low)) if selected.get(usize::from(index)) == Some(&true) => {
                 self.latch = None;
                 Reply::Byte(low)
             }
