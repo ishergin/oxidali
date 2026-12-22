@@ -34,7 +34,8 @@
 | Результаты DALI | [ниже](#результаты-dali) | `DaliWorker`; recall сцены — и sniffer translator; синтетический исход ячейки применения с ошибкой — оркестратор | по виду | по виду |
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
-| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent` | `DaliWorker` | реестр | **required** |
+| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
+| Режим порта кнопок DB4B | `ButtonPortModeChangedEvent` | реестр | правила | **required** |
 | Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
@@ -205,6 +206,20 @@
 названных адресов и публикует `InputDeviceChangedEvent`; правила будят
 `manual config changed` для каждого названного адреса.
 
+## Настройки кнопок DB4B
+
+`Dali103ButtonSettingsChunkEvent` несёт часть записи, `Dali103ButtonSettingsReadEvent` закрывает
+чтение: поколение, контрольная сумма и число частей. Оба — **required** с одним бюджетом. Реестр
+собирает части одного `correlation_id` и принимает запись целиком, когда сошлись число частей и
+сумма; ноль частей значит «та же запись, что у вас». Удавшаяся запись настроек кончается теми же
+событиями.
+
+`ButtonPortModeChangedEvent` (**required**) — у кнопки сменился режим порта, номера клавиш
+сдвинулись, и реестр перечислил инстансы заново. Источник не важен: своя запись, телефон, скан.
+Воркер правил выключает включённые правила с триггером от инстанса этого устройства. Пока
+документ не компилируется, он помнит устройство и выключает их при первой удачной компиляции;
+память живёт не дольше воркера, перезагрузка её теряет.
+
 ## Присутствие кнопок DB4B
 
 Модуль — [`../runtime-modules/dali-button/README.md`](../runtime-modules/dali-button/README.md)
@@ -229,9 +244,13 @@
 
 ## Отказоустойчивость
 
-- `Dali103ArbitrationProbedEvent` (best-effort, воркер арбитража) — вердикт зонда
+- `Dali103ArbitrationProbedEvent` (best-effort, воркер арбитража) — вердикт зонда и отметка,
+  что ответ пришёл после молчания неподтверждённой группы
   ([`../runtime-modules/redundancy/README.md`](../runtime-modules/redundancy/README.md)
   §Обнаружение).
+- `Dali103ControllersGroupAnsweredEvent` (**required**, `DaliWorker` → реестр) — ещё не
+  подтверждённая группа контроллеров ответила на зонд чистым «да»; номер — тот, который
+  спросили, и реестр сверяет его со своим. Следующие «да» той же группы события не дают.
 - `Dali103HandoverSentEvent` (best-effort, воркер арбитража) — пир включён и ответил
   чистым кадром на `QUERY APPLICATION CONTROLLER ENABLED`, можно уходить в пассив.
 - `RedundancyTransitionEvent` (best-effort, правила: `controller becomes active`) —

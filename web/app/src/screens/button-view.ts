@@ -13,6 +13,12 @@ const PORT_MODES: Record<ButtonPortMode, string> = {
   encoder_with_push_and_key: 'Knob with push + key',
 }
 
+export const PORT_MODE_CHOICES = Object.entries(PORT_MODES) as [ButtonPortMode, string][]
+
+export function hasKnob(mode: ButtonPortMode | null): boolean {
+  return mode !== null && mode !== 'four_keys'
+}
+
 const PAUSES: Record<ButtonPause, string> = {
   standby: 'standby controller',
   quiescent_mode: 'quiescent mode',

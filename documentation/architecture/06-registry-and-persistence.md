@@ -233,7 +233,11 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   field the stored slice lacks from its factory value (`decode_grown_slice`). The poller
   settings took `button_watch` the same way, to keep what an installation had chosen; their
   slice may bump. Redundancy settings keep a slice of their own, whose reset
-  (`enabled: false`) only switches the mechanism off.
+  (`enabled: false`) only switches the mechanism off. A standby that quietly stops standing by
+  is still a loss, so the confirmed controllers' groups and the device groups this controller
+  joined for its pair ([ADR-018](decisions/ADR-018-controller-redundancy.md)) joined that slice
+  at its tail: one stored without them decodes with neither. A confirmation is checked against
+  the number in `buttons`, so nothing is forgotten while that slice has not been read.
 - A stored cluster settings slice that breaks a rule the REST resource enforces — a field
   out of its range, an enabled node without a cluster name, a shared wire naming this
   node, the storm combination — does not decode, and is rejected and rewritten with
@@ -349,13 +353,27 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   address without an input device is never served, and the next change drops it unless an
   input-device bank is still unread. Forgetting the device forgets its button. The slice is transferred to a
   standby after the input devices. A missing or broken slot loses only what the next scan
-  reads again. Its flash slot is sized for the settings copy each record is to carry, and
-  installed slots do not move. The same slice holds, per adapter, the number of the device
+  reads again. The same slice holds, per adapter, the number of the device
   group the buttons ask for a controller. A bump of the slice resets both until the next
   scan.
+- A button's settings record sits in the same slice as a copy of the bytes last read, at
+  its tail, so an image from before the copy reads its slice and an older slice keeps its
+  buttons. It follows the serial number: the same button keeps it over a scan, takes it to
+  another address, and another button at the address starts without one; the displaced copy
+  waits in memory for its button, so two that swapped addresses keep theirs. The registry takes
+  a record only whole, from chunks of one correlation id whose checksum fits, and an
+  unchanged reading moves the time in memory and writes no flash. A stored record that no
+  longer parses counts as unread. The slot holds a copy for every input device one
+  adapter can have.
+- A button whose port mode changed has other instances under the old numbers. The registry
+  relists them by the mode, whoever changed it, in the same commit, and publishes a required
+  `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's
+  switches, the rules a key of that device triggers.
 - The registry keeps the controller in its buttons' device group: it joins at hydration, at
-  the choice and at an import that names another number, leaving the group it had joined, and
-  a wire command that removed it puts it back under the same lock, so no reader sees it out.
+  the choice and at an import that names another number, and a wire command that removed it
+  puts it back under the same lock, so no reader sees it out. It leaves the group of a replaced
+  number at once only as a single controller. While redundancy is enabled it stays in every
+  group it joined, and switching redundancy off leaves all but the current ones.
   `set_by.device_groups` then says `controller`. The DALI settings slice, which is this
   unit's own, follows; the number travels to the standby in `buttons`. A unit that lost the
   number but is in exactly one group, joined by itself, takes that one back at the first

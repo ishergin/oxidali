@@ -58,6 +58,12 @@ pub struct InputRef {
     pub instance_number: u8,
 }
 
+impl InputRef {
+    pub const fn device(&self) -> InputDeviceRef {
+        InputDeviceRef { adapter_id: self.adapter_id, device_short_address: self.device_short_address }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct InputDeviceRef {
     pub adapter_id: u8,

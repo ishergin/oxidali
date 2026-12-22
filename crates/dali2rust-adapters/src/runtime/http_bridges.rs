@@ -1009,6 +1009,7 @@ impl dali2rust_views::http::role::ControllerRolePort for RoleBridge {
 pub(crate) struct RedundancyBridge {
     settings: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
     dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+    controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
     counters: RuntimeCounterHandles,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
 }
@@ -1044,12 +1045,14 @@ impl RedundancyBridge {
     pub(crate) fn new(
         settings: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
         dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+        controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
         counters: RuntimeCounterHandles,
         transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
     ) -> Self {
         Self {
             settings,
             dali,
+            controllers,
             counters,
             transitions,
         }
@@ -1094,8 +1097,14 @@ impl dali2rust_views::http::redundancy_state::RedundancyHttpState for Redundancy
         let now = dali2rust_platform::liveness::monotonic_ms();
         let inputs = &self.counters.answer_inputs;
         let worker = &self.counters.arbitration_worker;
+        let outside = worker.answered_outside_the_group.load(Relaxed);
+        let controllers = self.controllers.controllers_group(super::workers::SNIFFER_REGISTRY_ADAPTER_ID);
         rs::RedundancyStateDto {
             now_ms: now,
+            controllers_group: controllers.number,
+            controllers_group_confirmed: controllers.confirmed,
+            armed_buttons: controllers.armed().collect(),
+            takeover_blocked_by: controllers.takeover_blocked_by(view.enabled && view.standby_role, outside),
             answering: inputs.is_answering(now),
             lease_remaining_ms: inputs.lease_remaining_ms(now),
             quiescent_remaining_ms: self.dali.quiescent_remaining_ms(),
@@ -1181,6 +1190,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
     }
 }
 
+use dali2rust_views::http::button_settings::ButtonSettingsDto;
 use dali2rust_views::http::input_device_state::{
     button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto, PRODUCT_DB4B,
@@ -1245,6 +1255,11 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
         let presence = self.store.button_presence(adapter_id, short_address)?;
         let button = self.store.input_device_button(adapter_id, short_address)?;
         Some(InputButtonDto::new(&button, presence))
+    }
+
+    fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {
+        self.store.input_device_button(adapter_id, short_address)?;
+        Some(self.store.input_device_button_settings(adapter_id, short_address).into())
     }
 
     fn revision(&self) -> u32 {

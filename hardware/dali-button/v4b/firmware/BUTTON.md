@@ -30,7 +30,7 @@ The service level holds the core only for short exchanges. PendSV that arrives m
 
 ## Settings
 
-Memory bank 2 carries one record. Write `0x55` to the lock byte, write the settings, then write `0xA5` to location `0x08`. Nothing takes effect before that, and a record with a value outside its range is refused as a whole.
+Memory bank 2 carries one record. Write `0x55` to the lock byte, write the settings, then write `0xA5` to location `0x08`. Nothing takes effect before that, and a record with a value outside its range is refused as a whole. Closing the lock drops the bytes that were staged and not committed. An open bank that nobody writes to for a minute closes by itself in the same way.
 
 | Location | Content |
 | --- | --- |

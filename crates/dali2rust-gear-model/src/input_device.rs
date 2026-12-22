@@ -1,10 +1,12 @@
+use dali2rust_button_record::{PortMode, Settings};
+use dali2rust_domain::dali::db4b::{instance_type_of, port_mode_from};
 use dali2rust_domain::dali::dev103::{
     feedback_capability, feedback_colour_capability, Device103Address, ForwardFrame24,
     InstanceAddress,
 };
 use dali2rust_platform::dali::TransferOutcome;
 
-use crate::device_memory::{BankRead, ButtonSpec, DeviceMemory};
+use crate::device_memory::{BankAnswer, ButtonSpec, DeviceMemory};
 use crate::firmware_receiver::FirmwareReceiver;
 use crate::manual_config::{ManualConfigSpec, ManualConfigState};
 
@@ -109,6 +111,7 @@ struct DeviceState {
     manual: Option<ManualConfigState>,
     memory: DeviceMemory,
     firmware: Option<FirmwareReceiver>,
+    write_enabled: bool,
     instances: Vec<InstanceState>,
 }
 
@@ -138,6 +141,7 @@ impl DeviceFleet {
                 manual: spec.manual_config.map(ManualConfigState::of_device),
                 memory: spec.button.as_ref().map_or_else(DeviceMemory::of_panel, DeviceMemory::of_button),
                 firmware: spec.button.as_ref().map(|button| FirmwareReceiver::new(&button.identity)),
+                write_enabled: false,
                 instances: spec
                     .instances
                     .iter()
@@ -203,6 +207,7 @@ impl DeviceFleet {
         let mut answers: Vec<u8> = Vec::new();
         let mut yes_without_value = 0u32;
         for device in self.devices.iter_mut().filter(|d| addressed(d, address)) {
+            device.write_enabled &= instance == InstanceAddress::Device && READS_A_REGISTER.contains(&opcode);
             match device_or_instance(device, instance, opcode, dtr, twice_armed) {
                 Reply::Value(v) => answers.push(v),
                 Reply::Yes => yes_without_value += 1,
@@ -215,21 +220,38 @@ impl DeviceFleet {
 
     fn read_memory(&mut self, address: Device103Address) -> TransferOutcome {
         let [location, bank, _] = self.dtr;
-        let reads: Vec<BankRead> = self
-            .devices
-            .iter()
-            .filter(|device| addressed(device, address))
-            .filter_map(|device| device.memory.read(bank, location))
+        let holders = self.devices.iter_mut().filter(|device| addressed(device, address));
+        let reads: Vec<BankAnswer> = holders
+            .filter_map(|device| {
+                device.write_enabled = false;
+                device.memory.read(bank, location)
+            })
             .collect();
-        if let Some(read) = reads.first() {
-            self.dtr[0] = read.next_location;
+        self.answer_from_the_bank(&reads)
+    }
+
+    // IEC 62386-103 §9.10.5
+    fn write_memory(&mut self, value: u8) -> TransferOutcome {
+        let [location, bank, _] = self.dtr;
+        let writable = self.devices.iter_mut().filter(|device| device.on_the_line && device.write_enabled);
+        let written: Vec<BankAnswer> = writable.filter_map(|device| device.write(bank, location, value)).collect();
+        self.answer_from_the_bank(&written)
+    }
+
+    fn answer_from_the_bank(&mut self, touched: &[BankAnswer]) -> TransferOutcome {
+        if let Some(first) = touched.first() {
+            self.dtr[0] = first.next_location;
         }
-        let answers: Vec<u8> = reads.iter().filter_map(|read| read.value).collect();
+        let answers: Vec<u8> = touched.iter().filter_map(|answer| answer.value).collect();
         heard(&answers, 0)
     }
 
     fn on_special(&mut self, selector: u8, data: u8, twice_armed: bool) -> TransferOutcome {
+        if !KEEPS_WRITE_ENABLE.contains(&selector) {
+            self.devices.iter_mut().for_each(|device| device.write_enabled = false);
+        }
         match selector {
+            0x20 => return self.write_memory(data),
             0x30 => self.dtr[0] = data,
             0x31 => self.dtr[1] = data,
             0x32 => self.dtr[2] = data,
@@ -418,6 +440,27 @@ impl DeviceFleet {
 
 // IEC 62386-103 §11.6.15
 const READ_MEMORY_LOCATION: u8 = 0x3C;
+// IEC 62386-103 §9.10.5
+const READS_A_REGISTER: [u8; 3] = [0x36, 0x37, 0x38];
+const KEEPS_WRITE_ENABLE: [u8; 5] = [0x20, 0x21, 0x30, 0x31, 0x32];
+
+impl DeviceState {
+    fn write(&mut self, bank: u8, location: u8, value: u8) -> Option<BankAnswer> {
+        let port_mode = self.memory.settings().map(Settings::port_mode);
+        let written = self.memory.write(bank, location, value);
+        let set_to = self.memory.settings().map(Settings::port_mode);
+        if let Some(mode) = set_to.filter(|_| set_to != port_mode) {
+            self.instances = instances_of(mode).iter().map(|spec| InstanceState::new(spec, None)).collect();
+        }
+        written
+    }
+}
+
+#[must_use]
+pub fn instances_of(mode: PortMode) -> Vec<InstanceSpec> {
+    let types = port_mode_from(mode as u8).into_iter().flat_map(|mode| (0..).map_while(move |n| instance_type_of(mode, n)));
+    types.map(|instance_type| InstanceSpec { instance_type, feedback: None }).collect()
+}
 
 // IEC 62386-101 §8.2.5
 fn heard(answers: &[u8], yes_without_value: u32) -> TransferOutcome {
@@ -539,6 +582,10 @@ fn set_application_active(device: &mut DeviceState, active: bool, twice_armed: b
 
 fn on_device_command(device: &mut DeviceState, opcode: u8, dtr: [u8; 3], twice_armed: bool) -> Reply {
     match opcode {
+        0x15 if twice_armed => {
+            device.write_enabled = true;
+            Reply::Silent
+        }
         0x16 => set_application_active(device, true, twice_armed),
         0x17 => set_application_active(device, false, twice_armed),
         0x3D if device.application_active => Reply::Value(0xFF),
@@ -849,8 +896,10 @@ fn encode_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_button_record::bank::{COMMIT, COMMIT_AT, GENERATION_AT, LOCK_AT, SETTINGS_AT, UNLOCKED};
     use dali2rust_domain::dali::dev103::{
-        decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap, Special103Command,
+        decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap, Instance103Command,
+        instance_type, Special103Command,
     };
     use dali2rust_domain::dali::db4b::{
         crc16, BankSpan, SettingsHeader, HEADER, HEADER_LEN, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD, SETTINGS_BANK,
@@ -1119,7 +1168,7 @@ mod tests {
     fn a_button_reads_out_its_banks_and_a_plain_panel_has_only_bank_0() {
         const BUTTON: Device103Address = Device103Address::Short(5);
         const PANEL: Device103Address = Device103Address::Short(0);
-        let spec = ButtonSpec { identity: [0x11; IDENTITY_LEN], port_mode: 1, generation: 0x0203 };
+        let spec = ButtonSpec { identity: [0x11; IDENTITY_LEN], port_mode: PortMode::EncoderAndTwoKeys, generation: 0x0203 };
         let device = |short_address, button| InputDeviceSpec {
             short_address: Some(short_address),
             random_address: u32::from(short_address),
@@ -1149,5 +1198,92 @@ mod tests {
         assert_eq!(header.checksum, crc16(&record));
         assert_eq!(span(PANEL, LAST_BANK), [Some(LAST_BANK.bank)]);
         assert_eq!(span(PANEL, HEADER), [None; HEADER_LEN]);
+    }
+
+    fn a_button_alone() -> DeviceFleet {
+        let port_mode = PortMode::FourKeys;
+        DeviceFleet::new(vec![InputDeviceSpec {
+            short_address: Some(5),
+            random_address: 5,
+            application_controller: true,
+            manual_config: None,
+            button: Some(ButtonSpec { identity: [0x11; IDENTITY_LEN], port_mode, generation: 7 }),
+            instances: instances_of(port_mode),
+        }])
+    }
+
+    struct Tool<'a>(&'a mut DeviceFleet);
+
+    impl Tool<'_> {
+        const BUTTON: Device103Address = Device103Address::Short(5);
+
+        fn ask(&mut self, command: Device103Command) -> TransferOutcome {
+            self.0.exchange24(command.frame(Self::BUTTON).as_bytes(), true)
+        }
+
+        fn point_at(&mut self, location: u8) {
+            self.0.exchange24(Special103Command::Dtr1.frame(SETTINGS_BANK).as_bytes(), false);
+            self.0.exchange24(Special103Command::Dtr0.frame(location).as_bytes(), false);
+        }
+
+        fn enable(&mut self) {
+            self.ask(Device103Command::EnableWriteMemory);
+            self.ask(Device103Command::EnableWriteMemory);
+        }
+
+        fn write(&mut self, value: u8) -> TransferOutcome {
+            self.0.exchange24(Special103Command::WriteMemoryLocation.frame(value).as_bytes(), true)
+        }
+
+        fn put(&mut self, location: u8, value: u8) -> TransferOutcome {
+            self.point_at(location);
+            self.enable();
+            self.write(value)
+        }
+
+        fn at(&mut self, location: u8) -> TransferOutcome {
+            self.point_at(location);
+            self.ask(Device103Command::ReadMemoryLocation)
+        }
+    }
+
+    // IEC 62386-103 §9.10.5
+    #[test]
+    fn a_settings_write_needs_the_enable_and_the_open_lock_and_any_other_command_ends_it() {
+        let mut fleet = a_button_alone();
+        let mut tool = Tool(&mut fleet);
+        tool.point_at(LOCK_AT);
+        assert_eq!(tool.write(UNLOCKED), TransferOutcome::NoAnswer, "nobody enabled the write");
+        assert_eq!(tool.put(SETTINGS_AT, 1), TransferOutcome::NoAnswer, "the bank is locked");
+        assert_eq!(tool.put(LOCK_AT, UNLOCKED), TransferOutcome::Answer(UNLOCKED));
+        assert_eq!(tool.put(SETTINGS_AT, 1), TransferOutcome::Answer(1));
+        tool.point_at(SETTINGS_AT);
+        tool.enable();
+        tool.ask(Device103Command::QueryContentDtr0);
+        assert_eq!(tool.write(1), TransferOutcome::Answer(1), "a register query keeps the enable");
+        tool.point_at(SETTINGS_AT);
+        tool.enable();
+        tool.ask(Device103Command::QueryDeviceStatus);
+        assert_eq!(tool.write(0), TransferOutcome::NoAnswer, "another command ended it");
+        assert_eq!(tool.at(SETTINGS_AT), TransferOutcome::Answer(1));
+    }
+
+    #[test]
+    fn a_committed_port_mode_raises_the_generation_and_lists_the_instances_anew() {
+        let mut fleet = a_button_alone();
+        fleet.commission_instance(0, 1, 2, 0xFF);
+        let mut tool = Tool(&mut fleet);
+        tool.put(LOCK_AT, UNLOCKED);
+        tool.put(SETTINGS_AT, PortMode::EncoderAndTwoKeys as u8);
+        assert_eq!(tool.ask(Device103Command::QueryNumberOfInstances), TransferOutcome::Answer(4), "only staged");
+        assert_eq!(tool.put(COMMIT_AT, COMMIT), TransferOutcome::Answer(COMMIT));
+        assert_eq!(tool.at(GENERATION_AT + 1), TransferOutcome::Answer(8));
+        assert_eq!(tool.ask(Device103Command::QueryNumberOfInstances), TransferOutcome::Answer(3));
+        let ask = |fleet: &mut DeviceFleet, command: Instance103Command, instance| {
+            fleet.exchange24(command.frame(Tool::BUTTON, InstanceAddress::Number(instance)).as_bytes(), true)
+        };
+        assert_eq!(ask(&mut fleet, Instance103Command::QueryInstanceType, 0), TransferOutcome::Answer(instance_type::ABSOLUTE_INPUT));
+        assert_eq!(ask(&mut fleet, Instance103Command::QueryInstanceType, 1), TransferOutcome::Answer(instance_type::PUSH_BUTTON));
+        assert_eq!(ask(&mut fleet, Instance103Command::QueryEventScheme, 1), TransferOutcome::Answer(0));
     }
 }

@@ -89,6 +89,7 @@ impl FirmwareReceiver {
 
 #[cfg(test)]
 mod tests {
+    use dali2rust_button_record::PortMode;
     use dali2rust_domain::dali::dev105::{block_data_frame, block_data_frames, ForwardFrame32};
     use dali2rust_platform::dali::TransferOutcome;
 
@@ -119,7 +120,7 @@ mod tests {
             random_address: u32::from(short),
             application_controller: false,
             manual_config: None,
-            button: gtin.map(|gtin| ButtonSpec { identity: identity(gtin, short), port_mode: 0, generation: 1 }),
+            button: gtin.map(|gtin| ButtonSpec { identity: identity(gtin, short), port_mode: PortMode::FourKeys, generation: 1 }),
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         };
         DeviceFleet::new((0..).zip(gtins).map(device).collect())

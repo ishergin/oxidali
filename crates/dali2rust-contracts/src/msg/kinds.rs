@@ -865,6 +865,14 @@ pub enum ButtonAnswer {
     Status(u8),
 }
 
+// DiiA 351 §7
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProbeAudience {
+    Segment,
+    GroupThenSegment(u8),
+    Group(u8),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum HclAlgorithm {

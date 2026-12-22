@@ -1,5 +1,6 @@
 use crate::action::Action;
 use crate::condition::Condition;
+use crate::refs::InputDeviceRef;
 use crate::trigger::{distinct_mqtt_topics, Trigger};
 use serde::Serialize;
 
@@ -53,6 +54,13 @@ impl RuleSet {
 
     pub fn rule(&self, name: &str) -> Option<&Rule> {
         self.rules.iter().find(|r| r.name == name)
+    }
+
+    pub fn enabled_on_keys_of(&self, device: InputDeviceRef) -> Vec<String> {
+        let on_a_key = |rule: &&Rule| {
+            rule.enabled && rule.triggers.iter().filter_map(Trigger::instance).any(|key| key.device() == device)
+        };
+        self.rules.iter().filter(on_a_key).map(|rule| rule.name.clone()).collect()
     }
 
     pub fn mqtt_topics(&self) -> Vec<&str> {

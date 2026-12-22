@@ -18,8 +18,8 @@ use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, EventSc
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, TransferOutcome};
 use dali2rust_test_support::{hold_the_events_ingress_full, try_wait_until};
 use support::{
-    assert_a_lost_fact_fails_the_operation, next_signal, spawn_signal_bus, spawn_worker_on, DemoBusOperation,
-    SIGNAL_DEADLINE,
+    assert_a_lost_fact_fails_the_operation, closing_signal_unless_lost_as_well, first_conclusive_run,
+    spawn_signal_bus, spawn_worker_on, DemoBusOperation, SIGNAL_DEADLINE,
 };
 
 const OPERATION_CORRELATION: u64 = 6_000;
@@ -137,7 +137,7 @@ impl DaliTransport for PausedAtTheBanks {
     }
 }
 
-fn scan_that_loses_a_button_fact(lose: bool) -> OperationWorkerSignalEvent {
+fn scan_that_loses_a_button_fact(lose: bool) -> Option<OperationWorkerSignalEvent> {
     let (_host, publisher, commands, signals) = spawn_signal_bus();
     let (reached, at_the_banks) = channel();
     let (resume, resumed) = channel();
@@ -154,13 +154,14 @@ fn scan_that_loses_a_button_fact(lose: bool) -> OperationWorkerSignalEvent {
         assert!(try_wait_until(|| failed() > 0, SIGNAL_DEADLINE), "inconclusive: no required publish gave up");
         ingress.release();
     }
-    next_signal(&signals, OPERATION_CORRELATION).expect("the scan never ended")
+    closing_signal_unless_lost_as_well(&signals, OPERATION_CORRELATION, &counters)
 }
 
 #[test]
 fn a_lost_button_fact_fails_the_input_scan() {
-    assert_eq!(scan_that_loses_a_button_fact(false).signal, OperationWorkerSignal::WorkerSucceeded);
-    let held = scan_that_loses_a_button_fact(true);
+    let open = first_conclusive_run(|| scan_that_loses_a_button_fact(false));
+    assert_eq!(open.signal, OperationWorkerSignal::WorkerSucceeded);
+    let held = first_conclusive_run(|| scan_that_loses_a_button_fact(true));
     assert_eq!(held.signal, OperationWorkerSignal::WorkerFailed);
     assert_eq!(held.error.expect("a cause").message.as_str(), "button_read_event_lost");
 }

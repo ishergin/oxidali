@@ -24,8 +24,9 @@ use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::pres::command::DaliCommand;
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
+use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_platform::dali::{DaliTransport, WireActivity, PHY_TICK_US, TX_ARM_LEAD_TICKS};
 use dali2rust_registry_runtime::RegistryStore;
@@ -35,6 +36,7 @@ pub const SHORT: u8 = 5;
 pub const LEVEL: u8 = 220;
 pub const EVENT_BUDGET: Duration = Duration::from_secs(5);
 pub const SIGNAL_DEADLINE: Duration = Duration::from_secs(10);
+const HELD_INGRESS_RUNS: usize = 5;
 const HELD_EVENTS_INGRESS: usize = 4;
 const WORKER_INBOX: usize = 16;
 const SIGNAL_INBOX: usize = 64;
@@ -228,10 +230,29 @@ pub struct DemoBusOperation {
     pub lost: &'static str,
 }
 
+pub fn first_conclusive_run(
+    run: impl Fn() -> Option<OperationWorkerSignalEvent>,
+) -> OperationWorkerSignalEvent {
+    (0..HELD_INGRESS_RUNS)
+        .find_map(|_| run())
+        .expect("inconclusive: the ingress was released too late in every run, so the closing signal was lost as well")
+}
+
+pub fn closing_signal_unless_lost_as_well(
+    signals: &BusSubscriberRx,
+    correlation_id: u64,
+    counters: &DaliWorkerCounters,
+) -> Option<OperationWorkerSignalEvent> {
+    let ended = next_signal(signals, correlation_id);
+    let lost = counters.event_publish_failed.load(Ordering::Relaxed);
+    assert!(ended.is_some() || lost > 1, "the operation never ended, {lost} required publishes gave up");
+    ended
+}
+
 fn terminal_signal_on_the_demo_bus(
     operation: &DemoBusOperation,
     hold_the_ingress: bool,
-) -> OperationWorkerSignalEvent {
+) -> Option<OperationWorkerSignalEvent> {
     let (_host, publisher, worker_commands, signals) = spawn_signal_bus();
     let transport = Arc::new(Mutex::new(SimDaliTransport::demo_bus()));
     let counters = Arc::new(DaliWorkerCounters::default());
@@ -258,17 +279,17 @@ fn terminal_signal_on_the_demo_bus(
         );
         ingress.release();
     }
-    next_signal(&signals, operation.correlation_id).expect("the operation never ended")
+    closing_signal_unless_lost_as_well(&signals, operation.correlation_id, &counters)
 }
 
 pub fn assert_a_lost_fact_fails_the_operation(operation: &DemoBusOperation) {
-    let open = terminal_signal_on_the_demo_bus(operation, false);
+    let open = first_conclusive_run(|| terminal_signal_on_the_demo_bus(operation, false));
     assert_eq!(
         open.signal,
         OperationWorkerSignal::WorkerSucceeded,
         "control: with the events ingress open the operation ends {open:?}"
     );
-    let held = terminal_signal_on_the_demo_bus(operation, true);
+    let held = first_conclusive_run(|| terminal_signal_on_the_demo_bus(operation, true));
     let error = held.error.as_ref().map(|error| (error.code, error.message.as_str()));
     assert_eq!(
         (held.signal, error),
@@ -378,6 +399,18 @@ impl RegistryReadPort for ReadPortDouble {
 
     fn first_free_short_address(&self, _adapter_id: u8) -> Option<u8> {
         None
+    }
+
+    fn button_settings(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSettingsCopy> {
+        None
+    }
+
+    fn button_serial(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSerial> {
+        None
+    }
+
+    fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
+        false
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {

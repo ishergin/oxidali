@@ -8,6 +8,8 @@ use dali2rust_platform::dali::{
     DaliTransport, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
 };
 
+use dali2rust_gear_model::device_memory::ButtonMemory;
+
 use super::control_device_banks::{BankLocations, ControlDeviceBanks};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,6 +229,18 @@ impl MockDaliTransport {
 
     pub fn hold_memory_bank24(&self, short_address: u8, bank: u8, locations: BankLocations) {
         self.inner.lock().unwrap().banks24.hold(short_address, bank, locations);
+    }
+
+    pub fn hold_button_settings24(&self, short_address: u8, button: ButtonMemory) {
+        self.inner.lock().unwrap().banks24.hold_button(short_address, button);
+    }
+
+    pub fn hold_event_schemes24(&self, short_address: u8, scheme: u8) {
+        self.inner.lock().unwrap().banks24.hold_event_schemes(short_address, scheme);
+    }
+
+    pub fn button_settings24(&self, short_address: u8) -> Option<ButtonMemory> {
+        self.inner.lock().unwrap().banks24.button(short_address).cloned()
     }
 
     pub fn forget_memory_banks24(&self, short_address: u8) {
@@ -563,6 +577,10 @@ impl MockDaliTransport {
 
     pub fn inject_forward32(&self, bytes: [u8; 4]) -> bool {
         self.inner.lock().unwrap().wire.inject_forward32(bytes)
+    }
+
+    pub fn answer_to(&self, frame: [u8; 3]) -> Option<u8> {
+        self.inner.lock().unwrap().wire.answer(frame)
     }
 
     pub fn inject_unseen_frame(&self) -> bool {

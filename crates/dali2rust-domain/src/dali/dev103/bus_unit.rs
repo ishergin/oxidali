@@ -46,7 +46,7 @@ const STATUS_QUIESCENT: u8 = 1 << 1;
 const STATUS_NO_SHORT_ADDRESS: u8 = 1 << 2;
 pub const STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
 const STATUS_CONTROLLER_ERROR: u8 = 1 << 4;
-const STATUS_POWER_CYCLE_SEEN: u8 = 1 << 5;
+pub const STATUS_POWER_CYCLE_SEEN: u8 = 1 << 5;
 const STATUS_RESET_STATE: u8 = 1 << 6;
 // IEC 62386-103 Table 12
 const BANK0_LAST_LOCATION: u8 = 0x1A;
@@ -1031,7 +1031,8 @@ mod tests {
             Device103Address::Broadcast => true,
             Device103Address::BroadcastUnaddressed => configured.is_none(),
             Device103Address::Short(short) => configured == Some(short),
-            Device103Address::Group(_) | Device103Address::Special(_) => false,
+            Device103Address::Group(group) => nvm.device_groups & (1 << group) != 0,
+            Device103Address::Special(_) => false,
         };
         match (addressed, nvm.application_active, lease_alive) {
             (false, _, _) => TableLookup::NotAddressed,
@@ -1050,10 +1051,12 @@ mod tests {
             Device103Address::Short(0),
             Device103Address::Short(7),
             Device103Address::Short(63),
+            Device103Address::Group(31),
+            Device103Address::Group(30),
         ];
-        for active in [true, false] {
+        for (active, device_groups) in [(true, 0), (false, 0), (true, 1 << 31), (false, 1 << 31)] {
             for short in [None, Some(0), Some(7), Some(63), Some(200)] {
-                let nvm = BusUnitNvm { short_address: short, application_active: active, ..FACTORY_NVM };
+                let nvm = BusUnitNvm { short_address: short, application_active: active, device_groups, ..FACTORY_NVM };
                 let table = Bench::hydrated(nvm).unit.answer_table();
                 for address in addresses {
                     for lease in [true, false] {

@@ -1,10 +1,12 @@
+use super::record::bank::LOCKED;
+use super::record::{Condition, Gesture, NewAction, PortMode, SettingsWriter, Source, Step, Target};
 use super::*;
 
 const IDENTITY_BYTES: [u8; IDENTITY_LEN] =
     [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30, 1, 2, 0xDB, 0x4B, 3, 4, 5, 6, 7, 8, 4, 1];
 const SERIAL_AT: usize = GTIN_LEN + VERSION_LEN;
 const APPLIED: SettingsHeader =
-    SettingsHeader { state: RecordState::Applied, generation: 0x0107, checksum: 0xABCD };
+    SettingsHeader { state: RecordState::Applied, lock: LOCKED, generation: 0x0107, checksum: 0xABCD };
 
 #[test]
 fn crc16_matches_both_vectors_of_the_standard() {
@@ -30,6 +32,15 @@ fn every_state_the_button_names_is_told_apart_from_one_nobody_read() {
         let header = SettingsHeader { state, ..APPLIED };
         assert_eq!(SettingsHeader::parse(&header.to_bytes()), Some(header));
     }
+}
+
+#[test]
+fn a_bank_is_settled_only_when_it_is_locked_with_nothing_staged() {
+    assert!(APPLIED.is_settled());
+    assert!(!SettingsHeader { lock: UNLOCKED, ..APPLIED }.is_settled());
+    assert!(!SettingsHeader { state: RecordState::Staged, ..APPLIED }.is_settled());
+    let opened = [0xFB, 0, 0x55, 2, 0x01, 0x07, 0xAB, 0xCD];
+    assert_eq!(SettingsHeader::parse(&opened), Some(SettingsHeader { lock: UNLOCKED, ..APPLIED }));
 }
 
 #[test]
@@ -100,4 +111,48 @@ fn a_masked_field_is_no_value() {
     assert_eq!(identity_bytes(&unknown), bytes);
     bytes[GTIN_LEN] = 0;
     assert_eq!(parse_identity(&bytes).expect("a marked identity").firmware, Some([0, MASK]));
+}
+
+fn a_record() -> Settings {
+    let mut writer = SettingsWriter::new(PortMode::FourKeys);
+    let steps = [Step::Off(Target::Broadcast); 8];
+    for instance in 0..4 {
+        let action = NewAction {
+            instance,
+            source: Source::Key(Gesture::Short),
+            repeats: false,
+            condition: Condition::Remembered,
+            lit: &steps,
+            dark: &steps,
+        };
+        writer.action(&action).expect("room for four");
+    }
+    writer.finish().expect("a valid record")
+}
+
+#[test]
+fn a_record_crosses_the_bus_in_chunks_and_is_whole_only_with_every_one() {
+    let record = a_record();
+    let chunks: Vec<_> = settings_chunks(&record).collect();
+    assert_eq!(chunks.len(), usize::from(SETTINGS_CHUNKS));
+    for missing in 0..SETTINGS_CHUNKS {
+        let mut assembly = SettingsAssembly::default();
+        chunks.iter().filter(|(index, _)| *index != missing).for_each(|(index, chunk)| assembly.put(*index, chunk));
+        assert_eq!(assembly.whole(), None, "chunk {missing} never came");
+        let (index, chunk) = &chunks[usize::from(missing)];
+        assembly.put(*index, chunk);
+        assert_eq!(assembly.whole(), Some(record.bytes()), "any order will do");
+    }
+}
+
+#[test]
+fn a_chunk_that_belongs_nowhere_completes_nothing() {
+    let record = a_record();
+    let mut assembly = SettingsAssembly::default();
+    settings_chunks(&record).skip(1).for_each(|(index, chunk)| assembly.put(index, &chunk));
+    let (_, first) = settings_chunks(&record).next().expect("a first chunk");
+    assembly.put(SETTINGS_CHUNKS, &first);
+    let short: ButtonSettingsChunk = first.iter().copied().skip(1).collect();
+    assembly.put(0, &short);
+    assert_eq!(assembly.whole(), None);
 }

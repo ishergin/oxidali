@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
-use dali2rust_bus::{BusId, BusPublisher};
+use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
-    Dali103ApplicationControllerSetCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
+    Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
+    Dali103ButtonSettingsWriteCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand,
+    Dali103EventSetupCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationKey, OperationType,
 };
+use dali2rust_domain::dali::db4b::{settings_chunks, Settings};
 use dali2rust_domain::dali::dev103::{
     MANUAL_CONFIG_BYTE_MAX, MANUAL_CONFIG_DEVICE_MAX, MANUAL_CONFIG_INSTANCE_103_MAX,
 };
@@ -25,8 +28,9 @@ use crate::http::handlers::common::{
     reject_if_commissioning_active, MAX_SHORT_ADDRESS,
     MAX_NAME_BYTES,
 };
-use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_command;
-use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
+use crate::http::handlers::operation_dispatch::{publish_begin_then_operation_series, publish_begin_then_semantic_command};
+use dali2rust_views::http::button_settings::parse_button_record;
+use dali2rust_views::http::input_device_state::{InputButtonDto, InputDeviceDto, InputDeviceHttpState};
 use dali2rust_views::http::types::HttpResponse;
 
 type PathParams = std::collections::HashMap<String, String>;
@@ -141,8 +145,45 @@ impl ApiHandler for InputDeviceButtonGetHandler {
         };
         match self.state.button(adapter_id, short_address) {
             Some(dto) => json_stream_dto(dto),
-            None if self.state.detail(adapter_id, short_address).is_some() => json_err(404, "not_a_button"),
-            None => json_err(404, "input_device_not_found"),
+            None => no_button(self.state.as_ref(), adapter_id, short_address),
+        }
+    }
+}
+
+fn parse_button_settings(body: &[u8], controllers_group: Option<u8>) -> Result<(u16, Settings), HttpResponse> {
+    const WRITABLE: [&str; 2] = ["base_generation", "settings"];
+    let body = parse_body_object(body, &WRITABLE, &[])?;
+    let invalid = |field: &str| json_err_with_message(422, "invalid_value", field);
+    let base = body.get("base_generation").and_then(serde_json::Value::as_u64).and_then(|base| u16::try_from(base).ok());
+    let record = body.get("settings").unwrap_or(&serde_json::Value::Null);
+    let settings = parse_button_record(record, controllers_group).map_err(|field| invalid(&field))?;
+    Ok((base.ok_or_else(|| invalid("base_generation"))?, settings))
+}
+
+fn no_button(state: &dyn InputDeviceHttpState, adapter_id: u8, short_address: u8) -> HttpResponse {
+    let listed = state.detail(adapter_id, short_address).is_some();
+    json_err(404, if listed { "not_a_button" } else { "input_device_not_found" })
+}
+
+pub struct InputDeviceButtonSettingsGetHandler {
+    state: Arc<dyn InputDeviceHttpState>,
+}
+
+impl InputDeviceButtonSettingsGetHandler {
+    pub fn new(state: Arc<dyn InputDeviceHttpState>) -> Self {
+        Self { state }
+    }
+}
+
+impl ApiHandler for InputDeviceButtonSettingsGetHandler {
+    fn handle_request(&self, _method: &str, _path: &str, _body: &[u8], params: &PathParams) -> HttpResponse {
+        let (adapter_id, short_address) = match device_key(self.state.as_ref(), params) {
+            Ok(path) => path,
+            Err(response) => return response,
+        };
+        match self.state.button_settings(adapter_id, short_address) {
+            Some(dto) => json_stream_dto(dto),
+            None => no_button(self.state.as_ref(), adapter_id, short_address),
         }
     }
 }
@@ -180,6 +221,9 @@ pub enum InputDeviceAction {
     ConfigureFeedback,
     PatchMetadata,
     Forget,
+    RefreshButtonSettings,
+    WriteButtonSettings,
+    SetUpEvents,
 }
 
 impl InputDeviceActionHandler {
@@ -262,6 +306,9 @@ impl InputDeviceActionHandler {
             }
             InputDeviceAction::PatchMetadata => self.patch_metadata(adapter_id, params, body),
             InputDeviceAction::Forget => self.forget(adapter_id, params),
+            InputDeviceAction::RefreshButtonSettings => self.refresh_button_settings(adapter_id, params, body),
+            InputDeviceAction::WriteButtonSettings => self.write_button_settings(adapter_id, params, body),
+            InputDeviceAction::SetUpEvents => self.set_up_events(adapter_id, params, body),
         }
     }
 
@@ -270,14 +317,20 @@ impl InputDeviceActionHandler {
         dali2rust_contracts::msg::BusCommandPayload: From<P>,
     {
         let correlation_id = self.correlation.next_id();
-        let envelope = dali2rust_contracts::bus::command_envelope(
+        (correlation_id, self.envelope_for(correlation_id, payload))
+    }
+
+    fn envelope_for<P>(&self, correlation_id: u64, payload: P) -> dali2rust_contracts::msg::CommandEnvelope
+    where
+        dali2rust_contracts::msg::BusCommandPayload: From<P>,
+    {
+        dali2rust_contracts::bus::command_envelope(
             dali2rust_contracts::SOURCE_ID_UNSPECIFIED,
             correlation_id,
             self.bus_id.0,
             Some(dali2rust_contracts::msg::Origin::Api),
             payload,
-        );
-        (correlation_id, envelope)
+        )
     }
 
     fn device(
@@ -425,6 +478,63 @@ impl InputDeviceActionHandler {
         });
         self.publish_confirmed(vec![forget])?;
         Ok(HttpResponse::json(200, br#"{"forgotten":true}"#.to_vec()))
+    }
+
+    fn button(&self, adapter_id: u8, params: &PathParams) -> Result<(u8, InputButtonDto), HttpResponse> {
+        let short_address = device_path(params)?;
+        let button = self.state.button(adapter_id, short_address);
+        Ok((short_address, button.ok_or_else(|| no_button(self.state.as_ref(), adapter_id, short_address))?))
+    }
+
+    #[inline(never)]
+    fn controllers_group(&self, adapter_id: u8, params: &PathParams) -> Result<(u8, Option<u8>), HttpResponse> {
+        let (short_address, button) = self.button(adapter_id, params)?;
+        let held = self.state.button_settings(adapter_id, short_address).and_then(|held| held.settings);
+        let held = held.ok_or_else(|| json_err_with_message(409, "conflict", "settings_not_read"))?;
+        Ok((short_address, button.presence.controllers_group.or(held.controllers_group)))
+    }
+
+    #[inline(never)]
+    fn write_button_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let (short_address, controllers_group) = self.controllers_group(adapter_id, params)?;
+        let (base_generation, settings) = parse_button_settings(body, controllers_group)?;
+        let corr = self.correlation.next_id();
+        let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id: adapter_id, short_address, base_generation };
+        let frames = self.settings_frames(corr, write, &settings);
+        let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);
+        let begin = OperationBeginCommand::wire_config_write(&key);
+        publish_begin_then_operation_series(&self.publisher, self.bus_id, corr, begin, frames)?;
+        Ok(accepted_operation_response(key.as_str().to_owned(), OperationType::ConfigWrite))
+    }
+
+    #[inline(never)]
+    fn settings_frames(&self, corr: u64, write: Dali103ButtonSettingsWriteCommand, settings: &Settings) -> Vec<BusFrame> {
+        let registry_adapter_id = write.registry_adapter_id;
+        let stages = settings_chunks(settings).map(|(chunk_index, bytes)| {
+            self.envelope_for(corr, Dali103ButtonSettingsStageCommand { registry_adapter_id, chunk_index, bytes })
+        });
+        stages.chain(std::iter::once(self.envelope_for(corr, write))).map(BusFrame::command).collect()
+    }
+
+    fn set_up_events(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let (short_address, device) = self.device(adapter_id, params)?;
+        parse_body_object(body, &[], &[])?;
+        if device.redundancy_peer {
+            return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
+        }
+        let (corr, semantic) =
+            self.envelope(Dali103EventSetupCommand { registry_adapter_id: adapter_id, short_address });
+        let key = OperationKey::of(&format!("inp-ev-{adapter_id}-{short_address}"), corr);
+        Ok(self.wire_config_write(key, semantic))
+    }
+
+    fn refresh_button_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let (short_address, _) = self.button(adapter_id, params)?;
+        parse_body_object(body, &[], &[])?;
+        let read = Dali103ButtonSettingsReadCommand { registry_adapter_id: adapter_id, short_address };
+        let (corr, semantic) = self.envelope(read);
+        let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);
+        Ok(self.wire_config_write(key, semantic))
     }
 
     fn frame<P>(&self, payload: P) -> (u64, dali2rust_bus::BusFrame)
