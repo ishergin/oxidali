@@ -743,9 +743,9 @@ def _panel_listen(cfg: HilConfig, out: Path, seconds: int, wsclient) -> dict:
     _write_jsonl(out / "frames.jsonl", frames)
     _write_jsonl(out / "input-events.jsonl", events)
     wide = [f for f in frames if f.get("width") == "forward24"]
-    probes = sum(1 for f in wide if f.get("hex") == ARBITRATION_PROBE_HEX)
-    print("\nЗаписано: %d кадров 24 бита, из них %d зондов арбитража (в файле, "
-          "не на экране); %d входных событий; прочего %d"
+    probes = sum(1 for f in wide if is_arbitration_probe(f))
+    print("\nЗаписано: %d кадров 24 бита, из них %d вопросов сегменту или группе, "
+          "есть ли контроллер (в файле, не на экране); %d входных событий; прочего %d"
           % (len(wide), probes, len(events), others))
     return {"frames": len(frames), "input_events": len(events),
             "forward24": len(wide), "arbitration_probes": probes,
@@ -753,7 +753,12 @@ def _panel_listen(cfg: HilConfig, out: Path, seconds: int, wsclient) -> dict:
             "seconds": seconds, "base": cfg.base}
 
 
-ARBITRATION_PROBE_HEX = "FF FE 3D"
+ARBITRATION_PROBE_HEX = re.compile(r"(?:FF|[89AB][13579BDF]) FE 3D")
+
+
+def is_arbitration_probe(frame: dict) -> bool:
+    return (frame.get("width") == "forward24"
+            and ARBITRATION_PROBE_HEX.fullmatch(frame.get("hex") or "") is not None)
 
 
 def _panel_record(msg: dict, frames: list, events: list) -> int:
@@ -762,8 +767,7 @@ def _panel_record(msg: dict, frames: list, events: list) -> int:
     if channel == "sniffer":
         for frame in payload.get("frames") or []:
             frames.append(dict(frame, ts_ms=msg.get("ts_ms")))
-            if (frame.get("width") == "forward24"
-                    and frame.get("hex") != ARBITRATION_PROBE_HEX):
+            if frame.get("width") == "forward24" and not is_arbitration_probe(frame):
                 print("  кадр %-3d %s  %s%s"
                       % (len(frames), frame.get("hex"), frame.get("name") or "?",
                          " — " + frame["detail"] if frame.get("detail") else ""),
