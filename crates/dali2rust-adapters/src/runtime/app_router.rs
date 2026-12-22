@@ -102,7 +102,7 @@ use dali2rust_platform::clock::Uptime;
 
 use super::http_bridges::{ClusterHttpPorts, RegistryHttpPorts};
 use dali2rust_api::http::handlers::input_devices::{
-    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceGetHandler,
+    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceButtonSettingsGetHandler, InputDeviceGetHandler,
     InputDeviceListHandler,
 };
 use dali2rust_api::http::handlers::rules::{
@@ -782,6 +782,10 @@ fn wire_input_devices(
         .with_handler(
             RouteKey::InputDeviceButtonGet,
             Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state))),
+        )
+        .with_handler(
+            RouteKey::InputDeviceButtonSettingsGet,
+            Box::new(InputDeviceButtonSettingsGetHandler::new(Arc::clone(state))),
         );
     wire_input_device_actions(builder, bus, registry, op_read)
 }
@@ -810,7 +814,7 @@ fn wire_input_device_actions(
         .fold(builder, |builder, (route, kind)| builder.with_handler(*route, action(*kind)))
 }
 
-const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 10] = [
+const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 11] = [
     (RouteKey::InputDevicesScan, InputDeviceAction::Scan),
     (RouteKey::InputDevicesCommission, InputDeviceAction::Commission),
     (RouteKey::InputDeviceIdentify, InputDeviceAction::Identify),
@@ -821,6 +825,7 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 10] = [
     (RouteKey::InputDeviceFeedbackPatch, InputDeviceAction::ConfigureFeedback),
     (RouteKey::InputDevicePatch, InputDeviceAction::PatchMetadata),
     (RouteKey::InputDeviceDelete, InputDeviceAction::Forget),
+    (RouteKey::InputDeviceButtonSettingsRefresh, InputDeviceAction::RefreshButtonSettings),
 ];
 
 pub(crate) struct RulesHttpDeps {

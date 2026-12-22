@@ -1,3 +1,4 @@
+use super::record::{Condition, Gesture, NewAction, PortMode, SettingsWriter, Source, Step, Target};
 use super::*;
 
 const IDENTITY_BYTES: [u8; IDENTITY_LEN] =
@@ -100,4 +101,48 @@ fn a_masked_field_is_no_value() {
     assert_eq!(identity_bytes(&unknown), bytes);
     bytes[GTIN_LEN] = 0;
     assert_eq!(parse_identity(&bytes).expect("a marked identity").firmware, Some([0, MASK]));
+}
+
+fn a_record() -> Settings {
+    let mut writer = SettingsWriter::new(PortMode::FourKeys);
+    let steps = [Step::Off(Target::Broadcast); 8];
+    for instance in 0..4 {
+        let action = NewAction {
+            instance,
+            source: Source::Key(Gesture::Short),
+            repeats: false,
+            condition: Condition::Remembered,
+            lit: &steps,
+            dark: &steps,
+        };
+        writer.action(&action).expect("room for four");
+    }
+    writer.finish().expect("a valid record")
+}
+
+#[test]
+fn a_record_crosses_the_bus_in_chunks_and_is_whole_only_with_every_one() {
+    let record = a_record();
+    let chunks: Vec<_> = settings_chunks(&record).collect();
+    assert_eq!(chunks.len(), usize::from(SETTINGS_CHUNKS));
+    for missing in 0..SETTINGS_CHUNKS {
+        let mut assembly = SettingsAssembly::default();
+        chunks.iter().filter(|(index, _)| *index != missing).for_each(|(index, chunk)| assembly.put(*index, chunk));
+        assert_eq!(assembly.whole(), None, "chunk {missing} never came");
+        let (index, chunk) = &chunks[usize::from(missing)];
+        assembly.put(*index, chunk);
+        assert_eq!(assembly.whole(), Some(record.bytes()), "any order will do");
+    }
+}
+
+#[test]
+fn a_chunk_that_belongs_nowhere_completes_nothing() {
+    let record = a_record();
+    let mut assembly = SettingsAssembly::default();
+    settings_chunks(&record).skip(1).for_each(|(index, chunk)| assembly.put(index, &chunk));
+    let (_, first) = settings_chunks(&record).next().expect("a first chunk");
+    assembly.put(SETTINGS_CHUNKS, &first);
+    let short: ButtonSettingsChunk = first.iter().copied().skip(1).collect();
+    assembly.put(0, &short);
+    assert_eq!(assembly.whole(), None);
 }

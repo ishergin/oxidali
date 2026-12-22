@@ -12,7 +12,7 @@ use super::memory_bank::{
 };
 use crate::runtime::executor::SemanticDaliError;
 
-const RECORD_IN_CHANGE: &str = "button_record_in_change";
+pub(super) const RECORD_IN_CHANGE: &str = "button_record_in_change";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVerdict {
@@ -89,7 +89,7 @@ fn read_header(
     Ok([first, SettingsHeader::parse(&read_span(controller, holder, HEADER)?)])
 }
 
-fn read_span(
+pub(super) fn read_span(
     controller: &mut impl DaliApplicationController,
     holder: BankHolder,
     span: BankSpan,

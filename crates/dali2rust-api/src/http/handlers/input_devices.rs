@@ -4,7 +4,7 @@ use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
-    Dali103ApplicationControllerSetCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
+    Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ManualConfigSetCommand, Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
     InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, InstancePatchField,
     OperationBeginCommand, OperationKey, OperationType,
@@ -141,8 +141,35 @@ impl ApiHandler for InputDeviceButtonGetHandler {
         };
         match self.state.button(adapter_id, short_address) {
             Some(dto) => json_stream_dto(dto),
-            None if self.state.detail(adapter_id, short_address).is_some() => json_err(404, "not_a_button"),
-            None => json_err(404, "input_device_not_found"),
+            None => no_button(self.state.as_ref(), adapter_id, short_address),
+        }
+    }
+}
+
+fn no_button(state: &dyn InputDeviceHttpState, adapter_id: u8, short_address: u8) -> HttpResponse {
+    let listed = state.detail(adapter_id, short_address).is_some();
+    json_err(404, if listed { "not_a_button" } else { "input_device_not_found" })
+}
+
+pub struct InputDeviceButtonSettingsGetHandler {
+    state: Arc<dyn InputDeviceHttpState>,
+}
+
+impl InputDeviceButtonSettingsGetHandler {
+    pub fn new(state: Arc<dyn InputDeviceHttpState>) -> Self {
+        Self { state }
+    }
+}
+
+impl ApiHandler for InputDeviceButtonSettingsGetHandler {
+    fn handle_request(&self, _method: &str, _path: &str, _body: &[u8], params: &PathParams) -> HttpResponse {
+        let (adapter_id, short_address) = match device_key(self.state.as_ref(), params) {
+            Ok(path) => path,
+            Err(response) => return response,
+        };
+        match self.state.button_settings(adapter_id, short_address) {
+            Some(dto) => json_stream_dto(dto),
+            None => no_button(self.state.as_ref(), adapter_id, short_address),
         }
     }
 }
@@ -180,6 +207,7 @@ pub enum InputDeviceAction {
     ConfigureFeedback,
     PatchMetadata,
     Forget,
+    RefreshButtonSettings,
 }
 
 impl InputDeviceActionHandler {
@@ -262,6 +290,7 @@ impl InputDeviceActionHandler {
             }
             InputDeviceAction::PatchMetadata => self.patch_metadata(adapter_id, params, body),
             InputDeviceAction::Forget => self.forget(adapter_id, params),
+            InputDeviceAction::RefreshButtonSettings => self.refresh_button_settings(adapter_id, params, body),
         }
     }
 
@@ -425,6 +454,18 @@ impl InputDeviceActionHandler {
         });
         self.publish_confirmed(vec![forget])?;
         Ok(HttpResponse::json(200, br#"{"forgotten":true}"#.to_vec()))
+    }
+
+    fn refresh_button_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        let short_address = device_path(params)?;
+        if self.state.button(adapter_id, short_address).is_none() {
+            return Err(no_button(self.state.as_ref(), adapter_id, short_address));
+        }
+        parse_body_object(body, &[], &[])?;
+        let read = Dali103ButtonSettingsReadCommand { registry_adapter_id: adapter_id, short_address };
+        let (corr, semantic) = self.envelope(read);
+        let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);
+        Ok(self.wire_config_write(key, semantic))
     }
 
     fn frame<P>(&self, payload: P) -> (u64, dali2rust_bus::BusFrame)

@@ -260,9 +260,25 @@ pub struct PersistableControllersGroup {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonSettings {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub generation: u16,
+    pub read_at_ms: u64,
+    pub record: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonsWithoutSettings {
+    pub buttons: Vec<PersistableButton>,
+    pub controllers_groups: Vec<PersistableControllersGroup>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableButtonsSlice {
     pub buttons: Vec<PersistableButton>,
     pub controllers_groups: Vec<PersistableControllersGroup>,
+    pub settings: Vec<PersistableButtonSettings>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

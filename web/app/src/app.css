@@ -804,10 +804,13 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
 .selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.hadev .selchip { font-family: var(--font); }
-.hadev .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.hadev, .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.picks { justify-content: flex-end; }
+.hadev .selchip, .picks .selchip { font-family: var(--font); }
+.hadev .selchip.on, .picks .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
 .hadev .selchip:disabled { opacity: .45; cursor: default; }
+.picks .selchip:disabled { cursor: default; }
+.picks .selchip:disabled:not(.on) { opacity: .45; }
 
 .trow { display: flex; align-items: center; gap: 8px; padding: 7px 0;
   border-bottom: 1px solid rgba(42,51,64,.5); flex-wrap: wrap; }
@@ -984,6 +987,11 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .emptyact { margin-top: 10px; }
 .input-devices .prov { font-size: 10px; font-variant-numeric: tabular-nums; }
 .input-devices .it { font-style: italic; }
+.input-devices .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.input-devices .stack { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 900px) { .input-devices .cols { grid-template-columns: minmax(0, 1fr); } }
+.input-devices .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px;
+  font-size: 11.5px; color: var(--text-muted); }
 .src.stored .dot { background: var(--text-muted); }
 .src.stored { color: var(--text-muted); background: var(--raised); }
 

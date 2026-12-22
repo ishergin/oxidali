@@ -24,7 +24,7 @@ use dali2rust_domain::dali::pres::command::DaliCommand;
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_platform::dali::{DaliTransport, WireActivity, PHY_TICK_US, TX_ARM_LEAD_TICKS};
 use dali2rust_registry_runtime::RegistryStore;
@@ -368,6 +368,10 @@ impl RegistryReadPort for ReadPortDouble {
     }
 
     fn first_free_short_address(&self, _adapter_id: u8) -> Option<u8> {
+        None
+    }
+
+    fn button_settings(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSettingsCopy> {
         None
     }
 

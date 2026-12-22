@@ -3,13 +3,15 @@ use std::collections::BTreeMap;
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::db4b::{port_mode_code, port_mode_from};
 use dali2rust_domain::dali::dev103::MAX_DEVICE_GROUP;
+use dali2rust_domain::registry::ButtonSettingsCopy;
 use dali2rust_platform::slice_store::StoreError;
 
 use super::input_devices::MAX_INPUT_DEVICES;
 use super::persistence_slices::{
-    decode_versioned_slice, PersistableButton, PersistableButtonsSlice, PersistableControllersGroup,
-    BUTTONS_SLICE_VERSION,
+    decode_grown_slice, PersistableButton, PersistableButtonsSlice, PersistableButtonsWithoutSettings,
+    PersistableControllersGroup, BUTTONS_SLICE_VERSION,
 };
+pub(crate) use self::settings::ButtonSettingsStage;
 use self::presence::{Heard, Segment};
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
@@ -24,10 +26,11 @@ pub(crate) struct Buttons {
     joined_groups: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct HeldButton {
     readout: ButtonReadout,
     heard: Heard,
+    settings: Option<Box<ButtonSettingsCopy>>,
 }
 
 impl Buttons {
@@ -40,25 +43,32 @@ impl Buttons {
     }
 
     fn place(&mut self, key: DeviceKey, readout: ButtonReadout) -> Vec<DeviceKey> {
-        let mut changed = self.leave_other_addresses(key, &readout.identity);
-        let known = self.held.get(&key).copied();
-        let heard = known.map(|button| button.heard_if_same(&readout)).unwrap_or_default();
-        self.held.insert(key, HeldButton { readout, heard });
-        if known.is_none_or(|button| button.readout != readout) {
+        let (mut changed, moved) = self.leave_other_addresses(key, &readout.identity);
+        let known = self.held.remove(&key);
+        let heard = known.as_ref().map(|button| button.heard_if_same(&readout)).unwrap_or_default();
+        if known.as_ref().is_none_or(|button| button.readout != readout) {
             changed.push(key);
         }
+        let stayed = known.filter(|button| button.readout.identity.serial == readout.identity.serial);
+        let settings = stayed.and_then(|button| button.settings).or(moved);
+        self.held.insert(key, HeldButton { readout, heard, settings });
         changed
     }
 
-    fn leave_other_addresses(&mut self, key: DeviceKey, identity: &ButtonIdentity) -> Vec<DeviceKey> {
+    fn leave_other_addresses(
+        &mut self,
+        key: DeviceKey,
+        identity: &ButtonIdentity,
+    ) -> (Vec<DeviceKey>, Option<Box<ButtonSettingsCopy>>) {
         let same = |other: &HeldButton| other.readout.identity.serial == identity.serial;
         let left: Vec<DeviceKey> =
             self.held.iter().filter(|(at, other)| **at != key && same(other)).map(|(at, _)| *at).collect();
+        let mut settings = None;
         for at in &left {
             log::info!("registry: button a{}/s{} is now at a{}/s{}", at.0, at.1, key.0, key.1);
-            self.held.remove(at);
+            settings = self.held.remove(at).and_then(|button| button.settings).or(settings);
         }
-        left
+        (left, settings)
     }
 }
 
@@ -106,7 +116,8 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableButtonsSlice {
             Some(PersistableControllersGroup { adapter_id, group })
         })
         .collect();
-    PersistableButtonsSlice { buttons, controllers_groups }
+    let settings = held.iter().filter_map(settings::persistable).take(MAX_STORED_SETTINGS).collect();
+    PersistableButtonsSlice { buttons, controllers_groups, settings }
 }
 
 fn persistable((adapter_id, short_address): DeviceKey, button: &ButtonReadout) -> PersistableButton {
@@ -127,13 +138,16 @@ fn stored_buttons(slice: &PersistableButtonsSlice) -> Option<Buttons> {
     for stored in &slice.buttons {
         let addressed = usize::from(stored.adapter_id) < MAX_DIRTY_ADAPTERS && stored.short_address <= LAST_SHORT_ADDRESS;
         let key = (stored.adapter_id, stored.short_address);
-        let button = HeldButton { readout: restored(stored), heard: Heard::default() };
+        let button = HeldButton { readout: restored(stored), heard: Heard::default(), settings: None };
         if !addressed || held.insert(key, button).is_some() {
             return None;
         }
     }
     let segments = stored_segments(&slice.controllers_groups)?;
-    (held.len() <= MAX_STORED_BUTTONS).then_some(Buttons { held, segments, joined_groups: 0 })
+    let fits = held.len() <= MAX_STORED_BUTTONS && slice.settings.len() <= MAX_STORED_SETTINGS;
+    let mut buttons = fits.then_some(Buttons { held, segments, joined_groups: 0 })?;
+    buttons.take_stored_settings(&slice.settings);
+    Some(buttons)
 }
 
 fn stored_segments(stored: &[PersistableControllersGroup]) -> Option<[Segment; MAX_DIRTY_ADAPTERS]> {
@@ -160,10 +174,16 @@ fn restored(stored: &PersistableButton) -> ButtonReadout {
 }
 
 const MAX_STORED_BUTTONS: usize = 2 * MAX_INPUT_DEVICES;
+const MAX_STORED_SETTINGS: usize = MAX_INPUT_DEVICES;
+
+fn without_settings(before: PersistableButtonsWithoutSettings) -> PersistableButtonsSlice {
+    let PersistableButtonsWithoutSettings { buttons, controllers_groups } = before;
+    PersistableButtonsSlice { buttons, controllers_groups, settings: Vec::new() }
+}
 
 pub(crate) fn decode_buttons(bytes: &[u8]) -> Result<PersistableButtonsSlice, StoreError> {
-    let slice: PersistableButtonsSlice =
-        decode_versioned_slice(bytes, BUTTONS_SLICE_VERSION).map_err(|e| StoreError::Backend(e.to_string()))?;
+    let slice = decode_grown_slice(bytes, BUTTONS_SLICE_VERSION, without_settings)
+        .map_err(|e| StoreError::Backend(e.to_string()))?;
     match stored_buttons(&slice) {
         Some(_) => Ok(slice),
         None => Err(StoreError::Backend("buttons refused: addresses".to_string())),
@@ -178,6 +198,7 @@ pub(crate) fn hydrate_buttons_inner(inner: &mut Inner, slice: &PersistableButton
 }
 
 mod presence;
+mod settings;
 
 #[cfg(test)]
 pub(super) mod tests;

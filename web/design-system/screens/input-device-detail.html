@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, product badge, versions and presence, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
+<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, product badge and presence, the tabs of a DB4B, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -677,51 +677,15 @@ h2:first-of-type { margin-top: 0; }
   </div>
 
   <!-- A recognised DB4B. The badge stands between the address and the instance
-       count. Its firmware, its board and its serial number join Information
-       right under Version: they are facts the device states about itself, and
-       Version is the version of the standard, not of the firmware. The serial
-       number is written by bytes, as on the label, so it can be compared by
-       eye. Two rows say what stands behind a press. "Without the controller":
-       the button's own application controller, from the status byte it answers
-       once a minute while the poller's button watch is on; disabled, the keys do
-       nothing when no controller runs, so the chip warns and the hint names the
-       cause. "Controllers' group": the
-       device group this controller has joined for its buttons to ask, a dash
-       until one is chosen. The chip in the heading is the list's: present, not
-       answering, or not asked with the cause beside it; with the watch off it is
-       present or not seen, as for a device of any other make, which has neither
-       the badge nor the rows. -->
+       count, and two tabs split the page: Settings, where it opens, holds what
+       belongs to a button as a whole (button-settings.html), and Advanced holds
+       this page, the same for a device of any make: Information, what the device
+       declares and one tab per instance. The chip in the heading is the list's:
+       present, not answering, or not asked with the cause beside it; with the
+       watch off it is present or not seen, as for a device of any other make,
+       which has neither the badge nor the tabs. -->
   <div class="head" style="margin-top:26px">
-    <h1>зал, у двери</h1>
-    <span class="badge addr">SA 05</span>
-    <span class="badge">DB4B</span>
-    <span class="badge">4 instances</span>
-    <span class="chip ok"><span class="dot"></span>present</span>
-    <span class="spacer"></span>
-    <button class="btn">⌕ Scan</button>
-    <button class="btn">⚲ Identify</button>
-    <button class="btn ghost danger">Forget</button>
-  </div>
-  <div class="grid2" style="margin-bottom:14px">
-    <div class="card">
-      <header><h3>Information</h3></header>
-      <div class="attr"><span class="k">Short address</span><span class="v">05<span class="unit"></span></span><span></span></div>
-      <div class="attr"><span class="k">Version</span>
-        <span class="v">2.0<span class="raw">0x08</span><span class="unit"></span></span><span></span></div>
-      <div class="attr"><span class="k">Firmware</span><span class="v">1.0<span class="unit"></span></span><span></span></div>
-      <div class="attr"><span class="k">Board</span><span class="v">4.1<span class="unit"></span></span><span></span></div>
-      <div class="attr controls"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span><span></span></div>
-      <div class="attr controls"><span class="k">Without the controller</span><span class="v"><span class="chip ok"><span class="dot"></span>acts itself</span></span><span></span></div>
-      <div class="attr"><span class="k">Controllers' group</span><span class="v">31<span class="unit"></span></span><span></span></div>
-      <div class="attr"><span class="k">Last seen</span><span class="v">4 s ago<span class="unit"></span></span><span></span></div>
-      <div class="attr"><span class="k">Last event</span><span class="v">40 s ago<span class="unit"></span></span><span></span></div>
-    </div>
-  </div>
-
-  <!-- The same button while nobody asks it, and with its own application
-       controller disabled by hand. -->
-  <div class="head" style="margin-top:26px">
-    <h1>гараж</h1>
+    <h1>Garage</h1>
     <span class="badge addr">SA 11</span>
     <span class="badge">DB4B</span>
     <span class="badge">4 instances</span>
@@ -731,11 +695,19 @@ h2:first-of-type { margin-top: 0; }
     <button class="btn">⚲ Identify</button>
     <button class="btn ghost danger">Forget</button>
   </div>
+  <div class="ptabs">
+    <a class="ptab" href="#">Settings</a>
+    <a class="ptab active" href="#">Advanced</a>
+  </div>
+  <div class="ptabline"></div>
   <div class="grid2" style="margin-bottom:14px">
     <div class="card">
       <header><h3>Information</h3></header>
-      <div class="attr controls"><span class="k">Without the controller<span class="rowhint">its application controller is disabled</span></span><span class="v"><span class="chip warn"><span class="dot"></span>only sends events</span></span><span></span></div>
-      <div class="attr"><span class="k">Controllers' group</span><span class="v">31<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Short address</span><span class="v">11<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Version</span>
+        <span class="v">2.0<span class="raw">0x08</span><span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Last seen</span><span class="v">4 m ago<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Last event</span><span class="v">40 m ago<span class="unit"></span></span><span></span></div>
     </div>
   </div>
 </div>

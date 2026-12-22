@@ -38,6 +38,7 @@
 | Поллер | фоновое чтение | `DaliReadAttributesCommand` на короткий адрес, `Origin::Poller` (серии банков 202-207 — пресетом) |
 | Поллер | health-probe сегмента | `DaliBusHealthProbeCommand` |
 | Поллер | статус узнанных кнопок DB4B | `Dali103ButtonStatusReadCommand` |
+| Поллер, HTTP | настройки кнопки DB4B | `Dali103ButtonSettingsReadCommand` |
 | Apply orchestrator | ячейки apply | `DaliProgramGroupMembershipCommand`, `DaliProgramSceneCommand` (`target = VirtualLamp`) |
 | Apply orchestrator | ячейки политики | `DaliWriteAttributesCommand` (`signals_operation = false`) |
 | Воркер арбитража | зонд владельца шины | `Dali103ArbitrationProbeCommand` |

@@ -24,7 +24,7 @@ use dali2rust_domain::dali::ses::DaliSession;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_test_support::bus::{recv_confirmation_for, recv_matching_frame};
 
@@ -188,6 +188,10 @@ impl RegistryReadPort for TestReadPort {
 
     fn first_free_short_address(&self, _adapter_id: u8) -> Option<u8> {
         (0..=63).find(|short| !self.known_shorts.contains(short))
+    }
+
+    fn button_settings(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSettingsCopy> {
+        None
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {
@@ -375,7 +379,12 @@ fn refused_operations() -> Vec<BusCommandPayload> {
         m::Dali103ManualConfigSetCommand { registry_adapter_id: 0, short_address: 5, instance_number: Some(0), part_103: Some(0), part_3xx: None, feature: None }.into(),
         m::Dali103FeedbackConfigureCommand { registry_adapter_id: 0, short_address: 5, instance_number: 0, patch_mask: 1, timing: 0, active_brightness: 0, active_colour: 0, inactive_brightness: 0, inactive_colour: 0, opcode_map: 0 }.into(),
         m::DaliGroupPresenceProbeCommand { registry_adapter_id: 0, group_id: 9 }.into(),
+        button_settings_read().into(),
     ]
+}
+
+fn button_settings_read() -> m::Dali103ButtonSettingsReadCommand {
+    m::Dali103ButtonSettingsReadCommand { registry_adapter_id: 0, short_address: 5 }
 }
 
 fn refused_requests() -> Vec<BusCommandPayload> {
@@ -457,6 +466,20 @@ fn every_request_is_refused(read_port: TestReadPort, cause: &str, first_corr: u6
         let kind = payload.variant_name();
         assert_eq!(request_refusal(Arc::clone(&read_port), corr, payload), cause, "{kind}");
     }
+}
+
+#[test]
+fn a_background_reading_of_the_settings_that_failed_ends_by_its_confirmation() {
+    let harness = WorkerHarness::new(Arc::new(TestReadPort { enabled: true, ..Default::default() }), ControllerMode::NoAnswer);
+    let read = dali2rust_contracts::bus::command_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        80,
+        BusId::default().0,
+        Some(dali2rust_contracts::msg::Origin::Poller),
+        button_settings_read(),
+    );
+    harness.publish(read);
+    assert_eq!(harness.recv_confirmation_for(80).status, DeliveryStatus::ExecutionFailed);
 }
 
 #[test]

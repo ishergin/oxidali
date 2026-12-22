@@ -254,6 +254,16 @@ dali2rust_contracts::dispatch_bus_events! {
             publish_input_device_changed(publisher, corr, body.registry_adapter_id, body.short_address);
         }
     },
+    Dali103ButtonSettingsChunkEvent(body) => {
+        let key = (body.registry_adapter_id, body.short_address);
+        store.stage_button_settings(corr, key, body.chunk_index, &body.bytes);
+    },
+    Dali103ButtonSettingsReadEvent(body) => {
+        let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
+        if store.apply_button_settings(corr, body, now_ms) {
+            publish_input_device_changed(publisher, corr, body.registry_adapter_id, body.short_address);
+        }
+    },
     ButtonWatchChangedEvent(body) => store.apply_button_watch(body.registry_adapter_id, body.paused_by),
     Dali103ScanStartedEvent(body) => {
         let cleared = store.clear_input_presence(body.registry_adapter_id);

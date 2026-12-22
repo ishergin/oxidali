@@ -916,7 +916,7 @@ declare_bus_payloads! {
     budget = RuleStageCommand {
         chunk_index: u8::MAX,
         chunk_count: u8::MAX,
-        bytes: crate::msg::payload_test_samples::worst_rule_chunk(),
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
     };
 
     pub struct RuleCommitCommand {
@@ -1520,6 +1520,15 @@ declare_bus_payloads! {
         short_address: 63,
         find_controllers_group: true,
     };
+
+    pub struct Dali103ButtonSettingsReadCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonSettingsReadCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 impl FirmwareUpdateBeginCommand {
@@ -1527,6 +1536,8 @@ impl FirmwareUpdateBeginCommand {
 }
 
 pub const RULE_SOURCE_CHUNK_BYTES: usize = 96;
+
+pub const BUTTON_SETTINGS_CHUNK_BYTES: usize = 59;
 
 pub const MAX_RULES_SOURCE_BYTES: usize = 12_240;
 

@@ -15,7 +15,7 @@ use super::*;
 use crate::runtime::poller_worker::PollerCounters;
 use crate::runtime::power_cycle::PollerConfig;
 
-const PACING: ButtonPacing = ButtonPacing { period: BUTTON_PERIOD, retry: BUTTON_RETRY };
+const PACING: ButtonPacing = ButtonPacing { period: BUTTON_PERIOD, retry: BUTTON_RETRY, settings_period: BUTTON_SETTINGS_PERIOD };
 const FIVE: ButtonKey = (0, 5);
 const NINE: ButtonKey = (0, 9);
 const RECHECK: Duration = Duration::from_millis(400);
@@ -59,14 +59,42 @@ impl Asking {
     }
 
     fn see(&mut self, view: &ButtonWatchView) {
-        self.watch.observe(0, view, None, self.now);
+        self.watch.observe(0, view, None, self.clock());
+    }
+
+    fn clock(&self) -> (Instant, Instant) {
+        (self.now, self.now + BUTTON_SETTINGS_PERIOD)
+    }
+
+    fn next_question(&mut self) -> (Question, Duration) {
+        let (_, _, at) = self.watch.next_turn().expect("a turn ahead");
+        let waited = at.saturating_duration_since(self.now);
+        self.now += waited;
+        (self.ask().expect("due").question, waited)
+    }
+
+    fn settings_told(&mut self) {
+        let asked = self.watch.asked.expect("a question on the wire");
+        self.watch.settings_read(asked.correlation_id, PACING, self.now);
+    }
+
+    fn until_settings(&mut self) -> Duration {
+        let mut waited = Duration::ZERO;
+        loop {
+            let (question, wait) = self.next_question();
+            waited += wait;
+            if question == Question::Settings {
+                return waited;
+            }
+            self.hear(ARMED);
+        }
     }
 
     fn ask(&mut self) -> Option<Asked> {
-        let key = self.watch.due(self.now)?;
-        let searched = self.watch.searches_group(key.0, self.now);
+        let (key, question) = self.watch.due(self.now)?;
+        let searched = question == Question::Status && self.watch.searches_group(key.0, self.now);
         self.next_id += 1;
-        self.watch.asked = Some(Asked { correlation_id: self.next_id, at: self.now, key, searched, deadline: self.now + QUESTION_GUARD });
+        self.watch.asked = Some(Asked { correlation_id: self.next_id, at: self.now, key, question, searched, deadline: self.now + QUESTION_GUARD });
         self.watch.asked
     }
 
@@ -81,7 +109,7 @@ impl Asking {
     }
 
     fn asked_again_after(&self) -> Duration {
-        let (_, at) = self.watch.next_turn().expect("a turn ahead");
+        let (_, _, at) = self.watch.next_turn().expect("a turn ahead");
         at.saturating_duration_since(self.now)
     }
 }
@@ -162,11 +190,11 @@ fn a_pause_asks_nobody_and_its_end_asks_each_button_once() {
         asking.hear(ARMED);
     }
     asking.now += BUTTON_PERIOD;
-    asking.watch.observe(0, &view(&[5, 9], Some(31)), Some(ButtonPause::QuiescentMode), asking.now);
+    asking.watch.observe(0, &view(&[5, 9], Some(31)), Some(ButtonPause::QuiescentMode), asking.clock());
     assert!(asking.watch.due(asking.now).is_none());
     assert!(asking.watch.next_at(asking.now, asking.now, RECHECK).is_none(), "a pause wakes nobody");
     asking.now += Duration::from_secs(2);
-    asking.watch.observe(0, &view(&[5, 9], Some(31)), None, asking.now);
+    asking.watch.observe(0, &view(&[5, 9], Some(31)), None, asking.clock());
     let mut asked = Vec::new();
     while let Some(question) = asking.ask() {
         asked.push(question.key);
@@ -183,8 +211,8 @@ fn a_button_known_to_be_gone_is_asked_once_when_a_pause_ends() {
         asking.hear(ButtonAnswer::Silence);
         asking.now += wait;
     }
-    asking.watch.observe(0, &view(&[5], Some(31)), Some(ButtonPause::BusJob), asking.now);
-    asking.watch.observe(0, &view(&[5], Some(31)), None, asking.now);
+    asking.watch.observe(0, &view(&[5], Some(31)), Some(ButtonPause::BusJob), asking.clock());
+    asking.watch.observe(0, &view(&[5], Some(31)), None, asking.clock());
     asking.ask().expect("due at once");
     asking.hear(ButtonAnswer::Silence);
     assert_eq!(asking.asked_again_after(), BUTTON_PERIOD);
@@ -202,9 +230,9 @@ fn a_button_a_scan_read_is_asked_at_once_as_a_new_one() {
         asking.hear(ButtonAnswer::Silence);
         asking.now += wait;
     }
-    asking.watch.found_by_a_scan(&scanned(None), asking.now);
+    asking.watch.found_by_a_scan(&scanned(None), PACING, asking.now);
     assert!(asking.ask().is_none(), "proved to be no button");
-    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), asking.now);
+    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), PACING, asking.now);
     asking.ask().expect("due at once");
     asking.hear(ButtonAnswer::Silence);
     assert_eq!(asking.asked_again_after(), BUTTON_RETRY, "it may be another button, so its silences are its own");
@@ -243,8 +271,8 @@ fn a_known_group_is_never_searched_for_and_a_pause_s_end_ends_the_rest() {
     let mut asking = Asking::of(&[5], None);
     asking.ask().expect("due");
     asking.hear(ARMED);
-    asking.watch.observe(0, &view(&[5], None), Some(ButtonPause::Standby), asking.now);
-    asking.watch.observe(0, &view(&[5], None), None, asking.now);
+    asking.watch.observe(0, &view(&[5], None), Some(ButtonPause::Standby), asking.clock());
+    asking.watch.observe(0, &view(&[5], None), None, asking.clock());
     assert!(asking.ask().expect("due").searched);
 }
 
@@ -257,7 +285,7 @@ fn with_the_watch_off_a_button_is_asked_only_until_the_group_is_found() {
     asking.watch.heard(asked.correlation_id, &found, PACING, asking.now);
     assert!(asking.ask().is_none(), "the registry has the group in a moment");
     asking.see(&unwatched(&[5, 9], Some(31)));
-    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), asking.now);
+    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), PACING, asking.now);
     asking.now += GROUP_SEARCH_REST;
     assert!(asking.watch.next_turn().is_none());
 }
@@ -340,7 +368,7 @@ fn a_blocked_question_is_rechecked_later_and_a_distant_one_at_its_time() {
 #[test]
 fn a_button_the_registry_dropped_is_not_asked() {
     let mut asking = Asking::of(&[5, 9], Some(31));
-    asking.watch.observe(0, &view(&[9], Some(31)), None, asking.now);
+    asking.watch.observe(0, &view(&[9], Some(31)), None, asking.clock());
     assert_eq!(asking.ask().map(|asked| asked.key), Some(NINE));
 }
 
@@ -517,4 +545,75 @@ fn a_segment_without_buttons_tells_and_asks_nothing() {
     segment.role.passive.store(true, Ordering::Relaxed);
     segment.turn();
     assert!(segment.watch.segments.is_empty() && segment.watch.asked.is_none());
+}
+
+#[test]
+fn the_settings_are_read_every_five_minutes_and_not_at_once() {
+    let mut asking = Asking::of(&[5], Some(31));
+    assert_eq!(asking.until_settings(), BUTTON_SETTINGS_PERIOD);
+    asking.settings_told();
+    assert_eq!(asking.until_settings(), BUTTON_SETTINGS_PERIOD);
+}
+
+#[test]
+fn a_reading_the_wire_lost_is_tried_twice_more_and_then_waits_its_period() {
+    let mut asking = Asking::of(&[5], Some(31));
+    asking.until_settings();
+    let mut waits = Vec::new();
+    for _ in 0..4 {
+        asking.lose();
+        waits.push(asking.until_settings());
+    }
+    assert_eq!(waits, [BUTTON_RETRY, BUTTON_RETRY, BUTTON_SETTINGS_PERIOD, BUTTON_RETRY]);
+}
+
+#[test]
+fn a_button_that_lost_its_power_has_its_settings_read_at_once() {
+    const RESTARTED: ButtonAnswer = ButtonAnswer::Status(0x08 | STATUS_POWER_CYCLE_SEEN);
+    let mut asking = Asking::of(&[5], Some(31));
+    asking.ask().expect("due");
+    asking.hear(RESTARTED);
+    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD), "an old restart is no news");
+    asking.hear(ARMED);
+    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD));
+    asking.hear(RESTARTED);
+    assert_eq!(asking.next_question(), (Question::Settings, Duration::ZERO));
+    asking.settings_told();
+    asking.next_question();
+    asking.hear(RESTARTED);
+    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD), "one restart, one reading");
+}
+
+#[test]
+fn a_button_that_came_back_has_its_settings_read_and_a_silent_one_is_not_asked() {
+    let mut asking = Asking::of(&[5], Some(31));
+    let gone = ButtonWatchView { given_up: 1 << 5, ..view(&[5], Some(31)) };
+    asking.see(&gone);
+    for _ in 0..10 {
+        assert_eq!(asking.next_question().0, Question::Status);
+        asking.hear(ButtonAnswer::Silence);
+    }
+    asking.next_question();
+    asking.hear(ARMED);
+    asking.see(&view(&[5], Some(31)));
+    assert_eq!(asking.next_question(), (Question::Settings, Duration::ZERO));
+}
+
+#[test]
+fn an_unwatched_or_a_paused_segment_has_no_settings_read() {
+    let mut asking = Asking::seeing(&unwatched(&[5], Some(31)));
+    asking.now += 2 * BUTTON_SETTINGS_PERIOD;
+    assert!(asking.ask().is_none());
+    asking.watch.observe(0, &view(&[5], Some(31)), Some(ButtonPause::Standby), asking.clock());
+    assert!(asking.ask().is_none());
+}
+
+#[test]
+fn a_repeated_scan_does_not_put_the_reading_off() {
+    let mut asking = Asking::of(&[5], Some(31));
+    asking.ask().expect("due");
+    asking.hear(ARMED);
+    asking.now += BUTTON_SETTINGS_PERIOD / 2;
+    asking.watch.found_by_a_scan(&scanned(Some(A_BUTTON)), PACING, asking.now);
+    assert_eq!(asking.until_settings(), BUTTON_SETTINGS_PERIOD / 2);
 }

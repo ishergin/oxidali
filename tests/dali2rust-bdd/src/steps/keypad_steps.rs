@@ -2,8 +2,10 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_button_record::bank::{crc16, FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_BANK, SETTINGS_LAST};
-use dali2rust_button_record::{Settings, SETTINGS_BYTES};
+use dali2rust_button_record::bank::{crc16, Stage, FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_BANK, SETTINGS_LAST};
+use dali2rust_button_record::{
+    Condition, Gesture, NewAction, PortMode, Settings, SettingsWriter, Source, Step, Target, SETTINGS_BYTES,
+};
 use dali2rust_domain::dali::dev103::{
     Device103Address, Device103Command, Instance103Command, InstanceAddress, Special103Command,
 };
@@ -35,6 +37,8 @@ const HARDWARE: [u8; 2] = [4, 1];
 
 const FOREIGN_LAST: u8 = 0x1F;
 const GENERATION: u16 = 7;
+const LAMP_GROUP: u8 = 3;
+const LAMP_LEVEL: u8 = 200;
 
 fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
     let mut locations = vec![None; usize::from(IDENTITY_LAST) + 1];
@@ -47,15 +51,24 @@ fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
     locations
 }
 
-fn settings_bank(record: &[u8; SETTINGS_BYTES], last_location: u8) -> Vec<Option<u8>> {
-    let [generation_high, generation_low] = GENERATION.to_be_bytes();
-    let [checksum_high, checksum_low] = crc16(record).to_be_bytes();
+fn settings_bank(keypad: &Keypad) -> Vec<Option<u8>> {
+    let [generation_high, generation_low] = keypad.generation.to_be_bytes();
+    let [checksum_high, checksum_low] = crc16(&keypad.record).to_be_bytes();
     let header = [
-        last_location, 0, LOCKED, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low, 0, 0,
+        keypad.settings_last,
+        keypad.stage as u8,
+        LOCKED,
+        FORMAT_VERSION,
+        generation_high,
+        generation_low,
+        checksum_high,
+        checksum_low,
+        keypad.stage as u8,
+        0,
     ];
     let mut locations: Vec<Option<u8>> = header.into_iter().map(Some).collect();
     locations.resize(usize::from(SETTINGS_AT), None);
-    locations.extend(record.iter().copied().map(Some));
+    locations.extend(keypad.record.iter().copied().map(Some));
     locations
 }
 
@@ -81,17 +94,26 @@ pub struct Keypad {
     status: u8,
     record: [u8; SETTINGS_BYTES],
     settings_last: u8,
+    generation: u16,
+    stage: Stage,
 }
 
 impl Keypad {
     fn factory(short: u8) -> Self {
-        Self { short, status: STATUS_APPLICATION_ACTIVE, record: *Settings::DEFAULT.bytes(), settings_last: SETTINGS_LAST }
+        Self {
+            short,
+            status: STATUS_APPLICATION_ACTIVE,
+            record: *Settings::DEFAULT.bytes(),
+            settings_last: SETTINGS_LAST,
+            generation: GENERATION,
+            stage: Stage::Applied,
+        }
     }
 
     pub fn answer_on(&self, mock: &MockDaliTransport) {
         answer_device_queries(mock, self.short, self.status);
         mock.hold_memory_bank24(self.short, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
-        mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(&self.record, self.settings_last));
+        mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(self));
     }
 }
 
@@ -101,10 +123,53 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
+}
+
+fn toggle_a_lamp_group(mode: PortMode) -> [u8; SETTINGS_BYTES] {
+    let lamps = Target::Group(LAMP_GROUP);
+    let mut writer = SettingsWriter::new(mode).indicators(true).controllers_group(Some(31));
+    let action = NewAction {
+        instance: u8::from(mode.has_encoder()),
+        source: Source::Key(Gesture::Short),
+        repeats: false,
+        condition: Condition::Lamp(lamps),
+        lit: &[Step::Off(lamps)],
+        dark: &[Step::Level(lamps, LAMP_LEVEL)],
+    };
+    writer.action(&action).expect("one action fits");
+    *writer.finish().expect("a valid record").bytes()
+}
+
+fn change_the_button(world: &mut DaliWorld, short: u8, change: impl FnOnce(&mut Keypad)) {
+    let mut keypad = world.keypads.iter().find(|known| known.short == short).cloned().expect("the button is on the bus");
+    change(&mut keypad);
+    put_on_the_bus(world, keypad);
+}
+
+// KEYPAD-030 KEYPAD-033 KEYPAD-034
+#[given(regex = r"^a DB4B button that toggles lamp group 3 by itself answers at control-device address (\d+)$")]
+async fn given_toggling_button(world: &mut DaliWorld, short: u8) {
+    let record = toggle_a_lamp_group(PortMode::FourKeys);
+    put_on_the_bus(world, Keypad { record, ..Keypad::factory(short) });
+}
+
+// KEYPAD-032 KEYPAD-034
+#[when(regex = r"^another tool sets the button at address (\d+) up for a knob$")]
+async fn another_tool_changes_the_button(world: &mut DaliWorld, short: u8) {
+    change_the_button(world, short, |keypad| {
+        keypad.record = toggle_a_lamp_group(PortMode::EncoderAndTwoKeys);
+        keypad.generation += 1;
+    });
+}
+
+// KEYPAD-035
+#[when(regex = r"^another tool is writing the settings of the button at address (\d+)$")]
+async fn another_tool_is_writing(world: &mut DaliWorld, short: u8) {
+    change_the_button(world, short, |keypad| keypad.stage = Stage::Staged);
 }
 
 // KEYPAD-015
@@ -119,7 +184,7 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
-// KEYPAD-002 KEYPAD-010
+// KEYPAD-002 KEYPAD-010 KEYPAD-031
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
@@ -198,6 +263,14 @@ fn shown(frames: &[[u8; 3]]) -> String {
     let texts: Vec<String> =
         frames.iter().map(|[address, instance, opcode]| format!("{address:02X} {instance:02X} {opcode:02X}")).collect();
     texts.join(", ")
+}
+
+// KEYPAD-032
+#[then(regex = r"^the button at address (\d+) should have been read (\d+) locations since then$")]
+async fn locations_read(world: &mut DaliWorld, short: u8, locations: usize) {
+    let read = Device103Command::ReadMemoryLocation.frame(Device103Address::Short(short)).as_bytes();
+    let sent = world.dali_mock().lock().expect("mock lock").sent_frames24();
+    assert_eq!(sent.iter().filter(|frame| **frame == read).count(), locations);
 }
 
 fn arbitration_probes(world: &DaliWorld) -> Vec<[u8; 3]> {

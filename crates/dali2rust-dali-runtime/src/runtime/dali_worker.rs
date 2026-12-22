@@ -50,6 +50,7 @@ use dali2rust_bsp::esp_thread;
 
 mod attribute_read;
 mod blocked;
+mod button_settings;
 mod button_status;
 mod commissioning;
 mod counters;
@@ -442,6 +443,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         read,
         counters,
     ),
+    Dali103ButtonSettingsReadCommand(read) =>
+        button_settings::handle_button_settings_read(controller, env, correlation_id, origin, read),
 }
 
 fn handle_bus_health_probe(

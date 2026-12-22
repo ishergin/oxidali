@@ -1,0 +1,213 @@
+<!-- @dsCard group="Screens" name="Button settings" subtitle="The Settings tab of a DB4B button: what is wired to it, the board itself, and what it does without the controller" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button settings — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+:root { color-scheme: dark; }
+/* The settings of the button as a whole; everything any input device has, its
+   instances included, is on Advanced */
+* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+.spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.chip.idle { color: var(--text-faint); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
+.btn { flex: none; }
+.btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
+.ptab { text-decoration: none; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; color: var(--text-muted); font-size: 13px; font-weight: 550; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.stack { display: grid; gap: 14px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
+.picks { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
+.selchip:disabled { cursor: default; } .selchip:disabled:not(.on) { opacity: .45; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.switch { width: 30px; height: 17px; border-radius: 999px; border: 0; padding: 0; background: var(--border-strong); position: relative; flex: none; } .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); }
+.switch[aria-checked="true"] { background: var(--accent); } .switch[aria-checked="true"]::after { left: 15px; background: var(--accent-contrast); }
+.hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot{ border-top: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="page">
+<!-- A DB4B opens on this tab; any other input device has no tabs of its own and
+     shows what Advanced holds. Opening the tab reads the settings from the
+     button: its eight header bytes when nothing changed, the whole record when something did.
+     The controls show the copy the controller holds, and the foot of the card
+     says how old it is. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>A knob is wired: the direction it turns belongs to it</span><span class="ln"></span></div>
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip on" aria-pressed="true" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true" disabled>More</button><button class="selchip" aria-pressed="false" disabled>Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Never read: nothing is guessed from the factory settings</span><span class="ln"></span></div>
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip idle">not seen</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="empty">The settings of this button have not been read yet.</div>
+      <div class="foot"><span>Never read</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v"><span style="color:var(--text-faint)">no group yet</span></span></div>
+    </div>
+  </div>
+</div>
+</div>
+</body>
+</html>

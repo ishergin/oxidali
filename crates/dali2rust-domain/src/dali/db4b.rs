@@ -1,7 +1,8 @@
 use dali2rust_button_record::bank::{FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_LAST};
 pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
-pub use dali2rust_button_record::SETTINGS_BYTES;
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
+pub use dali2rust_button_record as record;
+pub use dali2rust_button_record::{Settings, SETTINGS_BYTES};
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonSettingsChunk, BUTTON_SETTINGS_CHUNK_BYTES};
 
 use super::banks::identity::MASK;
 
@@ -91,6 +92,43 @@ impl SettingsHeader {
             SETTINGS_LAST, self.state.code(), LOCKED, FORMAT_VERSION,
             generation_high, generation_low, checksum_high, checksum_low,
         ]
+    }
+}
+
+pub const SETTINGS_CHUNKS: u8 = (SETTINGS_BYTES / BUTTON_SETTINGS_CHUNK_BYTES) as u8;
+const _: () = assert!(SETTINGS_BYTES == SETTINGS_CHUNKS as usize * BUTTON_SETTINGS_CHUNK_BYTES);
+
+pub fn settings_chunks(settings: &Settings) -> impl Iterator<Item = (u8, ButtonSettingsChunk)> + '_ {
+    let chunks = settings.bytes().chunks(BUTTON_SETTINGS_CHUNK_BYTES);
+    (0..).zip(chunks.map(|chunk| chunk.iter().copied().collect()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAssembly {
+    bytes: [u8; SETTINGS_BYTES],
+    received: u8,
+}
+
+impl Default for SettingsAssembly {
+    fn default() -> Self {
+        Self { bytes: [0; SETTINGS_BYTES], received: 0 }
+    }
+}
+
+impl SettingsAssembly {
+    const COMPLETE: u8 = (1 << SETTINGS_CHUNKS) - 1;
+
+    pub fn put(&mut self, chunk_index: u8, chunk: &ButtonSettingsChunk) {
+        let place = self.bytes.chunks_exact_mut(BUTTON_SETTINGS_CHUNK_BYTES).nth(usize::from(chunk_index));
+        if let Some(place) = place.filter(|place| place.len() == chunk.len()) {
+            place.copy_from_slice(chunk);
+            self.received |= 1 << chunk_index;
+        }
+    }
+
+    #[must_use]
+    pub const fn whole(&self) -> Option<&[u8; SETTINGS_BYTES]> {
+        if self.received == Self::COMPLETE { Some(&self.bytes) } else { None }
     }
 }
 

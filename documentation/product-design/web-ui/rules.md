@@ -7,7 +7,7 @@
 и [`../rest-api/resources/rules.md`](../rest-api/resources/rules.md); язык правил —
 [`../runtime-modules/rules-engine/operations.md`](../runtime-modules/rules-engine/operations.md);
 статистика правил и входа — экран [`stats.md`](stats.md); карточки —
-`web/design-system/screens/input-devices.html`, `input-device-detail.html`,
+`web/design-system/screens/input-devices.html`, `input-device-detail.html`, `button-settings.html`,
 `rules-editor.html`, `components/rule-row.html`, `components/event-feed.html`.
 
 ## Устройства ввода
@@ -38,6 +38,12 @@
   ([ресурс](../rest-api/resources/input-devices.md)).
 4. **Выдержка NVM** — «настройки закрепляются», пока не прошёл `nvm_settling_until_ms`.
 5. **Откат схемы событий** (`event_scheme_confirmed: false`) — заметная плашка.
+
+**Кнопка DB4B** открывается на вкладке Settings: что к ней подключено, версии и что она делает
+без контроллера; всё, что есть у любого устройства ввода, — на вкладке Advanced
+([модуль](../runtime-modules/dali-button/README.md) §Экраны). Открытая вкладка сама просит
+перечитать запись с кнопки, а до первого чтения ничего не показывает: заводские настройки за
+настройки кнопки не выдаются.
 
 Индикация Part 332 — своя секция: яркость активного и неактивного состояния (цвет
 активного — образцом), объявленные возможности и подпись, что горит ли индикатор —

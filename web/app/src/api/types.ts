@@ -1745,6 +1745,49 @@ export type InputButton = {
   presence: ButtonPresence
 }
 
+export type ButtonTarget = { scope: 'short' | 'group' | 'broadcast'; address?: number }
+
+export type ButtonCondition =
+  | { kind: 'always' }
+  | { kind: 'remembered' }
+  | { kind: 'lamp'; target: ButtonTarget }
+
+export type ButtonStep = {
+  command: string
+  target?: ButtonTarget
+  level?: number
+  scene?: number
+  mirek?: number
+  rgb?: [number, number, number]
+  pause_ms?: number
+  frame?: string
+  twice?: boolean
+}
+
+export type ButtonAction = {
+  instance: number
+  gesture: string
+  repeats: boolean
+  condition: ButtonCondition
+  lit: ButtonStep[]
+  dark: ButtonStep[]
+}
+
+export type ButtonRecord = {
+  port_mode: ButtonPortMode | null
+  indicators_fitted: boolean
+  controllers_group: number | null
+  encoder_reversed: boolean
+  transitions_per_detent: number
+  actions: ButtonAction[]
+}
+
+export type ButtonSettings = {
+  generation: number | null
+  read_at_ms: number | null
+  settings: ButtonRecord | null
+}
+
 export type ReadValue<T> = { value: T | null; read_at_ms: number | null }
 
 export type InputInstance = {

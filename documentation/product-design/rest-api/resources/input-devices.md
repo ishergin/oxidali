@@ -20,6 +20,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `` (коллекция) | Список устройств (сводка) | `200` |
 | `GET` | `{short_address}` | Устройство с инстансами | `200` |
 | `GET` | `{short_address}/button` | Что за кнопка DB4B стоит по адресу | `200`; `404 not_a_button` |
+| `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
+| `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
 | `PATCH` | `{short_address}` | `name`, `notes`, `ha_expose`, `ha_device` | `200` |
 | `DELETE` | `{short_address}` | Забыть запись реестра | `200 {"forgotten": true}` |
 | `POST` | `scan` | Перечислить устройства на шине | `202` `discovery` |
@@ -109,7 +111,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   ответила «не задано» (все байты `0xFF`).
 - `port_mode` — что подключено к порту: `four_keys`, `encoder_and_two_keys`,
   `encoder_with_push_and_key`; `null` — код, которого контроллер не знает.
-- `generation` — поколение записи настроек на момент скана.
+- `generation` — поколение записи настроек, каким его прочитали последним.
 - `presence` — на месте ли кнопка сейчас; контроллер спрашивает её сам
   ([`dali-button`](../../runtime-modules/dali-button/README.md) §На месте ли кнопка):
   - `link` — `present`, `not_answering` (три запроса подряд без ответа), `paused` (не
@@ -120,6 +122,35 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   - `fallback_armed` — включён ли контроллер приложения самой кнопки; `null` — не прочитано;
   - `controllers_group` — номер группы устройств, в которой состоит этот контроллер и которую
     спрашивает кнопка; `null` — ещё не выбран.
+
+## `GET …/button/settings`
+
+Копия записи настроек, прочитанная с кнопки последней; переживает перезагрузку и переезжает на
+резервный контроллер. Отказы — как у [`GET …/button`](#get-button).
+
+- `generation`, `read_at_ms`, `settings` — вместе `null`, пока запись не читали: заводские
+  настройки за прочитанные не выдаются.
+- `settings.port_mode` — как в `GET …/button`; `indicators_fitted` — светить ли индикаторами;
+  `controllers_group` — какую группу устройств кнопка спрашивает о контроллере, `null` — никакую;
+  `encoder_reversed` и `transitions_per_detent` — направление ручки и фронтов на щелчок.
+- `settings.actions` — что кнопка делает сама, когда контроллер не ответил:
+  - `instance` и `gesture` — чем вызвано: имена событий кнопки (`short_press`, `long_press_start`…)
+    или поворот ручки `clockwise`, `counter_clockwise`, `pressed_clockwise`,
+    `pressed_counter_clockwise`; `repeats` — повторять, пока держат;
+  - `condition` — `{"kind": "always"}`, `"remembered"` (по очереди) или `"lamp"` с целью `target`,
+    которую кнопка спрашивает;
+  - `lit` и `dark` — списки шагов: лампа горит и не горит; у безусловного действия — только `lit`.
+- Шаг — `command` и, если нужны, `target` (`scope` — `short`, `group` или `broadcast`, `address`)
+  и операнд: `level`, `scene`, `mirek`, `rgb` (три канала), `pause_ms`, `frame` (кадр шины
+  шестнадцатеричной строкой) с `twice`. Полный набор команд — `dali2rust-button-record`.
+
+## `POST …/button/settings/refresh`
+
+Тело — `{}`. Читает заголовок записи, а саму запись — только если изменились поколение или
+контрольная сумма. Операция кончается ошибкой `button_record_in_change`, если запись в эту минуту
+правит кто-то другой, `not_a_button`, если банк настроек чужого формата, и `button_record_unknown`,
+если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
+кадром `InputDeviceChangedEvent`.
 
 ## `PATCH …` — метаданные
 

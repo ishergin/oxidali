@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::ButtonPause;
 
+use crate::dali::db4b::{crc16, Settings};
 use crate::dali::dev103::MAX_SHORT_ADDRESS;
 
 pub const DEFAULT_CONTROLLERS_GROUP: u8 = 31;
@@ -36,6 +37,20 @@ impl ButtonWatchView {
     #[must_use]
     pub const fn gives_up(&self, short_address: u8) -> bool {
         holds(self.given_up, short_address)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonSettingsCopy {
+    pub generation: u16,
+    pub read_at_ms: u64,
+    pub settings: Settings,
+}
+
+impl ButtonSettingsCopy {
+    #[must_use]
+    pub fn checksum(&self) -> u16 {
+        crc16(self.settings.bytes())
     }
 }
 
