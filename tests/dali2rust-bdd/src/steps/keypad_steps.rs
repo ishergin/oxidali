@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Instance103Command, InstanceAddress};
+use dali2rust_domain::dali::dev103::{
+    Device103Address, Device103Command, Instance103Command, InstanceAddress, Special103Command,
+};
 use dali2rust_test_support::{remains_false_for, try_wait_until};
 
 use crate::steps::wire::{frame_claim, FrameClaim};
@@ -27,12 +29,13 @@ const LAST_BANK_AT: usize = 0x02;
 const GTIN_AT: usize = 0x03;
 const GTIN: [u8; 6] = [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30];
 const FIRMWARE: [u8; 2] = [1, 2];
-const SERIAL: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
 const HARDWARE: [u8; 2] = [4, 1];
 
 const SETTINGS_BYTES: usize = 116;
 const SETTINGS_AT: usize = 0x10;
 const SETTINGS_LAST: u8 = 0x83;
+const FOREIGN_LAST: u8 = 0x1F;
 const LOCKED: u8 = 0xFF;
 const FORMAT_VERSION: u8 = 1;
 const GENERATION: u16 = 7;
@@ -67,11 +70,11 @@ fn settings_record() -> [u8; SETTINGS_BYTES] {
     record
 }
 
-fn settings_bank(record: &[u8; SETTINGS_BYTES], checksum: u16) -> Vec<Option<u8>> {
+fn settings_bank(record: &[u8; SETTINGS_BYTES], last_location: u8) -> Vec<Option<u8>> {
     let [generation_high, generation_low] = GENERATION.to_be_bytes();
-    let [checksum_high, checksum_low] = checksum.to_be_bytes();
+    let [checksum_high, checksum_low] = crc16(record).to_be_bytes();
     let header = [
-        SETTINGS_LAST, 0, LOCKED, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low, 0, 0,
+        last_location, 0, LOCKED, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low, 0, 0,
     ];
     let mut locations: Vec<Option<u8>> = header.into_iter().map(Some).collect();
     locations.resize(SETTINGS_AT, None);
@@ -100,19 +103,18 @@ pub struct Keypad {
     short: u8,
     status: u8,
     record: [u8; SETTINGS_BYTES],
-    checksum: u16,
+    settings_last: u8,
 }
 
 impl Keypad {
     fn factory(short: u8) -> Self {
-        let record = settings_record();
-        Self { short, status: STATUS_APPLICATION_ACTIVE, record, checksum: crc16(&record) }
+        Self { short, status: STATUS_APPLICATION_ACTIVE, record: settings_record(), settings_last: SETTINGS_LAST }
     }
 
     pub fn answer_on(&self, mock: &MockDaliTransport) {
         answer_device_queries(mock, self.short, self.status);
         mock.hold_memory_bank24(self.short, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
-        mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(&self.record, self.checksum));
+        mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(&self.record, self.settings_last));
     }
 }
 
@@ -122,7 +124,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 RED-042 KEYPAD-012 RED-039 RED-040 RED-041
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -135,10 +137,9 @@ async fn given_disarmed_button(world: &mut DaliWorld, short: u8) {
 }
 
 // KEYPAD-003
-#[given(regex = r"^a panel whose settings record fails its checksum answers at control-device address (\d+)$")]
-async fn given_unsound_record(world: &mut DaliWorld, short: u8) {
-    let keypad = Keypad::factory(short);
-    put_on_the_bus(world, Keypad { checksum: !keypad.checksum, ..keypad });
+#[given(regex = r"^a panel with a button's serial number and a foreign settings bank answers at control-device address (\d+)$")]
+async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
+    put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
 // KEYPAD-002 KEYPAD-010
@@ -149,13 +150,36 @@ async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     mock.hold_memory_bank24(short, IDENTITY_BANK, identity_bank(IDENTITY_BANK));
 }
 
-// KEYPAD-014
+// KEYPAD-018
+#[given(regex = r"^a foreign control device answers in device group (\d+)$")]
+async fn given_occupied_group(world: &mut DaliWorld, group: u8) {
+    let query = Device103Command::QueryDeviceStatus.frame(Device103Address::Group(group));
+    world.dali_mock().lock().expect("mock lock").script_frame24_answer(query.as_bytes(), STATUS_CLEAR);
+}
+
+// KEYPAD-014 KEYPAD-022
 #[when(regex = r"^the button at address (\d+) stops answering$")]
 async fn button_stops_answering(world: &mut DaliWorld, short: u8) {
     world.keypads.retain(|known| known.short != short);
     let mock = world.dali_mock().lock().expect("mock lock");
     mock.clear_frame24_answers();
     mock.forget_memory_banks24(short);
+}
+
+fn reads_a_bank(frame: [u8; 3]) -> bool {
+    let [_, _, operand] = frame;
+    let staged = [Special103Command::Dtr1, Special103Command::Dtr0]
+        .iter()
+        .any(|register| register.frame(operand).as_bytes() == frame);
+    let asked = [
+        Device103Command::QueryContentDtr1,
+        Device103Command::QueryContentDtr0,
+        Device103Command::ReadMemoryLocation,
+    ];
+    let addressed = |command: &Device103Command| {
+        (0..=LAST_SCANNED_ADDRESS).any(|short| command.frame(Device103Address::Short(short)).as_bytes() == frame)
+    };
+    staged || asked.iter().any(addressed)
 }
 
 fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
@@ -165,22 +189,38 @@ fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
     let mock = world.dali_mock().lock().expect("mock lock");
     let frames = mock.sent_frames24();
     let settles = mock.sent_frame24_settle_us();
-    let start = frames.iter().rposition(|frame| *frame == last_probe).map_or(0, |index| index + 1);
+    let listed = frames.iter().rposition(|frame| *frame == last_probe).map_or(0, |index| index + 1);
+    let start = listed + frames[listed..].iter().take_while(|frame| reads_a_bank(**frame)).count();
     let claims = settles.iter().enumerate().map(|(index, settle)| frame_claim(index, *settle));
     frames.iter().copied().zip(claims).skip(start).collect()
 }
 
-// KEYPAD-010
-#[then(regex = r"^after the scan only button (\d+) should be asked for its status, (\d+) times? at priority 5 and no more for (\d+) ms$")]
-async fn only_button_asked(world: &mut DaliWorld, short: u8, times: usize, window_ms: u64) {
-    let status = Device103Command::QueryDeviceStatus.frame(Device103Address::Short(short)).as_bytes();
+// KEYPAD-010 KEYPAD-018 KEYPAD-021 KEYPAD-024
+#[then(regex = r#"^the 24-bit frames after the scan should be exactly "([0-9A-F ,]+)" at priority 5 and no more for (\d+) ms$"#)]
+async fn frames_after_the_scan_are(world: &mut DaliWorld, expected: String, window_ms: u64) {
+    let times = expected.split(',').count();
     try_wait_until(|| frames_after_the_scan(world).len() >= times, QUERY_TIMEOUT);
     let held = remains_false_for(|| frames_after_the_scan(world).len() > times, Duration::from_millis(window_ms));
     let sent = frames_after_the_scan(world);
-    assert!(held && sent.len() == times, "expected {times} status queries after the scan, got {sent:02X?}");
-    assert!(sent.iter().all(|(frame, _)| *frame == status), "only {status:02X?} may follow the scan: {sent:02X?}");
+    let frames: Vec<[u8; 3]> = sent.iter().map(|(frame, _)| *frame).collect();
+    assert_eq!(shown(&frames), expected, "what follows the scan is the contract");
+    assert!(held, "nothing may follow for {window_ms} ms");
     let quiet = |claim: &FrameClaim| matches!(claim, FrameClaim::Priority(SUPERVISION_PRIORITY) | FrameClaim::BusRelease);
     assert!(sent.iter().all(|(_, claim)| quiet(claim)), "every query is priority 5: {sent:?}");
+}
+
+// KEYPAD-024
+#[then(regex = r"^no 24-bit frame should follow the scan for (\d+) ms$")]
+async fn nothing_follows_the_scan(world: &mut DaliWorld, window_ms: u64) {
+    let held = remains_false_for(|| !frames_after_the_scan(world).is_empty(), Duration::from_millis(window_ms));
+    let frames: Vec<[u8; 3]> = frames_after_the_scan(world).iter().map(|(frame, _)| *frame).collect();
+    assert!(held, "nothing may follow the scan: {}", shown(&frames));
+}
+
+fn shown(frames: &[[u8; 3]]) -> String {
+    let texts: Vec<String> =
+        frames.iter().map(|[address, instance, opcode]| format!("{address:02X} {instance:02X} {opcode:02X}")).collect();
+    texts.join(", ")
 }
 
 fn arbitration_probes(world: &DaliWorld) -> Vec<[u8; 3]> {
@@ -194,10 +234,5 @@ fn arbitration_probes(world: &DaliWorld) -> Vec<[u8; 3]> {
 async fn first_probes_are(world: &mut DaliWorld, count: usize, expected: String) {
     try_wait_until(|| arbitration_probes(world).len() >= count, PROBE_TIMEOUT);
     let probes = arbitration_probes(world);
-    let shown: Vec<String> = probes
-        .iter()
-        .take(count)
-        .map(|[address, instance, opcode]| format!("{address:02X} {instance:02X} {opcode:02X}"))
-        .collect();
-    assert_eq!(shown.join(", "), expected, "whom a standby asks is the contract");
+    assert_eq!(shown(&probes[..count.min(probes.len())]), expected, "whom a standby asks is the contract");
 }

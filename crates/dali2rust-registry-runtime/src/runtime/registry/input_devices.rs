@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use dali2rust_contracts::msg::{
+    ButtonPresence,
     ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
@@ -515,6 +516,7 @@ impl RegistryStore {
         if placed {
             self.dirty.mark_cluster_placement_dirty();
         }
+        self.announce_button_presence(key);
         true
     }
 
@@ -522,14 +524,23 @@ impl RegistryStore {
         let Some(short_address) = event.short_address else {
             return false;
         };
+        let key = (event.registry_adapter_id, short_address);
+        self.hear_from_input_device(key, |record| record.apply_input_event(event)).unwrap_or(false)
+    }
+
+    fn hear_from_input_device(
+        &self,
+        key: (u8, u8),
+        note: impl FnOnce(&mut InputDeviceRecord) -> bool,
+    ) -> Option<bool> {
         let mut g = self.write_inner();
-        let Some(record) = g
-            .input_devices
-            .get_mut(&(event.registry_adapter_id, short_address))
-        else {
-            return false;
-        };
-        record.apply_input_event(event)
+        let is_there = note(g.input_devices.get_mut(&key)?);
+        let presence_moved = is_there && g.hear_from_button(key);
+        drop(g);
+        if presence_moved {
+            self.announce_button_presence(key);
+        }
+        Some(is_there)
     }
 
     pub(crate) fn note_input_device_power_cycle(
@@ -538,14 +549,13 @@ impl RegistryStore {
         short_address: u8,
         at_ms: u64,
     ) -> bool {
-        let mut g = self.write_inner();
-        let Some(record) = g.input_devices.get_mut(&(adapter_id, short_address)) else {
-            return false;
-        };
-        record.present = true;
-        record.last_seen_ms = Some(at_ms);
-        record.nvm_settling_until_ms = None;
-        true
+        let known = self.hear_from_input_device((adapter_id, short_address), |record| {
+            record.present = true;
+            record.last_seen_ms = Some(at_ms);
+            record.nvm_settling_until_ms = None;
+            true
+        });
+        known.is_some()
     }
 
     pub(crate) fn note_input_device_manual_config(
@@ -555,16 +565,15 @@ impl RegistryStore {
         at_ms: u64,
         holds_the_address: bool,
     ) -> bool {
-        let mut g = self.write_inner();
-        let Some(record) = g.input_devices.get_mut(&(adapter_id, short_address)) else {
-            return false;
-        };
-        record.manual_config_changed_at_ms = Some(at_ms);
-        if holds_the_address {
-            record.present = true;
-            record.last_seen_ms = Some(at_ms);
-        }
-        true
+        let known = self.hear_from_input_device((adapter_id, short_address), |record| {
+            record.manual_config_changed_at_ms = Some(at_ms);
+            if holds_the_address {
+                record.present = true;
+                record.last_seen_ms = Some(at_ms);
+            }
+            holds_the_address
+        });
+        known.is_some()
     }
 
     pub fn input_device_summaries(&self, adapter_id: u8) -> Vec<InputDeviceSummary> {
@@ -590,9 +599,13 @@ impl RegistryStore {
             return false;
         };
         g.retracted_inputs.insert(key, record.instance_views());
+        let button_forgotten = g.buttons.forget(key);
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
         self.dirty.mark_input_devices_dirty();
+        if button_forgotten {
+            self.dirty.mark_buttons_dirty();
+        }
         true
     }
 }
@@ -612,6 +625,7 @@ pub struct InputDeviceSummary {
     pub ha_on_cluster: bool,
     pub last_seen_ms: Option<u64>,
     pub last_event_at_ms: Option<u64>,
+    pub button: Option<ButtonPresence>,
 }
 
 impl InputDeviceSummary {
@@ -635,6 +649,7 @@ impl InputDeviceSummary {
                 .iter()
                 .filter_map(|i| i.last_event_at_ms)
                 .max(),
+            button: inner.button_presence((record.adapter_id, record.short_address)),
         }
     }
 }
@@ -843,6 +858,7 @@ impl RegistryStore {
         record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
+        self.announce_button_presence((adapter_id, short_address));
         true
     }
 

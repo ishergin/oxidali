@@ -1,5 +1,6 @@
 pub mod banks;
 pub mod controller;
+pub mod db4b;
 pub mod dev103;
 pub mod device;
 pub mod devices;

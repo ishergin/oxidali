@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
+<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, product badge, versions and presence, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -97,6 +97,7 @@ h2:first-of-type { margin-top: 0; }
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .head h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
 .head .spacer { flex: 1; }
+.head .note { font-size: 11px; margin: 0; }
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
   font-size: 11px; color: var(--text-muted); }
@@ -249,7 +250,7 @@ h2:first-of-type { margin-top: 0; }
     <h1>Kitchen panel</h1>
     <span class="badge addr">SA 00</span>
     <span class="badge">8 instances</span>
-    <span class="chip ok"><span class="dot"></span>Present</span>
+    <span class="chip ok"><span class="dot"></span>present</span>
     <span class="spacer"></span>
     <button class="btn" title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs.">⌕ Scan</button>
     <button class="btn">⚲ Identify</button>
@@ -291,7 +292,7 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip ok"><span class="dot"></span>has instances</span>
           <span class="mono faint">0x03</span>
         </span></span><span></span></div>
-      <div class="attr controls"><span class="k" title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan.">Status</span>
+      <div class="attr controls"><span class="k" title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer.">Status</span>
         <span class="v"><span class="chips">
           <span class="chip idle"><span class="dot"></span>device error</span>
           <span class="chip idle"><span class="dot"></span>quiescent</span>
@@ -346,6 +347,24 @@ h2:first-of-type { margin-top: 0; }
         Run a scan to fill it.
         <div class="emptyact"><button class="btn">⌕ Scan</button></div>
       </div>
+    </div>
+    <!-- A DB4B answers for its status by itself, so its card is never wholly
+         empty: the status and the switch are there, the prompt names what only
+         a scan reads. The switch needs no capabilities byte here: a DB4B always
+         has an application controller. -->
+    <div class="card">
+      <header><h3>What the device declares — a DB4B after a reboot</h3></header>
+      <div class="empty">
+        Only the status is read since boot. Run a scan to read the rest.
+        <div class="emptyact"><button class="btn">⌕ Scan</button></div>
+      </div>
+      <div class="attr controls"><span class="k">Status</span>
+        <span class="v"><span class="chips">
+          <span class="chip ok"><span class="dot"></span>application active</span>
+          <span class="mono faint">0x08</span>
+        </span></span><span></span></div>
+      <div class="attr"><span class="k">Application controller</span>
+        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
     </div>
   </div>
 
@@ -654,6 +673,69 @@ h2:first-of-type { margin-top: 0; }
           <span class="mono faint">0x01</span>
         </span></span><span></span></div>
       <div class="warnbar">Variables under local control: the device discards bus writes to them, silently.</div>
+    </div>
+  </div>
+
+  <!-- A recognised DB4B. The badge stands between the address and the instance
+       count. Its firmware, its board and its serial number join Information
+       right under Version: they are facts the device states about itself, and
+       Version is the version of the standard, not of the firmware. The serial
+       number is written by bytes, as on the label, so it can be compared by
+       eye. Two rows say what stands behind a press. "Without the controller":
+       the button's own application controller, from the status byte it answers
+       once a minute while the poller's button watch is on; disabled, the keys do
+       nothing when no controller runs, so the chip warns and the hint names the
+       cause. "Controllers' group": the
+       device group this controller has joined for its buttons to ask, a dash
+       until one is chosen. The chip in the heading is the list's: present, not
+       answering, or not asked with the cause beside it; with the watch off it is
+       present or not seen, as for a device of any other make, which has neither
+       the badge nor the rows. -->
+  <div class="head" style="margin-top:26px">
+    <h1>зал, у двери</h1>
+    <span class="badge addr">SA 05</span>
+    <span class="badge">DB4B</span>
+    <span class="badge">4 instances</span>
+    <span class="chip ok"><span class="dot"></span>present</span>
+    <span class="spacer"></span>
+    <button class="btn">⌕ Scan</button>
+    <button class="btn">⚲ Identify</button>
+    <button class="btn ghost danger">Forget</button>
+  </div>
+  <div class="grid2" style="margin-bottom:14px">
+    <div class="card">
+      <header><h3>Information</h3></header>
+      <div class="attr"><span class="k">Short address</span><span class="v">05<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Version</span>
+        <span class="v">2.0<span class="raw">0x08</span><span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1<span class="unit"></span></span><span></span></div>
+      <div class="attr controls"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span><span></span></div>
+      <div class="attr controls"><span class="k">Without the controller</span><span class="v"><span class="chip ok"><span class="dot"></span>acts itself</span></span><span></span></div>
+      <div class="attr"><span class="k">Controllers' group</span><span class="v">31<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Last seen</span><span class="v">4 s ago<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Last event</span><span class="v">40 s ago<span class="unit"></span></span><span></span></div>
+    </div>
+  </div>
+
+  <!-- The same button while nobody asks it, and with its own application
+       controller disabled by hand. -->
+  <div class="head" style="margin-top:26px">
+    <h1>гараж</h1>
+    <span class="badge addr">SA 11</span>
+    <span class="badge">DB4B</span>
+    <span class="badge">4 instances</span>
+    <span class="chip idle"><span class="dot"></span>not asked</span><span class="note">quiescent mode</span>
+    <span class="spacer"></span>
+    <button class="btn">⌕ Scan</button>
+    <button class="btn">⚲ Identify</button>
+    <button class="btn ghost danger">Forget</button>
+  </div>
+  <div class="grid2" style="margin-bottom:14px">
+    <div class="card">
+      <header><h3>Information</h3></header>
+      <div class="attr controls"><span class="k">Without the controller<span class="rowhint">its application controller is disabled</span></span><span class="v"><span class="chip warn"><span class="dot"></span>only sends events</span></span><span></span></div>
+      <div class="attr"><span class="k">Controllers' group</span><span class="v">31<span class="unit"></span></span><span></span></div>
     </div>
   </div>
 </div>

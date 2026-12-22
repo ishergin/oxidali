@@ -5,6 +5,7 @@ BankReading BankReading
 BusCountersDto BusCounters
 BusUnitConfigurationDto BusUnitConfiguration
 BusUnitSetByDto BusUnitSetBy
+ButtonPresenceDto ButtonPresence
 CapabilityFlagsDto CapabilityFlags
 ChannelCountersDto ChannelCounters
 ClusterBirthMarkDto ClusterBirthMark
@@ -80,6 +81,8 @@ HclTargetDto HclTarget
 HealthDto Health
 HomeAssistantSettingsDto HomeAssistantSettings
 ImplementedPartsDto ImplementedParts
+InputButtonDto InputButton
+InputButtonIdentityDto InputButtonIdentity
 InputDeviceDto InputDeviceDetail
 InputDeviceSummaryDto InputDeviceSummary
 InstanceDto InputInstance

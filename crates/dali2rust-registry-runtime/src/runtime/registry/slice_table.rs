@@ -53,7 +53,8 @@ pub(crate) const fn facts(key: SliceKey) -> SliceFacts {
         | SliceKey::ClusterSceneParts
         | SliceKey::ClusterChannelCopies
         | SliceKey::ClusterSceneCopies
-        | SliceKey::ClusterPlacement => of(Registry, Transferred, Single),
+        | SliceKey::ClusterPlacement
+        | SliceKey::Buttons => of(Registry, Transferred, Single),
         SliceKey::InputDevices { .. } => of(Registry, Transferred, Banked),
         SliceKey::VirtualLamps { .. }
         | SliceKey::Groups { .. }

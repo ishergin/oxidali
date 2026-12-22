@@ -16,11 +16,12 @@ const SET_BY: Record<BusUnitSetter, { chip: string; text: string }> = {
   wire: { chip: 'chip info', text: 'set by the wire' },
   operator: { chip: 'chip muted', text: 'set by an operator' },
   redundancy: { chip: 'chip muted', text: 'set by redundancy' },
+  controller: { chip: 'chip muted', text: 'set by this controller' },
 }
 
 function SetBy({ by }: { by: BusUnitSetter | null }) {
   if (by === null) return null
-  const { chip, text } = SET_BY[by]
+  const { chip, text } = SET_BY[by] ?? { chip: 'chip muted', text: `set by ${by}` }
   return <span class={chip}>{text}</span>
 }
 
@@ -138,7 +139,7 @@ export function SettingsDali() {
         </FieldRow>
         <FieldRow
           label="Device groups"
-          hint="The control-device groups another controller added this one to (0–31)."
+          hint="The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself."
         >
           <SetBy by={data.set_by.device_groups} />
           <span class="mono">

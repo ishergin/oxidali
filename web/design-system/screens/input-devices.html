@@ -79,6 +79,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.idle { color: var(--text-muted); background: var(--raised); }
 .chip.err { color: var(--err); background: var(--err-soft); }
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
 
 /* Table */
 .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
@@ -89,6 +90,13 @@ tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(42,51,64,.5); vertic
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: rgba(35,44,56,.5); cursor: pointer; }
 tbody tr.hovered td { background: var(--overlay); }
+td .note { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
+/* A phone shows four columns of the seven; the state is the fourth, so the
+   cells give up their side padding for it and the notes wrap. */
+@media (max-width: 480px) {
+  thead th, tbody td { padding-left: 6px; padding-right: 6px; }
+  td .note { white-space: normal; max-width: 86px; }
+}
 
 td .nm { font-size: 13px; font-weight: 550; }
 td .nm.faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
@@ -113,7 +121,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
 
   <div class="head">
     <h1>Input devices</h1>
-    <span class="sub">3 known · 1 not answering</span>
+    <span class="sub">6 known · 1 not answering · 1 not seen</span>
     <span class="spacer"></span>
     <button class="btn">⌕ Scan</button>
     <button class="btn warned" title="Opens a 15-minute INITIALISE session and silences event traffic while it runs">Commission</button>
@@ -130,7 +138,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
     <table>
       <thead>
         <tr>
-          <th>SA</th><th>Name</th><th>Type</th><th>Present</th>
+          <th>SA</th><th>Name</th><th>Type</th><th>State</th>
           <th>Instances</th><th>HA</th><th>Last event</th>
         </tr>
       </thead>
@@ -139,7 +147,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
           <td><span class="badge addr">SA 00</span></td>
           <td><span class="nm">панель-прихожая</span></td>
           <td><span class="badge">301 button</span></td>
-          <td><span class="chip ok"><span class="dot"></span>yes</span></td>
+          <td><span class="chip ok"><span class="dot"></span>present</span></td>
           <td><span class="inst">8</span></td>
           <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
           <td><span class="seen">12 s ago</span></td>
@@ -148,7 +156,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
           <td><span class="badge addr">SA 01</span></td>
           <td><span class="nm">датчик-коридор</span></td>
           <td><span class="badge">303 occupancy</span></td>
-          <td><span class="chip ok"><span class="dot"></span>yes</span></td>
+          <td><span class="chip ok"><span class="dot"></span>present</span></td>
           <td><span class="inst">2</span></td>
           <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
           <td><span class="seen">3 m ago</span></td>
@@ -157,10 +165,79 @@ td .inst { font-family: var(--mono); font-size: 12px; }
           <td><span class="badge addr">SA 02</span></td>
           <td><span class="nm faint">— unnamed</span></td>
           <td><span class="badge">301 button</span></td>
-          <td><span class="chip idle"><span class="dot"></span>no</span></td>
+          <td><span class="chip idle" title="No answer and no event since the last scan began or this controller started. Only a scan asks this device."><span class="dot"></span>not seen</span></td>
           <td><span class="inst">4</span></td>
           <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
           <td><span class="seen never">2 d ago</span></td>
+        </tr>
+        <!-- A recognised product says its name in the type column, with what is
+             wired to it and its firmware. The controller asks a button once a
+             minute, so SA 11 is known to be silent. SA 02 is asked by a scan
+             only: "not seen" claims no more than that nothing came from it, and
+             the heading counts the two apart. -->
+        <tr>
+          <td><span class="badge addr">SA 05</span></td>
+          <td><span class="nm">зал, у двери</span></td>
+          <td><span class="badge">DB4B</span><span class="note">4 keys · 1.0</span></td>
+          <td><span class="chip ok"><span class="dot"></span>present</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
+          <td><span class="seen">40 s ago</span></td>
+        </tr>
+        <tr>
+          <td><span class="badge addr">SA 11</span></td>
+          <td><span class="nm">гараж</span></td>
+          <td><span class="badge">DB4B</span><span class="note">4 keys · 1.0</span></td>
+          <td><span class="chip warn"><span class="dot"></span>not answering</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
+          <td><span class="seen">2 d ago</span></td>
+        </tr>
+        <tr>
+          <td><span class="badge addr">SA 14</span></td>
+          <td><span class="nm faint">— unnamed</span></td>
+          <td><span class="badge">DB4B</span><span class="note">Knob + 2 keys · 1.0</span></td>
+          <td><span class="chip ok"><span class="dot"></span>present</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
+          <td><span class="seen never">—</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Nobody asks the buttons for now. A pause belongs to the whole adapter, so
+       every button says it at once, with its cause under the chip: standby,
+       quiescent mode, the adapter is off, scan or update running. The
+       chip is quiet and the heading does not count these rows as silent: a
+       button nobody asked has failed nothing. Before the first answer the chip
+       is "not asked yet". -->
+  <div class="table-wrap" style="margin:16px 0">
+    <table>
+      <thead>
+        <tr>
+          <th>SA</th><th>Name</th><th>Type</th><th>State</th>
+          <th>Instances</th><th>HA</th><th>Last event</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="badge addr">SA 05</span></td>
+          <td><span class="nm">зал, у двери</span></td>
+          <td><span class="badge">DB4B</span><span class="note">4 keys · 1.0</span></td>
+          <td><span class="chip idle"><span class="dot"></span>not asked</span><span class="note">standby controller</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
+          <td><span class="seen">40 s ago</span></td>
+        </tr>
+        <tr>
+          <td><span class="badge addr">SA 07</span></td>
+          <td><span class="nm faint">— unnamed</span></td>
+          <td><span class="badge">DB4B</span><span class="note">Knob with push + key · 1.0</span></td>
+          <td><span class="chip idle"><span class="dot"></span>not asked yet</span></td>
+          <td><span class="inst">4</span></td>
+          <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
+          <td><span class="seen never">—</span></td>
         </tr>
       </tbody>
     </table>

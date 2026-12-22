@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 
 import { subscribe as subscribeWs } from './ws'
 import type {
+  InputButton,
   InputDeviceDetail,
   InputDeviceList,
   Adapter,
@@ -245,6 +246,8 @@ export const api = {
     get<InputDeviceList>(`/adapters/${a}/input-devices`),
   inputDevice: (a: number, short: number) =>
     get<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`),
+  inputButton: (a: number, short: number) =>
+    get<InputButton>(`/adapters/${a}/input-devices/${short}/button`),
   patchInputDevice: (a: number, short: number, body: Record<string, unknown>) =>
     patch<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`, body),
   forgetInputDevice: (a: number, short: number) =>

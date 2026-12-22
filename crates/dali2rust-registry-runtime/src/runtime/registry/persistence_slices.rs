@@ -24,6 +24,7 @@ pub const CLUSTER_CHANNEL_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
 pub const HA_DELIVERED_SLICE_VERSION: u32 = 1;
+pub const BUTTONS_SLICE_VERSION: u32 = 2;
 
 
 
@@ -63,6 +64,15 @@ pub fn decode_versioned_slice<T: DeserializeOwned>(
         return Err(SliceDecodeError::Version { found: version, expected });
     }
     postcard::from_bytes(body).map_err(SliceDecodeError::Malformed)
+}
+
+pub fn decode_grown_slice<Now: DeserializeOwned, Before: DeserializeOwned>(
+    bytes: &[u8],
+    version: u32,
+    grow: impl FnOnce(Before) -> Now,
+) -> Result<Now, SliceDecodeError> {
+    decode_versioned_slice(bytes, version)
+        .or_else(|whole| decode_versioned_slice(bytes, version).map(grow).map_err(|_| whole))
 }
 
 #[derive(Debug)]
@@ -129,6 +139,19 @@ pub struct PersistableHclPoint {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
 pub struct PersistablePollerSettingsSlice {
+    pub enabled: bool,
+    pub interval_ms: u32,
+    pub attribute_groups_mask: u16,
+    pub include_dt8_color: bool,
+    pub skip_unbound_virtual_lamps: bool,
+    pub include_energy: bool,
+    pub include_diagnostics: bool,
+    pub power_cycle_watch: bool,
+    pub button_watch: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+pub struct PollerSettingsBeforeButtonWatchSlice {
     pub enabled: bool,
     pub interval_ms: u32,
     pub attribute_groups_mask: u16,
@@ -216,6 +239,30 @@ pub struct PersistableHaDeliveredSlice {
     pub identity: u32,
     pub cluster_tag: u32,
     pub adapters: Vec<PersistableHaDeliveredRow>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableButton {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub gtin: Option<[u8; 6]>,
+    pub firmware: Option<[u8; 2]>,
+    pub serial: [u8; 8],
+    pub hardware: Option<[u8; 2]>,
+    pub port_mode: Option<u8>,
+    pub generation: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableControllersGroup {
+    pub adapter_id: u8,
+    pub group: u8,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonsSlice {
+    pub buttons: Vec<PersistableButton>,
+    pub controllers_groups: Vec<PersistableControllersGroup>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -55,9 +55,9 @@ configured for the controller image ([ADR-011](ADR-011-retire-esp32s3.md)).
    observed-frame seam with foreign traffic only (our own frames reach the sniffer window
    where they are transmitted). Button events come from the model, so a masked edge, a
    disabled instance or quiescent mode produce nothing. The trigger is a stdin console in
-   the host dev-server example (`press`, `release`, `foreign`, `occupancy`), never a REST
-   route: the product surface must not gain a way to invent a frame that was never on a
-   wire.
+   the host dev-server example (`press`, `release`, `foreign`, `occupancy`, `unplug`,
+   `plug`), never a REST route: the product surface must not gain a way to invent a frame
+   that was never on a wire.
 
 ### Rejected alternatives
 

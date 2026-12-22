@@ -1393,19 +1393,22 @@ fn commissioning_active_does_not_block_another_registry_adapter() {
 }
 
 #[test]
-fn part_103_commissioning_is_visible_for_its_registry_adapter_only() {
+fn a_bus_job_is_visible_for_its_registry_adapter_only() {
     let (publisher, tracker, _host) = spawn_harness();
     let read = OperationTrackerHttpRead(Arc::clone(&tracker));
-    for (corr, key, op_type) in [
-        (9740, "inp-comm-10-9740", OperationType::CommissioningAddressChange),
-        (9750, "inp-id-10-3-9750", OperationType::CommissioningIdentify),
+    for (corr, adapter_id, key, op_type) in [
+        (9740, 10, "inp-comm-10-9740", OperationType::CommissioningAddressChange),
+        (9750, 10, "inp-id-10-3-9750", OperationType::CommissioningIdentify),
+        (9760, 10, "inp-scan-10-9760", OperationType::Discovery),
+        (9770, 11, "pd-disc-11-9770", OperationType::Discovery),
     ] {
+        assert!(!read.has_active_operation(op_type, adapter_id), "{key} has not begun");
         publish(&publisher, BusChannel::Commands, begin_envelope(corr, key, op_type, 600_000));
         wait_until(
             || tail_for(&tracker, key).last().copied() == Some(OperationStatus::Accepted),
             Duration::from_millis(500),
         );
-        assert!(read.has_active_operation(op_type, 10), "active {key} must report busy for adapter 10");
+        assert!(read.has_active_operation(op_type, adapter_id), "active {key} must report busy for its adapter");
         for other in [0, 1] {
             let busy = read.has_active_operation(op_type, other);
             assert!(!busy, "active {key} must not 409 registry adapter {other}");

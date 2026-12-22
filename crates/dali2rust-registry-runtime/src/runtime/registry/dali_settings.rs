@@ -12,7 +12,7 @@ use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::{BusUnitNvm, BusUnitSnapshot};
 
 use super::persistence_slices::{
-    decode_versioned_slice, DaliSettingsBeforeBusUnitSlice, PersistableDaliSettingsSlice,
+    decode_grown_slice, DaliSettingsBeforeBusUnitSlice, PersistableDaliSettingsSlice,
     SliceDecodeError, DALI_SETTINGS_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore};
@@ -210,12 +210,22 @@ impl DaliSettingsRecord {
         *setter_of(&mut self.set_by, field) = BusUnitSetter::Wire;
     }
 
-    fn apply_wire(&mut self, body: &BusUnitNvmObservedEvent) -> bool {
+    pub(crate) fn move_device_groups(&mut self, leave: u32, join: u32) -> bool {
+        let groups = (self.device_groups & !leave) | join;
+        if groups == self.device_groups {
+            return false;
+        }
+        self.device_groups = groups;
+        self.set_by.device_groups = BusUnitSetter::Controller;
+        self.bus_unit_revision = self.bus_unit_revision.wrapping_add(1);
+        true
+    }
+
+    fn apply_wire(&mut self, body: &BusUnitNvmObservedEvent) {
         let base = self
             .wire_applied
             .filter(|(revision, _)| *revision == body.adopted_revision)
             .map_or(body.adopted, |(_, observed)| observed);
-        let before = self.bus_unit_nvm();
         for field in EVERY_UNIT_FIELD {
             if self.wire_may_move(&base, body, field) {
                 self.set_from_wire(&body.observed, field);
@@ -224,7 +234,6 @@ impl DaliSettingsRecord {
         self.wire_applied = Some((body.adopted_revision, body.observed));
         self.wire_acknowledged = body.wire_sequence;
         self.bus_unit_revision = self.bus_unit_revision.wrapping_add(1);
-        self.bus_unit_nvm() != before
     }
 }
 
@@ -347,11 +356,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableDaliSettingsSlic
 pub(crate) fn decode_dali_settings_slice(
     bytes: &[u8],
 ) -> Result<PersistableDaliSettingsSlice, SliceDecodeError> {
-    decode_versioned_slice(bytes, DALI_SETTINGS_SLICE_VERSION).or_else(|whole| {
-        decode_versioned_slice(bytes, DALI_SETTINGS_SLICE_VERSION)
-            .map(with_factory_bus_unit)
-            .map_err(|_| whole)
-    })
+    decode_grown_slice(bytes, DALI_SETTINGS_SLICE_VERSION, with_factory_bus_unit)
 }
 
 fn with_factory_bus_unit(before: DaliSettingsBeforeBusUnitSlice) -> PersistableDaliSettingsSlice {
@@ -410,20 +415,26 @@ impl RegistryStore {
         if !is_newer(body.wire_sequence, row.wire_acknowledged) {
             return None;
         }
-        let was_active = row.application_active;
-        let nvm_changed = row.apply_wire(body);
-        let record = *row;
+        let before = *row;
+        row.apply_wire(body);
+        let rejoined = g.follow_controllers_groups();
+        let record = g.dali_settings;
         drop(g);
+        if rejoined {
+            log::warn!("registry: the wire took this controller out of its buttons' device group, it joined again");
+        }
+        Some(self.settle_wire_evidence(&before, record))
+    }
+
+    fn settle_wire_evidence(&self, before: &DaliSettingsRecord, record: DaliSettingsRecord) -> WireApplied {
+        let nvm_changed = record.bus_unit_nvm() != before.bus_unit_nvm();
+        let application_active_moved = record.application_active != before.application_active;
         if nvm_changed {
             self.dirty.mark_dali_settings_dirty();
         }
-        self.forget_ha_delivered_on_role_change(record.application_active != was_active);
+        self.forget_ha_delivered_on_role_change(application_active_moved);
         self.publish_bus_unit();
-        Some(WireApplied {
-            record,
-            nvm_changed,
-            application_active_moved: record.application_active != was_active,
-        })
+        WireApplied { record, nvm_changed, application_active_moved }
     }
 }
 
@@ -437,7 +448,9 @@ mod bus_unit_evidence_tests {
     use super::*;
     use dali2rust_domain::registry::HomeAssistantSettingsReadPort;
     use crate::runtime::registry::persistence::validate_registry_slice;
-    use crate::runtime::registry::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
+    use crate::runtime::registry::persistence_slices::{
+        decode_versioned_slice, encode_persistence_blob, PersistenceEnvelope,
+    };
 
     const FACTORY: BusUnitNvmRow = BusUnitNvmRow {
         short_address: None,

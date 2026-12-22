@@ -22,7 +22,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_poller_runtime::runtime::power_cycle::RESWEEP_AFTER_YES;
 use dali2rust_poller_runtime::{spawn_poller_worker, PollerConfig, PollerCounters, PollerWiring};
-use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
+use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until, RunningOperation, WatchedButtons};
 
 const WAIT: Duration = Duration::from_secs(3);
 const SKIPPED_CYCLES: u32 = 2;
@@ -258,6 +258,8 @@ fn spawn_harness_configured(
         PollerWiring {
             publisher: publisher.clone(),
             read_port,
+            buttons: Arc::new(WatchedButtons::default()),
+            operations: Arc::new(RunningOperation::default()),
             correlation: Arc::new(CorrelationIdAllocator::new()),
             bus_id: BUS_ID,
             adapter_count,
@@ -327,6 +329,7 @@ fn pol_001_only_one_read_is_ever_in_flight() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -373,6 +376,7 @@ fn pol_003_unroutable_read_retries_next_cycle() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let generous = Duration::from_secs(5);
@@ -410,6 +414,7 @@ fn pol_004_reads_carry_the_configured_default_groups() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -437,6 +442,7 @@ fn pol_005_dt8_colour_is_added_only_for_dt8_gear() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -479,6 +485,7 @@ fn dt6_led_is_stripped_for_gear_that_is_not_dt6() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -527,6 +534,7 @@ fn dt7_switching_is_asked_only_of_gear_that_declares_device_type_7() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -560,6 +568,7 @@ fn an_absent_verdict_counts_reads_absent_not_reads_failed() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::DeviceAbsent));
@@ -587,6 +596,7 @@ fn targets_excluded_gauge_mirrors_the_ports_exclusion_count() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -615,6 +625,7 @@ fn window_deferral_is_one_per_cycle_not_one_per_leftover_device() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -650,6 +661,7 @@ fn a_cycle_reads_every_target_as_its_rest_ends_not_one_target_per_cycle() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -681,6 +693,7 @@ fn pol_007_never_requests_identity_or_profile_banks() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -708,6 +721,7 @@ fn pol_009_failed_read_skips_the_next_two_cycles() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let armed_at = Instant::now();
@@ -759,6 +773,7 @@ fn pol_010_a_preempted_read_is_retried_without_a_cooldown() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Preempted));
@@ -805,6 +820,7 @@ fn pol_011_an_expensive_read_buys_itself_silence() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -842,6 +858,7 @@ fn a_rest_window_with_nothing_due_is_not_a_deferral() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -877,6 +894,7 @@ fn a_read_the_budget_holds_back_counts_once_not_once_per_wake() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -924,6 +942,7 @@ fn pol_012_a_queue_that_cannot_drain_still_reaches_every_device() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -958,6 +977,7 @@ fn pol_032_each_cycle_publishes_a_broadcast_health_probe() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -986,6 +1006,7 @@ fn poller_off_registry(devices: Vec<PollTargetView>, power_cycle_watch: bool) ->
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch,
+            button_watch: true,
         },
     }
 }
@@ -996,13 +1017,13 @@ fn spawn_watch_harness(
     probe_period: Duration,
 ) -> Harness {
     let port = Arc::new(poller_off_registry(devices, true));
-    spawn_harness_configured(port, true, auto_respond, 1, PollerConfig { probe_period })
+    spawn_harness_configured(port, true, auto_respond, 1, PollerConfig { probe_period, ..PollerConfig::default() })
 }
 
 #[test]
 fn pol_033_a_disabled_poller_publishes_no_probe() {
     let port = Arc::new(poller_off_registry(vec![device(1)], false));
-    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(port, true, None, 1, config);
 
     wait_until(|| h.counters.cycles_total.load(Ordering::Relaxed) >= 2, WAIT);
@@ -1056,7 +1077,7 @@ fn switchable_watch_harness(enabled: bool, power_cycle_watch: bool) -> (Arc<Repl
         devices: Vec::new(),
         settings: Mutex::new(settings),
     });
-    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: SHORT_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     (port, h)
 }
@@ -1149,7 +1170,7 @@ fn slow_cycle_harness(attribute_groups_mask: u16) -> Harness {
     registry.settings.enabled = true;
     registry.settings.interval_ms = 100_000;
     registry.settings.attribute_groups_mask = attribute_groups_mask;
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::new(registry), true, Some(AttributeGroupReadOutcome::Success), 1, config);
     wait_until(|| h.counters.reads_completed.load(Ordering::Relaxed) == 1, WAIT);
     assert_eq!(sweep_reads(&h), 0, "a cycle read is no sweep read");
@@ -1169,7 +1190,7 @@ fn a_cycle_switched_on_to_read_the_status_takes_over_a_sweep_in_progress() {
         devices: vec![device(1), device(2)],
         settings: Mutex::new(PollerSettingsView { power_cycle_watch: true, ..disabled_fast_settings() }),
     });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     yes_until(&h, 1);
     wait_until(|| h.seen_len() == 1, WAIT);
@@ -1390,6 +1411,7 @@ fn disabled_fast_settings() -> PollerSettingsView {
         include_diagnostics: false,
         skip_unbound_virtual_lamps: false,
         power_cycle_watch: false,
+        button_watch: true,
     }
 }
 
@@ -1492,6 +1514,7 @@ impl PollerSettingsReadPort for AdapterZeroSwitch {
             enabled: true,
             attribute_groups_mask: DaliAttributeGroup::Groups.mask_bit(),
             power_cycle_watch: true,
+            button_watch: true,
             ..disabled_fast_settings()
         }
     }
@@ -1499,7 +1522,7 @@ impl PollerSettingsReadPort for AdapterZeroSwitch {
 
 fn adapter_zero_switch_harness(auto_respond: Option<AttributeGroupReadOutcome>) -> (Arc<AdapterZeroSwitch>, Harness) {
     let gate = Arc::new(AdapterZeroSwitch { enabled: AtomicBool::new(true) });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&gate) as Arc<dyn PollerReadPort>, true, auto_respond, 2, config);
     (gate, h)
 }
@@ -1566,6 +1589,7 @@ fn pol_034_a_probe_without_its_control_is_void_not_clear() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -1598,6 +1622,7 @@ fn pol_035_each_verdict_lands_in_its_own_counter() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -1638,6 +1663,7 @@ fn pol_040_bank_reads_need_the_switch_and_the_declared_type() {
         include_diagnostics: false,
         skip_unbound_virtual_lamps: false,
         power_cycle_watch: false,
+        button_watch: true,
     };
 
     let h = spawn_harness(
@@ -1684,6 +1710,7 @@ fn pol_041_each_bank_series_is_read_once_before_any_is_read_twice() {
             include_diagnostics: true,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
@@ -1725,6 +1752,7 @@ fn probe_only_registry(interval_ms: u32) -> StubRegistry {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     }
 }
@@ -1816,6 +1844,7 @@ fn pol_039_an_interactive_episode_counts_once_not_once_per_wake() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -1881,6 +1910,7 @@ fn m13_an_interval_of_zero_is_paced_at_the_floor_not_spun_hot() {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     };
     let h = spawn_harness(registry, true, None);
@@ -2057,7 +2087,7 @@ fn a_read_back_owed_beside_a_sweep_read_outlives_the_sweep() {
         devices: vec![device(1), device(2)],
         settings: Mutex::new(PollerSettingsView { power_cycle_watch: true, ..disabled_fast_settings() }),
     });
-    let config = PollerConfig { probe_period: NO_PROBE_PERIOD };
+    let config = PollerConfig { probe_period: NO_PROBE_PERIOD, ..PollerConfig::default() };
     let h = spawn_harness_configured(Arc::clone(&port) as Arc<dyn PollerReadPort>, true, None, 1, config);
     yes_until(&h, 1);
     wait_until(|| h.seen_len() == 1, WAIT);

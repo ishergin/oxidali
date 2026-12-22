@@ -305,6 +305,7 @@ fn poller_settings_round_trip_across_fs_reload() {
                 include_energy: false,
                 include_diagnostics: false,
                 power_cycle_watch: false,
+                button_watch: true,
                 skip_unbound_virtual_lamps: false,
             },
         )),

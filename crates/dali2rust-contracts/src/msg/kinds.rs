@@ -835,6 +835,37 @@ pub enum ManualConfigSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ButtonPortMode {
+    FourKeys,
+    EncoderAndTwoKeys,
+    EncoderWithPushAndKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ButtonLink {
+    Present,
+    NotAnswering,
+    Paused,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ButtonPause {
+    Standby,
+    QuiescentMode,
+    AdapterDisabled,
+    BusJob,
+}
+
+// IEC 62386-103 Table 15
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ButtonAnswer {
+    Silence,
+    Garbled,
+    Status(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum HclAlgorithm {
     Stepped = 0,

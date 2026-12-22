@@ -23,6 +23,7 @@ pub enum SliceKey {
     ClusterSceneCopies,
     ClusterPlacement,
     HaDelivered,
+    Buttons,
 }
 
 impl SliceKey {
@@ -67,6 +68,7 @@ impl SliceKey {
                 SliceKey::ClusterSceneCopies,
                 SliceKey::ClusterPlacement,
                 SliceKey::HaDelivered,
+                SliceKey::Buttons,
             ])
     }
 
@@ -106,6 +108,7 @@ impl SliceKey {
             SliceKey::ClusterSceneCopies => "cluster_scene_copies".to_string(),
             SliceKey::ClusterPlacement => "cluster_placement".to_string(),
             SliceKey::HaDelivered => "ha_delivered".to_string(),
+            SliceKey::Buttons => "buttons".to_string(),
             SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
                 format!("a{adapter_id}/physical_devices_b{bank}")
             }
@@ -216,6 +219,7 @@ mod tests {
             | SliceKey::ClusterSceneCopies
             | SliceKey::ClusterPlacement
             | SliceKey::HaDelivered
+            | SliceKey::Buttons
             | SliceKey::PhysicalDeviceBank { .. } => keys.contains(&key),
         };
         for key in [
@@ -243,11 +247,12 @@ mod tests {
             SliceKey::ClusterSceneCopies,
             SliceKey::ClusterPlacement,
             SliceKey::HaDelivered,
+            SliceKey::Buttons,
         ] {
             assert!(witness(key), "{key:?} is not enumerated");
         }
-        assert_eq!(keys.len(), 94);
-        assert_eq!(SliceKey::every(2).count(), 94);
+        assert_eq!(keys.len(), 95);
+        assert_eq!(SliceKey::every(2).count(), 95);
         assert!(!keys.contains(&SliceKey::Scene { adapter_id: 2, scene_id: 0 }));
     }
 

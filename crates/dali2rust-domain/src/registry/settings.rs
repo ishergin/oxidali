@@ -37,6 +37,7 @@ pub struct PollerSettingsView {
     pub include_diagnostics: bool,
     pub skip_unbound_virtual_lamps: bool,
     pub power_cycle_watch: bool,
+    pub button_watch: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +125,7 @@ pub enum BusUnitSetter {
     Operator,
     Wire,
     Redundancy,
+    Controller,
 }
 
 impl BusUnitSetter {
@@ -131,7 +133,7 @@ impl BusUnitSetter {
     pub const fn mover(self) -> ApplicationActiveMover {
         match self {
             Self::Unrecorded => ApplicationActiveMover::Unmoved,
-            Self::Operator | Self::Redundancy => ApplicationActiveMover::Command,
+            Self::Operator | Self::Redundancy | Self::Controller => ApplicationActiveMover::Command,
             Self::Wire => ApplicationActiveMover::Wire,
         }
     }

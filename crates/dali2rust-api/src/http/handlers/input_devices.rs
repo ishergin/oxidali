@@ -43,6 +43,10 @@ fn adapter_path(state: &dyn InputDeviceHttpState, params: &PathParams) -> Result
     parse_adapter_id(state.adapter_count(), params)
 }
 
+fn device_key(state: &dyn InputDeviceHttpState, params: &PathParams) -> Result<(u8, u8), HttpResponse> {
+    Ok((adapter_path(state, params)?, device_path(params)?))
+}
+
 const PATCH_NAME: u8 = InputDeviceMetadataUpdateCommand::PATCH_NAME;
 const PATCH_HA_EXPOSE: u8 = InputDeviceMetadataUpdateCommand::PATCH_HA_EXPOSE;
 const PATCH_CLEAR_NAME: u8 = InputDeviceMetadataUpdateCommand::PATCH_CLEAR_NAME;
@@ -105,9 +109,7 @@ impl ApiHandler for InputDeviceGetHandler {
         _body: &[u8],
         params: &std::collections::HashMap<String, String>,
     ) -> HttpResponse {
-        let path = adapter_path(self.state.as_ref(), params)
-            .and_then(|adapter_id| Ok((adapter_id, device_path(params)?)));
-        let (adapter_id, short_address) = match path {
+        let (adapter_id, short_address) = match device_key(self.state.as_ref(), params) {
             Ok(path) => path,
             Err(response) => return response,
         };
@@ -116,6 +118,30 @@ impl ApiHandler for InputDeviceGetHandler {
                 dto.now_ms = self.wall.unix_millis();
                 json_stream_dto(dto)
             }
+            None => json_err(404, "input_device_not_found"),
+        }
+    }
+}
+
+pub struct InputDeviceButtonGetHandler {
+    state: Arc<dyn InputDeviceHttpState>,
+}
+
+impl InputDeviceButtonGetHandler {
+    pub fn new(state: Arc<dyn InputDeviceHttpState>) -> Self {
+        Self { state }
+    }
+}
+
+impl ApiHandler for InputDeviceButtonGetHandler {
+    fn handle_request(&self, _method: &str, _path: &str, _body: &[u8], params: &PathParams) -> HttpResponse {
+        let (adapter_id, short_address) = match device_key(self.state.as_ref(), params) {
+            Ok(path) => path,
+            Err(response) => return response,
+        };
+        match self.state.button(adapter_id, short_address) {
+            Some(dto) => json_stream_dto(dto),
+            None if self.state.detail(adapter_id, short_address).is_some() => json_err(404, "not_a_button"),
             None => json_err(404, "input_device_not_found"),
         }
     }

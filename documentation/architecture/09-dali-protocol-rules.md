@@ -217,8 +217,8 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   field-aligned, a re-arm restarts the value, and a value no latch covers fails rather
   than being stitched. MASK and TMASK are per width, signed widths included; value,
   MASK, TMASK and "not read" are four states.
-- A memory-bank read chunk is one transaction that opens by proving the whole pointer,
-  `DTR1` and `DTR0`, and reads at most four locations: proof and reads together stay
+- A memory-bank read chunk, of gear or a control device (103 §9.10.4), is one
+  transaction that opens by proving the pointer, `DTR1` and `DTR0`, and reads at most four locations: proof and reads together stay
   under 101 §9.2's 400 ms guidance on real gear. A bank 1 write unit (§Device types and
   memory banks) is never exempt: proof and writes together stay under the same 400 ms,
   so it writes at most three bytes, and a fourth would cross it. The basis is the wire
@@ -262,9 +262,8 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   silence, a transport error) each have a budget of three. When one runs out, the read
   fails by what the attempts there showed, in this order: `bus_contended` if any showed
   contention (a violation, a busy bus, a collision, a foreign frame in the exchange);
-  else the transport error, if the transport failed; else, every attempt having been a
-  clean silence, `memory_bank_latch_lost` inside a latched value whose first byte had
-  answered and `memory_bank_location_unanswered` anywhere else, which only 0x02 reaches. So
+  else the transport error, if any; else, on clean silences only,
+  `memory_bank_latch_lost` inside a latched value whose first byte had answered and `memory_bank_location_unanswered` anywhere else, which only 0x02 reaches. So
   silence is never reported as contention, and a transport failure is reported as
   neither. An attribute read counts `bus_contended` and `memory_bank_read_misaligned` as
   contended aborts, and the silences (`memory_bank_latch_lost`,

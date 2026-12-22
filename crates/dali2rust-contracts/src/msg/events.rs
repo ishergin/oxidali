@@ -7,7 +7,7 @@ use super::commands::{
 };
 use super::errors::CompactErrorPayload;
 use super::kinds::{
-    AttributeGroupReadOutcome, BusUnitNvmRow, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
+    AttributeGroupReadOutcome, BusUnitNvmRow, ButtonAnswer, ButtonPause, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
     DeviceCommandScope, DeviceType, DeviceTypeSet,
     IdentifyMechanism, InputDeviceLifecycleKind, InputEventKind, ManualConfigSource,
     ObservedFrameWidth, ObservedKind, OperationStatus, OperationType, OperationWorkerSignal,
@@ -15,12 +15,12 @@ use super::kinds::{
 };
 use super::payload_macros::declare_bus_payloads;
 use super::state::{
-    Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, LightSetpoint, RuntimeObservation, SetpointDimensions,
+    ButtonPresence, ButtonReadout, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, LightSetpoint, RuntimeObservation, SetpointDimensions,
     MAX_EXTENDED_VERSIONS,
 };
 use super::wire::DaliEventPayload;
 
-pub const MAX_PERSISTENCE_SLICES: usize = 159;
+pub const MAX_PERSISTENCE_SLICES: usize = 160;
 pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
@@ -51,6 +51,7 @@ pub enum PersistenceSliceKind {
     ClusterSceneCopies,
     ClusterPlacement,
     HaDelivered,
+    Buttons,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1109,6 +1110,50 @@ declare_bus_payloads! {
         part_3xx: Some(u8::MAX),
         feature: Some(u8::MAX),
         written: u8::MAX,
+    };
+
+    pub struct Dali103ButtonReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub button: Option<ButtonReadout>,
+    }
+    budget = Dali103ButtonReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        button: Some(ButtonReadout::WORST),
+    };
+
+    pub struct Dali103ButtonStatusReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub answer: ButtonAnswer,
+        pub controllers_group: Option<u8>,
+    }
+    budget = Dali103ButtonStatusReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        answer: ButtonAnswer::Status(u8::MAX),
+        controllers_group: Some(31),
+    };
+
+    pub struct ButtonWatchChangedEvent {
+        pub registry_adapter_id: u8,
+        pub paused_by: Option<ButtonPause>,
+    }
+    budget = ButtonWatchChangedEvent {
+        registry_adapter_id: u8::MAX,
+        paused_by: Some(ButtonPause::BusJob),
+    };
+
+    pub struct ButtonPresenceChangedEvent {
+        pub adapter_id: u8,
+        pub short_address: u8,
+        pub presence: ButtonPresence,
+    }
+    budget = ButtonPresenceChangedEvent {
+        adapter_id: u8::MAX,
+        short_address: 63,
+        presence: ButtonPresence::WORST,
     };
 
 }

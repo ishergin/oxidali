@@ -12,7 +12,7 @@ use log::warn;
 use super::physical_device_banks::{bank_bit, short_bit};
 use super::publish::{
     adapter_settings_frame, cluster_settings_changed, dali_settings_changed, display_settings_changed, group_changed,
-    group_matrix_changed, hcl_schedule_changed, home_assistant_settings_changed, input_device_changed, policies_changed,
+    group_matrix_changed, hcl_schedule_changed, home_assistant_settings_changed, input_device_changed, policies_changed, button_presence_changed,
     physical_device_changed, poller_settings_changed, redundancy_settings_changed,
     registry_event_frame, scene_changed, scene_matrix_changed, virtual_lamp_changed,
 };
@@ -51,6 +51,7 @@ pub const ANNOUNCED_EVENTS: &[AnnouncedEvent] = &[
     announced("SceneChangedEvent", PER_RECORD),
     announced("SceneMatrixChangedEvent", PER_RECORD),
     announced("InputDeviceChangedEvent", PER_RECORD),
+    announced("ButtonPresenceChangedEvent", PER_RECORD),
     announced("HclScheduleChangedEvent", SCHEDULES_BEFORE_AND_AFTER),
     announced("PollerSettingsChangedEvent", ONE_RECORD),
     announced("DaliSettingsChangedEvent", ONE_RECORD),
@@ -141,7 +142,8 @@ fn record_bit(key: SliceKey) -> Option<u8> {
         | SliceKey::Rules { .. }
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ClusterPlacement
-        | SliceKey::HaDelivered => None,
+        | SliceKey::HaDelivered
+        | SliceKey::Buttons => None,
     }
 }
 
@@ -154,6 +156,7 @@ pub(crate) struct ReplacedEntities {
     devices: BTreeMap<u8, u64>,
     scenes: BTreeMap<u8, u64>,
     input_devices: Vec<(u8, u8)>,
+    button_presences: Vec<(u8, u8)>,
     schedules: Vec<FixedText32>,
     records: u8,
 }
@@ -171,9 +174,20 @@ impl ReplacedEntities {
         Self { records: POLICIES, ..Self::default() }
     }
 
+    pub(crate) fn dali_settings() -> Self {
+        Self { records: DALI_SETTINGS, ..Self::default() }
+    }
+
+    pub(crate) fn button_presences(button_presences: Vec<(u8, u8)>) -> Self {
+        Self { button_presences, ..Self::default() }
+    }
+
     fn note(&mut self, inner: &Inner, key: SliceKey) {
         if key == SliceKey::Policies {
             self.note_policy_drift(inner);
+        }
+        if key == SliceKey::PollerSettings {
+            self.button_presences.extend(inner.known_buttons());
         }
         if let Some(record) = record_bit(key) {
             self.records |= record;
@@ -195,7 +209,7 @@ impl ReplacedEntities {
             SliceKey::Scene { adapter_id, scene_id } => {
                 or_into(&mut self.scenes, adapter_id, bit(scene_id));
             }
-            SliceKey::InputDevices { .. } => {
+            SliceKey::InputDevices { .. } | SliceKey::Buttons => {
                 self.input_devices.extend(inner.input_devices.keys().copied());
             }
             SliceKey::HclSchedules => self.schedules.extend(inner.hcl_schedules.keys().cloned()),
@@ -260,6 +274,7 @@ impl ReplacedEntities {
         merge_maps(&mut self.devices, other.devices);
         merge_maps(&mut self.scenes, other.scenes);
         self.input_devices.extend(other.input_devices);
+        self.button_presences.extend(other.button_presences);
         self.schedules.extend(other.schedules);
         self.records |= other.records;
     }
@@ -289,6 +304,11 @@ impl ReplacedEntities {
         queue.extend(each(&self.lamps, lamp));
         let inputs = self.input_devices.into_iter();
         queue.extend(inputs.map(|(adapter_id, short_address)| Announcement::InputDevice {
+            adapter_id,
+            short_address,
+        }));
+        let presences = self.button_presences.into_iter();
+        queue.extend(presences.map(|(adapter_id, short_address)| Announcement::ButtonPresence {
             adapter_id,
             short_address,
         }));
@@ -332,6 +352,7 @@ pub(crate) enum Announcement {
     Device { adapter_id: u8, short_address: u8 },
     Lamp { adapter_id: u8, virtual_lamp_id: u8 },
     InputDevice { adapter_id: u8, short_address: u8 },
+    ButtonPresence { adapter_id: u8, short_address: u8 },
 }
 
 impl Announcement {
@@ -342,6 +363,11 @@ impl Announcement {
             Self::Adapter(adapter_id) => {
                 let (name, enabled) = store.adapter_row_name_enabled(*adapter_id)?;
                 Some(adapter_settings_frame(*adapter_id, CORRELATION_NONE, name.as_str(), enabled))
+            }
+            Self::ButtonPresence { adapter_id, short_address } => {
+                let presence = store.button_presence(*adapter_id, *short_address)?;
+                let payload = button_presence_changed(*adapter_id, *short_address, presence);
+                Some(registry_event_frame(CORRELATION_NONE, u16::from(*adapter_id), payload))
             }
             identity => {
                 let (adapter_id, payload) = identity.identity_payload()?;
@@ -601,6 +627,7 @@ fn entities_of(inner: &Inner, key: SliceKey) -> ReplacedEntities {
 
 #[cfg(test)]
 mod tests {
+    use crate::runtime::registry::buttons::tests::store_with_a_button;
     use std::collections::{BTreeMap, BTreeSet};
     use std::sync::mpsc::Receiver;
     use std::time::{Duration, Instant};
@@ -739,6 +766,7 @@ mod tests {
             devices: one.clone(),
             scenes: one,
             input_devices: vec![(0, 0)],
+            button_presences: vec![(0, 0)],
             schedules: vec![fixed_text_32("evening")],
             records: SETTINGS.iter().fold(0, |mask, (bit, _)| mask | bit),
         }
@@ -806,7 +834,7 @@ mod tests {
     #[test]
     fn the_announced_events_list_names_every_event_a_reload_announces() {
         let (_host, publisher, events) = observed();
-        let store = RegistryStore::with_adapter_count(1);
+        let store = store_with_a_button((0, 0));
         store.queue_announcements(every_kind_replaced());
         let every_turn = AnnouncementPacing { per_window: usize::MAX, window: Duration::ZERO };
         let announced = store.announce_queued(&publisher, TARGET, every_turn);

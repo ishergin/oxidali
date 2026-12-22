@@ -1,5 +1,6 @@
 use dali2rust_domain::dali::controller::{DaliApplicationController, Frame24Fault};
 use dali2rust_contracts::msg::Dali103InstanceAction;
+use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::dali::dev103::{
     instance_type, Button301Command, Device103Address, Device103Command, EventScheme,
     InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress,
@@ -27,7 +28,6 @@ const CAPABILITY_APPLICATION_CONTROLLER: u8 = 1 << 0;
 const CAPABILITIES_DEFINED: u8 = 0x03;
 
 // IEC 62386-103 Table 15
-const DEVICE_STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
 const DEVICE_STATUS_DEFINED: u8 = 0x7F;
 
 const NO_APPLICATION_CONTROLLER: &str = "no_application_controller";
@@ -73,6 +73,7 @@ pub(super) fn send_once(
 ) -> Result<DaliResponse, SemanticDaliError> {
     controller
         .send_frame24_once(frame.as_bytes(), expects_backward)
+        .map(|(response, _)| response)
         .map_err(fault_to_error)
 }
 
@@ -543,7 +544,7 @@ fn application_active_proof(
 ) -> (Option<u8>, Result<(), SemanticDaliError>) {
     match answer {
         DaliResponse::Answer(status) if status & !DEVICE_STATUS_DEFINED == 0 => {
-            let held = (status & DEVICE_STATUS_APPLICATION_ACTIVE != 0) == enabled;
+            let held = (status & STATUS_APPLICATION_ACTIVE != 0) == enabled;
             let refused = SemanticDaliError::OperationFailed(VERIFY_FAILED_MESSAGE);
             (Some(status), if held { Ok(()) } else { Err(refused) })
         }

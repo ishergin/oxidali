@@ -102,7 +102,7 @@ use dali2rust_platform::clock::Uptime;
 
 use super::http_bridges::{ClusterHttpPorts, RegistryHttpPorts};
 use dali2rust_api::http::handlers::input_devices::{
-    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceGetHandler,
+    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceGetHandler,
     InputDeviceListHandler,
 };
 use dali2rust_api::http::handlers::rules::{
@@ -778,6 +778,10 @@ fn wire_input_devices(
         .with_handler(
             RouteKey::InputDeviceGet,
             Box::new(InputDeviceGetHandler::new(Arc::clone(state), Arc::clone(&wall))),
+        )
+        .with_handler(
+            RouteKey::InputDeviceButtonGet,
+            Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state))),
         );
     wire_input_device_actions(builder, bus, registry, op_read)
 }

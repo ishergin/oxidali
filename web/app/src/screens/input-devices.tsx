@@ -1,16 +1,14 @@
 import { api } from '../api/client'
-import type { InputDeviceSummary } from '../api/types'
+import type { InputButton, InputDeviceSummary } from '../api/types'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, ago, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { runOp } from '../toast'
-
-function presence(d: InputDeviceSummary) {
-  if (d.present) return <Chip cls="ok">yes</Chip>
-  if (d.last_seen_ms === null) return <span class="faint it">not probed</span>
-  return <Chip cls="idle">no</Chip>
-}
+import { buttonNote } from './button-view'
+import { silentInputs } from './input-link'
+import { InputState } from './input-state'
+import { useButtons } from './use-buttons'
 
 function instanceTypeLabel(d: InputDeviceSummary) {
   const t = d.first_instance_type
@@ -28,6 +26,17 @@ function instanceTypeLabel(d: InputDeviceSummary) {
   return <Badge>{name}</Badge>
 }
 
+function deviceType(d: InputDeviceSummary, button: InputButton | undefined) {
+  if (d.product !== 'db4b') return instanceTypeLabel(d)
+  const note = button && buttonNote(button)
+  return (
+    <>
+      <Badge>DB4B</Badge>
+      {note && <span class="note">{note}</span>}
+    </>
+  )
+}
+
 export function InputDevicesScreen() {
   const list = useLive(async () => {
     const devices = await api.inputDevices(ADAPTER)
@@ -35,7 +44,8 @@ export function InputDevicesScreen() {
     return devices
   }, ['input'])
   const rows = list.data?.input_devices ?? []
-  const silent = rows.filter((d) => !d.present).length
+  const { buttons, reload: reloadButtons } = useButtons(rows)
+  const afterScan = () => Promise.all([list.reload(), reloadButtons()])
 
   return (
     <div class="input-devices">
@@ -45,13 +55,13 @@ export function InputDevicesScreen() {
       <div class="head">
         <h1>Input devices</h1>
         <span class="sub">
-          {rows.length} known{silent > 0 && ` · ${silent} not answering`}
+          {rows.length} known{silentInputs(rows)}
         </span>
         <span class="spacer" />
         <button
           class="btn"
           onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(list.reload)
+            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
           }
         >
           ⌕ Scan
@@ -60,9 +70,7 @@ export function InputDevicesScreen() {
           class="btn warned"
           title="Opens a 15-minute INITIALISE session and silences event traffic while it runs"
           onClick={() =>
-            void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(
-              list.reload,
-            )
+            void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(afterScan)
           }
         >
           Commission
@@ -81,7 +89,7 @@ export function InputDevicesScreen() {
               <th>SA</th>
               <th>Name</th>
               <th>Type</th>
-              <th>Present</th>
+              <th>State</th>
               <th>Instances</th>
               <th>HA</th>
               <th>Last event</th>
@@ -104,8 +112,8 @@ export function InputDevicesScreen() {
                     <span class="nm faint">— unnamed</span>
                   )}
                 </td>
-                <td>{instanceTypeLabel(d)}</td>
-                <td>{presence(d)}</td>
+                <td>{deviceType(d, buttons.get(d.short_address))}</td>
+                <td><InputState device={d} button={buttons.get(d.short_address)} /></td>
                 <td>{d.instance_count}</td>
                 <td>
                   {d.ha_expose ? <Chip cls="ok">exposed</Chip> : <Chip cls="idle">hidden</Chip>}
