@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Button keys" subtitle="A DB4B button's keys: what each gesture does with the controller and without it, side by side; the draft filled from the rules, a change made at the button, the outcomes of a write" -->
+<!-- @dsCard group="Screens" name="Button keys" subtitle="What each key does, drawn as the keys stand on the wall: the action, its lamps, whom it asks first, and what is left of it without the controller; the same screen for a third-party button" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -53,357 +53,388 @@
 
   /* Spacing scale (px): 4 8 12 16 24 32 */
 }
-body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
-.page { max-width: 1000px; margin: 0 auto; padding: 20px 24px 48px; }
+:root { color-scheme: dark; }
+/* One card is cut by hairlines the way the keys cut the plate, and a key holds
+   three gestures. A line says what happens and to which lamps; the editor
+   beside it changes one line at a time, so the page never shows two forms.
+
+   Who does the work follows from the action and is said in words, not set by
+   a switch. A rule written as text is named and linked: the form does not read
+   it back, so the two cannot disagree */
+* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
-.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
-.head .spacer { flex: 1; }
-.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
-  font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+.spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
-  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
-.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+button.badge:hover { color: var(--text); border-color: var(--border-strong); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
-.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
-.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
-.chip.idle { color: var(--text-muted); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
-  font-family: var(--font); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-.btn:hover { background: var(--overlay); }
-.btn:disabled { opacity: .4; cursor: default; }
+.btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
+.btn { flex: none; }
+.btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
-.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
-.warnbar { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 9px 12px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
-* + .warnbar { margin-top: 14px; }
-.warnbar b { font-weight: 600; }
-.state-label { display: flex; align-items: center; gap: 8px; margin: 40px 0 14px; }
-.state-label .ln { flex: 1; height: 1px; background: var(--border); }
-.state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
-.ptabs { display: flex; gap: 2px; align-items: stretch; margin: 0; overflow-x: auto; flex-wrap: nowrap; }
-.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
-  border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: none; color: var(--text-muted); font-size: 13px; font-weight: 550;
-  cursor: pointer; text-decoration: none; white-space: nowrap; }
-.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
-.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
+.ptab { text-decoration: none; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; color: var(--text-muted); font-size: 13px; font-weight: 550; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto;
-  scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .cols, .cols.ed { grid-template-columns: minmax(0, 1fr); } }
+/* Keys: one card cut by hairlines the way the keys cut the plate. */
+.keys { display: grid; grid-template-columns: 1fr 1fr; }
+.kcell { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding-bottom: 6px; transition: background .2s; }
+.kcell.r { border-right: 0; } .kcell.b { border-bottom: 0; } .kcell.wide { grid-column: 1 / -1; border-right: 0; display: grid; grid-template-columns: 64px 1fr; align-items: center; }
+.kcell h4 { display: flex; justify-content: space-between; margin: 0; padding: 9px 13px 5px; font: 600 11px var(--mono); color: var(--text-muted); }
+.krow { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; align-items: center; width: 100%; min-height: 34px; padding: 5px 13px 5px 11px; border: 0; border-left: 2px solid transparent; background: none; text-align: left; font-size: 12px; }
+.krow:hover { background: var(--hover); }
+.krow.on { background: var(--overlay); border-left-color: var(--info); }
+.krow.draft { border-left-color: var(--dirty); background: var(--dirty-soft); } .krow.draft.on { border-left-color: var(--info); }
+.krow:focus-visible, .rrow:focus-visible { outline-offset: -2px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.krow .n { display: block; font-size: 13px; font-weight: 550; }
+.krow .t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 11px; color: var(--text-muted); }
+.krow .badge { padding: 0 5px; font-size: 10px; border-radius: 5px; }
+.krow.one { grid-template-columns: minmax(0, 1fr); padding-left: 13px; }
+.krow.none .n { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; } .krow.none .g { color: var(--text-faint); }
+.g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
+.lamp { display: inline-flex; align-items: center; gap: 5px; } .lamp::before { content: ""; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
+.lamp.on::before { background: var(--accent); border-color: var(--accent); }
+.dial { justify-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--raised); position: relative; }
+.dial::after { content: ""; position: absolute; left: 50%; top: 4px; width: 2px; height: 11px; margin-left: -1px; background: var(--text-muted); transform-origin: 50% 16px; transform: rotate(38deg); }
+.hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 74ch; } .hint.w { color: var(--warn); }
+.attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
+.attr.sl { grid-template-columns: 76px minmax(0, 1fr); } .rrow:has(+ .foot) { border-bottom: 0; }
+.attr .v [aria-invalid="true"], .step [aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
+.selchip:hover { color: var(--text); }
+.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.sel, .num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
+.num { width: 58px; text-align: right; } input[type="time"].num { width: 92px; }
+.unit { font: 11px var(--mono); color: var(--text-muted); }
+input[type="range"] { flex: 1 1 110px; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.tg { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--raised); font: 12px var(--font); }
+.tg button, .step .x { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover, .step .x:hover { color: var(--text); }
+.step { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(0, 1fr) 84px 24px; gap: 6px; align-items: center; padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--border-soft); font: 11px var(--mono); color: var(--text-faint); }
+.step .sel, .step .num { width: 100%; color: var(--text); } input[type="color"] { width: 100%; height: 28px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--raised); }
+.attr input[type="color"] { width: 64px; }
+.kcell h4 .last { color: var(--text-muted); font-weight: 400; }
+.sel { font-family: var(--font); font-size: 12.5px; }
+.branch { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px 14px; border-bottom: 1px solid var(--border-soft); font: 600 12px var(--font); color: var(--text-muted); }
+.lost { color: var(--warn); } .hint .btn { margin-left: 8px; }
+.hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot{ border-top: 0; }
+.empty { padding: 14px; font-size: 12px; color: var(--text-muted); }
+.rrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 13px; border: 0; border-bottom: 1px solid var(--border-soft); border-left: 2px solid transparent; background: none; font-size: 12px; text-align: left; cursor: pointer; }
+.rrow:last-child { border-bottom: 0; } .rrow:hover { background: var(--hover); } .rrow.on { background: var(--overlay); border-left-color: var(--info); }
+.rbody { flex: 1; display: flex; flex-direction: column; gap: 1px; } .rbody .n { font-weight: 550; } .rbody .t { font-size: 11px; color: var(--text-muted); }
+.num.name { width: 210px; text-align: left; font-family: var(--font); }
 table { border-collapse: collapse; width: 100%; }
-thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
-  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-tbody td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; font-size: 13px; }
-tbody tr:last-child td { border-bottom: none; }
-.sel { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; cursor: pointer; }
-.sel:hover { background: var(--overlay); }
-.sel.sm { padding: 3px 6px; font-size: 11px; }
-.sel option { background: var(--raised); color: var(--text); }
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
-.btn.discard { color: var(--text-muted); }
-/* On the screen the bar floats at the bottom edge, as on Groups and Scenes;
-   here it stands under the state it belongs to. */
-.applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--overlay);
-  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px; margin: 14px auto 0;
-  width: fit-content; box-shadow: var(--shadow); }
-.applybar .txt { font-size: 13px; }
-/* ── Button keys ─────────────────────────────────────────────────────────
-   The first tab of an input device recognised as a DB4B.
-
-   1. TWO COLUMNS, ONE GESTURE PER ROW. A DB4B has two owners for every key:
-      the rules while the controller asks it, and its own stored action when
-      nobody does. They are edited in two places and agree only by care, so
-      the screen puts them on one line and the last column says how they
-      compare: same, differs, or only one of the two has it. The right-hand one is what the installation does on its worst
-      day.
-
-   2. ONLY GESTURES IN USE HAVE A ROW. Four keys by nine gestures is 36 rows,
-      nearly all empty. A row exists when a rule or a stored action uses the
-      gesture; "+ gesture" adds one. A dim is one row, "hold", though the
-      button stores it twice (the start and the repeats of a long press).
-
-   3. A SUGGESTION IS NEVER A VALUE. The action the controller derives from a
-      rule is drawn faint with its own Use button until the operator takes it;
-      taken, it is a dashed draft like every unsaved edit. A rule that has no
-      single action to copy says why.
-
-   4. THE LAMP CHECK SITS IN THE ACTION. It changes only a toggle, so it is a
-      word in the toggle's cell and a control in its editor, not a setting
-      somewhere else. */
-.intro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 12.5px; color: var(--text-muted); }
-.intro .spacer { flex: 1; }
-th .sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
-td.key { vertical-align: top; border-right: 1px solid var(--border-soft); white-space: nowrap; }
-td.key .kn { font-family: var(--mono); font-size: 14px; font-weight: 600; }
-td.key .in { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); margin-left: 6px; }
-td.key .add { margin-top: 8px; }
-td.key .add .sel { color: var(--text-muted); max-width: 96px; }
-td .gs { white-space: nowrap; }
-td .why { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
-td .rl { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--border-strong); }
-td .code { display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
-td .none { color: var(--text-faint); }
-/* The stored action is a button: a click opens the editor in its place. */
-.act { display: block; width: calc(100% + 9px); margin-left: -9px; text-align: left; padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid transparent;
-  background: none; color: var(--text); font-family: var(--font); font-size: 13px; cursor: pointer; }
-.act:hover { border-color: var(--border-strong); background: var(--raised); }
-.act .tg { font-family: var(--mono); font-size: 11px; color: var(--text-muted); margin-left: 6px; }
-.act .why { color: var(--text-faint); }
-.act.draft { border: 1.5px dashed var(--dirty); background: var(--dirty-soft); }
-.sugg { display: flex; align-items: center; gap: 10px; padding: 5px 0; color: var(--text-faint); }
-.sugg .what { flex: 1; font-style: italic; }
-.edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border-radius: var(--radius-sm);
-  border: 1px solid var(--info); background: var(--raised); }
-.edit label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
-/* The row of the gesture that has just arrived, for a check at the wall. */
-tr.now td:not(.key) { background: var(--info-soft); }
-tr.now .gs { color: var(--info); font-weight: 600; }
-.op { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; }
-.op .row1 { display: flex; align-items: center; gap: 10px; }
-.op .title { font-weight: 600; font-size: 13px; flex: 1; }
-.op .detail { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
-.ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-/* A phone keeps the comparison: a sideways scroll would push the right-hand
-   column off the edge, and that column is the reason for the screen. Each
-   gesture becomes a block, its two actions side by side under their names. */
-@media (max-width: 760px) {
-  .ops { grid-template-columns: minmax(0, 1fr); }
-  .keys thead { display: none; }
-  .keys tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
-  .keys tr:last-child { border-bottom: none; }
-  .keys td { border: none; padding: 4px 12px; }
-  tr.now { background: var(--info-soft); }
-  tr.now td:not(.key) { background: none; }
-  .keys td.key { grid-column: 1 / -1; border-right: none; }
-  .keys td.key .add { display: inline-block; margin: 0 0 0 10px; }
-  .keys td.g { grid-column: 1; }
-  .keys td.m { grid-column: 2; grid-row: auto; justify-self: end; order: 1; }
-  .keys td.r { order: 2; grid-column: 1; }
-  .keys td.f { order: 3; grid-column: 2; }
-  .keys td.r::before, .keys td.f::before { display: block; margin-bottom: 3px; font-size: 11px; color: var(--text-faint); }
-  .keys td.r::before { content: "with the controller"; }
-  .keys td.f::before { content: "without it"; }
-}
+th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; } tr:last-child td { border-bottom: 0; }
+@media (max-width: 520px) { .page { padding-left: 12px; padding-right: 12px; } .krow { padding-left: 6px; padding-right: 6px; gap: 6px; } .step { grid-template-columns: 18px minmax(0, 1fr) 84px 24px; } .step > :nth-child(2) { grid-column: 2 / 4; } .step > :nth-child(3) { grid-column: 2; grid-row: 2; } .step > :nth-child(4) { grid-column: 3; grid-row: 2; } .step .x { grid-column: 4; grid-row: 1; } th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; margin-top: 4px; } .st { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / <a href="#">Input devices</a> / SA 05</div>
-  <div class="head">
-    <h1>зал, у двери</h1>
-    <span class="badge addr">SA 05</span>
-    <span class="badge">DB4B</span>
-    <span class="chip ok"><span class="dot"></span>With the controller</span>
-    <span class="spacer"></span>
-    <button class="btn">⌕ Scan</button>
-    <button class="btn">⚲ Identify</button>
-    <button class="btn ghost danger">Forget</button>
-  </div>
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">Identify</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Keys</h3><span class="spacer"></span><span role="group" aria-label="Show" style="display:flex;gap:8px"><button class="selchip" aria-pressed="true">With the controller</button>
+<button class="selchip" aria-pressed="false">Without it</button>
+</span></header>
+<div class="keys"><section class="kcell   "><h4><span>K1</span><span class="last"></span></h4><button class="krow  on  " aria-current="true" title="K1, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K1, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K1, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K1, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="K1, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K1, hold: </span><span class="n">Dim, other way each time</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+</section>
+<section class="kcell r  "><h4><span>K2</span><span class="last"></span></h4><button class="krow    " title="K2, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K2, press: </span><span class="n">Scene «вечер»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow    " title="K2, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K2, press twice: </span><span class="n">5 commands</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span><span class="lamp ">ночник<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K2, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K2, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell  b "><h4><span>K3</span><span class="last"></span></h4><button class="krow    " title="K3, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K3, press: </span><span class="n">On / off, dim at night</span><span class="t"><span class="lamp ">коридор<span class="vh">, off</span></span><span class="badge">controller</span></span></span></button>
+<button class="krow    " title="K3, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K3, press twice: </span><span class="n">«гости»</span><span class="t"><span class="badge">rule as text</span></span></span></button>
+<button class="krow none   " title="K3, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K3, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r b "><h4><span>K4</span><span class="last"></span></h4><button class="krow    " title="K4, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K4, press: </span><span class="n">Off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span><span class="lamp ">ночник<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K4, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K4, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="K4, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K4, hold: </span><span class="n">All off, leaving home</span><span class="t">all lamps<span class="badge">controller</span></span></span></button>
+</section>
+</div>
+</div>
+<p class="hint w">Without the controller 1 action does nothing, 2 do something simpler.<button class="btn sm ghost">Show</button>
+</p></div>
+<aside class="card"><header><h3 tabindex="-1">K1 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr "><span class="k">Action<span class="rowhint">The button does it itself.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="The button does it itself"><option value="toggle" selected="">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option></optgroup><optgroup label="The controller does it"><option value="timer">On, then off by itself</option><option value="night">On / off, dim at night</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Lamps</span><span class="v"><span class="tg">зал<button aria-label="Remove зал">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Ask if it is on<span class="rowhint">The button asks before it sends: if any lamp of «зал» is on, it switches off, otherwise on.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><optgroup label="Group"><option value="g1" selected="">зал, any lamp</option></optgroup><optgroup label="One lamp"><option value="s1">люстра</option><option value="s6">торшер</option></optgroup><option value="mem">Do not ask</option></select></span></div>
+<div class="attr "><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
+<button class="selchip" aria-pressed="false">Set level</button>
+</span></div>
+<div class="attr"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
+<div class="foot"><button class="btn ghost">Turn into a rule…</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
+</div>
 
-  <!-- The product's three tabs come first, the instances keep theirs after
-       them: event filter, groups, timers and indicators of one key live in the
-       instance tab of input-device-detail. -->
-  <div class="ptabs">
-    <a class="ptab active" href="#">Keys</a>
-    <a class="ptab" href="#">Settings</a>
-    <a class="ptab" href="#">Device</a>
-    <a class="ptab" href="#">push_button<span class="hint">#0</span></a>
-    <a class="ptab" href="#">push_button<span class="hint">#1</span></a>
-    <a class="ptab" href="#">push_button<span class="hint">#2</span></a>
-    <a class="ptab" href="#">push_button<span class="hint">#3</span></a>
-  </div>
-  <div class="ptabline"></div>
+  <div class="state-label"><span>The same keys without the controller</span><span class="ln"></span></div>
+  <!-- The mode is a second view of the same plate, not a second list: a line that changes says what it stands in for, and a key that goes dead is marked while the controller is still alive -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">Identify</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Keys</h3><span class="spacer"></span><span role="group" aria-label="Show" style="display:flex;gap:8px"><button class="selchip" aria-pressed="false">With the controller</button>
+<button class="selchip" aria-pressed="true">Without it</button>
+</span></header>
+<div class="keys"><section class="kcell   "><h4><span>K1</span><span class="last"></span></h4><button class="krow    " title="K1, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K1, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K1, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K1, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="K1, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K1, hold: </span><span class="n">Dim, other way each time</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+</section>
+<section class="kcell r  "><h4><span>K2</span><span class="last"></span></h4><button class="krow    " title="K2, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K2, press: </span><span class="n">Scene «вечер»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow    " title="K2, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K2, press twice: </span><span class="n">5 commands</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span><span class="lamp ">ночник<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K2, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K2, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell  b "><h4><span>K3</span><span class="last"></span></h4><button class="krow  on  " aria-current="true" title="K3, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K3, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">коридор<span class="vh">, off</span></span><span class="">instead of On / off, dim at night</span></span></span></button>
+<button class="krow    " title="K3, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K3, press twice: </span><span class="n">Nothing</span><span class="t"><span class="lost">instead of «гости»</span></span></span></button>
+<button class="krow none   " title="K3, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K3, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r b "><h4><span>K4</span><span class="last"></span></h4><button class="krow    " title="K4, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K4, press: </span><span class="n">Off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span><span class="lamp ">ночник<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K4, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K4, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="K4, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K4, hold: </span><span class="n">Off</span><span class="t">all lamps<span class="">instead of All off, leaving home</span></span></span></button>
+</section>
+</div>
+</div>
+<p class="hint">The button switches to this by itself when the controller is gone, and back when it returns.</p></div>
+<aside class="card"><header><h3 tabindex="-1">K3 · press · without the controller</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr "><span class="k">Action<span class="rowhint">Only when the controller is gone.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="The button does it itself"><option value="toggle" selected="">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Lamps</span><span class="v"><span class="tg">коридор<button aria-label="Remove коридор">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g3">кухня</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Ask if it is on<span class="rowhint">The button asks before it sends: if any lamp of «коридор» is on, it switches off, otherwise on.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><optgroup label="Group"><option value="g4" selected="">коридор, any lamp</option></optgroup><optgroup label="One lamp"><option value="s9">бра</option></optgroup><option value="mem">Do not ask</option></select></span></div>
+<div class="attr "><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
+<button class="selchip" aria-pressed="false">Set level</button>
+</span></div>
+<div class="attr"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
+</div>
 
-  <div class="intro">
-    <span>2 of 6 gestures go silent without the controller.</span>
-    <span class="spacer"></span>
-    <button class="btn" title="Puts every action that can be derived from a rule into the draft. Nothing is written until Apply.">Fill from rules</button>
-  </div>
+  <div class="state-label"><span>A list of commands with two branches</span><span class="ln"></span></div>
+<aside class="card"><header><h3 tabindex="-1">K2 · press twice</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i><i></i></span></header>
+<div class="attr "><span class="k">Action<span class="rowhint">The button does it itself.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="The button does it itself"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command" selected="">Commands…</option></optgroup><optgroup label="The controller does it"><option value="timer">On, then off by itself</option><option value="night">On / off, dim at night</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Ask if it is on<span class="rowhint">The button asks before it sends: if торшер is on, it sends the first list, otherwise the second.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><optgroup label="Group"><option value="g1">зал, any lamp</option><option value="g3">кухня, any lamp</option><option value="g4">коридор, any lamp</option><option value="g5">спальня, any lamp</option></optgroup><optgroup label="One lamp"><option value="s1">люстра</option><option value="s6" selected="">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><option value="">Do not ask, just send</option></select></span></div>
+<div class="branch">If it is on</div>
+<div class="step"><span>1</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level">Level</option><option value="off" selected="">Off</option><option value="last">Last active level</option><option value="max">Recall max level</option><option value="min">Recall min level</option><option value="up">Up</option><option value="down">Down</option><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="stop">Stop fading</option></optgroup><optgroup label="Scene and colour"><option value="scene">Scene</option><option value="cct">Colour temperature, K</option><option value="rgb">Colour</option></optgroup><optgroup label="Other"><option value="wait">Wait, ms</option><option value="raw16">Raw frame, 16 bit</option><option value="raw24">Raw frame, 24 bit</option></optgroup></select><select class="sel" aria-label="Lamps"><optgroup label="Groups"><option value="g1" selected="">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select><span></span><button class="x" aria-label="Remove step">×</button>
+</div>
+<div class="attr "><span class="k"></span><span class="v"><button class="btn sm ghost">+ Add a command</button>
+</span></div>
+<div class="branch">If it is off</div>
+<div class="step"><span>1</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level">Level</option><option value="off">Off</option><option value="last">Last active level</option><option value="max">Recall max level</option><option value="min">Recall min level</option><option value="up">Up</option><option value="down">Down</option><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="stop">Stop fading</option></optgroup><optgroup label="Scene and colour"><option value="scene">Scene</option><option value="cct" selected="">Colour temperature, K</option><option value="rgb">Colour</option></optgroup><optgroup label="Other"><option value="wait">Wait, ms</option><option value="raw16">Raw frame, 16 bit</option><option value="raw24">Raw frame, 24 bit</option></optgroup></select><select class="sel" aria-label="Lamps"><optgroup label="Groups"><option value="g1" selected="">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select><input class="num " type="number" min="1000" max="10000" value="2700" aria-label="Value"><button class="x" aria-label="Remove step">×</button>
+</div>
+<div class="step"><span>2</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level" selected="">Level</option><option value="off">Off</option><option value="last">Last active level</option><option value="max">Recall max level</option><option value="min">Recall min level</option><option value="up">Up</option><option value="down">Down</option><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="stop">Stop fading</option></optgroup><optgroup label="Scene and colour"><option value="scene">Scene</option><option value="cct">Colour temperature, K</option><option value="rgb">Colour</option></optgroup><optgroup label="Other"><option value="wait">Wait, ms</option><option value="raw16">Raw frame, 16 bit</option><option value="raw24">Raw frame, 24 bit</option></optgroup></select><select class="sel" aria-label="Lamps"><optgroup label="Groups"><option value="g1" selected="">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select><input class="num " type="number" min="0" max="254" value="120" aria-label="Value"><button class="x" aria-label="Remove step">×</button>
+</div>
+<div class="step"><span>3</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level">Level</option><option value="off">Off</option><option value="last">Last active level</option><option value="max">Recall max level</option><option value="min">Recall min level</option><option value="up">Up</option><option value="down">Down</option><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="stop">Stop fading</option></optgroup><optgroup label="Scene and colour"><option value="scene">Scene</option><option value="cct">Colour temperature, K</option><option value="rgb">Colour</option></optgroup><optgroup label="Other"><option value="wait" selected="">Wait, ms</option><option value="raw16">Raw frame, 16 bit</option><option value="raw24">Raw frame, 24 bit</option></optgroup></select><span></span><input class="num " type="number" min="0" max="10000" value="500" aria-label="Value"><button class="x" aria-label="Remove step">×</button>
+</div>
+<div class="step"><span>4</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level">Level</option><option value="off" selected="">Off</option><option value="last">Last active level</option><option value="max">Recall max level</option><option value="min">Recall min level</option><option value="up">Up</option><option value="down">Down</option><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="stop">Stop fading</option></optgroup><optgroup label="Scene and colour"><option value="scene">Scene</option><option value="cct">Colour temperature, K</option><option value="rgb">Colour</option></optgroup><optgroup label="Other"><option value="wait">Wait, ms</option><option value="raw16">Raw frame, 16 bit</option><option value="raw24">Raw frame, 24 bit</option></optgroup></select><select class="sel" aria-label="Lamps"><optgroup label="Groups"><option value="g1">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3" selected="">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select><span></span><button class="x" aria-label="Remove step">×</button>
+</div>
+<div class="attr "><span class="k"></span><span class="v"><button class="btn sm ghost">+ Add a command</button>
+</span></div>
+<div class="attr"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
+<div class="hintbox" id="inlamp" role="status" hidden=""></div>
+<div class="hintbox">A single press of this key will then wait 0.3 s for a possible second one. The time is on Advanced.</div>
+<div class="foot"><button class="btn ghost">Turn into a rule…</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
 
-  <div class="table-wrap">
-    <table class="keys">
-      <thead>
-        <tr>
-          <th>Key</th><th>Gesture</th>
-          <th>With the controller<span class="sub">a rule acts, the button only reports</span></th>
-          <th>Without it<span class="sub">the button acts by itself after 30 s</span></th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr class="now">
-          <td class="key" rowspan="2"><span class="kn">K1</span><span class="in">#0</span>
-            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
-          <td class="g"><span class="gs">short press</span><span class="why">just now</span></td>
-          <td class="r"><a class="rl" href="#">зал: вкл/выкл</a><span class="code">group("зал").toggle()</span></td>
-          <td class="f"><button class="act">Toggle<span class="tg">G1 зал</span><span class="why">on at the last level · checks the lamps first</span></button></td>
-          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
-        </tr>
-        <tr>
-          <td class="g"><span class="gs">hold</span></td>
-          <td class="r"><a class="rl" href="#">зал: ярче</a><span class="code">group("зал").dim_up()</span></td>
-          <td class="f"><button class="act">Dim up and down by turns<span class="tg">G1 зал</span></button></td>
-          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
-        </tr>
-        <tr>
-          <td class="key" rowspan="2"><span class="kn">K2</span><span class="in">#1</span>
-            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
-          <td class="g"><span class="gs">short press</span></td>
-          <td class="r"><a class="rl" href="#">вечер</a><span class="code">scene(2).recall()</span></td>
-          <td class="f"><button class="act">Scene 2<span class="tg">all lamps</span></button></td>
-          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
-        </tr>
-        <tr>
-          <!-- The price is said on the row that causes it, in both modes: the
-               key waits for a second press whether or not a rule listens. -->
-          <td class="g"><span class="gs">double press</span><span class="why">every short press of K2 waits 300 ms for it</span></td>
-          <td class="r"><a class="rl" href="#">всё выключить</a><span class="code">broadcast().off()</span></td>
-          <td class="f"><div class="sugg"><span class="what">Off, all lamps</span><button class="btn sm">Use</button></div></td>
-          <td class="m"><span class="chip warn"><span class="dot"></span>rule only</span></td>
-        </tr>
-        <tr>
-          <td class="key"><span class="kn">K3</span><span class="in">#2</span>
-            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
-          <td class="g"><span class="gs">short press</span></td>
-          <td class="r"><a class="rl" href="#">ночь: проход</a><span class="code">2 actions, only after 23:00</span></td>
-          <td class="f"><button class="act"><span class="none">Choose an action…</span><span class="why">the rule has a condition and two actions, so there is no single one to copy</span></button></td>
-          <td class="m"><span class="chip warn"><span class="dot"></span>rule only</span></td>
-        </tr>
-        <tr>
-          <td class="key"><span class="kn">K4</span><span class="in">#3</span>
-            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
-          <td class="g"><span class="gs">short press</span></td>
-          <td class="r"><span class="none">no rule</span><span class="why"><a class="rl" href="#">Write one…</a></span></td>
-          <td class="f"><button class="act">Off<span class="tg">all lamps</span></button></td>
-          <td class="m"><span class="chip warn"><span class="dot"></span>button only</span></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <div class="state-label"><span>An action the controller does</span><span class="ln"></span></div>
+<aside class="card"><header><h3 tabindex="-1">K3 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr "><span class="k">Action<span class="rowhint">The controller does it.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="The button does it itself"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option></optgroup><optgroup label="The controller does it"><option value="timer">On, then off by itself</option><option value="night" selected="">On / off, dim at night</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Lamps</span><span class="v"><span class="tg">коридор<button aria-label="Remove коридор">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g3">кухня</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
+<div class="attr sl"><span class="k">By day</span><span class="v"><input type="range" min="1" max="254" value="200" style="--p:78.74015748031496%" aria-label="By day"><input class="num" type="number" min="1" max="254" value="200" aria-label="By day"><span class="unit">/254 · <span>23 %</span></span></span></div>
+<div class="attr sl"><span class="k">By night</span><span class="v"><input type="range" min="1" max="254" value="10" style="--p:3.937007874015748%" aria-label="By night"><input class="num" type="number" min="1" max="254" value="10" aria-label="By night"><span class="unit">/254 · <span>0.1 %</span></span></span></div>
+<div class="attr "><span class="k">Night</span><span class="v"><input class="num" type="time" value="23:00" aria-label="Night starts at">–<input class="num" type="time" value="07:00" aria-label="Night ends at"></span></div>
+<div class="attr "><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">On / off, коридор</button>
+</span></div>
+<div class="foot"><button class="btn ghost">Turn into a rule…</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
 
-  <div class="state-label"><span>A draft: one action taken from a rule, one being chosen by hand</span><span class="ln"></span></div>
-  <div class="table-wrap">
-    <table class="keys">
-      <thead>
-        <tr><th>Key</th><th>Gesture</th><th>With the controller</th><th>Without it</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="key"><span class="kn">K2</span><span class="in">#1</span></td>
-          <td class="g"><span class="gs">double press</span></td>
-          <td class="r"><a class="rl" href="#">всё выключить</a><span class="code">broadcast().off()</span></td>
-          <td class="f"><button class="act draft">Off<span class="tg">all lamps</span></button></td>
-          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
-        </tr>
-        <tr>
-          <td class="key"><span class="kn">K3</span><span class="in">#2</span></td>
-          <td class="g"><span class="gs">short press</span></td>
-          <td class="r"><a class="rl" href="#">ночь: проход</a><span class="code">2 actions, only after 23:00</span></td>
-          <td class="f">
-            <!-- Verb first, then where: the verb decides whether there is a
-                 number or an "on at" to ask for. Lamps are listed by name with
-                 the short address the button will store. -->
-            <div class="edit">
-              <select class="sel sm"><option>Toggle</option><option>Off</option><option>Maximum</option><option>Minimum</option><option>Level…</option><option>Scene…</option><option>Brighter</option><option>Darker</option><option>Dim by turns</option></select>
-              <select class="sel sm"><option>G4 коридор</option><option>SA 03 ночник</option><option>all lamps</option></select>
-              <select class="sel sm"><option>on at the last level</option><option>on at maximum</option><option>on at level…</option></select>
-              <label title="The button remembers only its own commands. Asking first keeps two buttons on the same lamps in agreement. One setting for every toggle of this key."><input type="checkbox" checked> check the lamps first</label>
-              <button class="btn sm">✓</button><button class="btn sm ghost">✕</button>
-            </div>
-          </td>
-          <td class="m"></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="applybar">
-    <span class="txt"><b>1 gesture</b> changed on K2</span>
-    <button class="btn discard">Discard</button>
-    <button class="btn apply" title="The whole record goes in one transaction. The button keeps the old one until it has checked the new.">Apply to the button</button>
-  </div>
+  <div class="state-label"><span>A new button</span><span class="ln"></span></div>
+<div class="crumbs">Adapter 0 / Input devices / SA 14</div>
+    <div class="head"><h1>New button</h1><span class="badge addr">SA 14</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">Identify</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Keys</h3><span class="spacer"></span><span role="group" aria-label="Show" style="display:flex;gap:8px"><button class="selchip" aria-pressed="true">With the controller</button>
+<button class="selchip" aria-pressed="false">Without it</button>
+</span></header>
+<div class="keys"><section class="kcell   "><h4><span>K1</span><span class="last"></span></h4><button class="krow   draft " title="K1, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K1, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K1, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K1, </span><span class="n">press twice</span></span></button>
+<button class="krow   draft " title="K1, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K1, hold: </span><span class="n">Dim, other way each time</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+</section>
+<section class="kcell r  "><h4><span>K2</span><span class="last"></span></h4><button class="krow   draft " title="K2, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K2, press: </span><span class="n">Scene «вечер»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K2, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K2, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="K2, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K2, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell  b "><h4><span>K3</span><span class="last"></span></h4><button class="krow   draft " title="K3, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K3, press: </span><span class="n">Scene «кино»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K3, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K3, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="K3, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K3, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r b "><h4><span>K4</span><span class="last"></span></h4><button class="krow   draft " title="K4, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K4, press: </span><span class="n">Off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="K4, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K4, </span><span class="n">press twice</span></span></button>
+<button class="krow   draft " title="K4, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K4, hold: </span><span class="n">Off</span><span class="t">all lamps</span></span></button>
+</section>
+</div>
+</div>
+<p class="hint">Without the controller every key works the same.</p></div>
+<aside class="card"><header><h3>What is this button for</h3></header>
+<div class="attr "><span class="k">Name</span><span class="v"><input class="num name" type="text" value="" placeholder="спальня, у двери" aria-label="Name"></span></div>
+<div class="attr "><span class="k">Room</span><span class="v"><select class="sel" aria-label="Room"><option value="g1" selected="">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></select></span></div>
+    <button class="rrow on" aria-pressed="true"><span class="rbody"><span class="n">One room</span><span class="t">press for on/off, hold to dim; two scenes; all off</span></span></button>
+<button class="rrow " aria-pressed="false"><span class="rbody"><span class="n">Four rooms</span><span class="t">a key for each: press for on/off, hold to dim</span></span></button>
+<button class="rrow " aria-pressed="false"><span class="rbody"><span class="n">Up and down</span><span class="t">left keys: on and brighter, off and darker; right keys: a scene, all off</span></span></button>
+<button class="rrow " aria-pressed="false"><span class="rbody"><span class="n">Same keys as «зал, у двери»</span><span class="t">for its second door; the rule «гости» is not copied</span></span></button>
+<button class="rrow " aria-pressed="false"><span class="rbody"><span class="n">Instead of «гараж»</span><span class="t">it does not answer; this one takes its address, name, keys and rules</span></span></button>
+    <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Undo</button>
+<button class="btn primary">Save</button>
+</div>
+</aside>
+</div>
 
-  <div class="state-label"><span>Port set to an encoder with push and one key</span><span class="ln"></span></div>
-  <div class="table-wrap">
-    <table class="keys">
-      <thead>
-        <tr><th>Input</th><th>Gesture</th><th>With the controller</th><th>Without it</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="key" rowspan="2"><span class="kn">Knob</span><span class="in">#0 · K1 K2</span></td>
-          <td class="g"><span class="gs">a click clockwise</span></td>
-          <td class="r"><a class="rl" href="#">кухня: яркость</a><span class="code">level from the knob's position</span></td>
-          <td class="f"><button class="act">Brighter<span class="tg">G3 кухня</span></button></td>
-          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
-        </tr>
-        <tr>
-          <td class="g"><span class="gs">a click back</span></td>
-          <td class="r"><a class="rl" href="#">кухня: яркость</a><span class="code">level from the knob's position</span></td>
-          <td class="f"><button class="act">Darker<span class="tg">G3 кухня</span></button></td>
-          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
-        </tr>
-        <tr>
-          <td class="key"><span class="kn">Push</span><span class="in">#1 · K3</span></td>
-          <td class="g"><span class="gs">short press</span></td>
-          <td class="r"><a class="rl" href="#">кухня: вкл/выкл</a><span class="code">group("кухня").toggle()</span></td>
-          <td class="f"><button class="act">Toggle<span class="tg">G3 кухня</span><span class="why">on at the last level · checks the lamps first</span></button></td>
-          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
-        </tr>
-        <tr>
-          <td class="key"><span class="kn">Key</span><span class="in">#2 · K4</span></td>
-          <td class="g" colspan="3"><span class="none">This key does nothing yet.</span></td>
-          <td class="m"><select class="sel sm"><option>+ gesture</option></select></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <div class="state-label"><span>A knob, its push and one key</span><span class="ln"></span></div>
+<div class="crumbs">Adapter 0 / Input devices / SA 09</div>
+    <div class="head"><h1>кухня</h1><span class="badge addr">SA 09</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">Identify</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Keys</h3><span class="spacer"></span><span role="group" aria-label="Show" style="display:flex;gap:8px"><button class="selchip" aria-pressed="true">With the controller</button>
+<button class="selchip" aria-pressed="false">Without it</button>
+</span></header>
+<div class="keys"><section class="kcell wide"><div class="dial"></div>
+<div><h4><span>Knob</span><span class="last"></span></h4><button class="krow    one" title="Knob, turn"><span><span class="vh">Knob, turn: </span><span class="n">Brightness</span><span class="t"><span>turn</span><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
+<button class="krow  on  one" aria-current="true" title="Knob, push and turn"><span><span class="vh">Knob, push and turn: </span><span class="n">Colour temperature</span><span class="t"><span>push and turn</span><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
+</div>
+</section>
+<section class="kcell  b "><h4><span>Push</span><span class="last"></span></h4><button class="krow    " title="Push, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Push, press: </span><span class="n">On / off</span><span class="t"><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
+<button class="krow none   " title="Push, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Push, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="Push, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Push, hold: </span><span class="n">Scene «завтрак»</span><span class="t"><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
+</section>
+<section class="kcell r b "><h4><span>K4</span><span class="last"></span></h4><button class="krow none   " title="K4, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K4, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="K4, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K4, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="K4, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K4, </span><span class="n">hold</span></span></button>
+</section>
+</div>
+</div>
+<p class="hint">Without the controller every key works the same.</p></div>
+<aside class="card"><header><h3 tabindex="-1">Knob · push and turn</h3><span class="spacer"></span></header>
+<div class="attr "><span class="k">Changes<span class="rowhint">The button does it itself.</span></span><span class="v"><select class="sel" aria-label="Changes"><option value="none">Nothing</option><option value="kLevel">Brightness</option><option value="kCct" selected="">Colour temperature</option><option value="kHue">Colour</option></select></span></div>
+<div class="attr "><span class="k">Lamps<span class="rowhint">Lamps that cannot do it stay as they are.</span></span><span class="v"><span class="tg">кухня<button aria-label="Remove кухня">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
+<div class="attr "><span class="k">From, to</span><span class="v"><input class="num" type="number" min="1000" max="10000" step="100" value="2700" aria-label="From">–<input class="num" type="number" min="1000" max="10000" step="100" value="6500" aria-label="To"><span class="unit">K</span></span></div>
+<div class="empty">A push that turns the knob is neither a press nor a hold.</div>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
+</div>
 
-  <div class="state-label"><span>Someone changed the button from a phone while a draft was open</span><span class="ln"></span></div>
-  <div class="warnbar"><b>The settings on the button have changed.</b> Record 13 was written at the button; your draft was built on record 12. Nothing of yours has been written.</div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>What</th><th>On the button now</th><th>Your draft</th></tr></thead>
-      <tbody>
-        <tr><td>K2 double press</td><td>Scene 4 <span class="badge">G1 зал</span></td><td>Off <span class="badge">all lamps</span></td></tr>
-        <tr><td>Acts by itself after</td><td>45 s</td><td><span class="none">30 s, not touched by you</span></td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="applybar">
-    <button class="btn">Take the button's</button>
-    <button class="btn" title="Your edits go on top of record 13: what you did not touch stays as the button has it.">Keep my edits</button>
-  </div>
-
-  <div class="state-label"><span>Three ways a write does not end well</span><span class="ln"></span></div>
-  <div class="ops">
-    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
-      <div class="detail">The button checked the new settings and refused them. The old ones are still in force.</div></div>
-    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
-      <div class="detail">The button stopped answering. It has either the old settings or the new ones, never a mix; they will be read again as soon as it answers.</div></div>
-    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
-      <div class="detail">The settings on the button changed meanwhile. Nothing was written; both versions are on the Keys tab.</div></div>
-  </div>
-
-  <div class="state-label"><span>The button does not answer</span><span class="ln"></span></div>
-  <div class="head">
-    <h1>зал, у двери</h1>
-    <span class="badge addr">SA 05</span>
-    <span class="badge">DB4B</span>
-    <span class="chip err"><span class="dot"></span>Not answering</span>
-  </div>
-  <div class="warnbar"><b>No answer for 4 min.</b> If the button still has power, its keys now do what the right-hand column says. The column shows the copy read at 14:05.</div>
+  <div class="state-label"><span>A third-party button</span><span class="ln"></span></div>
+  <!-- The controller does everything here, so nobody is asked whether the lamp is on: it knows. The question belongs only to commands a button sends itself -->
+<div class="crumbs">Adapter 0 / Input devices / SA 00</div>
+    <div class="head"><h1>панель-прихожая</h1><span class="badge addr">SA 00</span><span class="badge">8 buttons</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">Identify</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Buttons</h3></header>
+<div class="keys"><section class="kcell   "><h4><span>Button 0</span><span class="last"></span></h4><button class="krow  on  " aria-current="true" title="Button 0, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 0, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">коридор<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="Button 0, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 0, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="Button 0, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 0, hold: </span><span class="n">Dim, other way each time</span><span class="t"><span class="lamp ">коридор<span class="vh">, off</span></span></span></span></button>
+</section>
+<section class="kcell r  "><h4><span>Button 1</span><span class="last"></span></h4><button class="krow    " title="Button 1, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 1, press: </span><span class="n">Scene «вечер»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="Button 1, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 1, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 1, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 1, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell   "><h4><span>Button 2</span><span class="last"></span></h4><button class="krow none   " title="Button 2, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 2, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="Button 2, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 2, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 2, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 2, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r  "><h4><span>Button 3</span><span class="last"></span></h4><button class="krow none   " title="Button 3, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 3, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="Button 3, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 3, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 3, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 3, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell   "><h4><span>Button 4</span><span class="last"></span></h4><button class="krow none   " title="Button 4, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 4, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="Button 4, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 4, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 4, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 4, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r  "><h4><span>Button 5</span><span class="last"></span></h4><button class="krow none   " title="Button 5, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 5, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="Button 5, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 5, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 5, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 5, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell  b "><h4><span>Button 6</span><span class="last"></span></h4><button class="krow    " title="Button 6, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 6, press: </span><span class="n">On for 2 min</span><span class="t"><span class="lamp ">коридор<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   " title="Button 6, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 6, </span><span class="n">press twice</span></span></button>
+<button class="krow none   " title="Button 6, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 6, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r b "><h4><span>Button 7</span><span class="last"></span></h4><button class="krow none   " title="Button 7, press"><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Button 7, </span><span class="n">press</span></span></button>
+<button class="krow none   " title="Button 7, press twice"><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">Button 7, </span><span class="n">press twice</span></span></button>
+<button class="krow    " title="Button 7, hold"><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">Button 7, hold: </span><span class="n">«ушёл»</span><span class="t"><span class="badge">rule as text</span></span></span></button>
+</section>
+</div>
+</div>
+<p class="hint">Press a button on the wall to find it here. A standard button only sends events: without the controller it does nothing.</p></div>
+<aside class="card"><header><h3 tabindex="-1">Button 0 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr "><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="The controller does it"><option value="toggle" selected="">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="night">On / off, dim at night</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Lamps<span class="rowhint">The controller knows what is on, nothing is asked.</span></span><span class="v"><span class="tg">коридор<button aria-label="Remove коридор">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g3">кухня</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
+<div class="attr "><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
+<button class="selchip" aria-pressed="false">Set level</button>
+</span></div>
+<div class="foot"><button class="btn ghost">Turn into a rule…</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
+</div>
 </div>
 </body>
 </html>
