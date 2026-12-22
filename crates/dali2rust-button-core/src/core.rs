@@ -1,13 +1,15 @@
+use dali2rust_button_record::{Source, Turn};
+
 use crate::banks::Identity;
-use crate::button::{Gesture, Key, KeyEvent};
+use crate::button::{event_code, passes, Gesture, Key, KeyEvent};
 use crate::device::{Device, Effects, Inputs};
 use crate::encoder::Encoder;
 use crate::event::{event_frame, power_notification_frame};
-use crate::fallback::{lamp_command, lamp_is_on, level_query, LampMemory, Supervision};
 use crate::frame::{Received, Reply, FORWARD_16, FORWARD_24};
 use crate::governor::Governor;
-use crate::outbox::{Outbox, Outcome, Transmit, Work, KEY_COMMAND_PRIORITY, TRANSACTION_PRIORITY};
-use crate::settings::{Action, Settings, Verb, KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
+use crate::outbox::{Outbox, Outcome, Transmit, Work, TRANSACTION_PRIORITY};
+use crate::run::Runner;
+use crate::settings::{Settings, KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
 use crate::time::{Micros, Timer, MILLISECOND};
 use crate::update::Update;
 use crate::variables::{instance_count, instance_kind, key_of, InstanceKind, Variables, VARIABLE_WORDS};
@@ -16,12 +18,14 @@ const NOTIFY_MIN: Micros = 1_300 * MILLISECOND;
 const NOTIFY_SPAN: Micros = 3_600 * MILLISECOND;
 const IDENTIFY_HALF_PERIOD: Micros = 500 * MILLISECOND;
 const NOTIFY_PRIORITY: u8 = 2;
+const PUSH_KEY: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InFlight {
     Nothing,
     Queued,
     Position,
+    Replacement(u8),
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -44,13 +48,16 @@ pub struct Core {
     encoder: Encoder,
     outbox: Outbox,
     in_flight: InFlight,
-    supervision: Supervision,
-    memory: LampMemory,
-    dim_up: [bool; KEYS],
+    runner: Runner,
     notify: Timer,
     governor: Governor,
     unsaved: Unsaved,
     pub update: Update,
+}
+
+// IEC 62386-103 §9.9.1
+fn may_drive_lamps(device: &Device, index: usize) -> bool {
+    device.variables.application_active && device.variables.instances[index].active
 }
 
 impl Core {
@@ -71,7 +78,6 @@ impl Core {
     fn started(device: Device, now: Micros, entropy: u32) -> Self {
         let delay = NOTIFY_MIN + entropy % NOTIFY_SPAN;
         Self {
-            supervision: Supervision::starting(now, &device.settings),
             notify: if device.variables.power_notification {
                 Timer::until(now.wrapping_add(delay))
             } else {
@@ -82,8 +88,7 @@ impl Core {
             encoder: Encoder::NEW,
             outbox: Outbox::EMPTY,
             in_flight: InFlight::Nothing,
-            memory: LampMemory::EMPTY,
-            dim_up: [false; KEYS],
+            runner: Runner::NEW,
             governor: Governor::DARK,
             unsaved: Unsaved::default(),
             update: Update::IDLE,
@@ -102,12 +107,17 @@ impl Core {
     // IEC 62386-301 §9.4.7
     pub fn bus_down(&mut self) {
         self.reception_interrupted();
-        self.outbox.clear();
-        self.in_flight = InFlight::Nothing;
+        self.silence();
         self.encoder.cancel();
         for key in &mut self.keys {
             key.cancel();
         }
+    }
+
+    fn silence(&mut self) {
+        self.outbox.clear();
+        self.runner.clear();
+        self.in_flight = InFlight::Nothing;
     }
 
     pub fn reception_interrupted(&mut self) {
@@ -120,20 +130,14 @@ impl Core {
         if transfer != Reply::None {
             return transfer;
         }
+        if frame.bits >= FORWARD_16 {
+            self.runner.interrupted(frame.end);
+            self.outbox.interrupted(frame.end);
+        }
         let inputs = self.inputs_state();
         let reply = self.device.receive(frame, &inputs, entropy);
-        if self.is_supervision(frame) {
-            self.supervision.query_heard(frame.end, &self.device.settings);
-        }
         self.apply_effects(frame.end);
         reply
-    }
-
-    fn is_supervision(&self, frame: &Received) -> bool {
-        let [_, address, instance, opcode] = frame.data.to_be_bytes();
-        let query = if instance == 0xFE { (0x30..=0x4F).contains(&opcode) } else { opcode >= 0x80 };
-        let own = self.device.variables.address;
-        frame.bits == FORWARD_24 && own < 64 && address == own << 1 | 1 && query
     }
 
     fn inputs_state(&self) -> Inputs {
@@ -171,7 +175,7 @@ impl Core {
 
     pub fn tick(&mut self, now: Micros) {
         self.device.expire(now);
-        self.supervision.expire(now);
+        self.runner.expire(now);
         if self.notify.take_expired(now) {
             self.outbox.push(Work::PowerNotification, now);
         }
@@ -189,8 +193,7 @@ impl Core {
             }
             let key = key_of(mode, index);
             let config = self.device.variables.instances[index];
-            let acts_on_double = self.device.settings.action(index, Gesture::Double).is_some();
-            let double = Gesture::Double.passes(config.filter) || (acts_on_double && self.drives_lamps(index));
+            let double = passes(Gesture::Double, config.filter) || self.replaces(index, Source::Key(Gesture::Double));
             if let Some(event) = self.keys[key].sample(now, pressed >> key & 1 != 0, &config, double) {
                 self.key_event(index, event, now);
             }
@@ -198,49 +201,79 @@ impl Core {
     }
 
     fn key_event(&mut self, index: usize, event: KeyEvent, now: Micros) {
-        if event.gesture == Some(Gesture::LongStart) {
-            self.dim_up[index] = !self.dim_up[index];
+        let filter = self.device.variables.instances[index].filter;
+        if event.gesture == Some(Gesture::Double) && !passes(Gesture::Double, filter) {
+            self.report(index, Gesture::Short, now);
+            self.report(index, Gesture::Short, now);
         }
-        for gesture in [event.edge, event.gesture].into_iter().flatten() {
-            let action = self.device.settings.action(index, gesture);
-            self.act(index, action, now);
+        for gesture in event.messages(filter).into_iter().flatten() {
+            self.report(index, gesture, now);
         }
-        let instance = self.device.variables.instances[index];
-        for gesture in event.messages(instance.filter).into_iter().flatten().filter(|_| instance.active) {
+        for gesture in [event.gesture, event.edge].into_iter().flatten() {
+            self.replace(index, gesture, now);
+        }
+    }
+
+    fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
+        let instance = &self.device.variables.instances[index];
+        if instance.active && passes(gesture, instance.filter) {
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
+        }
+    }
+
+    fn replace(&mut self, index: usize, gesture: Gesture, now: Micros) {
+        if gesture == Gesture::Pressed {
+            self.runner.pressed(index);
+        }
+        self.run(index, Source::Key(gesture), false, now);
+        if gesture == Gesture::LongRepeat {
+            self.run(index, Source::Key(Gesture::LongStart), true, now);
         }
     }
 
     fn turned(&mut self, now: Micros, contacts: u8) {
         let settings = &self.device.settings;
         let detent = self.encoder.sample(contacts, settings.transitions_per_detent(), settings.encoder_reversed());
-        if detent != 0 {
-            let action = settings.turn_action(0, detent > 0);
-            self.act(0, action, now);
+        if detent == 0 {
+            return;
+        }
+        let push = &mut self.keys[PUSH_KEY];
+        let pressed = settings.port_mode().has_push() && push.is_pressed();
+        if pressed {
+            push.turned();
+        }
+        self.runner.turned(0, now);
+        self.run(0, Source::Knob(Turn::new(detent > 0, pressed)), false, now);
+    }
+
+    fn run(&mut self, index: usize, source: Source, repeated: bool, now: Micros) {
+        if !self.may_drive_lamps(index) {
+            return;
+        }
+        if let Some((at, action)) = self.device.settings.action(index as u8, source) {
+            if action.repeats || !repeated {
+                self.runner.start(at, &action, repeated, now);
+            }
         }
     }
 
-    fn act(&mut self, index: usize, action: Option<Action>, now: Micros) {
-        let Some(action) = action.filter(|_| self.drives_lamps(index)) else {
-            return;
-        };
-        let check = self.device.settings.checks_level(index) && matches!(action.verb, Verb::Toggle { .. });
-        let dim_up = self.dim_up[index];
-        self.outbox.push(Work::Lamp { instance: index as u8, action, check, dim_up }, now);
+    fn replaces(&self, index: usize, source: Source) -> bool {
+        self.may_drive_lamps(index) && self.device.settings.action(index as u8, source).is_some()
     }
 
-    // IEC 62386-103 §9.9.1
-    fn drives_lamps(&self, index: usize) -> bool {
-        self.device.variables.application_active
-            && self.device.variables.instances[index].active
-            && self.supervision.is_lost()
+    fn may_drive_lamps(&self, index: usize) -> bool {
+        may_drive_lamps(&self.device, index)
     }
 
     pub fn next(&mut self, now: Micros) -> Option<Transmit> {
         if self.device.is_quiescent() {
-            self.outbox.clear();
-            self.in_flight = InFlight::Nothing;
+            self.silence();
             return None;
+        }
+        if self.runner.open_transaction().is_some() {
+            if let Some(transmit) = self.next_replacement(now) {
+                return Some(transmit);
+            }
         }
         while let Some(work) = self.outbox.head() {
             if let Some(transmit) = self.frame_of(&work) {
@@ -249,7 +282,14 @@ impl Core {
             }
             self.outbox.finish();
         }
-        self.next_position(now)
+        self.next_position(now).or_else(|| self.next_replacement(now))
+    }
+
+    fn next_replacement(&mut self, now: Micros) -> Option<Transmit> {
+        let device = &self.device;
+        let (id, transmit) = self.runner.next(&device.settings, now, |index| may_drive_lamps(device, usize::from(index)))?;
+        self.in_flight = InFlight::Replacement(id);
+        Some(transmit)
     }
 
     fn next_position(&mut self, now: Micros) -> Option<Transmit> {
@@ -276,8 +316,8 @@ impl Core {
                 let index = usize::from(instance);
                 let config = &variables.instances[index];
                 let kind = self.device.kind(index);
-                (config.active && gesture.passes(config.filter))
-                    .then(|| event(event_frame(variables, kind, index, gesture.event_code()), config.priority))
+                (config.active && passes(gesture, config.filter))
+                    .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
             }
             Work::PowerNotification => Some(event(power_notification_frame(variables), NOTIFY_PRIORITY)),
             Work::Test(test) => Some(Transmit {
@@ -286,23 +326,7 @@ impl Core {
                 priority: if test.transaction { first(test.priority) } else { test.priority },
                 expects_answer: false,
             }),
-            Work::Lamp { instance, .. } if !self.drives_lamps(usize::from(instance)) => None,
-            Work::Lamp { action, check, dim_up, .. } => {
-                let querying = check && self.outbox.step == 0;
-                let command = lamp_command(action, self.believes_on(&action, check), dim_up).frame;
-                let frame = if querying { level_query(action.target) } else { command };
-                Some(Transmit {
-                    data: u32::from(frame),
-                    bits: FORWARD_16,
-                    priority: first(KEY_COMMAND_PRIORITY),
-                    expects_answer: querying,
-                })
-            }
         }
-    }
-
-    fn believes_on(&self, action: &Action, check: bool) -> bool {
-        if check { self.outbox.lamp_on } else { self.memory.is_on(action.target) }
     }
 
     pub fn transmitted(&mut self, now: Micros, outcome: Outcome) {
@@ -312,26 +336,18 @@ impl Core {
                 let config = self.device.variables.instances[0];
                 self.encoder.reported(now, &config);
             }
+            (InFlight::Replacement(id), outcome) => {
+                if let Some(shown) = self.runner.transmitted(id, &self.device.settings, outcome, now) {
+                    self.show(usize::from(shown.instance), shown.on, now);
+                }
+            }
             (InFlight::Queued, Outcome::Lost) => self.outbox.retry(now),
-            (InFlight::Queued, Outcome::Sent(answer)) => self.sent(now, answer),
+            (InFlight::Queued, Outcome::Sent(_)) => self.sent(),
         }
     }
 
-    fn sent(&mut self, now: Micros, answer: Reply) {
+    fn sent(&mut self) {
         match self.outbox.head() {
-            Some(Work::Lamp { action, check: true, .. }) if self.outbox.step == 0 => {
-                let remembered = self.memory.is_on(action.target);
-                self.outbox.lamp_on = lamp_is_on(action.target, answer, remembered);
-                self.outbox.advance();
-            }
-            Some(Work::Lamp { instance, action, check, dim_up }) => {
-                let command = lamp_command(action, self.believes_on(&action, check), dim_up);
-                if let Some(on) = command.leaves_on {
-                    self.memory.remember(action.target, on);
-                    self.show(usize::from(instance), on, now);
-                }
-                self.outbox.finish();
-            }
             Some(Work::Test(test)) if self.outbox.step + 1 < test.count => self.outbox.advance(),
             _ => self.outbox.finish(),
         }
@@ -359,11 +375,11 @@ impl Core {
             let blink = if (now / IDENTIFY_HALF_PERIOD) & 1 == 0 { u8::MAX } else { 0 };
             wanted[key_of(mode, index)] = if self.device.is_identifying() { blink } else { shown };
         }
-        self.governor.grant(wanted, !self.outbox.is_empty())
+        self.governor.grant(wanted, !self.outbox.is_empty() || self.runner.wants_the_line(now))
     }
 
     pub fn offer_settings(&mut self, bytes: &[u8; SETTINGS_BYTES], now: Micros) -> bool {
-        let Some(settings) = Settings::parse(bytes) else {
+        let Ok(settings) = Settings::parse(bytes) else {
             return false;
         };
         if settings.bytes() != self.device.settings.bytes() {
@@ -406,7 +422,7 @@ impl Core {
 
     #[must_use]
     pub const fn dropped(&self) -> u16 {
-        self.outbox.dropped
+        self.outbox.dropped.wrapping_add(self.runner.dropped)
     }
 
     #[must_use]
@@ -418,15 +434,13 @@ impl Core {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::settings::SETTINGS_BYTES;
+    use crate::settings::{PortMode, SettingsWriter, SETTINGS_BYTES};
+    use dali2rust_button_record::{Condition, NewAction, Step, Target};
 
     const FRAME_GAP: Micros = 17_000;
     const FRAME_TIME: Micros = 21_000;
     const SCAN: Micros = 4 * MILLISECOND;
     const RANDOM: u32 = 0x12_3456;
-    const ACTIONS_AT: usize = 8;
-    const ACTION_BYTES: usize = 3;
-    const VERB_OFF: u8 = 1;
     const IDENTITY: Identity =
         Identity { gtin: [1, 2, 3, 4, 5, 6], firmware: [1, 0], serial: [1; 8], hardware: [1, 0] };
 
@@ -434,6 +448,8 @@ pub(crate) mod tests {
         pub core: Core,
         pub now: Micros,
         entropy: u32,
+        pub sent: Vec<Transmit>,
+        pub line: fn(&Transmit, usize) -> Outcome,
     }
 
     impl Bus {
@@ -442,7 +458,8 @@ pub(crate) mod tests {
         }
 
         pub fn starting_at(now: Micros) -> Self {
-            Self { core: Core::new(IDENTITY, &Stored::default(), now, 0), now, entropy: RANDOM }
+            let core = Core::new(IDENTITY, &Stored::default(), now, 0);
+            Self { core, now, entropy: RANDOM, sent: Vec::new(), line: |_, _| Outcome::Sent(Reply::None) }
         }
 
         pub fn with_entropy(entropy: u32) -> Self {
@@ -469,19 +486,19 @@ pub(crate) mod tests {
         }
 
         pub fn keys(&mut self, pressed: u8, milliseconds: u32) -> Vec<u32> {
-            let mut sent = Vec::new();
             for _ in 0..milliseconds * MILLISECOND / SCAN {
                 self.now = self.now.wrapping_add(SCAN);
                 self.core.inputs(self.now, pressed);
-                self.drain(&mut sent);
+                self.drain();
             }
-            sent
+            core::mem::take(&mut self.sent).into_iter().map(|transmit| transmit.data).collect()
         }
 
-        fn drain(&mut self, sent: &mut Vec<u32>) {
+        fn drain(&mut self) {
             while let Some(transmit) = self.core.next(self.now) {
-                sent.push(transmit.data);
-                self.core.transmitted(self.now, Outcome::Sent(Reply::None));
+                let outcome = (self.line)(&transmit, self.sent.len());
+                self.sent.push(transmit);
+                self.core.transmitted(self.now, outcome);
             }
         }
 
@@ -494,11 +511,14 @@ pub(crate) mod tests {
     }
 
     fn map_short_press_to_off(bus: &mut Bus) {
-        let mut bytes: [u8; SETTINGS_BYTES] = *Settings::DEFAULT.bytes();
-        let at = ACTIONS_AT + Gesture::Short as usize * ACTION_BYTES;
-        bytes[at] = 5;
-        bytes[at + 1] = VERB_OFF;
-        assert!(bus.core.offer_settings(&bytes, bus.now));
+        let mut writer = SettingsWriter::new(PortMode::FourKeys);
+        let lamp = Target::Short(5);
+        let off = NewAction {
+            instance: 0, source: Source::Key(Gesture::Short), repeats: false, condition: Condition::Always,
+            lit: &[Step::Off(lamp)], dark: &[],
+        };
+        writer.action(&off).expect("room");
+        assert!(bus.core.offer_settings(writer.finish().expect("valid").bytes(), bus.now));
     }
 
     #[test]
@@ -609,14 +629,13 @@ pub(crate) mod tests {
     fn a_disabled_application_controller_drives_no_lamps_but_keeps_reporting() {
         let mut bus = Bus::new();
         map_short_press_to_off(&mut bus);
-        bus.now = bus.now.wrapping_add(31_000 * MILLISECOND);
-        assert_eq!(bus.click(0), [0x0B00, 0x82_8002]);
+        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
         bus.twice(0xFF_FE17);
         assert_eq!(bus.send(0xFF_FE3D), Reply::None);
         assert_eq!(bus.click(0), [0x82_8002]);
         bus.twice(0xFF_FE16);
         assert_eq!(bus.send(0xFF_FE3D), Reply::Byte(0xFF));
-        assert_eq!(bus.click(0), [0x0B00, 0x82_8002]);
+        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
     }
 
     #[test]

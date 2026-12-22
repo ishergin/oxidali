@@ -15,7 +15,7 @@ Feature: Memory bank 2 carries the settings the standard has no command for
   @id:BTN-031
   Scenario: Settings that make no sense are refused whole
     When the controller writes "01" to location 0x10 of memory bank 2 of button 5
-    And the controller writes "00" to location 0x12 of memory bank 2 of button 5
+    And the controller writes "20" to location 0x12 of memory bank 2 of button 5
     And the controller commits memory bank 2 of button 5
     Then the commit of button 5 reads "02"
     And button 5 has 4 instances

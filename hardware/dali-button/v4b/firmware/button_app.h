@@ -5,7 +5,7 @@
 #include "nv.h"
 #include "wire.h"
 
-typedef enum { APP_IMAGE_BUSY, APP_IMAGE_AUTHENTIC, APP_IMAGE_REFUSED } AppImage;
+typedef enum { APP_IMAGE_BUSY, APP_IMAGE_INTACT, APP_IMAGE_REFUSED } AppImage;
 typedef enum { APP_PAGE_OPEN, APP_PAGE_WRITTEN, APP_PAGE_FAILED } AppPage;
 
 typedef struct {

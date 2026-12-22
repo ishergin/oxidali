@@ -1,4 +1,4 @@
-use crate::button::Gesture;
+use crate::button::{passes, Gesture};
 use crate::device::{Command, Device, Inputs, NO_FEATURE};
 use crate::encoder::RESOLUTION;
 use crate::feedback::{configure, FEATURE_FEEDBACK};
@@ -33,7 +33,7 @@ impl Device {
 
     #[must_use]
     pub fn instance_error(&self, index: usize, inputs: &Inputs) -> bool {
-        inputs.stuck[index] && Gesture::Stuck.passes(self.variables.instances[index].filter)
+        inputs.stuck[index] && passes(Gesture::Stuck, self.variables.instances[index].filter)
     }
 
     // IEC 62386-103 Table 21

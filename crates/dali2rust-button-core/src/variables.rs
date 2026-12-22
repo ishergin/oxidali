@@ -50,7 +50,7 @@ impl InstanceKind {
 
 #[must_use]
 pub const fn instance_count(mode: PortMode) -> usize {
-    if mode.has_encoder() { KEYS - 1 } else { KEYS }
+    mode.instances()
 }
 
 #[must_use]

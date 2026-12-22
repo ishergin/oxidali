@@ -1,3 +1,6 @@
+use dali2rust_button_record::bank::{FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_LAST};
+pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
+pub use dali2rust_button_record::SETTINGS_BYTES;
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
 
 use super::banks::identity::MASK;
@@ -10,7 +13,6 @@ pub struct BankSpan {
 }
 
 const IDENTITY_BANK: u8 = 0;
-pub const SETTINGS_BANK: u8 = 2;
 
 const GTIN_LEN: usize = 6;
 const VERSION_LEN: usize = 2;
@@ -18,7 +20,6 @@ const SERIAL_LEN: usize = 8;
 pub const IDENTITY_LEN: usize = GTIN_LEN + VERSION_LEN + SERIAL_LEN + VERSION_LEN;
 const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
 pub const HEADER_LEN: usize = 8;
-pub const RECORD_LEN: usize = 116;
 
 // IEC 62386-103 §9.10.6
 pub const LAST_BANK: BankSpan = BankSpan { bank: IDENTITY_BANK, start: 0x02, length: 1 };
@@ -29,24 +30,8 @@ pub const MARK: BankSpan = BankSpan {
     length: SERIAL_MARK.len() as u16,
 };
 pub const HEADER: BankSpan = BankSpan { bank: SETTINGS_BANK, start: 0x00, length: HEADER_LEN as u16 };
-pub const RECORD: BankSpan = BankSpan { bank: SETTINGS_BANK, start: 0x10, length: RECORD_LEN as u16 };
+pub const RECORD: BankSpan = BankSpan { bank: SETTINGS_BANK, start: SETTINGS_AT as u16, length: SETTINGS_BYTES as u16 };
 pub const PORT_MODE: BankSpan = BankSpan { length: 1, ..RECORD };
-
-const LAST_LOCATION: u8 = (RECORD.start + RECORD.length - 1) as u8;
-const LOCKED: u8 = 0xFF;
-const FORMAT_1: u8 = 1;
-
-const CRC16_REFLECTED: u16 = 0xA001;
-
-// IEC 62386-105 Annex B
-#[must_use]
-pub fn crc16(bytes: &[u8]) -> u16 {
-    bytes.iter().fold(u16::MAX, |crc, byte| {
-        (0..u8::BITS).fold(crc ^ u16::from(*byte), |crc, _| {
-            (crc >> 1) ^ if crc & 1 == 1 { CRC16_REFLECTED } else { 0 }
-        })
-    })
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordState {
@@ -87,7 +72,7 @@ impl SettingsHeader {
     #[must_use]
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         match *bytes {
-            [LAST_LOCATION, state, _, FORMAT_1, generation_high, generation_low, checksum_high, checksum_low] => {
+            [SETTINGS_LAST, state, _, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low] => {
                 Some(Self {
                     state: RecordState::of(state),
                     generation: u16::from_be_bytes([generation_high, generation_low]),
@@ -103,7 +88,7 @@ impl SettingsHeader {
         let [generation_high, generation_low] = self.generation.to_be_bytes();
         let [checksum_high, checksum_low] = self.checksum.to_be_bytes();
         [
-            LAST_LOCATION, self.state.code(), LOCKED, FORMAT_1,
+            SETTINGS_LAST, self.state.code(), LOCKED, FORMAT_VERSION,
             generation_high, generation_low, checksum_high, checksum_low,
         ]
     }

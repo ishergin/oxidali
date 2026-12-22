@@ -4,7 +4,7 @@ use dali2rust_button_core::settings::KEYS;
 use dali2rust_button_core::update::PAGE_BYTES;
 
 use crate::firmware;
-use crate::image::{Image, PUBLIC_KEY};
+use crate::image::Image;
 use crate::tag::{self, Tag, TagIo};
 
 const BANKS: usize = 2;
@@ -19,9 +19,6 @@ const OTHER_ADDRESS: u32 = 0x0801_9000;
 const STATE_LOW: u32 = 0x0808_0B80;
 const STATE_HIGH: u32 = 0x0808_1780;
 pub const SLOT_PAGES: usize = 736;
-
-const IMAGE_AUTHENTIC: u32 = 1;
-const IMAGE_REFUSED: u32 = 2;
 
 const IO_BUSY: u32 = 0;
 const IO_DONE: u32 = 1;
@@ -193,16 +190,6 @@ extern "C" fn flash_page_matches(page: u32, words: &[u32; PAGE_WORDS]) -> bool {
 #[no_mangle]
 extern "C" fn app_port_lights(duty: &[u8; KEYS]) {
     active(|chip| chip.lights = *duty);
-}
-
-#[no_mangle]
-extern "C" fn app_port_check_image(pages: u32) -> u32 {
-    if pages == 0 {
-        return IMAGE_REFUSED;
-    }
-    let authentic =
-        active(|chip| Image::authentic(&chip.slots[chip.physical(WRITE_BANK)], pages as usize, PUBLIC_KEY));
-    if authentic { IMAGE_AUTHENTIC } else { IMAGE_REFUSED }
 }
 
 #[no_mangle]

@@ -8,6 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dali2rust-button-record = { path = "../dali2rust-button-record" }
 dali2rust-contracts = { path = "../dali2rust-contracts" }
 dali2rust-dali-phy = { path = "../dali2rust-dali-phy" }
 dali2rust-platform = { path = "../dali2rust-platform" }

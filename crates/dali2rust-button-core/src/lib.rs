@@ -10,14 +10,18 @@ pub mod crc;
 pub mod device;
 pub mod encoder;
 pub mod event;
-pub mod fallback;
 pub mod feedback;
 pub mod frame;
 pub mod governor;
 mod instances;
+pub mod lamps;
 pub mod outbox;
-pub mod settings;
+#[cfg(test)]
+mod replacement;
+pub mod run;
 pub mod sha256;
 pub mod time;
 pub mod update;
 pub mod variables;
+
+pub use dali2rust_button_record::settings;

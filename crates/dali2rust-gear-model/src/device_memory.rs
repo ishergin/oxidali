@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
+use dali2rust_button_record::Settings;
 use dali2rust_domain::dali::db4b::{
     crc16, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD,
-    RECORD_LEN, SETTINGS_BANK,
+    SETTINGS_BANK,
 };
 
 const LAST_LOCATION: u8 = 0xFF;
@@ -35,7 +36,7 @@ impl DeviceMemory {
 
     #[must_use]
     pub fn of_button(button: &ButtonSpec) -> Self {
-        let mut record = [0u8; RECORD_LEN];
+        let mut record = *Settings::DEFAULT.bytes();
         record[PORT_MODE_AT] = button.port_mode;
         let header = SettingsHeader {
             state: RecordState::Applied,

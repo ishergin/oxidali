@@ -19,7 +19,7 @@ enum {
     DEBOUNCE_US = 20000, MAX_SHORT_US = 400000, KEY_SCAN_US = 64,
     EVENT_DEVICE_INSTANCE = 0x8000,
     EVENT_SHORT_PRESS = 2, SHORT_ADDRESS_SHIFT = 17, INSTANCE_SHIFT = 10,
-    BUS_FAILURE_US = 550000, QUIET_AFTER_POWER_US = 110000, ANSWER_LATEST_US = 12600, VIOLATION_US = 1600,
+    BUS_FAILURE_US = 550000, ANSWER_FOREIGN = -2, QUIET_AFTER_POWER_US = 110000, ANSWER_LATEST_US = 12600, VIOLATION_US = 1600,
     RETRY_MIN_US = 4100, RETRY_SPAN_US = 400, EDGE_AHEAD_US = 100000
 };
 
@@ -86,7 +86,7 @@ static void fetch_next(Board *b, uint32_t now) {
 }
 
 static void refresh_next(Board *b, uint32_t now) {
-    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM) fetch_next(b, now);
+    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM || b->tx.state == TX_RECHARGE) fetch_next(b, now);
 }
 
 static void report_outcome(Board *b, uint32_t now, bool sent, int32_t answer) {
@@ -114,7 +114,7 @@ static void process_command(Board *b, uint32_t end) {
     const Frame *frame = &b->rx.last;
     b->random += end;
     if (!b->random) b->random = 1;
-    take_answer(b, frame->bits == 8 ? (int32_t)frame->data : BUTTON_NO_REPLY);
+    take_answer(b, frame->bits == 8 ? (int32_t)frame->data : ANSWER_FOREIGN);
     int32_t reply = button_receive(&b->core, frame->data, frame->bits, b->rx.start, end, random_next(b));
     refresh_next(b, end);
     if (reply == BUTTON_NO_REPLY) return;
@@ -534,7 +534,8 @@ static void stopped(Board *b, uint32_t now) {
 #if DB4B_DEVICE_PROFILE
 static void answer_step(Board *b, uint32_t now) {
     if (!b->answered && (b->rx.active || !reached(now, b->tx.due))) return;
-    report_outcome(b, now, true, b->answered ? b->answer : BUTTON_NO_REPLY);
+    int32_t answer = b->answered ? b->answer : BUTTON_NO_REPLY;
+    report_outcome(b, now, answer != ANSWER_FOREIGN, answer);
 }
 
 static void violation_step(Board *b, uint32_t now) {
@@ -579,8 +580,10 @@ static void tx_step(Board *b, uint32_t now) {
         if (echo_matches(b, now) && reached(now, tx->due)) stopped(b, now);
         break;
     case TX_RECOVERY:
-        if (!b->raw || !b->high) tx->state = TX_IDLE;
-        else if (now - b->edge_at >= recovery_time(b)) {
+        if (!b->raw || !b->high) {
+            tx->settle = delay(b);
+            tx->state = TX_IDLE;
+        } else if (now - b->edge_at >= recovery_time(b)) {
             ++tx->recovered;
             tx_start(b, now);
         }
@@ -767,7 +770,7 @@ uint32_t board_deadline(const Board *b, uint32_t now) {
         uint32_t idle = tx->state == TX_RECOVERY ? recovery_time(b) : tx->settle;
         return sooner(now, next, b->raw ? b->edge_at + idle : now + BUS_RECHECK_US);
     }
-    next = sooner(now, next, tx->due);
+    if (tx->state != TX_ANSWER || !b->rx.active) next = sooner(now, next, tx->due);
     if ((tx->state == TX_BITS || tx->state == TX_STOP) && !reached(now, tx->check_at))
         next = sooner(now, next, tx->check_at);
     return next;

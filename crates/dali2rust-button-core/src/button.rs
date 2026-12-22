@@ -1,3 +1,5 @@
+pub use dali2rust_button_record::Gesture;
+
 use crate::time::{reached, Micros, Timer, MILLISECOND, SECOND};
 use crate::variables::{DOUBLE_MIN, Instance};
 
@@ -10,46 +12,30 @@ const T_DOUBLE: usize = 1;
 const T_REPEAT: usize = 2;
 const T_STUCK: usize = 3;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Gesture {
-    Released,
-    Pressed,
-    Short,
-    Double,
-    LongStart,
-    LongRepeat,
-    LongStop,
-    Free,
-    Stuck,
+// IEC 62386-301 Table 2
+#[must_use]
+pub const fn event_code(gesture: Gesture) -> u16 {
+    match gesture {
+        Gesture::Released => 0x00,
+        Gesture::Pressed => 0x01,
+        Gesture::Short => 0x02,
+        Gesture::Double => 0x05,
+        Gesture::LongStart => 0x09,
+        Gesture::LongRepeat => 0x0B,
+        Gesture::LongStop => 0x0C,
+        Gesture::Free => 0x0E,
+        Gesture::Stuck => 0x0F,
+    }
 }
 
-impl Gesture {
-    // IEC 62386-301 Table 2
-    #[must_use]
-    pub const fn event_code(self) -> u16 {
-        match self {
-            Self::Released => 0x00,
-            Self::Pressed => 0x01,
-            Self::Short => 0x02,
-            Self::Double => 0x05,
-            Self::LongStart => 0x09,
-            Self::LongRepeat => 0x0B,
-            Self::LongStop => 0x0C,
-            Self::Free => 0x0E,
-            Self::Stuck => 0x0F,
-        }
-    }
-
-    // IEC 62386-301 Table 4
-    #[must_use]
-    pub const fn passes(self, filter: u8) -> bool {
-        let bit = match self {
-            Self::Free | Self::Stuck => 7,
-            other => other as u8,
-        };
-        filter >> bit & 1 != 0
-    }
+// IEC 62386-301 Table 4
+#[must_use]
+pub const fn passes(gesture: Gesture, filter: u8) -> bool {
+    let bit = match gesture {
+        Gesture::Free | Gesture::Stuck => 7,
+        other => other as u8,
+    };
+    filter >> bit & 1 != 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +56,7 @@ impl KeyEvent {
     // IEC 62386-301 §9.4.5, §9.5.1
     #[must_use]
     pub fn messages(self, filter: u8) -> [Option<Gesture>; 2] {
-        let enabled = |gesture: &Gesture| gesture.passes(filter);
+        let enabled = |gesture: &Gesture| passes(*gesture, filter);
         let edge = self.edge.filter(enabled);
         let gesture = self.gesture.filter(enabled);
         match (self.edge, self.gesture) {
@@ -87,6 +73,7 @@ enum Hold {
     Pressed,
     Long,
     AfterDouble,
+    Turned,
     Stuck,
 }
 
@@ -135,6 +122,12 @@ impl Key {
         self.second_press.stop();
     }
 
+    pub fn turned(&mut self) {
+        if matches!(self.hold, Hold::Pressed | Hold::AfterDouble) {
+            self.hold = Hold::Turned;
+        }
+    }
+
     pub fn sample(
         &mut self, now: Micros, pressed: bool, config: &Instance, detect_double: bool,
     ) -> Option<KeyEvent> {
@@ -179,7 +172,7 @@ impl Key {
             Hold::Idle => return None,
             Hold::Stuck => Some(Gesture::Free),
             Hold::Long => Some(Gesture::LongStop),
-            Hold::AfterDouble => None,
+            Hold::AfterDouble | Hold::Turned => None,
             Hold::Pressed => match double_window(config, detect_double) {
                 0 => Some(Gesture::Short),
                 window => {

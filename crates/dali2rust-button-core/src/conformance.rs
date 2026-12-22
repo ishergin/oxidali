@@ -3,7 +3,7 @@ use crate::core::{Core, Stored};
 use crate::frame::Reply;
 use crate::outbox::Outcome;
 use crate::settings::{PortMode, Settings, SETTINGS_BYTES};
-use crate::time::{Micros, MILLISECOND, SECOND};
+use crate::time::{MILLISECOND, SECOND};
 use crate::variables::{FeedbackVariables, Instance, Variables};
 
 const YES: Option<u8> = Some(0xFF);
@@ -12,7 +12,6 @@ const DEVICE: u32 = 0xFF_FE00;
 const INSTANCE_2: u32 = 0xFF_0200;
 const ENCODER: u32 = 0xFF_0000;
 const INDICATOR_2: u32 = 0xFF_2200;
-const LOSS: Micros = 31 * SECOND;
 
 fn answers(bus: &mut Bus, target: u32, expected: &[(u32, Option<u8>)]) {
     for &(opcode, answer) in expected {
@@ -25,7 +24,7 @@ fn set(bus: &mut Bus, command: u32, value: u8) {
     bus.twice(command);
 }
 
-fn with_settings(change: impl FnOnce(&mut [u8; SETTINGS_BYTES])) -> Bus {
+pub(crate) fn with_settings(change: impl FnOnce(&mut [u8; SETTINGS_BYTES])) -> Bus {
     let mut bus = Bus::new();
     let mut bytes = *Settings::DEFAULT.bytes();
     change(&mut bytes);
@@ -216,25 +215,6 @@ fn a_record_with_an_impossible_variable_gives_way_to_factory_values() {
     assert_eq!(Variables::from_words(&words[..1], mode), None);
 }
 
-#[test]
-fn only_an_addressed_query_counts_as_supervision() {
-    let supervised = |frame: u32| {
-        let mut bus = with_settings(|bytes| (bytes[8 + 2 * 3], bytes[9 + 2 * 3]) = (5, 1));
-        set(&mut bus, 0xFF_FE14, 7);
-        for _ in 0..4 {
-            bus.now += LOSS / 4;
-            bus.send(frame);
-        }
-        bus.click(0) == [0x82_8002]
-    };
-    for query in [0x0F_FE30, 0x0F_FE4F, 0x0F_0080] {
-        assert!(supervised(query), "{query:06x}");
-    }
-    for other in [0x0F_FE20, 0x0F_FE50, 0x0F_0061, 0xFF_FE30, 0x11_FE30, 0x81_FE30] {
-        assert!(!supervised(other), "{other:06x}");
-    }
-}
-
 // IEC 62386-103 §11.10.21
 #[test]
 fn a_test_frame_is_repeated_as_asked() {
@@ -287,15 +267,15 @@ fn memory_bank_0_tells_the_identity() {
 fn memory_bank_2_takes_settings_and_one_commit() {
     let mut bus = Bus::new();
     let head = read_bank(&mut bus, 2, 10);
-    assert_eq!(head[..6], [0x83, 0, 0xFF, 1, 0, 0].map(Some));
+    assert_eq!(head[..6], [0xFB, 0, 0xFF, 2, 0, 0].map(Some));
     assert_eq!(head[8..], [0, 0].map(Some));
-    assert_eq!(write_bank(&mut bus, 0x12, &[10, 10]), [Reply::Byte(10); 2]);
+    assert_eq!(write_bank(&mut bus, 0x12, &[10, 1]), [10, 1].map(Reply::Byte));
     assert_eq!(bus.core.device.settings, Settings::DEFAULT);
     assert_eq!(write_bank(&mut bus, 0x08, &[0xA5]), [Reply::Byte(0xA5)]);
-    assert_eq!(bus.core.device.settings.loss_timeout(), 10 * SECOND);
-    assert_eq!(bus.core.device.settings.return_queries(), 10);
+    assert_eq!(bus.core.device.settings.controllers_group(), Some(10));
+    assert!(bus.core.device.settings.encoder_reversed());
     assert!(bus.core.unsaved().settings);
-    assert_eq!(read_bank(&mut bus, 2, 6)[..6], [0x83, 0, 0x55, 1, 0, 1].map(Some));
+    assert_eq!(read_bank(&mut bus, 2, 6)[..6], [0xFB, 0, 0x55, 2, 0, 1].map(Some));
 }
 
 #[test]
@@ -367,45 +347,6 @@ fn a_power_cycle_is_told_once_when_it_was_asked_for() {
     assert_eq!(bus.keys(0, 5_000), []);
 }
 
-// IEC 62386-102 Table 15
-#[test]
-fn every_action_sends_its_lamp_command() {
-    let actions = [(1, 0, 0x8700), (2, 0, 0x8705), (3, 0, 0x8706), (4, 15, 0x871F), (5, 254, 0x86FE), (5, 0, 0x8600),
-        (6, 0, 0x8705), (6, 80, 0x8650), (6, 255, 0x870A), (7, 0, 0x8708), (8, 0, 0x8702)];
-    for (verb, argument, frame) in actions {
-        let mut bus = with_settings(|bytes| bytes[14..17].copy_from_slice(&[0x43, verb, argument]));
-        bus.now += LOSS;
-        assert_eq!(bus.click(0), [frame, 0x82_8002], "verb {verb} {argument}");
-    }
-    for (target, frame) in [(0x3F, 0x7F00), (0x4F, 0x9F00), (0xFF, 0xFF00)] {
-        let mut bus = with_settings(|bytes| bytes[14..17].copy_from_slice(&[target, 1, 0]));
-        bus.now += LOSS;
-        assert_eq!(bus.click(0)[0], frame);
-    }
-}
-
-#[test]
-fn a_toggle_alternates_from_what_the_button_last_commanded() {
-    let mut bus = with_settings(|bytes| bytes[14..17].copy_from_slice(&[0x43, 6, 80]));
-    bus.now += LOSS;
-    let frames: Vec<u32> = (0..3).map(|_| bus.click(0)[0]).collect();
-    assert_eq!(frames, [0x8650, 0x8700, 0x8650]);
-}
-
-#[test]
-fn the_level_check_belongs_to_its_instance_and_to_toggles() {
-    let mut bus = with_settings(|bytes| {
-        bytes[4] = 0b0010;
-        bytes[14..17].copy_from_slice(&[0x05, 6, 0]);
-        bytes[41..44].copy_from_slice(&[0x05, 6, 0]);
-        bytes[47..50].copy_from_slice(&[0x05, 7, 0]);
-    });
-    bus.now += LOSS;
-    assert_eq!(bus.click(1), [0x0BA0, 0x0B05, 0x82_8402]);
-    assert_eq!(bus.click(0), [0x0B00, 0x82_8002]);
-    assert_eq!(bus.keys(2, 560), [0x0B08, 0x82_8409]);
-}
-
 // IEC 62386-103 §11.10.4
 #[test]
 fn a_random_address_never_equals_the_mask() {
@@ -452,48 +393,6 @@ fn an_encoder_reports_on_time_after_any_time_disabled() {
     }
     bus.twice(ENCODER | 0x62);
     assert_eq!(bus.keys(0, 11_000).len(), 1);
-}
-
-// IEC 62386-103 §9.9.1
-#[test]
-fn a_lamp_command_that_still_waits_is_dropped_with_its_right_to_drive() {
-    let queued = || {
-        let mut bus = with_settings(|bytes| bytes[14..17].copy_from_slice(&[0x05, 1, 0]));
-        bus.keys(0, 40);
-        bus.now += LOSS;
-        for pressed in [1_u8, 0] {
-            for _ in 0..20 {
-                bus.now += 4 * MILLISECOND;
-                bus.core.inputs(bus.now, pressed);
-            }
-        }
-        bus
-    };
-    let mut bus = queued();
-    assert_eq!(bus.core.next(bus.now).map(|sent| sent.data), Some(0x0B00));
-    let mut bus = queued();
-    bus.twice(DEVICE | 0x17);
-    assert_eq!(bus.core.next(bus.now).map(|sent| sent.data), Some(0x82_8002));
-}
-
-// IEC 62386-301 §9.5.1
-#[test]
-fn a_double_press_action_changes_no_event_while_a_controller_is_heard() {
-    let clicks = |bus: &mut Bus| {
-        let mut sent = bus.keys(0, 40);
-        for _ in 0..2 {
-            sent.extend(bus.keys(1, 100));
-            sent.extend(bus.keys(0, 80));
-        }
-        sent.extend(bus.keys(0, 600));
-        sent
-    };
-    let mapped = |bytes: &mut [u8; SETTINGS_BYTES]| bytes[17..20].copy_from_slice(&[0x05, 2, 0]);
-    let mut bus = with_settings(mapped);
-    assert_eq!(clicks(&mut bus), [0x82_8002; 2]);
-    let mut bus = with_settings(mapped);
-    bus.now += LOSS;
-    assert_eq!(clicks(&mut bus), [0x0B05]);
 }
 
 #[test]
@@ -557,14 +456,30 @@ fn a_test_frame_in_a_transaction_follows_itself_first() {
     }
 }
 
-fn turn(bus: &mut Bus) -> Vec<u32> {
+// IEC 62386-103 §11.10.21
+#[test]
+fn foreign_frames_break_only_test_frames_of_one_transaction() {
+    for (control, expected) in [(0x1D, 4), (0x5D, 20)] {
+        let mut bus = Bus::new();
+        bus.send(0xC1_3300 | control);
+        let mut sent = 0;
+        while bus.core.next(bus.now).is_some() && sent < 50 {
+            bus.core.transmitted(bus.now, Outcome::Sent(Reply::None));
+            sent += 1;
+            bus.send(0xFF_FE30);
+        }
+        assert_eq!(sent, expected, "{control:02x}");
+    }
+}
+
+pub(crate) fn turn(bus: &mut Bus) -> Vec<u32> {
     [0b01, 0b11, 0b10, 0b00].into_iter().flat_map(|contacts| bus.keys(contacts, 8)).collect()
 }
 
 #[test]
 fn a_reversed_encoder_counts_the_other_way() {
     let position = |flags: u8| {
-        let mut bus = with_settings(|bytes| (bytes[0], bytes[5]) = (1, flags));
+        let mut bus = with_settings(|bytes| (bytes[0], bytes[3]) = (1, flags));
         bus.keys(0, 40);
         turn(&mut bus);
         bus.keys(0, 200);
@@ -586,19 +501,6 @@ fn a_turn_is_forgotten_with_the_bus() {
     }
     bus.core.bus_down();
     assert_eq!(bus.keys(0, 400), []);
-}
-
-#[test]
-fn the_dimmest_level_counts_as_on() {
-    let mut bus = with_settings(|bytes| {
-        bytes[14..17].copy_from_slice(&[0x43, 6, 1]);
-        bytes[41..44].copy_from_slice(&[0x43, 3, 0]);
-    });
-    bus.now += LOSS;
-    assert_eq!(bus.click(0)[0], 0x8601);
-    assert_eq!(bus.click(0)[0], 0x8700);
-    assert_eq!(bus.click(1)[0], 0x8706);
-    assert_eq!(bus.click(0)[0], 0x8700);
 }
 
 // IEC 62386-103 §9.9.3
@@ -657,27 +559,9 @@ fn a_power_cycle_does_not_forget_what_is_not_saved() {
 
 #[test]
 fn settings_from_a_phone_are_seen_in_the_memory_bank() {
-    let mut bus = with_settings(|bytes| bytes[2] = 45);
+    let mut bus = with_settings(|bytes| bytes[2] = 9);
     let bank = read_bank(&mut bus, 2, 0x13);
-    assert_eq!([bank[4], bank[5], bank[0x12]], [Some(0), Some(1), Some(45)]);
-}
-
-#[test]
-fn the_reserved_setting_stays_zero() {
-    let mut bytes = *Settings::DEFAULT.bytes();
-    bytes[7] = 1;
-    assert!(!Bus::new().core.offer_settings(&bytes, 0));
-}
-
-#[test]
-fn a_lamp_dimmed_up_from_dark_counts_as_on() {
-    let mut bus = with_settings(|bytes| {
-        bytes[14..17].copy_from_slice(&[0x43, 7, 0]);
-        bytes[41..44].copy_from_slice(&[0x43, 6, 0]);
-    });
-    bus.now += LOSS;
-    assert_eq!(bus.click(0)[0], 0x8708);
-    assert_eq!(bus.click(1)[0], 0x8700);
+    assert_eq!([bank[4], bank[5], bank[0x12]], [Some(0), Some(1), Some(9)]);
 }
 
 // IEC 62386-301 Table 6, §9.6
@@ -732,7 +616,7 @@ fn reserved_addresses_reach_nobody() {
 
 #[test]
 fn a_write_recentres_the_encoder() {
-    let mut bus = with_settings(|bytes| (bytes[0], bytes[6]) = (1, 1));
+    let mut bus = with_settings(|bytes| (bytes[0], bytes[4]) = (1, 1));
     bus.keys(0, 40);
     turn(&mut bus);
     bus.keys(0, 200);
@@ -740,15 +624,4 @@ fn a_write_recentres_the_encoder() {
     write_bank(&mut bus, 9, &[1]);
     bus.keys(0, 40);
     assert_eq!(bus.send(ENCODER | 0x8C), Reply::Byte(0x80));
-}
-
-#[test]
-fn a_lamp_sent_to_its_maximum_counts_as_on() {
-    let mut bus = with_settings(|bytes| {
-        bytes[14..17].copy_from_slice(&[0x43, 2, 0]);
-        bytes[41..44].copy_from_slice(&[0x43, 6, 0]);
-    });
-    bus.now += LOSS;
-    assert_eq!(bus.click(0)[0], 0x8705);
-    assert_eq!(bus.click(1)[0], 0x8700);
 }

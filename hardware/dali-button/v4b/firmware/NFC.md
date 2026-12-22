@@ -48,14 +48,14 @@ The tag needs two provisioning steps before a phone may change anything.
 1. Run the provisioning image with `NFC_PROVISION=1 NFC_PASSWORD=<16 hexadecimal digits>`. After the text it opens an I²C configuration session with that password, which is all zeros on a factory tag. It ends area 1 behind the text, allows RF writes to area 2 only after RF password 1, enables the mailbox and the GPO events, and locks the configuration against RF. `NFC_LOCKED` means a wrong password. `NFC_OCCUPIED` means a foreign area layout, which stays as it is.
 2. Set RF password 1 over RF with a phone. It is also all zeros on a factory tag, and I²C cannot change it. Until this is done anybody with the factory password can write the settings.
 
-The `device` image reads the configuration and refuses settings and update requests from a tag that lacks step 1. It cannot detect a missing step 2. The mailbox has no password of its own; a firmware image is protected by its signature.
+The `device` image reads the configuration and refuses settings and update requests from a tag that lacks step 1. It cannot detect a missing step 2. The mailbox has no password of its own and opens only after a request in area 2. An image is not signed: the CRCs and the version fields find damage and a wrong product, not a stranger. Whoever knows RF password 1, holds a phone at an open mailbox or sends frames on the bus can replace the firmware.
 
 | Address | Record | Written by | Content |
 | --- | --- | --- | --- |
 | `0x0000` | NDEF text | Provisioning | Device information |
-| `0x0200` | `DB4S`, 116 bytes | Phone | The settings bytes of bank 2, `0x10`–`0x83` |
-| `0x0280` | `DB4U`, empty | Phone | Opens the mailbox for an update |
-| `0x0290` | `DB4R` | Button | What became of the last request |
+| `0x0200` | `DB4S`, 236 bytes | Phone | The settings bytes of bank 2, `0x10`–`0xFB` |
+| `0x0300` | `DB4U`, empty | Phone | Opens the mailbox for an update |
+| `0x0310` | `DB4R` | Button | What became of the last request |
 
 A phone record has four magic bytes, version 1, the body length, a two-byte generation, the body and a CRC-16 over everything before it. A new generation marks a new request. `DB4R` holds the last settings generation at offset 6, the last request generation at 10 and their verdicts at 12 and 13: 0 none, 1 accepted, 2 refused, 3 unprotected tag. Bit 7 of the second verdict tells that the tag is protected. Accepted settings are already in the button's EEPROM.
 

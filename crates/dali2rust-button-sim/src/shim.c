@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include "boot_app.h"
 #include "button_nfc.h"
+#include "image.h"
 #include "store.h"
 
 #define NFC_STORAGE static _Thread_local
@@ -56,6 +57,11 @@ uint32_t sim_service(ButtonApp *app, Board *b, const AppPower *power, uint32_t n
     next = button_nfc_service(app, b, power, button_app_service(app, b, power, next));
     *(NfcTag *)(app + 1) = tag;
     return next;
+}
+
+AppImage app_port_check_image(uint32_t pages) {
+    if (!pages) return APP_IMAGE_REFUSED;
+    return image_check(sim_memory(BOOT_OTHER_ADDRESS), pages) == IMAGE_INTACT ? APP_IMAGE_INTACT : APP_IMAGE_REFUSED;
 }
 
 uint32_t app_port_now(void) { return service_time; }

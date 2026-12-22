@@ -5,9 +5,9 @@
 #include <stdint.h>
 
 enum {
-    BUTTON_CORE_WORDS = 320, BUTTON_VARIABLE_WORDS = 13, BUTTON_SETTING_WORDS = 30, BUTTON_LIGHTS = 4,
+    BUTTON_CORE_WORDS = 412, BUTTON_VARIABLE_WORDS = 13, BUTTON_SETTING_WORDS = 60, BUTTON_LIGHTS = 4,
     BUTTON_NO_REPLY = -1, BUTTON_VIOLATION = 256,
-    BUTTON_SETTINGS_BYTES = 116, BUTTON_PAGE_WORDS = 32, BUTTON_DIGEST_BYTES = 32,
+    BUTTON_SETTINGS_BYTES = 236, BUTTON_PAGE_WORDS = 32,
     BUTTON_UID_WORDS = 3, BUTTON_SERIAL_BYTES = 8,
     BUTTON_KEEP_RUNNING = 0, BUTTON_RESTART_SAME = 1, BUTTON_RESTART_NEW = 2,
     BUTTON_UPDATE_NONE = 0, BUTTON_UPDATE_RECEIVING = 1, BUTTON_UPDATE_STORING = 2,
@@ -43,9 +43,8 @@ uint32_t button_update_progress(ButtonCore *core);
 bool button_page(ButtonCore *core, uint32_t *index, uint32_t data[BUTTON_PAGE_WORDS]);
 void button_page_done(ButtonCore *core, uint32_t index, bool written);
 uint32_t button_pages_to_check(ButtonCore *core);
-void button_checked(ButtonCore *core, bool authentic);
+void button_checked(ButtonCore *core, bool intact);
 uint32_t button_restart(ButtonCore *core);
-void button_sha256(const uint8_t *message, uint32_t length, uint8_t digest[BUTTON_DIGEST_BYTES]);
 void button_serial(const uint32_t uid[BUTTON_UID_WORDS], uint8_t serial[BUTTON_SERIAL_BYTES]);
 
 #endif

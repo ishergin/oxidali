@@ -1,5 +1,6 @@
+use dali2rust_button_record::bank::crc16;
+
 use crate::banks::Identity;
-use crate::crc::crc16;
 use crate::frame::{Received, Reply, SendTwice, FORWARD_32};
 use crate::variables::MASK;
 
@@ -49,7 +50,7 @@ pub enum Progress {
 enum Verdict {
     Unknown,
     Wanted,
-    Authentic,
+    Intact,
     Refused,
 }
 
@@ -124,7 +125,7 @@ impl Update {
             }
             0x01 if twice && self.restart_enabled => {
                 self.restart_enabled = false;
-                let new = matches!(self.verdict, Verdict::Wanted | Verdict::Authentic);
+                let new = matches!(self.verdict, Verdict::Wanted | Verdict::Intact);
                 self.restart = if new { Restart::NewImage } else { Restart::SameImage };
                 Reply::None
             }
@@ -281,7 +282,7 @@ impl Update {
             (true, false, _) => Progress::Receiving,
             (true, true, _) => Progress::Storing,
             (false, _, Verdict::Wanted) => Progress::Checking,
-            (false, _, Verdict::Authentic) => Progress::Ready,
+            (false, _, Verdict::Intact) => Progress::Ready,
             _ => Progress::None,
         }
     }
@@ -312,9 +313,9 @@ impl Update {
         (self.verdict == Verdict::Wanted && self.pending.is_none()).then_some(self.total)
     }
 
-    pub fn checked(&mut self, authentic: bool) {
+    pub fn checked(&mut self, intact: bool) {
         if self.verdict == Verdict::Wanted {
-            self.verdict = if authentic { Verdict::Authentic } else { Verdict::Refused };
+            self.verdict = if intact { Verdict::Intact } else { Verdict::Refused };
         }
         if self.verdict == Verdict::Refused {
             self.programmed = [0; BITMAP_WORDS];
@@ -453,7 +454,7 @@ mod tests {
         assert_eq!(bench.twice(FINISH), Reply::None);
         assert_eq!(bench.send(RUNNING), Reply::None);
         bench.twice(RESTART);
-        assert_eq!(bench.update.restart(), Restart::None, "not before the signature is checked");
+        assert_eq!(bench.update.restart(), Restart::None, "not before the image is checked");
         assert_eq!(bench.update.pages_to_check(), Some(2));
         bench.update.checked(true);
         assert_eq!(bench.update.restart(), Restart::NewImage);
@@ -476,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_signature_restarts_the_running_image() {
+    fn a_refused_image_restarts_the_running_one() {
         let mut bench = Bench::started(1);
         bench.block(1, &data(1, 1, KEY));
         bench.write();

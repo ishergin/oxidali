@@ -1,26 +1,20 @@
-use crate::crc::crc16;
-use crate::settings::{Settings, FORMAT_VERSION, SETTINGS_BYTES};
+use dali2rust_button_record::bank::{
+    crc16, Stage, COMMIT, COMMIT_AT, CRC_AT, FORMAT_AT, FORMAT_VERSION, GENERATION_AT, LOCKED, LOCK_AT, RECENTRE_AT,
+    SETTINGS_AT, SETTINGS_LAST, STATE_AT, UNLOCKED,
+};
+pub use dali2rust_button_record::bank::SETTINGS_BANK;
+
+use crate::settings::{Settings, SETTINGS_BYTES};
 use crate::sha256::sha256;
 
-pub const SETTINGS_BANK: u8 = 2;
 pub const UID_BYTES: usize = 12;
 pub const SERIAL_BYTES: usize = 8;
 const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
-const UNLOCKED: u8 = 0x55;
-const LOCKED: u8 = 0xFF;
-const COMMIT: u8 = 0xA5;
 
 const LAST_BANK_LOCATION: u8 = 0x02;
 const IDENTITY_LAST: u8 = 0x1A;
 const VERSION_2_0: u8 = 0x08;
 const NOT_IMPLEMENTED: u8 = 0xFF;
-
-const STATE_AT: u8 = 0x01;
-const LOCK_AT: u8 = 0x02;
-const COMMIT_AT: u8 = 0x08;
-const RECENTRE_AT: u8 = 0x09;
-const SETTINGS_AT: u8 = 0x10;
-const SETTINGS_LAST: u8 = SETTINGS_AT + SETTINGS_BYTES as u8 - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {
@@ -61,19 +55,11 @@ pub fn identity_byte(identity: &Identity, location: u8) -> Option<u8> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-enum Stage {
-    Applied = 0,
-    Staged = 1,
-    Refused = 2,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BankWrite {
     Refused,
     Stored,
     Recentre,
-    Commit(Settings),
+    Commit,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,9 +88,9 @@ impl SettingsBank {
             0x00 => SETTINGS_LAST,
             STATE_AT | COMMIT_AT => self.stage as u8,
             LOCK_AT => self.lock,
-            0x03 => FORMAT_VERSION,
-            0x04..=0x05 => word(self.generation, 0x04),
-            0x06..=0x07 => word(crc16(active.bytes()), 0x06),
+            FORMAT_AT => FORMAT_VERSION,
+            GENERATION_AT..=0x05 => word(self.generation, GENERATION_AT),
+            CRC_AT..=0x07 => word(crc16(active.bytes()), CRC_AT),
             RECENTRE_AT => 0,
             SETTINGS_AT..=SETTINGS_LAST => self.staged[usize::from(location - SETTINGS_AT)],
             _ => return None,
@@ -121,7 +107,7 @@ impl SettingsBank {
         }
         match location {
             RECENTRE_AT => BankWrite::Recentre,
-            COMMIT_AT if value == COMMIT => self.commit(),
+            COMMIT_AT if value == COMMIT => BankWrite::Commit,
             SETTINGS_AT..=SETTINGS_LAST => {
                 self.staged[usize::from(location - SETTINGS_AT)] = value;
                 self.stage = Stage::Staged;
@@ -131,17 +117,13 @@ impl SettingsBank {
         }
     }
 
-    fn commit(&mut self) -> BankWrite {
-        match Settings::parse(&self.staged) {
-            Some(settings) => {
-                self.applied(&settings);
-                BankWrite::Commit(settings)
-            }
-            None => {
-                self.stage = Stage::Refused;
-                BankWrite::Stored
-            }
+    pub fn commit(&mut self) -> Option<Settings> {
+        let settings = Settings::parse(&self.staged).ok();
+        match &settings {
+            Some(settings) => self.applied(settings),
+            None => self.stage = Stage::Refused,
         }
+        settings
     }
 
     pub fn applied(&mut self, settings: &Settings) {
@@ -160,7 +142,7 @@ mod tests {
     use super::*;
 
     const MODE_AT: u8 = SETTINGS_AT;
-    const TIMEOUT_AT: u8 = SETTINGS_AT + 2;
+    const GROUP_AT: u8 = SETTINGS_AT + 2;
 
     fn bank() -> SettingsBank {
         SettingsBank::new(&Settings::DEFAULT, 7)
@@ -192,7 +174,8 @@ mod tests {
         bank.write(LOCK_AT, UNLOCKED);
         bank.write(MODE_AT, 1);
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(1));
-        assert!(matches!(bank.write(COMMIT_AT, COMMIT), BankWrite::Commit(s) if s.port_mode().has_encoder()));
+        assert_eq!(bank.write(COMMIT_AT, COMMIT), BankWrite::Commit);
+        assert!(bank.commit().is_some_and(|settings| settings.port_mode().has_encoder()));
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(0));
         assert_eq!(bank.generation, 8);
     }
@@ -201,8 +184,9 @@ mod tests {
     fn an_invalid_commit_changes_nothing_and_says_so() {
         let mut bank = bank();
         bank.write(LOCK_AT, UNLOCKED);
-        bank.write(TIMEOUT_AT, 0);
-        assert_eq!(bank.write(COMMIT_AT, COMMIT), BankWrite::Stored);
+        bank.write(GROUP_AT, 32);
+        assert_eq!(bank.write(COMMIT_AT, COMMIT), BankWrite::Commit);
+        assert_eq!(bank.commit(), None);
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(2));
         assert_eq!(bank.generation, 7);
     }
@@ -211,6 +195,6 @@ mod tests {
     fn locations_outside_the_map_do_not_exist() {
         assert_eq!(bank().read(&Settings::DEFAULT, 0x0A), None);
         assert_eq!(bank().read(&Settings::DEFAULT, SETTINGS_LAST + 1), None);
-        assert_eq!(bank().read(&Settings::DEFAULT, 0), Some(0x83));
+        assert_eq!(bank().read(&Settings::DEFAULT, 0), Some(0xFB));
     }
 }

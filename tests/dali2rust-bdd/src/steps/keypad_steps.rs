@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
+use dali2rust_button_record::bank::{crc16, FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_BANK, SETTINGS_LAST};
+use dali2rust_button_record::{Settings, SETTINGS_BYTES};
 use dali2rust_domain::dali::dev103::{
     Device103Address, Device103Command, Instance103Command, InstanceAddress, Special103Command,
 };
@@ -23,7 +25,6 @@ const STATUS_APPLICATION_ACTIVE: u8 = 0x08;
 const STATUS_CLEAR: u8 = 0x00;
 
 const IDENTITY_BANK: u8 = 0;
-const SETTINGS_BANK: u8 = 2;
 const IDENTITY_LAST: u8 = 0x1A;
 const LAST_BANK_AT: usize = 0x02;
 const GTIN_AT: usize = 0x03;
@@ -32,26 +33,8 @@ const FIRMWARE: [u8; 2] = [1, 2];
 const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
 const HARDWARE: [u8; 2] = [4, 1];
 
-const SETTINGS_BYTES: usize = 116;
-const SETTINGS_AT: usize = 0x10;
-const SETTINGS_LAST: u8 = 0x83;
 const FOREIGN_LAST: u8 = 0x1F;
-const LOCKED: u8 = 0xFF;
-const FORMAT_VERSION: u8 = 1;
 const GENERATION: u16 = 7;
-const TRANSITIONS_BYTE: usize = 6;
-const DEFAULT_TRANSITIONS: u8 = 4;
-
-const CRC16_REFLECTED: u16 = 0xA001;
-
-// IEC 62386-105 Annex B
-fn crc16(bytes: &[u8]) -> u16 {
-    bytes.iter().fold(u16::MAX, |crc, byte| {
-        (0..8).fold(crc ^ u16::from(*byte), |crc, _| {
-            (crc >> 1) ^ if crc & 1 == 1 { CRC16_REFLECTED } else { 0 }
-        })
-    })
-}
 
 fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
     let mut locations = vec![None; usize::from(IDENTITY_LAST) + 1];
@@ -64,12 +47,6 @@ fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
     locations
 }
 
-fn settings_record() -> [u8; SETTINGS_BYTES] {
-    let mut record = [0; SETTINGS_BYTES];
-    record[TRANSITIONS_BYTE] = DEFAULT_TRANSITIONS;
-    record
-}
-
 fn settings_bank(record: &[u8; SETTINGS_BYTES], last_location: u8) -> Vec<Option<u8>> {
     let [generation_high, generation_low] = GENERATION.to_be_bytes();
     let [checksum_high, checksum_low] = crc16(record).to_be_bytes();
@@ -77,7 +54,7 @@ fn settings_bank(record: &[u8; SETTINGS_BYTES], last_location: u8) -> Vec<Option
         last_location, 0, LOCKED, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low, 0, 0,
     ];
     let mut locations: Vec<Option<u8>> = header.into_iter().map(Some).collect();
-    locations.resize(SETTINGS_AT, None);
+    locations.resize(usize::from(SETTINGS_AT), None);
     locations.extend(record.iter().copied().map(Some));
     locations
 }
@@ -108,7 +85,7 @@ pub struct Keypad {
 
 impl Keypad {
     fn factory(short: u8) -> Self {
-        Self { short, status: STATUS_APPLICATION_ACTIVE, record: settings_record(), settings_last: SETTINGS_LAST }
+        Self { short, status: STATUS_APPLICATION_ACTIVE, record: *Settings::DEFAULT.bytes(), settings_last: SETTINGS_LAST }
     }
 
     pub fn answer_on(&self, mock: &MockDaliTransport) {

@@ -53,6 +53,8 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-dali-codec` — Manchester codec, in task context.
 - `dali2rust-gear-model` — stateful fake control gear and Part 103 devices for the host
   simulator, host tests and `tools/dali-gear-sim`; never linked into the firmware image.
+- `dali2rust-button-record` — the settings record of that button, shared by the button and the
+  controller; `no_std`.
 - `dali2rust-button-core` — logic of the bus-powered DALI button above its link layer;
   `no_std`, never linked into the controller's image.
 - `dali2rust-button-ffi` — its C boundary for `hardware/dali-button/v4b/firmware`.
