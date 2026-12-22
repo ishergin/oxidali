@@ -355,7 +355,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
 - A button's settings record sits in the same slice as a copy of the bytes last read, at
   its tail, so an image from before the copy reads its slice and an older slice keeps its
   buttons. It follows the serial number: the same button keeps it over a scan, takes it to
-  another address, and another button at the address starts without one. The registry takes
+  another address, and another button at the address starts without one; the displaced copy
+  waits in memory for its button, so two that swapped addresses keep theirs. The registry takes
   a record only whole, from chunks of one correlation id whose checksum fits, and an
   unchanged reading moves the time in memory and writes no flash. A stored record that no
   longer parses counts as unread. The slot holds a copy for every input device one

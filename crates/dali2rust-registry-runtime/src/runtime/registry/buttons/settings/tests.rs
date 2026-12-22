@@ -126,6 +126,21 @@ fn the_settings_follow_the_serial_number_and_not_the_address() {
 }
 
 #[test]
+fn two_buttons_that_swapped_addresses_keep_their_settings() {
+    let store = store_with_a_button(OLD);
+    scanned(&store, NEW);
+    store.apply_button_read(NEW, Some(button(9)));
+    let (first, second) = (record(1), record(2));
+    read(&store, OLD, &first, 7, NOW_MS);
+    read(&store, NEW, &second, 7, NOW_MS);
+    let settings = |key| copy_at(&store, key).map(|copy| copy.settings);
+    store.apply_button_read(OLD, Some(button(9)));
+    assert_eq!((settings(OLD), settings(NEW)), (Some(second), None));
+    store.apply_button_read(NEW, Some(button(8)));
+    assert_eq!((settings(OLD), settings(NEW)), (Some(second), Some(first)));
+}
+
+#[test]
 fn a_restart_and_a_standby_keep_the_settings() {
     let slices = ProbeStore::default();
     let store = store_with_a_button(OLD);

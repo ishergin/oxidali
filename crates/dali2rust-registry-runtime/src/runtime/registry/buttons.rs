@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
-use dali2rust_domain::dali::db4b::{port_mode_code, port_mode_from};
+use dali2rust_domain::dali::db4b::{port_mode_code, port_mode_from, ButtonSerial};
 use dali2rust_domain::dali::dev103::MAX_DEVICE_GROUP;
 use dali2rust_domain::registry::ButtonSettingsCopy;
 use dali2rust_platform::slice_store::StoreError;
@@ -25,6 +25,7 @@ pub(crate) struct Buttons {
     held: BTreeMap<DeviceKey, HeldButton>,
     segments: [Segment; MAX_DIRTY_ADAPTERS],
     joined_groups: u32,
+    displaced: BTreeMap<ButtonSerial, Box<ButtonSettingsCopy>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,10 +51,21 @@ impl Buttons {
         if known.as_ref().is_none_or(|button| button.readout != readout) {
             changed.push(key);
         }
-        let stayed = known.filter(|button| button.readout.identity.serial == readout.identity.serial);
-        let settings = stayed.and_then(|button| button.settings).or(moved);
+        let stayed = known.and_then(|button| self.settings_at_home(button, &readout.identity));
+        let settings = stayed.or(moved).or(self.displaced.remove(&readout.identity.serial));
         self.held.insert(key, HeldButton { readout, heard, settings });
         changed
+    }
+
+    fn settings_at_home(&mut self, known: HeldButton, found: &ButtonIdentity) -> Option<Box<ButtonSettingsCopy>> {
+        let serial = known.readout.identity.serial;
+        if serial == found.serial {
+            return known.settings;
+        }
+        if self.displaced.len() < MAX_STORED_SETTINGS {
+            self.displaced.extend(known.settings.map(|settings| (serial, settings)));
+        }
+        None
     }
 
     fn leave_other_addresses(
@@ -146,7 +158,7 @@ fn stored_buttons(slice: &PersistableButtonsSlice) -> Option<Buttons> {
     }
     let segments = stored_segments(&slice.controllers_groups)?;
     let fits = held.len() <= MAX_STORED_BUTTONS && slice.settings.len() <= MAX_STORED_SETTINGS;
-    let mut buttons = fits.then_some(Buttons { held, segments, joined_groups: 0 })?;
+    let mut buttons = fits.then_some(Buttons { held, segments, ..Buttons::default() })?;
     buttons.take_stored_settings(&slice.settings);
     Some(buttons)
 }
