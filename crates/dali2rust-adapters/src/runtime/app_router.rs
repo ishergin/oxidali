@@ -814,7 +814,7 @@ fn wire_input_device_actions(
         .fold(builder, |builder, (route, kind)| builder.with_handler(*route, action(*kind)))
 }
 
-const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 11] = [
+const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 13] = [
     (RouteKey::InputDevicesScan, InputDeviceAction::Scan),
     (RouteKey::InputDevicesCommission, InputDeviceAction::Commission),
     (RouteKey::InputDeviceIdentify, InputDeviceAction::Identify),
@@ -826,6 +826,8 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 11] = [
     (RouteKey::InputDevicePatch, InputDeviceAction::PatchMetadata),
     (RouteKey::InputDeviceDelete, InputDeviceAction::Forget),
     (RouteKey::InputDeviceButtonSettingsRefresh, InputDeviceAction::RefreshButtonSettings),
+    (RouteKey::InputDeviceButtonSettingsPut, InputDeviceAction::WriteButtonSettings),
+    (RouteKey::InputDeviceEventSetup, InputDeviceAction::SetUpEvents),
 ];
 
 pub(crate) struct RulesHttpDeps {

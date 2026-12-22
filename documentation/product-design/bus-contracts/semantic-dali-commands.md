@@ -192,6 +192,9 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ArbitrationProbeCommand` | Широковещательный `QUERY APPLICATION CONTROLLER ENABLED` (DiiA 351 §7) на приоритете 5; проходит гейт пассивного контроллера | никогда |
 | `Dali103ButtonStatusReadCommand` | `QUERY DEVICE STATUS` кнопке DB4B на приоритете 5; с `find_controllers_group` сначала ищет группу устройств без единого устройства, от 31 вниз, по две тишины на группу; отказ без вердикта — только подтверждение | по кадру |
 | `Dali103ButtonSettingsReadCommand` | Настройки кнопки DB4B из банка 2: заголовок, запись, снова заголовок; заголовки и CRC обязаны сойтись, иначе чтение повторяется. Известная реестру запись не перечитывается | по кадру |
+| `Dali103ButtonSettingsStageCommand` | Часть новой записи настроек; `DaliWorker` держит части одного `correlation_id`, на провод ничего не уходит | — |
+| `Dali103ButtonSettingsWriteCommand` | Пишет собранную запись в банк 2: сверка поколения с `base_generation`, замок, изменившиеся байты, фиксация, доказательство по заголовку, замок; при смене режима порта — перечисление инстансов и схема событий 2 | по шагу, между единицами записи |
+| `Dali103EventSetupCommand` | Перечисляет инстансы одного устройства и ставит схему событий 2 тем, у кого другая; каждая доказана readback'ом | по шагу |
 | `Dali103HandoverCommand` | Пара `ENABLE APPLICATION CONTROLLER` пиру и `QUERY APPLICATION CONTROLLER ENABLED` по его адресу одной транзакцией, затем собственный уход в пассив, только после чистого ответа; коллизия на вопросе повторяет только вопрос; направление одно (103 §9.9.1) | никогда |
 | `Dali103TestFrameCommand` | `SEND TESTFRAME` чужого контроллера (103 §11.10.21): кадр из DTR0–DTR2 на приоритете `PPP`, повторы `RR`, при `T` — в транзакции; проходит гейт пассивного контроллера, не проходит quiescent; REST-двери нет | никогда |
 | `Dali103PowerNotificationCommand` | `POWER NOTIFICATION` после загрузки ([ADR-030](../../architecture/decisions/ADR-030-controller-as-a-part-103-bus-unit.md)): несёт адрес и группы блока, кадр по Табл. 7 строит `DaliWorker`; проходит гейт пассивного контроллера, не проходит quiescent; REST-двери нет | никогда |
@@ -227,4 +230,6 @@ min/max — только когда ответы так и не устоялис
 | Part 103 | прогресс скана, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, сигнал операции | реестр устройств ввода |
 | `Dali103ButtonStatusReadCommand` | `Dali103ButtonStatusReadEvent` | реестр: присутствие кнопки и группа контроллеров; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsReadCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, сигнал операции | реестр: копия записи; поллер: слот вопроса и срок следующего |
+| `Dali103ButtonSettingsWriteCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, `Dali103InstanceConfiguredEvent` при смене режима порта, сигнал операции | реестр: копия записи и состав инстансов |
+| `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |
 | арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent` | воркер арбитража |

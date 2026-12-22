@@ -25,7 +25,6 @@ pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
 
-pub type ButtonSettingsChunk = FixedItems<u8, { super::commands::BUTTON_SETTINGS_CHUNK_BYTES }>;
 pub type PersistenceSliceList = FixedItems<PersistenceSliceKind, MAX_PERSISTENCE_SLICES>;
 pub type PersistenceSliceErrorList = FixedItems<PersistenceSliceError, MAX_PERSISTENCE_ERRORS>;
 
@@ -1161,7 +1160,7 @@ declare_bus_payloads! {
         pub registry_adapter_id: u8,
         pub short_address: u8,
         pub chunk_index: u8,
-        pub bytes: ButtonSettingsChunk,
+        pub bytes: super::commands::ButtonSettingsChunk,
     }
     budget = Dali103ButtonSettingsChunkEvent {
         registry_adapter_id: u8::MAX,
@@ -1183,6 +1182,15 @@ declare_bus_payloads! {
         generation: u16::MAX,
         checksum: u16::MAX,
         chunk_count: u8::MAX,
+    };
+
+    pub struct ButtonPortModeChangedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = ButtonPortModeChangedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
     };
 
 }

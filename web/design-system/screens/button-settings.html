@@ -77,6 +77,9 @@ button { cursor: pointer; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 12px; color: var(--warn); }
 .ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
 .ptab { text-decoration: none; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; color: var(--text-muted); font-size: 13px; font-weight: 550; }
 .ptab:hover { color: var(--text); background: var(--raised); }
@@ -103,6 +106,7 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
 </style>
 </head>
@@ -114,15 +118,15 @@ button { cursor: pointer; }
      The controls show the copy the controller holds, and the foot of the card
      says how old it is. -->
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">
   <div class="stack">
     <div class="card">
       <header><h3>Button</h3></header>
-      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
-      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
       <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
     </div>
     <div class="card">
@@ -146,16 +150,16 @@ button { cursor: pointer; }
 </div>
 <div class="state-label"><span>A knob is wired: the direction it turns belongs to it</span><span class="ln"></span></div>
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">
   <div class="stack">
     <div class="card">
       <header><h3>Button</h3></header>
-      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip on" aria-pressed="true" disabled>Knob with push + key</button></span></span></div>
-      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true" disabled>More</button><button class="selchip" aria-pressed="false" disabled>Less</button></span></span></div>
-      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip on" aria-pressed="true">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
       <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
     </div>
     <div class="card">
@@ -177,9 +181,152 @@ button { cursor: pointer; }
     </div>
   </div>
 </div>
+<div class="state-label"><span>A knob is chosen: the cost is said before the change</span><span class="ln"></span></div>
+<!-- Edits gather in the form and go to the button in one write. Another port
+     mode renumbers the keys, so the actions go and the rules that start from a
+     key of this button are named: they are switched off. Any other edit has no
+     hint, and its button reads Save. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip on" aria-pressed="true">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="hintbox">Clears the actions, timers and event filters of all keys. Rule «guests» would start from another key, so it is switched off until you look at it.</div>
+      <div class="foot"><span>1 unsaved change · Connected</span><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary">Change</button></span></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Being written: the form waits</span><span class="ln"></span></div>
+<!-- An operator command may take the bus in between. The write is then sent
+     again, and if that does not help either, the edits stay in the form. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="foot"><span>Writing to the button…</span><span class="footacts"><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></span></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Changed on the button meanwhile: both versions, and the operator picks</span><span class="ln"></span></div>
+<!-- Nothing is overwritten in silence. Kept edits go over the new settings: what
+     the operator did not touch stays as it is on the button. With no edits in
+     the form the new settings are simply shown. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false" disabled>4 keys</button><button class="selchip on" aria-pressed="true" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true" disabled>More</button><button class="selchip" aria-pressed="false" disabled>Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="hintbox">The settings were changed on the button meanwhile, with a phone or by another controller. On the button: Knob + 2 keys, turning right: more, LEDs on, no key actions. Yours: Knob + 2 keys, turning right: more, LEDs off, no key actions.</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Take the button's</button><button class="btn">Keep my edits</button></span></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Not answering: the copy is shown, and nothing can be written</span><span class="ln"></span></div>
+<!-- The copy the controller holds stays readable. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip warn">not answering</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="warnbar">The button does not answer, last heard 4 m ago. Its settings can be changed when it answers again.</div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">4 m ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
 <div class="state-label"><span>Never read: nothing is guessed from the factory settings</span><span class="ln"></span></div>
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip idle">not seen</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">⚲ Identify</button></div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip idle">not seen</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">

@@ -253,6 +253,7 @@ h2:first-of-type { margin-top: 0; }
     <span class="chip ok"><span class="dot"></span>present</span>
     <span class="spacer"></span>
     <button class="btn" title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs.">⌕ Scan</button>
+    <button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button>
     <button class="btn">⚲ Identify</button>
     <!-- Forget takes two taps: the first turns it into the armed `btn sure` "Sure?"
          drawn in components/data-table.html, and only a second tap forgets. -->
@@ -399,7 +400,7 @@ h2:first-of-type { margin-top: 0; }
           <input value="3"><input value="—"><input value="—">
         </span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
-      <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all.">Event scheme</span>
+      <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
         <span class="v"><input value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="103 §9.4.1 wants a slot left for the controller's own answers.">Event priority<span class="rowhint">2 is refused (422)</span></span>
@@ -472,7 +473,7 @@ h2:first-of-type { margin-top: 0; }
         <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
       <div class="attr"><span class="k" title="Bits of `inputValue` this instance reports (302/304). Read-only — a property of the sensor, not a setting.">Resolution</span>
         <span class="v">16<span class="unit">bit</span></span><span></span></div>
-      <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all.">Event scheme</span>
+      <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
         <span class="v"><input value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
     </div>
@@ -692,6 +693,7 @@ h2:first-of-type { margin-top: 0; }
     <span class="chip idle"><span class="dot"></span>not asked</span><span class="note">quiescent mode</span>
     <span class="spacer"></span>
     <button class="btn">⌕ Scan</button>
+    <button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button>
     <button class="btn">⚲ Identify</button>
     <button class="btn ghost danger">Forget</button>
   </div>

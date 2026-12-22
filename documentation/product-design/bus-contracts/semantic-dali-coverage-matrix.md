@@ -39,6 +39,8 @@
 | Поллер | health-probe сегмента | `DaliBusHealthProbeCommand` |
 | Поллер | статус узнанных кнопок DB4B | `Dali103ButtonStatusReadCommand` |
 | Поллер, HTTP | настройки кнопки DB4B | `Dali103ButtonSettingsReadCommand` |
+| HTTP | запись настроек кнопки DB4B | `Dali103ButtonSettingsStageCommand`, `Dali103ButtonSettingsWriteCommand` |
+| HTTP | схема событий всех инстансов устройства | `Dali103EventSetupCommand` |
 | Apply orchestrator | ячейки apply | `DaliProgramGroupMembershipCommand`, `DaliProgramSceneCommand` (`target = VirtualLamp`) |
 | Apply orchestrator | ячейки политики | `DaliWriteAttributesCommand` (`signals_operation = false`) |
 | Воркер арбитража | зонд владельца шины | `Dali103ArbitrationProbeCommand` |

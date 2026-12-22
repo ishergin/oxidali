@@ -11,6 +11,7 @@ use super::persistence_slices::{
     decode_grown_slice, PersistableButton, PersistableButtonsSlice, PersistableButtonsWithoutSettings,
     PersistableControllersGroup, BUTTONS_SLICE_VERSION,
 };
+pub(crate) use self::port_mode::Relisted;
 pub(crate) use self::settings::ButtonSettingsStage;
 use self::presence::{Heard, Segment};
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
@@ -197,6 +198,7 @@ pub(crate) fn hydrate_buttons_inner(inner: &mut Inner, slice: &PersistableButton
     inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
 }
 
+mod port_mode;
 mod presence;
 mod settings;
 

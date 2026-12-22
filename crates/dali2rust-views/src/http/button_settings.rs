@@ -5,6 +5,10 @@ use serde::Serialize;
 
 use super::input_device_state::port_mode_name;
 
+mod parse;
+
+pub use parse::parse_button_record;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ButtonSettingsDto {
     pub generation: Option<u16>,
@@ -144,7 +148,7 @@ impl From<Step> for ButtonStepDto {
     }
 }
 
-pub(super) const SOURCES: [(Source, &str); 13] = [
+const SOURCES: [(Source, &str); 13] = [
     (Source::Key(Gesture::Released), "release"),
     (Source::Key(Gesture::Pressed), "press"),
     (Source::Key(Gesture::Short), "short_press"),

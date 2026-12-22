@@ -35,6 +35,7 @@
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
 | Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
+| Режим порта кнопок DB4B | `ButtonPortModeChangedEvent` | реестр | правила | **required** |
 | Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
@@ -210,7 +211,12 @@
 `Dali103ButtonSettingsChunkEvent` несёт часть записи, `Dali103ButtonSettingsReadEvent` закрывает
 чтение: поколение, контрольная сумма и число частей. Оба — **required** с одним бюджетом. Реестр
 собирает части одного `correlation_id` и принимает запись целиком, когда сошлись число частей и
-сумма; ноль частей значит «та же запись, что у вас».
+сумма; ноль частей значит «та же запись, что у вас». Удавшаяся запись настроек кончается теми же
+событиями.
+
+`ButtonPortModeChangedEvent` (**required**) — у кнопки сменился режим порта, номера клавиш
+сдвинулись, и реестр перечислил инстансы заново. Источник не важен: своя запись, телефон, скан.
+Воркер правил выключает включённые правила с триггером от инстанса этого устройства.
 
 ## Присутствие кнопок DB4B
 

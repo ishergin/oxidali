@@ -1529,6 +1529,37 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct Dali103ButtonSettingsStageCommand {
+        pub registry_adapter_id: u8,
+        pub chunk_index: u8,
+        pub bytes: ButtonSettingsChunk,
+    }
+    budget = Dali103ButtonSettingsStageCommand {
+        registry_adapter_id: u8::MAX,
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct Dali103ButtonSettingsWriteCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub base_generation: u16,
+    }
+    budget = Dali103ButtonSettingsWriteCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        base_generation: u16::MAX,
+    };
+
+    pub struct Dali103EventSetupCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103EventSetupCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 impl FirmwareUpdateBeginCommand {
@@ -1538,6 +1569,8 @@ impl FirmwareUpdateBeginCommand {
 pub const RULE_SOURCE_CHUNK_BYTES: usize = 96;
 
 pub const BUTTON_SETTINGS_CHUNK_BYTES: usize = 59;
+
+pub type ButtonSettingsChunk = FixedItems<u8, BUTTON_SETTINGS_CHUNK_BYTES>;
 
 pub const MAX_RULES_SOURCE_BYTES: usize = 12_240;
 

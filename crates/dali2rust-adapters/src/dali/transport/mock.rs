@@ -8,6 +8,8 @@ use dali2rust_platform::dali::{
     DaliTransport, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
 };
 
+use dali2rust_gear_model::device_memory::ButtonMemory;
+
 use super::control_device_banks::{BankLocations, ControlDeviceBanks};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,6 +221,14 @@ impl MockDaliTransport {
 
     pub fn hold_memory_bank24(&self, short_address: u8, bank: u8, locations: BankLocations) {
         self.inner.lock().unwrap().banks24.hold(short_address, bank, locations);
+    }
+
+    pub fn hold_button_settings24(&self, short_address: u8, button: ButtonMemory) {
+        self.inner.lock().unwrap().banks24.hold_button(short_address, button);
+    }
+
+    pub fn button_settings24(&self, short_address: u8) -> Option<ButtonMemory> {
+        self.inner.lock().unwrap().banks24.button(short_address).cloned()
     }
 
     pub fn forget_memory_banks24(&self, short_address: u8) {

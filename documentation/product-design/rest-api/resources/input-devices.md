@@ -21,7 +21,9 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}` | Устройство с инстансами | `200` |
 | `GET` | `{short_address}/button` | Что за кнопка DB4B стоит по адресу | `200`; `404 not_a_button` |
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
+| `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
 | `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
+| `POST` | `{short_address}/events/setup` | Дать всем инстансам схему событий 2 | `202` `config_write` |
 | `PATCH` | `{short_address}` | `name`, `notes`, `ha_expose`, `ha_device` | `200` |
 | `DELETE` | `{short_address}` | Забыть запись реестра | `200 {"forgotten": true}` |
 | `POST` | `scan` | Перечислить устройства на шине | `202` `discovery` |
@@ -143,6 +145,42 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 - Шаг — `command` и, если нужны, `target` (`scope` — `short`, `group` или `broadcast`, `address`)
   и операнд: `level`, `scene`, `mirek`, `rgb` (три канала), `pause_ms`, `frame` (кадр шины
   шестнадцатеричной строкой) с `twice`. Полный набор команд — `dali2rust-button-record`.
+
+## `PUT …/button/settings`
+
+Тело — `{"base_generation": <u16>, "settings": {…}}`: поколение, с которого начинали править, и
+запись целиком, той же формы, что отдаёт `GET`. `controllers_group` тела не действует: номер
+группы контроллеров в запись ставит сам контроллер.
+
+Отказы до шины:
+
+- `422 invalid_value` — запись не годна кнопке; `message` называет поле путём, например
+  `settings.actions[2].lit[0].level`. Негодны и лишнее, и пропущенное поле. Правила — самой
+  кнопки (`dali2rust-button-record`);
+- `409 conflict`, `settings_not_read` — запись этой кнопки ещё не читали;
+- `404` — как у [`GET …/button`](#get-button).
+
+Операция пишет только изменившиеся байты и доказывает запись чтением состояния, поколения и
+контрольной суммы. Чем она кончается, кроме успеха:
+
+- `settings_changed` — на кнопке уже другое поколение: ничего не записано, а копия перечитана,
+  и `GET` отдаёт новую;
+- `button_settings_refused` — кнопка записи не приняла и живёт по прежней;
+- `button_lock_not_restored` — новые настройки действуют, но замок банка не закрылся;
+- `preempted` — оператор занял шину: на кнопке прежние настройки, повтор того же запроса
+  дописывает остальное.
+
+Смена `port_mode` меняет состав инстансов: устройство перечисляется заново, имена прежних
+инстансов, их фильтры и таймеры забываются, всем инстансам ставится схема событий 2, а
+включённые правила с триггером от клавиши этого устройства выключаются, пока оператор их не
+включит.
+
+## `POST …/events/setup`
+
+Тело — `{}`. Перечитывает инстансы одного устройства и каждому, у кого схема событий не 2,
+ставит 2 и проверяет чтением. Другого способа, которым схема меняется без явного поля
+`event_scheme`, нет: скан в устройствах ничего не меняет. Парному контроллеру —
+`409 conflict`, `redundancy_peer`.
 
 ## `POST …/button/settings/refresh`
 

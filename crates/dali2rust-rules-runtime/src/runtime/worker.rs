@@ -7,12 +7,12 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    ErrorCode, Origin, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, RulesChangedEvent,
+    ButtonPortModeChangedEvent, ErrorCode, Origin, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, RulesChangedEvent,
     MAX_RULES_SOURCE_BYTES,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
-use dali2rust_rules_model::{NameResolver, RuleCompiler};
+use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
 
 use super::persistence::{
     apply_enable_table, enable_table_of, fnv1a32, reassemble, text_banks, RulesManifest,
@@ -41,6 +41,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ClusterCommandHintEvent",
     "ClusterInputEventObservedEvent",
     "ClusterStateChangedEvent",
+    "ButtonPortModeChangedEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -299,6 +300,9 @@ impl RulesWorker {
                     dali2rust_contracts::msg::BusEventPayload::RegistrySliceReloadedEvent(_)
                 ) {
                     self.rehydrate_from_slices();
+                }
+                if let dali2rust_contracts::msg::BusEventPayload::ButtonPortModeChangedEvent(button) = &ev.payload {
+                    self.switch_off_rules_of(button);
                 }
                 if names_may_have_moved(&ev.payload) {
                     self.names_dirty = true;
@@ -577,22 +581,43 @@ impl RulesWorker {
     }
 
     fn on_enable(&mut self, correlation_id: u64, toggle: &RuleEnableCommand) {
-        let name = toggle.name.as_str();
-        let Some(next) = self.store.toggled(name, toggle.enabled) else {
+        let switched = self.switch(toggle.name.as_str(), toggle.enabled);
+        if switched.is_ok() {
+            self.publish_changed();
+        }
+        self.confirm(correlation_id, switched);
+    }
+
+    fn switch(&mut self, name: &str, enabled: bool) -> Result<(), (ErrorCode, &'static str)> {
+        let Some(next) = self.store.toggled(name, enabled) else {
             self.counters.ignored_commands.fetch_add(1, Ordering::Relaxed);
-            self.confirm(correlation_id, Err((ErrorCode::NotFound, "rule_not_found")));
-            return;
+            return Err((ErrorCode::NotFound, "rule_not_found"));
         };
         if self.persist(&next, write_manifest).is_err() {
-            self.confirm(correlation_id, Err((ErrorCode::OperationFailed, RULE_STORE_FAILED)));
-            return;
+            return Err((ErrorCode::OperationFailed, RULE_STORE_FAILED));
         }
         let revision = next.revision;
         self.store.replace(next);
         self.counters.enable_toggles.fetch_add(1, Ordering::Relaxed);
-        self.flip_engine_bit(name, toggle.enabled, revision);
-        self.publish_changed();
-        self.confirm(correlation_id, Ok(()));
+        self.flip_engine_bit(name, enabled, revision);
+        Ok(())
+    }
+
+    fn switch_off_rules_of(&mut self, button: &ButtonPortModeChangedEvent) {
+        let device = InputDeviceRef {
+            adapter_id: button.registry_adapter_id,
+            device_short_address: button.short_address,
+        };
+        let names = self.store.document().compiled.map(|set| set.enabled_on_keys_of(device)).unwrap_or_default();
+        for name in &names {
+            match self.switch(name, false) {
+                Ok(()) => log::warn!("rules: \"{name}\" is off: the keys of s{} were listed anew", button.short_address),
+                Err((_, cause)) => log::error!("rules: \"{name}\" stays on: {cause}"),
+            }
+        }
+        if !names.is_empty() {
+            self.publish_changed();
+        }
     }
 
     fn confirm(&self, correlation_id: u64, outcome: Result<(), (ErrorCode, &'static str)>) {

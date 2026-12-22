@@ -1,3 +1,4 @@
+use dali2rust_button_record::PortMode;
 use dali2rust_button_record::bank::{FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_LAST};
 pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
 pub use dali2rust_button_record as record;
@@ -5,6 +6,7 @@ pub use dali2rust_button_record::{Settings, SETTINGS_BYTES};
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonSettingsChunk, BUTTON_SETTINGS_CHUNK_BYTES};
 
 use super::banks::identity::MASK;
+use super::dev103::instance_type;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BankSpan {
@@ -177,6 +179,13 @@ pub const fn port_mode_code(mode: ButtonPortMode) -> u8 {
         ButtonPortMode::EncoderAndTwoKeys => 1,
         ButtonPortMode::EncoderWithPushAndKey => 2,
     }
+}
+
+#[must_use]
+pub fn instance_type_of(mode: ButtonPortMode, instance: u8) -> Option<u8> {
+    let mode = PortMode::from_byte(port_mode_code(mode))?;
+    let kind = if mode.is_encoder(instance) { instance_type::ABSOLUTE_INPUT } else { instance_type::PUSH_BUTTON };
+    (usize::from(instance) < mode.instances()).then_some(kind)
 }
 
 #[must_use]

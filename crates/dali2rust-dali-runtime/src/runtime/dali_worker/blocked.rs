@@ -244,6 +244,9 @@ fn is_untallied_operation(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103ManualConfigSetCommand(_)
             | BusCommandPayload::DaliGroupPresenceProbeCommand(_)
             | BusCommandPayload::Dali103ButtonSettingsReadCommand(_)
+            | BusCommandPayload::Dali103ButtonSettingsStageCommand(_)
+            | BusCommandPayload::Dali103ButtonSettingsWriteCommand(_)
+            | BusCommandPayload::Dali103EventSetupCommand(_)
     )
 }
 
@@ -318,6 +321,9 @@ fn bus_unit_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::Dali103HandoverCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103ButtonStatusReadCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103ButtonSettingsReadCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103ButtonSettingsStageCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103ButtonSettingsWriteCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103EventSetupCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103TestFrameCommand(Dali103TestFrameCommand { registry_adapter_id, .. })
         | BusCommandPayload::Dali103PowerNotificationCommand(Dali103PowerNotificationCommand {
             registry_adapter_id,

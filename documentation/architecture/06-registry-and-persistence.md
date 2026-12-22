@@ -360,6 +360,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   unchanged reading moves the time in memory and writes no flash. A stored record that no
   longer parses counts as unread. The slot holds a copy for every input device one
   adapter can have.
+- A button whose port mode changed has other instances under the old numbers. The registry
+  relists them by the mode, whoever changed it, in the same commit, and publishes a required
+  `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's
+  switches, the rules a key of that device triggers.
 - The registry keeps the controller in its buttons' device group: it joins at hydration, at
   the choice and at an import that names another number, leaving the group it had joined, and
   a wire command that removed it puts it back under the same lock, so no reader sees it out.

@@ -323,6 +323,16 @@ pub enum Trigger {
 }
 
 impl Trigger {
+    pub const fn instance(&self) -> Option<InputRef> {
+        match self {
+            Self::InputEvent { source: InputSelector::Instance(key), .. }
+            | Self::InputOccupancy { source: key, .. }
+            | Self::InputLightCross { source: key, .. }
+            | Self::InputPositionChange { source: key } => Some(*key),
+            _ => None,
+        }
+    }
+
     pub fn kind(&self) -> TriggerKind {
         match self {
             Trigger::InputEvent { .. } => TriggerKind::InputEvent,

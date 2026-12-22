@@ -56,6 +56,7 @@ mod commissioning;
 mod counters;
 mod dev103;
 mod dev103_manual;
+mod event_setup;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -116,6 +117,7 @@ struct WorkerInputs<C> {
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    settings_stage: button_settings::SettingsStage,
 }
 
 #[allow(
@@ -143,6 +145,7 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
         counters,
         interactive,
         correlation,
+        settings_stage: button_settings::SettingsStage::default(),
     });
     esp_thread::spawn_named_stack(
         c"dali_worker",
@@ -160,6 +163,7 @@ struct WorkerEnv<'a> {
     adapter_id: BusId,
     counters: &'a DaliWorkerCounters,
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
+    settings_stage: &'a button_settings::SettingsStage,
 }
 
 #[inline(never)]
@@ -445,6 +449,10 @@ dali2rust_contracts::dispatch_bus_commands! {
     ),
     Dali103ButtonSettingsReadCommand(read) =>
         button_settings::handle_button_settings_read(controller, env, correlation_id, origin, read),
+    Dali103ButtonSettingsStageCommand(chunk) => env.settings_stage.put(correlation_id, chunk),
+    Dali103ButtonSettingsWriteCommand(write) =>
+        button_settings::handle_button_settings_write(controller, env, correlation_id, origin, write),
+    Dali103EventSetupCommand(setup) => event_setup::handle_event_setup(controller, env, correlation_id, origin, setup),
 }
 
 fn handle_bus_health_probe(

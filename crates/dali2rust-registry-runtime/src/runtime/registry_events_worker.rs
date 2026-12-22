@@ -2,9 +2,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::runtime::registry::physical_devices::ReplacementOutcome;
 use crate::runtime::registry::publish::{
-    publish_group_matrix_changed, publish_input_device_changed, publish_physical_device_changed,
+    publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_physical_device_changed,
     publish_scene_matrix_changed, publish_unbound_lamps, publish_virtual_lamp_changed,
 };
+use crate::runtime::registry::buttons::Relisted;
 use crate::runtime::registry::{ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
@@ -24,6 +25,25 @@ fn apply_and_publish_pd(
     }
     publish_physical_device_changed(publisher, corr, registry_adapter_id, short_address);
     counter.fetch_add(1, Ordering::Relaxed);
+}
+
+fn follow_button(
+    store: &RegistryStore,
+    publisher: &BusPublisher,
+    corr: u64,
+    key: (u8, u8),
+    evidence: Relisted,
+    apply: impl FnOnce() -> Vec<(u8, u8)>,
+) {
+    let before = store.input_device_button(key.0, key.1);
+    let changed = apply();
+    let relisted = before.is_some_and(|before| store.relist_button(key, &before, evidence));
+    for (adapter_id, short_address) in changed {
+        publish_input_device_changed(publisher, corr, adapter_id, short_address);
+    }
+    if relisted {
+        publish_button_port_mode_changed(publisher, corr, key);
+    }
 }
 
 fn follow_scene_evidence(
@@ -242,11 +262,8 @@ dali2rust_contracts::dispatch_bus_events! {
         }
     },
     Dali103ButtonReadEvent(body) => {
-        for (adapter_id, short_address) in
-            store.apply_button_read((body.registry_adapter_id, body.short_address), body.button)
-        {
-            publish_input_device_changed(publisher, corr, adapter_id, short_address);
-        }
+        let key = (body.registry_adapter_id, body.short_address);
+        follow_button(store, publisher, corr, key, Relisted::ByTheScan, || store.apply_button_read(key, body.button));
     },
     Dali103ButtonStatusReadEvent(body) => {
         let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
@@ -260,9 +277,9 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     Dali103ButtonSettingsReadEvent(body) => {
         let now_ms = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
-        if store.apply_button_settings(corr, body, now_ms) {
-            publish_input_device_changed(publisher, corr, body.registry_adapter_id, body.short_address);
-        }
+        let key = (body.registry_adapter_id, body.short_address);
+        let learn = || store.apply_button_settings(corr, body, now_ms).then_some(key).into_iter().collect();
+        follow_button(store, publisher, corr, key, Relisted::BySettings, learn);
     },
     ButtonWatchChangedEvent(body) => store.apply_button_watch(body.registry_adapter_id, body.paused_by),
     Dali103ScanStartedEvent(body) => {

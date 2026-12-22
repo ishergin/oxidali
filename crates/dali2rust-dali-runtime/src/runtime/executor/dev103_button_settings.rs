@@ -10,6 +10,10 @@ use crate::runtime::executor::SemanticDaliError;
 pub const NOT_A_BUTTON: &str = "not_a_button";
 pub const RECORD_UNKNOWN: &str = "button_record_unknown";
 
+mod write;
+
+pub use write::{write_button_settings, SettingsWrite, SettingsWritten, LOCK_NOT_RESTORED, SETTINGS_CHANGED};
+
 const READ_ATTEMPTS: u8 = 3;
 const PIECE: u16 = 59;
 

@@ -392,7 +392,7 @@ function InstancePanel({
         </Row>
         <Row
           k="Event scheme"
-          title="Scheme 2 is what names the source — short address plus instance number — and it is what commissioning sets. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
+          title="Scheme 2 is what names the source — short address plus instance number. A scan never changes it: Set up events, above, gives it to every instance. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
           prov={inst.event_scheme}
         >
           <EditableText
@@ -911,6 +911,16 @@ export function InputDeviceDetailScreen({
           }
         >
           ⌕ Scan
+        </button>
+        <button
+          class="btn"
+          disabled={d.redundancy_peer}
+          title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes."
+          onClick={() =>
+            void runOp('set up events', () => api.setUpInputEvents(ADAPTER, short)).then(afterScan)
+          }
+        >
+          Set up events
         </button>
         <button
           class="btn"

@@ -50,7 +50,7 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   bus-health probe, `Step` for
   configuration writes (`write-attributes`, Part 103 instance and feedback configuration)
   at a confirmed DTR → SET → read-back boundary and for the bank 1 `memory_luminaire` write
-  between lock sessions, `Never` for discovery, commissioning and other units whose
+  between lock sessions, for a button's settings between units, `Never` for discovery, commissioning and other units whose
   interruption leaves gear half-programmed. A sequence that must not stop inside a span
   runs it in `controller.step`, which narrows any lease to `Step` for the span and makes
   its start the span's only boundary. Nothing inside a step marks another: no nested
@@ -319,8 +319,10 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
   (`bus_contended`, `device_type_walk_incomplete`) rather than commit a subset.
 - Bank 0 `0x1C` is one byte whose bit x is Part 15x (DiiA(SW)098bp Table 4); a byte with
   a bit outside that range claims no part.
-- The only memory-bank write is typed: the Part 251 fields of bank 1, never a raw cell.
-- Before any write frame the executor proves the gear is the one the registry read. It
+- Memory-bank writes are typed, never a raw cell: Part 251 fields of bank 1 in gear, and a
+  DB4B button's settings in its bank 2, whose units differ from the gear's below in one
+  thing: the enable goes twice (103 §9.10.5). Its commit is never repeated; the header judges it.
+- Before any write frame to gear the executor proves it is the one the registry read. It
   reads bank 0 from `0x00` through `0x1A` and judges it as the registry judges its own
   read (`IdentityRead::of_bank0`), then compares the GTIN and identification number —
   together the bus unit's unique identity (102 §9.10.6) — and the index of the logical
@@ -331,25 +333,23 @@ PDFs and the DiiA(SW)098bp digest are kept locally, outside the repository.
 - The registry's identity comes from the raw bytes of the last bank 0 read, if that read
   started at offset `0x00` (`IdentityRead::of_bank0`): a newer read from another offset
   replaces those bytes and leaves the identity unknown. The bank 1 layout takes its last
-  offset from the last bank 1 read the same way. The merged `memory_identity` attributes
-  play no part. Bank bytes are not persisted, so after a restart the identity is unknown
-  until bank 0 is read again.
+  offset from the last bank 1 read the same way. Bank bytes are not
+  persisted, so after a restart the identity is unknown until bank 0 is read again.
 - Non-volatile memory is not written unproved. The HTTP handler refuses with `409`
-  before publishing, after the bank 1 layout gate and before the values are parsed; the
+  before publishing; the
   executor repeats the check for a registry that changed in between:
   - `device_identity_unknown` — bank 0 was not read from `0x00` through `0x1A`, or
     the read ended early; reading it again helps;
   - `device_identity_unprovable` — bank 0 declares in its byte `0x00` a last offset
     below `0x1A`, or its GTIN, identification number or logical unit index is all MASK.
-    MASK is never a value, an unprogrammed identity tells no gear from another, and
-    reading the bank again does not change it; such a gear is not written. A gear the
+    An unprogrammed identity tells no gear from another, and
+    reading the bank again does not change it. A gear the
     registry knew whose identity now reads MASK is `device_identity_changed`.
 - A read before or after the write proves something only when it is whole. A bank read
   ends early, with no error, at two silences on one location (§Reading answers); such
   an end counts only where the bank's own byte `0x00` puts it. So bank 0 is read to
   `0x1A`, the header to `0x12`, each or to the end its byte `0x00` declares, and the
-  read-back to that `0x00`. A shorter read proves nothing: it is neither another
-  device, nor another format, nor a field the gear refused.
+  read-back to that `0x00`. A shorter read proves nothing.
 - Reads before the first write report what the wire did, not a verification: the code
   of a read (`device_absent`, `read_contended`, `preempted`), each defined in
   [physical devices](../product-design/rest-api/resources/physical-devices.md)

@@ -2,13 +2,16 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_button_record::bank::{crc16, Stage, FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_BANK, SETTINGS_LAST};
+use dali2rust_button_record::bank::{
+    crc16, Stage, FORMAT_VERSION, GENERATION_AT, LOCKED, LOCK_AT, SETTINGS_AT, SETTINGS_BANK, SETTINGS_LAST,
+};
 use dali2rust_button_record::{
     Condition, Gesture, NewAction, PortMode, Settings, SettingsWriter, Source, Step, Target, SETTINGS_BYTES,
 };
 use dali2rust_domain::dali::dev103::{
     Device103Address, Device103Command, Instance103Command, InstanceAddress, Special103Command,
 };
+use dali2rust_gear_model::device_memory::ButtonMemory;
 use dali2rust_test_support::{remains_false_for, try_wait_until};
 
 use crate::steps::wire::{frame_claim, FrameClaim};
@@ -113,17 +116,29 @@ impl Keypad {
     pub fn answer_on(&self, mock: &MockDaliTransport) {
         answer_device_queries(mock, self.short, self.status);
         mock.hold_memory_bank24(self.short, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
-        mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(self));
+        match self.settled() {
+            Some(settings) => mock.hold_button_settings24(self.short, ButtonMemory::new(settings, self.generation)),
+            None => mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(self)),
+        }
+    }
+
+    fn settled(&self) -> Option<Settings> {
+        let own_bank = self.settings_last == SETTINGS_LAST && self.stage == Stage::Applied;
+        own_bank.then(|| Settings::parse(&self.record).expect("a valid record"))
     }
 }
 
 fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
-    keypad.answer_on(&world.dali_mock().lock().expect("mock lock"));
+    {
+        let mock = world.dali_mock().lock().expect("mock lock");
+        mock.forget_memory_banks24(keypad.short);
+        keypad.answer_on(&mock);
+    }
     world.keypads.retain(|known| known.short != keypad.short);
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -157,13 +172,33 @@ async fn given_toggling_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { record, ..Keypad::factory(short) });
 }
 
-// KEYPAD-032 KEYPAD-034
+// KEYPAD-032 KEYPAD-034 KEYPAD-037
 #[when(regex = r"^another tool sets the button at address (\d+) up for a knob$")]
 async fn another_tool_changes_the_button(world: &mut DaliWorld, short: u8) {
     change_the_button(world, short, |keypad| {
         keypad.record = toggle_a_lamp_group(PortMode::EncoderAndTwoKeys);
         keypad.generation += 1;
     });
+}
+
+// KEYPAD-036
+#[then(regex = r"^the button at address (\d+) should hold generation (\d+), toggle lamp group 3 by itself and be locked$")]
+async fn button_holds_the_toggle(world: &mut DaliWorld, short: u8, generation: u16) {
+    let button = world.dali_mock().lock().expect("mock lock").button_settings24(short).expect("a button that takes writes");
+    assert_eq!(button.settings().bytes(), &toggle_a_lamp_group(PortMode::FourKeys));
+    let stored = [LOCK_AT, GENERATION_AT, GENERATION_AT + 1].map(|location| button.read(location));
+    let [high, low] = generation.to_be_bytes();
+    assert_eq!(stored, [Some(LOCKED), Some(high), Some(low)]);
+}
+
+// KEYPAD-040 KEYPAD-041 KEYPAD-042
+#[given(regex = r"^the instances of the button at address (\d+) report event scheme (\d+)$")]
+async fn instances_report_a_scheme(world: &mut DaliWorld, short: u8, scheme: u8) {
+    let mock = world.dali_mock().lock().expect("mock lock");
+    for instance in 0..KEYS {
+        let query = Instance103Command::QueryEventScheme.frame(Device103Address::Short(short), InstanceAddress::Number(instance));
+        mock.script_frame24_answer(query.as_bytes(), scheme);
+    }
 }
 
 // KEYPAD-035
@@ -184,7 +219,7 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
-// KEYPAD-002 KEYPAD-010 KEYPAD-031
+// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");

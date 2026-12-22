@@ -992,6 +992,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 @media (max-width: 900px) { .input-devices .cols { grid-template-columns: minmax(0, 1fr); } }
 .input-devices .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px;
   font-size: 11.5px; color: var(--text-muted); }
+.input-devices .footacts { display: flex; gap: 8px; margin-left: auto; }
 .src.stored .dot { background: var(--text-muted); }
 .src.stored { color: var(--text-muted); background: var(--raised); }
 

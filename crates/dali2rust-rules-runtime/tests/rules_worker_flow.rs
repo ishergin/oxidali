@@ -2278,6 +2278,32 @@ fn a_disabled_rule_stays_disabled_across_a_document_that_stopped_compiling() {
     );
 }
 
+const KEYS_DOC: &str = "rule \"a key\" { when input(5,2) is press do log(\"k\") }\n\
+rule \"another key\" { when input(5,3) is press do log(\"k\") }\n\
+rule \"a group\" { when input(group=1) is press do log(\"k\") }\n\
+rule \"its power\" { when input device(dev=5) power cycled do log(\"k\") }\n\
+rule \"a neighbour\" { when input(6,2) is press do log(\"k\") }\n";
+
+#[test]
+fn a_button_whose_keys_were_listed_anew_loses_its_key_rules_until_the_operator_looks() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-port-mode"));
+    let h = harness_on(Arc::clone(&slices));
+    publish_document(&h, 1, KEYS_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none());
+    let moved = dali2rust_contracts::msg::ButtonPortModeChangedEvent { registry_adapter_id: 0, short_address: 5 };
+    publish_bus_event(&h, 2, moved);
+    recv_changed(&h, 3);
+    let enabled = |h: &Harness| -> Vec<Option<bool>> {
+        ["a key", "another key", "a group", "its power", "a neighbour"].iter().map(|name| enabled_bit(h, name)).collect()
+    };
+    let expected = [Some(false), Some(false), Some(true), Some(true), Some(true)];
+    assert_eq!(enabled(&h), expected);
+    drop(h);
+    let rebooted = harness_on(slices);
+    wait_revision(&rebooted.store, 1);
+    assert_eq!(enabled(&rebooted), expected, "the switch is kept over a restart");
+}
+
 #[test]
 fn a_wet_run_is_reported_per_rule_and_a_dry_run_is_not() {
     let h = harness("rules-runtime-block");

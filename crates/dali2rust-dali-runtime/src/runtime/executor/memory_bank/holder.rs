@@ -69,7 +69,7 @@ impl BankHolder {
     }
 }
 
-fn exchange(
+pub(super) fn exchange(
     controller: &mut impl DaliApplicationController,
     frame: ForwardFrame24,
     expects_backward: bool,

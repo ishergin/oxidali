@@ -171,3 +171,22 @@ fn an_mqtt_trigger_projects_its_topic_and_only_a_stated_payload() {
         json!({ "kind": "mqtt_message", "topic": "home/mode", "payload": "night" })
     );
 }
+
+#[test]
+fn only_the_enabled_rules_on_the_keys_of_the_device_are_named() {
+    let on_key = |name: &str, enabled, device_short_address| Rule {
+        name: name.into(),
+        enabled,
+        cooldown_ms: 0,
+        hold_hcl: false,
+        triggers: vec![Trigger::InputEvent {
+            source: InputSelector::Instance(InputRef { device_short_address, ..input_ref() }),
+            event: InputEventMatch::ShortPress,
+        }],
+        conditions: Vec::new(),
+        actions: Vec::new(),
+    };
+    let rules = vec![on_key("on", true, 3), on_key("switched off", false, 3), on_key("elsewhere", true, 4)];
+    let set = RuleSet { lang_id: 1, blocks: Vec::new(), rules };
+    assert_eq!(set.enabled_on_keys_of(input_ref().device()), ["on"]);
+}

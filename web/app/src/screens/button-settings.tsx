@@ -1,11 +1,27 @@
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail } from '../api/types'
 import { Card, TriSwitch } from '../components/ui'
 import { ADAPTER, ago } from '../format'
-import { useLive } from '../hooks'
-import { runOp } from '../toast'
+import { RECONCILE_MS, useLive, usePoll } from '../hooks'
+import { opCommitted, runOp } from '../toast'
+import {
+  type ButtonDraft,
+  type ButtonFields,
+  type HeldSettings,
+  bodyOf,
+  changedOnTheButton,
+  editButton,
+  heldSettings,
+  overTheNewSettings,
+  pendingDraft,
+  portChangeCost,
+  recordOf,
+  recordText,
+  rulesOnKeys,
+  unsavedButtonLine,
+} from './button-form'
 import { BUTTON_TYPES, PORT_MODE_CHOICES, hasKnob, serialText } from './button-view'
 import { ApplicationControllerRow, Row } from './input-rows'
 
@@ -15,15 +31,25 @@ function Picks<T extends string>({
   label,
   choices,
   value,
+  disabled,
+  pick,
 }: {
   label: string
   choices: readonly (readonly [T, string])[]
   value: T | null
+  disabled: boolean
+  pick: (choice: T) => void
 }) {
   return (
     <span class="picks" role="group" aria-label={label}>
       {choices.map(([choice, text]) => (
-        <button key={choice} class={`selchip${choice === value ? ' on' : ''}`} aria-pressed={choice === value} disabled>
+        <button
+          key={choice}
+          class={`selchip${choice === value ? ' on' : ''}`}
+          aria-pressed={choice === value}
+          disabled={disabled}
+          onClick={() => pick(choice)}
+        >
           {text}
         </button>
       ))}
@@ -36,39 +62,202 @@ const DIRECTIONS = [
   ['less', 'Less'],
 ] as const
 
-function RecordRows({ record }: { record: ButtonRecord }) {
+function RecordRows({
+  record,
+  disabled,
+  edit,
+}: {
+  record: ButtonRecord
+  disabled: boolean
+  edit: (change: Partial<ButtonFields>) => void
+}) {
   return (
     <>
       <Row controls k="Connected">
-        <Picks label="Connected" choices={PORT_MODE_CHOICES} value={record.port_mode} />
+        <Picks
+          label="Connected"
+          choices={PORT_MODE_CHOICES}
+          value={record.port_mode}
+          disabled={disabled}
+          pick={(port_mode) => edit({ port_mode })}
+        />
       </Row>
       {hasKnob(record.port_mode) && (
         <Row controls k="Turning right">
-          <Picks label="Turning right" choices={DIRECTIONS} value={record.encoder_reversed ? 'less' : 'more'} />
+          <Picks
+            label="Turning right"
+            choices={DIRECTIONS}
+            value={record.encoder_reversed ? 'less' : 'more'}
+            disabled={disabled}
+            pick={(way) => edit({ encoder_reversed: way === 'less' })}
+          />
         </Row>
       )}
       <Row controls k="Indicator LEDs" hint="On when the board has them.">
-        <TriSwitch on={record.indicators_fitted} set={() => undefined} disabled />
+        <TriSwitch
+          on={record.indicators_fitted}
+          set={(indicators_fitted) => edit({ indicators_fitted })}
+          disabled={disabled}
+        />
       </Row>
     </>
   )
 }
 
-function ButtonCard({ held, read }: { held: ButtonSettings | null; read: () => void }) {
+function PortChangeCost({ short }: { short: number }) {
+  const { data } = usePoll(() => api.rulesJson(), RECONCILE_MS, [short])
+  const rules = data?.rules ? rulesOnKeys(data.rules.rules, ADAPTER, short) : null
+  return <div class="hintbox">{portChangeCost(rules)}</div>
+}
+
+function BothVersions({ held, mine }: { held: ButtonRecord; mine: ButtonRecord }) {
+  return (
+    <div class="hintbox">
+      The settings were changed on the button meanwhile, with a phone or by another controller. On the button:{' '}
+      {recordText(held)}. Yours: {recordText(mine)}.
+    </div>
+  )
+}
+
+function ReadFoot({ held, read }: { held: ButtonSettings | null; read: () => void }) {
+  return (
+    <div class="foot">
+      <span>{held?.read_at_ms ? `Read from the button ${ago(held.read_at_ms)}` : 'Never read'}</span>
+      <span class="spacer" />
+      <button class="btn sm" title="Read the settings from the button again" onClick={read}>
+        Read again
+      </button>
+    </div>
+  )
+}
+
+const readAgain = (short: number) => runOp('button settings', () => api.refreshButtonSettings(ADAPTER, short))
+
+function EditFoot({
+  draft,
+  busy,
+  silent,
+  cancel,
+  save,
+}: {
+  draft: ButtonDraft
+  busy: boolean
+  silent: boolean
+  cancel: () => void
+  save: () => void
+}) {
+  return (
+    <div class="foot">
+      <span>{busy ? 'Writing to the button…' : unsavedButtonLine(draft)}</span>
+      <span class="footacts">
+        <button class="btn ghost" disabled={busy} onClick={cancel}>
+          Cancel
+        </button>
+        <button class="btn primary" disabled={busy || silent} onClick={save}>
+          {draft.edits.port_mode === undefined ? 'Save' : 'Change'}
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function ChoiceFoot({ busy, theirs, mine }: { busy: boolean; theirs: () => void; mine: () => void }) {
+  return (
+    <div class="foot">
+      <span class="footacts">
+        <button class="btn ghost" disabled={busy} onClick={theirs}>
+          Take the button's
+        </button>
+        <button class="btn" disabled={busy} onClick={mine}>
+          Keep my edits
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function HeldRecord({
+  short,
+  held,
+  reload,
+  silent,
+  readFoot,
+}: {
+  short: number
+  held: HeldSettings
+  reload: () => Promise<unknown>
+  silent: boolean
+  readFoot: preact.ComponentChildren
+}) {
+  const [kept, setDraft] = useState<ButtonDraft | null>(null)
+  const [busy, setBusy] = useState(false)
+  const draft = pendingDraft(held, kept)
+  const conflict = changedOnTheButton(held, draft)
+  const mine = recordOf(held, draft)
+  const save = async (wanted: ButtonDraft) => {
+    setBusy(true)
+    const op = await runOp('button settings', () => api.saveButtonSettings(ADAPTER, short, bodyOf(held, wanted)))
+    await reload()
+    if (opCommitted(op)) setDraft(null)
+    setBusy(false)
+  }
+  return (
+    <>
+      <RecordRows
+        record={mine}
+        disabled={busy || silent || conflict}
+        edit={(change) => setDraft(editButton(held, draft, change))}
+      />
+      {!draft && readFoot}
+      {draft && conflict && (
+        <>
+          <BothVersions held={held.settings} mine={mine} />
+          <ChoiceFoot
+            busy={busy}
+            theirs={() => setDraft(null)}
+            mine={() => setDraft(overTheNewSettings(held, draft))}
+          />
+        </>
+      )}
+      {draft && !conflict && (
+        <>
+          {draft.edits.port_mode !== undefined && <PortChangeCost short={short} />}
+          <EditFoot
+            draft={draft}
+            busy={busy}
+            silent={silent}
+            cancel={() => setDraft(null)}
+            save={() => void save(draft)}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
+function ButtonCard({
+  short,
+  read,
+  reload,
+  silent,
+}: {
+  short: number
+  read: ButtonSettings | null
+  reload: () => Promise<unknown>
+  silent: boolean
+}) {
+  const held = heldSettings(read)
+  const foot = <ReadFoot held={read} read={() => void readAgain(short).then(reload)} />
   return (
     <Card title="Button">
-      {held?.settings ? (
-        <RecordRows record={held.settings} />
+      {held ? (
+        <HeldRecord short={short} held={held} reload={reload} silent={silent} readFoot={foot} />
       ) : (
-        <div class="empty">{held ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
+        <>
+          <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
+          {foot}
+        </>
       )}
-      <div class="foot">
-        <span>{held?.read_at_ms ? `Read from the button ${ago(held.read_at_ms)}` : 'Never read'}</span>
-        <span class="spacer" />
-        <button class="btn sm" title="Read the settings from the button again" onClick={read}>
-          Read again
-        </button>
-      </div>
     </Card>
   )
 }
@@ -144,15 +333,23 @@ export function ButtonSettingsTab({
     onEvent: (event) => !BUTTON_TYPES.has(event.type),
   })
   useEffect(() => void api.refreshButtonSettings(ADAPTER, short).catch(() => undefined), [short])
-  const read = () =>
-    void runOp('button settings', () => api.refreshButtonSettings(ADAPTER, short)).then(reloadSettings)
+  const silent = button?.presence.link === 'not_answering'
+  const reloadAll = () => Promise.all([reloadSettings(), reload()])
   return (
-    <div class="cols">
-      <div class="stack">
-        <ButtonCard held={data ?? null} read={read} />
-        <DeviceCard device={device} button={button} />
+    <>
+      {silent && (
+        <div class="warnbar">
+          The button does not answer{device.last_seen_ms !== null ? `, last heard ${ago(device.last_seen_ms)}` : ''}. Its
+          settings can be changed when it answers again.
+        </div>
+      )}
+      <div class="cols">
+        <div class="stack">
+          <ButtonCard key={short} short={short} read={data ?? null} reload={reloadAll} silent={silent} />
+          <DeviceCard device={device} button={button} />
+        </div>
+        <WithoutControllerCard short={short} device={device} button={button} reload={reload} />
       </div>
-      <WithoutControllerCard short={short} device={device} button={button} reload={reload} />
-    </div>
+    </>
   )
 }
