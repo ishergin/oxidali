@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
 use dali2rust_domain::dali::controller::{
+    Frame24Contention,
     DaliApplicationController, ReadbackWorkaround, WireFault, WireFaultKind,
 };
 use dali2rust_domain::dali::devices::dt8_color::{
@@ -81,7 +82,8 @@ impl SemanticDaliError {
     }
 
     pub fn is_bus_contended(self) -> bool {
-        matches!(self, Self::OperationFailed(BUS_CONTENDED_MESSAGE))
+        let of_a_24_bit_frame = || Frame24Contention::ALL.iter().any(|cause| self == Self::OperationFailed(cause.message()));
+        self == Self::OperationFailed(BUS_CONTENDED_MESSAGE) || of_a_24_bit_frame()
     }
 
     pub fn is_preempted(self) -> bool {
@@ -576,7 +578,8 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    use dali2rust_domain::dali::controller::DaliProductController;
+    use crate::runtime::executor::dev103::fault_to_error;
+    use dali2rust_domain::dali::controller::{DaliProductController, Frame24Fault};
     use dali2rust_domain::dali::frame::FrameError;
     use dali2rust_domain::dali::ses::DaliSession;
 
@@ -757,6 +760,15 @@ mod tests {
             !mapped.is_bus_contended(),
             "a yield is not contention, so the whole-sequence retry must not re-run it"
         );
+    }
+
+    #[test]
+    fn every_contention_of_a_24_bit_frame_is_contention() {
+        for cause in Frame24Contention::ALL {
+            assert!(fault_to_error(Frame24Fault::Contended(cause)).is_bus_contended(), "{cause:?}");
+        }
+        assert!(!fault_to_error(Frame24Fault::Transport).is_bus_contended());
+        assert!(!fault_to_error(Frame24Fault::Preempted).is_bus_contended());
     }
 
     #[test]
