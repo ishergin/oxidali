@@ -111,6 +111,7 @@ fn poller_settings() -> StagedSlice {
         include_energy: false,
         include_diagnostics: false,
         power_cycle_watch: false,
+        button_watch: true,
     };
     StagedSlice { key: SliceKey::PollerSettings, bytes: blob(POLLER_SETTINGS_SLICE_VERSION, slice) }
 }

@@ -7,11 +7,11 @@ use super::super::transfer::{transferable_slices, RegistryOwnedOnly};
 use super::*;
 use crate::test_support::ProbeStore;
 
-const OLD: DeviceKey = (0, 5);
-const NEW: DeviceKey = (0, 9);
+pub(super) const OLD: DeviceKey = (0, 5);
+pub(super) const NEW: DeviceKey = (0, 9);
 const SCANNED_AT_MS: u64 = 500;
 
-fn button(last_of_serial: u8) -> ButtonReadout {
+pub(super) fn button(last_of_serial: u8) -> ButtonReadout {
     ButtonReadout {
         identity: ButtonIdentity {
             gtin: Some([4, 0x65, 0x2A, 0x10, 0x20, 0x30]),
@@ -24,7 +24,7 @@ fn button(last_of_serial: u8) -> ButtonReadout {
     }
 }
 
-fn scanned(store: &RegistryStore, (registry_adapter_id, short_address): DeviceKey) {
+pub(super) fn scanned(store: &RegistryStore, (registry_adapter_id, short_address): DeviceKey) {
     let progress = Dali103ScanProgressEvent {
         registry_adapter_id,
         short_address,
@@ -37,9 +37,15 @@ fn scanned(store: &RegistryStore, (registry_adapter_id, short_address): DeviceKe
     store.apply_input_scan_progress(&progress, SCANNED_AT_MS);
 }
 
-fn store_with(devices: &[DeviceKey]) -> RegistryStore {
+pub(super) fn store_with(devices: &[DeviceKey]) -> RegistryStore {
     let store = RegistryStore::with_adapter_count(1);
     devices.iter().for_each(|key| scanned(&store, *key));
+    store
+}
+
+pub(crate) fn store_with_a_button(key: DeviceKey) -> RegistryStore {
+    let store = store_with(&[key]);
+    store.apply_button_read(key, Some(button(8)));
     store
 }
 
@@ -48,10 +54,10 @@ fn held(store: &RegistryStore, key: DeviceKey) -> Option<ButtonReadout> {
 }
 
 fn is_button(store: &RegistryStore, key: DeviceKey) -> bool {
-    store.input_device_detail(key.0, key.1).expect("a scanned device").summary.is_button
+    store.input_device_detail(key.0, key.1).expect("a scanned device").summary.button.is_some()
 }
 
-fn booted(slices: &ProbeStore) -> RegistryStore {
+pub(super) fn booted(slices: &ProbeStore) -> RegistryStore {
     let store = RegistryStore::with_adapter_count(1);
     store.hydrate_from_store(slices, 1);
     store
@@ -129,23 +135,27 @@ fn a_restart_keeps_the_button_without_a_scan() {
     assert!(!rebooted.dirty.take_buttons_dirty(), "a read slice is not written back");
 }
 
-#[test]
-fn a_standby_takes_the_buttons_with_the_input_devices() {
+pub(super) fn held_by_a_standby(active: &RegistryStore, standby: RegistryStore) -> RegistryStore {
     let (of_active, of_standby) = (ProbeStore::default(), ProbeStore::default());
-    let active = store_with(&[OLD]);
-    active.apply_button_read(OLD, Some(button(8)));
     active.flush_dirty_slices(&of_active);
     let staged: Vec<StagedSlice> = transferable_slices(1)
         .into_iter()
         .filter_map(|key| active.export_slice(&of_active, key).map(|bytes| StagedSlice { key, bytes }))
         .collect();
     let keys: Vec<SliceKey> = staged.iter().map(|slice| slice.key).collect();
-    let standby = RegistryStore::with_adapter_count(1);
     let (decodable, refused) = standby.keep_decodable(staged, &RegistryOwnedOnly);
     assert_eq!(refused, 0);
     standby.write_staged(&of_standby, &decodable).expect("written");
     let (reading, snapshot) = standby.reload_snapshot(&of_standby, &keys, 1);
     standby.hydrate_counts_of(&snapshot, 1, reading);
+    standby
+}
+
+#[test]
+fn a_standby_takes_the_buttons_with_the_input_devices() {
+    let active = store_with(&[OLD]);
+    active.apply_button_read(OLD, Some(button(8)));
+    let standby = held_by_a_standby(&active, RegistryStore::with_adapter_count(1));
     assert_eq!(held(&standby, OLD), Some(button(8)));
     assert!(is_button(&standby, OLD));
 }
@@ -168,7 +178,11 @@ fn a_reload_announces_the_devices_whose_product_it_may_have_changed() {
 }
 
 fn encoded(buttons: Vec<PersistableButton>) -> Vec<u8> {
-    let data = PersistableButtonsSlice { buttons };
+    encoded_with(buttons, Vec::new())
+}
+
+fn encoded_with(buttons: Vec<PersistableButton>, controllers_groups: Vec<PersistableControllersGroup>) -> Vec<u8> {
+    let data = PersistableButtonsSlice { buttons, controllers_groups };
     encode_persistence_blob(&PersistenceEnvelope { version: BUTTONS_SLICE_VERSION, data }).expect("encode")
 }
 
@@ -195,8 +209,18 @@ fn a_slice_with_an_impossible_or_doubled_address_is_refused() {
 }
 
 #[test]
+fn a_slice_with_an_impossible_or_doubled_controllers_group_is_refused() {
+    let beyond = u8::try_from(MAX_DIRTY_ADAPTERS).expect("fits");
+    let numbered = |adapter_id, group| PersistableControllersGroup { adapter_id, group };
+    for broken in [vec![numbered(0, 32)], vec![numbered(beyond, 31)], vec![numbered(0, 31), numbered(0, 30)]] {
+        assert!(decode_buttons(&encoded_with(vec![row(OLD)], broken.clone())).is_err(), "{broken:?}");
+    }
+    assert!(decode_buttons(&encoded_with(vec![row(OLD)], vec![numbered(0, 31), numbered(beyond - 1, 0)])).is_ok());
+}
+
+#[test]
 fn a_port_mode_of_a_newer_button_reads_as_unknown() {
-    let slice = PersistableButtonsSlice { buttons: vec![row(OLD)] };
+    let slice = PersistableButtonsSlice { buttons: vec![row(OLD)], ..Default::default() };
     let mut inner = Inner::default();
     hydrate_buttons_inner(&mut inner, &slice);
     assert_eq!(inner.buttons.at(OLD).expect("restored").port_mode, None);
@@ -208,7 +232,9 @@ fn the_fullest_slice_fits_its_slot() {
         .map(|index| u8::try_from(index).expect("fits"))
         .map(|index| row((index / (LAST_SHORT_ADDRESS + 1), index % (LAST_SHORT_ADDRESS + 1))))
         .collect();
-    let bytes = encoded(full);
+    let every_adapter = 0..u8::try_from(MAX_DIRTY_ADAPTERS).expect("fits");
+    let groups = every_adapter.map(|adapter_id| PersistableControllersGroup { adapter_id, group: MAX_DEVICE_GROUP });
+    let bytes = encoded_with(full, groups.collect());
     assert!(decode_buttons(&bytes).is_ok());
     assert!(bytes.len() <= dali2rust_bsp::slice_layout::BUTTONS_SLOT_PAYLOAD_BYTES as usize, "{} B", bytes.len());
 }
@@ -216,7 +242,7 @@ fn the_fullest_slice_fits_its_slot() {
 #[test]
 fn a_record_whose_device_is_gone_is_dropped_with_the_next_change() {
     let store = store_with(&[OLD]);
-    let slice = PersistableButtonsSlice { buttons: vec![row(NEW)] };
+    let slice = PersistableButtonsSlice { buttons: vec![row(NEW)], ..Default::default() };
     hydrate_buttons_inner(&mut store.write_inner(), &slice);
     assert_eq!(held(&store, NEW), None, "no device, no button");
     store.apply_button_read(OLD, Some(button(8)));
@@ -229,7 +255,7 @@ fn a_record_whose_device_is_only_unread_is_kept() {
     slices.fail_reads_of(Some(SliceKey::InputDevices { bank: 1 }));
     let store = booted(&slices);
     scanned(&store, OLD);
-    let slice = PersistableButtonsSlice { buttons: vec![row(NEW)] };
+    let slice = PersistableButtonsSlice { buttons: vec![row(NEW)], ..Default::default() };
     hydrate_buttons_inner(&mut store.write_inner(), &slice);
     store.apply_button_read(OLD, Some(button(8)));
     assert!(store.read_inner().buttons.at(NEW).is_some());

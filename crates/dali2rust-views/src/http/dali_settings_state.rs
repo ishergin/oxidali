@@ -29,6 +29,7 @@ pub struct BusUnitSetByDto {
 pub const SET_BY_OPERATOR: &str = "operator";
 pub const SET_BY_WIRE: &str = "wire";
 pub const SET_BY_REDUNDANCY: &str = "redundancy";
+pub const SET_BY_CONTROLLER: &str = "controller";
 const DEVICE_GROUPS: u8 = 32;
 
 const fn setter_name(setter: BusUnitSetter) -> Option<&'static str> {
@@ -37,6 +38,7 @@ const fn setter_name(setter: BusUnitSetter) -> Option<&'static str> {
         BusUnitSetter::Operator => Some(SET_BY_OPERATOR),
         BusUnitSetter::Wire => Some(SET_BY_WIRE),
         BusUnitSetter::Redundancy => Some(SET_BY_REDUNDANCY),
+        BusUnitSetter::Controller => Some(SET_BY_CONTROLLER),
     }
 }
 

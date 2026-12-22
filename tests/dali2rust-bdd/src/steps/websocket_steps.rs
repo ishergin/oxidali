@@ -85,7 +85,7 @@ async fn when_open_ws(world: &mut DaliWorld) {
     open_client(world);
 }
 
-// WS-002 WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-010 WS-013 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-059 RULE-067 RULE-091 COMM-112 COMM-113 WS-051 WS-052 WS-053 WS-054 WS-057 PERS-008 PERS-009 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013
+// WS-002 WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-010 WS-013 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-059 RULE-067 RULE-091 COMM-112 COMM-113 WS-051 WS-052 WS-053 WS-054 WS-057 PERS-008 PERS-009 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025
 #[given("an open WebSocket connection")]
 async fn given_open_ws(world: &mut DaliWorld) {
     open_client(world);
@@ -168,7 +168,7 @@ async fn when_subscribe(world: &mut DaliWorld, channels: String) {
     last_client(world).subscribe(&channels);
 }
 
-// WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-010 WS-013 WS-059 COMM-112 COMM-113 WS-051 WS-052 PERS-008 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013
+// WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-010 WS-013 WS-059 COMM-112 COMM-113 WS-051 WS-052 PERS-008 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025
 #[given(regex = r#"^the WebSocket client is subscribed to "([^"]+)"$"#)]
 async fn given_subscribed(world: &mut DaliWorld, channels: String) {
     let c = last_client(world);
@@ -263,7 +263,7 @@ async fn then_receive_event_naming(
     world.remembered_json = Some(frame);
 }
 
-// CLU-304 CLU-305 RULE-098 RULE-100 CLU-309 CLU-310 KEYPAD-013
+// CLU-304 CLU-305 RULE-098 RULE-100 CLU-309 CLU-310 KEYPAD-013 KEYPAD-025
 #[then(regex = r#"^the WebSocket client should receive a "([^"]+)" frame on channel "([^"]+)" whose payload "([a-z_]+)" is "([a-z_]+)"$"#)]
 async fn then_receive_event_named(world: &mut DaliWorld, event_type: String, channel: String, field: String, value: String) {
     let frame = last_client(world)
@@ -276,7 +276,16 @@ async fn then_receive_event_named(world: &mut DaliWorld, event_type: String, cha
     world.remembered_json = Some(frame);
 }
 
-// WS-060
+// KEYPAD-025
+#[then(regex = r#"^the WebSocket client should receive a "([^"]+)" frame on channel "([^"]+)" whose payload "([a-z_]+)" is null$"#)]
+async fn then_receive_event_with_null(world: &mut DaliWorld, event_type: String, channel: String, field: String) {
+    let frame = last_client(world).wait_for(|v| {
+        v["type"] == event_type.as_str() && v["channel"] == channel.as_str() && v["payload"].get(&field) == Some(&Value::Null)
+    });
+    world.remembered_json = Some(frame.unwrap_or_else(|| panic!("no {event_type} on {channel} with {field} null")));
+}
+
+// WS-060 KEYPAD-025
 #[given("the WebSocket client drops the frames it has already received")]
 async fn given_forget_received(world: &mut DaliWorld) {
     last_client(world).forget_received();

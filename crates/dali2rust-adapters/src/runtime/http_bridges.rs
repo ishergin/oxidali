@@ -1182,7 +1182,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
 }
 
 use dali2rust_views::http::input_device_state::{
-    instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
+    button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto, PRODUCT_DB4B,
 };
 
@@ -1242,7 +1242,9 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     }
 
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto> {
-        self.store.input_device_button(adapter_id, short_address).as_ref().map(InputButtonDto::from)
+        let presence = self.store.button_presence(adapter_id, short_address)?;
+        let button = self.store.input_device_button(adapter_id, short_address)?;
+        Some(InputButtonDto::new(&button, presence))
     }
 
     fn revision(&self) -> u32 {
@@ -1254,7 +1256,8 @@ fn summary_dto(s: InputDeviceSummary) -> InputDeviceSummaryDto {
     InputDeviceSummaryDto {
         adapter_id: s.adapter_id,
         short_address: s.short_address,
-        product: s.is_button.then_some(PRODUCT_DB4B),
+        product: s.button.map(|_| PRODUCT_DB4B),
+        link: s.button.and_then(|presence| presence.link).map(button_link_name),
         name: s.name,
         present: s.present,
         instance_count: s.instance_count,
@@ -2449,7 +2452,7 @@ mod tests {
     use dali2rust_redundancy_runtime::{PulledSlice, ReplicationSink};
     use dali2rust_registry_runtime::{InputDeviceSummary, RegistryStore, StagedSlice};
     use dali2rust_test_support::write_slice;
-    use dali2rust_contracts::msg::{HclTargetScope, PowerState};
+    use dali2rust_contracts::msg::{ButtonLink, ButtonPresence, HclTargetScope, PowerState};
     use dali2rust_rules_model::{GroupRef, LightTarget};
     use crate::dali::transport::mock::MockDaliTransport;
     use dali2rust_contracts::msg::GroupMembershipAction;
@@ -2693,7 +2696,8 @@ mod tests {
 
     #[test]
     fn an_input_device_summary_keeps_each_field_in_its_own_place() {
-        let dto = super::summary_dto(InputDeviceSummary {
+        let answers = |link| ButtonPresence { link, paused_by: None, fallback_armed: None, controllers_group: None };
+        let summary = InputDeviceSummary {
             adapter_id: 1,
             device_capabilities: Some(2),
             device_status: Some(3),
@@ -2707,9 +2711,14 @@ mod tests {
             ha_on_cluster: true,
             last_seen_ms: Some(8),
             last_event_at_ms: Some(9),
-            is_button: true,
-        });
-        assert_eq!(dto.product, Some("db4b"));
+            button: Some(answers(Some(ButtonLink::NotAnswering))),
+        };
+        let unwatched = super::summary_dto(InputDeviceSummary { button: Some(answers(None)), ..summary.clone() });
+        assert_eq!((unwatched.product, unwatched.link), (Some("db4b"), None));
+        let panel = super::summary_dto(InputDeviceSummary { button: None, ..summary.clone() });
+        assert_eq!((panel.product, panel.link), (None, None));
+        let dto = super::summary_dto(summary);
+        assert_eq!((dto.product, dto.link), (Some("db4b"), Some("not_answering")));
         assert_eq!((dto.adapter_id, dto.short_address, dto.instance_count), (1, 5, 6));
         assert_eq!((dto.present, dto.ha_expose, dto.first_instance_type), (true, false, Some(7)));
         assert_eq!((dto.last_seen_ms, dto.last_event_at_ms), (Some(8), Some(9)));

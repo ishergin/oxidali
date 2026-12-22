@@ -396,6 +396,7 @@ fn refused_requests() -> Vec<BusCommandPayload> {
         m::Dali103TestFrameCommand { registry_adapter_id: 0, data: 0b0000_0101, dtr: [0x07, 0xFE, 0x10] }.into(),
         power_notification(),
         m::DaliBusHealthProbeCommand { registry_adapter_id: 0, query_power_failure: false }.into(),
+        m::Dali103ButtonStatusReadCommand { registry_adapter_id: 0, short_address: 5, find_controllers_group: true }.into(),
     ]
 }
 

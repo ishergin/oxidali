@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::errors::ErrorCode;
-use super::kinds::{ButtonPortMode, ColorMode, LastDapcSource, PowerState, RuntimeSource};
+use super::kinds::{ButtonLink, ButtonPause, ButtonPortMode, ColorMode, LastDapcSource, PowerState, RuntimeSource};
 
 pub const MAX_EXTENDED_VERSIONS: usize = 8;
 // IEC 62386-102 §9.3
@@ -399,5 +399,22 @@ impl ButtonReadout {
         },
         port_mode: Some(ButtonPortMode::EncoderWithPushAndKey),
         generation: u16::MAX,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonPresence {
+    pub link: Option<ButtonLink>,
+    pub paused_by: Option<ButtonPause>,
+    pub fallback_armed: Option<bool>,
+    pub controllers_group: Option<u8>,
+}
+
+impl ButtonPresence {
+    pub const WORST: Self = Self {
+        link: Some(ButtonLink::Unknown),
+        paused_by: Some(ButtonPause::BusJob),
+        fallback_armed: Some(true),
+        controllers_group: Some(31),
     };
 }

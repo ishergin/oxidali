@@ -135,6 +135,7 @@ const REQUIRED_EVENT_PUBLISHERS: &[(&str, &[&str])] = &[
         "cluster_relay",
         dali2rust_cluster_runtime::relay::CLUSTER_RELAY_REQUIRED_EVENTS,
     ),
+    ("poller", dali2rust_poller_runtime::POLLER_REQUIRED_EVENTS),
 ];
 
 const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[

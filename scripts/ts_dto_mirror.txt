@@ -5,6 +5,7 @@ BankReading BankReading
 BusCountersDto BusCounters
 BusUnitConfigurationDto BusUnitConfiguration
 BusUnitSetByDto BusUnitSetBy
+ButtonPresenceDto ButtonPresence
 CapabilityFlagsDto CapabilityFlags
 ChannelCountersDto ChannelCounters
 ClusterBirthMarkDto ClusterBirthMark

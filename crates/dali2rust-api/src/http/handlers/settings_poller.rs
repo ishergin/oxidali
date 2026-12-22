@@ -27,6 +27,7 @@ const ALLOWED_KEYS: &[&str] = &[
     "include_diagnostics",
     "skip_unbound_virtual_lamps",
     "power_cycle_watch",
+    "button_watch",
 ];
 const MIN_INTERVAL_MS: u32 = 200;
 const MAX_INTERVAL_MS: u32 = 3_600_000;
@@ -64,7 +65,7 @@ declare_handler_shell!(PollerSettingsPatchHandler {
 
 #[derive(Default)]
 pub struct PollerSettingsPatchData {
-    patch_mask: u8,
+    patch_mask: u16,
     enabled: bool,
     interval_ms: u32,
     attribute_groups_mask: u16,
@@ -73,6 +74,7 @@ pub struct PollerSettingsPatchData {
     include_diagnostics: bool,
     skip_unbound_virtual_lamps: bool,
     power_cycle_watch: bool,
+    button_watch: bool,
 }
 
 impl crate::http::handlers::common::MutatingHandler for PollerSettingsPatchHandler {
@@ -99,7 +101,7 @@ impl crate::http::handlers::common::MutatingHandler for PollerSettingsPatchHandl
             return Ok(());
         }
         let correlation_id = self.correlation.next_id();
-        let cmd = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, None, PollerSettingsUpdateCommand { patch_mask: data.patch_mask, enabled: data.enabled, interval_ms: data.interval_ms, attribute_groups_mask: data.attribute_groups_mask, include_dt8_color: data.include_dt8_color, skip_unbound_virtual_lamps: data.skip_unbound_virtual_lamps, include_energy: data.include_energy, include_diagnostics: data.include_diagnostics, power_cycle_watch: data.power_cycle_watch });
+        let cmd = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, None, PollerSettingsUpdateCommand { patch_mask: data.patch_mask, enabled: data.enabled, interval_ms: data.interval_ms, attribute_groups_mask: data.attribute_groups_mask, include_dt8_color: data.include_dt8_color, skip_unbound_virtual_lamps: data.skip_unbound_virtual_lamps, include_energy: data.include_energy, include_diagnostics: data.include_diagnostics, power_cycle_watch: data.power_cycle_watch, button_watch: data.button_watch });
         let watch = Arc::clone(&self.apply_watch);
         publish_and_await_apply(
             &self.publisher,
@@ -124,13 +126,14 @@ fn validate_poller_settings_patch_keys(
 
 type BoolSlot = fn(&mut PollerSettingsPatchData) -> &mut bool;
 
-const BOOL_FIELDS: [(&str, u8, BoolSlot); 6] = [
+const BOOL_FIELDS: [(&str, u16, BoolSlot); 7] = [
     ("enabled", PollerSettingsUpdateCommand::PATCH_ENABLED, |d| &mut d.enabled),
     ("include_dt8_color", PollerSettingsUpdateCommand::PATCH_INCLUDE_DT8_COLOR, |d| &mut d.include_dt8_color),
     ("skip_unbound_virtual_lamps", PollerSettingsUpdateCommand::PATCH_SKIP_UNBOUND_VIRTUAL_LAMPS, |d| &mut d.skip_unbound_virtual_lamps),
     ("include_energy", PollerSettingsUpdateCommand::PATCH_INCLUDE_ENERGY, |d| &mut d.include_energy),
     ("include_diagnostics", PollerSettingsUpdateCommand::PATCH_INCLUDE_DIAGNOSTICS, |d| &mut d.include_diagnostics),
     ("power_cycle_watch", PollerSettingsUpdateCommand::PATCH_POWER_CYCLE_WATCH, |d| &mut d.power_cycle_watch),
+    ("button_watch", PollerSettingsUpdateCommand::PATCH_BUTTON_WATCH, |d| &mut d.button_watch),
 ];
 
 fn parse_poller_settings_patch_fields(

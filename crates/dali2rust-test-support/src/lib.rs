@@ -1,4 +1,5 @@
 pub mod bus;
+pub mod button_watch;
 pub mod channel_lamps;
 pub mod clock;
 pub mod cluster;
@@ -21,6 +22,7 @@ pub use bus::{
     try_recv_event_matching_envelope, EventObserver,
     PublishTally,
 };
+pub use button_watch::{RunningOperation, WatchedButtons};
 pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
 pub use clock::{AdvancingClock, SettableClock, StoppedClock};
 pub use cluster::{ClusterHub, ClusterHubBinder, HeldSend, HubDatagram, HubEnd};

@@ -193,6 +193,14 @@ const WIRE_CLASSES: &[WireClass] = &[
         TransactionPriority::PeriodicQuery,
     ),
     // IEC 62386-103 §9.13.1
+    class(
+        "Dali103ButtonStatusReadCommand",
+        WirePriority::Unattended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
     // IEC 62386-101 §9.2, §9.3
     class(
         "Dali103HandoverCommand",
@@ -638,6 +646,14 @@ mod tests {
                 Some(WirePriority::Unattended)
             );
         }
+    }
+
+    #[test]
+    fn a_question_to_a_button_is_a_periodic_query_an_operator_never_waits_for() {
+        let asked = "Dali103ButtonStatusReadCommand";
+        assert_eq!(wire_priority(asked, Origin::Poller), Some(WirePriority::Unattended));
+        assert_eq!(transaction_priority(asked, Origin::Poller), Some(TransactionPriority::PeriodicQuery));
+        assert_eq!(yield_granularity(asked), Some(YieldGranularity::Frame));
     }
 
     #[test]

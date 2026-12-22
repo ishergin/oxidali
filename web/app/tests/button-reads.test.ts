@@ -9,6 +9,7 @@ function button(serial: string): InputButton {
     identity: { gtin: null, firmware: '1.0', serial, hardware: null },
     port_mode: 'four_keys',
     generation: 1,
+    presence: { link: 'present', paused_by: null, fallback_armed: true, controllers_group: 31 },
   }
 }
 

@@ -24,7 +24,8 @@ def test_settings_contract_holds_on_real_firmware(api, poller_guard):
     assert set(dto) == {
         "enabled", "interval_ms", "attribute_groups_default",
         "include_dt8_color", "include_energy", "include_diagnostics",
-        "skip_unbound_virtual_lamps", "power_cycle_watch"}, dto
+        "skip_unbound_virtual_lamps", "power_cycle_watch",
+        "button_watch"}, dto
     assert isinstance(dto["attribute_groups_default"], list), dto
     assert dto["attribute_groups_default"], "the group list may never be empty"
 

@@ -22,6 +22,7 @@ use support::{
 };
 
 const ADAPTERS: u8 = 1;
+const GROWN_TAIL_BYTES: usize = 1;
 const SOURCE_INTERVAL_MS: u32 = 9_000;
 
 fn store_with_poller_settings(
@@ -42,6 +43,7 @@ fn store_with_poller_settings(
             include_energy: false,
             include_diagnostics: false,
             power_cycle_watch: false,
+            button_watch: true,
         },
     );
     let bytes = encode_persistence_blob(&envelope).expect("encode poller slice");
@@ -93,7 +95,7 @@ fn a_slice_that_does_not_decode_is_refused_without_a_write() {
         ..RegistryStackOptions::default()
     });
 
-    let truncated = &stored[..stored.len() - 1];
+    let truncated = &stored[..stored.len() - GROWN_TAIL_BYTES - 1];
     for (workflow, broken) in [(IMPORT_WORKFLOW, &b"not a persistence envelope"[..]), (IMPORT_WORKFLOW + 1, truncated)] {
         let signal = import(&stack, workflow, broken);
         assert_eq!(signal.signal, OperationWorkerSignal::WorkerFailed);
@@ -239,6 +241,7 @@ fn set_poll_interval(stack: &RegistryTestStack, correlation: u64, interval_ms: u
         include_energy: false,
         include_diagnostics: false,
         power_cycle_watch: false,
+        button_watch: true,
         skip_unbound_virtual_lamps: false,
     };
     let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation, BusId::default().0, Some(Origin::Api), patch);

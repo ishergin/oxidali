@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use super::button_watch::ButtonPacing;
+
 pub const DEFAULT_PROBE_PERIOD: Duration = Duration::from_secs(60);
 
 pub const RESWEEP_AFTER_YES: u32 = 60;
@@ -10,12 +12,14 @@ pub const SWEEP_READ_ATTEMPTS: u8 = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PollerConfig {
     pub probe_period: Duration,
+    pub buttons: ButtonPacing,
 }
 
 impl Default for PollerConfig {
     fn default() -> Self {
         Self {
             probe_period: DEFAULT_PROBE_PERIOD,
+            buttons: ButtonPacing::default(),
         }
     }
 }

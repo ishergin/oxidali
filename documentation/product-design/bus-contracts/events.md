@@ -35,6 +35,7 @@
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
 | Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent` | `DaliWorker` | реестр | **required** |
+| Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
@@ -194,7 +195,7 @@
 переменной уровня устройства; реестр кладёт его в запись и отсчитывает окно NVM.
 `Dali103ButtonReadEvent` — вердикт скана о банках памяти одного адреса: `button` — что
 сообщила о себе кнопка DB4B, `null` — по адресу доказанно не она, и запись о кнопке
-снимается. Скан, который банки не дочитал, события не публикует, и реестр остаётся при
+снимается. Найденную кнопку поллер спрашивает сразу. Скан, который банки не дочитал, события не публикует, и реестр остаётся при
 том, что знал.
 
 `DaliInputManualConfigEvent` — устройство сообщило, что его настроили вручную (Part 333
@@ -203,6 +204,21 @@
 или переменная фичи. Номера инстанса в событии нет. Реестр отмечает время на записях
 названных адресов и публикует `InputDeviceChangedEvent`; правила будят
 `manual config changed` для каждого названного адреса.
+
+## Присутствие кнопок DB4B
+
+Модуль — [`../runtime-modules/dali-button/README.md`](../runtime-modules/dali-button/README.md)
+§На месте ли кнопка.
+
+- `Dali103ButtonStatusReadEvent` (**required**, `DaliWorker` → реестр и поллер) — чем кончился
+  один `QUERY DEVICE STATUS`: `answer` — тишина, искажённый ответ или байт статуса;
+  `controllers_group` — свободная группа устройств, если команда просила её найти и кнопка
+  ответила. Без вердикта (уступка оператору, занятая линия, отказ гейта) события нет, есть только
+  подтверждение с ошибкой: принять его за тишину нельзя.
+- `ButtonWatchChangedEvent` (**required**, поллер → реестр) — запросы кнопкам адаптера стоят,
+  и почему, или снова идут (`paused_by` — `null`).
+- `ButtonPresenceChangedEvent` (best-effort, реестр → WS) — состояние одной кнопки целиком, в
+  форме `presence` из [ресурса](../rest-api/resources/input-devices.md#get-button).
 
 ## Отказоустойчивость
 

@@ -818,7 +818,7 @@ export interface ConfigSliceRow {
   crc32: number
 }
 
-export type BusUnitSetter = 'operator' | 'wire' | 'redundancy'
+export type BusUnitSetter = 'operator' | 'wire' | 'redundancy' | 'controller'
 
 export interface BusUnitSetBy {
   application_active: BusUnitSetter | null
@@ -1702,6 +1702,7 @@ export type InputDeviceSummary = {
   adapter_id: number
   short_address: number
   product: 'db4b' | null
+  link: ButtonLink | null
   name: string | null
   present: boolean
   instance_count: number
@@ -1719,6 +1720,17 @@ export type InputDeviceList = {
 
 export type ButtonPortMode = 'four_keys' | 'encoder_and_two_keys' | 'encoder_with_push_and_key'
 
+export type ButtonLink = 'present' | 'not_answering' | 'paused' | 'unknown'
+
+export type ButtonPause = 'standby' | 'quiescent_mode' | 'adapter_disabled' | 'bus_job'
+
+export type ButtonPresence = {
+  link: ButtonLink | null
+  paused_by: ButtonPause | null
+  fallback_armed: boolean | null
+  controllers_group: number | null
+}
+
 export type InputButtonIdentity = {
   gtin: string | null
   firmware: string | null
@@ -1730,6 +1742,7 @@ export type InputButton = {
   identity: InputButtonIdentity
   port_mode: ButtonPortMode | null
   generation: number
+  presence: ButtonPresence
 }
 
 export type ReadValue<T> = { value: T | null; read_at_ms: number | null }
@@ -1796,6 +1809,7 @@ export interface PollerSettings {
   include_diagnostics: boolean
   skip_unbound_virtual_lamps: boolean
   power_cycle_watch: boolean
+  button_watch: boolean
 }
 
 export type DisplayPage = 'summary' | 'network' | 'bus' | 'activity'

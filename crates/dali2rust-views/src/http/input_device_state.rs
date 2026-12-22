@@ -1,4 +1,6 @@
-use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, InputEventKind};
+use dali2rust_contracts::msg::{
+    ButtonLink, ButtonPause, ButtonPortMode, ButtonPresence, ButtonReadout, InputEventKind,
+};
 use dali2rust_domain::dali::dev103::event::{type_event, ButtonEvent, OccupancyEvent};
 use dali2rust_domain::dali::dev103::FeedbackOpcodeMap;
 use serde::Serialize;
@@ -8,6 +10,7 @@ pub struct InputDeviceSummaryDto {
     pub adapter_id: u8,
     pub short_address: u8,
     pub product: Option<&'static str>,
+    pub link: Option<&'static str>,
     pub name: Option<String>,
     pub present: bool,
     pub instance_count: u8,
@@ -124,6 +127,26 @@ pub struct InputButtonDto {
     pub identity: InputButtonIdentityDto,
     pub port_mode: Option<&'static str>,
     pub generation: u16,
+    pub presence: ButtonPresenceDto,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ButtonPresenceDto {
+    pub link: Option<&'static str>,
+    pub paused_by: Option<&'static str>,
+    pub fallback_armed: Option<bool>,
+    pub controllers_group: Option<u8>,
+}
+
+impl From<ButtonPresence> for ButtonPresenceDto {
+    fn from(presence: ButtonPresence) -> Self {
+        Self {
+            link: presence.link.map(button_link_name),
+            paused_by: presence.paused_by.map(button_pause_name),
+            fallback_armed: presence.fallback_armed,
+            controllers_group: presence.controllers_group,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -134,8 +157,9 @@ pub struct InputButtonIdentityDto {
     pub hardware: Option<String>,
 }
 
-impl From<&ButtonReadout> for InputButtonDto {
-    fn from(button: &ButtonReadout) -> Self {
+impl InputButtonDto {
+    #[must_use]
+    pub fn new(button: &ButtonReadout, presence: ButtonPresence) -> Self {
         let identity = &button.identity;
         Self {
             identity: InputButtonIdentityDto {
@@ -146,6 +170,7 @@ impl From<&ButtonReadout> for InputButtonDto {
             },
             port_mode: button.port_mode.map(port_mode_name),
             generation: button.generation,
+            presence: presence.into(),
         }
     }
 }
@@ -160,6 +185,25 @@ fn version_text([major, minor]: [u8; 2]) -> String {
 
 fn serial_text(serial: [u8; 8]) -> String {
     serial.iter().map(|byte| format!("{byte:02X}")).collect()
+}
+
+#[must_use]
+pub const fn button_link_name(link: ButtonLink) -> &'static str {
+    match link {
+        ButtonLink::Present => "present",
+        ButtonLink::NotAnswering => "not_answering",
+        ButtonLink::Paused => "paused",
+        ButtonLink::Unknown => "unknown",
+    }
+}
+
+const fn button_pause_name(pause: ButtonPause) -> &'static str {
+    match pause {
+        ButtonPause::Standby => "standby",
+        ButtonPause::QuiescentMode => "quiescent_mode",
+        ButtonPause::AdapterDisabled => "adapter_disabled",
+        ButtonPause::BusJob => "bus_job",
+    }
 }
 
 const fn port_mode_name(mode: ButtonPortMode) -> &'static str {
@@ -227,6 +271,8 @@ mod tests {
     use dali2rust_contracts::msg::ButtonIdentity;
 
     const SERIAL: [u8; 8] = [0xDB, 0x4B, 0x00, 0x0A, 0x90, 0x13, 0x5C, 0xE8];
+    const HERE: ButtonPresence =
+        ButtonPresence { link: Some(ButtonLink::Present), paused_by: None, fallback_armed: Some(true), controllers_group: Some(31) };
     const UNREAD: ButtonIdentity = ButtonIdentity { gtin: None, firmware: None, serial: SERIAL, hardware: None };
 
     #[test]
@@ -238,7 +284,7 @@ mod tests {
             hardware: Some([4, 10]),
         };
         let button = ButtonReadout { identity, port_mode: Some(ButtonPortMode::FourKeys), generation: 7 };
-        let dto = serde_json::to_value(InputButtonDto::from(&button)).expect("json");
+        let dto = serde_json::to_value(InputButtonDto::new(&button, HERE)).expect("json");
         assert_eq!(dto, serde_json::json!({
             "identity": {
                 "gtin": "4832543907888",
@@ -248,17 +294,27 @@ mod tests {
             },
             "port_mode": "four_keys",
             "generation": 7,
+            "presence": {"link": "present", "paused_by": null, "fallback_armed": true, "controllers_group": 31},
         }));
     }
 
     #[test]
     fn what_the_button_did_not_say_is_null() {
         let button = ButtonReadout { identity: UNREAD, port_mode: None, generation: 0 };
-        let dto = serde_json::to_value(InputButtonDto::from(&button)).expect("json");
+        let dto = serde_json::to_value(InputButtonDto::new(&button, HERE)).expect("json");
         assert_eq!(dto["port_mode"], serde_json::Value::Null);
         for field in ["gtin", "firmware", "hardware"] {
             assert_eq!(dto["identity"][field], serde_json::Value::Null, "{field}");
         }
+    }
+
+    #[test]
+    fn every_state_of_the_link_and_every_pause_has_a_name_of_its_own() {
+        let links = [ButtonLink::Present, ButtonLink::NotAnswering, ButtonLink::Paused, ButtonLink::Unknown];
+        assert_eq!(links.map(button_link_name), ["present", "not_answering", "paused", "unknown"]);
+        let pauses =
+            [ButtonPause::Standby, ButtonPause::QuiescentMode, ButtonPause::AdapterDisabled, ButtonPause::BusJob];
+        assert_eq!(pauses.map(button_pause_name), ["standby", "quiescent_mode", "adapter_disabled", "bus_job"]);
     }
 
     #[test]
