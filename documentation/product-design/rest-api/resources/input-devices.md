@@ -52,6 +52,11 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 - `product` — узнанное изделие: `"db4b"` или `null`; узнаёт скан
   ([`dali-button`](../../runtime-modules/dali-button/README.md) §Узнавание), и узнанное
   переживает перезагрузку. Что изделие о себе сообщило — [`GET …/button`](#get-button).
+- `link` — отвечает ли кнопка DB4B: `present`, `not_answering`, `paused`, `unknown`
+  ([`GET …/button`](#get-button), поле `presence.link`); у остальных устройств и при
+  выключенном `button_watch` — `null`: их спрашивает только скан.
+- `present` — устройство ответило или прислало событие с начала последнего скана или с загрузки.
+  Кнопка DB4B теряет его и между сканами, когда `link` становится `not_answering`.
 - Значения, прочитанные с устройства, — пары `{value, read_at_ms}`; `{null, null}`
   значит «не читалось с этой загрузки»: таймеры и прочие переменные Part 333 не
   персистятся ([модуль](../../runtime-modules/input-devices/README.md) §Реестр и персист).
@@ -95,7 +100,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 
 ## `GET …/button`
 
-Что кнопка DB4B сообщила последнему скану, который её узнал. Адреса нет в реестре —
+Что кнопка DB4B сообщила последнему скану, который её узнал, и отвечает ли она. Адреса нет в реестре —
 `404 input_device_not_found`, устройство есть, но не узнано кнопкой — `404 not_a_button`.
 
 - `identity` — строки: `serial` — серийный номер, 16 шестнадцатеричных цифр без
@@ -105,6 +110,16 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 - `port_mode` — что подключено к порту: `four_keys`, `encoder_and_two_keys`,
   `encoder_with_push_and_key`; `null` — код, которого контроллер не знает.
 - `generation` — поколение записи настроек на момент скана.
+- `presence` — на месте ли кнопка сейчас; контроллер спрашивает её сам
+  ([`dali-button`](../../runtime-modules/dali-button/README.md) §На месте ли кнопка):
+  - `link` — `present`, `not_answering` (три запроса подряд без ответа), `paused` (не
+    спрашиваем) или `unknown` (с загрузки ответа ещё не было); событие и уведомление кнопки — тоже ответ;
+    `null` — запрос выключен настройкой [`button_watch`](settings-poller.md);
+  - `paused_by` — причина паузы: `standby`, `adapter_disabled`, `quiescent_mode`, `bus_job`;
+    `null`, если паузы нет;
+  - `fallback_armed` — включён ли контроллер приложения самой кнопки; `null` — не прочитано;
+  - `controllers_group` — номер группы устройств, в которой состоит этот контроллер и которую
+    спрашивает кнопка; `null` — ещё не выбран.
 
 ## `PATCH …` — метаданные
 

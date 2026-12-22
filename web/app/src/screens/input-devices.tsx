@@ -6,13 +6,9 @@ import { useLive } from '../hooks'
 import { nav } from '../router'
 import { runOp } from '../toast'
 import { buttonNote } from './button-view'
+import { silentInputs } from './input-link'
+import { InputState } from './input-state'
 import { useButtons } from './use-buttons'
-
-function presence(d: InputDeviceSummary) {
-  if (d.present) return <Chip cls="ok">yes</Chip>
-  if (d.last_seen_ms === null) return <span class="faint it">not probed</span>
-  return <Chip cls="idle">no</Chip>
-}
 
 function instanceTypeLabel(d: InputDeviceSummary) {
   const t = d.first_instance_type
@@ -48,7 +44,6 @@ export function InputDevicesScreen() {
     return devices
   }, ['input'])
   const rows = list.data?.input_devices ?? []
-  const silent = rows.filter((d) => !d.present).length
   const { buttons, reload: reloadButtons } = useButtons(rows)
   const afterScan = () => Promise.all([list.reload(), reloadButtons()])
 
@@ -60,7 +55,7 @@ export function InputDevicesScreen() {
       <div class="head">
         <h1>Input devices</h1>
         <span class="sub">
-          {rows.length} known{silent > 0 && ` · ${silent} not answering`}
+          {rows.length} known{silentInputs(rows)}
         </span>
         <span class="spacer" />
         <button
@@ -94,7 +89,7 @@ export function InputDevicesScreen() {
               <th>SA</th>
               <th>Name</th>
               <th>Type</th>
-              <th>Present</th>
+              <th>State</th>
               <th>Instances</th>
               <th>HA</th>
               <th>Last event</th>
@@ -118,7 +113,7 @@ export function InputDevicesScreen() {
                   )}
                 </td>
                 <td>{deviceType(d, buttons.get(d.short_address))}</td>
-                <td>{presence(d)}</td>
+                <td><InputState device={d} button={buttons.get(d.short_address)} /></td>
                 <td>{d.instance_count}</td>
                 <td>
                   {d.ha_expose ? <Chip cls="ok">exposed</Chip> : <Chip cls="idle">hidden</Chip>}

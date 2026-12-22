@@ -654,6 +654,7 @@ fn poller_deps(
 ) -> PollerWorkerDeps {
     PollerWorkerDeps {
         read_port: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::PollerReadPort>,
+        buttons: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::ButtonWatchReadPort>,
         correlation: Arc::clone(correlation),
         role: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         hold: Arc::clone(hold),

@@ -19,6 +19,7 @@ Feature: Settings — Poller
     And the JSON boolean field "include_energy" should be false
     And the JSON boolean field "include_diagnostics" should be false
     And the JSON boolean field "power_cycle_watch" should be false
+    And the JSON boolean field "button_watch" should be true
 
   @id:SET-POL-010
   Scenario: PATCH applies the requested change and returns it
@@ -112,3 +113,16 @@ Feature: Settings — Poller
     And I send a GET request to "/api/v1/settings/poller"
     Then the response status should be 200
     And the JSON boolean field "power_cycle_watch" should be true
+
+  @id:SET-POL-022
+  Scenario: The button watch switched off survives a controller restart and moves no other setting
+    Given in-memory slice persistence is enabled for the host stack
+    When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
+    Then the response status should be 200
+    And the JSON boolean field "button_watch" should be false
+    And the JSON boolean field "enabled" should be false
+    And the JSON boolean field "include_dt8_color" should be true
+    When I restart the host stack
+    And I send a GET request to "/api/v1/settings/poller"
+    Then the response status should be 200
+    And the JSON boolean field "button_watch" should be false

@@ -20,11 +20,12 @@ use super::ha_delivered::decode_ha_delivered;
 use super::cluster_parts::{decode_channel_parts, decode_scene_parts};
 use super::cluster_settings::decode_cluster_settings;
 use super::dali_settings::decode_dali_settings_slice;
+use super::poller_settings::decode_poller_settings;
 use super::groups::{GroupMembershipRowRecord, GroupRecord};
 use super::persistence_slices::{
     PersistableAdapterSlice, PersistableGroupsSlice, PersistableHclSchedulesSlice,
     PersistablePhysicalDevicesSlice,
-    PersistableDaliSettingsSlice, PersistablePollerSettingsSlice,
+    PersistableDaliSettingsSlice,
     PersistableDisplaySettingsSlice, PersistablePoliciesSlice, PersistableRedundancySettingsSlice,
     PersistableSceneSlice,
     PersistableVirtualLampsSlice,
@@ -258,6 +259,7 @@ impl crate::runtime::registry::store::RegistryStore {
         self.hydrate_globals(slices, reading, sink);
         let unread = self.unread_slices(adapter_count);
         self.persist_counters.unread_slices.store(unread, Ordering::Relaxed);
+        self.join_the_controllers_group();
         self.publish_bus_unit();
     }
 
@@ -805,7 +807,7 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
         PersistenceSliceKind::Scenes { .. } => decodes::<PersistableSceneSlice>(bytes, SCENES_SLICE_VERSION),
         PersistenceSliceKind::HclSchedules => decodes::<PersistableHclSchedulesSlice>(bytes, HCL_SCHEDULES_SLICE_VERSION),
         PersistenceSliceKind::PollerSettings => {
-            decodes::<PersistablePollerSettingsSlice>(bytes, POLLER_SETTINGS_SLICE_VERSION)
+            decode_poller_settings(bytes).map(drop)
         }
         PersistenceSliceKind::HomeAssistantSettings => {
             crate::runtime::registry::home_assistant_settings::decode_home_assistant_settings_slice(bytes)
@@ -1137,13 +1139,6 @@ hydrate_wrappers! { global:
         PersistableHclSchedulesSlice,
         HCL_SCHEDULES_SLICE_VERSION,
         crate::runtime::registry::hcl_schedules::hydrate_hcl_schedules_inner;
-    hydrate_poller_settings_slice =>
-        PersistenceSliceKind::PollerSettings,
-        "poller settings",
-        "no poller settings stored",
-        PersistablePollerSettingsSlice,
-        POLLER_SETTINGS_SLICE_VERSION,
-        crate::runtime::registry::poller_settings::hydrate_poller_settings_inner;
     hydrate_redundancy_settings_slice =>
         PersistenceSliceKind::RedundancySettings,
         "redundancy settings",
@@ -1180,6 +1175,12 @@ hydrate_wrappers! { decoded:
         "no buttons stored",
         decode_buttons,
         crate::runtime::registry::buttons::hydrate_buttons_inner;
+    hydrate_poller_settings_slice =>
+        PersistenceSliceKind::PollerSettings,
+        "poller settings",
+        "no poller settings stored",
+        decode_poller_settings,
+        crate::runtime::registry::poller_settings::hydrate_poller_settings_inner;
     hydrate_dali_settings_slice =>
         PersistenceSliceKind::DaliSettings,
         "dali settings",

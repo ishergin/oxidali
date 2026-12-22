@@ -14,6 +14,7 @@ pub struct PollerSettingsDto {
     pub include_diagnostics: bool,
     pub skip_unbound_virtual_lamps: bool,
     pub power_cycle_watch: bool,
+    pub button_watch: bool,
 }
 
 declare_settings_http_surface! {
@@ -44,6 +45,7 @@ pub(crate) fn poller_settings_view_to_dto(view: PollerSettingsView) -> PollerSet
         include_diagnostics: view.include_diagnostics,
         skip_unbound_virtual_lamps: view.skip_unbound_virtual_lamps,
         power_cycle_watch: view.power_cycle_watch,
+        button_watch: view.button_watch,
     }
 }
 
@@ -63,6 +65,7 @@ mod tests {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         };
         assert_eq!(
             poller_settings_view_to_dto(view).attribute_groups_default,

@@ -804,9 +804,10 @@ class _Firmware(_Namespace):
 
 
 class _PollerSettings(_Namespace):
-    RESTORABLE = ("attribute_groups_default", "enabled", "include_diagnostics",
-                  "include_dt8_color", "include_energy", "interval_ms",
-                  "power_cycle_watch", "skip_unbound_virtual_lamps")
+    RESTORABLE = ("attribute_groups_default", "button_watch", "enabled",
+                  "include_diagnostics", "include_dt8_color", "include_energy",
+                  "interval_ms", "power_cycle_watch",
+                  "skip_unbound_virtual_lamps")
 
     def get(self) -> dict:
         return self._c._req("GET", "settings/poller")

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, Dali103ArbitrationProbeCommand, Dali103CommissionCommand, Dali103PowerNotificationCommand, Dali103TestFrameCommand, Dali103ScanCommand, DaliBusHealthProbeCommand, DaliCommandPayload, DaliProgramGroupMembershipCommand, DaliProgramTarget, ErrorCode,
+    BusCommandPayload, Dali103ArbitrationProbeCommand, Dali103ButtonStatusReadCommand, Dali103CommissionCommand, Dali103PowerNotificationCommand, Dali103TestFrameCommand, Dali103ScanCommand, DaliBusHealthProbeCommand, DaliCommandPayload, DaliProgramGroupMembershipCommand, DaliProgramTarget, ErrorCode,
     DaliSetTargetStateCommand, DaliStopFadeCommand, DaliTargetScope, DaliWriteAttributesCommand, GroupMembershipAction,
     LightSetpoint, OperationWorkerSignal, Origin, PowerState,
 };
@@ -222,6 +222,16 @@ fn a_bus_health_probe_held_between_its_queries_yields_and_is_not_a_failed_probe(
     assert_eq!(cause, Err((ErrorCode::Preempted, "preempted".to_owned())), "a hold cuts a probe as a yield does");
     assert_eq!(transport.lock().expect("mock lock").sent_frames().len(), FIRST_PROBE_QUERY);
     assert_eq!(counters.bus_health_probe_failed.load(Ordering::SeqCst), 0, "and is not a failed probe");
+}
+
+#[test]
+fn a_search_for_the_controllers_group_yields_between_its_frames_and_is_not_a_failure() {
+    let read = Dali103ButtonStatusReadCommand { registry_adapter_id: 0, short_address: 5, find_controllers_group: true };
+    let (transport, cause, counters) = held_after(read.into(), Answer::Confirmation, SentFrames::Of24(1), false);
+    assert_eq!(cause, Err((ErrorCode::Preempted, "preempted".to_owned())));
+    let to_the_group = Device103Command::QueryDeviceStatus.frame(Device103Address::Group(31)).as_bytes();
+    assert_eq!(transport.lock().expect("mock lock").sent_frames24(), [to_the_group]);
+    assert_eq!(counters.execution_failed.load(Ordering::SeqCst), 0);
 }
 
 // IEC 62386-103 §9.9.3

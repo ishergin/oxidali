@@ -139,14 +139,23 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         </div>
         <div class="ctl"><span class="toggle"><i></i></span></div>
       </div>
-      <!-- The watch sits beside Enabled, not under Cycle: it runs whether the
-           poller is on or off, so the dimmed Cycle panel must not take it along. -->
+      <!-- The watches sit beside Enabled, not under Cycle: they run whether the
+           poller is on or off, so the dimmed Cycle panel must not take them along. -->
       <div class="srow">
         <div class="lbl">
           <div class="n">Power-cycle watch</div>
           <div class="d">Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset.</div>
         </div>
         <div class="ctl"><span class="toggle"><i></i></span></div>
+      </div>
+      <!-- On from the start, unlike its neighbours: it says whether a wall button
+           is there, and costs one frame a minute for each button. -->
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">DB4B button watch</div>
+          <div class="d">On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press.</div>
+        </div>
+        <div class="ctl"><span class="toggle on"><i></i></span></div>
       </div>
     </div>
   </div>
@@ -185,6 +194,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="lbl">
           <div class="n">Power-cycle watch</div>
           <div class="d">Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset.</div>
+        </div>
+        <div class="ctl"><span class="toggle"><i></i></span></div>
+      </div>
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">DB4B button watch</div>
+          <div class="d">On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press.</div>
         </div>
         <div class="ctl"><span class="toggle"><i></i></span></div>
       </div>

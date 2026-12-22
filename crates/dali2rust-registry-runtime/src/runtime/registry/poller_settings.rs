@@ -6,7 +6,13 @@ use dali2rust_domain::registry::{
     PollerSettingsView,
 };
 
-use super::persistence_slices::PersistablePollerSettingsSlice;
+use dali2rust_platform::slice_store::StoreError;
+
+use super::persistence_slices::{
+    decode_grown_slice, PersistablePollerSettingsSlice, PollerSettingsBeforeButtonWatchSlice,
+    POLLER_SETTINGS_SLICE_VERSION,
+};
+use super::replaced_slices::ReplacedEntities;
 use super::store::{Inner, RegistryStore};
 
 const MIN_INTERVAL_MS: u32 = 200;
@@ -21,6 +27,7 @@ pub(crate) struct PollerSettingsRecord {
     pub include_diagnostics: bool,
     pub skip_unbound_virtual_lamps: bool,
     pub power_cycle_watch: bool,
+    pub button_watch: bool,
 }
 
 impl Default for PollerSettingsRecord {
@@ -34,6 +41,7 @@ impl Default for PollerSettingsRecord {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: true,
             power_cycle_watch: false,
+            button_watch: true,
         }
     }
 }
@@ -49,6 +57,7 @@ impl PollerSettingsRecord {
             include_diagnostics: self.include_diagnostics,
             skip_unbound_virtual_lamps: self.skip_unbound_virtual_lamps,
             power_cycle_watch: self.power_cycle_watch,
+            button_watch: self.button_watch,
         }
     }
 
@@ -77,6 +86,9 @@ impl PollerSettingsRecord {
         if body.patch_mask & PollerSettingsUpdateCommand::PATCH_POWER_CYCLE_WATCH != 0 {
             self.power_cycle_watch = body.power_cycle_watch;
         }
+        if body.patch_mask & PollerSettingsUpdateCommand::PATCH_BUTTON_WATCH != 0 {
+            self.button_watch = body.button_watch;
+        }
     }
 }
 
@@ -86,10 +98,13 @@ impl RegistryStore {
         body: &PollerSettingsUpdateCommand,
     ) -> PollerSettingsRecord {
         let mut g = self.write_inner();
+        let watched = g.poller_settings.button_watch;
         g.poller_settings.apply_patch(body);
         let applied = g.poller_settings;
+        let shown_anew = if applied.button_watch == watched { Vec::new() } else { g.known_buttons() };
         drop(g);
         self.dirty.mark_poller_settings_dirty();
+        self.queue_announcements(ReplacedEntities::button_presences(shown_anew));
         applied
     }
 
@@ -174,6 +189,26 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistablePollerSettingsSl
         include_diagnostics: r.include_diagnostics,
         skip_unbound_virtual_lamps: r.skip_unbound_virtual_lamps,
         power_cycle_watch: r.power_cycle_watch,
+        button_watch: r.button_watch,
+    }
+}
+
+pub(crate) fn decode_poller_settings(bytes: &[u8]) -> Result<PersistablePollerSettingsSlice, StoreError> {
+    decode_grown_slice(bytes, POLLER_SETTINGS_SLICE_VERSION, with_the_button_watch_on)
+        .map_err(|e| StoreError::Backend(e.to_string()))
+}
+
+fn with_the_button_watch_on(before: PollerSettingsBeforeButtonWatchSlice) -> PersistablePollerSettingsSlice {
+    PersistablePollerSettingsSlice {
+        enabled: before.enabled,
+        interval_ms: before.interval_ms,
+        attribute_groups_mask: before.attribute_groups_mask,
+        include_dt8_color: before.include_dt8_color,
+        skip_unbound_virtual_lamps: before.skip_unbound_virtual_lamps,
+        include_energy: before.include_energy,
+        include_diagnostics: before.include_diagnostics,
+        power_cycle_watch: before.power_cycle_watch,
+        button_watch: PollerSettingsRecord::default().button_watch,
     }
 }
 
@@ -187,6 +222,7 @@ pub(crate) fn hydrate_poller_settings_inner(inner: &mut Inner, slice: &Persistab
         include_diagnostics: slice.include_diagnostics,
         skip_unbound_virtual_lamps: slice.skip_unbound_virtual_lamps,
         power_cycle_watch: slice.power_cycle_watch,
+        button_watch: slice.button_watch,
     };
 }
 
@@ -244,6 +280,7 @@ mod tests {
             include_diagnostics: false,
             skip_unbound_virtual_lamps: false,
             power_cycle_watch: false,
+            button_watch: false,
         }
     }
 
@@ -265,12 +302,45 @@ mod tests {
         for byte in 0..=u8::MAX {
             let stored = DaliAttributeGroup::polled_mask(u16::from(byte));
             let narrow = u8::try_from(stored).expect("a polled byte mask fits a byte");
-            let bytes = postcard::to_allocvec(&byte_mask_slice(narrow)).expect("encode");
-            let slice: PersistablePollerSettingsSlice = postcard::from_bytes(&bytes).expect("decode");
+            let slice = decode_poller_settings(&stored_as(&byte_mask_slice(narrow))).expect("decode");
             assert_eq!(slice.attribute_groups_mask, stored, "mask {narrow:#04X}");
             assert_eq!(slice.interval_ms, 5_000, "mask {narrow:#04X}");
             assert!(slice.power_cycle_watch && !slice.include_diagnostics, "mask {narrow:#04X}");
         }
+    }
+
+    fn stored_as(slice: &impl Serialize) -> Vec<u8> {
+        postcard::to_allocvec(&(POLLER_SETTINGS_SLICE_VERSION, slice)).expect("encode")
+    }
+
+    #[test]
+    fn a_slice_stored_before_the_button_watch_keeps_its_settings_and_starts_with_the_watch_on() {
+        let slice = decode_poller_settings(&stored_as(&byte_mask_slice(1))).expect("decode");
+        assert!(slice.enabled && slice.include_energy && slice.power_cycle_watch);
+        assert!(slice.button_watch, "a watch nobody switched off");
+    }
+
+    #[test]
+    fn a_slice_cut_short_of_its_older_fields_is_refused() {
+        let bytes = stored_as(&byte_mask_slice(1));
+        for cut in 0..bytes.len() {
+            assert!(decode_poller_settings(&bytes[..cut]).is_err(), "{cut} bytes of {}", bytes.len());
+        }
+    }
+
+    #[test]
+    fn an_older_image_reads_the_slice_that_carries_the_button_watch() {
+        let store = RegistryStore::with_adapter_count(1);
+        store.write_inner().poller_settings = PollerSettingsRecord {
+            interval_ms: 60_000,
+            power_cycle_watch: true,
+            button_watch: false,
+            ..PollerSettingsRecord::default()
+        };
+        let bytes = stored_as(&persistable_snapshot(&store.read_inner()));
+        let (_, older): (u32, PollerSettingsBeforeButtonWatchSlice) = postcard::from_bytes(&bytes).expect("decode");
+        assert!(older.interval_ms == 60_000 && older.power_cycle_watch);
+        assert!(!decode_poller_settings(&bytes).expect("decode").button_watch);
     }
 
     #[test]
@@ -323,6 +393,7 @@ mod tests {
                 include_energy: false,
                 include_diagnostics: false,
                 power_cycle_watch: false,
+                button_watch: false,
             },
         );
         let view = store.poller_settings_view();

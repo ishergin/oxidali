@@ -48,7 +48,7 @@ VL_META_FIELDS = ("name", "ha_entity_enabled", "cluster_lamp", "ha_device")
 ADAPTER_FIELDS = ("enabled", "name", "scene_select_ha_device")
 INPUT_FIELDS = ("ha_device",)
 LATE_FIELDS = frozenset({"cluster_lamp", "ha_device", "scene_select_ha_device",
-                         "new_entities_ha_device"})
+                         "new_entities_ha_device", "button_watch"})
 RECORD_FIELDS = ("name", "notes", "device_type_source", "device_type_effective",
                  "color_mode_source", "color_mode_effective", "dt8_auto_activation_repair",
                  "dt8_rgbwaf_control_assert")

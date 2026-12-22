@@ -99,16 +99,21 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 <div class="wrap">
   <h2>Presence</h2>
   <div class="row">
-    <span class="chip ok"><span class="dot"></span>Present</span>
-    <span class="chip idle"><span class="dot"></span>not probed</span>
+    <span class="chip ok"><span class="dot"></span>present</span>
     <span class="chip warn"><span class="dot"></span>not answering</span>
+    <span class="chip idle"><span class="dot"></span>not asked</span>
+    <span class="chip idle"><span class="dot"></span>not asked yet</span>
+    <span class="chip idle"><span class="dot"></span>not seen</span>
   </div>
   <p class="note">
     A lamp's power and level are not a chip. A chip has a <i>fixed</i> hue for a
     <i>named</i> condition; a lamp's state carries its own colour and level, so it
     has its own cell (<code>components/lamp-state</code>), and a gear that stops
-    answering shows there as <b>no answer</b>. The input-device header uses all
-    three chips; the physical-device header shows only <b>Present</b>.
+    answering shows there as <b>no answer</b>. The chips are the input device's
+    state, in its list and its header. Only a DB4B is asked between scans, so only
+    it can be <b>not answering</b> (three questions in a row), <b>not asked</b> (the
+    cause stands beside) or <b>not asked yet</b>; any other device is <b>present</b>
+    or <b>not seen</b>. The physical-device header shows only <b>Present</b>.
   </p>
 
   <h2>DALI status flags (QueryStatus)</h2>

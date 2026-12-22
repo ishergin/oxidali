@@ -97,6 +97,7 @@ impl InstanceState {
 
 #[derive(Debug)]
 struct DeviceState {
+    on_the_line: bool,
     short_address: Option<u8>,
     random_address: u32,
     initialise: bool,
@@ -124,6 +125,7 @@ impl DeviceFleet {
         let devices = specs
             .into_iter()
             .map(|spec| DeviceState {
+                on_the_line: true,
                 short_address: spec.short_address,
                 random_address: spec.random_address & 0x00FF_FFFF,
                 initialise: false,
@@ -236,7 +238,7 @@ impl DeviceFleet {
     }
 
     fn initialise(&mut self, scope: u8) {
-        for device in &mut self.devices {
+        for device in self.devices.iter_mut().filter(|device| device.on_the_line) {
             device.initialise = match scope {
                 0x7F => device.short_address.is_none(),
                 0xFF => true,
@@ -315,6 +317,15 @@ impl DeviceFleet {
         }
     }
 
+    pub fn set_on_the_line(&mut self, device: usize, on_the_line: bool) -> bool {
+        let Some(device) = self.devices.get_mut(device) else {
+            return false;
+        };
+        device.on_the_line = on_the_line;
+        device.initialise &= on_the_line;
+        true
+    }
+
     pub fn set_application_active(&mut self, device: usize, active: bool) {
         if let Some(device) = self.devices.get_mut(device) {
             device.application_active = active && device.application_controller;
@@ -345,7 +356,7 @@ impl DeviceFleet {
 
     pub fn button_edge(&mut self, device: usize, instance: usize, pressed: bool) -> Vec<[u8; 3]> {
         let quiescent = self.quiescent;
-        let Some(dev) = self.devices.get_mut(device) else { return Vec::new() };
+        let Some(dev) = self.devices.get_mut(device).filter(|dev| dev.on_the_line) else { return Vec::new() };
         let short = dev.short_address;
         let Some(inst) = dev.instances.get_mut(instance) else { return Vec::new() };
         if quiescent || !inst.enabled || inst.instance_type != 1 {
@@ -369,7 +380,7 @@ impl DeviceFleet {
         event_info: u16,
     ) -> Vec<[u8; 3]> {
         let quiescent = self.quiescent;
-        let Some(dev) = self.devices.get_mut(device) else { return Vec::new() };
+        let Some(dev) = self.devices.get_mut(device).filter(|dev| dev.on_the_line) else { return Vec::new() };
         let short = dev.short_address;
         let Some(inst) = dev.instances.get_mut(instance) else { return Vec::new() };
         if inst.instance_type != 3 {
@@ -398,6 +409,10 @@ fn heard(answers: &[u8], yes_without_value: u32) -> TransferOutcome {
 }
 
 fn addressed(device: &DeviceState, address: Device103Address) -> bool {
+    device.on_the_line && answers_to(device, address)
+}
+
+fn answers_to(device: &DeviceState, address: Device103Address) -> bool {
     match address {
         Device103Address::Short(short) => device.short_address == Some(short),
         Device103Address::Group(group) => group < 32 && device.device_groups & (1 << group) != 0,
@@ -925,6 +940,25 @@ mod tests {
             assert_eq!(ask(&mut fleet, own), TransferOutcome::Answer(0x07));
             assert_eq!(ask(&mut fleet, foreign), TransferOutcome::NoAnswer);
         }
+    }
+
+    #[test]
+    fn a_device_taken_off_the_line_hears_and_says_nothing_until_it_returns() {
+        const QUERY_DEVICE_STATUS: [u8; 3] = [0x01, 0xFE, 0x30];
+        const INITIALISE_ALL: [u8; 3] = [0xC1, 0x01, 0xFF];
+        const COMPARE: [u8; 3] = [0xC1, 0x03, 0x00];
+        let mut fleet = panel(FeedbackDialect::DiiaCorrected);
+        fleet.devices[0].instances[0].filter[0] = 0x03;
+        for on_the_line in [false, true] {
+            assert!(fleet.set_on_the_line(0, on_the_line));
+            let answers = fleet.exchange24(QUERY_DEVICE_STATUS, true) != TransferOutcome::NoAnswer;
+            fleet.exchange24(INITIALISE_ALL, false);
+            fleet.exchange24(INITIALISE_ALL, false);
+            let compared = fleet.exchange24(COMPARE, true) != TransferOutcome::NoAnswer;
+            let presses = fleet.button_edge(0, 0, true).len();
+            assert_eq!((answers, compared, presses), (on_the_line, on_the_line, usize::from(on_the_line)));
+        }
+        assert!(!fleet.set_on_the_line(1, false), "no such device");
     }
 
     #[test]
