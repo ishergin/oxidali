@@ -96,8 +96,9 @@ Feature: The controller keeps a copy of a DB4B button's settings
     And the JSON pointer "/settings" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be null
 
   @id:KEYPAD-036
-  Scenario: Saving puts the new settings in force in the button and gives it the controllers' group
+  Scenario: Saving puts the new settings in force in the button, gives it the controllers' group and sets its events up
     Given a DB4B button answers at control-device address 5
+    And the keys of the button at address 5 have event scheme 0
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
     When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
@@ -110,6 +111,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
     And the JSON pointer "/generation" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 8
     And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 31
     And the JSON pointer "/settings/actions/0/dark/0/level" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 200
+    And the JSON pointer "/instances/3/event_scheme/value" at "/api/v1/adapters/0/input-devices/5" should eventually be 2
 
   @id:KEYPAD-037
   Scenario: Settings another tool changed meanwhile are not overwritten
