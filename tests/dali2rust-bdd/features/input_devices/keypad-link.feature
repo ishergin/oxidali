@@ -1,10 +1,11 @@
 @stage-R18 @wip
 Feature: A DB4B button can find a running controller, and the controller knows the button is there
 
-  At a press the controller is to carry out, the button asks a device group
-  that holds only controllers whether an application controller is enabled.
-  The controller has to be a member of that group. Apart from that it asks
-  every button for its status now and then, so the screen can say it answers.
+  A press sends an event, and the controller acts on it. The button then asks a
+  device group that holds only controllers whether an application controller is
+  enabled, and acts itself only when nobody answers. The controller has to be a
+  member of that group. Apart from that it asks every button for its status now
+  and then, so the screen can say it answers.
 
   @id:KEYPAD-010
   Scenario: After a scan the button alone is asked for its status, once, with polling off
