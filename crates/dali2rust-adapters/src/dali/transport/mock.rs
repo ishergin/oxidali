@@ -227,6 +227,10 @@ impl MockDaliTransport {
         self.inner.lock().unwrap().banks24.hold_button(short_address, button);
     }
 
+    pub fn hold_event_schemes24(&self, short_address: u8, scheme: u8) {
+        self.inner.lock().unwrap().banks24.hold_event_schemes(short_address, scheme);
+    }
+
     pub fn button_settings24(&self, short_address: u8) -> Option<ButtonMemory> {
         self.inner.lock().unwrap().banks24.button(short_address).cloned()
     }

@@ -157,7 +157,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
   @id:KEYPAD-040
   Scenario: Another port mode lists the keys anew, sets their events up and switches off the rules of this button only
     Given a DB4B button answers at control-device address 5
-    And the instances of the button at address 5 report event scheme 2
+    And the keys of the button at address 5 have event scheme 2
     And an ordinary panel answers at control-device address 3
     When input devices are scanned on adapter 0 and the scan succeeds
     And I PUT JSON {"base_revision":0,"source":"rule \"key\" {\n  when input(dev=5, inst=0) is short_press\n  do broadcast.off()\n}\nrule \"other\" {\n  when input(dev=3, inst=0) is short_press\n  do broadcast.off()\n}\n"} to "/api/v1/rules"
@@ -179,7 +179,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
   @id:KEYPAD-041
   Scenario: A scan changes nothing in a button, and Set up events gives every key scheme 2
     Given a DB4B button answers at control-device address 5
-    And the instances of the button at address 5 report event scheme 2
+    And the keys of the button at address 5 have event scheme 0
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the mock transport 24-bit trace should not include "0B 00 67"
     And the JSON pointer "/instances/0/event_scheme/value" at "/api/v1/adapters/0/input-devices/5" should eventually be null

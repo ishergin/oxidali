@@ -191,7 +191,13 @@ async fn button_holds_the_toggle(world: &mut DaliWorld, short: u8, generation: u
     assert_eq!(stored, [Some(LOCKED), Some(high), Some(low)]);
 }
 
-// KEYPAD-040 KEYPAD-041 KEYPAD-042
+// KEYPAD-040 KEYPAD-041
+#[given(regex = r"^the keys of the button at address (\d+) have event scheme (\d+)$")]
+async fn keys_have_a_scheme(world: &mut DaliWorld, short: u8, scheme: u8) {
+    world.dali_mock().lock().expect("mock lock").hold_event_schemes24(short, scheme);
+}
+
+// KEYPAD-042
 #[given(regex = r"^the instances of the button at address (\d+) report event scheme (\d+)$")]
 async fn instances_report_a_scheme(world: &mut DaliWorld, short: u8, scheme: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
