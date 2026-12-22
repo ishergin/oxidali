@@ -2,52 +2,81 @@
   "clock_hz": 3788800,
   "handler": {
     "timer_irq": {
-      "count": 798,
-      "max_cycles": 398,
-      "mean_cycles": 164.2
+      "count": 565,
+      "max_cycles": 499,
+      "mean_cycles": 187.9
     },
     "reference_irq": {
       "count": 27,
-      "max_cycles": 65,
-      "mean_cycles": 60.7
+      "max_cycles": 67,
+      "mean_cycles": 63.6
+    },
+    "sampler_irq": {
+      "count": 819,
+      "max_cycles": 167,
+      "mean_cycles": 137.2
     },
     "wire_service": {
-      "count": 426,
-      "max_cycles": 3776,
-      "mean_cycles": 1032.7
+      "count": 327,
+      "max_cycles": 6494,
+      "mean_cycles": 2327.1
+    },
+    "service_irq": {
+      "count": 404,
+      "max_cycles": 5046,
+      "mean_cycles": 1934.1
     }
   },
-  "max_masked_cycles": 111,
-  "adc_reads": 152,
-  "adc_max_pair_gap_ms_approx": 19.106,
+  "max_masked_cycles": 267,
+  "tim2_response_cycles": 766,
+  "tim2_response_limit_cycles": 1238,
+  "adc_reads": 204,
   "i2c_byte_accesses": 161,
   "reference_capture_reads": 27,
   "co_load_ms": [],
   "ref_with_i2c_ms": [
-    1109,
-    1110,
-    1111
+    1114
+  ],
+  "dali_ref_adc_ms": [
+    4
+  ],
+  "dali_ref_adc_powered_ms": [
+    4,
+    1112,
+    1113,
+    1114
   ],
   "worst_interrupt_windows": {
     "1ms": {
-      "start_ms": 997,
-      "irq_share": 0.99,
-      "total_cpu_demand": 1.006
+      "start_ms": 1003,
+      "irq_share": 1.004,
+      "total_cpu_demand": 1.004
     },
     "5ms": {
-      "start_ms": 997,
-      "irq_share": 0.626,
-      "total_cpu_demand": 0.829
+      "start_ms": 1003,
+      "irq_share": 0.978,
+      "total_cpu_demand": 0.978
     },
     "10ms": {
-      "start_ms": 1024,
-      "irq_share": 0.603,
-      "total_cpu_demand": 0.917
+      "start_ms": 1019,
+      "irq_share": 0.967,
+      "total_cpu_demand": 0.967
     },
     "20ms": {
-      "start_ms": 994,
-      "irq_share": 0.49,
-      "total_cpu_demand": 0.82
+      "start_ms": 1018,
+      "irq_share": 0.963,
+      "total_cpu_demand": 0.963
     }
-  }
+  },
+  "transmit_load": 0.549,
+  "receive_load": 0.845,
+  "timer_start_ms": 44.19,
+  "frames_ms": [
+    1039.884,
+    1062.884,
+    1120.884
+  ],
+  "adc_exact_pair_gap_ms": 12.714,
+  "gate_closures": 0,
+  "adc_freshness_ok": true
 }

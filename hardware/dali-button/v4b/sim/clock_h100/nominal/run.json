@@ -1,8 +1,13 @@
 {
+  "latency": true,
   "clock_hz": 4194304,
   "mips": 2.3967451428571427,
   "dilation": 2.086162567138672,
   "nfc_provision": false,
-  "latency": true,
-  "binary_sha256": "f6bf6e2c10dbd01ede1b14d31788c84a056a6ca30e89b8b123a88825ec07bd82"
+  "frames_ms": [
+    1035.061,
+    1058.061,
+    1116.061
+  ],
+  "binary_sha256": "c44fe6f0bf86fd58584bf8c33db305d5de3d25c5c0a236a7b2291c73773f444b"
 }

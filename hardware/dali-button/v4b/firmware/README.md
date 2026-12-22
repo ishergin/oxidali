@@ -74,10 +74,13 @@ Work runs at the levels that [BUTTON.md](BUTTON.md#structure) lists:
   captured edges or by its deadline. An edge that arrives during such a pass
   is decoded in the same pass. While the transmitter is idle a pass only
   re-arms the deadline unless something is due.
-- The service samples keys, STORE and the Y1 reference, wakes on CH4 and hands
-  its samples to PendSV. It advances the STORE conversion at both ends of a
-  pass, because a pass can last several milliseconds under the fastest legal
-  traffic. TIM21 counts the reference in its own IRQ.
+- The TIM21 IRQ counts the clock reference and the TIM6 IRQ takes the STORE
+  samples, both above PendSV. TIM6 is started for each step of a conversion, so
+  neither long passes of PendSV nor the service delay a sample. The IRQ stores
+  the two converter codes with their time; PendSV turns them into millivolts
+  once and applies them.
+- The service samples keys and starts the Y1 reference, wakes on CH4 and hands
+  its samples to PendSV.
 - The thread level checks a received image and sleeps.
 
 A transmission starts from PendSV with PA1 asserted and a precomputed plan
@@ -131,8 +134,8 @@ the two-half-bit sum constant. If it arrives after the capture window
 or cannot be serviced within half of the first interval, the uncorrected
 schedule remains active. That fallback can miss the tighter bus timing
 limits. See [the H100 comparison](../sim/h100/README.md).
-In the emulator the answers start 8253–8734 µs after the last rising edge of
-the query at 2.397 MIPS and 8303–8734 µs at 2.000 MIPS. In this fixed 40 µs echo
+In the emulator the answers start 8344–8806 µs after the last rising edge of
+the query at 2.397 MIPS and 8384–8860 µs at 2.000 MIPS. In this fixed 40 µs echo
 fixture, PA1 widths fall inside the multi-master windows. Actual timing is
 judged at the 8 V bus crossing. A physical backward transmission needs
 independent timing and STORE measurements, including overlap with other
@@ -205,9 +208,10 @@ still cancel the pair.
 ## STORE and NFC
 
 ADC2 samples the divider after its reference and analog regulator settle,
-and starts another sequence eleven milliseconds after the last start. A step
-that makes no progress for 5.5 ms gives an invalid reading. Time spent
-serving the bus between two steps does not.
+and starts another sequence 11 ms after the last start at the nominal clock,
+12.1 ms at the slowest accepted one. The waits are counted in cycles and
+chosen for the fastest accepted clock, so a slower one only lengthens them. A
+step that makes no progress for 5.5 ms gives an invalid reading.
 The conversion is ratiometric to the factory VREFINT calibration. An
 invalid ADC or reference count, saturated sample, invalid supply estimate,
 or STORE sample at least 20 ms old closes the TX gate. An ordinary start
@@ -292,8 +296,8 @@ scripted sensor values only. Keep it on the simulator.
 
 Host tests exercise frame lengths, acquisition, interrupt-style events
 and deadlines, qualification, simultaneous keys, contention, retries,
-missed echo, counter wrap, STORE invalid/stale/low/high conditions, a busy
-core and a stalled converter during a STORE measurement, and NFC
+missed echo, counter wrap, STORE invalid/stale/low/high conditions, a late
+converter interrupt and a stalled converter during a STORE measurement, and NFC
 provisioning and I²C sequencing. They also check the precomputed transmit
 plan against the compare sequence of the wire state machine, the
 interrupt's echo-driven schedule against it for every echo delay up to
@@ -345,7 +349,7 @@ Renode uses a throughput estimate derived from the clock
 divided by 1.75 cycles per instruction, 2.397 million instructions per
 second on the 4.194 MHz MSI, and again at 2.0 million as margin. Renode 1.17.1
 takes only a whole number for `PerformanceInMips`, so the scripts run the
-core at 5 MIPS. TIM2 alone runs at the clock times
+core at 5 MIPS. TIM2 and TIM6 run at the clock times
 5 / target MIPS, the echo fixture scales its delays the same way, and
 every result is converted back to bus time. The global quantum is one
 instruction and translation blocks hold one instruction, so CNT advances
@@ -353,33 +357,37 @@ between a CNT read and the next compare write. Before each run a
 `speed` image counts TIM2 ticks across two NOP sleds and the run stops if
 the ticks per instruction differ from the target by more than 1 %.
 
-`cycle_budget.py` requires rx-app and all five TX traces including TIM2 activity unless --partial is given. It reads the execution traces of the `--trace` runs, which
+`cycle_budget.py` requires rx-app and every TX trace including TIM2 activity unless --partial is given. It reads the execution traces of the `--trace` runs, which
 record every PC and peripheral access, and prices each instruction with
 the Cortex-M0+ cycle counts: 1 for most, 2 for loads, stores and taken
 branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
 1 + N for multiple-register transfers, 2 more for a `pop` that writes PC,
 1 for `muls`, 15 for exception entry and 13 for exception return. A `bl`
-within one function is a long jump, not a call. It
+within one function is a long jump, not a call; one into the middle of another
+function stops the analysis. It
 fails when:
 
 - the worst TIM2 handler plus the longest interrupt-masked window exceeds
   1371 cycles, the shorter of the 329 µs minimum received half bit and the
   327 µs between the latest accepted echo, 64 µs after a transition, and
   the next toggle, a half bit shortened by the largest 26 µs correction;
-- the handlers take more than 0.9 of the CPU in any frame. A frame with
-  a compare in it counts as transmitted and is timed as sent; any other
-  frame counts as received and as if every edge were 329 µs apart. The
-  limit is not derived from a service need: the emulator image
-  replaces the ADC sequence, so the traces cannot price the
-  service work a STORE sample needs;
+- the handlers above the service take more than 0.9 of the CPU. A frame with
+  a compare in it counts as transmitted, any other as received. A received
+  frame is priced as if every edge were 329 µs apart. A transmitted one is
+  priced in the 10.5 ms after each of its edges, the time in which 32 edges at
+  that interval would fill the event ring. The ring carries a shorter burst,
+  so the few edges before a collision are judged with the time their work may
+  take and not by their own span;
 - the longest span from a CNT read to a compare write exceeds
   `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
   armed.
 
-At 4.194 MHz the traces give a worst TIM2 response of 766 cycles including
-the masked window, a receive load of 0.83 in busy-recharge, a transmit load of
-0.43 for a whole frame and 0.84 for the six edges before a collision, and at
-most 26 cycles from a CNT read to a compare 96 ticks ahead. The longer PendSV pass prepares the
+At 4.194 MHz the traces give a worst TIM2 response of 867 cycles including
+the masked window, a receive load of 0.88 in busy-recharge, a transmit load of
+0.63 and at most 26 cycles from a CNT read to a compare 96 ticks ahead. The
+transmit load covers nine instants of a collision, from 0.6 to 19.9 ms into the
+frame, which end in a break, in yielding the bus or in a retry; it is 0.51 for a
+frame without one. The longer PendSV pass prepares the
 transmit plan when a key queues an event, before the priority wait.
 
 In arming and recovery the first edge of a foreign frame returns the
@@ -401,7 +409,7 @@ image replaces the TIM21 reference and ADC sequences with scripted
 values. The [combined clock-load qualification](../sim/clock_h100/README.md)
 runs the production TIM21 and ADC firmware with timing-aware register
 fixtures and checks the reference interrupt and STORE sample freshness
-at the accepted clock limits. The
+at the accepted clock limits and over the phase of the bus traffic. The
 behind-the-counter paths therefore rest on host tests of the comparison
 and on review. The TIM2 capture filter is a fixed delay between the pad and
 the capture in the `device` and transmit runs. Program flash is plain memory
@@ -415,7 +423,15 @@ and 0.28 mA for Sleep with Flash on, before peripherals, ADC, NFC
 and conversion losses. The values cover the interpolated
 characterization points across the accepted clock interval.
 [Clock and current characterization assumptions](../sim/clock_h100/README.md#current-assumptions).
-Besides the 4 ms key poll, PendSV wakes at most 7.2 ms apart
+With them, 0.08 mA for the board and 0.07 mA while the ADC regulator is on, the
+[recorded traffic](../sim/c315/power.csv) of the product image takes 0.81–0.86 mA
+at 3.3 V on average and 1.14 mA in its busiest millisecond. At 9.5 V, the
+lowest charging current and 50 % conversion efficiency the store is at 6.13 V
+when the button starts to transmit and does not fall below 5.82 V; 0.2 mA more
+leaves 6.09 V and 5.74 V, against a start level of 6.00 V. The LT3092 holds the
+[charging branch](../sim/README.md#current-and-startup) at 1.95–2.22 mA whatever
+the load, so these loads do not raise the J1 current towards its 3 mA budget.
+Besides the 4 ms key poll and the TIM6 steps of a STORE sample, PendSV wakes at most 7.2 ms apart
 when nothing is due, the 30000-tick limit of one compare. Firmware must be measured with debug detached, at the
 minimum bus voltage, with sustained foreign traffic and repeated local
 events. Confirm startup, LSE loss, ADC thresholds, timer jitter and gate
@@ -442,6 +458,6 @@ the physical timer input filter have different sampling phases.
 
 ## Analog replay
 
-The analog experiment feeds the production capture and transmit state machines at a 1 µs host cadence. The TIM2 input filter samples on its own 16-tick grid. The production ADC service runs against [converter.rs](host/converter.rs). The mock assumes nominal clock, ideal polling, 153 µs sample time and 165 µs total conversion time at PCLK/4. It uses a synthetic factory reference. Consult the [STM32L071 data sheet](https://www.st.com/resource/en/datasheet/stm32l071kb.pdf#page=99). The production image reads its actual calibration location. The replay excludes supply-dependent oscillator drift, analog sample-capacitor loading, exact interrupt timing and metastability.
+The analog experiment feeds the production capture and transmit state machines at a 1 µs host cadence. The TIM2 input filter samples on its own 16-tick grid. The production ADC service runs against [converter.rs](host/converter.rs). The mock assumes nominal clock, prompt TIM6 interrupts, a sample held 157 µs after the start and a result after 171 µs at PCLK/4. It uses a synthetic factory reference. Consult the [STM32L071 data sheet](https://www.st.com/resource/en/datasheet/stm32l071kb.pdf#page=99). The production image reads its actual calibration location. The replay excludes supply-dependent oscillator drift, analog sample-capacitor loading, exact interrupt timing and metastability.
 
 The [integer timer sweep](../sim/tx_timer.py) runs the transmit plan at 4.194304 MHz in a separate harness. A first-edge probe schedules all 46 transitions for 0x008002. The completed analog run returns the filtered echo timing to the same scheduler and must reproduce the exact schedule. The harness assumes a monotonic echo per command and does not simulate CPU instruction latency. The [trace report](../checks/controller.txt) covers measured Renode execution paths separately.
