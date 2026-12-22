@@ -1,0 +1,142 @@
+# DB4B button firmware
+
+The `device` image: a Part 103 control device with push buttons, an optional encoder, indicators, a fallback application controller and firmware update. [FEATURES.md](FEATURES.md) says what it must do and why, [README.md](README.md) describes the link layer below it and the bench images, [NFC.md](NFC.md) the tag. Nothing here has run on a board.
+
+## Structure
+
+| Part | Where | Language |
+| --- | --- | --- |
+| All behaviour: Parts 103, 105, 301, 302, 332, fallback, settings, outbox | `crates/dali2rust-button-core` | Rust, `no_std`, no `unsafe` |
+| C boundary | `crates/dali2rust-button-ffi`, [button.h](button.h) | Rust |
+| Link layer: capture, arbitration, transmission | [wire.c](wire.c), [capture.c](capture.c), [fast_tx.h](fast_tx.h) | C |
+| Storage, update, restart, lights, tag requests | [button_app.c](button_app.c), [button_nfc.c](button_nfc.c) | portable C |
+| Registers, interrupts, watchdog | [button_stm32.c](button_stm32.c), [app_stm32.c](app_stm32.c), [app_store.c](app_store.c), [flash_stm32.c](flash_stm32.c), [nv_stm32.c](nv_stm32.c) | C |
+| Bootloader | [boot_stm32.c](boot_stm32.c), [boot.c](boot.c), [boot_store.c](boot_store.c) | C |
+| Host simulation of several buttons, lamps, a controller and a phone on one bus | `crates/dali2rust-button-sim` | Rust around the same C files |
+
+The simulator compiles the link layer and the portable glue of the device. Only the register files differ, and the emulator runs those.
+
+| Priority | Interrupt | Work |
+| --- | --- | --- |
+| 0 | TIM2 | Edges, compares, the running transmission |
+| 1 | TIM21 | Clock reference |
+| 2 | PendSV | Wire state machine, received frames into the core, next frame out of it |
+| 3 | Service (software) and key lines | Supply samples, storage, update, lights, tag |
+| Thread | — | Signature check of a received image, sleep |
+
+The service level holds the core only for short exchanges. PendSV that arrives meanwhile is asked again when the core is released.
+
+## Settings
+
+Memory bank 2 carries one record. Write `0x55` to the lock byte, write the settings, then write `0xA5` to location `0x08`. Nothing takes effect before that, and a record with a value outside its range is refused as a whole.
+
+| Location | Content |
+| --- | --- |
+| `0x01`, `0x08` | 0 applied, 1 staged, 2 refused |
+| `0x02` | Lock byte |
+| `0x03` | Format, 1 |
+| `0x04`–`0x05` | Generation, one more after every applied change |
+| `0x06`–`0x07` | CRC-16 of the settings in force |
+| `0x09` | Any write recentres the encoder position |
+| `0x10` | Port mode: 0 four keys, 1 encoder and two keys, 2 encoder with push and one key |
+| `0x11` | Bit 0: indicators fitted |
+| `0x12` | Seconds without a supervision query before fallback, 10 or more, 30 by default |
+| `0x13` | Queries that end fallback, 1–10, 2 by default |
+| `0x14` | Bit per instance: ask for the level before a toggle |
+| `0x15` | Bit 0: encoder reversed |
+| `0x16` | Contact transitions per detent: 1, 2 or 4 |
+| `0x17` | 0 |
+| `0x18`–`0x83` | Four instances × nine gestures × target, verb, argument |
+
+Gestures in order: released, pressed, short, double, long start, long repeat, long stop, free, stuck. For an encoder instance the first two are a turn clockwise and counter-clockwise.
+
+| Target | Meaning |
+| --- | --- |
+| `0x00`–`0x3F` | Lamp |
+| `0x40`–`0x4F` | Lamp group |
+| `0xFF` | All lamps |
+
+| Verb | Argument | Action |
+| --- | --- | --- |
+| 0 | — | None |
+| 1, 2, 3 | 0 | Off, maximum, minimum |
+| 4 | 0–15 | Scene |
+| 5 | 0–254 | Level |
+| 6 | 0, 1–254, 255 | Toggle: on to maximum, to this level, to the last active level |
+| 7, 8, 9 | 0 | Dim up, down, in alternating directions |
+
+A change of port mode gives the instances their factory variables.
+
+## Memory
+
+| Flash | Content |
+| --- | --- |
+| `0x08000000` | Bootloader, 4 KiB at most |
+| `0x08001000` | Slot 1, 92 KiB |
+| `0x08018000` | Unused, mirrors the bootloader's place |
+| `0x08019000` | Slot 2, 92 KiB |
+
+An image starts with its vectors, then a header at `0xC0` with length, versions and CRC-32, and ends with a page that holds an ECDSA P-256 signature over SHA-256 of everything before it. The same image runs from either slot: for slot 2 the bootloader maps bank 2 to the address of bank 1.
+
+The running image writes only the other flash bank and the EEPROM bank mapped with it, so code never waits for its own memory. Variables and settings live in two journals of 32 and 7 slots there. Records are read from both banks, and the newest valid one wins, so an update keeps them. The last 32 words of each EEPROM bank hold the boot state.
+
+## Build
+
+```sh
+DB4B_PUBLIC_KEY=... sh build.sh /tmp/db4b device
+sh build_boot.sh /tmp/db4b
+python3 package.py --key /path/to/key.pem --print-public-key
+python3 package.py /tmp/db4b/db4b-device.elf --key /path/to/key.pem --firmware 1.1 --hardware 4.1-4.1 --gtin ... --out /tmp/db4b/update
+```
+
+- `DB4B_NFC=1` adds the tag. The tag itself is prepared by the provisioning image ([NFC.md](NFC.md)).
+- Without `DB4B_PUBLIC_KEY` the image refuses every update. The private key stays outside the repository.
+- `package.py --image-only` writes the signed image for a programmer.
+- The image does not set the brownout level. Program `BOR_LEV` in the option bytes over SWD in production ([assembly](../assembly/README.md#programming)); `db4b_brownout` shows what the part has.
+- micro-ecc comes from the ESP-IDF tree or from `MICRO_ECC`. It is under the BSD 2-clause licence, so a product needs its notice.
+
+## Update
+
+A transfer follows IEC 62386-105. Block 0 selects the units by GTIN, hardware and firmware version, and its device key must be `DB4B`, 1, 1 and ten zeros. A data block carries one flash page. Pages are written only after the running image is confirmed. A page is erased, written in halves and compared, each step on a fresh STORE sample and an idle bus.
+
+`FINISH FW UPDATE` answers when something is missing. After it the image is checked at thread level while the button keeps working: header, length, hardware, CRC, then the signature. `QUERY FW RESTART ENABLED` tells when it is ready. A refused image loses its first page, never starts and has to be sent again.
+
+`RESTART FW` starts the new image on trial. One valid frame confirms it: a frame from the bus, or its own frame heard back without an error. Without one it restarts after ten minutes, and after three attempts the bootloader returns to the previous image. A hang is covered by the watchdog.
+
+A phone sends the same blocks through the tag's mailbox ([NFC.md](NFC.md)). A transfer over the bus keeps a phone out.
+
+## Checks
+
+```sh
+cargo test -p dali2rust-button-core -p dali2rust-button-ffi -p dali2rust-button-sim --target <host>
+ONLY_FEATURES=features/button/ cargo bdd
+sh test.sh
+sh test_update.sh
+python3 emulate_device.py <stm32l071.repl> --trace /tmp/db4b-trace
+python3 cycle_budget.py /tmp/db4b-trace --partial
+python3 emulate_device.py <stm32l071.repl> --persistent --real --margin
+python3 emulate_device.py <stm32l071.repl> --persistent --real --save low
+python3 emulate_device.py <stm32l071.repl> --persistent --real --save cut
+python3 emulate_device.py <stm32l071.repl> --persistent --real --save fail
+python3 emulate_device.py <stm32l071.repl> --update own
+python3 emulate_device.py <stm32l071.repl> --update stranger
+```
+
+The scenarios in `tests/dali2rust-bdd/features/button/` drive the bus, the keys, the supply and a phone, and see only frames, lamps and lights. `--save low` also presses a key while STORE is too low to transmit. `emulate_device.py --nfc` builds the image with the tag option and no tag fitted.
+
+With `--real` the EEPROM has its locks, its key sequence, 3.94 ms per phase, the end-of-program flag and errors. `--save cut` resets the chip inside a word of a second save and expects the settings of the first; `--save fail` rejects the first word and expects the save to complete. The emulator does not model the bank swap or program flash; `emulate_device.py` supplies the end-of-program flag there. The simulator models those times and the swap; `flash_mmio_test.c`, `nv_test.c` and `boot_test.c` cover errors and cuts.
+
+## Sources of the register sequences
+
+| Subject | Clause |
+| --- | --- |
+| Flash and EEPROM programming, flags | RM0377 §3.3.4, §3.7.7 |
+| CRC unit | RM0377 §4.3.3 |
+| Bank remap | RM0377 §9.2.1 |
+| Watchdog | RM0377 §20.3.2 |
+| Tag power and RF management | ES0617 §1.2.2, §1.4.1 |
+
+## Placeholders and open measurements
+
+- The GTIN is a placeholder. A product needs its own.
+- To measure on a board: supply current during a flash or EEPROM write, with lit indicators and in an NFC session; the remap at run time and write protection under it; the signature check time; STORE during an update at the lowest bus voltage; brownout behaviour.

@@ -40,7 +40,6 @@ TX_HALF_US = source_constant("wire.h", "TX_HALF_US")
 CHECK_US = source_constant("wire.h", "CHECK_US")
 LATE_US = source_constant("wire.h", "LATE_US")
 RX_HALF_MIN_US = source_constant("wire.c", "RX_HALF_MIN")
-MIN_LEAD_TICKS = source_constant("app_stm32.c", "MIN_LEAD_TICKS")
 RX_STOP_US = source_constant("wire.h", "RX_STOP_US")
 
 
@@ -87,7 +86,7 @@ class Clock:
 class Measurement:
     invocations: list = field(default_factory=list)
     masked: int = 0
-    lead: int = 0
+    lead: tuple = (0, TIMER_WRAP)
 
 
 def disassemble(elf):
@@ -171,6 +170,8 @@ def measure(elf, trace):
         address, accesses = step
         step = next(stream, None)
         following = step[0] if step else None
+        if address not in code and not active:
+            continue
         if address in entries:
             active.append(Invocation(entries[address]))
         instruction, symbol = code[address]
@@ -192,11 +193,14 @@ def measure(elf, trace):
             masked += spent
             if since_counter is not None:
                 since_counter += spent
-            touched = {(direction, target) for direction, target, _ in accesses}
+            touched = {(direction, target): value for direction, target, value in accesses}
+            compares = [value for (direction, target), value in touched.items()
+                        if direction == "Write" and target in TIMER_COMPARES]
             if ("Read", TIMER_COUNTER) in touched:
                 since_counter = 0
-            elif since_counter is not None and any(("Write", target) in touched for target in TIMER_COMPARES):
-                result.lead = max(result.lead, since_counter)
+            elif since_counter is not None and compares:
+                written = (since_counter, (compares[0] - clock.raw) % TIMER_WRAP)
+                result.lead = min(result.lead, written, key=lambda lead: lead[1] - lead[0])
                 since_counter = None
     return result
 
@@ -262,7 +266,11 @@ def check(failures, label, value, budget, text):
 
 def report_trace(trace, failures):
     measured = measure(trace.with_suffix(".elf"), trace)
+    if not any(i.handler == EDGE_HANDLER for i in measured.invocations):
+        raise ValueError(f"{trace.stem} contains no TIM2 interrupt")
     sent = transmitting(measured.invocations)
+    if trace.stem != "rx-app" and trace.stem.startswith(("busy-", "tx-")) and not sent:
+        raise ValueError(f"{trace.stem} contains no transmit activity")
     worst = {}
     for index, invocation in enumerate(measured.invocations):
         key = kind(invocation, index in sent) if invocation.handler == EDGE_HANDLER else DEFERRED_HANDLER
@@ -280,23 +288,33 @@ def report_trace(trace, failures):
         if edges:
             check(failures, f"{trace.stem} {'transmit' if transmit else 'receive'} load", round(share, 3),
                   LOAD_LIMIT, f"handlers take {share:.3f} of the busiest frame, {edges} edges {pace}")
-    check(failures, f"{trace.stem} lead", measured.lead, MIN_LEAD_TICKS,
-          f"counter read to compare write {measured.lead} cycles")
+    spent, lead = measured.lead
+    check(failures, f"{trace.stem} lead", spent, lead,
+          f"tightest compare is written {spent} cycles after the counter read that set it {lead} ticks ahead")
 
 
-def report(directory):
+def report(directory, partial=False):
+    from emulate_tx import SCENARIOS
+
     failures = []
     traces = sorted(Path(directory).glob("*.trace"))
     if not traces:
         raise SystemExit(f"FAIL cycle budget: no traces in {directory}")
+    if not partial:
+        expected = {"rx-app"} | {s.name for s in SCENARIOS}
+        missing = expected - {f.stem for f in traces}
+        if missing:
+            raise SystemExit("FAIL cycle budget, missing " + ", ".join(sorted(missing)))
     for trace in traces:
         report_trace(trace, failures)
     if failures:
         raise SystemExit("FAIL cycle budget: " + ", ".join(failures))
-    print("PASS cycle budget")
+    print("PASS partial cycle analysis" if partial else "PASS cycle budget")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("traces", type=Path)
-    report(parser.parse_args().traces)
+    parser.add_argument("--partial", action="store_true")
+    args = parser.parse_args()
+    report(args.traces, args.partial)

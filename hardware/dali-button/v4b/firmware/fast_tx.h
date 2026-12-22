@@ -55,6 +55,20 @@ static inline bool fast_tx_echo(FastTx *f, uint16_t edge) {
     return true;
 }
 
+#if DB4B_DEVICE_PROFILE
+static inline uint16_t fast_reply_next(FastTx *f) {
+    f->echoed = true;
+    return f->next = (uint16_t)(f->at + f->interval[f->done] + f->trim[f->done % 2]);
+}
+
+static inline bool fast_reply_adjust(FastTx *f, uint16_t edge, uint16_t now) {
+    if (f->done || f->echoes || (uint16_t)(edge - f->at) > f->window) return false;
+    if ((uint16_t)(now - f->at) > f->interval[0] / 2) return false;
+    f->echoed = false;
+    return fast_tx_echo(f, edge);
+}
+#endif
+
 static inline bool fast_tx_fired(FastTx *f) {
     if (!f->echoed) return false;
     f->before = f->at;

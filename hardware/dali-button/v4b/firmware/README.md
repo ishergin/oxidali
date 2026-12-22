@@ -5,7 +5,8 @@ STM32L071CZT6. It captures frames in RAM, supervises STORE from PA2, and
 services the optional NFC hardware in the same foreground application.
 Use the firmware on an isolated bench with an allocated short address.
 Fabrication and shared-bus deployment remain on hold.
-The target feature set is in [FEATURES.md](FEATURES.md).
+The target feature set is in [FEATURES.md](FEATURES.md), the application that
+implements it in [BUTTON.md](BUTTON.md).
 
 ## Board and execution paths
 
@@ -13,7 +14,7 @@ The target feature set is in [FEATURES.md](FEATURES.md).
 | --- | --- | --- |
 | 10 | PA0 AF2 | U7 RX into TIM2 CH1, capture either edge of the dominant-low bus |
 | 11 | PA1 AF2 | TIM2 CH2 controls U6/Q1, asserted high, released at reset and on faults |
-| 12 | PA2 analog | ADC2 reads STORE through R14 1 MΩ, R15 100 kΩ and C18 1 nF |
+| 12 | PA2 analog | ADC2 reads STORE through R14 470 kΩ, R15 47 kΩ and C18 1 nF |
 | 25–28 | PB12–PB15 | Independent active-low K1–K4 contacts, mapped to Part 103 instances 0–3 |
 | 3–4 | PC14/PC15 | 32.768 kHz Y1 reference for TIM21 calibration |
 | 41–43, 45 | PB5–PB8 | Optional NFC GPO, SCL, SDA and power |
@@ -33,17 +34,22 @@ flowchart LR
     Gate --> Wire
     Wire --> Compare["TIM2 compares → PA1 / U6 / Q1"]
     Compare --> Bus
-    Gate --> Nfc["NFC service and power cancel"]
+    Gate --> Nfc["Bench NFC service and power cancel"]
+    Wire --> Config["Device profile · DALI address and instance settings"]
+    Store --> Save["One fresh reading per word"]
+    Config --> Save
+    Save --> Journal["EEPROM bank 2 · CRC and commit marker"]
+    Journal -->|Boot| Config
 ```
 
-Reset selects MSI range 6, 4.194 MHz, in the reset voltage range 2 and
-then lowers the regulator to range 3, the order ST RM0377 §6.1.7 gives
-for moving to a lower range; the up to 6 MHz overshoot of a switch to MSI
-range 6 (ST DS10690 Table 48) thus stays within range 2. One DALI half bit
-is about 1749 CPU cycles. Range 3 reads flash with zero wait states up to
-4.2 MHz
-([ST RM0377 Tables 14 and 15](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=67)),
-so flash latency stays at its reset value and prefetch stays off. A
+Reset selects and waits for voltage range 2 before setting MSI range 6
+at 4.194304 MHz, then waits for MSI ready and sixteen cycles. Range 2
+permits zero flash wait states up to 8 MHz, covering the accepted
+3.7888–4.5056 MHz interval and the up to 6 MHz switching overshoot.
+Flash latency and prefetch stay at their reset values.
+One DALI half bit is about 1749 CPU cycles at the nominal frequency.
+[Clock qualification and primary ST documentation](../sim/clock_h100/README.md).
+A
 free-running TIM2 timestamps the bus while the CPU sleeps between
 interrupts. Its capture filter requires six stable samples at sixteen MSI
 cycles per sample, nominally 23 µs. The ADC runs at PCLK/4, 1.05 MHz, with
@@ -79,6 +85,10 @@ behind the counter releases PA1 and counts a compare miss. A CH3 deadline
 or CH4 wake already behind it is replaced by an immediate PendSV pass or
 by not sleeping. An overcapture or a lost ring event releases the line and
 drops the affected transmission.
+The deferred handler also compares the reconstructed PA0 level with the
+pin. A disagreement persisting for 32 µs without a pending capture counts
+as an overrun, clears the frame and restarts idle qualification. A brief
+disagreement caused by the capture filter is tolerated.
 [ST RM0377 TIM2 capture and compare](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=371).
 
 Reception starts at the nominal MSI scale. TX waits for a valid Y1
@@ -87,16 +97,118 @@ its medium-high drive level: Y1 is a 7 pF crystal, and that level starts
 its critical transconductance at the largest series resistance with a
 margin above two.
 Calibration updates on an idle transmitter and expires if valid samples
-stop. While TX is enabled, a qualifying button release queues a 24-bit
-device-instance short-press event. The scheduler first qualifies idle and
+stop. Expiry clears the cached reference, including across timer wrap.
+The first sample arms initially released keys. A key already held at
+reset must be released and debounced first. While TX is enabled, a
+qualifying button release queues a 24-bit
+device-instance short-press event in the bench profiles. The scheduler first qualifies idle and
 the priority 3 settling slot, then rechecks the line on a brief start lead.
 A retry uses the same queued event and spends the second of two attempts.
-The application does not implement the full commissioning or button
-event feature set.
+
+## Device profile
+
+The `device` and `device-test` profiles link the button firmware: Parts 103,
+105, 301, 302 and 332, the fallback controller, the settings journal and the
+update. [BUTTON.md](BUTTON.md) describes its structure, settings, memory map,
+update and checks. `device` uses the production ADC and clock register code,
+`device-test` scripted STORE and reference inputs. The numeric short-address
+builds, including the default address 0, still use the isolated-bench
+short-press profile without this application.
+
+```sh
+sh build.sh /tmp/db4b-device-test device-test
+sh build.sh /tmp/db4b-device-real device
+python3 emulate_device.py /path/to/renode/platforms/cpus/stm32l071.repl --edges /tmp/db4b-reply-edges.csv
+```
+
+Each scheduled reply uses the same calibrated timer state machine,
+with 8 data bits and a nominal start 8 ms after the last received edge.
+The gate discards a reply if power or calibration is unavailable.
+The backward path arms the next TIM2
+compare even if simultaneous responders mask the echo. An early first
+capture can adjust alternate release and assertion times once, keeping
+the two-half-bit sum constant. If it arrives after the capture window
+or cannot be serviced within half of the first interval, the uncorrected
+schedule remains active. That fallback can miss the tighter bus timing
+limits. See [the H100 comparison](../sim/h100/README.md).
+In the emulator the answers start 8253–8734 µs after the last rising edge of
+the query at 2.397 MIPS and 8303–8734 µs at 2.000 MIPS. In this fixed 40 µs echo
+fixture, PA1 widths fall inside the multi-master windows. Actual timing is
+judged at the 8 V bus crossing. A physical backward transmission needs
+independent timing and STORE measurements, including overlap with other
+responders. Shared-bus deployment requires those outstanding checks.
+
+[IEC 62386-101:2014+AMD1:2018, Tables 17 and 22–25, §9.3](../../../../documentation/IEC62386/IEC-62386-101-2018-Consolidated-Version.pdf) ·
+[IEC 62386-103:2014, Tables 21–23](<../../../../documentation/IEC62386/BS EN 62386-103-2014.pdf>) ·
+[IEC 62386-301:2017, Tables 2–4 and 9](../../../../documentation/IEC62386/IEC-62386-301-2017.pdf).
+
+## Persistent configuration
+
+The journal keeps two kinds of records in the EEPROM bank that is mapped with
+the idle flash bank: 32 slots for the Part 103 variables and 7 for the bank 2
+settings. Search address, initialisation, DTRs, quiescent state, key state and
+pending events are recreated in RAM at startup. Numeric bench-address,
+listener and polling profiles do not link the EEPROM driver.
+
+The L071 executes flash bank 1 while a data EEPROM word in bank 2 is written.
+The driver unlocks PELOCK only, leaves program flash and option bytes locked,
+issues a single aligned 32-bit EEPROM write, then polls BSY and the error
+flags. It checks the result by readback and relocks the EEPROM. It uses the
+L071's automatic EEPROM erase/program operation, where erased words are zero.
+See [ST RM0377 §§3.3–3.7](https://www.st.com/resource/en/reference_manual/rm0377-ultralowpower-stm32l0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf)
+and [DS10690 Tables 51–52](https://www.st.com/resource/en/datasheet/stm32l071rb.pdf#page=86).
+
+A record is a generation, the data and a CRC-32 that doubles as the commit
+mark. A reused slot's mark is first erased and verified, the mark of the new
+record is written last, and the previous valid record is untouched. On startup
+the newest valid record of either bank wins modulo the 32-bit counter.
+Unchanged records and words incur no write. Automatic saves coalesce changes
+for 30 ms. SAVE PERSISTENT VARIABLES bypasses the coalescing, and a new
+snapshot supersedes an older incomplete one after its current word completes.
+
+One programmed word may incur both erase and write, each up to
+3.94 ms according to the data sheet. Each new write needs a new valid
+STORE sample with age below 2 ms, measured voltage from 5.70 V up to
+but excluding 21.00 V, and a current Y1 reference. The bus must be
+idle with a stop condition and the transmitter physically released,
+with no pending reply. The firmware holds off any new transmission
+while that one write is in progress. Receive interrupts and sampling
+remain enabled. If the supply or bus forbids another write, the incomplete
+record remains invalid and the previous record is preserved. Three failed
+attempts block the record until a new change or an explicit save.
+
+The host tests cover interrupted writes to fresh and recycled slots,
+corrupt-record fallback, generation wrap, failed programming and readback,
+duplicate saves, and one fresh ADC sample per word. The
+[closed-loop save replay](../sim/tx95/save.csv) takes 264 ms with a sustained
+16 ms conversion interval and 320 ms with 19.5 ms, a stress case beyond the
+300 ms Part 103 SAVE limit. Physical program current, read-while-write latency and
+brownout behavior remain prototype measurements.
+
+```sh
+sh test.sh
+python3 emulate_device.py /path/to/renode/platforms/cpus/stm32l071.repl --persistent
+python3 emulate_device.py /path/to/renode/platforms/cpus/stm32l071.repl --persistent --real --out /tmp/db4b-device-real-renode
+```
+
+`--persistent` configures the device, saves, resets it and reads the settings
+back. `--real --save low` lowers the simulated ADC reading to 5762 mV after
+SAVE, and `--margin` adds the 3.7888 MHz load case. Both check that TX is
+inhibited during the low indication, that the ADC samples continue and that
+restored queries work after reset. The `--real` fixture models the EEPROM
+locks, the key sequence, the busy time, a word torn by a reset (`--save cut`)
+and a rejected word (`--save fail`). Energy limits use separate host models.
+
+A temporary TX voltage inhibit preserves the first correctly received
+frame of a send-twice pair. Invalid clock, lost bus or damaged reception
+still cancel the pair.
 
 ## STORE and NFC
 
-ADC2 samples the divider after its reference and analog regulator settle.
+ADC2 samples the divider after its reference and analog regulator settle,
+and starts another sequence nine milliseconds after ADC shutdown. A step
+that makes no progress for 5.5 ms gives an invalid reading. Time spent
+serving the bus between two steps does not.
 The conversion is ratiometric to the factory VREFINT calibration. An
 invalid ADC or reference count, saturated sample, invalid supply estimate,
 or STORE sample at least 20 ms old closes the TX gate. An ordinary start
@@ -106,8 +218,9 @@ in progress can continue from 4.95 V to below 21.50 V. At recovery,
 a valid reading of 4.95 V to below 7.20 V keeps the line released for up
 to 250 ms. The event re-enters ordinary arbitration after a new sample
 of at least 6.00 V within the start window. Expiry, invalid measurements,
-clock loss and other forbidden conditions clear the queue. An ordinary
-button event can still be lost while the supply is low. The same status
+clock loss and other forbidden conditions clear the queue. A button
+event that completes while the supply or reference is unavailable
+increments the dropped-event counter. The same status
 gates NFC provisioning.
 
 [Energy and measurement assumptions](../sim/linked.md#store-interlock)
@@ -119,7 +232,9 @@ protection with independent hardware tests.
 [ST DS10690 VREFINT calibration](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=63),
 [DB4B analog safety and power review](../sim/cross_review.md).
 
-Normal boot leaves the NFC tag unpowered. The explicit provisioning
+Normal boot leaves the NFC tag unpowered. The DALI-only acceptance
+profile requires zero tag requests and zero I²C bytes. Concurrent
+provisioning is an optional stress case. The explicit provisioning
 build waits for a one-second stable clock and STORE gate before requesting
 the device-info NDEF record. Loss of the STORE permission cancels a
 pending operation and restores the NFC driver to its safe exit path.
@@ -132,8 +247,9 @@ The model distinguishes a measured short interval in a destruction region,
 a potentially valid foreign interval, and a low that still needs its ending
 edge. Observing the last case after local release suspends the transmitter
 until that edge or the active timeout. The bench break decision uses guarded
-subranges of 116–340 µs, 492–708 µs for active intervals, and an active
-timeout of 968 µs. Legal or uncertain intervals outside those subranges
+subranges of 116–340 µs at either bit position, 492–708 µs after a
+midpoint, and an overlong active interval threshold of 492 µs after the
+beginning of a bit or 968 µs after a midpoint. Legal or uncertain intervals outside those subranges
 return to ordinary arbitration. This preserves foreign frames in the
 tested same-start cases. Different transmitted data can expose a
 collision. Identical synchronous data can pass without a detectable
@@ -179,14 +295,18 @@ only. Keep it on the simulator.
 
 Host tests exercise frame lengths, acquisition, interrupt-style events
 and deadlines, qualification, simultaneous keys, contention, retries,
-missed echo, counter wrap, STORE invalid/stale/low/high conditions, and NFC
+missed echo, counter wrap, STORE invalid/stale/low/high conditions, a busy
+core and a stalled converter during a STORE measurement, and NFC
 provisioning and I²C sequencing. They also check the precomputed transmit
 plan against the compare sequence of the wire state machine, the
 interrupt's echo-driven schedule against it for every echo delay up to
 70 µs, and the comparison that decides whether a compare is behind the
-counter. `CC="cc -DBENCH_SHORT_ADDRESS=7" sh test.sh` runs them for the
+counter. The TIM2 echo-reference test probes the low, nominal and high
+accepted calibration spans and eight ticks of filter phase on each side
+of the midpoint. `CC="cc -DBENCH_SHORT_ADDRESS=7" sh test.sh` runs them for the
 address 7 build. The combined ARM ELF in Renode checks
-clock and STORE failure close TX and still allow an independent PA0
+clock and STORE failure close TX, simulates a missed capture by clearing
+the capture flag before the interrupt can run, and still receives an independent PA0
 `0x01A0` through TIM2 into the history. The separate virtual-echo test
 uses scripted ADC and LSE results, then independently decodes the PA1
 waveform of the combined ARM image, including a complete retry following
@@ -195,10 +315,17 @@ runs play foreign frames at 333.4 µs half bits, just above the 333.3 µs
 minimum of the standard: a 16-bit and a 24-bit frame, each 3 ms after the
 collision break during recovery, and both frames while a STORE reading
 between 4.95 V and 6.00 V holds the transmitter in the recharge wait, where
-the retry must follow the STORE recovery. Each capture is truncated to
-whole microseconds, so the receive window is one microsecond wider than
-the table at each end, 332–501 µs for a half bit and 664–1002 µs for two;
-the added microseconds lie in the grey areas of the standard. Host tests
+the retry must follow the STORE recovery. Every TX run reads the frame
+count, last frame and ordered capture records directly from ARM RAM.
+The test compares every payload and length, including the first record
+in the two-frame case, and rejects overwritten records and overruns.
+With the accepted reference
+spans, the capture filter's 16-cycle sample period can be as long as
+4.23 µs. Allowing for capture phase and conversion to whole microseconds,
+the receive windows are 329–505 µs for one half bit and 662–1005 µs for
+two, with the extra intervals in the standard's grey areas. A host test
+sweeps all 16 sampling phases for 16- and 24-bit frames at 333.334 and
+500 µs, at reference spans from 7400 to 8800 in steps of 100. Host tests
 play the same frames at 332 µs half bits starting at every 8 µs offset of
 the 64 µs arming window, during recovery and during the recharge wait.
 Hardware filtering, analog edge delays, current and physical timing remain
@@ -206,7 +333,7 @@ separate bench measurements.
 
 The [cold-start feedback experiment](../sim/README.md) runs wire.c and store.c against the supply, button, ADC and transceiver in both directions. The [interactive trace](../sim/scope.html) includes a 9.5 V recharge case. The test harness loopback.c is host-only.
 
-The separate ngspice replay imports the hardware deck with R2 at 120 Ω and R28 at
+The earlier standalone ngspice replay imports the hardware deck with R2 at 120 Ω and R28 at
 1 Ω. Its 20 cases include 64 receive phases. All 48 nominal and 12 µs
 noise trials received their 16- or 24-bit word. All 16 trials with 64 µs
 of dominant interference rejected the frame. Independent simultaneous
@@ -218,13 +345,13 @@ held the bus. These replay figures use the production state machine behind
 sampled SPICE feedback. The model simplifies PA0, the powered translator,
 and lumped line loading. [CSV results](spice-replay.csv), [waveforms](spice-replay.svg).
 
-The Renode runs execute the code at the rate of the hardware: the clock
+Renode uses a throughput estimate derived from the clock
 divided by 1.75 cycles per instruction, 2.397 million instructions per
 second on the 4.194 MHz MSI, and again at 2.0 million as margin. The
 `listen` image keeps the 2.097 MHz reset clock and runs at 1.198 and
 1.0 million. Renode 1.17.1
 takes only a whole number for `PerformanceInMips`, so the scripts run the
-core at 5 MIPS and dilate time: the timers count at the clock times
+core at 5 MIPS. TIM2 alone runs at the clock times
 5 / target MIPS, the echo fixture scales its delays the same way, and
 every result is converted back to bus time. The global quantum is one
 instruction and translation blocks hold one instruction, so CNT advances
@@ -233,7 +360,7 @@ between a CNT read and the next compare write. Before each run a
 the ticks per instruction differ from the target by more than 1 %. The
 `poll` profile runs at 24 MHz / 1.75 = 13.714 MIPS the same way.
 
-`cycle_budget.py` reads the execution traces of the `--trace` runs, which
+`cycle_budget.py` requires rx-app and all five TX traces including TIM2 activity unless --partial is given. It reads the execution traces of the `--trace` runs, which
 record every PC and peripheral access, and prices each instruction with
 the Cortex-M0+ cycle counts: 1 for most, 2 for loads, stores and taken
 branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
@@ -242,12 +369,12 @@ branches, 3 for `bl`, `blx`, `bx`, barriers and special-register moves,
 fails when:
 
 - the worst TIM2 handler plus the longest interrupt-masked window exceeds
-  1371 cycles, the shorter of the 332 µs minimum received half bit and the
+  1371 cycles, the shorter of the 329 µs minimum received half bit and the
   327 µs between the latest accepted echo, 64 µs after a transition, and
   the next toggle, a half bit shortened by the largest 26 µs correction;
 - the handlers take more than 0.9 of the CPU in any frame. A frame with
   a compare in it counts as transmitted and is timed as sent; any other
-  frame counts as received and as if every edge were 332 µs apart. The
+  frame counts as received and as if every edge were 329 µs apart. The
   limit is not derived from a foreground need: the emulator image
   replaces the ADC sequence, so the traces cannot price the foreground
   work a STORE sample needs;
@@ -255,17 +382,10 @@ fails when:
   `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
   armed.
 
-The current figures at 4.194 MHz are a worst TIM2 handler of 398 cycles
-(95 µs) for a transmit compare with its echo, 318 cycles (76 µs) for an
-echo alone and 252 cycles (60 µs) for a received edge; a masked window of
-at most 105 cycles; a load of 0.32 in a clean transmitted frame and 0.47
-around the collision break; a receive load of 0.42 with an idle
-transmitter, 0.47 and 0.52 for the 16-bit and 24-bit frame that interrupt
-recovery, and 0.54 in the recharge wait; and 67 cycles from a CNT read to
-a compare write against a lead of 96. The longest PendSV pass, 3712
-cycles (885 µs), prepares the transmit plan when a key queues an event,
-before the priority wait. The traced code averages 1.63 to 1.65 modelled
-cycles per instruction, below the 1.75 the runs assume.
+At 4.194 MHz the busy-recharge trace gives a worst TIM2 response of 503
+cycles including the masked window, a receive load of 0.65, and 67 cycles
+from a CNT read to a compare write. The longer PendSV pass prepares the
+transmit plan when a key queues an event, before the priority wait.
 
 In arming and recovery the first edge of a foreign frame returns the
 transmitter to idle, so the rest of the frame is batched. In a break every
@@ -281,22 +401,29 @@ receives no frame. Its 8 µs step loop costs about 180 cycles of the
 192 available at 24 MHz when the line is quiet and about 250 on an edge,
 so it falls behind by more than its 3 µs limit during a frame.
 
-Renode differs from the board in three places the runs cannot cover. A
+Renode differs from the board in places the runs cannot cover. A
 compare written behind the counter fires at once in Renode, while the
 timer waits a full 16-bit wrap. Renode 1.17.1 raises no event for the TIM2 CC3G
 event-generation bit, so the firmware does not use event generation. The emulator
 image replaces the TIM21 reference and ADC sequences with scripted
-values, so the reference interrupt runs only on hardware. The
+values. The [combined clock-load qualification](../sim/clock_h100/README.md)
+runs the production TIM21 and ADC firmware with timing-aware register
+fixtures and checks the reference interrupt and STORE sample freshness
+at the accepted clock limits. The
 behind-the-counter paths therefore rest on host tests of the comparison
-and on review.
+and on review. The TIM2 capture filter is a fixed delay between the pad and
+the capture in the `device` and transmit runs. Program flash is plain memory
+without locks, busy time, errors or power loss, and so is the EEPROM without
+`--real`. The bank swap, LSE start, brownout and supply
+ramps are not modelled, and a CCER, CCRx or DIER write at the instant of a
+compare disables that channel until the next wrap.
 
-At 4.2 MHz on the MSI in voltage range 3 the STM32L071 takes 700 µA
-typical and 770 µA maximum running from flash
-([ST DS10690 Table 29](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=65))
-and 150 µA typical and 240 µA maximum in Sleep with flash on, the mode
-the firmware waits in (Table 33). Its average lies between the two in
-proportion to the CPU load, before peripherals, ADC, NFC and conversion
-losses. Besides the 4 ms key poll, PendSV wakes at most 7.2 ms apart
+The voltage-range-2 power screen uses 1.00 mA for active execution
+and 0.28 mA for Sleep with Flash on, before peripherals, ADC, NFC
+and conversion losses. The values cover the interpolated
+characterization points across the accepted clock interval.
+[Clock and current characterization assumptions](../sim/clock_h100/README.md#current-assumptions).
+Besides the 4 ms key poll, PendSV wakes at most 7.2 ms apart
 when nothing is due, the 30000-tick limit of one compare. Firmware must be measured with debug detached, at the
 minimum bus voltage, with sustained foreign traffic and repeated local
 events. Confirm startup, LSE loss, ADC thresholds, timer jitter and gate
@@ -308,11 +435,22 @@ four receive phases.
 
 The TX scheduler uses a 417 µs half period. The first filtered falling
 PA0 capture after asserting PA1 estimates the delay for this frame.
-The release correction in µs is clamp(elapsed − 32, −3, +26). The
-estimate is accepted only in the first 64 µs. The nominal release is
+On TIM2 the reference is 88 timer ticks (5.5 sampling periods at 16
+ticks per sample) plus the calibrated ticks for 8 µs of analog delay.
+At nominal 4.194 MHz this reference is about 28.85 µs. The release
+correction is the first echo latency minus this reference, clamped to
+−3 to +26 µs in calibrated timer ticks. The generic polling and SPICE replay
+model uses a fixed 32 µs reference corresponding to its 24 µs filter.
+The estimate is accepted only in the first 64 µs. The nominal release is
 used while awaiting feedback. A missing echo leads to a fault. The
 same correction applies at each release and cancels at the following
 assertion. Timing is evaluated at the bus. The filtered host replay and
 the physical timer input filter have different sampling phases.
 [Repeated pattern](../sim/bit_feedback.csv) · [Analog echo and C code](../sim/linked_echo.csv)
 · [Power and timing assumptions](../sim/linked.md).
+
+## Analog replay
+
+The analog experiment feeds the production capture and transmit state machines at a 1 µs host cadence. The TIM2 input filter samples on its own 16-tick grid. The production ADC service runs against adc_replay.c. The mock assumes nominal clock, ideal polling, 153 µs sample time and 165 µs total conversion time at PCLK/4. It uses a synthetic factory reference. Consult the [STM32L071 data sheet](https://www.st.com/resource/en/datasheet/stm32l071kb.pdf#page=99). The production image reads its actual calibration location. The replay excludes supply-dependent oscillator drift, analog sample-capacitor loading, exact interrupt timing and metastability.
+
+The [integer timer sweep](../sim/tx_timer.py) runs the C scheduler at 4.194304 MHz in a separate harness. A first-edge probe schedules all 46 transitions for 0x008002. The completed analog run returns the filtered echo timing to the same scheduler and must reproduce the exact schedule. The harness assumes a monotonic echo per command and does not simulate CPU instruction latency. The [trace report](../checks/controller.txt) covers measured Renode execution paths separately.

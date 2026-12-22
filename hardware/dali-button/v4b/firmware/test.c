@@ -352,6 +352,66 @@ static void monitor_and_clock(void) {
     assert(clock_us(&clock, clock_raw(&clock, us + 416)) >= us + 415);
 }
 
+static void expired_reference_stays_expired(void) {
+    Reference ref = {.last = UINT32_MAX - 100, .span = MSI_NOMINAL_SPAN};
+    reference_expire(&ref, ref.last + CLOCK_STALE_US - 1);
+    assert(ref.span == MSI_NOMINAL_SPAN);
+    reference_expire(&ref, ref.last + CLOCK_STALE_US);
+    assert(!ref.span);
+    reference_expire(&ref, ref.last + 1);
+    assert(!ref.span);
+    ref.last += 20;
+    ref.span = MSI_NOMINAL_SPAN;
+    reference_expire(&ref, ref.last + 1);
+    assert(ref.span == MSI_NOMINAL_SPAN);
+}
+
+static void timer_echo_reference(void) {
+    const unsigned spans[] = {7400, MSI_NOMINAL_SPAN, 8800};
+    const uint16_t expected[] = {118, 121, 124};
+    for (unsigned i = 0; i < sizeof(spans) / sizeof(spans[0]); ++i) {
+        AppClock clock;
+        clock_init(&clock);
+        clock_rebase(&clock, 0, spans[i]);
+        assert(clock_echo_reference(&clock) == expected[i]);
+        FastTiming timing = {clock_ticks(&clock, TX_HALF_US), clock_ticks(&clock, 2 * TX_HALF_US),
+            clock_ticks(&clock, CHECK_US), clock_echo_reference(&clock),
+            clock_ticks(&clock, EARLY_US), clock_ticks(&clock, LATE_US)};
+        FastTx fast = {.plan = {.halves = {1}, .count = 1}};
+        fast_tx_load(&fast, &timing);
+        for (int phase = -8; phase <= 8; ++phase) {
+            fast_tx_begin(&fast, 1000);
+            assert(fast_tx_echo(&fast, 1000 + expected[i] + phase));
+            assert(fast.trim[0] == phase && fast.trim[1] == -phase);
+            assert(fast.next == 1000 + timing.half + phase);
+        }
+    }
+}
+
+static void early_keys(void) {
+    Board b;
+    board_init(&b, 0, false, 1);
+    board_keys(&b, 0, 2);
+    board_keys(&b, 4000, 3);
+    board_keys(&b, 24000, 3);
+    board_keys(&b, 36000, 0);
+    board_keys(&b, 56000, 0);
+    assert(!b.pending && b.tx.dropped == 1);
+    board_supply(&b, true, true);
+    board_keys(&b, 60000, 3);
+    board_keys(&b, 80000, 3);
+    board_keys(&b, 100000, 0);
+    board_keys(&b, 120000, 0);
+    assert(b.pending == 2 && b.tx.dropped == 1);
+    board_init(&b, 0, true, 1);
+    board_keys(&b, 0, 0);
+    board_keys(&b, 4000, 1);
+    board_keys(&b, 24000, 1);
+    board_keys(&b, 36000, 0);
+    board_keys(&b, 56000, 0);
+    assert(b.pending == 1);
+}
+
 static void start_frame(Board *b, unsigned key) {
     board_init(b, 0, true, 1);
     b->queue[b->head] = key;
@@ -359,6 +419,20 @@ static void start_frame(Board *b, unsigned key) {
     board_run(b, TX_START - ARM_US, true);
     board_run(b, TX_START, true);
     assert(b->tx.state == TX_BITS && b->drive);
+}
+
+static void destroyed_active_start_bit(void) {
+    Board b;
+    start_frame(&b, 0);
+    board_rx_edge(&b, TX_START + 32, false);
+    uint32_t release;
+    bool low;
+    assert(board_tx_compare(&b, &release, &low) && !low);
+    board_compare_done(&b, release);
+    board_run(&b, release + CHECK_US, false);
+    assert(b.tx.state == TX_VERIFY);
+    board_run(&b, TX_START + 32 + 492, false);
+    assert(b.tx.state == TX_BREAK && b.drive);
 }
 
 static const FastTiming microsecond_timing = {TX_HALF_US, 2 * TX_HALF_US, CHECK_US, ECHO_REFERENCE_US,
@@ -453,6 +527,45 @@ static bool foreign_high(uint32_t data, unsigned bits, unsigned slot) {
     if (slot >= 2 * (bits + 1)) return true;
     bool one = slot < 2 || ((data >> (bits - slot / 2)) & 1u);
     return one == (slot % 2 != 0);
+}
+
+static void quantized_frame(unsigned span, unsigned half_ns, unsigned phase, uint32_t data, unsigned bits) {
+    Board b;
+    AppClock clock;
+    board_init(&b, 0, true, 1);
+    clock_init(&clock);
+    clock_rebase(&clock, 0, span);
+    bool high = true;
+    for (unsigned slot = 0; slot <= 2 * (bits + 1); ++slot) {
+        bool next = foreign_high(data, bits, slot);
+        if (next == high) continue;
+        uint64_t numerator = ((uint64_t)5000000 + slot * (uint64_t)half_ns) * span;
+        uint32_t tick = (numerator + REFERENCE_INTERVAL_NS - 1) / REFERENCE_INTERVAL_NS + phase;
+        tick = ((tick + 15) / 16 + 5) * 16;
+        board_rx_edge(&b, clock_us(&clock, tick), next);
+        high = next;
+    }
+    board_rx_idle(&b, b.edge_at + FRAME_STOP_US);
+    assert(b.frames == 1 && b.rx.last.data == data && b.rx.last.bits == bits && !b.rx.errors);
+}
+
+static uint32_t play_foreign(Board *b, uint32_t start, uint32_t data, unsigned bits);
+
+static void missing_edge_resync(void) {
+    Board b;
+    board_init(&b, 0, true, 1);
+    board_rx_edge(&b, 5000, false);
+    assert(b.rx.active);
+    assert(!board_reconcile_level(&b, 5417, true));
+    assert(board_deadline(&b, 5417) - 5417 <= 32);
+    assert(!board_reconcile_level(&b, 5429, false));
+    assert(b.rx.active && !b.tx.faults);
+    assert(!board_reconcile_level(&b, 7500, true));
+    assert(board_reconcile_level(&b, 7532, true));
+    assert(!b.rx.active && b.high && b.raw && b.edge_at == 7532 && b.tx.faults == 1);
+    uint32_t last = play_foreign(&b, 11000, 0x123456, 24);
+    board_rx_idle(&b, last + FRAME_STOP_US);
+    assert(b.frames == 1 && b.rx.last.data == 0x123456);
 }
 
 static uint32_t play_foreign(Board *b, uint32_t start, uint32_t data, unsigned bits) {
@@ -558,10 +671,23 @@ int main(void) {
     frames_during_recharge();
     store_during_frame();
     monitor_and_clock();
+    expired_reference_stays_expired();
+    timer_echo_reference();
+    early_keys();
+    missing_edge_resync();
+    for (unsigned phase = 0; phase < 16; ++phase) {
+        for (unsigned span = 7400; span <= 8800; span += 100) {
+            quantized_frame(span, 333334, phase, 0x01a0, 16);
+            quantized_frame(span, 333334, phase, 0x123456, 24);
+            quantized_frame(span, 500000, phase, 0x01a0, 16);
+            quantized_frame(span, 500000, phase, 0x123456, 24);
+        }
+    }
     for (unsigned key = 0; key < KEY_COUNT_ALL; ++key) {
         plan_follows_wire(key);
         for (unsigned delay = 0; delay <= ECHO_DELAYS_US; ++delay) fast_schedule_matches_wire(key, delay);
     }
+    destroyed_active_start_bit();
     fast_rejects_without_echo();
     compare_ahead_of_counter();
     sync_hands_frame_back();

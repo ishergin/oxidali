@@ -10,8 +10,13 @@ enum {
     A_STOP = BIT(4), A_REG_ENABLE = BIT(28), A_CAL = BIT(31), A_VREF_ENABLE = BIT(22),
     A_PCLK_DIV4 = BIT(31), A_LOW_FREQUENCY = BIT(25), A_LONG_SAMPLE = 7, A_STORE = BIT(2), A_VREF = BIT(17),
     A_REG_READY_US = 40, A_VREF_READY_US = 3200, A_POLL_US = 100,
-    A_PERIOD_US = 12000, A_TIMEOUT_US = 5500, A_RESET_US = 6000, FACTORY_REF = 0x1ff80078
+    A_PERIOD_US = 9000, A_CADENCE_US = 11000, A_TIMEOUT_US = 5500,
+    A_RESET_US = A_TIMEOUT_US + 500, FACTORY_REF = 0x1ff80078
 };
+
+#ifndef STORE_FACTORY_MV_CODE
+#define STORE_FACTORY_MV_CODE (*(const uint16_t *)(uintptr_t)FACTORY_REF)
+#endif
 
 void store_init(StoreAdc *a) {
     *a = (StoreAdc){0};
@@ -62,11 +67,11 @@ static bool adc_phase(StoreAdc *a, uint32_t now, uint16_t *mv) {
         break;
     case 5:
         if (!(ADC(A_ISR) & A_EOC)) return false;
-        *mv = store_mv(a->rail, ADC(A_DR), *(const uint16_t *)(uintptr_t)FACTORY_REF);
+        *mv = store_mv(a->rail, ADC(A_DR), STORE_FACTORY_MV_CODE);
         stop_adc(a, now);
         return true;
     case 7:
-        if (now - a->start >= A_RESET_US) {
+        if (now - a->moved >= A_RESET_US) {
             RCC(ADC_RESET) |= ADC_ENABLE_CLOCK;
             RCC(ADC_RESET) &= ~(uint32_t)ADC_ENABLE_CLOCK;
         }
@@ -79,7 +84,7 @@ static bool adc_phase(StoreAdc *a, uint32_t now, uint16_t *mv) {
         ADC(A_CR) &= ~(uint32_t)A_REG_ENABLE;
         RCC(RCC_APB2ENR) &= ~(uint32_t)ADC_ENABLE_CLOCK;
         a->phase = 0;
-        a->due = now + A_PERIOD_US;
+        a->due = DB4B_DEVICE_PROFILE ? a->start + A_CADENCE_US : now + A_PERIOD_US;
         return false;
     }
     ++a->phase;
@@ -89,10 +94,12 @@ static bool adc_phase(StoreAdc *a, uint32_t now, uint16_t *mv) {
 bool store_service(StoreAdc *a, uint32_t now, uint16_t *mv) {
     if (!due_at(now, a->due)) return false;
     a->due = now + A_POLL_US;
-    if (a->phase && a->phase < 7 && now - a->start >= A_TIMEOUT_US) {
-        *mv = 0;
-        stop_adc(a, now);
-        return true;
-    }
-    return adc_phase(a, now, mv);
+    unsigned phase = a->phase;
+    bool measured = adc_phase(a, now, mv);
+    if (a->phase != phase) a->moved = now;
+    if (measured || !a->phase || a->phase == 7 || now - a->moved < A_TIMEOUT_US) return measured;
+    *mv = 0;
+    stop_adc(a, now);
+    a->moved = now;
+    return true;
 }

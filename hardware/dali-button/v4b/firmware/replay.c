@@ -3,7 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { KEY_DOWN_US = 24000, KEY_UP_US = 50000, KEY_SAMPLE_US = 4000, FILTER_US = 24 };
+#ifndef REPLAY_FILTER_US
+#define REPLAY_FILTER_US 24
+#endif
+
+enum { KEY_DOWN_US = 24000, KEY_UP_US = 50000, KEY_SAMPLE_US = 4000, FILTER_US = REPLAY_FILTER_US };
 static const unsigned seed = 0x12345;
 
 static void report(const Board *b, unsigned now, bool drive_before, unsigned state_before, unsigned frames_before) {

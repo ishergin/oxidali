@@ -12,12 +12,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.machine = machine;
             Rx = new GPIO();
+            Capture = new GPIO();
             StoreDip = new GPIO();
             Dilation = 1;
             Reset();
         }
 
         public GPIO Rx { get; }
+        public GPIO Capture { get; }
+        public double FilterMicroseconds { get; set; }
         public GPIO StoreDip { get; }
         public bool DipStoreAfterBreak { get; set; }
         public double StoreDipMicroseconds { get; set; }
@@ -31,6 +34,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool InjectCollision { get; set; }
         public double Dilation { get; set; }
         public double EchoDelayMicroseconds { get; set; }
+        public uint EchoesUsed { get; private set; }
+
+        public void QueueDelay(double delay)
+        {
+            measured.Enqueue(delay);
+        }
+
+        public void ScheduleRx(double at, bool high)
+        {
+            After(System.Math.Max(0, at - FilterMicroseconds), () => Rx.Set(high));
+            After(at, () => Capture.Set(high));
+        }
+
         public bool Peer
         {
             get => peer;
@@ -71,7 +87,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             drive = false;
             peer = false;
             Transitions = 0;
+            EchoesUsed = 0;
+            measured.Clear();
             Rx.Set(true);
+            Capture.Set(true);
             StoreDip.Set(false);
         }
 
@@ -126,12 +145,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Propagate()
         {
             var level = !(drive || peer);
-            if(EchoDelayMicroseconds <= 0)
+            if(Transitions > EchoesUsed && measured.Count > 0)
             {
-                Rx.Set(level);
+                ++EchoesUsed;
+                ScheduleRx(measured.Dequeue(), level);
                 return;
             }
-            machine.ScheduleAction(BusInterval(EchoDelayMicroseconds), _ => Rx.Set(level));
+            ScheduleRx(EchoDelayMicroseconds, level);
+        }
+
+        private void After(double microseconds, System.Action action)
+        {
+            if(microseconds <= 0)
+            {
+                action();
+                return;
+            }
+            machine.ScheduleAction(BusInterval(microseconds), _ => action());
         }
 
         private const double CollisionStartMicroseconds = 624;
@@ -139,6 +169,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const double BreakMinimumMicroseconds = 1000;
         private const double MicrosecondsPerSecond = 1e6;
         private readonly IMachine machine;
+        private readonly Queue<double> measured = new Queue<double>();
         private bool drive, peer;
         private TimeInterval driveSince;
         private readonly List<System.Action> foreign = new List<System.Action>();

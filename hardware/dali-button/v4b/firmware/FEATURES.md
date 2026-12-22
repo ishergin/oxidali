@@ -1,6 +1,6 @@
 # DB4B firmware feature specification
 
-This is the target feature set of the DB4B firmware. The [firmware README](README.md) describes what the current image implements. Every feature below rests on a mechanism of IEC 62386, so a third-party application controller sees an ordinary Part 103 control device with Part 301 push buttons, a Part 302 encoder where one is fitted and Part 332 indicators. The controller and the board are both ours. The extras therefore travel through standard carriers that the standard leaves to the manufacturer: manufacturer-specific memory banks, the Part 105 device key and the timing of standard queries. They add no private frames.
+This is the target feature set of the DB4B firmware. [BUTTON.md](BUTTON.md) describes the `device` image that implements it, and the [firmware README](README.md) the link layer and the bench images. Every feature below rests on a mechanism of IEC 62386, so a third-party application controller sees an ordinary Part 103 control device with Part 301 push buttons, a Part 302 encoder where one is fitted and Part 332 indicators. The controller and the board are both ours. The extras therefore travel through standard carriers that the standard leaves to the manufacturer: manufacturer-specific memory banks, the Part 105 device key and the timing of standard queries. They add no private frames.
 
 Standards: IEC 62386-101 (system, transactions, collisions), -103 (control devices), -105 (firmware transfer), -301 (push buttons), -302 (absolute input devices), -332 (feedback). Clause numbers refer to the editions in `documentation/IEC62386/`.
 
@@ -85,7 +85,7 @@ DALI frames carry no sender, so the board cannot tell its controller's traffic f
 
 - The system controller sends one query to each DB4B every supervision period at priority 5. The active node sends it, so a redundancy takeover keeps the supervision going.
 - The board enters fallback after a loss timeout without a query addressed to it. It returns to normal after a configured number of consecutive supervision queries. The asymmetry is the hysteresis.
-- Defaults: a 10 s period, a 30 s loss timeout and 2 queries to return. All three are in the configuration record.
+- Defaults: a 10 s period, a 30 s loss timeout and 2 queries to return. The loss timeout and the number of queries are in the configuration record. The period belongs to the controller, and the board does not need it.
 - After power-up the board starts in normal mode, so fallback engages only after a full loss timeout.
 - Entering or leaving fallback changes no lamp. Only key events produce commands.
 
@@ -119,14 +119,14 @@ The same parameters are reachable in three ways, and all three write one record.
 - Memory bank 2 written with the standard memory-bank write commands and the bank's lock byte (103 §9.10.5). This carries the fallback actions, the supervision timing and the level-check options.
 - NFC: a phone writes the same record bytes into a reserved area of the tag. The MCU reads it, checks the format version, CRC and value ranges, and applies it. The tag's RF password protects the area. Tag content is untrusted input.
 
-The record is versioned and has a CRC and a generation counter. It is committed to the MCU's data EEPROM as two copies, so a power loss leaves the previous valid copy. The latest valid generation wins. The system controller reads bank 2 back to see a change made by NFC.
+The record is versioned and has a CRC and a generation counter. It is committed to the MCU's data EEPROM using rotating records, preserving the previous valid generation throughout an update. The latest valid generation wins. The system controller reads bank 2 back to see a change made by NFC.
 
 ## Firmware update
 
 ### Image and slots
 
 - One signed package serves both delivery paths. Its layout follows 105 Annex A.
-- Flash holds a bootloader and two firmware slots, one per bank of the STM32L071CZ's dual-bank flash (confirm against RM0377). The bootloader starts a slot only after its signature has been verified, and it keeps the previous slot until the new one runs.
+- Flash holds a bootloader and two firmware slots, one per bank of the STM32L071CZ's dual-bank flash (RM0377 §3.3.1). The bootloader starts a slot only after its signature has been verified, and it keeps the previous slot until the new one runs.
 - Because the previous image survives, `fwUpdateCancelSupported` is TRUE (105 §9.5).
 - The 105 CRCs protect the transfer only. Authenticity comes from the signature, which the 105 device key field can name (105 Table 3).
 
@@ -153,14 +153,14 @@ Each button instance carries Part 332 feedback, implemented from the first featu
 - `feedbackActive` is set by the controller or, in fallback mode, by the board itself after its own command, so the key shows the state it last commanded.
 - The configuration record states whether indicators are fitted. Without them the board reports no feedback capability, so a controller never drives an indicator that does not exist.
 - A power governor decides what actually lights. It measures STORE and grants the indicators only the current left after reception, transmission and the MCU. Brightness is reached by PWM duty within that grant, and the indicators are the first load shed when STORE falls. Whether they light visibly on a given bus is therefore a measurement, not a promise.
-- Hardware: U8 pins 16–19 (PWM1–PWM4) drive the indicators through R21–R24 (10 kΩ, the LED assembly variant) to J4 pins 1–4, with GND on pin 5; the LEDs sit off board. Pins 16–19 are PA6, PA7, PB0 and PB1, which carry TIM3 channels 1–4 (confirm against DS10690), so one timer otherwise unused by the firmware produces all four PWM outputs.
+- Hardware: U8 pins 16–19 (PWM1–PWM4) drive the indicators through R21–R24 (10 kΩ, the LED assembly variant) to J4 pins 1–4, with GND on pin 5; the LEDs sit off board. Pins 16–19 are PA6, PA7, PB0 and PB1, which carry TIM3 channels 1–4 as AF2 (DS10690), so one timer otherwise unused by the firmware produces all four PWM outputs.
 - With 10 kΩ in series, an indicator at full duty draws at most about 0.15 mA from 3.3 V, so all four together stay near 0.6 mA; low-current LEDs are needed for visible light at that current. The governor's thresholds come from a measurement with the chosen LEDs.
 
 ## Implementation constraints
 
 - Physical layer: timer capture timestamps every received edge, and timer compare places every transmitted edge, as in the current image. The decoder compensates rising-edge and falling-edge asymmetry from the timestamps. The CPU sleeps between edges.
-- Clock: the timers run from the MSI, which is calibrated against the 32.768 kHz LSE. Frames from the system controller can serve as a second reference.
-- Size: the current image is under 10 KiB of 192 KiB flash and under 1 KiB of 20 KiB RAM. The full feature set is estimated at 30–40 KiB per slot.
+- Clock: the timers run from the MSI, which is calibrated against the 32.768 kHz LSE.
+- Size: an image has 92 KiB, one bank less the bootloader's place.
 - Current: sleep between edges and a low MSI frequency keep the logic small against the 3 mA budget. Flash programming, NFC sessions, encoder contacts and indicators are the loads to measure.
 
 ## Work on the system controller
@@ -171,7 +171,6 @@ Each button instance carries Part 332 feedback, implemented from the first featu
 
 ## Open decisions
 
-- The GTIN for memory bank 0. Part 105 block 0 requires one.
-- The signature scheme and its verification time on a Cortex-M0+ at the MSI frequency.
-- Whether the protocol layer is shared with the controller's Rust crates or stays in C.
+- The GTIN for memory bank 0. Part 105 block 0 requires one, and the image carries a placeholder.
+- Who holds the signing key. The scheme is ECDSA P-256 over SHA-256.
 - Supervision defaults against the bus load of a full installation.

@@ -8,11 +8,13 @@ enum {
     SCL_PERIOD_MIN_NS = 18000, SCL_PERIOD_MAX_NS = 21000
 };
 
-static volatile uint32_t rcc[0x54 / 4], gpio[0x28 / 4], i2c[0x2c / 4];
+static volatile uint32_t rcc[0x54 / 4], gpio[0x28 / 4], i2c[0x2c / 4], syscfg[0x18 / 4], exti[0x18 / 4];
 
 static volatile uint32_t *sim_register(uint32_t base, unsigned offset) {
     if (base == 0x40021000) return &rcc[offset / 4];
     if (base == 0x50000400) return &gpio[offset / 4];
+    if (base == 0x40010000) return &syscfg[offset / 4];
+    if (base == 0x40010400) return &exti[offset / 4];
     assert(base == 0x40005400);
     return &i2c[offset / 4];
 }
@@ -34,16 +36,50 @@ static void check_timing(uint32_t timing) {
 }
 
 static void check_power(void) {
+    gpio[0] = UINT32_MAX;
+    gpio[0x0c / 4] = 0x55000c00;
+    syscfg[0x0c / 4] = 0xffff;
     nfc_bus_init();
-    assert((gpio[0] & 0x0001fc00) == 0x0001fc00);
+    assert(gpio[0] == 0xfffdf3ff);
+    assert(gpio[0x0c / 4] == 0x55000400);
     assert(gpio[0x18 / 4] == 0x01000000);
     assert(gpio[0x20 / 4] == 0x11000000);
     nfc_bus_power(true);
-    assert((gpio[0] & 0x0001fc00) == 0x0001ac00);
+    assert(gpio[0] == 0xfffda3ff);
     assert(gpio[0x18 / 4] == 0x100);
     assert(rcc[0x38 / 4] & 0x00200000);
     assert(i2c[0] == 1);
     check_timing(i2c[0x10 / 4]);
+}
+
+static void arrival_latch(void) {
+    assert((rcc[0x34 / 4] & 1) == 0);
+    assert(syscfg[0x0c / 4] == 0xff1f);
+    assert(exti[0] == 0x20 && exti[0x0c / 4] == 0x20 && exti[4 / 4] == 0 && exti[8 / 4] == 0);
+    exti[0x14 / 4] = 0;
+    assert(!nfc_bus_event() && exti[0x14 / 4] == 0);
+    exti[0x14 / 4] = 0x10020;
+    assert(nfc_bus_event() && exti[0x14 / 4] == 0x20);
+    exti[0x14 / 4] = 0x10000;
+    assert(!nfc_bus_event() && exti[0x14 / 4] == 0x10000);
+}
+
+static void shared_interrupt(void) {
+    exti[0x14 / 4] = 0xf000;
+    nfc_arrival_irq();
+    assert(exti[0x14 / 4] == 0xf000 && !nfc_bus_event());
+    exti[0x14 / 4] = 0xf020;
+    nfc_arrival_irq();
+    assert(exti[0x14 / 4] == 0x20);
+    exti[0x14 / 4] = 0;
+    nfc_arrival_irq();
+    assert(nfc_bus_event() && !nfc_bus_event());
+    exti[0x14 / 4] = 0x20;
+    nfc_arrival_irq();
+    exti[0x14 / 4] = 0;
+    nfc_bus_init();
+    exti[0x14 / 4] = 0;
+    assert(!nfc_bus_event());
 }
 
 static void clock_tx(uint8_t expected) {
@@ -88,8 +124,65 @@ static void write_and_error(void) {
     assert(gpio[0x18 / 4] == 0x01000000);
 }
 
+static void system_area(void) {
+    uint8_t value = 1;
+    const NfcIo lock = {NFC_SYSTEM_AREA | 0x000f, 1, false, &value};
+    i2c[0x18 / 4] = 0;
+    assert(nfc_bus_start(&lock) && i2c[1] == 0x020320ae);
+    clock_tx(0);
+    clock_tx(0x0f);
+    clock_tx(1);
+    i2c[0x18 / 4] = 0x20;
+    assert(nfc_bus_step() == NFC_IO_OK);
+    const NfcIo registers = {NFC_SYSTEM_AREA | 0x0109, 1, true, &value};
+    assert(nfc_bus_start(&registers) && i2c[1] == 0x000220ae);
+    clock_tx(1);
+    clock_tx(9);
+    i2c[0x18 / 4] = 0x40;
+    assert(nfc_bus_step() == NFC_IO_BUSY && i2c[1] == 0x020124ae);
+    i2c[0x24 / 4] = 7;
+    i2c[0x18 / 4] = 0x24;
+    assert(nfc_bus_step() == NFC_IO_OK && value == 7);
+}
+
+static void acknowledge_poll(void) {
+    const NfcIo poll = {0x2008, 0, false, 0};
+    i2c[0x18 / 4] = 0;
+    assert(nfc_bus_start(&poll) && i2c[1] == 0x020020a6);
+    assert(nfc_bus_step() == NFC_IO_BUSY);
+    i2c[0x18 / 4] = 0x20;
+    assert(nfc_bus_step() == NFC_IO_OK);
+    assert(nfc_bus_start(&poll));
+    i2c[0x18 / 4] = 0x10;
+    assert(nfc_bus_step() == NFC_IO_FAILED);
+    nfc_bus_cancel();
+}
+
+static void full_message(void) {
+    static uint8_t bytes[149];
+    const NfcIo message = {0x2008, sizeof bytes, true, bytes};
+    i2c[0x18 / 4] = 0;
+    assert(nfc_bus_start(&message));
+    clock_tx(0x20);
+    clock_tx(0x08);
+    i2c[0x18 / 4] = 0x40;
+    assert(nfc_bus_step() == NFC_IO_BUSY && i2c[1] == 0x029524a6);
+    for (unsigned i = 0; i < sizeof bytes; ++i) {
+        i2c[0x24 / 4] = i;
+        i2c[0x18 / 4] = 4;
+        assert(nfc_bus_step() == NFC_IO_BUSY);
+    }
+    i2c[0x18 / 4] = 0x20;
+    assert(nfc_bus_step() == NFC_IO_OK && bytes[148] == 148);
+}
+
 int main(void) {
     check_power();
+    arrival_latch();
+    shared_interrupt();
+    system_area();
+    acknowledge_poll();
+    full_message();
     random_read();
     write_and_error();
     puts("NFC STM32 I2C1 register sequencing passed");

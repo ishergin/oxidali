@@ -7,11 +7,23 @@ void clear_bss(void) {
     for (uint32_t *word = bss_start; word < bss_end; ++word) *word = 0;
 }
 
+#if !DB4B_DEVICE_PROFILE
+void __aeabi_memclr(void *dst, size_t bytes) {
+    uint8_t *out = dst;
+    for (; bytes; --bytes) *out++ = 0;
+}
+
 void __aeabi_memclr4(void *dst, size_t bytes) {
     uint32_t *words = dst;
     for (; bytes >= sizeof(*words); bytes -= sizeof(*words)) *words++ = 0;
     uint8_t *tail = (uint8_t *)words;
     for (; bytes; --bytes) *tail++ = 0;
+}
+
+void __aeabi_memcpy(void *dst, const void *src, size_t bytes) {
+    uint8_t *out = dst;
+    const uint8_t *in = src;
+    for (; bytes; --bytes) *out++ = *in++;
 }
 
 void __aeabi_memcpy4(void *dst, const void *src, size_t bytes) {
@@ -41,3 +53,4 @@ uint32_t __aeabi_uidiv(uint32_t numerator, uint32_t denominator) {
     }
     return quotient;
 }
+#endif

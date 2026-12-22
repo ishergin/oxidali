@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 EXPECTED = (0xEBFFFCF4, 0x00FFFFFF, 0, 0, 0x01A0, 16, 1)
 LISTEN_EXPECTED = (0xEBFFFCF2, 0xFFFFFFFF, 0x01A0, 16, 1, 1, 0)
-APP_EXPECTED = (0xEBFFFCFA, 0x00FDFFFF, 0x01A0, 16, 1, 1, 0, 0, 0)
+APP_EXPECTED = (0xEBFFFCFA, 0x00FDF3FF, 0x01A0, 16, 1, 1, 1, 0, 0)
 PATTERN = (1, *(0x01A0 >> shift & 1 for shift in range(15, -1, -1)))
 MSI_HZ = 4194304
 LISTEN_MSI_HZ = 2097152
@@ -20,6 +20,10 @@ SPEED_TOLERANCE = 0.01
 SHORT_SLED, LONG_SLED = 1000, 2000
 RENODE_TIMEOUT_S = 600
 HALF_BIT_S = 0.000416
+TIM2_DIER = 0x4000000C
+TIM2_SR = 0x40000010
+TIMER_IDLE_INTERRUPTS = 0x1B
+PAD_CAPTURE = r"^(gpioPortA:[ \t]*\n)[ \t]+0 -> timer2@00[ \t]*\n"
 
 
 def honest_mips(clock_hz):
@@ -53,17 +57,23 @@ def speeds(clock_hz):
 
 
 def platform_text(platform, speed, fixture=""):
-    lines = [line.replace("frequency: 10000000", f"frequency: {speed.timer_hz}")
-             if line.strip() == "frequency: 10000000" else line
-             for line in platform.read_text().splitlines() if "ApplySVD" not in line]
-    return "\n".join(lines) + "\n" + fixture
+    lines = [line for line in platform.read_text().splitlines() if "ApplySVD" not in line]
+    pattern = r"^(timer2:\s+Timers\.STM32_Timer @ sysbus 0x40000000[ \t]*\n[ \t]+frequency:[ \t]*)\d+[ \t]*$"
+    text, count = re.subn(pattern, lambda m: m[1] + str(speed.timer_hz), "\n".join(lines), flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError(f"Expected one STM32 TIM2 clock at 0x40000000, got {count}")
+    if fixture:
+        text, count = re.subn(PAD_CAPTURE, r"\1", text, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"Expected one connection of PA0 to TIM2 channel 1, got {count}")
+    return text + "\n" + fixture
 
 
-def machine(image, trace=None):
+def machine(image, trace=None, vectors=0x08000000):
     yield "mach create"
     yield "machine LoadPlatformDescription @platform.repl"
     yield f"sysbus LoadELF @{image}"
-    yield "sysbus.cpu VectorTableOffset 0x08000000"
+    yield f"sysbus.cpu VectorTableOffset 0x{vectors:08x}"
     yield f"sysbus.cpu PerformanceInMips {EMULATED_MIPS}"
     yield "sysbus.cpu MaximumBlockSize 1"
     yield f'emulation SetGlobalQuantum "{QUANTUM_SECONDS:.9f}"'
@@ -137,7 +147,17 @@ def monitor(work, profile, speed, trace):
     for pin in range(12, 16):
         yield f"sysbus.gpioPortB OnGPIO {pin} true"
     yield speed.run_for(0.300)
-    if profile != "poll":
+    if profile == "app":
+        yield "sysbus.gpioPortA OnGPIO 0 true"
+        yield speed.run_for(0.008)
+        yield "sysbus.gpioPortA OnGPIO 0 false"
+        yield speed.run_for(0.005)
+        yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0"
+        yield "sysbus.gpioPortA OnGPIO 0 true"
+        yield f"sysbus WriteDoubleWord 0x{TIM2_SR:x} 0"
+        yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0x{TIMER_IDLE_INTERRUPTS:x}"
+        yield speed.run_for(0.012)
+    elif profile == "listen":
         yield "sysbus.gpioPortA OnGPIO 0 false"
         yield speed.run_for(0.001)
         yield "sysbus.gpioPortA OnGPIO 0 true"
@@ -167,7 +187,8 @@ def verify(work, platform, profile, speed, trace):
     if result.returncode or actual != expected:
         raise SystemExit(f"FAIL at {speed}: expected {expected}, read {actual}\n{result.stdout}")
     if profile == "app":
-        print(f"PASS at {speed}: combined ARM ELF reset, TIM2 PA0 receive, history and fail-closed TX gates")
+        print(f"PASS at {speed}: combined ARM ELF reset, TIM2 PA0 receive after a missed capture, "
+              "history and fail-closed TX gates")
     elif profile == "listen":
         print(f"PASS at {speed}: ARM ELF reset, PA0 0x01A0 through TIM2 capture and receive history")
     else:

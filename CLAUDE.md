@@ -53,6 +53,11 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-dali-codec` — Manchester codec, in task context.
 - `dali2rust-gear-model` — stateful fake control gear and Part 103 devices for the host
   simulator, host tests and `tools/dali-gear-sim`; never linked into the firmware image.
+- `dali2rust-button-core` — logic of the bus-powered DALI button above its link layer;
+  `no_std`, never linked into the controller's image.
+- `dali2rust-button-ffi` — its C boundary for `hardware/dali-button/v4b/firmware`.
+- `dali2rust-button-sim` — host simulation of buttons, lamps and a phone on one bus around
+  the button's real C code.
 - `dali2rust-dali-runtime` — `DaliWorker`, the wire's only owner, and its priority table.
 - `dali2rust-registry-runtime` — `RegistryStore`, its single writer, persistence slices.
 - `dali2rust-operations-runtime` — operation tracker, apply orchestrator.

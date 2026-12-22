@@ -34,6 +34,10 @@ void clock_init(AppClock *c) {
     clock_rebase(c, 0, MSI_NOMINAL_SPAN);
 }
 
+void reference_expire(Reference *r, uint32_t now) {
+    if (r->span && now - r->last >= CLOCK_STALE_US) r->span = 0;
+}
+
 #if !DB4B_EMULATION
 enum {
     RCC_CSR = 0x50, DBP = BIT(8), LSE_ON = BIT(8), LSE_READY = BIT(9), LSE_DRIVE_MEDIUM_HIGH = 2 << 11,
@@ -94,8 +98,9 @@ static void stop_reference(Reference *r, uint32_t now, unsigned span) {
     TIME_REF(CCER) = 0;
     RCC(RCC_APB2ENR) &= ~(uint32_t)TIM21_ENABLE;
     r->phase = 0;
-    r->due = now + (span ? REF_PERIOD_US : REF_RETRY_US);
-    if (span >= MIN_SPAN && span <= MAX_SPAN) {
+    bool valid = span >= MIN_SPAN && span <= MAX_SPAN;
+    r->due = now + (valid ? REF_PERIOD_US : REF_RETRY_US);
+    if (valid) {
         r->span = span;
         r->last = now;
     }

@@ -79,6 +79,7 @@ pub struct DaliWorld {
     pub kept_body: Vec<u8>,
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
+    pub button: Option<steps::button_steps::ButtonRig>,
     last_request_elapsed: Option<Duration>,
 }
 
@@ -123,6 +124,7 @@ impl DaliWorld {
             kept_body: Vec::new(),
             peer: None,
             cluster: None,
+            button: None,
         };
         world.start_test_server();
         world
