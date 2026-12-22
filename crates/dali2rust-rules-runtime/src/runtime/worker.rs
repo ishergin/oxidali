@@ -85,6 +85,7 @@ struct RulesWorker {
     funnel: super::funnel::FunnelState,
     latency: crate::runtime::stats::LatencyWindow,
     names_dirty: bool,
+    keys_listed_anew: Vec<InputDeviceRef>,
     cluster: Option<crate::runtime::cluster_port::ClusterReader>,
     confirmations: Option<dali2rust_bus::BusSubscriberRx>,
     pending: super::cluster_pending::PendingCluster,
@@ -180,6 +181,7 @@ impl RulesWorker {
             funnel: super::funnel::FunnelState::default(),
             latency: crate::runtime::stats::LatencyWindow::default(),
             names_dirty: false,
+            keys_listed_anew: Vec::new(),
             cluster: seams.cluster,
             confirmations: seams.confirmations,
             pending: super::cluster_pending::PendingCluster::default(),
@@ -553,6 +555,7 @@ impl RulesWorker {
             return;
         }
         self.hydrate();
+        self.switch_off_rules_on_new_keys();
         let doc = self.store.document();
         self.engine_revision = doc.revision;
         self.store.retain_runtime(doc.compiled.as_ref());
@@ -571,6 +574,7 @@ impl RulesWorker {
         if self.store.revision() == self.engine_revision {
             return;
         }
+        self.switch_off_rules_on_new_keys();
         let doc = self.store.document();
         self.engine_revision = doc.revision;
         self.store.retain_runtime(doc.compiled.as_ref());
@@ -608,10 +612,33 @@ impl RulesWorker {
             adapter_id: button.registry_adapter_id,
             device_short_address: button.short_address,
         };
-        let names = self.store.document().compiled.map(|set| set.enabled_on_keys_of(device)).unwrap_or_default();
-        for name in &names {
+        let doc = self.store.document();
+        if doc.compiled.is_none() && doc.source.is_empty() && doc.diagnostic.is_none() {
+            return;
+        }
+        if !self.keys_listed_anew.contains(&device) {
+            self.keys_listed_anew.push(device);
+        }
+        self.switch_off_rules_on_new_keys();
+    }
+
+    fn switch_off_rules_on_new_keys(&mut self) {
+        if self.keys_listed_anew.is_empty() {
+            return;
+        }
+        let Some(rules) = self.store.document().compiled else {
+            log::warn!("rules: the document does not compile, the rules on keys listed anew are switched off when it does");
+            return;
+        };
+        for device in std::mem::take(&mut self.keys_listed_anew) {
+            self.switch_off(device, &rules.enabled_on_keys_of(device));
+        }
+    }
+
+    fn switch_off(&mut self, device: InputDeviceRef, names: &[String]) {
+        for name in names {
             match self.switch(name, false) {
-                Ok(()) => log::warn!("rules: \"{name}\" is off: the keys of s{} were listed anew", button.short_address),
+                Ok(()) => log::warn!("rules: \"{name}\" is off: the keys of s{} were listed anew", device.device_short_address),
                 Err((_, cause)) => log::error!("rules: \"{name}\" stays on: {cause}"),
             }
         }
