@@ -11,13 +11,20 @@ use super::SemanticDaliError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProbeVerdict {
     pub owned: bool,
+    pub outside_the_group: bool,
     pub confirmed_group: Option<u8>,
 }
 
 impl ProbeVerdict {
     // DiiA 351 §7
     const fn from_answer(answer: DaliResponse) -> Self {
-        Self { owned: !matches!(answer, DaliResponse::NoAnswer), confirmed_group: None }
+        let owned = !matches!(answer, DaliResponse::NoAnswer);
+        Self { owned, outside_the_group: false, confirmed_group: None }
+    }
+
+    const fn after_a_silent_group(answer: DaliResponse) -> Self {
+        let verdict = Self::from_answer(answer);
+        Self { outside_the_group: verdict.owned, ..verdict }
     }
 }
 
@@ -38,7 +45,7 @@ fn ask_group_then_segment(
 ) -> Result<ProbeVerdict, SemanticDaliError> {
     let answer = ask(controller, Device103Address::Group(group))?;
     if answer == DaliResponse::NoAnswer {
-        return controller.step(|c| ask(c, Device103Address::Broadcast)).map(ProbeVerdict::from_answer);
+        return controller.step(|c| ask(c, Device103Address::Broadcast)).map(ProbeVerdict::after_a_silent_group);
     }
     let confirmed_group = (answer == DaliResponse::Answer(ANSWER_YES)).then_some(group);
     Ok(ProbeVerdict { confirmed_group, ..ProbeVerdict::from_answer(answer) })
@@ -119,7 +126,7 @@ mod tests {
     }
 
     fn verdict(owned: bool, confirmed_group: Option<u8>) -> Result<ProbeVerdict, SemanticDaliError> {
-        Ok(ProbeVerdict { owned, confirmed_group })
+        Ok(ProbeVerdict { owned, outside_the_group: false, confirmed_group })
     }
 
     #[test]
@@ -145,7 +152,8 @@ mod tests {
         let both = vec![ASK_GROUP, ASK_SEGMENT];
         assert_eq!(probe(audience, |_| {}), (verdict(false, None), both.clone()));
         let segment = |mock: &MockDaliTransport| mock.script_frame24_answer(ASK_SEGMENT, 0xFF);
-        assert_eq!(probe(audience, segment), (verdict(true, None), both), "the segment's YES proves no group");
+        let outside = Ok(ProbeVerdict { owned: true, outside_the_group: true, confirmed_group: None });
+        assert_eq!(probe(audience, segment), (outside, both), "the segment's YES proves no group");
     }
 
     #[test]

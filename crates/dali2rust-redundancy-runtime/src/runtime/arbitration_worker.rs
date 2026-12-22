@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx, PublishResult};
@@ -48,6 +48,7 @@ pub struct ArbitrationWorkerCounters {
     pub stand_downs: AtomicU32,
     pub role_publish_failed: AtomicU32,
     pub ignored_events: AtomicU32,
+    pub answered_outside_the_group: AtomicBool,
 }
 
 pub struct ArbitrationWorkerDeps {
@@ -362,6 +363,7 @@ fn note_probe(
         &deps.counters.probes_unowned
     };
     counter.fetch_add(1, Ordering::Relaxed);
+    deps.counters.answered_outside_the_group.store(body.outside_the_group, Ordering::Relaxed);
     state.note_verdict(body.owned);
 }
 

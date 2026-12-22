@@ -222,7 +222,8 @@
 
 ## Отказоустойчивость
 
-- `Dali103ArbitrationProbedEvent` (best-effort, воркер арбитража) — вердикт зонда
+- `Dali103ArbitrationProbedEvent` (best-effort, воркер арбитража) — вердикт зонда и отметка,
+  что ответ пришёл после молчания неподтверждённой группы
   ([`../runtime-modules/redundancy/README.md`](../runtime-modules/redundancy/README.md)
   §Обнаружение).
 - `Dali103ControllersGroupAnsweredEvent` (**required**, `DaliWorker` → реестр) — ещё не

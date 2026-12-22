@@ -88,7 +88,7 @@ fn question(address: Device103Address) -> [u8; 3] {
 }
 
 fn verdict(owned: bool) -> BusEventPayload {
-    Dali103ArbitrationProbedEvent { registry_adapter_id: ADAPTER, owned }.into()
+    Dali103ArbitrationProbedEvent { registry_adapter_id: ADAPTER, owned, outside_the_group: false }.into()
 }
 
 fn group_answers(mock: &MockDaliTransport) {
@@ -111,10 +111,13 @@ fn a_proved_group_is_not_told_again_at_every_probe() {
 }
 
 #[test]
-fn the_segment_s_answer_tells_of_no_group() {
+fn the_segment_s_answer_tells_of_no_group_and_that_it_came_from_outside() {
     let rig = rig(|mock| mock.script_frame24_answer(question(Device103Address::Broadcast), YES));
+    let outside = Dali103ArbitrationProbedEvent { registry_adapter_id: ADAPTER, owned: true, outside_the_group: true };
     rig.probe(UNPROVED);
-    assert_eq!(rig.events_through_the_verdict(), [verdict(true)]);
+    assert_eq!(rig.events_through_the_verdict(), [outside.into()]);
+    rig.probe(ProbeAudience::Segment);
+    assert_eq!(rig.events_through_the_verdict(), [verdict(true)], "without a group nobody is outside it");
 }
 
 #[test]

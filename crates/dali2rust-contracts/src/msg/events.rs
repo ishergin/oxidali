@@ -828,10 +828,12 @@ declare_bus_payloads! {
     pub struct Dali103ArbitrationProbedEvent {
         pub registry_adapter_id: u8,
         pub owned: bool,
+        pub outside_the_group: bool,
     }
     budget = Dali103ArbitrationProbedEvent {
         registry_adapter_id: u8::MAX,
         owned: true,
+        outside_the_group: true,
     };
 
 

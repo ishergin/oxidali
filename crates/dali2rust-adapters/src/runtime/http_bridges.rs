@@ -1097,13 +1097,14 @@ impl dali2rust_views::http::redundancy_state::RedundancyHttpState for Redundancy
         let now = dali2rust_platform::liveness::monotonic_ms();
         let inputs = &self.counters.answer_inputs;
         let worker = &self.counters.arbitration_worker;
+        let outside = worker.answered_outside_the_group.load(Relaxed);
         let controllers = self.controllers.controllers_group(super::workers::SNIFFER_REGISTRY_ADAPTER_ID);
         rs::RedundancyStateDto {
             now_ms: now,
             controllers_group: controllers.number,
             controllers_group_confirmed: controllers.confirmed,
             armed_buttons: controllers.armed().collect(),
-            takeover_blocked_by: controllers.takeover_blocked_by(view.enabled, view.standby_role),
+            takeover_blocked_by: controllers.takeover_blocked_by(view.enabled && view.standby_role, outside),
             answering: inputs.is_answering(now),
             lease_remaining_ms: inputs.lease_remaining_ms(now),
             quiescent_remaining_ms: self.dali.quiescent_remaining_ms(),

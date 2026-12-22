@@ -55,6 +55,10 @@ Feature: Buttons with an application controller of their own do not hide a dead 
     Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be "armed_buttons"
     And the JSON pointer "/armed_buttons/0" at "/api/v1/redundancy" should eventually be 5
     And the JSON pointer "/controllers_group" at "/api/v1/redundancy" should eventually be 31
+    When I PATCH JSON {"enabled":false} to "/api/v1/settings/redundancy"
+    Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be null
+    When I PATCH JSON {"enabled":true} to "/api/v1/settings/redundancy"
+    Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be "armed_buttons"
     When the mock bus answers 24-bit query "BF FE 3D" with "FF"
     Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be null
 
@@ -207,3 +211,16 @@ Feature: Buttons with an application controller of their own do not hide a dead 
     And the arbitration probe "BD FE 3D" should eventually be followed by "BD FE 3D"
     And the JSON pointer "/takeovers" at "/api/v1/redundancy" should eventually be 0
     And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+
+  @id:RED-053
+  Scenario: A device nobody knows as a button is named by its answer as what blocks the takeover
+    Given a DB4B button with its application controller disabled answers at control-device address 5
+    And the mock bus answers 24-bit query "FF FE 3D" with "FF"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be "segment_answered"
+    And the JSON list "/armed_buttons" at "/api/v1/redundancy" should eventually be []
+    When the mock bus no longer answers 24-bit query "FF FE 3D"
+    Then the JSON pointer "/takeover_blocked_by" at "/api/v1/redundancy" should eventually be null
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"

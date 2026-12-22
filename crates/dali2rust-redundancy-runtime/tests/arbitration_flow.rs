@@ -200,6 +200,19 @@ fn each_probe_asks_whom_the_registry_names_at_that_moment() {
 }
 
 #[test]
+fn who_answered_outside_the_group_is_kept_until_the_next_verdict() {
+    let rig = rig(true);
+    let mut state = WorkerStateHandle::new();
+    let outside = || rig.deps.counters.answered_outside_the_group.load(Ordering::Relaxed);
+    for (owned, outside_the_group) in [(true, true), (true, false), (true, true), (false, false)] {
+        let probed = Dali103ArbitrationProbedEvent { registry_adapter_id: ADAPTER, owned, outside_the_group };
+        state.note_event(&rig.deps, &probed.into());
+        run_turn(&mut state, &rig.deps, 1_000);
+        assert_eq!(outside(), outside_the_group);
+    }
+}
+
+#[test]
 fn two_silences_take_the_bus_and_the_transition_records_both_instants() {
     let rig = rig(true);
     let mut state = WorkerStateHandle::new();
@@ -464,6 +477,7 @@ fn a_verdict_arriving_as_an_event_is_what_the_worker_acts_on() {
         Dali103ArbitrationProbedEvent {
             registry_adapter_id: ADAPTER,
             owned: false,
+            outside_the_group: false,
         },
     );
     assert_eq!(

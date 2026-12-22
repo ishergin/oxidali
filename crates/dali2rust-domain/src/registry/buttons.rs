@@ -7,6 +7,7 @@ pub const DEFAULT_CONTROLLERS_GROUP: u8 = 31;
 pub const SILENCES_UNTIL_GONE: u8 = 3;
 
 pub const TAKEOVER_BLOCKED_BY_ARMED_BUTTONS: &str = "armed_buttons";
+pub const TAKEOVER_BLOCKED_BY_THE_SEGMENT: &str = "segment_answered";
 
 const fn holds(mask: u64, short_address: u8) -> bool {
     match 1u64.checked_shl(short_address as u32) {
@@ -71,10 +72,18 @@ impl ControllersGroupView {
     }
 
     #[must_use]
-    pub fn takeover_blocked_by(&self, enabled: bool, standby_role: bool) -> Option<&'static str> {
-        let asks_the_segment = !matches!(self.audience(), ProbeAudience::Group(_));
-        let blocked = enabled && standby_role && asks_the_segment && self.armed_buttons != 0;
-        blocked.then_some(TAKEOVER_BLOCKED_BY_ARMED_BUTTONS)
+    pub const fn takeover_blocked_by(
+        &self,
+        waits_to_take_over: bool,
+        answered_outside_the_group: bool,
+    ) -> Option<&'static str> {
+        match self.audience() {
+            _ if !waits_to_take_over => None,
+            ProbeAudience::Group(_) => None,
+            _ if self.armed_buttons != 0 => Some(TAKEOVER_BLOCKED_BY_ARMED_BUTTONS),
+            ProbeAudience::GroupThenSegment(_) if answered_outside_the_group => Some(TAKEOVER_BLOCKED_BY_THE_SEGMENT),
+            _ => None,
+        }
     }
 }
 
@@ -101,14 +110,24 @@ mod tests {
     }
 
     #[test]
-    fn armed_buttons_block_only_a_standby_that_still_asks_the_segment() {
-        let blocked = |view: ControllersGroupView| view.takeover_blocked_by(true, true);
-        assert_eq!(blocked(UNPROVED), Some(TAKEOVER_BLOCKED_BY_ARMED_BUTTONS));
-        assert_eq!(blocked(ControllersGroupView { number: None, ..UNPROVED }), Some(TAKEOVER_BLOCKED_BY_ARMED_BUTTONS));
-        assert_eq!(blocked(ControllersGroupView { confirmed: true, ..UNPROVED }), None);
-        assert_eq!(blocked(ControllersGroupView { armed_buttons: 0, ..UNPROVED }), None);
-        assert_eq!(UNPROVED.takeover_blocked_by(false, true), None, "nothing probes");
-        assert_eq!(UNPROVED.takeover_blocked_by(true, false), None, "a primary never takes over");
+    fn armed_buttons_block_a_standby_that_still_asks_the_segment() {
+        let armed = Some(TAKEOVER_BLOCKED_BY_ARMED_BUTTONS);
+        for answered in [false, true] {
+            assert_eq!(UNPROVED.takeover_blocked_by(true, answered), armed, "the known cause is the more precise one");
+            assert_eq!(ControllersGroupView { number: None, ..UNPROVED }.takeover_blocked_by(true, answered), armed);
+            assert_eq!(ControllersGroupView { confirmed: true, ..UNPROVED }.takeover_blocked_by(true, answered), None);
+        }
+    }
+
+    #[test]
+    fn an_answer_from_outside_a_silent_group_blocks_only_while_the_group_is_known_and_unproved() {
+        let nobody_armed = ControllersGroupView { armed_buttons: 0, ..UNPROVED };
+        assert_eq!(nobody_armed.takeover_blocked_by(true, true), Some(TAKEOVER_BLOCKED_BY_THE_SEGMENT));
+        assert_eq!(nobody_armed.takeover_blocked_by(true, false), None);
+        assert_eq!(ControllersGroupView { confirmed: true, ..nobody_armed }.takeover_blocked_by(true, true), None);
+        let numberless = ControllersGroupView { number: None, ..nobody_armed };
+        assert_eq!(numberless.takeover_blocked_by(true, true), None, "it may be the primary");
+        assert_eq!(UNPROVED.takeover_blocked_by(false, true), None, "nobody waits for the bus");
     }
 
     #[test]

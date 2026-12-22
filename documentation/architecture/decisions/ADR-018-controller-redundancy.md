@@ -92,9 +92,11 @@ a standby would never take over.
   number joins the new group and stays in the ones it joined before, and it leaves them when
   redundancy is switched off. A button asks one number, so a further group costs nothing. The
   joined groups are stored with the pair's settings.
-- **An unconfirmed group is visible.** While a standby still asks the segment and buttons that
-  may act are on it, `takeover_blocked_by` in `/api/v1/redundancy` and the screen say that no
-  takeover will happen.
+- **What blocks a takeover is named as far as it is known.** While a standby still asks the
+  segment, `takeover_blocked_by` in `/api/v1/redundancy` and the screen say that no takeover will
+  happen: because of known buttons that may act, or because the group was silent and the segment
+  answered. Without a number the segment's answer may be the primary's own, so an unknown device
+  is not named then: no cause means no known cause.
 - **The planned switchover keeps the peer's own address**: its `ENABLE` names one unit.
 
 Rejected: asking the primary at its short address — an address set on one controller and typed

@@ -791,7 +791,7 @@ export interface RedundancyState {
   controllers_group: number | null
   controllers_group_confirmed: boolean
   armed_buttons: number[]
-  takeover_blocked_by: 'armed_buttons' | null
+  takeover_blocked_by: 'armed_buttons' | 'segment_answered' | null
   arbitration: RedundancyArbitration
   probes: RedundancyProbes
   takeovers: number

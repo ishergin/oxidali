@@ -3,9 +3,9 @@ import test from 'node:test'
 
 import { askedWhom, takeoverWarning } from '../src/screens/redundancy-view.js'
 
-test('a standby says whether the group it asks has answered', () => {
+test('a standby says whether the group it asks has ever answered', () => {
   const proved = askedWhom(true, 31, true)
-  assert.deepEqual([proved.who, proved.answer], ['group 31', 'answers'])
+  assert.deepEqual([proved.who, proved.answer], ['group 31', 'has answered'])
   const unproved = askedWhom(true, 31, false)
   assert.deepEqual([unproved.who, unproved.answer], ['group 31', 'no answer yet'])
   assert.match(unproved.hint, /then the whole segment/)
@@ -19,6 +19,7 @@ test('a controller that asks nobody has no answer to show', () => {
 test('without a group the whole segment is asked', () => {
   const asked = askedWhom(true, null, false)
   assert.deepEqual([asked.who, asked.answer], ['the whole segment', null])
+  assert.match(asked.hint, /does not know would hide a dead one/)
 })
 
 test('the warning names the buttons and the group that ends it', () => {
@@ -32,6 +33,13 @@ test('without a number the warning names no group', () => {
   const warning = takeoverWarning('armed_buttons', [5], null)
   assert.match(warning ?? '', /a group of their own/)
   assert.doesNotMatch(warning ?? '', /null/)
+})
+
+test('an answer from an unknown device outside the group is a warning of its own', () => {
+  const warning = takeoverWarning('segment_answered', [], 31)
+  assert.match(warning ?? '', /^Group\u00a031 was silent and something else on the bus answered/)
+  assert.match(warning ?? '', /answers in group\u00a031/)
+  assert.doesNotMatch(warning ?? '', /Button/)
 })
 
 test('armed buttons alone are no warning once the group has answered', () => {

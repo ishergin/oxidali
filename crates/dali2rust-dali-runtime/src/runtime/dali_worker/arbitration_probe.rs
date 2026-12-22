@@ -22,7 +22,8 @@ pub(super) fn handle_arbitration_probe(
         let answered = heard(Dali103ControllersGroupAnsweredEvent { registry_adapter_id, group }.into());
         publish_event_required(publisher, answered, counters, PublishKind::Series, "controllers-group");
     }
-    let probed = Dali103ArbitrationProbedEvent { registry_adapter_id, owned: verdict.owned };
+    let arbitration::ProbeVerdict { owned, outside_the_group, .. } = verdict;
+    let probed = Dali103ArbitrationProbedEvent { registry_adapter_id, owned, outside_the_group };
     publish_event_typed(publisher, heard(probed.into()));
 }
 

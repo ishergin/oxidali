@@ -155,7 +155,7 @@ function WhoIsAsked({ state }: { state: Pair }) {
   return (
     <FieldRow label="Who is asked" hint={hint}>
       <span class="mono">{who}</span>
-      {answer && <span class={answer === 'answers' ? 'chip ok' : 'chip'}>{answer}</span>}
+      {answer && <span class={answer === 'has answered' ? 'chip ok' : 'chip'}>{answer}</span>}
     </FieldRow>
   )
 }
