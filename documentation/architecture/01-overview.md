@@ -31,6 +31,7 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-gear-model` | Stateful fake control gear (Parts 102/207/209 slave side) and Part 103 input devices, for the host simulator, host tests and `tools/dali-gear-sim`; never linked into the firmware image |
 | `dali2rust-button-record` | The settings record of the bus-powered DALI button: layout, checks and the writer, `no_std`; the button and the controller share it |
 | `dali2rust-button-core` | Logic of that button (Parts 103, 105, 301, 302, 332 and the actions it runs when no controller answers), `no_std`; part of the [button firmware](../../hardware/dali-button/v4b/firmware/BUTTON.md), never of the controller's image |
+| `dali2rust-button-link` | The link layer of that button: the wire state machine, the EEPROM journals, the choice of an image, the storage and update service and the tag protocol, above port traits; `no_std` and without `unsafe` |
 | `dali2rust-button-ffi` | The C boundary of the button logic |
 | `dali2rust-button-sim` | Host simulation of buttons, lamps, a controller and a phone on one bus, around the button's real link layer |
 | `dali2rust-dali-runtime` | `DaliWorker`, the one owner of the DALI wire: semantic executor, controller, priority table |

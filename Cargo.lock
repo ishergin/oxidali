@@ -734,6 +734,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dali2rust-button-link"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-button-core",
+ "dali2rust-button-record",
+]
+
+[[package]]
 name = "dali2rust-button-record"
 version = "0.1.0"
 

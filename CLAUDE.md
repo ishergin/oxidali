@@ -57,6 +57,8 @@ Detail: [01](documentation/architecture/01-overview.md).
   controller; `no_std`.
 - `dali2rust-button-core` — logic of the bus-powered DALI button above its link layer;
   `no_std`, never linked into the controller's image.
+- `dali2rust-button-link` — its link layer, storage, update and tag protocol above the
+  registers; `no_std`, no `unsafe`, shared by the button's image and its host tests.
 - `dali2rust-button-ffi` — its C boundary for `hardware/dali-button/v4b/firmware`.
 - `dali2rust-button-sim` — host simulation of buttons, lamps and a phone on one bus around
   the button's real C code.
