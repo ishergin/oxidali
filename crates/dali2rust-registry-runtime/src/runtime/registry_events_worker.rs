@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::runtime::registry::physical_devices::ReplacementOutcome;
 use crate::runtime::registry::publish::{
-    publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_physical_device_changed,
+    publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_key_actions_changed,
+    publish_physical_device_changed,
     publish_scene_matrix_changed, publish_unbound_lamps, publish_virtual_lamp_changed,
 };
 use crate::runtime::registry::buttons::Relisted;
@@ -281,6 +282,11 @@ dali2rust_contracts::dispatch_bus_events! {
         let key = (body.registry_adapter_id, body.short_address);
         let learn = || store.apply_button_settings(corr, body, now_ms).then_some(key).into_iter().collect();
         follow_button(store, publisher, corr, key, Relisted::BySettings, learn);
+    },
+    Dali103KeySavedEvent(body) => {
+        if let Some(device) = store.settle_key_action(corr, body.saved) {
+            publish_key_actions_changed(publisher, corr, device);
+        }
     },
     ButtonWatchChangedEvent(body) => store.apply_button_watch(body.registry_adapter_id, body.paused_by),
     Dali103ScanStartedEvent(body) => {

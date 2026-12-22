@@ -21,7 +21,7 @@ use super::state::{
 };
 use super::wire::DaliEventPayload;
 
-pub const MAX_PERSISTENCE_SLICES: usize = 160;
+pub const MAX_PERSISTENCE_SLICES: usize = 161;
 pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
@@ -53,6 +53,7 @@ pub enum PersistenceSliceKind {
     ClusterPlacement,
     HaDelivered,
     Buttons,
+    KeyActions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1227,6 +1228,24 @@ declare_bus_payloads! {
         outcome: FirmwareBlockOutcome::WORST,
     };
 
+
+    pub struct Dali103KeySavedEvent {
+        pub key: super::commands::KeyAddress,
+        pub saved: bool,
+    }
+    budget = Dali103KeySavedEvent {
+        key: crate::msg::KeyAddress::WORST,
+        saved: true,
+    };
+
+    pub struct KeyActionsChangedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = KeyActionsChangedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 impl DaliInputManualConfigEvent {

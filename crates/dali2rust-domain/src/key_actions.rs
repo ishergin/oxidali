@@ -1,3 +1,4 @@
+use dali2rust_contracts::msg::KeyAddress;
 use serde::{Deserialize, Serialize};
 
 use crate::dali::dev103::ButtonEvent;
@@ -124,37 +125,10 @@ pub struct KeyAction {
     pub effect: KeyEffect,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct KeyRef {
-    pub adapter_id: u8,
-    pub short_address: u8,
-    pub instance: u8,
-    pub gesture: u8,
-}
-
-impl KeyRef {
-    #[must_use]
-    pub const fn event(&self) -> Option<ButtonEvent> {
-        ButtonEvent::from_info(self.gesture as u16)
-    }
-
-    #[must_use]
-    pub const fn device(&self) -> (u8, u8) {
-        (self.adapter_id, self.short_address)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeyActionView {
-    pub key: KeyRef,
-    pub action: Option<KeyAction>,
-    pub standin_follows: bool,
-}
-
 pub trait KeyActionsReadPort: Send + Sync {
-    fn revision(&self) -> u32;
-    fn adapter_count(&self) -> u8;
-    fn all(&self) -> Vec<(KeyRef, KeyAction)>;
+    fn key_actions_revision(&self) -> u32;
+    fn key_actions(&self) -> Vec<(KeyAddress, KeyAction)>;
+    fn key_action(&self, key: &KeyAddress) -> Option<KeyAction>;
 }
 
 const fn is_white(kelvin: u16) -> bool {

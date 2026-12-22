@@ -1583,6 +1583,55 @@ declare_bus_payloads! {
         block: u32::MAX,
         from_frame: u8::MAX,
     };
+
+    pub struct KeyActionStageCommand {
+        pub registry_adapter_id: u8,
+        pub chunk_index: u8,
+        pub bytes: ButtonSettingsChunk,
+    }
+    budget = KeyActionStageCommand {
+        registry_adapter_id: u8::MAX,
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct KeyActionCommitCommand {
+        pub key: KeyAddress,
+        pub total_len: u16,
+        pub awaits_the_button: bool,
+    }
+    budget = KeyActionCommitCommand {
+        key: KeyAddress::WORST,
+        total_len: u16::MAX,
+        awaits_the_button: true,
+    };
+
+    pub struct Dali103KeySaveCommand {
+        pub key: KeyAddress,
+        pub base_generation: Option<u16>,
+    }
+    budget = Dali103KeySaveCommand {
+        key: KeyAddress::WORST,
+        base_generation: Some(u16::MAX),
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct KeyAddress {
+    pub registry_adapter_id: u8,
+    pub short_address: u8,
+    pub instance_number: u8,
+    pub gesture: u8,
+}
+
+impl KeyAddress {
+    pub const WORST: Self =
+        Self { registry_adapter_id: u8::MAX, short_address: 63, instance_number: 31, gesture: u8::MAX };
+
+    #[must_use]
+    pub const fn device(&self) -> (u8, u8) {
+        (self.registry_adapter_id, self.short_address)
+    }
 }
 
 impl FirmwareUpdateBeginCommand {

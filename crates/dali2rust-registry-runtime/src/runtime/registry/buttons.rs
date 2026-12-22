@@ -29,6 +29,13 @@ pub(crate) struct Buttons {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Homecoming {
+    pub(crate) serial: ButtonSerial,
+    pub(crate) left: Vec<DeviceKey>,
+    pub(crate) displaced: Option<ButtonSerial>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct HeldButton {
     readout: ButtonReadout,
     heard: Heard,
@@ -42,6 +49,12 @@ impl Buttons {
 
     pub(crate) fn forget(&mut self, key: DeviceKey) -> bool {
         self.held.remove(&key).is_some()
+    }
+
+    fn homecoming(&self, key: DeviceKey, serial: ButtonSerial) -> Homecoming {
+        let left = self.held.iter().filter(|(at, other)| **at != key && other.readout.identity.serial == serial);
+        let known = self.at(key).map(|button| button.identity.serial);
+        Homecoming { serial, left: left.map(|(at, _)| *at).collect(), displaced: known.filter(|known| *known != serial) }
     }
 
     fn place(&mut self, key: DeviceKey, readout: ButtonReadout) -> Vec<DeviceKey> {
@@ -92,6 +105,8 @@ impl RegistryStore {
         if !inner.input_devices.contains_key(&key) {
             return Vec::new();
         }
+        let arrival = button.map(|button| inner.buttons.homecoming(key, button.identity.serial));
+        let keys_moved = arrival.is_some_and(|arrival| inner.key_actions.follow(key, &arrival));
         let changed = match button {
             Some(button) => inner.buttons.place(key, button),
             None => inner.buttons.forget(key).then_some(key).into_iter().collect(),
@@ -105,6 +120,10 @@ impl RegistryStore {
             buttons.held.retain(|at, _| input_devices.contains_key(at));
         }
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
+        if keys_moved {
+            inner.note_key_actions();
+            self.dirty.mark_key_actions_dirty();
+        }
         drop(inner);
         self.dirty.mark_buttons_dirty();
         if readopted {

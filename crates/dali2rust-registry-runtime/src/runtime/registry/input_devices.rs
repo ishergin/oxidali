@@ -608,11 +608,15 @@ impl RegistryStore {
         };
         g.retracted_inputs.insert(key, record.instance_views());
         let button_forgotten = g.buttons.forget(key);
+        let keys_forgotten = g.forget_key_actions(key);
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
         self.dirty.mark_input_devices_dirty();
         if button_forgotten {
             self.dirty.mark_buttons_dirty();
+        }
+        if keys_forgotten {
+            self.dirty.mark_key_actions_dirty();
         }
         true
     }

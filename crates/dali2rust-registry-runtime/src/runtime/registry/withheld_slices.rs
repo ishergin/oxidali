@@ -23,11 +23,12 @@ pub(crate) const CLUSTER_SCENE_COPIES: u32 = CLUSTER_SETTINGS << 4;
 pub(crate) const CLUSTER_PLACEMENT: u32 = CLUSTER_SETTINGS << 5;
 pub(crate) const HA_DELIVERED: u32 = CLUSTER_SETTINGS << 6;
 pub(crate) const BUTTONS: u32 = CLUSTER_SETTINGS << 7;
+pub(crate) const KEY_ACTIONS: u32 = CLUSTER_SETTINGS << 8;
 pub(crate) const EVERY_DEVICE_BANK: u16 = u16::MAX;
 const CLUSTER_SETTINGS_AND_ITS_READERS: u32 =
     CLUSTER_SETTINGS | CLUSTER_PLACEMENT | CLUSTER_CHANNEL_COPIES | CLUSTER_SCENE_COPIES;
 
-const GLOBALS: [(u32, SliceKey); 16] = [
+const GLOBALS: [(u32, SliceKey); 17] = [
     (ADAPTERS, SliceKey::Adapters),
     (HCL_SCHEDULES, SliceKey::HclSchedules),
     (POLLER_SETTINGS, SliceKey::PollerSettings),
@@ -44,6 +45,7 @@ const GLOBALS: [(u32, SliceKey); 16] = [
     (CLUSTER_PLACEMENT, SliceKey::ClusterPlacement),
     (HA_DELIVERED, SliceKey::HaDelivered),
     (BUTTONS, SliceKey::Buttons),
+    (KEY_ACTIONS, SliceKey::KeyActions),
 ];
 
 pub(crate) fn global_mask(key: SliceKey) -> Option<u32> {
@@ -90,6 +92,7 @@ fn place(key: SliceKey) -> Option<(Word, u32)> {
         SliceKey::ClusterPlacement => global(CLUSTER_PLACEMENT),
         SliceKey::HaDelivered => global(HA_DELIVERED),
         SliceKey::Buttons => global(BUTTONS),
+        SliceKey::KeyActions => global(KEY_ACTIONS),
         SliceKey::PhysicalDevices { .. }
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ControllerSettings

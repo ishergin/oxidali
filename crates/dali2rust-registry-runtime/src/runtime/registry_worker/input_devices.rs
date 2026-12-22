@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand,
+    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand,
 };
 
 use super::command_ctx::CommandCtx;
@@ -51,6 +51,19 @@ pub(super) fn handle_input_device_notes(
         None,
     );
     finish(ctx, body.registry_adapter_id, body.short_address, applied);
+}
+
+pub(super) fn handle_key_action_commit(ctx: &CommandCtx<'_>, body: &KeyActionCommitCommand) {
+    if let Err((code, message)) = ctx.store.hold_key_action(ctx.corr, body) {
+        ctx.reject_with(code, message);
+        return;
+    }
+    if !body.awaits_the_button {
+        if let Some(device) = ctx.store.settle_key_action(ctx.corr, true) {
+            crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
+        }
+    }
+    ctx.confirm_ok();
 }
 
 fn finish(ctx: &CommandCtx<'_>, adapter_id: u8, short_address: u8, applied: bool) {

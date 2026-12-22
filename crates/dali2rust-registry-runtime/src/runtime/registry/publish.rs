@@ -5,7 +5,7 @@ use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
     fixed_text_64, AdapterSettingsChangedEvent, ButtonPortModeChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, GroupChangedEvent,
     GroupMatrixChangedEvent, HclScheduleChangedEvent, HomeAssistantSettingsChangedEvent,
-    InputDeviceChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
+    InputDeviceChangedEvent, KeyActionsChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
     RuntimeStateChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
     VirtualLampChangedEvent,
 };
@@ -40,6 +40,19 @@ where
 
 pub(crate) fn input_device_changed(adapter_id: u8, short_address: u8) -> InputDeviceChangedEvent {
     InputDeviceChangedEvent { adapter_id, short_address }
+}
+
+pub(crate) fn key_actions_changed(registry_adapter_id: u8, short_address: u8) -> KeyActionsChangedEvent {
+    KeyActionsChangedEvent { registry_adapter_id, short_address }
+}
+
+pub(crate) fn publish_key_actions_changed(
+    publisher: &dali2rust_bus::BusPublisher,
+    correlation_id: u64,
+    (adapter_id, short_address): (u8, u8),
+) -> PublishResult {
+    let payload = key_actions_changed(adapter_id, short_address);
+    publish_registry_event(publisher, correlation_id, u16::from(adapter_id), payload)
 }
 
 pub(crate) fn button_presence_changed(

@@ -42,7 +42,11 @@ impl RegistryStore {
         log::info!("registry: button a{}/s{} went from {old:?} to {new:?}, its keys are listed anew", key.0, key.1);
         record.relist(new, evidence);
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
+        let keys_dropped = inner.drop_keys_that_changed(key, old, new);
         drop(guard);
+        if keys_dropped {
+            self.dirty.mark_key_actions_dirty();
+        }
         self.dirty.mark_input_devices_dirty();
         true
     }
