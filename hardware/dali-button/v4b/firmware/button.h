@@ -8,6 +8,7 @@ enum {
     BUTTON_CORE_WORDS = 320, BUTTON_VARIABLE_WORDS = 13, BUTTON_SETTING_WORDS = 30, BUTTON_LIGHTS = 4,
     BUTTON_NO_REPLY = -1, BUTTON_VIOLATION = 256,
     BUTTON_SETTINGS_BYTES = 116, BUTTON_PAGE_WORDS = 32, BUTTON_DIGEST_BYTES = 32,
+    BUTTON_UID_WORDS = 3, BUTTON_SERIAL_BYTES = 8,
     BUTTON_KEEP_RUNNING = 0, BUTTON_RESTART_SAME = 1, BUTTON_RESTART_NEW = 2,
     BUTTON_UPDATE_NONE = 0, BUTTON_UPDATE_RECEIVING = 1, BUTTON_UPDATE_STORING = 2,
     BUTTON_UPDATE_CHECKING = 3, BUTTON_UPDATE_READY = 4,
@@ -16,7 +17,7 @@ enum {
 
 typedef struct { uint32_t words[BUTTON_CORE_WORDS]; } ButtonCore;
 typedef struct { uint32_t data; uint8_t bits, priority; bool expects_answer; } ButtonTransmit;
-typedef struct { uint8_t gtin[6], firmware[2], serial[8], hardware[2]; } ButtonIdentity;
+typedef struct { uint8_t gtin[6], firmware[2], serial[BUTTON_SERIAL_BYTES], hardware[2]; } ButtonIdentity;
 
 void button_start(ButtonCore *core, const ButtonIdentity *identity, const uint32_t *variables,
                   const uint32_t *settings, uint32_t now, uint32_t entropy);
@@ -45,5 +46,6 @@ uint32_t button_pages_to_check(ButtonCore *core);
 void button_checked(ButtonCore *core, bool authentic);
 uint32_t button_restart(ButtonCore *core);
 void button_sha256(const uint8_t *message, uint32_t length, uint8_t digest[BUTTON_DIGEST_BYTES]);
+void button_serial(const uint32_t uid[BUTTON_UID_WORDS], uint8_t serial[BUTTON_SERIAL_BYTES]);
 
 #endif

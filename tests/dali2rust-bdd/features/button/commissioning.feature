@@ -22,6 +22,14 @@ Feature: A controller finds, addresses and identifies bus-powered buttons
     And byte 0x17 of the reading is 0x08
     And byte 0x18 of the reading is 0x01
 
+  @id:BTN-067
+  Scenario: The serial number names the product and tells two buttons apart
+    Given a DALI bus with buttons at addresses "5, 6"
+    When the controller reads 8 bytes of memory bank 0 of button 5 from location 11
+    Then byte 0x0B of the reading is 0xDB
+    And byte 0x0C of the reading is 0x4B
+    And button 6 answers the same reading of memory bank 0 with other bytes
+
   @id:BTN-013
   Scenario: An address survives a power cycle once the controller has saved it
     Given a DALI bus with 1 buttons without addresses

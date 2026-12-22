@@ -1,7 +1,11 @@
 use crate::crc::crc16;
 use crate::settings::{Settings, FORMAT_VERSION, SETTINGS_BYTES};
+use crate::sha256::sha256;
 
 pub const SETTINGS_BANK: u8 = 2;
+pub const UID_BYTES: usize = 12;
+pub const SERIAL_BYTES: usize = 8;
+const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
 const UNLOCKED: u8 = 0x55;
 const LOCKED: u8 = 0xFF;
 const COMMIT: u8 = 0xA5;
@@ -22,8 +26,19 @@ const SETTINGS_LAST: u8 = SETTINGS_AT + SETTINGS_BYTES as u8 - 1;
 pub struct Identity {
     pub gtin: [u8; 6],
     pub firmware: [u8; 2],
-    pub serial: [u8; 8],
+    pub serial: [u8; SERIAL_BYTES],
     pub hardware: [u8; 2],
+}
+
+#[must_use]
+pub fn serial_number(uid: &[u8; UID_BYTES]) -> [u8; SERIAL_BYTES] {
+    let mut serial = [0; SERIAL_BYTES];
+    let (mark, unique) = serial.split_at_mut(SERIAL_MARK.len());
+    mark.copy_from_slice(&SERIAL_MARK);
+    for (byte, digest) in unique.iter_mut().zip(sha256(uid)) {
+        *byte = digest;
+    }
+    serial
 }
 
 // IEC 62386-103 Table 9
@@ -149,6 +164,18 @@ mod tests {
 
     fn bank() -> SettingsBank {
         SettingsBank::new(&Settings::DEFAULT, 7)
+    }
+
+    #[test]
+    fn a_serial_number_is_the_product_mark_and_a_hash_of_the_whole_unique_id() {
+        let uid = [0; UID_BYTES];
+        let serial = serial_number(&uid);
+        assert_eq!(serial, [0xDB, 0x4B, 0x15, 0xEC, 0x7B, 0xF0, 0xB5, 0x07]);
+        for at in 0..UID_BYTES {
+            let mut other = uid;
+            other[at] = 1;
+            assert_ne!(serial_number(&other), serial, "byte {at} of the unique ID does not count");
+        }
     }
 
     #[test]

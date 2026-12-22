@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use dali2rust_button_core::banks::{serial_number, UID_BYTES};
 use dali2rust_button_core::settings::KEYS;
 use dali2rust_button_ffi::ButtonIdentity;
 
@@ -111,10 +112,12 @@ impl Button {
 
     fn start_firmware(&mut self, now: u64, high: bool) {
         let version = Image::version(self.image());
+        let mut uid = [0; UID_BYTES];
+        uid[0] = self.index as u8 + 1;
         let identity = ButtonIdentity {
             gtin: Image::GTIN,
             firmware: version,
-            serial: [0x4F, 0x58, 0, 0, 0, 0, 0, self.index as u8 + 1],
+            serial: serial_number(&uid),
             hardware: Image::HARDWARE,
         };
         let mut state = Running {

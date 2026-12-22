@@ -13,7 +13,7 @@ One bus unit holds two kinds of logical function.
 | Input device | 103 §9.3, 301, 302 | One instance per input, as the port mode assigns (see Inputs) |
 | Feedback | 332 | Feature type 32 on each button instance, one indicator per key |
 | Application controller | 103 §9.2.3 | `applicationControllerPresent` = TRUE. It acts only in fallback mode |
-| Memory bank 0 | 103 §9.10.6 | GTIN, hardware and firmware versions, identification number. Part 105 checks all four |
+| Memory bank 0 | 103 §9.10.6 | GTIN, hardware and firmware versions, identification number. Part 105 checks all four. The number starts with `DB 4B`, by which a controller knows the product; the other six bytes are a hash of the chip's unique ID |
 | Memory bank 2 | 103 §9.10.8 | Manufacturer configuration record (see Configuration) |
 
 ## Inputs

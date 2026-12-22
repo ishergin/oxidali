@@ -1,6 +1,7 @@
 import argparse
 import bisect
 import csv
+import hashlib
 import os
 import re
 import shutil
@@ -27,6 +28,8 @@ MARGIN_HZ, MARGIN_MIPS = 3788800, 1.804
 FACTORY_REGISTER, VREF_FACTORY = 0x1ff80078, 1650
 STORE_SENSE, STORE_LOW_SENSE, MIN_STORE_READINGS = 900, 650, 30
 TX_GATE_MV = 6000
+UNIQUE_ID = {0x50: 0x00340021, 0x54: 0x33353101, 0x64: 0x32383938}
+SERIAL = b"\xdb\x4b" + hashlib.sha256(struct.pack("<3I", *UNIQUE_ID.values())).digest()[:6]
 
 
 def twice(frame):
@@ -43,6 +46,7 @@ TALK = [
     (0x0F018B, 2),
     (0x0FFF8B, VIOLATION),
     (0x0F008B, 0),
+    (0xC7000B, SILENCE), *[(0x0FFE3C, byte) for byte in SERIAL],
 ]
 SAVE = [
     *ASSIGN_ADDRESS_7,
@@ -66,6 +70,7 @@ TRANSFER_READY_SECONDS = 0.55
 START, STARTED = (0x0FFB0000, SILENCE), (0x0FFB0000, 0xFF)
 AFTER_DATA = [(0xBFFB0800, SILENCE), (0xBFFB0700, 0xFF), *twice(0xBFFB0300), (0xBFFB0700, SILENCE), (0x0FFB0600, 0xFF)]
 RESTART = twice(0x0FFB0100)
+CHIP_ID = f'sysbus SetHookAfterPeripheralRead sysbus.flashController "value = {UNIQUE_ID}.get(offset, value)" <0x50 0x18>'
 END_OF_PROGRAM = 'sysbus SetHookAfterPeripheralRead sysbus.flashController "value = value | 2" <0x18 0x4>'
 
 
@@ -243,7 +248,8 @@ def write_edges(path, output, speed):
 def talk(work, platform, speed, trace):
     (work / "platform.repl").write_text(platform_text(platform, speed, PLATFORM_FIXTURE))
     image = Image(work, "db4b-device-test.elf")
-    commands = ["include @EmulatorEcho.cs", *board(image.name, trace), *prepare_bus(speed, False), *play(speed, TALK)]
+    commands = ["include @EmulatorEcho.cs", *board(image.name, trace), CHIP_ID, *prepare_bus(speed, False),
+                *play(speed, TALK)]
     for key, _ in KEY_EVENTS:
         commands += press(speed, key)
     if trace:
@@ -259,7 +265,7 @@ def talk(work, platform, speed, trace):
     except AssertionError as error:
         raise SystemExit(f"FAIL {speed}: {error!r}\n{result.stdout[-4000:]}") from error
     print(f"PASS {speed}: {len(TALK)} frames received, answers after {delays[0]:.0f}-{delays[1]:.0f} us, "
-          "a violating answer from differing instances and a key event", flush=True)
+          f"serial number {SERIAL.hex()}, a violating answer from differing instances and a key event", flush=True)
 
 
 def watch_store(image):

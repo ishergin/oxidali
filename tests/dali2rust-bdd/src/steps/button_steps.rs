@@ -226,7 +226,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -508,14 +508,24 @@ async fn no_answer(world: &mut DaliWorld) {
     assert_eq!(rig(world).answer, Answer::None);
 }
 
-// BTN-012
+// BTN-012 BTN-067
 #[when(regex = r"^the controller reads (\d+) bytes of memory bank (\d+) of button (\d+) from location (\d+)$")]
 async fn read_bank(world: &mut DaliWorld, count: usize, bank: u8, address: u8, from: u8) {
     let rig = rig(world);
     rig.reading = (from, rig.bus.read_bank(address, bank, from, count));
 }
 
-// BTN-012
+// BTN-067
+#[then(regex = r"^button (\d+) answers the same reading of memory bank (\d+) with other bytes$")]
+async fn reading_differs(world: &mut DaliWorld, address: u8, bank: u8) {
+    let rig = rig(world);
+    let (from, reading) = rig.reading.clone();
+    let other = rig.bus.read_bank(address, bank, from, reading.len());
+    assert!(other.iter().all(|answer| matches!(answer, Answer::Byte(_))), "{other:?}");
+    assert_ne!(other, reading);
+}
+
+// BTN-012 BTN-067
 #[then(regex = r"^byte 0x([0-9A-F]+) of the reading is 0x([0-9A-F]+)$")]
 async fn byte_read(world: &mut DaliWorld, at: String, expected: String) {
     let (from, reading) = &rig(world).reading;

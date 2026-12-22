@@ -20,7 +20,7 @@ enum {
     IWDG_KR = 0, IWDG_PR = 4, WATCHDOG_START = 0xcccc, WATCHDOG_OPEN = 0x5555, WATCHDOG_REFRESH = 0xaaaa,
     WATCHDOG_DIVIDE_256 = 6, SCB_AIRCR = 0xe000ed0c, RESET_REQUEST = 0x05fa0004,
     FLASH_OPTR = 0x1c, BROWNOUT_SHIFT = 16, BROWNOUT_MASK = 0x0f,
-    UID_BASE = 0x1ff80050, UID_LAST = 0x14, UID_WORDS = 3, SERIAL_BYTES = 8
+    UID_BASE = 0x1ff80050, UID_LAST = 0x14
 };
 
 #define LED_FUNCTIONS_A UINT32_C(0x22000000)
@@ -81,13 +81,11 @@ void button_hw_pend_service(void) {
     REG((uintptr_t)NVIC_ISPR, 0) = BIT(SERVICE_IRQ);
 }
 
-static void read_serial(uint8_t serial[SERIAL_BYTES]) {
-    uint32_t uid[UID_WORDS];
-    uint8_t digest[BUTTON_DIGEST_BYTES];
-    for (unsigned word = 0; word < UID_WORDS; ++word)
+static void read_serial(uint8_t serial[BUTTON_SERIAL_BYTES]) {
+    uint32_t uid[BUTTON_UID_WORDS];
+    for (unsigned word = 0; word < BUTTON_UID_WORDS; ++word)
         uid[word] = REG((uintptr_t)UID_BASE, word < 2 ? word * sizeof(uint32_t) : UID_LAST);
-    button_sha256((const uint8_t *)uid, sizeof(uid), digest);
-    for (unsigned at = 0; at < SERIAL_BYTES; ++at) serial[at] = digest[at];
+    button_serial(uid, serial);
 }
 
 static ButtonIdentity identity(void) {

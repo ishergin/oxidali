@@ -2,7 +2,7 @@
 
 use core::mem::{align_of, size_of, MaybeUninit};
 
-use dali2rust_button_core::banks::Identity;
+use dali2rust_button_core::banks::{serial_number, Identity, SERIAL_BYTES, UID_BYTES};
 use dali2rust_button_core::core::{Core, Stored, Unsaved};
 use dali2rust_button_core::frame::{Received, Reply};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
@@ -43,7 +43,7 @@ pub struct ButtonTransmit {
 pub struct ButtonIdentity {
     pub gtin: [u8; 6],
     pub firmware: [u8; 2],
-    pub serial: [u8; 8],
+    pub serial: [u8; SERIAL_BYTES],
     pub hardware: [u8; 2],
 }
 
@@ -253,6 +253,11 @@ pub extern "C" fn button_restart(core: &mut ButtonCore) -> u32 {
 unsafe extern "C" fn button_sha256(message: *const u8, length: u32, digest: &mut [u8; 32]) {
     // SAFETY: the caller guarantees `length` readable bytes.
     *digest = sha256(unsafe { core::slice::from_raw_parts(message, length as usize) });
+}
+
+#[no_mangle]
+pub extern "C" fn button_serial(uid: &[u8; UID_BYTES], serial: &mut [u8; SERIAL_BYTES]) {
+    *serial = serial_number(uid);
 }
 
 #[cfg(target_os = "none")]
