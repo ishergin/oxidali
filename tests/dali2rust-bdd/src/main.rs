@@ -79,6 +79,7 @@ pub struct DaliWorld {
     pub kept_body: Vec<u8>,
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
+    pub keypads: Vec<steps::keypad_steps::Keypad>,
     last_request_elapsed: Option<Duration>,
 }
 
@@ -123,6 +124,7 @@ impl DaliWorld {
             kept_body: Vec::new(),
             peer: None,
             cluster: None,
+            keypads: Vec::new(),
         };
         world.start_test_server();
         world
@@ -172,6 +174,7 @@ impl DaliWorld {
 
     fn reset_mock_transport(&mut self) {
         let mock = MockDaliTransport::new();
+        self.keypads.iter().for_each(|keypad| keypad.answer_on(&mock));
         self.mock_unblock_flag = mock.get_unblock_flag();
         self.mock_held_send = mock.held_send();
         self.dali_mock = Arc::new(Mutex::new(mock));
