@@ -353,9 +353,9 @@ pub(crate) fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> R
 
 fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Option<Action> {
     let mut action = action.clone();
-    let op = match &mut action {
-        Action::Light(light) => &mut light.op,
-        Action::ClusterLight(light) => &mut light.op,
+    let (op, lit) = match &mut action {
+        Action::Light(light) => (&mut light.op, target_is_lit(env, &light.target).ok()),
+        Action::ClusterLight(light) => (&mut light.op, super::cluster::target_is_lit(env.world, &light.target)),
         _ => return None,
     };
     if *op != LightOp::DimAlternate {
@@ -363,9 +363,10 @@ fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Option<A
     }
     let direction = *job.dim.get_or_insert_with(|| {
         let starts = job.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
-        env.vol.next_dim(&job.rule, starts, job.dry)
+        env.vol.next_dim(&job.rule, starts.then_some(lit), job.dry)
     });
-    *op = LightOp::DimHold { direction };
+    let raises = direction == DimDirection::Up && lit == Some(false);
+    *op = if raises { LightOp::OnAndStepUp } else { LightOp::DimHold { direction } };
     Some(action)
 }
 
@@ -471,17 +472,21 @@ pub(crate) fn opt_level(
     }
 }
 
+fn target_is_lit(env: &ExecEnv<'_>, target: &LightTarget) -> Result<bool, Unevaluable> {
+    Ok(match target {
+        LightTarget::Lamp(l) => env.world.lamp(l.adapter_id, l.id).ok_or(Unevaluable)?.is_on,
+        LightTarget::Group(g) => env.world.group(g.adapter_id, g.id).ok_or(Unevaluable)?.any_on,
+        LightTarget::Broadcast { adapter_id } => env.world.any_lamp_on(*adapter_id),
+    })
+}
+
 fn toggle_verb(
     env: &ExecEnv<'_>,
     job: &Job,
     level: &Option<ValueExpr>,
     target: &LightTarget,
 ) -> Result<LightVerb, Unevaluable> {
-    let currently_on = match target {
-        LightTarget::Lamp(l) => env.world.lamp(l.adapter_id, l.id).ok_or(Unevaluable)?.is_on,
-        LightTarget::Group(g) => env.world.group(g.adapter_id, g.id).ok_or(Unevaluable)?.any_on,
-        LightTarget::Broadcast { adapter_id } => env.world.any_lamp_on(*adapter_id),
-    };
+    let currently_on = target_is_lit(env, target)?;
     if currently_on {
         Ok(LightVerb::Off)
     } else {

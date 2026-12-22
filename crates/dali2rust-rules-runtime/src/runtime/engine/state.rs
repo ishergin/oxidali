@@ -128,12 +128,12 @@ impl Volatile {
         self.dimmed.retain(|name, _| survives(name));
     }
 
-    pub fn next_dim(&mut self, rule: &str, starts: bool, dry: bool) -> DimDirection {
-        let next = match self.dimmed.get(rule) {
-            None => DimDirection::Up,
-            Some(last) if !starts => *last,
-            Some(DimDirection::Up) => DimDirection::Down,
-            Some(DimDirection::Down) => DimDirection::Up,
+    pub fn next_dim(&mut self, rule: &str, starts_lit: Option<Option<bool>>, dry: bool) -> DimDirection {
+        let next = match (self.dimmed.get(rule), starts_lit) {
+            (None, _) | (_, Some(Some(false))) => DimDirection::Up,
+            (Some(last), None) => *last,
+            (Some(DimDirection::Up), _) => DimDirection::Down,
+            (Some(DimDirection::Down), _) => DimDirection::Up,
         };
         if !dry {
             self.dimmed.insert(rule.to_owned(), next);

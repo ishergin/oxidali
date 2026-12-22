@@ -366,7 +366,7 @@ rule "сценные кнопки панели" {
 | `.recall_max()` / `.recall_min()` | `RECALL MAX LEVEL` / `RECALL MIN LEVEL`: цель идёт к своей границе — [`DaliRecallLevelPresetCommand`](../../bus-contracts/semantic-dali-commands.md) |
 | `.step_up()` / `.step_down()` | `STEP UP` / `STEP DOWN`: один шаг яркости без перехода, лампу не включает и не гасит — [`DaliStepCommand`](../../bus-contracts/semantic-dali-commands.md) |
 | `.on_and_step_up()` / `.step_down_and_off()` | `ON AND STEP UP` / `STEP DOWN AND OFF`: то же, но первый включает погашенную лампу, второй гасит лампу на `minLevel` |
-| `.dim_alternate()` | `UP` или `DOWN`, каждое удержание в другую сторону: `long_press_start` меняет направление, остальные события правила его сохраняют; первое удержание — вверх. Направление — volatile-состояние правила |
+| `.dim_alternate()` | `UP` или `DOWN`, каждое удержание в другую сторону: `long_press_start` меняет направление, остальные события правила его сохраняют; первое удержание — вверх. Погашенную лампу удержание зажигает (`ON AND STEP UP`) и ведёт вверх. Направление — volatile-состояние правила |
 
 Общий модификатор один: `hold_hcl=true|false`, без него действует модификатор правила.
 При `false` коммит остаётся в провенансе `rules`, но не объявляет себя ручным

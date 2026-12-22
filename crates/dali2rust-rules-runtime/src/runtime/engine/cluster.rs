@@ -188,6 +188,13 @@ pub(crate) fn channel_lit(world: &WorldSnapshot, channel: ClusterChannelRef, rea
     channel_on(port, channel.number(), reads)
 }
 
+pub(crate) fn target_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
+    match target {
+        ClusterLightTarget::Lamp(lamp) => lamp_reading(world, *lamp).ok().map(|reading| reading.is_on),
+        ClusterLightTarget::Channel(channel) => channel_lit(world, *channel, ReadScope::Cluster).ok(),
+    }
+}
+
 pub(crate) fn input_reading(world: &WorldSnapshot, input: ClusterInputRef) -> Reading<ClusterInputReading> {
     let at = input.input();
     if world.own_node() == Some(input.node()) {

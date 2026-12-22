@@ -1357,6 +1357,23 @@ fn an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats() 
 }
 
 #[test]
+fn an_alternating_hold_lights_a_dark_lamp_and_then_brightens_it() {
+    let lamp = resolver().resolve_lamp("коридор")[0];
+    let src = HOLD_TWO_GROUPS.replace("group(1)", "lamp(\"коридор\")").replace("     group(2).dim_alternate()\n", "");
+    let mut eng = engine(&src, 0);
+    let start = || held(InputEventKind::LongPressStart, 0x009);
+    let mut verb = |input, lit, at| match eng.handle(input, &with_lamp(world(at), lamp, lit, 80))[0].effects[..] {
+        [Effect::Light { verb, .. }] => verb,
+        ref other => panic!("{other:?}"),
+    };
+    let lights = LightVerb::Step(dali2rust_contracts::msg::StepKind::OnAndUp);
+    assert_eq!(verb(start(), false, 1_000), lights);
+    assert_eq!(verb(held(InputEventKind::LongPressRepeat, 0x00B), true, 1_200), LightVerb::DimUp);
+    assert_eq!(verb(start(), false, 2_000), lights, "a lamp put out in between is lit again, not dimmed");
+    assert_eq!(verb(start(), true, 3_000), LightVerb::DimDown);
+}
+
+#[test]
 fn a_scene_cycle_recalls_on_the_target_it_names() {
     let src = r#"rule "цикл" { when http trigger do scene.cycle(1, 3, group(2)) }"#;
     let mut eng = engine(src, 0);
