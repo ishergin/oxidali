@@ -8,7 +8,6 @@ use dali2rust_contracts::msg::{
     Dali103ButtonStatusReadCommand, Dali103ButtonStatusReadEvent, OperationType, Origin,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
-use dali2rust_domain::dali::dev103::bus_unit::STATUS_POWER_CYCLE_SEEN;
 use dali2rust_domain::registry::{ButtonWatchView, SILENCES_UNTIL_GONE};
 
 use super::poller_worker::PollerWiring;
@@ -52,7 +51,6 @@ struct Turn {
     given_up: bool,
     settings_at: Instant,
     settings_lost: u8,
-    power_cycle_seen: bool,
 }
 
 impl Turn {
@@ -64,7 +62,6 @@ impl Turn {
             given_up: false,
             settings_at,
             settings_lost: 0,
-            power_cycle_seen: true,
         }
     }
 
@@ -78,13 +75,6 @@ impl Turn {
 
     fn heard(&mut self, answer: ButtonAnswer, pacing: ButtonPacing, now: Instant) {
         self.lost_tries = 0;
-        if let ButtonAnswer::Status(status) = answer {
-            let seen = status & STATUS_POWER_CYCLE_SEEN != 0;
-            if seen && !self.power_cycle_seen {
-                self.settings_at = now;
-            }
-            self.power_cycle_seen = seen;
-        }
         self.silences = if answer == ButtonAnswer::Silence { self.silences.saturating_add(1) } else { 0 };
         let ask_soon = (1..SILENCES_UNTIL_GONE).contains(&self.silences);
         self.next_at = now + if ask_soon { pacing.retry } else { pacing.period };

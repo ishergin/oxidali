@@ -1351,15 +1351,20 @@ fn a_passive_controller_refuses_an_instance_action_on_the_confirmation() {
 
 #[test]
 fn a_background_read_the_gates_refuse_is_answered_by_the_poller_s_own_discipline() {
-    let read = m::DaliReadAttributesCommand { registry_adapter_id: 0, short_address: 5, attribute_groups_mask: 1 << 1, memory_banks: MemoryBankReadPreset::None };
-    let ports = [
-        (TestReadPort::default(), "adapter_disabled"),
-        (TestReadPort { enabled: true, passive: true, ..Default::default() }, "controller_passive"),
-        (quiescent(), "controller_quiescent"),
-    ];
-    for (corr, (read_port, cause)) in (321..).zip(ports) {
+    let lamp = m::DaliReadAttributesCommand { registry_adapter_id: 0, short_address: 5, attribute_groups_mask: 1 << 1, memory_banks: MemoryBankReadPreset::None };
+    let button = m::Dali103ButtonSettingsReadCommand { registry_adapter_id: 0, short_address: 5 };
+    let gates = || {
+        [
+            (TestReadPort::default(), "adapter_disabled"),
+            (TestReadPort { enabled: true, passive: true, ..Default::default() }, "controller_passive"),
+            (quiescent(), "controller_quiescent"),
+        ]
+    };
+    let reads = [m::BusCommandPayload::from(lamp), button.into()];
+    let refused = reads.into_iter().flat_map(|read| gates().map(|gate| (read.clone(), gate)));
+    for (corr, (read, (read_port, cause))) in (321..).zip(refused) {
         let harness = WorkerHarness::new(Arc::new(read_port), ControllerMode::NoAnswer);
-        let ce = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Poller), read.clone());
+        let ce = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Poller), read);
         harness.publish(ce);
         let conf = harness.recv_confirmation_for(corr);
         let error = conf.confirmation.error.as_ref().expect("a refusal names its cause");

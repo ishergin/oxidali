@@ -178,7 +178,9 @@ enum BlockedRefusal<'c> {
 
 fn blocked_refusal<'c>(ce: &CommandEnvelope, counters: &'c DaliWorkerCounters) -> BlockedRefusal<'c> {
     match &ce.payload {
-        BusCommandPayload::DaliReadAttributesCommand(_) if ce.meta.origin == Origin::Poller => {
+        BusCommandPayload::DaliReadAttributesCommand(_) | BusCommandPayload::Dali103ButtonSettingsReadCommand(_)
+            if ce.meta.origin == Origin::Poller =>
+        {
             BlockedRefusal::Confirmation
         }
         BusCommandPayload::DaliDiscoverDevicesCommand(_) => {

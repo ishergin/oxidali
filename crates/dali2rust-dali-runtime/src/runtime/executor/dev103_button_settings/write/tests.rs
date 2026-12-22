@@ -21,6 +21,7 @@ const GENERATION: u16 = 7;
 const STORE: u8 = Special103Command::WriteMemoryLocation as u8;
 const SPECIALS: u8 = 0xC1;
 const NOTHING: [u8; 0] = [];
+const ANSWERS_OF_A_LOST_HEADER: usize = 7;
 const US_PER_MS: u64 = 1_000;
 // IEC 62386-101 Table 16
 const FORWARD24_US: u64 = 50 * 417;
@@ -33,6 +34,22 @@ struct Wire {
     mock: MockDaliTransport,
     asked: Vec<([u8; 3], bool)>,
     at_a_store: Disturbance,
+    lost_after_the_commit: usize,
+}
+
+impl Wire {
+    fn with(button: ButtonMemory, at_a_store: Disturbance) -> Self {
+        let mock = MockDaliTransport::new();
+        mock.hold_button_settings24(BUTTON, button);
+        Self { mock, asked: Vec::new(), at_a_store, lost_after_the_commit: 0 }
+    }
+
+    fn loses_an_answer(&mut self) -> bool {
+        let committed = stored(&self.asked).contains(&COMMIT);
+        let loses = committed && self.lost_after_the_commit > 0;
+        self.lost_after_the_commit -= usize::from(loses);
+        loses
+    }
 }
 
 impl DaliTransport for Wire {
@@ -48,11 +65,12 @@ impl DaliTransport for Wire {
         expects_backward: bool,
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame24Error<()>> {
+        let lost = expects_backward && self.loses_an_answer();
         self.asked.push((frame, expects_backward));
         let stores = stored(&self.asked).len();
         let disturbed = stored_value(frame).and_then(|value| (self.at_a_store)(&mut self.mock, stores, value));
         let heard = self.mock.exchange_frame24_with_settle(frame, expects_backward, min_idle_us)?;
-        Ok(disturbed.unwrap_or(heard))
+        Ok(if lost { TransferOutcome::NoAnswer } else { disturbed.unwrap_or(heard) })
     }
 
     fn supports_frame24(&self) -> bool {
@@ -110,9 +128,11 @@ fn write_with(
     at_a_store: Disturbance,
     gate: &Arc<WireActivity>,
 ) -> Written {
-    let mock = MockDaliTransport::new();
-    mock.hold_button_settings24(BUTTON, held);
-    let wire = Arc::new(Mutex::new(Wire { mock, asked: Vec::new(), at_a_store }));
+    write_on(Wire::with(held, at_a_store), write, gate)
+}
+
+fn write_on(wire: Wire, write: &SettingsWrite<'_>, gate: &Arc<WireActivity>) -> Written {
+    let wire = Arc::new(Mutex::new(wire));
     let lease = WireLease::new(Arc::clone(gate), WirePriority::Attended, YieldGranularity::Step);
     let mut controller = DaliController::new(Arc::clone(&wire), Box::new(StdClock::new()));
     let outcome = controller.with_wire_lease(lease, |controller| write_button_settings(controller, BUTTON, write));
@@ -344,6 +364,17 @@ fn a_commit_nobody_could_judge_is_an_unknown_result_and_not_old_settings_kept() 
     };
     let written = write(settings(false), &settings(true), Box::new(disturb));
     assert_eq!(written.outcome, Err(SemanticDaliError::OperationFailed(RESULT_UNKNOWN)));
+}
+
+#[test]
+fn a_verdict_nobody_heard_is_asked_again_before_the_write_ends() {
+    let (held, wanted) = (settings(false), settings(true));
+    let known = copy(held);
+    let write = SettingsWrite { base_generation: GENERATION, wanted: &wanted, known: Some(&known) };
+    for lost in 1..=ANSWERS_OF_A_LOST_HEADER {
+        let wire = Wire { lost_after_the_commit: lost, ..Wire::with(ButtonMemory::new(held, GENERATION), undisturbed()) };
+        assert_in_force(&write_on(wire, &write, &Arc::new(WireActivity::new())), &wanted);
+    }
 }
 
 #[test]

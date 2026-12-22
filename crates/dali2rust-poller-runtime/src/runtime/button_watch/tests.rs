@@ -568,23 +568,6 @@ fn a_reading_the_wire_lost_is_tried_twice_more_and_then_waits_its_period() {
 }
 
 #[test]
-fn a_button_that_lost_its_power_has_its_settings_read_at_once() {
-    const RESTARTED: ButtonAnswer = ButtonAnswer::Status(0x08 | STATUS_POWER_CYCLE_SEEN);
-    let mut asking = Asking::of(&[5], Some(31));
-    asking.ask().expect("due");
-    asking.hear(RESTARTED);
-    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD), "an old restart is no news");
-    asking.hear(ARMED);
-    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD));
-    asking.hear(RESTARTED);
-    assert_eq!(asking.next_question(), (Question::Settings, Duration::ZERO));
-    asking.settings_told();
-    asking.next_question();
-    asking.hear(RESTARTED);
-    assert_eq!(asking.next_question(), (Question::Status, BUTTON_PERIOD), "one restart, one reading");
-}
-
-#[test]
 fn a_button_that_came_back_has_its_settings_read_and_a_silent_one_is_not_asked() {
     let mut asking = Asking::of(&[5], Some(31));
     let gone = ButtonWatchView { given_up: 1 << 5, ..view(&[5], Some(31)) };
