@@ -8,6 +8,7 @@ import {
   editButton,
   heldSettings,
   overTheNewSettings,
+  owesEvents,
   pendingDraft,
   portChangeCost,
   recordText,
@@ -74,6 +75,13 @@ test('edits the button already has are nothing to save', () => {
   assert.equal(pendingDraft(saved, draft), null)
   assert.deepEqual(pendingDraft(HELD, draft), draft)
   assert.equal(pendingDraft(HELD, null), null)
+})
+
+test('events are offered only after a cut save, while a key still lacks them', () => {
+  const keys = (...confirmed: boolean[]) => confirmed.map((event_scheme_confirmed) => ({ event_scheme_confirmed }))
+  assert.equal(owesEvents(true, keys(true, false)), true)
+  assert.equal(owesEvents(true, keys(true, true)), false)
+  assert.equal(owesEvents(false, keys(false, false)), false)
 })
 
 test('a version is told in words', () => {

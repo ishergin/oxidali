@@ -1,4 +1,4 @@
-import type { ButtonRecord, ButtonSettings, RuleJson } from '../api/types.js'
+import type { ButtonRecord, ButtonSettings, InputInstance, RuleJson } from '../api/types.js'
 import { hasKnob, portModeText } from './button-view.js'
 import { fieldPatch, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
@@ -70,6 +70,10 @@ export function recordText(record: ButtonRecord): string {
     `${count === 0 ? 'no' : count} key ${count === 1 ? 'action' : 'actions'}`,
   ]
   return parts.filter((part) => part !== null).join(', ')
+}
+
+export function owesEvents(cutShort: boolean, instances: readonly Pick<InputInstance, 'event_scheme_confirmed'>[]): boolean {
+  return cutShort && instances.some((instance) => !instance.event_scheme_confirmed)
 }
 
 interface KeyTrigger {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail } from '../api/types'
+import type { ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Card, TriSwitch } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
@@ -15,6 +15,7 @@ import {
   editButton,
   heldSettings,
   overTheNewSettings,
+  owesEvents,
   pendingDraft,
   portChangeCost,
   recordOf,
@@ -176,31 +177,56 @@ function ChoiceFoot({ busy, theirs, mine }: { busy: boolean; theirs: () => void;
   )
 }
 
+function EventsFoot({ busy, setUp }: { busy: boolean; setUp: () => void }) {
+  return (
+    <>
+      <div class="hintbox">
+        The settings are in force on the button, but not every key sends its events yet. No rule starts from such a key.
+      </div>
+      <div class="foot">
+        <span class="footacts">
+          <button class="btn primary" disabled={busy} onClick={setUp}>
+            Set up events
+          </button>
+        </span>
+      </div>
+    </>
+  )
+}
+
 function HeldRecord({
   short,
   held,
+  instances,
   reload,
   silent,
   readFoot,
 }: {
   short: number
   held: HeldSettings
+  instances: InputDeviceDetail['instances']
   reload: () => Promise<unknown>
   silent: boolean
   readFoot: preact.ComponentChildren
 }) {
   const [kept, setDraft] = useState<ButtonDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [cutShort, setCutShort] = useState(false)
   const draft = pendingDraft(held, kept)
   const conflict = changedOnTheButton(held, draft)
   const mine = recordOf(held, draft)
-  const save = async (wanted: ButtonDraft) => {
+  const run = async (title: string, job: () => Promise<OperationAccepted>) => {
     setBusy(true)
-    const op = await runOp('button settings', () => api.saveButtonSettings(ADAPTER, short, bodyOf(held, wanted)))
+    const done = opCommitted(await runOp(title, job))
     await reload()
-    if (opCommitted(op)) setDraft(null)
+    setCutShort(!done)
     setBusy(false)
+    return done
   }
+  const save = async (wanted: ButtonDraft) => {
+    if (await run('button settings', () => api.saveButtonSettings(ADAPTER, short, bodyOf(held, wanted)))) setDraft(null)
+  }
+  const setUp = () => void run('set up events', () => api.setUpInputEvents(ADAPTER, short))
   return (
     <>
       <RecordRows
@@ -208,7 +234,7 @@ function HeldRecord({
         disabled={busy || silent || conflict}
         edit={(change) => setDraft(editButton(held, draft, change))}
       />
-      {!draft && readFoot}
+      {!draft && (owesEvents(cutShort, instances) ? <EventsFoot busy={busy || silent} setUp={setUp} /> : readFoot)}
       {draft && conflict && (
         <>
           <BothVersions held={held.settings} mine={mine} />
@@ -237,11 +263,13 @@ function HeldRecord({
 
 function ButtonCard({
   short,
+  instances,
   read,
   reload,
   silent,
 }: {
   short: number
+  instances: InputDeviceDetail['instances']
   read: ButtonSettings | null
   reload: () => Promise<unknown>
   silent: boolean
@@ -251,7 +279,7 @@ function ButtonCard({
   return (
     <Card title="Button">
       {held ? (
-        <HeldRecord short={short} held={held} reload={reload} silent={silent} readFoot={foot} />
+        <HeldRecord short={short} held={held} instances={instances} reload={reload} silent={silent} readFoot={foot} />
       ) : (
         <>
           <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
@@ -345,7 +373,14 @@ export function ButtonSettingsTab({
       )}
       <div class="cols">
         <div class="stack">
-          <ButtonCard key={short} short={short} read={data ?? null} reload={reloadAll} silent={silent} />
+          <ButtonCard
+            key={short}
+            short={short}
+            instances={device.instances}
+            read={data ?? null}
+            reload={reloadAll}
+            silent={silent}
+          />
           <DeviceCard device={device} button={button} />
         </div>
         <WithoutControllerCard short={short} device={device} button={button} reload={reload} />

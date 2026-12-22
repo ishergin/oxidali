@@ -253,6 +253,42 @@ button { cursor: pointer; }
     </div>
   </div>
 </div>
+<div class="state-label"><span>Written, but the keys do not send their events yet</span><span class="ln"></span></div>
+<!-- The record is in force and the event setup after it was cut short. The form
+     offers only what is left; the same save would finish it too. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">3 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip on" aria-pressed="true">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Indicator LEDs"></button></span></div>
+      <div class="hintbox">The settings are in force on the button, but not every key sends its events yet. No rule starts from such a key.</div>
+      <div class="foot"><span class="footacts"><button class="btn primary">Set up events</button></span></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
 <div class="state-label"><span>Changed on the button meanwhile: both versions, and the operator picks</span><span class="ln"></span></div>
 <!-- Nothing is overwritten in silence. Kept edits go over the new settings: what
      the operator did not touch stays as it is on the button. With no edits in
