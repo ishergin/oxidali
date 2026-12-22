@@ -10,7 +10,7 @@ use dali2rust_button_core::settings::{KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
 use dali2rust_button_core::update::{Progress, Restart, PAGE_BYTES};
 use dali2rust_button_core::variables::VARIABLE_WORDS;
 
-pub const CORE_WORDS: usize = 400;
+pub const CORE_WORDS: usize = 412;
 pub const SETTINGS_RECORD_WORDS: usize = SETTINGS_WORDS + 1;
 pub const PAGE_WORDS: usize = PAGE_BYTES / 4;
 pub const NO_REPLY: i32 = -1;
