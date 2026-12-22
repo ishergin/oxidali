@@ -11,7 +11,7 @@ use dali2rust_domain::dali::db4b::{identity_bytes, port_mode_code};
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
     DaliTransport, DaliWireCounters, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
-    WireLoadWindow,
+    WireLoadWindow, FORWARD32_HALF_BITS,
 };
 
 use super::bus_unit_wire::InjectedWire;
@@ -29,8 +29,7 @@ const HOST_RNG_SEED: u32 = 0x00C0_FFEE;
 
 const FORWARD16_TICKS: u32 = 38 * TX_HALF_BIT_TICKS;
 const FORWARD24_TICKS: u32 = 54 * TX_HALF_BIT_TICKS;
-// IEC 62386-101 §7.4.4
-const FORWARD32_TICKS: u32 = 70 * TX_HALF_BIT_TICKS;
+const FORWARD32_TICKS: u32 = FORWARD32_HALF_BITS * TX_HALF_BIT_TICKS;
 const BACKWARD8_TICKS: u32 = 22 * TX_HALF_BIT_TICKS;
 
 const ANSWER_SPREAD_NS: u32 = 1_000_000;
@@ -353,14 +352,14 @@ impl DaliTransport for SimDaliTransport {
     fn exchange_frame32_with_settle(
         &mut self,
         frame: [u8; 4],
-        _expects_backward: bool,
+        expects_backward: bool,
         _min_idle_us: u32,
     ) -> Result<TransferOutcome, dali2rust_platform::dali::Frame32Error<Self::Error>> {
         self.wire.note_own_forward();
         self.wire.report_own_forward32();
         let outcome = self.input_fleet.exchange32(frame);
         self.charge_wire(FORWARD32_TICKS, &outcome);
-        Ok(outcome)
+        Ok(if expects_backward { outcome } else { TransferOutcome::NoAnswer })
     }
 
     fn supports_frame32(&self) -> bool {
@@ -453,6 +452,17 @@ mod tests {
         let ours = Some(dali2rust_platform::dali::ObservedItem::OwnForward32);
         assert_eq!(reported(SimDaliTransport::demo_bus()), ours);
         assert_eq!(reported(super::super::mock::MockDaliTransport::new()), ours);
+    }
+
+    #[test]
+    fn an_answer_nobody_listens_for_is_not_heard() {
+        const START: [u8; 4] = [0x05, 0xFB, 0x00, 0x00];
+        for (expects_backward, heard) in [(true, TransferOutcome::Answer(0xFF)), (false, TransferOutcome::NoAnswer)] {
+            let mut sim = SimDaliTransport::demo_bus();
+            let _ = sim.exchange_frame32_with_settle(START, false, UNPACED_SETTLE_US);
+            let second = sim.exchange_frame32_with_settle(START, expects_backward, UNPACED_SETTLE_US);
+            assert_eq!(second.expect("the simulator carries 32-bit frames"), heard);
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::dali::dev105::{BLOCK_BYTES_MAX, BLOCK_NUMBER_MAX};
 
-use super::button_status::end_unanswered;
+use super::button_status::end_with_cause;
 use crate::runtime::executor::dev105::{run_step, transfer_block};
 
 const FIRMWARE_FACT_LOST: &str = "firmware_event_lost";
@@ -59,7 +59,7 @@ fn end_step(
 ) {
     let fact = match fact {
         Ok(fact) => fact,
-        Err(error) => return end_unanswered(env.publisher, correlation_id, error, env.counters),
+        Err(error) => return end_with_cause(env.publisher, correlation_id, error, env.counters),
     };
     let ev = dali2rust_contracts::bus::event_envelope(
         SOURCE_ID_UNSPECIFIED,

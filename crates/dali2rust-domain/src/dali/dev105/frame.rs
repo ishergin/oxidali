@@ -25,7 +25,7 @@ pub struct ForwardFrame32 {
     bytes: [u8; 4],
 }
 
-// IEC 62386-105 Table 5, Table 7
+// IEC 62386-105 Table 6, Table 7
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirmwareFrame {
     Step(DeviceFirmwareStep),
@@ -98,7 +98,7 @@ pub const fn step_wire(step: DeviceFirmwareStep) -> StepWire {
 const fn device_row(action: DeviceFirmwareAction) -> (u8, bool, bool) {
     match action {
         DeviceFirmwareAction::StartTransfer => (START_FW_TRANSFER, true, true),
-        DeviceFirmwareAction::Restart => (RESTART_FW, true, false),
+        DeviceFirmwareAction::Restart => (RESTART_FW, true, true),
         DeviceFirmwareAction::EnableRestart => (ENABLE_RESTART, true, false),
         DeviceFirmwareAction::QueryFeatures => (QUERY_FW_UPDATE_FEATURES, false, true),
         DeviceFirmwareAction::QueryRestartEnabled => (QUERY_FW_RESTART_ENABLED, false, true),
@@ -178,7 +178,7 @@ mod tests {
         DeviceFirmwareStep::Device { scope: DeviceCommandScope::Short(short), action }
     }
 
-    // IEC 62386-105 Table 5
+    // IEC 62386-105 Table 6
     #[test]
     fn every_step_has_the_frame_of_the_command_table() {
         let opcodes: Vec<[u8; 4]> = DEVICE_ACTIONS
@@ -191,6 +191,29 @@ mod tests {
             .map(|action| step_wire(DeviceFirmwareStep::Session(action)).frame.as_bytes())
             .collect();
         assert_eq!(opcodes, [0x03, 0x04, 0x07, 0x08].map(|opcode| [0xBF, 0xFB, opcode, 0x00]));
+    }
+
+    // IEC 62386-105 Table 6
+    #[test]
+    fn every_row_of_the_command_table_has_its_answer_and_send_twice_columns() {
+        const ANSWER: bool = true;
+        const TWICE: bool = true;
+        let rows = [
+            (device(1, DeviceFirmwareAction::StartTransfer), ANSWER, TWICE),
+            (device(1, DeviceFirmwareAction::Restart), ANSWER, TWICE),
+            (device(1, DeviceFirmwareAction::EnableRestart), !ANSWER, TWICE),
+            (DeviceFirmwareStep::Session(FirmwareSessionAction::Finish), ANSWER, TWICE),
+            (DeviceFirmwareStep::Session(FirmwareSessionAction::Cancel), !ANSWER, TWICE),
+            (device(1, DeviceFirmwareAction::QueryFeatures), ANSWER, !TWICE),
+            (device(1, DeviceFirmwareAction::QueryRestartEnabled), ANSWER, !TWICE),
+            (DeviceFirmwareStep::Session(FirmwareSessionAction::QueryRunning), ANSWER, !TWICE),
+            (DeviceFirmwareStep::Session(FirmwareSessionAction::QueryBlockFault), ANSWER, !TWICE),
+        ];
+        assert_eq!(rows.len(), DEVICE_ACTIONS.len() + SESSION_ACTIONS.len());
+        for (step, answer, twice) in rows {
+            let wire = step_wire(step);
+            assert_eq!((wire.expects_backward, wire.send_twice), (answer, twice), "{step:?}");
+        }
     }
 
     #[test]

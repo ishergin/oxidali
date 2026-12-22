@@ -20,6 +20,7 @@ use dali2rust_dali_runtime::{
     DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_domain::dali::banks::IdentityRead;
+use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::pres::command::DaliCommand;
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
@@ -286,7 +287,10 @@ pub struct ReadPortDouble {
     pub known_shorts: Vec<u8>,
     pub identity: IdentityRead,
     pub held_after: Option<HeldAfter>,
+    pub hold: HoldSwitch,
 }
+
+pub type HoldSwitch = Arc<Mutex<Option<HoldCause>>>;
 
 #[derive(Clone, Copy)]
 pub enum SentFrames {
@@ -304,7 +308,12 @@ pub struct HeldAfter {
 }
 
 impl ReadPortDouble {
-    fn held(&self, passive: bool) -> bool {
+    fn held(&self, cause: HoldCause) -> bool {
+        let passive = cause == HoldCause::Passive;
+        *self.hold.lock().expect("hold lock") == Some(cause) || self.held_after_its_frames(passive)
+    }
+
+    fn held_after_its_frames(&self, passive: bool) -> bool {
         self.held_after.as_ref().is_some_and(|held| {
             if held.passive != passive {
                 return false;
@@ -328,11 +337,11 @@ impl InputInstanceTypeReadPort for ReadPortDouble {
 
 impl RegistryReadPort for ReadPortDouble {
     fn application_controller_active(&self) -> bool {
-        !self.held(true)
+        !self.held(HoldCause::Passive)
     }
 
     fn controller_quiescent(&self) -> bool {
-        self.held(false)
+        self.held(HoldCause::Quiescent)
     }
 
     fn virtual_lamp_snapshot(&self, _adapter_id: u8, _virtual_lamp_id: u8) -> VirtualLampSnapshot {

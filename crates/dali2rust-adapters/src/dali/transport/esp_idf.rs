@@ -22,6 +22,7 @@ use dali2rust_domain::dali::frame::ForwardFrame;
 use dali2rust_domain::dali::net::address::{decode_wire_address, DaliAddress};
 use dali2rust_platform::dali::{
     DaliTransport, Frame24Error, Frame32Error, ObservedBytes, ObservedItem, TransferOutcome,
+    BACKWARD_WAIT_MS,
 };
 
 use dali2rust_dali_phy::{
@@ -67,7 +68,6 @@ const TX_DOUBLE_HALF_BIT_US: u32 = TX_HALF_BIT_US * 2;
 const SESSION_TIMEOUT_MS: u64 = 500;
 const CANCEL_ACK_TIMEOUT_MS: u64 = 10;
 const SESSION_QUERY_BACKWARD_LEAD_MS: u64 = 10;
-const SESSION_QUERY_BACKWARD_WINDOW_MS: u64 = 25;
 const SESSION_POLL_MS: u32 = 1;
 
 const SNIFFER_POLL_MS: u32 = 10;
@@ -336,7 +336,7 @@ fn log_backward_timeout_and_clear(
     window: WindowId,
 ) -> TransferOutcome {
     let waited_ms = if window_was_open {
-        SESSION_QUERY_BACKWARD_WINDOW_MS
+        BACKWARD_WAIT_MS
     } else {
         SESSION_QUERY_BACKWARD_LEAD_MS
     };
@@ -578,7 +578,7 @@ impl EspIdfDaliTransport {
     ) -> Result<TransferOutcome, EspIdfDaliError> {
         let start = std::time::Instant::now();
         let lead = Duration::from_millis(SESSION_QUERY_BACKWARD_LEAD_MS);
-        let open_wait = Duration::from_millis(SESSION_QUERY_BACKWARD_WINDOW_MS);
+        let open_wait = Duration::from_millis(BACKWARD_WAIT_MS);
         let mut deadline = start + lead;
         let mut window_was_open = false;
 

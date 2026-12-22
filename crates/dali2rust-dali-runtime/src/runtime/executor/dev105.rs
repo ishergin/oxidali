@@ -1,8 +1,10 @@
 use dali2rust_contracts::msg::{
-    DeviceCommandScope, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwareSessionAction,
+    DeviceCommandScope, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwarePauseCause,
+    FirmwareSessionAction,
 };
 use dali2rust_domain::dali::controller::{DaliApplicationController, Frame32Fault};
 use dali2rust_domain::dali::dev105::{block_data_frame, block_data_frames, step_wire, ForwardFrame32};
+use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::pres::DaliResponse;
 
 use super::dev103::fault_to_error;
@@ -19,14 +21,20 @@ pub fn run_step(
     if let DeviceFirmwareStep::Device { scope: DeviceCommandScope::Short(short), .. } = step {
         dali_short_address(short)?;
     }
+    send_step(controller, step).map(answer_of).map_err(fault32_to_error)
+}
+
+fn send_step(
+    controller: &mut impl DaliApplicationController,
+    step: DeviceFirmwareStep,
+) -> Result<DaliResponse, Frame32Fault> {
     let wire = step_wire(step);
     let frame = wire.frame.as_bytes();
-    let response = if wire.send_twice {
+    if wire.send_twice {
         controller.send_frame32_twice(frame, wire.expects_backward)
     } else {
         controller.send_frame32(frame, wire.expects_backward)
-    };
-    response.map(answer_of).map_err(fault32_to_error)
+    }
 }
 
 // IEC 62386-105 §9.6.2.2
@@ -40,9 +48,20 @@ pub fn transfer_block(
         return Err(SemanticDaliError::Conflict(NO_SUCH_FRAME_OF_THE_BLOCK));
     }
     let mut next_frame = from_frame;
-    match send_block(controller, block, bytes, &mut next_frame).and_then(|()| judge_block(controller)) {
-        Err(error) if error.is_preempted() => Ok(FirmwareBlockOutcome::Paused { next_frame }),
-        judged => judged,
+    let judged = send_block(controller, block, bytes, &mut next_frame).and_then(|()| judge_block(controller));
+    judged.or_else(|fault| {
+        let cause = pause_cause(fault).ok_or_else(|| fault32_to_error(fault))?;
+        Ok(FirmwareBlockOutcome::Paused { next_frame, cause })
+    })
+}
+
+const fn pause_cause(fault: Frame32Fault) -> Option<FirmwarePauseCause> {
+    match fault {
+        Frame32Fault::Preempted => Some(FirmwarePauseCause::Preempted),
+        Frame32Fault::Held(HoldCause::Passive) => Some(FirmwarePauseCause::Passive),
+        Frame32Fault::Held(HoldCause::Quiescent) => Some(FirmwarePauseCause::Quiescent),
+        Frame32Fault::Contended(_) => Some(FirmwarePauseCause::Contended),
+        Frame32Fault::Unsupported | Frame32Fault::Transport => None,
     }
 }
 
@@ -51,20 +70,18 @@ fn send_block(
     block: u32,
     bytes: &[u8],
     next_frame: &mut u8,
-) -> Result<(), SemanticDaliError> {
+) -> Result<(), Frame32Fault> {
     if *next_frame == 0 {
-        controller
-            .send_frame32_twice(ForwardFrame32::begin_block(block).as_bytes(), false)
-            .map_err(fault32_to_error)?;
+        controller.send_frame32_twice(ForwardFrame32::begin_block(block).as_bytes(), false)?;
     }
     while let Some(frame) = block_data_frame(bytes, usize::from(*next_frame)) {
-        controller.send_frame32(frame.as_bytes(), false).map_err(fault32_to_error)?;
+        controller.send_frame32(frame.as_bytes(), false)?;
         *next_frame += 1;
     }
     Ok(())
 }
 
-fn judge_block(controller: &mut impl DaliApplicationController) -> Result<FirmwareBlockOutcome, SemanticDaliError> {
+fn judge_block(controller: &mut impl DaliApplicationController) -> Result<FirmwareBlockOutcome, Frame32Fault> {
     if ask_session(controller, FirmwareSessionAction::QueryBlockFault)?.is_yes() {
         return Ok(FirmwareBlockOutcome::Faulty);
     }
@@ -75,8 +92,8 @@ fn judge_block(controller: &mut impl DaliApplicationController) -> Result<Firmwa
 fn ask_session(
     controller: &mut impl DaliApplicationController,
     action: FirmwareSessionAction,
-) -> Result<DeviceFirmwareAnswer, SemanticDaliError> {
-    run_step(controller, DeviceFirmwareStep::Session(action))
+) -> Result<DaliResponse, Frame32Fault> {
+    send_step(controller, DeviceFirmwareStep::Session(action))
 }
 
 const fn answer_of(response: DaliResponse) -> DeviceFirmwareAnswer {

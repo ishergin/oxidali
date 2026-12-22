@@ -28,13 +28,16 @@ mod unit;
 use transaction::BUS_RELEASE_SETTLE_US;
 pub use transaction::TRANSACTION_BUDGET_MS;
 use retry::unit_retryable;
-use send_twice::StrayHalf;
+use send_twice::{StrayHalf, US_PER_MS};
 use unit::UnitAttempt;
 
-use dali2rust_platform::dali::{PHY_TICK_US, TX_ARM_LEAD_TICKS};
+use dali2rust_platform::dali::{
+    BACKWARD_WAIT_MS, FORWARD32_HALF_BITS, PHY_TICK_US, TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS,
+};
 
 const MAX_SETTLE_MS: u64 = 20;
-const MAX_EXCHANGE_MS: u64 = 51;
+const LONGEST_FRAME_US: u32 = FORWARD32_HALF_BITS * TX_HALF_BIT_TICKS * PHY_TICK_US;
+const MAX_EXCHANGE_MS: u64 = LONGEST_FRAME_US.div_ceil(US_PER_MS) as u64 + BACKWARD_WAIT_MS;
 pub const BACKGROUND_YIELD_BUDGET_MS: u64 = MAX_SETTLE_MS + MAX_EXCHANGE_MS;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -390,6 +393,10 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let attempts = self.attempts_here(self.retry_policy.effective_max_attempts());
         for attempt in 0..attempts {
             match self.try_long_pair_once(frame, expects_backward) {
+                // IEC 62386-105 §11.3.1
+                Ok(TransferOutcome::NoAnswer) if expects_backward && attempt > 0 => {
+                    return Err(FrameError::ContendedNoAnswer);
+                }
                 Ok(outcome) => return Ok(outcome),
                 Err(error) if !unit_retryable(error) => return Err(error),
                 Err(error) => {
@@ -403,9 +410,12 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     fn try_long_pair_once(&mut self, half: WireFrame, expects_backward: bool) -> Result<TransferOutcome, FrameError> {
         self.exchange_with_attempts(half, false, 1)?;
-        let second = self.exchange_with_attempts(half, expects_backward, 1)?;
-        self.judge_send_twice_pair(half)?;
-        Ok(second.outcome)
+        let second = self.exchange_with_attempts(half, expects_backward, 1)?.outcome;
+        let answered = matches!(second, TransferOutcome::Answer(_) | TransferOutcome::CorruptedInWindow);
+        if !(expects_backward && answered) {
+            self.judge_send_twice_pair(half)?;
+        }
+        Ok(second)
     }
 
     fn try_unit_once(

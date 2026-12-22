@@ -33,7 +33,8 @@ pub use cluster::{
     CONTROLLER_PASSIVE, LAMP_NOT_SHARED,
 };
 pub use device_firmware::{
-    DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwareSessionAction,
+    DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwarePauseCause,
+    FirmwareSessionAction,
 };
 pub use envelopes::{BusEnvelope, CommandEnvelope, ConfirmationEnvelope, EventEnvelope};
 pub use errors::{CompactErrorPayload, ErrorCode, ErrorPayload};

@@ -1,5 +1,6 @@
 mod support;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -8,7 +9,7 @@ use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublishe
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand, DeliveryStatus,
     DeviceCommandScope, DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, ErrorCode,
-    FirmwareBlockOutcome, FirmwareSessionAction, Origin,
+    FirmwareBlockOutcome, FirmwarePauseCause, FirmwareSessionAction, Origin,
 };
 use dali2rust_dali_runtime::runtime::executor::dev103_button::{recognise_buttons, ButtonVerdict};
 use dali2rust_dali_runtime::{
@@ -16,13 +17,13 @@ use dali2rust_dali_runtime::{
     WireArrivalObserver, DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, NoFirmwareBlocks, BLOCK_BYTES_MAX, BLOCK_NUMBER_MAX};
+use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::ses::DaliPriority;
 use dali2rust_gear_model::firmware_image::Image;
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, Frame32Error, TransferOutcome, WireActivity};
-use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_test_support::{recv_confirmation_for, recv_event_matching};
 
-use support::{interactive_target_state_frame, EVENT_BUDGET};
+use support::{interactive_target_state_frame, HoldSwitch, ReadPortDouble, EVENT_BUDGET};
 
 const BUTTON: u8 = 2;
 const PANEL: u8 = 0;
@@ -61,6 +62,7 @@ struct Wire {
     sim: SimDaliTransport,
     sent: Vec<([u8; 4], u32)>,
     disturb: Disturbance,
+    lost: Vec<usize>,
 }
 
 impl DaliTransport for Wire {
@@ -96,6 +98,9 @@ impl DaliTransport for Wire {
     ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
         self.sent.push((frame, min_idle_us));
         let carried = (self.disturb)(frame, self.sent.len()).unwrap_or(frame);
+        if self.lost.contains(&self.sent.len()) {
+            return Ok(TransferOutcome::Collision);
+        }
         self.sim.exchange_frame32_with_settle(carried, expects_backward, min_idle_us)
     }
 
@@ -109,6 +114,8 @@ impl DaliTransport for Wire {
 }
 
 struct Harness {
+    counters: Arc<DaliWorkerCounters>,
+    hold: HoldSwitch,
     wire: Arc<Mutex<Wire>>,
     publisher: BusPublisher,
     events: BusSubscriberRx,
@@ -130,21 +137,24 @@ impl Harness {
                     reg.subscribe_confirmations(16),
                 )
             });
-        let wire = Wire { sim: SimDaliTransport::demo_bus(), sent: Vec::new(), disturb: Box::new(|_, _| None) };
+        let wire = Wire { sim: SimDaliTransport::demo_bus(), sent: Vec::new(), disturb: Box::new(|_, _| None), lost: Vec::new() };
         let wire = Arc::new(Mutex::new(wire));
+        let counters = Arc::new(DaliWorkerCounters::default());
+        let hold = HoldSwitch::default();
+        let registry = ReadPortDouble { hold: Arc::clone(&hold), ..ReadPortDouble::default() };
         let worker = spawn_dali_worker_with_firmware_blocks(
             commands,
             DaliController::new(Arc::clone(&wire), Box::new(StdClock::new())),
             DaliRuntimeConfig::default(),
-            Arc::new(RegistryStore::with_adapter_count(1)),
+            Arc::new(registry),
             publisher.clone(),
             BusId::default(),
-            Arc::new(DaliWorkerCounters::default()),
+            Arc::clone(&counters),
             interactive,
             Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
             firmware,
         );
-        Self { wire, publisher, events, confirmations, correlation: 0, _worker: worker, _host: host }
+        Self { counters, hold, wire, publisher, events, confirmations, correlation: 0, _worker: worker, _host: host }
     }
 
     fn with_package() -> Self {
@@ -215,6 +225,7 @@ impl Harness {
     fn disturb(&self, disturb: impl FnMut([u8; 4], usize) -> Option<[u8; 4]> + Send + 'static) {
         let mut wire = self.wire.lock().expect("wire");
         wire.sent.clear();
+        wire.lost.clear();
         wire.disturb = Box::new(disturb);
     }
 
@@ -313,7 +324,7 @@ fn an_operator_command_pauses_a_block_which_then_goes_on_from_its_next_frame() {
         }
         None
     });
-    assert_eq!(harness.block(1), FirmwareBlockOutcome::Paused { next_frame: 10 });
+    assert_eq!(harness.block(1), FirmwareBlockOutcome::Paused { next_frame: 10, cause: FirmwarePauseCause::Preempted });
     assert_eq!(harness.sent().len(), 12);
     let applied = recv_event_matching(&harness.events, EVENT_BUDGET, |event| {
         matches!(event, BusEventPayload::DaliTargetStateAppliedEvent(_))
@@ -323,6 +334,54 @@ fn an_operator_command_pauses_a_block_which_then_goes_on_from_its_next_frame() {
     harness.disturb(|_, _| None);
     assert_eq!(harness.block_from(1, 10), FirmwareBlockOutcome::Accepted);
     assert_eq!(harness.sent().len(), usize::from(FRAMES_PER_BLOCK) - 10 + 2);
+}
+
+// IEC 62386-103 §9.9.1, §9.9.3
+#[test]
+fn a_hold_pauses_a_block_names_its_gate_and_the_block_goes_on_from_its_next_frame() {
+    let holds = [(HoldCause::Quiescent, FirmwarePauseCause::Quiescent), (HoldCause::Passive, FirmwarePauseCause::Passive)];
+    for (gate, cause) in holds {
+        let mut harness = Harness::started();
+        let hold = Arc::clone(&harness.hold);
+        harness.disturb(move |_, sent| {
+            if sent == 12 {
+                *hold.lock().expect("hold") = Some(gate);
+            }
+            None
+        });
+        assert_eq!(harness.block(1), FirmwareBlockOutcome::Paused { next_frame: 10, cause });
+        assert_eq!(harness.sent().len(), 12);
+
+        *harness.hold.lock().expect("hold") = None;
+        assert_eq!(harness.block_from(1, 10), FirmwareBlockOutcome::Accepted);
+    }
+}
+
+#[test]
+fn a_block_whose_frame_never_gets_through_pauses_at_that_frame() {
+    let mut harness = Harness::started();
+    harness.disturb(|_, _| None);
+    harness.wire.lock().expect("wire").lost = vec![23, 24, 25];
+    let paused = FirmwareBlockOutcome::Paused { next_frame: 20, cause: FirmwarePauseCause::Contended };
+    assert_eq!(harness.block(1), paused);
+    harness.disturb(|_, _| None);
+    assert_eq!(harness.block_from(1, 20), FirmwareBlockOutcome::Accepted);
+}
+
+#[test]
+fn a_step_held_between_its_two_attempts_names_the_gate() {
+    let mut harness = Harness::with_package();
+    let hold = Arc::clone(&harness.hold);
+    harness.disturb(move |_, _| {
+        *hold.lock().expect("hold") = Some(HoldCause::Quiescent);
+        None
+    });
+    harness.wire.lock().expect("wire").lost = vec![1];
+    let step = DeviceFirmwareStep::Session(FirmwareSessionAction::QueryRunning);
+    let refusal = harness.refusal(Dali105FirmwareStepCommand { registry_adapter_id: 0, step }.into());
+    assert_eq!(refusal, (ErrorCode::Conflict, "controller_quiescent".to_owned()));
+    assert_eq!(harness.sent().len(), 1);
+    assert_eq!(harness.counters.execution_failed.load(Ordering::Relaxed), 0, "a hold is no failure of the step");
 }
 
 #[test]

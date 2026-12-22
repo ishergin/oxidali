@@ -1176,7 +1176,7 @@ declare_bus_payloads! {
     budget = Dali105FirmwareBlockEvent {
         registry_adapter_id: u8::MAX,
         block: u32::MAX,
-        outcome: FirmwareBlockOutcome::Paused { next_frame: u8::MAX },
+        outcome: FirmwareBlockOutcome::WORST,
     };
 
 }

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::kinds::DeviceCommandScope;
 
-// IEC 62386-105 Table 5
+// IEC 62386-105 Table 6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DeviceFirmwareStep {
     Device { scope: DeviceCommandScope, action: DeviceFirmwareAction },
@@ -55,5 +55,18 @@ pub enum FirmwareBlockOutcome {
     Accepted,
     Faulty,
     NobodyReceives,
-    Paused { next_frame: u8 },
+    Paused { next_frame: u8, cause: FirmwarePauseCause },
+}
+
+impl FirmwareBlockOutcome {
+    pub const WORST: Self = Self::Paused { next_frame: u8::MAX, cause: FirmwarePauseCause::Contended };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum FirmwarePauseCause {
+    Preempted = 0,
+    Passive = 1,
+    Quiescent = 2,
+    Contended = 3,
 }

@@ -454,7 +454,7 @@ fn describe_manual_config(short_address: Option<u8>, source: ManualConfigSource)
     format!("{device}, {changed}")
 }
 
-// IEC 62386-105 Table 5
+// IEC 62386-105 Table 6
 pub fn describe_forward32(bytes: [u8; 4]) -> FrameDescription {
     let frame = ForwardFrame32::from_bytes(bytes);
     let (target, name, detail) = match frame.decode() {
