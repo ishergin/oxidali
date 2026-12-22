@@ -1,10 +1,9 @@
 mod storage;
 pub mod tag;
 
-use dali2rust_button_core::core::{Core, Stored, Unsaved};
+use dali2rust_button_core::core::{Core, Stored};
 use dali2rust_button_core::settings::{KEYS, SETTINGS_WORDS};
 use dali2rust_button_core::update::Restart;
-use dali2rust_button_core::variables::VARIABLE_WORDS;
 
 use crate::image::PAGE_WORDS;
 use crate::io::Io;
@@ -75,9 +74,6 @@ impl Power {
 }
 
 struct Exchange {
-    unsaved: Unsaved,
-    variables: [u32; VARIABLE_WORDS],
-    settings: [u32; SETTINGS_RECORD_WORDS],
     restart: Restart,
     pages: Option<u32>,
     lights: Option<[u8; KEYS]>,
@@ -157,18 +153,25 @@ impl Service {
         }
     }
 
-    fn collect(&mut self, core: &mut Core, power: &Power) -> Exchange {
-        self.hand_over(core);
+    fn take_records(&mut self, core: &mut Core, now: Micros) {
         let unsaved = core.unsaved();
-        let mut settings = [0; SETTINGS_RECORD_WORDS];
         if unsaved.settings {
             let (words, generation) = core.setting_words();
-            for (to, from) in settings.iter_mut().zip(words.into_iter().chain([generation.into()])) {
+            let mut record = [0; SETTINGS_RECORD_WORDS];
+            for (to, from) in record.iter_mut().zip(words.into_iter().chain([generation.into()])) {
                 *to = from;
             }
+            self.journals.request(Kind::Settings, &record, now, false);
         }
-        let variables = if unsaved.variables || unsaved.now { core.variable_words() } else { [0; VARIABLE_WORDS] };
+        if unsaved.variables || unsaved.now {
+            self.journals.request(Kind::Variables, &core.variable_words(), now, unsaved.now);
+        }
         core.saved(unsaved);
+    }
+
+    fn collect(&mut self, core: &mut Core, power: &Power) -> Exchange {
+        self.hand_over(core);
+        self.take_records(core, power.now);
         self.fetch_page(core);
         let pages = core.update.pages_to_check();
         let restart = core.update.restart();
@@ -176,23 +179,13 @@ impl Service {
             core.supply(power.store_mv);
             core.lights(power.now)
         });
-        Exchange { unsaved, variables, settings, restart, pages, lights }
+        Exchange { restart, pages, lights }
     }
 
     fn show(&mut self, machine: &mut impl Machine, lights: Option<[u8; KEYS]>, now: Micros) {
         if let Some(duty) = lights {
             machine.light(duty);
             self.lights_at = now.wrapping_add(LIGHTS_PERIOD_US);
-        }
-    }
-
-    fn request_records(&mut self, traded: &Exchange, now: Micros) {
-        let Unsaved { variables, settings, now: forced } = traded.unsaved;
-        if settings {
-            self.journals.request(Kind::Settings, &traded.settings, now, false);
-        }
-        if variables || forced {
-            self.journals.request(Kind::Variables, &traded.variables, now, forced);
         }
     }
 
@@ -258,7 +251,6 @@ impl Service {
             return sooner(now, next, now.wrapping_add(HOLD_RETRY_US));
         };
         self.show(machine, traded.lights, now);
-        self.request_records(&traded, now);
         self.follow_check(machine, traded.pages);
         let stepped = self.store(machine, power);
         self.follow_restart(machine, power, traded.restart);

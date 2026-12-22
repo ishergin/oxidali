@@ -42,15 +42,17 @@ impl Service {
         if self.flash_busy {
             return;
         }
-        let begun = self.page.as_ref().map(|page| (page.index, page.step));
-        self.page = core.update.page().map(|page| {
-            let step = begun.filter(|(index, _)| *index == page.index).map_or(Step::Erase, |(_, step)| step);
-            let mut words = [0; PAGE_WORDS];
-            for (word, bytes) in words.iter_mut().zip(page.data.chunks_exact(size_of::<u32>())) {
-                *word = bytes.first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
-            }
-            Page { index: page.index, step, words }
-        });
+        let Some(page) = core.update.page() else {
+            self.page = None;
+            return;
+        };
+        let begun = self.page.as_ref().filter(|begun| begun.index == page.index);
+        let step = begun.map_or(Step::Erase, |begun| begun.step);
+        let mut words = [0; PAGE_WORDS];
+        for (word, bytes) in words.iter_mut().zip(page.data.chunks_exact(size_of::<u32>())) {
+            *word = bytes.first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
+        }
+        self.page = Some(Page { index: page.index, step, words });
     }
 
     fn page_finished(&mut self, written: bool) {
