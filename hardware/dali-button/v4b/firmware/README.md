@@ -371,9 +371,11 @@ fails when:
   1371 cycles, the shorter of the 329 µs minimum received half bit and the
   327 µs between the latest accepted echo, 64 µs after a transition, and
   the next toggle, a half bit shortened by the largest 26 µs correction;
-- the handlers above the service take more than 0.9 of the CPU. A frame with
+- the handlers above the service take more than 0.9 of the CPU, a chosen
+  engineering margin that no calculation gives. A frame with
   a compare in it counts as transmitted, any other as received. A received
-  frame is priced as if every edge were 329 µs apart. A transmitted one is
+  frame is charged with the work between its first and last edge, as if every
+  edge were 329 µs apart. A transmitted one is
   priced in the 10.5 ms after each of its edges, the time in which 32 edges at
   that interval would fill the event ring. The ring carries a shorter burst,
   so the few edges before a collision are judged with the time their work may
@@ -428,7 +430,10 @@ With them, 0.08 mA for the board and 0.07 mA while the ADC regulator is on, the
 at 3.3 V on average and 1.14 mA in its busiest millisecond. At 9.5 V, the
 lowest charging current and 50 % conversion efficiency the store is at 6.13 V
 when the button starts to transmit and does not fall below 5.82 V; 0.2 mA more
-leaves 6.09 V and 5.74 V, against a start level of 6.00 V. The LT3092 holds the
+leaves 6.09 V and 5.74 V, against a start level of 6.00 V, which the ADC reads anywhere from
+[5.814 to 6.175 V](../sim/precision_h100/README.md#admission-at-95-v). The replay
+does not evaluate the gate, so a button at the upper end of that spread may wait
+under this traffic. The LT3092 holds the
 [charging branch](../sim/README.md#current-and-startup) at 1.95–2.22 mA whatever
 the load, so these loads do not raise the J1 current towards its 3 mA budget.
 Besides the 4 ms key poll and the TIM6 steps of a STORE sample, PendSV wakes at most 7.2 ms apart

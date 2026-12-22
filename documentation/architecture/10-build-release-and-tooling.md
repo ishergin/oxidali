@@ -41,7 +41,7 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
 | BDD | `bdd` (`bdd_shards=N` over N processes), `bdd-check`, `bdd-stage`, `check-stage-clean` |
 | Gates | `verify`; `ci` = clippy, test, bdd, verify, `esp-check`, `gear-sim-check`, `button-fw-check`; `contracts-check`; `verify-release` (the maintainer's sync state: UI bundle, pushed cards) |
 | Firmware | `esp-check` (clippy on the P4 triple, denying only an undocumented `unsafe`), `p4-fw-build`, `p4-isr-iram-check`, `p4-fw-flash` |
-| DALI button | `button-fw-check`, the workspace of `hardware/dali-button/v4b/firmware`: its host tests, the product image with and without NFC, the bootloader, and clippy on the chip's target, denying warnings and an undocumented `unsafe` |
+| DALI button | `button-fw-check`, the workspace of `hardware/dali-button/v4b/firmware`: its host tests, those of its instruments that need only Python and a C++ compiler, the product image with and without NFC, the bootloader, and clippy on the chip's target, denying warnings and an undocumented `unsafe` |
 | Other | emulator `gear-sim-check` / `gear-sim-isr-iram-check`; `gc`, `gc-status`; `hil-preflight`, `hil-smoke`, `hil-default`, `hil-slow` |
 
 - `just ci` before a commit lands and after anything that moves a contract, a wire order

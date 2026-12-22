@@ -189,6 +189,10 @@ impl Registers for &Chip {
             _ => self.erase((address - OTHER_ADDRESS) as usize / 4, value),
         }
     }
+
+    fn alone<T>(self, work: impl FnOnce() -> T) -> T {
+        work()
+    }
 }
 
 impl HalfPages for &Chip {

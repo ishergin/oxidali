@@ -25,6 +25,8 @@ All of it is Rust. The three crates are `no_std` and have no `unsafe`. The simul
 | 3 | Service (software) and key lines | Keys, storage, update, lights, tag |
 | Thread | — | Check of a received image, sleep |
 
+Several levels change bits of one register, such as the clock enables in `RCC_APB2ENR`. Every read-modify-write goes through `set`, `clear`, `change` or `enable` of [Registers](src/registers.rs), which mask interrupts between the read and the write.
+
 The service level holds the core only for short exchanges. PendSV that arrives meanwhile is asked again when the core is released.
 
 ## Settings
@@ -123,7 +125,7 @@ python3 emulate_device.py <stm32l071.repl> --update intact
 python3 emulate_device.py <stm32l071.repl> --update damaged
 ```
 
-`test.sh` runs the tests of the button crates, of the register drivers against register models and of the package tool. The scenarios in `tests/dali2rust-bdd/features/button/` drive the bus, the keys, the supply and a phone, and see only frames, lamps and lights. `--save low` also presses a key while STORE is too low to transmit. `emulate_device.py --nfc` builds the image with the tag option and no tag fitted.
+`test.sh` runs the tests of the button crates, of the register drivers against register models, of the package tool and of the cycle and load instruments. The scenarios in `tests/dali2rust-bdd/features/button/` drive the bus, the keys, the supply and a phone, and see only frames, lamps and lights. `--save low` also presses a key while STORE is too low to transmit. `emulate_device.py --nfc` builds the image with the tag option and no tag fitted.
 
 With `--real` the EEPROM has its locks, its key sequence, 3.94 ms per phase, the end-of-program flag and errors. `--save cut` resets the chip inside a word of a second save and expects the settings of the first; `--save fail` rejects the first word and expects the save to complete. The emulator does not model the bank swap or program flash; `emulate_device.py` supplies the end-of-program flag there. The simulator models those times and the swap; the tests of the crate and [tests/flash.rs](tests/flash.rs) cover errors and cuts.
 

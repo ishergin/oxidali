@@ -30,6 +30,17 @@ class Recording:
         return slice(int(self.frames_ms[0]), int(self.frames_ms[0]) + TRAFFIC_MS)
 
 
+def verify(record, timer_ms):
+    if not timer_ms or list(map(float, timer_ms)) != list(range(len(timer_ms))):
+        raise ValueError("the load record has a gap in timer_ms")
+    if len(record.bins) < record.frames_ms[0] + OBSERVED_MS:
+        raise ValueError(f"the load record ends at {len(record.bins)} ms, inside the observed window")
+    for name in ("timer_irq", "wire_service"):
+        if not any(float(row[name]) for row in record.bins[record.busy]):
+            raise ValueError(f"the load record has no {name} during the traffic")
+    return record
+
+
 def read(folder=None):
     data = folder or DATA
     filename = "pa1_edges.csv" if folder else "pa1_nominal.csv"
@@ -42,7 +53,7 @@ def read(folder=None):
     summary = json.loads((data/"cycle_summary.json").read_text())
     start = round(summary["timer_start_ms"])
     placed = [dict.fromkeys(bins[0], "0") for _ in range(start)] + bins
-    return Recording(placed, drive, summary["frames_ms"])
+    return verify(Recording(placed, drive, summary["frames_ms"]), [r["timer_ms"] for r in bins])
 
 
 def cycles(row):

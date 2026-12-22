@@ -76,12 +76,10 @@ impl<R: Registers> TagPort<R> {
 
     fn latch_arrivals(&self) {
         let registers = self.registers;
-        let clocks = registers.read(rcc::APB2ENR);
-        registers.write(rcc::APB2ENR, clocks | rcc::SYSCFG);
-        registers.read(rcc::APB2ENR);
+        registers.enable(rcc::APB2ENR, rcc::SYSCFG);
         registers.change(syscfg::EXTICR2, ARRIVAL_PORT_FIELD, ARRIVAL_PORT_B);
         registers.read(syscfg::EXTICR2);
-        registers.write(rcc::APB2ENR, clocks);
+        registers.clear(rcc::APB2ENR, rcc::SYSCFG);
         registers.set(exti::IMR, ARRIVAL_LINE);
         registers.set(exti::FTSR, ARRIVAL_LINE);
         registers.write(exti::PR, ARRIVAL_LINE);

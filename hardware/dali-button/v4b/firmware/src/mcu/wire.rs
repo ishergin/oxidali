@@ -15,7 +15,6 @@ use super::edges::{
     start_toggling, timer, Event, Output, Phase, EDGES, OUTPUT_MASK, TIMER_WRAP,
 };
 use super::sampler::{latest_masked, Sample};
-use super::sensors::millivolts;
 use super::{Inputs, HOLD, INPUTS, STATUS};
 use crate::registers::timer::{CCMR1, CCR2, CCR3, CHANNEL_1, CHANNEL_1_OVERRUN, CHANNEL_2, CHANNEL_3, SR};
 
@@ -40,6 +39,7 @@ pub struct Supply {
 pub struct Wire {
     pub clock: AppClock,
     pub supply: Supply,
+    factory: u32,
     timing: FastTiming,
     plan_frame: u32,
     reference_used: Micros,
@@ -107,9 +107,10 @@ fn arm_deadline(target: u32) {
 }
 
 impl Wire {
-    pub const fn new() -> Self {
+    pub const fn new(factory: u32) -> Self {
         let clock = AppClock::NOMINAL;
         Self {
+            factory,
             clock,
             supply: Supply { at: 0, mv: 0, ticks: 0 },
             timing: clock.fast_timing(),
@@ -329,7 +330,7 @@ impl Wire {
     fn take_supply(&mut self, sample: Sample) -> Supply {
         if sample.ticks != self.supply.ticks {
             let at = self.clock.micros(sample.ticks);
-            self.supply = Supply { at, mv: millivolts(sample.codes), ticks: sample.ticks };
+            self.supply = Supply { at, mv: sample.codes.millivolts(self.factory), ticks: sample.ticks };
         }
         self.supply
     }

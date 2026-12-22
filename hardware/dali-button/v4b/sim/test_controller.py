@@ -2,7 +2,6 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 import numpy as np
 
 import sys
@@ -13,7 +12,6 @@ sys.path.insert(0, str(loopback.FW))
 from emulate import platform_text, speeds, MSI_HZ
 from contact_phase import filter_samples
 from emulate_tx import SHORT_PRESS, verify_press
-import cycle_budget
 
 
 class ControllerTests(unittest.TestCase):
@@ -44,42 +42,6 @@ class ControllerTests(unittest.TestCase):
         raw[3300:4000, 0] = 0
         state = loopback.controller(self.binary, raw.tobytes())
         self.assertEqual(state["adc"], [(7794, 7978)])
-
-    def test_missing_arm_runs(self):
-        with TemporaryDirectory() as workspace, patch.object(cycle_budget, "report_trace"):
-            (Path(workspace) / "rx-app.trace").touch()
-            with self.assertRaisesRegex(SystemExit, "tx-clean"):
-                cycle_budget.report(workspace)
-
-    def test_trace_without_bus_activity(self):
-        with patch.object(cycle_budget, "measure", return_value=cycle_budget.Measurement()):
-            with self.assertRaisesRegex(ValueError, "TIM2"):
-                cycle_budget.report_trace(Path("rx-app.trace"), [])
-
-    def test_a_jump_into_another_function_is_rejected(self):
-        listing = ("08001000 <one>:\n 8001000: f000 f801     \tbl\t0x8001006 <one+0x6>\n"
-                   " 8001004: 4770         \tbx\tlr\n")
-        code, symbols = cycle_budget.parse_listing(listing)
-        self.assertEqual((symbols, code[0x8001000][1]), ({"one": 0x8001000}, "one"))
-        self.assertFalse(cycle_budget.calls(code[0x8001000][0]))
-        call = cycle_budget.parse_listing(listing.replace("<one+0x6>", "<two>"))[0][0x8001000][0]
-        self.assertTrue(cycle_budget.calls(call))
-        with self.assertRaisesRegex(ValueError, "middle of two"):
-            cycle_budget.parse_listing(listing.replace("<one+0x6>", "<two+0x6>"))
-
-    def invocations(self, count, gap, cycles):
-        start = [cycle_budget.Invocation("timer_irq", cycles, symbols={cycle_budget.COMPARE}, captured=index * gap,
-                                         start=index * gap, dated=True) for index in range(count)]
-        return [*start, cycle_budget.Invocation("wire_service", cycles, start=count * gap, dated=True)]
-
-    def test_transmit_load_of_a_fragment_counts_the_time_its_queue_covers(self):
-        window = cycle_budget.cycles_in(cycle_budget.LOAD_WINDOW_US)
-        half = cycle_budget.cycles_in(cycle_budget.TX_HALF_US)
-        share, edges = cycle_budget.transmit_load(self.invocations(2, half, 1500))
-        self.assertAlmostEqual(share, 3 * 1500 / window)
-        self.assertEqual(edges, 2)
-        share, _ = cycle_budget.transmit_load(self.invocations(40, half, round(.95 * half)))
-        self.assertGreater(share, cycle_budget.LOAD_LIMIT)
 
     def test_recharge_checks_every_received_frame(self):
         import emulate_tx as tx

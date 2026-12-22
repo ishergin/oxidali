@@ -153,6 +153,22 @@ class DynamicLoad(unittest.TestCase):
                 with self.subTest(folder=folder, start=start):
                     self.assertAlmostEqual(busy[0], start, delta=1)
 
+    def test_a_record_with_a_gap_or_without_the_observed_window_or_work_is_refused(self):
+        import h100_load as h
+        from dataclasses import replace
+        record = h.read(h.DATA.parent/"h100/dali-4194304")
+        times = [str(ms) for ms in range(len(record.bins))]
+        self.assertIs(h.verify(record, times), record)
+        end = int(record.frames_ms[0]) + h.OBSERVED_MS
+        idle = [replace(record, bins=[row | {name: "0"} for row in record.bins])
+                for name in ("timer_irq", "wire_service")]
+        damaged = {"no time": (record, []), "a gap": (record, times[:500] + times[501:]),
+                   "a late start": (record, times[1:]), "cut": (replace(record, bins=record.bins[:end]), times),
+                   "no edges": (idle[0], times), "no wire service": (idle[1], times)}
+        for name, (broken, stamps) in damaged.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                h.verify(broken, stamps)
+
     def test_a_record_without_a_handler_is_refused(self):
         import h100_load as h
         from load_measure import OWNERS

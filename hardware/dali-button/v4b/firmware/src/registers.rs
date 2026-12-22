@@ -1,20 +1,21 @@
 pub trait Registers: Copy {
     fn read(self, address: u32) -> u32;
     fn write(self, address: u32, value: u32);
+    fn alone<T>(self, work: impl FnOnce() -> T) -> T;
 
     #[inline(always)]
     fn set(self, address: u32, bits: u32) {
-        self.write(address, self.read(address) | bits);
+        self.change(address, 0, bits);
     }
 
     #[inline(always)]
     fn clear(self, address: u32, bits: u32) {
-        self.write(address, self.read(address) & !bits);
+        self.change(address, bits, 0);
     }
 
     #[inline(always)]
     fn change(self, address: u32, mask: u32, value: u32) {
-        self.write(address, self.read(address) & !mask | value);
+        self.alone(|| self.write(address, self.read(address) & !mask | value));
     }
 
     #[inline(always)]

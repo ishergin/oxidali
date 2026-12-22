@@ -54,6 +54,10 @@ impl Registers for &Chip {
         assert!(known.iter().any(|base| (*base..base + 0x60).contains(&address)), "{address:x}");
         self.poke(address, value);
     }
+
+    fn alone<T>(self, work: impl FnOnce() -> T) -> T {
+        work()
+    }
 }
 
 fn started(chip: &Chip) -> TagPort<&Chip> {

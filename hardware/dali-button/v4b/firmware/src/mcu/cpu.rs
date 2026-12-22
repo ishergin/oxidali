@@ -24,6 +24,17 @@ impl Registers for Chip {
         // SAFETY: the callers name peripheral registers or memory outside every Rust object.
         unsafe { with_exposed_provenance_mut::<u32>(address as usize).write_volatile(value) }
     }
+
+    #[inline(always)]
+    fn alone<T>(self, work: impl FnOnce() -> T) -> T {
+        let before: u32;
+        // SAFETY: masking interrupts has no other effect.
+        unsafe { asm!("mrs {}, primask", "cpsid i", out(reg) before, options(nostack, preserves_flags)) }
+        let result = work();
+        // SAFETY: this puts back the mask that the caller had.
+        unsafe { asm!("msr primask, {}", in(reg) before, options(nostack, preserves_flags)) }
+        result
+    }
 }
 
 global_asm!(

@@ -2,7 +2,7 @@ use dali2rust_button_link::clock;
 use dali2rust_button_link::time::Micros;
 
 use super::cpu::{Chip, CHIP};
-use crate::adc::{factory_reference, Codes, StoreAdc};
+use crate::adc::{factory_reference, StoreAdc};
 use crate::reference::{Captures, Reference};
 
 pub type Store = StoreAdc<Chip>;
@@ -13,8 +13,8 @@ pub const fn store() -> Store {
     StoreAdc::new(CHIP)
 }
 
-pub fn millivolts(codes: Codes) -> u16 {
-    codes.millivolts(factory_reference(CHIP))
+pub fn factory() -> u32 {
+    factory_reference(CHIP)
 }
 
 pub struct ClockSource(Reference<Chip>);

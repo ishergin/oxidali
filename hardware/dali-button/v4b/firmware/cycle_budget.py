@@ -92,6 +92,24 @@ class Clock:
         return self.now + (offset - TIMER_WRAP if offset >= TIMER_WRAP // 2 else offset)
 
 
+class Mask:
+    def __init__(self):
+        self.spent, self.saved = None, []
+
+    def step(self, instruction, spent):
+        name, ended = instruction.mnemonic, None
+        primask = "primask" in instruction.operands.lower()
+        if name == "mrs" and primask:
+            self.saved.append(self.spent is not None)
+        if name == "cpsid" and self.spent is None:
+            self.spent = 0
+        if self.spent is not None:
+            self.spent += spent
+        if name == "cpsie" or name == "msr" and primask and not (self.saved and self.saved.pop()):
+            ended, self.spent = self.spent, None
+        return ended or 0
+
+
 @dataclass
 class Measurement:
     invocations: list = field(default_factory=list)
@@ -200,10 +218,16 @@ def account(active, finished, instruction, symbol, spent, seen):
             finished.append(active.pop())
 
 
+def handler_entries(symbols, handlers):
+    if missing := [name for name in handlers if name not in symbols]:
+        raise ValueError(f"the image has no {', '.join(missing)}")
+    return {symbols[name]: name for name in handlers}
+
+
 def measure(elf, trace):
     code, symbols = disassemble(elf)
-    entries = {symbols[name]: name for name in HANDLERS if name in symbols}
-    result, active, masked, since_counter, clock = Measurement(), [], None, None, Clock()
+    entries = handler_entries(symbols, HANDLERS)
+    result, active, mask, since_counter, clock = Measurement(), [], Mask(), None, Clock()
     stream = steps(trace)
     step = next(stream, None)
     while step is not None:
@@ -219,13 +243,10 @@ def measure(elf, trace):
         seen = observe(clock, accesses)
         if active:
             account(active, result.invocations, instruction, symbol, spent, seen)
-        if instruction.mnemonic == "cpsid":
-            masked, since_counter = 0, None
-        elif instruction.mnemonic == "cpsie" and masked is not None:
-            result.masked = max(result.masked, masked + spent)
-            masked = None
-        if masked is not None:
-            masked += spent
+        if instruction.mnemonic == "cpsid" and mask.spent is None:
+            since_counter = None
+        result.masked = max(result.masked, mask.step(instruction, spent))
+        if mask.spent is not None:
             if since_counter is not None:
                 since_counter += spent
             touched = {(direction, target): value for direction, target, value in accesses}
@@ -284,8 +305,9 @@ def receive_load(invocations, clock_hz=MSI_HZ):
     for frame, sent in classified(invocations, clock_hz):
         if len(frame) < 2 or sent:
             continue
-        span = min(frame[-1][1] - frame[0][1], (len(frame) - 1) * cycles_in(RX_HALF_MIN_US, clock_hz))
-        busy = sum(invocation.cycles for invocation in invocations[frame[0][0]:frame[-1][0]])
+        first, last = frame[0][1], frame[-1][1]
+        span = min(last - first, (len(frame) - 1) * cycles_in(RX_HALF_MIN_US, clock_hz))
+        busy = sum(invocation.overlap(first, last) for invocation in invocations)
         if busy / span > worst:
             worst, edges = busy / span, len(frame)
     return worst, edges

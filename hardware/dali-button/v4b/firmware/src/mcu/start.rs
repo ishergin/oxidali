@@ -9,6 +9,7 @@ use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use super::cpu::{masked, no_operation, CHIP};
 use super::edges::{pad_high, set_timer, timer, Output, EDGES, IRQ};
 use super::panel::{pend_service, watch_keys, KEY_FIELDS};
+use super::sensors::factory;
 use super::service::{Board, Foreground, BUTTON, FOREGROUND};
 use super::wire::{Wire, APP, MIN_LEAD_TICKS, WIRE};
 use super::{background, sampler, watchdog, Inputs, INPUTS, RELEASE_LINE};
@@ -99,7 +100,7 @@ fn start_button() {
     // SAFETY: as above.
     unsafe {
         APP.get().write(Listener::new(core, pad_high(), seed));
-        WIRE.get().write(Wire::new());
+        WIRE.get().write(Wire::new(factory()));
         INPUTS.get().write(Inputs::default());
         EDGES.fast.get().write(FastTx::NEW);
         FOREGROUND.get().write(Foreground::start(board));

@@ -8,6 +8,9 @@ const ISR: u32 = 0x4001_2400;
 const CR: u32 = ISR + 0x08;
 const CHSELR: u32 = ISR + 0x28;
 const DR: u32 = ISR + 0x40;
+const CCR: u32 = ISR + 0x308;
+const APB2ENR: u32 = 0x4002_1034;
+const ADC_CLOCK: u32 = 1 << 9;
 const FACTORY_REFERENCE: u32 = 0x1FF8_0078;
 
 const READY: u32 = 1;
@@ -50,15 +53,16 @@ pub struct Converter {
 }
 
 pub struct Sampler<'a> {
-    converter: &'a Converter,
     adc: StoreAdc<&'a Converter>,
     clock_hz: u32,
-    due: u32,
+    factory: u32,
+    pub due: u32,
 }
 
 impl<'a> Sampler<'a> {
     pub fn new(converter: &'a Converter) -> Self {
-        Self { converter, adc: StoreAdc::new(converter), clock_hz: converter.state.borrow().clock_hz, due: 0 }
+        let clock_hz = converter.state.borrow().clock_hz;
+        Self { adc: StoreAdc::new(converter), clock_hz, factory: factory_reference(converter), due: 0 }
     }
 
     pub fn run(&mut self, now: u32, late: u32) -> Option<u16> {
@@ -67,13 +71,21 @@ impl<'a> Sampler<'a> {
         }
         let Step { wait, measured } = self.adc.step();
         self.due = now + micros(wait * TICK_CYCLES, self.clock_hz);
-        measured.map(|codes| codes.millivolts(factory_reference(self.converter)))
+        measured.map(|codes| codes.millivolts(self.factory))
     }
 }
 
 impl State {
     fn cell(&mut self, address: u32) -> &mut u32 {
         self.cells.entry(address).or_default()
+    }
+
+    fn is_clocked(&mut self) -> bool {
+        *self.cell(APB2ENR) & ADC_CLOCK != 0
+    }
+
+    fn is_asleep(&mut self, address: u32) -> bool {
+        (ISR..=CCR).contains(&address) && !self.is_clocked()
     }
 
     fn convert(&mut self, spent: u32, sense: u32, reference: u32) {
@@ -103,6 +115,9 @@ impl Converter {
     pub fn run(&self, now: u32, sense: u32, reference: u32) {
         let mut state = self.state.borrow_mut();
         state.now = now;
+        if !state.is_clocked() {
+            return;
+        }
         for (request, done) in [(STOP, STOP | START), (DISABLE, DISABLE | ENABLE), (CALIBRATE, CALIBRATE)] {
             if *state.cell(CR) & request != 0 {
                 *state.cell(CR) &= !done;
@@ -120,15 +135,27 @@ impl Converter {
 
 impl Registers for &Converter {
     fn read(self, address: u32) -> u32 {
-        if address == FACTORY_REFERENCE { FACTORY_CODE } else { *self.state.borrow_mut().cell(address) }
+        let mut state = self.state.borrow_mut();
+        match address {
+            FACTORY_REFERENCE => FACTORY_CODE,
+            _ if state.is_asleep(address) => 0,
+            _ => *state.cell(address),
+        }
     }
 
     fn write(self, address: u32, value: u32) {
         let mut state = self.state.borrow_mut();
+        if state.is_asleep(address) {
+            return;
+        }
         if address == CR && value & !*state.cell(CR) & START != 0 {
             state.begun = state.now;
         }
         let cell = state.cell(address);
         *cell = if address == ISR { *cell & !value } else { value };
+    }
+
+    fn alone<T>(self, work: impl FnOnce() -> T) -> T {
+        work()
     }
 }

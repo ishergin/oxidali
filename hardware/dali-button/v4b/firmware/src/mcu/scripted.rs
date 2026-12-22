@@ -44,8 +44,8 @@ impl Store {
     }
 }
 
-pub fn millivolts(codes: Codes) -> u16 {
-    codes.millivolts(REFERENCE_FACTORY)
+pub const fn factory() -> u32 {
+    REFERENCE_FACTORY
 }
 
 pub struct ClockSource(Reference);

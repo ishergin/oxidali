@@ -5,7 +5,8 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from cycle_budget import (Clock, Invocation, account, cost, disassemble, observe, receive_load, steps, transmit_load,
+from cycle_budget import (Clock, Invocation, Mask, account, cost, disassemble, handler_entries, observe,
+                          receive_load, steps, transmit_load,
                           EXCEPTION_ENTRY_CYCLES, EXCEPTION_EXIT_CYCLES, LOAD_LIMIT, TIMER_COUNTER, TIMER_CAPTURE,
                           TIMER_WRAP, RX_HALF_MIN_US, TX_HALF_US, LATE_US, CHECK_US)
 from cycle_budget import HANDLERS as WIRE_HANDLERS
@@ -91,10 +92,10 @@ class Timeline:
 
 def steps_measured(elf, trace):
     code, symbols = disassemble(elf)
-    entries = {symbols[name]: name for name in HANDLERS}
+    entries = handler_entries(symbols, HANDLERS)
     active, finished = [], []
     timeline = Timeline()
-    masked, max_mask = None, 0
+    mask, max_mask = Mask(), 0
     for (address, accesses), following in pairs(steps(trace)):
         if address not in code and not active:
             continue
@@ -108,12 +109,7 @@ def steps_measured(elf, trace):
         timeline.counts[owner] += spent
         seen = timeline.record(accesses)
         timeline.counts[owner] += account_step(active, finished, instruction, symbol, spent, seen)
-        if instruction.mnemonic == "cpsid":
-            masked = 0
-        if masked is not None:
-            masked += spent
-        if instruction.mnemonic == "cpsie" and masked is not None:
-            max_mask, masked = max(max_mask, masked), None
+        max_mask = max(max_mask, mask.step(instruction, spent))
     return timeline, finished, max_mask
 
 
