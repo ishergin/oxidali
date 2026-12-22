@@ -24,7 +24,8 @@ PWR_CSR 8, FLASH_ACR 0 and RCC_CSR 0x0C041300.
 
 TIM21 channel 1 uses the LSE internal remap and input capture division
 by eight. Its measuring sequence is nine captures, 244.14 µs apart,
-with a 64-cycle total span. The measurement method follows
+with a 64-cycle total span. The firmware allows it 10 ms, because the wire
+may hold the service level for milliseconds after it has read the time. The measurement method follows
 [RM0377 §§7.2.14 and 17.4.14](https://www.st.com/resource/en/reference_manual/dm00108282.pdf#page=490).
 The real ADC firmware uses PCLK/4 (0.9472–1.1264 MHz in the range tested),
 which fits range 2's 0.14–8 MHz ADC-frequency specification. The fixture

@@ -19,7 +19,7 @@ const FASTEST_HZ: u32 = 4_505_600;
 const LATEST_ENTRY_US: u32 = 200;
 const CONVERSION_US: u32 = 5_000;
 const INTERLEAVED_US: u32 = 26_000;
-const MEASURE_US: u32 = 4_000;
+const MEASURE_US: u32 = 10_000;
 
 static CAPTURES: Captures = Captures::new();
 

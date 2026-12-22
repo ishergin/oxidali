@@ -13,7 +13,7 @@ pub const IRQ: u32 = 20;
 
 const PERIOD_US: Micros = 1_000_000;
 const RETRY_US: Micros = 100_000;
-const MEASURE_US: Micros = 4_000;
+const MEASURE_US: Micros = 10_000;
 const SAMPLES: u32 = 9;
 const INPUT_IS_LSE: u32 = 4 << 2;
 const CAPTURE_EVERY_8TH: u32 = 0x0D;

@@ -81,7 +81,8 @@ The linked flash binary has the SHA-256
 
 The existing stock Renode TIM2 models capture and compare; the virtual echo
 uses one fixed 40 µs delay. The added fixture models the LSE timer's
-8-edge capture division, IRQ and flags, an ADC at PCLK/4 with timed
+8-edge capture division, IRQ and flags, an ADC at PCLK/4 that works only
+while its bit of RCC_APB2ENR is set, with timed
 calibration and two conversion results, and the tag's byte-level I²C
 register interactions and memory. Factory VREF code is 1650, STORE code
 900 and reference code 1500. The I²C fixture uses the configured byte
