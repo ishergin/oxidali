@@ -2,7 +2,7 @@ use dali2rust_button_record::{Condition, Gesture, NewAction, Source, Step, Targe
 
 use crate::conformance::turn;
 use crate::core::tests::Bus;
-use crate::frame::{Reply, FORWARD_24};
+use crate::frame::{Received, Reply, FORWARD_24};
 use crate::outbox::{Outcome, Transmit};
 use crate::settings::{PortMode, SettingsWriter};
 use crate::time::MILLISECOND;
@@ -380,4 +380,241 @@ fn a_line_that_never_answers_ends_the_action() {
     let sent = bus.click(0);
     assert_eq!(sent.iter().filter(|&&frame| frame == QUESTION).count(), 20);
     assert_eq!(commands(sent), [], "a question never put is no silence");
+}
+
+const fn remembered(lit: &'static [Step], dark: &'static [Step]) -> NewAction<'static> {
+    NewAction { condition: Condition::Remembered, lit, dark, ..TOGGLE }
+}
+
+#[test]
+fn the_memory_alternates_whatever_verb_the_lists_use() {
+    let first_commands = |action: NewAction<'static>| {
+        let mut bus = alone(&[action]);
+        (0..4).map(|_| bus.click(0)[1]).collect::<Vec<_>>()
+    };
+    let scene = remembered(&[Step::Off(GROUP)], &[Step::Scene(GROUP, 1)]);
+    assert_eq!(first_commands(scene), [0x8711, 0x8700, 0x8711, 0x8700]);
+    let whites = remembered(&[Step::Temperature(GROUP, 0x0172)], &[Step::Temperature(GROUP, 0x00FA)]);
+    assert_eq!(first_commands(whites), [0xA3FA, 0xA372, 0xA3FA, 0xA372]);
+    let swap = remembered(&[Step::Off(GROUP), Step::Max(LAMP)], &[Step::LastActive(GROUP), Step::Off(LAMP)]);
+    assert_eq!(first_commands(swap), [0x870A, 0x8700, 0x870A, 0x8700], "the other lamp does not speak for the group");
+    let white = remembered(&[Step::Level(GROUP, 9), Step::Temperature(GROUP, 370)], &[Step::Off(GROUP)]);
+    assert_eq!(first_commands(white)[..2], [0x8700, 0x8700], "the list for dark lamps left them dark");
+}
+
+fn spin(bus: &mut Bus, clockwise: bool) -> Vec<u32> {
+    let pattern = if clockwise { [0b01, 0b11, 0b10, 0b00] } else { [0b10, 0b11, 0b01, 0b00] };
+    pattern.iter().flat_map(|&contacts| bus.keys(contacts, 8)).collect()
+}
+
+#[test]
+fn a_long_pause_outlives_any_number_of_other_actions() {
+    let staircase = NewAction { instance: 1, ..list(&[Step::Max(GROUP), Step::Pause(60_000), Step::Off(GROUP)]) };
+    let actions = [staircase, knob(Turn::Clockwise, &[Step::StepUp(LAMP)])];
+    let mut bus = button(PortMode::EncoderAndTwoKeys, None, &actions, |_, _| SILENCE);
+    bus.keys(0, 40);
+    assert_eq!(commands([bus.keys(0b100, 200), bus.keys(0, 100)].concat()), [0x8705]);
+    let turned: usize = (0..600).map(|_| commands(spin(&mut bus, true)).len()).sum();
+    assert_eq!(turned, 600);
+    assert_eq!(commands(bus.keys(0, 60_000)), [0x8700]);
+}
+
+fn hurried(bus: &mut Bus, presses: usize) {
+    for pressed in [vec![1; 15], vec![0; 15]].concat().repeat(presses) {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, pressed);
+    }
+}
+
+#[test]
+fn a_press_that_came_before_the_pause_ends_it_too() {
+    let mut bus = alone(&[list(&[Step::Max(GROUP), Step::Pause(1_000), Step::Off(GROUP)])]);
+    bus.keys(0, 40);
+    hurried(&mut bus, 2);
+    assert_eq!(commands(bus.keys(0, 900)), [0x8705, 0x8705]);
+    assert_eq!(commands(bus.keys(0, 5_000)), [0x8700], "one list is left, not two");
+}
+
+#[test]
+fn a_foreign_frame_inside_a_transaction_starts_it_over() {
+    let mut bus = alone(&[list(&[Step::Temperature(LAMP, 0x0172)])]);
+    bus.keys(0, 40);
+    hurried(&mut bus, 1);
+    let send = |bus: &mut Bus, count: usize| -> Vec<u32> {
+        let frames = (0..count).map_while(|_| {
+            let frame = bus.core.next(bus.now)?.data;
+            bus.core.transmitted(bus.now, SILENCE);
+            Some(frame)
+        });
+        frames.collect()
+    };
+    assert_eq!(send(&mut bus, 3), [EVENT, 0xA372, 0xC301]);
+    let waiting = bus.core.next(bus.now).map(|frame| frame.data);
+    assert_eq!(waiting, Some(0xC108));
+    let end = bus.now;
+    bus.core.receive(&Received { data: 0xFF, bits: 8, start: end, end }, 1);
+    assert_eq!(bus.core.next(bus.now).map(|frame| frame.data), Some(0xC108), "an answer to another master is harmless");
+    bus.core.receive(&Received { data: 0xA3FF, bits: 16, start: end, end }, 1);
+    assert_eq!(send(&mut bus, 9), [0xA372, 0xC301, 0xC108, 0x0BE7, 0xC108, 0x0BE2]);
+}
+
+#[test]
+fn every_turn_goes_by_the_lamp_it_asks() {
+    let asks = NewAction {
+        condition: Condition::Lamp(GROUP), dark: &[Step::OnAndStepUp(GROUP)], ..knob(Turn::Clockwise, &[Step::StepUp(GROUP)])
+    };
+    let actions = [knob(Turn::CounterClockwise, &[Step::StepDown(LAMP)]), asks];
+    let line = |sent: &Transmit, _| Outcome::Sent(if sent.data == GROUP_IS_THERE { Reply::Byte(0xFF) } else { Reply::None });
+    let mut bus = button(PortMode::EncoderAndTwoKeys, None, &actions, line);
+    bus.keys(0, 40);
+    let sent = [spin(&mut bus, false), spin(&mut bus, true), spin(&mut bus, true)].concat();
+    let sent: Vec<_> = sent.into_iter().filter(|frame| *frame <= 0xFFFF).collect();
+    assert_eq!(sent.len(), 5, "{sent:04x?}");
+    assert!(sent.ends_with(&[GROUP_IS_ON, GROUP_IS_THERE, 0x8708, 0x8703]), "{sent:04x?}");
+}
+
+#[test]
+fn a_hold_that_asks_one_lamp_of_its_group_lights_and_then_fades() {
+    let hold = NewAction { condition: Condition::Lamp(LAMP), ..HOLD };
+    let mut bus = alone(&[hold]);
+    bus.line = |sent, _| Outcome::Sent(if sent.data == 0x0BA0 { Reply::Byte(0) } else { Reply::None });
+    bus.keys(0, 40);
+    let dims = commands(bus.keys(1, 1_500));
+    assert_eq!(dims[..4], [0x0BA0, 0x8708, 0x8701, 0x8701]);
+}
+
+#[test]
+fn only_dimming_turns_the_direction_round() {
+    let hold = NewAction { condition: Condition::Always, repeats: false, dark: &[], ..HOLD };
+    let mut bus = alone(&[hold, list(&[Step::Level(GROUP, 100)])]);
+    let mut held = Vec::new();
+    for _ in 0..3 {
+        bus.keys(0, 40);
+        held.extend(commands(bus.keys(1, 700)));
+        bus.keys(0, 200);
+        assert_eq!(commands(bus.click(0)), [0x8664]);
+    }
+    assert_eq!(held, [0x8701, 0x8702, 0x8701]);
+}
+
+#[test]
+fn indicators_shine_through_a_pause() {
+    let steps = &[Step::Max(GROUP), Step::Pause(1_000), Step::Off(GROUP)];
+    let mut writer = SettingsWriter::new(PortMode::FourKeys).indicators(true);
+    writer.action(&list(steps)).expect("room");
+    let mut bus = Bus::new();
+    bus.line = |_, _| SILENCE;
+    assert!(bus.core.offer_settings(writer.finish().expect("valid").bytes(), bus.now));
+    bus.core.supply(7_000);
+    bus.click(0);
+    bus.core.supply(7_000);
+    assert_eq!(bus.core.lights(bus.now), [0xFF, 0, 0, 0]);
+    bus.keys(0, 1_100);
+    assert_eq!(bus.core.lights(bus.now), [0; 4]);
+}
+
+#[test]
+fn a_repeating_list_never_pushes_out_the_release() {
+    let repeat = NewAction { source: Source::Key(Gesture::LongRepeat), ..list(&[Step::Colour(LAMP, [1, 2, 3])]) };
+    let stop = NewAction { source: Source::Key(Gesture::LongStop), ..list(&[Step::Off(LAMP)]) };
+    let mut bus = alone(&[repeat, stop]);
+    let mut sent = Vec::new();
+    for scan in 0..2_500 {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, u8::from((10..750).contains(&scan)));
+        if scan % 8 == 0 {
+            if let Some(frame) = bus.core.next(bus.now) {
+                sent.push(frame.data);
+                bus.core.transmitted(bus.now, SILENCE);
+            }
+        }
+    }
+    assert_eq!(sent.last(), Some(&0x0B00));
+}
+
+#[test]
+fn a_level_or_a_switch_on_waits_for_the_colour_that_follows_it() {
+    let staged = [0xA372, 0xC301, 0xC108, 0x0BE7];
+    let sent = |steps| alone(&[list(steps)]).click(0)[1..].to_vec();
+    assert_eq!(sent(&[Step::Level(LAMP, 200), Step::Temperature(LAMP, 0x0172)]), [&staged[..], &[0x0AC8]].concat());
+    assert_eq!(sent(&[Step::LastActive(LAMP), Step::Temperature(LAMP, 0x0172)]), [&staged[..], &[0xC108, 0x0BE2, 0x0B0A]].concat());
+    assert_eq!(sent(&[Step::Level(GROUP, 200), Step::Temperature(LAMP, 0x0172)])[0], 0x86C8, "another lamp waits for nothing");
+    let mut bus = alone(&[list(&[Step::Level(LAMP, 200), Step::HueForward(LAMP)])]);
+    let greens: Vec<_> = (0..2).map(|_| bus.click(0)[2]).collect();
+    assert_eq!(greens, [0xC340, 0xC380], "the hue moves on in the merged change too");
+}
+
+#[test]
+fn a_command_that_never_passes_is_given_up() {
+    let mut bus = alone(&[NewAction { condition: Condition::Lamp(LAMP), lit: &[Step::Off(LAMP)], dark: &[Step::Max(LAMP)], ..TOGGLE }]);
+    bus.line = |sent, _| if sent.data == 0x0B05 { Outcome::Lost } else { SILENCE };
+    let sent = bus.click(0);
+    assert_eq!(sent.iter().filter(|&&frame| frame == 0x0B05).count(), 20);
+}
+
+#[test]
+fn a_scene_counts_even_when_its_list_is_cut_short() {
+    let mut bus = alone(&[remembered(&[Step::Off(GROUP)], &[Step::Scene(GROUP, 1), Step::Pause(60_000), Step::Off(GROUP)])]);
+    let sent: Vec<_> = (0..4).map(|_| bus.click(0)[1]).collect();
+    assert_eq!(sent, [0x8711, 0x8700, 0x8711, 0x8700]);
+}
+
+#[test]
+fn a_key_that_dims_to_dark_can_always_light_again() {
+    let mut bus = alone(&[remembered(&[Step::StepDownAndOff(GROUP)], &[Step::OnAndStepUp(GROUP)])]);
+    let sent: Vec<_> = (0..4).map(|_| bus.click(0)[1]).collect();
+    assert_eq!(sent, [0x8708, 0x8707, 0x8708, 0x8707]);
+}
+
+#[test]
+fn an_empty_list_changes_nothing_in_the_memory() {
+    let only_on = remembered(&[], &[Step::LastActive(GROUP)]);
+    let toggle = NewAction { instance: 1, ..remembered(&[Step::Off(GROUP)], &[Step::LastActive(GROUP)]) };
+    let mut bus = alone(&[only_on, toggle]);
+    let sent = [bus.click(0), bus.click(0), bus.click(1)].concat();
+    assert_eq!(commands(sent), [0x870A, 0x8700]);
+}
+
+fn turns(actions: &[NewAction<'_>], line: fn(&Transmit, usize) -> Outcome, clockwise: &[bool]) -> Vec<u32> {
+    let mut bus = button(PortMode::EncoderAndTwoKeys, None, actions, line);
+    bus.keys(0, 40);
+    commands(clockwise.iter().flat_map(|&turn| spin(&mut bus, turn)).collect())
+}
+
+fn dark(sent: &Transmit, _: usize) -> Outcome {
+    let there = sent.data == GROUP_IS_THERE;
+    Outcome::Sent(if sent.data == 0x0BA0 { Reply::Byte(0) } else if there { Reply::Byte(0xFF) } else { Reply::None })
+}
+
+#[test]
+fn a_knob_lights_the_lamps_once_and_then_steps() {
+    for (first, frame) in [(Step::Min(GROUP), 0x8706), (Step::LastActive(GROUP), 0x870A), (Step::Scene(GROUP, 1), 0x8711)] {
+        let up = NewAction { condition: Condition::Lamp(LAMP), dark: &[first], ..knob(Turn::Clockwise, &[Step::StepUp(GROUP)]) };
+        assert_eq!(turns(&[up], dark, &[true; 3]), [0x0BA0, frame, 0x8703, 0x8703]);
+    }
+}
+
+#[test]
+fn a_knob_turned_to_dark_lights_again_when_turned_back() {
+    let asks = |lit, dark| NewAction { condition: Condition::Lamp(GROUP), lit, dark, ..knob(Turn::Clockwise, &[]) };
+    let up = asks(&[Step::StepUp(GROUP)], &[Step::OnAndStepUp(GROUP)]);
+    let off = [up, knob(Turn::CounterClockwise, &[Step::Off(GROUP)])];
+    let sent = turns(&off, dark, &[true, true, false, true]);
+    assert_eq!(sent, [0x8708, 0x8703, 0x8700, 0x8708]);
+    let down = [up, knob(Turn::CounterClockwise, &[Step::StepDownAndOff(GROUP)])];
+    let sent = turns(&down, dark, &[true, false, false, true]);
+    assert_eq!(sent, [0x8708, 0x8707, 0x8707, 0x8708]);
+}
+
+#[test]
+fn hurried_keys_do_not_push_out_a_list_that_has_begun() {
+    let timed = list(&[Step::Max(GROUP), Step::Pause(10_000), Step::Off(GROUP)]);
+    let press = NewAction { source: Source::Key(Gesture::Pressed), instance: 1, ..list(&[Step::Up(LAMP)]) };
+    let mut bus = alone(&[timed, press, NewAction { instance: 1, ..list(&[Step::Down(LAMP)]) }]);
+    assert_eq!(commands(bus.click(0)), [0x8705]);
+    for pressed in [vec![2; 15], vec![0; 15]].concat().repeat(4) {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, pressed);
+    }
+    assert_eq!(commands(bus.keys(0, 10_000)).last(), Some(&0x8700));
 }

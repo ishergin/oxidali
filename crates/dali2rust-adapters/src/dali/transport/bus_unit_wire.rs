@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use dali2rust_dali_codec::rx_decode::SniffedFrame;
-use dali2rust_dali_phy::PHY_TICK_US;
+use dali2rust_dali_phy::{AnswerTableCell, PHY_TICK_US};
 use dali2rust_domain::dali::dev103::bus_unit::{Device103Unit, TestFrame, UnitFrame};
 use dali2rust_platform::answer_table::AnswerTableImage;
 use dali2rust_platform::arbitration::AnswerInputs;
@@ -340,9 +340,18 @@ struct InjectedState {
 }
 
 impl InjectedState {
-    fn poll(&mut self, at_ms: u32) {
-        let (reports, _) = self.tap.on_poll(self.inputs.as_deref(), at_ms, true);
+    fn poll(&mut self, at_ms: u32) -> Option<AnswerTableImage> {
+        let (reports, table) = self.tap.on_poll(self.inputs.as_deref(), at_ms, true);
         self.send(reports);
+        table
+    }
+
+    fn answer(&mut self, frame: [u8; 3], at_ms: u32) -> Option<u8> {
+        let table = self.poll(at_ms)?;
+        let cell = AnswerTableCell::new();
+        cell.publish(&table, 0, 0);
+        cell.set_lease_for_ms(0, self.inputs.as_ref()?.lease_remaining_ms(at_ms));
+        cell.answer(frame, 0, 0)
     }
 
     fn send(&self, reports: UnitReports) {
@@ -404,6 +413,11 @@ impl InjectedWire {
     fn report(&mut self, item: ObservedItem) -> bool {
         let state = self.state();
         state.tx.as_ref().is_some_and(|tx| send_observed(tx, &state.lost, item))
+    }
+
+    #[must_use]
+    pub fn answer(&mut self, frame: [u8; 3]) -> Option<u8> {
+        self.state().answer(frame, dali2rust_bsp::monotonic_clock::observation_stamp_ms())
     }
 
     pub fn inject(&mut self, [first, second, third]: [u8; 3], kind: ObservedRawFrameKind) -> bool {

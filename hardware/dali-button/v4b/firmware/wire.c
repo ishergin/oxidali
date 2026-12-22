@@ -86,7 +86,7 @@ static void fetch_next(Board *b, uint32_t now) {
 }
 
 static void refresh_next(Board *b, uint32_t now) {
-    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM) fetch_next(b, now);
+    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM || b->tx.state == TX_RECHARGE) fetch_next(b, now);
 }
 
 static void report_outcome(Board *b, uint32_t now, bool sent, int32_t answer) {
@@ -580,8 +580,10 @@ static void tx_step(Board *b, uint32_t now) {
         if (echo_matches(b, now) && reached(now, tx->due)) stopped(b, now);
         break;
     case TX_RECOVERY:
-        if (!b->raw || !b->high) tx->state = TX_IDLE;
-        else if (now - b->edge_at >= recovery_time(b)) {
+        if (!b->raw || !b->high) {
+            tx->settle = delay(b);
+            tx->state = TX_IDLE;
+        } else if (now - b->edge_at >= recovery_time(b)) {
             ++tx->recovered;
             tx_start(b, now);
         }
