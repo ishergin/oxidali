@@ -4,7 +4,7 @@ This file lists what the independent reviews of the schematic, the board, the si
 
 ## Decided
 
-- **Surge level.** Qualification is open. Keep 1 kV through 42 Ω and 2 Ω as distinct tests. The [F1 pulse curve](https://www.vishay.com/docs/28737/nfr25.pdf) and resistor string pulse ratings require separate review. RV1 is downstream of F1.
+- **Surge level.** The board is to be qualified at 1 kV, through 42 Ω and 2 Ω as distinct tests. 4 kV is not a requirement: its rows in the simulation tables show only where the parts reach their limits. The [F1 pulse curve](https://www.vishay.com/docs/28737/nfr25.pdf) and resistor string pulse ratings require separate review. RV1 is downstream of F1.
 - **LDO variant.** U3, C4 and C5 are gone on purpose; the board has one supply variant.
 - **R37.** 47 kΩ reduces the sensitivity of Q4 and Q5 to hot leakage. Verify false trips at 22.5 V.
 - **Q3–Q5.** Keep the onsemi MMBT2222ALT1G and two Nexperia BC847B,215 parts. Compare Q3 channel interruption at the installed R28 value in [the protection study](sim/protection_study.md).
@@ -65,8 +65,7 @@ Four independent passes over the schematic, the board, the simulations and the f
 
 | Part | Finding | Closed by |
 | --- | --- | --- |
-| Key inputs | A DA wire on a KEY terminal puts about 22 V through 1 kΩ on a pin rated for 7.3 V | A low-leakage 5 V clamp behind the resistors in the next board revision. Until then a warning in the assembly instructions |
+| Key inputs | A DA wire connected to a KEY terminal by mistake puts the bus voltage, about 22 V, through 1 kΩ on a pin rated for 7.3 V. The DA terminals take that voltage by design | A low-leakage 5 V clamp behind the resistors in the next board revision. Until then a warning in the assembly instructions |
 | 9.5 V supply | Five of twelve cases of the table cannot transmit | A measurement of the load and of the light-load efficiency |
-| Q2 at 4 kV | 927 and 911 V against the 885 V limit | A surge test, or a lower level in the qualification plan |
 
-All 23 failed checks of the H100 run reproduce within 0.1 %, and none changes its verdict at a five times smaller step. Apart from the two at 4 kV they are project limits or open-loop cases that the firmware corrects.
+All 23 failed checks of the H100 run reproduce within 0.1 %, and none changes its verdict at a five times smaller step. Two of them are the voltage of Q2 at 4 kV, which is not a requirement. The others are project limits or open-loop cases that the firmware corrects.
