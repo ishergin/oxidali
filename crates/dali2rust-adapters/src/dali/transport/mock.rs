@@ -8,6 +8,8 @@ use dali2rust_platform::dali::{
     DaliTransport, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
 };
 
+use super::control_device_banks::{BankLocations, ControlDeviceBanks};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScriptedOutcome {
     NoBackward,
@@ -41,6 +43,7 @@ struct MockInner {
     sent_frames: Vec<u16>,
     sent_frames24: Vec<[u8; 3]>,
     frame24_answers: std::collections::HashMap<[u8; 3], u8>,
+    banks24: ControlDeviceBanks,
     frame_answers: std::collections::HashMap<u16, Option<u8>>,
     frame24_outcomes: std::collections::VecDeque<TransferOutcome>,
     sent_frame_min_idle_us: Vec<u32>,
@@ -70,6 +73,7 @@ impl Default for MockInner {
             sent_frames: Vec::new(),
             sent_frames24: Vec::new(),
             frame24_answers: std::collections::HashMap::new(),
+            banks24: ControlDeviceBanks::default(),
             frame_answers: std::collections::HashMap::new(),
             frame24_outcomes: std::collections::VecDeque::new(),
             sent_frame_min_idle_us: Vec::new(),
@@ -213,6 +217,14 @@ impl MockDaliTransport {
         self.inner.lock().unwrap().frame24_answers.remove(&frame);
     }
 
+    pub fn hold_memory_bank24(&self, short_address: u8, bank: u8, locations: BankLocations) {
+        self.inner.lock().unwrap().banks24.hold(short_address, bank, locations);
+    }
+
+    pub fn forget_memory_banks24(&self, short_address: u8) {
+        self.inner.lock().unwrap().banks24.forget(short_address);
+    }
+
     pub fn sent_frames24(&self) -> Vec<[u8; 3]> {
         self.inner.lock().unwrap().sent_frames24.clone()
     }
@@ -347,6 +359,14 @@ const DTR_QUERY_OPCODES: [u16; 3] = [0x98, 0x9C, 0x9D];
 fn note_own_transmission(g: &mut MockInner) {
     g.captures_between_last_two_tx = Some(std::mem::take(&mut g.captures_before_next_tx));
     g.wire.note_own_forward();
+}
+
+fn scripted_answer24(g: &mut MockInner, frame: [u8; 3]) -> TransferOutcome {
+    let scripted = g.frame24_answers.get(&frame).copied();
+    scripted
+        .or_else(|| g.responses.pop_front())
+        .or(g.persistent_response)
+        .map_or(TransferOutcome::NoAnswer, TransferOutcome::Answer)
 }
 
 fn report_own_frame24(g: &mut MockInner, outcome: TransferOutcome) {
@@ -558,18 +578,11 @@ impl DaliTransport for MockDaliTransport {
             return Ok(outcome);
         }
         g.wire.report_own_forward24();
+        let banked = g.banks24.hear(frame);
         if !expects_backward {
             return Ok(TransferOutcome::NoAnswer);
         }
-        if let Some(answer) = g.frame24_answers.get(&frame) {
-            return Ok(TransferOutcome::Answer(*answer));
-        }
-        let answer = g
-            .responses
-            .pop_front()
-            .or(g.persistent_response)
-            .map_or(TransferOutcome::NoAnswer, TransferOutcome::Answer);
-        Ok(answer)
+        Ok(banked.unwrap_or_else(|| scripted_answer24(&mut g, frame)))
     }
 
     fn supports_frame24(&self) -> bool {

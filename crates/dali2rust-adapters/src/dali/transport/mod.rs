@@ -1,3 +1,4 @@
+pub mod control_device_banks;
 pub mod mock;
 
 #[cfg(not(target_os = "espidf"))]
