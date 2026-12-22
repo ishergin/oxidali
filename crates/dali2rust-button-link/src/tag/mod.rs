@@ -155,6 +155,7 @@ impl Letter {
     const NONE: Self = Self { opcode: 0, length: 0, number: 0 };
 }
 
+#[derive(Debug)]
 pub struct Tag<B, const PROVISION: bool> {
     pub bus: B,
     phase: Phase,
@@ -247,6 +248,10 @@ impl<B, const PROVISION: bool> Tag<B, PROVISION> {
     #[must_use]
     pub fn is_pending(&self) -> bool {
         self.phase != Phase::Off
+    }
+
+    pub fn bus_mut(&mut self) -> &mut B {
+        &mut self.bus
     }
 
     #[must_use]

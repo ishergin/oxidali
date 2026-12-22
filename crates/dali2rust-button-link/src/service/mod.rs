@@ -83,6 +83,7 @@ struct Exchange {
     lights: Option<[u8; KEYS]>,
 }
 
+#[derive(Debug)]
 pub struct Service {
     pub journals: Journals,
     page: Option<Page>,

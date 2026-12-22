@@ -11,6 +11,7 @@ const STEPS_PER_PASS: usize = 4;
 const STEP_US: Micros = 100;
 const OFFER_RETRY_US: Micros = 1_000;
 
+#[derive(Debug)]
 pub struct TagService<B, const PROVISION: bool> {
     pub tag: Tag<B, PROVISION>,
     settings_storing: bool,
