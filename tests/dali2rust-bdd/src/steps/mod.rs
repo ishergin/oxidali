@@ -2,6 +2,7 @@ use serde_json::Value;
 
 use crate::DaliWorld;
 
+pub mod button_controller_steps;
 pub mod button_phone_steps;
 mod button_plan;
 pub mod button_steps;

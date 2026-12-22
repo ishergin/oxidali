@@ -14,14 +14,17 @@ use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::{
     build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, DisplayPanel, HttpTestPorts,
     PollerConfig, RecordingPanel,
-    StaticAsset,
+    StaticAsset, WsHub,
 };
+use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
+use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::{wait_for_tcp_ready, MockNetworkLink};
 use dali2rust_adapters::http::host::HostServer;
 
+pub mod button_wire;
 pub mod steps;
 pub mod ws_client;
 
@@ -80,6 +83,7 @@ pub struct DaliWorld {
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
     pub button: Option<steps::button_steps::ButtonRig>,
+    pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
     pub keypads: Vec<steps::keypad_steps::Keypad>,
     last_request_elapsed: Option<Duration>,
 }
@@ -126,6 +130,7 @@ impl DaliWorld {
             peer: None,
             cluster: None,
             button: None,
+            button_wire: None,
             keypads: Vec::new(),
         };
         world.start_test_server();
@@ -141,15 +146,10 @@ impl DaliWorld {
         self.server_port = server.port();
 
         let stop = self.stop.clone();
-        let (router, ws_hub, runtime) = build_http_test_stack(
-            "0.1.0-test",
-            self.dali_mock.clone(),
-            bus_config,
-            runtime_config,
-            self.persistence_slices_api(),
-            WEB_TEST_ASSETS,
-            self.test_ports(),
-        );
+        let (router, ws_hub, runtime) = match self.button_wire.clone() {
+            Some(wire) => self.compose(wire, bus_config, runtime_config),
+            None => self.compose(self.dali_mock.clone(), bus_config, runtime_config),
+        };
         self._runtime = Some(runtime);
         let router = Arc::new(router);
 
@@ -158,6 +158,23 @@ impl DaliWorld {
         }));
 
         wait_for_tcp_ready(self.server_port, Duration::from_secs(2));
+    }
+
+    fn compose<T: DaliTransport + Send + 'static>(
+        &mut self,
+        transport: Arc<Mutex<T>>,
+        bus_config: BusConfig,
+        runtime_config: DaliRuntimeConfig,
+    ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
+        build_http_test_stack(
+            "0.1.0-test",
+            transport,
+            bus_config,
+            runtime_config,
+            self.persistence_slices_api(),
+            WEB_TEST_ASSETS,
+            self.test_ports(),
+        )
     }
 
     pub fn peer(&self) -> &dali2rust_test_support::FakePeerController {
@@ -175,11 +192,27 @@ impl DaliWorld {
     }
 
     fn reset_mock_transport(&mut self) {
+        if let Some(wire) = &self.button_wire {
+            wire.lock().expect("the button bus").meet_new_controller();
+        }
         let mock = MockDaliTransport::new();
         self.keypads.iter().for_each(|keypad| keypad.answer_on(&mock));
         self.mock_unblock_flag = mock.get_unblock_flag();
         self.mock_held_send = mock.held_send();
         self.dali_mock = Arc::new(Mutex::new(mock));
+    }
+
+    pub fn stop_server(&mut self) {
+        for client in &mut self.ws_clients {
+            client.close();
+        }
+        self.ws_clients.clear();
+        self.release_held_send();
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(h) = self.server_thread.take() {
+            let _ = h.join();
+        }
+        self._runtime = None;
     }
 
     pub fn restart_server_with_config(&mut self, bus_config: BusConfig) {
@@ -191,18 +224,8 @@ impl DaliWorld {
         bus_config: BusConfig,
         runtime_config: DaliRuntimeConfig,
     ) {
-        for client in &mut self.ws_clients {
-            client.close();
-        }
-        self.ws_clients.clear();
-        self.release_held_send();
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(h) = self.server_thread.take() {
-            let _ = h.join();
-        }
-
+        self.stop_server();
         self.stop = Arc::new(AtomicBool::new(false));
-        self._runtime = None;
         self.runtime_config = runtime_config;
         self.reset_mock_transport();
         self.launch_server(bus_config, runtime_config);
@@ -448,15 +471,7 @@ impl DaliWorld {
 
 impl Drop for DaliWorld {
     fn drop(&mut self) {
-        for client in &mut self.ws_clients {
-            client.close();
-        }
-        self.ws_clients.clear();
-        self.release_held_send();
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(h) = self.server_thread.take() {
-            let _ = h.join();
-        }
+        self.stop_server();
         if let Some(h) = self.background_handle.take() {
             let _ = h.join();
         }

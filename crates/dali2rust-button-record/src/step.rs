@@ -179,6 +179,15 @@ impl Step {
         }
     }
 
+    #[must_use]
+    pub const fn is_relative(&self) -> bool {
+        matches!(
+            self,
+            Self::Up(_) | Self::Down(_) | Self::DimAlternate(_) | Self::StepUp(_) | Self::StepDown(_)
+                | Self::StopFading(_) | Self::Warmer(_) | Self::Cooler(_) | Self::HueForward(_) | Self::HueBack(_)
+        )
+    }
+
     // IEC 62386-102 Table 15
     #[must_use]
     pub const fn leaves_on(&self) -> Option<bool> {
