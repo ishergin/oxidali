@@ -244,7 +244,12 @@ impl SettingsWriter {
     }
 
     pub fn action(&mut self, action: &NewAction<'_>) -> Result<(), RecordError> {
-        self.used += action.write(&mut self.bytes[self.used..]).ok_or(RecordError::Full)?;
+        let room = &mut self.bytes[self.used..];
+        let Some(written) = action.write(room) else {
+            room.fill(0);
+            return Err(RecordError::Full);
+        };
+        self.used += written;
         self.actions += 1;
         Ok(())
     }

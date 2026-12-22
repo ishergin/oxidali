@@ -62,7 +62,7 @@ The format is defined once, in `crates/dali2rust-button-record`, which the butto
 
 Gestures in order: released, pressed, short, double, long start, long repeat, long stop, free, stuck. For an encoder instance the code is a turn: clockwise, counter-clockwise, and the same two with the push held.
 
-A step is a verb, a target where the verb needs one, and an operand: off, maximum, minimum, last active level, up, down, up and down in turn, step up, step down, on and step up, step down and off, stop fading, warmer, cooler, hue forward, hue back, level, scene, colour temperature, RGB colour, pause up to 60 s, a raw 16-bit or 24-bit frame sent once or twice. A raw frame that would take short addresses away or silence the bus is refused. A colour and a level of one target in a row become one change of the lamp.
+A step is a verb, a target where the verb needs one, and an operand: off, maximum, minimum, last active level, up, down, up and down in turn, step up, step down, on and step up, step down and off, stop fading, warmer, cooler, hue forward, hue back, level, scene, colour temperature, RGB colour, pause up to 60 s, a raw 16-bit or 24-bit frame sent once or twice. A raw frame that would take short addresses away or silence the bus is refused. A colour and a level of one target in a row, in either order, become one change of the lamp; a colour after "last active level" is activated before the lamp is switched on. A list that reaches a pause ends there when a newer press of the same key waits.
 
 A change of port mode gives the instances their factory variables.
 
@@ -95,7 +95,7 @@ python3 package.py /tmp/db4b/db4b-device.elf --firmware 1.1 --hardware 4.1-4.1 -
 
 A key with a mapped action sends its event first and then asks the controllers' device group `QUERY APPLICATION CONTROLLER ENABLED` at priority 5. Any answer, a violating one included, leaves the action to the controller. Two silences in a row run the action. A window that a foreign frame took is not a silence. A held key and a continuous turn ask once and keep the verdict until the release or the pause. Without a group in the record the button asks nobody and always acts.
 
-The question to the lamps and the first command form one transaction. A group is asked `QUERY LAMP POWER ON`; its silence is followed by `QUERY CONTROL GEAR PRESENT`, and a second silence leaves the decision to the button's own last action. One lamp is asked `QUERY ACTUAL LEVEL`. The rest of a list goes frame by frame, with events and answers in between.
+The question to the lamps and the first command form one transaction, except a command longer than 7 frames, which is every RGB colour: it is a transaction of its own. A foreign forward frame inside a transaction starts it over. A group is asked `QUERY LAMP POWER ON`; its silence is followed by `QUERY CONTROL GEAR PRESENT`, and a second silence leaves the decision to the button's own last action: the lamps are taken to be as the list that ran last left them, and a list that only dims leaves them as they were. One lamp is asked `QUERY ACTUAL LEVEL`. The rest of a list goes frame by frame, with events and answers in between.
 
 `DISABLE APPLICATION CONTROLLER` turns all of it off, and the button only sends events.
 

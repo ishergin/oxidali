@@ -123,6 +123,10 @@ impl Outbox {
         self.step += 1;
     }
 
+    pub fn interrupted(&mut self) {
+        self.step = 0;
+    }
+
     // IEC 62386-101 §9.2
     pub fn retry(&mut self, now: Micros) {
         self.step = 0;

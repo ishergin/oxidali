@@ -1,4 +1,4 @@
-use dali2rust_button_record::{Step, Target};
+use dali2rust_button_record::{Action, Step, Target};
 
 use crate::frame::{Reply, FORWARD_16, FORWARD_24};
 
@@ -30,7 +30,7 @@ const SET_TEMPORARY_RGB: u8 = 0xEB;
 const SET_TEMPORARY_WAF: u8 = 0xEC;
 
 const REMEMBERED_TARGETS: usize = 8;
-const UNIT_FRAMES: usize = 12;
+const UNIT_FRAMES: usize = 13;
 
 pub const HUES: u8 = 192;
 const SECTOR: u8 = 32;
@@ -164,6 +164,12 @@ impl Unit {
         }
         self
     }
+
+    fn then_last_active(mut self, target: Target) -> Self {
+        self.extend(&[to(target, GO_TO_LAST_ACTIVE)]);
+        self.steps = 2;
+        self
+    }
 }
 
 fn dtr(register: u8, value: u8) -> u16 {
@@ -214,8 +220,32 @@ const fn hue_colour(hue: u8) -> [u8; 3] {
     }
 }
 
+const fn sets_colour(step: &Step) -> bool {
+    matches!(step, Step::Temperature(..) | Step::Colour(..) | Step::HueForward(_) | Step::HueBack(_))
+}
+
+#[must_use]
+pub fn left_on(action: &Action<'_>, asked: Target, lit: bool) -> Option<bool> {
+    let steps = || action.steps(lit).filter(|step| step.target().is_some());
+    let decides = |step: &Step| step.target() == Some(asked) && !step.is_relative() && !sets_colour(step);
+    match steps().filter(decides).last() {
+        Some(step) => Some(step.leaves_on().unwrap_or(!lit)),
+        None if steps().any(|step| step.is_relative()) => None,
+        None => Some(!lit),
+    }
+}
+
 #[must_use]
 pub fn unit(step: Step, next: Option<Step>, course: Course) -> Unit {
+    let colour = next.filter(|next| sets_colour(next) && next.target() == step.target());
+    match (step, colour) {
+        (Step::Level(..), Some(colour)) => single(colour, Some(step), course),
+        (Step::LastActive(target), Some(colour)) => single(colour, None, course).then_last_active(target),
+        _ => single(step, next, course),
+    }
+}
+
+fn single(step: Step, next: Option<Step>, course: Course) -> Unit {
     match step {
         Step::Temperature(target, mirek) => temperature(target, mirek, next),
         Step::Colour(target, channels) => colour(target, channels, next),

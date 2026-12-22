@@ -236,3 +236,15 @@ fn crc16_matches_both_vectors_of_the_standard() {
     assert_eq!(crc16(&[0x1A, 0x2B, 0x3C, 0x4D]), 0x01A6);
     assert_eq!(crc16(&[0x12, 0x34, 0x56, 0x78]), 0x107B);
 }
+
+#[test]
+fn an_action_without_room_leaves_the_record_valid() {
+    let steps = [Step::Colour(GROUP, [1, 2, 3]); MAX_STEPS];
+    let long = |instance| NewAction { condition: Condition::Lamp(GROUP), lit: &steps, dark: &steps, ..toggle(instance, Gesture::Pressed) };
+    let mut writer = SettingsWriter::new(PortMode::FourKeys);
+    writer.action(&long(0)).expect("room");
+    writer.action(&long(1)).expect("room");
+    assert_eq!(writer.action(&long(2)), Err(RecordError::Full));
+    writer.action(&toggle(2, Gesture::Short)).expect("room for a short one");
+    assert!(writer.finish().is_ok());
+}

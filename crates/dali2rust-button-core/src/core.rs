@@ -5,7 +5,7 @@ use crate::button::{event_code, passes, Gesture, Key, KeyEvent};
 use crate::device::{Device, Effects, Inputs};
 use crate::encoder::Encoder;
 use crate::event::{event_frame, power_notification_frame};
-use crate::frame::{Received, Reply, FORWARD_24};
+use crate::frame::{Received, Reply, FORWARD_16, FORWARD_24};
 use crate::governor::Governor;
 use crate::outbox::{Outbox, Outcome, Transmit, Work, TRANSACTION_PRIORITY};
 use crate::run::Runner;
@@ -129,6 +129,10 @@ impl Core {
         let transfer = self.update.receive(frame, self.device.variables.address, &self.device.identity);
         if transfer != Reply::None {
             return transfer;
+        }
+        if frame.bits >= FORWARD_16 {
+            self.runner.interrupted(frame.end);
+            self.outbox.interrupted();
         }
         let inputs = self.inputs_state();
         let reply = self.device.receive(frame, &inputs, entropy);
@@ -371,7 +375,7 @@ impl Core {
             let blink = if (now / IDENTIFY_HALF_PERIOD) & 1 == 0 { u8::MAX } else { 0 };
             wanted[key_of(mode, index)] = if self.device.is_identifying() { blink } else { shown };
         }
-        self.governor.grant(wanted, !self.outbox.is_empty() || !self.runner.is_empty())
+        self.governor.grant(wanted, !self.outbox.is_empty() || self.runner.wants_the_line(now))
     }
 
     pub fn offer_settings(&mut self, bytes: &[u8; SETTINGS_BYTES], now: Micros) -> bool {

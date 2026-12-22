@@ -86,7 +86,7 @@ static void fetch_next(Board *b, uint32_t now) {
 }
 
 static void refresh_next(Board *b, uint32_t now) {
-    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM) fetch_next(b, now);
+    if (b->tx.state == TX_IDLE || b->tx.state == TX_ARM || b->tx.state == TX_RECHARGE) fetch_next(b, now);
 }
 
 static void report_outcome(Board *b, uint32_t now, bool sent, int32_t answer) {
