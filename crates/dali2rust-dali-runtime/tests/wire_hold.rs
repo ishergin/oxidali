@@ -8,7 +8,7 @@ use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusSubscrib
 use dali2rust_contracts::msg::{
     BusCommandPayload, Dali103ArbitrationProbeCommand, Dali103ButtonStatusReadCommand, Dali103CommissionCommand, Dali103PowerNotificationCommand, Dali103TestFrameCommand, Dali103ScanCommand, DaliBusHealthProbeCommand, DaliCommandPayload, DaliProgramGroupMembershipCommand, DaliProgramTarget, ErrorCode,
     DaliSetTargetStateCommand, DaliStopFadeCommand, DaliTargetScope, DaliWriteAttributesCommand, GroupMembershipAction,
-    LightSetpoint, OperationWorkerSignal, Origin, PowerState,
+    LightSetpoint, OperationWorkerSignal, Origin, PowerState, ProbeAudience,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_dali_runtime::runtime::executor::PROGRAM_VERIFY_REPAIRS;
@@ -263,7 +263,7 @@ fn another_controller_s_quiescent_mode_stops_our_own_commissioning_at_its_next_u
 // IEC 62386-103 §9.9.3
 #[test]
 fn a_held_arbitration_probe_is_not_a_failed_probe() {
-    let probe = Dali103ArbitrationProbeCommand { registry_adapter_id: 0 };
+    let probe = Dali103ArbitrationProbeCommand { registry_adapter_id: 0, audience: ProbeAudience::Segment };
     let worker_done = DaliBusHealthProbeCommand { registry_adapter_id: 0, query_power_failure: false };
     let commands = vec![probe.into(), worker_done.into()];
     let (transport, _, counters) =

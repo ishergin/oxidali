@@ -5,6 +5,8 @@ use dali2rust_domain::dali::dev103::event::{type_event, ButtonEvent, OccupancyEv
 use dali2rust_domain::dali::dev103::FeedbackOpcodeMap;
 use serde::Serialize;
 
+use super::button_settings::ButtonSettingsDto;
+
 #[derive(Clone, Debug, Serialize)]
 pub struct InputDeviceSummaryDto {
     pub adapter_id: u8,
@@ -206,7 +208,7 @@ const fn button_pause_name(pause: ButtonPause) -> &'static str {
     }
 }
 
-const fn port_mode_name(mode: ButtonPortMode) -> &'static str {
+pub(super) const fn port_mode_name(mode: ButtonPortMode) -> &'static str {
     match mode {
         ButtonPortMode::FourKeys => "four_keys",
         ButtonPortMode::EncoderAndTwoKeys => "encoder_and_two_keys",
@@ -262,6 +264,7 @@ pub trait InputDeviceHttpState: Send + Sync {
     fn list(&self, adapter_id: u8) -> Vec<InputDeviceSummaryDto>;
     fn detail(&self, adapter_id: u8, short_address: u8) -> Option<InputDeviceDto>;
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto>;
+    fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto>;
     fn revision(&self) -> u32;
 }
 

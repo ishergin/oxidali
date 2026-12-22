@@ -5,13 +5,8 @@ use crate::msg::{
     FixedText64, FixedText96, LightSetpoint, RuntimeObservation, RuntimeSource, StatusFlags,
 };
 
-pub(crate) fn worst_rule_chunk(
-) -> crate::msg::FixedItems<u8, { crate::msg::commands::RULE_SOURCE_CHUNK_BYTES }> {
-    let mut bytes = crate::msg::FixedItems::new();
-    for _ in 0..crate::msg::commands::RULE_SOURCE_CHUNK_BYTES {
-        let _ = bytes.push(u8::MAX);
-    }
-    bytes
+pub(crate) fn worst_bytes<const N: usize>() -> crate::msg::FixedItems<u8, N> {
+    core::iter::repeat_n(u8::MAX, N).collect()
 }
 
 pub(crate) fn worst_text60() -> crate::msg::FixedText60 {

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_64, AdapterSettingsChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, GroupChangedEvent,
+    fixed_text_64, AdapterSettingsChangedEvent, ButtonPortModeChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, GroupChangedEvent,
     GroupMatrixChangedEvent, HclScheduleChangedEvent, HomeAssistantSettingsChangedEvent,
     InputDeviceChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
     RuntimeStateChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
@@ -132,8 +132,28 @@ pub(crate) fn publish_unbound_lamps(
     }
 }
 
-pub const REGISTRY_REQUIRED_EVENTS: &[&str] =
-    &["OperationWorkerSignalEvent", "RegistrySliceReloadedEvent", "ClusterLampsCommittedEvent"];
+pub const REGISTRY_REQUIRED_EVENTS: &[&str] = &[
+    "OperationWorkerSignalEvent",
+    "RegistrySliceReloadedEvent",
+    "ClusterLampsCommittedEvent",
+    "ButtonPortModeChangedEvent",
+];
+
+pub(crate) fn publish_button_port_mode_changed(
+    publisher: &BusPublisher,
+    correlation_id: u64,
+    (registry_adapter_id, short_address): (u8, u8),
+) {
+    let changed = ButtonPortModeChangedEvent { registry_adapter_id, short_address };
+    dali2rust_bus::publish_required(
+        publisher,
+        BusChannel::Events,
+        registry_event_frame(correlation_id, u16::from(registry_adapter_id), changed),
+        &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
+        dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
+        "button-port-mode",
+    );
+}
 
 pub(crate) fn publish_config_write_signal(
     publisher: &BusPublisher,

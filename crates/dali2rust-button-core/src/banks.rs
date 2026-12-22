@@ -97,9 +97,12 @@ impl SettingsBank {
         })
     }
 
-    pub fn write(&mut self, location: u8, value: u8) -> BankWrite {
+    pub fn write(&mut self, active: &Settings, location: u8, value: u8) -> BankWrite {
         if location == LOCK_AT {
             self.lock = value;
+            if !self.is_unlocked() {
+                self.discard(active);
+            }
             return BankWrite::Stored;
         }
         if !self.is_unlocked() {
@@ -127,13 +130,18 @@ impl SettingsBank {
     }
 
     pub fn applied(&mut self, settings: &Settings) {
-        self.staged = *settings.bytes();
-        self.stage = Stage::Applied;
+        self.discard(settings);
         self.generation = self.generation.wrapping_add(1);
     }
 
-    pub fn relock(&mut self) {
+    pub fn relock(&mut self, active: &Settings) {
         self.lock = LOCKED;
+        self.discard(active);
+    }
+
+    fn discard(&mut self, active: &Settings) {
+        self.staged = *active.bytes();
+        self.stage = Stage::Applied;
     }
 }
 
@@ -163,18 +171,18 @@ mod tests {
     #[test]
     fn a_locked_bank_refuses_everything_but_its_lock() {
         let mut bank = bank();
-        assert_eq!(bank.write(MODE_AT, 1), BankWrite::Refused);
-        assert_eq!(bank.write(LOCK_AT, UNLOCKED), BankWrite::Stored);
-        assert_eq!(bank.write(MODE_AT, 1), BankWrite::Stored);
+        assert_eq!(bank.write(&Settings::DEFAULT, MODE_AT, 1), BankWrite::Refused);
+        assert_eq!(bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED), BankWrite::Stored);
+        assert_eq!(bank.write(&Settings::DEFAULT, MODE_AT, 1), BankWrite::Stored);
     }
 
     #[test]
     fn a_commit_hands_over_valid_settings_once_and_counts_a_generation() {
         let mut bank = bank();
-        bank.write(LOCK_AT, UNLOCKED);
-        bank.write(MODE_AT, 1);
+        bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED);
+        bank.write(&Settings::DEFAULT, MODE_AT, 1);
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(1));
-        assert_eq!(bank.write(COMMIT_AT, COMMIT), BankWrite::Commit);
+        assert_eq!(bank.write(&Settings::DEFAULT, COMMIT_AT, COMMIT), BankWrite::Commit);
         assert!(bank.commit().is_some_and(|settings| settings.port_mode().has_encoder()));
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(0));
         assert_eq!(bank.generation, 8);
@@ -183,12 +191,37 @@ mod tests {
     #[test]
     fn an_invalid_commit_changes_nothing_and_says_so() {
         let mut bank = bank();
-        bank.write(LOCK_AT, UNLOCKED);
-        bank.write(GROUP_AT, 32);
-        assert_eq!(bank.write(COMMIT_AT, COMMIT), BankWrite::Commit);
+        bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED);
+        bank.write(&Settings::DEFAULT, GROUP_AT, 32);
+        assert_eq!(bank.write(&Settings::DEFAULT, COMMIT_AT, COMMIT), BankWrite::Commit);
         assert_eq!(bank.commit(), None);
         assert_eq!(bank.read(&Settings::DEFAULT, COMMIT_AT), Some(2));
         assert_eq!(bank.generation, 7);
+    }
+
+    #[test]
+    fn closing_the_lock_discards_what_was_staged_or_refused() {
+        for (at, value, commits) in [(MODE_AT, 1, false), (GROUP_AT, 32, true)] {
+            let mut bank = bank();
+            bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED);
+            bank.write(&Settings::DEFAULT, at, value);
+            assert!(!commits || bank.commit().is_none());
+            assert_ne!(bank.read(&Settings::DEFAULT, STATE_AT), Some(0));
+            bank.write(&Settings::DEFAULT, LOCK_AT, LOCKED);
+            assert_eq!(bank.read(&Settings::DEFAULT, STATE_AT), Some(0));
+            assert_eq!(bank.read(&Settings::DEFAULT, at), Some(Settings::DEFAULT.bytes()[usize::from(at - SETTINGS_AT)]));
+            assert_eq!(bank.generation, 7);
+        }
+    }
+
+    #[test]
+    fn opening_the_lock_again_keeps_what_was_staged() {
+        let mut bank = bank();
+        bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED);
+        bank.write(&Settings::DEFAULT, MODE_AT, 1);
+        bank.write(&Settings::DEFAULT, LOCK_AT, UNLOCKED);
+        assert_eq!(bank.read(&Settings::DEFAULT, MODE_AT), Some(1));
+        assert_eq!(bank.read(&Settings::DEFAULT, STATE_AT), Some(1));
     }
 
     #[test]

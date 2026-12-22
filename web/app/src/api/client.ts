@@ -2,6 +2,8 @@ import { signal } from '@preact/signals'
 
 import { subscribe as subscribeWs } from './ws'
 import type {
+  ButtonRecord,
+  ButtonSettings,
   InputButton,
   InputDeviceDetail,
   InputDeviceList,
@@ -250,6 +252,14 @@ export const api = {
     get<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`),
   inputButton: (a: number, short: number) =>
     get<InputButton>(`/adapters/${a}/input-devices/${short}/button`),
+  buttonSettings: (a: number, short: number) =>
+    get<ButtonSettings>(`/adapters/${a}/input-devices/${short}/button/settings`),
+  refreshButtonSettings: (a: number, short: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings/refresh`, {}),
+  saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord }) =>
+    put<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings`, body),
+  setUpInputEvents: (a: number, short: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/events/setup`, {}),
   patchInputDevice: (a: number, short: number, body: Record<string, unknown>) =>
     patch<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`, body),
   forgetInputDevice: (a: number, short: number) =>

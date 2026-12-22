@@ -17,7 +17,7 @@ use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::registry::{ButtonWatchReadPort, OperationReadPort, PollTargetView, PollerReadPort, PollerSettingsView};
 
 use super::button_watch::{
-    ask_a_button, give_up_a_lost_question, note_button_answer, note_no_answer, observe_buttons, ButtonWatch,
+    ask_a_button, give_up_a_lost_question, note_button_answer, note_no_answer, note_settings_read, observe_buttons, ButtonWatch,
 };
 use super::power_cycle::{short_bit, PollerConfig, PowerCycleWatch};
 use super::settle::settle_shorts;
@@ -740,12 +740,20 @@ dali2rust_contracts::dispatch_bus_events! {
     DaliAttributeReadOutcomesEvent(body) => complete_read(state, deps, corr, body),
     DaliBusHealthProbedEvent(body) => record_health_probe(state, deps, corr, body),
     DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, body),
-    Dali103ButtonReadEvent(body) => state.buttons.found_by_a_scan(body, Instant::now()),
+    Dali103ButtonReadEvent(body) => state.buttons.found_by_a_scan(body, deps.config.buttons, Instant::now()),
     Dali103ButtonStatusReadEvent(body) => hear_a_button(state, deps, corr, body),
+    Dali103ButtonSettingsReadEvent(_body) => {
+        let asked_at = note_settings_read(&mut state.buttons, deps, corr);
+        charge_a_button_question(state, corr, asked_at);
+    },
 }
 
 fn hear_a_button(state: &mut PollerState, deps: &PollerWiring, corr: u64, body: &Dali103ButtonStatusReadEvent) {
     let asked_at = note_button_answer(&mut state.buttons, deps, corr, body);
+    charge_a_button_question(state, corr, asked_at);
+}
+
+fn charge_a_button_question(state: &mut PollerState, corr: u64, asked_at: Option<Instant>) {
     if let Some(at) = asked_at.or_else(|| take_tombstone(state, corr).map(|late| late.published_at)) {
         charge_wire_time(state, at.elapsed());
     }

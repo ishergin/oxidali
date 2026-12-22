@@ -324,7 +324,8 @@ class ForeignMaster:
     def _forward_counts(self):
         try:
             phy = self.api.diagnostics()["phy_sniffer"]
-            return {16: int(phy["forward16"]), 24: int(phy["forward24"])}
+            return {16: int(phy["forward16"]), 24: int(phy["forward24"]),
+                    32: int(phy.get("forward32", 0))}
         except Exception:
             return None
 

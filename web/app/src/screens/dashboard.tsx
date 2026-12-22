@@ -46,7 +46,7 @@ export function Dashboard() {
   const wire = diag.dali_wire
   const bus = busHealth(wire, { enabled: a.enabled })
   const frames = wire.frames_sent_by_priority.reduce((x, y) => x + y, 0)
-  const foreign = diag.phy_sniffer.forward16 + diag.phy_sniffer.forward24
+  const foreign = diag.phy_sniffer.forward16 + diag.phy_sniffer.forward24 + diag.phy_sniffer.forward32
   const measured = busLoadMeasured(diag)
 
   const discover = async () => {

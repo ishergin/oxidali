@@ -192,6 +192,19 @@ pub struct PersistableRedundancySettingsSlice {
     pub boot_listen_ms: u32,
     pub peer_device_short_address: Option<u8>,
     pub peer_url: String,
+    pub confirmed_groups: Vec<PersistableControllersGroup>,
+    pub joined_groups: u32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct RedundancySettingsBeforeConfirmedGroupsSlice {
+    pub enabled: bool,
+    pub standby_role: bool,
+    pub probe_interval_ms: u32,
+    pub takeover_after_missed: u8,
+    pub boot_listen_ms: u32,
+    pub peer_device_short_address: Option<u8>,
+    pub peer_url: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
@@ -260,9 +273,25 @@ pub struct PersistableControllersGroup {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonSettings {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub generation: u16,
+    pub read_at_ms: u64,
+    pub record: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonsWithoutSettings {
+    pub buttons: Vec<PersistableButton>,
+    pub controllers_groups: Vec<PersistableControllersGroup>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableButtonsSlice {
     pub buttons: Vec<PersistableButton>,
     pub controllers_groups: Vec<PersistableControllersGroup>,
+    pub settings: Vec<PersistableButtonSettings>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,7 @@
 pub mod bounded;
 pub mod cluster;
 pub mod commands;
+pub mod device_firmware;
 pub mod envelopes;
 pub mod errors;
 pub mod events;
@@ -25,11 +26,15 @@ pub use cluster::{
     ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField, GroupPresence,
 };
 pub use commands::{
-    MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+    ButtonSettingsChunk, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
     CONTROLLER_PASSIVE, LAMP_NOT_SHARED,
+};
+pub use device_firmware::{
+    DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwarePauseCause,
+    FirmwareSessionAction,
 };
 pub use envelopes::{BusEnvelope, CommandEnvelope, ConfirmationEnvelope, EventEnvelope};
 pub use errors::{CompactErrorPayload, ErrorCode, ErrorPayload};
@@ -44,7 +49,7 @@ pub use kinds::{
     MemoryBankReadPreset,
     CommissioningStep, IdentifyMechanism, InitialiseScope, InputDeviceLifecycleKind,
     InputEventKind, ManualConfigSource, MessageKind, ObservedFrameWidth, ObservedKind,
-    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, RuntimeSource,
+    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, ProbeAudience, RuntimeSource,
 };
 pub use state::{
     ButtonIdentity, ButtonPresence, ButtonReadout, CapabilityFlags, ColorValue, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, FailureStatus, Level,
@@ -54,7 +59,9 @@ pub use state::{
 pub use wire::{DaliCommandPayload, DaliConfirmationPayload, DaliEventPayload};
 
 pub use commands::{
-    Dali103ApplicationControllerSetCommand, Dali103ButtonStatusReadCommand, Dali103ManualConfigSetCommand,
+    Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
+    Dali103ButtonSettingsWriteCommand, Dali103ButtonStatusReadCommand, Dali103EventSetupCommand, Dali103ManualConfigSetCommand,
+    Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand,
     Dali103CommissionCommand, Dali103FeedbackConfigureCommand, Dali103FeedbackDriveCommand,
     Dali103IdentifyCommand, Dali103InstanceActionCommand, Dali103InstanceConfigureCommand,
     FeedbackPatchField, InstancePatchField,
@@ -153,8 +160,11 @@ pub use events::{
     BusHealthVerdict, BusUnitIdentificationObservedEvent, BusUnitNvmObservedEvent,
     BusUnitQuiescenceObservedEvent, DaliLevelTransitionAppliedEvent,
     Dali103ApplicationControlObservedEvent,
-    ButtonPresenceChangedEvent, ButtonWatchChangedEvent,
-    Dali103ButtonReadEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent, Dali103ManualConfigReadEvent,
+    ButtonPortModeChangedEvent, ButtonPresenceChangedEvent, ButtonWatchChangedEvent,
+    Dali103ControllersGroupAnsweredEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent,
+    Dali103ButtonSettingsReadEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
+    Dali103ManualConfigReadEvent,
+    Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
     Dali103InstanceConfiguredEvent,
     Dali103ScanProgressEvent,

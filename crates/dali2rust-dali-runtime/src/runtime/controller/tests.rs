@@ -3,6 +3,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::commands::{ExtendedCommand, SpecialCommand, StandardCommand};
 use dali2rust_domain::dali::types::DaliAddress;
+use dali2rust_platform::dali::{Frame24Error, Frame32Error};
 use crate::runtime::executor::test_helpers::shared::{assert_script_consumed, priorities_of};
 use dali2rust_test_support::{AdvancingClock, StoppedClock};
 use std::time::Instant;
@@ -844,6 +845,12 @@ fn background_yield_fits_inside_the_confirmation_timeout() {
 fn the_yield_budget_covers_a_settle_plus_an_unanswered_exchange() {
     let worst_settle_ms = u64::from(DaliPriority::PeriodicQuery.min_settle_us()) / 1000;
     assert!(MAX_SETTLE_MS >= worst_settle_ms);
+}
+
+#[test]
+fn the_yield_budget_covers_a_thirty_two_bit_query_nobody_answers() {
+    assert_eq!(LONGEST_FRAME_US, 29_120);
+    assert_eq!(MAX_EXCHANGE_MS, 55);
 }
 
 #[test]
@@ -1719,7 +1726,7 @@ fn a_24_bit_exchange_is_offered_to_the_sniffer_tap_as_forward24() {
 
     let record = records.try_recv().expect("the tap saw our frame");
     assert_eq!(record.kind, dali2rust_platform::dali::ObservedRawFrameKind::Forward24);
-    assert_eq!(record.bytes, PROBE_24);
+    assert_eq!(record.bytes, [PROBE_24[0], PROBE_24[1], PROBE_24[2], 0]);
     assert_eq!(record.direction, dali2rust_platform::dali::FrameDirection::Tx);
 }
 
@@ -1848,6 +1855,7 @@ struct ScriptedFrame24Transport {
     inner: MockDaliTransport,
     outcomes: std::collections::VecDeque<TransferOutcome>,
     sent: Vec<[u8; 3]>,
+    sent32: Vec<[u8; 4]>,
     settle_ticks: Option<u16>,
     captured_before: Vec<usize>,
 }
@@ -1858,6 +1866,7 @@ impl ScriptedFrame24Transport {
             inner: MockDaliTransport::new(),
             outcomes: outcomes.iter().copied().collect(),
             sent: Vec::new(),
+            sent32: Vec::new(),
             settle_ticks,
             captured_before: Vec::new(),
         }
@@ -1895,12 +1904,26 @@ impl DaliTransport for ScriptedFrame24Transport {
         true
     }
 
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        _expects_backward: bool,
+        _min_idle_us: u32,
+    ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
+        self.sent32.push(frame);
+        Ok(self.outcomes.pop_front().unwrap_or(TransferOutcome::NoAnswer))
+    }
+
+    fn supports_frame32(&self) -> bool {
+        true
+    }
+
     fn last_tx_settle_ticks(&self) -> Option<u16> {
         self.settle_ticks
     }
 
     fn captures_between_last_two_tx(&self) -> Option<u32> {
-        let last = self.sent.len().checked_sub(1)?;
+        let last = (self.sent.len() + self.sent32.len()).checked_sub(1)?;
         Some(u32::from(self.captured_before.contains(&last)))
     }
 }
@@ -1980,6 +2003,52 @@ fn a_24_bit_send_twice_pair_split_past_the_interval_is_not_executed() {
         controller.wire_counters.send_twice_split.load(Ordering::Relaxed),
         1
     );
+}
+
+const START_32: [u8; 4] = [0x05, 0xFB, 0x00, 0x00];
+const STATUS_YES: TransferOutcome = TransferOutcome::Answer(0xFF);
+
+fn start_pair(
+    outcomes: &[TransferOutcome],
+    captured_before: &[usize],
+) -> (Result<DaliResponse, Frame32Fault>, usize) {
+    let mut scripted = ScriptedFrame24Transport::new(outcomes, None);
+    scripted.captured_before = captured_before.to_vec();
+    let transport = Arc::new(Mutex::new(scripted));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    controller.retry_policy = retry_policy(3);
+    let response = controller.send_frame32_twice(START_32, true);
+    let frames = transport.lock().unwrap().sent32.len();
+    (response, frames)
+}
+
+#[test]
+fn an_answer_to_the_second_half_proves_the_pair_whatever_was_captured_between() {
+    let quiet = TransferOutcome::NoAnswer;
+    assert_eq!(start_pair(&[quiet, STATUS_YES], &[1]), (Ok(DaliResponse::Answer(0xFF)), 2));
+    let garbled = TransferOutcome::CorruptedInWindow;
+    assert_eq!(start_pair(&[quiet, garbled], &[1]), (Ok(DaliResponse::Violation), 2));
+    assert_eq!(start_pair(&[quiet, quiet, quiet, STATUS_YES], &[1]), (Ok(DaliResponse::Answer(0xFF)), 4));
+}
+
+// IEC 62386-105 §11.3.1
+#[test]
+fn silence_after_a_repeated_pair_is_no_answer_to_the_first_one() {
+    let unproven = Err(Frame24Fault::Contended(Frame24Contention::ContendedNoAnswer));
+    assert_eq!(start_pair(&[], &[1]), (unproven, 4));
+    assert_eq!(start_pair(&[], &[]), (Ok(DaliResponse::NoAnswer), 2), "an unbroken pair's silence is an answer");
+}
+
+#[test]
+fn a_pair_that_expects_no_answer_is_judged_by_what_was_captured_between() {
+    let transport = Arc::new(Mutex::new(
+        ScriptedFrame24Transport::new(&[TransferOutcome::NoAnswer, TransferOutcome::CorruptedInWindow], None)
+            .with_a_capture_before(1),
+    ));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    controller.retry_policy = retry_policy(3);
+    assert_eq!(controller.send_frame32_twice(START_32, false), Ok(DaliResponse::NoAnswer));
+    assert_eq!(transport.lock().unwrap().sent32.len(), 4);
 }
 
 const ARMED_SHORT: u8 = 3;

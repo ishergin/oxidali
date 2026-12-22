@@ -8,6 +8,7 @@ pub enum SniffedFrame {
     Forward16(u16),
     Backward8(u8),
     Forward24([u8; 3]),
+    Forward32([u8; 4]),
     UnsupportedLength(u8),
     DecodeFailed,
 }
@@ -95,6 +96,7 @@ fn sniffed_from_decoded(dlen: u8, out: [u8; 8]) -> SniffedFrame {
         8 => SniffedFrame::Backward8(out[0]),
         16 => SniffedFrame::Forward16(((out[0] as u16) << 8) | (out[1] as u16)),
         24 => SniffedFrame::Forward24([out[0], out[1], out[2]]),
+        32 => SniffedFrame::Forward32([out[0], out[1], out[2], out[3]]),
         other => SniffedFrame::UnsupportedLength(other),
     }
 }
@@ -103,8 +105,8 @@ fn sniffed_from_decoded(dlen: u8, out: [u8; 8]) -> SniffedFrame {
 mod tests {
     use super::*;
     use crate::codec::{
-        encode_forward16_raw, encode_forward24_raw, encode_to_half_bits, merge_dominant,
-        HalfBitBuffer,
+        encode_forward16_raw, encode_forward24_raw, encode_forward32_raw, encode_to_half_bits,
+        merge_dominant, HalfBitBuffer,
     };
 
     fn halfbit_buffer_to_samples(hb: &HalfBitBuffer) -> Vec<u8> {
@@ -255,7 +257,7 @@ mod tests {
         let routed_to_interrupt = dali2rust_dali_phy::is_forward24_length(capture.sample_count);
         match frame {
             SniffedFrame::Forward24(_) => assert!(routed_to_interrupt, "on {line}"),
-            SniffedFrame::Forward16(_) | SniffedFrame::Backward8(_) => {
+            SniffedFrame::Forward16(_) | SniffedFrame::Forward32(_) | SniffedFrame::Backward8(_) => {
                 assert!(!routed_to_interrupt, "on {line}")
             }
             SniffedFrame::UnsupportedLength(_) | SniffedFrame::DecodeFailed => {}
@@ -317,6 +319,41 @@ mod tests {
         let decoded = event.decode_sniffed_with_phase();
         assert_eq!(decoded.frame, SniffedFrame::Forward16(0x82A9));
         assert_eq!(decoded.phase_ticks, 0);
+    }
+
+    #[test]
+    fn a_thirty_two_bit_capture_decodes_to_its_four_bytes() {
+        for bytes in [[0xBD, 0x01, 0x02, 0x83], [0x15, 0xFB, 0x00, 0x00], [0x00; 4], [0xFF; 4]] {
+            let capture = event_from(&halfbit_buffer_to_samples(&encode_forward32_raw(bytes)));
+            assert_eq!(capture.sample_count, dali2rust_dali_phy::FORWARD32_SAMPLE_COUNT);
+            assert_eq!(capture.decode_sniffed(), SniffedFrame::Forward32(bytes));
+        }
+    }
+
+    #[test]
+    fn a_shifted_thirty_two_bit_capture_still_decodes() {
+        let samples = halfbit_buffer_to_samples(&encode_forward32_raw([0xCB, 0x00, 0x01, 0x7E]));
+        for phase in [-2i8, -1, 1, 2] {
+            let mut shifted = vec![0u8; samples.len()];
+            copy_phase_shifted_samples(&samples, &mut shifted, phase);
+            assert_eq!(
+                event_from(&shifted).decode_sniffed(),
+                SniffedFrame::Forward32([0xCB, 0x00, 0x01, 0x7E]),
+                "phase {phase}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_frame_longer_than_thirty_two_bits_is_not_taken_for_one() {
+        let mut samples = halfbit_buffer_to_samples(&encode_forward32_raw([0x15, 0xFB, 0x00, 0x5A]));
+        let stop = samples.split_off(33);
+        samples.extend([0x0F; 8]);
+        samples.extend(stop);
+        assert!(matches!(
+            event_from(&samples).decode_sniffed(),
+            SniffedFrame::UnsupportedLength(_) | SniffedFrame::DecodeFailed
+        ));
     }
 
     #[test]

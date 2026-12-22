@@ -63,6 +63,14 @@ impl Image {
     }
 
     #[must_use]
+    pub fn is_intact(slot: &[u32]) -> bool {
+        slot.len() > CODE_AT
+            && slot[HEADER_AT] == MAGIC
+            && usize::try_from(slot[LENGTH_AT]) == Ok(size_of_val(slot))
+            && slot[CRC_AT] == crc_without(slot, CRC_AT)
+    }
+
+    #[must_use]
     pub fn damaged(mut self) -> Self {
         self.words[CRC_AT] ^= 1;
         self

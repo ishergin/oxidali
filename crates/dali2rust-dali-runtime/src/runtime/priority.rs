@@ -6,6 +6,7 @@ use dali2rust_domain::dali::ses::TransactionPriority;
 use dali2rust_platform::dali::{WireActivity, WirePriority, YieldGranularity};
 
 const READ_ATTRIBUTES: &str = "DaliReadAttributesCommand";
+const BUTTON_SETTINGS_READ: &str = "Dali103ButtonSettingsReadCommand";
 const SET_TARGET_STATE: &str = "DaliSetTargetStateCommand";
 const RECALL_LAST_ACTIVE_LEVEL: &str = "DaliRecallLastActiveLevelCommand";
 const RECALL_SCENE: &str = "DaliRecallSceneCommand";
@@ -201,6 +202,38 @@ const WIRE_CLASSES: &[WireClass] = &[
         TransactionPriority::PeriodicQuery,
     ),
     // IEC 62386-103 §9.13.1
+    class(
+        BUTTON_SETTINGS_READ,
+        WirePriority::Attended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali103ButtonSettingsStageCommand",
+        WirePriority::Attended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali103ButtonSettingsWriteCommand",
+        WirePriority::Attended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali103EventSetupCommand",
+        WirePriority::Attended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
+    // IEC 62386-103 §9.13.1
     // IEC 62386-101 §9.2, §9.3
     class(
         "Dali103HandoverCommand",
@@ -213,7 +246,7 @@ const WIRE_CLASSES: &[WireClass] = &[
     class(
         "Dali103ArbitrationProbeCommand",
         WirePriority::Unattended,
-        YieldGranularity::Never,
+        YieldGranularity::Step,
         false,
         TransactionPriority::PeriodicQuery,
     ),
@@ -321,6 +354,22 @@ const WIRE_CLASSES: &[WireClass] = &[
         false,
         TransactionPriority::UserAction,
     ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali105FirmwareStepCommand",
+        WirePriority::Attended,
+        YieldGranularity::Never,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        "Dali105FirmwareBlockCommand",
+        WirePriority::Unattended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
 ];
 
 fn row(variant: &str) -> Option<&'static WireClass> {
@@ -329,7 +378,7 @@ fn row(variant: &str) -> Option<&'static WireClass> {
 
 fn refine_by_origin(variant: &str, default: WirePriority, origin: Origin) -> WirePriority {
     match (variant, origin) {
-        (READ_ATTRIBUTES, Origin::Poller) => WirePriority::Unattended,
+        (READ_ATTRIBUTES | BUTTON_SETTINGS_READ, Origin::Poller) => WirePriority::Unattended,
         (SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL, Origin::Hcl) => WirePriority::Attended,
         (
             SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL | RECALL_SCENE | RECALL_LEVEL_PRESET,
@@ -658,14 +707,10 @@ mod tests {
 
     #[test]
     fn a_ui_attribute_read_is_attended_and_the_pollers_is_not() {
-        assert_eq!(
-            wire_priority(READ_ATTRIBUTES, Origin::Api),
-            Some(WirePriority::Attended)
-        );
-        assert_eq!(
-            wire_priority(READ_ATTRIBUTES, Origin::Poller),
-            Some(WirePriority::Unattended)
-        );
+        for read in [READ_ATTRIBUTES, BUTTON_SETTINGS_READ] {
+            assert_eq!(wire_priority(read, Origin::Api), Some(WirePriority::Attended));
+            assert_eq!(wire_priority(read, Origin::Poller), Some(WirePriority::Unattended));
+        }
     }
 
     #[test]

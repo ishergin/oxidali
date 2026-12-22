@@ -2,8 +2,10 @@ pub const MIN_SAMPLES_FOR_DECODE: u16 = 8;
 pub const BACKWARD8_SAMPLE_COUNT: u16 = 11;
 pub const FORWARD16_SAMPLE_COUNT: u16 = 19;
 pub const FORWARD24_SAMPLE_COUNT: u16 = 27;
+pub const FORWARD32_SAMPLE_COUNT: u16 = 35;
 pub const FORWARD_LENGTH_MIN_SAMPLES: u16 = FORWARD16_SAMPLE_COUNT;
 pub const FORWARD24_LENGTH_MIN_SAMPLES: u16 = 23;
+pub const FORWARD32_LENGTH_MIN_SAMPLES: u16 = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameLengthClass {
@@ -23,7 +25,7 @@ pub const fn frame_length_class(sample_count: u16) -> FrameLengthClass {
 
 #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
 pub const fn is_forward24_length(sample_count: u16) -> bool {
-    sample_count >= FORWARD24_LENGTH_MIN_SAMPLES
+    sample_count >= FORWARD24_LENGTH_MIN_SAMPLES && sample_count < FORWARD32_LENGTH_MIN_SAMPLES
 }
 
 const _: () = assert!(MIN_SAMPLES_FOR_DECODE < BACKWARD8_SAMPLE_COUNT);
@@ -31,6 +33,8 @@ const _: () = assert!(FORWARD16_SAMPLE_COUNT < FORWARD24_LENGTH_MIN_SAMPLES);
 const _: () = assert!(FORWARD24_LENGTH_MIN_SAMPLES < FORWARD24_SAMPLE_COUNT);
 const _: () = assert!(BACKWARD8_SAMPLE_COUNT < FORWARD_LENGTH_MIN_SAMPLES);
 const _: () = assert!(FORWARD16_SAMPLE_COUNT < FORWARD24_SAMPLE_COUNT);
+const _: () = assert!(FORWARD24_SAMPLE_COUNT < FORWARD32_LENGTH_MIN_SAMPLES);
+const _: () = assert!(FORWARD32_LENGTH_MIN_SAMPLES < FORWARD32_SAMPLE_COUNT);
 
 #[cfg(test)]
 mod tests {
@@ -45,5 +49,16 @@ mod tests {
         assert_eq!(frame_length_class(FORWARD16_SAMPLE_COUNT), FrameLengthClass::Forward);
         assert_eq!(frame_length_class(FORWARD24_SAMPLE_COUNT), FrameLengthClass::Forward);
         assert_eq!(frame_length_class(u16::MAX), FrameLengthClass::Forward);
+    }
+
+    // IEC 62386-101 Table 16
+    #[test]
+    fn the_twenty_four_bit_band_takes_every_length_a_twenty_four_bit_frame_can_have() {
+        const SLOWEST_FORWARD24_SAMPLES: u16 = 31;
+        assert!(!is_forward24_length(FORWARD16_SAMPLE_COUNT));
+        assert!(is_forward24_length(FORWARD24_LENGTH_MIN_SAMPLES));
+        assert!(is_forward24_length(SLOWEST_FORWARD24_SAMPLES));
+        assert!(!is_forward24_length(SLOWEST_FORWARD24_SAMPLES + 1));
+        assert!(!is_forward24_length(FORWARD32_SAMPLE_COUNT));
     }
 }

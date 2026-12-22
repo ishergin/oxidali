@@ -1,6 +1,6 @@
 use super::*;
 
-const US_PER_MS: u32 = 1_000;
+pub(super) const US_PER_MS: u32 = 1_000;
 const MS_CLOCK_TRUNCATION_GUARD_MS: u64 = 1;
 // IEC 62386-101 Table 20
 pub(super) const STRAY_HALF_LIFETIME_MS: u64 =

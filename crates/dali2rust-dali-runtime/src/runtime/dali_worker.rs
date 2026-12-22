@@ -29,6 +29,7 @@ use dali2rust_platform::dali::{WirePriority, YieldGranularity};
 use crate::runtime::config::DaliRuntimeConfig;
 use dali2rust_domain::dali::devices::dt8_color::gear_features_automatic_activation;
 use dali2rust_domain::dali::dev103::bus_unit::TestFrame;
+use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, NoFirmwareBlocks};
 
 use crate::runtime::required_publish::Kind as PublishKind;
 use crate::runtime::executor::arbitration;
@@ -48,13 +49,17 @@ use crate::runtime::executor::{
 };
 use dali2rust_bsp::esp_thread;
 
+mod arbitration_probe;
 mod attribute_read;
 mod blocked;
+mod button_settings;
 mod button_status;
 mod commissioning;
 mod counters;
 mod dev103;
 mod dev103_manual;
+mod device_firmware;
+mod event_setup;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -69,6 +74,7 @@ mod target_state;
 mod wire;
 mod write_attributes;
 
+use arbitration_probe::handle_arbitration_probe;
 use attribute_read::handle_read_attributes;
 use blocked::{adapter_command_blocked, controller_passive_blocked, controller_quiescent_blocked, GateHolds};
 use dev103::{
@@ -115,6 +121,8 @@ struct WorkerInputs<C> {
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    firmware: Arc<dyn FirmwareBlockReadPort>,
+    settings_stage: button_settings::SettingsStage,
 }
 
 #[allow(
@@ -132,6 +140,36 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
 ) -> std::thread::JoinHandle<()> {
+    spawn_dali_worker_with_firmware_blocks(
+        cmd_rx,
+        controller,
+        runtime_config,
+        read_port,
+        publisher,
+        adapter_id,
+        counters,
+        interactive,
+        correlation,
+        Arc::new(NoFirmwareBlocks),
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the entry point above plus the read port over the stored firmware package"
+)]
+pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Send + 'static>(
+    cmd_rx: BusSubscriberRx,
+    controller: C,
+    runtime_config: DaliRuntimeConfig,
+    read_port: Arc<dyn RegistryReadPort>,
+    publisher: BusPublisher,
+    adapter_id: BusId,
+    counters: Arc<DaliWorkerCounters>,
+    interactive: Arc<dali2rust_platform::dali::WireActivity>,
+    correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    firmware: Arc<dyn FirmwareBlockReadPort>,
+) -> std::thread::JoinHandle<()> {
     let mut inputs = Box::new(WorkerInputs {
         cmd_rx,
         controller,
@@ -142,6 +180,8 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
         counters,
         interactive,
         correlation,
+        firmware,
+        settings_stage: button_settings::SettingsStage::default(),
     });
     esp_thread::spawn_named_stack(
         c"dali_worker",
@@ -159,6 +199,8 @@ struct WorkerEnv<'a> {
     adapter_id: BusId,
     counters: &'a DaliWorkerCounters,
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
+    firmware: &'a dyn FirmwareBlockReadPort,
+    settings_stage: &'a button_settings::SettingsStage,
 }
 
 #[inline(never)]
@@ -442,6 +484,16 @@ dali2rust_contracts::dispatch_bus_commands! {
         read,
         counters,
     ),
+    Dali103ButtonSettingsReadCommand(read) =>
+        button_settings::handle_button_settings_read(controller, env, correlation_id, origin, read),
+    Dali103ButtonSettingsStageCommand(chunk) => env.settings_stage.put(correlation_id, chunk),
+    Dali103ButtonSettingsWriteCommand(write) =>
+        button_settings::handle_button_settings_write(controller, env, correlation_id, origin, write),
+    Dali103EventSetupCommand(setup) => event_setup::handle_event_setup(controller, env, correlation_id, origin, setup),
+    Dali105FirmwareStepCommand(step) =>
+        device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
+    Dali105FirmwareBlockCommand(block) =>
+        device_firmware::handle_firmware_block(controller, env, correlation_id, origin, block),
 }
 
 fn handle_bus_health_probe(
@@ -570,36 +622,6 @@ fn stand_down_after_handover(
             .handover_stand_down_failed
             .fetch_add(1, Ordering::Relaxed);
     }
-}
-
-fn handle_arbitration_probe(
-    controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
-    correlation_id: u64,
-    cmd: &dali2rust_contracts::msg::Dali103ArbitrationProbeCommand,
-    counters: &DaliWorkerCounters,
-) {
-    let owned = match arbitration::probe_application_controller(controller) {
-        Ok(owned) => owned,
-        Err(error) => {
-            if !error.is_held() {
-                counters.arbitration_probe_failed.fetch_add(1, Ordering::Relaxed);
-            }
-            return;
-        }
-    };
-    let ev = dali2rust_contracts::bus::event_envelope(
-        SOURCE_ID_UNSPECIFIED,
-        correlation_id,
-        adapter_id.0,
-        Some(dali2rust_contracts::msg::Origin::Poller),
-        dali2rust_contracts::msg::Dali103ArbitrationProbedEvent {
-            registry_adapter_id: cmd.registry_adapter_id,
-            owned,
-        },
-    );
-    publish_event_typed(publisher, ev);
 }
 
 fn handle_test_frame(

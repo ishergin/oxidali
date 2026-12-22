@@ -24,7 +24,7 @@ const SNIFFER_CHANNEL_CAPACITY: usize = 32;
 
 pub(crate) const SNIFFER_WINDOW_CAPACITY: usize = 256;
 
-const SNIFFER_REGISTRY_ADAPTER_ID: u8 = 0;
+pub(super) const SNIFFER_REGISTRY_ADAPTER_ID: u8 = 0;
 
 use dali2rust_dali_runtime::{
     spawn_dali_worker, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
@@ -591,6 +591,7 @@ fn arbitration_deps(store: &Arc<RegistryStore>) -> ArbitrationDeps {
             as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
         dali: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         adapters: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::AdapterEnabledReadPort>,
+        controllers: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
     }
 }
 
@@ -605,6 +606,7 @@ pub(crate) struct ArbitrationDeps {
     pub redundancy: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
     pub dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub adapters: Arc<dyn dali2rust_domain::registry::AdapterEnabledReadPort>,
+    pub controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
 }
 
 fn spawn_arbitration(
@@ -624,6 +626,7 @@ fn spawn_arbitration(
             redundancy: deps.redundancy,
             dali: deps.dali,
             adapters: deps.adapters,
+            controllers: deps.controllers,
             counters: Arc::clone(&counters),
             transitions: Arc::clone(&transitions),
         },

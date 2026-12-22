@@ -5,11 +5,12 @@ use super::cluster::{
     ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, HaHome, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
+use super::device_firmware::DeviceFirmwareStep;
 use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
     HclLevelMode,
-    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, StepKind,
+    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, ProbeAudience, StepKind,
     RuntimeSource,
 };
 use super::payload_macros::declare_bus_payloads;
@@ -916,7 +917,7 @@ declare_bus_payloads! {
     budget = RuleStageCommand {
         chunk_index: u8::MAX,
         chunk_count: u8::MAX,
-        bytes: crate::msg::payload_test_samples::worst_rule_chunk(),
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
     };
 
     pub struct RuleCommitCommand {
@@ -1012,9 +1013,11 @@ declare_bus_payloads! {
 
     pub struct Dali103ArbitrationProbeCommand {
         pub registry_adapter_id: u8,
+        pub audience: ProbeAudience,
     }
     budget = Dali103ArbitrationProbeCommand {
         registry_adapter_id: u8::MAX,
+        audience: ProbeAudience::GroupThenSegment(31),
     };
 
 
@@ -1520,6 +1523,66 @@ declare_bus_payloads! {
         short_address: 63,
         find_controllers_group: true,
     };
+
+    pub struct Dali103ButtonSettingsReadCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonSettingsReadCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct Dali103ButtonSettingsStageCommand {
+        pub registry_adapter_id: u8,
+        pub chunk_index: u8,
+        pub bytes: ButtonSettingsChunk,
+    }
+    budget = Dali103ButtonSettingsStageCommand {
+        registry_adapter_id: u8::MAX,
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct Dali103ButtonSettingsWriteCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub base_generation: u16,
+    }
+    budget = Dali103ButtonSettingsWriteCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        base_generation: u16::MAX,
+    };
+
+    pub struct Dali103EventSetupCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103EventSetupCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct Dali105FirmwareStepCommand {
+        pub registry_adapter_id: u8,
+        pub step: DeviceFirmwareStep,
+    }
+    budget = Dali105FirmwareStepCommand {
+        registry_adapter_id: u8::MAX,
+        step: DeviceFirmwareStep::WORST,
+    };
+
+    pub struct Dali105FirmwareBlockCommand {
+        pub registry_adapter_id: u8,
+        pub block: u32,
+        pub from_frame: u8,
+    }
+    budget = Dali105FirmwareBlockCommand {
+        registry_adapter_id: u8::MAX,
+        block: u32::MAX,
+        from_frame: u8::MAX,
+    };
 }
 
 impl FirmwareUpdateBeginCommand {
@@ -1527,6 +1590,10 @@ impl FirmwareUpdateBeginCommand {
 }
 
 pub const RULE_SOURCE_CHUNK_BYTES: usize = 96;
+
+pub const BUTTON_SETTINGS_CHUNK_BYTES: usize = 59;
+
+pub type ButtonSettingsChunk = FixedItems<u8, BUTTON_SETTINGS_CHUNK_BYTES>;
 
 pub const MAX_RULES_SOURCE_BYTES: usize = 12_240;
 

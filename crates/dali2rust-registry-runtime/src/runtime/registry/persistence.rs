@@ -21,12 +21,13 @@ use super::cluster_parts::{decode_channel_parts, decode_scene_parts};
 use super::cluster_settings::decode_cluster_settings;
 use super::dali_settings::decode_dali_settings_slice;
 use super::poller_settings::decode_poller_settings;
+use super::redundancy_settings::decode_redundancy_settings;
 use super::groups::{GroupMembershipRowRecord, GroupRecord};
 use super::persistence_slices::{
     PersistableAdapterSlice, PersistableGroupsSlice, PersistableHclSchedulesSlice,
     PersistablePhysicalDevicesSlice,
     PersistableDaliSettingsSlice,
-    PersistableDisplaySettingsSlice, PersistablePoliciesSlice, PersistableRedundancySettingsSlice,
+    PersistableDisplaySettingsSlice, PersistablePoliciesSlice,
     PersistableSceneSlice,
     PersistableVirtualLampsSlice,
     PersistenceEnvelope, decode_versioned_slice, ADAPTERS_SLICE_VERSION, GROUPS_SLICE_VERSION,
@@ -49,7 +50,7 @@ use super::persistence_stream::{
 use super::scenes::{SceneDesiredRowRecord, SceneRecord, SCENE_COUNT};
 use super::physical_devices::{MemoryBankRangeRecord, MemoryBankRecord, PhysicalDeviceRecord};
 use super::store::{Inner, RegistryStore};
-use super::withheld_slices::{HeldSlices, EVERY_DEVICE_BANK};
+use super::withheld_slices::{HeldSlices, BUTTONS, EVERY_DEVICE_BANK};
 
 pub struct PersistenceHydrateReport {
     pub loaded_slices: PersistenceSliceList,
@@ -260,6 +261,9 @@ impl crate::runtime::registry::store::RegistryStore {
         let unread = self.unread_slices(adapter_count);
         self.persist_counters.unread_slices.store(unread, Ordering::Relaxed);
         self.join_the_controllers_group();
+        if !self.dirty.withheld.global(BUTTONS) {
+            self.forget_confirmations_of_other_groups();
+        }
         self.publish_bus_unit();
     }
 
@@ -815,9 +819,7 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
                 .map_err(|e| StoreError::Backend(e.to_string()))
         }
         PersistenceSliceKind::DaliSettings => decode_dali_settings(bytes).map(drop),
-        PersistenceSliceKind::RedundancySettings => {
-            decodes::<PersistableRedundancySettingsSlice>(bytes, REDUNDANCY_SETTINGS_SLICE_VERSION)
-        }
+        PersistenceSliceKind::RedundancySettings => decode_redundancy_settings(bytes).map(drop),
         PersistenceSliceKind::Policies => decodes::<PersistablePoliciesSlice>(bytes, POLICIES_SLICE_VERSION),
         PersistenceSliceKind::DisplaySettings => {
             decodes::<PersistableDisplaySettingsSlice>(bytes, DISPLAY_SETTINGS_SLICE_VERSION)
@@ -1139,13 +1141,6 @@ hydrate_wrappers! { global:
         PersistableHclSchedulesSlice,
         HCL_SCHEDULES_SLICE_VERSION,
         crate::runtime::registry::hcl_schedules::hydrate_hcl_schedules_inner;
-    hydrate_redundancy_settings_slice =>
-        PersistenceSliceKind::RedundancySettings,
-        "redundancy settings",
-        "no redundancy settings stored",
-        PersistableRedundancySettingsSlice,
-        REDUNDANCY_SETTINGS_SLICE_VERSION,
-        crate::runtime::registry::redundancy_settings::hydrate_redundancy_settings_inner;
     hydrate_policies_slice =>
         PersistenceSliceKind::Policies,
         "policies",
@@ -1175,6 +1170,12 @@ hydrate_wrappers! { decoded:
         "no buttons stored",
         decode_buttons,
         crate::runtime::registry::buttons::hydrate_buttons_inner;
+    hydrate_redundancy_settings_slice =>
+        PersistenceSliceKind::RedundancySettings,
+        "redundancy settings",
+        "no redundancy settings stored",
+        decode_redundancy_settings,
+        crate::runtime::registry::redundancy_settings::hydrate_redundancy_settings_inner;
     hydrate_poller_settings_slice =>
         PersistenceSliceKind::PollerSettings,
         "poller settings",

@@ -15,6 +15,8 @@ pub enum Frame24Fault {
     Held(HoldCause),
 }
 
+pub type Frame32Fault = Frame24Fault;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Frame24Contention {
     Collision,
@@ -152,6 +154,20 @@ pub trait DaliApplicationController: DaliProductController {
         false
     }
 
+    fn send_frame32(&mut self, _frame: [u8; 4], _expects_backward: bool) -> Result<DaliResponse, Frame32Fault> {
+        Err(Frame32Fault::Unsupported)
+    }
+
+    // IEC 62386-101 §9.3
+    fn send_frame32_twice(&mut self, frame: [u8; 4], expects_backward: bool) -> Result<DaliResponse, Frame32Fault> {
+        self.send_frame32(frame, false)?;
+        self.send_frame32(frame, expects_backward)
+    }
+
+    fn supports_frame32(&self) -> bool {
+        false
+    }
+
     fn send_raw_once(
         &mut self,
         frame: ForwardFrame,
@@ -178,6 +194,10 @@ pub trait DaliApplicationController: DaliProductController {
 
     fn step<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
         self.step_boundary();
+        run(self)
+    }
+
+    fn unyielding<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
         run(self)
     }
 

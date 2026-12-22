@@ -614,6 +614,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_settings_bank_nobody_writes_to_for_a_minute_closes_and_drops_what_was_staged() {
+        const HALF_A_MINUTE: Micros = 30_000_000;
+        let mut bus = Bus::new();
+        let mut written = |gap, location: u32, value: u32| {
+            bus.send_after(gap, 0xC1_3102);
+            bus.send(0xC1_3000 | location);
+            bus.twice(0xFF_FE15);
+            bus.send(0xC1_2000 | value)
+        };
+        assert_eq!(written(0, 0x02, 0x55), Reply::Byte(0x55));
+        assert_eq!(written(HALF_A_MINUTE, 0x10, 1), Reply::Byte(1));
+        assert_eq!(written(HALF_A_MINUTE, 0x13, 1), Reply::Byte(1), "each write starts the minute anew");
+        assert_eq!(written(2 * HALF_A_MINUTE, 0x10, 1), Reply::None);
+        let header = [0x01, 0x02, 0x10].map(|location| {
+            bus.send(0xC1_3000 | location);
+            bus.send(0xFF_FE3C)
+        });
+        assert_eq!(header, [Reply::Byte(0), Reply::Byte(0xFF), Reply::Byte(0)]);
+    }
+
+    #[test]
     fn another_port_mode_returns_the_indicators_to_factory_values() {
         let mut bus = Bus::new();
         let factory = bus.core.device.variables.feedback;

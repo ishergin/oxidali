@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::BusUnitIdentity;
 use dali2rust_platform::dali::{
-    DaliTransport, DaliWireCounters, Frame24Error, ObservedFrameSender, PhySnifferCounters, TransferOutcome,
+    DaliTransport, DaliWireCounters, Frame24Error, Frame32Error, ObservedFrameSender, PhySnifferCounters,
+    TransferOutcome,
 };
 
 pub type Ear<T> = fn(&mut T, u16) -> bool;
@@ -117,6 +118,19 @@ impl<T: DaliTransport> DaliTransport for WireTap<T> {
 
     fn supports_frame24(&self) -> bool {
         self.inner().supports_frame24()
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
+        self.inner().exchange_frame32_with_settle(frame, expects_backward, min_idle_us)
+    }
+
+    fn supports_frame32(&self) -> bool {
+        self.inner().supports_frame32()
     }
 
     fn foreign_activity(&self) -> u32 {

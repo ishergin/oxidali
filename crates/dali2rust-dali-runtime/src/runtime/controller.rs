@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
 use dali2rust_domain::dali::controller::{
     DaliApplicationController, DaliProductController, Frame24Contention, Frame24Fault,
-    ReadbackWorkaround, WireHold,
+    Frame32Fault, ReadbackWorkaround, WireHold,
 };
 use dali2rust_domain::dali::frame::{ForwardFrame, FrameError, HoldCause};
 use dali2rust_domain::dali::pres::special::SpecialCommand;
@@ -13,7 +13,7 @@ use dali2rust_domain::dali::ses::{
 };
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::dali::{
-    DaliTransport, DaliWireCounters, Frame24Error, FrameDirection, ObservedRawFrameKind,
+    DaliTransport, DaliWireCounters, FrameDirection, ObservedRawFrameKind,
     SnifferTap, TransferOutcome, WireLease, YieldGranularity,
 };
 use std::sync::atomic::Ordering::Relaxed;
@@ -28,19 +28,29 @@ mod unit;
 use transaction::BUS_RELEASE_SETTLE_US;
 pub use transaction::TRANSACTION_BUDGET_MS;
 use retry::unit_retryable;
-use send_twice::StrayHalf;
+use send_twice::{StrayHalf, US_PER_MS};
 use unit::UnitAttempt;
 
-use dali2rust_platform::dali::{PHY_TICK_US, TX_ARM_LEAD_TICKS};
+use dali2rust_platform::dali::{
+    BACKWARD_WAIT_MS, FORWARD32_HALF_BITS, PHY_TICK_US, TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS,
+};
 
 const MAX_SETTLE_MS: u64 = 20;
-const MAX_EXCHANGE_MS: u64 = 50;
+const LONGEST_FRAME_US: u32 = FORWARD32_HALF_BITS * TX_HALF_BIT_TICKS * PHY_TICK_US;
+const MAX_EXCHANGE_MS: u64 = LONGEST_FRAME_US.div_ceil(US_PER_MS) as u64 + BACKWARD_WAIT_MS;
 pub const BACKGROUND_YIELD_BUDGET_MS: u64 = MAX_SETTLE_MS + MAX_EXCHANGE_MS;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WireFrame {
     Forward16(ForwardFrame),
     Forward24([u8; 3]),
+    Forward32([u8; 4]),
+}
+
+impl WireFrame {
+    const fn is_long(self) -> bool {
+        matches!(self, Self::Forward24(_) | Self::Forward32(_))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -185,7 +195,7 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         expects_backward: bool,
     ) -> Result<DaliResponse, Frame24Fault> {
         let attempts = self.attempts_here(self.retry_policy.effective_max_attempts());
-        self.perform_exchange24(frame, expects_backward, attempts).map(|(response, _)| response)
+        self.exchange_long(WireFrame::Forward24(frame), expects_backward, attempts).map(|(response, _)| response)
     }
 
     fn send_frame24_once(
@@ -193,15 +203,27 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         frame: [u8; 3],
         expects_backward: bool,
     ) -> Result<(DaliResponse, bool), Frame24Fault> {
-        self.perform_exchange24(frame, expects_backward, 1)
+        self.exchange_long(WireFrame::Forward24(frame), expects_backward, 1)
     }
 
     fn send_frame24_twice(&mut self, frame: [u8; 3]) -> Result<(), Frame24Fault> {
-        if !self.supports_frame24() {
-            return Err(Frame24Fault::Unsupported);
-        }
-        self.run_transaction(false, |c| c.send_unit24_twice(frame))
-            .map_err(fault24_from_error)
+        self.send_long_twice(WireFrame::Forward24(frame), false).map(drop)
+    }
+
+    fn send_frame32(&mut self, frame: [u8; 4], expects_backward: bool) -> Result<DaliResponse, Frame32Fault> {
+        let attempts = self.attempts_here(self.retry_policy.effective_max_attempts());
+        self.exchange_long(WireFrame::Forward32(frame), expects_backward, attempts).map(|(response, _)| response)
+    }
+
+    fn send_frame32_twice(&mut self, frame: [u8; 4], expects_backward: bool) -> Result<DaliResponse, Frame32Fault> {
+        self.send_long_twice(WireFrame::Forward32(frame), expects_backward)
+    }
+
+    fn supports_frame32(&self) -> bool {
+        self.transport
+            .lock()
+            .expect("DaliController: transport mutex poisoned")
+            .supports_frame32()
     }
 
     fn supports_frame24(&self) -> bool {
@@ -270,14 +292,17 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
     }
 
     fn step<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
-        let narrowed = self.lease.as_ref().map(|lease| lease.no_finer_than(YieldGranularity::Step));
-        let outer = std::mem::replace(&mut self.lease, narrowed);
-        self.step_boundary();
-        self.step_depth = self.step_depth.saturating_add(1);
-        let result = run(self);
-        self.step_depth = self.step_depth.saturating_sub(1);
-        self.lease = outer;
-        result
+        self.with_lease_no_finer_than(YieldGranularity::Step, |c| {
+            c.step_boundary();
+            c.step_depth = c.step_depth.saturating_add(1);
+            let result = run(c);
+            c.step_depth = c.step_depth.saturating_sub(1);
+            result
+        })
+    }
+
+    fn unyielding<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_lease_no_finer_than(YieldGranularity::Never, run)
     }
 
     fn transaction<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
@@ -311,6 +336,15 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
 }
 
 impl<T: DaliTransport + Send> DaliController<T> {
+    #[inline(always)]
+    fn with_lease_no_finer_than<R>(&mut self, granularity: YieldGranularity, run: impl FnOnce(&mut Self) -> R) -> R {
+        let narrowed = self.lease.as_ref().map(|lease| lease.no_finer_than(granularity));
+        let outer = std::mem::replace(&mut self.lease, narrowed);
+        let result = run(self);
+        self.lease = outer;
+        result
+    }
+
     fn send_command_impl(&mut self, cmd: &DaliCommand) -> Result<(DaliResponse, bool), FrameError> {
         let frame = cmd.to_forward_frame();
         let expects_backward = cmd.is_query();
@@ -349,11 +383,33 @@ impl<T: DaliTransport + Send> DaliController<T> {
         Err(FrameError::TransportError)
     }
 
-    fn send_unit24_twice(&mut self, frame: [u8; 3]) -> Result<(), FrameError> {
+    fn supports(&self, frame: WireFrame) -> bool {
+        match frame {
+            WireFrame::Forward16(_) => true,
+            WireFrame::Forward24(_) => self.supports_frame24(),
+            WireFrame::Forward32(_) => self.supports_frame32(),
+        }
+    }
+
+    fn send_long_twice(&mut self, frame: WireFrame, expects_backward: bool) -> Result<DaliResponse, Frame24Fault> {
+        if !self.supports(frame) {
+            return Err(Frame24Fault::Unsupported);
+        }
+        let outcome = self
+            .run_transaction(false, |c| c.send_long_pair(frame, expects_backward))
+            .map_err(fault24_from_error)?;
+        response24_from_outcome(outcome)
+    }
+
+    fn send_long_pair(&mut self, frame: WireFrame, expects_backward: bool) -> Result<TransferOutcome, FrameError> {
         let attempts = self.attempts_here(self.retry_policy.effective_max_attempts());
         for attempt in 0..attempts {
-            match self.try_pair24_once(frame) {
-                Ok(()) => return Ok(()),
+            match self.try_long_pair_once(frame, expects_backward) {
+                // IEC 62386-105 §11.3.1
+                Ok(TransferOutcome::NoAnswer) if expects_backward && attempt > 0 => {
+                    return Err(FrameError::ContendedNoAnswer);
+                }
+                Ok(outcome) => return Ok(outcome),
                 Err(error) if !unit_retryable(error) => return Err(error),
                 Err(error) => {
                     self.retry_or_fail(attempt, attempts, error)?;
@@ -364,11 +420,14 @@ impl<T: DaliTransport + Send> DaliController<T> {
         Err(FrameError::TransportError)
     }
 
-    fn try_pair24_once(&mut self, frame: [u8; 3]) -> Result<(), FrameError> {
-        let half = WireFrame::Forward24(frame);
+    fn try_long_pair_once(&mut self, half: WireFrame, expects_backward: bool) -> Result<TransferOutcome, FrameError> {
         self.exchange_with_attempts(half, false, 1)?;
-        self.exchange_with_attempts(half, false, 1)?;
-        self.judge_send_twice_pair(half)
+        let second = self.exchange_with_attempts(half, expects_backward, 1)?.outcome;
+        let answered = matches!(second, TransferOutcome::Answer(_) | TransferOutcome::CorruptedInWindow);
+        if !(expects_backward && answered) {
+            self.judge_send_twice_pair(half)?;
+        }
+        Ok(second)
     }
 
     fn try_unit_once(
@@ -427,17 +486,17 @@ impl<T: DaliTransport + Send> DaliController<T> {
         Ok((response_from_outcome(outcome.outcome), outcome.contended))
     }
 
-    fn perform_exchange24(
+    fn exchange_long(
         &mut self,
-        frame: [u8; 3],
+        frame: WireFrame,
         expects_backward: bool,
         attempts: u8,
     ) -> Result<(DaliResponse, bool), Frame24Fault> {
-        if !self.supports_frame24() {
+        if !self.supports(frame) {
             return Err(Frame24Fault::Unsupported);
         }
         let observation = self
-            .exchange_with_attempts(WireFrame::Forward24(frame), expects_backward, attempts)
+            .exchange_with_attempts(frame, expects_backward, attempts)
             .map_err(fault24_from_error)?;
         Ok((response24_from_outcome(observation.outcome)?, observation.contended))
     }
@@ -457,14 +516,12 @@ impl<T: DaliTransport + Send> DaliController<T> {
             WireFrame::Forward16(f) => t
                 .exchange_frame_with_settle(f.raw(), expects_backward, settle_us)
                 .map_err(|_| FrameError::TransportError)?,
-            WireFrame::Forward24(bytes) => {
-                match t.exchange_frame24_with_settle(bytes, expects_backward, settle_us) {
-                    Ok(outcome) => outcome,
-                    Err(Frame24Error::Transport(_) | Frame24Error::Unsupported) => {
-                        return Err(FrameError::TransportError)
-                    }
-                }
-            }
+            WireFrame::Forward24(bytes) => t
+                .exchange_frame24_with_settle(bytes, expects_backward, settle_us)
+                .map_err(|_| FrameError::TransportError)?,
+            WireFrame::Forward32(bytes) => t
+                .exchange_frame32_with_settle(bytes, expects_backward, settle_us)
+                .map_err(|_| FrameError::TransportError)?,
         };
         let foreign_after = t.foreign_activity();
         Ok(ExchangeObservation {
@@ -525,7 +582,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             TransferOutcome::Collision => self.retry_or_fail(attempt, attempts, FrameError::Collision),
             TransferOutcome::BusBusy => self.retry_or_fail(attempt, attempts, FrameError::BusBusy),
             TransferOutcome::ForeignInWindow | TransferOutcome::CorruptedInWindow
-                if matches!(frame, WireFrame::Forward24(_)) =>
+                if frame.is_long() =>
             {
                 Ok(Some(exchange.outcome))
             }

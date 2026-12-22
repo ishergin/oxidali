@@ -3,15 +3,16 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
+use dali2rust_contracts::msg::ButtonIdentity;
 use dali2rust_dali_codec::overlap::{overlapping_backward_capture, OverlappingAnswer};
 use dali2rust_dali_codec::rx_decode::RxDecode;
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
-use dali2rust_domain::dali::db4b::{identity_bytes, port_mode_code};
+use dali2rust_domain::dali::db4b::identity_bytes;
+use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
     DaliTransport, DaliWireCounters, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
-    WireLoadWindow,
+    WireLoadWindow, FORWARD32_HALF_BITS,
 };
 
 use super::bus_unit_wire::InjectedWire;
@@ -29,6 +30,7 @@ const HOST_RNG_SEED: u32 = 0x00C0_FFEE;
 
 const FORWARD16_TICKS: u32 = 38 * TX_HALF_BIT_TICKS;
 const FORWARD24_TICKS: u32 = 54 * TX_HALF_BIT_TICKS;
+const FORWARD32_TICKS: u32 = FORWARD32_HALF_BITS * TX_HALF_BIT_TICKS;
 const BACKWARD8_TICKS: u32 = 22 * TX_HALF_BIT_TICKS;
 
 const ANSWER_SPREAD_NS: u32 = 1_000_000;
@@ -129,10 +131,16 @@ impl SimDaliTransport {
         let ticks = match kind {
             ObservedRawFrameKind::Forward16 => FORWARD16_TICKS,
             ObservedRawFrameKind::Forward24 => FORWARD24_TICKS,
+            ObservedRawFrameKind::Forward32 => FORWARD32_TICKS,
             ObservedRawFrameKind::Backward8 => BACKWARD8_TICKS,
         };
         self.charge_foreign_wire(ticks);
         self.wire.inject(bytes, kind)
+    }
+
+    pub fn inject_forward32(&mut self, bytes: [u8; 4]) -> bool {
+        self.charge_foreign_wire(FORWARD32_TICKS);
+        self.wire.inject_forward32(bytes)
     }
 
     pub fn inject_foreign_frame(&mut self, frame: u16) -> bool {
@@ -181,6 +189,7 @@ impl SimDaliTransport {
         self.sent_frame_times.push(Instant::now());
         self.wire.note_own_forward();
         self.wire.report_own_forward16(frame);
+        self.input_fleet.hear_another_length();
         self.fleet.advance_to_ms(elapsed_ms(self.born));
         let outcome = self.fleet.exchange(frame, expects_backward);
         let outcome = self.merged_on_the_wire(outcome);
@@ -301,7 +310,7 @@ fn demo_db4b() -> InputDeviceSpec {
         manual_config: None,
         button: Some(ButtonSpec {
             identity: identity_bytes(&identity),
-            port_mode: port_mode_code(ButtonPortMode::FourKeys),
+            port_mode: PortMode::FourKeys,
             generation: 1,
         }),
         instances: vec![InstanceSpec { instance_type: 1, feedback: None }; DB4B_KEYS],
@@ -338,6 +347,23 @@ impl DaliTransport for SimDaliTransport {
     }
 
     fn supports_frame24(&self) -> bool {
+        true
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        expects_backward: bool,
+        _min_idle_us: u32,
+    ) -> Result<TransferOutcome, dali2rust_platform::dali::Frame32Error<Self::Error>> {
+        self.wire.note_own_forward();
+        self.wire.report_own_forward32();
+        let outcome = self.input_fleet.exchange32(frame);
+        self.charge_wire(FORWARD32_TICKS, &outcome);
+        Ok(if expects_backward { outcome } else { TransferOutcome::NoAnswer })
+    }
+
+    fn supports_frame32(&self) -> bool {
         true
     }
 
@@ -389,7 +415,7 @@ mod tests {
             panic!("the event reaches the translator as a frame");
         };
         assert_eq!(frame.kind, ObservedRawFrameKind::Forward24);
-        assert_ne!(frame.bytes, [0, 0, 0]);
+        assert_ne!(frame.bytes, [0, 0, 0, 0]);
         assert_eq!(sim.press_button(0, 3, false), 1, "and so does the release");
     }
 
@@ -414,6 +440,48 @@ mod tests {
         assert_eq!(counters.wire_ticks_active.load(Relaxed), FORWARD16_TICKS);
         assert_eq!(counters.wire_ticks_tx.load(Relaxed), 0,
                    "another master's frame must never count as ours");
+    }
+
+    #[test]
+    fn both_host_transports_report_a_thirty_two_bit_frame_of_ours_as_our_own() {
+        fn reported<T: DaliTransport>(mut transport: T) -> Option<dali2rust_platform::dali::ObservedItem> {
+            let (tx, rx) = std::sync::mpsc::sync_channel(8);
+            transport.set_observed_frame_sender(tx);
+            drop(transport.exchange_frame32_with_settle([0xBD, 1, 2, 3], false, UNPACED_SETTLE_US));
+            rx.try_recv().ok()
+        }
+        let ours = Some(dali2rust_platform::dali::ObservedItem::OwnForward32);
+        assert_eq!(reported(SimDaliTransport::demo_bus()), ours);
+        assert_eq!(reported(super::super::mock::MockDaliTransport::new()), ours);
+    }
+
+    #[test]
+    fn an_answer_nobody_listens_for_is_not_heard() {
+        const START: [u8; 4] = [0x05, 0xFB, 0x00, 0x00];
+        for (expects_backward, heard) in [(true, TransferOutcome::Answer(0xFF)), (false, TransferOutcome::NoAnswer)] {
+            let mut sim = SimDaliTransport::demo_bus();
+            let _ = sim.exchange_frame32_with_settle(START, false, UNPACED_SETTLE_US);
+            let second = sim.exchange_frame32_with_settle(START, expects_backward, UNPACED_SETTLE_US);
+            assert_eq!(second.expect("the simulator carries 32-bit frames"), heard);
+        }
+    }
+
+    #[test]
+    fn a_foreign_thirty_two_bit_frame_charges_its_own_length() {
+        let mut sim = SimDaliTransport::demo_bus();
+        let counters = Arc::new(DaliWireCounters::default());
+        sim.set_wire_counters(Arc::clone(&counters));
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        sim.set_observed_frame_sender(tx);
+
+        assert!(sim.inject_forward32([0xBD, 1, 2, 3]));
+
+        let wire_length = dali2rust_dali_codec::codec::encode_forward32_raw([0xBD, 1, 2, 3]).length;
+        assert_eq!(counters.wire_ticks_active.load(Relaxed), u32::from(wire_length) * TX_HALF_BIT_TICKS);
+        let Ok(dali2rust_platform::dali::ObservedItem::Frame(frame)) = rx.try_recv() else {
+            panic!("the frame reaches the translator");
+        };
+        assert_eq!((frame.kind, frame.bytes), (ObservedRawFrameKind::Forward32, [0xBD, 1, 2, 3]));
     }
 
     #[test]
@@ -473,6 +541,12 @@ mod tests {
         assert_eq!(
             counters.wire_ticks_tx.load(Relaxed),
             2 * FORWARD16_TICKS + FORWARD24_TICKS
+        );
+
+        let _ = sim.exchange_frame32_with_settle([0xBF, 0xFB, 0x07, 0x00], true, UNPACED_SETTLE_US);
+        assert_eq!(
+            counters.wire_ticks_tx.load(Relaxed),
+            2 * FORWARD16_TICKS + FORWARD24_TICKS + FORWARD32_TICKS
         );
     }
 }

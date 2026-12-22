@@ -131,7 +131,7 @@ impl AnswerLoop {
                 self.bump(|s| s.forward16 += 1);
                 self.act_on(event.rx_epoch, frame, newest);
             }
-            SniffedFrame::Forward24(_) => {
+            SniffedFrame::Forward24(_) | SniffedFrame::Forward32(_) => {
                 self.note_settle_band(event.pre_idle_ticks);
                 self.bump(|s| s.other_width += 1);
             }

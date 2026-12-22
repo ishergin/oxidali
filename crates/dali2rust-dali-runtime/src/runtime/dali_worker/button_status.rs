@@ -36,14 +36,22 @@ pub(super) fn handle_button_status_read(
     }
 }
 
-fn end_unanswered(
+pub(super) fn end_unanswered(
     publisher: &BusPublisher,
     correlation_id: u64,
     error: SemanticDaliError,
     counters: &DaliWorkerCounters,
 ) {
-    let error = error.held_as_preempted();
-    if !error.is_preempted() {
+    end_with_cause(publisher, correlation_id, error.held_as_preempted(), counters);
+}
+
+pub(super) fn end_with_cause(
+    publisher: &BusPublisher,
+    correlation_id: u64,
+    error: SemanticDaliError,
+    counters: &DaliWorkerCounters,
+) {
+    if !error.is_preempted() && !error.is_held() {
         counters.execution_failed.fetch_add(1, Ordering::Relaxed);
     }
     answer_each_refused(publisher, &[correlation_id], counters, (error.code(), error.message()));

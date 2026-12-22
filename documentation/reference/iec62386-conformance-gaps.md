@@ -73,7 +73,7 @@ cannot resolve.
 
 | Finding | Detail |
 | --- | --- |
-| Write path limited to bank 1 luminaire data | `ENABLE WRITE MEMORY` and `WRITE MEMORY LOCATION` are sent only by the typed write of Part 251's luminaire data in bank 1 ([09 §Device types and memory banks](../architecture/09-dali-protocol-rules.md#device-types-and-memory-banks)); `RESET MEMORY BANK` is never sent. Bank 1's OEM GTIN and identification number, Part 251's content format ID, bank 206's resettable counters, bank 207's luminaire constants, the failure counters banks 205 and 206 reset only through `RESET MEMORY BANK`, and the whole-bank latch of Parts 252 (§9.2.3) and 253 (§9.2.4) cannot be written. |
+| Write path limited to bank 1 luminaire data | `ENABLE WRITE MEMORY` and `WRITE MEMORY LOCATION` are sent only by the typed write of Part 251's luminaire data in bank 1 ([09 §Device types and memory banks](../architecture/09-dali-protocol-rules.md#device-types-and-memory-banks)) and, to control devices, by the write of a DB4B button's settings in bank 2 (103 §9.10.5); `RESET MEMORY BANK` is never sent. Bank 1's OEM GTIN and identification number, Part 251's content format ID, bank 206's resettable counters, bank 207's luminaire constants, the failure counters banks 205 and 206 reset only through `RESET MEMORY BANK`, and the whole-bank latch of Parts 252 (§9.2.3) and 253 (§9.2.4) cannot be written. |
 | Part 251 V4 and V5 fields | Written on the rule DiiA 251 gives the V3 fields (lockable, NVM). The 2023 IEC edition that defines the fields past `0x77` was not available in full, so their memory type is not checked against it. |
 | Bank 201 (DiiA 250, DT49) | Not read: the integrated bus power supply's guaranteed and maximum current (0x04, 0x05) and its on/off status (0x06, NVM-RW), nor `QUERY ACTIVE POWER SUPPLY`. |
 
@@ -157,6 +157,15 @@ measurement of the `POWER NOTIFICATION` time against test 12.4.16, whose window 
 design counts from hydration.
 DiiA 351's bank 201 is omitted by decision, since 103:2014 §9.10.9 reserves banks
 200–255. DALI-2 certification is out of reach until the rest is built.
+
+### 8.1 Part 105 — firmware transfer — `GAP`
+
+The wire is built: 32-bit frames in every layer, the commands to control devices, and
+their execution block by block ([dali-worker](../product-design/runtime-modules/dali-worker/README.md)). Not built:
+storage for a package and the operation that sends one, so nothing in the product starts a
+transfer; the read-back of a block and any command to control gear, which no installed
+device needs; and the controller as a receiver of firmware over DALI, which updates over
+the network instead.
 
 ## 9. Parts not implemented
 

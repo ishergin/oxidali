@@ -4,7 +4,7 @@ use cucumber::{then, when};
 use dali2rust_domain::dali::dev103::{Device103Address, Device103Command};
 use dali2rust_platform::dali::TransferOutcome;
 use dali2rust_platform::dali::ObservedRawFrameKind;
-use dali2rust_test_support::{remains_false_for, wait_until};
+use dali2rust_test_support::{remains_false_for, try_wait_until, wait_until};
 use serde_json::Value;
 
 use crate::steps::polling::fetch_json;
@@ -29,7 +29,7 @@ async fn when_forward24_observed(world: &mut DaliWorld, b0: String, b1: String, 
     inject_forward24(world, [&b0, &b1, &b2]);
 }
 
-// SET-DALI-007 SET-DALI-008 SET-DALI-009 SET-DALI-012 SET-DALI-013 SET-DALI-014 SET-DALI-015 SET-DALI-019 SET-DALI-020 RED-037 SET-DALI-021 SET-DALI-022 SET-DALI-024 KEYPAD-019
+// SET-DALI-007 SET-DALI-008 SET-DALI-009 SET-DALI-012 SET-DALI-013 SET-DALI-014 SET-DALI-015 SET-DALI-019 SET-DALI-020 RED-037 SET-DALI-021 SET-DALI-022 SET-DALI-024 KEYPAD-019 RED-048
 #[when(regex = r"^a 24-bit frame ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) is observed on the bus$")]
 async fn when_bus_unit_frame_observed(world: &mut DaliWorld, b0: String, b1: String, b2: String) {
     inject_forward24(world, [&b0, &b1, &b2]);
@@ -58,6 +58,24 @@ async fn when_another_controller_sends_quiescent_mode(world: &mut DaliWorld, ver
     inject_bytes(world, bytes);
 }
 
+// WS-064
+#[when(regex = r"^a 32-bit frame ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) is observed on the bus$")]
+async fn when_forward32_observed(world: &mut DaliWorld, b0: String, b1: String, b2: String, b3: String) {
+    let bytes = [b0, b1, b2, b3].map(|text| parse_hex_byte(&text));
+    let injected = world.dali_mock().lock().expect("mock lock").inject_forward32(bytes);
+    assert!(injected, "sniffer seam not attached or channel full");
+}
+
+// RED-050
+#[then(regex = r"^the 24-bit query ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) should eventually be (answered with ([0-9A-Fa-f]{2})|left unanswered) by this controller$")]
+async fn then_this_controller_answers(world: &mut DaliWorld, b0: String, b1: String, b2: String, _said: String, answer: String) {
+    let query = [&b0, &b1, &b2].map(|text| parse_hex_byte(text));
+    let expected = (!answer.is_empty()).then(|| parse_hex_byte(&answer));
+    let given = || world.dali_mock().lock().expect("mock lock").answer_to(query);
+    try_wait_until(|| given() == expected, TRANSLATE_TIMEOUT);
+    assert_eq!(given(), expected, "{b0} {b1} {b2}");
+}
+
 fn inject_forward24(world: &DaliWorld, text: [&str; 3]) {
     inject_bytes(world, text.map(parse_hex_byte));
 }
@@ -71,7 +89,7 @@ fn inject_bytes(world: &DaliWorld, bytes: [u8; 3]) {
     assert!(injected, "sniffer seam not attached or channel full");
 }
 
-// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 INP-006 INP-103
+// INP-001 INP-002 INP-003 INP-004 INP-005 RULE-020 INP-006 INP-103 WS-064
 #[then(regex = r"^diagnostics sniffer_translator ([a-z_0-9]+) should be at least (\d+)$")]
 async fn then_translator_counter_at_least(world: &mut DaliWorld, name: String, expected: u64) {
     wait_until(
@@ -185,7 +203,7 @@ async fn given_scan_with_ed1_feedback(world: &mut DaliWorld, types: String, capa
     seed_scan_with_feedback(world, &types, 0x2F, parse_hex_byte(&capability), None);
 }
 
-// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109 RULE-101 INP-110 INP-111 INP-114 INP-113 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-119 INP-120 INP-122 INP-123 INP-127 INP-128 INP-131 INP-121 INP-131 RULE-102 RED-039 RED-040 RED-041 RED-042
+// INP-019 INP-070 INP-071 INP-076 INP-077 INP-079 INP-080 INP-081 RULE-020 RULE-023 INP-095 INP-096 INP-097 INP-084 INP-085 RED-027 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-109 RULE-101 INP-110 INP-111 INP-114 INP-113 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-119 INP-120 INP-122 INP-123 INP-127 INP-128 INP-131 INP-121 INP-131 RULE-102 RED-039 RED-040 RED-041 RED-042 RED-043 RED-045 RED-046 RED-048 RED-049 RED-052 RED-053
 #[when(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 #[given(regex = r#"^the mock bus answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})" with "([0-9A-Fa-f]{2})"$"#)]
 async fn given_frame24_answer(
@@ -205,7 +223,7 @@ async fn given_frame24_answer(
     );
 }
 
-// INP-113 INP-114 INP-109 INP-120 INP-121 INP-122 INP-126 RED-042 KEYPAD-012 KEYPAD-011 KEYPAD-016 KEYPAD-018 KEYPAD-019 KEYPAD-023 KEYPAD-024 BTN-075 BTN-077 BTN-078 BTN-080
+// INP-113 INP-114 INP-109 INP-120 INP-121 INP-122 INP-126 RED-042 KEYPAD-012 KEYPAD-011 KEYPAD-016 KEYPAD-018 KEYPAD-019 KEYPAD-023 KEYPAD-024 KEYPAD-032 KEYPAD-033 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-040 KEYPAD-041 BTN-075 BTN-077 BTN-078 BTN-080 RED-039 RED-040 RED-041 RED-043 RED-044 RED-045 RED-046 RED-047 RED-048 RED-049 RED-050 RED-051 RED-052 RED-053
 #[then(regex = r#"^the JSON pointer "([^"]*)" at "([^"]+)" should eventually be (null|\d+)$"#)]
 async fn then_pointer_eventually_is(world: &mut DaliWorld, pointer: String, path: String, expected: String) {
     let expected: serde_json::Value = serde_json::from_str(&expected).expect("a JSON scalar");
@@ -215,7 +233,7 @@ async fn then_pointer_eventually_is(world: &mut DaliWorld, pointer: String, path
     assert_eq!(read(), Some(expected), "{path}{pointer}");
 }
 
-// INP-114 INP-118 RED-040
+// INP-114 INP-118 RED-040 RED-046 RED-048 RED-053
 #[when(regex = r#"^the mock bus no longer answers 24-bit query "([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2}) ([0-9A-Fa-f]{2})"$"#)]
 async fn when_frame24_answer_removed(world: &mut DaliWorld, b0: String, b1: String, b2: String) {
     let frame = [parse_hex_byte(&b0), parse_hex_byte(&b1), parse_hex_byte(&b2)];
@@ -297,7 +315,7 @@ fn parse_frames24(trace: &str) -> Vec<[u8; 3]> {
         .collect()
 }
 
-// INP-108 INP-109 INP-121
+// INP-108 INP-109 INP-121 KEYPAD-042
 #[then(regex = r#"^the mock transport 24-bit trace should include "([0-9A-Fa-f ]+)"$"#)]
 async fn then_frames24_include(world: &mut DaliWorld, frame: String) {
     let expected = parse_frames24(&frame);
@@ -305,7 +323,7 @@ async fn then_frames24_include(world: &mut DaliWorld, frame: String) {
     assert!(expected.iter().all(|f| sent.contains(f)), "{expected:02X?} missing from {sent:02X?}");
 }
 
-// INP-108 INP-105 INP-121
+// INP-108 INP-105 INP-121 KEYPAD-041
 #[then(regex = r#"^the mock transport 24-bit trace should not include "([0-9A-Fa-f ]+)"$"#)]
 async fn then_frames24_exclude(world: &mut DaliWorld, frame: String) {
     let unexpected = parse_frames24(&frame);
@@ -364,7 +382,7 @@ async fn given_empty_segment(world: &mut DaliWorld) {
     guard.clear_frame24_answers();
 }
 
-// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132 RULE-102 MQTT-055 INP-133 KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-015 KEYPAD-016 KEYPAD-017 RED-042 KEYPAD-012 RED-039 RED-040 RED-041 KEYPAD-018 KEYPAD-019 KEYPAD-020 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081
+// INP-006 INP-010 INP-011 INP-013 INP-016 INP-017 INP-018 INP-019 INP-030 INP-031 INP-032 INP-070 INP-071 INP-072 INP-073 INP-074 INP-075 INP-076 INP-077 INP-078 INP-079 INP-080 INP-081 INP-082 INP-083 INP-084 MQTT-025 RULE-020 RULE-023 RULE-065 RULE-066 INP-086 INP-095 INP-096 INP-097 INP-089 INP-090 INP-092 INP-094 INP-098 INP-099 INP-085 MQTT-026 RULE-092 INP-104 INP-105 INP-106 INP-107 INP-108 INP-109 RULE-101 MQTT-035 CLU-366 MQTT-049 INP-110 INP-111 INP-112 INP-113 INP-114 INP-115 INP-116 INP-118 INP-119 INP-120 INP-121 INP-122 INP-123 INP-124 INP-125 INP-126 INP-127 INP-128 INP-129 INP-130 INP-131 INP-132 RULE-102 MQTT-055 INP-133 KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-013 KEYPAD-014 KEYPAD-015 KEYPAD-016 KEYPAD-017 RED-042 KEYPAD-012 RED-039 RED-040 RED-041 KEYPAD-018 KEYPAD-019 KEYPAD-020 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-030 KEYPAD-031 KEYPAD-032 KEYPAD-033 KEYPAD-034 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042 BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 RED-043 RED-045 RED-046 RED-047 RED-048 RED-049 RED-050 RED-051 RED-052 RED-053
 #[when("input devices are scanned on adapter 0 and the scan succeeds")]
 async fn when_scan_succeeds(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/input-devices/scan", None, "");
@@ -382,7 +400,7 @@ async fn when_scan_succeeds(world: &mut DaliWorld) {
     );
 }
 
-// INP-019 INP-030 INP-070 INP-072 INP-073 INP-076 INP-078 RULE-065 RULE-066 INP-095 INP-096 INP-089 INP-090 INP-092 INP-094 INP-097 INP-098 INP-084 INP-110 INP-111 INP-112 INP-115 INP-116 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128 INP-129 INP-126 INP-131 INP-132 KEYPAD-016 KEYPAD-017 KEYPAD-020 KEYPAD-021 KEYPAD-024
+// INP-019 INP-030 INP-070 INP-072 INP-073 INP-076 INP-078 RULE-065 RULE-066 INP-095 INP-096 INP-089 INP-090 INP-092 INP-094 INP-097 INP-098 INP-084 INP-110 INP-111 INP-112 INP-115 INP-116 INP-113 INP-114 INP-118 INP-123 INP-124 INP-125 INP-127 INP-128 INP-129 INP-126 INP-131 INP-132 KEYPAD-016 KEYPAD-017 KEYPAD-020 KEYPAD-021 KEYPAD-024 KEYPAD-032
 #[when("the mock transport 24-bit trace is cleared")]
 async fn when_clear_frames24(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear_sent_frames24();

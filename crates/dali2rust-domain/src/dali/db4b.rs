@@ -1,9 +1,12 @@
-use dali2rust_button_record::bank::{FORMAT_VERSION, LOCKED, SETTINGS_AT, SETTINGS_LAST};
+use dali2rust_button_record::PortMode;
+use dali2rust_button_record::bank::{FORMAT_VERSION, SETTINGS_AT, SETTINGS_LAST, UNLOCKED};
 pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
-pub use dali2rust_button_record::SETTINGS_BYTES;
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
+pub use dali2rust_button_record as record;
+pub use dali2rust_button_record::{Settings, SETTINGS_BYTES};
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonSettingsChunk, BUTTON_SETTINGS_CHUNK_BYTES};
 
 use super::banks::identity::MASK;
+use super::dev103::instance_type;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BankSpan {
@@ -18,6 +21,7 @@ const GTIN_LEN: usize = 6;
 const VERSION_LEN: usize = 2;
 const SERIAL_LEN: usize = 8;
 pub const IDENTITY_LEN: usize = GTIN_LEN + VERSION_LEN + SERIAL_LEN + VERSION_LEN;
+pub type ButtonSerial = [u8; SERIAL_LEN];
 const SERIAL_MARK: [u8; 2] = [0xDB, 0x4B];
 pub const HEADER_LEN: usize = 8;
 
@@ -64,6 +68,7 @@ impl RecordState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsHeader {
     pub state: RecordState,
+    pub lock: u8,
     pub generation: u16,
     pub checksum: u16,
 }
@@ -72,9 +77,10 @@ impl SettingsHeader {
     #[must_use]
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         match *bytes {
-            [SETTINGS_LAST, state, _, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low] => {
+            [SETTINGS_LAST, state, lock, FORMAT_VERSION, generation_high, generation_low, checksum_high, checksum_low] => {
                 Some(Self {
                     state: RecordState::of(state),
+                    lock,
                     generation: u16::from_be_bytes([generation_high, generation_low]),
                     checksum: u16::from_be_bytes([checksum_high, checksum_low]),
                 })
@@ -84,13 +90,55 @@ impl SettingsHeader {
     }
 
     #[must_use]
+    pub fn is_settled(&self) -> bool {
+        self.state == RecordState::Applied && self.lock != UNLOCKED
+    }
+
+    #[must_use]
     pub const fn to_bytes(self) -> [u8; HEADER_LEN] {
         let [generation_high, generation_low] = self.generation.to_be_bytes();
         let [checksum_high, checksum_low] = self.checksum.to_be_bytes();
         [
-            SETTINGS_LAST, self.state.code(), LOCKED, FORMAT_VERSION,
+            SETTINGS_LAST, self.state.code(), self.lock, FORMAT_VERSION,
             generation_high, generation_low, checksum_high, checksum_low,
         ]
+    }
+}
+
+pub const SETTINGS_CHUNKS: u8 = (SETTINGS_BYTES / BUTTON_SETTINGS_CHUNK_BYTES) as u8;
+const _: () = assert!(SETTINGS_BYTES == SETTINGS_CHUNKS as usize * BUTTON_SETTINGS_CHUNK_BYTES);
+
+pub fn settings_chunks(settings: &Settings) -> impl Iterator<Item = (u8, ButtonSettingsChunk)> + '_ {
+    let chunks = settings.bytes().chunks(BUTTON_SETTINGS_CHUNK_BYTES);
+    (0..).zip(chunks.map(|chunk| chunk.iter().copied().collect()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsAssembly {
+    bytes: [u8; SETTINGS_BYTES],
+    received: u8,
+}
+
+impl Default for SettingsAssembly {
+    fn default() -> Self {
+        Self { bytes: [0; SETTINGS_BYTES], received: 0 }
+    }
+}
+
+impl SettingsAssembly {
+    const COMPLETE: u8 = (1 << SETTINGS_CHUNKS) - 1;
+
+    pub fn put(&mut self, chunk_index: u8, chunk: &ButtonSettingsChunk) {
+        let place = self.bytes.chunks_exact_mut(BUTTON_SETTINGS_CHUNK_BYTES).nth(usize::from(chunk_index));
+        if let Some(place) = place.filter(|place| place.len() == chunk.len()) {
+            place.copy_from_slice(chunk);
+            self.received |= 1 << chunk_index;
+        }
+    }
+
+    #[must_use]
+    pub const fn whole(&self) -> Option<&[u8; SETTINGS_BYTES]> {
+        if self.received == Self::COMPLETE { Some(&self.bytes) } else { None }
     }
 }
 
@@ -139,6 +187,13 @@ pub const fn port_mode_code(mode: ButtonPortMode) -> u8 {
         ButtonPortMode::EncoderAndTwoKeys => 1,
         ButtonPortMode::EncoderWithPushAndKey => 2,
     }
+}
+
+#[must_use]
+pub fn instance_type_of(mode: ButtonPortMode, instance: u8) -> Option<u8> {
+    let mode = PortMode::from_byte(port_mode_code(mode))?;
+    let kind = if mode.is_encoder(instance) { instance_type::ABSOLUTE_INPUT } else { instance_type::PUSH_BUTTON };
+    (usize::from(instance) < mode.instances()).then_some(kind)
 }
 
 #[must_use]

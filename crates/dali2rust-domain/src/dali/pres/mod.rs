@@ -11,8 +11,8 @@ pub use crate::dali::devices::dt8_color::Dt8Command;
 pub use codec::dali_command_from_wire;
 pub use command::{DaliCommand, DaliResponse, DecodeError};
 pub use describe::{
-    describe_backward8, describe_forward16, describe_forward24, DescribeContext, FrameDescription,
-    FrameTarget, ENABLE_DEVICE_TYPE_ADDRESS,
+    describe_backward8, describe_forward16, describe_forward24, describe_forward32, DescribeContext,
+    FrameDescription, FrameTarget, ENABLE_DEVICE_TYPE_ADDRESS,
 };
 pub use extended::ExtendedCommand;
 pub use opcode::{is_query_opcode, QUERY_OPCODES};

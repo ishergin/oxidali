@@ -867,6 +867,7 @@ dependencies = [
 name = "dali2rust-gear-model"
 version = "0.1.0"
 dependencies = [
+ "dali2rust-button-core",
  "dali2rust-button-record",
  "dali2rust-domain",
  "dali2rust-platform",

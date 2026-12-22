@@ -1,4 +1,6 @@
+#[cfg(not(target_os = "espidf"))]
 pub mod control_device_banks;
+#[cfg(not(target_os = "espidf"))]
 pub mod mock;
 
 #[cfg(not(target_os = "espidf"))]
@@ -243,7 +245,7 @@ pub fn sniffed_is_new_foreign_activity(
 ) -> bool {
     !ev.reported_to_session
         && is_newer(ev.sniff_seq, exchange_floor)
-        && matches!(frame, SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_))
+        && matches!(frame, SniffedFrame::Forward16(_) | SniffedFrame::Forward24(_) | SniffedFrame::Forward32(_))
 }
 
 const ANCHOR_LEAD_TICKS: u32 = 2;
@@ -372,6 +374,7 @@ pub enum WindowTally {
 pub enum UndecodableCause {
     ForeignForward16 { raw: u16 },
     ForeignForward24 { bytes: [u8; 3] },
+    ForeignForward32 { bytes: [u8; 4] },
     Backward8,
     FrameSize { bits: u8 },
     BusPowerDown { run_ticks: u16 },
@@ -382,9 +385,9 @@ pub enum UndecodableCause {
 impl UndecodableCause {
     pub fn tally(self) -> WindowTally {
         match self {
-            Self::ForeignForward16 { .. } | Self::ForeignForward24 { .. } => {
-                WindowTally::ForeignFrame
-            }
+            Self::ForeignForward16 { .. }
+            | Self::ForeignForward24 { .. }
+            | Self::ForeignForward32 { .. } => WindowTally::ForeignFrame,
             Self::Backward8
             | Self::BusPowerDown { .. }
             | Self::LineHeld { .. }
@@ -406,6 +409,10 @@ pub fn classify_undecodable_in_window(
         SniffedFrame::Forward24(bytes) => (
             TransferOutcome::ForeignInWindow,
             UndecodableCause::ForeignForward24 { bytes },
+        ),
+        SniffedFrame::Forward32(bytes) => (
+            TransferOutcome::ForeignInWindow,
+            UndecodableCause::ForeignForward32 { bytes },
         ),
         SniffedFrame::Backward8(_) => (
             TransferOutcome::CorruptedInWindow,
@@ -659,7 +666,11 @@ mod settle_then_close_tests {
     fn a_sniffed_forward_frame_is_foreign_activity_once() {
         let fresh = RxCompletedEvent { sniff_seq: 1, ..RxCompletedEvent::new() };
         let reported = RxCompletedEvent { reported_to_session: true, ..fresh.clone() };
-        for frame in [SniffedFrame::Forward16(0x1390), SniffedFrame::Forward24([0xFF, 0xFE, 0x3D])] {
+        for frame in [
+            SniffedFrame::Forward16(0x1390),
+            SniffedFrame::Forward24([0xFF, 0xFE, 0x3D]),
+            SniffedFrame::Forward32([0xBD, 0x01, 0x02, 0x03]),
+        ] {
             assert!(sniffed_is_new_foreign_activity(&fresh, frame, 0));
             assert!(
                 !sniffed_is_new_foreign_activity(&reported, frame, 0),
@@ -1109,6 +1120,15 @@ mod outcome_classification_tests {
         let (outcome, cause) = classified_rx(&RxCompletedEvent::new(), frame);
         assert_eq!(outcome, TransferOutcome::ForeignInWindow);
         assert_eq!(cause, UndecodableCause::ForeignForward24 { bytes: [0xFF, 0xFE, 0x3D] });
+        assert_eq!(cause.tally(), WindowTally::ForeignFrame);
+    }
+
+    #[test]
+    fn a_decoded_foreign_forward32_in_the_window_is_foreign_and_counted_as_a_frame() {
+        let frame = SniffedFrame::Forward32([0xBF, 0xFB, 0x08, 0x00]);
+        let (outcome, cause) = classified_rx(&RxCompletedEvent::new(), frame);
+        assert_eq!(outcome, TransferOutcome::ForeignInWindow);
+        assert_eq!(cause, UndecodableCause::ForeignForward32 { bytes: [0xBF, 0xFB, 0x08, 0x00] });
         assert_eq!(cause.tally(), WindowTally::ForeignFrame);
     }
 

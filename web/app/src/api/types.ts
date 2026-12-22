@@ -788,6 +788,10 @@ export interface RedundancyState {
   answering: boolean
   lease_remaining_ms: number
   quiescent_remaining_ms: number | null
+  controllers_group: number | null
+  controllers_group_confirmed: boolean
+  armed_buttons: number[]
+  takeover_blocked_by: 'armed_buttons' | 'segment_answered' | null
   arbitration: RedundancyArbitration
   probes: RedundancyProbes
   takeovers: number
@@ -1301,6 +1305,7 @@ export type PhySnifferCounters = {
   backward8: number
   forward16: number
   forward24: number
+  forward32: number
   decode_failed: number
   unsupported_len: number
   dropped: number
@@ -1743,6 +1748,49 @@ export type InputButton = {
   port_mode: ButtonPortMode | null
   generation: number
   presence: ButtonPresence
+}
+
+export type ButtonTarget = { scope: 'short' | 'group' | 'broadcast'; address?: number }
+
+export type ButtonCondition =
+  | { kind: 'always' }
+  | { kind: 'remembered' }
+  | { kind: 'lamp'; target: ButtonTarget }
+
+export type ButtonStep = {
+  command: string
+  target?: ButtonTarget
+  level?: number
+  scene?: number
+  mirek?: number
+  rgb?: [number, number, number]
+  pause_ms?: number
+  frame?: string
+  twice?: boolean
+}
+
+export type ButtonAction = {
+  instance: number
+  gesture: string
+  repeats: boolean
+  condition: ButtonCondition
+  lit: ButtonStep[]
+  dark: ButtonStep[]
+}
+
+export type ButtonRecord = {
+  port_mode: ButtonPortMode | null
+  indicators_fitted: boolean
+  controllers_group: number | null
+  encoder_reversed: boolean
+  transitions_per_detent: number
+  actions: ButtonAction[]
+}
+
+export type ButtonSettings = {
+  generation: number | null
+  read_at_ms: number | null
+  settings: ButtonRecord | null
 }
 
 export type ReadValue<T> = { value: T | null; read_at_ms: number | null }
