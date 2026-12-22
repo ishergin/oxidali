@@ -207,19 +207,20 @@ td.mono { font-family: var(--mono); color: var(--text); }
       <div class="srow">
         <div class="lbl">
           <div class="n">Peer short address</div>
-          <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). A standby asks this address, and a planned switchover goes to it. Without it the whole segment is asked, and any button that can act by itself answers in the peer&rsquo;s place.</div>
+          <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). Needed only for a planned switchover.</div>
         </div>
         <div class="ctl"><input class="inp" value="3" readonly></div>
       </div>
-      <!-- A wrong address is the dangerous mistake: silence there would look
-           like a dead peer. Until the address has answered once, its silence
-           is checked against the whole segment. -->
+      <!-- Nothing to type: the group comes with the pulled configuration. A
+           controller missing from it would look like a dead peer, so until
+           the group has answered once its silence is checked against the
+           whole segment. -->
       <div class="srow">
         <div class="lbl">
-          <div class="n">Heard at this address</div>
-          <div class="d">Until the first answer, silence at the address proves nothing and the whole segment is asked as well.</div>
+          <div class="n">Who is asked</div>
+          <div class="d">The device group that holds only the controllers; buttons ask it too. Joined by itself once a button is found.</div>
         </div>
-        <div class="ctl"><span class="pill ok">yes</span></div>
+        <div class="ctl"><span class="val">group 31</span> <span class="pill ok">answers</span></div>
       </div>
     </div>
   </div>
@@ -393,19 +394,19 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="state-label"><span>No peer address, and buttons on the bus that can act by themselves</span><span class="ln"></span></div>
+  <div class="state-label"><span>The controllers&rsquo; group has not answered yet, and buttons on the bus can act by themselves</span><span class="ln"></span></div>
 
-  <div class="warnbar"><b>The standby will not take over.</b> Buttons SA&nbsp;05, SA&nbsp;06 and SA&nbsp;09 answer the question to the whole segment, so a dead controller looks alive. Set the peer short address, and only the peer will be asked.</div>
+  <div class="warnbar"><b>The standby will not take over.</b> Buttons SA&nbsp;05, SA&nbsp;06 and SA&nbsp;09 answer the question to the whole segment, so a dead controller looks alive. This ends by itself once the other controller answers in group&nbsp;31: check that it is on, runs the same version and knows these buttons.</div>
 
   <div class="panel">
     <h2>Detection</h2>
     <div class="body">
       <div class="srow">
         <div class="lbl">
-          <div class="n">Peer short address</div>
-          <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none).</div>
+          <div class="n">Who is asked</div>
+          <div class="d">The controllers&rsquo; group first, then the whole segment, until the group has answered once.</div>
         </div>
-        <div class="ctl"><input class="inp unset" value="none" readonly></div>
+        <div class="ctl"><span class="val">group 31</span> <span class="pill">no answer yet</span></div>
       </div>
     </div>
   </div>
