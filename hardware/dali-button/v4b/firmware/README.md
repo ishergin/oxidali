@@ -376,7 +376,7 @@ fails when:
   `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
   armed.
 
-At 4.194 MHz the traces give a worst TIM2 response of 789 cycles including
+At 4.194 MHz the traces give a worst TIM2 response of 766 cycles including
 the masked window, a receive load of 0.83 in busy-recharge, a transmit load of
 0.43 for a whole frame and 0.84 for the six edges before a collision, and at
 most 26 cycles from a CNT read to a compare 96 ticks ahead. The longer PendSV pass prepares the
