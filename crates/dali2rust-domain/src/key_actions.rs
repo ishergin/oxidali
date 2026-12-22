@@ -1,0 +1,276 @@
+use serde::{Deserialize, Serialize};
+
+use crate::dali::dev103::ButtonEvent;
+use crate::registry::{is_cluster_record_number, GROUP_COUNT, MAX_ADAPTERS, SCENE_COUNT, VIRTUAL_LAMP_COUNT};
+
+pub use dali2rust_button_record::{step::PAUSE_MAX_MS as MAX_WAIT_MS, MAX_STEPS as MAX_KEY_STEPS};
+
+pub const MAX_KEY_ACTIONS: usize = 128;
+pub const MAX_KEY_TARGETS: usize = 8;
+pub const MIN_CYCLED_SCENES: usize = 2;
+pub const MIN_KELVIN: u16 = 1_000;
+pub const MAX_KELVIN: u16 = 10_000;
+pub const MAX_ON_SECONDS: u32 = 24 * 60 * 60;
+pub const MINUTES_PER_DAY: u16 = 24 * 60;
+const MAX_LEVEL: u8 = dali2rust_button_record::step::LEVEL_MAX;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KeyTarget {
+    Lamp { adapter_id: u8, id: u8 },
+    Group { adapter_id: u8, id: u8 },
+    All { adapter_id: u8 },
+    Channel(u8),
+}
+
+impl KeyTarget {
+    #[must_use]
+    pub const fn adapter_id(self) -> Option<u8> {
+        match self {
+            Self::Lamp { adapter_id, .. } | Self::Group { adapter_id, .. } | Self::All { adapter_id } => Some(adapter_id),
+            Self::Channel(_) => None,
+        }
+    }
+
+    fn is_valid(self) -> bool {
+        let numbered = match self {
+            Self::Lamp { id, .. } => id < VIRTUAL_LAMP_COUNT,
+            Self::Group { id, .. } => id < GROUP_COUNT,
+            Self::All { .. } => true,
+            Self::Channel(number) => is_cluster_record_number(number),
+        };
+        numbered && self.adapter_id().is_none_or(|adapter_id| adapter_id < MAX_ADAPTERS)
+    }
+
+    const fn takes_a_scene(self) -> bool {
+        !matches!(self, Self::Channel(_))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeyVerb {
+    Off,
+    LastActive,
+    Max,
+    Min,
+    Up,
+    Down,
+    StepUp,
+    StepDown,
+    OnAndStepUp,
+    StepDownAndOff,
+    StopFading,
+    Level(u8),
+    Scene(u8),
+    Temperature(u16),
+    Colour([u8; 3]),
+}
+
+impl KeyVerb {
+    fn is_valid(self) -> bool {
+        match self {
+            Self::Level(level) => level <= MAX_LEVEL,
+            Self::Scene(scene) => scene < SCENE_COUNT,
+            Self::Temperature(kelvin) => is_white(kelvin),
+            _ => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeyStep {
+    Light { target: KeyTarget, verb: KeyVerb },
+    Wait(u16),
+}
+
+impl KeyStep {
+    fn is_valid(self) -> bool {
+        match self {
+            Self::Light { target, verb: KeyVerb::Scene(scene) } => {
+                target.is_valid() && target.takes_a_scene() && scene < SCENE_COUNT
+            }
+            Self::Light { target, verb } => target.is_valid() && verb.is_valid(),
+            Self::Wait(time) => time != 0 && time <= MAX_WAIT_MS,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyCommands {
+    pub depends_on: Option<KeyTarget>,
+    pub lit: Vec<KeyStep>,
+    pub dark: Vec<KeyStep>,
+    pub repeats: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeyEffect {
+    Toggle { level: Option<u8> },
+    On { level: u8 },
+    Off,
+    Scene { scene: u8 },
+    Temperature { kelvin: u16, level: Option<u8> },
+    Colour { rgb: [u8; 3], level: Option<u8> },
+    Commands(KeyCommands),
+    OnThenOff { level: Option<u8>, seconds: u32 },
+    Night { level: Option<u8>, night_level: u8, from_min: u16, to_min: u16 },
+    NextScene { scenes: Vec<u8> },
+    AllOff,
+    Dim,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyAction {
+    pub targets: Vec<KeyTarget>,
+    pub effect: KeyEffect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct KeyRef {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub instance: u8,
+    pub gesture: u8,
+}
+
+impl KeyRef {
+    #[must_use]
+    pub const fn event(&self) -> Option<ButtonEvent> {
+        ButtonEvent::from_info(self.gesture as u16)
+    }
+
+    #[must_use]
+    pub const fn device(&self) -> (u8, u8) {
+        (self.adapter_id, self.short_address)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyActionView {
+    pub key: KeyRef,
+    pub action: Option<KeyAction>,
+    pub standin_follows: bool,
+}
+
+pub trait KeyActionsReadPort: Send + Sync {
+    fn revision(&self) -> u32;
+    fn adapter_count(&self) -> u8;
+    fn all(&self) -> Vec<(KeyRef, KeyAction)>;
+}
+
+const fn is_white(kelvin: u16) -> bool {
+    kelvin >= MIN_KELVIN && kelvin <= MAX_KELVIN
+}
+
+const fn lights(level: u8) -> bool {
+    level != 0 && level <= MAX_LEVEL
+}
+
+fn lights_if_set(level: Option<u8>) -> bool {
+    level.is_none_or(lights)
+}
+
+fn named(valid: bool, field: &str) -> Result<(), String> {
+    if valid { Ok(()) } else { Err(field.to_owned()) }
+}
+
+impl KeyAction {
+    pub fn check(&self, event: ButtonEvent) -> Result<(), String> {
+        self.check_targets()?;
+        match &self.effect {
+            KeyEffect::Commands(commands) => commands.check(event),
+            KeyEffect::Dim => named(event == ButtonEvent::LongPressStart, "kind"),
+            effect => effect.check(),
+        }
+    }
+
+    fn check_targets(&self) -> Result<(), String> {
+        let (least, most) = match self.effect {
+            KeyEffect::Commands(_) | KeyEffect::AllOff => (0, 0),
+            KeyEffect::NextScene { .. } => (0, 1),
+            _ => (1, MAX_KEY_TARGETS),
+        };
+        named((least..=most).contains(&self.targets.len()), "targets")?;
+        let scenes_only = matches!(self.effect, KeyEffect::Scene { .. } | KeyEffect::NextScene { .. });
+        for (index, target) in self.targets.iter().enumerate() {
+            let fits = target.is_valid() && (target.takes_a_scene() || !scenes_only);
+            let once = !self.targets[..index].contains(target);
+            named(fits && once, &format!("targets[{index}]"))?;
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn repeats(&self) -> bool {
+        match &self.effect {
+            KeyEffect::Dim => true,
+            KeyEffect::Commands(commands) => commands.repeats,
+            _ => false,
+        }
+    }
+
+    pub fn every_target(&self) -> impl Iterator<Item = KeyTarget> + '_ {
+        let commands = match &self.effect {
+            KeyEffect::Commands(commands) => Some(commands),
+            _ => None,
+        };
+        let steps = commands.into_iter().flat_map(|commands| commands.lit.iter().chain(&commands.dark));
+        let stepped = steps.filter_map(|step| match step {
+            KeyStep::Light { target, .. } => Some(*target),
+            KeyStep::Wait(_) => None,
+        });
+        self.targets.iter().copied().chain(commands.and_then(|commands| commands.depends_on)).chain(stepped)
+    }
+}
+
+impl KeyEffect {
+    fn check(&self) -> Result<(), String> {
+        match self {
+            Self::Toggle { level } => named(lights_if_set(*level), "level"),
+            Self::On { level } => named(lights(*level), "level"),
+            Self::Scene { scene } => named(*scene < SCENE_COUNT, "scene"),
+            Self::Temperature { kelvin, level } => {
+                named(is_white(*kelvin), "kelvin")?;
+                named(lights_if_set(*level), "level")
+            }
+            Self::Colour { level, .. } => named(lights_if_set(*level), "level"),
+            Self::OnThenOff { level, seconds } => {
+                named(lights_if_set(*level), "level")?;
+                named((1..=MAX_ON_SECONDS).contains(seconds), "seconds")
+            }
+            Self::Night { level, night_level, from_min, to_min } => {
+                named(lights_if_set(*level), "level")?;
+                named(lights(*night_level), "night_level")?;
+                named(*from_min < MINUTES_PER_DAY, "from")?;
+                named(*to_min < MINUTES_PER_DAY && to_min != from_min, "to")
+            }
+            Self::NextScene { scenes } => {
+                let known = scenes.iter().all(|scene| *scene < SCENE_COUNT);
+                let most = usize::from(SCENE_COUNT);
+                named(known && (MIN_CYCLED_SCENES..=most).contains(&scenes.len()), "scenes")
+            }
+            Self::Off | Self::AllOff | Self::Dim | Self::Commands(_) => Ok(()),
+        }
+    }
+}
+
+impl KeyCommands {
+    fn check(&self, event: ButtonEvent) -> Result<(), String> {
+        named(self.depends_on.is_none_or(KeyTarget::is_valid), "depends_on")?;
+        for (list, name) in [(&self.lit, "lit"), (&self.dark, "dark")] {
+            named(list.len() <= MAX_KEY_STEPS, name)?;
+            if let Some(index) = list.iter().position(|step| !step.is_valid()) {
+                return Err(format!("{name}[{index}]"));
+            }
+        }
+        let branched = self.depends_on.is_some();
+        named(!self.lit.is_empty() || (branched && !self.dark.is_empty()), "lit")?;
+        named(branched || self.dark.is_empty(), "dark")?;
+        let waits = self.lit.iter().chain(&self.dark).any(|step| matches!(step, KeyStep::Wait(_)));
+        named(!self.repeats || (event == ButtonEvent::LongPressStart && !waits), "repeats")
+    }
+}
+
+pub mod standin;
+
+#[cfg(test)]
+mod tests;
