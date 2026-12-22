@@ -138,9 +138,9 @@ judged at the 8 V bus crossing. A physical backward transmission needs
 independent timing and STORE measurements, including overlap with other
 responders. Shared-bus deployment requires those outstanding checks.
 
-[IEC 62386-101:2014+AMD1:2018, Tables 17 and 22–25, §9.3](../../../../documentation/IEC62386/IEC-62386-101-2018-Consolidated-Version.pdf) ·
-[IEC 62386-103:2014, Tables 21–23](<../../../../documentation/IEC62386/BS EN 62386-103-2014.pdf>) ·
-[IEC 62386-301:2017, Tables 2–4 and 9](../../../../documentation/IEC62386/IEC-62386-301-2017.pdf).
+IEC 62386-101:2014+AMD1:2018, Tables 17 and 22–25, §9.3 ·
+IEC 62386-103:2014, Tables 21–23 ·
+IEC 62386-301:2017, Tables 2–4 and 9.
 
 ## Persistent configuration
 

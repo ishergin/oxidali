@@ -2,7 +2,7 @@
 
 See the [current 15 nF C3 board and simulation results](../c315/README.md). Earlier startup data and placement proposals below predate this change.
 
-[Russian review](README.RU.md) · [Parts](parts.csv) · [Assembly BOM](../../assembly/bom.csv) · [CAD checks](../../checks/easyeda.json)
+[Parts](parts.csv) · [Assembly BOM](../../assembly/bom.csv) · [CAD checks](../../checks/easyeda.json)
 
 R14 and R15 are now [AR02BTC4703](https://www.lcsc.com/de/product-detail/C319591.html) and [ARG02BTC4702](https://www.lcsc.com/product-detail/C5122071.html), 0402, 0.1%, 25 ppm/K. FH C5152005 had zero LCSC stock and 12 at JLCPCB with a 20 piece placement minimum. The fitted divider retains the 1/11 scale. At 6 V it draws 11.61 µA instead of 5.45 µA. Source resistance drops from 90.91 to 42.73 kΩ with C18 still 1 nF. See the [STM32L071 ADC limits](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=98). Both new parts are Extended. They are hand placed on Basic and Selected and machine placed on Economic Top.
 

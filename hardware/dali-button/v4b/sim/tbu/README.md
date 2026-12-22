@@ -1,6 +1,6 @@
 # DALI Button V4B · TBU-CA065-500-WH feasibility study
 
-[Detailed findings in Russian](README.RU.md) · [Waveforms](scope.svg) · [Samples](traces.csv)
+[Waveforms](scope.svg) · [Samples](traces.csv)
 
 **Keep this option out of the board release.** A line-side AK3-class clamp can keep the modelled TBU voltage within 650 V in the tested differential surges. The 250 mA transmit path can exceed 4.5 V at high temperature. In the fast-driver corner the TBU may open while the local comparator still reports a valid transmission. Primary protection and the 3 mA startup target remain unresolved. This study does not change the H100 schematic, layout, BOM or firmware.
 
