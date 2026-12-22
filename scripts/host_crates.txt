@@ -25,3 +25,5 @@ dali2rust-rules-model
 dali2rust-rules-runtime
 dali2rust-rules-lang
 dali2rust-bsp
+dali2rust-button-core
+dali2rust-button-ffi

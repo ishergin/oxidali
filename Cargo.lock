@@ -718,6 +718,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dali2rust-button-core"
+version = "0.1.0"
+
+[[package]]
+name = "dali2rust-button-ffi"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-button-core",
+]
+
+[[package]]
 name = "dali2rust-cluster-runtime"
 version = "0.1.0"
 dependencies = [

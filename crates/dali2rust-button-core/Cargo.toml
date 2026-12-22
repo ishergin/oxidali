@@ -1,0 +1,10 @@
+[package]
+name = "dali2rust-button-core"
+description = "Logic of the bus-powered DALI button above its link layer, for the MCU and the host"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
