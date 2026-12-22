@@ -25,13 +25,13 @@ fn protection_needs_the_password() {
     let factory = tag.bus.registers;
     tag.bus.password = SECRET;
     assert_eq!(protect(&mut tag, FACTORY), TagResult::Locked);
-    assert_eq!((tag.is_protected(), tag.bus.control, tag.bus.static_writes), (false, 0, 0));
+    assert_eq!((tag.is_protected(), tag.bus.control, tag.bus.counts.static_writes), (false, 0, 0));
     assert_eq!(tag.bus.registers, factory);
     assert_eq!(protect(&mut tag, SECRET), TagResult::Ok);
-    assert_eq!((tag.is_protected(), tag.bus.control, tag.bus.static_writes), (true, 0, 5));
+    assert_eq!((tag.is_protected(), tag.bus.control, tag.bus.counts.static_writes), (true, 0, 5));
     assert!(is_guarded(&tag.bus));
     assert_eq!(protect(&mut tag, SECRET), TagResult::Ok);
-    assert_eq!((tag.bus.static_writes, tag.bus.writes), (5, 0));
+    assert_eq!((tag.bus.counts.static_writes, tag.bus.counts.writes), (5, 0));
 }
 
 #[test]
@@ -40,25 +40,25 @@ fn a_foreign_layout_and_a_field_keep_the_registers() {
         let mut tag = Tag::new(Chip::new(0));
         tag.bus.registers[register] = value;
         assert_eq!(protect(&mut tag, FACTORY), TagResult::Occupied);
-        assert_eq!((tag.bus.static_writes, tag.bus.control), (0, 0));
+        assert_eq!((tag.bus.counts.static_writes, tag.bus.control), (0, 0));
     }
     let mut tag = Tag::new(Chip::new(0));
     tag.bus.field = FIELD_ON;
-    assert_eq!((protect(&mut tag, FACTORY), tag.bus.static_writes), (TagResult::RfActive, 0));
+    assert_eq!((protect(&mut tag, FACTORY), tag.bus.counts.static_writes), (TagResult::RfActive, 0));
 }
 
 #[test]
 fn a_register_that_does_not_take_its_value_is_an_error() {
     let mut tag = Tag::new(Chip::new(0));
-    tag.bus.stuck_register = true;
+    tag.bus.faults.stuck_register = true;
     assert_eq!(protect(&mut tag, FACTORY), TagResult::IoError);
-    assert_eq!((tag.bus.static_writes, tag.bus.control), (1, 0));
+    assert_eq!((tag.bus.counts.static_writes, tag.bus.control), (1, 0));
 }
 
 fn interrupted_after(passes: u32, commit: bool) {
     let mut tag = Tag::new(Chip::new(0));
     tag.bus.byte_us = 200;
-    tag.bus.commit_on_cancel = commit;
+    tag.bus.faults.commit_on_cancel = commit;
     assert!(tag.request_protection(FACTORY));
     for _ in 0..passes {
         if tag.is_pending() {

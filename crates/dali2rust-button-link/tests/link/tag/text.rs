@@ -56,12 +56,12 @@ fn the_text_is_published_once_and_read_back() {
     assert_eq!(record[..PREFIX], *b"\xD1\x01\x2CT\x02en");
     assert_eq!(&record[PREFIX..PREFIX + TEXT.len()], TEXT);
     assert_eq!(record[PREFIX + TEXT.len()], 0xFE);
-    let writes = tag.bus.writes;
+    let writes = tag.bus.counts.writes;
     assert_eq!(publish(&mut tag, TEXT), TagResult::Ok);
     assert_eq!(read_back(&mut tag), TagResult::Ok);
     assert_eq!(tag.text(), TEXT);
     assert_eq!(publish(&mut tag, b"different"), TagResult::Occupied);
-    assert_eq!(tag.bus.writes, writes);
+    assert_eq!(tag.bus.counts.writes, writes);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn existing_data_is_left_alone() {
     let mut tag = Bench::new(Chip::new(0));
     assert_eq!(read_back(&mut tag), TagResult::Empty);
     tag.bus.field = FIELD_ON;
-    assert_eq!((publish(&mut tag, b"info"), tag.bus.writes), (TagResult::RfActive, 0));
+    assert_eq!((publish(&mut tag, b"info"), tag.bus.counts.writes), (TagResult::RfActive, 0));
     tag.bus.field = 0;
     tag.bus.memory[2] = 0xBC;
     let memory = tag.bus.memory;
@@ -93,7 +93,7 @@ fn an_incomplete_write_is_finished_later() {
     for cut in 0..9 {
         let mut tag = Bench::new(Chip::new(0xFF));
         tag.bus.write_limit = cut;
-        tag.bus.torn_write = true;
+        tag.bus.faults.torn_write = true;
         assert!(matches!(publish(&mut tag, text), TagResult::Ok | TagResult::IoError));
         assert_eq!(tag.bus.control, 0);
         tag.bus.write_limit = u32::MAX;
@@ -101,7 +101,7 @@ fn an_incomplete_write_is_finished_later() {
         assert_eq!(usize::from(tag.bus.memory[LENGTH_AT]), text.len() + PREFIX);
     }
     let mut tag = Bench::new(Chip::new(0));
-    tag.bus.fail_payload = true;
+    tag.bus.faults.fail_payload = true;
     assert_eq!(publish(&mut tag, text), TagResult::IoError);
     assert_eq!((tag.bus.memory[LENGTH_AT], tag.bus.control), (0, 0));
 }
@@ -111,15 +111,15 @@ fn a_low_supply_and_a_dead_bus_end_the_session() {
     let mut tag = Bench::new(Chip::new(0));
     assert!(tag.request_text(b"info"));
     for _ in 0..40 {
-        if tag.bus.writes == 0 {
+        if tag.bus.counts.writes == 0 {
             tag.bus.at = tag.service(tag.bus.at);
         }
     }
-    assert!(tag.bus.writes == 1 && tag.bus.control & RF_SLEEP != 0);
+    assert!(tag.bus.counts.writes == 1 && tag.bus.control & RF_SLEEP != 0);
     tag.cancel_low_power(tag.bus.at);
     complete(&mut tag);
     assert_eq!(tag.result(), TagResult::PowerLow);
     assert_eq!((tag.bus.control, tag.bus.memory[LENGTH_AT]), (0, 0));
-    tag.bus.stall = true;
+    tag.bus.faults.stall = true;
     assert_eq!((read_back(&mut tag), tag.bus.control), (TagResult::IoError, 0));
 }

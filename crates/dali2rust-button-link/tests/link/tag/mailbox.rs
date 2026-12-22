@@ -77,11 +77,11 @@ fn firmware_blocks_are_answered() {
         assert_eq!(bench.wait_reply(REPLY_US), reply(opcode as u8, Outcome::Complete, 0));
         assert_eq!(bench.letters.last(), Some(&Letter { opcode, number: 0, bytes: Vec::new() }));
     }
-    let transfers = bench.chip().transfers;
+    let transfers = bench.chip().counts.transfers;
     bench.run(5 * SECOND);
-    assert!(bench.chip().powered && bench.chip().transfers == transfers);
+    assert!(bench.chip().powered && bench.chip().counts.transfers == transfers);
     bench.rest_quietly(10 * SECOND);
-    assert_eq!(bench.chip().status_writes, 1);
+    assert_eq!(bench.chip().counts.status_writes, 1);
 }
 
 #[test]
@@ -112,10 +112,10 @@ fn the_mailbox_needs_a_fresh_request() {
     bench.rest_quietly(SECOND);
     bench.reboot();
     bench.rest_quietly(5 * SECOND);
-    assert_eq!((bench.chip().status_writes, bench.chip().openings), (1, 1));
+    assert_eq!((bench.chip().counts.status_writes, bench.chip().counts.openings), (1, 1));
     bench.request_mailbox(GENERATION + 1);
     bench.run(SECOND);
-    assert!(bench.is_open() && bench.chip().openings == 2);
+    assert!(bench.is_open() && bench.chip().counts.openings == 2);
     bench.send_block(0, Outcome::Accepted);
 }
 
@@ -135,12 +135,12 @@ fn a_resumed_session_ends_for_good() {
         bench.send_block(number, Outcome::Accepted);
         bench.lose_supply(30_000);
         bench.run(SECOND);
-        assert!(bench.is_open() && bench.chip().openings == number + 1);
+        assert!(bench.is_open() && bench.chip().counts.openings == number + 1);
     }
     bench.rest_quietly(12 * SECOND);
     bench.chip().event = true;
     bench.rest_quietly(10 * SECOND);
-    assert_eq!(bench.chip().openings, 10);
+    assert_eq!(bench.chip().counts.openings, 10);
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn an_open_tag_never_opens_the_mailbox() {
     bench.chip().event = true;
     bench.rest_quietly(SECOND);
     bench.assert_status(None, Some((7, UNPROTECTED)));
-    assert_eq!(bench.chip().openings, 0);
+    assert_eq!(bench.chip().counts.openings, 0);
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn a_lost_message_is_repeated() {
         bench.run(3 * SECOND);
         assert!(bench.is_open(), "after {passes} passes");
         bench.send_block(6, Outcome::Accepted);
-        assert_eq!(bench.chip().status_writes, 1);
+        assert_eq!(bench.chip().counts.status_writes, 1);
     }
 }
 

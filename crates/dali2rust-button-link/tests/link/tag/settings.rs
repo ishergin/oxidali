@@ -24,13 +24,13 @@ fn settings_are_applied_once() {
     bench.assert_status(Some((0x1234, ACCEPTED)), None);
     bench.chip().event = true;
     bench.rest_quietly(SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (1, 1));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (1, 1));
     bench.reboot();
     bench.rest_quietly(5 * SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (0, 1));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (0, 1));
     bench.write_settings(0x1235, 5);
     bench.rest_quietly(SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (1, 2));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (1, 2));
     bench.write_settings(0x1235, 6);
     bench.rest_quietly(SECOND);
     assert_eq!(bench.settings.len(), 2);
@@ -43,7 +43,7 @@ fn settings_written_without_supply_are_found_a_second_after_the_start() {
     bench.write_settings(9, 1);
     bench.chip().event = false;
     bench.run(SECOND - 2 * KEY_POLL_US);
-    assert!(bench.chip().transfers == 0 && !bench.tag.is_pending());
+    assert!(bench.chip().counts.transfers == 0 && !bench.tag.is_pending());
     bench.rest_quietly(5 * SECOND);
     assert_eq!(bench.settings.len(), 1);
     bench.assert_status(Some((9, ACCEPTED)), None);
@@ -59,7 +59,7 @@ fn refused_settings_are_reported() {
     bench.assert_status(Some((3, REFUSED)), None);
     bench.reboot();
     bench.rest_quietly(5 * SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (0, 1));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (0, 1));
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn corrupt_settings_are_ignored() {
         assert!(bench.chip().phone_writes(SETTINGS, &bad));
         bench.run(10 * SECOND);
     }
-    assert!(bench.settings.is_empty() && bench.chip().status_writes == 0 && !bench.tag.is_pending());
+    assert!(bench.settings.is_empty() && bench.chip().counts.status_writes == 0 && !bench.tag.is_pending());
     assert!(bench.chip().phone_writes(SETTINGS, &good));
     bench.rest_quietly(10 * SECOND);
     assert_eq!(bench.settings.len(), 1);
@@ -110,9 +110,9 @@ fn torn_settings_are_never_applied() {
 #[test]
 fn a_slow_phone_gets_one_look() {
     let mut bench = Bench::guarded();
-    let transfers = bench.chip().transfers;
+    let transfers = bench.chip().counts.transfers;
     for (index, block) in settings_record(4, 4).chunks_exact(BLOCK).enumerate() {
-        assert!(bench.chip().transfers == transfers && !bench.chip().powered);
+        assert!(bench.chip().counts.transfers == transfers && !bench.chip().powered);
         assert!(bench.chip().phone_writes(SETTINGS + index * BLOCK, block));
         bench.run(30_000);
     }
@@ -153,14 +153,14 @@ fn strangers_cannot_write() {
 #[test]
 fn a_failed_status_write_is_retried() {
     let mut bench = Bench::guarded();
-    bench.chip().write_limit = bench.chip().writes;
+    bench.chip().write_limit = bench.chip().counts.writes;
     bench.write_settings(8, 8);
     bench.rest_quietly(10 * SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (1, 0));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (1, 0));
     bench.chip().write_limit = u32::MAX;
     bench.chip().event = true;
     bench.rest_quietly(10 * SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (1, 1));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (1, 1));
     bench.assert_status(Some((8, ACCEPTED)), None);
 }
 
@@ -169,7 +169,7 @@ fn a_failed_status_write_does_not_repeat_the_settings() {
     let mut bench = Bench::guarded();
     bench.write_settings(1, 1);
     bench.rest_quietly(SECOND);
-    bench.chip().write_limit = bench.chip().writes;
+    bench.chip().write_limit = bench.chip().counts.writes;
     bench.write_settings(2, 2);
     bench.rest_quietly(10 * SECOND);
     bench.chip().write_limit = u32::MAX;
@@ -177,10 +177,10 @@ fn a_failed_status_write_does_not_repeat_the_settings() {
     bench.rest_quietly(10 * SECOND);
     assert_eq!(bench.settings.len(), 2);
     bench.assert_status(Some((2, ACCEPTED)), None);
-    bench.chip().misreport_write = true;
+    bench.chip().faults.misreport_write = true;
     bench.write_settings(3, 3);
     bench.rest_quietly(SECOND);
-    assert!(bench.settings.len() == 3 && !bench.chip().misreport_write);
+    assert!(bench.settings.len() == 3 && !bench.chip().faults.misreport_write);
     bench.assert_status(Some((3, ACCEPTED)), None);
 }
 
@@ -192,7 +192,7 @@ fn a_damaged_status_is_not_believed() {
     bench.chip().memory[STATUS + ROW - 1] ^= 1;
     bench.reboot();
     bench.rest_quietly(5 * SECOND);
-    assert_eq!((bench.settings.len(), bench.chip().status_writes), (1, 2));
+    assert_eq!((bench.settings.len(), bench.chip().counts.status_writes), (1, 2));
     bench.assert_status(Some((1, ACCEPTED)), None);
 }
 
@@ -226,10 +226,10 @@ fn taken_by_a_slow_application() -> Bench {
 fn a_late_answer_is_still_written_back() {
     let mut bench = taken_by_a_slow_application();
     bench.run(SECOND - 2 * KEY_POLL_US);
-    let looks = bench.chip().looks;
+    let looks = bench.chip().counts.looks;
     bench.tag.settings_outcome(true);
     bench.rest_quietly(SECOND);
-    assert_eq!(bench.chip().looks, looks);
+    assert_eq!(bench.chip().counts.looks, looks);
     bench.assert_status(Some((1, ACCEPTED)), None);
 }
 
@@ -250,7 +250,7 @@ fn a_silent_application_is_bounded() {
     bench.meddling = true;
     bench.write_settings(8, 8);
     bench.rest_quietly(20 * SECOND);
-    assert_eq!(bench.chip().status_writes, 0);
+    assert_eq!(bench.chip().counts.status_writes, 0);
     bench.deaf = false;
     bench.meddling = false;
     bench.chip().event = true;

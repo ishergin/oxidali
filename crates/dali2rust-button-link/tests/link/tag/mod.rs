@@ -92,7 +92,7 @@ impl Bench {
     fn guarded() -> Self {
         let mut bench = Self::protected();
         bench.rest_quietly(3 * SECOND);
-        assert!(bench.tag.is_protected() && bench.chip().status_writes == 0);
+        assert!(bench.tag.is_protected() && bench.chip().counts.status_writes == 0);
         bench
     }
 
@@ -173,9 +173,9 @@ impl Bench {
 
     fn rest_quietly(&mut self, duration: Micros) {
         self.run(duration);
-        let transfers = self.chip().transfers;
+        let transfers = self.chip().counts.transfers;
         self.run(10 * SECOND);
-        assert!(!self.tag.is_pending() && !self.chip().powered && transfers == self.chip().transfers);
+        assert!(!self.tag.is_pending() && !self.chip().powered && transfers == self.chip().counts.transfers);
     }
 
     fn lose_supply(&mut self, duration: Micros) {

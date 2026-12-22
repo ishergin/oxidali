@@ -121,6 +121,14 @@ impl<R: Registers> StoreAdc<R> {
         self.due = self.start.wrapping_add(CADENCE_US);
     }
 
+    #[inline(always)]
+    fn finish(&mut self, now: Micros) -> u16 {
+        let factory = self.registers.read(FACTORY_REFERENCE) & u32::from(u16::MAX);
+        let mv = millivolts(self.rail, self.registers.read(DR), factory);
+        self.end(now);
+        mv
+    }
+
     fn advance(&mut self, now: Micros) -> Option<u16> {
         let registers = self.registers;
         match self.phase {
@@ -139,12 +147,7 @@ impl<R: Registers> StoreAdc<R> {
                 self.convert(REFERENCE_CHANNEL);
                 self.phase = Phase::Result;
             }
-            Phase::Result if registers.has(ISR, CONVERTED) => {
-                let factory = registers.read(FACTORY_REFERENCE) & u32::from(u16::MAX);
-                let mv = millivolts(self.rail, registers.read(DR), factory);
-                self.end(now);
-                return Some(mv);
-            }
+            Phase::Result if registers.has(ISR, CONVERTED) => return Some(self.finish(now)),
             Phase::Stop => self.switch_off(now),
             _ => {}
         }

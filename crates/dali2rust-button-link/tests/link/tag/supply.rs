@@ -40,15 +40,15 @@ fn a_busy_radio_is_waited_for() {
 #[test]
 fn an_absent_tag_is_left_alone() {
     let mut bench = Bench::open();
-    bench.chip().absent = true;
+    bench.chip().faults.absent = true;
     bench.rest_quietly(5 * SECOND);
-    let transfers = bench.chip().transfers;
+    let transfers = bench.chip().counts.transfers;
     assert!(transfers < 200);
     bench.run(600 * SECOND);
-    assert_eq!(bench.chip().transfers, transfers);
+    assert_eq!(bench.chip().counts.transfers, transfers);
     bench.disturb(6_000);
-    assert!(bench.chip().transfers - transfers < 600);
-    bench.chip().stall = true;
+    assert!(bench.chip().counts.transfers - transfers < 600);
+    bench.chip().faults.stall = true;
     bench.chip().event = true;
     bench.rest_quietly(20 * SECOND);
 }
@@ -56,21 +56,21 @@ fn an_absent_tag_is_left_alone() {
 #[test]
 fn events_without_news_are_rationed() {
     let mut bench = Bench::guarded();
-    let looks = bench.chip().looks;
+    let looks = bench.chip().counts.looks;
     bench.disturb(6_000);
-    assert!((6..=12).contains(&(bench.chip().looks - looks)));
-    bench.chip().glitch_off = true;
-    let looks = bench.chip().looks;
+    assert!((6..=12).contains(&(bench.chip().counts.looks - looks)));
+    bench.chip().faults.glitch_off = true;
+    let looks = bench.chip().counts.looks;
     bench.run(60 * SECOND);
-    assert!(bench.chip().looks - looks <= 9);
-    bench.chip().glitch_off = false;
+    assert!(bench.chip().counts.looks - looks <= 9);
+    bench.chip().faults.glitch_off = false;
     bench.chip().event = false;
     bench.rest_quietly(20 * SECOND);
-    let looks = bench.chip().looks;
-    bench.chip().glitch_on = true;
+    let looks = bench.chip().counts.looks;
+    bench.chip().faults.glitch_on = true;
     bench.chip().event = true;
     bench.rest_quietly(10 * SECOND);
-    assert_eq!(bench.chip().looks, looks + 1);
+    assert_eq!(bench.chip().counts.looks, looks + 1);
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn news_restores_a_quick_response() {
     bench.tire();
     bench.request_mailbox(1);
     bench.run(11 * SECOND);
-    assert!(!bench.chip().powered && bench.chip().openings == 1);
+    assert!(!bench.chip().powered && bench.chip().counts.openings == 1);
     bench.write_settings(4, 4);
     bench.run(SECOND);
     assert_eq!(bench.settings.len(), 4);
@@ -129,7 +129,7 @@ fn a_long_idle_time_does_not_delay_a_look() {
 fn interrupted_after(passes: usize, commit: bool) {
     let mut bench = Bench::guarded();
     bench.chip().byte_us = 200;
-    bench.chip().commit_on_cancel = commit;
+    bench.chip().faults.commit_on_cancel = commit;
     bench.write_settings(11, 2);
     bench.passes(passes);
     bench.permitted = false;

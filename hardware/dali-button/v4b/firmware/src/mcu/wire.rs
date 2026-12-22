@@ -409,12 +409,17 @@ impl Wire {
             return;
         }
         self.apply_drive(app, now);
+        self.arm_next(app, pass);
+    }
+
+    #[inline(always)]
+    fn arm_next(&mut self, app: &App, pass: &Pass) {
         let calm = matches!(app.board.tx.state, TxState::Idle | TxState::Recharge | TxState::Answer);
         EDGES.batched.store(calm, Relaxed);
         if EDGES.phase() == Phase::ON {
             return;
         }
-        arm_deadline(self.clock.ticks_at(app.board.deadline(now)));
+        arm_deadline(self.clock.ticks_at(app.board.deadline(pass.now)));
         if pass.raw.wrapping_sub(self.clock.raw) >= TIMER_WRAP {
             self.clock.rebase(pass.raw);
         }
@@ -432,14 +437,19 @@ impl Wire {
         rests
     }
 
+    #[inline(always)]
+    fn take_over(&self, app: &mut App, pass: &mut Pass) -> bool {
+        if app.board.tx.state == TxState::Bits || !abort_fast() {
+            return false;
+        }
+        self.sync_echo(app, pass.raw, fast_tx().is_echo_high());
+        self.sample_line(app, pass);
+        true
+    }
+
     fn serve(&mut self, app: &mut App) {
-        irq_off();
-        let (head, cut) = (EDGES.head.load(Relaxed), EDGES.cut.load(Relaxed));
-        let serial = HOLD.serial.load(Relaxed);
-        self.compares = EDGES.compares.load(Relaxed);
-        let phase = EDGES.phase();
-        let raw = EDGES.ticks();
-        irq_on();
+        let Snapshot { head, cut, serial, compares, phase, raw } = snapshot();
+        self.compares = compares;
         let now = self.clock.micros(raw);
         if phase >= Phase::ENDED {
             self.drain(app, cut, raw, now);
@@ -455,15 +465,31 @@ impl Wire {
         }
         self.serial = serial;
         self.apply_inputs(app, raw, pass.now);
-        if phase == Phase::ON {
-            if app.board.tx.state == TxState::Bits || !abort_fast() {
-                return;
-            }
-            self.sync_echo(app, raw, fast_tx().is_echo_high());
-            self.sample_line(app, &mut pass);
+        if phase != Phase::ON || self.take_over(app, &mut pass) {
+            self.run(app, &pass);
         }
-        self.run(app, &pass);
     }
+}
+
+struct Snapshot {
+    head: u32,
+    cut: u32,
+    serial: u32,
+    compares: u32,
+    phase: u8,
+    raw: u32,
+}
+
+#[inline(always)]
+fn snapshot() -> Snapshot {
+    irq_off();
+    let (head, cut) = (EDGES.head.load(Relaxed), EDGES.cut.load(Relaxed));
+    let serial = HOLD.serial.load(Relaxed);
+    let compares = EDGES.compares.load(Relaxed);
+    let phase = EDGES.phase();
+    let raw = EDGES.ticks();
+    irq_on();
+    Snapshot { head, cut, serial, compares, phase, raw }
 }
 
 fn abort_fast() -> bool {

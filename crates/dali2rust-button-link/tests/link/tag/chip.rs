@@ -36,17 +36,8 @@ const POLL_AT_ONCE_US: Micros = 200;
 const ADDRESS_OCTETS: Micros = 3;
 const START: Micros = u32::MAX - 100;
 
-#[derive(Clone)]
-pub struct Chip {
-    pub at: Micros,
-    pub memory: [u8; MEMORY],
-    pub registers: [u8; REGISTERS],
-    pub password: Password,
-    pub control: u8,
-    pub field: u8,
-    pub powered: bool,
-    pub event: bool,
-    pub rf_session: bool,
+#[derive(Clone, Default)]
+pub struct Faults {
     pub absent: bool,
     pub stall: bool,
     pub fail_payload: bool,
@@ -56,14 +47,33 @@ pub struct Chip {
     pub glitch_on: bool,
     pub glitch_off: bool,
     pub commit_on_cancel: bool,
-    pub writes_unlocked: bool,
-    pub write_limit: u32,
+}
+
+#[derive(Clone, Default)]
+pub struct Counts {
     pub writes: u32,
     pub status_writes: u32,
     pub static_writes: u32,
     pub transfers: u32,
     pub looks: u32,
     pub openings: u32,
+}
+
+#[derive(Clone)]
+pub struct Chip {
+    pub faults: Faults,
+    pub counts: Counts,
+    pub at: Micros,
+    pub memory: [u8; MEMORY],
+    pub registers: [u8; REGISTERS],
+    pub password: Password,
+    pub control: u8,
+    pub field: u8,
+    pub powered: bool,
+    pub event: bool,
+    pub rf_session: bool,
+    pub writes_unlocked: bool,
+    pub write_limit: u32,
     pub busy_for: u32,
     pub poll_refusals: u32,
     pub byte_us: Micros,
@@ -92,6 +102,8 @@ impl Chip {
             registers[register] = value;
         }
         Self {
+            faults: Faults::default(),
+            counts: Counts::default(),
             at: START,
             memory: [erased; MEMORY],
             registers,
@@ -101,23 +113,8 @@ impl Chip {
             powered: false,
             event: false,
             rf_session: false,
-            absent: false,
-            stall: false,
-            fail_payload: false,
-            torn_write: false,
-            misreport_write: false,
-            stuck_register: false,
-            glitch_on: false,
-            glitch_off: false,
-            commit_on_cancel: false,
             writes_unlocked: false,
             write_limit: u32::MAX,
-            writes: 0,
-            status_writes: 0,
-            static_writes: 0,
-            transfers: 0,
-            looks: 0,
-            openings: 0,
             busy_for: 0,
             poll_refusals: 0,
             byte_us: 0,
@@ -155,7 +152,7 @@ impl Chip {
             return Io::Failed;
         } else {
             self.mail_control = data[0] & MAILBOX_ENABLED;
-            self.openings += u32::from(self.mail_control);
+            self.counts.openings += u32::from(self.mail_control);
         }
         Io::Done
     }
@@ -213,10 +210,10 @@ impl Chip {
             return Io::Failed;
         }
         assert!(register != 5 || (self.registers[7], self.registers[9]) == (0xFF, 0xFF));
-        if !self.stuck_register {
+        if !self.faults.stuck_register {
             self.registers[register] = data[0];
         }
-        self.static_writes += 1;
+        self.counts.static_writes += 1;
         self.program();
         Io::Done
     }
@@ -229,16 +226,16 @@ impl Chip {
         if self.mail_control & MAILBOX_ENABLED != 0 {
             return Io::Failed;
         }
-        if self.fail_payload && start >= 6 || self.writes == self.write_limit {
-            if self.torn_write {
+        if self.faults.fail_payload && start >= 6 || self.counts.writes == self.write_limit {
+            if self.faults.torn_write {
                 self.memory[start] = data[0];
             }
             return Io::Failed;
         }
         assert_eq!(start / ROW, (end - 1) / ROW);
         self.memory[start..end].copy_from_slice(data);
-        self.writes += 1;
-        self.status_writes += u32::from(!ndef);
+        self.counts.writes += 1;
+        self.counts.status_writes += u32::from(!ndef);
         self.program();
         Io::Done
     }
@@ -271,7 +268,7 @@ impl Chip {
     }
 
     fn refuses(&mut self) -> bool {
-        let refused = self.absent || self.busy_for > 0 || self.must_poll && self.poll_refusals > 0;
+        let refused = self.faults.absent || self.busy_for > 0 || self.must_poll && self.poll_refusals > 0;
         if refused {
             self.poll_refusals -= u32::from(self.must_poll && self.poll_refusals > 0);
             self.busy_for = self.busy_for.saturating_sub(1);
@@ -317,8 +314,8 @@ impl TagBus for Chip {
     fn power(&mut self, on: bool) {
         assert!(!on || self.at.wrapping_sub(self.went_low) >= RESET_MIN_US);
         assert!(on || !self.is_programming());
-        self.looks += u32::from(on && !self.powered);
-        self.event |= if on { self.glitch_on && !self.powered } else { self.glitch_off && self.powered };
+        self.counts.looks += u32::from(on && !self.powered);
+        self.event |= if on { self.faults.glitch_on && !self.powered } else { self.faults.glitch_off && self.powered };
         self.powered = on;
         if !on {
             self.pending = None;
@@ -337,7 +334,7 @@ impl TagBus for Chip {
         };
         if transfer.address == SYSTEM_AREA | PASSWORD {
             self.pointer_lost = true;
-        } else if self.commit_on_cancel && programs(transfer) && !self.given.is_empty() {
+        } else if self.faults.commit_on_cancel && programs(transfer) && !self.given.is_empty() {
             let mut data = core::mem::take(&mut self.given);
             self.carry_out(transfer, &mut data);
         }
@@ -350,7 +347,7 @@ impl TagBus for Chip {
         self.pending = Some(transfer);
         self.given.clear();
         self.step_ready = self.at.wrapping_add(self.byte_us * (Micros::from(transfer.count) + ADDRESS_OCTETS));
-        self.transfers += 1;
+        self.counts.transfers += 1;
         true
     }
 
@@ -360,7 +357,7 @@ impl TagBus for Chip {
         if programs(transfer) {
             self.given = data.to_vec();
         }
-        if self.stall || !reached(self.at, self.step_ready) {
+        if self.faults.stall || !reached(self.at, self.step_ready) {
             return Io::Busy;
         }
         if self.refuses() {
@@ -368,8 +365,8 @@ impl TagBus for Chip {
         }
         let result = self.carry_out(transfer, data);
         self.pending = None;
-        let misreported = self.misreport_write && programs(transfer);
-        self.misreport_write &= !misreported;
+        let misreported = self.faults.misreport_write && programs(transfer);
+        self.faults.misreport_write &= !misreported;
         if misreported { Io::Failed } else { result }
     }
 
