@@ -1,0 +1,224 @@
+<!-- @dsCard group="Screens" name="Button firmware" subtitle="Updating DB4B buttons over the bus: the package, which buttons take it, progress per button, the trial after the restart, failures" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button firmware — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 1000px; margin: 0 auto; padding: 20px 24px 48px; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+.head .spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
+  font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
+.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
+.chip.idle { color: var(--text-muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
+  font-family: var(--font); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--overlay); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+.warnbar { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
+  padding: 9px 12px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
+* + .warnbar { margin-top: 14px; }
+.warnbar b { font-weight: 600; }
+.state-label { display: flex; align-items: center; gap: 8px; margin: 40px 0 14px; }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto;
+  scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+table { border-collapse: collapse; width: 100%; }
+thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; font-size: 13px; }
+tbody tr:last-child td { border-bottom: none; }
+/* ── Button firmware ─────────────────────────────────────────────────────
+   One package, many buttons. The data blocks go to all of them at once and
+   only the check of a block is asked of each, so three buttons take hardly
+   longer than one, and the screen asks for the set, not for a button.
+
+   The bus stays in use: keys, lamps and rules work through the whole update.
+   Only the background reading of lamps stops. Both are said before the start,
+   because twenty minutes is long enough to worry.
+
+   A new image is on trial until the button keeps it. "Installed" is therefore
+   not the end: the row says on trial, and then kept or rolled back.
+
+   The bar is info-blue: amber is lamp state and levels only. */
+.sub { font-size: 12.5px; color: var(--text-muted); margin: -8px 0 16px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
+.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
+  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
+.panel .body { padding: 14px 15px; }
+.panel .table-wrap { border: none; border-radius: 0; }
+.pkg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.pkg .nm { font-size: 15px; font-weight: 600; }
+.pkg .meta { flex: 1; font-size: 12px; color: var(--text-muted); }
+.fw-hint { font-size: 12px; color: var(--text-faint); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 15px; border-top: 1px solid var(--border); }
+.foot .fw-hint { flex: 1; min-width: 220px; }
+.fw-prog { height: 6px; border-radius: 999px; background: var(--overlay); overflow: hidden; }
+.fw-prog i { display: block; height: 100%; background: var(--info); }
+.fw-progline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.fw-progline .st { font-size: 13px; color: var(--text); font-weight: 500; }
+.fw-progline .pct { font-family: var(--mono); font-size: 12.5px; color: var(--info); }
+.fw-progline .spacer { flex: 1; }
+.fw-progline .bytes { font-family: var(--mono); font-size: 11.5px; color: var(--text-faint); }
+.fw-fail { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 35%, transparent); }
+.fw-fail .code { font-size: 13px; color: var(--err); font-weight: 600; }
+.fw-fail .why { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+td.st { width: 1%; white-space: nowrap; }
+td .mono { font-family: var(--mono); font-size: 12px; }
+td .note { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
+tr.off td { color: var(--text-faint); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="crumbs">System / <a href="#">Firmware</a> / Buttons</div>
+  <div class="head"><h1>Button firmware</h1></div>
+  <p class="sub">New firmware for DB4B buttons, sent over the DALI bus.</p>
+
+  <div class="panel">
+    <h2>Package</h2>
+    <div class="body">
+      <div class="pkg"><span class="nm">DB4B 1.1</span><span class="meta">56 KiB · board 4.1 · on the controller since 14:02</span>
+        <button class="btn sm">Other file…</button><button class="btn sm ghost danger">Remove</button></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Buttons</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>SA</th><th>Name</th><th>Has</th><th>Board</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="st"><input type="checkbox" checked></td><td class="st"><span class="badge addr">SA 05</span></td><td>зал, у двери</td><td><span class="mono">1.0</span></td><td><span class="mono">4.1</span></td><td></td></tr>
+          <tr><td class="st"><input type="checkbox" checked></td><td class="st"><span class="badge addr">SA 06</span></td><td>зал, у окна</td><td><span class="mono">1.0</span></td><td><span class="mono">4.1</span></td><td></td></tr>
+          <tr><td class="st"><input type="checkbox" checked></td><td class="st"><span class="badge addr">SA 09</span></td><td>кухня</td><td><span class="mono">1.0</span></td><td><span class="mono">4.1</span></td><td></td></tr>
+          <tr class="off"><td class="st"><input type="checkbox" disabled></td><td class="st"><span class="badge">SA 11</span></td><td>гараж</td><td><span class="mono">1.0</span></td><td><span class="mono">4.1</span></td><td>not answering</td></tr>
+          <tr class="off"><td class="st"><input type="checkbox" disabled></td><td class="st"><span class="badge">SA 12</span></td><td>лестница</td><td><span class="mono">1.1</span></td><td><span class="mono">4.1</span></td><td>already has it</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="foot"><span class="fw-hint">About 22 minutes: 20 for the file and a minute for each further button. Keys, lamps and rules keep working; lamp states are not re-read meanwhile.</span>
+      <button class="btn">Update 3 buttons</button></div>
+  </div>
+
+  <div class="state-label"><span>Being sent</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>DB4B 1.1 to 3 buttons</h2>
+    <div class="body">
+      <div class="fw-progline"><span class="st">Sending</span><span class="pct">48%</span><span class="spacer"></span><span class="bytes">block 215 of 448 · about 11 min left</span></div>
+      <div class="fw-prog"><i style="width:48%"></i></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          <tr><td class="st"><span class="badge addr">SA 05</span></td><td>зал, у двери</td><td class="st"><span class="chip run"><span class="dot"></span>has 215 blocks</span></td></tr>
+          <tr><td class="st"><span class="badge addr">SA 06</span></td><td>зал, у окна<span class="note">2 blocks were sent again</span></td><td class="st"><span class="chip run"><span class="dot"></span>has 215 blocks</span></td></tr>
+          <tr><td class="st"><span class="badge addr">SA 09</span></td><td>кухня<span class="note">stopped answering at block 130; the others go on without it</span></td><td class="st"><span class="chip err"><span class="dot"></span>dropped out</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="foot"><span class="fw-hint">You can leave this page. If the controller restarts, the update goes on from the last checkpoint.</span>
+      <button class="btn ghost danger" title="The buttons stay on the firmware they have.">Cancel the update</button></div>
+  </div>
+
+  <div class="state-label"><span>Installed: on trial until each button keeps it</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>DB4B 1.1 to 3 buttons</h2>
+    <div class="table-wrap">
+      <table>
+        <tbody>
+          <tr><td class="st"><span class="badge addr">SA 05</span></td><td>зал, у двери</td><td class="st"><span class="mono">1.1</span></td><td class="st"><span class="chip ok"><span class="dot"></span>kept</span></td></tr>
+          <tr><td class="st"><span class="badge addr">SA 06</span></td><td>зал, у окна<span class="note">it works on 1.1 and goes back to 1.0 by itself if something is wrong; checked again at 15:04</span></td><td class="st"><span class="mono">1.1</span></td><td class="st"><span class="chip warn"><span class="dot"></span>on trial</span></td></tr>
+          <tr><td class="st"><span class="badge addr">SA 09</span></td><td>кухня<span class="note">1.1 did not pass its trial, the button went back</span></td><td class="st"><span class="mono">1.0</span></td><td class="st"><span class="chip err"><span class="dot"></span>rolled back</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="foot"><span class="fw-hint">Settings and addresses are not touched by an update.</span><button class="btn">Try SA 09 again</button></div>
+  </div>
+
+  <div class="state-label"><span>The file is refused before anything is sent</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>Package</h2>
+    <div class="body">
+      <div class="fw-fail"><div class="code">This firmware is for board 5.0</div>
+        <div class="why">Your buttons have board 4.1. Nothing was stored and nothing was sent.</div></div>
+    </div>
+  </div>
+
+  <div class="state-label"><span>No package yet</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>Package</h2>
+    <div class="body">
+      <div class="pkg"><span class="meta">Choose the update file that came with the firmware. The button checks its signature itself.</span><button class="btn">Choose a file…</button></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

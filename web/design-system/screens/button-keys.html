@@ -1,0 +1,409 @@
+<!-- @dsCard group="Screens" name="Button keys" subtitle="A DB4B button's keys: what each gesture does with the controller and without it, side by side; the draft filled from the rules, a change made at the button, the outcomes of a write" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button keys — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 1000px; margin: 0 auto; padding: 20px 24px 48px; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+.head .spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
+  font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
+.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
+.chip.idle { color: var(--text-muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
+  font-family: var(--font); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--overlay); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+.warnbar { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
+  padding: 9px 12px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
+* + .warnbar { margin-top: 14px; }
+.warnbar b { font-weight: 600; }
+.state-label { display: flex; align-items: center; gap: 8px; margin: 40px 0 14px; }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin: 0; overflow-x: auto; flex-wrap: nowrap; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-size: 13px; font-weight: 550;
+  cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto;
+  scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+table { border-collapse: collapse; width: 100%; }
+thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; font-size: 13px; }
+tbody tr:last-child td { border-bottom: none; }
+.sel { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.sel:hover { background: var(--overlay); }
+.sel.sm { padding: 3px 6px; font-size: 11px; }
+.sel option { background: var(--raised); color: var(--text); }
+.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
+.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
+.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
+.btn.discard { color: var(--text-muted); }
+/* On the screen the bar floats at the bottom edge, as on Groups and Scenes;
+   here it stands under the state it belongs to. */
+.applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--overlay);
+  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px; margin: 14px auto 0;
+  width: fit-content; box-shadow: var(--shadow); }
+.applybar .txt { font-size: 13px; }
+/* ── Button keys ─────────────────────────────────────────────────────────
+   The first tab of an input device recognised as a DB4B.
+
+   1. TWO COLUMNS, ONE GESTURE PER ROW. A DB4B has two owners for every key:
+      the rules while the controller asks it, and its own stored action when
+      nobody does. They are edited in two places and agree only by care, so
+      the screen puts them on one line and the last column says how they
+      compare: same, differs, or only one of the two has it. The right-hand one is what the installation does on its worst
+      day.
+
+   2. ONLY GESTURES IN USE HAVE A ROW. Four keys by nine gestures is 36 rows,
+      nearly all empty. A row exists when a rule or a stored action uses the
+      gesture; "+ gesture" adds one. A dim is one row, "hold", though the
+      button stores it twice (the start and the repeats of a long press).
+
+   3. A SUGGESTION IS NEVER A VALUE. The action the controller derives from a
+      rule is drawn faint with its own Use button until the operator takes it;
+      taken, it is a dashed draft like every unsaved edit. A rule that has no
+      single action to copy says why.
+
+   4. THE LAMP CHECK SITS IN THE ACTION. It changes only a toggle, so it is a
+      word in the toggle's cell and a control in its editor, not a setting
+      somewhere else. */
+.intro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 12.5px; color: var(--text-muted); }
+.intro .spacer { flex: 1; }
+th .sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
+td.key { vertical-align: top; border-right: 1px solid var(--border-soft); white-space: nowrap; }
+td.key .kn { font-family: var(--mono); font-size: 14px; font-weight: 600; }
+td.key .in { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); margin-left: 6px; }
+td.key .add { margin-top: 8px; }
+td.key .add .sel { color: var(--text-muted); max-width: 96px; }
+td .gs { white-space: nowrap; }
+td .why { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
+td .rl { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--border-strong); }
+td .code { display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+td .none { color: var(--text-faint); }
+/* The stored action is a button: a click opens the editor in its place. */
+.act { display: block; width: calc(100% + 9px); margin-left: -9px; text-align: left; padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid transparent;
+  background: none; color: var(--text); font-family: var(--font); font-size: 13px; cursor: pointer; }
+.act:hover { border-color: var(--border-strong); background: var(--raised); }
+.act .tg { font-family: var(--mono); font-size: 11px; color: var(--text-muted); margin-left: 6px; }
+.act .why { color: var(--text-faint); }
+.act.draft { border: 1.5px dashed var(--dirty); background: var(--dirty-soft); }
+.sugg { display: flex; align-items: center; gap: 10px; padding: 5px 0; color: var(--text-faint); }
+.sugg .what { flex: 1; font-style: italic; }
+.edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--info); background: var(--raised); }
+.edit label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+/* The row of the gesture that has just arrived, for a check at the wall. */
+tr.now td:not(.key) { background: var(--info-soft); }
+tr.now .gs { color: var(--info); font-weight: 600; }
+.op { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; }
+.op .row1 { display: flex; align-items: center; gap: 10px; }
+.op .title { font-weight: 600; font-size: 13px; flex: 1; }
+.op .detail { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+.ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* A phone keeps the comparison: a sideways scroll would push the right-hand
+   column off the edge, and that column is the reason for the screen. Each
+   gesture becomes a block, its two actions side by side under their names. */
+@media (max-width: 760px) {
+  .ops { grid-template-columns: minmax(0, 1fr); }
+  .keys thead { display: none; }
+  .keys tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
+  .keys tr:last-child { border-bottom: none; }
+  .keys td { border: none; padding: 4px 12px; }
+  tr.now { background: var(--info-soft); }
+  tr.now td:not(.key) { background: none; }
+  .keys td.key { grid-column: 1 / -1; border-right: none; }
+  .keys td.key .add { display: inline-block; margin: 0 0 0 10px; }
+  .keys td.g { grid-column: 1; }
+  .keys td.m { grid-column: 2; grid-row: auto; justify-self: end; order: 1; }
+  .keys td.r { order: 2; grid-column: 1; }
+  .keys td.f { order: 3; grid-column: 2; }
+  .keys td.r::before, .keys td.f::before { display: block; margin-bottom: 3px; font-size: 11px; color: var(--text-faint); }
+  .keys td.r::before { content: "with the controller"; }
+  .keys td.f::before { content: "without it"; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="crumbs"><a href="#">Adapter 0</a> / <a href="#">Input devices</a> / SA 05</div>
+  <div class="head">
+    <h1>зал, у двери</h1>
+    <span class="badge addr">SA 05</span>
+    <span class="badge">DB4B</span>
+    <span class="chip ok"><span class="dot"></span>With the controller</span>
+    <span class="spacer"></span>
+    <button class="btn">⌕ Scan</button>
+    <button class="btn">⚲ Identify</button>
+    <button class="btn ghost danger">Forget</button>
+  </div>
+
+  <!-- The product's three tabs come first, the instances keep theirs after
+       them: event filter, groups, timers and indicators of one key live in the
+       instance tab of input-device-detail. -->
+  <div class="ptabs">
+    <a class="ptab active" href="#">Keys</a>
+    <a class="ptab" href="#">Settings</a>
+    <a class="ptab" href="#">Device</a>
+    <a class="ptab" href="#">push_button<span class="hint">#0</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#1</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#2</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#3</span></a>
+  </div>
+  <div class="ptabline"></div>
+
+  <div class="intro">
+    <span>2 of 6 gestures go silent without the controller.</span>
+    <span class="spacer"></span>
+    <button class="btn" title="Puts every action that can be derived from a rule into the draft. Nothing is written until Apply.">Fill from rules</button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="keys">
+      <thead>
+        <tr>
+          <th>Key</th><th>Gesture</th>
+          <th>With the controller<span class="sub">a rule acts, the button only reports</span></th>
+          <th>Without it<span class="sub">the button acts by itself after 30 s</span></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="now">
+          <td class="key" rowspan="2"><span class="kn">K1</span><span class="in">#0</span>
+            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
+          <td class="g"><span class="gs">short press</span><span class="why">just now</span></td>
+          <td class="r"><a class="rl" href="#">зал: вкл/выкл</a><span class="code">group("зал").toggle()</span></td>
+          <td class="f"><button class="act">Toggle<span class="tg">G1 зал</span><span class="why">on at the last level · checks the lamps first</span></button></td>
+          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
+        </tr>
+        <tr>
+          <td class="g"><span class="gs">hold</span></td>
+          <td class="r"><a class="rl" href="#">зал: ярче</a><span class="code">group("зал").dim_up()</span></td>
+          <td class="f"><button class="act">Dim up and down by turns<span class="tg">G1 зал</span></button></td>
+          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
+        </tr>
+        <tr>
+          <td class="key" rowspan="2"><span class="kn">K2</span><span class="in">#1</span>
+            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
+          <td class="g"><span class="gs">short press</span></td>
+          <td class="r"><a class="rl" href="#">вечер</a><span class="code">scene(2).recall()</span></td>
+          <td class="f"><button class="act">Scene 2<span class="tg">all lamps</span></button></td>
+          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
+        </tr>
+        <tr>
+          <!-- The price is said on the row that causes it, in both modes: the
+               key waits for a second press whether or not a rule listens. -->
+          <td class="g"><span class="gs">double press</span><span class="why">every short press of K2 waits 300 ms for it</span></td>
+          <td class="r"><a class="rl" href="#">всё выключить</a><span class="code">broadcast().off()</span></td>
+          <td class="f"><div class="sugg"><span class="what">Off, all lamps</span><button class="btn sm">Use</button></div></td>
+          <td class="m"><span class="chip warn"><span class="dot"></span>rule only</span></td>
+        </tr>
+        <tr>
+          <td class="key"><span class="kn">K3</span><span class="in">#2</span>
+            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
+          <td class="g"><span class="gs">short press</span></td>
+          <td class="r"><a class="rl" href="#">ночь: проход</a><span class="code">2 actions, only after 23:00</span></td>
+          <td class="f"><button class="act"><span class="none">Choose an action…</span><span class="why">the rule has a condition and two actions, so there is no single one to copy</span></button></td>
+          <td class="m"><span class="chip warn"><span class="dot"></span>rule only</span></td>
+        </tr>
+        <tr>
+          <td class="key"><span class="kn">K4</span><span class="in">#3</span>
+            <div class="add"><select class="sel sm"><option>+ gesture</option></select></div></td>
+          <td class="g"><span class="gs">short press</span></td>
+          <td class="r"><span class="none">no rule</span><span class="why"><a class="rl" href="#">Write one…</a></span></td>
+          <td class="f"><button class="act">Off<span class="tg">all lamps</span></button></td>
+          <td class="m"><span class="chip warn"><span class="dot"></span>button only</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="state-label"><span>A draft: one action taken from a rule, one being chosen by hand</span><span class="ln"></span></div>
+  <div class="table-wrap">
+    <table class="keys">
+      <thead>
+        <tr><th>Key</th><th>Gesture</th><th>With the controller</th><th>Without it</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="key"><span class="kn">K2</span><span class="in">#1</span></td>
+          <td class="g"><span class="gs">double press</span></td>
+          <td class="r"><a class="rl" href="#">всё выключить</a><span class="code">broadcast().off()</span></td>
+          <td class="f"><button class="act draft">Off<span class="tg">all lamps</span></button></td>
+          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
+        </tr>
+        <tr>
+          <td class="key"><span class="kn">K3</span><span class="in">#2</span></td>
+          <td class="g"><span class="gs">short press</span></td>
+          <td class="r"><a class="rl" href="#">ночь: проход</a><span class="code">2 actions, only after 23:00</span></td>
+          <td class="f">
+            <!-- Verb first, then where: the verb decides whether there is a
+                 number or an "on at" to ask for. Lamps are listed by name with
+                 the short address the button will store. -->
+            <div class="edit">
+              <select class="sel sm"><option>Toggle</option><option>Off</option><option>Maximum</option><option>Minimum</option><option>Level…</option><option>Scene…</option><option>Brighter</option><option>Darker</option><option>Dim by turns</option></select>
+              <select class="sel sm"><option>G4 коридор</option><option>SA 03 ночник</option><option>all lamps</option></select>
+              <select class="sel sm"><option>on at the last level</option><option>on at maximum</option><option>on at level…</option></select>
+              <label title="The button remembers only its own commands. Asking first keeps two buttons on the same lamps in agreement. One setting for every toggle of this key."><input type="checkbox" checked> check the lamps first</label>
+              <button class="btn sm">✓</button><button class="btn sm ghost">✕</button>
+            </div>
+          </td>
+          <td class="m"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="applybar">
+    <span class="txt"><b>1 gesture</b> changed on K2</span>
+    <button class="btn discard">Discard</button>
+    <button class="btn apply" title="The whole record goes in one transaction. The button keeps the old one until it has checked the new.">Apply to the button</button>
+  </div>
+
+  <div class="state-label"><span>Port set to an encoder with push and one key</span><span class="ln"></span></div>
+  <div class="table-wrap">
+    <table class="keys">
+      <thead>
+        <tr><th>Input</th><th>Gesture</th><th>With the controller</th><th>Without it</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="key" rowspan="2"><span class="kn">Knob</span><span class="in">#0 · K1 K2</span></td>
+          <td class="g"><span class="gs">a click clockwise</span></td>
+          <td class="r"><a class="rl" href="#">кухня: яркость</a><span class="code">level from the knob's position</span></td>
+          <td class="f"><button class="act">Brighter<span class="tg">G3 кухня</span></button></td>
+          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
+        </tr>
+        <tr>
+          <td class="g"><span class="gs">a click back</span></td>
+          <td class="r"><a class="rl" href="#">кухня: яркость</a><span class="code">level from the knob's position</span></td>
+          <td class="f"><button class="act">Darker<span class="tg">G3 кухня</span></button></td>
+          <td class="m"><span class="chip idle"><span class="dot"></span>differs</span></td>
+        </tr>
+        <tr>
+          <td class="key"><span class="kn">Push</span><span class="in">#1 · K3</span></td>
+          <td class="g"><span class="gs">short press</span></td>
+          <td class="r"><a class="rl" href="#">кухня: вкл/выкл</a><span class="code">group("кухня").toggle()</span></td>
+          <td class="f"><button class="act">Toggle<span class="tg">G3 кухня</span><span class="why">on at the last level · checks the lamps first</span></button></td>
+          <td class="m"><span class="chip ok"><span class="dot"></span>same</span></td>
+        </tr>
+        <tr>
+          <td class="key"><span class="kn">Key</span><span class="in">#2 · K4</span></td>
+          <td class="g" colspan="3"><span class="none">This key does nothing yet.</span></td>
+          <td class="m"><select class="sel sm"><option>+ gesture</option></select></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="state-label"><span>Someone changed the button from a phone while a draft was open</span><span class="ln"></span></div>
+  <div class="warnbar"><b>The settings on the button have changed.</b> Record 13 was written at the button; your draft was built on record 12. Nothing of yours has been written.</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>What</th><th>On the button now</th><th>Your draft</th></tr></thead>
+      <tbody>
+        <tr><td>K2 double press</td><td>Scene 4 <span class="badge">G1 зал</span></td><td>Off <span class="badge">all lamps</span></td></tr>
+        <tr><td>Acts by itself after</td><td>45 s</td><td><span class="none">30 s, not touched by you</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="applybar">
+    <button class="btn">Take the button's</button>
+    <button class="btn" title="Your edits go on top of record 13: what you did not touch stays as the button has it.">Keep my edits</button>
+  </div>
+
+  <div class="state-label"><span>Three ways a write does not end well</span><span class="ln"></span></div>
+  <div class="ops">
+    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
+      <div class="detail">The button checked the new settings and refused them. The old ones are still in force.</div></div>
+    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
+      <div class="detail">The button stopped answering. It has either the old settings or the new ones, never a mix; they will be read again as soon as it answers.</div></div>
+    <div class="op"><div class="row1"><span class="title">Button settings · SA 05</span><span class="chip err"><span class="dot"></span>failed</span></div>
+      <div class="detail">The settings on the button changed meanwhile. Nothing was written; both versions are on the Keys tab.</div></div>
+  </div>
+
+  <div class="state-label"><span>The button does not answer</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>зал, у двери</h1>
+    <span class="badge addr">SA 05</span>
+    <span class="badge">DB4B</span>
+    <span class="chip err"><span class="dot"></span>Not answering</span>
+  </div>
+  <div class="warnbar"><b>No answer for 4 min.</b> If the button still has power, its keys now do what the right-hand column says. The column shows the copy read at 14:05.</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,248 @@
+<!-- @dsCard group="Screens" name="Button settings" subtitle="A DB4B button's own settings: what is wired to its port, when it starts acting by itself, the record it keeps; what a port change costs" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button settings — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 1000px; margin: 0 auto; padding: 20px 24px 48px; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+.head .spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
+  font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
+.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
+.chip.idle { color: var(--text-muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
+  font-family: var(--font); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--overlay); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+.warnbar { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
+  padding: 9px 12px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
+* + .warnbar { margin-top: 14px; }
+.warnbar b { font-weight: 600; }
+.state-label { display: flex; align-items: center; gap: 8px; margin: 40px 0 14px; }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin: 0; overflow-x: auto; flex-wrap: nowrap; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-size: 13px; font-weight: 550;
+  cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.card header { padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.card header h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-faint); }
+.attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px; display: flex; align-items: center;
+  justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; text-align: left; flex: none; }
+.attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
+  font-size: 12px; text-align: right; }
+.k .rowhint { display: block; font-size: 11px; color: var(--text-faint); font-weight: 400; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
+.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
+.switch { width: 30px; height: 17px; border-radius: 999px; background: var(--border-strong);
+  display: inline-block; position: relative; cursor: pointer; flex: none; }
+.switch.on { background: var(--accent); }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--surface); }
+.switch.on .knob { left: auto; right: 2px; background: var(--accent-contrast); }
+.sel { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.sel:hover { background: var(--overlay); }
+.sel.sm { padding: 3px 6px; font-size: 11px; }
+.sel option { background: var(--raised); color: var(--text); }
+.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
+.btn.discard { color: var(--text-muted); }
+/* On the screen the bar floats at the bottom edge, as on Groups and Scenes;
+   here it stands under the state it belongs to. */
+.applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--overlay);
+  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px; margin: 14px auto 0;
+  width: fit-content; box-shadow: var(--shadow); }
+.applybar .txt { font-size: 13px; }
+/* ── Button settings ─────────────────────────────────────────────────────
+   The settings of the button as a whole. What a key does is on Keys; the
+   filter, groups and timers of one instance stay in the instance's tab.
+
+   Every value here is in the same record as the actions on Keys, so both tabs
+   share one draft and one Apply, and a change at the button raises the same
+   bar on either of them.
+
+   The controller's own part is shown and not edited: how often it asks follows
+   from the time the button waits, and a second knob would let the two
+   disagree. */
+.attr .v .calc { color: var(--text-muted); }
+.attr .v input.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+.selchip.dirty { border: 1.5px dashed var(--dirty); background: var(--dirty-soft); color: var(--dirty); }
+.col { display: grid; gap: 14px; }
+.grid2 > .warnbar { margin: 0; }
+.warnbar ul { margin: 6px 0 0; padding-left: 18px; }
+.warnbar li { margin: 2px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="crumbs"><a href="#">Adapter 0</a> / <a href="#">Input devices</a> / SA 05</div>
+  <div class="head">
+    <h1>зал, у двери</h1>
+    <span class="badge addr">SA 05</span>
+    <span class="badge">DB4B</span>
+    <span class="chip ok"><span class="dot"></span>With the controller</span>
+    <span class="spacer"></span>
+    <button class="btn">⌕ Scan</button>
+    <button class="btn">⚲ Identify</button>
+    <button class="btn ghost danger">Forget</button>
+  </div>
+  <div class="ptabs">
+    <a class="ptab" href="#">Keys</a>
+    <a class="ptab active" href="#">Settings</a>
+    <a class="ptab" href="#">Device</a>
+    <a class="ptab" href="#">push_button<span class="hint">#0</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#1</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#2</span></a>
+    <a class="ptab" href="#">push_button<span class="hint">#3</span></a>
+  </div>
+  <div class="ptabline"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The device's own application controller bit, the same one the declared
+           bytes show: one state, named here by what it does for the operator. -->
+      <div class="attr"><span class="k" title="103 §9.9.1 applicationActive, kept in the button.">Act by itself<span class="rowhint">off: the keys do nothing while the controller is away</span></span>
+        <span class="v"><span class="switch on"><span class="knob"></span></span></span></div>
+      <div class="attr"><span class="k" title="10 to 255 s without a single question addressed to this button.">Start after<span class="rowhint">time without a question from a controller</span></span>
+        <span class="v"><input value="30"><span class="unit">s</span></span></div>
+      <div class="attr"><span class="k" title="1 to 10. The controller sends them back to back when it returns.">Stop after<span class="rowhint">questions in a row that prove it is back</span></span>
+        <span class="v"><input value="2"></span></div>
+      <div class="attr"><span class="k" title="A third of the waiting time, so two lost questions do not matter. A longer wait costs the bus less.">This controller asks every</span>
+        <span class="v"><span class="calc">10 s · 0.6 % of the bus</span></span></div>
+    </div>
+
+    <div class="col">
+    <div class="card">
+      <header><h3>What is wired</h3></header>
+      <div class="attr"><span class="k">Port</span>
+        <span class="v"><span class="hadev"><button class="selchip on">4 keys</button><button class="selchip" title="K1 and K2 take the encoder, K3 and K4 stay keys">Knob + 2 keys</button><button class="selchip" title="K1 and K2 take the encoder, K3 its push contact, K4 stays a key">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">off: the button reports none, and Identify has nothing to blink</span></span>
+        <span class="v"><span class="switch on"><span class="knob"></span></span></span></div>
+    </div>
+
+    <div class="card">
+      <header><h3>Settings on the button</h3></header>
+      <div class="attr"><span class="k" title="Grows with every change, from here or from a phone.">Record</span><span class="v">12</span></div>
+      <div class="attr"><span class="k">Read</span><span class="v">4 s ago<button class="btn sm">↻ Read again</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">clears every action and setting; the address and the name stay</span></span>
+        <span class="v"><button class="btn sm ghost danger">Reset</button></span></div>
+    </div>
+    </div>
+  </div>
+
+  <div class="state-label"><span>Changing the port: the cost is said before Apply</span><span class="ln"></span></div>
+  <div class="grid2">
+    <div class="card">
+      <header><h3>What is wired</h3></header>
+      <div class="attr"><span class="k">Port</span>
+        <span class="v"><span class="hadev"><button class="selchip">4 keys</button><button class="selchip">Knob + 2 keys</button><button class="selchip dirty">Knob with push + key</button></span></span></div>
+      <!-- The three knob rows exist only while the port has a knob. -->
+      <div class="attr"><span class="k">Clockwise is</span>
+        <span class="v"><span class="hadev"><button class="selchip on">up</button><button class="selchip">down</button></span></span></div>
+      <div class="attr"><span class="k" title="Contact changes per detent, from the encoder's datasheet.">Contact changes per click<span class="rowhint">if one click counts as two or as none, change this</span></span>
+        <span class="v"><select class="sel"><option>1</option><option>2</option><option selected>4</option></select></span></div>
+      <div class="attr"><span class="k">Indicator LEDs</span>
+        <span class="v"><span class="switch on"><span class="knob"></span></span></span></div>
+    </div>
+    <div class="warnbar"><b>The button gets a different set of inputs.</b> Four keys become a knob, its push and one key.
+      <ul>
+        <li>Timers, event filters, groups and indicators of all inputs go back to factory values.</li>
+        <li>Actions stored for the old keys are cleared: 4.</li>
+        <li>Rules that name an input of this button will mean another one: <b>зал: вкл/выкл</b>, <b>зал: ярче</b>, <b>вечер</b>, <b>всё выключить</b>, <b>ночь: проход</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="applybar">
+    <span class="txt"><b>Port</b> changed</span>
+    <button class="btn discard">Discard</button>
+    <button class="btn apply">Apply to the button</button>
+  </div>
+
+  <div class="state-label"><span>Acting by itself is off, though actions are stored</span><span class="ln"></span></div>
+  <div class="warnbar"><b>The keys go dead without the controller.</b> This button has 4 stored actions, but Act by itself is off, so it will not use them.</div>
+</div>
+</body>
+</html>
