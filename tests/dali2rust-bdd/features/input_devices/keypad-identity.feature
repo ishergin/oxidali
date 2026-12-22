@@ -1,11 +1,12 @@
-@stage-R18 @wip
+@stage-R18
 Feature: A scan recognises a DB4B button by what its memory banks hold
 
   @id:KEYPAD-001
   Scenario: A scanned button names its product, versions, serial number and port mode
     Given a DB4B button answers at control-device address 5
     When input devices are scanned on adapter 0 and the scan succeeds
-    And I send a GET request to "/api/v1/adapters/0/input-devices"
+    Then the JSON pointer "/product" at "/api/v1/adapters/0/input-devices/5" should eventually be "db4b"
+    When I send a GET request to "/api/v1/adapters/0/input-devices"
     Then the JSON pointer "/input_devices/0/short_address" should be 5
     And the JSON pointer "/input_devices/0/product" should be "db4b"
     When I send a GET request to "/api/v1/adapters/0/input-devices/5/button"

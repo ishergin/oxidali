@@ -835,6 +835,13 @@ pub enum ManualConfigSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ButtonPortMode {
+    FourKeys,
+    EncoderAndTwoKeys,
+    EncoderWithPushAndKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum HclAlgorithm {
     Stepped = 0,

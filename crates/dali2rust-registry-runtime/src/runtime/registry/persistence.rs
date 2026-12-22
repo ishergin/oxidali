@@ -15,6 +15,7 @@ use crate::runtime::registry::input_devices::{
 
 use super::cluster_copies::{decode_channel_copies, decode_scene_copies};
 use super::cluster_placement::{decode_cluster_placement, Carry};
+use super::buttons::decode_buttons;
 use super::ha_delivered::decode_ha_delivered;
 use super::cluster_parts::{decode_channel_parts, decode_scene_parts};
 use super::cluster_settings::decode_cluster_settings;
@@ -35,7 +36,7 @@ use super::persistence_slices::{
     REDUNDANCY_SETTINGS_SLICE_VERSION,
     DISPLAY_SETTINGS_SLICE_VERSION, CLUSTER_SETTINGS_SLICE_VERSION, CLUSTER_CHANNEL_PARTS_SLICE_VERSION,
     CLUSTER_SCENE_PARTS_SLICE_VERSION, CLUSTER_CHANNEL_COPIES_SLICE_VERSION, CLUSTER_SCENE_COPIES_SLICE_VERSION,
-    CLUSTER_PLACEMENT_SLICE_VERSION, HA_DELIVERED_SLICE_VERSION,
+    CLUSTER_PLACEMENT_SLICE_VERSION, HA_DELIVERED_SLICE_VERSION, BUTTONS_SLICE_VERSION,
     SCENES_SLICE_VERSION,
     VIRTUAL_LAMPS_SLICE_VERSION,
 };
@@ -357,6 +358,7 @@ impl crate::runtime::registry::store::RegistryStore {
         self.flush_policies_if_dirty(slices);
         self.flush_home_assistant_settings_if_dirty(slices);
         self.flush_input_devices_if_dirty(slices);
+        self.flush_buttons_if_dirty(slices);
     }
 
     fn note_flush_failure(&self, what: core::fmt::Arguments<'_>, e: &StoreError) {
@@ -601,6 +603,13 @@ impl crate::runtime::registry::store::RegistryStore {
             HA_DELIVERED_SLICE_VERSION,
             "ha_delivered",
             crate::runtime::registry::ha_delivered::persistable_snapshot;
+        flush_buttons_if_dirty =>
+            take_buttons_dirty,
+            mark_buttons_dirty,
+            SliceKey::Buttons,
+            BUTTONS_SLICE_VERSION,
+            "buttons",
+            crate::runtime::registry::buttons::persistable_snapshot;
         flush_policies_if_dirty =>
             take_policies_dirty,
             mark_policies_dirty,
@@ -776,6 +785,7 @@ fn registry_kind(key: SliceKey) -> Option<PersistenceSliceKind> {
         SliceKey::ClusterSceneCopies => PersistenceSliceKind::ClusterSceneCopies,
         SliceKey::ClusterPlacement => PersistenceSliceKind::ClusterPlacement,
         SliceKey::HaDelivered => PersistenceSliceKind::HaDelivered,
+        SliceKey::Buttons => PersistenceSliceKind::Buttons,
         SliceKey::InputDevices { bank } => PersistenceSliceKind::InputDevices { bank },
         SliceKey::ControllerSettings | SliceKey::Rules { .. } => return None,
     })
@@ -817,6 +827,7 @@ fn validate_kind(kind: &PersistenceSliceKind, bytes: &[u8]) -> Result<(), StoreE
         PersistenceSliceKind::ClusterSceneCopies => decode_scene_copies(bytes).map(drop),
         PersistenceSliceKind::ClusterPlacement => decode_cluster_placement(bytes).map(drop),
         PersistenceSliceKind::HaDelivered => decode_ha_delivered(bytes).map(drop),
+        PersistenceSliceKind::Buttons => decode_buttons(bytes).map(drop),
         PersistenceSliceKind::InputDevices { .. } => {
             decodes::<PersistableInputDevicesSlice>(bytes, INPUT_DEVICES_SLICE_VERSION)
         }
@@ -929,6 +940,7 @@ fn key_of(kind: &PersistenceSliceKind) -> SliceKey {
         PersistenceSliceKind::ClusterSceneCopies => SliceKey::ClusterSceneCopies,
         PersistenceSliceKind::ClusterPlacement => SliceKey::ClusterPlacement,
         PersistenceSliceKind::HaDelivered => SliceKey::HaDelivered,
+        PersistenceSliceKind::Buttons => SliceKey::Buttons,
         PersistenceSliceKind::InputDevices { bank } => SliceKey::InputDevices { bank },
     }
 }
@@ -1058,6 +1070,7 @@ fn mark_slice_dirty(store: &RegistryStore, kind: &PersistenceSliceKind) {
         PersistenceSliceKind::ClusterSceneCopies => store.dirty.mark_cluster_scene_copies_dirty(),
         PersistenceSliceKind::ClusterPlacement => store.dirty.mark_cluster_placement_dirty(),
         PersistenceSliceKind::HaDelivered => store.dirty.mark_ha_delivered_dirty(),
+        PersistenceSliceKind::Buttons => store.dirty.mark_buttons_dirty(),
         PersistenceSliceKind::InputDevices { .. } => store.dirty.mark_input_devices_dirty(),
     }
 }
@@ -1161,6 +1174,12 @@ hydrate_wrappers! { decoded:
         "no ha delivered stored",
         decode_ha_delivered,
         crate::runtime::registry::ha_delivered::hydrate_ha_delivered_inner;
+    hydrate_buttons_slice =>
+        PersistenceSliceKind::Buttons,
+        "buttons",
+        "no buttons stored",
+        decode_buttons,
+        crate::runtime::registry::buttons::hydrate_buttons_inner;
     hydrate_dali_settings_slice =>
         PersistenceSliceKind::DaliSettings,
         "dali settings",
@@ -1232,7 +1251,7 @@ fn carry_accept_single_lamps(store: &RegistryStore) {
 
 type GlobalHydrate = fn(&RegistryStore, &dyn SliceStore, &mut HydrateSink<'_>);
 
-const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 14] = [
+const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 15] = [
     (SliceKey::HclSchedules, hydrate_hcl_schedules_slice),
     (SliceKey::PollerSettings, hydrate_poller_settings_slice),
     (SliceKey::DaliSettings, hydrate_dali_settings_slice),
@@ -1247,6 +1266,7 @@ const LATE_GLOBAL_SLICES: [(SliceKey, GlobalHydrate); 14] = [
     (SliceKey::ClusterSceneCopies, hydrate_cluster_scene_copies_slice),
     (SliceKey::ClusterPlacement, hydrate_cluster_placement_slice),
     (SliceKey::HaDelivered, hydrate_ha_delivered_slice),
+    (SliceKey::Buttons, hydrate_buttons_slice),
 ];
 
 hydrate_wrappers! { per_adapter:

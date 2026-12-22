@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Instance103Command, InstanceAddress};
+use dali2rust_domain::dali::dev103::{
+    Device103Address, Device103Command, Instance103Command, InstanceAddress, Special103Command,
+};
 use dali2rust_test_support::{remains_false_for, try_wait_until};
 
 use crate::steps::wire::{frame_claim, FrameClaim};
@@ -158,6 +160,22 @@ async fn button_stops_answering(world: &mut DaliWorld, short: u8) {
     mock.forget_memory_banks24(short);
 }
 
+fn reads_a_bank(frame: [u8; 3]) -> bool {
+    let [_, _, operand] = frame;
+    let staged = [Special103Command::Dtr1, Special103Command::Dtr0]
+        .iter()
+        .any(|register| register.frame(operand).as_bytes() == frame);
+    let asked = [
+        Device103Command::QueryContentDtr1,
+        Device103Command::QueryContentDtr0,
+        Device103Command::ReadMemoryLocation,
+    ];
+    let addressed = |command: &Device103Command| {
+        (0..=LAST_SCANNED_ADDRESS).any(|short| command.frame(Device103Address::Short(short)).as_bytes() == frame)
+    };
+    staged || asked.iter().any(addressed)
+}
+
 fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
     let last_probe = Device103Command::QueryNumberOfInstances
         .frame(Device103Address::Short(LAST_SCANNED_ADDRESS))
@@ -165,7 +183,8 @@ fn frames_after_the_scan(world: &DaliWorld) -> Vec<([u8; 3], FrameClaim)> {
     let mock = world.dali_mock().lock().expect("mock lock");
     let frames = mock.sent_frames24();
     let settles = mock.sent_frame24_settle_us();
-    let start = frames.iter().rposition(|frame| *frame == last_probe).map_or(0, |index| index + 1);
+    let listed = frames.iter().rposition(|frame| *frame == last_probe).map_or(0, |index| index + 1);
+    let start = listed + frames[listed..].iter().take_while(|frame| reads_a_bank(**frame)).count();
     let claims = settles.iter().enumerate().map(|(index, settle)| frame_claim(index, *settle));
     frames.iter().copied().zip(claims).skip(start).collect()
 }

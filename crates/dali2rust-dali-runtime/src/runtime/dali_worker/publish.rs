@@ -23,6 +23,7 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103InstanceConfiguredEvent",
     "Dali103DeviceConfiguredEvent",
     "Dali103ManualConfigReadEvent",
+    "Dali103ButtonReadEvent",
 ];
 
 pub(super) fn publish_event_typed(publisher: &BusPublisher, env: EventEnvelope) {

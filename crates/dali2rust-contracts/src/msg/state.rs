@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::errors::ErrorCode;
-use super::kinds::{ColorMode, LastDapcSource, PowerState, RuntimeSource};
+use super::kinds::{ButtonPortMode, ColorMode, LastDapcSource, PowerState, RuntimeSource};
 
 pub const MAX_EXTENDED_VERSIONS: usize = 8;
 // IEC 62386-102 §9.3
@@ -371,4 +371,33 @@ mod setpoint_wire_tests {
         assert_eq!(LightSetpoint::from_level(0, None).power, PowerState::Off);
         assert_eq!(LightSetpoint::from_level(LEVEL, None).dapc_level(), Some(LEVEL));
     }
+}
+
+// IEC 62386-103 §9.10.6
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonIdentity {
+    pub gtin: Option<[u8; 6]>,
+    pub firmware: Option<[u8; 2]>,
+    pub serial: Option<[u8; 8]>,
+    pub hardware: Option<[u8; 2]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonReadout {
+    pub identity: ButtonIdentity,
+    pub port_mode: Option<ButtonPortMode>,
+    pub generation: u16,
+}
+
+impl ButtonReadout {
+    pub const WORST: Self = Self {
+        identity: ButtonIdentity {
+            gtin: Some([u8::MAX; 6]),
+            firmware: Some([u8::MAX; 2]),
+            serial: Some([u8::MAX; 8]),
+            hardware: Some([u8::MAX; 2]),
+        },
+        port_mode: Some(ButtonPortMode::EncoderWithPushAndKey),
+        generation: u16::MAX,
+    };
 }

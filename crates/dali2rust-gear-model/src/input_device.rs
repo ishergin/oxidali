@@ -4,6 +4,7 @@ use dali2rust_domain::dali::dev103::{
 };
 use dali2rust_platform::dali::TransferOutcome;
 
+use crate::device_memory::{BankRead, ButtonSpec, DeviceMemory};
 use crate::manual_config::{ManualConfigSpec, ManualConfigState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,7 @@ pub struct InputDeviceSpec {
     pub random_address: u32,
     pub application_controller: bool,
     pub manual_config: Option<ManualConfigSpec>,
+    pub button: Option<ButtonSpec>,
     pub instances: Vec<InstanceSpec>,
 }
 
@@ -103,6 +105,7 @@ struct DeviceState {
     application_controller: bool,
     application_active: bool,
     manual: Option<ManualConfigState>,
+    memory: DeviceMemory,
     instances: Vec<InstanceState>,
 }
 
@@ -129,6 +132,7 @@ impl DeviceFleet {
                 application_controller: spec.application_controller,
                 application_active: spec.application_controller,
                 manual: spec.manual_config.map(ManualConfigState::of_device),
+                memory: spec.button.as_ref().map_or_else(DeviceMemory::of_panel, DeviceMemory::of_button),
                 instances: spec
                     .instances
                     .iter()
@@ -170,6 +174,9 @@ impl DeviceFleet {
             return TransferOutcome::NoAnswer;
         };
         let opcode = frame.opcode();
+        if instance == InstanceAddress::Device && opcode == READ_MEMORY_LOCATION {
+            return self.read_memory(address);
+        }
         let dtr = self.dtr;
         let mut answers: Vec<u8> = Vec::new();
         let mut yes_without_value = 0u32;
@@ -181,12 +188,22 @@ impl DeviceFleet {
             }
         }
         let _ = bytes;
-        match (answers.as_slice(), yes_without_value) {
-            ([], 0) => TransferOutcome::NoAnswer,
-            ([only], 0) => TransferOutcome::Answer(*only),
-            // IEC 62386-101 §8.2.5
-            _ => TransferOutcome::CorruptedInWindow,
+        heard(&answers, yes_without_value)
+    }
+
+    fn read_memory(&mut self, address: Device103Address) -> TransferOutcome {
+        let [location, bank, _] = self.dtr;
+        let reads: Vec<BankRead> = self
+            .devices
+            .iter()
+            .filter(|device| addressed(device, address))
+            .filter_map(|device| device.memory.read(bank, location))
+            .collect();
+        if let Some(read) = reads.first() {
+            self.dtr[0] = read.next_location;
         }
+        let answers: Vec<u8> = reads.iter().filter_map(|read| read.value).collect();
+        heard(&answers, 0)
     }
 
     fn on_special(&mut self, selector: u8, data: u8, twice_armed: bool) -> TransferOutcome {
@@ -365,6 +382,18 @@ impl DeviceFleet {
         encode_event(inst, short, instance as u8, event_info)
             .map(|f| vec![f])
             .unwrap_or_default()
+    }
+}
+
+// IEC 62386-103 §11.6.15
+const READ_MEMORY_LOCATION: u8 = 0x3C;
+
+// IEC 62386-101 §8.2.5
+fn heard(answers: &[u8], yes_without_value: u32) -> TransferOutcome {
+    match (answers, yes_without_value) {
+        ([], 0) => TransferOutcome::NoAnswer,
+        ([only], 0) => TransferOutcome::Answer(*only),
+        _ => TransferOutcome::CorruptedInWindow,
     }
 }
 
@@ -786,7 +815,10 @@ fn encode_event(
 mod tests {
     use super::*;
     use dali2rust_domain::dali::dev103::{
-        decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap,
+        decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap, Special103Command,
+    };
+    use dali2rust_domain::dali::db4b::{
+        BankSpan, SettingsHeader, HEADER, HEADER_LEN, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD, SETTINGS_BANK,
     };
 
     fn panel(dialect: FeedbackDialect) -> DeviceFleet {
@@ -795,6 +827,7 @@ mod tests {
             random_address: 0x123456,
             application_controller: false,
             manual_config: None,
+            button: None,
             instances: vec![
                 InstanceSpec {
                     instance_type: 1,
@@ -827,6 +860,7 @@ mod tests {
             random_address: 1,
             application_controller: false,
             manual_config: None,
+            button: None,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }]);
         fleet.devices[0].instances[0].filter[0] = 0x03;
@@ -932,6 +966,7 @@ mod tests {
             random_address: 1,
             application_controller: false,
             manual_config: None,
+            button: None,
             instances: (0..2)
                 .map(|_| InstanceSpec {
                     instance_type: 1,
@@ -957,6 +992,7 @@ mod tests {
             random_address: 1,
             application_controller,
             manual_config: None,
+            button: None,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }])
     }
@@ -1005,6 +1041,7 @@ mod tests {
             random_address: 1,
             application_controller: false,
             manual_config: Some(spec),
+            button: None,
             instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
         }]);
         let twice = |fleet: &mut DeviceFleet, bytes: [u8; 3]| {
@@ -1022,5 +1059,41 @@ mod tests {
         fleet.exchange24([0xC1, 0x30, 0x04], false);
         twice(&mut fleet, [0x01, 0x00, 0x61]);
         assert_eq!(priority(&mut fleet), TransferOutcome::Answer(4));
+    }
+
+    #[test]
+    fn a_button_reads_out_its_banks_and_a_plain_panel_has_only_bank_0() {
+        const BUTTON: Device103Address = Device103Address::Short(5);
+        const PANEL: Device103Address = Device103Address::Short(0);
+        let spec = ButtonSpec { identity: [0x11; IDENTITY_LEN], port_mode: 1, generation: 0x0203 };
+        let device = |short_address, button| InputDeviceSpec {
+            short_address: Some(short_address),
+            random_address: u32::from(short_address),
+            application_controller: false,
+            manual_config: None,
+            button,
+            instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
+        };
+        let mut fleet = DeviceFleet::new(vec![device(0, None), device(5, Some(spec))]);
+        let read = Device103Command::ReadMemoryLocation;
+        let mut span = |address, span: BankSpan| -> Vec<Option<u8>> {
+            fleet.exchange24(Special103Command::Dtr1.frame(span.bank).as_bytes(), false);
+            fleet.exchange24(Special103Command::Dtr0.frame(span.start as u8).as_bytes(), false);
+            (0..span.length)
+                .map(|_| match fleet.exchange24(read.frame(address).as_bytes(), true) {
+                    TransferOutcome::Answer(value) => Some(value),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(span(BUTTON, LAST_BANK), [Some(SETTINGS_BANK)]);
+        assert_eq!(span(BUTTON, IDENTITY), [Some(0x11); IDENTITY_LEN]);
+        let whole = |bytes: Vec<Option<u8>>| bytes.into_iter().collect::<Option<Vec<u8>>>().expect("every byte");
+        let header = SettingsHeader::parse(&whole(span(BUTTON, HEADER))).expect("a header of format 1");
+        let record = whole(span(BUTTON, RECORD));
+        assert_eq!((header.generation, record[0]), (0x0203, 1));
+        assert!(header.vouches_for(&record));
+        assert_eq!(span(PANEL, LAST_BANK), [Some(LAST_BANK.bank)]);
+        assert_eq!(span(PANEL, HEADER), [None; HEADER_LEN]);
     }
 }

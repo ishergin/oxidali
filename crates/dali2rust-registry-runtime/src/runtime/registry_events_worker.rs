@@ -241,6 +241,13 @@ dali2rust_contracts::dispatch_bus_events! {
             publish_input_device_changed(publisher, corr, adapter_id, short_address);
         }
     },
+    Dali103ButtonReadEvent(body) => {
+        for (adapter_id, short_address) in
+            store.apply_button_read((body.registry_adapter_id, body.short_address), body.button)
+        {
+            publish_input_device_changed(publisher, corr, adapter_id, short_address);
+        }
+    },
     Dali103ScanStartedEvent(body) => {
         let cleared = store.clear_input_presence(body.registry_adapter_id);
         if cleared > 0 {

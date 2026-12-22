@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
+<!-- @dsCard group="Screens" name="Input device detail" subtitle="One 103 control device: heading, product badge and versions, Home Assistant opt-in and HA device, declared bytes, one tab per instance" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -654,6 +654,37 @@ h2:first-of-type { margin-top: 0; }
           <span class="mono faint">0x01</span>
         </span></span><span></span></div>
       <div class="warnbar">Variables under local control: the device discards bus writes to them, silently.</div>
+    </div>
+  </div>
+
+  <!-- A recognised DB4B. The badge stands between the address and the instance
+       count. Its firmware, its board and its serial number join Information
+       right under Version: they are facts the device states about itself, and
+       Version is the version of the standard, not of the firmware. The serial
+       number is written by bytes, as on the label, so it can be compared by
+       eye. A device of any other make has neither the badge nor the rows. -->
+  <div class="head" style="margin-top:26px">
+    <h1>зал, у двери</h1>
+    <span class="badge addr">SA 05</span>
+    <span class="badge">DB4B</span>
+    <span class="badge">4 instances</span>
+    <span class="chip ok"><span class="dot"></span>Present</span>
+    <span class="spacer"></span>
+    <button class="btn">⌕ Scan</button>
+    <button class="btn">⚲ Identify</button>
+    <button class="btn ghost danger">Forget</button>
+  </div>
+  <div class="grid2" style="margin-bottom:14px">
+    <div class="card">
+      <header><h3>Information</h3></header>
+      <div class="attr"><span class="k">Short address</span><span class="v">05<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Version</span>
+        <span class="v">2.0<span class="raw">0x08</span><span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1<span class="unit"></span></span><span></span></div>
+      <div class="attr controls"><span class="k">Serial number</span><span class="v">00 1D 42 7A 90 13 5C E8</span><span></span></div>
+      <div class="attr"><span class="k">Last seen</span><span class="v">4 s ago<span class="unit"></span></span><span></span></div>
+      <div class="attr"><span class="k">Last event</span><span class="v">40 s ago<span class="unit"></span></span><span></span></div>
     </div>
   </div>
 </div>

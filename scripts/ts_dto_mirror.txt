@@ -80,6 +80,8 @@ HclTargetDto HclTarget
 HealthDto Health
 HomeAssistantSettingsDto HomeAssistantSettings
 ImplementedPartsDto ImplementedParts
+InputButtonDto InputButton
+InputButtonIdentityDto InputButtonIdentity
 InputDeviceDto InputDeviceDetail
 InputDeviceSummaryDto InputDeviceSummary
 InstanceDto InputInstance

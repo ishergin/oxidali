@@ -42,13 +42,19 @@ const COPY_REGION_OFFSET: u32 = TAIL_REGION_OFFSET + TAIL_SLOT_COUNT * 2 * SMALL
 const PLACEMENT_SLOT_COUNT: u32 = 2;
 const PLACEMENT_REGION_OFFSET: u32 = COPY_REGION_OFFSET + COPY_SLOT_COUNT * 2 * COPY_BANK_BYTES;
 
-pub const LAYOUT_BYTES: u32 = PLACEMENT_REGION_OFFSET + PLACEMENT_SLOT_COUNT * 2 * SMALL_BANK_BYTES;
+const BUTTONS_BANK_SECTORS: u32 = 3;
+const BUTTONS_BANK_BYTES: u32 = BUTTONS_BANK_SECTORS * SECTOR_BYTES;
+const BUTTONS_SLOT_OFFSET: u32 = PLACEMENT_REGION_OFFSET + PLACEMENT_SLOT_COUNT * 2 * SMALL_BANK_BYTES;
+
+pub const LAYOUT_BYTES: u32 = BUTTONS_SLOT_OFFSET + 2 * BUTTONS_BANK_BYTES;
 
 pub const BANK_HEADER_BYTES: u32 = 16;
 
 pub const SMALL_SLOT_PAYLOAD_BYTES: u32 = SMALL_BANK_BYTES - BANK_HEADER_BYTES;
 
 pub const COPY_SLOT_PAYLOAD_BYTES: u32 = COPY_BANK_BYTES - BANK_HEADER_BYTES;
+
+pub const BUTTONS_SLOT_PAYLOAD_BYTES: u32 = BUTTONS_BANK_BYTES - BANK_HEADER_BYTES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotGeometry {
@@ -105,6 +111,10 @@ pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
             offset: PLACEMENT_REGION_OFFSET + 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
         }),
+        SliceKey::Buttons => Some(SlotGeometry {
+            offset: BUTTONS_SLOT_OFFSET,
+            bank_bytes: BUTTONS_BANK_BYTES,
+        }),
         _ => small_slot_index(key).map(|index| SlotGeometry {
             offset: LARGE_REGION_BYTES + index * 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
@@ -147,7 +157,8 @@ pub fn choose_bank(proved: Option<u8>, newest_header: Option<u8>) -> BankChoice 
 pub const PD_BANK_SLOT_COUNT: u32 = MAX_ADAPTERS * PD_BANKS_PER_ADAPTER;
 const PLACEMENT_SLOT_INDEX: u32 =
     LARGE_SLOT_COUNT + SMALL_SLOT_COUNT + PD_BANK_SLOT_COUNT + TAIL_SLOT_COUNT + COPY_SLOT_COUNT;
-pub const TOTAL_SLOT_COUNT: u32 = PLACEMENT_SLOT_INDEX + PLACEMENT_SLOT_COUNT;
+const BUTTONS_SLOT_INDEX: u32 = PLACEMENT_SLOT_INDEX + PLACEMENT_SLOT_COUNT;
+pub const TOTAL_SLOT_COUNT: u32 = BUTTONS_SLOT_INDEX + 1;
 
 pub fn slot_index(key: SliceKey) -> Option<u32> {
     match key {
@@ -171,6 +182,7 @@ pub fn slot_index(key: SliceKey) -> Option<u32> {
             .map(|index| LARGE_SLOT_COUNT + SMALL_SLOT_COUNT + PD_BANK_SLOT_COUNT + TAIL_SLOT_COUNT + index),
         SliceKey::ClusterPlacement => Some(PLACEMENT_SLOT_INDEX),
         SliceKey::HaDelivered => Some(PLACEMENT_SLOT_INDEX + 1),
+        SliceKey::Buttons => Some(BUTTONS_SLOT_INDEX),
         _ => small_slot_index(key).map(|index| LARGE_SLOT_COUNT + index),
     }
 }
@@ -252,7 +264,7 @@ mod tests {
         SliceKey::every(MAX_ADAPTERS as u8).collect()
     }
 
-    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 17] = [
+    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 18] = [
         (SliceKey::PhysicalDevices { adapter_id: 0 }, 0, 8),
         (SliceKey::PhysicalDevices { adapter_id: 7 }, 112, 8),
         (SliceKey::Adapters, 128, 1),
@@ -270,6 +282,7 @@ mod tests {
         (SliceKey::ClusterSceneCopies, 718, 3),
         (SliceKey::ClusterPlacement, 724, 1),
         (SliceKey::HaDelivered, 726, 1),
+        (SliceKey::Buttons, 728, 3),
     ];
 
     const INSTALLED_LAYOUT_SECTORS: u32 = 728;

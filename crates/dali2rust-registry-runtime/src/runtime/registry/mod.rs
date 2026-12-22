@@ -25,6 +25,7 @@ mod cluster_inputs;
 mod cluster_lamps;
 pub(crate) mod cluster_parts;
 pub(crate) mod cluster_placement;
+pub(crate) mod buttons;
 pub(crate) mod ha_delivered;
 mod ha_entities;
 pub(crate) mod cluster_records;

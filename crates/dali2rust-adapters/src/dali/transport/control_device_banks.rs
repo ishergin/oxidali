@@ -27,7 +27,10 @@ impl ControlDeviceBanks {
 
     pub fn hear(&mut self, frame: [u8; 3]) -> Option<TransferOutcome> {
         self.stage(frame);
-        let holder = self.holder_read_by(frame)?;
+        if let Some(register) = self.register_queried_by(frame) {
+            return Some(TransferOutcome::Answer(register));
+        }
+        let holder = self.holder_asked(frame, Device103Command::ReadMemoryLocation)?;
         let location = self.dtr0;
         let Some(bank) = self.banks.get(&(holder, self.dtr1)) else {
             return Some(TransferOutcome::NoAnswer);
@@ -46,11 +49,16 @@ impl ControlDeviceBanks {
         }
     }
 
-    fn holder_read_by(&self, frame: [u8; 3]) -> Option<u8> {
-        self.banks.keys().map(|(holder, _)| *holder).find(|holder| {
-            let read = Device103Command::ReadMemoryLocation.frame(Device103Address::Short(*holder));
-            read.as_bytes() == frame
-        })
+    fn register_queried_by(&self, frame: [u8; 3]) -> Option<u8> {
+        let queries = [(Device103Command::QueryContentDtr0, self.dtr0), (Device103Command::QueryContentDtr1, self.dtr1)];
+        queries.into_iter().find_map(|(query, held)| self.holder_asked(frame, query).map(|_| held))
+    }
+
+    fn holder_asked(&self, frame: [u8; 3], command: Device103Command) -> Option<u8> {
+        self.banks
+            .keys()
+            .map(|(holder, _)| *holder)
+            .find(|holder| command.frame(Device103Address::Short(*holder)).as_bytes() == frame)
     }
 }
 
@@ -93,6 +101,16 @@ mod tests {
         assert_eq!(banks.hear(READ), Some(TransferOutcome::NoAnswer));
         banks.hear([0xC1, 0x31, BANK]);
         assert_eq!(banks.hear(READ), Some(TransferOutcome::Answer(0x83)));
+    }
+
+    #[test]
+    fn a_holder_shows_where_its_pointer_stands() {
+        let mut banks = banks();
+        banks.hear([0xC7, BANK, 1]);
+        assert_eq!(banks.hear(READ), Some(TransferOutcome::NoAnswer));
+        assert_eq!(banks.hear([0x0B, 0xFE, 0x37]), Some(TransferOutcome::Answer(BANK)));
+        assert_eq!(banks.hear([0x0B, 0xFE, 0x36]), Some(TransferOutcome::Answer(2)));
+        assert_eq!(banks.hear([0x0D, 0xFE, 0x36]), None, "a device without banks is left to the script");
     }
 
     #[test]

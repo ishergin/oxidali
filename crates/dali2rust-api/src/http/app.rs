@@ -128,6 +128,7 @@ pub enum RouteKey {
     SettingsHomeAssistantDiscoveryPublish,
     InputDevicesList,
     InputDeviceGet,
+    InputDeviceButtonGet,
     InputDevicePatch,
     InputDeviceDelete,
     InputDeviceInstancePatch,
@@ -598,6 +599,11 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}",
     ),
     (
+        RouteKey::InputDeviceButtonGet,
+        HttpMethod::Get,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button",
+    ),
+    (
         RouteKey::InputDevicePatch,
         HttpMethod::Patch,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}",
@@ -737,7 +743,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 140, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 141, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

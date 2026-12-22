@@ -108,9 +108,10 @@ async fn then_no_frames_sent(world: &mut DaliWorld) {
 }
 
 use cucumber::given;
-use crate::steps::polling::wait_for_operation_status;
+use crate::steps::polling::{wait_for_operation_status, wait_for_operation_status_within};
 
 const PROJECT_TIMEOUT: Duration = Duration::from_secs(3);
+const BANK_SCAN_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn seed_scan_with_feedback(
     world: &mut DaliWorld,
@@ -370,7 +371,7 @@ async fn when_scan_succeeds(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/input-devices/scan", None, "");
     let status = world.last_response().expect("no response").status;
     assert_eq!(status, 202, "scan must answer 202 + operation");
-    wait_for_operation_status(world, "succeeded");
+    wait_for_operation_status_within(world, "succeeded", BANK_SCAN_TIMEOUT);
     let port = world.server_port();
     wait_until(
         || {

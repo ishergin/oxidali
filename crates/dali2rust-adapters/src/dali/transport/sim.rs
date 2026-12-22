@@ -3,9 +3,11 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::Instant;
 
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
 use dali2rust_dali_codec::overlap::{overlapping_backward_capture, OverlappingAnswer};
 use dali2rust_dali_codec::rx_decode::RxDecode;
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
+use dali2rust_domain::dali::db4b::{identity_bytes, port_mode_code};
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
     DaliTransport, DaliWireCounters, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
@@ -16,6 +18,7 @@ use super::bus_unit_wire::InjectedWire;
 
 use super::{held_capture_outcome, WIRE_LOAD_WINDOW_TICKS};
 
+use dali2rust_gear_model::device_memory::ButtonSpec;
 pub use dali2rust_gear_model::{GearSpec, DEFAULT_RESERVED_SHORT_ADDRESSES};
 use dali2rust_gear_model::input_device::{
     DeviceFleet, FeedbackDialect, FeedbackSpec, InputDeviceSpec, InstanceSpec,
@@ -260,6 +263,7 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
             random_address: 0x0A11CE,
             application_controller: false,
             manual_config: None,
+            button: None,
             instances: (0..8).map(|_| button(FeedbackDialect::DiiaCorrected)).collect(),
         },
         InputDeviceSpec {
@@ -267,11 +271,14 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
             random_address: 0x0B0B00,
             application_controller: true,
             manual_config: Some(SWITCH_LOCAL_CONTROL),
+            button: None,
             instances: (0..4).map(|_| button(FeedbackDialect::Ed1)).collect(),
         },
+        demo_db4b(),
     ]);
     fleet.set_application_active(SWITCH_WITH_CONTROLLER, false);
-    for (device, instances) in [(0usize, 8usize), (1, 4)] {
+    fleet.set_application_active(DB4B, false);
+    for (device, instances) in [(0usize, 8usize), (SWITCH_WITH_CONTROLLER, 4), (DB4B, DB4B_KEYS)] {
         for instance in 0..instances {
             fleet.commission_instance(device, instance, EVENT_SCHEME_DEVICE_INSTANCE,
                                       EVENT_FILTER_BUTTON_EDGES);
@@ -280,6 +287,29 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
     fleet
 }
 
+fn demo_db4b() -> InputDeviceSpec {
+    let identity = ButtonIdentity {
+        gtin: Some([0x04, 0x65, 0x2A, 0x10, 0x20, 0x30]),
+        firmware: Some([1, 0]),
+        serial: Some([0x00, 0x1D, 0x42, 0x7A, 0x90, 0x13, 0x5C, 0xE8]),
+        hardware: Some([4, 1]),
+    };
+    InputDeviceSpec {
+        short_address: Some(2),
+        random_address: 0x0DB4B0,
+        application_controller: true,
+        manual_config: None,
+        button: Some(ButtonSpec {
+            identity: identity_bytes(&identity),
+            port_mode: port_mode_code(ButtonPortMode::FourKeys),
+            generation: 1,
+        }),
+        instances: vec![InstanceSpec { instance_type: 1, feedback: None }; DB4B_KEYS],
+    }
+}
+
+const DB4B: usize = 2;
+const DB4B_KEYS: usize = 4;
 const SWITCH_WITH_CONTROLLER: usize = 1;
 // IEC 62386-333 Table 5, Table 6
 const SWITCH_LOCAL_CONTROL: ManualConfigSpec =

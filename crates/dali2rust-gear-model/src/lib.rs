@@ -1,3 +1,4 @@
+pub mod device_memory;
 pub mod fleet;
 pub mod gear;
 pub mod luminaire;

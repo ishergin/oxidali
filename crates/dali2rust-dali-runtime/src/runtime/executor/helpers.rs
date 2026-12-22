@@ -123,7 +123,7 @@ pub const BUS_CONTENDED_MESSAGE: &str = "bus_contended";
 // IEC 62386-103 §11.10.4
 pub const RANDOMISE_SETTLE_MS: u64 = 100;
 
-fn map_transport_error(error: &impl WireFault) -> SemanticDaliError {
+pub(crate) fn map_transport_error(error: &impl WireFault) -> SemanticDaliError {
     match error.kind() {
         WireFaultKind::Held(cause) => SemanticDaliError::Conflict(cause.message()),
         WireFaultKind::Preempted => SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE),

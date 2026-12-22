@@ -590,9 +590,13 @@ impl RegistryStore {
             return false;
         };
         g.retracted_inputs.insert(key, record.instance_views());
+        let button_forgotten = g.buttons.forget(key);
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
         self.dirty.mark_input_devices_dirty();
+        if button_forgotten {
+            self.dirty.mark_buttons_dirty();
+        }
         true
     }
 }
@@ -612,6 +616,7 @@ pub struct InputDeviceSummary {
     pub ha_on_cluster: bool,
     pub last_seen_ms: Option<u64>,
     pub last_event_at_ms: Option<u64>,
+    pub is_button: bool,
 }
 
 impl InputDeviceSummary {
@@ -635,6 +640,7 @@ impl InputDeviceSummary {
                 .iter()
                 .filter_map(|i| i.last_event_at_ms)
                 .max(),
+            is_button: inner.buttons.at((record.adapter_id, record.short_address)).is_some(),
         }
     }
 }

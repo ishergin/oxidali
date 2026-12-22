@@ -81,6 +81,7 @@ pub(crate) struct DirtyFlags {
     pub cluster_scene_copies: AtomicBool,
     pub cluster_placement: AtomicBool,
     pub ha_delivered: AtomicBool,
+    pub buttons: AtomicBool,
     pub policies: AtomicBool,
     pub home_assistant_settings: AtomicBool,
     pub input_devices: AtomicBool,
@@ -111,6 +112,7 @@ impl DirtyFlags {
             cluster_scene_copies: AtomicBool::new(false),
             cluster_placement: AtomicBool::new(false),
             ha_delivered: AtomicBool::new(false),
+            buttons: AtomicBool::new(false),
             policies: AtomicBool::new(false),
             home_assistant_settings: AtomicBool::new(false),
             input_devices: AtomicBool::new(false),
@@ -141,6 +143,7 @@ impl DirtyFlags {
             (&self.cluster_scene_copies, withheld::CLUSTER_SCENE_COPIES),
             (&self.cluster_placement, withheld::CLUSTER_PLACEMENT),
             (&self.ha_delivered, withheld::HA_DELIVERED),
+            (&self.buttons, withheld::BUTTONS),
             (&self.policies, withheld::POLICIES),
             (&self.home_assistant_settings, withheld::HOME_ASSISTANT_SETTINGS),
             (&self.input_devices, withheld::INPUT_DEVICES),
@@ -315,6 +318,7 @@ impl DirtyFlags {
         withheld::CLUSTER_PLACEMENT
     );
     global_dirty_flag!(mark_ha_delivered_dirty, take_ha_delivered_dirty, ha_delivered, withheld::HA_DELIVERED);
+    global_dirty_flag!(mark_buttons_dirty, take_buttons_dirty, buttons, withheld::BUTTONS);
     global_dirty_flag!(mark_policies_dirty, take_policies_dirty, policies, withheld::POLICIES);
     global_dirty_flag!(
         mark_poller_settings_dirty,
@@ -438,6 +442,7 @@ pub(crate) struct Inner {
     >,
     pub(crate) input_devices:
         HashMap<(u8, u8), super::input_devices::InputDeviceRecord>,
+    pub(crate) buttons: super::buttons::Buttons,
     pub(crate) retracted_inputs: HashMap<(u8, u8), Vec<HaInputInstanceView>>,
     pub(crate) poller_settings: super::poller_settings::PollerSettingsRecord,
     pub(crate) dali_settings: super::dali_settings::DaliSettingsRecord,

@@ -185,14 +185,14 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         expects_backward: bool,
     ) -> Result<DaliResponse, Frame24Fault> {
         let attempts = self.attempts_here(self.retry_policy.effective_max_attempts());
-        self.perform_exchange24(frame, expects_backward, attempts)
+        self.perform_exchange24(frame, expects_backward, attempts).map(|(response, _)| response)
     }
 
     fn send_frame24_once(
         &mut self,
         frame: [u8; 3],
         expects_backward: bool,
-    ) -> Result<DaliResponse, Frame24Fault> {
+    ) -> Result<(DaliResponse, bool), Frame24Fault> {
         self.perform_exchange24(frame, expects_backward, 1)
     }
 
@@ -432,14 +432,14 @@ impl<T: DaliTransport + Send> DaliController<T> {
         frame: [u8; 3],
         expects_backward: bool,
         attempts: u8,
-    ) -> Result<DaliResponse, Frame24Fault> {
+    ) -> Result<(DaliResponse, bool), Frame24Fault> {
         if !self.supports_frame24() {
             return Err(Frame24Fault::Unsupported);
         }
         let observation = self
             .exchange_with_attempts(WireFrame::Forward24(frame), expects_backward, attempts)
             .map_err(fault24_from_error)?;
-        response24_from_outcome(observation.outcome)
+        Ok((response24_from_outcome(observation.outcome)?, observation.contended))
     }
 
     fn perform_exchange(
