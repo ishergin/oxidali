@@ -6,7 +6,7 @@ description = "Images of the bus-powered DALI button for the STM32L071 and the r
 version = "0.1.0"
 authors = ["ishergin"]
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.84"
 
 [features]
 mcu = []

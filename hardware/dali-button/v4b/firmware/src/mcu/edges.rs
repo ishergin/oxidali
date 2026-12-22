@@ -22,7 +22,7 @@ const EVENT_BATCH: u32 = 8;
 const EVENT_KIND_SHIFT: u32 = 16;
 const LINE_INPUT: u32 = bit(0);
 
-pub static EDGES: Edges = Edges::NEW;
+pub static EDGES: Edges = Edges::new();
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -146,26 +146,28 @@ fn bump(counter: &AtomicU32) {
 }
 
 impl Edges {
-    const NEW: Self = Self {
-        phase: AtomicU8::new(Phase::OFF),
-        checked: AtomicBool::new(false),
-        echo_check: AtomicBool::new(false),
-        batched: AtomicBool::new(false),
-        reply: AtomicBool::new(false),
-        reply_high: AtomicBool::new(false),
-        driver: AtomicBool::new(false),
-        compare_on: AtomicBool::new(false),
-        compare_low: AtomicBool::new(false),
-        lost: AtomicBool::new(false),
-        compare_raw: AtomicU16::new(0),
-        epoch: AtomicU32::new(0),
-        head: AtomicU32::new(0),
-        tail: AtomicU32::new(0),
-        cut: AtomicU32::new(0),
-        compares: AtomicU32::new(0),
-        events: [const { AtomicU32::new(0) }; EVENT_COUNT],
-        fast: Shared::new(),
-    };
+    const fn new() -> Self {
+        Self {
+            phase: AtomicU8::new(Phase::OFF),
+            checked: AtomicBool::new(false),
+            echo_check: AtomicBool::new(false),
+            batched: AtomicBool::new(false),
+            reply: AtomicBool::new(false),
+            reply_high: AtomicBool::new(false),
+            driver: AtomicBool::new(false),
+            compare_on: AtomicBool::new(false),
+            compare_low: AtomicBool::new(false),
+            lost: AtomicBool::new(false),
+            compare_raw: AtomicU16::new(0),
+            epoch: AtomicU32::new(0),
+            head: AtomicU32::new(0),
+            tail: AtomicU32::new(0),
+            cut: AtomicU32::new(0),
+            compares: AtomicU32::new(0),
+            events: [const { AtomicU32::new(0) }; EVENT_COUNT],
+            fast: Shared::new(),
+        }
+    }
 
     #[inline(always)]
     pub fn phase(&self) -> u8 {
@@ -241,6 +243,7 @@ impl Edges {
     }
 
     #[inline(always)]
+    #[allow(clippy::mut_from_ref, reason = "the phase, not the borrow, makes this interrupt the only user")]
     fn fast_tx(&self) -> &mut FastTx {
         // SAFETY: this interrupt alone uses the plan while the phase is ON; the callers run in it and check the phase.
         unsafe { &mut *self.fast.get() }
