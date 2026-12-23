@@ -164,7 +164,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 - `422 invalid_value` — запись не годна кнопке; `message` называет поле путём, например
   `settings.actions[2].lit[0].level`. Негодны и лишнее, и пропущенное поле. Правила — самой
   кнопки (`dali2rust-button-record`);
-- `409 conflict`, `settings_not_read` — запись этой кнопки ещё не читали;
+- `409 conflict`: `settings_not_read` — запись этой кнопки ещё не читали; `no_controllers_group` —
+  группа контроллеров не известна, а в записи есть действия, и это не прежние за вычетом убранных;
 - `404` — как у [`GET …/button`](#get-button).
 
 Операция пишет только изменившиеся байты и доказывает запись чтением состояния, поколения и

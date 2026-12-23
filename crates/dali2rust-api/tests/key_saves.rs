@@ -5,16 +5,18 @@ use std::time::Duration;
 use dali2rust_api::confirmation_bridge::{spawn_confirmation_bridge, PendingConfirmationSlots};
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
-use dali2rust_api::http::handlers::input_devices::InputDeviceBus;
-use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, CorrelationIdAllocator};
-use dali2rust_contracts::msg::{BusCommandPayload, KeyAddress, COMMAND_VARIANT_NAMES};
+use dali2rust_api::http::handlers::input_devices::{InputDeviceAction, InputDeviceActionHandler, InputDeviceBus};
+use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator};
+use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, COMMAND_VARIANT_NAMES};
 use dali2rust_domain::dali::dev103::ButtonEvent;
-use dali2rust_domain::dali::db4b::record::{Condition, Step, Target};
+use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step, Target};
 use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_domain::key_actions::save::{ButtonNow, KeyNow};
-use dali2rust_domain::key_actions::standin::Standin;
+use dali2rust_domain::key_actions::standin::{with_standin, Standin};
 use dali2rust_domain::key_actions::KeyAction;
+use dali2rust_domain::registry::ButtonSettingsCopy;
 use dali2rust_platform::clock::UnixTimeMs;
+use dali2rust_test_support::button_watch::RunningOperation;
 use dali2rust_views::bus_codec::confirmation_to_json_body;
 use dali2rust_views::http::button_settings::ButtonSettingsDto;
 use dali2rust_views::http::input_device_state::{
@@ -41,6 +43,8 @@ impl UnixTimeMs for Clock {
 struct Button {
     now: KeyNow,
     alone: Option<Standin>,
+    held: Option<ButtonSettingsCopy>,
+    controllers_group: Option<u8>,
 }
 
 fn unread<T>() -> ReadValueDto<T> {
@@ -122,11 +126,15 @@ impl InputDeviceHttpState for Button {
     }
 
     fn button(&self, _adapter_id: u8, _short_address: u8) -> Option<InputButtonDto> {
-        None
+        let identity = ButtonIdentity { serial: [0xDB, 0x4B, 0, 0, 0, 0, 0, 1], gtin: None, firmware: None, hardware: None };
+        let readout = ButtonReadout { identity, port_mode: None, generation: 1 };
+        let controllers_group = self.controllers_group;
+        let presence = ButtonPresence { link: None, paused_by: None, fallback_armed: None, controllers_group };
+        self.held.map(|_| InputButtonDto::new(&readout, presence))
     }
 
     fn button_settings(&self, _adapter_id: u8, _short_address: u8) -> Option<ButtonSettingsDto> {
-        None
+        Some(self.held.into())
     }
 
     fn revision(&self) -> u32 {
@@ -168,6 +176,17 @@ fn next_command(commands: &Receiver<BusFrame>, wait: Duration) -> Option<(u64, &
     Some((command.meta.correlation_id, name))
 }
 
+fn bus_of(publisher: BusPublisher, slots: Arc<PendingConfirmationSlots>) -> InputDeviceBus {
+    InputDeviceBus {
+        publisher,
+        bus_id: BusId::default(),
+        correlation: Arc::new(CorrelationIdAllocator::new()),
+        slots,
+        timeout_ms: NOBODY_CONFIRMS_MS,
+        wall: Arc::new(Clock),
+    }
+}
+
 fn a_save_nobody_confirms(taken_slots: u64) -> Refused {
     a_save_to(Button::default(), taken_slots)
 }
@@ -181,14 +200,7 @@ fn a_save_to(button: Button, taken_slots: u64) -> Refused {
         .map(|other| slots.try_register(u64::MAX - other, confirmation_to_json_body).expect("a free slot"))
         .collect();
     let _bridge = spawn_confirmation_bridge(confirmations, Arc::clone(&slots));
-    let bus = InputDeviceBus {
-        publisher,
-        bus_id: BusId::default(),
-        correlation: Arc::new(CorrelationIdAllocator::new()),
-        slots,
-        timeout_ms: NOBODY_CONFIRMS_MS,
-        wall: Arc::new(Clock),
-    };
+    let bus = bus_of(publisher, slots);
     let button = Arc::new(button);
     let handler = InputDeviceKeysHandler::new(bus, Arc::clone(&button) as _, button, InputDeviceKeysRoute::Put);
     let path = [("adapter_id", "0"), ("short_address", "5"), ("instance_number", "0"), ("gesture", "short_press")];
@@ -229,8 +241,46 @@ fn a_button_in_no_controllers_group_gets_no_action_it_would_run_beside_the_contr
         loses_targets: false,
         names_an_unknown_lamp: false,
     };
-    let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off) };
+    let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off), ..Button::default() };
     let refused = a_save_to(button, 0);
     assert_eq!((refused.status, refused.commands.len()), (409, 0));
     assert!(refused.body.contains("no_controllers_group"), "{}", refused.body);
+}
+
+fn off_on(keys: &[u8]) -> Settings {
+    let off = Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() };
+    let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
+    keys.iter().fold(empty, |settings, key| {
+        with_standin(&settings, None, (*key, ButtonEvent::ShortPress), Some(&off)).expect("room")
+    })
+}
+
+fn settings_written(controllers_group: Option<u8>, held: &[u8], wanted: &[u8]) -> (u16, String, bool) {
+    let copy = |settings| ButtonSettingsCopy { generation: 1, read_at_ms: 0, settings };
+    let button = Button { held: Some(copy(off_on(held))), controllers_group, ..Button::default() };
+    let record = ButtonSettingsDto::from(Some(copy(off_on(wanted)))).settings;
+    let body = serde_json::json!({ "base_generation": 1, "settings": record }).to_string();
+    let (_host, publisher, commands) =
+        BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(16, COMMAND_VARIANT_NAMES));
+    let bus = bus_of(publisher, Arc::new(PendingConfirmationSlots::with_capacity(SLOTS)));
+    let operations = Arc::new(RunningOperation::default());
+    let handler = InputDeviceActionHandler::new(bus, Arc::new(button), operations, InputDeviceAction::WriteButtonSettings);
+    let path = [("adapter_id", "0"), ("short_address", "5")].map(|(name, value)| (name.to_owned(), value.to_owned()));
+    let answer = handler.handle_request("PUT", "", body.as_bytes(), &path.into_iter().collect());
+    let sent = answer.status == 202 && next_command(&commands, WAIT).is_some();
+    (answer.status, String::from_utf8(answer.body.into_bytes()).expect("text"), sent)
+}
+
+#[test]
+fn a_settings_write_leaves_no_action_beside_the_controller_unless_it_only_gives_one_up() {
+    for (held, wanted) in [(vec![], vec![0]), (vec![0], vec![0]), (vec![0], vec![0, 1]), (vec![0, 1], vec![2])] {
+        let (status, body, _) = settings_written(None, &held, &wanted);
+        assert!(status == 409 && body.contains("no_controllers_group"), "{held:?} to {wanted:?}: {status} {body}");
+        let (status, _, sent) = settings_written(Some(31), &held, &wanted);
+        assert_eq!((status, sent), (202, true), "{held:?} to {wanted:?} in a group");
+    }
+    for (held, wanted) in [(vec![0, 1], vec![1]), (vec![0], vec![]), (vec![], vec![])] {
+        let (status, body, sent) = settings_written(None, &held, &wanted);
+        assert_eq!((status, sent), (202, true), "{held:?} to {wanted:?}: {body}");
+    }
 }

@@ -129,27 +129,52 @@ impl KeyPlan {
     }
 }
 
+impl ButtonNow {
+    fn rewritten(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, RecordError> {
+        let elsewhere = self.controllers_group.is_some() && self.settings.controllers_group() != self.controllers_group;
+        let joins = elsewhere && acts_alone(&self.settings);
+        let written = joins || self.standin.as_ref() != standin;
+        written.then(|| with_standin(&self.settings, self.controllers_group, key, standin)).transpose()
+    }
+}
+
+fn acts_alone(settings: &Settings) -> bool {
+    settings.actions().next().is_some()
+}
+
 impl KeyNow {
+    fn only_loses(&self, action: Option<&KeyAction>, standin: Option<&Standin>) -> bool {
+        let kept = self.button.as_ref().is_some_and(|button| button.standin.as_ref() == standin);
+        action.is_none() && (standin.is_none() || kept && self.action.is_some())
+    }
+
+    fn record(
+        &self,
+        key: (u8, ButtonEvent),
+        action: Option<&KeyAction>,
+        standin: Option<&Standin>,
+    ) -> Result<Option<(u16, Settings)>, NoPlan> {
+        let Some(button) = &self.button else { return Ok(None) };
+        let written = button.rewritten(key, standin).map_err(NoPlan::Record)?;
+        let acts = acts_alone(written.as_ref().unwrap_or(&button.settings));
+        if acts && button.controllers_group.is_none() && !self.only_loses(action, standin) {
+            return Err(NoPlan::NoControllersGroup);
+        }
+        Ok(written.map(|settings| (button.generation, settings)))
+    }
+
     pub fn plan(
         &self,
         (instance, event): (u8, ButtonEvent),
         action: Option<&KeyAction>,
         standin: Option<&Standin>,
     ) -> Result<KeyPlan, NoPlan> {
-        let rewritten = self.button.as_ref().filter(|button| button.standin.as_ref() != standin);
-        let record = rewritten.map(|button| {
-            let settings = with_standin(&button.settings, button.controllers_group, (instance, event), standin);
-            let settings = settings.map_err(NoPlan::Record)?;
-            if button.controllers_group.is_none() && settings.actions().next().is_some() {
-                return Err(NoPlan::NoControllersGroup);
-            }
-            Ok((button.generation, settings))
-        });
+        let record = self.record((instance, event), action, standin)?;
         let repeats = action.is_some_and(KeyAction::repeats) || standin.is_some_and(|standin| standin.repeats);
         let bits = event_bits(event, repeats);
         let silent = action.is_none() && standin.is_none();
         let opens = if silent || self.events.carry(bits) { 0 } else { bits };
-        Ok(KeyPlan { record: record.transpose()?, opens })
+        Ok(KeyPlan { record, opens })
     }
 }
 

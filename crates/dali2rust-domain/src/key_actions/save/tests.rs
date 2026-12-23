@@ -126,7 +126,46 @@ fn a_button_without_a_controllers_group_takes_no_action_of_its_own_but_gives_one
     };
     let refused = alone(None).plan(KEY, Some(&toggle()), Some(&off));
     assert_eq!(refused, Err(NoPlan::NoControllersGroup));
-    assert!(alone(Some(off)).plan(KEY, None, None).is_ok(), "an empty record leaves nobody to act twice");
+    assert!(alone(Some(off.clone())).plan(KEY, None, None).is_ok(), "an empty record leaves nobody to act twice");
+    let of_a_phone = KeyNow { action: None, ..alone(Some(off.clone())) };
+    let unchanged = of_a_phone.plan(KEY, Some(&toggle()), Some(&off));
+    assert_eq!(unchanged, Err(NoPlan::NoControllersGroup), "the record stays, the controller joins in");
+    assert_eq!(of_a_phone.plan(KEY, None, Some(&off)), Err(NoPlan::NoControllersGroup), "nothing is given up");
+    assert_eq!(alone(Some(off.clone())).plan(KEY, None, Some(&off)), Ok(KeyPlan::default()), "the controller steps back");
+}
+
+fn with_a_neighbour(controllers_group: Option<u8>) -> (KeyNow, Standin) {
+    let off = standin(Step::Off(Target::Short(3)), false);
+    let mut now = KeyNow { action: None, ..button(Some(off.clone()), None) };
+    let button = now.button.as_mut().expect("a button");
+    let both = with_standin(&button.settings, None, (2, ButtonEvent::ShortPress), Some(&off)).expect("room");
+    (button.settings, button.controllers_group) = (both, controllers_group);
+    (now, off)
+}
+
+#[test]
+fn a_button_in_no_controllers_group_gives_up_one_action_and_keeps_the_other() {
+    let (now, off) = with_a_neighbour(None);
+    let (_, written) = now.plan(KEY, None, None).expect("given up").record.expect("a record");
+    let left: Vec<u8> = written.actions().map(|(_, action)| action.instance).collect();
+    assert_eq!((left, written.controllers_group()), (vec![2], None));
+    let more = standin(Step::Max(Target::Short(3)), false);
+    assert_eq!(now.plan(KEY, None, Some(&more)), Err(NoPlan::NoControllersGroup));
+    assert_eq!(now.plan(KEY, Some(&toggle()), Some(&off)), Err(NoPlan::NoControllersGroup));
+}
+
+#[test]
+fn a_button_that_acts_alone_is_written_into_the_controllers_group_by_any_save() {
+    let (now, off) = with_a_neighbour(Some(31));
+    for (key, part) in [(KEY, Some(&off)), ((0, ButtonEvent::ShortPress), None)] {
+        let now = KeyNow { button: now.button.clone().map(|button| ButtonNow { standin: part.cloned(), ..button }), ..now.clone() };
+        let (_, written) = now.plan(key, Some(&toggle()), part).expect("a plan").record.expect("the group is written");
+        assert_eq!((written.controllers_group(), written.actions().count()), (Some(31), 2));
+    }
+    let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
+    let button = now.button.map(|button| ButtonNow { settings: empty, standin: None, ..button });
+    let silent = KeyNow { button, ..now }.plan(KEY, Some(&toggle()), None).expect("a plan");
+    assert_eq!(silent.record, None, "a button that does nothing alone is left as it is");
 }
 
 #[test]

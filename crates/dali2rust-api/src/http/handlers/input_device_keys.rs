@@ -16,7 +16,7 @@ use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpS
 use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
 
-use super::input_devices::InputDeviceBus;
+use super::input_devices::{InputDeviceBus, NO_CONTROLLERS_GROUP};
 use crate::http::dispatcher::publish_series_and_wait_for_success;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
@@ -222,7 +222,7 @@ fn invalid(field: &str) -> HttpResponse {
 
 fn no_place(error: NoPlan) -> HttpResponse {
     match error {
-        NoPlan::NoControllersGroup => json_err_with_message(409, "conflict", "no_controllers_group"),
+        NoPlan::NoControllersGroup => json_err_with_message(409, "conflict", NO_CONTROLLERS_GROUP),
         NoPlan::Record(RecordError::Full) => json_err_with_message(422, "button_record_full", "without_controller"),
         _ => invalid("without_controller"),
     }

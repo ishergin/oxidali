@@ -90,6 +90,14 @@ impl From<Option<ButtonSettingsCopy>> for ButtonSettingsDto {
     }
 }
 
+impl ButtonRecordDto {
+    #[must_use]
+    pub fn acts_beside_the_controller(&self, held: &Self) -> bool {
+        let gives_up = self.actions.len() < held.actions.len() && self.actions.iter().all(|kept| held.actions.contains(kept));
+        self.controllers_group.is_none() && !self.actions.is_empty() && !gives_up
+    }
+}
+
 impl From<&Settings> for ButtonRecordDto {
     fn from(settings: &Settings) -> Self {
         Self {

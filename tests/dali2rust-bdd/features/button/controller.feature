@@ -278,6 +278,26 @@ Feature: The controller's API and the button's own firmware work together on one
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
 
+  @id:KEYPAD-088
+  Scenario: A key a phone configured switches the lamps once after only the controller's action was set on it
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 5 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 31
+    And the JSON pointer "/without_controller/same" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "false"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And the controller under test sent the lamp command "86 C8" exactly once
+    And lamps 20 and 21 on this bus turn on
+
   @id:KEYPAD-086
   Scenario: A replacement cut off after the new button moved is finished by the next scan
     Given a DALI bus with buttons at addresses "0"

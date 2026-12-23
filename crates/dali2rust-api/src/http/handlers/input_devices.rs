@@ -37,6 +37,8 @@ use dali2rust_views::http::types::HttpResponse;
 
 type PathParams = std::collections::HashMap<String, String>;
 
+pub(super) const NO_CONTROLLERS_GROUP: &str = "no_controllers_group";
+
 fn path_u8(params: &PathParams, key: &str) -> Option<u8> {
     params.get(key)?.parse::<u8>().ok()
 }
@@ -499,10 +501,15 @@ impl InputDeviceActionHandler {
     }
 
     #[inline(never)]
-    fn controllers_group(&self, adapter_id: u8, params: &PathParams) -> Result<(u8, Option<u8>), HttpResponse> {
+    fn wanted_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Result<(u8, u16, Settings), HttpResponse> {
         let (short_address, button) = self.button(adapter_id, params)?;
         let held = self.held_settings(adapter_id, short_address)?;
-        Ok((short_address, button.presence.controllers_group.or(held.controllers_group)))
+        let controllers_group = button.presence.controllers_group.or(held.controllers_group);
+        let (base_generation, settings) = parse_button_settings(body, controllers_group)?;
+        if ButtonRecordDto::from(&settings).acts_beside_the_controller(&held) {
+            return Err(json_err_with_message(409, "conflict", NO_CONTROLLERS_GROUP));
+        }
+        Ok((short_address, base_generation, settings))
     }
 
     #[inline(never)]
@@ -513,8 +520,7 @@ impl InputDeviceActionHandler {
 
     #[inline(never)]
     fn write_button_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
-        let (short_address, controllers_group) = self.controllers_group(adapter_id, params)?;
-        let (base_generation, settings) = parse_button_settings(body, controllers_group)?;
+        let (short_address, base_generation, settings) = self.wanted_settings(adapter_id, params, body)?;
         let corr = self.correlation.next_id();
         let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id: adapter_id, short_address, base_generation };
         let frames = self.settings_frames(corr, write, &settings);
