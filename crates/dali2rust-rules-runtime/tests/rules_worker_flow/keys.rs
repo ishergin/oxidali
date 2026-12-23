@@ -23,7 +23,7 @@ pub struct HeldKeys {
 }
 
 impl HeldKeys {
-    fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {
+    pub fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {
         *self.rows.lock().expect("keys") = rows;
         self.revision.fetch_add(1, Ordering::Release);
     }

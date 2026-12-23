@@ -377,3 +377,84 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "8600"
+
+  @id:KEYPAD-134
+  Scenario: A knob of another maker dims between its ends, and has no push of its own
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And an ordinary panel with a knob answers at control-device address 3
+    And the keys at address 3 send every event with their address
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/3/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"power":"on","level":100} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
+    Then the JSON pointer "/state/level" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be 100
+    When I save {"action":{"kind":"turn_brightness","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}]}} to key 0 of button 3 for a turn
+    And I PUT JSON {"action":{"kind":"turn_colour","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}]}} to "/api/v1/adapters/0/input-devices/3/keys/0/push_and_turn"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "knob_has_no_push"
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 06 80 C8 is observed on the bus
+    And a 24-bit input event frame 06 82 58 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "00AF"
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 06 82 58 is observed on the bus
+    Then nothing should be sent to the lamps or the input devices for 300 ms
+    When a 24-bit input event frame 06 80 00 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "0001"
+
+  @id:KEYPAD-135
+  Scenario: A standby that pulled the action of a knob turns the lamps only after it takes the bus over
+    Given in-memory slice persistence is enabled for the host stack
+    And an ordinary panel with a knob answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to key 0 of button 5 for a turn
+    And I export "/api/v1/config/slices/key_actions" once it is stored and keep the body
+    And I send a DELETE request to "/api/v1/adapters/0/input-devices/5/keys/0/turn"
+    Then the JSON pointer "/action" at "/api/v1/adapters/0/input-devices/5/keys/0/turn" should eventually be null
+    Given the mock bus answers 24-bit query "FF FE 3D" with "FF"
+    And this controller has stood down
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    And I PUT the kept body to "/api/v1/config/slices/key_actions"
+    Then the response status should be 202
+    And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/turn" should eventually be "turn_brightness"
+    And the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 64 is observed on the bus
+    And a 24-bit input event frame 0A 82 58 is observed on the bus
+    And the mock bus no longer answers 24-bit query "FF FE 3D"
+    Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"
+    When a 24-bit input event frame 0A 80 64 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "8702"
+
+  @id:KEYPAD-136
+  Scenario: A key and a knob drive a channel of the cluster, and the button alone has nothing to do for it
+    Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
+    And a DB4B button answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    And an ordinary panel with a knob answers at control-device address 3
+    And the keys at address 3 send every event with their address
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"}]
+    Then the JSON pointer "/name" at "/api/v1/cluster/channels/16" should eventually be "Hall"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/3/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"on","targets":[{"scope":"cluster_channel","id":16}],"level":200}} to key 0 of button 5 for a short_press
+    And I send a GET request to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the JSON pointer "/without_controller/action" should be null
+    When I save {"action":{"kind":"turn_brightness","targets":[{"scope":"cluster_channel","id":16}]}} to key 0 of button 3 for a turn
+    And the cluster hub sets aside what this controller has sent so far
+    And a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"level":200,"source":"rules"}] in this order, each twice with one sequence number
+    When the cluster hub sets aside what this controller has sent so far
+    And a 24-bit input event frame 06 80 C8 is observed on the bus
+    And a 24-bit input event frame 06 82 58 is observed on the bus
+    Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"dim":"on_and_step_up","source":"rules"}] in this order, each twice with one sequence number

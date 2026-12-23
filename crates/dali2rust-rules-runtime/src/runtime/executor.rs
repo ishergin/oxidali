@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, CorrelationIdAllocator, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, DaliDimCommand,
+    ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, Dali103KnobRecentreCommand, DaliDimCommand,
     DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStepCommand,
     DaliStopFadeCommand, DaliTargetScope, StepKind,
     ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, DimDirection, ErrorCode, FixedText32,
@@ -20,10 +20,11 @@ use dali2rust_rules_model::{InputRef, LightTarget};
 use crate::runtime::engine::{Effect, LightVerb, WorldSnapshot};
 use crate::runtime::worker::{publish_signal, RulesWorkerCounters};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExecutionReport {
     pub executed: u8,
     pub failed: u8,
+    pub refused: Vec<usize>,
 }
 
 impl ExecutionReport {
@@ -94,6 +95,7 @@ pub(crate) struct EffectExecutor<'a> {
     pub depth: u8,
     pub sequence: &'a Cell<u32>,
     pub issued: RefCell<Vec<u64>>,
+    pub ingress_full: Cell<bool>,
 }
 
 impl EffectExecutor<'_> {
@@ -117,6 +119,9 @@ impl EffectExecutor<'_> {
                 other => self.one(other, snapshot, corr),
             };
             report.note(published);
+            if self.ingress_full.take() {
+                report.refused.push(index);
+            }
         }
         report
     }
@@ -171,7 +176,7 @@ impl EffectExecutor<'_> {
             Effect::InputFeedback { .. } | Effect::PanelSelect { .. } => {
                 self.input_effect(effect, corr)
             }
-            Effect::CancelHold { .. } | Effect::CatchMovement { .. } => {
+            Effect::CancelHold { .. } | Effect::CatchMovement { .. } | Effect::KnobRecentre { .. } => {
                 self.instance_effect(effect, snapshot, corr)
             }
             Effect::MqttPublish { .. } | Effect::Log { .. } => {
@@ -250,6 +255,13 @@ impl EffectExecutor<'_> {
 
     fn instance_effect(&self, effect: &Effect, snapshot: &WorldSnapshot, corr: u64) -> bool {
         let (input, action) = match effect {
+            Effect::KnobRecentre { input } => {
+                let command = Dali103KnobRecentreCommand {
+                    registry_adapter_id: input.adapter_id,
+                    short_address: input.device_short_address,
+                };
+                return self.publish(corr, command);
+            }
             Effect::CancelHold { input } => (input, Dali103InstanceAction::CancelHoldTimer),
             Effect::CatchMovement { input } => (input, Dali103InstanceAction::CatchMovement),
             _ => return self.misrouted(),
@@ -555,8 +567,11 @@ impl EffectExecutor<'_> {
             Some(Origin::Rules),
             payload,
         );
-        self.publisher.try_publish(BusChannel::Commands, BusFrame::command(env))
-            == PublishResult::Queued
+        let queued = self.publisher.try_publish(BusChannel::Commands, BusFrame::command(env)) == PublishResult::Queued;
+        if !queued {
+            self.ingress_full.set(true);
+        }
+        queued
     }
 
     fn note(&self, queued: bool) -> bool {

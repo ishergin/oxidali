@@ -1,20 +1,23 @@
 use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, Dali103ButtonSettingsReadEvent};
-use dali2rust_domain::dali::db4b::record::{Condition, PortMode};
+use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step};
 use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
-use dali2rust_domain::dali::dev103::button_filter;
+use dali2rust_domain::dali::dev103::{button_filter, instance_type, magnitude_filter, ButtonEvent};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::Relisted;
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
+use super::super::import_stage::StagedSlice;
 use super::super::input_devices::InstanceReadback;
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
+use super::super::transfer::RegistryOwnedOnly;
 use super::*;
 use crate::test_support::ProbeStore;
 
 const PRESS: u8 = ButtonEvent::ShortPress.code() as u8;
 const HOLD: u8 = ButtonEvent::LongPressStart.code() as u8;
+const SHORT: KeyGesture = KeyGesture::Button(ButtonEvent::ShortPress);
 const SAVE: u64 = 71;
 
 fn at((registry_adapter_id, short_address): DeviceKey, instance_number: u8, gesture: u8) -> KeyAddress {
@@ -256,6 +259,7 @@ fn read(store: &RegistryStore, settings: &Settings, generation: u16) {
         generation,
         checksum: crc16(settings.bytes()),
         chunk_count: SETTINGS_CHUNKS,
+        written_here: false,
     };
     store.apply_button_settings(u64::from(generation), &event, 1);
 }
@@ -265,7 +269,7 @@ fn alone_with(keys: &[(u8, u8)], group: Option<u8>) -> Settings {
     assert_eq!(empty.port_mode(), PortMode::FourKeys);
     keys.iter().fold(empty, |settings, (instance, lamps)| {
         let standin = standin_of(&toggle(*lamps), &wire);
-        with_standin(&settings, group, (*instance, ButtonEvent::ShortPress), standin.as_ref()).expect("fits")
+        with_standin(&settings, group, (*instance, SHORT), standin.as_ref()).expect("fits")
     })
 }
 
@@ -302,7 +306,7 @@ fn on_the_lamp(lamp: u8) -> KeyAction {
 
 fn holding(standins: &[(u8, Option<Standin>)]) -> Settings {
     standins.iter().fold(Settings::DEFAULT, |settings, (instance, standin)| {
-        with_standin(&settings, Some(4), (*instance, ButtonEvent::ShortPress), standin.as_ref()).expect("fits")
+        with_standin(&settings, Some(4), (*instance, SHORT), standin.as_ref()).expect("fits")
     })
 }
 
@@ -357,7 +361,7 @@ fn an_adopted_action_follows_only_when_its_button_does_exactly_that() {
     let toggles = standin_of(&toggle(1), &wire).expect("a stand-in");
     let remembers = Standin { condition: Condition::Remembered, ..toggles.clone() };
     let joined = holding(&[(0, Some(toggles)), (1, Some(remembers))]);
-    let alone = with_standin(&joined, None, (3, ButtonEvent::ShortPress), None).expect("fits");
+    let alone = with_standin(&joined, None, (3, SHORT), None).expect("fits");
     read(&store, &alone, 1);
     read(&store, &joined, 2);
     assert_eq!(store.key_actions().len(), 2);
@@ -383,6 +387,62 @@ fn a_button_lists_what_every_key_of_it_waits_for() {
     let expected = [(0, 0), (1, asked)].map(|(instance_number, asked)| ListeningKey { instance_number, asked, events });
     assert_eq!(store.keys_that_listen(OLD), expected);
     assert_eq!(store.keys_that_listen(NEW), []);
+}
+
+fn with_a_knob(settings: &Settings, group: Option<u8>, gesture: KeyGesture, action: Option<&Standin>) -> Settings {
+    with_standin(settings, group, (0, gesture), action).expect("fits")
+}
+
+fn turned(effect: KeyEffect) -> KeyAction {
+    KeyAction { effect, ..toggle(2) }
+}
+
+fn follower_of(action: &KeyAction) -> Standin {
+    standin_of(action, &wire).expect("a stand-in")
+}
+
+#[test]
+fn a_knob_that_worked_alone_brings_both_its_turns_when_it_joins_the_controllers() {
+    let (turn, push) = (KeyGesture::Turn, KeyGesture::PushAndTurn);
+    let (brightness, hue) = (turned(KeyEffect::TurnBrightness), turned(KeyEffect::TurnColour));
+    let store = store_with_a_button(OLD);
+    let empty = SettingsWriter::new(PortMode::EncoderWithPushAndKey).finish().expect("a record");
+    let half = Standin { back: None, ..follower_of(&brightness) };
+    let in_steps = |step: fn(Target) -> Step| Standin::always(vec![step(Target::Group(2))]);
+    let stepped = Standin { back: Some(Box::new(in_steps(Step::StepDown))), ..in_steps(Step::StepUp) };
+    let alone = with_a_knob(&with_a_knob(&empty, None, turn, Some(&stepped)), None, push, Some(&follower_of(&hue)));
+    read(&store, &alone, 1);
+    assert_eq!(store.key_actions(), []);
+    read(&store, &with_a_knob(&alone, Some(4), KeyGesture::Turn, Some(&stepped)), 2);
+    assert_eq!(store.key_actions(), [(at(OLD, 0, turn.code()), brightness), (at(OLD, 0, push.code()), hue)]);
+    let own = |gesture: KeyGesture| store.key_row(&at(OLD, 0, gesture.code())).expect("the row").own_standin;
+    assert_eq!((own(turn), own(push)), (true, false), "steps of another kind stay the button's own");
+
+    let one_way = store_with_a_button(OLD);
+    let alone = with_a_knob(&empty, None, turn, Some(&half));
+    read(&one_way, &alone, 1);
+    read(&one_way, &with_a_knob(&alone, Some(4), turn, Some(&half)), 2);
+    assert_eq!(one_way.key_actions(), [], "one way of a turn is not an action");
+}
+
+#[test]
+fn a_knob_waits_for_its_own_event_and_for_those_of_its_push() {
+    let store = store_with_a_button(OLD);
+    let empty = SettingsWriter::new(PortMode::EncoderWithPushAndKey).controllers_group(Some(4)).finish().expect("a record");
+    read(&store, &empty, 1);
+    for (number, kind) in [(0, instance_type::ABSOLUTE_INPUT), (1, instance_type::PUSH_BUTTON), (2, instance_type::LIGHT_SENSOR)] {
+        let readback = InstanceReadback { instance_type: Some(kind), ..InstanceReadback::default() };
+        assert!(store.apply_instance_readback(OLD.0, OLD.1, number, &readback, 1));
+    }
+    let asked = |store: &RegistryStore| store.keys_that_listen(OLD).iter().map(|key| (key.instance_number, key.asked)).collect::<Vec<_>>();
+    assert_eq!(asked(&store), [(0, 0), (1, 0)]);
+    let brightness = turned(KeyEffect::TurnBrightness);
+    save(&store, at(OLD, 0, KeyGesture::Turn.code()), Some(&brightness));
+    save(&store, at(OLD, 1, PRESS), Some(&toggle(2)));
+    let push = button_filter::PRESS | button_filter::RELEASE | button_filter::SHORT_PRESS;
+    assert_eq!(asked(&store), [(0, magnitude_filter::POSITION), (1, push)]);
+    let refused = hold(&store, SAVE, at(OLD, 0, PRESS), Some(&brightness));
+    assert_eq!(refused, Err((ErrorCode::InvalidValue, KEY_ACTION_REFUSED)));
 }
 
 fn encoded(version: u32, keys: Vec<PersistableKeyAction>) -> Vec<u8> {
@@ -426,6 +486,18 @@ fn a_slice_with_an_impossible_or_doubled_row_or_of_a_later_version_is_refused() 
     }
     assert!(decode_key_actions(&encoded(KEY_ACTIONS_SLICE_VERSION + 1, vec![good.clone()])).is_err());
     assert!(decode_key_actions(&encoded(KEY_ACTIONS_SLICE_VERSION, vec![good])).is_ok());
+}
+
+#[test]
+fn a_table_with_a_kind_of_action_this_node_does_not_know_is_refused_whole() {
+    let mut newer = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 0, PRESS), toggle(1)), row(at(OLD, 1, PRESS), toggle(2))]);
+    let kind = newer.len() - 3;
+    newer[kind] = u8::MAX >> 1;
+    let store = store_with_a_button(OLD);
+    let (kept, refused) = store.keep_decodable(vec![StagedSlice { key: SliceKey::KeyActions, bytes: newer }], &RegistryOwnedOnly);
+    assert_eq!((kept.len(), refused), (0, 1));
+    let known = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 1, PRESS), toggle(2))]);
+    assert_eq!(store.keep_decodable(vec![StagedSlice { key: SliceKey::KeyActions, bytes: known }], &RegistryOwnedOnly).1, 0);
 }
 
 #[test]

@@ -1696,6 +1696,15 @@ declare_bus_payloads! {
     budget = OperationCancelCommand {
         operation_key: crate::msg::payload_test_samples::worst_text32(),
     };
+
+    pub struct Dali103KnobRecentreCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103KnobRecentreCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -55,6 +55,7 @@ pub enum Effect {
     },
     CancelHold { input: InputRef },
     CatchMovement { input: InputRef },
+    KnobRecentre { input: InputRef },
     MqttPublish {
         topic: String,
         payload: String,

@@ -112,11 +112,11 @@ fn every_group_reports_state_without_a_metadata_record() {
         if group_id == LIT.2 {
             assert!(row.any_on, "the seeded group is lit");
             assert!(!row.all_off(), "a lit group is not all off");
-            assert_eq!(row.member_count, 1, "one member");
+            assert_eq!(row.members.count_ones(), 1, "one member");
         } else {
             assert!(!row.any_on, "group {group_id} has no lit member");
             assert!(row.all_off(), "group {group_id} has nothing on");
-            assert_eq!(row.member_count, 0, "group {group_id} has no members");
+            assert_eq!(row.members, 0, "group {group_id} has no members");
         }
     }
 }

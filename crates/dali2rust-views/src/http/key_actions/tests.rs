@@ -1,18 +1,19 @@
 use super::*;
 use dali2rust_domain::dali::db4b::record::{Condition, Step, Target};
 use dali2rust_domain::dali::db4b::Settings;
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::save::ButtonNow;
 use dali2rust_domain::key_actions::MAX_KEY_STEPS;
 use serde_json::{json, Value};
 
-const SHORT: ButtonEvent = ButtonEvent::ShortPress;
-const HOLD: ButtonEvent = ButtonEvent::LongPressStart;
+const SHORT: KeyGesture = KeyGesture::Button(ButtonEvent::ShortPress);
+const HOLD: KeyGesture = KeyGesture::Button(ButtonEvent::LongPressStart);
 
 fn lamp(id: u8) -> Value {
     json!({ "scope": "virtual_lamp", "adapter_id": 0, "id": id })
 }
 
-fn parsed(action: &Value, event: ButtonEvent) -> Result<Option<KeyAction>, String> {
+fn parsed(action: &Value, event: KeyGesture) -> Result<Option<KeyAction>, String> {
     let body = json!({ "action": action });
     parse_key_save(body.as_object().expect("an object"), event).map(|save| save.action)
 }
@@ -124,7 +125,7 @@ fn a_save_without_an_action_field_is_refused_and_a_silent_button_side_stays() {
 
 #[test]
 fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() {
-    let off = |short| Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Short(short))], dark: Vec::new() };
+    let off = |short| Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Short(short))], dark: Vec::new(), back: None };
     let action = KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 0, id: 7 }], effect: KeyEffect::Off };
     let button = ButtonNow {
         generation: 1,
@@ -136,7 +137,7 @@ fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() 
         loses_targets: false,
         names_an_unknown_lamp: true,
     };
-    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() as u8 };
+    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() };
     let now = KeyNow { action: Some(action), button: Some(button), ..KeyNow::default() };
     let row = serde_json::to_value(KeyDto::new(&key, SHORT, &now, Vec::new())).expect("json");
     let without = &row["without_controller"];
@@ -145,6 +146,38 @@ fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() 
     let body = json!({ "action": row["action"], "without_controller": without });
     let back = parse_key_save(body.as_object().expect("an object"), SHORT).expect("what was read is accepted");
     assert_eq!((back.action, back.without_controller), (now.action, WithoutController::Same));
+}
+
+#[test]
+fn a_turn_takes_its_own_kinds_and_a_press_takes_none_of_them() {
+    let targets = json!([lamp(1)]);
+    let turns = [
+        json!({ "kind": "turn_brightness", "targets": targets }),
+        json!({ "kind": "turn_temperature", "targets": targets, "from_kelvin": 6500, "to_kelvin": 2700 }),
+        json!({ "kind": "turn_colour", "targets": targets }),
+    ];
+    for turn in turns {
+        for gesture in KeyGesture::TURNS {
+            let read = parsed(&turn, gesture).expect("a turn may do this").expect("an action");
+            assert_eq!(serde_json::to_value(KeyActionDto::from(&read)).expect("json"), turn);
+        }
+        assert_eq!(parsed(&turn, SHORT), Err("action.kind".to_owned()));
+    }
+    assert_eq!(parsed(&json!({ "kind": "off", "targets": targets }), KeyGesture::Turn), Err("action.kind".to_owned()));
+    let degenerate = json!({ "kind": "turn_temperature", "targets": targets, "from_kelvin": 2700, "to_kelvin": 2700 });
+    assert!(parsed(&degenerate, KeyGesture::Turn).is_err());
+}
+
+#[test]
+fn only_a_turn_has_another_way_round_without_the_controller() {
+    let half = |command| json!({ "repeats": false, "condition": { "kind": "always" }, "lit": [{ "command": command, "target": { "scope": "group", "address": 3 } }], "dark": [] });
+    let mut both = half("hue_forward");
+    both["back"] = half("hue_back");
+    let body = json!({ "action": null, "without_controller": { "same": false, "action": both } });
+    let read = |gesture| parse_key_save(body.as_object().expect("an object"), gesture).map(|save| save.without_controller);
+    let Ok(WithoutController::Own(Some(standin))) = read(KeyGesture::Turn) else { panic!("a turn has two halves") };
+    assert_eq!(serde_json::to_value(ButtonStandinDto::from(&standin)).expect("json"), both);
+    assert_eq!(read(SHORT), Err("without_controller.action.back".to_owned()));
 }
 
 const KEYS_AT_MOST: usize = 128;
@@ -159,11 +192,11 @@ fn widest_row() -> KeyDto {
     let lit = vec![step; MAX_KEY_STEPS];
     let action = KeyActionDto::Commands { depends_on: Some(target), dark: lit.clone(), lit, repeats: false };
     let steps = vec![Step::Colour(Target::Short(63), [254; 3]); MAX_KEY_STEPS];
-    let standin = Standin { repeats: false, condition: Condition::Lamp(Target::Short(63)), lit: steps.clone(), dark: steps };
+    let standin = Standin { repeats: false, condition: Condition::Lamp(Target::Short(63)), lit: steps.clone(), dark: steps, back: None };
     let alone = ButtonStandinDto::from(&standin);
     KeyDto {
         instance: 31,
-        gesture: ButtonEvent::LongPressRepeat.name(),
+        gesture: KeyGesture::from(ButtonEvent::LongPressRepeat).name(),
         action: Some(action),
         events_ready: false,
         without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
@@ -171,20 +204,30 @@ fn widest_row() -> KeyDto {
     }
 }
 
+fn widest_turn(gesture: KeyGesture) -> KeyDto {
+    let mut row = KeyDto { gesture: gesture.name(), ..widest_row() };
+    if let Some(alone) = row.without_controller.as_mut().and_then(|without| without.action.as_mut()) {
+        alone.back = Some(Box::new(alone.clone()));
+    }
+    row
+}
+
 impl KeyActionsHttpState for Fullest {
     fn each_key(&self, _adapter_id: u8, _short_address: u8, tell: &mut dyn FnMut(KeyDto)) {
         let silent = KeyDto { action: None, without_controller: None, rules: Vec::new(), ..widest_row() };
-        for _ in 0..KEYS_AT_MOST {
-            tell(widest_row());
+        let turns = KeyGesture::TURNS.map(widest_turn);
+        let keys = std::iter::repeat_with(widest_row).take(KEYS_AT_MOST - turns.len());
+        for row in keys.chain(turns) {
+            tell(row);
             tell(silent.clone());
         }
     }
 
-    fn key(&self, _key: &KeyAddress, _event: ButtonEvent) -> Option<KeyDetailDto> {
+    fn key(&self, _key: &KeyAddress, _event: KeyGesture) -> Option<KeyDetailDto> {
         None
     }
 
-    fn now(&self, _key: &KeyAddress, _event: ButtonEvent) -> KeyNow {
+    fn now(&self, _key: &KeyAddress, _event: KeyGesture) -> KeyNow {
         KeyNow::default()
     }
 

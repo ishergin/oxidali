@@ -7,7 +7,7 @@ import { newcomerCost, newcomerText, replaceBlock, resetBlock } from '../src/scr
 const button = (link: InputButton['presence']['link']): InputButton => ({
   identity: { gtin: null, firmware: '1.0', serial: 'DB4B427A90135CE8', hardware: '4.1' },
   port_mode: 'four_keys',
-  generation: 7,
+  generation: 7, changed_elsewhere: false,
   presence: { link, paused_by: null, fallback_armed: true, controllers_group: 31 },
 })
 

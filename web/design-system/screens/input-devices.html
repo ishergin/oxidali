@@ -91,6 +91,12 @@ tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: rgba(35,44,56,.5); cursor: pointer; }
 tbody tr.hovered td { background: var(--overlay); }
 td .note { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
+/* The row of the panel that has just sent an event: at the wall the operator
+   presses a key and sees which of ten identical buttons it was. It fades after
+   a few seconds. A button that acts itself sends no event and is found by
+   Identify only. */
+tbody tr.now td { background: var(--info-soft); }
+tbody tr.now .seen { color: var(--info); font-weight: 600; }
 /* A phone shows four columns of the seven; the state is the fourth, so the
    cells give up their side padding for it and the notes wrap. */
 @media (max-width: 480px) {
@@ -175,14 +181,14 @@ td .inst { font-family: var(--mono); font-size: 12px; }
              minute, so SA 11 is known to be silent. SA 02 is asked by a scan
              only: "not seen" claims no more than that nothing came from it, and
              the heading counts the two apart. -->
-        <tr>
+        <tr class="now">
           <td><span class="badge addr">SA 05</span></td>
           <td><span class="nm">зал, у двери</span></td>
           <td><span class="badge">DB4B</span><span class="note">4 keys · 1.0</span></td>
           <td><span class="chip ok"><span class="dot"></span>present</span></td>
           <td><span class="inst">4</span></td>
           <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
-          <td><span class="seen">40 s ago</span></td>
+          <td><span class="seen">K1 short press, now</span></td>
         </tr>
         <tr>
           <td><span class="badge addr">SA 11</span></td>
@@ -193,11 +199,13 @@ td .inst { font-family: var(--mono); font-size: 12px; }
           <td><span class="chip ok"><span class="dot"></span>exposed</span></td>
           <td><span class="seen">2 d ago</span></td>
         </tr>
+        <!-- A phone or another tool changed the settings after they were last saved
+             here. The note goes when this controller writes them again. -->
         <tr>
           <td><span class="badge addr">SA 14</span></td>
           <td><span class="nm faint">— unnamed</span></td>
           <td><span class="badge">DB4B</span><span class="note">Knob + 2 keys · 1.0</span></td>
-          <td><span class="chip ok"><span class="dot"></span>present</span></td>
+          <td><span class="chip ok"><span class="dot"></span>present</span><span class="note">changed on the button</span></td>
           <td><span class="inst">4</span></td>
           <td><span class="chip idle"><span class="dot"></span>hidden</span></td>
           <td><span class="seen never">—</span></td>

@@ -44,6 +44,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ClusterInputEventObservedEvent",
     "ClusterStateChangedEvent",
     "ButtonPortModeChangedEvent",
+    "Dali103ButtonSettingsReadEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -94,6 +95,7 @@ struct RulesWorker {
     cluster: Option<crate::runtime::cluster_port::ClusterReader>,
     confirmations: Option<dali2rust_bus::BusSubscriberRx>,
     pending: super::cluster_pending::PendingCluster,
+    recentring: super::recentring::Recentring,
     chain_sequence: std::cell::Cell<u32>,
 }
 
@@ -195,6 +197,7 @@ impl RulesWorker {
             cluster: seams.cluster,
             confirmations: seams.confirmations,
             pending: super::cluster_pending::PendingCluster::default(),
+            recentring: super::recentring::Recentring::default(),
             chain_sequence: std::cell::Cell::new(0),
         }
     }
@@ -279,7 +282,8 @@ impl RulesWorker {
             self.liveness.beat(dali2rust_platform::liveness::monotonic_ms());
             let now = self.world.now_ms();
             let due = self.tick_due_ms(last_tick_ms);
-            let wait = std::time::Duration::from_millis(self.pending.wait_ms(due.saturating_sub(now)).max(1));
+            let wait_ms = self.recentring.wait_ms(self.pending.wait_ms(due.saturating_sub(now)));
+            let wait = std::time::Duration::from_millis(wait_ms.max(1));
             match self.liveness.while_turning(|| rx.recv_timeout(wait)) {
                 Ok(frame) => self.on_frame(frame),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -343,7 +347,11 @@ impl RulesWorker {
             self.feed(input, None);
         }
         self.feed_cluster_edges();
-        self.pending.expire(self.world.now_ms());
+        let now = self.world.now_ms();
+        self.pending.expire(now);
+        for knob in self.recentring.unanswered(now) {
+            self.engine.recentre_refused(knob, now);
+        }
         self.feed(crate::runtime::engine::EngineInput::Tick, None);
     }
 
@@ -371,6 +379,11 @@ impl RulesWorker {
         while let Ok(frame) = rx.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
                 late.extend(self.pending.answer(&confirmation));
+                match self.recentring.answered(&confirmation) {
+                    Some((knob, true)) => self.engine.recentre_taken(knob, self.world.now_ms()),
+                    Some((knob, false)) => self.engine.recentre_refused(knob, self.world.now_ms()),
+                    None => {}
+                }
             }
         }
         for refusal in late {
@@ -458,6 +471,7 @@ impl RulesWorker {
             depth: chain_depth_byte(outcome.depth),
             sequence: &self.chain_sequence,
             issued: std::cell::RefCell::new(Vec::new()),
+            ingress_full: std::cell::Cell::new(false),
         };
         let report = if outcome.dry {
             crate::runtime::executor::ExecutionReport::default()
@@ -465,6 +479,8 @@ impl RulesWorker {
             executor.execute(&outcome.effects, snapshot, corr)
         };
         let issued = executor.issued.take();
+        self.engine.published(outcome, &report.refused, snapshot);
+        self.recentring.sent(outcome, &report.refused, corr, started);
         let only_cluster = report.failed == 0 && usize::from(report.executed) == issued.len();
         let sent = super::cluster_pending::Sent { activation: corr, of: if only_cluster { issued.len() } else { 0 } };
         for command in issued {
@@ -610,8 +626,10 @@ impl RulesWorker {
         }
         self.keys_loaded = Some(wanted);
         let adapters: Vec<u8> = (0..MAX_ADAPTERS).filter(|id| self.resolver.adapter_exists(*id)).collect();
-        let rules = super::keys::rules_of(&self.keys.key_actions(), &adapters, self.clock_is_set);
+        let actions = self.keys.key_actions();
+        let rules = super::keys::rules_of(&actions, &adapters, self.clock_is_set);
         self.engine.set_key_rules(rules, self.world.now_ms());
+        self.engine.set_knobs(super::keys::knobs_of(&actions));
         self.store_engine_cells();
     }
 

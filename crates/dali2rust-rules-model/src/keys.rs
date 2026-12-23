@@ -1,5 +1,5 @@
 use dali2rust_domain::dali::dev103::ButtonEvent;
-use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY};
+use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY};
 
 use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightAction, LightOp, SceneAction};
 use crate::cluster::{ClusterChannelRef, ClusterLightAction, ClusterLightTarget};
@@ -29,9 +29,9 @@ pub struct KeyOrigin<'a> {
 }
 
 #[must_use]
-pub fn reserved_name(key: InputRef, event: ButtonEvent) -> String {
+pub fn reserved_name(key: InputRef, gesture: impl Into<KeyGesture>) -> String {
     let InputRef { adapter_id, device_short_address, instance_number } = key;
-    format!("{RESERVED_MARK}a{adapter_id}/s{device_short_address}/i{instance_number} {}{RESERVED_MARK}", event.name())
+    format!("{RESERVED_MARK}a{adapter_id}/s{device_short_address}/i{instance_number} {}{RESERVED_MARK}", gesture.into().name())
 }
 
 #[must_use]
@@ -58,6 +58,7 @@ pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
         KeyEffect::Night { level, night_level, from_min, to_min } => {
             origin.night(&action.targets, (*level, *night_level), (*from_min, *to_min))
         }
+        KeyEffect::TurnBrightness | KeyEffect::TurnTemperature { .. } | KeyEffect::TurnColour => Vec::new(),
     }
 }
 
@@ -155,6 +156,14 @@ fn local(target: KeyTarget) -> Option<LightTarget> {
     })
 }
 
+#[must_use]
+pub fn place_of(target: KeyTarget) -> Option<AskedTarget> {
+    match local(target) {
+        Some(target) => Some(AskedTarget::Local(target)),
+        None => channel(target).map(|channel| AskedTarget::Cluster(ClusterLightTarget::Channel(channel))),
+    }
+}
+
 fn channel(target: KeyTarget) -> Option<ClusterChannelRef> {
     match target {
         KeyTarget::Channel(number) => ClusterChannelRef::new(number),
@@ -217,11 +226,7 @@ fn some_is_lit(asked: &[KeyTarget]) -> Option<Condition> {
         [] => None,
         [one] => is_lit(*one),
         several => {
-            let place = |target: &KeyTarget| match local(*target) {
-                Some(target) => Some(AskedTarget::Local(target)),
-                None => channel(*target).map(|channel| AskedTarget::Cluster(ClusterLightTarget::Channel(channel))),
-            };
-            Some(Condition::FirstKnownIs { targets: several.iter().filter_map(place).collect(), on: true })
+            Some(Condition::FirstKnownIs { targets: several.iter().filter_map(|target| place_of(*target)).collect(), on: true })
         }
     }
 }

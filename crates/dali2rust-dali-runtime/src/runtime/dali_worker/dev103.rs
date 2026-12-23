@@ -667,7 +667,7 @@ fn occupancy_sensor(
     Err(SemanticDaliError::Conflict(NOT_AN_OCCUPANCY_SENSOR))
 }
 
-fn confirm_request(
+pub(super) fn confirm_request(
     publisher: &BusPublisher,
     correlation_id: u64,
     counters: &DaliWorkerCounters,

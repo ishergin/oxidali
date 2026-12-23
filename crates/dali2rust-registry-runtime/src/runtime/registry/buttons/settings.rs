@@ -1,9 +1,10 @@
 use dali2rust_contracts::msg::{ButtonSettingsChunk, Dali103ButtonSettingsReadEvent};
+use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{crc16, port_mode_from, Settings, SettingsAssembly, SETTINGS_BYTES, SETTINGS_CHUNKS};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::super::persistence_slices::PersistableButtonSettings;
-use super::super::store::RegistryStore;
+use super::super::store::{Inner, RegistryStore};
 use super::{Buttons, DeviceKey, HeldButton};
 
 #[derive(Debug)]
@@ -67,6 +68,7 @@ impl RegistryStore {
         };
         let before = button.settings.as_ref().map(|known| known.settings);
         let stood_alone = button.settings.as_ref().is_some_and(|known| known.settings.controllers_group().is_none());
+        button.heard = button.heard.noted(button.settings.as_ref().map(|known| known.generation), read);
         let moved = button.learn(ButtonSettingsCopy { generation: read.generation, read_at_ms: now_ms, settings });
         if moved {
             inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
@@ -85,6 +87,12 @@ impl RegistryStore {
         let inner = self.read_inner();
         let button = inner.buttons.held.get(&key).filter(|_| inner.input_devices.contains_key(&key))?;
         button.settings.as_deref().copied()
+    }
+}
+
+impl Inner {
+    pub(crate) fn port_mode_of(&self, device: DeviceKey) -> Option<PortMode> {
+        self.buttons.held.get(&device)?.settings.as_ref().map(|copy| copy.settings.port_mode())
     }
 }
 

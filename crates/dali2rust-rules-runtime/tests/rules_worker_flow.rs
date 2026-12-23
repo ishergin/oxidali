@@ -21,6 +21,7 @@ use dali2rust_rules_model::action::ActionKind;
 
 mod rules_worker_flow {
     pub mod keys;
+    pub mod knob;
 }
 
 use rules_worker_flow::keys::HeldKeys;
@@ -29,6 +30,7 @@ const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
 struct EmptyWorld {
     started: std::time::Instant,
+    skipped_ms: Arc<std::sync::atomic::AtomicU32>,
     lamps: Vec<dali2rust_rules_runtime::runtime::engine::LampState>,
     active: bool,
     lit_group: Arc<std::sync::atomic::AtomicBool>,
@@ -120,7 +122,8 @@ const FIXED_UNIX_MS: u64 = 1_790_000_000_000;
 
 impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
     fn now_ms(&self) -> u64 {
-        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+        let skipped = u64::from(self.skipped_ms.load(std::sync::atomic::Ordering::Relaxed));
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX).saturating_add(skipped)
     }
     fn unix_ms(&self) -> u64 {
         FIXED_UNIX_MS
@@ -145,7 +148,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
             id: LIT_GROUP_ID,
             any_on,
             all_off: !any_on,
-            member_count: 1,
+            members: 1,
             power_known: true,
         }]
     }
@@ -156,6 +159,10 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
         vec![
             input_state(OCCUPANCY_SENSOR.0, OCCUPANCY_SENSOR.1, instance_type::OCCUPANCY),
             input_state(PUSH_BUTTON.0, PUSH_BUTTON.1, instance_type::PUSH_BUTTON),
+            dali2rust_rules_runtime::runtime::engine::InputState {
+                counts_detents: true,
+                ..input_state(KNOB.0, KNOB.1, instance_type::ABSOLUTE_INPUT)
+            },
         ]
     }
     fn hcl(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::HclTargetState> {
@@ -185,6 +192,7 @@ const KNOWN_SCHEDULE: &str = "evening";
 
 const OCCUPANCY_SENSOR: (u8, u8) = (3, 0);
 const PUSH_BUTTON: (u8, u8) = (3, 1);
+const KNOB: (u8, u8) = (5, 0);
 
 fn input_state(
     short_address: u8,
@@ -200,6 +208,9 @@ fn input_state(
         light: None,
         position: None,
         last_event_age_ms: None,
+        counts_detents: false,
+        has_push: false,
+        is_absent: false,
     }
 }
 
@@ -219,6 +230,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "HclScheduleEnableCommand",
     "HclOverrideHoldCommand",
     "Dali103InstanceActionCommand",
+    "Dali103KnobRecentreCommand",
     "HclOverrideResumeCommand",
     "ClusterCommandCommand",
 ];
@@ -2499,6 +2511,7 @@ const WIDE_ID_DOC: &str = "rule \"лампа\" {\n  when http trigger\n  do lamp
 fn empty_world() -> EmptyWorld {
     EmptyWorld {
         started: std::time::Instant::now(),
+        skipped_ms: Arc::default(),
         lamps: Vec::new(),
         active: true,
         lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),

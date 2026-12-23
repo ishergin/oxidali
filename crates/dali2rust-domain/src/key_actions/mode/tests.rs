@@ -1,6 +1,7 @@
-use dali2rust_button_record::{Condition, PortMode, SettingsWriter, Step, Target};
+use dali2rust_button_record::{PortMode, SettingsWriter, Step, Target};
 
 use super::super::standin::{with_standin, Standin};
+use super::super::KeyGesture;
 use super::*;
 use crate::dali::dev103::ButtonEvent;
 
@@ -8,8 +9,8 @@ const GROUP: Option<u8> = Some(31);
 
 fn record(group: Option<u8>, acts: bool) -> Settings {
     let empty = SettingsWriter::new(PortMode::FourKeys).controllers_group(group).finish().expect("a record");
-    let off = Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() };
-    with_standin(&empty, group, (0, ButtonEvent::ShortPress), acts.then_some(&off)).expect("room")
+    let off = Standin::always(vec![Step::Off(Target::Group(3))]);
+    with_standin(&empty, group, (0, KeyGesture::Button(ButtonEvent::ShortPress)), acts.then_some(&off)).expect("room")
 }
 
 #[test]

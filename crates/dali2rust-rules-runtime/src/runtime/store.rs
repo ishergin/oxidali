@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;
 
-use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::KeyGesture;
 use dali2rust_rules_model::RuleSet;
 
 use super::keys::{rules_started_by, KeySource};
@@ -50,9 +50,9 @@ impl RulesStore {
         })
     }
 
-    pub fn rules_started_by(&self, source: &KeySource, event: ButtonEvent) -> Vec<String> {
+    pub fn rules_started_by(&self, source: &KeySource, gesture: KeyGesture) -> Vec<String> {
         let held = self.inner.read().expect("rules store poisoned");
-        held.compiled.as_ref().map_or_else(Vec::new, |set| rules_started_by(set, source, event))
+        held.compiled.as_ref().map_or_else(Vec::new, |set| rules_started_by(set, source, gesture))
     }
 
     pub fn rule_runtime(&self) -> Vec<RuleRuntime> {

@@ -6,6 +6,7 @@ pub(crate) mod funnel;
 pub(crate) mod keys;
 pub mod stats;
 pub mod persistence;
+pub(crate) mod recentring;
 pub mod rule_runtime;
 pub mod store;
 pub mod worker;

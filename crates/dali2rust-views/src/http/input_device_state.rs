@@ -130,6 +130,7 @@ pub struct InputButtonDto {
     pub identity: InputButtonIdentityDto,
     pub port_mode: Option<&'static str>,
     pub generation: u16,
+    pub changed_elsewhere: bool,
     pub presence: ButtonPresenceDto,
 }
 
@@ -173,6 +174,7 @@ impl InputButtonDto {
             },
             port_mode: button.port_mode.map(port_mode_name),
             generation: button.generation,
+            changed_elsewhere: false,
             presence: presence.into(),
         }
     }
@@ -299,6 +301,7 @@ mod tests {
             },
             "port_mode": "four_keys",
             "generation": 7,
+            "changed_elsewhere": false,
             "presence": {"link": "present", "paused_by": null, "fallback_armed": true, "controllers_group": 31},
         }));
     }

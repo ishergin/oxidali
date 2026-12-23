@@ -1,12 +1,15 @@
 use dali2rust_button_record::{RecordError, Settings};
 
 use super::mode::{check_mode, group_to_write, has_own_actions, may_act_itself, NoMode};
-use super::standin::{does_the_same, event_of, with_standin, Standin};
-use super::KeyAction;
-use crate::dali::dev103::event::button_filter;
+use super::standin::{does_the_same, gesture_of, with_standin, Standin};
+use super::{KeyAction, KeyGesture};
+use crate::dali::dev103::event::{button_filter, magnitude_filter};
 use crate::dali::dev103::{ButtonEvent, EventScheme};
 
 const UNKNOWN_BUT_SET: u8 = 1;
+const WITH_THE_PUSH: u8 = 1 << 1;
+const PUSH_EVENTS: u8 = button_filter::PRESS | button_filter::RELEASE;
+const KNOB: u8 = 0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyEvents {
@@ -41,12 +44,12 @@ pub struct KeyNow {
     pub action: Option<KeyAction>,
     pub own_standin: bool,
     pub events: KeyEvents,
+    pub push_events: KeyEvents,
     pub button: Option<ButtonNow>,
 }
 
-#[must_use]
-pub fn event_bits(event: ButtonEvent, repeats: bool) -> u8 {
-    let own = match event {
+const fn own_bits(event: ButtonEvent) -> u8 {
+    match event {
         ButtonEvent::Release => button_filter::RELEASE,
         ButtonEvent::Press => button_filter::PRESS,
         ButtonEvent::ShortPress => button_filter::SHORT_PRESS,
@@ -55,16 +58,54 @@ pub fn event_bits(event: ButtonEvent, repeats: bool) -> u8 {
         ButtonEvent::LongPressRepeat => button_filter::LONG_PRESS_REPEAT,
         ButtonEvent::LongPressStop => button_filter::LONG_PRESS_STOP,
         ButtonEvent::ButtonFree | ButtonEvent::ButtonStuck => button_filter::STUCK_FREE,
-    };
-    if repeats { own | button_filter::LONG_PRESS_REPEAT } else { own }
+    }
+}
+
+// IEC 62386-301 Table 5
+#[must_use]
+pub const fn opens(gesture: KeyGesture, repeats: bool, has_push: bool) -> u8 {
+    match gesture {
+        KeyGesture::Button(event) if repeats => own_bits(event) | button_filter::LONG_PRESS_REPEAT,
+        KeyGesture::Button(event) => own_bits(event),
+        KeyGesture::Turn if !has_push => magnitude_filter::POSITION,
+        KeyGesture::Turn | KeyGesture::PushAndTurn => magnitude_filter::POSITION | WITH_THE_PUSH,
+    }
+}
+
+#[must_use]
+pub fn opened_at((instance, gesture): (u8, KeyGesture), opens: u8) -> Vec<(u8, u8)> {
+    if opens == 0 {
+        return Vec::new();
+    }
+    if !gesture.is_a_turn() {
+        return vec![(instance, opens)];
+    }
+    let push = (opens & WITH_THE_PUSH != 0).then_some((push_of(instance), PUSH_EVENTS));
+    std::iter::once((instance, magnitude_filter::POSITION)).chain(push).collect()
+}
+
+#[must_use]
+pub const fn push_of(knob: u8) -> u8 {
+    knob.saturating_add(1)
 }
 
 impl KeyNow {
     #[must_use]
-    pub fn events_are_ready(&self, event: ButtonEvent) -> bool {
+    pub fn has_push(&self) -> bool {
+        self.button.as_ref().is_some_and(|button| button.settings.port_mode().has_push())
+    }
+
+    fn carry(&self, gesture: KeyGesture, opens: u8, own: &KeyEvents) -> bool {
+        let at = opened_at((KNOB, gesture), opens);
+        at.iter().all(|(instance, bits)| if *instance == KNOB { own.carry(*bits) } else { self.push_events.carry(*bits) })
+    }
+
+    #[must_use]
+    pub fn events_are_ready(&self, gesture: KeyGesture) -> bool {
         let proved_by_the_save = self.action.as_ref().map(|_| UNKNOWN_BUT_SET);
         let events = KeyEvents { double_timer: self.events.double_timer.or(proved_by_the_save), ..self.events };
-        events.carry(event_bits(event, self.action.as_ref().is_some_and(KeyAction::repeats)))
+        let repeats = self.action.as_ref().is_some_and(KeyAction::repeats);
+        self.carry(gesture, opens(gesture, repeats, self.has_push()), &events)
     }
 
     #[must_use]
@@ -93,6 +134,7 @@ pub enum NoPlan {
     Record(RecordError),
     Mode(NoMode),
     ButtonActsItself,
+    NoPush,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,8 +148,11 @@ pub struct ListeningKey {
 pub fn events_of_the_record(settings: &Settings) -> Vec<(u8, u8)> {
     let mut asked: Vec<(u8, u8)> = Vec::new();
     for (_, action) in settings.actions() {
-        let Some(event) = event_of(action.source) else { continue };
-        ask(&mut asked, action.instance, event_bits(event, action.repeats));
+        let Some(gesture) = gesture_of(action.source) else { continue };
+        let opens = opens(gesture, action.repeats, settings.port_mode().has_push());
+        for (instance, bits) in opened_at((action.instance, gesture), opens) {
+            ask(&mut asked, instance, bits);
+        }
     }
     asked
 }
@@ -140,7 +185,7 @@ impl KeyPlan {
 }
 
 impl ButtonNow {
-    fn rewritten(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, RecordError> {
+    fn rewritten(&self, key: (u8, KeyGesture), standin: Option<&Standin>) -> Result<Option<Settings>, RecordError> {
         let group = group_to_write(&self.settings, None, self.controllers_group);
         let elsewhere = group.is_some() && self.settings.controllers_group() != group;
         let written = elsewhere && has_own_actions(&self.settings) || self.standin.as_ref() != standin;
@@ -151,7 +196,7 @@ impl ButtonNow {
         SeenButton { generation: self.generation, application_controller: self.application_controller }
     }
 
-    fn record(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, NoPlan> {
+    fn record(&self, key: (u8, KeyGesture), standin: Option<&Standin>) -> Result<Option<Settings>, NoPlan> {
         let written = self.rewritten(key, standin).map_err(NoPlan::Record)?;
         check_mode((self.application_controller, &self.settings), None, written.as_ref().unwrap_or(&self.settings)).map_err(NoPlan::Mode)?;
         Ok(written)
@@ -166,18 +211,21 @@ impl KeyNow {
 
     pub fn plan(
         &self,
-        (instance, event): (u8, ButtonEvent),
+        key: (u8, KeyGesture),
         action: Option<&KeyAction>,
         standin: Option<&Standin>,
     ) -> Result<KeyPlan, NoPlan> {
         if self.acts_itself() && action.is_some() && action != self.action.as_ref() {
             return Err(NoPlan::ButtonActsItself);
         }
-        let record = self.button.as_ref().map(|button| button.record((instance, event), standin)).transpose()?.flatten();
-        let repeats = action.is_some_and(KeyAction::repeats) || standin.is_some_and(|standin| standin.repeats);
-        let bits = event_bits(event, repeats);
         let silent = action.is_none() && standin.is_none();
-        let opens = if silent || self.events.carry(bits) { 0 } else { bits };
+        if key.1 == KeyGesture::PushAndTurn && !silent && !self.has_push() {
+            return Err(NoPlan::NoPush);
+        }
+        let record = self.button.as_ref().map(|button| button.record(key, standin)).transpose()?.flatten();
+        let repeats = action.is_some_and(KeyAction::repeats) || standin.is_some_and(|standin| standin.repeats);
+        let wanted = opens(key.1, repeats, self.has_push());
+        let opens = if silent || self.carry(key.1, wanted, &self.events) { 0 } else { wanted };
         Ok(KeyPlan { seen: self.button.as_ref().map(ButtonNow::seen), record, opens })
     }
 }

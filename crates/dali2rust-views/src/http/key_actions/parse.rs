@@ -1,6 +1,7 @@
-use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::standin::Standin;
-use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY};
+use dali2rust_domain::key_actions::{
+    KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY,
+};
 use serde_json::{Map, Value};
 
 use super::super::button_settings::parse_standin;
@@ -24,34 +25,34 @@ pub enum WithoutController {
     Own(Option<Standin>),
 }
 
-pub fn parse_key_save(body: &Map<String, Value>, event: ButtonEvent) -> Result<KeySave, String> {
+pub fn parse_key_save(body: &Map<String, Value>, gesture: KeyGesture) -> Result<KeySave, String> {
     let action = match body.get(ACTION).ok_or(ACTION)? {
         Value::Null => None,
-        value => Some(action(&Node::of(ACTION.to_owned(), value)?, event)?),
+        value => Some(action(&Node::of(ACTION.to_owned(), value)?, gesture)?),
     };
     let without_controller = match body.get(WITHOUT_CONTROLLER) {
         None | Some(Value::Null) => WithoutController::AsItWas,
-        Some(value) => without_controller(&Node::of(WITHOUT_CONTROLLER.to_owned(), value)?)?,
+        Some(value) => without_controller(&Node::of(WITHOUT_CONTROLLER.to_owned(), value)?, gesture)?,
     };
     Ok(KeySave { action, without_controller })
 }
 
-fn without_controller(node: &Node<'_>) -> Result<WithoutController, String> {
+fn without_controller(node: &Node<'_>, gesture: KeyGesture) -> Result<WithoutController, String> {
     node.only(&["same", "simpler", "outdated", "unknown_lamp", "action"])?;
     if node.flag("same")? {
         return Ok(WithoutController::Same);
     }
     let standin = node.child_or_null("action")?;
-    Ok(WithoutController::Own(standin.map(|node| parse_standin(&node)).transpose()?))
+    Ok(WithoutController::Own(standin.map(|node| parse_standin(&node, gesture.is_a_turn())).transpose()?))
 }
 
-fn action(node: &Node<'_>, event: ButtonEvent) -> Result<KeyAction, String> {
+fn action(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyAction, String> {
     let kind = node.read("kind", Value::as_str)?;
     node.only(fields_of(kind))?;
     let targeted = fields_of(kind).contains(&"targets");
     let targets = if targeted { node.each("targets", |target| self::target(&target))? } else { Vec::new() };
     let action = KeyAction { targets, effect: effect(kind, node)? };
-    action.check(event).map_err(|field| node.at(&field))?;
+    action.check(gesture).map_err(|field| node.at(&field))?;
     Ok(action)
 }
 
@@ -66,6 +67,7 @@ fn fields_of(kind: &str) -> &'static [&'static str] {
         "night" => &["kind", "targets", "level", "night_level", "from", "to"],
         "next_scene" => &["kind", "targets", "scenes"],
         "all_off" => &["kind"],
+        "turn_temperature" => &["kind", "targets", "from_kelvin", "to_kelvin"],
         _ => &["kind", "targets"],
     }
 }
@@ -79,7 +81,16 @@ fn effect(kind: &str, node: &Node<'_>) -> Result<KeyEffect, String> {
         "scene" => KeyEffect::Scene { scene: node.number("scene")? },
         "next_scene" => KeyEffect::NextScene { scenes: node.read("scenes", scenes)? },
         "commands" => KeyEffect::Commands(commands(node)?),
+        "turn_brightness" | "turn_temperature" | "turn_colour" => effect_of_a_turn(kind, node)?,
         _ => effect_at_a_level(kind, node)?,
+    })
+}
+
+fn effect_of_a_turn(kind: &str, node: &Node<'_>) -> Result<KeyEffect, String> {
+    Ok(match kind {
+        "turn_brightness" => KeyEffect::TurnBrightness,
+        "turn_colour" => KeyEffect::TurnColour,
+        _ => KeyEffect::TurnTemperature { from_kelvin: node.number("from_kelvin")?, to_kelvin: node.number("to_kelvin")? },
     })
 }
 

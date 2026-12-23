@@ -243,6 +243,11 @@ impl Core {
 
     fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
         if reports(&self.device, index, |filter| passes(gesture, filter)) {
+            let mode = self.device.mode();
+            let is_push = mode.has_push() && key_of(mode, index) == PUSH_KEY;
+            if is_push && self.encoder.await_the_report(now) {
+                self.outbox.push(Work::Position, now);
+            }
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
         }
     }
@@ -302,6 +307,9 @@ impl Core {
             }
         }
         while let Some(work) = self.outbox.head() {
+            if self.waits_for_the_knob(work) {
+                break;
+            }
             if let Some(transmit) = self.frame_of(&work) {
                 self.in_flight = InFlight::Queued;
                 return Some(transmit);
@@ -318,10 +326,18 @@ impl Core {
         Some(transmit)
     }
 
+    fn waits_for_the_knob(&self, work: Work) -> bool {
+        work == Work::Position && self.knob_is_heard() && self.encoder.is_awaited()
+    }
+
+    fn knob_is_heard(&self) -> bool {
+        self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0)
+    }
+
     fn next_position(&mut self, now: Micros) -> Option<Transmit> {
         self.in_flight = InFlight::Nothing;
         let config = self.device.variables.instances[0];
-        let enabled = self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0);
+        let enabled = self.knob_is_heard();
         if !enabled {
             self.encoder.pause();
         }
@@ -329,7 +345,7 @@ impl Core {
             return None;
         }
         self.in_flight = InFlight::Position;
-        let data = event_frame(&self.device.variables, InstanceKind::Encoder, 0, self.encoder.position());
+        let data = event_frame(&self.device.variables, InstanceKind::Encoder, 0, self.encoder.offered());
         Some(Transmit { data, bits: FORWARD_24, priority: config.priority, expects_answer: false })
     }
 
@@ -345,6 +361,7 @@ impl Core {
                 reports(&self.device, index, |filter| passes(gesture, filter))
                     .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
             }
+            Work::Position => None,
             Work::PowerNotification => Some(event(power_notification_frame(variables), NOTIFY_PRIORITY)),
             Work::Test(test) => Some(Transmit {
                 data: test.data,
@@ -405,7 +422,8 @@ impl Core {
                 *light = if self.device.is_identifying() { blink } else { shown };
             }
         }
-        self.governor.grant(wanted, !self.outbox.is_empty() || self.runner.wants_the_line(now))
+        let has_a_frame = self.outbox.head().is_some_and(|work| !self.waits_for_the_knob(work));
+        self.governor.grant(wanted, has_a_frame || self.runner.wants_the_line(now))
     }
 
     pub fn offer_settings(&mut self, bytes: &[u8; SETTINGS_BYTES], now: Micros) -> bool {
@@ -549,6 +567,30 @@ pub(crate) mod tests {
         };
         writer.action(&off).expect("room");
         assert!(bus.core.offer_settings(writer.finish().expect("valid").bytes(), bus.now));
+    }
+
+    #[test]
+    fn an_indicator_does_not_blink_while_the_push_waits_for_the_deadtime_of_the_knob() {
+        let mut bus = Bus::new();
+        let settings = SettingsWriter::new(PortMode::EncoderWithPushAndKey).indicators(true).finish().expect("valid");
+        assert!(bus.core.offer_settings(settings.bytes(), bus.now));
+        bus.send(0xC1_3003);
+        bus.twice(0xFF_0168);
+        bus.keys(0, 40);
+        bus.core.supply(7_000);
+        bus.core.show(1, true, bus.now);
+        let shown = bus.core.lights(bus.now);
+        assert_ne!(shown, [0; KEYS]);
+        bus.keys(0b100, 200);
+        for contacts in [0b101, 0b111, 0b110, 0b100].repeat(2) {
+            bus.keys(contacts, 4);
+        }
+        assert_eq!(bus.keys(0, 40), []);
+        assert_eq!(bus.core.outbox.head(), Some(Work::Position));
+        assert_eq!(bus.core.lights(bus.now), shown);
+        bus.core.outbox.push(Work::PowerNotification, bus.now);
+        bus.core.outbox.finish();
+        assert_eq!(bus.core.lights(bus.now), [0; KEYS], "a frame that may leave darkens them");
     }
 
     #[test]

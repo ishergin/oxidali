@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use crate::dali::dev103::ButtonEvent;
 use crate::registry::{is_cluster_record_number, GROUP_COUNT, MAX_ADAPTERS, SCENE_COUNT, VIRTUAL_LAMP_COUNT};
 
+pub use gesture::KeyGesture;
+
 pub use dali2rust_button_record::{step::PAUSE_MAX_MS as MAX_WAIT_MS, MAX_STEPS as MAX_KEY_STEPS};
 
 pub const MAX_KEY_ACTIONS: usize = 128;
@@ -13,6 +15,7 @@ pub const MIN_KELVIN: u16 = 1_000;
 pub const MAX_KELVIN: u16 = 10_000;
 pub const MAX_ON_SECONDS: u32 = 24 * 60 * 60;
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
+const HOLD: KeyGesture = KeyGesture::Button(ButtonEvent::LongPressStart);
 const MAX_LEVEL: u8 = dali2rust_button_record::step::LEVEL_MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -117,6 +120,9 @@ pub enum KeyEffect {
     NextScene { scenes: Vec<u8> },
     AllOff,
     Dim,
+    TurnBrightness,
+    TurnTemperature { from_kelvin: u16, to_kelvin: u16 },
+    TurnColour,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,11 +169,12 @@ fn named(valid: bool, field: &str) -> Result<(), String> {
 }
 
 impl KeyAction {
-    pub fn check(&self, event: ButtonEvent) -> Result<(), String> {
+    pub fn check(&self, gesture: KeyGesture) -> Result<(), String> {
         self.check_targets()?;
+        named(self.effect.is_for_a_turn() == gesture.is_a_turn(), "kind")?;
         match &self.effect {
-            KeyEffect::Commands(commands) => commands.check(event),
-            KeyEffect::Dim => named(event == ButtonEvent::LongPressStart, "kind"),
+            KeyEffect::Commands(commands) => commands.check(gesture),
+            KeyEffect::Dim => named(gesture == HOLD, "kind"),
             effect => effect.check(),
         }
     }
@@ -212,6 +219,11 @@ impl KeyAction {
 }
 
 impl KeyEffect {
+    #[must_use]
+    pub const fn is_for_a_turn(&self) -> bool {
+        matches!(self, Self::TurnBrightness | Self::TurnTemperature { .. } | Self::TurnColour)
+    }
+
     fn check(&self) -> Result<(), String> {
         match self {
             Self::Toggle { level } => named(lights_if_set(*level), "level"),
@@ -237,13 +249,17 @@ impl KeyEffect {
                 let most = usize::from(SCENE_COUNT);
                 named(known && (MIN_CYCLED_SCENES..=most).contains(&scenes.len()), "scenes")
             }
-            Self::Off | Self::AllOff | Self::Dim | Self::Commands(_) => Ok(()),
+            Self::TurnTemperature { from_kelvin, to_kelvin } => {
+                named(is_white(*from_kelvin), "from_kelvin")?;
+                named(is_white(*to_kelvin) && to_kelvin != from_kelvin, "to_kelvin")
+            }
+            Self::Off | Self::AllOff | Self::Dim | Self::Commands(_) | Self::TurnBrightness | Self::TurnColour => Ok(()),
         }
     }
 }
 
 impl KeyCommands {
-    fn check(&self, event: ButtonEvent) -> Result<(), String> {
+    fn check(&self, gesture: KeyGesture) -> Result<(), String> {
         named(self.depends_on.is_none_or(KeyTarget::is_valid), "depends_on")?;
         for (list, name) in [(&self.lit, "lit"), (&self.dark, "dark")] {
             named(list.len() <= MAX_KEY_STEPS, name)?;
@@ -255,10 +271,11 @@ impl KeyCommands {
         named(!self.lit.is_empty() || (branched && !self.dark.is_empty()), "lit")?;
         named(branched || self.dark.is_empty(), "dark")?;
         let waits = self.lit.iter().chain(&self.dark).any(|step| matches!(step, KeyStep::Wait(_)));
-        named(!self.repeats || (event == ButtonEvent::LongPressStart && !waits), "repeats")
+        named(!self.repeats || (gesture == HOLD && !waits), "repeats")
     }
 }
 
+mod gesture;
 pub mod mode;
 pub mod save;
 pub mod standin;

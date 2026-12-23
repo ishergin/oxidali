@@ -52,6 +52,15 @@ impl Bus {
 
     pub fn add_lamps(&mut self, addresses: &[u8]) {
         let specs = addresses.iter().map(|&short| GearSpec::dt6(Some(short), u32::from(short) << 8)).collect();
+        self.set_gear(specs);
+    }
+
+    pub fn add_tunable_white_lamps(&mut self, addresses: &[u8], tc_range: (u16, u16)) {
+        let spec = |&short: &u8| GearSpec::dt8(Some(short), u32::from(short) << 8, (true, false, false), tc_range);
+        self.set_gear(addresses.iter().map(spec).collect());
+    }
+
+    fn set_gear(&mut self, specs: Vec<GearSpec>) {
         self.gear = GearFleet::new(specs, 0, GEAR_SEED);
     }
 

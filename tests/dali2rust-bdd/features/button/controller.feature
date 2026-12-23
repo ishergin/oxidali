@@ -371,6 +371,7 @@ Feature: The controller's API and the button's own firmware work together on one
     Then the response status should be 202
     And the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    And the JSON pointer "/changed_elsewhere" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "false"
     When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
     Then the response status should be 200
     When a phone makes button 5 toggle group 3 with key 1 by itself
@@ -384,11 +385,13 @@ Feature: The controller's API and the button's own firmware work together on one
     And the last operation eventually fails within the full-segment budget
     And the operation error message should be "settings_changed"
     And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    And the JSON pointer "/changed_elsewhere" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "true"
     And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
     When I choose the mode "spare" for the button at address 5
     Then the response status should be 202
     And the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    And the JSON pointer "/changed_elsewhere" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "false"
     When a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
     And the controller under test sent the lamp command "86 C8" exactly once

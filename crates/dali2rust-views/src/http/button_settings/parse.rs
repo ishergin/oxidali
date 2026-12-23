@@ -16,6 +16,7 @@ const RECORD_FIELDS: &[&str] = &[
 ];
 const ACTION_FIELDS: &[&str] = &["instance", "gesture", "repeats", "condition", "lit", "dark"];
 const STANDIN_FIELDS: &[&str] = &["repeats", "condition", "lit", "dark"];
+const TURN_FIELDS: &[&str] = &["repeats", "condition", "lit", "dark", "back"];
 const PORT_MODES: [ButtonPortMode; 3] =
     [ButtonPortMode::FourKeys, ButtonPortMode::EncoderAndTwoKeys, ButtonPortMode::EncoderWithPushAndKey];
 
@@ -55,7 +56,7 @@ pub fn parse_button_record(value: &Value, controllers_group: Option<u8>) -> Resu
         .controllers_group(controllers_group)
         .encoder(record.flag("encoder_reversed")?, record.number("transitions_per_detent")?);
     for (index, action) in record.each("actions", action)?.iter().enumerate() {
-        let OwnedAction { instance, source, does: Standin { repeats, condition, ref lit, ref dark } } = *action;
+        let OwnedAction { instance, source, does: Standin { repeats, condition, ref lit, ref dark, .. } } = *action;
         if matches!(source, Source::Knob(_)) != mode.is_encoder(instance) {
             return Err(format!("{}.gesture", action_path(index)));
         }
@@ -99,9 +100,11 @@ fn action(node: Node<'_>) -> Result<OwnedAction, String> {
     })
 }
 
-pub(in crate::http) fn parse_standin(node: &Node<'_>) -> Result<Standin, String> {
-    node.only(STANDIN_FIELDS)?;
-    standin(node)
+pub(in crate::http) fn parse_standin(node: &Node<'_>, of_a_turn: bool) -> Result<Standin, String> {
+    node.only(if of_a_turn { TURN_FIELDS } else { STANDIN_FIELDS })?;
+    let back = if of_a_turn { node.child_or_null("back")? } else { None };
+    let back = back.map(|back| parse_standin(&back, false).map(Box::new)).transpose()?;
+    Ok(Standin { back, ..standin(node)? })
 }
 
 fn standin(node: &Node<'_>) -> Result<Standin, String> {
@@ -110,6 +113,7 @@ fn standin(node: &Node<'_>) -> Result<Standin, String> {
         condition: condition(&node.child("condition")?)?,
         lit: node.each("lit", step)?,
         dark: node.each("dark", step)?,
+        back: None,
     })
 }
 

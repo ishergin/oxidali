@@ -27,6 +27,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
     Event { instance: u8, gesture: Gesture },
+    Position,
     PowerNotification,
     Test(TestFrame),
 }
@@ -35,13 +36,14 @@ impl Work {
     const fn instance(&self) -> Option<u8> {
         match self {
             Self::Event { instance, .. } => Some(*instance),
-            Self::PowerNotification | Self::Test(_) => None,
+            Self::Position | Self::PowerNotification | Self::Test(_) => None,
         }
     }
 
     fn repeats(&self, other: &Self) -> bool {
         let repeatable = match self {
             Self::Event { gesture, .. } => *gesture == Gesture::LongRepeat,
+            Self::Position => true,
             Self::PowerNotification | Self::Test(_) => false,
         };
         repeatable && self == other

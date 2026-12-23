@@ -1,10 +1,10 @@
-use dali2rust_button_record::{Condition, PortMode, SettingsWriter, Step, Target};
+use dali2rust_button_record::{PortMode, SettingsWriter, Step, Target};
 
 use super::super::{KeyCommands, KeyEffect, KeyTarget};
 use super::*;
 
-const KEY: (u8, ButtonEvent) = (1, ButtonEvent::ShortPress);
-const HOLD: (u8, ButtonEvent) = (1, ButtonEvent::LongPressStart);
+const KEY: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::ShortPress));
+const HOLD: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::LongPressStart));
 const GENERATION: u16 = 7;
 const SHORT_ONLY: u8 = button_filter::SHORT_PRESS;
 
@@ -13,7 +13,7 @@ fn toggle() -> KeyAction {
 }
 
 fn standin(step: Step, repeats: bool) -> Standin {
-    Standin { repeats, condition: Condition::Always, lit: vec![step], dark: Vec::new() }
+    Standin { repeats, ..Standin::always(vec![step]) }
 }
 
 fn events(scheme: u8, filter: u8, double_timer: u8) -> KeyEvents {
@@ -33,7 +33,7 @@ fn button(standin: Option<Standin>, follower: Option<Standin>) -> KeyNow {
         loses_targets: false,
         names_an_unknown_lamp: false,
     };
-    KeyNow { action: Some(toggle()), own_standin: false, events: events(2, SHORT_ONLY, 0), button: Some(button) }
+    KeyNow { action: Some(toggle()), events: events(2, SHORT_ONLY, 0), button: Some(button), ..KeyNow::default() }
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn an_event_is_opened_when_somebody_waits_for_it_and_it_is_closed() {
     assert_eq!(opens(events(0, SHORT_ONLY, 0), KEY, Some(&action)), SHORT_ONLY);
     assert_eq!(opens(events(2, 0, 0), KEY, Some(&action)), SHORT_ONLY);
     assert_eq!(opens(KeyEvents::default(), KEY, None), 0);
-    let double = (1, ButtonEvent::DoublePress);
+    let double = (1, KeyGesture::Button(ButtonEvent::DoublePress));
     assert_eq!(opens(events(2, u8::MAX, 0), double, Some(&action)), button_filter::DOUBLE_PRESS);
     assert_eq!(opens(events(2, u8::MAX, 20), double, Some(&action)), 0);
 }
@@ -70,10 +70,10 @@ fn an_event_is_opened_when_somebody_waits_for_it_and_it_is_closed() {
 fn a_restart_forgets_the_time_of_a_double_press_and_a_saved_action_vouches_for_it() {
     let after_a_restart = KeyEvents { double_timer: None, ..events(2, u8::MAX, 0) };
     let saved = KeyNow { action: Some(toggle()), events: after_a_restart, ..KeyNow::default() };
-    assert!(saved.events_are_ready(ButtonEvent::DoublePress));
-    assert!(!KeyNow { action: None, ..saved.clone() }.events_are_ready(ButtonEvent::DoublePress));
-    assert!(!KeyNow { events: events(2, u8::MAX, 0), ..saved.clone() }.events_are_ready(ButtonEvent::DoublePress));
-    let plan = saved.plan((1, ButtonEvent::DoublePress), Some(&toggle()), None).expect("a plan");
+    assert!(saved.events_are_ready(KeyGesture::Button(ButtonEvent::DoublePress)));
+    assert!(!KeyNow { action: None, ..saved.clone() }.events_are_ready(KeyGesture::Button(ButtonEvent::DoublePress)));
+    assert!(!KeyNow { events: events(2, u8::MAX, 0), ..saved.clone() }.events_are_ready(KeyGesture::Button(ButtonEvent::DoublePress)));
+    let plan = saved.plan((1, KeyGesture::Button(ButtonEvent::DoublePress)), Some(&toggle()), None).expect("a plan");
     assert_eq!(plan.opens, button_filter::DOUBLE_PRESS, "a save proves it again");
 }
 
@@ -129,7 +129,7 @@ fn autonomous(action: Option<KeyAction>) -> (KeyNow, Standin) {
     let off = standin(Step::Off(Target::Short(3)), false);
     let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
     let one = with_standin(&empty, None, KEY, Some(&off)).expect("room");
-    let both = with_standin(&one, None, (2, ButtonEvent::ShortPress), Some(&off)).expect("room");
+    let both = with_standin(&one, None, (2, KeyGesture::Button(ButtonEvent::ShortPress)), Some(&off)).expect("room");
     let now = KeyNow { action, ..button(Some(off.clone()), None) };
     (with_the_record(now, both, Some(31)), off)
 }
@@ -197,10 +197,70 @@ fn the_events_of_a_record_are_asked_for_once_per_key() {
     let off = standin(Step::Off(Target::Short(3)), false);
     let dim = standin(Step::DimAlternate(Target::Short(3)), true);
     let empty = SettingsWriter::new(PortMode::FourKeys).controllers_group(Some(31)).finish().expect("a record");
-    let double = with_standin(&empty, Some(31), (1, ButtonEvent::DoublePress), Some(&off)).expect("room");
+    let double = with_standin(&empty, Some(31), (1, KeyGesture::Button(ButtonEvent::DoublePress)), Some(&off)).expect("room");
     let both = with_standin(&double, Some(31), HOLD, Some(&dim)).expect("room");
-    let all = with_standin(&both, Some(31), (2, ButtonEvent::ShortPress), Some(&off)).expect("room");
+    let all = with_standin(&both, Some(31), (2, KeyGesture::Button(ButtonEvent::ShortPress)), Some(&off)).expect("room");
     let held = button_filter::DOUBLE_PRESS | button_filter::LONG_PRESS_START | button_filter::LONG_PRESS_REPEAT;
     assert_eq!(events_of_the_record(&all), [(1, held), (2, SHORT_ONLY)]);
     assert_eq!(events_of_the_record(&empty), []);
+}
+
+const TURN: (u8, KeyGesture) = (0, KeyGesture::Turn);
+const PUSHED: (u8, KeyGesture) = (0, KeyGesture::PushAndTurn);
+const POSITION: u8 = magnitude_filter::POSITION;
+const EDGES: u8 = button_filter::PRESS | button_filter::RELEASE;
+
+fn knob(mode: PortMode, own: u8, push: u8) -> KeyNow {
+    let settings = SettingsWriter::new(mode).controllers_group(Some(31)).finish().expect("a record");
+    let now = with_the_record(button(None, None), settings, Some(31));
+    KeyNow { action: Some(dim()), events: events(2, own, 0), push_events: events(2, push, 0), ..now }
+}
+
+fn dim() -> KeyAction {
+    KeyAction { effect: KeyEffect::TurnBrightness, ..toggle() }
+}
+
+#[test]
+fn a_knob_with_a_push_is_heard_together_with_its_push() {
+    let (plain, pushed) = (PortMode::EncoderAndTwoKeys, PortMode::EncoderWithPushAndKey);
+    let ready = |now: KeyNow, gesture| (now.events_are_ready(gesture), now.plan((0, gesture), Some(&dim()), None).expect("a plan").opens == 0);
+    assert_eq!(ready(knob(plain, POSITION, 0), TURN.1), (true, true));
+    assert_eq!(ready(knob(plain, 0, EDGES), TURN.1), (false, false));
+    for gesture in KeyGesture::TURNS {
+        assert_eq!(ready(knob(pushed, POSITION, EDGES), gesture), (true, true));
+        for (own, push) in [(POSITION, 0), (POSITION, button_filter::PRESS), (POSITION, button_filter::RELEASE), (0, EDGES)] {
+            assert_eq!(ready(knob(pushed, own, push), gesture), (false, false), "{own} {push}");
+        }
+    }
+    let opens = knob(pushed, POSITION, 0).plan(TURN, Some(&dim()), None).expect("a plan").opens;
+    assert_eq!(opened_at(TURN, opens), [(0, POSITION), (1, EDGES)]);
+    let opens = knob(plain, 0, 0).plan(TURN, Some(&dim()), None).expect("a plan").opens;
+    assert_eq!(opened_at(TURN, opens), [(0, POSITION)]);
+    assert_eq!(opened_at(TURN, 0), []);
+    assert_eq!(opened_at(KEY, SHORT_ONLY), [(1, SHORT_ONLY)]);
+}
+
+#[test]
+fn a_push_and_turn_needs_a_knob_whose_push_is_known() {
+    let brightness = dim();
+    let plan = |now: &KeyNow, action| now.plan(PUSHED, action, None);
+    let without = knob(PortMode::EncoderAndTwoKeys, 0, 0);
+    let foreign = KeyNow { button: None, ..without.clone() };
+    for now in [&without, &foreign] {
+        assert_eq!(plan(now, Some(&brightness)), Err(NoPlan::NoPush));
+        assert!(plan(now, None).is_ok(), "what is no longer possible can still be removed");
+        assert!(now.plan(TURN, Some(&dim()), None).is_ok());
+    }
+    assert!(plan(&knob(PortMode::EncoderWithPushAndKey, 0, 0), Some(&brightness)).is_ok());
+}
+
+#[test]
+fn the_events_of_a_knob_in_a_record_are_asked_for_at_the_knob_and_at_its_push() {
+    let hue = Standin { back: Some(Box::new(standin(Step::HueBack(Target::Broadcast), false))), ..standin(Step::HueForward(Target::Broadcast), false) };
+    let of = |mode| {
+        let empty = SettingsWriter::new(mode).controllers_group(Some(31)).finish().expect("a record");
+        events_of_the_record(&with_standin(&empty, Some(31), TURN, Some(&hue)).expect("room"))
+    };
+    assert_eq!(of(PortMode::EncoderWithPushAndKey), [(0, POSITION), (1, EDGES)]);
+    assert_eq!(of(PortMode::EncoderAndTwoKeys), [(0, POSITION)]);
 }

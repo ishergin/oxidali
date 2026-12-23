@@ -4,6 +4,7 @@ export type KeyKind = KeyAction['kind']
 export type Gesture = readonly [gesture: string, label: string, shape: readonly ('tap' | 'long')[]]
 
 const PUSH_BUTTON = 1
+const ABSOLUTE_INPUT = 2
 const ENTIRE_PERCENT = 100
 const FULL_LEVEL = 254
 const SECONDS_PER_MINUTE = 60
@@ -13,6 +14,11 @@ const GESTURES: readonly Gesture[] = [
   ['double_press', 'press twice', ['tap', 'tap']],
   ['long_press_start', 'hold', ['long']],
 ]
+
+const TURN: Gesture = ['turn', 'turn', []]
+const PUSH_AND_TURN: Gesture = ['push_and_turn', 'push and turn', []]
+
+export const isTurn = (gesture: string) => gesture === TURN[0] || gesture === PUSH_AND_TURN[0]
 
 const RARE_GESTURES: Record<string, string> = {
   press: 'pressed',
@@ -35,11 +41,21 @@ export interface KeyCell {
   instance: number
   title: string
   gestures: Gesture[]
+  knob: boolean
 }
 
 const KNOB_KEYS: Record<Exclude<ButtonPortMode, 'four_keys'>, readonly string[]> = {
   encoder_and_two_keys: ['K3', 'K4'],
   encoder_with_push_and_key: ['Push', 'K4'],
+}
+
+export function keyTitle(instance: number, mode: ButtonPortMode | null | undefined): string {
+  if (mode === undefined || mode === null || mode === 'four_keys') return titleOf(instance, instance, mode)
+  return instance === 0 ? 'Knob' : titleOf(instance - 1, instance, mode)
+}
+
+export function heardText({ instance, event }: { instance: number; event: string }, mode: ButtonPortMode | null | undefined): string {
+  return `${keyTitle(instance, mode)} ${event.replaceAll('_', ' ')}`
 }
 
 function titleOf(index: number, instance: number, mode: ButtonPortMode | null | undefined): string {
@@ -54,12 +70,21 @@ export function keyCells(
   rows: readonly Pick<KeyRow, 'instance' | 'gesture'>[],
 ): KeyCell[] {
   const keys = instances.filter((instance) => instance.instance_type === PUSH_BUTTON)
-  return keys.map(({ instance_number: instance }, index) => {
+  const knobs = instances.filter((instance) => instance.instance_type === ABSOLUTE_INPUT)
+  const turns = mode === 'encoder_with_push_and_key' ? [TURN, PUSH_AND_TURN] : [TURN]
+  const knobCells = knobs.map(({ instance_number: instance }) => ({
+    instance,
+    title: knobs.length > 1 ? `Knob ${instance}` : 'Knob',
+    gestures: turns,
+    knob: true,
+  }))
+  const keyCells = keys.map(({ instance_number: instance }, index) => {
     const known = GESTURES.map(([gesture]) => gesture)
     const extra = rows.filter((row) => row.instance === instance && !known.includes(row.gesture))
     const rare = extra.map(({ gesture }): Gesture => [gesture, RARE_GESTURES[gesture] ?? gesture, ['tap']])
-    return { instance, title: titleOf(index, instance, mode), gestures: [...GESTURES, ...rare] }
+    return { instance, title: titleOf(index, instance, mode), gestures: [...GESTURES, ...rare], knob: false }
   })
+  return [...knobCells, ...keyCells]
 }
 
 export function rowOf(rows: readonly KeyRow[], instance: number, gesture: string): KeyRow | undefined {
@@ -121,6 +146,8 @@ export function timeText(seconds: number): string {
   return seconds % SECONDS_PER_MINUTE === 0 ? `${seconds / SECONDS_PER_MINUTE} min` : `${seconds} s`
 }
 
+const TURN_TEXT = { turn_brightness: 'Brightness', turn_temperature: 'Colour temperature', turn_colour: 'Colour' }
+
 const countText = (count: number) => `${count} ${count === 1 ? 'command' : 'commands'}`
 
 export function actionText(action: KeyAction, names: KeyNames): string {
@@ -149,6 +176,10 @@ export function actionText(action: KeyAction, names: KeyNames): string {
       return 'All off, leaving home'
     case 'commands':
       return countText(action.lit.length + action.dark.length)
+    case 'turn_brightness':
+    case 'turn_temperature':
+    case 'turn_colour':
+      return TURN_TEXT[action.kind]
   }
 }
 
@@ -232,17 +263,66 @@ function guessed(deed: ButtonDeed): SimpleDeed | null {
   return switchesOn ? { ...plain, kind: 'on', level: first.level ?? null } : null
 }
 
+const alike = (steps: readonly ButtonStep[]) => steps.map(({ command, target, level, scene, mirek, rgb }) => [command, target, level, scene, mirek, rgb])
+
 export function simpleOf(deed: ButtonDeed): SimpleDeed | null {
   const simple = guessed(deed)
   if (simple === null) return null
   const again = deedOf(simple)
-  const alike = (steps: readonly ButtonStep[]) => steps.map(({ command, target, level, scene, mirek, rgb }) => [command, target, level, scene, mirek, rgb])
   const whole = same(alike(again.lit), alike(deed.lit)) && same(alike(again.dark), alike(deed.dark))
   return whole && again.repeats === deed.repeats ? simple : null
 }
 
+export type TurnKind = 'turn_brightness' | 'turn_temperature' | 'turn_colour'
+
+export interface TurnDeed {
+  kind: TurnKind
+  targets: PlaceOnTheBus[]
+  warms: boolean
+}
+
+const MOST_STEPS = 8
+const STEPS_PER_DETENT = 4
+
+export function turnDeed({ kind, targets, warms }: TurnDeed): ButtonDeed {
+  const half = (command: string, times = 1): ButtonDeed => ({
+    repeats: false,
+    condition: { kind: 'always' },
+    lit: targets.flatMap((target) => Array.from({ length: times }, () => ({ command, target }))),
+    dark: [],
+  })
+  if (kind === 'turn_brightness') {
+    const asked: ButtonDeed = { ...half('up'), condition: { kind: 'lamp', target: targets[0] }, dark: half('on_and_step_up').lit }
+    return { ...asked, back: half('down') }
+  }
+  if (kind === 'turn_colour') return { ...half('hue_forward'), back: half('hue_back') }
+  const times = Math.min(Math.max(Math.floor(MOST_STEPS / targets.length), 1), STEPS_PER_DETENT)
+  const [cooler, warmer] = [half('cooler', times), half('warmer', times)]
+  return warms ? { ...warmer, back: cooler } : { ...cooler, back: warmer }
+}
+
+const TURN_STARTS: Record<string, TurnKind> = { up: 'turn_brightness', cooler: 'turn_temperature', warmer: 'turn_temperature', hue_forward: 'turn_colour' }
+
+export function turnOf(deed: ButtonDeed): TurnDeed | null {
+  const command = deed.lit[0]?.command ?? ''
+  const kind = TURN_STARTS[command]
+  const targets = places(deed.lit)
+  if (kind === undefined || targets.length === 0) return null
+  const turn = { kind, targets, warms: command === 'warmer' }
+  return same(halves(turnDeed(turn)), halves(deed)) ? turn : null
+}
+
+const halves = (deed: ButtonDeed) =>
+  [deed, deed.back].map((half) => half && [half.repeats, half.condition, alike(half.lit), alike(half.dark)])
+
+const stepsOf = (deed: ButtonDeed): ButtonStep[] => [...deed.lit, ...deed.dark, ...(deed.back ? stepsOf(deed.back) : [])]
+
 export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
   if (deed === null) return 'Nothing'
+  if (deed.back) {
+    const turn = turnOf(deed)
+    return turn ? TURN_TEXT[turn.kind] : countText(stepsOf(deed).length)
+  }
   const simple = simpleOf(deed)
   switch (simple?.kind) {
     case undefined:
@@ -266,7 +346,7 @@ export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
 
 export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] {
   if (deed === null) return []
-  return once(placesOf([...deed.lit, ...deed.dark]).map((place) => placeName(place, names)))
+  return once(placesOf(stepsOf(deed)).map((place) => placeName(place, names)))
 }
 
 export interface KeyDraft {
@@ -339,6 +419,8 @@ export function isLastCommand(commands: number, row: KeyRow | undefined): boolea
 }
 
 const acts = (count: number, verb: string) => `${count} ${count === 1 ? 'action' : 'actions'} ${verb}`
+
+export const MAY_NOT_ACT = 'This button may not act itself: without the controller its keys do nothing.'
 
 export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: boolean } {
   const held = rows.filter((row) => row.action !== null || row.rules.length > 0)

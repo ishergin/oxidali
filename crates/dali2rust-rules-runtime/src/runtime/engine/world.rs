@@ -40,7 +40,7 @@ pub struct GroupState {
     pub id: u16,
     pub any_on: bool,
     pub all_off: bool,
-    pub member_count: u8,
+    pub members: u64,
     pub power_known: bool,
 }
 
@@ -61,6 +61,9 @@ pub struct InputState {
     pub light: Option<u16>,
     pub position: Option<u16>,
     pub last_event_age_ms: Option<u32>,
+    pub counts_detents: bool,
+    pub has_push: bool,
+    pub is_absent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

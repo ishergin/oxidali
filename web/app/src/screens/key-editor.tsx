@@ -12,7 +12,9 @@ import {
   type Choice,
   type DeedChoice,
   type KeyDraft,
+  type TurnChoice,
   HOLD,
+  TURN_CHOICES,
   KELVIN,
   MAX_STEPS,
   MAX_TARGETS,
@@ -31,10 +33,13 @@ import {
   ruleToAdd,
   ruleTurnBody,
   saveBody,
+  turnChoice,
+  turnFor,
   withRule,
 } from './key-form'
 import type { Lights } from './key-names'
-import { aloneSentence, aloneText, deedOf, placeName, rulesText, simpleOf, targetName } from './key-view'
+import { SentFrames } from './key-sent-row'
+import { aloneSentence, aloneText, deedOf, followsOnceSaved, isTurn, placeName, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
 
 const DEFAULT_LEVEL = 200
 const MAX_SECONDS = 86_400
@@ -191,6 +196,15 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
       return <ScenesPick action={action} lights={lights} change={change} />
     case 'commands':
       return <CommandsForm gesture={gesture} action={action} lights={lights} change={change} />
+    case 'turn_temperature':
+      return (
+        <Field k="From, to">
+          <Num label="From" value={action.from_kelvin} {...KELVIN} step={100} change={(from_kelvin) => change({ ...action, from_kelvin })} />
+          –
+          <Num label="To" value={action.to_kelvin} {...KELVIN} step={100} change={(to_kelvin) => change({ ...action, to_kelvin })} />
+          <span class="unit">K</span>
+        </Field>
+      )
     default:
       return null
   }
@@ -199,8 +213,9 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
 function LampsField({ action, change, lights }: { action: KeyAction; change: (action: KeyAction) => void; lights: Lights }) {
   if (!('targets' in action)) return null
   const scenic = action.kind === 'scene' || action.kind === 'next_scene'
+  const turnsAColour = action.kind === 'turn_temperature' || action.kind === 'turn_colour'
   return (
-    <Field k="Lamps">
+    <Field k="Lamps" hint={turnsAColour ? 'Lamps that cannot do it stay as they are.' : undefined}>
       <Places
         label="lamps"
         values={action.targets}
@@ -252,12 +267,15 @@ function ActionForm({
   lights: Lights
   leave: AskToLeave
 }) {
-  const choices = [['none', 'Nothing'], ...choicesFor(place.gesture), ['rule', 'Rule as text…']] as readonly (readonly [Choice | 'rule', string])[]
+  const turn = isTurn(place.gesture)
+  const asText = turn ? [] : [['rule', 'Rule as text…']]
+  const choices = [['none', 'Nothing'], ...choicesFor(place.gesture), ...asText] as readonly (readonly [Choice | 'rule', string])[]
+  const what = turn ? 'Changes' : 'Action'
   return (
     <>
-      <Field k="Action">
+      <Field k={what}>
         <Select<Choice | 'rule'>
-          label="Action"
+          label={what}
           value={action?.kind ?? 'none'}
           choices={choices}
           pick={(kind) => (kind === 'rule' ? leave(() => writeRule(place, name)) : change(actionOf(kind, action)))}
@@ -271,6 +289,7 @@ function ActionForm({
           <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
         </div>
       )}
+      {place.gesture === 'push_and_turn' && <div class="empty">A push that turns the knob is neither a press nor a hold.</div>}
       {row !== undefined && row.rules.length > 0 && <RulesNote place={place} row={row} action={action} />}
     </>
   )
@@ -303,7 +322,7 @@ function DeedForm({ asList, ...props }: DeedProps & { asList: boolean }) {
         <Places label="lamps" values={simple.targets} text={text} groups={lights.forTheButton} most={most} change={(targets) => targets.length > 0 && put({ targets })} />
       </Field>
       {simple.kind === 'toggle' && (
-        <Field k="Ask if it is on" hint="The button asks before it switches: if a lamp is on, it switches off, otherwise on.">
+        <Field k="Ask if it is on" hint={simple.ask === null ? REMEMBERED : ASKED}>
           <OnePlace label="Ask if it is on" value={simple.ask} text={text} groups={lights.forTheButton} none="Do not ask" pick={(ask) => put({ ask })} />
         </Field>
       )}
@@ -377,7 +396,45 @@ interface AloneProps {
   lights: Lights
 }
 
-function OwnForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'row'> & { hint: string }) {
+const ASKED = 'The button asks before it switches: if a lamp is on, it switches off, otherwise on.'
+const REMEMBERED =
+  'The button goes by its own last press. After another switch or the controller changed the light, its first press may do nothing.'
+
+const WAYS = [
+  ['cooler', 'Cooler'],
+  ['warmer', 'Warmer'],
+] as const
+
+function TurnForm({ draft, hint, change, lights }: Omit<AloneProps, 'row' | 'gesture'> & { hint: string }) {
+  const put = (deed: ButtonDeed | null) => change({ ...draft, same: false, deed })
+  const kind = turnChoice(draft.deed)
+  const custom = kind === 'own' ? ([['own', 'Commands of its own']] as const) : []
+  const turn = draft.deed && turnOf(draft.deed)
+  const text = (place: Place) => placeName(place, lights.names)
+  return (
+    <>
+      <Field k="Changes" hint={hint}>
+        <Select<TurnChoice> label="Changes" value={kind} choices={[['none', 'Nothing'], ...TURN_CHOICES, ...custom]} pick={(choice) => put(turnFor(choice, draft.deed))} />
+      </Field>
+      {turn && (
+        <Field k="Lamps">
+          <Places label="lamps" values={turn.targets} text={text} groups={lights.forTheButton} most={MAX_TARGETS} change={(targets) => targets.length > 0 && put(turnDeed({ ...turn, targets }))} />
+        </Field>
+      )}
+      {turn?.kind === 'turn_temperature' && (
+        <Field k="Turning right" hint="A button steps as far as each lamp can go: it knows no other limits.">
+          <Select label="Turning right" value={turn.warms ? 'warmer' : 'cooler'} choices={WAYS} pick={(way) => put(turnDeed({ ...turn, warms: way === 'warmer' }))} />
+        </Field>
+      )}
+    </>
+  )
+}
+
+function OwnForm(props: Omit<AloneProps, 'row'> & { hint: string }) {
+  return isTurn(props.gesture) ? <TurnForm {...props} /> : <PressForm {...props} />
+}
+
+function PressForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'row'> & { hint: string }) {
   const [asList, setAsList] = useState(false)
   const put = (deed: ButtonDeed | null) => change({ ...draft, same: false, deed })
   const choose = (choice: DeedChoice) => {
@@ -399,13 +456,17 @@ function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
     ? 'The button cannot do that one itself, this is the closest.'
     : 'It follows the action. Change it here to do something else.'
   const hint = draft.same ? follows : 'Set here, so it no longer follows the action.'
+  const limited = draft.same && draft.action?.kind === 'turn_temperature'
   return (
     <>
       <Field k="Same as with the controller" hint={hint}>
         <YesNo label="Same as with the controller" value={draft.same} change={(same) => change({ ...draft, same })} />
       </Field>
       {draft.same ? (
-        <div class="empty">{aloneSentence(draft, row, lights.names)}</div>
+        <div class="empty">
+          {aloneSentence(draft, row, lights.names)}
+          {limited && '. The button steps as far as each lamp can go: it knows no other limits.'}
+        </div>
       ) : (
         <OwnForm
           gesture={gesture}
@@ -518,6 +579,8 @@ export function KeyEditor({
   shape,
   row,
   alone,
+  group,
+  silent,
   ownPart,
   itself,
   picked,
@@ -532,6 +595,8 @@ export function KeyEditor({
   shape: readonly ('tap' | 'long')[]
   row: KeyRow | undefined
   alone: boolean
+  group: number | null
+  silent: boolean
   ownPart: boolean
   itself: { held: KeyRow | undefined; last: boolean } | null
   picked: boolean
@@ -590,6 +655,7 @@ export function KeyEditor({
           <ActionForm place={place} name={title} action={draft.action} row={row} change={(action) => setDraft({ ...draft, action })} lights={lights} leave={leave} />
         )}
       </fieldset>
+      {(alone || itself) && !silent && draft.deed && problem === null && !followsOnceSaved(draft, row) && <SentFrames deed={draft.deed} group={group} />}
       {itself?.last && <LastCommandHint short={place.short} />}
       {!alone && ownPart && (
         <Field k="Without the controller" hint="What the button does itself then.">

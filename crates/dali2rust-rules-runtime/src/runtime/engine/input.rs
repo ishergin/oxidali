@@ -75,6 +75,10 @@ pub enum EngineInput<'a> {
         adapter_id: u8,
         short_address: u8,
     },
+    ButtonSettingsChanged {
+        adapter_id: u8,
+        short_address: u8,
+    },
     RunRule {
         name: &'a str,
         dry: bool,

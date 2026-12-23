@@ -30,13 +30,14 @@ const IMAGE_PAGES: usize = 4;
 const DEVICE: u8 = 0xFE;
 const UNADDRESSED: u8 = 0xFD;
 const EVERY: u8 = 0x7F;
-const LAMP_FRAME_TEXT: usize = 5;
+pub(super) const LAMP_FRAME_TEXT: usize = 5;
 const SET_EVENT_FILTER: u8 = 0x68;
 const SET_DOUBLE_TIMER: u8 = 0x01;
 const DEFAULT_FILTER: u8 = 0b1111_0100;
 const DOUBLE_FILTER: u8 = 0b1000;
 const DOUBLE_UNIT_MS: u64 = 20;
-const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
+const TUNABLE_MIREK: (u16, u16) = (153, 370);
+pub(super) const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
 
 #[derive(Debug)]
 pub struct ButtonRig {
@@ -223,7 +224,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-087 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-087 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-132 KEYPAD-133 KEYPAD-137
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -348,7 +349,7 @@ async fn press_twice(world: &mut DaliWorld, key: u8, address: u8, apart: u64) {
     }
 }
 
-// BTN-026
+// BTN-026 KEYPAD-130
 #[given(regex = r"^the encoder of button (\d+) dims group (\d+)$")]
 async fn encoder_dims(world: &mut DaliWorld, address: u8, group: u8) {
     let lamps = Target::Group(group);
@@ -570,7 +571,7 @@ async fn instances(world: &mut DaliWorld, address: u8, count: u8) {
     assert_eq!(rig(world).bus.device_query(address, 0x35), Answer::Byte(count));
 }
 
-// BTN-006 BTN-026
+// BTN-006 BTN-026 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-132 KEYPAD-133 KEYPAD-137
 #[given(regex = r"^button (\d+) is configured with port mode (\d)$")]
 async fn port_mode(world: &mut DaliWorld, address: u8, mode: u8) {
     rig(world).plan(address, |plan| plan.mode = PortMode::from_byte(mode).expect("a port mode"));
@@ -622,12 +623,24 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-119 KEYPAD-122 KEYPAD-123 KEYPAD-124
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-119 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-130 KEYPAD-131 KEYPAD-132 KEYPAD-133
 #[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);
     rig.bus.add_lamps(&[one, two]);
-    for lamp in [one, two] {
+    put_in_a_group(rig, [one, two], group);
+}
+
+// KEYPAD-129 KEYPAD-137
+#[given(regex = r"^tunable white lamps (\d+) and (\d+) in group (\d+)$")]
+async fn tunable_lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
+    let rig = rig(world);
+    rig.bus.add_tunable_white_lamps(&[one, two], TUNABLE_MIREK);
+    put_in_a_group(rig, [one, two], group);
+}
+
+fn put_in_a_group(rig: &mut ButtonRig, lamps: [u8; 2], group: u8) {
+    for lamp in lamps {
         rig.bus.send_twice(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x60 + group]), 16);
         rig.bus.send(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x00]), 16);
     }

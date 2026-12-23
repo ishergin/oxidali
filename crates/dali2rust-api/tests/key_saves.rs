@@ -14,7 +14,7 @@ use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, 
 use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_domain::key_actions::save::{ButtonNow, KeyNow};
 use dali2rust_domain::key_actions::standin::{with_standin, Standin};
-use dali2rust_domain::key_actions::KeyAction;
+use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 use dali2rust_platform::clock::UnixTimeMs;
 use dali2rust_test_support::button_watch::RunningOperation;
@@ -151,11 +151,11 @@ impl InputDeviceHttpState for Button {
 impl KeyActionsHttpState for Button {
     fn each_key(&self, _adapter_id: u8, _short_address: u8, _tell: &mut dyn FnMut(KeyDto)) {}
 
-    fn key(&self, _key: &KeyAddress, _event: ButtonEvent) -> Option<KeyDetailDto> {
+    fn key(&self, _key: &KeyAddress, _event: KeyGesture) -> Option<KeyDetailDto> {
         None
     }
 
-    fn now(&self, _key: &KeyAddress, _event: ButtonEvent) -> KeyNow {
+    fn now(&self, _key: &KeyAddress, _event: KeyGesture) -> KeyNow {
         self.now.clone()
     }
 
@@ -236,7 +236,7 @@ fn a_save_without_a_place_to_wait_sends_the_registry_nothing_to_hold() {
 }
 
 fn off() -> Standin {
-    Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() }
+    Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new(), back: None }
 }
 
 fn refused_on(settings: Settings) -> Refused {
@@ -267,7 +267,7 @@ fn an_action_the_button_would_run_beside_the_controller_is_refused_and_names_the
 fn off_on(keys: &[u8], group: Option<u8>) -> Settings {
     let empty = SettingsWriter::new(PortMode::FourKeys).controllers_group(group).finish().expect("a record");
     keys.iter().fold(empty, |settings, key| {
-        with_standin(&settings, group, (*key, ButtonEvent::ShortPress), Some(&off())).expect("room")
+        with_standin(&settings, group, (*key, ButtonEvent::ShortPress.into()), Some(&off())).expect("room")
     })
 }
 

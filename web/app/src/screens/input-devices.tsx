@@ -1,12 +1,17 @@
+import { useEffect, useState } from 'preact/hooks'
+
 import { api } from '../api/client'
 import type { InputButton, InputDeviceSummary } from '../api/types'
+import type { WsEvent } from '../api/ws'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, ago, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
+import type { InputFeedPayload } from '../rule-feed'
 import { nav } from '../router'
 import { runOp } from '../toast'
 import { buttonNote } from './button-view'
 import { silentInputs } from './input-link'
+import { heardText } from './key-view'
 import { InputState } from './input-state'
 import { useButtons } from './use-buttons'
 
@@ -37,12 +42,41 @@ function deviceType(d: InputDeviceSummary, button: InputButton | undefined) {
   )
 }
 
+const HEARD_MS = 5000
+
+interface Heard {
+  short: number
+  instance: number
+  event: string
+}
+
+function useHeard(): [Heard | null, (event: WsEvent) => void] {
+  const [heard, hear] = useState<Heard | null>(null)
+  useEffect(() => {
+    if (heard === null) return
+    const fades = setTimeout(() => hear(null), HEARD_MS)
+    return () => clearTimeout(fades)
+  }, [heard])
+  const listen = (event: WsEvent) => {
+    const { short_address: short, instance_number: instance, event: name } = (event.payload ?? {}) as InputFeedPayload
+    if (event.type !== 'DaliInputEventObservedEvent' || short == null || instance == null || !name) return
+    hear({ short, instance, event: name })
+  }
+  return [heard, listen]
+}
+
+function lastEvent(d: InputDeviceSummary, button: InputButton | undefined, heard: Heard | null) {
+  if (heard) return `${heardText(heard, d.product === 'db4b' ? (button?.port_mode ?? null) : undefined)}, now`
+  return d.last_event_at_ms !== null ? ago(d.last_event_at_ms) : '—'
+}
+
 export function InputDevicesScreen() {
+  const [heard, listen] = useHeard()
   const list = useLive(async () => {
     const devices = await api.inputDevices(ADAPTER)
     registerDeviceNow(devices.now_ms)
     return devices
-  }, ['input'])
+  }, ['input'], { onEvent: listen })
   const rows = list.data?.input_devices ?? []
   const { buttons, reload: reloadButtons } = useButtons(rows)
   const afterScan = () => Promise.all([list.reload(), reloadButtons()])
@@ -99,7 +133,7 @@ export function InputDevicesScreen() {
             {rows.map((d) => (
               <tr
                 key={d.short_address}
-                class="click"
+                class={heard?.short === d.short_address ? 'click now' : 'click'}
                 onClick={() => nav(`/input-devices/${d.short_address}`)}
               >
                 <td>
@@ -113,13 +147,20 @@ export function InputDevicesScreen() {
                   )}
                 </td>
                 <td>{deviceType(d, buttons.get(d.short_address))}</td>
-                <td><InputState device={d} button={buttons.get(d.short_address)} /></td>
+                <td>
+                  <InputState device={d} button={buttons.get(d.short_address)} />
+                  {buttons.get(d.short_address)?.changed_elsewhere && (
+                    <span class="note" title="A phone or another tool changed the settings of this button after they were last saved here">
+                      changed on the button
+                    </span>
+                  )}
+                </td>
                 <td>{d.instance_count}</td>
                 <td>
                   {d.ha_expose ? <Chip cls="ok">exposed</Chip> : <Chip cls="idle">hidden</Chip>}
                 </td>
                 <td class="faint">
-                  {d.last_event_at_ms !== null ? ago(d.last_event_at_ms) : '—'}
+                  {lastEvent(d, buttons.get(d.short_address), heard?.short === d.short_address ? heard : null)}
                 </td>
               </tr>
             ))}

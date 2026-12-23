@@ -8,7 +8,7 @@ function button(serial: string): InputButton {
   return {
     identity: { gtin: null, firmware: '1.0', serial, hardware: null },
     port_mode: 'four_keys',
-    generation: 1,
+    generation: 1, changed_elsewhere: false,
     presence: { link: 'present', paused_by: null, fallback_armed: true, controllers_group: 31 },
   }
 }

@@ -1188,6 +1188,7 @@ declare_bus_payloads! {
         pub generation: u16,
         pub checksum: u16,
         pub chunk_count: u8,
+        pub written_here: bool,
     }
     budget = Dali103ButtonSettingsReadEvent {
         registry_adapter_id: u8::MAX,
@@ -1195,6 +1196,7 @@ declare_bus_payloads! {
         generation: u16::MAX,
         checksum: u16::MAX,
         chunk_count: u8::MAX,
+        written_here: true,
     };
 
     pub struct ButtonPortModeChangedEvent {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import type { ButtonDeed, KeyAction, KeyRow } from '../src/api/types.js'
@@ -13,6 +14,7 @@ import {
   deedOf,
   deedTargets,
   deedText,
+  heardText,
   isLit,
   keysDoingLess,
   kelvinOf,
@@ -24,6 +26,8 @@ import {
   ownRows,
   simpleOf,
   targetsText,
+  turnDeed,
+  turnOf,
 } from '../src/screens/key-view.js'
 
 const names: KeyNames = {
@@ -49,8 +53,8 @@ const titles = (types: number[], mode: Parameters<typeof keyCells>[1]) => keyCel
 
 test('the keys are named as they stand on the wall, a third-party button by its instance', () => {
   assert.deepEqual(titles([1, 1, 1, 1], 'four_keys'), ['K1', 'K2', 'K3', 'K4'])
-  assert.deepEqual(titles([2, 1, 1], 'encoder_and_two_keys'), ['K3', 'K4'])
-  assert.deepEqual(titles([2, 1, 1], 'encoder_with_push_and_key'), ['Push', 'K4'])
+  assert.deepEqual(titles([2, 1, 1], 'encoder_and_two_keys'), ['Knob', 'K3', 'K4'])
+  assert.deepEqual(titles([2, 1, 1], 'encoder_with_push_and_key'), ['Knob', 'Push', 'K4'])
   assert.deepEqual(titles([3, 1, 1], undefined), ['Button 1', 'Button 2'])
 })
 
@@ -198,4 +202,44 @@ test('the last command is the only one in the record, a turn of the knob counted
   const acting = row({ without_controller: { ...alone, action: { repeats: false, condition: { kind: 'always' }, lit: [], dark: [] } } })
   assert.deepEqual([1, 2].map((commands) => isLastCommand(commands, acting)), [true, false])
   assert.deepEqual([row({ without_controller: alone }), undefined].map((other) => isLastCommand(1, other)), [false, false])
+})
+
+test('a knob comes before the keys, and only a knob with a push has a second turn', () => {
+  const gesturesOf = (mode: Parameters<typeof keyCells>[1]) => {
+    const [knob] = keyCells(instances([2, 1, 1]), mode, [])
+    return [knob.knob, knob.gestures.map(([, label]) => label)]
+  }
+  assert.deepEqual(gesturesOf('encoder_and_two_keys'), [true, ['turn']])
+  assert.deepEqual(gesturesOf('encoder_with_push_and_key'), [true, ['turn', 'push and turn']])
+  assert.deepEqual(gesturesOf(undefined), [true, ['turn']])
+})
+
+test('a turn the controller wrote is read as a turn and written the same way', () => {
+  const rows = JSON.parse(readFileSync('tests/fixtures/button-frames.json', 'utf8')) as { deed: ButtonDeed }[]
+  const turns = rows.map(({ deed }) => deed).filter((deed) => deed.back)
+  assert.deepEqual(new Set(turns.map((deed) => turnOf(deed)?.kind)), new Set(['turn_brightness', 'turn_temperature', 'turn_colour']))
+  for (const deed of turns) {
+    const turn = turnOf(deed)
+    assert.ok(turn)
+    const again = turnDeed(turn)
+    assert.deepEqual([again.condition, again.lit, again.dark], [deed.condition, deed.lit, deed.dark])
+    assert.deepEqual([again.back?.lit, again.back?.dark], [deed.back?.lit, deed.back?.dark])
+  }
+})
+
+test('a turn with other commands is told by their count', () => {
+  const group = { scope: 'group', address: 3 } as const
+  const turn = turnDeed({ kind: 'turn_brightness', targets: [group], warms: false })
+  assert.equal(deedText(turn, names), 'Brightness')
+  const changed = { ...turn, back: { ...turn, lit: [{ command: 'off', target: group }], dark: [], back: undefined } }
+  assert.equal(turnOf(changed), null)
+  assert.equal(deedText(changed, names), '3 commands')
+})
+
+test('what was just heard names the key as it stands on the wall', () => {
+  assert.equal(heardText({ instance: 0, event: 'short_press' }, 'four_keys'), 'K1 short press')
+  assert.equal(heardText({ instance: 0, event: 'position' }, 'encoder_with_push_and_key'), 'Knob position')
+  assert.equal(heardText({ instance: 1, event: 'short_press' }, 'encoder_with_push_and_key'), 'Push short press')
+  assert.equal(heardText({ instance: 2, event: 'short_press' }, 'encoder_and_two_keys'), 'K4 short press')
+  assert.equal(heardText({ instance: 2, event: 'short_press' }, undefined), 'Button 2 short press')
 })

@@ -1,6 +1,7 @@
-# Ресурс: действия клавиш
+# Ресурс: действия клавиш и ручек
 
-Что делает клавиша кнопки DB4B или любой кнопки Part 301 по каждому жесту: действие, которое
+Что делает клавиша кнопки DB4B или любой кнопки Part 301 по каждому жесту, а ручка Part 302 — при
+повороте: действие, которое
 исполняет контроллер, и то, что кнопка DB4B делает без него.
 
 **Границы:** что делает клавиша и почему так —
@@ -18,7 +19,8 @@
 | `DELETE` | `{short_address}/keys/{instance_number}/{gesture}` | Убрать и действие, и часть кнопки | `200`; `202` `config_write` |
 
 Клавиша — инстанс типа 1, жест — имя события (`short_press`, `double_press`,
-`long_press_start`…).
+`long_press_start`…). Ручка — инстанс типа 2, её жесты — `turn` и `push_and_turn`; второй есть только
+у DB4B с режимом порта `encoder_with_push_and_key`.
 
 ## Чтение
 
@@ -64,6 +66,8 @@
 | `on_then_off` | `targets`, `level` или `null`, `seconds` |
 | `night` | `targets`, `level` или `null`, `night_level`, `from`, `to` — `"HH:MM"` |
 | `next_scene` | `targets`, `scenes` |
+| `turn_brightness`, `turn_colour` | `targets`; только жесты ручки |
+| `turn_temperature` | `targets`, `from_kelvin`, `to_kelvin` — разные; поворот вправо ведёт к `to_kelvin`; только жесты ручки |
 | `all_off` | — |
 | `commands` | `depends_on` — цель или `null`; `lit`, `dark` — до восьми шагов; `repeats` |
 
@@ -71,6 +75,9 @@
 "adapter_id"}` или `{"scope": "cluster_channel", "id"}`; у действия их не больше восьми. Шаг —
 `command`, `target` и операнд `level`, `scene`, `kelvin` или `rgb`; пауза — `{"command": "pause",
 "pause_ms"}`.
+
+У действия ручки часть кнопки в записи — две половины: `without_controller.action` — поворот вправо,
+его поле `back` — влево; обе или ни одной.
 
 Чужая кнопка с готовыми событиями — ответ `200` с новой строкой. Иначе `202`: одна операция сверяет
 DB4B с копией, даже если писать в неё нечего, пишет запись и доказывает её чтением, готовит событие,
@@ -84,8 +91,8 @@ DB4B с копией, даже если писать в неё нечего, п�
 
 ## Отказы
 
-- `404 instance_not_found`, `404 not_a_key` — инстанса нет или он не кнопка; `400
-  invalid_resource_id` — такого жеста нет;
+- `404 instance_not_found` — инстанса нет; `404 not_a_key`, `404 not_a_knob` — жест клавиши не у
+  кнопки, жест ручки не у ручки; `400 invalid_resource_id` — такого жеста нет;
 - `422 invalid_value`, `message` — путь поля: `action.lit[0].command`,
   `without_controller.action.dark[1].level`;
 - `422 button_record_full`, `message` — `without_controller`: своя часть не поместилась в запись;
@@ -97,4 +104,5 @@ DB4B с копией, даже если писать в неё нечего, п�
   `no_own_action` — такая кнопка осталась бы без единой своей команды;
   `no_controllers_group` — запасной кнопке с действием в записи нужна группа контроллеров, а её
   ещё нет; убрать действие можно и так;
+  `knob_has_no_push` — у этой ручки нет нажатия, о котором знал бы контроллер;
   `redundancy_peer` — адрес парного контроллера.

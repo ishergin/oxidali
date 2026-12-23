@@ -2,6 +2,9 @@ use super::*;
 
 use dali2rust_contracts::msg::{CompactErrorPayload, Dali103KeySaveCommand, Dali103KeySavedEvent};
 
+use dali2rust_domain::key_actions::save::opened_at;
+use dali2rust_domain::key_actions::KeyGesture;
+
 use super::button_settings::{as_events_not_set_up, ButtonJob, Recorded, LOST};
 use super::event_setup::open_key_events;
 use super::publish::count_lost_fact;
@@ -56,10 +59,11 @@ fn settle(
     cmd: &Dali103KeySaveCommand,
     recorded: Option<Recorded>,
 ) {
-    let own = (cmd.opens != 0).then_some((cmd.key.instance_number, cmd.opens));
+    let own = KeyGesture::from_code(cmd.key.gesture)
+        .map_or_else(Vec::new, |gesture| opened_at((cmd.key.instance_number, gesture), cmd.opens));
     let set_up = match recorded {
-        Some(recorded) => recorded.with_events(controller, job, own),
-        None => open_key_events(controller, job, own.as_slice()).map_err(as_events_not_set_up),
+        Some(recorded) => recorded.with_events(controller, job, &own),
+        None => open_key_events(controller, job, &own).map_err(as_events_not_set_up),
     };
     let error = left_undone(job, set_up);
     if !job.publish(Dali103KeySavedEvent { key: cmd.key, error }.into()) {

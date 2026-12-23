@@ -85,7 +85,7 @@ fn group_reading(env: &EvalEnv<'_>, reading: &Reading, adapter: u8, id: u16) -> 
     match reading {
         Reading::GroupAnyOn { .. } => Ok(i64::from(group.any_on)),
         Reading::GroupAllOff { .. } => Ok(i64::from(group.all_off)),
-        _ => Ok(i64::from(group.member_count)),
+        _ => Ok(i64::from(group.members.count_ones())),
     }
 }
 

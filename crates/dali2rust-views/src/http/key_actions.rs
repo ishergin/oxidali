@@ -1,10 +1,9 @@
 use std::io::{self, Write};
 
 use dali2rust_contracts::msg::KeyAddress;
-use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::save::KeyNow;
 use dali2rust_domain::key_actions::standin::Standin;
-use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
+use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb};
 use serde::Serialize;
 
 use super::button_settings::ButtonStandinDto;
@@ -70,6 +69,9 @@ pub enum KeyActionDto {
     NextScene { targets: Vec<KeyTargetDto>, scenes: Vec<u8> },
     AllOff,
     Dim { targets: Vec<KeyTargetDto> },
+    TurnBrightness { targets: Vec<KeyTargetDto> },
+    TurnTemperature { targets: Vec<KeyTargetDto>, from_kelvin: u16, to_kelvin: u16 },
+    TurnColour { targets: Vec<KeyTargetDto> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -114,7 +116,7 @@ const PLAIN_VERBS: [(&str, KeyVerb); 11] = [
 
 impl KeyDto {
     #[must_use]
-    pub fn new(key: &KeyAddress, event: ButtonEvent, now: &KeyNow, rules: Vec<String>) -> Self {
+    pub fn new(key: &KeyAddress, gesture: KeyGesture, now: &KeyNow, rules: Vec<String>) -> Self {
         let without_controller = now.button.as_ref().map(|button| WithoutControllerDto {
             same: now.standin_follows(),
             simpler: now.standin_is_simpler(),
@@ -124,9 +126,9 @@ impl KeyDto {
         });
         Self {
             instance: key.instance_number,
-            gesture: event.name(),
+            gesture: gesture.name(),
             action: now.action.as_ref().map(KeyActionDto::from),
-            events_ready: now.events_are_ready(event),
+            events_ready: now.events_are_ready(gesture),
             without_controller,
             rules,
         }
@@ -158,6 +160,11 @@ impl From<&KeyAction> for KeyActionDto {
             KeyEffect::NextScene { scenes } => Self::NextScene { targets, scenes: scenes.clone() },
             KeyEffect::AllOff => Self::AllOff,
             KeyEffect::Dim => Self::Dim { targets },
+            KeyEffect::TurnBrightness => Self::TurnBrightness { targets },
+            KeyEffect::TurnTemperature { from_kelvin, to_kelvin } => {
+                Self::TurnTemperature { targets, from_kelvin: *from_kelvin, to_kelvin: *to_kelvin }
+            }
+            KeyEffect::TurnColour => Self::TurnColour { targets },
         }
     }
 }
@@ -208,8 +215,8 @@ fn clock(minute: u16) -> String {
 
 pub trait KeyActionsHttpState: Send + Sync {
     fn each_key(&self, adapter_id: u8, short_address: u8, tell: &mut dyn FnMut(KeyDto));
-    fn key(&self, key: &KeyAddress, event: ButtonEvent) -> Option<KeyDetailDto>;
-    fn now(&self, key: &KeyAddress, event: ButtonEvent) -> KeyNow;
+    fn key(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<KeyDetailDto>;
+    fn now(&self, key: &KeyAddress, gesture: KeyGesture) -> KeyNow;
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin>;
 }
 

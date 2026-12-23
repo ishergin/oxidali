@@ -8,10 +8,9 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::dali::db4b::record::RecordError;
 use dali2rust_domain::dali::db4b::settings_chunks;
-use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::save::{KeyPlan, NoPlan};
 use dali2rust_domain::key_actions::standin::Standin;
-use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction};
+use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyGesture};
 use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
 use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
@@ -77,39 +76,39 @@ impl InputDeviceKeysHandler {
             let write = move |out: &mut dyn Write| write_keys(keys.as_ref(), (adapter_id, short_address), out);
             return Ok(HttpResponse::json_stream(200, Box::new(write)));
         }
-        let (key, event) = key_of(&device, params)?;
+        let (key, gesture) = key_of(&device, params)?;
         match self.route {
             InputDeviceKeysRoute::Put => {
                 let body = parse_body_object(body, &WRITABLE, &READ_ONLY)?;
-                let save = parse_key_save(&body, event).map_err(|field| invalid(&field))?;
-                self.save(&device, key, event, save)
+                let save = parse_key_save(&body, gesture).map_err(|field| invalid(&field))?;
+                self.save(&device, key, gesture, save)
             }
             InputDeviceKeysRoute::Delete => {
-                self.save(&device, key, event, KeySave { action: None, without_controller: WithoutController::Same })
+                self.save(&device, key, gesture, KeySave { action: None, without_controller: WithoutController::Same })
             }
-            _ => self.shown(&key, event),
+            _ => self.shown(&key, gesture),
         }
     }
 
-    fn shown(&self, key: &KeyAddress, event: ButtonEvent) -> Answer {
-        self.keys.key(key, event).map(json_stream_dto).ok_or_else(|| json_err(404, "instance_not_found"))
+    fn shown(&self, key: &KeyAddress, gesture: KeyGesture) -> Answer {
+        self.keys.key(key, gesture).map(json_stream_dto).ok_or_else(|| json_err(404, "instance_not_found"))
     }
 
     #[inline(never)]
-    fn save(&self, device: &InputDeviceDto, key: KeyAddress, event: ButtonEvent, save: KeySave) -> Answer {
+    fn save(&self, device: &InputDeviceDto, key: KeyAddress, gesture: KeyGesture, save: KeySave) -> Answer {
         if device.redundancy_peer {
             return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
         }
-        let planned = self.plan(device, &key, event, &save)?;
+        let planned = self.plan(device, &key, gesture, &save)?;
         let corr = self.bus.correlation.next_id();
-        self.carry_out(corr, key, event, save.action.as_ref(), &planned).inspect_err(|_| self.release(corr, &key))
+        self.carry_out(corr, key, gesture, save.action.as_ref(), &planned).inspect_err(|_| self.release(corr, &key))
     }
 
-    fn carry_out(&self, corr: u64, key: KeyAddress, event: ButtonEvent, action: Option<&KeyAction>, planned: &Planned) -> Answer {
+    fn carry_out(&self, corr: u64, key: KeyAddress, gesture: KeyGesture, action: Option<&KeyAction>, planned: &Planned) -> Answer {
         let plan = &planned.plan;
         self.hold(corr, key, action, planned)?;
         if !plan.needs_the_button() {
-            return self.shown(&key, event);
+            return self.shown(&key, gesture);
         }
         let operation = format!("inp-key-{}-{}-{}", key.registry_adapter_id, key.short_address, key.instance_number);
         let operation = OperationKey::of(&operation, corr);
@@ -119,8 +118,8 @@ impl InputDeviceKeysHandler {
     }
 
     #[inline(never)]
-    fn plan(&self, device: &InputDeviceDto, key: &KeyAddress, event: ButtonEvent, save: &KeySave) -> Result<Planned, HttpResponse> {
-        let now = self.keys.now(key, event);
+    fn plan(&self, device: &InputDeviceDto, key: &KeyAddress, gesture: KeyGesture, save: &KeySave) -> Result<Planned, HttpResponse> {
+        let now = self.keys.now(key, gesture);
         if now.button.is_none() {
             if device.summary.product.is_some() {
                 return Err(json_err_with_message(409, "conflict", "settings_not_read"));
@@ -144,7 +143,7 @@ impl InputDeviceKeysHandler {
                 WithoutController::AsItWas => !now.standin_follows(),
                 WithoutController::Same => false,
             };
-        let plan = now.plan((key.instance_number, event), save.action.as_ref(), standin.as_ref()).map_err(no_place)?;
+        let plan = now.plan((key.instance_number, gesture), save.action.as_ref(), standin.as_ref()).map_err(no_place)?;
         Ok(Planned { plan, own_standin })
     }
 
@@ -207,20 +206,18 @@ impl InputDeviceKeysHandler {
     }
 }
 
-fn key_of(device: &InputDeviceDto, params: &PathParams) -> Result<(KeyAddress, ButtonEvent), HttpResponse> {
+fn key_of(device: &InputDeviceDto, params: &PathParams) -> Result<(KeyAddress, KeyGesture), HttpResponse> {
     let invalid_path = || json_err(400, "invalid_resource_id");
     let instance_number = params.get("instance_number").and_then(|text| text.parse::<u8>().ok()).ok_or_else(invalid_path)?;
-    let named = |event: &ButtonEvent| params.get("gesture").is_some_and(|gesture| gesture == event.name());
-    let event = ButtonEvent::ALL.into_iter().find(named).ok_or_else(invalid_path)?;
+    let gesture = params.get("gesture").and_then(|name| KeyGesture::from_name(name)).ok_or_else(invalid_path)?;
     let mut instances = device.instances.iter();
     let instance = instances.find(|instance| instance.instance_number == instance_number);
     let instance = instance.ok_or_else(|| json_err(404, "instance_not_found"))?;
-    if instance.instance_type != Some(instance_type::PUSH_BUTTON) {
-        return Err(json_err(404, "not_a_key"));
+    if instance.instance_type != Some(gesture.instance_type()) {
+        return Err(json_err(404, if gesture.is_a_turn() { "not_a_knob" } else { "not_a_key" }));
     }
     let (registry_adapter_id, short_address) = (device.summary.adapter_id, device.summary.short_address);
-    let gesture = u8::try_from(event.code()).unwrap_or(u8::MAX);
-    Ok((KeyAddress { registry_adapter_id, short_address, instance_number, gesture }, event))
+    Ok((KeyAddress { registry_adapter_id, short_address, instance_number, gesture: gesture.code() }, gesture))
 }
 
 fn invalid(field: &str) -> HttpResponse {
@@ -231,6 +228,7 @@ fn no_place(error: NoPlan) -> HttpResponse {
     match error {
         NoPlan::Mode(refused) => no_mode(refused),
         NoPlan::ButtonActsItself => json_err_with_message(409, "conflict", "button_acts_itself"),
+        NoPlan::NoPush => json_err_with_message(409, "conflict", "knob_has_no_push"),
         NoPlan::Record(RecordError::Full) => json_err_with_message(422, "button_record_full", "without_controller"),
         _ => invalid("without_controller"),
     }

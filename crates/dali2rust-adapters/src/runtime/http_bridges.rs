@@ -1265,7 +1265,8 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto> {
         let presence = self.store.button_presence(adapter_id, short_address)?;
         let button = self.store.input_device_button(adapter_id, short_address)?;
-        Some(InputButtonDto::new(&button, presence))
+        let changed_elsewhere = self.store.button_changed_elsewhere(adapter_id, short_address);
+        Some(InputButtonDto { changed_elsewhere, ..InputButtonDto::new(&button, presence) })
     }
 
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {
@@ -1363,10 +1364,9 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
 }
 
 use dali2rust_contracts::msg::KeyAddress;
-use dali2rust_domain::dali::dev103::ButtonEvent;
-use dali2rust_domain::key_actions::save::{ButtonNow, KeyEvents, KeyNow};
+use dali2rust_domain::key_actions::save::{push_of, ButtonNow, KeyEvents, KeyNow};
 use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
-use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort};
+use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyGesture};
 use dali2rust_registry_runtime::InstanceView;
 use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
@@ -1388,14 +1388,14 @@ impl KeyActionsBridge {
     fn instances(&self, adapter_id: u8, short_address: u8) -> Vec<InstanceView> {
         let detail = self.store.input_device_detail(adapter_id, short_address);
         let instances = detail.map(|detail| detail.instances).unwrap_or_default();
-        instances.into_iter().filter(|instance| instance.instance_type == Some(instance_type::PUSH_BUTTON)).collect()
+        instances.into_iter().filter(|instance| instance.instance_type.is_some_and(KeyGesture::is_made_at)).collect()
     }
 
-    fn button(&self, key: &KeyAddress, event: ButtonEvent, action: Option<&KeyAction>) -> Option<ButtonNow> {
+    fn button(&self, key: &KeyAddress, gesture: KeyGesture, action: Option<&KeyAction>) -> Option<ButtonNow> {
         let (adapter_id, short_address) = key.device();
         let copy = self.store.input_device_button_settings(adapter_id, short_address)?;
         let presence = self.store.button_presence(adapter_id, short_address)?;
-        let standin = standin_in(&copy.settings, key.instance_number, event);
+        let standin = standin_in(&copy.settings, key.instance_number, gesture);
         let lost = |target| self.store.wire_target(adapter_id, target).is_none();
         let unknown = |target| !self.store.has_a_lamp_for(adapter_id, target);
         Some(ButtonNow {
@@ -1410,31 +1410,39 @@ impl KeyActionsBridge {
         })
     }
 
-    fn now_of(&self, key: &KeyAddress, event: ButtonEvent, instance: Option<&InstanceView>) -> KeyNow {
+    fn now_of(&self, key: &KeyAddress, gesture: KeyGesture, instances: &[InstanceView]) -> KeyNow {
+        let events_at = |number: u8| instances.iter().find(|at| at.instance_number == number).map(events_of).unwrap_or_default();
         let row = self.store.key_row(key);
         let own_standin = row.as_ref().is_some_and(|row| row.own_standin);
         let action = row.map(|row| row.action);
-        let button = self.button(key, event, action.as_ref());
-        KeyNow { events: instance.map(events_of).unwrap_or_default(), button, own_standin, action }
+        let button = self.button(key, gesture, action.as_ref());
+        let push_events = if gesture.is_a_turn() { events_at(push_of(key.instance_number)) } else { KeyEvents::default() };
+        KeyNow { events: events_at(key.instance_number), push_events, button, own_standin, action }
     }
 
-    fn row(&self, key: &KeyAddress, event: ButtonEvent, instance: &InstanceView) -> KeyDto {
+    fn row(&self, key: &KeyAddress, gesture: KeyGesture, (instance, all): (&InstanceView, &[InstanceView])) -> KeyDto {
         let source = KeySource {
             key: input_of(key),
             instance_groups: instance.instance_groups.map(|group| group.value.flatten()),
             own_node: Some(self.store.cluster_settings_view().node_number),
         };
-        let rules = self.rules.rules_started_by(&source, event);
-        KeyDto::new(key, event, &self.now_of(key, event, Some(instance)), rules)
+        let rules = self.rules.rules_started_by(&source, gesture);
+        KeyDto::new(key, gesture, &self.now_of(key, gesture, all), rules)
     }
 
-    fn rule_text(&self, key: &KeyAddress, event: ButtonEvent) -> Option<String> {
+    fn has_push(&self, adapter_id: u8, short_address: u8) -> bool {
+        let copy = self.store.input_device_button_settings(adapter_id, short_address);
+        copy.is_some_and(|copy| copy.settings.port_mode().has_push())
+    }
+
+    fn rule_text(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<String> {
         let action = self.store.key_action(key)?;
-        text_of(key, event, &action, self.store.adapter_count())
+        text_of(key, gesture, &action, self.store.adapter_count())
     }
 }
 
-fn text_of(key: &KeyAddress, event: ButtonEvent, action: &KeyAction, adapter_count: u8) -> Option<String> {
+fn text_of(key: &KeyAddress, gesture: KeyGesture, action: &KeyAction, adapter_count: u8) -> Option<String> {
+    let event = gesture.button()?;
     let KeyAddress { short_address, instance_number, .. } = *key;
     let name = format!("key s{short_address}-i{instance_number} {}", event.name());
     let adapters: Vec<u8> = (0..adapter_count).collect();
@@ -1444,24 +1452,29 @@ fn text_of(key: &KeyAddress, event: ButtonEvent, action: &KeyAction, adapter_cou
 
 impl KeyActionsHttpState for KeyActionsBridge {
     fn each_key(&self, adapter_id: u8, short_address: u8, tell: &mut dyn FnMut(KeyDto)) {
-        for instance in self.instances(adapter_id, short_address) {
-            for event in ButtonEvent::ALL {
-                tell(self.row(&address(adapter_id, short_address, instance.instance_number, event), event, &instance));
+        let instances = self.instances(adapter_id, short_address);
+        let has_push = self.has_push(adapter_id, short_address);
+        for instance in &instances {
+            let made = |gesture: &KeyGesture| {
+                instance.instance_type == Some(gesture.instance_type()) && (has_push || *gesture != KeyGesture::PushAndTurn)
+            };
+            for gesture in KeyGesture::all().filter(made) {
+                let key = address(adapter_id, short_address, instance.instance_number, gesture);
+                tell(self.row(&key, gesture, (instance, &instances)));
             }
         }
     }
 
-    fn key(&self, key: &KeyAddress, event: ButtonEvent) -> Option<KeyDetailDto> {
+    fn key(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<KeyDetailDto> {
         let (adapter_id, short_address) = key.device();
         let instances = self.instances(adapter_id, short_address);
         let instance = instances.iter().find(|instance| instance.instance_number == key.instance_number)?;
-        Some(KeyDetailDto { key: self.row(key, event, instance), rule_text: self.rule_text(key, event) })
+        Some(KeyDetailDto { key: self.row(key, gesture, (instance, &instances)), rule_text: self.rule_text(key, gesture) })
     }
 
-    fn now(&self, key: &KeyAddress, event: ButtonEvent) -> KeyNow {
+    fn now(&self, key: &KeyAddress, gesture: KeyGesture) -> KeyNow {
         let (adapter_id, short_address) = key.device();
-        let instances = self.instances(adapter_id, short_address);
-        self.now_of(key, event, instances.iter().find(|instance| instance.instance_number == key.instance_number))
+        self.now_of(key, gesture, &self.instances(adapter_id, short_address))
     }
 
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin> {
@@ -1469,9 +1482,8 @@ impl KeyActionsHttpState for KeyActionsBridge {
     }
 }
 
-fn address(registry_adapter_id: u8, short_address: u8, instance_number: u8, event: ButtonEvent) -> KeyAddress {
-    let gesture = u8::try_from(event.code()).unwrap_or(u8::MAX);
-    KeyAddress { registry_adapter_id, short_address, instance_number, gesture }
+fn address(registry_adapter_id: u8, short_address: u8, instance_number: u8, gesture: KeyGesture) -> KeyAddress {
+    KeyAddress { registry_adapter_id, short_address, instance_number, gesture: gesture.code() }
 }
 
 const fn input_of(key: &KeyAddress) -> InputRef {
@@ -1644,7 +1656,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 id: row.id,
                 any_on: row.any_on,
                 all_off: row.all_off(),
-                member_count: row.member_count,
+                members: row.members,
                 power_known: row.power_known,
             })
             .collect()
@@ -1677,6 +1689,9 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 light: row.light,
                 position: row.position,
                 last_event_age_ms: row.last_event_age_ms,
+                counts_detents: row.counts_detents,
+                has_push: row.has_push,
+                is_absent: row.is_absent,
             })
             .collect()
     }
@@ -2724,9 +2739,9 @@ mod tests {
 
     #[test]
     fn leaving_home_has_a_rule_only_where_one_line_is_all_there_is() {
-        let key = super::address(0, SHORT, 1, ButtonEvent::ShortPress);
+        let key = super::address(0, SHORT, 1, ButtonEvent::ShortPress.into());
         let leaving = KeyAction { targets: Vec::new(), effect: KeyEffect::AllOff };
-        let text = |adapters| super::text_of(&key, ButtonEvent::ShortPress, &leaving, adapters);
+        let text = |adapters| super::text_of(&key, ButtonEvent::ShortPress.into(), &leaving, adapters);
         assert!(text(1).is_some_and(|text| text.contains("broadcast.off()")), "{:?}", text(1));
         assert_eq!(text(2), None, "a rule cannot name the second line, and half of the action is another action");
     }

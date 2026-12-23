@@ -36,6 +36,7 @@ fn ending(key: DeviceKey, settings: &Settings, generation: u16) -> Dali103Button
         generation,
         checksum: crc16(settings.bytes()),
         chunk_count: SETTINGS_CHUNKS,
+        written_here: false,
     }
 }
 
@@ -74,6 +75,30 @@ fn an_unchanged_record_only_moves_the_time_it_was_read() {
     assert!(!read(&store, OLD, &settings, 9, 3 * NOW_MS));
     assert_eq!(copy_at(&store, OLD).map(|copy| copy.read_at_ms), Some(3 * NOW_MS));
     assert!(!store.dirty.take_buttons_dirty(), "a repeated reading writes no flash");
+}
+
+#[test]
+fn a_record_another_tool_wrote_is_marked_until_this_controller_writes_over_it() {
+    let store = store_with_a_button(OLD);
+    let marked = || store.button_changed_elsewhere(OLD.0, OLD.1);
+    let writes = |settings: &Settings, generation| {
+        settings_chunks(settings).for_each(|(index, chunk)| store.stage_button_settings(READING, OLD, index, &chunk));
+        let ours = Dali103ButtonSettingsReadEvent { written_here: true, ..ending(OLD, settings, generation) };
+        assert!(store.apply_button_settings(READING, &ours, NOW_MS));
+    };
+    read(&store, OLD, &record(1), 9, NOW_MS);
+    assert!(!marked(), "the first reading has nothing to differ from");
+    read(&store, OLD, &record(1), 9, NOW_MS);
+    assert!(!marked(), "read again and the same");
+    writes(&record(2), 10);
+    assert!(!marked(), "written here");
+    read(&store, OLD, &record(3), 11, NOW_MS);
+    assert!(marked());
+    read(&store, OLD, &record(3), 11, NOW_MS);
+    store.apply_button_read(OLD, Some(button(8)));
+    assert!(marked(), "neither another reading nor a scan forgets it");
+    writes(&record(2), 12);
+    assert!(!marked());
 }
 
 #[test]

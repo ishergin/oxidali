@@ -1,9 +1,9 @@
 use dali2rust_button_record::step::LEVEL_MAX;
 use dali2rust_button_record::{
-    Action, Condition, Gesture, NewAction, RecordError, Settings, SettingsWriter, Source, Step, Target,
+    Action, Condition, Gesture, NewAction, RecordError, Settings, SettingsWriter, Source, Step, Target, Turn,
 };
 
-use super::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS};
+use super::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS};
 use crate::dali::dev103::ButtonEvent;
 
 const LIT_AND_COLOURED: usize = 2;
@@ -15,22 +15,51 @@ pub struct Standin {
     pub condition: Condition,
     pub lit: Vec<Step>,
     pub dark: Vec<Step>,
+    pub back: Option<Box<Standin>>,
 }
 
 impl Standin {
+    #[must_use]
+    pub fn always(lit: Vec<Step>) -> Self {
+        Self { repeats: false, condition: Condition::Always, lit, dark: Vec::new(), back: None }
+    }
+
     pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
-        let asked = match self.condition {
+        let asked = |half: &Self| match half.condition {
             Condition::Lamp(target) => Some(target),
             Condition::Always | Condition::Remembered => None,
         };
-        asked.into_iter().chain(self.lit.iter().chain(&self.dark).filter_map(Step::target))
+        self.halves().flat_map(move |half| asked(half).into_iter().chain(half.steps().filter_map(Step::target)))
+    }
+
+    pub fn steps(&self) -> impl Iterator<Item = &Step> + '_ {
+        self.lit.iter().chain(&self.dark)
+    }
+
+    fn halves(&self) -> impl Iterator<Item = &Self> + '_ {
+        std::iter::once(self).chain(self.back.as_deref())
+    }
+
+    fn half(&self, forward: bool) -> Option<&Self> {
+        if forward {
+            return Some(self).filter(|_| self.back.is_none() || self.steps().next().is_some());
+        }
+        self.back.as_deref()
+    }
+
+    fn of_both(forward: Option<Self>, back: Option<Self>) -> Option<Self> {
+        let back = back.map(Box::new);
+        match forward {
+            Some(forward) => Some(Self { back, ..forward }),
+            None => back.map(|back| Self { back: Some(back), ..Self::always(Vec::new()) }),
+        }
     }
 }
 
 impl From<&Action<'_>> for Standin {
     fn from(action: &Action<'_>) -> Self {
         let dark = if action.condition == Condition::Always { Vec::new() } else { action.steps(false).collect() };
-        Self { repeats: action.repeats, condition: action.condition, lit: action.steps(true).collect(), dark }
+        Self { repeats: action.repeats, condition: action.condition, lit: action.steps(true).collect(), dark, back: None }
     }
 }
 
@@ -80,12 +109,12 @@ impl Plan<'_> {
     }
 
     fn always(&self, verbs: &[KeyVerb]) -> Standin {
-        Standin { repeats: false, condition: Condition::Always, lit: self.each(verbs), dark: Vec::new() }
+        Standin::always(self.each(verbs))
     }
 
     fn asking_the_first(&self, lit: Vec<Step>, dark: Vec<Step>) -> Option<Standin> {
         let condition = Condition::Lamp(*self.targets.first()?);
-        Some(Standin { repeats: false, condition, lit, dark })
+        Some(Standin { condition, dark, ..Standin::always(lit) })
     }
 
     fn toggle(&self, level: Option<u8>) -> Option<Standin> {
@@ -111,7 +140,7 @@ impl Plan<'_> {
             Some(asked) => (self.resolve)(asked).map_or(Condition::Remembered, Condition::Lamp),
         };
         let (lit, dark) = (self.list(&commands.lit), self.list(&commands.dark));
-        Standin { repeats: commands.repeats, condition, lit, dark }
+        Standin { repeats: commands.repeats, condition, lit, dark, back: None }
     }
 
     fn standin(&self, effect: &KeyEffect) -> Option<Standin> {
@@ -132,6 +161,7 @@ impl Plan<'_> {
             KeyEffect::Colour { rgb, level } => Some(with(KeyVerb::Colour(*rgb), *level)),
             KeyEffect::Commands(commands) => Some(self.commands(commands)),
             KeyEffect::Dim => self.dim(),
+            KeyEffect::TurnBrightness | KeyEffect::TurnTemperature { .. } | KeyEffect::TurnColour => self.turn(effect),
         }
     }
 }
@@ -149,7 +179,7 @@ pub fn standin_of(action: &KeyAction, resolve: &dyn Fn(KeyTarget) -> Option<Targ
         action.targets.iter().filter_map(|target| resolve(*target)).collect()
     };
     let standin = Plan { targets, resolve }.standin(&action.effect)?;
-    let acts = standin.lit.iter().chain(&standin.dark).any(|step| step.target().is_some());
+    let acts = standin.steps().any(|step| step.target().is_some());
     acts.then_some(standin)
 }
 
@@ -158,50 +188,66 @@ pub fn does_the_same(effect: &KeyEffect, standin: &Standin) -> bool {
     let coloured = |step: &Step| matches!(step, Step::Temperature(..) | Step::Colour(..));
     match effect {
         KeyEffect::OnThenOff { .. } | KeyEffect::Night { .. } | KeyEffect::NextScene { .. } | KeyEffect::AllOff => false,
+        KeyEffect::TurnTemperature { .. } => false,
         KeyEffect::Temperature { .. } | KeyEffect::Colour { .. } => standin.lit.iter().any(coloured),
         _ => true,
     }
 }
 
 #[must_use]
-pub fn standin_in(settings: &Settings, instance: u8, event: ButtonEvent) -> Option<Standin> {
-    let mut held = settings.actions().map(|(_, held)| held);
-    let held = held.find(|held| (held.instance, held.source) == (instance, source_of(event)))?;
-    Some(Standin::from(&held))
+pub fn standin_in(settings: &Settings, instance: u8, gesture: KeyGesture) -> Option<Standin> {
+    let held = |source: Source| {
+        let mut held = settings.actions().map(|(_, held)| held);
+        held.find(|held| (held.instance, held.source) == (instance, source)).map(|held| Standin::from(&held))
+    };
+    let (forward, back) = sources_of(gesture);
+    Standin::of_both(held(forward), back.and_then(held))
 }
 
 pub fn with_standin(
     settings: &Settings,
     controllers_group: Option<u8>,
-    key: (u8, ButtonEvent),
+    (instance, gesture): (u8, KeyGesture),
     standin: Option<&Standin>,
 ) -> Result<Settings, RecordError> {
-    let source = source_of(key.1);
+    let (forward, back) = sources_of(gesture);
     let mut writer = SettingsWriter::new(settings.port_mode())
         .indicators(settings.indicators_fitted())
         .controllers_group(controllers_group)
         .encoder(settings.encoder_reversed(), settings.transitions_per_detent());
-    let mut wanted = standin;
+    let half = |source| standin.and_then(|standin| standin.half(source == forward));
+    let mut waiting: Vec<Source> = std::iter::once(forward).chain(back).collect();
     for (_, held) in settings.actions() {
-        if (held.instance, held.source) != (key.0, source) {
+        let asked = waiting.iter().position(|source| (held.instance, held.source) == (instance, *source));
+        let Some(asked) = asked else {
             put(&mut writer, held.instance, held.source, &Standin::from(&held))?;
-        } else if let Some(standin) = wanted.take() {
-            put(&mut writer, key.0, source, standin)?;
-        }
+            continue;
+        };
+        waiting.remove(asked);
+        half(held.source).map_or(Ok(()), |half| put(&mut writer, instance, held.source, half))?;
     }
-    if let Some(standin) = wanted {
-        put(&mut writer, key.0, source, standin)?;
+    for source in waiting {
+        half(source).map_or(Ok(()), |half| put(&mut writer, instance, source, half))?;
     }
     writer.finish()
 }
 
 fn put(writer: &mut SettingsWriter, instance: u8, source: Source, standin: &Standin) -> Result<(), RecordError> {
-    let Standin { repeats, condition, ref lit, ref dark } = *standin;
+    let Standin { repeats, condition, ref lit, ref dark, .. } = *standin;
     writer.action(&NewAction { instance, source, repeats, condition, lit, dark })
 }
 
-#[must_use]
-pub fn source_of(event: ButtonEvent) -> Source {
+pub(super) const fn sources_of(gesture: KeyGesture) -> (Source, Option<Source>) {
+    match gesture {
+        KeyGesture::Button(event) => (source_of(event), None),
+        KeyGesture::Turn => (Source::Knob(Turn::Clockwise), Some(Source::Knob(Turn::CounterClockwise))),
+        KeyGesture::PushAndTurn => {
+            (Source::Knob(Turn::PressedClockwise), Some(Source::Knob(Turn::PressedCounterClockwise)))
+        }
+    }
+}
+
+const fn source_of(event: ButtonEvent) -> Source {
     Source::Key(match event {
         ButtonEvent::Release => Gesture::Released,
         ButtonEvent::Press => Gesture::Pressed,
@@ -216,23 +262,29 @@ pub fn source_of(event: ButtonEvent) -> Source {
 }
 
 #[must_use]
-pub fn event_of(source: Source) -> Option<ButtonEvent> {
-    ButtonEvent::ALL.into_iter().find(|event| source_of(*event) == source)
+pub fn gesture_of(source: Source) -> Option<KeyGesture> {
+    KeyGesture::all().find(|gesture| {
+        let (forward, back) = sources_of(*gesture);
+        forward == source || back == Some(source)
+    })
 }
 
 pub type Adopted<'a> = &'a dyn Fn(Target) -> Option<KeyTarget>;
 
 #[must_use]
-pub fn adopted(standin: &Standin, event: ButtonEvent, place: Adopted<'_>) -> Option<KeyAction> {
+pub fn adopted(standin: &Standin, gesture: KeyGesture, place: Adopted<'_>) -> Option<KeyAction> {
+    if gesture.is_a_turn() {
+        return turn::adopted_turn(standin, place);
+    }
     let simple = simple_deed(standin).and_then(|effect| {
         let targets: Option<Vec<KeyTarget>> = standin.lit.iter().map(|step| place(step.target()?)).collect();
         Some(KeyAction { targets: targets?, effect })
     });
     let same = |action: &KeyAction| {
         let back = |target: KeyTarget| standin.lit.iter().filter_map(Step::target).find(|at| place(*at) == Some(target));
-        action.check(event).is_ok() && standin_of(action, &back).as_ref() == Some(standin)
+        action.check(gesture).is_ok() && standin_of(action, &back).as_ref() == Some(standin)
     };
-    simple.filter(same).or_else(|| adopted_list(standin, place).filter(|action| action.check(event).is_ok()))
+    simple.filter(same).or_else(|| adopted_list(standin, place).filter(|action| action.check(gesture).is_ok()))
 }
 
 fn simple_deed(standin: &Standin) -> Option<KeyEffect> {
@@ -300,3 +352,5 @@ fn plain_verb(step: Step) -> Option<KeyVerb> {
     let target = step.target()?;
     PLAIN.into_iter().find(|verb| step_of(target, *verb) == step)
 }
+
+mod turn;

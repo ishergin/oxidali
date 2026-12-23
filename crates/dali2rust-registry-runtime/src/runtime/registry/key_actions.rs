@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 use dali2rust_contracts::msg::{
     ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, OPERATION_TTL_MS,
 };
-use dali2rust_domain::dali::db4b::record::Target;
+use dali2rust_domain::dali::db4b::record::{PortMode, Target};
 use dali2rust_domain::dali::db4b::{ButtonSerial, Settings};
-use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent, MAX_INSTANCE_INDEX};
-use dali2rust_domain::key_actions::save::{event_bits, KeyEvents, ListeningKey};
-use dali2rust_domain::key_actions::standin::{adopted, event_of, standin_in, standin_of, Standin};
-use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyTarget, MAX_KEY_ACTIONS};
+use dali2rust_domain::dali::dev103::MAX_INSTANCE_INDEX;
+use dali2rust_domain::key_actions::save::{ask, opened_at, opens, KeyEvents, ListeningKey};
+use dali2rust_domain::key_actions::standin::{adopted, gesture_of, standin_in, standin_of, Standin};
+use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyGesture, KeyTarget, MAX_KEY_ACTIONS};
 use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::StoreError;
 
@@ -98,8 +98,7 @@ fn is_possible(key: &KeyAddress, action: &KeyAction) -> bool {
     let addressed = key.registry_adapter_id < MAX_ADAPTERS
         && key.short_address <= LAST_SHORT_ADDRESS
         && key.instance_number <= MAX_INSTANCE_INDEX;
-    let event = ButtonEvent::ALL.into_iter().find(|event| event.code() == u16::from(key.gesture));
-    addressed && event.is_some_and(|event| action.check(event).is_ok())
+    addressed && KeyGesture::from_code(key.gesture).is_some_and(|gesture| action.check(gesture).is_ok())
 }
 
 fn moved_to(rows: Rows, (registry_adapter_id, short_address): DeviceKey) -> impl Iterator<Item = (KeyAddress, KeyRow)> {
@@ -227,6 +226,19 @@ fn lamps_place(inner: &Inner, adapter_id: u8, target: Target) -> Option<KeyTarge
 }
 
 impl Inner {
+    fn events_asked_of(&self, device: DeviceKey) -> Vec<(u8, u8)> {
+        let has_push = self.port_mode_of(device).is_some_and(PortMode::has_push);
+        let mut asked = Vec::new();
+        for (key, row) in self.key_actions.held.iter().filter(|(key, _)| key.device() == device) {
+            let Some(gesture) = KeyGesture::from_code(key.gesture) else { continue };
+            let opens = opens(gesture, row.action.repeats(), has_push);
+            for (instance, bits) in opened_at((key.instance_number, gesture), opens) {
+                ask(&mut asked, instance, bits);
+            }
+        }
+        asked
+    }
+
     pub(crate) fn note_key_actions(&mut self) {
         self.key_actions.revision = self.key_actions.revision.wrapping_add(1);
     }
@@ -236,11 +248,13 @@ impl Inner {
         let place = |target| lamps_place(self, registry_adapter_id, target);
         let mut rows = Rows::new();
         for (_, held) in settings.actions() {
-            let Some(event) = event_of(held.source) else { continue };
-            let gesture = event.code() as u8;
-            let key = KeyAddress { registry_adapter_id, short_address, instance_number: held.instance, gesture };
-            let standin = Standin::from(&held);
-            let Some(action) = adopted(&standin, event, &place) else {
+            let Some(gesture) = gesture_of(held.source) else { continue };
+            let (instance_number, code) = (held.instance, gesture.code());
+            let key = KeyAddress { registry_adapter_id, short_address, instance_number, gesture: code };
+            let Some(standin) = standin_in(settings, instance_number, gesture).filter(|_| !rows.contains_key(&key)) else {
+                continue;
+            };
+            let Some(action) = adopted(&standin, gesture, &place) else {
                 log::warn!("registry: what {key:?} does by itself has no action here, its button keeps it");
                 continue;
             };
@@ -261,8 +275,8 @@ impl Inner {
     pub(crate) fn note_what_the_button_changed(&mut self, device: DeviceKey, before: &Settings, now: &Settings) -> bool {
         let mut own = Vec::new();
         for (key, row) in self.key_actions.held.iter().filter(|(key, _)| key.device() == device) {
-            let event = ButtonEvent::ALL.into_iter().find(|event| event.code() == u16::from(key.gesture));
-            let part = |settings| event.and_then(|event| standin_in(settings, key.instance_number, event));
+            let gesture = KeyGesture::from_code(key.gesture);
+            let part = |settings| gesture.and_then(|gesture| standin_in(settings, key.instance_number, gesture));
             let held = part(now);
             if part(before) != held {
                 let action = self.key_actions.awaited_action(key, row);
@@ -363,14 +377,9 @@ impl RegistryStore {
     pub(crate) fn keys_that_listen(&self, device: DeviceKey) -> Vec<ListeningKey> {
         let inner = self.read_inner();
         let Some(held) = inner.input_devices.get(&device) else { return Vec::new() };
-        let keys = held.instances.iter().filter(|instance| instance.instance_type == Some(instance_type::PUSH_BUTTON));
-        let asked = |number: u8| {
-            let rows = inner.key_actions.held.iter().filter(|(key, _)| key.device() == device && key.instance_number == number);
-            rows.fold(0, |bits, (key, row)| {
-                let event = ButtonEvent::ALL.into_iter().find(|event| event.code() == u16::from(key.gesture));
-                bits | event.map_or(0, |event| event_bits(event, row.action.repeats()))
-            })
-        };
+        let keys = held.instances.iter().filter(|instance| instance.instance_type.is_some_and(KeyGesture::is_made_at));
+        let events = inner.events_asked_of(device);
+        let asked = |number: u8| events.iter().find(|(at, _)| *at == number).map_or(0, |(_, bits)| *bits);
         keys.map(|instance| ListeningKey {
             instance_number: instance.instance_number,
             asked: asked(instance.instance_number),

@@ -7,6 +7,7 @@ mod eval;
 mod exec;
 mod group_read;
 mod input;
+mod knob;
 mod matching;
 mod outcome;
 mod state;
@@ -17,6 +18,7 @@ mod world;
 pub(crate) use cluster_match::hears;
 pub use counters::EngineCountersSnapshot;
 pub use input::{EngineInput, InputEventKind};
+pub use knob::KnobAction;
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 pub use watch::ClusterWatch;
 pub use state::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
@@ -27,10 +29,12 @@ pub use world::{
 
 use dali2rust_rules_model::{is_reserved_name, InputRef, Rule, RuleSet, TriggerKind};
 
-use activate::{activate, Mode};
+use activate::{activate, note_effects, Mode};
 use counters::{bump, EngineCounters, EngineGauges};
 use exec::ExecEnv;
 use input::EngineInput as In;
+use knob::Knobs;
+pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
 use state::{ChainKey, EventCtx, Volatile};
 
 pub struct Engine {
@@ -39,6 +43,7 @@ pub struct Engine {
     enabled: Vec<bool>,
     vol: Volatile,
     counters: EngineCounters,
+    knobs: Knobs,
     now_ms: u64,
 }
 
@@ -51,6 +56,7 @@ impl Engine {
             enabled: Vec::new(),
             vol: Volatile::default(),
             counters: EngineCounters::default(),
+            knobs: Knobs::default(),
             now_ms,
         }
     }
@@ -78,6 +84,10 @@ impl Engine {
         self.vol.timers.retain(|timer| stays(&timer.name));
         self.enabled.truncate(self.document.unwrap_or(0));
         self.install(set, keys, now_ms);
+    }
+
+    pub fn set_knobs(&mut self, actions: Vec<KnobAction>) {
+        self.knobs.set(actions);
     }
 
     fn take_parts(&mut self) -> (Option<RuleSet>, Vec<Rule>) {
@@ -114,7 +124,7 @@ impl Engine {
         self.now_ms = world.now_ms;
         self.vol.prune_chain(world.now_ms);
         cluster_chain::seed_from_hint(&mut self.vol, world, &input);
-        let mut out = Vec::new();
+        let mut out = self.turn_the_knobs(&input, world);
         let Some(rules) = self.rules.take() else {
             return out;
         };
@@ -131,14 +141,36 @@ impl Engine {
         out
     }
 
+    fn turn_the_knobs(&mut self, input: &EngineInput<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
+        let out = self.knobs.handle(input, world);
+        for outcome in &out {
+            bump(&mut self.counters.activations_total);
+            let done = (outcome.effects.as_slice(), outcome.partial);
+            note_effects((&mut self.vol, &mut self.counters), world, done, outcome.depth);
+        }
+        out
+    }
+
+    pub fn published(&mut self, outcome: &ActivationOutcome, refused: &[usize], world: &WorldSnapshot) {
+        self.knobs.published(outcome, refused, world);
+    }
+
+    pub fn recentre_refused(&mut self, knob: InputRef, now_ms: u64) {
+        self.knobs.recentre_refused(knob, now_ms);
+    }
+
+    pub fn recentre_taken(&mut self, knob: InputRef, now_ms: u64) {
+        self.knobs.recentre_taken(knob, now_ms);
+    }
+
     #[must_use]
     pub fn reads_the_world(&self, input: &EngineInput<'_>) -> bool {
-        self.rules.is_some() || cluster_chain::seeds_a_hint(input)
+        self.rules.is_some() || !self.knobs.is_empty() || cluster_chain::seeds_a_hint(input)
     }
 
     #[must_use]
     pub fn reads_the_view(&self, input: &EngineInput<'_>, world: &WorldSnapshot) -> bool {
-        if cluster_chain::seeds_a_hint(input) {
+        if cluster_chain::seeds_a_hint(input) || self.knobs.act_on(input, world.now_ms) {
             return true;
         }
         let Some(rules) = self.rules.as_ref() else {
@@ -153,7 +185,8 @@ impl Engine {
 
     #[must_use]
     pub fn next_deadline_ms(&self) -> Option<u64> {
-        wheel::next_deadline(&self.vol, self.rules.as_ref(), &self.enabled, self.now_ms)
+        let of_the_rules = wheel::next_deadline(&self.vol, self.rules.as_ref(), &self.enabled, self.now_ms);
+        [of_the_rules, self.knobs.next_deadline_ms()].into_iter().flatten().min()
     }
 
     #[must_use]
