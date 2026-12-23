@@ -61,7 +61,7 @@ const fn own_bits(event: ButtonEvent) -> u8 {
     }
 }
 
-// IEC 62386-301 Table 5, IEC 62386-302 Table 3
+// IEC 62386-301 Table 5
 #[must_use]
 pub const fn opens(gesture: KeyGesture, repeats: bool, has_push: bool) -> u8 {
     match gesture {

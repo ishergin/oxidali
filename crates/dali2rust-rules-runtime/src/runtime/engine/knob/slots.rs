@@ -9,7 +9,6 @@ use super::super::world::{LampState, WorldSnapshot};
 use super::deed::{Deed, UNIT};
 use super::dial::Travel;
 
-// A level is one frame, a colour temperature and a colour are staged in the DTRs and activated
 const LEVEL_LINE_MS: u64 = 25;
 const TEMPERATURE_LINE_MS: u64 = 160;
 const COLOUR_LINE_MS: u64 = 280;

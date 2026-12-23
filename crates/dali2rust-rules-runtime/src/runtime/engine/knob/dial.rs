@@ -59,7 +59,6 @@ impl Dial {
     }
 }
 
-// A recentring puts the position back to the centre without an event
 fn detents(position: i32, before: Option<i32>, rested: bool) -> Option<Travel> {
     let is_a_step = |by: &i32| by.abs() <= DETENTS_AFTER_A_PAUSE;
     let (moved, from_the_centre) = (before.map(|before| position - before), Some(position - CENTRE));

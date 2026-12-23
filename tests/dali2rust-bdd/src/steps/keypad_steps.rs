@@ -23,6 +23,7 @@ const LAST_SCANNED_ADDRESS: u8 = 63;
 const SUPERVISION_PRIORITY: u8 = 5;
 
 const PUSH_BUTTON: u8 = 1;
+const ABSOLUTE_INPUT: u8 = 2;
 const KEYS: u8 = 4;
 const CAPABILITIES_CONTROLLER_AND_INSTANCES: u8 = 0x03;
 const VERSION_2_0: u8 = 0x08;
@@ -239,6 +240,14 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     put_a_panel_on_the_bus(world, short);
+}
+
+// KEYPAD-134 KEYPAD-135
+#[given(regex = r"^an ordinary panel with a knob answers at control-device address (\d+)$")]
+async fn given_ordinary_knob(world: &mut DaliWorld, short: u8) {
+    put_a_panel_on_the_bus(world, short);
+    let query = Instance103Command::QueryInstanceType.frame(Device103Address::Short(short), InstanceAddress::Number(0));
+    world.dali_mock().lock().expect("mock lock").script_frame24_answer(query.as_bytes(), ABSOLUTE_INPUT);
 }
 
 pub(crate) fn put_a_panel_on_the_bus(world: &DaliWorld, short: u8) {

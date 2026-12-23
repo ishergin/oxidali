@@ -1,6 +1,5 @@
-@stage-1
+@stage-R18
 Feature: Actions of a DB4B knob
-  # Turning and push-and-turn are two actions, the controller runs both from the position events
 
   @id:KEYPAD-126
   Scenario: A turned knob dims through the controller, and by itself when the controller hangs
@@ -179,3 +178,54 @@ Feature: Actions of a DB4B knob
     And a person turns the knob of button 0 by 1 detents clockwise while pushing it within 100 ms
     Then the bus heard from the buttons exactly "00 84 01, 00 82 01, BF FE 3D, 00 84 00"
     And lamps 20 and 21 on this bus turn on
+
+  @id:KEYPAD-132
+  Scenario: Another wiring and factory settings take the actions of the knob
+    Given a DALI bus with buttons at addresses "5"
+    And button 5 is configured with port mode 2
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/turn"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"turn_colour","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/push_and_turn"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I change what is connected to the button at address 5 to "encoder_and_two_keys" and choose the mode "spare"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/action" at "/api/v1/adapters/0/input-devices/5/keys/0/turn" should eventually be null
+    And the JSON pointer "/without_controller/action" at "/api/v1/adapters/0/input-devices/5/keys/0/turn" should eventually be null
+    When I PUT JSON {"action":{"kind":"turn_colour","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/push_and_turn"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "knob_has_no_push"
+    When I PUT JSON {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/turn"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/factory-reset"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I send a GET request to "/api/v1/adapters/0/input-devices/5/keys/0/turn"
+    Then the response status should be 404
+    And the JSON pointer "/error" should be "not_a_knob"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02"
+
+  @id:KEYPAD-133
+  Scenario Outline: A turn takes only what a knob can change, and a key takes no turn
+    Given a DALI bus with buttons at addresses "5"
+    And button 5 is configured with port mode 1
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON <body> to "/api/v1/adapters/0/input-devices/5/keys/<gesture>"
+    Then the response status should be <status>
+
+    Examples:
+      | gesture       | status | body                                                                                                                                   |
+      | 0/turn        | 422    | {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}}                                           |
+      | 0/turn        | 422    | {"action":{"kind":"turn_temperature","targets":[{"scope":"group","adapter_id":0,"id":3}],"from_kelvin":3000,"to_kelvin":3000}}          |
+      | 0/turn        | 422    | {"action":{"kind":"turn_brightness","targets":[]}}                                                                                     |
+      | 1/short_press | 422    | {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}}                                              |
+      | 1/turn        | 404    | {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}}                                              |

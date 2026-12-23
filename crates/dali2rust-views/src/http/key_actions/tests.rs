@@ -148,6 +148,38 @@ fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() 
     assert_eq!((back.action, back.without_controller), (now.action, WithoutController::Same));
 }
 
+#[test]
+fn a_turn_takes_its_own_kinds_and_a_press_takes_none_of_them() {
+    let targets = json!([lamp(1)]);
+    let turns = [
+        json!({ "kind": "turn_brightness", "targets": targets }),
+        json!({ "kind": "turn_temperature", "targets": targets, "from_kelvin": 6500, "to_kelvin": 2700 }),
+        json!({ "kind": "turn_colour", "targets": targets }),
+    ];
+    for turn in turns {
+        for gesture in KeyGesture::TURNS {
+            let read = parsed(&turn, gesture).expect("a turn may do this").expect("an action");
+            assert_eq!(serde_json::to_value(KeyActionDto::from(&read)).expect("json"), turn);
+        }
+        assert_eq!(parsed(&turn, SHORT), Err("action.kind".to_owned()));
+    }
+    assert_eq!(parsed(&json!({ "kind": "off", "targets": targets }), KeyGesture::Turn), Err("action.kind".to_owned()));
+    let degenerate = json!({ "kind": "turn_temperature", "targets": targets, "from_kelvin": 2700, "to_kelvin": 2700 });
+    assert!(parsed(&degenerate, KeyGesture::Turn).is_err());
+}
+
+#[test]
+fn only_a_turn_has_another_way_round_without_the_controller() {
+    let half = |command| json!({ "repeats": false, "condition": { "kind": "always" }, "lit": [{ "command": command, "target": { "scope": "group", "address": 3 } }], "dark": [] });
+    let mut both = half("hue_forward");
+    both["back"] = half("hue_back");
+    let body = json!({ "action": null, "without_controller": { "same": false, "action": both } });
+    let read = |gesture| parse_key_save(body.as_object().expect("an object"), gesture).map(|save| save.without_controller);
+    let Ok(WithoutController::Own(Some(standin))) = read(KeyGesture::Turn) else { panic!("a turn has two halves") };
+    assert_eq!(serde_json::to_value(ButtonStandinDto::from(&standin)).expect("json"), both);
+    assert_eq!(read(SHORT), Err("without_controller.action.back".to_owned()));
+}
+
 const KEYS_AT_MOST: usize = 128;
 const ROW_CEILING_BYTES: usize = 512;
 const LIST_CEILING_BYTES: usize = 512 * 1024;
@@ -172,11 +204,21 @@ fn widest_row() -> KeyDto {
     }
 }
 
+fn widest_turn(gesture: KeyGesture) -> KeyDto {
+    let mut row = KeyDto { gesture: gesture.name(), ..widest_row() };
+    if let Some(alone) = row.without_controller.as_mut().and_then(|without| without.action.as_mut()) {
+        alone.back = Some(Box::new(alone.clone()));
+    }
+    row
+}
+
 impl KeyActionsHttpState for Fullest {
     fn each_key(&self, _adapter_id: u8, _short_address: u8, tell: &mut dyn FnMut(KeyDto)) {
         let silent = KeyDto { action: None, without_controller: None, rules: Vec::new(), ..widest_row() };
-        for _ in 0..KEYS_AT_MOST {
-            tell(widest_row());
+        let turns = KeyGesture::TURNS.map(widest_turn);
+        let keys = std::iter::repeat_with(widest_row).take(KEYS_AT_MOST - turns.len());
+        for row in keys.chain(turns) {
+            tell(row);
             tell(silent.clone());
         }
     }
