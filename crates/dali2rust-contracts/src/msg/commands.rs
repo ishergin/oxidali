@@ -1647,6 +1647,13 @@ declare_bus_payloads! {
         short_address: 63,
         new_short_address: 62,
     };
+
+    pub struct KeyActionReleaseCommand {
+        pub registry_adapter_id: u8,
+    }
+    budget = KeyActionReleaseCommand {
+        registry_adapter_id: u8::MAX,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

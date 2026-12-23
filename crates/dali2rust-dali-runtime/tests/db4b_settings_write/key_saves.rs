@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, KeyAddress};
+use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, KeyAddress};
 use dali2rust_domain::dali::dev103::{button_filter, ButtonEvent, ForwardFrame24};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
@@ -47,6 +47,15 @@ impl Stack {
         let base_generation = record.map(|(_, base)| base);
         self.publish(corr, Dali103KeySaveCommand { key, base_generation, opens });
         self.outcome(corr)
+    }
+
+    fn next_ended(&self) -> u64 {
+        loop {
+            let BusFrame::Event(event) = self.signals.recv_timeout(WAIT).expect("an operation ends") else { continue };
+            if let BusEventPayload::OperationWorkerSignalEvent(signal) = &event.payload {
+                return signal.workflow_correlation_id;
+            }
+        }
     }
 
     fn scanned_with(device: u8, filter: u8) -> Self {
@@ -120,6 +129,14 @@ fn a_save_the_button_refused_changes_neither_side_and_frees_its_place() {
 }
 
 #[test]
+fn a_save_the_registry_no_longer_holds_ends_in_a_failure() {
+    let stack = Stack::scanned();
+    let pressed = key(BUTTON, ButtonEvent::ShortPress);
+    stack.publish(WRITE, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
+    assert_eq!(stack.outcome(WRITE), Err("key_save_dropped".to_string()));
+}
+
+#[test]
 fn a_save_over_settings_changed_on_the_button_brings_them_to_the_controller() {
     let stack = Stack::scanned();
     let base = stack.copy().expect("a copy");
@@ -153,4 +170,6 @@ fn an_action_stays_when_its_event_could_not_be_opened() {
     let failed = stack.save(WRITE, pressed, None, button_filter::SHORT_PRESS);
     assert_eq!(failed, Err("button_events_not_set_up".to_string()));
     wait_until(|| stack.store.key_action(&pressed) == Some(toggle()), WAIT);
+    stack.publish(READ, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
+    assert_eq!(stack.next_ended(), READ, "the failed save ends once");
 }

@@ -376,7 +376,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   128 actions by device address, instance and gesture, transferred to the standby. A bump
   empties it, and each button still has the part of its own. An action comes in chunks of one correlation id and is
   checked whole; one that needs the button is held until `Dali103KeySavedEvent` of the same
-  correlation, and a failed operation drops it, so a refusal leaves the old action in force.
+  correlation, and a failed operation drops it, so a refusal leaves the old action in force. A key
+  takes one held save at a time, a request that ends in a refusal releases its own, and what takes
+  the device's actions away takes its held saves too; the operation succeeds only when the
+  registry put the action in force.
   Actions follow the button's serial number as its settings do; the displaced ones wait in memory
   only. The first settings read from a button bring the parts it already had as actions, never over
   an action that is there.

@@ -236,7 +236,7 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonStatusReadCommand` | `Dali103ButtonStatusReadEvent` | реестр: присутствие кнопки и группа контроллеров; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsReadCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, сигнал операции | реестр: копия записи; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsWriteCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, `Dali103InstanceConfiguredEvent` при настройке событий, сигнал операции | реестр: копия записи и состав инстансов |
-| `Dali103KeySaveCommand` | то же и `Dali103KeySavedEvent` между записью кнопки и настройкой события | реестр: действие клавиши вступает в силу |
+| `Dali103KeySaveCommand` | то же и `Dali103KeySavedEvent` после них; успех операции сигналит реестр | реестр: действие клавиши вступает в силу |
 | `Dali103ButtonReplaceCommand` | `Dali103ButtonReplacedEvent` или `Dali103ButtonReplaceAbandonedEvent`, сигнал операции | реестр: запись прежней кнопки достаётся новой, или намерение забыто |
 | `Dali103ButtonResetCommand` | `Dali103ButtonResetEvent`, сигнал операции | реестр: стирает действия и прочитанное у инстансов |
 | `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |

@@ -1231,9 +1231,11 @@ declare_bus_payloads! {
 
     pub struct Dali103KeySavedEvent {
         pub key: super::commands::KeyAddress,
+        pub closes_the_operation: bool,
     }
     budget = Dali103KeySavedEvent {
         key: crate::msg::KeyAddress::WORST,
+        closes_the_operation: true,
     };
 
     pub struct KeyActionsChangedEvent {

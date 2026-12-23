@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use dali2rust_bus::BusFrame;
+use dali2rust_bus::{publish_required, BusChannel, BusFrame, HANDLER_PUBLISH_BACKOFF_MS, REQUIRED_PUBLISH_UNCAPPED};
 use dali2rust_contracts::msg::{
     BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand,
-    KeyActionCommitCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
+    KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
 };
 use dali2rust_domain::dali::db4b::record::RecordError;
 use dali2rust_domain::dali::db4b::settings_chunks;
@@ -94,14 +94,18 @@ impl InputDeviceKeysHandler {
         }
         let plan = self.plan(device, &key, event, &save)?;
         let corr = self.bus.correlation.next_id();
-        self.hold(corr, key, save.action.as_ref(), plan.needs_the_button())?;
+        self.carry_out(corr, key, event, save.action.as_ref(), &plan).inspect_err(|_| self.release(corr, &key))
+    }
+
+    fn carry_out(&self, corr: u64, key: KeyAddress, event: ButtonEvent, action: Option<&KeyAction>, plan: &KeyPlan) -> Answer {
+        self.hold(corr, key, action, plan.needs_the_button())?;
         if !plan.needs_the_button() {
             return self.shown(&key, event);
         }
         let operation = format!("inp-key-{}-{}-{}", key.registry_adapter_id, key.short_address, key.instance_number);
         let operation = OperationKey::of(&operation, corr);
         let begin = OperationBeginCommand::wire_config_write(&operation);
-        publish_begin_then_operation_series(&self.bus.publisher, self.bus.bus_id, corr, begin, self.write(corr, key, &plan))?;
+        publish_begin_then_operation_series(&self.bus.publisher, self.bus.bus_id, corr, begin, self.write(corr, key, plan))?;
         Ok(accepted_operation_response(operation.as_str().to_owned(), OperationType::ConfigWrite))
     }
 
@@ -137,6 +141,19 @@ impl InputDeviceKeysHandler {
         let commit = self.frame(corr, KeyActionCommitCommand { key, total_len, awaits_the_button });
         let frames = stages.chain(std::iter::once(commit)).collect();
         publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)
+    }
+
+    #[inline(never)]
+    fn release(&self, corr: u64, key: &KeyAddress) {
+        let release = KeyActionReleaseCommand { registry_adapter_id: key.registry_adapter_id };
+        publish_required(
+            &self.bus.publisher,
+            BusChannel::Commands,
+            self.frame(corr, release),
+            &HANDLER_PUBLISH_BACKOFF_MS,
+            REQUIRED_PUBLISH_UNCAPPED,
+            "http-key-release",
+        );
     }
 
     #[inline(never)]

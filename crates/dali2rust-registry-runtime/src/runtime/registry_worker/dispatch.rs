@@ -124,6 +124,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         ctx.store.stage_key_action(ctx.corr, body.chunk_index, &body.bytes),
     KeyActionCommitCommand(body) =>
         handle_key_action_commit(ctx, body),
+    KeyActionReleaseCommand(_body) =>
+        ctx.store.drop_key_save(ctx.corr),
     ButtonReplacementIntentCommand(body) =>
         handle_replacement_intent(ctx, reload, body),
     PollerSettingsUpdateCommand(body) =>

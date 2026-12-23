@@ -37,7 +37,7 @@ fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAc
 
 fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> Option<DeviceKey> {
     hold(store, SAVE, key, action).expect("held");
-    store.settle_key_action(SAVE)
+    store.settle_key_action(SAVE).expect("the save is there")
 }
 
 pub(crate) fn with_an_action(store: &RegistryStore, device: DeviceKey) {
@@ -67,7 +67,7 @@ fn a_save_is_in_force_only_once_the_button_took_its_part() {
     assert_eq!(hold(&store, SAVE, key, Some(&toggle(2))), Ok(()));
     assert_eq!((store.key_action(&key), store.key_actions_revision()), (None, revision));
     store.drop_key_save(SAVE);
-    assert_eq!(store.settle_key_action(SAVE), None, "a refused save is gone");
+    assert_eq!(store.settle_key_action(SAVE), Err(Dropped), "a refused save is gone");
     assert_eq!((store.key_action(&key), store.dirty.take_key_actions_dirty()), (None, false));
 
     assert_eq!(save(&store, key, Some(&toggle(2))), Some(OLD));
@@ -103,11 +103,58 @@ fn saves_beyond_the_few_at_once_are_refused_and_an_abandoned_one_goes_away() {
     }
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), Some(&toggle(1))), Err((ErrorCode::Conflict, SAVES_BUSY)));
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), None), Err((ErrorCode::Conflict, SAVES_BUSY)));
-    store.evict_stale_key_saves();
+    store.evict_stale_key_saves(Instant::now() + HELD_MAX_AGE / 2);
     assert_eq!(store.read_inner().key_actions.saves.len(), MAX_SAVES_AT_ONCE);
-    store.write_inner().key_actions.saves.values_mut().for_each(|save| save.staged_at_ms -= SAVE_MAX_AGE_MS + 1);
-    store.evict_stale_key_saves();
+    store.evict_stale_key_saves(Instant::now() + HELD_MAX_AGE);
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), Some(&toggle(1))), Ok(()));
+}
+
+#[test]
+fn a_stage_nobody_committed_goes_away_long_before_a_held_save() {
+    let store = store_with(&[OLD]);
+    assert_eq!(hold(&store, SAVE, at(OLD, 0, PRESS), Some(&toggle(1))), Ok(()));
+    store.stage_key_action(SAVE + 1, 0, &action_chunks(&action_bytes(&toggle(1))).next().expect("a chunk").1);
+    store.evict_stale_key_saves(Instant::now() + STAGED_MAX_AGE);
+    let left: Vec<u64> = store.read_inner().key_actions.saves.keys().copied().collect();
+    assert_eq!(left, [SAVE]);
+}
+
+#[test]
+fn a_key_with_a_save_under_way_takes_no_other_until_it_ends() {
+    let store = store_with(&[OLD]);
+    let key = at(OLD, 0, PRESS);
+    assert_eq!(hold(&store, SAVE, key, Some(&toggle(1))), Ok(()));
+    assert_eq!(hold(&store, SAVE + 1, key, None), Err((ErrorCode::Conflict, SAVE_IN_PROGRESS)));
+    assert_eq!(hold(&store, SAVE + 2, at(OLD, 0, HOLD), Some(&toggle(3))), Ok(()));
+    assert_eq!(store.settle_key_action(SAVE), Ok(Some(OLD)));
+    assert_eq!(hold(&store, SAVE + 1, key, None), Ok(()));
+    assert_eq!(store.settle_key_action(SAVE + 1), Ok(Some(OLD)));
+    assert_eq!(store.key_action(&key), None);
+}
+
+#[test]
+fn a_save_does_not_outlive_the_button_or_the_keys_it_was_for() {
+    type Loss = fn(&RegistryStore);
+    let losses: [Loss; 4] = [
+        |store| assert!(store.forget_input_device(OLD.0, OLD.1)),
+        |store| assert!(store.forget_input_device(OLD.0, OLD.1) && { scanned(store, OLD); true }),
+        |store| {
+            store.write_inner().input_devices.clear();
+        },
+        |store| {
+            let before = store.input_device_button(OLD.0, OLD.1).expect("a button");
+            store.apply_button_read(OLD, Some(ButtonReadout { port_mode: Some(ButtonPortMode::EncoderAndTwoKeys), ..button(8) }));
+            assert!(store.relist_button(OLD, &before, Relisted::BySettings));
+        },
+    ];
+    for (case, lose) in losses.iter().enumerate() {
+        let store = store_with_a_button(OLD);
+        store.apply_button_read(OLD, Some(ButtonReadout { port_mode: Some(ButtonPortMode::FourKeys), ..button(8) }));
+        assert_eq!(hold(&store, SAVE, at(OLD, 1, PRESS), Some(&toggle(2))), Ok(()));
+        lose(&store);
+        assert_eq!(store.settle_key_action(SAVE), Err(Dropped), "case {case}");
+        assert_eq!(store.key_actions(), [], "case {case}");
+    }
 }
 
 #[test]
@@ -120,7 +167,7 @@ fn a_full_slice_takes_a_changed_key_and_refuses_one_more() {
     assert_eq!(hold(&store, 1, keys[MAX_KEY_ACTIONS - 1], Some(&toggle(1))), Ok(()));
     let more = hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1)));
     assert_eq!(more, Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)), "the last place is promised to a save under way");
-    assert!(store.settle_key_action(1).is_some());
+    assert!(store.settle_key_action(1).is_ok_and(|changed| changed.is_some()));
     assert_eq!(hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1))), Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)));
     assert!(save(&store, keys[0], Some(&toggle(9))).is_some());
 }

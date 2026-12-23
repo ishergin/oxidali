@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_64, AdapterSettingsChangedEvent, ButtonPortModeChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, GroupChangedEvent,
+    fixed_text_64, AdapterSettingsChangedEvent, ButtonPortModeChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, ErrorCode, GroupChangedEvent,
+    OperationWorkerSignalEvent,
     GroupMatrixChangedEvent, HclScheduleChangedEvent, HomeAssistantSettingsChangedEvent,
     InputDeviceChangedEvent, KeyActionsChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
     RuntimeStateChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
@@ -168,6 +169,34 @@ pub(crate) fn publish_button_port_mode_changed(
     );
 }
 
+fn worker_signal(
+    workflow_correlation_id: u64,
+    bus_id: u16,
+    error: Option<(ErrorCode, &str)>,
+) -> BusFrame {
+    let signal = match error {
+        None => OperationWorkerSignalEvent::succeeded(workflow_correlation_id),
+        Some((code, message)) => OperationWorkerSignalEvent::failed(workflow_correlation_id, code, message),
+    };
+    registry_event_frame(workflow_correlation_id, bus_id, signal)
+}
+
+pub(crate) fn publish_key_save_ending(
+    publisher: &BusPublisher,
+    workflow_correlation_id: u64,
+    bus_id: u16,
+    error: Option<(ErrorCode, &str)>,
+) {
+    dali2rust_bus::publish_required(
+        publisher,
+        BusChannel::Events,
+        worker_signal(workflow_correlation_id, bus_id, error),
+        &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
+        dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
+        "registry-key-save-ending",
+    );
+}
+
 pub(crate) fn publish_config_write_signal(
     publisher: &BusPublisher,
     workflow_correlation_id: u64,
@@ -175,27 +204,10 @@ pub(crate) fn publish_config_write_signal(
     error: Option<(dali2rust_contracts::msg::ErrorCode, &str)>,
     counters: &crate::runtime::registry_worker::RegistryCommandCounters,
 ) {
-    let signal = match error {
-        None => dali2rust_contracts::msg::OperationWorkerSignalEvent::succeeded(
-            workflow_correlation_id,
-        ),
-        Some((code, message)) => dali2rust_contracts::msg::OperationWorkerSignalEvent::failed(
-            workflow_correlation_id,
-            code,
-            message,
-        ),
-    };
-    let ev = event_envelope(
-        SOURCE_ID_UNSPECIFIED,
-        workflow_correlation_id,
-        bus_id.0,
-        Some(Origin::Registry),
-        signal,
-    );
     dali2rust_bus::publish_required_counted(
         publisher,
         BusChannel::Events,
-        BusFrame::event(ev),
+        worker_signal(workflow_correlation_id, bus_id.0, error),
         &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
         dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
         "registry-config-write-signal",

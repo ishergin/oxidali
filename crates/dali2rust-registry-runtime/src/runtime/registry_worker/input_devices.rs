@@ -60,7 +60,7 @@ pub(super) fn handle_key_action_commit(ctx: &CommandCtx<'_>, body: &KeyActionCom
         return;
     }
     if !body.awaits_the_button {
-        if let Some(device) = ctx.store.settle_key_action(ctx.corr) {
+        if let Ok(Some(device)) = ctx.store.settle_key_action(ctx.corr) {
             crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
         }
     }

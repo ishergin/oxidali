@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 
 use dali2rust_contracts::msg::{
     ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, OPERATION_TTL_MS,
@@ -15,17 +16,20 @@ use super::buttons::{DeviceKey, Homecoming};
 use super::persistence_slices::{
     decode_versioned_slice, PersistableKeyAction, PersistableKeyActionsSlice, KEY_ACTIONS_SLICE_VERSION,
 };
-use super::store::{evict_stale, registry_unix_ms, Inner, RegistryStore, Staged};
+use super::store::{Inner, RegistryStore, STAGE_MAX_AGE_MS};
 
 const LAST_SHORT_ADDRESS: u8 = 63;
 const MAX_KEY_ACTION_CHUNKS: usize = 3;
 const MAX_KEY_ACTION_BYTES: usize = MAX_KEY_ACTION_CHUNKS * BUTTON_SETTINGS_CHUNK_BYTES;
 const MAX_SAVES_AT_ONCE: usize = 4;
-const SAVE_MAX_AGE_MS: u64 = OPERATION_TTL_MS as u64;
+const STAGED_MAX_AGE: Duration = Duration::from_millis(STAGE_MAX_AGE_MS);
+const HELD_MAX_AGE: Duration = Duration::from_millis(OPERATION_TTL_MS as u64);
 
 pub(crate) const KEY_ACTIONS_FULL: &str = "key_actions_full";
 const SAVE_INCOMPLETE: &str = "key_action_incomplete";
 const SAVES_BUSY: &str = "key_saves_busy";
+const SAVE_IN_PROGRESS: &str = "key_save_in_progress";
+pub(crate) const SAVE_DROPPED: &str = "key_save_dropped";
 const KEY_ACTION_REFUSED: &str = "key_action_refused";
 
 type Rows = BTreeMap<KeyAddress, KeyAction>;
@@ -39,22 +43,28 @@ pub(crate) struct KeyActions {
     revision: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Dropped;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeySave {
     bytes: Vec<u8>,
     ready: Option<(KeyAddress, Option<KeyAction>)>,
-    staged_at_ms: u64,
-}
-
-impl Staged for KeySave {
-    fn staged_at_ms(&self) -> u64 {
-        self.staged_at_ms
-    }
+    since: Instant,
 }
 
 impl KeySave {
     fn new() -> Self {
-        Self { bytes: Vec::new(), ready: None, staged_at_ms: registry_unix_ms() }
+        Self { bytes: Vec::new(), ready: None, since: Instant::now() }
+    }
+
+    fn is_stale(&self, now: Instant) -> bool {
+        let age = now.saturating_duration_since(self.since);
+        age > if self.ready.is_some() { HELD_MAX_AGE } else { STAGED_MAX_AGE }
+    }
+
+    fn is_held_for(&self, fits: impl Fn(&KeyAddress) -> bool) -> bool {
+        self.ready.as_ref().is_some_and(|(key, _)| fits(key))
     }
 
     fn action(&self, commit: &KeyActionCommitCommand) -> Result<Option<KeyAction>, Refusal> {
@@ -88,6 +98,7 @@ impl KeyActions {
     }
 
     fn take(&mut self, device: DeviceKey) -> Rows {
+        self.saves.retain(|_, save| !save.is_held_for(|key| key.device() == device));
         let (taken, held) = std::mem::take(&mut self.held).into_iter().partition(|(key, _)| key.device() == device);
         self.held = held;
         taken
@@ -99,7 +110,9 @@ impl KeyActions {
 
     fn keep(&mut self, serial: ButtonSerial, rows: Rows) {
         let kept: usize = self.displaced.values().map(Rows::len).sum();
-        if !rows.is_empty() && kept + rows.len() <= MAX_KEY_ACTIONS {
+        if kept + rows.len() > MAX_KEY_ACTIONS {
+            log::warn!("registry: no room for the {} key actions of button {serial:02X?} while it is away, they are gone", rows.len());
+        } else if !rows.is_empty() {
             self.displaced.insert(serial, rows);
         }
     }
@@ -136,6 +149,9 @@ impl KeyActions {
         if commit.total_len != 0 && staged.is_none() || self.saves.len() >= MAX_SAVES_AT_ONCE {
             return Err((ErrorCode::Conflict, SAVES_BUSY));
         }
+        if self.saves.values().any(|save| save.is_held_for(|key| *key == commit.key)) {
+            return Err((ErrorCode::Conflict, SAVE_IN_PROGRESS));
+        }
         let mut save = staged.unwrap_or_else(KeySave::new);
         let action = save.action(commit)?;
         if action.is_some() && !self.has_room_for(&commit.key) {
@@ -146,13 +162,13 @@ impl KeyActions {
         Ok(())
     }
 
-    fn settle(&mut self, corr: u64) -> Option<DeviceKey> {
-        let (key, action) = self.saves.remove(&corr)?.ready?;
+    fn settle(&mut self, corr: u64) -> Result<Option<DeviceKey>, Dropped> {
+        let (key, action) = self.saves.remove(&corr).and_then(|save| save.ready).ok_or(Dropped)?;
         let before = match action.clone() {
             Some(action) => self.held.insert(key, action),
             None => self.held.remove(&key),
         };
-        (before != action).then_some(key.device())
+        Ok((before != action).then_some(key.device()))
     }
 
     fn adopt(&mut self, rows: Rows) -> bool {
@@ -234,17 +250,30 @@ impl RegistryStore {
         self.write_inner().key_actions.saves.remove(&corr);
     }
 
-    pub(crate) fn settle_key_action(&self, corr: u64) -> Option<DeviceKey> {
+    pub(crate) fn settle_key_action(&self, corr: u64) -> Result<Option<DeviceKey>, Dropped> {
         let mut inner = self.write_inner();
+        let held = inner.key_actions.saves.get(&corr).and_then(|save| save.ready.as_ref());
+        if held.is_none_or(|(key, _)| !inner.input_devices.contains_key(&key.device())) {
+            inner.key_actions.saves.remove(&corr);
+            return Err(Dropped);
+        }
         let changed = inner.key_actions.settle(corr)?;
-        inner.note_key_actions();
-        drop(inner);
-        self.dirty.mark_key_actions_dirty();
-        Some(changed)
+        if changed.is_some() {
+            inner.note_key_actions();
+            self.dirty.mark_key_actions_dirty();
+        }
+        Ok(changed)
     }
 
-    pub(crate) fn evict_stale_key_saves(&self) {
-        evict_stale(&mut self.write_inner().key_actions.saves, registry_unix_ms(), SAVE_MAX_AGE_MS);
+    pub(crate) fn evict_stale_key_saves(&self, now: Instant) {
+        let saves = &mut self.write_inner().key_actions.saves;
+        saves.retain(|corr, save| {
+            let stale = save.is_stale(now);
+            if stale {
+                log::warn!("registry: the key save {corr} was never finished and is dropped");
+            }
+            !stale
+        });
     }
 }
 
