@@ -411,6 +411,7 @@ fn button_update_seams(rest: &PostBootOptions, booted: &BootedStack) -> ButtonUp
         bus_id: booted.bus_id,
         correlation: Arc::clone(&booted.dispatch.correlation),
         clock: Arc::clone(&rest.button_clock),
+        role: Arc::clone(&booted.registry.deps.store) as _,
         shared: Arc::clone(&booted.button_updates),
     }
 }

@@ -112,8 +112,10 @@ fn a_damaged_upload_is_refused_and_leaves_the_stored_package() {
     send(&bench.store, &bytes, 0..parts(&bytes));
     bytes[PACKAGE_PART_BYTES] ^= 1;
     assert_eq!(bench.seal(&bytes), Err(UploadFault::Checksum));
-    send(&bench.store, &bytes, [1]);
+    assert!(!bench.store.has_an_upload(), "a refused upload keeps its memory");
+    send(&bench.store, &bytes, 0..parts(&bytes));
     assert_eq!(bench.seal(&bytes), Err(UploadFault::Package(PackageFault::Block)));
+    assert!(!bench.store.has_an_upload(), "a refused upload keeps its memory");
     assert!(bench.store.keep_the_upload().is_err(), "an unchecked upload was stored");
     assert_eq!(bench.version(), Some(OLD));
     assert_eq!(bench.restarted().version(), Some(OLD));
@@ -143,6 +145,22 @@ fn a_package_the_power_left_half_written_is_never_offered() {
         assert_ne!(bench.version(), Some(NEW));
         let offered = bench.restarted().version();
         assert!(offered.is_none() || offered == Some(OLD) && written == 0, "{written} B written: {offered:?}");
+    }
+}
+
+#[test]
+fn an_erase_the_power_cut_never_leaves_a_mixed_package() {
+    let bytes = package(NEW);
+    for whole_before in 0..=bytes.len().div_ceil(SECTOR_BYTES as usize) {
+        for erased in [0, 1, HEADER_BYTES, SECTOR_BYTES as usize / 2] {
+            let bench = Bench::holding(OLD);
+            send(&bench.store, &bytes, 0..parts(&bytes));
+            bench.seal(&bytes).expect("a good package");
+            bench.flash.cut_the_power_inside_an_erase(whole_before, erased);
+            assert!(bench.store.keep_the_upload().is_err(), "erase {whole_before}, {erased} B");
+            let expected = (whole_before == 0 && erased == 0).then_some(OLD);
+            assert_eq!(bench.restarted().version(), expected, "erase {whole_before}, {erased} B");
+        }
     }
 }
 

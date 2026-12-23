@@ -25,6 +25,7 @@ fn crc_without(words: &[u32], left_out: usize) -> u32 {
 pub struct Image {
     words: Vec<u32>,
     version: [u8; 2],
+    session: [u8; 8],
 }
 
 impl Image {
@@ -44,7 +45,7 @@ impl Image {
         words[VERSIONS_AT + 1] = u32::from_le_bytes([hardware, revision, 0, 0]);
         words[CODE_AT] = if confirms { 0 } else { HANGS };
         words[CRC_AT] = crc_without(&words, CRC_AT);
-        Self { words, version }
+        Self { words, version, session: SESSION }
     }
 
     pub fn words(&self) -> impl Iterator<Item = u32> + '_ {
@@ -71,6 +72,11 @@ impl Image {
     }
 
     #[must_use]
+    pub fn in_session(self, session: [u8; 8]) -> Self {
+        Self { session, ..self }
+    }
+
+    #[must_use]
     pub fn damaged(mut self) -> Self {
         self.words[CRC_AT] ^= 1;
         self
@@ -80,7 +86,7 @@ impl Image {
     pub fn package(&self) -> Vec<Vec<u8>> {
         let pages = self.words.chunks(PAGE_WORDS);
         let information = self.information(pages.len());
-        std::iter::once(information).chain((1..).zip(pages).map(|(number, page)| data_block(number, page))).collect()
+        std::iter::once(information).chain((1..).zip(pages).map(|(number, page)| data_block(self.session, number, page))).collect()
     }
 
     // IEC 62386-105 Table 3
@@ -92,17 +98,17 @@ impl Image {
         bytes.extend([0, 0, self.version[0], self.version[1]]);
         bytes.extend([0; 8]);
         bytes.extend([0xFF; 8]);
-        bytes.extend(SESSION);
+        bytes.extend(self.session);
         bytes.extend(DEVICE_KEY);
         sealed(bytes)
     }
 }
 
 // IEC 62386-105 Table 4
-fn data_block(number: u32, page: &[u32]) -> Vec<u8> {
+fn data_block(session: [u8; 8], number: u32, page: &[u32]) -> Vec<u8> {
     let data: Vec<u8> = page.iter().flat_map(|word| word.to_le_bytes()).collect();
     let mut bytes = (data.len() as u16).to_be_bytes().to_vec();
-    bytes.extend(SESSION);
+    bytes.extend(session);
     bytes.extend(&number.to_be_bytes()[1..]);
     bytes.extend(crc16(&data).to_be_bytes());
     bytes.extend(data);

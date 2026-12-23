@@ -10,13 +10,19 @@ const CRC32_POLYNOMIAL: u32 = 0xEDB8_8320;
 struct Cells {
     bytes: Vec<u8>,
     power_left: Option<usize>,
+    fatal_erase: Option<FatalErase>,
+}
+
+struct FatalErase {
+    whole_before: usize,
+    erased_bytes: usize,
 }
 
 pub struct NorFlash(Mutex<Cells>);
 
 impl Default for NorFlash {
     fn default() -> Self {
-        Self(Mutex::new(Cells { bytes: vec![ERASED; REGION_BYTES as usize], power_left: None }))
+        Self(Mutex::new(Cells { bytes: vec![ERASED; REGION_BYTES as usize], power_left: None, fatal_erase: None }))
     }
 }
 
@@ -24,6 +30,24 @@ impl Cells {
     fn range(&self, offset: u32, len: usize) -> Result<core::ops::Range<usize>, StoreError> {
         let range = offset as usize..offset as usize + len;
         if range.end <= self.bytes.len() { Ok(range) } else { Err(StoreError::Backend("past the device".into())) }
+    }
+
+    fn erased_of(&mut self, wanted: usize) -> usize {
+        if self.power_left == Some(0) {
+            return 0;
+        }
+        match self.fatal_erase.as_mut() {
+            Some(FatalErase { whole_before: 0, erased_bytes }) => {
+                let erased = (*erased_bytes).min(wanted - 1);
+                self.power_left = Some(0);
+                erased
+            }
+            Some(erase) => {
+                erase.whole_before -= 1;
+                wanted
+            }
+            None => wanted,
+        }
     }
 
     fn spend(&mut self, wanted: usize) -> usize {
@@ -47,8 +71,13 @@ impl NorFlash {
         self.cells().power_left = Some(written_bytes);
     }
 
+    pub fn cut_the_power_inside_an_erase(&self, whole_before: usize, erased_bytes: usize) {
+        self.cells().fatal_erase = Some(FatalErase { whole_before, erased_bytes });
+    }
+
     pub fn restore_the_power(&self) {
-        self.cells().power_left = None;
+        let mut cells = self.cells();
+        (cells.power_left, cells.fatal_erase) = (None, None);
     }
 
     pub fn flip_a_bit(&self, offset: u32) {
@@ -77,11 +106,10 @@ impl RawFlash for NorFlash {
     fn erase(&self, offset: u32, len: u32) -> Result<(), StoreError> {
         let mut cells = self.cells();
         let range = cells.range(offset, len as usize)?;
-        let powered = cells.power_left != Some(0);
-        if powered {
-            cells.bytes[range].fill(ERASED);
-        }
-        power_verdict(usize::from(powered), 1)
+        let wanted = range.len();
+        let erased = cells.erased_of(wanted);
+        cells.bytes[range].iter_mut().take(erased).for_each(|cell| *cell = ERASED);
+        power_verdict(erased, wanted)
     }
 
     fn crc32(&self, seed: u32, bytes: &[u8]) -> u32 {

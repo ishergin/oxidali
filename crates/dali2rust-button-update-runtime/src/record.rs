@@ -15,7 +15,7 @@ const ERASED_BYTE: u8 = 0xFF;
 const HEADER_WORDS: usize = 4;
 const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
 const PAYLOAD_BYTES_MAX: usize = SLOT_BYTES as usize - HEADER_BYTES;
-const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ1");
+const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ2");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ButtonState {
@@ -24,6 +24,7 @@ pub enum ButtonState {
     Left,
     Absent,
     Ready,
+    Restarting,
     Trying,
     Updated,
     WentBack,
@@ -32,6 +33,7 @@ pub enum ButtonState {
     Incomplete,
     Cancelled,
     Interrupted,
+    Unjudged,
 }
 
 impl ButtonState {
@@ -42,7 +44,7 @@ impl ButtonState {
             Self::Receiving => "receiving",
             Self::Left => "left_the_transfer",
             Self::Absent => "not_answering",
-            Self::Ready => "restarting",
+            Self::Ready | Self::Restarting => "restarting",
             Self::Trying => "trying",
             Self::Updated => "updated",
             Self::WentBack => "went_back",
@@ -51,6 +53,7 @@ impl ButtonState {
             Self::Incomplete => "incomplete",
             Self::Cancelled => "cancelled",
             Self::Interrupted => "interrupted",
+            Self::Unjudged => "verdict_unknown",
         }
     }
 
@@ -65,8 +68,18 @@ impl ButtonState {
     }
 
     #[must_use]
-    pub const fn is_open(self) -> bool {
-        self.is_untried() || matches!(self, Self::Trying)
+    pub const fn is_on_trial(self) -> bool {
+        matches!(self, Self::Restarting | Self::Trying)
+    }
+
+    #[must_use]
+    pub const fn got_the_image(self) -> bool {
+        self.is_on_trial() || matches!(self, Self::Updated | Self::WentBack | Self::Unjudged)
+    }
+
+    #[must_use]
+    pub const fn may_be_in_the_session(self) -> bool {
+        self.wants_the_image() || matches!(self, Self::Incomplete | Self::NoAnswer)
     }
 }
 
@@ -102,6 +115,14 @@ pub struct ButtonProgress {
     pub short_address: u8,
     pub from_version: Option<Version>,
     pub state: ButtonState,
+    pub joined: bool,
+}
+
+impl ButtonProgress {
+    #[must_use]
+    pub const fn waiting(short_address: u8) -> Self {
+        Self { short_address, from_version: None, state: ButtonState::Waiting, joined: false }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,17 +133,40 @@ pub struct UpdateRecord {
     pub session: [u8; 8],
     pub pages: u32,
     pub next_block: u32,
+    pub sent: u32,
     pub phase: Phase,
-    pub session_left_open: bool,
+    pub session_open: bool,
     pub buttons: Vec<ButtonProgress>,
 }
 
 impl UpdateRecord {
     pub(crate) fn interrupt(&mut self) {
-        let open = self.buttons.iter_mut().filter(|button| button.state.is_open());
-        open.for_each(|button| button.state = ButtonState::Interrupted);
-        self.phase = Phase::Interrupted;
-        self.session_left_open = true;
+        self.settle(ButtonState::is_untried, ButtonState::Interrupted);
+        self.phase = if self.any(ButtonState::is_on_trial) { Phase::Trying } else { Phase::Interrupted };
+    }
+
+    pub(crate) fn settle(&mut self, wanted: impl Fn(ButtonState) -> bool, state: ButtonState) {
+        self.buttons.iter_mut().filter(|button| wanted(button.state)).for_each(|button| button.state = state);
+    }
+
+    pub(crate) fn any(&self, wanted: impl Fn(ButtonState) -> bool) -> bool {
+        self.buttons.iter().any(|button| wanted(button.state))
+    }
+
+    #[must_use]
+    pub fn percent(&self) -> u32 {
+        let pages = self.pages.max(1);
+        self.sent.min(pages) * 100 / pages
+    }
+
+    #[must_use]
+    pub fn can_be_cancelled(&self) -> bool {
+        self.phase == Phase::Sending && self.any(ButtonState::is_untried)
+    }
+
+    #[must_use]
+    pub fn holds_the_bus(&self) -> bool {
+        self.phase == Phase::Sending && self.any(|state| state.is_untried() && state != ButtonState::Absent)
     }
 }
 
@@ -205,7 +249,9 @@ mod tests {
     const WRITES_PAST_BOTH_SECTORS: u32 = 3 * SLOTS + 1;
 
     fn record(next_block: u32) -> UpdateRecord {
-        let button = |short_address| ButtonProgress { short_address, from_version: Some([255; 2]), state: ButtonState::Interrupted };
+        let button = |short_address| ButtonProgress {
+            short_address, from_version: Some([255; 2]), state: ButtonState::Unjudged, joined: true,
+        };
         UpdateRecord {
             operation_key: "k".repeat(32),
             adapter_id: u8::MAX,
@@ -213,8 +259,9 @@ mod tests {
             session: [255; 8],
             pages: u32::MAX,
             next_block,
+            sent: u32::MAX,
             phase: Phase::Interrupted,
-            session_left_open: true,
+            session_open: true,
             buttons: (0..=MAX_SHORT_ADDRESS).map(button).collect(),
         }
     }
@@ -253,6 +300,27 @@ mod tests {
         (0..2).for_each(|next_block| journal.write(&record(next_block)).expect("a write"));
         flash.flip_a_bit(slot_offset(1) + HEADER_BYTES as u32 + 5);
         assert_eq!(Journal::open(Arc::clone(&flash) as _).1, Some(record(0)));
+    }
+
+    #[test]
+    fn an_erase_the_power_cut_leaves_the_record_before_it() {
+        let mut cut = 0;
+        for write in 1..=2 * SLOTS {
+            for erased in [0, SLOT_BYTES as usize, SECTOR_BYTES as usize / 2 + 1] {
+                let flash = Arc::new(NorFlash::default());
+                let mut journal = reopened(&flash).0;
+                (0..write).for_each(|next_block| journal.write(&record(next_block)).expect("a write"));
+                flash.cut_the_power_inside_an_erase(0, erased);
+                let lost = u32::from(journal.write(&record(write)).is_err());
+                cut += lost;
+                flash.restore_the_power();
+                let (mut journal, found) = reopened(&flash);
+                assert_eq!(found, Some(write - lost), "write {write}, {erased} B erased");
+                journal.write(&record(write + 1)).expect("a write after the restart");
+                assert_eq!(reopened(&flash).1, Some(write + 1), "write {write}, {erased} B erased");
+            }
+        }
+        assert_eq!(cut, 2 * SLOTS / SLOTS_PER_SECTOR * 3, "no erase was cut");
     }
 
     #[test]

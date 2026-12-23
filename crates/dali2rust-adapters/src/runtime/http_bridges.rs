@@ -2,7 +2,7 @@ use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use dali2rust_button_update_runtime::package::PackageInfo;
-use dali2rust_button_update_runtime::record::{ButtonProgress, Phase};
+use dali2rust_button_update_runtime::record::ButtonProgress;
 use dali2rust_button_update_runtime::shared::{ButtonUpdates, Progress};
 use dali2rust_button_update_runtime::store::UploadFault;
 use dali2rust_contracts::msg::ButtonIdentity;
@@ -2619,7 +2619,6 @@ fn gtin_text(gtin: [u8; 6]) -> String {
 
 fn button_update_dto(progress: &Progress) -> ButtonUpdateDto {
     let record = &progress.record;
-    let sending = record.phase == Phase::Sending;
     let participant = |button: &ButtonProgress| ButtonParticipantDto {
         short_address: button.short_address,
         from_version: button.from_version.map(version_text),
@@ -2630,8 +2629,8 @@ fn button_update_dto(progress: &Progress) -> ButtonUpdateDto {
         adapter_id: record.adapter_id,
         version: version_text(record.version),
         phase: record.phase.as_str(),
-        percent: progress.percent(),
-        seconds_left: sending.then(|| progress.pace.seconds_left()),
+        percent: record.percent(),
+        seconds_left: progress.pace.seconds_left(),
         participants: record.buttons.iter().map(participant).collect(),
     }
 }

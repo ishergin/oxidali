@@ -133,7 +133,24 @@ impl PackageStore {
         Ok(())
     }
 
+    pub fn forget_the_upload(&self) {
+        *self.uploading() = Upload::default();
+    }
+
+    #[must_use]
+    pub fn has_an_upload(&self) -> bool {
+        !self.uploading().bytes.is_empty()
+    }
+
     pub fn seal(&self, size: usize, checksum: u32) -> Result<PackageInfo, UploadFault> {
+        let sealed = self.seal_the_whole(size, checksum);
+        if matches!(sealed, Err(UploadFault::Checksum | UploadFault::Package(_))) {
+            self.forget_the_upload();
+        }
+        sealed
+    }
+
+    fn seal_the_whole(&self, size: usize, checksum: u32) -> Result<PackageInfo, UploadFault> {
         let mut upload = self.uploading();
         if !upload.holds(size) {
             return Err(UploadFault::PartsMissing);

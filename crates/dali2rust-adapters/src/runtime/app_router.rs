@@ -939,6 +939,7 @@ fn wire_button_firmware(
     let package = || -> Box<dyn ApiHandler> {
         Box::new(ButtonPackageHandler::new(bus.publisher.clone(), Arc::clone(&bus.correlation), bus.bus_id, Arc::clone(state)))
     };
+    let part = ButtonPackagePartHandler::new(bus.publisher.clone(), Arc::clone(&bus.correlation), bus.bus_id, Arc::clone(state));
     let update = ButtonUpdateHandler::new(
         bus.publisher.clone(),
         Arc::clone(&bus.correlation),
@@ -949,7 +950,7 @@ fn wire_button_firmware(
     builder
         .with_handler(RouteKey::ButtonFirmware, read(state, ButtonFirmwareGetHandler::new))
         .with_handler(RouteKey::ButtonFirmwareButtons, read(state, ButtonFirmwareButtonsHandler::new))
-        .with_handler(RouteKey::ButtonFirmwarePartPut, read(state, ButtonPackagePartHandler::new))
+        .with_handler(RouteKey::ButtonFirmwarePartPut, Box::new(part))
         .with_handler(RouteKey::ButtonFirmwarePackagePost, package())
         .with_handler(RouteKey::ButtonFirmwarePackageDelete, package())
         .with_handler(RouteKey::ButtonFirmwareUpdates, Box::new(update))

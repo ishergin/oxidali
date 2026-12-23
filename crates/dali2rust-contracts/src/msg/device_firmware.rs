@@ -67,6 +67,7 @@ impl FirmwareBlockOutcome {
 pub enum ButtonPackageAction {
     Store = 0,
     Delete = 1,
+    AwaitUpload = 2,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

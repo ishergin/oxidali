@@ -10,7 +10,7 @@ use super::{ButtonUpdateWorker, TICK};
 use crate::package::Version;
 use crate::record::UpdateRecord;
 use crate::shared::Progress;
-use crate::transfer::{Pace, Passive, UpdateLink};
+use crate::transfer::{Pace, Passive, Reading, UpdateLink};
 
 const REPLY_PATIENCE_MS: u32 = 30_000;
 
@@ -41,15 +41,11 @@ impl ButtonUpdateWorker {
         }
         Ok(None)
     }
-
-    fn adapter(&self) -> u8 {
-        self.shared.progress().map_or(0, |progress| progress.record.adapter_id)
-    }
 }
 
 impl UpdateLink for ButtonUpdateWorker {
     fn step(&mut self, step: DeviceFirmwareStep) -> Result<Option<DeviceFirmwareAnswer>, Passive> {
-        let registry_adapter_id = self.adapter();
+        let registry_adapter_id = self.adapter_id;
         Ok(match self.ask(Dali105FirmwareStepCommand { registry_adapter_id, step })? {
             Some(BusEventPayload::Dali105FirmwareStepEvent(fact)) => Some(fact.answer),
             _ => None,
@@ -57,27 +53,30 @@ impl UpdateLink for ButtonUpdateWorker {
     }
 
     fn block(&mut self, block: u32, from_frame: u8) -> Result<Option<FirmwareBlockOutcome>, Passive> {
-        let registry_adapter_id = self.adapter();
+        let registry_adapter_id = self.adapter_id;
         Ok(match self.ask(Dali105FirmwareBlockCommand { registry_adapter_id, block, from_frame })? {
             Some(BusEventPayload::Dali105FirmwareBlockEvent(fact)) => Some(fact.outcome),
             _ => None,
         })
     }
 
-    fn answers(&mut self, short_address: u8) -> Result<bool, Passive> {
-        let registry_adapter_id = self.adapter();
+    fn presence(&mut self, short_address: u8) -> Result<Reading<()>, Passive> {
+        let registry_adapter_id = self.adapter_id;
         let read = Dali103ButtonStatusReadCommand { registry_adapter_id, short_address, find_controllers_group: false };
         Ok(match self.ask(read)? {
-            Some(BusEventPayload::Dali103ButtonStatusReadEvent(fact)) => fact.answer != ButtonAnswer::Silence,
-            _ => false,
+            Some(BusEventPayload::Dali103ButtonStatusReadEvent(fact)) if fact.answer == ButtonAnswer::Silence => Reading::Silence,
+            Some(BusEventPayload::Dali103ButtonStatusReadEvent(_)) => Reading::Got(()),
+            _ => Reading::NotAsked,
         })
     }
 
-    fn version(&mut self, short_address: u8) -> Result<Option<Version>, Passive> {
-        let registry_adapter_id = self.adapter();
+    fn version(&mut self, short_address: u8) -> Result<Reading<Version>, Passive> {
+        let registry_adapter_id = self.adapter_id;
         Ok(match self.ask(Dali103ButtonIdentityReadCommand { registry_adapter_id, short_address })? {
-            Some(BusEventPayload::Dali103ButtonReadEvent(fact)) => fact.button.and_then(|button| button.identity.firmware),
-            _ => None,
+            Some(BusEventPayload::Dali103ButtonReadEvent(fact)) => fact.button.map_or(Reading::Silence, |button| {
+                button.identity.firmware.map_or(Reading::NotAsked, Reading::Got)
+            }),
+            _ => Reading::NotAsked,
         })
     }
 

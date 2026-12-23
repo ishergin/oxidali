@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use dali2rust_bus::{BusId, BusPublisher};
+use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusId, BusPublisher};
+use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     fixed_text_32, BusCommandPayload, ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, ButtonPackageAction,
     OperationKey, OperationType, Origin,
@@ -67,6 +68,9 @@ impl ApiHandler for ButtonFirmwareButtonsHandler {
 
 declare_handler_shell! {
     ButtonPackagePartHandler {
+        publisher: BusPublisher,
+        correlation: Arc<CorrelationIdAllocator>,
+        bus_id: BusId,
         state: Arc<dyn ButtonFirmwareHttpState>,
     }
 }
@@ -76,7 +80,15 @@ impl ButtonPackagePartHandler {
         let part = params.get("part").and_then(|part| part.parse().ok()).ok_or_else(|| json_err(400, "invalid_resource_id"))?;
         reject_while_updating(self.state.as_ref())?;
         self.state.put_part(part, body).map_err(refused_upload)?;
+        self.start_the_patience();
         Ok(HttpResponse::no_content())
+    }
+
+    fn start_the_patience(&self) {
+        let command = ButtonFirmwarePackageCommand { action: ButtonPackageAction::AwaitUpload };
+        let correlation_id = self.correlation.next_id();
+        let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(Origin::Api), command);
+        publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(envelope), "button-package-part");
     }
 }
 
@@ -137,7 +149,7 @@ fn publish(
     command: impl Into<BusCommandPayload>,
 ) -> Result<HttpResponse, HttpResponse> {
     let envelope =
-        dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, bus_id.0, Some(Origin::Api), command);
+        command_envelope(SOURCE_ID_UNSPECIFIED, workflow, bus_id.0, Some(Origin::Api), command);
     publish_begin_then_semantic_command_pair(publisher, bus_id, workflow, key, operation, envelope)?;
     Ok(accepted_operation_response(key.as_str().to_owned(), operation))
 }

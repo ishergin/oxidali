@@ -25,6 +25,10 @@ impl Unsent {
         u32::try_from(self.cursor).ok()
     }
 
+    pub fn is_under_way(&self) -> bool {
+        self.cursor > 1
+    }
+
     pub fn cursor(&self) -> u32 {
         self.cursor as u32
     }
@@ -59,24 +63,40 @@ impl Unsent {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Pass {
+    offered: u32,
+    accepted: u32,
+}
+
+impl Pass {
+    pub const fn was_for_nothing(self, pages: u32) -> bool {
+        self.offered >= pages && self.accepted == 0
+    }
+}
+
 impl<L: UpdateLink> Transfer<'_, L> {
     pub(super) fn send(&mut self, block: u32) -> Result<(), Stop> {
         let begun = self.link.now_ms();
         let deaf = self.lost_in_a_row >= LOST_BLOCKS_OF_A_DEAF_BUTTON;
         let accepted = self.repeat(block, if deaf { 1 } else { BLOCK_TRIES })?;
+        self.pass.offered += 1;
         if accepted {
-            let taken = elapsed(self.link.now_ms(), begun);
-            self.block_ms = (self.block_ms * (PACE_SHARE - 1) + taken) / PACE_SHARE;
+            self.pass.accepted += 1;
+            self.lost_in_a_row = 0;
+            self.note_the_pace(elapsed(self.link.now_ms(), begun));
+        } else {
+            self.lost_in_a_row += 1;
         }
-        self.lost_in_a_row = if accepted { 0 } else { self.lost_in_a_row + 1 };
         self.unsent.leave(block, accepted);
         self.until_the_next_look = self.until_the_next_look.saturating_sub(1);
         self.show();
         self.stop_if_cancelled()
     }
 
-    fn stop_if_cancelled(&self) -> Result<(), Stop> {
-        if self.link.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) }
+    fn note_the_pace(&mut self, taken: u32) {
+        let known = self.block_ms.unwrap_or(taken);
+        self.block_ms = Some((known * (PACE_SHARE - 1) + taken) / PACE_SHARE);
     }
 
     fn repeat(&mut self, block: u32, tries: u32) -> Result<bool, Stop> {
@@ -116,10 +136,6 @@ impl<L: UpdateLink> Transfer<'_, L> {
             FirmwarePauseCause::Quiescent => self.pause(QUIESCENT_PAUSE_MS),
             FirmwarePauseCause::Contended => self.pause(CONTENDED_PAUSE_MS),
         }
-    }
-
-    pub(super) fn button_is_deaf(&self) -> bool {
-        self.lost_in_a_row >= LOST_BLOCKS_OF_A_DEAF_BUTTON
     }
 }
 

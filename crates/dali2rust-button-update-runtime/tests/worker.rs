@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -15,13 +16,14 @@ use dali2rust_button_update_runtime::worker::{
 use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, ButtonPackageAction,
-    fixed_text_32, DeliveryStatus, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
+    fixed_text_32, DaliSettingsChangedEvent, DeliveryStatus, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
 };
 use dali2rust_dali_runtime::{
     spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
     DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, BLOCK_BYTES_MAX};
+use dali2rust_domain::registry::{DaliSettingsReadPort, DaliSettingsView};
 use dali2rust_gear_model::firmware_image::Image;
 use dali2rust_platform::dali::WireActivity;
 use dali2rust_registry_runtime::RegistryStore;
@@ -61,7 +63,16 @@ impl FirmwareBlockReadPort for GatedBlocks {
     }
 }
 
+struct Role(AtomicBool);
+
+impl DaliSettingsReadPort for Role {
+    fn dali_settings_view(&self) -> DaliSettingsView {
+        DaliSettingsView { application_active: self.0.load(Ordering::SeqCst), ..DaliSettingsView::default() }
+    }
+}
+
 struct Board {
+    role: Arc<Role>,
     flash: Arc<NorFlash>,
     wire: Arc<Mutex<SimDaliTransport>>,
     clock: Arc<SkippingClock>,
@@ -81,7 +92,7 @@ struct Controller {
 
 impl Board {
     fn new() -> Self {
-        Self { flash: Arc::default(), wire: Arc::new(Mutex::new(SimDaliTransport::demo_bus().unpaced())), clock: Arc::default() }
+        Self { role: Arc::new(Role(AtomicBool::new(true))), flash: Arc::default(), wire: Arc::new(Mutex::new(SimDaliTransport::demo_bus().unpaced())), clock: Arc::default() }
     }
 
     fn holding(version: [u8; 2]) -> Self {
@@ -101,7 +112,7 @@ impl Board {
             (
                 reg.subscribe_all_kinds_named(64, BUTTON_UPDATE_HANDLED_COMMANDS, BUTTON_UPDATE_HANDLED_EVENTS, "button_update"),
                 reg.subscribe_commands(16, DALI_WORKER_HANDLED_COMMANDS),
-                reg.subscribe_commands(64, &["OperationBeginCommand"]),
+                reg.subscribe_commands(64, &["OperationBeginCommand", "Dali105FirmwareStepCommand"]),
                 reg.subscribe_events(1024, &["OperationWorkerSignalEvent", "ButtonFirmwareChangedEvent"]),
                 reg.subscribe_confirmations(64),
             )
@@ -125,6 +136,7 @@ impl Board {
             bus_id: BusId::default(),
             correlation,
             clock: Arc::clone(&self.clock) as _,
+            role: Arc::clone(&self.role) as _,
             shared: Arc::clone(&shared),
         };
         let updates = spawn_button_update_worker(inbox, publisher.clone(), seams);
@@ -133,7 +145,11 @@ impl Board {
 }
 
 fn upload(updates: &ButtonUpdates, flash: &NorFlash, version: [u8; 2]) {
-    let bytes = Image::new(version, PAGES, true).package().concat();
+    upload_image(updates, flash, &Image::new(version, PAGES, true));
+}
+
+fn upload_image(updates: &ButtonUpdates, flash: &NorFlash, image: &Image) {
+    let bytes = image.package().concat();
     for (part, chunk) in bytes.chunks(PACKAGE_PART_BYTES).enumerate() {
         updates.package.put_part(part, chunk).expect("a part");
     }
@@ -150,9 +166,29 @@ impl Controller {
         assert_eq!(self.publisher.try_publish(BusChannel::Commands, BusFrame::command(envelope)), PublishResult::Queued);
     }
 
-    fn begin(&self) {
+    fn ask_for_an_update(&self) {
         let command = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1 << BUTTON, operation_key: key(KEY) };
         self.publish(UPDATE, command);
+    }
+
+    fn package(&self, workflow: u64, action: ButtonPackageAction) -> (OperationWorkerSignal, Option<String>) {
+        self.publish(workflow, ButtonFirmwarePackageCommand { action });
+        self.signal(workflow)
+    }
+
+    fn wake(&self) {
+        let changed = DaliSettingsChangedEvent {
+            dt8_auto_activation_repair: false,
+            dt8_rgbwaf_control_assert: false,
+            application_active: true,
+            application_active_moved_by: 0,
+        };
+        let envelope = dali2rust_contracts::bus::event_envelope(0, 1, 0, Some(Origin::Internal), changed);
+        assert_eq!(self.publisher.try_publish(BusChannel::Events, BusFrame::event(envelope)), PublishResult::Queued);
+    }
+
+    fn begin(&self) {
+        self.ask_for_an_update();
         assert_eq!(self.signal(UPDATE), (OperationWorkerSignal::WorkerStarted, None));
     }
 
@@ -257,9 +293,9 @@ fn a_restart_without_the_package_of_the_update_ends_it_and_lets_the_buttons_go()
     restarted.wait_for(|record| record.phase == Phase::Interrupted);
     assert!(!restarted.shared.hold().engaged());
     board.clock.skip(LEFT_SESSION_RETRY);
-    restarted.wait_for(|record| !record.session_left_open);
+    restarted.wait_for(|record| !record.session_open);
     restarted.cut_off();
-    assert!(!board.start().record().session_left_open, "that is remembered too");
+    assert!(!board.start().record().session_open, "that is remembered too");
 }
 
 #[test]
@@ -322,8 +358,133 @@ fn a_checked_upload_is_stored_and_deleted_on_command() {
 
 impl Controller {
     fn begin_without_a_package(&self) {
-        let command = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1 << BUTTON, operation_key: key(KEY) };
-        self.publish(UPDATE, command);
+        self.ask_for_an_update();
         assert_eq!(self.signal(UPDATE), (OperationWorkerSignal::WorkerFailed, Some("no_package".to_owned())));
     }
+}
+
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
+
+impl Board {
+    fn stopped_with_a_session_open(&self) -> Arc<ButtonUpdates> {
+        let controller = self.start_parked_at(Some(110));
+        controller.begin();
+        controller.sent_all_but(141);
+        let shared = Arc::clone(&controller.shared);
+        controller.cut_off();
+        shared.package.delete().expect("deleted");
+        shared
+    }
+}
+
+#[test]
+fn an_accepted_update_is_known_before_the_wire_says_anything() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    let wire = board.wire.lock().expect("the wire");
+    controller.begin();
+    controller.wait_for(|record| record.operation_key == KEY && record.buttons[0].state == ButtonState::Waiting);
+    let refused = (OperationWorkerSignal::WorkerFailed, Some("update_in_progress".to_owned()));
+    assert_eq!(controller.package(PACKAGE, ButtonPackageAction::Delete), refused);
+    assert_eq!(controller.cancel(KEY), None);
+    let restarted = ButtonUpdates::open(Some(Arc::clone(&board.flash) as _));
+    assert_eq!(restarted.unfinished().map(|record| record.operation_key).as_deref(), Some(KEY), "a restart goes on with it");
+    drop(wire);
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerCancelled, None));
+}
+
+#[test]
+fn a_new_package_does_not_join_the_session_the_old_one_left() {
+    let board = Board::holding(NEW);
+    let stopped = board.stopped_with_a_session_open();
+    upload_image(&stopped, &board.flash, &Image::new([1, 2], PAGES, true).in_session(*b"ANOTHER1"));
+    stopped.package.keep_the_upload().expect("kept");
+    let controller = board.start();
+    controller.wait_for(|record| record.phase == Phase::Interrupted && record.session_open);
+    let wire = board.wire.lock().expect("the wire");
+    controller.begin();
+    controller.wait_for(|record| record.version == [1, 2]);
+    assert!(controller.record().session_open, "whoever stops now still owes the buttons an end");
+    drop(wire);
+    controller.wait_for(|record| record.version == [1, 2] && record.phase == Phase::Trying);
+    assert!(!controller.record().session_open);
+}
+
+#[test]
+fn an_update_accepted_while_the_old_session_is_closed_can_be_cancelled_and_stays_in_the_record() {
+    let board = Board::holding(NEW);
+    let stopped = board.stopped_with_a_session_open();
+    upload(&stopped, &board.flash, [1, 2]);
+    stopped.package.keep_the_upload().expect("kept");
+    let controller = board.start();
+    controller.wait_for(|record| record.phase == Phase::Interrupted);
+    let wire = board.wire.lock().expect("the wire");
+    let closing = || {
+        board.clock.skip(LEFT_SESSION_RETRY);
+        controller.commands.try_iter().any(|frame| {
+            matches!(frame, BusFrame::Command(command) if matches!(command.payload, BusCommandPayload::Dali105FirmwareStepCommand(_)))
+        })
+    };
+    assert!(try_wait_until(closing, BUDGET), "the old session is not being closed");
+    controller.ask_for_an_update();
+    assert_eq!(controller.cancel(KEY), None);
+    drop(wire);
+    assert_eq!(controller.signal(UPDATE).0, OperationWorkerSignal::WorkerStarted);
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerCancelled, None));
+    let restarted = ButtonUpdates::open(Some(Arc::clone(&board.flash) as _)).progress().expect("a record").record;
+    assert_eq!((restarted.version, restarted.phase), ([1, 2], Phase::Cancelled));
+}
+
+#[test]
+fn a_standby_leaves_the_open_session_alone_until_it_has_the_role() {
+    let board = Board::holding(NEW);
+    let _stopped = board.stopped_with_a_session_open();
+    board.role.0.store(false, Ordering::SeqCst);
+    let standby = board.start();
+    standby.wait_for(|record| record.phase == Phase::Interrupted);
+    let asked = |controller: &Controller| {
+        let steps = controller.commands.try_iter();
+        steps.filter(|frame| matches!(frame, BusFrame::Command(command) if matches!(command.payload, BusCommandPayload::Dali105FirmwareStepCommand(_)))).count()
+    };
+    for turn in 0..3 {
+        board.clock.skip(LEFT_SESSION_RETRY);
+        assert_eq!(standby.package(PACKAGE + turn, ButtonPackageAction::Delete).0, OperationWorkerSignal::WorkerSucceeded);
+    }
+    assert_eq!(asked(&standby), 0, "a standby speaks to the wire");
+    board.role.0.store(true, Ordering::SeqCst);
+    standby.wake();
+    let closed = || {
+        board.clock.skip(LEFT_SESSION_RETRY);
+        !standby.record().session_open
+    };
+    assert!(try_wait_until(closed, BUDGET), "{:?}", standby.record());
+    assert!(asked(&standby) > 0);
+}
+
+#[test]
+fn an_upload_nobody_ends_gives_its_memory_back() {
+    let board = Board::new();
+    let controller = board.start();
+    let part = [0; PACKAGE_PART_BYTES];
+    controller.shared.package.put_part(0, &part).expect("a part");
+    controller.publish(PACKAGE, ButtonFirmwarePackageCommand { action: ButtonPackageAction::AwaitUpload });
+    board.clock.skip(UPLOAD_PATIENCE / 2);
+    assert_eq!(controller.package(PACKAGE + 1, ButtonPackageAction::Delete).0, OperationWorkerSignal::WorkerSucceeded);
+    assert!(controller.shared.package.has_an_upload(), "a slow upload goes on");
+    board.clock.skip(UPLOAD_PATIENCE);
+    controller.wake();
+    assert!(try_wait_until(|| !controller.shared.package.has_an_upload(), BUDGET));
+}
+
+#[test]
+fn an_update_takes_the_place_of_an_upload() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(20));
+    controller.shared.package.put_part(0, &[0]).expect("a part");
+    controller.begin();
+    assert!(!controller.shared.package.has_an_upload());
+    controller.shared.package.put_part(0, &[0]).expect("a part");
+    assert_eq!(controller.package(PACKAGE, ButtonPackageAction::Store).0, OperationWorkerSignal::WorkerFailed);
+    assert!(!controller.shared.package.has_an_upload(), "a refused store keeps the memory");
+    controller.gate.open();
 }
