@@ -22,6 +22,8 @@ mod replacement;
 pub mod run;
 pub mod sha256;
 pub mod time;
+#[cfg(test)]
+mod turn_and_push;
 pub mod update;
 pub mod variables;
 

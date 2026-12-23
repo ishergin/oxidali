@@ -243,6 +243,11 @@ impl Core {
 
     fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
         if reports(&self.device, index, |filter| passes(gesture, filter)) {
+            let mode = self.device.mode();
+            let is_push = mode.has_push() && key_of(mode, index) == PUSH_KEY;
+            if is_push && self.encoder.await_the_report(now) {
+                self.outbox.push(Work::Position, now);
+            }
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
         }
     }
@@ -302,6 +307,9 @@ impl Core {
             }
         }
         while let Some(work) = self.outbox.head() {
+            if work == Work::Position && self.knob_is_heard() && self.encoder.is_awaited() {
+                break;
+            }
             if let Some(transmit) = self.frame_of(&work) {
                 self.in_flight = InFlight::Queued;
                 return Some(transmit);
@@ -318,10 +326,14 @@ impl Core {
         Some(transmit)
     }
 
+    fn knob_is_heard(&self) -> bool {
+        self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0)
+    }
+
     fn next_position(&mut self, now: Micros) -> Option<Transmit> {
         self.in_flight = InFlight::Nothing;
         let config = self.device.variables.instances[0];
-        let enabled = self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0);
+        let enabled = self.knob_is_heard();
         if !enabled {
             self.encoder.pause();
         }
@@ -345,6 +357,7 @@ impl Core {
                 reports(&self.device, index, |filter| passes(gesture, filter))
                     .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
             }
+            Work::Position => None,
             Work::PowerNotification => Some(event(power_notification_frame(variables), NOTIFY_PRIORITY)),
             Work::Test(test) => Some(Transmit {
                 data: test.data,

@@ -1,4 +1,4 @@
-use crate::time::{Micros, Timer, MILLISECOND, SECOND};
+use crate::time::{reached, Micros, Timer, MILLISECOND, SECOND};
 use crate::variables::Instance;
 
 pub const RESOLUTION: u8 = 10;
@@ -7,6 +7,7 @@ pub const POSITION_CENTRE: u16 = 1 << (RESOLUTION - 1);
 
 const DEADTIME_UNIT: Micros = 50 * MILLISECOND;
 const REPORT_UNIT: Micros = SECOND;
+const AWAITED_AT_MOST: Micros = 100 * MILLISECOND;
 
 pub const T_DEADTIME: usize = 0;
 pub const T_REPORT: usize = 1;
@@ -21,6 +22,8 @@ pub struct Encoder {
     position: u16,
     changed: bool,
     moved_since_offered: bool,
+    awaited: bool,
+    awaited_anew: bool,
     deadtime: Timer,
     report: Timer,
 }
@@ -33,6 +36,8 @@ impl Encoder {
         position: POSITION_CENTRE,
         changed: false,
         moved_since_offered: false,
+        awaited: false,
+        awaited_anew: false,
         deadtime: Timer::STOPPED,
         report: Timer::STOPPED,
     };
@@ -44,8 +49,26 @@ impl Encoder {
 
     pub fn recentre(&mut self) {
         self.position = POSITION_CENTRE;
+        self.forget_the_move();
+    }
+
+    fn forget_the_move(&mut self) {
         self.changed = false;
         self.moved_since_offered = false;
+        self.awaited = false;
+        self.awaited_anew = false;
+    }
+
+    #[must_use]
+    pub const fn is_awaited(&self) -> bool {
+        self.awaited
+    }
+
+    pub fn await_the_report(&mut self, now: Micros) -> bool {
+        let soon = !self.deadtime.is_running() || reached(now.wrapping_add(AWAITED_AT_MOST), self.deadtime.deadline());
+        self.awaited = self.changed && soon;
+        self.awaited_anew = self.awaited && self.moved_since_offered;
+        self.awaited
     }
 
     pub fn pause(&mut self) {
@@ -54,8 +77,7 @@ impl Encoder {
     }
 
     pub fn cancel(&mut self) {
-        self.changed = false;
-        self.moved_since_offered = false;
+        self.forget_the_move();
         self.phase = 0;
         self.sampled = false;
     }
@@ -87,6 +109,7 @@ impl Encoder {
 
     pub fn offered(&mut self) -> u16 {
         self.moved_since_offered = false;
+        self.awaited_anew = false;
         self.position
     }
 
@@ -103,6 +126,7 @@ impl Encoder {
 
     pub fn reported(&mut self, now: Micros, config: &Instance) {
         self.changed = self.moved_since_offered;
+        self.awaited = core::mem::take(&mut self.awaited_anew);
         self.report.stop();
         let deadtime = deadtime(config);
         if deadtime > 0 {

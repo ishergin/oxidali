@@ -53,6 +53,7 @@ A relative rotary encoder has no standard instance type of its own. It is presen
 
 - `inputValue` is a virtual position from 0 to 2^`resolution` − 1. Each detent moves it by one step, and it stops at both ends (302 Table 1).
 - A change sends a position report event (302 Table 2). The deadtime timer `tDeadtime` limits the event rate during a fast turn, and the last position is always sent (302 §9.5.2).
+- An event of the push follows every detent made before it: it waits for the position that is still unreported, and the position waits out its deadtime, so the push is told up to 100 ms late (301 §9.4.7 sets no limit). A pending position is replaced by a newer one (302 §9.4.5), so a detent made during that wait is told with the ones before it. When the deadtime has more than 100 ms to run, the push does not wait.
 - `eventPriority` defaults to 3 (302 §9.4.1).
 - The configuration record marks the instance as an encoder. Our controller then reads the difference between two reports as a relative turn and recentres the position, so the ends are never reached in use.
 - Quadrature decoding runs on pin-change interrupts. The transition table rejects contact bounce, so no debounce delay is added.
