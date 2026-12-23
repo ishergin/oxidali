@@ -10,6 +10,7 @@ import {
   type ButtonDraft,
   type ButtonFields,
   type HeldSettings,
+  asksForAMode,
   bodyOf,
   changedOnTheButton,
   editButton,
@@ -25,7 +26,17 @@ import {
 } from './button-form'
 import { DeviceCard } from './button-place'
 import { type PlaceChange, replaceBlock } from './button-place-view'
-import { BUTTON_TYPES, MODE_CHOICES, PORT_MODE_CHOICES, hasKnob, modeBlock, modeCost, modeWork } from './button-view'
+import {
+  BUTTON_TYPES,
+  MODES_WITHOUT_COMMANDS,
+  MODE_CHOICES,
+  PORT_MODE_CHOICES,
+  hasKnob,
+  modeAfterwards,
+  modeBlock,
+  modeCost,
+  modeWork,
+} from './button-view'
 import { Row } from './input-rows'
 import { keyCells, keysDoingLess } from './key-view'
 
@@ -115,6 +126,22 @@ function PortChangeCost({ short }: { short: number }) {
   return <div class="hintbox">{portChangeCost(rules)}</div>
 }
 
+function ModeAfterwards({
+  mode,
+  disabled,
+  pick,
+}: {
+  mode: ButtonMode | null
+  disabled: boolean
+  pick: (mode: ButtonMode) => void
+}) {
+  return (
+    <Row controls k="At a press the button" hint={modeAfterwards(mode)}>
+      <Picks label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} value={mode} disabled={disabled} pick={pick} />
+    </Row>
+  )
+}
+
 function BothVersions({ held, mine }: { held: ButtonRecord; mine: ButtonRecord }) {
   return (
     <div class="hintbox">
@@ -141,13 +168,13 @@ const readAgain = (short: number) => runOp('button settings', () => api.refreshB
 function EditFoot({
   draft,
   busy,
-  silent,
+  blocked,
   cancel,
   save,
 }: {
   draft: ButtonDraft
   busy: boolean
-  silent: boolean
+  blocked: boolean
   cancel: () => void
   save: () => void
 }) {
@@ -158,7 +185,7 @@ function EditFoot({
         <button class="btn ghost" disabled={busy} onClick={cancel}>
           Cancel
         </button>
-        <button class="btn primary" disabled={busy || silent} onClick={save}>
+        <button class="btn primary" disabled={busy || blocked} onClick={save}>
           {draft.edits.port_mode === undefined ? 'Save' : 'Change'}
         </button>
       </span>
@@ -200,6 +227,7 @@ function EventsFoot({ busy, setUp }: { busy: boolean; setUp: () => void }) {
 
 function HeldRecord({
   short,
+  read,
   held,
   instances,
   reload,
@@ -207,6 +235,7 @@ function HeldRecord({
   readFoot,
 }: {
   short: number
+  read: ButtonSettings
   held: HeldSettings
   instances: InputDeviceDetail['instances']
   reload: () => Promise<unknown>
@@ -216,7 +245,14 @@ function HeldRecord({
   const [kept, setDraft] = useState<ButtonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [cutShort, setCutShort] = useState(false)
+  const [picked, pickMode] = useState<ButtonMode | null>(null)
   const draft = pendingDraft(held, kept)
+  const asked = draft !== null && asksForAMode(read, draft)
+  const mode = asked ? picked : null
+  const drop = () => {
+    setDraft(null)
+    pickMode(null)
+  }
   const conflict = changedOnTheButton(held, draft)
   const mine = recordOf(held, draft)
   const run = async (title: string, job: () => Promise<OperationAccepted>) => {
@@ -228,7 +264,7 @@ function HeldRecord({
     return done
   }
   const save = async (wanted: ButtonDraft) => {
-    if (await run('button settings', () => api.saveButtonSettings(ADAPTER, short, bodyOf(held, wanted)))) setDraft(null)
+    if (await run('button settings', () => api.saveButtonSettings(ADAPTER, short, bodyOf(held, wanted, mode)))) drop()
   }
   const setUp = () => void run('set up events', () => api.setUpInputEvents(ADAPTER, short))
   return (
@@ -244,7 +280,7 @@ function HeldRecord({
           <BothVersions held={held.settings} mine={mine} />
           <ChoiceFoot
             busy={busy}
-            theirs={() => setDraft(null)}
+            theirs={drop}
             mine={() => setDraft(overTheNewSettings(held, draft))}
           />
         </>
@@ -252,11 +288,12 @@ function HeldRecord({
       {draft && !conflict && (
         <>
           {draft.edits.port_mode !== undefined && <PortChangeCost short={short} />}
+          {asked && <ModeAfterwards mode={mode} disabled={busy || silent} pick={pickMode} />}
           <EditFoot
             draft={draft}
             busy={busy}
-            silent={silent}
-            cancel={() => setDraft(null)}
+            blocked={silent || (asked && mode === null)}
+            cancel={drop}
             save={() => void save(draft)}
           />
         </>
@@ -282,8 +319,8 @@ function ButtonCard({
   const foot = <ReadFoot held={read} read={() => void readAgain(short).then(reload)} />
   return (
     <Card title="Button">
-      {held ? (
-        <HeldRecord short={short} held={held} instances={instances} reload={reload} silent={silent} readFoot={foot} />
+      {read && held ? (
+        <HeldRecord short={short} read={read} held={held} instances={instances} reload={reload} silent={silent} readFoot={foot} />
       ) : (
         <>
           <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>

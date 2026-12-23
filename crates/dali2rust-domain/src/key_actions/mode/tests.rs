@@ -45,6 +45,7 @@ fn a_write_keeps_the_group_as_the_mode_has_it_and_only_a_choice_moves_it() {
 fn a_spare_button_needs_a_group_and_an_autonomous_one_an_action() {
     let (alone, spare, factory) = (record(None, true), record(GROUP, true), record(None, false));
     let missing = Err(NoMode::NoControllersGroup);
+    let check_mode = |held: &Settings, asked, wanted: &Settings| check_mode((Some(true), held), asked, wanted);
     assert_eq!(check_mode(&alone, Some(ButtonMode::Spare), &alone), missing);
     assert_eq!(check_mode(&alone, Some(ButtonMode::Spare), &spare), Ok(()));
     assert_eq!(check_mode(&factory, None, &alone), missing, "its first action would make it act itself");
@@ -52,4 +53,15 @@ fn a_spare_button_needs_a_group_and_an_autonomous_one_an_action() {
     assert_eq!(check_mode(&alone, None, &alone), Ok(()), "it acted itself before");
     assert_eq!(check_mode(&spare, Some(ButtonMode::Autonomous), &alone), Ok(()));
     assert_eq!(check_mode(&spare, Some(ButtonMode::Autonomous), &factory), Err(NoMode::NoOwnAction));
+}
+
+#[test]
+fn a_button_that_acts_itself_loses_its_last_action_only_with_another_mode_chosen() {
+    let (alone, spare, factory) = (record(None, true), record(GROUP, true), record(None, false));
+    let lost = Err(NoMode::NoOwnAction);
+    assert_eq!([Some(true), None].map(|acts| check_mode((acts, &alone), None, &factory)), [lost; 2]);
+    let chosen = [ButtonMode::EventsOnly, ButtonMode::Spare].map(|mode| check_mode((Some(true), &alone), Some(mode), &record(GROUP, false)));
+    assert_eq!(chosen, [Ok(()); 2]);
+    assert_eq!(check_mode((Some(false), &alone), None, &factory), Ok(()), "it only sends events");
+    assert_eq!(check_mode((Some(true), &spare), None, &record(GROUP, false)), Ok(()));
 }

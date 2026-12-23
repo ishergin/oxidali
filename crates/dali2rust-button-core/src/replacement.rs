@@ -292,6 +292,34 @@ fn a_button_that_acts_itself_sends_no_event_whatever_its_filters_let_through() {
     }
 }
 
+const MAX_OF_THE_LAMP: u32 = 0x0B05;
+
+fn acts_at_once_or_waits(actions: &[NewAction<'_>], filter: u32, double_time: u32) -> [Vec<u32>; 3] {
+    let mut bus = with_events(alone(actions), 0, filter);
+    bus.send(0xC1_3000 | double_time);
+    bus.twice(0xFF_0001);
+    bus.keys(0, 40);
+    bus.keys(1, 80);
+    let one = bus.keys(0, 40);
+    bus.keys(0, 1_000);
+    let two = [bus.keys(1, 80), bus.keys(0, 80), bus.keys(1, 80), bus.keys(0, 40)].concat();
+    [one, two, bus.keys(0, 1_000)]
+}
+
+#[test]
+fn a_button_that_acts_itself_waits_for_a_second_press_only_for_its_own_command() {
+    let short = list(&[Step::Max(LAMP)]);
+    let double = NewAction { source: Source::Key(Gesture::Double), ..list(&[Step::Off(LAMP)]) };
+    for (filter, double_time) in [(ALL_EVENTS, 0), (ALL_EVENTS, 25), (NO_DOUBLE_PRESS, 25), (NO_DOUBLE_PRESS, 0)] {
+        let place = format!("filter {filter:02x}, double time {double_time}");
+        let [one, two, later] = acts_at_once_or_waits(&[short], filter, double_time);
+        assert_eq!((one, two), (vec![MAX_OF_THE_LAMP], vec![MAX_OF_THE_LAMP; 2]), "{place}");
+        assert_eq!(later, [], "{place}");
+        let [one, two, later] = acts_at_once_or_waits(&[short, double], filter, double_time);
+        assert_eq!((one, two, later), (vec![], vec![0x0B00], vec![]), "{place}");
+    }
+}
+
 #[test]
 fn events_come_back_with_another_mode_and_as_their_filters_were() {
     let mut bus = with_events(alone(&[TOGGLE]), 1, NO_DOUBLE_PRESS);

@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{
     Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103DeviceConfiguredEvent,
 };
 use dali2rust_domain::dali::db4b::record::PortMode;
-use dali2rust_domain::dali::db4b::{settings_chunks, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::dali::db4b::{settings_chunks, ButtonSerial, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::key_actions::save::{ask, events_of_the_record};
 use dali2rust_domain::registry::ButtonSettingsCopy;
@@ -23,7 +23,7 @@ use crate::runtime::executor::dev103_button_settings::{
 
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
 const RECORD_INCOMPLETE: &str = "button_settings_incomplete";
-const ANOTHER_BUTTON: &str = "button_replaced";
+pub(super) const ANOTHER_BUTTON: &str = "button_replaced";
 pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
 
 #[derive(Default)]
@@ -200,7 +200,16 @@ impl ButtonJob<'_> {
     }
 
     pub(super) fn prove_the_button(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
-        if self.is_the_known_button(controller)? {
+        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
+        known.map_or(Ok(()), |serial| self.prove_the_serial(controller, serial))
+    }
+
+    pub(super) fn prove_the_serial(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        serial: ButtonSerial,
+    ) -> Result<(), SemanticDaliError> {
+        if read_serial(controller, self.short_address)? == Some(serial) {
             return Ok(());
         }
         self.identify_again(controller)?;

@@ -102,6 +102,10 @@ export function withCommand<T extends KeyStep | ButtonStep>(step: T, command: st
   return { command, target: step.target ?? target, ...OPERANDS[command] } as T
 }
 
+export function ownProblem(deed: ButtonDeed | null, last: boolean): string | null {
+  return last && deed === null ? 'The button needs at least one command.' : deedProblem(deed)
+}
+
 const missing = (steps: readonly { command: string; target?: unknown }[]) =>
   steps.some((step) => step.command !== 'pause' && step.target === undefined)
 

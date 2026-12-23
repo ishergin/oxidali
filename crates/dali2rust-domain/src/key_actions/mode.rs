@@ -59,8 +59,13 @@ pub enum NoMode {
     NoOwnAction,
 }
 
-pub fn check_mode(held: &Settings, asked: Option<ButtonMode>, wanted: &Settings) -> Result<(), NoMode> {
-    let needs_a_group = match asked {
+pub fn check_mode(
+    (acts, held): (Option<bool>, &Settings),
+    asked: Option<ButtonMode>,
+    wanted: &Settings,
+) -> Result<(), NoMode> {
+    let kept = may_act_itself(acts, held).then_some(ButtonMode::Autonomous);
+    let needs_a_group = match asked.or(kept) {
         Some(ButtonMode::Autonomous) if !has_own_actions(wanted) => return Err(NoMode::NoOwnAction),
         Some(ButtonMode::Autonomous) => false,
         Some(ButtonMode::Spare) => true,

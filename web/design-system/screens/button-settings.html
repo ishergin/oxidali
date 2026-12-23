@@ -295,6 +295,43 @@ button { cursor: pointer; }
     </div>
   </div>
 </div>
+<div class="state-label"><span>Other wiring for a button that always acts itself: the mode is asked for</span><span class="ln"></span></div>
+<!-- The change clears every command, and a button left without one would turn
+     into a factory one unasked. So the form asks for the mode and writes both
+     at once; "Always acts itself" is not among the answers. Change waits for
+     one. The other card shows the mode in force until then. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip on" aria-pressed="true">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="hintbox">Clears the actions, timers and event filters of all keys.</div>
+      <div class="attr"><span class="k">At a press the button<span class="rowhint">It always acts itself, and this leaves it no command to send. Choose what it does then.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button then"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button></span></span></div>
+      <div class="foot"><span>1 unsaved change · Connected</span><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary" disabled>Change</button></span></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <div class="attr"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
+    </div>
+  </div>
+</div>
 <div class="state-label"><span>Being written: the form waits</span><span class="ln"></span></div>
 <!-- An operator command may take the bus in between. The write is then sent
      again, and if that does not help either, the edits stay in the form. -->

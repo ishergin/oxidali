@@ -39,6 +39,13 @@ pub const fn passes(gesture: Gesture, filter: u8) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecondPress {
+    Awaited,
+    Timed,
+    Ignored,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyEvent {
     pub edge: Option<Gesture>,
     pub gesture: Option<Gesture>,
@@ -129,7 +136,7 @@ impl Key {
     }
 
     pub fn sample(
-        &mut self, now: Micros, pressed: bool, config: &Instance, detect_double: bool,
+        &mut self, now: Micros, pressed: bool, config: &Instance, second_press: SecondPress,
     ) -> Option<KeyEvent> {
         if !self.sampled {
             *self = Self {
@@ -146,12 +153,12 @@ impl Key {
         }
         if self.stable != pressed && now.wrapping_sub(self.changed) >= DEBOUNCE {
             self.stable = pressed;
-            return if pressed { self.press(now, config, detect_double) } else { self.release(now, config, detect_double) };
+            return if pressed { self.press(now, config, second_press) } else { self.release(now, config, second_press) };
         }
         self.held(now, config)
     }
 
-    fn press(&mut self, now: Micros, config: &Instance, detect_double: bool) -> Option<KeyEvent> {
+    fn press(&mut self, now: Micros, config: &Instance, second_press: SecondPress) -> Option<KeyEvent> {
         if !self.armed {
             return None;
         }
@@ -159,13 +166,13 @@ impl Key {
         self.stuck_at = now.wrapping_add(Micros::from(config.timers[T_STUCK]) * STUCK_UNIT);
         let second = self.second_press.is_running();
         self.second_press.stop();
-        let doubled = second && detect_double;
+        let doubled = second && second_press == SecondPress::Awaited;
         self.hold = if doubled { Hold::AfterDouble } else { Hold::Pressed };
         let completed = if doubled { Gesture::Double } else { Gesture::Short };
         KeyEvent::edge(Gesture::Pressed, second.then_some(completed))
     }
 
-    fn release(&mut self, now: Micros, config: &Instance, detect_double: bool) -> Option<KeyEvent> {
+    fn release(&mut self, now: Micros, config: &Instance, second_press: SecondPress) -> Option<KeyEvent> {
         let held = core::mem::replace(&mut self.hold, Hold::Idle);
         self.armed = true;
         let gesture = match held {
@@ -173,7 +180,7 @@ impl Key {
             Hold::Stuck => Some(Gesture::Free),
             Hold::Long => Some(Gesture::LongStop),
             Hold::AfterDouble | Hold::Turned => None,
-            Hold::Pressed => match double_window(config, detect_double) {
+            Hold::Pressed => match double_window(config, second_press) {
                 0 => Some(Gesture::Short),
                 window => {
                     self.second_press = Timer::until(now.wrapping_add(window));
@@ -206,9 +213,14 @@ impl Key {
 }
 
 // IEC 62386-301 §9.5.1
-fn double_window(config: &Instance, detect_double: bool) -> Micros {
+fn double_window(config: &Instance, second_press: SecondPress) -> Micros {
     let multiplier = config.timers[T_DOUBLE];
-    Micros::from(if detect_double { multiplier.max(DOUBLE_MIN) } else { multiplier }) * TIMER_UNIT
+    let window = match second_press {
+        SecondPress::Awaited => multiplier.max(DOUBLE_MIN),
+        SecondPress::Timed => multiplier,
+        SecondPress::Ignored => 0,
+    };
+    Micros::from(window) * TIMER_UNIT
 }
 
 fn units(config: &Instance, timer: usize) -> Micros {
@@ -226,7 +238,7 @@ mod tests {
     struct Bench {
         key: Key,
         config: Instance,
-        double: bool,
+        double: SecondPress,
         now: Micros,
         seen: Vec<Gesture>,
     }
@@ -235,6 +247,7 @@ mod tests {
         fn new(double: bool) -> Self {
             let mut config = Instance::factory(InstanceKind::Button);
             config.filter = EVERYTHING;
+            let double = if double { SecondPress::Awaited } else { SecondPress::Timed };
             let mut bench = Self { key: Key::NEW, config, double, now: u32::MAX - 100_000, seen: Vec::new() };
             bench.hold(false, 40);
             bench
@@ -332,7 +345,7 @@ mod tests {
         let mut first = [None; 3];
         for _ in 0..21_000 * MILLISECOND / STEP {
             bench.now = bench.now.wrapping_add(STEP);
-            let event = bench.key.sample(bench.now, true, &bench.config, false);
+            let event = bench.key.sample(bench.now, true, &bench.config, SecondPress::Timed);
             let after = bench.now.wrapping_sub(pressed_at);
             for (slot, gesture) in [Gesture::LongStart, Gesture::LongRepeat, Gesture::Stuck].into_iter().enumerate() {
                 if first[slot].is_none() && event.is_some_and(|event| event.gesture == Some(gesture)) {

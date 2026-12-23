@@ -334,6 +334,10 @@ export function ownRows(rows: readonly KeyRow[]): KeyRow[] {
   })
 }
 
+export function isLastCommand(commands: number, row: KeyRow | undefined): boolean {
+  return commands === 1 && (row?.without_controller?.action ?? null) !== null
+}
+
 const acts = (count: number, verb: string) => `${count} ${count === 1 ? 'action' : 'actions'} ${verb}`
 
 export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: boolean } {

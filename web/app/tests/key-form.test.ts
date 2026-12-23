@@ -14,6 +14,7 @@ import {
   isUnsaved,
   ownBody,
   owed,
+  ownProblem,
   problemOf,
   rgbOf,
   ruleToAdd,
@@ -86,6 +87,12 @@ test('commands that depend on nothing are sent as one list', () => {
   assert.deepEqual(saveBody({ action: list, same: true, deed: null }, false).action, { ...list, dark: [] })
   const asked = { ...list, depends_on: lamp }
   assert.deepEqual(saveBody({ action: asked, same: true, deed: null }, false).action, asked)
+})
+
+test('the last command of a button that acts itself is changed and not cleared', () => {
+  assert.equal(ownProblem(null, true), 'The button needs at least one command.')
+  assert.deepEqual([ownProblem(null, false), ownProblem(off, true)], [null, null])
+  assert.equal(ownProblem({ ...off, lit: [] }, true), 'Pick a lamp.')
 })
 
 test('an action that becomes a rule leaves the button what it does alone', () => {

@@ -102,10 +102,14 @@ impl Stack {
         self.asked(Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(HOME))) != TransferOutcome::NoAnswer
     }
 
-    fn replace(&self) -> Result<(), String> {
+    fn intend(&self) {
         let intent = ButtonReplacementIntentCommand { registry_adapter_id: ADAPTER, short_address: HOME, new_short_address: NEWCOMER };
         self.publish(INTENT, intent);
         wait_until(|| self.confirmations.try_recv().is_ok_and(|frame| confirms(&frame, INTENT)), WAIT);
+    }
+
+    fn replace(&self) -> Result<(), String> {
+        self.intend();
         self.publish(REPLACE, a_replacement());
         self.outcome(REPLACE)
     }
@@ -344,6 +348,44 @@ fn a_try_that_ended_before_the_move_leaves_no_intent_behind() {
     wait_until(|| !stack.awaits_the_new_one(), WAIT);
 }
 
+fn asked_again_while_the_moved_button_is_silent(at: usize, scanned: bool) -> bool {
+    let stack = Stack::with_a_configured_button_and_a_new_one();
+    stack.give_the_old_one_a_name_and_an_action();
+    stack.burn_the_old_one();
+    stack.strike_at(Fault::ButtonGoes, at);
+    let first = stack.replace();
+    let place = format!("cut at exchange {at} with {first:?}, scanned while silent: {scanned}");
+    if scanned {
+        stack.publish(RESCAN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
+        let _ = stack.outcome(RESCAN);
+    }
+    let again = stack.replace();
+    stack.heal();
+    if first.is_ok() || !stack.at_home_on_the_wire() {
+        return false;
+    }
+    assert!(again.is_err(), "{place}: nobody answered, and the second try ended with {again:?}");
+    stack.publish(REREAD, Dali103ScanCommand { registry_adapter_id: ADAPTER });
+    assert_eq!(stack.outcome(REREAD), Ok(()), "{place}");
+    wait_until(|| (stack.serial_at(HOME), stack.serial_at(NEWCOMER)) == (Some(OTHER_SERIAL), None), WAIT);
+    assert!(has_the_name_and_the_action(&stack.store), "{place}");
+    true
+}
+
+#[test]
+fn a_request_repeated_while_the_moved_button_is_silent_does_not_give_the_replacement_up() {
+    let all = exchanges_of_a_replacement();
+    std::thread::scope(|scope| {
+        for scanned in [false, true] {
+            scope.spawn(move || {
+                let cuts = all - THE_LAST_EXCHANGES..all;
+                let moved = cuts.filter(|at| asked_again_while_the_moved_button_is_silent(*at, scanned));
+                assert!(moved.count() > 1, "scanned: {scanned}: some of the cuts follow the move");
+            });
+        }
+    });
+}
+
 const SECOND_NEWCOMER: [u8; 8] = [0xDB, 0x4B, 9, 9, 9, 9, 9, 10];
 
 #[test]
@@ -356,6 +398,22 @@ fn a_second_new_button_at_the_same_address_replaces_the_burnt_one_and_not_the_fi
     wait_until(|| stack.serial_at(NEWCOMER) == Some(SECOND_NEWCOMER) && !stack.awaits_the_new_one(), WAIT);
     assert_eq!(stack.replace(), Ok(()));
     wait_until(|| (stack.serial_at(HOME), stack.serial_at(NEWCOMER)) == (Some(SECOND_NEWCOMER), None), WAIT);
+}
+
+#[test]
+fn a_button_a_scan_found_after_the_intent_is_not_moved_in_place_of_the_recorded_one() {
+    let stack = Stack::with_a_configured_button_and_a_new_one();
+    stack.intend();
+    let second = a_button((NEWCOMER, NEW_GENERATION), SECOND_NEWCOMER, PortMode::FourKeys);
+    *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![second]);
+    stack.publish(RESCAN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
+    assert_eq!(stack.outcome(RESCAN), Ok(()));
+    wait_until(|| stack.serial_at(NEWCOMER) == Some(SECOND_NEWCOMER), WAIT);
+    assert!(stack.awaits_the_new_one());
+    stack.publish(REPLACE, a_replacement());
+    assert_eq!(stack.outcome(REPLACE), Err("button_replaced".to_string()));
+    assert!(!stack.at_home_on_the_wire());
+    wait_until(|| !stack.awaits_the_new_one(), WAIT);
 }
 
 #[test]

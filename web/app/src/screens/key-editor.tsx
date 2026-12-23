@@ -21,7 +21,7 @@ import {
   deedChoice,
   deedChoicesFor,
   deedFor,
-  deedProblem,
+  ownProblem,
   draftOf,
   isUnsaved,
   newStep,
@@ -495,6 +495,15 @@ function RuleTurn({ place, row, busy, run }: TurnProps) {
   )
 }
 
+function LastCommandHint({ short }: { short: number }) {
+  return (
+    <div class="hintbox">
+      This is the last command of the button, and one that always acts itself needs at least one. Change it, give another
+      key a command first, or choose another mode on <a href={`#/input-devices/${short}/settings`}>Settings</a>.
+    </div>
+  )
+}
+
 export interface KeyWork {
   draft: KeyDraft | null
   setDraft: (draft: KeyDraft | null) => void
@@ -524,7 +533,7 @@ export function KeyEditor({
   row: KeyRow | undefined
   alone: boolean
   ownPart: boolean
-  itself: { held: KeyRow | undefined } | null
+  itself: { held: KeyRow | undefined; last: boolean } | null
   picked: boolean
   lights: Lights
   locked: boolean
@@ -545,7 +554,7 @@ export function KeyEditor({
   }
   const draft = kept ?? draftOf(row)
   const unsaved = isUnsaved(draft, row)
-  const problem = problemOf(draft.action) ?? (draft.same ? null : deedProblem(draft.deed))
+  const problem = problemOf(draft.action) ?? (draft.same ? null : ownProblem(draft.deed, itself?.last ?? false))
   const debt = unsaved ? null : owed(row)
   const run = async (job: () => Promise<boolean>) => {
     let done = false
@@ -581,6 +590,7 @@ export function KeyEditor({
           <ActionForm place={place} name={title} action={draft.action} row={row} change={(action) => setDraft({ ...draft, action })} lights={lights} leave={leave} />
         )}
       </fieldset>
+      {itself?.last && <LastCommandHint short={place.short} />}
       {!alone && ownPart && (
         <Field k="Without the controller" hint="What the button does itself then.">
           <button class="btn sm ghost" onClick={() => showAlone(true)}>

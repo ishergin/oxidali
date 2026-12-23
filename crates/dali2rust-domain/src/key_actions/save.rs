@@ -153,7 +153,7 @@ impl ButtonNow {
 
     fn record(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, NoPlan> {
         let written = self.rewritten(key, standin).map_err(NoPlan::Record)?;
-        check_mode(&self.settings, None, written.as_ref().unwrap_or(&self.settings)).map_err(NoPlan::Mode)?;
+        check_mode((self.application_controller, &self.settings), None, written.as_ref().unwrap_or(&self.settings)).map_err(NoPlan::Mode)?;
         Ok(written)
     }
 }

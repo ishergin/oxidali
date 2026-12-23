@@ -1,7 +1,7 @@
 use dali2rust_button_record::{Source, Turn};
 
 use crate::banks::Identity;
-use crate::button::{event_code, passes, Gesture, Key, KeyEvent};
+use crate::button::{event_code, passes, Gesture, Key, KeyEvent, SecondPress};
 use crate::device::{Device, Effects, Inputs};
 use crate::encoder::Encoder;
 use crate::event::{event_frame, power_notification_frame};
@@ -12,7 +12,7 @@ use crate::run::Runner;
 use crate::settings::{Settings, KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
 use crate::time::{Micros, Timer, MILLISECOND};
 use crate::update::Update;
-use crate::variables::{instance_count, instance_kind, key_of, InstanceKind, Variables, VARIABLE_WORDS};
+use crate::variables::{instance_count, instance_kind, key_of, Instance, InstanceKind, Variables, VARIABLE_WORDS};
 
 const NOTIFY_MIN: Micros = 1_300 * MILLISECOND;
 const NOTIFY_SPAN: Micros = 3_600 * MILLISECOND;
@@ -208,11 +208,23 @@ impl Core {
             let Some(&config) = self.device.variables.instances.get(index) else {
                 continue;
             };
-            let double = passes(Gesture::Double, config.filter) || self.replaces(index, Source::Key(Gesture::Double));
+            let double = self.second_press(index, &config);
             let sampled = self.keys.get_mut(key);
             if let Some(event) = sampled.and_then(|state| state.sample(now, pressed >> key & 1 != 0, &config, double)) {
                 self.key_event(index, config.filter, event, now);
             }
+        }
+    }
+
+    fn second_press(&self, index: usize, config: &Instance) -> SecondPress {
+        if self.replaces(index, Source::Key(Gesture::Double)) {
+            SecondPress::Awaited
+        } else if acts_itself(&self.device) {
+            SecondPress::Ignored
+        } else if passes(Gesture::Double, config.filter) {
+            SecondPress::Awaited
+        } else {
+            SecondPress::Timed
         }
     }
 

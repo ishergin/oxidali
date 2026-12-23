@@ -46,6 +46,7 @@ struct Button {
     alone: Option<Standin>,
     held: Option<ButtonSettingsCopy>,
     controllers_group: Option<u8>,
+    fallback_armed: Option<bool>,
 }
 
 fn unread<T>() -> ReadValueDto<T> {
@@ -130,7 +131,7 @@ impl InputDeviceHttpState for Button {
         let identity = ButtonIdentity { serial: [0xDB, 0x4B, 0, 0, 0, 0, 0, 1], gtin: None, firmware: None, hardware: None };
         let readout = ButtonReadout { identity, port_mode: None, generation: 1 };
         let controllers_group = self.controllers_group;
-        let presence = ButtonPresence { link: None, paused_by: None, fallback_armed: None, controllers_group };
+        let presence = ButtonPresence { link: None, paused_by: None, fallback_armed: self.fallback_armed, controllers_group };
         self.held.map(|_| InputButtonDto::new(&readout, presence))
     }
 
@@ -273,8 +274,14 @@ fn off_on(keys: &[u8], group: Option<u8>) -> Settings {
 const GROUP: Option<u8> = Some(31);
 
 fn settings_written(controllers_group: Option<u8>, held: Settings, keys: &[u8], mode: &str) -> Result<(Option<u8>, Option<bool>), String> {
-    let copy = |settings| Some(ButtonSettingsCopy { generation: 1, read_at_ms: 0, settings });
-    let button = Button { held: copy(held), controllers_group, ..Button::default() };
+    settings_written_to(Button { held: copy(held), controllers_group, fallback_armed: Some(true), ..Button::default() }, keys, mode)
+}
+
+fn copy(settings: Settings) -> Option<ButtonSettingsCopy> {
+    Some(ButtonSettingsCopy { generation: 1, read_at_ms: 0, settings })
+}
+
+fn settings_written_to(button: Button, keys: &[u8], mode: &str) -> Result<(Option<u8>, Option<bool>), String> {
     let record = ButtonSettingsDto::new(copy(off_on(keys, None)), None).settings;
     let mut body = serde_json::json!({ "base_generation": 1, "settings": record });
     if !mode.is_empty() {
@@ -327,10 +334,20 @@ fn a_mode_the_button_cannot_hold_is_refused_and_names_the_cause() {
         (None, alone, &[0][..], "spare", "no_controllers_group"),
         (None, factory, &[0], "", "no_controllers_group"),
         (GROUP, alone, &[], "autonomous", "no_own_action"),
+        (GROUP, alone, &[], "", "no_own_action"),
         (GROUP, alone, &[0], "sometimes", "mode"),
     ] {
         let refused = settings_written(group, held, keys, mode).expect_err("refused");
         assert!(refused.contains(cause), "{mode}: {refused}");
     }
     assert_eq!(settings_written(None, alone, &[1], ""), Ok((None, None)), "it acted itself before");
+}
+
+#[test]
+fn a_record_without_own_actions_is_taken_with_another_mode_or_from_a_button_that_only_sends_events() {
+    let alone = off_on(&[0], None);
+    assert_eq!(settings_written(GROUP, alone, &[], "spare"), Ok((GROUP, Some(true))));
+    assert_eq!(settings_written(GROUP, alone, &[], "events_only"), Ok((None, Some(false))));
+    let events_only = Button { held: copy(alone), controllers_group: GROUP, fallback_armed: Some(false), ..Button::default() };
+    assert_eq!(settings_written_to(events_only, &[], ""), Ok((None, None)));
 }
