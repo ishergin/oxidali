@@ -148,8 +148,22 @@ would be a second path to the same light:
   turn drives. It is bounded by the same 128 actions, starts anew after a power cycle or a
   settings write of the button, and has no text as a rule.
 - **A turn is coalesced before it is published.** The knob publishes the value it has
-  reached, not every value it passed: at most one command in 100 ms and no more than half of
-  the wire's time, and the last value always leaves.
+  reached, not every value it passed: at most one command in 100 ms, and all knobs together
+  take no more than half of one adapter's line, charged by the frames of each command
+  (`dali::ses::line_time`).
+- **The last value waits until the bus takes it.** A command the commands ingress refused
+  goes back to the knob and leaves again by the same path at the same pace, at most 30
+  refusals in a row; a passive controller does not repeat it. Once the bus has accepted a
+  command, a failure on the wire belongs to the DALI worker: its own retry is the only one,
+  and the knob does not send the value again.
+- **Every action reads the registry after its own pause.** What a turn drives is read again
+  1.5 s after the last turn of that action, not of the knob: the knob's other action does
+  not make old values fresh. A lamp somebody switches off during a turn leaves the turn and
+  takes no other lamp with it.
+- **A position has one reading.** It is measured from the last position, or from the centre
+  once the engine asked for a recentre; the two cannot both be possible, because a recentre
+  is asked only 256 steps away and one report carries at most 64. A position with no possible
+  reading moves nothing and becomes the new start.
 
 ### Rules storage
 

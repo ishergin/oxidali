@@ -8,8 +8,10 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::Relisted;
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
+use super::super::import_stage::StagedSlice;
 use super::super::input_devices::InstanceReadback;
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
+use super::super::transfer::RegistryOwnedOnly;
 use super::*;
 use crate::test_support::ProbeStore;
 
@@ -484,6 +486,18 @@ fn a_slice_with_an_impossible_or_doubled_row_or_of_a_later_version_is_refused() 
     }
     assert!(decode_key_actions(&encoded(KEY_ACTIONS_SLICE_VERSION + 1, vec![good.clone()])).is_err());
     assert!(decode_key_actions(&encoded(KEY_ACTIONS_SLICE_VERSION, vec![good])).is_ok());
+}
+
+#[test]
+fn a_table_with_a_kind_of_action_this_node_does_not_know_is_refused_whole() {
+    let mut newer = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 0, PRESS), toggle(1)), row(at(OLD, 1, PRESS), toggle(2))]);
+    let kind = newer.len() - 3;
+    newer[kind] = u8::MAX >> 1;
+    let store = store_with_a_button(OLD);
+    let (kept, refused) = store.keep_decodable(vec![StagedSlice { key: SliceKey::KeyActions, bytes: newer }], &RegistryOwnedOnly);
+    assert_eq!((kept.len(), refused), (0, 1));
+    let known = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 1, PRESS), toggle(2))]);
+    assert_eq!(store.keep_decodable(vec![StagedSlice { key: SliceKey::KeyActions, bytes: known }], &RegistryOwnedOnly).1, 0);
 }
 
 #[test]

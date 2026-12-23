@@ -1,16 +1,18 @@
 use dali2rust_contracts::msg::KeyAddress;
 use dali2rust_domain::key_actions::{KeyAction, KeyGesture, KeyTarget};
-use dali2rust_rules_model::{reserved_name, InputRef, TriggerKind};
+use dali2rust_rules_model::{reserved_name, InputRef, LampRef, TriggerKind};
 
 use super::input::{EngineInput as In, InputEventKind};
 use super::outcome::{ActivationOutcome, Effect, PartialReason};
 use super::world::WorldSnapshot;
 use deed::Deed;
-use dial::{Dial, Push, Travel};
+use dial::{Dial, Push, Travel, PAUSE_MS};
+use lines::Lines;
 use slots::Slots;
 
 mod deed;
 mod dial;
+mod lines;
 mod slots;
 
 const BETWEEN_COMMANDS_MS: u64 = 100;
@@ -48,6 +50,7 @@ impl KnobAction {
 struct Act {
     action: KnobAction,
     slots: Slots,
+    moved_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -67,41 +70,73 @@ struct Knob {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Knobs(Vec<Knob>);
+pub(crate) struct Knobs {
+    knobs: Vec<Knob>,
+    lines: Lines,
+}
 
 impl Knobs {
     pub(crate) fn set(&mut self, actions: Vec<KnobAction>) {
-        let mut before = std::mem::take(&mut self.0);
+        let mut before = std::mem::take(&mut self.knobs);
+        let mut acts: Vec<Act> = before.iter_mut().flat_map(|knob| std::mem::take(&mut knob.acts)).collect();
         for action in actions {
             let at = action.knob;
-            if !self.0.iter().any(|knob| knob.at == at) {
+            if !self.knobs.iter().any(|knob| knob.at == at) {
                 let held = before.iter().position(|knob| knob.at == at).map(|index| before.swap_remove(index));
-                self.0.push(held.map_or_else(|| Knob::at(at), Knob::without_actions));
+                self.knobs.push(held.unwrap_or_else(|| Knob::at(at)));
             }
-            if let Some(knob) = self.0.iter_mut().find(|knob| knob.at == at) {
-                knob.acts.push(Act { action, slots: Slots::default() });
+            let same = acts.iter().position(|act| act.action == action).map(|index| acts.swap_remove(index));
+            let act = same.unwrap_or_else(|| Act { action, slots: Slots::default(), moved_ms: 0 });
+            if let Some(knob) = self.knobs.iter_mut().find(|knob| knob.at == at) {
+                knob.acts.push(act);
             }
         }
     }
 
     pub(crate) const fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.knobs.is_empty()
     }
 
     pub(crate) fn act_on(&self, input: &In<'_>, now_ms: u64) -> bool {
         match input {
             In::Tick => self.next_deadline_ms().is_some_and(|due| due <= now_ms),
-            In::InputEvent { kind: InputEventKind::PositionChanged, .. } => self.0.iter().any(|knob| knob.is_moved_by(input)),
+            In::InputEvent { kind: InputEventKind::PositionChanged, .. } => self.knobs.iter().any(|knob| knob.is_moved_by(input)),
             _ => false,
         }
     }
 
     pub(crate) fn next_deadline_ms(&self) -> Option<u64> {
-        self.0.iter().filter_map(Knob::next_deadline_ms).min()
+        self.knobs.iter().filter_map(|knob| knob.next_deadline_ms(&self.lines)).min()
     }
 
     pub(crate) fn handle(&mut self, input: &In<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
-        self.0.iter_mut().flat_map(|knob| knob.handle(input, world)).collect()
+        let sends = self.act_on(input, world.now_ms);
+        let mut out: Vec<_> = self.knobs.iter_mut().filter_map(|knob| knob.handle(input, world)).collect();
+        if sends {
+            let mut in_turn: Vec<&mut Knob> = self.knobs.iter_mut().collect();
+            in_turn.sort_by_key(|knob| knob.next_command_ms);
+            out.extend(in_turn.into_iter().flat_map(|knob| knob.send(&mut self.lines, world)));
+        }
+        out
+    }
+
+    pub(crate) fn published(&mut self, outcome: &ActivationOutcome, refused: &[usize], world: &WorldSnapshot) {
+        if let Some(Effect::KnobRecentre { input }) = outcome.effects.first() {
+            if !refused.is_empty() {
+                self.recentre_refused(*input, world.now_ms);
+            }
+            return;
+        }
+        let mut acts = self.knobs.iter_mut().flat_map(|knob| &mut knob.acts);
+        if let Some(act) = acts.find(|act| act.action.name == outcome.rule) {
+            act.slots.published(act.action.deed, refused, world.controller_active);
+        }
+    }
+
+    pub(crate) fn recentre_refused(&mut self, at: InputRef, now_ms: u64) {
+        if let Some(knob) = self.knobs.iter_mut().find(|knob| knob.at == at) {
+            knob.dial.recentre_refused(now_ms);
+        }
     }
 }
 
@@ -109,10 +144,6 @@ impl Knob {
     fn at(at: InputRef) -> Self {
         let (dial, push) = (Dial::default(), Push::default());
         Self { at, kind: Kind::default(), dial, push, acts: Vec::new(), next_command_ms: 0 }
-    }
-
-    fn without_actions(self) -> Self {
-        Self { acts: Vec::new(), ..self }
     }
 
     fn heard_at(&self, input: &In<'_>) -> Option<u8> {
@@ -130,94 +161,92 @@ impl Knob {
         self.heard_at(input) == Some(self.at.instance_number)
     }
 
-    fn next_deadline_ms(&self) -> Option<u64> {
-        let waiting = self.acts.iter().any(|act| act.slots.are_waiting()).then_some(self.next_command_ms);
-        [waiting, self.dial.recentre_at_ms()].into_iter().flatten().min()
+    fn next_deadline_ms(&self, lines: &Lines) -> Option<u64> {
+        let waiting = self.acts.iter().filter(|act| act.slots.are_waiting());
+        let free_ms = waiting.filter_map(|act| act.slots.next_free_ms(act.action.deed, lines)).min();
+        [free_ms.map(|free_ms| free_ms.max(self.next_command_ms)), self.dial.recentre_at_ms()].into_iter().flatten().min()
     }
 
-    fn handle(&mut self, input: &In<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
+    fn handle(&mut self, input: &In<'_>, world: &WorldSnapshot) -> Option<ActivationOutcome> {
         match input {
             In::InputEvent { kind, value, .. } => match self.heard_at(input) {
                 Some(instance) if instance == self.at.instance_number => self.turned(*kind, *value, world),
                 Some(instance) if instance == self.at.instance_number.saturating_add(PUSH_AFTER_THE_KNOB) => {
                     self.push.hear(*kind, world.now_ms);
-                    Vec::new()
                 }
-                _ => Vec::new(),
+                _ => {}
             },
             In::LampChanged { adapter_id, lamp_id, is_on: false, was_on: true, .. } => {
-                self.acts.iter_mut().for_each(|act| act.slots.drop_if_they_hold(*adapter_id, *lamp_id));
-                Vec::new()
+                let dark = LampRef { adapter_id: *adapter_id, id: *lamp_id };
+                self.acts.iter_mut().for_each(|act| act.slots.went_dark(act.action.deed, dark));
             }
-            In::PowerCycled { adapter_id, short_address } => {
-                self.started_anew(*adapter_id, *short_address);
-                Vec::new()
-            }
-            In::ButtonSettingsChanged { adapter_id, short_address } => {
-                self.started_anew(*adapter_id, Some(*short_address));
-                Vec::new()
-            }
-            In::Tick => self.on_tick(world),
-            _ => Vec::new(),
+            In::PowerCycled { adapter_id, short_address } => self.started_anew(*adapter_id, *short_address),
+            In::ButtonSettingsChanged { adapter_id, short_address } => self.started_anew(*adapter_id, Some(*short_address)),
+            In::Tick => return self.recentre(world),
+            _ => {}
         }
+        None
     }
 
     fn started_anew(&mut self, adapter_id: u8, short_address: Option<u8>) {
         let named = short_address.is_none_or(|short| short == self.at.device_short_address);
         if adapter_id == self.at.adapter_id && named {
             (self.dial, self.push) = (Dial::default(), Push::default());
+            self.acts.iter_mut().for_each(|act| act.moved_ms = 0);
         }
     }
 
-    fn turned(&mut self, kind: InputEventKind, position: u16, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
+    fn turned(&mut self, kind: InputEventKind, position: u16, world: &WorldSnapshot) {
         if kind != InputEventKind::PositionChanged {
-            return Vec::new();
+            return;
         }
         if self.dial.rests(world.now_ms) {
             self.kind = kind_of(self.at, world);
         }
-        let rested = self.dial.rests(world.now_ms);
         let Some(travel) = self.dial.turned(position, world.now_ms, self.kind.counts_detents) else {
-            return Vec::new();
+            return;
         };
         let pushed = self.kind.has_push && self.push.is_down(world.now_ms);
         if let Some(act) = self.acts.iter_mut().find(|act| act.action.pushed == pushed) {
-            act.move_by(travel, rested, world);
+            act.move_by(travel, world);
         }
-        self.send(world)
     }
 
-    fn on_tick(&mut self, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
-        let mut out = self.send(world);
-        let far = self.dial.is_to_be_centred(world.now_ms);
-        if far && self.kind.counts_detents && world.controller_active {
-            let name = self.acts.first().map(|act| act.action.name.clone());
-            out.extend(name.map(|name| outcome(name, vec![Effect::KnobRecentre { input: self.at }], None)));
+    fn recentre(&mut self, world: &WorldSnapshot) -> Option<ActivationOutcome> {
+        if !self.dial.is_to_be_centred(world.now_ms) || !kind_of(self.at, world).counts_detents {
+            return None;
         }
-        out
+        self.dial.recentre_asked();
+        if !world.controller_active {
+            return None;
+        }
+        let name = self.acts.first()?.action.name.clone();
+        Some(outcome(name, vec![Effect::KnobRecentre { input: self.at }], None))
     }
 
-    fn send(&mut self, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
+    fn send(&mut self, lines: &mut Lines, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
         if world.now_ms < self.next_command_ms {
             return Vec::new();
         }
         let mut out = Vec::new();
-        let mut line_ms = 0;
         for act in self.acts.iter_mut().filter(|act| act.slots.are_waiting()) {
-            let sent = act.slots.send(act.action.deed, world);
-            line_ms += sent.line_ms;
-            out.push(outcome(act.action.name.clone(), sent.effects, sent.partial));
+            let sent = act.slots.send(act.action.deed, lines, world);
+            if !sent.effects.is_empty() || sent.partial.is_some() {
+                out.push(outcome(act.action.name.clone(), sent.effects, sent.partial));
+            }
         }
         if !out.is_empty() {
-            self.next_command_ms = world.now_ms.saturating_add(line_ms.max(BETWEEN_COMMANDS_MS));
+            self.next_command_ms = world.now_ms.saturating_add(BETWEEN_COMMANDS_MS);
         }
         out
     }
 }
 
 impl Act {
-    fn move_by(&mut self, travel: Travel, rested: bool, world: &WorldSnapshot) {
+    fn move_by(&mut self, travel: Travel, world: &WorldSnapshot) {
         let KnobAction { deed, targets, .. } = &self.action;
+        let rested = world.now_ms.saturating_sub(self.moved_ms) >= PAUSE_MS;
+        self.moved_ms = world.now_ms;
         if self.slots.are_empty() || rested && !self.slots.are_waiting() {
             self.slots.read(*deed, targets, travel.is_clockwise(), world);
         }

@@ -20,10 +20,11 @@ use dali2rust_rules_model::{InputRef, LightTarget};
 use crate::runtime::engine::{Effect, LightVerb, WorldSnapshot};
 use crate::runtime::worker::{publish_signal, RulesWorkerCounters};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExecutionReport {
     pub executed: u8,
     pub failed: u8,
+    pub refused: Vec<usize>,
 }
 
 impl ExecutionReport {
@@ -94,6 +95,7 @@ pub(crate) struct EffectExecutor<'a> {
     pub depth: u8,
     pub sequence: &'a Cell<u32>,
     pub issued: RefCell<Vec<u64>>,
+    pub ingress_full: Cell<bool>,
 }
 
 impl EffectExecutor<'_> {
@@ -117,6 +119,9 @@ impl EffectExecutor<'_> {
                 other => self.one(other, snapshot, corr),
             };
             report.note(published);
+            if self.ingress_full.take() {
+                report.refused.push(index);
+            }
         }
         report
     }
@@ -562,8 +567,11 @@ impl EffectExecutor<'_> {
             Some(Origin::Rules),
             payload,
         );
-        self.publisher.try_publish(BusChannel::Commands, BusFrame::command(env))
-            == PublishResult::Queued
+        let queued = self.publisher.try_publish(BusChannel::Commands, BusFrame::command(env)) == PublishResult::Queued;
+        if !queued {
+            self.ingress_full.set(true);
+        }
+        queued
     }
 
     fn note(&self, queued: bool) -> bool {

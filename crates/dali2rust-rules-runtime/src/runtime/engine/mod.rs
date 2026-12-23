@@ -150,6 +150,14 @@ impl Engine {
         out
     }
 
+    pub fn published(&mut self, outcome: &ActivationOutcome, refused: &[usize], world: &WorldSnapshot) {
+        self.knobs.published(outcome, refused, world);
+    }
+
+    pub fn recentre_refused(&mut self, knob: InputRef, now_ms: u64) {
+        self.knobs.recentre_refused(knob, now_ms);
+    }
+
     #[must_use]
     pub fn reads_the_world(&self, input: &EngineInput<'_>) -> bool {
         self.rules.is_some() || !self.knobs.is_empty() || cluster_chain::seeds_a_hint(input)

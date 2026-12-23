@@ -21,6 +21,7 @@ use dali2rust_rules_model::action::ActionKind;
 
 mod rules_worker_flow {
     pub mod keys;
+    pub mod knob;
 }
 
 use rules_worker_flow::keys::HeldKeys;
@@ -156,6 +157,10 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
         vec![
             input_state(OCCUPANCY_SENSOR.0, OCCUPANCY_SENSOR.1, instance_type::OCCUPANCY),
             input_state(PUSH_BUTTON.0, PUSH_BUTTON.1, instance_type::PUSH_BUTTON),
+            dali2rust_rules_runtime::runtime::engine::InputState {
+                counts_detents: true,
+                ..input_state(KNOB.0, KNOB.1, instance_type::ABSOLUTE_INPUT)
+            },
         ]
     }
     fn hcl(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::HclTargetState> {
@@ -185,6 +190,7 @@ const KNOWN_SCHEDULE: &str = "evening";
 
 const OCCUPANCY_SENSOR: (u8, u8) = (3, 0);
 const PUSH_BUTTON: (u8, u8) = (3, 1);
+const KNOB: (u8, u8) = (5, 0);
 
 fn input_state(
     short_address: u8,
@@ -221,6 +227,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "HclScheduleEnableCommand",
     "HclOverrideHoldCommand",
     "Dali103InstanceActionCommand",
+    "Dali103KnobRecentreCommand",
     "HclOverrideResumeCommand",
     "ClusterCommandCommand",
 ];
