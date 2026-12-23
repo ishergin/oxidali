@@ -4,8 +4,8 @@ use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Special
 
 use super::holder::exchange;
 use super::{pointer_proof, BankHolder, PointerProof, BANK_ARM_RETRIES};
-use crate::runtime::executor::dev103::{send_twice, verify_readback};
-use crate::runtime::executor::SemanticDaliError;
+use crate::runtime::executor::dev103::verify_readback;
+use crate::runtime::executor::helpers::{map_transport_error, SemanticDaliError};
 
 // IEC 62386-101 §9.2
 pub const DEVICE_UNIT_BYTES: usize = 3;
@@ -40,7 +40,8 @@ fn arm_and_write(
         PointerProof::Held => {}
         other => return Ok(Err(other)),
     }
-    send_twice(controller, Device103Command::EnableWriteMemory.frame(address))?;
+    let enable = Device103Command::EnableWriteMemory.frame(address);
+    controller.send_frame24_twice(enable.as_bytes()).map_err(|fault| map_transport_error(&fault))?;
     let write = |byte: &u8| exchange(controller, Special103Command::WriteMemoryLocation.frame(*byte), true);
     bytes.iter().map(write).collect::<Result<_, _>>().map(Ok)
 }
