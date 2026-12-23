@@ -1190,6 +1190,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
     }
 }
 
+use dali2rust_views::http::button_settings::ButtonSettingsDto;
 use dali2rust_views::http::input_device_state::{
     button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto, PRODUCT_DB4B,
@@ -1254,6 +1255,11 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
         let presence = self.store.button_presence(adapter_id, short_address)?;
         let button = self.store.input_device_button(adapter_id, short_address)?;
         Some(InputButtonDto::new(&button, presence))
+    }
+
+    fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {
+        self.store.input_device_button(adapter_id, short_address)?;
+        Some(self.store.input_device_button_settings(adapter_id, short_address).into())
     }
 
     fn revision(&self) -> u32 {

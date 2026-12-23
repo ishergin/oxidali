@@ -39,8 +39,7 @@ pub(super) fn handle_103_scan(
     let mut single = Vec::new();
     let mut on_device = |device: &ScannedDevice| {
         single.extend((!device.presence_unproven).then_some(device.short_address));
-        publish_scan_progress(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
-        publish_scan_feedback(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
+        publish_scanned_device(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
     };
     let listed = scan_control_devices(controller, &mut on_device);
     let mut recorded = true;
@@ -84,7 +83,7 @@ fn close_scan(
     }
 }
 
-fn publish_verdict(
+pub(super) fn publish_verdict(
     publisher: &BusPublisher,
     (adapter_id, correlation_id): (BusId, u64),
     (registry_adapter_id, short_address): (u8, u8),
@@ -353,6 +352,18 @@ fn publish_scan_started(
     publish_event_required(publisher, ev, counters, PublishKind::Series, "input-scan-started");
 }
 
+pub(super) fn publish_scanned_device(
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    registry_adapter_id: u8,
+    device: &ScannedDevice,
+    counters: &DaliWorkerCounters,
+) {
+    publish_scan_progress(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
+    publish_scan_feedback(publisher, adapter_id, correlation_id, registry_adapter_id, device, counters);
+}
+
 fn publish_scan_progress(
     publisher: &BusPublisher,
     adapter_id: BusId,
@@ -483,7 +494,7 @@ pub(super) fn handle_103_feedback_configure(
     close_configuration(publisher, adapter_id, correlation_id, outcome, recorded, FEEDBACK_CONFIGURED_LOST, counters);
 }
 
-fn configured_event_base(
+pub(super) fn configured_event_base(
     registry_adapter_id: u8,
     short_address: u8,
     instance_number: u8,

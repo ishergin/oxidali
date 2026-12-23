@@ -1,4 +1,6 @@
+#[cfg(not(target_os = "espidf"))]
 pub mod control_device_banks;
+#[cfg(not(target_os = "espidf"))]
 pub mod mock;
 
 #[cfg(not(target_os = "espidf"))]

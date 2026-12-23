@@ -270,14 +270,17 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
     }
 
     fn step<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
-        let narrowed = self.lease.as_ref().map(|lease| lease.no_finer_than(YieldGranularity::Step));
-        let outer = std::mem::replace(&mut self.lease, narrowed);
-        self.step_boundary();
-        self.step_depth = self.step_depth.saturating_add(1);
-        let result = run(self);
-        self.step_depth = self.step_depth.saturating_sub(1);
-        self.lease = outer;
-        result
+        self.with_lease_no_finer_than(YieldGranularity::Step, |c| {
+            c.step_boundary();
+            c.step_depth = c.step_depth.saturating_add(1);
+            let result = run(c);
+            c.step_depth = c.step_depth.saturating_sub(1);
+            result
+        })
+    }
+
+    fn unyielding<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_lease_no_finer_than(YieldGranularity::Never, run)
     }
 
     fn transaction<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
@@ -311,6 +314,15 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
 }
 
 impl<T: DaliTransport + Send> DaliController<T> {
+    #[inline(always)]
+    fn with_lease_no_finer_than<R>(&mut self, granularity: YieldGranularity, run: impl FnOnce(&mut Self) -> R) -> R {
+        let narrowed = self.lease.as_ref().map(|lease| lease.no_finer_than(granularity));
+        let outer = std::mem::replace(&mut self.lease, narrowed);
+        let result = run(self);
+        self.lease = outer;
+        result
+    }
+
     fn send_command_impl(&mut self, cmd: &DaliCommand) -> Result<(DaliResponse, bool), FrameError> {
         let frame = cmd.to_forward_frame();
         let expects_backward = cmd.is_query();

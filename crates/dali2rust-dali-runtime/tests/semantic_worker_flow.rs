@@ -23,8 +23,9 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::ses::DaliSession;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::dev103::instance_type;
+use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_test_support::bus::{recv_confirmation_for, recv_matching_frame};
 
@@ -188,6 +189,18 @@ impl RegistryReadPort for TestReadPort {
 
     fn first_free_short_address(&self, _adapter_id: u8) -> Option<u8> {
         (0..=63).find(|short| !self.known_shorts.contains(short))
+    }
+
+    fn button_settings(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSettingsCopy> {
+        None
+    }
+
+    fn button_serial(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSerial> {
+        None
+    }
+
+    fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
+        false
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {
@@ -375,7 +388,15 @@ fn refused_operations() -> Vec<BusCommandPayload> {
         m::Dali103ManualConfigSetCommand { registry_adapter_id: 0, short_address: 5, instance_number: Some(0), part_103: Some(0), part_3xx: None, feature: None }.into(),
         m::Dali103FeedbackConfigureCommand { registry_adapter_id: 0, short_address: 5, instance_number: 0, patch_mask: 1, timing: 0, active_brightness: 0, active_colour: 0, inactive_brightness: 0, inactive_colour: 0, opcode_map: 0 }.into(),
         m::DaliGroupPresenceProbeCommand { registry_adapter_id: 0, group_id: 9 }.into(),
+        button_settings_read().into(),
+        m::Dali103ButtonSettingsStageCommand { registry_adapter_id: 0, chunk_index: 0, bytes: m::ButtonSettingsChunk::new() }.into(),
+        m::Dali103ButtonSettingsWriteCommand { registry_adapter_id: 0, short_address: 5, base_generation: 7 }.into(),
+        m::Dali103EventSetupCommand { registry_adapter_id: 0, short_address: 5 }.into(),
     ]
+}
+
+fn button_settings_read() -> m::Dali103ButtonSettingsReadCommand {
+    m::Dali103ButtonSettingsReadCommand { registry_adapter_id: 0, short_address: 5 }
 }
 
 fn refused_requests() -> Vec<BusCommandPayload> {
@@ -457,6 +478,20 @@ fn every_request_is_refused(read_port: TestReadPort, cause: &str, first_corr: u6
         let kind = payload.variant_name();
         assert_eq!(request_refusal(Arc::clone(&read_port), corr, payload), cause, "{kind}");
     }
+}
+
+#[test]
+fn a_background_reading_of_the_settings_that_failed_ends_by_its_confirmation() {
+    let harness = WorkerHarness::new(Arc::new(TestReadPort { enabled: true, ..Default::default() }), ControllerMode::NoAnswer);
+    let read = dali2rust_contracts::bus::command_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        80,
+        BusId::default().0,
+        Some(dali2rust_contracts::msg::Origin::Poller),
+        button_settings_read(),
+    );
+    harness.publish(read);
+    assert_eq!(harness.recv_confirmation_for(80).status, DeliveryStatus::ExecutionFailed);
 }
 
 #[test]
@@ -1316,15 +1351,20 @@ fn a_passive_controller_refuses_an_instance_action_on_the_confirmation() {
 
 #[test]
 fn a_background_read_the_gates_refuse_is_answered_by_the_poller_s_own_discipline() {
-    let read = m::DaliReadAttributesCommand { registry_adapter_id: 0, short_address: 5, attribute_groups_mask: 1 << 1, memory_banks: MemoryBankReadPreset::None };
-    let ports = [
-        (TestReadPort::default(), "adapter_disabled"),
-        (TestReadPort { enabled: true, passive: true, ..Default::default() }, "controller_passive"),
-        (quiescent(), "controller_quiescent"),
-    ];
-    for (corr, (read_port, cause)) in (321..).zip(ports) {
+    let lamp = m::DaliReadAttributesCommand { registry_adapter_id: 0, short_address: 5, attribute_groups_mask: 1 << 1, memory_banks: MemoryBankReadPreset::None };
+    let button = m::Dali103ButtonSettingsReadCommand { registry_adapter_id: 0, short_address: 5 };
+    let gates = || {
+        [
+            (TestReadPort::default(), "adapter_disabled"),
+            (TestReadPort { enabled: true, passive: true, ..Default::default() }, "controller_passive"),
+            (quiescent(), "controller_quiescent"),
+        ]
+    };
+    let reads = [m::BusCommandPayload::from(lamp), button.into()];
+    let refused = reads.into_iter().flat_map(|read| gates().map(|gate| (read.clone(), gate)));
+    for (corr, (read, (read_port, cause))) in (321..).zip(refused) {
         let harness = WorkerHarness::new(Arc::new(read_port), ControllerMode::NoAnswer);
-        let ce = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Poller), read.clone());
+        let ce = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, corr, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Poller), read);
         harness.publish(ce);
         let conf = harness.recv_confirmation_for(corr);
         let error = conf.confirmation.error.as_ref().expect("a refusal names its cause");

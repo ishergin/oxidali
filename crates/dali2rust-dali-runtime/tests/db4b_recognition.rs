@@ -8,6 +8,7 @@ use dali2rust_dali_runtime::runtime::executor::helpers::{
     SemanticDaliError, BUS_CONTENDED_MESSAGE, PREEMPTED_MESSAGE,
 };
 use dali2rust_domain::dali::controller::DaliApplicationController;
+use dali2rust_domain::dali::db4b::record::bank::LOCKED;
 use dali2rust_domain::dali::db4b::{
     identity_bytes, port_mode_code, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, SETTINGS_BANK,
 };
@@ -106,7 +107,7 @@ fn identity_bank_of(last_bank: u8, serial: [u8; 8]) -> Vec<Option<u8>> {
 }
 
 fn header(state: RecordState) -> SettingsHeader {
-    SettingsHeader { state, generation: GENERATION, checksum: UNCHECKED }
+    SettingsHeader { state, lock: LOCKED, generation: GENERATION, checksum: UNCHECKED }
 }
 
 fn applied() -> SettingsHeader {

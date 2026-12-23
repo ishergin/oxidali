@@ -36,7 +36,7 @@ pub(super) fn handle_button_status_read(
     }
 }
 
-fn end_unanswered(
+pub(super) fn end_unanswered(
     publisher: &BusPublisher,
     correlation_id: u64,
     error: SemanticDaliError,

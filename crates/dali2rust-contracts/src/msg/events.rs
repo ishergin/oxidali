@@ -1167,6 +1167,43 @@ declare_bus_payloads! {
         group: 31,
     };
 
+    pub struct Dali103ButtonSettingsChunkEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub chunk_index: u8,
+        pub bytes: super::commands::ButtonSettingsChunk,
+    }
+    budget = Dali103ButtonSettingsChunkEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct Dali103ButtonSettingsReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub generation: u16,
+        pub checksum: u16,
+        pub chunk_count: u8,
+    }
+    budget = Dali103ButtonSettingsReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        generation: u16::MAX,
+        checksum: u16::MAX,
+        chunk_count: u8::MAX,
+    };
+
+    pub struct ButtonPortModeChangedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = ButtonPortModeChangedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
 }
 
 impl DaliInputManualConfigEvent {

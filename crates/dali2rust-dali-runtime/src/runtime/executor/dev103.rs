@@ -10,7 +10,7 @@ use dali2rust_domain::dali::dev103::{
 use dali2rust_domain::dali::pres::DaliResponse;
 
 use crate::runtime::executor::helpers::{
-    PREEMPTED_MESSAGE, TRANSPORT_ERROR_MESSAGE, VERIFY_CONTENDED_MESSAGE, VERIFY_FAILED_MESSAGE,
+    DEVICE_ABSENT_MESSAGE, PREEMPTED_MESSAGE, READ_CONTENDED_MESSAGE, TRANSPORT_ERROR_MESSAGE, VERIFY_CONTENDED_MESSAGE, VERIFY_FAILED_MESSAGE,
     VERIFY_UNANSWERED_MESSAGE,
 };
 use super::dev103_manual::{read_manual_config, ManualConfigBytes, ManualConfigScope};
@@ -169,6 +169,19 @@ fn probe_presence(
     send(controller, query, true)
 }
 
+pub fn read_control_device(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+) -> Result<ScannedDevice, SemanticDaliError> {
+    let query = Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(short_address));
+    let instance_count = match send(controller, query, true)? {
+        DaliResponse::Answer(count) => count,
+        DaliResponse::NoAnswer => return Err(SemanticDaliError::OperationFailed(DEVICE_ABSENT_MESSAGE)),
+        DaliResponse::Violation => return Err(SemanticDaliError::OperationFailed(READ_CONTENDED_MESSAGE)),
+    };
+    read_one_device(controller, short_address, instance_count, &mut false)
+}
+
 fn read_one_device(
     controller: &mut impl DaliApplicationController,
     short_address: u8,
@@ -179,6 +192,7 @@ fn read_one_device(
     let instances = enumerate_instances(controller, short_address, instance_count)?;
     let mut instance_facts = Vec::with_capacity(instances.len());
     for (number, ty) in &instances {
+        controller.step_boundary();
         instance_facts.push(read_instance_facts(
             controller, address, *number, *ty, contended,
         )?);
@@ -186,6 +200,7 @@ fn read_one_device(
     let feedback = instances
         .iter()
         .map(|(number, _)| {
+            controller.step_boundary();
             super::dev103_feedback::probe_feedback(controller, short_address, *number)
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -388,6 +403,20 @@ pub fn set_event_scheme_verified(
         true,
     )?;
     verify_readback(seen, |actual| EventScheme::from_code(actual) == Some(scheme)).map(|_| ())
+}
+
+pub fn ensure_event_scheme(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    instance_number: u8,
+    scheme: EventScheme,
+) -> Result<(), SemanticDaliError> {
+    let instance = InstanceAddress::Number(instance_number);
+    let query = Instance103Command::QueryEventScheme.frame(Device103Address::Short(short_address), instance);
+    if send(controller, query, true)?.value().and_then(EventScheme::from_code) == Some(scheme) {
+        return Ok(());
+    }
+    set_event_scheme_verified(controller, short_address, instance_number, scheme)
 }
 
 // IEC 62386-103 §9.6.4, §11.8.9

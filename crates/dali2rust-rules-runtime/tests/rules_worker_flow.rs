@@ -2278,6 +2278,92 @@ fn a_disabled_rule_stays_disabled_across_a_document_that_stopped_compiling() {
     );
 }
 
+const KEYS_DOC: &str = "rule \"a key\" { when input(5,2) is press do log(\"k\") }\n\
+rule \"another key\" { when input(5,3) is press do log(\"k\") }\n\
+rule \"a group\" { when input(group=1) is press do log(\"k\") }\n\
+rule \"its power\" { when input device(dev=5) power cycled do log(\"k\") }\n\
+rule \"a neighbour\" { when input(6,2) is press do log(\"k\") }\n";
+
+#[test]
+fn a_button_whose_keys_were_listed_anew_loses_its_key_rules_until_the_operator_looks() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-port-mode"));
+    let h = harness_on(Arc::clone(&slices));
+    publish_document(&h, 1, KEYS_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none());
+    let moved = dali2rust_contracts::msg::ButtonPortModeChangedEvent { registry_adapter_id: 0, short_address: 5 };
+    publish_bus_event(&h, 2, moved);
+    recv_changed(&h, 3);
+    let enabled = |h: &Harness| -> Vec<Option<bool>> {
+        ["a key", "another key", "a group", "its power", "a neighbour"].iter().map(|name| enabled_bit(h, name)).collect()
+    };
+    let expected = [Some(false), Some(false), Some(true), Some(true), Some(true)];
+    assert_eq!(enabled(&h), expected);
+    drop(h);
+    let rebooted = harness_on(slices);
+    wait_revision(&rebooted.store, 1);
+    assert_eq!(enabled(&rebooted), expected, "the switch is kept over a restart");
+}
+
+const KEYS_AND_A_NAMED_GROUP_DOC: &str = "rule \"a key\" { when input(5,2) is press do log(\"k\") }\n\
+rule \"a neighbour\" { when input(6,2) is press do group(\"коридор\").off() }\n";
+
+fn keys_moved_while_the_document_was_broken(label: &str) -> (Harness, Arc<std::sync::atomic::AtomicBool>) {
+    let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let resolver = VanishingGroup { inner: StubResolver::permissive(), gone: Arc::clone(&gone) };
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store(label));
+    let h = harness_spawn(slices, empty_world(), Arc::new(resolver));
+    publish_document(&h, 1, KEYS_AND_A_NAMED_GROUP_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none());
+    gone.store(true, std::sync::atomic::Ordering::Relaxed);
+    names_moved(&h);
+    dali2rust_test_support::wait_until(|| h.store.document().compiled.is_none(), COMMAND_WAIT);
+    publish_bus_event(&h, 2, dali2rust_contracts::msg::ButtonPortModeChangedEvent { registry_adapter_id: 0, short_address: 5 });
+    gone.store(false, std::sync::atomic::Ordering::Relaxed);
+    (h, gone)
+}
+
+#[test]
+fn a_document_that_does_not_compile_when_the_keys_move_loses_their_rules_once_it_does() {
+    let (h, gone) = keys_moved_while_the_document_was_broken("rules-keys-while-broken");
+    names_moved(&h);
+    dali2rust_test_support::wait_until(|| enabled_bit(&h, "a key") == Some(false), COMMAND_WAIT);
+    assert_eq!(enabled_bit(&h, "a neighbour"), Some(true));
+    names_moved(&h);
+    publish(&h, 3, RuleEnableCommand { name: dali2rust_contracts::msg::fixed_text_64("a key"), enabled: true });
+    dali2rust_test_support::wait_until(|| enabled_bit(&h, "a key") == Some(true), COMMAND_WAIT);
+    gone.store(true, std::sync::atomic::Ordering::Relaxed);
+    names_moved(&h);
+    dali2rust_test_support::wait_until(|| h.store.document().compiled.is_none(), COMMAND_WAIT);
+    gone.store(false, std::sync::atomic::Ordering::Relaxed);
+    names_moved(&h);
+    dali2rust_test_support::wait_until(|| h.store.document().compiled.is_some(), COMMAND_WAIT);
+    assert_eq!(enabled_bit(&h, "a key"), Some(true), "the operator looked, and the switch-off is spent");
+}
+
+#[test]
+fn a_document_that_compiles_again_off_the_slices_loses_the_rules_on_keys_that_moved() {
+    let (h, _) = keys_moved_while_the_document_was_broken("rules-keys-reloaded");
+    let slice_name = dali2rust_contracts::msg::fixed_text_32("rules");
+    publish_bus_event(&h, 3, dali2rust_contracts::msg::RegistrySliceReloadedEvent { slice_name });
+    dali2rust_test_support::wait_until(|| enabled_bit(&h, "a key") == Some(false), COMMAND_WAIT);
+}
+
+#[test]
+fn keys_listed_anew_before_there_was_a_document_cost_the_first_one_nothing() {
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-keys-before-a-document"));
+    let h = harness_on(Arc::clone(&slices));
+    publish_bus_event(&h, 1, dali2rust_contracts::msg::ButtonPortModeChangedEvent { registry_adapter_id: 0, short_address: 5 });
+    let writer = harness_on(slices);
+    publish_document(&writer, 2, KEYS_DOC, 0);
+    assert!(recv_signal(&writer, 2).error.is_none());
+    let slice_name = dali2rust_contracts::msg::fixed_text_32("rules");
+    publish_bus_event(&h, 3, dali2rust_contracts::msg::RegistrySliceReloadedEvent { slice_name });
+    wait_revision(&h.store, 1);
+    publish(&h, 4, RuleEnableCommand { name: dali2rust_contracts::msg::fixed_text_64("a neighbour"), enabled: true });
+    wait_revision(&h.store, 2);
+    assert!(h.store.document().compiled.expect("a compiled document").rules.iter().all(|rule| rule.enabled));
+}
+
 #[test]
 fn a_wet_run_is_reported_per_rule_and_a_dry_run_is_not() {
     let h = harness("rules-runtime-block");

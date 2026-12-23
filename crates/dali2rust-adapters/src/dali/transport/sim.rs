@@ -3,11 +3,12 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode};
+use dali2rust_contracts::msg::ButtonIdentity;
 use dali2rust_dali_codec::overlap::{overlapping_backward_capture, OverlappingAnswer};
 use dali2rust_dali_codec::rx_decode::RxDecode;
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
-use dali2rust_domain::dali::db4b::{identity_bytes, port_mode_code};
+use dali2rust_domain::dali::db4b::identity_bytes;
+use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
     DaliTransport, DaliWireCounters, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
@@ -301,7 +302,7 @@ fn demo_db4b() -> InputDeviceSpec {
         manual_config: None,
         button: Some(ButtonSpec {
             identity: identity_bytes(&identity),
-            port_mode: port_mode_code(ButtonPortMode::FourKeys),
+            port_mode: PortMode::FourKeys,
             generation: 1,
         }),
         instances: vec![InstanceSpec { instance_type: 1, feedback: None }; DB4B_KEYS],

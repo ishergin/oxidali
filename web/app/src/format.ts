@@ -433,6 +433,9 @@ const VERIFY_HINTS: Record<string, string> = {
 const SUBJECT_SENTENCES: Record<string, string> = {
   bank1_lock_not_restored:
     'the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1',
+  button_events_not_set_up: 'the settings are in force on the button, but not every key got event scheme 2 — set up events',
+  button_settings_result_unknown: 'the button did not say whether it took the settings — save again',
+  button_replaced: 'another button answers at this address — its settings were not taken for the old one',
   bank1_readback: 'the writes went out, but the read-back of bank 1 did not finish, so none is proved — read bank 1',
 }
 

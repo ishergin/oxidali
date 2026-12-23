@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::{
-    bears_mark, parse_identity, port_mode_from, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
+    bears_mark, parse_identity, port_mode_from, BankSpan, ButtonSerial, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
     MARK, PORT_MODE, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::Device103Address;
@@ -12,7 +12,7 @@ use super::memory_bank::{
 };
 use crate::runtime::executor::SemanticDaliError;
 
-const RECORD_IN_CHANGE: &str = "button_record_in_change";
+pub(super) const RECORD_IN_CHANGE: &str = "button_record_in_change";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVerdict {
@@ -67,6 +67,14 @@ fn judge(
     }
 }
 
+pub fn read_serial(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+) -> Result<Option<ButtonSerial>, SemanticDaliError> {
+    let identity = read_identity(controller, BankHolder::Device(Device103Address::Short(short_address)))?;
+    Ok(identity.map(|identity| identity.serial))
+}
+
 fn read_identity(
     controller: &mut impl DaliApplicationController,
     holder: BankHolder,
@@ -89,7 +97,7 @@ fn read_header(
     Ok([first, SettingsHeader::parse(&read_span(controller, holder, HEADER)?)])
 }
 
-fn read_span(
+pub(super) fn read_span(
     controller: &mut impl DaliApplicationController,
     holder: BankHolder,
     span: BankSpan,

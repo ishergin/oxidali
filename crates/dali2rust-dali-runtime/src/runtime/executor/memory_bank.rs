@@ -706,9 +706,11 @@ fn upper_bank_length(last_address: u8, preset: MemoryBankReadPreset) -> u16 {
     }
 }
 
+mod device_write;
 mod holder;
 mod write;
 
+pub use device_write::{write_device_bank, DEVICE_UNIT_BYTES};
 pub use holder::BankHolder;
 pub use write::{
     write_memory_luminaire, LuminaireWriteFailure, HEADER_SUBJECT, IDENTITY_CHANGED, IDENTITY_SUBJECT,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { InputButton, InputDeviceDetail, InputInstance, ReadValue } from '../api/types'
+import type { InputDeviceDetail, InputInstance } from '../api/types'
 import {
   Badge,
   BitChips,
@@ -17,8 +17,9 @@ import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } f
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
-import { serialText } from './button-view'
+import { ButtonSettingsTab } from './button-settings'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
+import { ApplicationControllerRow, Row } from './input-rows'
 import { InputState } from './input-state'
 import { useButtons } from './use-buttons'
 import {
@@ -63,45 +64,6 @@ const hasApplicationController = (d: Pick<InputDeviceDetail, 'product' | 'device
   d.product === 'db4b' || ((d.device_capabilities ?? 0) & CAP_APPLICATION_CONTROLLER) !== 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
 
-const APPLICATION_CONTROLLER_TITLE =
-  "103 §9.9.1 — this unit drives gear by itself. Switched off (DISABLE APPLICATION CONTROLLER) it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned."
-
-function ApplicationControllerRow({
-  short,
-  active,
-  redundancyPeer,
-  reload,
-}: {
-  short: number
-  active: boolean | null
-  redundancyPeer: boolean
-  reload: () => void
-}) {
-  if (redundancyPeer) {
-    return (
-      <Row
-        k="Application controller"
-        title="This unit is the redundancy peer. Its application controller is switched by the role handover in Redundancy, never from here."
-      >
-        <span class="faint">switched by redundancy handover</span>
-      </Row>
-    )
-  }
-  const set = (enabled: boolean) =>
-    void runOp('application controller', () =>
-      api.setInputApplicationController(ADAPTER, short, enabled),
-    ).then(reload)
-  return (
-    <Row
-      k="Application controller"
-      title={APPLICATION_CONTROLLER_TITLE}
-      prov={active === null ? null : undefined}
-    >
-      <TriSwitch on={active} set={set} />
-    </Row>
-  )
-}
-
 const INSTANCE_ACTIVE = 1 << 1
 const INSTANCE_ERROR = 1 << 0
 
@@ -136,62 +98,6 @@ const FILTER_BITS: { bit: number; label: string }[] = [
   { bit: 6, label: 'long_press_stop' },
   { bit: 7, label: 'stuck_free' },
 ]
-
-function Prov({ v }: { v: ReadValue<unknown> | undefined }) {
-  if (v?.read_at_ms != null) {
-    return (
-      <span class="src readback">
-        <span class="dot" />
-        read · {ago(v.read_at_ms)}
-      </span>
-    )
-  }
-  if (v?.value != null) {
-    return (
-      <span class="src stored">
-        <span class="dot" />
-        stored
-      </span>
-    )
-  }
-  return (
-    <span class="src stale">
-      <span class="dot" />
-      never read
-    </span>
-  )
-}
-
-function Row({
-  k,
-  title,
-  hint,
-  controls,
-  below,
-  children,
-  prov,
-}: {
-  k: string
-  title?: string
-  hint?: string
-  controls?: boolean
-  below?: boolean
-  children: preact.ComponentChildren
-  prov?: ReadValue<unknown> | null
-}) {
-  const sourced = prov !== undefined
-  const shape = below ? ' below' : controls ? ' controls' : ''
-  return (
-    <div class={`attr${shape}${controls && sourced ? ' srccol' : ''}`}>
-      <span class="k" title={title}>
-        {k}
-        {hint && <span class="rowhint">{hint}</span>}
-      </span>
-      <span class="v">{children}</span>
-      {sourced ? <Prov v={prov ?? undefined} /> : <span />}
-    </div>
-  )
-}
 
 const CHANNEL_NAMES: Record<ColourChannel, string> = { r: 'red', g: 'green', b: 'blue' }
 function byteHint(ed1: boolean, byte: number | null, unread: string): string | undefined {
@@ -486,7 +392,7 @@ function InstancePanel({
         </Row>
         <Row
           k="Event scheme"
-          title="Scheme 2 is what names the source — short address plus instance number — and it is what commissioning sets. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
+          title="Scheme 2 is what names the source — short address plus instance number. A scan never changes it: Set up events, above, gives it to every instance. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
           prov={inst.event_scheme}
         >
           <EditableText
@@ -719,142 +625,39 @@ function InstancePanel({
   )
 }
 
-function ButtonRows({ button }: { button: InputButton }) {
-  const { firmware, hardware, serial } = button.identity
-  const { fallback_armed, controllers_group } = button.presence
+function ButtonTabs({ short, settings, first }: { short: number; settings: boolean; first: number }) {
   return (
     <>
-      <Row k="Firmware">
-        <span class="mono">{firmware ?? '—'}</span>
-        <span class="unit" />
-      </Row>
-      <Row k="Board">
-        <span class="mono">{hardware ?? '—'}</span>
-        <span class="unit" />
-      </Row>
-      <Row controls k="Serial number">
-        <span class="mono">{serialText(serial)}</span>
-      </Row>
-      <Row
-        controls
-        k="Without the controller"
-        title="The button's own application controller, bit 3 of its status byte. While it is enabled the button does its keys' actions itself when no controller answers."
-        hint={fallback_armed === false ? 'its application controller is disabled' : undefined}
-      >
-        {fallback_armed === null ? (
-          <span class="faint">not read</span>
-        ) : (
-          <Chip cls={fallback_armed ? 'ok' : 'warn'}>{fallback_armed ? 'acts itself' : 'only sends events'}</Chip>
-        )}
-      </Row>
-      <Row
-        k="Controllers' group"
-        title="The device group that only controllers belong to. This controller is in it, so a button that asks the group after a press gets an answer."
-      >
-        <span class="mono">{controllers_group ?? '—'}</span>
-        <span class="unit" />
-      </Row>
+      <div class="ptabs">
+        <a class={`ptab${settings ? ' active' : ''}`} href={`#/input-devices/${short}/settings`}>
+          Settings
+        </a>
+        <a class={`ptab${settings ? '' : ' active'}`} href={`#/input-devices/${short}/${first}`}>
+          Advanced
+        </a>
+      </div>
+      <div class="ptabline" />
     </>
   )
 }
 
-export function InputDeviceDetailScreen({
+function AdvancedTab({
   short,
-  instance,
+  d,
+  tab,
+  reload,
+  afterScan,
 }: {
   short: number
-  instance?: string
+  d: InputDeviceDetail
+  tab: number
+  reload: () => void
+  afterScan: () => Promise<unknown>
 }) {
-  const { data: d, reload } = useLive<InputDeviceDetail>(
-    () => api.inputDevice(ADAPTER, short),
-    ['input'],
-    { deps: [short] },
-  )
-  const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
-  const afterScan = () => Promise.all([reload(), reloadButtons()])
-  const [armed, confirmTap] = useConfirmTap<'forget'>()
   const cluster = useClusterDevice()
-  if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
-  registerDeviceNow(d.now_ms)
-
-  const tab = instance !== undefined ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
   const active = d.instances.find((i) => i.instance_number === tab) ?? d.instances[0]
-  const button = buttons.get(d.short_address)
-  const now = deviceNow()
-  const settling =
-    d.nvm_settling_until_ms !== null && now !== null && d.nvm_settling_until_ms > now
-
   return (
-    <div class="input-devices">
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/input-devices">Input devices</a> / SA{' '}
-        {pad2(short)}
-      </div>
-
-      <div class="head">
-        <span class="h1-wrap" title="Click to rename">
-          <EditableName
-            cls={`h1-edit${d.name ? '' : ' name-faint'}`}
-            value={d.name ?? ''}
-            placeholder="— unnamed"
-            onCommit={(raw) =>
-              void mutate(
-                'Rename input device',
-                () =>
-                  api.patchInputDevice(ADAPTER, short, {
-                    name: raw.trim() === '' ? null : raw.trim(),
-                  }),
-                reload,
-              )
-            }
-          />
-          <span class="pencil">✎</span>
-        </span>
-        <Badge cls="addr">SA {pad2(short)}</Badge>
-        {d.product === 'db4b' && <Badge>DB4B</Badge>}
-        <Badge>{d.instance_count} instances</Badge>
-        <InputState device={d} button={button} />
-        <span class="spacer" />
-        <button
-          class="btn"
-          title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs."
-          onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-          }
-        >
-          ⌕ Scan
-        </button>
-        <button
-          class="btn"
-          onClick={() =>
-            void runOp('identify', () => api.identifyInputDevice(ADAPTER, short)).then(reload)
-          }
-        >
-          ⚲ Identify
-        </button>
-        <button
-          class={armed ? 'btn sure' : 'btn ghost danger'}
-          title="Forget this device's record. It stays on the bus and the next scan finds it again."
-          onClick={() =>
-            confirmTap('forget', () => {
-              void mutate('Forget input device', () => api.forgetInputDevice(ADAPTER, short), () => {
-                notify(`SA ${pad2(short)} forgotten`, 'succeeded')
-                nav('/input-devices')
-              })
-            })
-          }
-        >
-          {armed ? 'Sure?' : 'Forget'}
-        </button>
-      </div>
-
-      {settling && (
-        <div class="warnbar">
-          Settings settling — a config written in the last 30 s may not survive a power cycle
-          yet.
-        </div>
-      )}
-
+    <>
       <div class="grid2">
         <Card title="Information">
           <Row k="Short address">
@@ -875,7 +678,6 @@ export function InputDeviceDetailScreen({
             )}
             <span class="unit" />
           </Row>
-          {button && <ButtonRows button={button} />}
           <Row
             k="Last seen"
             title="When this device last answered or sent an event. Presence is a runtime fact and deliberately not persisted, so a restart and the start of a scan blank it."
@@ -1039,6 +841,125 @@ export function InputDeviceDetailScreen({
             />
           )}
         </>
+      )}
+    </>
+  )
+}
+
+export function InputDeviceDetailScreen({
+  short,
+  instance,
+}: {
+  short: number
+  instance?: string
+}) {
+  const { data: d, reload } = useLive<InputDeviceDetail>(
+    () => api.inputDevice(ADAPTER, short),
+    ['input'],
+    { deps: [short] },
+  )
+  const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
+  const afterScan = () => Promise.all([reload(), reloadButtons()])
+  const [armed, confirmTap] = useConfirmTap<'forget'>()
+  if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
+  registerDeviceNow(d.now_ms)
+
+  const isButton = d.product === 'db4b'
+  const settingsTab = isButton && (instance === undefined || instance === 'settings')
+  const tab = instance !== undefined && instance !== 'settings' ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
+  const button = buttons.get(d.short_address)
+  const now = deviceNow()
+  const settling =
+    d.nvm_settling_until_ms !== null && now !== null && d.nvm_settling_until_ms > now
+
+  return (
+    <div class="input-devices">
+      <div class="crumbs">
+        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/input-devices">Input devices</a> / SA{' '}
+        {pad2(short)}
+      </div>
+
+      <div class="head">
+        <span class="h1-wrap" title="Click to rename">
+          <EditableName
+            cls={`h1-edit${d.name ? '' : ' name-faint'}`}
+            value={d.name ?? ''}
+            placeholder="— unnamed"
+            onCommit={(raw) =>
+              void mutate(
+                'Rename input device',
+                () =>
+                  api.patchInputDevice(ADAPTER, short, {
+                    name: raw.trim() === '' ? null : raw.trim(),
+                  }),
+                reload,
+              )
+            }
+          />
+          <span class="pencil">✎</span>
+        </span>
+        <Badge cls="addr">SA {pad2(short)}</Badge>
+        {d.product === 'db4b' && <Badge>DB4B</Badge>}
+        <Badge>{d.instance_count} instances</Badge>
+        <InputState device={d} button={button} />
+        <span class="spacer" />
+        <button
+          class="btn"
+          title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs."
+          onClick={() =>
+            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
+          }
+        >
+          ⌕ Scan
+        </button>
+        <button
+          class="btn"
+          disabled={d.redundancy_peer}
+          title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes."
+          onClick={() =>
+            void runOp('set up events', () => api.setUpInputEvents(ADAPTER, short)).then(afterScan)
+          }
+        >
+          Set up events
+        </button>
+        <button
+          class="btn"
+          onClick={() =>
+            void runOp('identify', () => api.identifyInputDevice(ADAPTER, short)).then(reload)
+          }
+        >
+          ⚲ Identify
+        </button>
+        <button
+          class={armed ? 'btn sure' : 'btn ghost danger'}
+          title="Forget this device's record. It stays on the bus and the next scan finds it again."
+          onClick={() =>
+            confirmTap('forget', () => {
+              void mutate('Forget input device', () => api.forgetInputDevice(ADAPTER, short), () => {
+                notify(`SA ${pad2(short)} forgotten`, 'succeeded')
+                nav('/input-devices')
+              })
+            })
+          }
+        >
+          {armed ? 'Sure?' : 'Forget'}
+        </button>
+      </div>
+
+      {settling && (
+        <div class="warnbar">
+          Settings settling — a config written in the last 30 s may not survive a power cycle
+          yet.
+        </div>
+      )}
+
+      {isButton && (
+        <ButtonTabs short={short} settings={settingsTab} first={d.instances[0]?.instance_number ?? 0} />
+      )}
+      {settingsTab ? (
+        <ButtonSettingsTab short={short} device={d} button={button} reload={reload} />
+      ) : (
+        <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />
       )}
     </div>
   )

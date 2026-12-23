@@ -181,6 +181,10 @@ pub trait DaliApplicationController: DaliProductController {
         run(self)
     }
 
+    fn unyielding<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
+        run(self)
+    }
+
     fn with_wire_class<R>(
         &mut self,
         class: Option<TransactionPriority>,

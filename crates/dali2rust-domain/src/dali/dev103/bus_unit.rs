@@ -46,7 +46,7 @@ const STATUS_QUIESCENT: u8 = 1 << 1;
 const STATUS_NO_SHORT_ADDRESS: u8 = 1 << 2;
 pub const STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
 const STATUS_CONTROLLER_ERROR: u8 = 1 << 4;
-const STATUS_POWER_CYCLE_SEEN: u8 = 1 << 5;
+pub const STATUS_POWER_CYCLE_SEEN: u8 = 1 << 5;
 const STATUS_RESET_STATE: u8 = 1 << 6;
 // IEC 62386-103 Table 12
 const BANK0_LAST_LOCATION: u8 = 0x1A;

@@ -102,6 +102,12 @@ impl SemanticDaliError {
         }
     }
 
+    pub fn is_unproved(self) -> bool {
+        [VERIFY_FAILED_MESSAGE, VERIFY_UNANSWERED_MESSAGE, VERIFY_CONTENDED_MESSAGE]
+            .into_iter()
+            .any(|cause| self == Self::OperationFailed(cause))
+    }
+
     pub fn is_device_absent(self) -> bool {
         matches!(self, Self::OperationFailed(DEVICE_ABSENT_MESSAGE))
     }
