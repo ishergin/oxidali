@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::dev103::button_filter;
 use dali2rust_domain::registry::InputInstanceCopy;
 
-use super::button_settings::ButtonJob;
+use super::button_settings::{ButtonJob, ANOTHER_BUTTON};
 use super::dev103::{configure_feedback_and_tell, configure_instance_and_tell, configured_event_base};
 use crate::runtime::executor::dev103::ensure_double_press;
 use crate::runtime::executor::dev103_place::{holds_the_address_already, move_button, OLD_BUTTON_ANSWERS};
@@ -40,7 +40,7 @@ fn replace(
     let serial = recorded().ok_or(SemanticDaliError::Conflict(NOT_RECORDED))?;
     let mut told = true;
     if !holds_the_address_already(controller, home, serial).map_err(|error| before_the_move(job, home, error))? {
-        job.prove_the_button(controller).map_err(|error| abandoned(job, home, error))?;
+        job.prove_the_serial(controller, serial).map_err(|error| before_the_move(job, home, error))?;
         told = make_a_copy(controller, job, home).map_err(|error| abandoned(job, home, error))?;
         if recorded() != Some(serial) {
             return Err(SemanticDaliError::Conflict(NOT_RECORDED));
@@ -57,7 +57,8 @@ fn replace(
 }
 
 fn before_the_move(job: &ButtonJob<'_>, home: u8, error: SemanticDaliError) -> SemanticDaliError {
-    if error == SemanticDaliError::Conflict(OLD_BUTTON_ANSWERS) { abandoned(job, home, error) } else { error }
+    let somebody_else_answered = [OLD_BUTTON_ANSWERS, ANOTHER_BUTTON].map(SemanticDaliError::Conflict).contains(&error);
+    if somebody_else_answered { abandoned(job, home, error) } else { error }
 }
 
 fn abandoned(job: &ButtonJob<'_>, home: u8, error: SemanticDaliError) -> SemanticDaliError {
