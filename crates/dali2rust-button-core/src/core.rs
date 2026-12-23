@@ -329,7 +329,7 @@ impl Core {
             return None;
         }
         self.in_flight = InFlight::Position;
-        let data = event_frame(&self.device.variables, InstanceKind::Encoder, 0, self.encoder.position());
+        let data = event_frame(&self.device.variables, InstanceKind::Encoder, 0, self.encoder.offered());
         Some(Transmit { data, bits: FORWARD_24, priority: config.priority, expects_answer: false })
     }
 

@@ -20,6 +20,7 @@ pub struct Encoder {
     phase: i8,
     position: u16,
     changed: bool,
+    moved_since_offered: bool,
     deadtime: Timer,
     report: Timer,
 }
@@ -31,6 +32,7 @@ impl Encoder {
         phase: 0,
         position: POSITION_CENTRE,
         changed: false,
+        moved_since_offered: false,
         deadtime: Timer::STOPPED,
         report: Timer::STOPPED,
     };
@@ -43,6 +45,7 @@ impl Encoder {
     pub fn recentre(&mut self) {
         self.position = POSITION_CENTRE;
         self.changed = false;
+        self.moved_since_offered = false;
     }
 
     pub fn pause(&mut self) {
@@ -52,6 +55,7 @@ impl Encoder {
 
     pub fn cancel(&mut self) {
         self.changed = false;
+        self.moved_since_offered = false;
         self.phase = 0;
         self.sampled = false;
     }
@@ -75,8 +79,15 @@ impl Encoder {
 
     fn turn(&mut self, detent: i8) {
         let position = self.position.saturating_add_signed(i16::from(detent)).min(POSITION_MAX);
-        self.changed |= position != self.position;
+        let moved = position != self.position;
+        self.changed |= moved;
+        self.moved_since_offered |= moved;
         self.position = position;
+    }
+
+    pub fn offered(&mut self) -> u16 {
+        self.moved_since_offered = false;
+        self.position
     }
 
     // IEC 62386-302 §9.5
@@ -91,7 +102,7 @@ impl Encoder {
     }
 
     pub fn reported(&mut self, now: Micros, config: &Instance) {
-        self.changed = false;
+        self.changed = self.moved_since_offered;
         self.report.stop();
         let deadtime = deadtime(config);
         if deadtime > 0 {
@@ -165,6 +176,7 @@ mod tests {
         let config = Instance::factory(InstanceKind::Encoder);
         let mut encoder = started();
         turn(&mut encoder, 600, true);
+        encoder.offered();
         encoder.reported(0, &config);
         turn(&mut encoder, 3, true);
         assert!(!encoder.report_due(SECOND, &config));
@@ -176,11 +188,27 @@ mod tests {
         let mut encoder = started();
         turn(&mut encoder, 1, true);
         assert!(encoder.report_due(0, &config));
+        encoder.offered();
         encoder.reported(0, &config);
         turn(&mut encoder, 2, true);
         assert!(!encoder.report_due(99 * MILLISECOND, &config));
         assert!(encoder.report_due(100 * MILLISECOND, &config));
         assert_eq!(encoder.position(), POSITION_CENTRE + 3);
+    }
+
+    #[test]
+    fn a_detent_during_the_report_is_reported_after_it() {
+        let config = Instance::factory(InstanceKind::Encoder);
+        let mut encoder = started();
+        turn(&mut encoder, 1, true);
+        assert_eq!(encoder.offered(), POSITION_CENTRE + 1);
+        turn(&mut encoder, 1, true);
+        encoder.reported(0, &config);
+        assert!(encoder.report_due(100 * MILLISECOND, &config));
+        assert_eq!(encoder.offered(), POSITION_CENTRE + 2);
+        encoder.recentre();
+        encoder.reported(100 * MILLISECOND, &config);
+        assert!(!encoder.report_due(SECOND, &config));
     }
 
     #[test]
