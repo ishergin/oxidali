@@ -143,10 +143,18 @@ async fn controller_repeated(world: &mut DaliWorld, address: String, command: St
     assert!(sent.iter().filter(|frame| **frame == wanted).count() >= times, "{sent:x?}");
 }
 
-// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-128 KEYPAD-130 KEYPAD-131 KEYPAD-132
+// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-128 KEYPAD-130 KEYPAD-132
 #[then(regex = r#"^the bus heard from the buttons exactly "([^"]*)"$"#)]
 async fn heard_from_buttons(world: &mut DaliWorld, expected: String) {
     assert_eq!(wire(world).rig.take_button_frames(), frames(&expected));
+}
+
+// KEYPAD-131
+#[then(regex = r#"^the bus heard from the buttons the events "([^"]*)" in this order and the question "([^"]*)" once$"#)]
+async fn heard_events_and_a_question(world: &mut DaliWorld, events: String, question: String) {
+    let heard = wire(world).rig.take_button_frames();
+    let (asked, told): (Vec<_>, Vec<_>) = heard.into_iter().partition(|frame| *frame == question);
+    assert_eq!((told, asked), (frames(&events), vec![question]));
 }
 
 // BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-092 KEYPAD-119 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-137

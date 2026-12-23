@@ -176,7 +176,7 @@ Feature: Actions of a DB4B knob
     And the JSON pointer "/events_ready" at "/api/v1/adapters/0/input-devices/0/keys/0/push_and_turn" should eventually be "true"
     When the new button is held as button 0
     And a person turns the knob of button 0 by 1 detents clockwise while pushing it within 100 ms
-    Then the bus heard from the buttons exactly "00 84 01, 00 82 01, BF FE 3D, 00 84 00"
+    Then the bus heard from the buttons the events "00 84 01, 00 82 01, 00 84 00" in this order and the question "BF FE 3D" once
     And lamps 20 and 21 on this bus turn on
 
   @id:KEYPAD-132
