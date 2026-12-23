@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
 };
 
 use super::trial::{RESTART_MS, RESTART_POLL_MS};
-use super::{device, elapsed, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
+use super::{device, elapsed, Attendance, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
 use crate::record::ButtonState;
 
 pub(super) const BLOCKS_BETWEEN_LOOKS: u32 = 32;
@@ -16,11 +16,26 @@ const RETURN_PATIENCE_MS: u32 = 30 * 60 * 1_000;
 const RETURN_POLL_MS: u32 = 5_000;
 const FINISH_TRIES: u32 = 3;
 const PASSES_MAX: u8 = 3;
+const PARTIAL_PASSES_MAX: u8 = 3;
 
 enum Standing {
     InASession,
     Outside,
     Absent,
+}
+
+impl Attendance {
+    fn count_the_pass(&mut self) {
+        let partial = core::mem::take(&mut self.came_midway);
+        if !core::mem::take(&mut self.took_part) {
+            return;
+        }
+        if partial && self.partial_passes < PARTIAL_PASSES_MAX {
+            self.partial_passes += 1;
+        } else {
+            self.passes += 1;
+        }
+    }
 }
 
 impl<L: UpdateLink> Transfer<'_, L> {
@@ -45,6 +60,14 @@ impl<L: UpdateLink> Transfer<'_, L> {
         };
         if !button.joined && !runs_the_new {
             button.from_version = version.or(button.from_version);
+        }
+        Ok(())
+    }
+
+    // IEC 62386-105 §9.6.2.1
+    pub(super) fn renew_the_information(&mut self) -> Result<(), Stop> {
+        if self.says_yes(SOMEONE_RECEIVES)? {
+            self.send_the_information()?;
         }
         Ok(())
     }
@@ -102,7 +125,7 @@ impl<L: UpdateLink> Transfer<'_, L> {
         Ok(Standing::Absent)
     }
 
-    fn holds_the_image(&mut self, short_address: u8) -> Result<bool, Passive> {
+    pub(super) fn holds_the_image(&mut self, short_address: u8) -> Result<bool, Passive> {
         self.says_yes(device(short_address, DeviceFirmwareAction::QueryRestartEnabled))
     }
 
@@ -122,6 +145,12 @@ impl<L: UpdateLink> Transfer<'_, L> {
                 self.unsent.want_since(seen.last_block);
             }
             seen.last_block = cursor;
+        }
+        if state == ButtonState::Receiving {
+            seen.took_part = true;
+            if seen.passes >= PASSES_MAX {
+                state = ButtonState::Incomplete;
+            }
         }
         self.record.buttons[at].state = state;
     }
@@ -264,13 +293,11 @@ impl<L: UpdateLink> Transfer<'_, L> {
         self.until_the_next_look = 0;
         self.lost_in_a_row = 0;
         let nothing_taken = core::mem::take(&mut self.pass).was_for_nothing(self.record.pages);
-        let deaf = nothing_taken && self.in_state(ButtonState::Receiving).len() == 1;
+        let answering = self.record.buttons.iter().filter(|button| button.state.may_be_in_the_session()).count();
+        let deaf = nothing_taken && answering == 1;
         for (button, seen) in self.record.buttons.iter_mut().zip(&mut self.attendance) {
-            if button.state != ButtonState::Receiving || core::mem::take(&mut seen.came_midway) {
-                continue;
-            }
-            seen.passes += 1;
-            if deaf || seen.passes >= PASSES_MAX {
+            seen.count_the_pass();
+            if button.state == ButtonState::Receiving && (deaf || seen.passes >= PASSES_MAX) {
                 button.state = ButtonState::Incomplete;
             }
         }

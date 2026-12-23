@@ -11,10 +11,12 @@ mod participants;
 mod trial;
 
 use blocks::{Pass, Unsent};
+use trial::RestartOrder;
 
 const ASK_TRIES: u32 = 5;
 const ASK_RETRY_MS: u32 = 100;
 const CANCEL_ROUNDS: u32 = 3;
+const TAKE_BACK_ROUNDS: u32 = 3;
 const RESUME_PATIENCE_MS: u32 = 60_000;
 const RESUME_RETRY_MS: u32 = 1_000;
 
@@ -78,9 +80,12 @@ impl From<Passive> for Stop {
 struct Attendance {
     openings: u8,
     passes: u8,
+    partial_passes: u8,
+    took_part: bool,
     came_midway: bool,
     absent_since: Option<u32>,
     last_block: u32,
+    restart: RestartOrder,
 }
 
 pub struct Transfer<'a, L: UpdateLink> {
@@ -124,8 +129,13 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     }
 
     #[must_use]
-    pub fn resumed(self) -> Self {
+    pub fn resumed(mut self) -> Self {
         let kept = Some(self.record.clone());
+        for (button, seen) in self.record.buttons.iter().zip(&mut self.attendance) {
+            if button.state == ButtonState::Restarting {
+                seen.restart = RestartOrder::Unknown;
+            }
+        }
         Self { resumed: true, kept, ..self }
     }
 
@@ -138,7 +148,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
         }
         if self.record.phase == Phase::Trying {
             self.try_the_image();
-            self.enter(self.last_phase());
+            self.enter(self.record.last_phase());
         }
         self.record
     }
@@ -157,6 +167,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
 
     fn send_the_image(&mut self) -> Result<(), Stop> {
         self.read_versions()?;
+        self.renew_the_information()?;
         loop {
             self.stop_if_cancelled()?;
             self.restart_the_ready()?;
@@ -176,19 +187,14 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
         if stopped != Some(Stop::Passive) {
             self.record.session_open = self.leaves_the_session_open(stopped);
         }
-        match stopped {
-            Some(Stop::Cancelled) => self.record.settle(ButtonState::is_untried, ButtonState::Cancelled),
-            Some(Stop::Passive) => self.record.settle(ButtonState::is_untried, ButtonState::Interrupted),
-            None => {}
+        self.record.cancelled |= self.link.is_cancelled();
+        if stopped.is_some() {
+            self.record.interrupt();
         }
         if self.record.any(ButtonState::got_the_image) {
             self.record.sent = self.record.pages;
         }
-        self.enter(match stopped {
-            _ if self.record.any(ButtonState::is_on_trial) => Phase::Trying,
-            Some(Stop::Cancelled) => Phase::Cancelled,
-            _ => self.last_phase(),
-        });
+        self.enter(self.record.phase_after_the_transfer());
     }
 
     fn leaves_the_session_open(&mut self, stopped: Option<Stop>) -> bool {
@@ -201,19 +207,14 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
 
     fn take_the_image_back(&mut self) -> Result<(), Passive> {
         for short_address in self.in_state(ButtonState::Ready) {
-            self.step(device(short_address, DeviceFirmwareAction::StartTransfer))?;
+            for _ in 0..TAKE_BACK_ROUNDS {
+                self.step(device(short_address, DeviceFirmwareAction::StartTransfer))?;
+                if !self.holds_the_image(short_address)? {
+                    break;
+                }
+            }
         }
         Ok(())
-    }
-
-    fn last_phase(&self) -> Phase {
-        if self.has(ButtonState::Cancelled) {
-            Phase::Cancelled
-        } else if self.has(ButtonState::Interrupted) || self.has(ButtonState::Unjudged) {
-            Phase::Interrupted
-        } else {
-            Phase::Completed
-        }
     }
 
     fn cancel_the_session(&mut self) -> Result<bool, Passive> {
@@ -232,6 +233,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     }
 
     fn keep(&mut self) {
+        self.record.cancelled |= self.link.is_cancelled();
         self.count_what_is_sent();
         if self.kept.as_ref() != Some(&self.record) {
             self.link.keep(&self.record);
@@ -276,7 +278,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     }
 
     fn stop_if_cancelled(&self) -> Result<(), Stop> {
-        if self.link.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) }
+        if self.record.cancelled || self.link.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) }
     }
 
     fn step(&mut self, step: DeviceFirmwareStep) -> Result<Option<DeviceFirmwareAnswer>, Passive> {

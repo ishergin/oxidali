@@ -86,6 +86,16 @@ impl ButtonUpdates {
         }
     }
 
+    pub(crate) fn cancel(&self) {
+        let cancelled = lock(&self.progress).as_mut().map(|progress| {
+            progress.record.cancelled = true;
+            progress.record.clone()
+        });
+        if let Some(record) = cancelled {
+            self.keep(&record);
+        }
+    }
+
     pub(crate) fn keep(&self, record: &UpdateRecord) {
         if let Err(error) = lock(&self.journal).write(record) {
             log::warn!("button update: the checkpoint is not kept: {error}");

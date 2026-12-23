@@ -28,8 +28,17 @@ const START_1: [u8; 4] = [0x03, 0xFB, 0x00, 0x00];
 const RESTART_0: [u8; 4] = [0x01, 0xFB, 0x01, 0x00];
 const RESTART_1: [u8; 4] = [0x03, 0xFB, 0x01, 0x00];
 const CANCEL: [u8; 4] = [0xBF, 0xFB, 0x04, 0x00];
+const FEATURES_0: [u8; 4] = [0x01, 0xFB, 0x05, 0x00];
+const HOLDS_1: [u8; 4] = [0x03, 0xFB, 0x06, 0x00];
+const BEGIN_50: [u8; 4] = [0xCB, 0x00, 0x00, 50];
 
 type Event = Box<dyn FnMut(&mut Bus)>;
+
+struct Hook {
+    frame: [u8; 4],
+    event: Option<Event>,
+    each_time: bool,
+}
 
 struct Bus {
     buttons: Vec<DeviceFleet>,
@@ -51,7 +60,8 @@ struct Bus {
     frames_before_a_record: Option<usize>,
     shown: Vec<(UpdateRecord, Pace)>,
     events: Vec<(u32, Option<Event>)>,
-    on_frame: Vec<([u8; 4], Option<Event>)>,
+    on_frame: Vec<Hook>,
+    cancelled_when: Option<ButtonState>,
     preempted_reads: u32,
 }
 
@@ -94,6 +104,7 @@ impl Bus {
             shown: Vec::new(),
             events: Vec::new(),
             on_frame: Vec::new(),
+            cancelled_when: None,
             preempted_reads: 0,
         }
     }
@@ -108,15 +119,21 @@ impl Bus {
     }
 
     fn after(mut self, frame: [u8; 4], event: impl FnMut(&mut Self) + 'static) -> Self {
-        self.on_frame.push((frame, Some(Box::new(event))));
+        self.on_frame.push(Hook { frame, event: Some(Box::new(event)), each_time: false });
+        self
+    }
+
+    fn after_each(mut self, frame: [u8; 4], event: impl FnMut(&mut Self) + 'static) -> Self {
+        self.on_frame.push(Hook { frame, event: Some(Box::new(event)), each_time: true });
         self
     }
 
     fn send(&mut self, bytes: [u8; 4]) -> TransferOutcome {
         let answer = self.send_past(bytes, &[]);
-        let due = self.on_frame.iter_mut().find(|(frame, event)| *frame == bytes && event.is_some());
-        if let Some(mut event) = due.and_then(|(_, event)| event.take()) {
+        let due = self.on_frame.iter().position(|hook| hook.frame == bytes && hook.event.is_some());
+        if let Some((at, mut event)) = due.and_then(|at| Some((at, self.on_frame[at].event.take()?))) {
             event(self);
+            self.on_frame[at].event = Some(event).filter(|_| self.on_frame[at].each_time);
         }
         answer
     }
@@ -152,6 +169,11 @@ impl Bus {
 
     fn power(&mut self, button: usize, on: bool) {
         assert!(self.buttons[button].set_on_the_line(0, on));
+    }
+
+    fn blink(&mut self, button: usize) {
+        self.power(button, false);
+        self.power(button, true);
     }
 
     fn bring_back(&mut self) {
@@ -310,6 +332,7 @@ impl UpdateLink for Bus {
 
     fn show(&mut self, record: &UpdateRecord, pace: Pace) {
         self.shown.push((record.clone(), pace));
+        self.cancelled |= record.phase == Phase::Sending && self.cancelled_when.is_some_and(|state| record.any(|other| other == state));
     }
 }
 
@@ -324,6 +347,7 @@ fn begun() -> UpdateRecord {
         sent: 0,
         phase: Phase::Sending,
         session_open: false,
+        cancelled: false,
         buttons: vec![ButtonProgress::waiting(0), ButtonProgress::waiting(1)],
     }
 }
@@ -905,4 +929,157 @@ fn a_role_lost_in_the_trial_leaves_the_verdict_unknown() {
     bus.passive = true;
     let ended = Transfer::new(&mut bus, trying).resumed().run();
     assert_eq!((ended.phase, states(&ended)), (Phase::Interrupted, vec![ButtonState::Unjudged; 2]));
+}
+
+#[test]
+fn a_button_away_at_some_look_of_every_pass_is_given_up() {
+    let away = 45_000;
+    let mut bus = Bus::two().after_each(BEGIN_50, move |bus| bus.hears_nothing_until = Some((1, bus.now + away)));
+    bus.deaf_to = vec![(1, 50, u32::MAX)];
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Incomplete]);
+    assert!(!ended.session_open && !bus.ask(RUNNING));
+}
+
+#[test]
+fn a_button_stuck_before_the_information_does_not_make_the_other_one_deaf() {
+    for stuck in [0, 1] {
+        let mut bus = Bus::two();
+        bus.deaf_to = vec![(stuck, 0, u32::MAX), (1 - stuck, 50, 2)];
+        let ended = run(&mut bus);
+        assert_eq!((ended.buttons[stuck].state, ended.buttons[1 - stuck].state), (ButtonState::Incomplete, ButtonState::Updated));
+    }
+}
+
+#[test]
+fn a_role_lost_between_two_restarts_leaves_the_second_button_as_it_was() {
+    let mut bus = Bus::two().after(RESTART_0, |bus| bus.passive = true);
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended)), (Phase::Interrupted, vec![ButtonState::Unjudged, ButtonState::Interrupted]));
+    assert!(!bus.sent.contains(&RESTART_1));
+    let before_the_frame = bus.kept.iter().find(|record| record.any(ButtonState::is_on_trial)).expect("kept before the restart");
+    assert_eq!(states(before_the_frame), [ButtonState::Restarting; 2], "a crash there asks both again");
+}
+
+#[test]
+fn a_button_that_lost_its_power_before_the_restart_gets_the_image_again() {
+    let mut bus = Bus::two().after(RESTART_0, |bus| bus.blink(1));
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated; 2]);
+    assert_eq!((bus.times(PAGES), bus.installed(1)), (2, Some(NEW)));
+}
+
+#[test]
+fn a_button_that_is_off_at_the_restart_is_awaited_and_gets_the_image_again() {
+    let mut bus = Bus::two().after(RESTART_0, |bus| {
+        bus.power(1, false);
+        bus.returns = Some((bus.now + 10 * MINUTE, vec![1]));
+    });
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated; 2]);
+    assert!(bus.kept.iter().any(|record| states(record) == [ButtonState::Trying, ButtonState::Absent]));
+}
+
+#[test]
+fn a_button_that_loses_its_power_before_every_restart_is_given_up() {
+    let mut bus = Bus::two().after_each(HOLDS_1, |bus| bus.blink(1));
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Incomplete]);
+}
+
+#[test]
+fn an_accepted_cancel_is_the_ending_even_when_nobody_was_left_to_stop() {
+    let mut bus = Bus::two().at(40, |bus| bus.power(1, false));
+    bus.cancelled_when = Some(ButtonState::NoAnswer);
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended)), (Phase::Cancelled, vec![ButtonState::Updated, ButtonState::NoAnswer]));
+}
+
+#[test]
+fn an_accepted_cancel_is_the_ending_even_when_the_role_is_lost_with_it() {
+    let mut bus = Bus::two().at(9, |bus| (bus.cancelled, bus.passive) = (true, true));
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended), ended.session_open), (Phase::Cancelled, vec![ButtonState::Cancelled; 2], true));
+}
+
+#[test]
+fn an_image_is_taken_back_also_from_a_button_that_missed_the_start() {
+    let mut bus = Bus::two().after(FINISH, |bus| {
+        bus.cancelled = true;
+        bus.mutes = vec![(1, START_1, 2)];
+    });
+    let ended = run(&mut bus);
+    assert_eq!(ended.phase, Phase::Cancelled);
+    assert!(!bus.ask(HOLDS_1), "the whole image is not left for a stray restart");
+    assert!(!bus.ask(RUNNING) && !ended.session_open);
+}
+
+#[test]
+fn a_session_changed_while_the_controller_was_down_is_taken_over_by_our_information() {
+    let mut bus = Bus::two();
+    let record = stopped_by_a_crash(&mut bus, 41);
+    bus.put_in_a_session_of(&of_another_package());
+    bus.blocks.clear();
+    let ended = Transfer::new(&mut bus, record).resumed().run();
+    assert_eq!((states(&ended), bus.blocks[0]), (vec![ButtonState::Updated; 2], 0));
+    let (rest, whole) = (PAGES as usize - 32, PAGES as usize);
+    assert_eq!(bus.blocks.len(), 1 + rest + whole, "no block is offered to a session that cannot take it");
+}
+
+#[test]
+fn a_button_away_at_the_end_of_every_pass_is_given_up() {
+    let away = MINUTE / 3;
+    let mut bus = Bus::two().after_each(FINISH, move |bus| bus.hears_nothing_until = Some((1, bus.now + away)));
+    bus.deaf_to = vec![(1, 50, u32::MAX)];
+    assert_eq!(states(&run(&mut bus)), [ButtonState::Updated, ButtonState::Incomplete]);
+}
+
+#[test]
+fn the_passes_a_button_was_away_for_are_not_its_own() {
+    let mut bus = Bus::two().at(40, |bus| {
+        bus.power(1, false);
+        bus.returns = Some((bus.now + 10 * MINUTE, vec![1]));
+    });
+    bus.deaf_to = vec![(0, 50, 16)];
+    assert_eq!(states(&run(&mut bus)), [ButtonState::Updated; 2]);
+}
+
+fn restarting(phase: Phase) -> UpdateRecord {
+    let mut record = UpdateRecord { phase, session_open: true, next_block: PAGES + 1, sent: PAGES, ..begun() };
+    record.buttons.iter_mut().for_each(|button| (button.state, button.joined) = (ButtonState::Restarting, true));
+    record
+}
+
+#[test]
+fn a_crash_around_the_restart_does_not_wipe_a_button_that_is_only_silent() {
+    let mut bus = Bus::two();
+    let _ended = run(&mut bus);
+    bus.sent.clear();
+    let mut link = Silenced { bus: &mut bus, short: 1 };
+    let ended = Transfer::new(&mut link, restarting(Phase::Sending)).resumed().run();
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::NoAnswer]);
+    assert!(!bus.sent.contains(&START_1));
+}
+
+#[test]
+fn a_crash_before_the_restart_and_a_lost_image_send_it_again() {
+    let mut bus = Bus::two().after(RESTART_0, |bus| bus.passive = true);
+    let ended = Transfer::new(&mut bus, restarting(Phase::Sending)).resumed().run();
+    assert_eq!(bus.times(PAGES), 1);
+    assert_eq!(states(&ended), [ButtonState::Unjudged, ButtonState::Interrupted], "the second order was not given");
+}
+
+#[test]
+fn a_button_found_untried_when_nothing_is_sent_any_more_was_interrupted() {
+    let mut bus = Bus::two();
+    let ended = Transfer::new(&mut bus, restarting(Phase::Trying)).resumed().run();
+    assert_eq!((ended.phase, states(&ended)), (Phase::Interrupted, vec![ButtonState::Interrupted; 2]));
+    assert!(bus.blocks.is_empty());
+}
+
+#[test]
+fn a_checkpoint_after_an_accepted_cancel_remembers_it() {
+    let mut bus = Bus::two().after(FEATURES_0, |bus| bus.cancelled = true);
+    let _ended = run(&mut bus);
+    assert!(bus.kept.iter().any(|record| record.phase == Phase::Sending && record.cancelled));
 }

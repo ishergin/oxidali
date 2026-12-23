@@ -313,6 +313,21 @@ fn a_cancel_is_answered_at_once_and_ends_the_operation_as_cancelled() {
 }
 
 #[test]
+fn an_accepted_cancel_outlives_a_crash_of_the_controller() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(110));
+    controller.begin();
+    controller.sent_all_but(141);
+    assert_eq!(controller.cancel(KEY), None);
+    controller.cut_off();
+    let restarted = board.start();
+    restarted.wait_for(|record| !record.phase.is_running());
+    let record = restarted.record();
+    assert_eq!((record.phase, record.session_open), (Phase::Cancelled, false));
+    assert!(record.buttons.iter().all(|button| button.state == ButtonState::Cancelled));
+}
+
+#[test]
 fn an_update_past_its_transfer_is_not_cancelled() {
     let board = Board::holding(NEW);
     let controller = board.start();

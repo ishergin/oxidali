@@ -271,7 +271,10 @@ impl ButtonUpdateWorker {
             }
             _ => Err((ErrorCode::Conflict, NO_SUCH_UPDATE)),
         };
-        self.cancelled |= verdict.is_ok();
+        if verdict.is_ok() {
+            self.cancelled = true;
+            self.shared.cancel();
+        }
         self.confirm(correlation_id, verdict);
     }
 
@@ -339,6 +342,7 @@ impl ButtonUpdateWorker {
             sent: 0,
             phase: Phase::Sending,
             session_open: self.left_a_session_open(command.registry_adapter_id),
+            cancelled: false,
             buttons,
         })
     }

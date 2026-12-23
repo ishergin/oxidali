@@ -15,7 +15,7 @@ const ERASED_BYTE: u8 = 0xFF;
 const HEADER_WORDS: usize = 4;
 const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
 const PAYLOAD_BYTES_MAX: usize = SLOT_BYTES as usize - HEADER_BYTES;
-const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ2");
+const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ3");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ButtonState {
@@ -136,13 +136,29 @@ pub struct UpdateRecord {
     pub sent: u32,
     pub phase: Phase,
     pub session_open: bool,
+    pub cancelled: bool,
     pub buttons: Vec<ButtonProgress>,
 }
 
 impl UpdateRecord {
     pub(crate) fn interrupt(&mut self) {
-        self.settle(ButtonState::is_untried, ButtonState::Interrupted);
-        self.phase = if self.any(ButtonState::is_on_trial) { Phase::Trying } else { Phase::Interrupted };
+        let stopped = if self.cancelled { ButtonState::Cancelled } else { ButtonState::Interrupted };
+        self.settle(ButtonState::is_untried, stopped);
+        self.phase = self.phase_after_the_transfer();
+    }
+
+    pub(crate) fn phase_after_the_transfer(&self) -> Phase {
+        if self.any(ButtonState::is_on_trial) { Phase::Trying } else { self.last_phase() }
+    }
+
+    pub(crate) fn last_phase(&self) -> Phase {
+        if self.cancelled {
+            Phase::Cancelled
+        } else if self.any(|state| matches!(state, ButtonState::Interrupted | ButtonState::Unjudged)) {
+            Phase::Interrupted
+        } else {
+            Phase::Completed
+        }
     }
 
     pub(crate) fn settle(&mut self, wanted: impl Fn(ButtonState) -> bool, state: ButtonState) {
@@ -262,6 +278,7 @@ mod tests {
             sent: u32::MAX,
             phase: Phase::Interrupted,
             session_open: true,
+            cancelled: true,
             buttons: (0..=MAX_SHORT_ADDRESS).map(button).collect(),
         }
     }
