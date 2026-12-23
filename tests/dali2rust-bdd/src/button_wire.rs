@@ -24,6 +24,7 @@ const ANSWER_DELAY_US: u64 = 7_000;
 const ANSWER_WINDOW_US: u64 = 12_400;
 const FOREIGN_SETTLE_US: u64 = 14_000;
 const OTHER_MASTER: usize = 0;
+const MOVES_A_DEVICE: [u8; 2] = [0xFE, 0x14];
 const PUMP: Duration = Duration::from_millis(2);
 const LONGEST_LEAP: Duration = Duration::from_millis(20);
 
@@ -32,7 +33,15 @@ pub struct ButtonWire {
     wire: InjectedWire,
     reported: usize,
     walked: Instant,
+    line: Line,
     _pump: Sender<()>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Line {
+    Whole,
+    HeldFor { frames: usize, moved: bool },
+    Lost,
 }
 
 impl std::fmt::Debug for ButtonWire {
@@ -45,7 +54,7 @@ impl ButtonWire {
     pub fn start(rig: ButtonRig) -> Arc<Mutex<Self>> {
         let reported = rig.bus.heard.len();
         let (stop, stopped) = channel();
-        let wire = Self { rig, wire: InjectedWire::default(), reported, walked: Instant::now(), _pump: stop };
+        let wire = Self { rig, wire: InjectedWire::default(), reported, walked: Instant::now(), line: Line::Whole, _pump: stop };
         let shared = Arc::new(Mutex::new(wire));
         let pumped = Arc::downgrade(&shared);
         thread::spawn(move || pump(&pumped, &stopped));
@@ -54,6 +63,26 @@ impl ButtonWire {
 
     pub fn meet_new_controller(&mut self) {
         self.wire = InjectedWire::default();
+    }
+
+    pub(crate) fn lose_the_line_after_a_move(&mut self, frames: usize) {
+        self.line = Line::HeldFor { frames, moved: false };
+    }
+
+    pub(crate) fn plug_in(&mut self) {
+        self.line = Line::Whole;
+    }
+
+    fn lost_the_line(&mut self, data: u32, bits: u8) -> bool {
+        let [_, _, instance, opcode] = data.to_be_bytes();
+        let moves = bits == FORWARD_24 && [instance, opcode] == MOVES_A_DEVICE;
+        self.line = match self.line {
+            Line::HeldFor { frames, .. } if moves => Line::HeldFor { frames, moved: true },
+            Line::HeldFor { frames: 0, moved: true } => Line::Lost,
+            Line::HeldFor { frames, moved: true } => Line::HeldFor { frames: frames - 1, moved: true },
+            line => line,
+        };
+        matches!(self.line, Line::Lost)
     }
 
     pub(crate) fn another_master_sends(&mut self, data: u32) {
@@ -107,6 +136,9 @@ impl ButtonWire {
     fn exchange(&mut self, data: u32, bits: u8, expects: bool, min_idle_us: u32) -> TransferOutcome {
         if !self.await_idle(u64::from(min_idle_us)) {
             return TransferOutcome::BusBusy;
+        }
+        if self.lost_the_line(data, bits) {
+            return TransferOutcome::NoAnswer;
         }
         let start = self.rig.bus.now;
         let end = self.rig.bus.source(Speaker::Controller).frame(start, data, bits);

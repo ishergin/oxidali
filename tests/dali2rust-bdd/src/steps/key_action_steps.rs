@@ -1,7 +1,10 @@
-use cucumber::{given, when};
+use std::time::Duration;
+
+use cucumber::{given, then, when};
 use dali2rust_domain::dali::dev103::{
     Button301Command, Device103Address, ForwardFrame24, Instance103Command, InstanceAddress,
 };
+use dali2rust_test_support::remains_false_for;
 use serde_json::json;
 
 use crate::steps::keypad_steps::put_a_panel_on_the_bus;
@@ -17,7 +20,7 @@ const ACCEPTED: u16 = 202;
 const GESTURES: [&str; 4] = ["short_press", "double_press", "long_press_start", "long_press_stop"];
 const ALL_OFF: &str = r#"{"action":{"kind":"all_off"}}"#;
 
-// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068 KEYPAD-069
+// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-083 KEYPAD-084 KEYPAD-085
 #[given(regex = r"^the keys at address (\d+) send every event with their address$")]
 async fn keys_send_every_event(world: &mut DaliWorld, short: u8) {
     send_every_event(world, short);
@@ -35,7 +38,7 @@ fn send_every_event(world: &DaliWorld, short: u8) {
     }
 }
 
-// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-066 KEYPAD-068 KEYPAD-069
+// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-066 KEYPAD-068 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-084 KEYPAD-085
 #[when(regex = r"^I save (\{.*\}) to key (\d+) of button (\d+) for a ([a-z_]+)$")]
 async fn save_a_key(world: &mut DaliWorld, body: String, instance: u8, short: u8, gesture: String) {
     save_key(world, &body, (short, instance, &gesture));
@@ -50,6 +53,17 @@ fn save_key(world: &mut DaliWorld, body: &str, (short, instance, gesture): (u8, 
     if status == ACCEPTED {
         wait_for_operation_status(world, "succeeded");
     }
+}
+
+// KEYPAD-063 KEYPAD-053 KEYPAD-059 KEYPAD-084 KEYPAD-085
+#[then(regex = r"^nothing should be sent to the lamps or the input devices for (\d+) ms$")]
+async fn wire_stays_silent(world: &mut DaliWorld, window_ms: u64) {
+    let sent = || {
+        let mock = world.dali_mock().lock().expect("mock lock");
+        (mock.sent_frames(), mock.sent_frames24())
+    };
+    let silent = remains_false_for(|| sent() != (Vec::new(), Vec::new()), Duration::from_millis(window_ms));
+    assert!(silent, "{:04X?}", sent());
 }
 
 // KEYPAD-066
