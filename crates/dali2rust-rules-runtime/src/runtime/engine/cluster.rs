@@ -33,7 +33,7 @@ impl From<PartialReason> for Stop {
 
 pub(crate) type Acted = Result<Option<Effect>, Stop>;
 
-fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
+pub(crate) fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
     if !world.controller_active {
         return Err(PartialReason::ControllerPassive);
     }

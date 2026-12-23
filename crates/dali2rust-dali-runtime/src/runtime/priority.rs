@@ -388,6 +388,14 @@ const WIRE_CLASSES: &[WireClass] = &[
     ),
     // IEC 62386-103 §9.13.1
     class(
+        "Dali103KnobRecentreCommand",
+        WirePriority::Unattended,
+        YieldGranularity::Step,
+        false,
+        TransactionPriority::Configuration,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
         "Dali105FirmwareStepCommand",
         WirePriority::Attended,
         YieldGranularity::Never,

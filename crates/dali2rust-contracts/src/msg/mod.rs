@@ -63,7 +63,7 @@ pub use wire::{DaliCommandPayload, DaliConfirmationPayload, DaliEventPayload};
 pub use commands::{
     Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
     Dali103ButtonSettingsWriteCommand, Dali103ButtonReplaceCommand, Dali103ButtonResetCommand, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, Dali103ButtonStatusReadCommand, Dali103EventSetupCommand, Dali103ManualConfigSetCommand,
-    ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, Dali103ButtonIdentityReadCommand, OperationCancelCommand,
+    ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, Dali103ButtonIdentityReadCommand, Dali103KnobRecentreCommand, OperationCancelCommand,
     Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand,
     Dali103CommissionCommand, Dali103FeedbackConfigureCommand, Dali103FeedbackDriveCommand,
     Dali103IdentifyCommand, Dali103InstanceActionCommand, Dali103InstanceConfigureCommand,

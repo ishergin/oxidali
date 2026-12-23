@@ -93,12 +93,12 @@ impl Recorded {
         self,
         controller: &mut impl DaliApplicationController,
         job: &ButtonJob<'_>,
-        also: Option<(u8, u8)>,
+        also: &[(u8, u8)],
     ) -> Result<bool, SemanticDaliError> {
         let set_up = self.events_set_up || set_up_events(controller, job).map_err(as_events_not_set_up)?;
         let mut asked = if self.events_set_up { job.still_closed(self.asked) } else { self.asked };
-        if let Some((instance, opens)) = also {
-            ask(&mut asked, instance, opens);
+        for (instance, opens) in also {
+            ask(&mut asked, *instance, *opens);
         }
         let opened = open_key_events(controller, job, &asked).map_err(as_events_not_set_up)?;
         if self.locked { Ok(self.told && set_up && opened) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
@@ -174,7 +174,7 @@ impl ButtonJob<'_> {
         let recorded = self.record(controller, cmd.base_generation)?;
         let switched = cmd.application_controller.map(|enabled| self.switch_application_controller(controller, enabled));
         let told = switched.transpose()?.unwrap_or(true);
-        Ok(recorded.with_events(controller, self, None)? && told)
+        Ok(recorded.with_events(controller, self, &[])? && told)
     }
 
     pub(super) fn switch_application_controller(

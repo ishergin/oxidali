@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::record::bank::{
-    COMMIT, COMMIT_AT, LOCKED, LOCK_AT, SETTINGS_AT, UNLOCKED,
+    COMMIT, COMMIT_AT, LOCKED, LOCK_AT, RECENTRE_AT, SETTINGS_AT, UNLOCKED,
 };
 use dali2rust_domain::dali::db4b::{crc16, RecordState, Settings, SettingsHeader, SETTINGS_BANK, SETTINGS_BYTES};
 use dali2rust_domain::dali::dev103::Device103Address;
@@ -21,6 +21,7 @@ const WRITE_ATTEMPTS: u8 = 2;
 const COMMIT_ATTEMPTS: u8 = 2;
 const VERDICT_ATTEMPTS: u8 = 3;
 const PUT_ATTEMPTS: u8 = 3;
+const RECENTRE: u8 = 1;
 
 #[derive(Debug, Clone, Copy)]
 pub struct SettingsWrite<'a> {
@@ -66,6 +67,15 @@ pub fn write_button_settings(
     let written = opened.and_then(|()| put_in_force(controller, button, write, &found));
     let locked = close_the_lock(controller, button, if written.is_ok() { PUT_ATTEMPTS } else { 1 });
     written.map(|header| SettingsWritten { header, locked })
+}
+
+pub fn recentre_knob(controller: &mut impl DaliApplicationController, short_address: u8) -> Result<(), SemanticDaliError> {
+    let button = Device103Address::Short(short_address);
+    let opened = put(controller, button, LOCK_AT, &[UNLOCKED]);
+    let centred = opened.and_then(|()| put(controller, button, RECENTRE_AT, &[RECENTRE]));
+    let locked = close_the_lock(controller, button, PUT_ATTEMPTS);
+    centred?;
+    if locked { Ok(()) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
 }
 
 fn close_the_lock(controller: &mut impl DaliApplicationController, button: Device103Address, attempts: u8) -> bool {

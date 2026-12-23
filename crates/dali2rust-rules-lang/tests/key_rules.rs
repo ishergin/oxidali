@@ -91,7 +91,7 @@ fn compiled(text: &str) -> Vec<Rule> {
 fn the_text_of_a_key_action_compiles_into_the_rules_that_run_it() {
     for action in simple_actions().iter().chain(&lists()) {
         let event = if action.effect == KeyEffect::Dim { ButtonEvent::LongPressStart } else { ButtonEvent::DoublePress };
-        action.check(event).unwrap_or_else(|field| panic!("{field}: {action:?}"));
+        action.check(event.into()).unwrap_or_else(|field| panic!("{field}: {action:?}"));
         let rules = converted(action, event, &[0]);
         let text = rule_text(&rules, 0).unwrap_or_else(|| panic!("no text: {action:?}"));
         assert_eq!(compiled(&text), rules, "{text}");

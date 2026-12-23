@@ -1,10 +1,11 @@
 use dali2rust_rules_model::TriggerKind;
 
-use super::counters::bump;
+use super::counters::{bump, EngineCounters};
 use super::eval::{eval_condition, false_because, EvalEnv, Unevaluable};
 use super::exec::{flatten_rule, record_effect_chain, run_steps, ExecEnv, Job};
-use super::outcome::{ActivationOutcome, PartialReason};
-use super::state::{EventCtx, MAX_CHAIN_DEPTH};
+use super::outcome::{ActivationOutcome, Effect, PartialReason};
+use super::state::{EventCtx, Volatile, MAX_CHAIN_DEPTH};
+use super::world::WorldSnapshot;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
@@ -157,15 +158,21 @@ pub(crate) fn finish_wet(env: &mut ExecEnv<'_>, run: &super::exec::RunOutput, de
     if dry {
         return;
     }
-    for effect in &run.effects {
-        record_effect_chain(env.vol, effect, depth, env.world.now_ms);
-        super::cluster_chain::record_cluster_effect(env.vol, env.world, effect, depth);
+    note_effects((env.vol, env.counters), env.world, (&run.effects, run.partial), depth);
+}
+
+pub(crate) fn note_effects(
+    (vol, counters): (&mut Volatile, &mut EngineCounters),
+    world: &WorldSnapshot,
+    (effects, partial): (&[Effect], Option<PartialReason>),
+    depth: u32,
+) {
+    for effect in effects {
+        record_effect_chain(vol, effect, depth, world.now_ms);
+        super::cluster_chain::record_cluster_effect(vol, world, effect, depth);
     }
-    env.counters.effects_emitted = env
-        .counters
-        .effects_emitted
-        .saturating_add(run.effects.len() as u32);
-    if run.partial.is_some() {
-        bump(&mut env.counters.partial_outcomes);
+    counters.effects_emitted = counters.effects_emitted.saturating_add(effects.len() as u32);
+    if partial.is_some() {
+        bump(&mut counters.partial_outcomes);
     }
 }

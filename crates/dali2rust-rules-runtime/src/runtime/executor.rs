@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, CorrelationIdAllocator, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, DaliDimCommand,
+    ColorMode, ColorValue, Dali103InstanceAction, Dali103InstanceActionCommand, Dali103KnobRecentreCommand, DaliDimCommand,
     DaliRecallLevelPresetCommand, DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStepCommand,
     DaliStopFadeCommand, DaliTargetScope, StepKind,
     ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, DimDirection, ErrorCode, FixedText32,
@@ -171,7 +171,7 @@ impl EffectExecutor<'_> {
             Effect::InputFeedback { .. } | Effect::PanelSelect { .. } => {
                 self.input_effect(effect, corr)
             }
-            Effect::CancelHold { .. } | Effect::CatchMovement { .. } => {
+            Effect::CancelHold { .. } | Effect::CatchMovement { .. } | Effect::KnobRecentre { .. } => {
                 self.instance_effect(effect, snapshot, corr)
             }
             Effect::MqttPublish { .. } | Effect::Log { .. } => {
@@ -250,6 +250,13 @@ impl EffectExecutor<'_> {
 
     fn instance_effect(&self, effect: &Effect, snapshot: &WorldSnapshot, corr: u64) -> bool {
         let (input, action) = match effect {
+            Effect::KnobRecentre { input } => {
+                let command = Dali103KnobRecentreCommand {
+                    registry_adapter_id: input.adapter_id,
+                    short_address: input.device_short_address,
+                };
+                return self.publish(corr, command);
+            }
             Effect::CancelHold { input } => (input, Dali103InstanceAction::CancelHoldTimer),
             Effect::CatchMovement { input } => (input, Dali103InstanceAction::CatchMovement),
             _ => return self.misrouted(),

@@ -1,13 +1,17 @@
 use dali2rust_contracts::msg::KeyAddress;
-use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
-use dali2rust_domain::key_actions::KeyAction;
+use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
 use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, Rule, RuleSet};
 
-use super::engine::{hears, EngineInput};
+use super::engine::{hears, EngineInput, InputEventKind, KnobAction};
 use super::funnel::button_kind;
 
 pub(crate) fn rules_of(actions: &[(KeyAddress, KeyAction)], adapters: &[u8], clock_is_set: bool) -> Vec<Rule> {
     actions.iter().flat_map(|(key, action)| rules_of_a_key(key, action, adapters, clock_is_set)).collect()
+}
+
+pub(crate) fn knobs_of(actions: &[(KeyAddress, KeyAction)]) -> Vec<KnobAction> {
+    actions.iter().filter_map(|(address, action)| KnobAction::of(address, action)).collect()
 }
 
 fn rules_of_a_key(address: &KeyAddress, action: &KeyAction, adapters: &[u8], clock_is_set: bool) -> Vec<Rule> {
@@ -30,16 +34,20 @@ pub struct KeySource {
 }
 
 #[must_use]
-pub fn rules_started_by(set: &RuleSet, source: &KeySource, event: ButtonEvent) -> Vec<String> {
-    let Some(kind) = button_kind(event.code()) else { return Vec::new() };
+pub fn rules_started_by(set: &RuleSet, source: &KeySource, gesture: KeyGesture) -> Vec<String> {
+    let kind = match gesture.button() {
+        Some(event) => button_kind(event.code()),
+        None => Some(InputEventKind::PositionChanged),
+    };
+    let Some(kind) = kind else { return Vec::new() };
     let input = EngineInput::InputEvent {
         adapter_id: source.key.adapter_id,
         short_address: Some(source.key.device_short_address),
         instance_number: Some(source.key.instance_number),
-        instance_type: Some(instance_type::PUSH_BUTTON),
+        instance_type: Some(gesture.instance_type()),
         instance_groups: source.instance_groups,
         kind,
-        value: event.code(),
+        value: u16::from(gesture.code()),
     };
     let starts = |rule: &&Rule| rule.enabled && rule.triggers.iter().any(|trigger| hears(trigger, &input, source.own_node));
     set.rules.iter().filter(starts).map(|rule| rule.name.clone()).collect()

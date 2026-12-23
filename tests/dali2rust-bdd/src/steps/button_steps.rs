@@ -30,13 +30,14 @@ const IMAGE_PAGES: usize = 4;
 const DEVICE: u8 = 0xFE;
 const UNADDRESSED: u8 = 0xFD;
 const EVERY: u8 = 0x7F;
-const LAMP_FRAME_TEXT: usize = 5;
+pub(super) const LAMP_FRAME_TEXT: usize = 5;
 const SET_EVENT_FILTER: u8 = 0x68;
 const SET_DOUBLE_TIMER: u8 = 0x01;
 const DEFAULT_FILTER: u8 = 0b1111_0100;
 const DOUBLE_FILTER: u8 = 0b1000;
 const DOUBLE_UNIT_MS: u64 = 20;
-const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
+const TUNABLE_MIREK: (u16, u16) = (153, 370);
+pub(super) const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
 
 #[derive(Debug)]
 pub struct ButtonRig {
@@ -627,7 +628,19 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);
     rig.bus.add_lamps(&[one, two]);
-    for lamp in [one, two] {
+    put_in_a_group(rig, [one, two], group);
+}
+
+// KEYPAD-129
+#[given(regex = r"^tunable white lamps (\d+) and (\d+) in group (\d+)$")]
+async fn tunable_lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
+    let rig = rig(world);
+    rig.bus.add_tunable_white_lamps(&[one, two], TUNABLE_MIREK);
+    put_in_a_group(rig, [one, two], group);
+}
+
+fn put_in_a_group(rig: &mut ButtonRig, lamps: [u8; 2], group: u8) {
+    for lamp in lamps {
         rig.bus.send_twice(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x60 + group]), 16);
         rig.bus.send(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x00]), 16);
     }

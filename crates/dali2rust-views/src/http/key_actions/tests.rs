@@ -1,18 +1,19 @@
 use super::*;
 use dali2rust_domain::dali::db4b::record::{Condition, Step, Target};
 use dali2rust_domain::dali::db4b::Settings;
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::save::ButtonNow;
 use dali2rust_domain::key_actions::MAX_KEY_STEPS;
 use serde_json::{json, Value};
 
-const SHORT: ButtonEvent = ButtonEvent::ShortPress;
-const HOLD: ButtonEvent = ButtonEvent::LongPressStart;
+const SHORT: KeyGesture = KeyGesture::Button(ButtonEvent::ShortPress);
+const HOLD: KeyGesture = KeyGesture::Button(ButtonEvent::LongPressStart);
 
 fn lamp(id: u8) -> Value {
     json!({ "scope": "virtual_lamp", "adapter_id": 0, "id": id })
 }
 
-fn parsed(action: &Value, event: ButtonEvent) -> Result<Option<KeyAction>, String> {
+fn parsed(action: &Value, event: KeyGesture) -> Result<Option<KeyAction>, String> {
     let body = json!({ "action": action });
     parse_key_save(body.as_object().expect("an object"), event).map(|save| save.action)
 }
@@ -124,7 +125,7 @@ fn a_save_without_an_action_field_is_refused_and_a_silent_button_side_stays() {
 
 #[test]
 fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() {
-    let off = |short| Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Short(short))], dark: Vec::new() };
+    let off = |short| Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Short(short))], dark: Vec::new(), back: None };
     let action = KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 0, id: 7 }], effect: KeyEffect::Off };
     let button = ButtonNow {
         generation: 1,
@@ -136,7 +137,7 @@ fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() 
         loses_targets: false,
         names_an_unknown_lamp: true,
     };
-    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() as u8 };
+    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() };
     let now = KeyNow { action: Some(action), button: Some(button), ..KeyNow::default() };
     let row = serde_json::to_value(KeyDto::new(&key, SHORT, &now, Vec::new())).expect("json");
     let without = &row["without_controller"];
@@ -159,11 +160,11 @@ fn widest_row() -> KeyDto {
     let lit = vec![step; MAX_KEY_STEPS];
     let action = KeyActionDto::Commands { depends_on: Some(target), dark: lit.clone(), lit, repeats: false };
     let steps = vec![Step::Colour(Target::Short(63), [254; 3]); MAX_KEY_STEPS];
-    let standin = Standin { repeats: false, condition: Condition::Lamp(Target::Short(63)), lit: steps.clone(), dark: steps };
+    let standin = Standin { repeats: false, condition: Condition::Lamp(Target::Short(63)), lit: steps.clone(), dark: steps, back: None };
     let alone = ButtonStandinDto::from(&standin);
     KeyDto {
         instance: 31,
-        gesture: ButtonEvent::LongPressRepeat.name(),
+        gesture: KeyGesture::from(ButtonEvent::LongPressRepeat).name(),
         action: Some(action),
         events_ready: false,
         without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
@@ -180,11 +181,11 @@ impl KeyActionsHttpState for Fullest {
         }
     }
 
-    fn key(&self, _key: &KeyAddress, _event: ButtonEvent) -> Option<KeyDetailDto> {
+    fn key(&self, _key: &KeyAddress, _event: KeyGesture) -> Option<KeyDetailDto> {
         None
     }
 
-    fn now(&self, _key: &KeyAddress, _event: ButtonEvent) -> KeyNow {
+    fn now(&self, _key: &KeyAddress, _event: KeyGesture) -> KeyNow {
         KeyNow::default()
     }
 

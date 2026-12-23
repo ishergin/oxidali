@@ -43,6 +43,7 @@ pub(crate) fn trigger_matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &
         | EngineInput::MqttMessage { .. } => system_matches(trigger, input),
         EngineInput::RunRule { .. }
         | EngineInput::Tick
+        | EngineInput::ButtonSettingsChanged { .. }
         | EngineInput::ClusterLampChanged { .. }
         | EngineInput::ClusterChannelChanged { .. }
         | EngineInput::ClusterCommandSeen { .. }

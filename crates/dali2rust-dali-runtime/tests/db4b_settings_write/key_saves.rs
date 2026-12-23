@@ -102,14 +102,14 @@ fn with_the_toggle(held: &Settings, event: ButtonEvent) -> Settings {
         _ => None,
     };
     let standin = standin_of(&toggle(), &wire);
-    with_standin(held, Some(31), (1, event), standin.as_ref()).expect("fits")
+    with_standin(held, Some(31), (1, event.into()), standin.as_ref()).expect("fits")
 }
 
 fn alone_with_a_double_press_and_a_hold(held: &Settings) -> (Settings, Settings) {
-    let hold = Standin { repeats: true, condition: Always, lit: vec![Step::StepUp(Target::Group(LAMPS))], dark: Vec::new() };
-    let both = with_standin(&with_the_toggle(held, ButtonEvent::DoublePress), Some(31), (1, ButtonEvent::LongPressStart), Some(&hold));
+    let hold = Standin { repeats: true, condition: Always, lit: vec![Step::StepUp(Target::Group(LAMPS))], dark: Vec::new(), back: None };
+    let both = with_standin(&with_the_toggle(held, ButtonEvent::DoublePress), Some(31), (1, ButtonEvent::LongPressStart.into()), Some(&hold));
     let joined = both.expect("fits");
-    let alone = with_standin(&joined, None, (3, ButtonEvent::ShortPress), None).expect("fits");
+    let alone = with_standin(&joined, None, (3, ButtonEvent::ShortPress.into()), None).expect("fits");
     (alone, joined)
 }
 
@@ -298,7 +298,7 @@ fn a_key_whose_button_part_goes_away_still_gets_the_event_of_its_action_opened()
     let double = key(BUTTON, ButtonEvent::DoublePress);
     let alone = with_the_toggle(&base.settings, ButtonEvent::DoublePress);
     stack.phone_writes(&alone, base.generation);
-    let nothing = with_standin(&alone, Some(31), (1, ButtonEvent::DoublePress), None).expect("fits");
+    let nothing = with_standin(&alone, Some(31), (1, ButtonEvent::DoublePress.into()), None).expect("fits");
     let saved = stack.save(WRITE, double, Some((&nothing, base.generation + 1)), button_filter::DOUBLE_PRESS);
     assert_eq!(saved, Ok(()));
     assert_eq!(stack.filter_on_the_wire(BUTTON), TransferOutcome::Answer(FACTORY_AND_DOUBLE));

@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::PowerState;
+use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
 
 use super::groups::GROUP_COUNT;
@@ -23,7 +24,7 @@ pub struct RulesGroupRow {
     pub adapter_id: u8,
     pub id: u16,
     pub any_on: bool,
-    pub member_count: u8,
+    pub members: u64,
     pub power_known: bool,
 }
 
@@ -51,6 +52,8 @@ pub struct RulesInputRow {
     pub light: Option<u16>,
     pub position: Option<u16>,
     pub last_event_age_ms: Option<u32>,
+    pub counts_detents: bool,
+    pub has_push: bool,
 }
 
 const ONLINE_WINDOW_MS: u32 = 15 * 60 * 1_000;
@@ -87,7 +90,7 @@ fn input_row(
     adapter_id: u8,
     short_address: u8,
     inst: &InstanceRecord,
-    now_mono_ms: u32,
+    (now_mono_ms, port_mode): (u32, Option<PortMode>),
 ) -> RulesInputRow {
     let reading_of =
         |kind| (inst.instance_type == Some(kind)).then_some(inst.input_value).flatten();
@@ -102,6 +105,8 @@ fn input_row(
         light: reading_of(instance_type::LIGHT_SENSOR),
         position: reading_of(instance_type::ABSOLUTE_INPUT),
         last_event_age_ms: inst.last_event_mono_ms.map(|at| age_since(now_mono_ms, at)),
+        counts_detents: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number)),
+        has_push: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number) && mode.has_push()),
     }
 }
 
@@ -122,13 +127,13 @@ impl RegistryStore {
         let mut rows = Vec::new();
         for adapter in 0..u8::try_from(g.adapters.len()).unwrap_or(u8::MAX) {
             for group_id in 0..GROUP_COUNT {
-                let (any_on, member_count, power_known) =
+                let (any_on, members, power_known) =
                     super::ha_publish::group_state_for_rules(&g, adapter, group_id);
                 rows.push(RulesGroupRow {
                     adapter_id: adapter,
                     id: u16::from(group_id),
                     any_on,
-                    member_count,
+                    members,
                     power_known,
                 });
             }
@@ -157,9 +162,8 @@ impl RegistryStore {
         let g = self.read_inner();
         let mut rows = Vec::new();
         for ((adapter, short), record) in &g.input_devices {
-            rows.extend(
-                record.instances.iter().map(|inst| input_row(*adapter, *short, inst, now_mono_ms)),
-            );
+            let heard = (now_mono_ms, g.port_mode_of((*adapter, *short)));
+            rows.extend(record.instances.iter().map(|inst| input_row(*adapter, *short, inst, heard)));
         }
         rows.sort_unstable();
         rows

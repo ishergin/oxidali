@@ -27,7 +27,7 @@ pub(super) fn pass(world: &DaliWorld, duration: u64) {
     wait_until(|| wire(world).rig.bus.now >= end, BUS_TIMEOUT);
 }
 
-fn by_controller(rig: &ButtonRig) -> Vec<(u32, u8)> {
+pub(super) fn by_controller(rig: &ButtonRig) -> Vec<(u32, u8)> {
     let heard = rig.bus.heard.iter().filter(|heard| heard.speakers.contains(&Speaker::Controller));
     heard.filter_map(|heard| heard.frame).collect()
 }
@@ -165,7 +165,7 @@ async fn controller_sent(world: &mut DaliWorld, address: String, command: String
     assert!(sent.contains(&lamp_command(&address, &command)), "{sent:x?}");
 }
 
-fn lamp_command(address: &str, command: &str) -> (u32, u8) {
+pub(super) fn lamp_command(address: &str, command: &str) -> (u32, u8) {
     (u32::from_str_radix(&format!("{address}{command}"), 16).expect("hexadecimal bytes"), 16)
 }
 
@@ -207,6 +207,12 @@ async fn connect_something_else(world: &mut DaliWorld, address: u8, port_mode: S
         body["settings"]["actions"] = json!([]);
         body["mode"] = if mode.is_empty() { json!(null) } else { json!(mode) };
     });
+}
+
+// KEYPAD-128
+#[when(regex = r"^I reverse the knob of the button at address (\d+)$")]
+async fn reverse_the_knob(world: &mut DaliWorld, address: u8) {
+    put_the_settings(world, address, |body| body["settings"]["encoder_reversed"] = json!(true));
 }
 
 // KEYPAD-090

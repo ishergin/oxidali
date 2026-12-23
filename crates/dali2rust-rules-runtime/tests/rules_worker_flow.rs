@@ -145,7 +145,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
             id: LIT_GROUP_ID,
             any_on,
             all_off: !any_on,
-            member_count: 1,
+            members: 1,
             power_known: true,
         }]
     }
@@ -200,6 +200,8 @@ fn input_state(
         light: None,
         position: None,
         last_event_age_ms: None,
+        counts_detents: false,
+        has_push: false,
     }
 }
 

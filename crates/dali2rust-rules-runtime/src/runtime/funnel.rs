@@ -139,6 +139,12 @@ impl FunnelState {
                     short_address: ev.short_address,
                 }]
             }
+            BusEventPayload::Dali103ButtonSettingsReadEvent(ev) if ev.chunk_count > 0 => {
+                vec![EngineInput::ButtonSettingsChanged {
+                    adapter_id: ev.registry_adapter_id,
+                    short_address: ev.short_address,
+                }]
+            }
             BusEventPayload::DaliSettingsChangedEvent(_) => self.controller_edge(world),
             BusEventPayload::RedundancyTransitionEvent(ev) => {
                 self.controller_edge_from(ev.now_active)

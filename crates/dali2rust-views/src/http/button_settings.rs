@@ -44,6 +44,8 @@ pub struct ButtonStandinDto {
     pub condition: ButtonConditionDto,
     pub lit: Vec<ButtonStepDto>,
     pub dark: Vec<ButtonStepDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<Box<ButtonStandinDto>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -125,6 +127,7 @@ impl From<&Standin> for ButtonStandinDto {
             condition: standin.condition.into(),
             lit: steps(&standin.lit),
             dark: steps(&standin.dark),
+            back: standin.back.as_deref().map(|back| Box::new(Self::from(back))),
         }
     }
 }

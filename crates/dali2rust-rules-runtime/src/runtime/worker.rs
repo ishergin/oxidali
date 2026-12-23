@@ -44,6 +44,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ClusterInputEventObservedEvent",
     "ClusterStateChangedEvent",
     "ButtonPortModeChangedEvent",
+    "Dali103ButtonSettingsReadEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -610,8 +611,10 @@ impl RulesWorker {
         }
         self.keys_loaded = Some(wanted);
         let adapters: Vec<u8> = (0..MAX_ADAPTERS).filter(|id| self.resolver.adapter_exists(*id)).collect();
-        let rules = super::keys::rules_of(&self.keys.key_actions(), &adapters, self.clock_is_set);
+        let actions = self.keys.key_actions();
+        let rules = super::keys::rules_of(&actions, &adapters, self.clock_is_set);
         self.engine.set_key_rules(rules, self.world.now_ms());
+        self.engine.set_knobs(super::keys::knobs_of(&actions));
         self.store_engine_cells();
     }
 

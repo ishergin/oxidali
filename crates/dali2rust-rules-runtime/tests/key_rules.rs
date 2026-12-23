@@ -20,7 +20,7 @@ fn rules(instance_number: u8, event: ButtonEvent, targets: &[KeyTarget], effect:
     let key = InputRef { adapter_id: 0, device_short_address: 5, instance_number };
     let name = reserved_name(key, event);
     let action = KeyAction { targets: targets.to_vec(), effect };
-    action.check(event).expect("a key may do this");
+    action.check(event.into()).expect("a key may do this");
     key_rules(&KeyOrigin { key, event, name: &name, adapters: &[0, 1], clock_is_set: true }, &action)
 }
 
@@ -135,7 +135,7 @@ fn a_line_with_a_lamp_nobody_knows_is_dark_only_when_the_others_say_nothing_bett
     let of = |hall, porch| powered(&[(HALL, hall), (PORCH, porch)]);
     let group = KeyTarget::Group { adapter_id: 0, id: 1 };
     let with_a_group = |world: WorldSnapshot, any_on, power_known| {
-        let group = GroupState { adapter_id: 0, id: 1, any_on, all_off: !any_on, member_count: 2, power_known };
+        let group = GroupState { adapter_id: 0, id: 1, any_on, all_off: !any_on, members: 0b11, power_known };
         world.with_view(|view| view.groups.push(group))
     };
     let mut engine = with(short(&[line, group], KeyEffect::Toggle { level: None }));
@@ -287,8 +287,8 @@ fn a_key_names_the_rules_its_event_would_start() {
     );
     let key = InputRef { adapter_id: 0, device_short_address: 5, instance_number: 0 };
     let source = KeySource { key, instance_groups: [Some(4), None, None], own_node: Some(2) };
-    assert_eq!(rules_started_by(&set, &source, ButtonEvent::ShortPress), ["by group", "here", "our node"]);
-    assert_eq!(rules_started_by(&set, &source, ButtonEvent::DoublePress), ["other gesture"]);
+    assert_eq!(rules_started_by(&set, &source, ButtonEvent::ShortPress.into()), ["by group", "here", "our node"]);
+    assert_eq!(rules_started_by(&set, &source, ButtonEvent::DoublePress.into()), ["other gesture"]);
     let alone = KeySource { instance_groups: [None; 3], own_node: None, ..source };
-    assert_eq!(rules_started_by(&set, &alone, ButtonEvent::ShortPress), ["here"]);
+    assert_eq!(rules_started_by(&set, &alone, ButtonEvent::ShortPress.into()), ["here"]);
 }
