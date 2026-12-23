@@ -83,9 +83,11 @@ button { cursor: pointer; }
 .card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
 .narrow { display: none; }
 .button-firmware .card { max-width: 760px; }
-.bfw-head { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
-.bfw-head .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; }
-.bfw-head .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
+/* Two buttons beside a long name go under it on a phone */
+.bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
+.bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; }
+.bfw-head .v .btn { white-space: normal; flex: 0 1 auto; }
+.bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
 .wrap { border-top: 1px solid var(--border); }
 table { border-collapse: collapse; width: 100%; } .wrap { overflow-x: auto; }
 th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
@@ -101,7 +103,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <body>
 <div class="page button-firmware">
 <div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
-<div class="card"><div class="bfw-head"><span class="k">DB4B 1.1<span class="rowhint">56 KiB, for board 4.1</span></span><span class="v"><button class="btn ghost">Other file…</button>
+<div class="card"><div class="bfw-head"><span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span><span class="v"><button class="btn ghost">Other file…</button>
 <button class="btn primary">Update 3 buttons</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>

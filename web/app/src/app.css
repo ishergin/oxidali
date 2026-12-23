@@ -1400,11 +1400,11 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .lockhint.err { color: var(--err); }
 
 .button-firmware .card { max-width: 760px; }
-.bfw-head { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center;
-  padding: 9px 14px; min-height: 42px; }
-.bfw-head .k { color: var(--text-muted); font-size: 13px; }
+.bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
+.bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
 .bfw-head .rowhint { display: block; font-size: 11px; }
-.bfw-head .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px;
+.bfw-head .v .btn { white-space: normal; }
+.bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; align-items: center; justify-content: flex-end; gap: 6px;
   font-family: var(--mono); font-size: 13px; }
 .button-firmware .filepick { position: relative; overflow: hidden; cursor: pointer; }
 .button-firmware .filepick.off { opacity: .45; cursor: default; }

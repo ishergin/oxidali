@@ -17,7 +17,7 @@ const STEP_RETRY_MS: u32 = 100;
 const CANCEL_ROUNDS: u32 = 3;
 const RESUME_PATIENCE_MS: u32 = 60_000;
 const RESUME_RETRY_MS: u32 = 1_000;
-const FIRST_BLOCK_ESTIMATE_MS: u32 = 1_600;
+const FIRST_BLOCK_ESTIMATE_MS: u32 = 2_500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Passive;
