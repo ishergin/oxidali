@@ -229,3 +229,37 @@ Feature: Actions of a DB4B knob
       | 0/turn        | 422    | {"action":{"kind":"turn_brightness","targets":[]}}                                                                                     |
       | 1/short_press | 422    | {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}}                                              |
       | 1/turn        | 404    | {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}}                                              |
+
+  @id:KEYPAD-137
+  Scenario: A detent belongs to the push it was made with, however soon the knob is let go
+    Given a DALI bus with buttons at addresses "5"
+    And button 5 is configured with port mode 2
+    And tunable white lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When I start a discovery run for adapter 0
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"physical_short_address":20} to "/api/v1/adapters/0/virtual-lamps/1/binding"
+    And I PUT JSON {"physical_short_address":21} to "/api/v1/adapters/0/virtual-lamps/2/binding"
+    Given adapter 0 desired membership includes virtual lamp 1 in group 3
+    And adapter 0 desired membership includes virtual lamp 2 in group 3
+    When I send a POST request to "/api/v1/adapters/0/groups/apply"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"power":"on","level":100,"color_mode":"cct","color_temperature_kelvin":4000} to "/api/v1/adapters/0/groups/3/target-state"
+    Then lamps 20 and 21 on this bus turn on
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"turn_brightness","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/turn"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"turn_temperature","targets":[{"scope":"group","adapter_id":0,"id":3}],"from_kelvin":2700,"to_kelvin":6500}} to "/api/v1/adapters/0/input-devices/5/keys/0/push_and_turn"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/events_ready" at "/api/v1/adapters/0/input-devices/5/keys/0/push_and_turn" should eventually be "true"
+    When a person turns the knob of button 5 by 2 detents clockwise while pushing it within 40 ms
+    Then lamps 20 and 21 on this bus reach 242 mirek at level 100
+    When a person turns the knob of button 5 by 2 detents clockwise within 40 ms
+    Then lamps 20 and 21 on this bus reach 242 mirek at level 116
+    When a person turns the knob of button 5 by 3 detents counter-clockwise while pushing it within 60 ms
+    Then lamps 20 and 21 on this bus reach 254 mirek at level 116
+    When a person turns the knob of button 5 by 4 detents clockwise while pushing it within 120 ms
+    Then lamps 20 and 21 on this bus reach 238 mirek at level 116
