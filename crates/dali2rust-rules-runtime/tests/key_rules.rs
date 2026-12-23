@@ -85,7 +85,7 @@ fn on(id: u8, verb: LightVerb) -> Effect {
 #[test]
 fn the_first_lamp_decides_for_all_the_lamps_of_a_toggle() {
     let mut engine = with(short(&[lamp(HALL), lamp(PORCH)], KeyEffect::Toggle { level: None }));
-    let both = |verb: LightVerb| vec![on(HALL, verb.clone()), on(PORCH, verb)];
+    let both = |verb: LightVerb| vec![on(HALL, verb), on(PORCH, verb)];
     assert_eq!(effects(&mut engine, press(), &world(0, &[HALL])), both(LightVerb::Off));
     assert_eq!(effects(&mut engine, press(), &world(1, &[PORCH])), both(LightVerb::On { level: None }));
 }
@@ -95,7 +95,7 @@ fn a_whole_line_asked_first_is_lit_when_any_of_its_lamps_is() {
     let line = KeyTarget::All { adapter_id: 0 };
     let mut engine = with(short(&[line, KeyTarget::All { adapter_id: 1 }], KeyEffect::Toggle { level: None }));
     let broadcast = |verb: LightVerb| {
-        let one = |adapter_id| Effect::Light { target: LightTarget::Broadcast { adapter_id }, verb: verb.clone(), hold_hcl: true };
+        let one = |adapter_id| Effect::Light { target: LightTarget::Broadcast { adapter_id }, verb, hold_hcl: true };
         vec![one(0), one(1)]
     };
     assert_eq!(effects(&mut engine, press(), &world(0, &[PORCH])), broadcast(LightVerb::Off));
@@ -136,7 +136,7 @@ fn a_hold_dims_the_other_way_each_time_and_scenes_follow_one_another() {
     let start = || event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
     let repeat = || event(0, InputEventKind::LongPressRepeat, ButtonEvent::LongPressRepeat.code());
     for verb in [LightVerb::DimUp, LightVerb::DimDown] {
-        assert_eq!(effects(&mut engine, start(), &world(0, &[HALL])), vec![on(HALL, verb.clone())]);
+        assert_eq!(effects(&mut engine, start(), &world(0, &[HALL])), vec![on(HALL, verb)]);
         assert_eq!(effects(&mut engine, repeat(), &world(1, &[HALL])), vec![on(HALL, verb)]);
     }
     let second = || event(1, InputEventKind::ShortPress, ButtonEvent::ShortPress.code());

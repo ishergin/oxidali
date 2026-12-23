@@ -27,7 +27,7 @@ fn toggle(group: u8) -> KeyAction {
 }
 
 fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAction>) -> Result<(), Refusal> {
-    let bytes = action.map(|action| action_bytes(action)).unwrap_or_default();
+    let bytes = action.map(action_bytes).unwrap_or_default();
     for (index, chunk) in action_chunks(&bytes) {
         store.stage_key_action(corr, index, &chunk);
     }
