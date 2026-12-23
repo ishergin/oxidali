@@ -381,8 +381,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   the device's actions away takes its held saves too; the operation succeeds only when the
   registry put the action in force.
   Actions follow the button's serial number as its settings do; the displaced ones wait in memory
-  only. The first settings read from a button bring the parts it already had as actions, never over
-  an action that is there.
+  only. The write that first names the controllers' group in a button's settings brings the parts it
+  already had as actions, never over an action that is there; a read brings nothing. A row keeps
+  whether the button's part follows the action or is the operator's own; a part the button changed
+  by itself becomes its own, and rebinding a lamp writes nothing to the button.
 - A button whose port mode changed has other instances under the old numbers. The registry
   relists them by the mode, whoever changed it, in the same commit, and publishes a required
   `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's

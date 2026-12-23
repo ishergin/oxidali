@@ -316,6 +316,7 @@ pub struct PersistableButtonsSlice {
 pub struct PersistableKeyAction {
     pub key: dali2rust_contracts::msg::KeyAddress,
     pub action: dali2rust_domain::key_actions::KeyAction,
+    pub own_standin: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

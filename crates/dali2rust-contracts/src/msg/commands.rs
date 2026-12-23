@@ -1599,11 +1599,13 @@ declare_bus_payloads! {
         pub key: KeyAddress,
         pub total_len: u16,
         pub awaits_the_button: bool,
+        pub own_standin: bool,
     }
     budget = KeyActionCommitCommand {
         key: KeyAddress::WORST,
         total_len: u16::MAX,
         awaits_the_button: true,
+        own_standin: true,
     };
 
     pub struct Dali103KeySaveCommand {

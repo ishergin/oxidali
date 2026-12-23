@@ -8,11 +8,12 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{settings_chunks, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::key_actions::save::{ask, events_of_the_record};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::button_status::end_unanswered;
 use super::dev103::publish_verdict;
-use super::event_setup::{set_up_events, EVENTS_NOT_SET_UP};
+use super::event_setup::{open_key_events, set_up_events, EVENTS_NOT_SET_UP};
 use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
 use crate::runtime::executor::dev103_button_settings::{
     read_button_settings, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
@@ -82,6 +83,7 @@ pub(super) struct Recorded {
     told: bool,
     events_set_up: bool,
     locked: bool,
+    asked: Vec<(u8, u8)>,
 }
 
 impl Recorded {
@@ -89,9 +91,15 @@ impl Recorded {
         self,
         controller: &mut impl DaliApplicationController,
         job: &ButtonJob<'_>,
+        also: Option<(u8, u8)>,
     ) -> Result<bool, SemanticDaliError> {
         let set_up = self.events_set_up || set_up_events(controller, job).map_err(as_events_not_set_up)?;
-        if self.locked { Ok(self.told && set_up) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+        let mut asked = if self.events_set_up { job.still_closed(self.asked) } else { self.asked };
+        if let Some((instance, opens)) = also {
+            ask(&mut asked, instance, opens);
+        }
+        let opened = open_key_events(controller, job, &asked).map_err(as_events_not_set_up)?;
+        if self.locked { Ok(self.told && set_up && opened) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
     }
 }
 
@@ -133,7 +141,7 @@ impl ButtonJob<'_> {
         base_generation: u16,
     ) -> Result<bool, SemanticDaliError> {
         let recorded = self.record(controller, base_generation)?;
-        recorded.with_events(controller, self)
+        recorded.with_events(controller, self, None)
     }
 
     #[inline(never)]
@@ -179,7 +187,14 @@ impl ButtonJob<'_> {
             told: self.tell(written.header, Some(wanted)),
             events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
             locked: written.locked,
+            asked: events_of_the_record(wanted),
         })
+    }
+
+    fn still_closed(&self, asked: Vec<(u8, u8)>) -> Vec<(u8, u8)> {
+        let keys = self.env.read_port.listening_keys(self.registry_adapter_id, self.short_address);
+        let open = |(number, bits): &(u8, u8)| keys.iter().any(|key| key.instance_number == *number && key.events.carry(*bits));
+        asked.into_iter().filter(|asked| !open(asked)).collect()
     }
 
     fn events_are_set_up(&self, known: Option<&ButtonSettingsCopy>, mode: PortMode) -> bool {

@@ -3,9 +3,10 @@ use dali2rust_button_record::{
     Action, Condition, Gesture, NewAction, RecordError, Settings, SettingsWriter, Source, Step, Target,
 };
 
-use super::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
+use super::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS};
 use crate::dali::dev103::ButtonEvent;
 
+const LIT_AND_COLOURED: usize = 2;
 const MIREK_PER_KELVIN: u32 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +15,16 @@ pub struct Standin {
     pub condition: Condition,
     pub lit: Vec<Step>,
     pub dark: Vec<Step>,
+}
+
+impl Standin {
+    pub fn targets(&self) -> impl Iterator<Item = Target> + '_ {
+        let asked = match self.condition {
+            Condition::Lamp(target) => Some(target),
+            Condition::Always | Condition::Remembered => None,
+        };
+        asked.into_iter().chain(self.lit.iter().chain(&self.dark).filter_map(Step::target))
+    }
 }
 
 impl From<&Action<'_>> for Standin {
@@ -105,6 +116,7 @@ impl Plan<'_> {
 
     fn standin(&self, effect: &KeyEffect) -> Option<Standin> {
         let with = |colour, level: Option<u8>| match level {
+            Some(level) if self.targets.len() * LIT_AND_COLOURED > MAX_KEY_STEPS => self.always(&[KeyVerb::Level(level)]),
             Some(level) => self.always(&[colour, KeyVerb::Level(level)]),
             None => self.always(&[colour]),
         };
@@ -142,11 +154,20 @@ pub fn standin_of(action: &KeyAction, resolve: &dyn Fn(KeyTarget) -> Option<Targ
 }
 
 #[must_use]
-pub fn is_the_same_deed(effect: &KeyEffect) -> bool {
-    !matches!(
-        effect,
-        KeyEffect::OnThenOff { .. } | KeyEffect::Night { .. } | KeyEffect::NextScene { .. } | KeyEffect::AllOff
-    )
+pub fn does_the_same(effect: &KeyEffect, standin: &Standin) -> bool {
+    let coloured = |step: &Step| matches!(step, Step::Temperature(..) | Step::Colour(..));
+    match effect {
+        KeyEffect::OnThenOff { .. } | KeyEffect::Night { .. } | KeyEffect::NextScene { .. } | KeyEffect::AllOff => false,
+        KeyEffect::Temperature { .. } | KeyEffect::Colour { .. } => standin.lit.iter().any(coloured),
+        _ => true,
+    }
+}
+
+#[must_use]
+pub fn standin_in(settings: &Settings, instance: u8, event: ButtonEvent) -> Option<Standin> {
+    let mut held = settings.actions().map(|(_, held)| held);
+    let held = held.find(|held| (held.instance, held.source) == (instance, source_of(event)))?;
+    Some(Standin::from(&held))
 }
 
 pub fn with_standin(

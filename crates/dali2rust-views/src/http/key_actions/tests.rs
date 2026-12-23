@@ -1,4 +1,8 @@
 use super::*;
+use dali2rust_domain::dali::db4b::record::{Condition, Step, Target};
+use dali2rust_domain::dali::db4b::Settings;
+use dali2rust_domain::key_actions::save::ButtonNow;
+use dali2rust_domain::key_actions::MAX_KEY_STEPS;
 use serde_json::{json, Value};
 
 const SHORT: ButtonEvent = ButtonEvent::ShortPress;
@@ -114,5 +118,107 @@ fn a_save_without_an_action_field_is_refused_and_a_silent_button_side_stays() {
     let of = |body: Value| parse_key_save(body.as_object().expect("an object"), SHORT);
     assert_eq!(of(json!({})), Err("action".to_owned()));
     let kept = KeySave { action: None, without_controller: WithoutController::AsItWas };
-    assert_eq!(of(json!({ "action": null })), Ok(kept));
+    assert_eq!(of(json!({ "action": null })), Ok(kept.clone()));
+    assert_eq!(of(json!({ "action": null, "without_controller": null })), Ok(kept), "as a standard button is read");
+}
+
+#[test]
+fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() {
+    let off = |short| Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Short(short))], dark: Vec::new() };
+    let action = KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 0, id: 7 }], effect: KeyEffect::Off };
+    let button = ButtonNow {
+        generation: 1,
+        settings: Settings::DEFAULT,
+        controllers_group: Some(4),
+        standin: Some(off(17)),
+        follower: Some(off(18)),
+        loses_targets: false,
+        names_an_unknown_lamp: true,
+    };
+    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() as u8 };
+    let now = KeyNow { action: Some(action), button: Some(button), ..KeyNow::default() };
+    let row = serde_json::to_value(KeyDto::new(&key, SHORT, &now, Vec::new())).expect("json");
+    let without = &row["without_controller"];
+    let flags = ["same", "simpler", "outdated", "unknown_lamp"].map(|flag| without[flag].as_bool());
+    assert_eq!(flags, [Some(true), Some(false), Some(true), Some(true)]);
+    let body = json!({ "action": row["action"], "without_controller": without });
+    let back = parse_key_save(body.as_object().expect("an object"), SHORT).expect("what was read is accepted");
+    assert_eq!((back.action, back.without_controller), (now.action, WithoutController::Same));
+}
+
+const KEYS_AT_MOST: usize = 128;
+const ROW_CEILING_BYTES: usize = 512;
+const LIST_CEILING_BYTES: usize = 512 * 1024;
+
+struct Fullest;
+
+fn widest_row() -> KeyDto {
+    let target = KeyTargetDto::VirtualLamp { adapter_id: 7, id: 63 };
+    let step = KeyStepDto { command: "colour", target: Some(target), rgb: Some([u8::MAX; 3]), ..KeyStepDto::default() };
+    let lit = vec![step; MAX_KEY_STEPS];
+    let action = KeyActionDto::Commands { depends_on: Some(target), dark: lit.clone(), lit, repeats: false };
+    let steps = vec![Step::Colour(Target::Short(63), [254; 3]); MAX_KEY_STEPS];
+    let standin = Standin { repeats: false, condition: Condition::Lamp(Target::Short(63)), lit: steps.clone(), dark: steps };
+    let alone = ButtonStandinDto::from(&standin);
+    KeyDto {
+        instance: 31,
+        gesture: ButtonEvent::LongPressRepeat.name(),
+        action: Some(action),
+        events_ready: false,
+        without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
+        rules: vec!["x".repeat(48); 2],
+    }
+}
+
+impl KeyActionsHttpState for Fullest {
+    fn each_key(&self, _adapter_id: u8, _short_address: u8, tell: &mut dyn FnMut(KeyDto)) {
+        let silent = KeyDto { action: None, without_controller: None, rules: Vec::new(), ..widest_row() };
+        for _ in 0..KEYS_AT_MOST {
+            tell(widest_row());
+            tell(silent.clone());
+        }
+    }
+
+    fn key(&self, _key: &KeyAddress, _event: ButtonEvent) -> Option<KeyDetailDto> {
+        None
+    }
+
+    fn now(&self, _key: &KeyAddress, _event: ButtonEvent) -> KeyNow {
+        KeyNow::default()
+    }
+
+    fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
+        None
+    }
+}
+
+#[test]
+fn a_list_of_every_action_the_controller_can_hold_stays_within_its_ceilings() {
+    let row = core::mem::size_of::<KeyDto>();
+    assert!(row <= ROW_CEILING_BYTES, "one row is {row} B of {ROW_CEILING_BYTES} B on the stack of httpd");
+    let mut body = Vec::new();
+    write_keys(&Fullest, (0, 0), &mut body).expect("a vector takes it all");
+    assert!(body.len() <= LIST_CEILING_BYTES, "{} B", body.len());
+    let list: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(list["keys"].as_array().map(Vec::len), Some(KEYS_AT_MOST), "a key with nothing to say is not told");
+}
+
+const FAILED_WRITE: usize = 40;
+
+struct FailsOnce(usize);
+
+impl std::io::Write for FailsOnce {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 += 1;
+        if self.0 == FAILED_WRITE { Err(std::io::ErrorKind::BrokenPipe.into()) } else { Ok(bytes.len()) }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_row_that_did_not_reach_the_client_ends_the_list_with_an_error() {
+    assert!(write_keys(&Fullest, (0, 0), &mut FailsOnce(0)).is_err());
 }

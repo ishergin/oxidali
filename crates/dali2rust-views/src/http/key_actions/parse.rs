@@ -30,14 +30,14 @@ pub fn parse_key_save(body: &Map<String, Value>, event: ButtonEvent) -> Result<K
         value => Some(action(&Node::of(ACTION.to_owned(), value)?, event)?),
     };
     let without_controller = match body.get(WITHOUT_CONTROLLER) {
-        None => WithoutController::AsItWas,
+        None | Some(Value::Null) => WithoutController::AsItWas,
         Some(value) => without_controller(&Node::of(WITHOUT_CONTROLLER.to_owned(), value)?)?,
     };
     Ok(KeySave { action, without_controller })
 }
 
 fn without_controller(node: &Node<'_>) -> Result<WithoutController, String> {
-    node.only(&["same", "simpler", "action"])?;
+    node.only(&["same", "simpler", "outdated", "unknown_lamp", "action"])?;
     if node.flag("same")? {
         return Ok(WithoutController::Same);
     }

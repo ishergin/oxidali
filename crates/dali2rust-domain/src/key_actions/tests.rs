@@ -1,6 +1,6 @@
 use dali2rust_button_record::{Condition, PortMode, Settings, SettingsWriter, Step, Target, SETTINGS_BYTES};
 
-use super::standin::{adopted, event_of, source_of, standin_of, with_standin, Standin};
+use super::standin::{adopted, does_the_same, event_of, source_of, standin_of, with_standin, Standin};
 use super::*;
 
 const HALL: KeyTarget = KeyTarget::Group { adapter_id: 0, id: 2 };
@@ -194,5 +194,48 @@ fn a_record_with_no_room_left_refuses_one_more_key() {
 fn every_event_has_its_own_source_in_the_record() {
     for event in ButtonEvent::ALL {
         assert_eq!(event_of(source_of(event)), Some(event));
+    }
+}
+
+fn every_simple_effect() -> [KeyEffect; 11] {
+    let level = Some(90);
+    [
+        KeyEffect::Toggle { level },
+        KeyEffect::OnThenOff { level, seconds: 60 },
+        KeyEffect::Night { level, night_level: 10, from_min: 0, to_min: 60 },
+        KeyEffect::On { level: 90 },
+        KeyEffect::Off,
+        KeyEffect::Scene { scene: 3 },
+        KeyEffect::Temperature { kelvin: 2_700, level },
+        KeyEffect::Temperature { kelvin: 2_700, level: None },
+        KeyEffect::Colour { rgb: [1, 2, 3], level },
+        KeyEffect::Colour { rgb: [1, 2, 3], level: None },
+        KeyEffect::Dim,
+    ]
+}
+
+#[test]
+fn every_simple_action_on_as_many_targets_as_it_may_have_fits_an_empty_record() {
+    let several: Vec<KeyTarget> = (0..8).map(|id| KeyTarget::Group { adapter_id: 0, id }).collect();
+    assert_eq!(several.len(), MAX_KEY_TARGETS);
+    for effect in every_simple_effect() {
+        let standin = standin_of(&deed(&several, effect.clone()), &on_the_wire).expect("the button can do it");
+        let fits = with_standin(&Settings::DEFAULT, Some(9), (0, HOLD), Some(&standin));
+        assert!(fits.is_ok(), "{effect:?}: {fits:?}");
+    }
+}
+
+#[test]
+fn a_colour_with_a_level_on_more_targets_than_the_steps_allow_keeps_the_level_only() {
+    let groups = |count| -> Vec<KeyTarget> { (0..count).map(|id| KeyTarget::Group { adapter_id: 0, id }).collect() };
+    let (warm, red) = (
+        KeyEffect::Temperature { kelvin: 2_700, level: Some(90) },
+        KeyEffect::Colour { rgb: [254, 0, 0], level: Some(90) },
+    );
+    for effect in [warm, red] {
+        let of = |count| standin_of(&deed(&groups(count), effect.clone()), &on_the_wire).expect("a stand-in");
+        assert_eq!((of(4).lit.len(), does_the_same(&effect, &of(4))), (8, true));
+        let levels: Vec<Step> = (0..5).map(|id| Step::Level(Target::Group(id), 90)).collect();
+        assert_eq!((of(5).lit, does_the_same(&effect, &of(5))), (levels, false));
     }
 }

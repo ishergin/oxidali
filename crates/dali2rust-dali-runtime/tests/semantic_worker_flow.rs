@@ -24,6 +24,7 @@ use dali2rust_domain::dali::ses::DaliSession;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{
     AdapterSnapshot, ButtonSettingsCopy, InputInstanceCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
@@ -216,6 +217,10 @@ impl RegistryReadPort for TestReadPort {
 
     fn button_replacing(&self, _adapter_id: u8, _short: u8, _newcomer: u8) -> Option<ButtonSerial> {
         None
+    }
+
+    fn listening_keys(&self, _adapter_id: u8, _short: u8) -> Vec<ListeningKey> {
+        Vec::new()
     }
 
     fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {

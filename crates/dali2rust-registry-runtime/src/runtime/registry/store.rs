@@ -9,6 +9,7 @@ use dali2rust_contracts::msg::fixed_text_64;
 use dali2rust_domain::dali::banks::IdentityRead;
 use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
+use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{ButtonSettingsCopy, HaInputInstanceView, InputInstanceCopy, RegistryReadPort};
 use dali2rust_platform::arbitration::AnswerInputs;
 
@@ -858,6 +859,10 @@ impl RegistryReadPort for RegistryStore {
 
     fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial> {
         self.newcomer_replacing((adapter_id, short_address), (adapter_id, new_short_address))
+    }
+
+    fn listening_keys(&self, adapter_id: u8, short_address: u8) -> Vec<ListeningKey> {
+        self.keys_that_listen((adapter_id, short_address))
     }
 
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool {

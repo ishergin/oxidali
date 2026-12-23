@@ -1,8 +1,11 @@
 use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, KeyAddress};
 use dali2rust_domain::dali::dev103::{button_filter, ButtonEvent, ForwardFrame24};
-use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
+use dali2rust_domain::key_actions::standin::{standin_of, with_standin, Standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
-use dali2rust_domain::dali::db4b::record::Target;
+use dali2rust_domain::dali::db4b::record::Condition::Always;
+use dali2rust_domain::dali::db4b::record::{Step, Target};
+use dali2rust_domain::registry::RegistryReadPort;
+use dali2rust_dali_runtime::runtime::executor::dev103_button_settings::{write_button_settings, SettingsWrite};
 
 use crate::*;
 
@@ -36,7 +39,7 @@ impl Stack {
             self.publish(corr, KeyActionStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
         let total_len = u16::try_from(action.len()).expect("fits");
-        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button });
+        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button, own_standin: false });
     }
 
     fn save(&self, corr: u64, key: KeyAddress, record: Option<(&Settings, u16)>, opens: u8) -> Result<(), String> {
@@ -66,6 +69,12 @@ impl Stack {
         stack
     }
 
+    fn phone_writes(&self, wanted: &Settings, base_generation: u16) {
+        let mut phone = DaliController::new(Arc::clone(&self.transport), Box::new(StdClock::new()));
+        let write = SettingsWrite { base_generation, wanted, known: None };
+        write_button_settings(&mut phone, BUTTON, &write).expect("the phone writes the record");
+    }
+
     fn double_time_on_the_wire(&self, short_address: u8) -> TransferOutcome {
         let (address, instance) = (Device103Address::Short(short_address), InstanceAddress::Number(1));
         let query = ForwardFrame24::command(address, instance, QUERY_DOUBLE_TIMER);
@@ -86,6 +95,14 @@ fn with_the_toggle(held: &Settings, event: ButtonEvent) -> Settings {
     };
     let standin = standin_of(&toggle(), &wire);
     with_standin(held, Some(31), (1, event), standin.as_ref()).expect("fits")
+}
+
+fn alone_with_a_double_press_and_a_hold(held: &Settings) -> (Settings, Settings) {
+    let hold = Standin { repeats: true, condition: Always, lit: vec![Step::StepUp(Target::Group(LAMPS))], dark: Vec::new() };
+    let both = with_standin(&with_the_toggle(held, ButtonEvent::DoublePress), Some(31), (1, ButtonEvent::LongPressStart), Some(&hold));
+    let joined = both.expect("fits");
+    let alone = with_standin(&joined, None, (3, ButtonEvent::ShortPress), None).expect("fits");
+    (alone, joined)
 }
 
 const FACTORY_AND_DOUBLE: u8 = button_filter::FACTORY_DEFAULT | button_filter::DOUBLE_PRESS;
@@ -172,4 +189,48 @@ fn an_action_stays_when_its_event_could_not_be_opened() {
     wait_until(|| stack.store.key_action(&pressed) == Some(toggle()), WAIT);
     stack.publish(READ, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
     assert_eq!(stack.next_ended(), READ, "the failed save ends once");
+}
+
+const FACTORY_DOUBLE_AND_HOLD: u8 = FACTORY_AND_DOUBLE | button_filter::LONG_PRESS_START | button_filter::LONG_PRESS_REPEAT;
+
+#[test]
+fn the_write_that_brings_a_button_to_the_controllers_opens_the_events_of_what_it_did_alone() {
+    let stack = Stack::scanned_with(BUTTON, button_filter::FACTORY_DEFAULT);
+    let base = stack.copy().expect("a copy");
+    let (alone, joined) = alone_with_a_double_press_and_a_hold(&base.settings);
+    stack.phone_writes(&alone, base.generation);
+    stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+    assert_eq!(stack.outcome(READ), Ok(()));
+    wait_until(|| stack.copy().is_some_and(|copy| copy.settings == alone), WAIT);
+    assert_eq!(stack.store.key_actions(), [], "a read adopts nothing");
+    assert_eq!(stack.write(&joined, base.generation.wrapping_add(1), WHOLE), Ok(()));
+    wait_until(|| stack.store.key_actions().len() == 2, WAIT);
+    assert_eq!(stack.filter_on_the_wire(BUTTON), TransferOutcome::Answer(FACTORY_DOUBLE_AND_HOLD));
+    assert_eq!(stack.double_time_on_the_wire(BUTTON), DEFAULT_DOUBLE_TIME);
+}
+
+#[test]
+fn setting_events_up_opens_the_gestures_the_controller_holds_actions_for() {
+    let stack = Stack::scanned_with(BUTTON, button_filter::FACTORY_DEFAULT);
+    let double = key(BUTTON, ButtonEvent::DoublePress);
+    stack.commit(WRITE, double, false);
+    wait_until(|| stack.store.key_action(&double) == Some(toggle()), WAIT);
+    stack.publish(SETUP, Dali103EventSetupCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+    assert_eq!(stack.outcome(SETUP), Ok(()));
+    assert_eq!(stack.filter_on_the_wire(BUTTON), TransferOutcome::Answer(FACTORY_AND_DOUBLE));
+    assert_eq!(stack.double_time_on_the_wire(BUTTON), DEFAULT_DOUBLE_TIME);
+    wait_until(|| stack.store.listening_keys(ADAPTER, BUTTON)[1].events.carry(button_filter::DOUBLE_PRESS), WAIT);
+}
+
+#[test]
+fn a_key_whose_button_part_goes_away_still_gets_the_event_of_its_action_opened() {
+    let stack = Stack::scanned_with(BUTTON, button_filter::FACTORY_DEFAULT);
+    let base = stack.copy().expect("a copy");
+    let double = key(BUTTON, ButtonEvent::DoublePress);
+    let alone = with_the_toggle(&base.settings, ButtonEvent::DoublePress);
+    stack.phone_writes(&alone, base.generation);
+    let nothing = with_standin(&alone, Some(31), (1, ButtonEvent::DoublePress), None).expect("fits");
+    let saved = stack.save(WRITE, double, Some((&nothing, base.generation + 1)), button_filter::DOUBLE_PRESS);
+    assert_eq!(saved, Ok(()));
+    assert_eq!(stack.filter_on_the_wire(BUTTON), TransferOutcome::Answer(FACTORY_AND_DOUBLE));
 }

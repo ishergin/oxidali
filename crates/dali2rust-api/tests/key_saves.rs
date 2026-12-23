@@ -9,7 +9,9 @@ use dali2rust_api::http::handlers::input_devices::InputDeviceBus;
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{BusCommandPayload, KeyAddress, COMMAND_VARIANT_NAMES};
 use dali2rust_domain::dali::dev103::ButtonEvent;
-use dali2rust_domain::key_actions::save::KeyNow;
+use dali2rust_domain::dali::db4b::record::{Condition, Step, Target};
+use dali2rust_domain::dali::db4b::Settings;
+use dali2rust_domain::key_actions::save::{ButtonNow, KeyNow};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::KeyAction;
 use dali2rust_platform::clock::UnixTimeMs;
@@ -19,7 +21,7 @@ use dali2rust_views::http::input_device_state::{
     DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InputDeviceHttpState, InputDeviceSummaryDto,
     InstanceDto, InstanceManualConfigDto, InstanceRuntimeDto, ReadValueDto,
 };
-use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeysDto};
+use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
 
 const SLOTS: usize = 2;
 const PUSH_BUTTON: u8 = 1;
@@ -35,7 +37,11 @@ impl UnixTimeMs for Clock {
     }
 }
 
-struct StandardButton;
+#[derive(Default)]
+struct Button {
+    now: KeyNow,
+    alone: Option<Standin>,
+}
 
 fn unread<T>() -> ReadValueDto<T> {
     ReadValueDto::new(None, None)
@@ -76,7 +82,7 @@ fn key_instance() -> InstanceDto {
     }
 }
 
-impl InputDeviceHttpState for StandardButton {
+impl InputDeviceHttpState for Button {
     fn adapter_count(&self) -> u8 {
         1
     }
@@ -128,26 +134,25 @@ impl InputDeviceHttpState for StandardButton {
     }
 }
 
-impl KeyActionsHttpState for StandardButton {
-    fn keys(&self, _adapter_id: u8, _short_address: u8) -> KeysDto {
-        KeysDto::default()
-    }
+impl KeyActionsHttpState for Button {
+    fn each_key(&self, _adapter_id: u8, _short_address: u8, _tell: &mut dyn FnMut(KeyDto)) {}
 
     fn key(&self, _key: &KeyAddress, _event: ButtonEvent) -> Option<KeyDetailDto> {
         None
     }
 
     fn now(&self, _key: &KeyAddress, _event: ButtonEvent) -> KeyNow {
-        KeyNow::default()
+        self.now.clone()
     }
 
     fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
-        None
+        self.alone.clone()
     }
 }
 
 struct Refused {
     status: u16,
+    body: String,
     commands: Vec<(u64, &'static str)>,
 }
 
@@ -164,6 +169,10 @@ fn next_command(commands: &Receiver<BusFrame>, wait: Duration) -> Option<(u64, &
 }
 
 fn a_save_nobody_confirms(taken_slots: u64) -> Refused {
+    a_save_to(Button::default(), taken_slots)
+}
+
+fn a_save_to(button: Button, taken_slots: u64) -> Refused {
     let (_host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
         (reg.subscribe_commands(16, COMMAND_VARIANT_NAMES), reg.subscribe_confirmations(4))
     });
@@ -180,16 +189,17 @@ fn a_save_nobody_confirms(taken_slots: u64) -> Refused {
         timeout_ms: NOBODY_CONFIRMS_MS,
         wall: Arc::new(Clock),
     };
-    let handler =
-        InputDeviceKeysHandler::new(bus, Arc::new(StandardButton), Arc::new(StandardButton), InputDeviceKeysRoute::Put);
+    let button = Arc::new(button);
+    let handler = InputDeviceKeysHandler::new(bus, Arc::clone(&button) as _, button, InputDeviceKeysRoute::Put);
     let path = [("adapter_id", "0"), ("short_address", "5"), ("instance_number", "0"), ("gesture", "short_press")];
     let path = path.into_iter().map(|(name, value)| (name.to_owned(), value.to_owned())).collect();
     let answer = handler.handle_request("PUT", "", TOGGLE.as_bytes(), &path);
     let mut seen = Vec::new();
-    while seen.last().is_none_or(|(_, name)| *name != "release") {
+    let refused_before_the_bus = answer.status == 409;
+    while !refused_before_the_bus && seen.last().is_none_or(|(_, name)| *name != "release") {
         seen.push(next_command(&commands, WAIT).expect("the save is released"));
     }
-    Refused { status: answer.status, commands: seen }
+    Refused { status: answer.status, body: String::from_utf8(answer.body.into_bytes()).expect("text"), commands: seen }
 }
 
 #[test]
@@ -205,4 +215,22 @@ fn a_save_without_a_place_to_wait_sends_the_registry_nothing_to_hold() {
     let refused = a_save_nobody_confirms(SLOTS as u64);
     let names: Vec<&str> = refused.commands.iter().map(|(_, name)| *name).collect();
     assert_eq!((refused.status, names), (503, vec!["release"]));
+}
+
+#[test]
+fn a_button_in_no_controllers_group_gets_no_action_it_would_run_beside_the_controller() {
+    let off = Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() };
+    let alone = ButtonNow {
+        generation: 1,
+        settings: Settings::DEFAULT,
+        controllers_group: None,
+        standin: None,
+        follower: None,
+        loses_targets: false,
+        names_an_unknown_lamp: false,
+    };
+    let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off) };
+    let refused = a_save_to(button, 0);
+    assert_eq!((refused.status, refused.commands.len()), (409, 0));
+    assert!(refused.body.contains("no_controllers_group"), "{}", refused.body);
 }

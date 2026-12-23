@@ -1,3 +1,5 @@
+use std::io::{self, Write};
+
 use dali2rust_contracts::msg::KeyAddress;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::save::KeyNow;
@@ -13,9 +15,18 @@ pub use parse::{parse_key_save, KeySave, WithoutController};
 
 const MINUTES_PER_HOUR: u16 = 60;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct KeysDto {
-    pub keys: Vec<KeyDto>,
+pub fn write_keys(state: &dyn KeyActionsHttpState, (adapter_id, short_address): (u8, u8), out: &mut dyn Write) -> io::Result<()> {
+    out.write_all(br#"{"keys":["#)?;
+    let mut told = Ok(());
+    let mut comma: &[u8] = b"";
+    state.each_key(adapter_id, short_address, &mut |row| {
+        if told.is_ok() && row.says_something() {
+            told = out.write_all(comma).and_then(|()| Ok(serde_json::to_writer(&mut *out, &row)?));
+            comma = b",";
+        }
+    });
+    told?;
+    out.write_all(b"]}")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -39,6 +50,8 @@ pub struct KeyDetailDto {
 pub struct WithoutControllerDto {
     pub same: bool,
     pub simpler: bool,
+    pub outdated: bool,
+    pub unknown_lamp: bool,
     pub action: Option<ButtonStandinDto>,
 }
 
@@ -105,6 +118,8 @@ impl KeyDto {
         let without_controller = now.button.as_ref().map(|button| WithoutControllerDto {
             same: now.standin_follows(),
             simpler: now.standin_is_simpler(),
+            outdated: now.standin_is_outdated(),
+            unknown_lamp: button.names_an_unknown_lamp,
             action: button.standin.as_ref().map(ButtonStandinDto::from),
         });
         Self {
@@ -119,8 +134,7 @@ impl KeyDto {
 }
 
 impl KeyDto {
-    #[must_use]
-    pub fn says_something(&self) -> bool {
+    fn says_something(&self) -> bool {
         let stands_in = self.without_controller.as_ref().is_some_and(|without| without.action.is_some());
         self.action.is_some() || stands_in || !self.rules.is_empty()
     }
@@ -193,7 +207,7 @@ fn clock(minute: u16) -> String {
 }
 
 pub trait KeyActionsHttpState: Send + Sync {
-    fn keys(&self, adapter_id: u8, short_address: u8) -> KeysDto;
+    fn each_key(&self, adapter_id: u8, short_address: u8, tell: &mut dyn FnMut(KeyDto));
     fn key(&self, key: &KeyAddress, event: ButtonEvent) -> Option<KeyDetailDto>;
     fn now(&self, key: &KeyAddress, event: ButtonEvent) -> KeyNow;
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin>;
