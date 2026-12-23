@@ -68,6 +68,9 @@ pub struct SlotGeometry {
     pub bank_bytes: u32,
 }
 
+const BUTTONS_SLOT: SlotGeometry = SlotGeometry { offset: BUTTONS_SLOT_OFFSET, bank_bytes: BUTTONS_BANK_BYTES };
+const KEY_ACTIONS_SLOT: SlotGeometry = SlotGeometry { offset: KEY_ACTIONS_SLOT_OFFSET, bank_bytes: KEY_ACTIONS_BANK_BYTES };
+
 impl SlotGeometry {
     pub fn bank_offset(&self, bank: u8) -> u32 {
         self.offset + u32::from(bank) * self.bank_bytes
@@ -117,14 +120,8 @@ pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
             offset: PLACEMENT_REGION_OFFSET + 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
         }),
-        SliceKey::Buttons => Some(SlotGeometry {
-            offset: BUTTONS_SLOT_OFFSET,
-            bank_bytes: BUTTONS_BANK_BYTES,
-        }),
-        SliceKey::KeyActions => Some(SlotGeometry {
-            offset: KEY_ACTIONS_SLOT_OFFSET,
-            bank_bytes: KEY_ACTIONS_BANK_BYTES,
-        }),
+        SliceKey::Buttons => Some(BUTTONS_SLOT),
+        SliceKey::KeyActions => Some(KEY_ACTIONS_SLOT),
         _ => small_slot_index(key).map(|index| SlotGeometry {
             offset: LARGE_REGION_BYTES + index * 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
