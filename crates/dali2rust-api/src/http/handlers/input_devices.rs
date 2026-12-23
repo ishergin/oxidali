@@ -31,13 +31,13 @@ use crate::http::handlers::common::{
     MAX_NAME_BYTES,
 };
 use crate::http::handlers::operation_dispatch::{publish_begin_then_operation_series, publish_begin_then_semantic_command};
-use dali2rust_views::http::button_settings::{parse_button_record, ButtonRecordDto};
+use dali2rust_domain::key_actions::mode::{check_mode, group_to_write, ButtonMode, NoMode};
+use dali2rust_views::http::button_settings::parse_button_record;
 use dali2rust_views::http::input_device_state::{InputButtonDto, InputDeviceDto, InputDeviceHttpState};
 use dali2rust_views::http::types::HttpResponse;
 
 type PathParams = std::collections::HashMap<String, String>;
 
-pub(super) const NO_CONTROLLERS_GROUP: &str = "no_controllers_group";
 
 fn path_u8(params: &PathParams, key: &str) -> Option<u8> {
     params.get(key)?.parse::<u8>().ok()
@@ -154,14 +154,43 @@ impl ApiHandler for InputDeviceButtonGetHandler {
     }
 }
 
-fn parse_button_settings(body: &[u8], controllers_group: Option<u8>) -> Result<(u16, Settings), HttpResponse> {
-    const WRITABLE: [&str; 2] = ["base_generation", "settings"];
+struct WantedSettings {
+    base_generation: u16,
+    mode: Option<ButtonMode>,
+    settings: Settings,
+}
+
+impl WantedSettings {
+    fn write(&self, registry_adapter_id: u8, short_address: u8) -> Dali103ButtonSettingsWriteCommand {
+        let application_controller = self.mode.map(ButtonMode::acts);
+        Dali103ButtonSettingsWriteCommand { registry_adapter_id, short_address, base_generation: self.base_generation, application_controller }
+    }
+}
+
+fn parse_mode(value: Option<&serde_json::Value>) -> Result<Option<ButtonMode>, HttpResponse> {
+    let Some(name) = value.filter(|value| !value.is_null()) else { return Ok(None) };
+    let known = ButtonMode::ALL.into_iter().find(|mode| name.as_str() == Some(mode.name()));
+    known.map(Some).ok_or_else(|| json_err_with_message(422, "invalid_value", "mode"))
+}
+
+fn parse_button_settings(body: &[u8], held: &Settings, controllers: Option<u8>) -> Result<WantedSettings, HttpResponse> {
+    const WRITABLE: [&str; 3] = ["base_generation", "settings", "mode"];
     let body = parse_body_object(body, &WRITABLE, &[])?;
     let invalid = |field: &str| json_err_with_message(422, "invalid_value", field);
+    let mode = parse_mode(body.get("mode"))?;
     let base = body.get("base_generation").and_then(serde_json::Value::as_u64).and_then(|base| u16::try_from(base).ok());
     let record = body.get("settings").unwrap_or(&serde_json::Value::Null);
-    let settings = parse_button_record(record, controllers_group).map_err(|field| invalid(&field))?;
-    Ok((base.ok_or_else(|| invalid("base_generation"))?, settings))
+    let settings = parse_button_record(record, group_to_write(held, mode, controllers)).map_err(|field| invalid(&field))?;
+    check_mode(held, mode, &settings).map_err(no_mode)?;
+    Ok(WantedSettings { base_generation: base.ok_or_else(|| invalid("base_generation"))?, mode, settings })
+}
+
+pub(super) fn no_mode(refused: NoMode) -> HttpResponse {
+    let cause = match refused {
+        NoMode::NoControllersGroup => "no_controllers_group",
+        NoMode::NoOwnAction => "no_own_action",
+    };
+    json_err_with_message(409, "conflict", cause)
 }
 
 fn no_button(state: &dyn InputDeviceHttpState, adapter_id: u8, short_address: u8) -> HttpResponse {
@@ -501,29 +530,24 @@ impl InputDeviceActionHandler {
     }
 
     #[inline(never)]
-    fn wanted_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Result<(u8, u16, Settings), HttpResponse> {
+    fn wanted_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Result<(u8, WantedSettings), HttpResponse> {
         let (short_address, button) = self.button(adapter_id, params)?;
         let held = self.held_settings(adapter_id, short_address)?;
-        let controllers_group = button.presence.controllers_group.or(held.controllers_group);
-        let (base_generation, settings) = parse_button_settings(body, controllers_group)?;
-        if ButtonRecordDto::from(&settings).acts_beside_the_controller(&held) {
-            return Err(json_err_with_message(409, "conflict", NO_CONTROLLERS_GROUP));
-        }
-        Ok((short_address, base_generation, settings))
+        let controllers = button.presence.controllers_group.or(held.controllers_group());
+        Ok((short_address, parse_button_settings(body, &held, controllers)?))
     }
 
     #[inline(never)]
-    fn held_settings(&self, adapter_id: u8, short_address: u8) -> Result<ButtonRecordDto, HttpResponse> {
-        let held = self.state.button_settings(adapter_id, short_address).and_then(|held| held.settings);
+    fn held_settings(&self, adapter_id: u8, short_address: u8) -> Result<Settings, HttpResponse> {
+        let held = self.state.button_record(adapter_id, short_address);
         held.ok_or_else(|| json_err_with_message(409, "conflict", "settings_not_read"))
     }
 
     #[inline(never)]
     fn write_button_settings(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
-        let (short_address, base_generation, settings) = self.wanted_settings(adapter_id, params, body)?;
+        let (short_address, wanted) = self.wanted_settings(adapter_id, params, body)?;
         let corr = self.correlation.next_id();
-        let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id: adapter_id, short_address, base_generation };
-        let frames = self.settings_frames(corr, write, &settings);
+        let frames = self.settings_frames(corr, wanted.write(adapter_id, short_address), &wanted.settings);
         let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);
         let begin = OperationBeginCommand::wire_config_write(&key);
         publish_begin_then_operation_series(&self.publisher, self.bus_id, corr, begin, frames)?;

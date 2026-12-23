@@ -1548,11 +1548,13 @@ declare_bus_payloads! {
         pub registry_adapter_id: u8,
         pub short_address: u8,
         pub base_generation: u16,
+        pub application_controller: Option<bool>,
     }
     budget = Dali103ButtonSettingsWriteCommand {
         registry_adapter_id: u8::MAX,
         short_address: 63,
         base_generation: u16::MAX,
+        application_controller: Some(true),
     };
 
     pub struct Dali103EventSetupCommand {
@@ -1611,11 +1613,15 @@ declare_bus_payloads! {
     pub struct Dali103KeySaveCommand {
         pub key: KeyAddress,
         pub base_generation: Option<u16>,
+        pub application_controller: Option<bool>,
+        pub writes_the_record: bool,
         pub opens: u8,
     }
     budget = Dali103KeySaveCommand {
         key: KeyAddress::WORST,
         base_generation: Some(u16::MAX),
+        application_controller: Some(true),
+        writes_the_record: true,
         opens: u8::MAX,
     };
 

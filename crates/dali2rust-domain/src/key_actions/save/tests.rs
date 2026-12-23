@@ -27,6 +27,7 @@ fn button(standin: Option<Standin>, follower: Option<Standin>) -> KeyNow {
         generation: GENERATION,
         settings,
         controllers_group: Some(31),
+        application_controller: Some(true),
         standin,
         follower,
         loses_targets: false,
@@ -39,11 +40,14 @@ fn button(standin: Option<Standin>, follower: Option<Standin>) -> KeyNow {
 fn the_button_is_written_only_when_its_part_changes() {
     let off = standin(Step::Off(Target::Short(3)), false);
     let now = button(Some(off.clone()), Some(off.clone()));
-    assert_eq!(now.plan(KEY, Some(&toggle()), Some(&off)), Ok(KeyPlan::default()));
+    let seen = Some(SeenButton { generation: GENERATION, application_controller: Some(true) });
+    let unchanged = now.plan(KEY, Some(&toggle()), Some(&off)).expect("a plan");
+    assert_eq!(unchanged, KeyPlan { seen, ..KeyPlan::default() });
+    assert!(unchanged.needs_the_button(), "it may have changed since it was read");
     let max = standin(Step::Max(Target::Short(3)), false);
     let plan = now.plan(KEY, Some(&toggle()), Some(&max)).expect("room");
-    let (generation, settings) = plan.record.expect("a record");
-    assert_eq!((generation, plan.opens, plan.needs_the_button()), (GENERATION, 0, true));
+    let settings = plan.record.expect("a record");
+    assert_eq!((plan.seen, plan.opens), (seen, 0));
     let written: Vec<Standin> = settings.actions().map(|(_, action)| Standin::from(&action)).collect();
     assert_eq!(written, [max]);
 }
@@ -116,56 +120,61 @@ fn a_follower_of_an_older_binding_is_outdated_and_an_own_one_never_is() {
     assert!(!nothing_to_follow.standin_follows() && !nothing_to_follow.standin_is_outdated());
 }
 
-#[test]
-fn a_button_without_a_controllers_group_takes_no_action_of_its_own_but_gives_one_up() {
+fn with_the_record(now: KeyNow, record: Settings, controllers_group: Option<u8>) -> KeyNow {
+    let button = now.button.map(|button| ButtonNow { settings: record, controllers_group, ..button });
+    KeyNow { button, ..now }
+}
+
+fn autonomous(action: Option<KeyAction>) -> (KeyNow, Standin) {
     let off = standin(Step::Off(Target::Short(3)), false);
-    let alone = |held: Option<Standin>| {
-        let mut now = button(held, None);
-        now.button.as_mut().expect("a button").controllers_group = None;
-        now
-    };
-    let refused = alone(None).plan(KEY, Some(&toggle()), Some(&off));
-    assert_eq!(refused, Err(NoPlan::NoControllersGroup));
-    assert!(alone(Some(off.clone())).plan(KEY, None, None).is_ok(), "an empty record leaves nobody to act twice");
-    let of_a_phone = KeyNow { action: None, ..alone(Some(off.clone())) };
-    let unchanged = of_a_phone.plan(KEY, Some(&toggle()), Some(&off));
-    assert_eq!(unchanged, Err(NoPlan::NoControllersGroup), "the record stays, the controller joins in");
-    assert_eq!(of_a_phone.plan(KEY, None, Some(&off)), Err(NoPlan::NoControllersGroup), "nothing is given up");
-    assert_eq!(alone(Some(off.clone())).plan(KEY, None, Some(&off)), Ok(KeyPlan::default()), "the controller steps back");
-}
-
-fn with_a_neighbour(controllers_group: Option<u8>) -> (KeyNow, Standin) {
-    let off = standin(Step::Off(Target::Short(3)), false);
-    let mut now = KeyNow { action: None, ..button(Some(off.clone()), None) };
-    let button = now.button.as_mut().expect("a button");
-    let both = with_standin(&button.settings, None, (2, ButtonEvent::ShortPress), Some(&off)).expect("room");
-    (button.settings, button.controllers_group) = (both, controllers_group);
-    (now, off)
-}
-
-#[test]
-fn a_button_in_no_controllers_group_gives_up_one_action_and_keeps_the_other() {
-    let (now, off) = with_a_neighbour(None);
-    let (_, written) = now.plan(KEY, None, None).expect("given up").record.expect("a record");
-    let left: Vec<u8> = written.actions().map(|(_, action)| action.instance).collect();
-    assert_eq!((left, written.controllers_group()), (vec![2], None));
-    let more = standin(Step::Max(Target::Short(3)), false);
-    assert_eq!(now.plan(KEY, None, Some(&more)), Err(NoPlan::NoControllersGroup));
-    assert_eq!(now.plan(KEY, Some(&toggle()), Some(&off)), Err(NoPlan::NoControllersGroup));
-}
-
-#[test]
-fn a_button_that_acts_alone_is_written_into_the_controllers_group_by_any_save() {
-    let (now, off) = with_a_neighbour(Some(31));
-    for (key, part) in [(KEY, Some(&off)), ((0, ButtonEvent::ShortPress), None)] {
-        let now = KeyNow { button: now.button.clone().map(|button| ButtonNow { standin: part.cloned(), ..button }), ..now.clone() };
-        let (_, written) = now.plan(key, Some(&toggle()), part).expect("a plan").record.expect("the group is written");
-        assert_eq!((written.controllers_group(), written.actions().count()), (Some(31), 2));
-    }
     let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
-    let button = now.button.map(|button| ButtonNow { settings: empty, standin: None, ..button });
-    let silent = KeyNow { button, ..now }.plan(KEY, Some(&toggle()), None).expect("a plan");
-    assert_eq!(silent.record, None, "a button that does nothing alone is left as it is");
+    let one = with_standin(&empty, None, KEY, Some(&off)).expect("room");
+    let both = with_standin(&one, None, (2, ButtonEvent::ShortPress), Some(&off)).expect("room");
+    let now = KeyNow { action, ..button(Some(off.clone()), None) };
+    (with_the_record(now, both, Some(31)), off)
+}
+
+#[test]
+fn a_button_that_acts_itself_takes_no_new_action_of_the_controller() {
+    let (now, off) = autonomous(None);
+    assert_eq!(now.plan(KEY, Some(&toggle()), Some(&off)), Err(NoPlan::ButtonActsItself));
+    let (held, off) = autonomous(Some(toggle()));
+    let same = held.plan(KEY, Some(&toggle()), Some(&off)).expect("the held one stays as it was");
+    assert_eq!((same.record, same.opens), (None, 0));
+    let other = KeyAction { effect: KeyEffect::Off, ..toggle() };
+    assert_eq!(held.plan(KEY, Some(&other), Some(&off)), Err(NoPlan::ButtonActsItself));
+}
+
+#[test]
+fn the_own_part_of_a_button_that_acts_itself_is_saved_without_a_group() {
+    let (now, _) = autonomous(None);
+    let max = standin(Step::Max(Target::Short(3)), false);
+    for (part, keys) in [(Some(&max), vec![1, 2]), (None, vec![2])] {
+        let written = now.plan(KEY, None, part).expect("a plan").record.expect("a record");
+        let left: Vec<u8> = written.actions().map(|(_, action)| action.instance).collect();
+        assert_eq!((written.controllers_group(), left), (None, keys));
+    }
+}
+
+#[test]
+fn the_first_action_of_a_factory_button_brings_the_group_and_waits_for_one() {
+    let off = standin(Step::Off(Target::Short(3)), false);
+    let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
+    let factory = |group| with_the_record(KeyNow { action: None, ..button(None, None) }, empty, group);
+    let written = factory(Some(31)).plan(KEY, Some(&toggle()), Some(&off)).expect("a plan").record.expect("a record");
+    assert_eq!(written.controllers_group(), Some(31));
+    let refused = factory(None).plan(KEY, Some(&toggle()), Some(&off));
+    assert_eq!(refused, Err(NoPlan::Mode(NoMode::NoControllersGroup)));
+    let silent = factory(Some(31)).plan(KEY, Some(&toggle()), None).expect("a plan");
+    assert_eq!(silent.record, None, "a button that does nothing itself is left as it is");
+}
+
+#[test]
+fn a_spare_button_that_asks_another_group_is_written_into_the_controllers_one_by_any_save() {
+    let (now, off) = autonomous(None);
+    let elsewhere = with_standin(&now.button.as_ref().expect("a button").settings, Some(5), KEY, Some(&off)).expect("room");
+    let written = with_the_record(now, elsewhere, Some(31)).plan(KEY, Some(&toggle()), Some(&off)).expect("a plan").record.expect("a record");
+    assert_eq!((written.controllers_group(), written.actions().count()), (Some(31), 2));
 }
 
 #[test]

@@ -16,14 +16,27 @@ pub(super) fn handle_key_save(
 ) {
     let (registry_adapter_id, short_address) = cmd.key.device();
     let job = ButtonJob { env, correlation_id, origin, registry_adapter_id, short_address };
-    let recorded = cmd.base_generation.map(|base| job.record(controller, base)).transpose();
+    let recorded = cmd.base_generation.map(|base| record(controller, &job, cmd, base)).transpose();
     if matches!(recorded, Err(SemanticDaliError::Conflict(SETTINGS_CHANGED))) {
-        let _ = job.read(controller);
+        let _ = job.read_anew(controller);
     }
     match recorded {
-        Ok(recorded) => settle(controller, &job, cmd, recorded),
+        Ok(recorded) => settle(controller, &job, cmd, recorded.flatten()),
         Err(refused) => job.close(Err(refused)),
     }
+}
+
+fn record(
+    controller: &mut impl DaliApplicationController,
+    job: &ButtonJob<'_>,
+    cmd: &Dali103KeySaveCommand,
+    base_generation: u16,
+) -> Result<Option<Recorded>, SemanticDaliError> {
+    job.prove_the_mode(controller, cmd.application_controller)?;
+    if cmd.writes_the_record {
+        return job.record(controller, base_generation).map(Some);
+    }
+    job.prove_the_generation(controller, base_generation).map(|()| None)
 }
 
 fn left_undone(job: &ButtonJob<'_>, set_up: Result<bool, SemanticDaliError>) -> Option<CompactErrorPayload> {

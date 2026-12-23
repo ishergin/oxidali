@@ -172,7 +172,7 @@ pub(super) fn set_application_controller_and_tell(
     proof.outcome.map(|()| recorded)
 }
 
-fn publish_device_configured(
+pub(super) fn publish_device_configured(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,

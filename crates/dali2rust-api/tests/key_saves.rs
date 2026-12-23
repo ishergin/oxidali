@@ -9,6 +9,7 @@ use dali2rust_api::http::handlers::input_devices::{InputDeviceAction, InputDevic
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, COMMAND_VARIANT_NAMES};
 use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::dali::db4b::SettingsAssembly;
 use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step, Target};
 use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_domain::key_actions::save::{ButtonNow, KeyNow};
@@ -134,7 +135,11 @@ impl InputDeviceHttpState for Button {
     }
 
     fn button_settings(&self, _adapter_id: u8, _short_address: u8) -> Option<ButtonSettingsDto> {
-        Some(self.held.into())
+        Some(ButtonSettingsDto::new(self.held, Some(true)))
+    }
+
+    fn button_record(&self, _adapter_id: u8, _short_address: u8) -> Option<Settings> {
+        self.held.map(|copy| copy.settings)
     }
 
     fn revision(&self) -> u32 {
@@ -229,58 +234,103 @@ fn a_save_without_a_place_to_wait_sends_the_registry_nothing_to_hold() {
     assert_eq!((refused.status, names), (503, vec!["release"]));
 }
 
-#[test]
-fn a_button_in_no_controllers_group_gets_no_action_it_would_run_beside_the_controller() {
-    let off = Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() };
+fn off() -> Standin {
+    Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() }
+}
+
+fn refused_on(settings: Settings) -> Refused {
     let alone = ButtonNow {
         generation: 1,
-        settings: Settings::DEFAULT,
+        settings,
         controllers_group: None,
+        application_controller: Some(true),
         standin: None,
         follower: None,
         loses_targets: false,
         names_an_unknown_lamp: false,
     };
-    let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off), ..Button::default() };
-    let refused = a_save_to(button, 0);
-    assert_eq!((refused.status, refused.commands.len()), (409, 0));
-    assert!(refused.body.contains("no_controllers_group"), "{}", refused.body);
+    let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off()), ..Button::default() };
+    a_save_to(button, 0)
 }
 
-fn off_on(keys: &[u8]) -> Settings {
-    let off = Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new() };
-    let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");
+#[test]
+fn an_action_the_button_would_run_beside_the_controller_is_refused_and_names_the_cause() {
+    let factory = refused_on(Settings::DEFAULT);
+    let autonomous = refused_on(off_on(&[1], None));
+    for (refused, cause) in [(factory, "no_controllers_group"), (autonomous, "button_acts_itself")] {
+        assert_eq!((refused.status, refused.commands.len()), (409, 0));
+        assert!(refused.body.contains(cause), "{}", refused.body);
+    }
+}
+
+fn off_on(keys: &[u8], group: Option<u8>) -> Settings {
+    let empty = SettingsWriter::new(PortMode::FourKeys).controllers_group(group).finish().expect("a record");
     keys.iter().fold(empty, |settings, key| {
-        with_standin(&settings, None, (*key, ButtonEvent::ShortPress), Some(&off)).expect("room")
+        with_standin(&settings, group, (*key, ButtonEvent::ShortPress), Some(&off())).expect("room")
     })
 }
 
-fn settings_written(controllers_group: Option<u8>, held: &[u8], wanted: &[u8]) -> (u16, String, bool) {
-    let copy = |settings| ButtonSettingsCopy { generation: 1, read_at_ms: 0, settings };
-    let button = Button { held: Some(copy(off_on(held))), controllers_group, ..Button::default() };
-    let record = ButtonSettingsDto::from(Some(copy(off_on(wanted)))).settings;
-    let body = serde_json::json!({ "base_generation": 1, "settings": record }).to_string();
+const GROUP: Option<u8> = Some(31);
+
+fn settings_written(controllers_group: Option<u8>, held: Settings, keys: &[u8], mode: &str) -> Result<(Option<u8>, Option<bool>), String> {
+    let copy = |settings| Some(ButtonSettingsCopy { generation: 1, read_at_ms: 0, settings });
+    let button = Button { held: copy(held), controllers_group, ..Button::default() };
+    let record = ButtonSettingsDto::new(copy(off_on(keys, None)), None).settings;
+    let mut body = serde_json::json!({ "base_generation": 1, "settings": record });
+    if !mode.is_empty() {
+        body["mode"] = mode.into();
+    }
     let (_host, publisher, commands) =
-        BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(16, COMMAND_VARIANT_NAMES));
+        BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(32, COMMAND_VARIANT_NAMES));
     let bus = bus_of(publisher, Arc::new(PendingConfirmationSlots::with_capacity(SLOTS)));
     let operations = Arc::new(RunningOperation::default());
     let handler = InputDeviceActionHandler::new(bus, Arc::new(button), operations, InputDeviceAction::WriteButtonSettings);
     let path = [("adapter_id", "0"), ("short_address", "5")].map(|(name, value)| (name.to_owned(), value.to_owned()));
-    let answer = handler.handle_request("PUT", "", body.as_bytes(), &path.into_iter().collect());
-    let sent = answer.status == 202 && next_command(&commands, WAIT).is_some();
-    (answer.status, String::from_utf8(answer.body.into_bytes()).expect("text"), sent)
+    let answer = handler.handle_request("PUT", "", body.to_string().as_bytes(), &path.into_iter().collect());
+    if answer.status != 202 {
+        return Err(String::from_utf8(answer.body.into_bytes()).expect("text"));
+    }
+    let mut record = SettingsAssembly::default();
+    loop {
+        let BusFrame::Command(command) = commands.recv_timeout(WAIT).expect("the write") else { continue };
+        match &command.payload {
+            BusCommandPayload::Dali103ButtonSettingsStageCommand(stage) => record.put(stage.chunk_index, &stage.bytes),
+            BusCommandPayload::Dali103ButtonSettingsWriteCommand(write) => {
+                let record = Settings::parse(record.whole().expect("every chunk")).expect("a record");
+                return Ok((record.controllers_group(), write.application_controller));
+            }
+            _ => {}
+        }
+    }
 }
 
 #[test]
-fn a_settings_write_leaves_no_action_beside_the_controller_unless_it_only_gives_one_up() {
-    for (held, wanted) in [(vec![], vec![0]), (vec![0], vec![0]), (vec![0], vec![0, 1]), (vec![0, 1], vec![2])] {
-        let (status, body, _) = settings_written(None, &held, &wanted);
-        assert!(status == 409 && body.contains("no_controllers_group"), "{held:?} to {wanted:?}: {status} {body}");
-        let (status, _, sent) = settings_written(Some(31), &held, &wanted);
-        assert_eq!((status, sent), (202, true), "{held:?} to {wanted:?} in a group");
+fn a_settings_write_keeps_the_mode_it_finds_and_only_a_choice_moves_it() {
+    let (alone, spare, factory) = (off_on(&[0], None), off_on(&[0], GROUP), off_on(&[], None));
+    for (held, mode, written) in [
+        (alone, "", (None, None)),
+        (spare, "", (GROUP, None)),
+        (factory, "", (GROUP, None)),
+        (alone, "spare", (GROUP, Some(true))),
+        (spare, "autonomous", (None, Some(true))),
+        (alone, "events_only", (None, Some(false))),
+        (spare, "events_only", (GROUP, Some(false))),
+    ] {
+        assert_eq!(settings_written(GROUP, held, &[0, 1], mode), Ok(written), "{mode}");
     }
-    for (held, wanted) in [(vec![0, 1], vec![1]), (vec![0], vec![]), (vec![], vec![])] {
-        let (status, body, sent) = settings_written(None, &held, &wanted);
-        assert_eq!((status, sent), (202, true), "{held:?} to {wanted:?}: {body}");
+}
+
+#[test]
+fn a_mode_the_button_cannot_hold_is_refused_and_names_the_cause() {
+    let (alone, factory) = (off_on(&[0], None), off_on(&[], None));
+    for (group, held, keys, mode, cause) in [
+        (None, alone, &[0][..], "spare", "no_controllers_group"),
+        (None, factory, &[0], "", "no_controllers_group"),
+        (GROUP, alone, &[], "autonomous", "no_own_action"),
+        (GROUP, alone, &[0], "sometimes", "mode"),
+    ] {
+        let refused = settings_written(group, held, keys, mode).expect_err("refused");
+        assert!(refused.contains(cause), "{mode}: {refused}");
     }
+    assert_eq!(settings_written(None, alone, &[1], ""), Ok((None, None)), "it acted itself before");
 }

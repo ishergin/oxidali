@@ -429,9 +429,9 @@ fn refused_operations() -> Vec<BusCommandPayload> {
         m::DaliGroupPresenceProbeCommand { registry_adapter_id: 0, group_id: 9 }.into(),
         button_settings_read().into(),
         m::Dali103ButtonSettingsStageCommand { registry_adapter_id: 0, chunk_index: 0, bytes: m::ButtonSettingsChunk::new() }.into(),
-        m::Dali103ButtonSettingsWriteCommand { registry_adapter_id: 0, short_address: 5, base_generation: 7 }.into(),
+        m::Dali103ButtonSettingsWriteCommand { registry_adapter_id: 0, short_address: 5, base_generation: 7, application_controller: None }.into(),
         m::Dali103EventSetupCommand { registry_adapter_id: 0, short_address: 5 }.into(),
-        m::Dali103KeySaveCommand { key: m::KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number: 0, gesture: 2 }, base_generation: None, opens: 4 }.into(),
+        m::Dali103KeySaveCommand { key: m::KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number: 0, gesture: 2 }, base_generation: None, application_controller: None, writes_the_record: false, opens: 4 }.into(),
         m::Dali103ButtonReplaceCommand { registry_adapter_id: 0, short_address: 5, new_short_address: 6 }.into(),
         m::Dali103ButtonResetCommand { registry_adapter_id: 0, short_address: 5 }.into(),
     ]

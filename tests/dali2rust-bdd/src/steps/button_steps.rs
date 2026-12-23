@@ -21,6 +21,7 @@ const FORWARD_16: u8 = 16;
 const BACKWARD: u8 = 8;
 pub(super) const START: u64 = SECOND;
 pub(super) const REST: u64 = SECOND;
+const DELAYED_SAVE: u64 = 10 * SECOND;
 const BLINK_SAMPLE: u64 = 100 * MILLISECOND;
 const BLINK_SAMPLES: usize = 20;
 const FACTORY_VERSION: [u8; 2] = [1, 0];
@@ -222,7 +223,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-087 KEYPAD-088
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-087 KEYPAD-088 KEYPAD-089 KEYPAD-090
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -464,7 +465,7 @@ async fn primary_group(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
     rig(world).configure(address, key - 1, 0x64, group);
 }
 
-// BTN-002 BTN-004 BTN-011 BTN-077 KEYPAD-087
+// BTN-002 BTN-004 BTN-011 BTN-077 KEYPAD-087 KEYPAD-089 KEYPAD-088
 #[given(regex = r"^key (\d) of button (\d+) uses event scheme (\d)$")]
 async fn event_scheme(world: &mut DaliWorld, key: u8, address: u8, scheme: u8) {
     rig(world).configure(address, key - 1, 0x67, scheme);
@@ -518,6 +519,15 @@ async fn reading_differs(world: &mut DaliWorld, address: u8, bank: u8) {
 async fn byte_read(world: &mut DaliWorld, at: String, expected: String) {
     let (from, reading) = &rig(world).reading;
     assert_eq!(reading[usize::from(location(&at) - from)], Answer::Byte(location(&expected)));
+}
+
+// KEYPAD-089 KEYPAD-088
+#[given(regex = r"^the memory writes of button (\d+) are counted from here$")]
+async fn count_writes(world: &mut DaliWorld, address: u8) {
+    let rig = rig(world);
+    rig.bus.run_for(DELAYED_SAVE);
+    let button = rig.at(address);
+    rig.bus.buttons[button].chip_mut().write_starts.clear();
 }
 
 // BTN-030 BTN-031 BTN-033 BTN-063
@@ -612,7 +622,7 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090
 #[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);
@@ -636,7 +646,7 @@ async fn controllers_present(world: &mut DaliWorld, count: usize, group: u8) {
     rig(world).bus.controllers = vec![group; count];
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-079 KEYPAD-088
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-079 KEYPAD-088 KEYPAD-089
 #[given(regex = r"^key (\d) of button (\d+) toggles group (\d+)$")]
 async fn toggles(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
     rig(world).plan(address, |plan| plan.map(Mapping::toggle(key - 1, Target::Group(group))));

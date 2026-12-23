@@ -1,5 +1,6 @@
 use dali2rust_domain::dali::db4b::port_mode_from;
 use dali2rust_domain::dali::db4b::record::{Action, Condition, Gesture, Settings, Source, Step, Target, Turn};
+use dali2rust_domain::key_actions::mode::ButtonMode;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::registry::ButtonSettingsCopy;
 use serde::Serialize;
@@ -16,6 +17,7 @@ pub struct ButtonSettingsDto {
     pub generation: Option<u16>,
     pub read_at_ms: Option<u64>,
     pub settings: Option<ButtonRecordDto>,
+    pub mode: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -80,21 +82,15 @@ pub struct ButtonStepDto {
     pub twice: Option<bool>,
 }
 
-impl From<Option<ButtonSettingsCopy>> for ButtonSettingsDto {
-    fn from(copy: Option<ButtonSettingsCopy>) -> Self {
+impl ButtonSettingsDto {
+    #[must_use]
+    pub fn new(copy: Option<ButtonSettingsCopy>, acts: Option<bool>) -> Self {
         copy.map_or_else(Self::default, |copy| Self {
+            mode: ButtonMode::of(acts, &copy.settings).map(ButtonMode::name),
             generation: Some(copy.generation),
             read_at_ms: Some(copy.read_at_ms),
             settings: Some(ButtonRecordDto::from(&copy.settings)),
         })
-    }
-}
-
-impl ButtonRecordDto {
-    #[must_use]
-    pub fn acts_beside_the_controller(&self, held: &Self) -> bool {
-        let gives_up = self.actions.len() < held.actions.len() && self.actions.iter().all(|kept| held.actions.contains(kept));
-        self.controllers_group.is_none() && !self.actions.is_empty() && !gives_up
     }
 }
 

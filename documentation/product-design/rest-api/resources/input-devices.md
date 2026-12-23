@@ -139,6 +139,9 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 
 - `generation`, `read_at_ms`, `settings` — вместе `null`, пока запись не читали: заводские
   настройки за прочитанные не выдаются.
+- `mode` — `events_only`, `spare` или `autonomous`
+  ([три режима](../../runtime-modules/dali-button/key-actions.md)); `null` — запись или контроллер
+  приложения не прочитаны.
 - `settings.port_mode` — как в `GET …/button`; `indicators_fitted` — светить ли индикаторами;
   `controllers_group` — какую группу устройств кнопка спрашивает о контроллере, `null` — никакую;
   `encoder_reversed` и `transitions_per_detent` — направление ручки и фронтов на щелчок.
@@ -157,7 +160,9 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 
 Тело — `{"base_generation": <u16>, "settings": {…}}`: поколение, с которого начинали править, и
 запись целиком, той же формы, что отдаёт `GET`. `controllers_group` тела не действует: номер
-группы контроллеров в запись ставит сам контроллер.
+группы контроллеров ставит и убирает режим. Поле `mode` его выбирает; без поля или с `null` режим
+прежний. `spare` и `autonomous` включают контроллер приложения, `events_only` выключает — это та же
+настройка, что у [`application-controller`](#post-application-controller).
 
 Отказы до шины:
 
@@ -165,7 +170,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   `settings.actions[2].lit[0].level`. Негодны и лишнее, и пропущенное поле. Правила — самой
   кнопки (`dali2rust-button-record`);
 - `409 conflict`: `settings_not_read` — запись этой кнопки ещё не читали; `no_controllers_group` —
-  группа контроллеров не известна, а в записи есть действия, и это не прежние за вычетом убранных;
+  группа контроллеров не известна, а она нужна: выбран `spare` или у запасной кнопки есть действия;
+  `no_own_action` — `autonomous` без единого действия в записи;
 - `404` — как у [`GET …/button`](#get-button).
 
 Операция пишет только изменившиеся байты и доказывает запись чтением состояния, поколения и
@@ -199,8 +205,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 
 ## `POST …/button/settings/refresh`
 
-Тело — `{}`. Читает заголовок записи, а саму запись — только если изменились поколение или
-контрольная сумма. Операция кончается ошибкой `button_record_in_change`, если запись в эту минуту
+Тело — `{}`. Читает статус устройства и заголовок записи, а саму запись — только если изменились
+поколение или контрольная сумма. Операция кончается ошибкой `button_record_in_change`, если запись в эту минуту
 правит кто-то другой, `not_a_button`, если банк настроек чужого формата, и `button_record_unknown`,
 если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
 кадром `InputDeviceChangedEvent`.
