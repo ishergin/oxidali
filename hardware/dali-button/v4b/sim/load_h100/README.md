@@ -40,26 +40,25 @@ time scaling using the existing two-NOP-sled speed probe.
 | Metric | 4.194304 MHz, 2.397 MIPS | 3.7888 MHz, 2.165 MIPS |
 | --- | ---: | ---: |
 | ADC conversion results | 226 | 204 |
-| Longest STORE sample interval, limit 20 ms | 11.5 ms | 12.7 ms |
-| TIM2 response, cycles of the limit | 775 of 1371 | 766 of 1238 |
-| Longest TIM2, TIM21, TIM6 handler, cycles | 508, 67, 167 | 499, 67, 167 |
-| Longest PendSV pass, service pass, cycles | 6494, 4351 | 6494, 5046 |
-| Interrupt-masked section, cycles | 267 | 267 |
-| Transmit load, receive load, limit 0.9 | 0.53, 0.78 | 0.55, 0.84 |
-| Interrupt share of the busiest 5, 10, 20 ms | 98 %, 96 %, 96 % | 98 %, 97 %, 96 % |
+| Longest STORE sample interval, limit 20 ms | 11.4 ms | 12.7 ms |
+| TIM2 response, cycles of the limit | 840 of 1371 | 864 of 1238 |
+| Longest TIM2, TIM21, TIM6 handler, cycles | 503, 67, 184 | 527, 67, 184 |
+| Longest PendSV pass, service pass, cycles | 6503, 4322 | 6502, 4327 |
+| Interrupt-masked section, cycles | 337 | 337 |
+| Transmit load, receive load, limit 0.9 | 0.53, 0.78 | 0.50, 0.82 |
+| Interrupt share of the busiest 5, 10, 20 ms | 98 %, 97 %, 96 % | 98 %, 97 %, 97 % |
 | Reference captures, I²C bytes | 27, 161 | 27, 161 |
 
 Each run transmits one local 0x828002, receives the three foreign frames in
 order, and shows no compare miss, overcapture or collision. STORE reads 7978 mV
 and the transmit gate stays open. One NFC session writes 59 bytes, and the final
 NDEF length is 48. The run at 2.000 MIPS passes the same checks with a longest
-STORE interval of 11.5 ms. The PA1 waveforms decode with all half and double
+STORE interval of 11.4 ms. The PA1 waveforms decode with all half and double
 pulse widths inside 400–433.3 and 800–866.7 µs.
 
-Provisioning under the same traffic depends on when the traffic starts. Of 14
-starts 10 ms apart at 2.000 MIPS it completes in 13; in the last one the tag is
-released before the record is complete, while the button, the reception and the
-STORE samples pass.
+Provisioning under the same traffic completes in all 14 starts 10 ms apart at
+2.000 MIPS. Whether the tag gets its time depends on when the traffic starts, so
+these runs do not prove other starts.
 
 The service runs in an interrupt of its own, so the interrupt share includes
 it. The handlers are priced with the instruction-cycle table in
@@ -68,7 +67,7 @@ arrivals or bus wait states can increase the physical latency, and the share
 of a single millisecond cannot be inferred from it.
 
 The linked flash binary has the SHA-256
-`bc86b8c9f864361f12bb7f16910ee19be0f89aa2433b4b2e46cd43b62bfe31a6`.
+`da4be2c46d1050cabc3861c82b5836ec0b018925897ea45bfce24f52dbd24b93`.
 
 [Nominal monitor log](nominal.log), [margin monitor log](margin.log),
 [nominal PA1 times](pa1_nominal.csv), [margin PA1 times](pa1_margin.csv),

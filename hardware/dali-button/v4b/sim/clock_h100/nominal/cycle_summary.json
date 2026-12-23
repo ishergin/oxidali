@@ -2,9 +2,9 @@
   "clock_hz": 4194304,
   "handler": {
     "timer_irq": {
-      "count": 666,
-      "max_cycles": 499,
-      "mean_cycles": 184.1
+      "count": 657,
+      "max_cycles": 527,
+      "mean_cycles": 183.9
     },
     "reference_irq": {
       "count": 27,
@@ -12,73 +12,66 @@
       "mean_cycles": 63.6
     },
     "sampler_irq": {
-      "count": 912,
-      "max_cycles": 167,
-      "mean_cycles": 137.2
+      "count": 907,
+      "max_cycles": 184,
+      "mean_cycles": 147.9
     },
     "wire_service": {
-      "count": 353,
-      "max_cycles": 6495,
-      "mean_cycles": 2256.9
+      "count": 349,
+      "max_cycles": 6503,
+      "mean_cycles": 1945.2
     },
     "service_irq": {
-      "count": 357,
-      "max_cycles": 2116,
-      "mean_cycles": 1302.1
+      "count": 354,
+      "max_cycles": 1957,
+      "mean_cycles": 1311.0
     }
   },
-  "max_masked_cycles": 267,
-  "tim2_response_cycles": 766,
+  "max_masked_cycles": 337,
+  "tim2_response_cycles": 864,
   "tim2_response_limit_cycles": 1371,
-  "adc_reads": 228,
+  "adc_reads": 226,
   "i2c_byte_accesses": 0,
   "reference_capture_reads": 27,
   "co_load_ms": [],
   "ref_with_i2c_ms": [],
-  "dali_ref_adc_ms": [
-    3,
-    1007
-  ],
+  "dali_ref_adc_ms": [],
   "dali_ref_adc_powered_ms": [
-    3,
-    1004,
-    1005,
-    1006,
-    1007
+    1015
   ],
   "worst_interrupt_windows": {
     "1ms": {
-      "start_ms": 1031,
-      "irq_share": 0.999,
-      "total_cpu_demand": 0.999
+      "start_ms": 1013,
+      "irq_share": 1.013,
+      "total_cpu_demand": 1.013
     },
     "5ms": {
-      "start_ms": 1005,
-      "irq_share": 0.969,
-      "total_cpu_demand": 0.969
+      "start_ms": 1010,
+      "irq_share": 0.97,
+      "total_cpu_demand": 0.97
     },
     "10ms": {
-      "start_ms": 1085,
-      "irq_share": 0.898,
-      "total_cpu_demand": 0.9
+      "start_ms": 1005,
+      "irq_share": 0.917,
+      "total_cpu_demand": 0.919
     },
     "20ms": {
-      "start_ms": 1001,
-      "irq_share": 0.828,
-      "total_cpu_demand": 0.832
+      "start_ms": 999,
+      "irq_share": 0.796,
+      "total_cpu_demand": 0.8
     }
   },
-  "transmit_load": 0.566,
-  "receive_load": 0.755,
-  "timer_start_ms": 35.777,
+  "transmit_load": 0.532,
+  "receive_load": 0.735,
+  "timer_start_ms": 36.638,
   "frames_ms": [
     1035.061,
     1058.061,
     1116.061
   ],
-  "adc_exact_pair_gap_ms": 11.437,
+  "adc_exact_pair_gap_ms": 11.475,
   "gate_closures": 0,
   "adc_freshness_ok": true,
   "tim2_capture_reads": 175,
-  "tim2_capture_max_read_latency_us": 37.67
+  "tim2_capture_max_read_latency_us": 41.723
 }

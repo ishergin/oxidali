@@ -52,18 +52,18 @@ timer ticks per CPU instruction before each run.
 
 | Clock and throughput | ADC reads | Longest STORE sample interval | TIM2 response, cycles | Longest PendSV pass, cycles | Transmit load | Receive load | Capture read latency |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3.7888 MHz, 2.165 MIPS | 206 | 12.494 ms | 766 of 1238 | 6495 | 0.533 | 0.783 | 34.8 µs |
-| 4.1943 MHz, 2.397 MIPS | 228 | 11.437 ms | 766 of 1371 | 6495 | 0.566 | 0.755 | 37.7 µs |
-| 4.5056 MHz, 2.575 MIPS | 244 | 10.528 ms | 766 of 1473 | 6495 | 0.497 | 0.744 | 35.1 µs |
-| 3.7888 MHz, 1.804 MIPS | 206 | 12.677 ms | 766 of 1238 | 6496 | 0.522 | 0.781 | 45.7 µs |
+| 3.7888 MHz, 2.165 MIPS | 204 | 12.461 ms | 852 of 1238 | 6546 | 0.558 | 0.841 | 30.1 µs |
+| 4.1943 MHz, 2.397 MIPS | 226 | 11.475 ms | 864 of 1371 | 6503 | 0.532 | 0.735 | 41.7 µs |
+| 4.5056 MHz, 2.575 MIPS | 244 | 10.629 ms | 840 of 1473 | 6503 | 0.521 | 0.692 | 38.0 µs |
+| 3.7888 MHz, 1.804 MIPS | 204 | 12.902 ms | 840 of 1238 | 6503 | 0.507 | 0.746 | 45.4 µs |
 
 The limits are 20 ms for the sample, the shortest edge interval for the
 response and 0.9 for each load, as
 [cycle_budget.py](../../firmware/README.md#reproduction) defines them. Each run
 receives 27 reference captures with interrupts enabled and
 no overcapture; the final spans are 7400, 8192, 8800 and 7400. The longest
-interrupt-masked window is 267 cycles. All use the flash image with SHA-256
-`c44fe6f0bf86fd58584bf8c33db305d5de3d25c5c0a236a7b2291c73773f444b`.
+interrupt-masked window is 337 cycles. All use the flash image with SHA-256
+`65e5f9552077cb9eeb296c54c68bd827515a3b678588ab434ce66f6770207e84`.
 
 The firmware accepts a clock from 3.7888 MHz. The part does not get there: DS10690
 Table 48 gives MSI range 6 as 4.2 MHz typical, ±0.5 % at 25 °C, −4.7/+2.0 % over
@@ -84,12 +84,12 @@ beyond its limit. Every other traced run applies the same check.
 
 | Image | MIPS | Runs | Longest interval, ms | Margin, ms | Gate closed | TIM2 response, cycles | Transmit load | Receive load |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `device` | 1.804 | 16 | 12.887 | 7.113 | 0 | 766 of 1238 | 0.556 | 0.886 |
-| `device` | 2.000 | 16 | 12.822 | 7.178 | 0 | 817 of 1238 | 0.557 | 0.854 |
-| `device` | 2.165 | 16 | 12.697 | 7.303 | 0 | 778 of 1238 | 0.567 | 0.878 |
-| `provision` | 1.804 | 16 | 12.919 | 7.081 | 0 | 779 of 1238 | 0.514 | 0.861 |
-| `provision` | 2.000 | 16 | 12.855 | 7.145 | 0 | 766 of 1238 | 0.545 | 0.872 |
-| `provision` | 2.165 | 16 | 12.714 | 7.286 | 0 | 778 of 1238 | 0.549 | 0.882 |
+| `device` | 1.804 | 16 | 13.112 | 6.888 | 0 | 852 of 1238 | 0.546 | 0.826 |
+| `device` | 2.000 | 16 | 12.899 | 7.101 | 0 | 864 of 1238 | 0.564 | 0.869 |
+| `device` | 2.165 | 16 | 12.739 | 7.261 | 0 | 869 of 1238 | 0.567 | 0.843 |
+| `provision` | 1.804 | 16 | 13.111 | 6.889 | 0 | 852 of 1238 | 0.531 | 0.805 |
+| `provision` | 2.000 | 16 | 12.923 | 7.077 | 0 | 852 of 1238 | 0.521 | 0.820 |
+| `provision` | 2.165 | 16 | 12.846 | 7.154 | 0 | 864 of 1238 | 0.563 | 0.821 |
 
 [All runs](sweep.csv).
 

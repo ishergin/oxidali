@@ -134,8 +134,8 @@ the two-half-bit sum constant. If it arrives after the capture window
 or cannot be serviced within half of the first interval, the uncorrected
 schedule remains active. That fallback can miss the tighter bus timing
 limits. See [the H100 comparison](../sim/h100/README.md).
-In the emulator the answers start 8344–8806 µs after the last rising edge of
-the query at 2.397 MIPS and 8384–8860 µs at 2.000 MIPS. In this fixed 40 µs echo
+In the emulator the answers start 8343–9060 µs after the last rising edge of
+the query at 2.397 MIPS and 8411–8886 µs at 2.000 MIPS. In this fixed 40 µs echo
 fixture, PA1 widths fall inside the multi-master windows. Actual timing is
 judged at the 8 V bus crossing. A physical backward transmission needs
 independent timing and STORE measurements, including overlap with other
@@ -384,11 +384,11 @@ fails when:
   `MIN_LEAD_TICKS`, the shortest distance at which a deadline or wake is
   armed.
 
-At 4.194 MHz the traces give a worst TIM2 response of 867 cycles including
+At 4.194 MHz the traces give a worst TIM2 response of 899 cycles including
 the masked window, a receive load of 0.88 in busy-recharge, a transmit load of
-0.63 and at most 26 cycles from a CNT read to a compare 96 ticks ahead. The
+0.69 in busy-recovery-16 and at most 26 cycles from a CNT read to a compare 96 ticks ahead. The
 transmit load covers nine instants of a collision, from 0.6 to 19.9 ms into the
-frame, which end in a break, in yielding the bus or in a retry; it is 0.51 for a
+frame, which end in a break, in yielding the bus or in a retry; it is 0.46 for a
 frame without one. The longer PendSV pass prepares the
 transmit plan when a key queues an event, before the priority wait.
 
@@ -426,11 +426,11 @@ and conversion losses. The values cover the interpolated
 characterization points across the accepted clock interval.
 [Clock and current characterization assumptions](../sim/clock_h100/README.md#current-assumptions).
 With them, 0.08 mA for the board and 0.07 mA while the ADC regulator is on, the
-[recorded traffic](../sim/c315/power.csv) of the product image takes 0.81–0.86 mA
+[recorded traffic](../sim/c315/power.csv) of the product image takes 0.79–0.83 mA
 at 3.3 V on average and 1.14 mA in its busiest millisecond. At 9.5 V, the
 lowest charging current and 50 % conversion efficiency the store is at 6.13 V
-when the button starts to transmit and does not fall below 5.82 V; 0.2 mA more
-leaves 6.09 V and 5.74 V, against a start level of 6.00 V, which the ADC reads anywhere from
+when the button starts to transmit and does not fall below 5.83 V; 0.2 mA more
+leaves 6.10 V and 5.75 V, against a start level of 6.00 V, which the ADC reads anywhere from
 [5.814 to 6.175 V](../sim/precision_h100/README.md#admission-at-95-v). The replay
 does not evaluate the gate, so a button at the upper end of that spread may wait
 under this traffic. The LT3092 holds the
