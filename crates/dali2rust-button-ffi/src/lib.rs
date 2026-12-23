@@ -7,11 +7,10 @@ use dali2rust_button_core::core::{Core, Stored, Unsaved};
 use dali2rust_button_core::frame::{Received, Reply};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
 use dali2rust_button_core::settings::{KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
-use dali2rust_button_core::sha256::sha256;
 use dali2rust_button_core::update::{Progress, Restart, PAGE_BYTES};
 use dali2rust_button_core::variables::VARIABLE_WORDS;
 
-pub const CORE_WORDS: usize = 320;
+pub const CORE_WORDS: usize = 412;
 pub const SETTINGS_RECORD_WORDS: usize = SETTINGS_WORDS + 1;
 pub const PAGE_WORDS: usize = PAGE_BYTES / 4;
 pub const NO_REPLY: i32 = -1;
@@ -236,8 +235,8 @@ pub extern "C" fn button_pages_to_check(core: &mut ButtonCore) -> u32 {
 }
 
 #[no_mangle]
-pub extern "C" fn button_checked(core: &mut ButtonCore, authentic: bool) {
-    logic(core).update.checked(authentic);
+pub extern "C" fn button_checked(core: &mut ButtonCore, intact: bool) {
+    logic(core).update.checked(intact);
 }
 
 #[no_mangle]
@@ -247,12 +246,6 @@ pub extern "C" fn button_restart(core: &mut ButtonCore) -> u32 {
         Restart::SameImage => 1,
         Restart::NewImage => 2,
     }
-}
-
-#[no_mangle]
-unsafe extern "C" fn button_sha256(message: *const u8, length: u32, digest: &mut [u8; 32]) {
-    // SAFETY: the caller guarantees `length` readable bytes.
-    *digest = sha256(unsafe { core::slice::from_raw_parts(message, length as usize) });
 }
 
 #[no_mangle]

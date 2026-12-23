@@ -28,6 +28,7 @@ members = [
     "crates/dali2rust-display-runtime",
     "crates/dali2rust-dali-runtime",
     "crates/dali2rust-bsp",
+    "crates/dali2rust-button-record",
     "crates/dali2rust-button-core",
     "crates/dali2rust-button-ffi",
     "crates/dali2rust-button-sim",

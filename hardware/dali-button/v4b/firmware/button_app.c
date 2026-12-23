@@ -22,7 +22,7 @@ void button_app_boot(ButtonApp *app, Board *b, const ButtonIdentity *identity, u
 static void hand_over(ButtonApp *app, ButtonCore *core) {
     if (app->page_result != APP_PAGE_OPEN)
         button_page_done(core, app->page_index, app->page_result == APP_PAGE_WRITTEN);
-    if (app->verdict != APP_IMAGE_BUSY) button_checked(core, app->verdict == APP_IMAGE_AUTHENTIC);
+    if (app->verdict != APP_IMAGE_BUSY) button_checked(core, app->verdict == APP_IMAGE_INTACT);
     app->page_result = APP_PAGE_OPEN;
     app->verdict = APP_IMAGE_BUSY;
 }
@@ -144,7 +144,7 @@ static void follow_check(ButtonApp *app, uint32_t pages) {
     app->checking = verdict == APP_IMAGE_BUSY;
     if (!pages) return;
     app->discarding = verdict == APP_IMAGE_REFUSED;
-    if (verdict == APP_IMAGE_AUTHENTIC) app->verdict = verdict;
+    if (verdict == APP_IMAGE_INTACT) app->verdict = verdict;
 }
 
 static void follow_restart(ButtonApp *app, Board *b, const AppPower *power, uint32_t wanted) {

@@ -407,7 +407,7 @@ impl Device {
             BankWrite::Refused => return Reply::None,
             BankWrite::Stored => {}
             BankWrite::Recentre => self.effects.recentre = true,
-            BankWrite::Commit(settings) => self.commit(settings),
+            BankWrite::Commit => self.bank.commit().into_iter().for_each(|settings| self.commit(settings)),
         }
         Reply::Byte(value)
     }

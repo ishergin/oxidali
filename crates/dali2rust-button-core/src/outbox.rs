@@ -1,7 +1,6 @@
 use crate::button::Gesture;
 use crate::device::TestFrame;
 use crate::frame::Reply;
-use crate::settings::Action;
 use crate::time::{Micros, SECOND};
 
 pub const QUEUE: usize = 8;
@@ -28,7 +27,6 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
     Event { instance: u8, gesture: Gesture },
-    Lamp { instance: u8, action: Action, check: bool, dim_up: bool },
     PowerNotification,
     Test(TestFrame),
 }
@@ -36,7 +34,7 @@ pub enum Work {
 impl Work {
     const fn instance(&self) -> Option<u8> {
         match self {
-            Self::Event { instance, .. } | Self::Lamp { instance, .. } => Some(*instance),
+            Self::Event { instance, .. } => Some(*instance),
             Self::PowerNotification | Self::Test(_) => None,
         }
     }
@@ -44,7 +42,6 @@ impl Work {
     fn repeats(&self, other: &Self) -> bool {
         let repeatable = match self {
             Self::Event { gesture, .. } => *gesture == Gesture::LongRepeat,
-            Self::Lamp { action, .. } => action.is_dim(),
             Self::PowerNotification | Self::Test(_) => false,
         };
         repeatable && self == other
@@ -63,13 +60,12 @@ pub struct Outbox {
     count: u8,
     attempts: u8,
     pub step: u8,
-    pub lamp_on: bool,
     pub dropped: u16,
 }
 
 impl Outbox {
     pub const EMPTY: Self =
-        Self { entries: [None; QUEUE], count: 0, attempts: 0, step: 0, lamp_on: false, dropped: 0 };
+        Self { entries: [None; QUEUE], count: 0, attempts: 0, step: 0, dropped: 0 };
 
     #[must_use]
     pub fn head(&self) -> Option<Work> {
@@ -125,6 +121,12 @@ impl Outbox {
 
     pub fn advance(&mut self) {
         self.step += 1;
+    }
+
+    pub fn interrupted(&mut self, now: Micros) {
+        if self.step > 0 && matches!(self.head(), Some(Work::Test(TestFrame { transaction: true, .. }))) {
+            self.retry(now);
+        }
     }
 
     // IEC 62386-101 §9.2

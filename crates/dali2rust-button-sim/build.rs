@@ -1,8 +1,9 @@
 use std::path::Path;
 
 const FIRMWARE: &str = "../../hardware/dali-button/v4b/firmware";
-const SOURCES: [&str; 9] = [
+const SOURCES: [&str; 10] = [
     "wire.c", "store.c", "nv.c", "button_app.c", "button_nfc.c", "boot.c", "boot_store.c", "boot_app.c", "crc.c",
+    "image.c",
 ];
 
 fn main() {

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use dali2rust_button_core::run::controller_question;
 use dali2rust_gear_model::{Gear, GearFleet, GearSpec};
 
 use crate::button::Button;
@@ -11,6 +12,8 @@ const CAPTURE_DELAY_US: u64 = 22;
 const GEAR_ANSWER_US: u64 = 7_000;
 const GEAR_SPREAD_US: u64 = 300;
 const FORWARD_GEAR_BITS: u8 = 16;
+const FORWARD_DEVICE_BITS: u8 = 24;
+const YES: u32 = 0xFF;
 const GEAR_SEED: u32 = 0x00C0_FFEE;
 
 #[derive(Debug)]
@@ -18,6 +21,7 @@ pub struct Bus {
     pub now: u64,
     pub buttons: Vec<Button>,
     pub heard: Vec<Heard>,
+    pub controllers: Vec<u8>,
     sources: BTreeMap<Speaker, Source>,
     monitor: Monitor,
     gear: GearFleet,
@@ -30,6 +34,7 @@ impl Default for Bus {
             now: 1_000_000,
             buttons: Vec::new(),
             heard: Vec::new(),
+            controllers: Vec::new(),
             sources: BTreeMap::new(),
             monitor: Monitor::NEW,
             gear: GearFleet::new(Vec::new(), 0, GEAR_SEED),
@@ -120,10 +125,21 @@ impl Bus {
         let Some(heard) = self.monitor.idle(self.now) else {
             return;
         };
-        if let Some((data, FORWARD_GEAR_BITS)) = heard.frame {
-            self.gear_answers(data as u16, heard.end);
+        match heard.frame {
+            Some((data, FORWARD_GEAR_BITS)) => self.gear_answers(data as u16, heard.end),
+            Some((data, FORWARD_DEVICE_BITS)) => self.controllers_answer(data, heard.end),
+            _ => {}
         }
         self.heard.push(heard);
+    }
+
+    fn controllers_answer(&mut self, frame: u32, end: u64) {
+        for (index, group) in self.controllers.clone().into_iter().enumerate() {
+            if frame == controller_question(group) {
+                let at = end + GEAR_ANSWER_US + index as u64 * GEAR_SPREAD_US;
+                self.source(Speaker::Member(index)).frame(at, YES, 8);
+            }
+        }
     }
 
     fn gear_answers(&mut self, frame: u16, end: u64) {
