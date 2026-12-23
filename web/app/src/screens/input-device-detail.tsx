@@ -17,6 +17,7 @@ import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } f
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
+import { KeysTab } from './button-keys'
 import { ButtonSettingsTab } from './button-settings'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { ApplicationControllerRow, Row } from './input-rows'
@@ -63,6 +64,8 @@ const CAP_APPLICATION_CONTROLLER = 1 << 0
 const hasApplicationController = (d: Pick<InputDeviceDetail, 'product' | 'device_capabilities'>) =>
   d.product === 'db4b' || ((d.device_capabilities ?? 0) & CAP_APPLICATION_CONTROLLER) !== 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
+
+const PUSH_BUTTON = 1
 
 const INSTANCE_ACTIVE = 1 << 1
 const INSTANCE_ERROR = 1 << 0
@@ -625,16 +628,22 @@ function InstancePanel({
   )
 }
 
-function ButtonTabs({ short, settings, first }: { short: number; settings: boolean; first: number }) {
+type DeviceTab = 'keys' | 'settings' | 'advanced'
+
+function ButtonTabs({ short, tab, own, first }: { short: number; tab: DeviceTab; own: boolean; first: number }) {
+  const tabs = [
+    ['keys', 'Keys', 'keys'],
+    ...(own ? [['settings', 'Settings', 'settings']] : []),
+    ['advanced', 'Advanced', String(first)],
+  ]
   return (
     <>
       <div class="ptabs">
-        <a class={`ptab${settings ? ' active' : ''}`} href={`#/input-devices/${short}/settings`}>
-          Settings
-        </a>
-        <a class={`ptab${settings ? '' : ' active'}`} href={`#/input-devices/${short}/${first}`}>
-          Advanced
-        </a>
+        {tabs.map(([name, text, path]) => (
+          <a key={name} class={`ptab${tab === name ? ' active' : ''}`} href={`#/input-devices/${short}/${path}`}>
+            {text}
+          </a>
+        ))}
       </div>
       <div class="ptabline" />
     </>
@@ -865,8 +874,10 @@ export function InputDeviceDetailScreen({
   registerDeviceNow(d.now_ms)
 
   const isButton = d.product === 'db4b'
-  const settingsTab = isButton && (instance === undefined || instance === 'settings')
-  const tab = instance !== undefined && instance !== 'settings' ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
+  const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
+  const wanted: DeviceTab = instance === undefined || instance === 'keys' ? 'keys' : instance === 'settings' ? 'settings' : 'advanced'
+  const shown: DeviceTab = (wanted === 'keys' && !hasKeys) || (wanted === 'settings' && !isButton) ? 'advanced' : wanted
+  const tab = wanted === 'advanced' ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
   const button = buttons.get(d.short_address)
   const now = deviceNow()
   const settling =
@@ -953,14 +964,12 @@ export function InputDeviceDetailScreen({
         </div>
       )}
 
-      {isButton && (
-        <ButtonTabs short={short} settings={settingsTab} first={d.instances[0]?.instance_number ?? 0} />
+      {(isButton || hasKeys) && (
+        <ButtonTabs short={short} tab={shown} own={isButton} first={d.instances[0]?.instance_number ?? 0} />
       )}
-      {settingsTab ? (
-        <ButtonSettingsTab short={short} device={d} button={button} reload={reload} />
-      ) : (
-        <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />
-      )}
+      {shown === 'keys' && <KeysTab short={short} device={d} button={button} />}
+      {shown === 'settings' && <ButtonSettingsTab short={short} device={d} button={button} reload={reload} />}
+      {shown === 'advanced' && <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />}
     </div>
   )
 }

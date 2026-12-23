@@ -53,9 +53,18 @@ function nameComment(name: string): string {
   return text === '' ? '' : `${NAME_GAP}# ${text}`
 }
 
+function titleOf(name: string): string {
+  return name.replace(/["\\\n]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+export function keyRuleSkeleton(short: number, instance: number, gesture: string, name: string): string {
+  const when = `  when input(dev=${short}, inst=${instance}) is ${gesture}`
+  return [`rule "${titleOf(name)}" {`, when, ACTION, '}', ''].join('\n')
+}
+
 export function ruleSkeleton(t: RuleTarget, name: string): string {
   const address = ruleAddress(t)
-  const title = name.replace(/["\\\n]/g, ' ').replace(/\s+/g, ' ').trim() || address
+  const title = titleOf(name) || address
   const when = `  when ${address}${triggerOf(t)}${nameComment(name)}`
   return [HEADER, `rule "${title}" {`, when, ACTION, '}', ''].join('\n')
 }

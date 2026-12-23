@@ -1793,6 +1793,54 @@ export type ButtonSettings = {
   settings: ButtonRecord | null
 }
 
+export type ButtonDeed = Pick<ButtonAction, 'repeats' | 'condition' | 'lit' | 'dark'>
+
+export type KeyTarget =
+  | { scope: 'virtual_lamp' | 'group'; adapter_id: number; id: number }
+  | { scope: 'broadcast'; adapter_id: number }
+  | { scope: 'cluster_channel'; id: number }
+
+export type KeyStep = {
+  command: string
+  target?: KeyTarget
+  level?: number
+  scene?: number
+  kelvin?: number
+  rgb?: [number, number, number]
+  pause_ms?: number
+}
+
+export type KeyAction =
+  | { kind: 'toggle'; targets: KeyTarget[]; level: number | null }
+  | { kind: 'on'; targets: KeyTarget[]; level: number }
+  | { kind: 'off' | 'dim'; targets: KeyTarget[] }
+  | { kind: 'scene'; targets: KeyTarget[]; scene: number }
+  | { kind: 'temperature'; targets: KeyTarget[]; kelvin: number; level: number | null }
+  | { kind: 'colour'; targets: KeyTarget[]; rgb: [number, number, number]; level: number | null }
+  | { kind: 'on_then_off'; targets: KeyTarget[]; level: number | null; seconds: number }
+  | { kind: 'night'; targets: KeyTarget[]; level: number | null; night_level: number; from: string; to: string }
+  | { kind: 'next_scene'; targets: KeyTarget[]; scenes: number[] }
+  | { kind: 'commands'; depends_on: KeyTarget | null; lit: KeyStep[]; dark: KeyStep[]; repeats: boolean }
+  | { kind: 'all_off' }
+
+export type WithoutController = { same: boolean; simpler: boolean; action: ButtonDeed | null }
+
+export type KeyRow = {
+  instance: number
+  gesture: string
+  action: KeyAction | null
+  events_ready: boolean
+  without_controller: WithoutController | null
+  rules: string[]
+}
+
+export type KeyDetail = KeyRow & { rule_text: string | null }
+
+export type KeySaveBody = {
+  action: KeyAction | null
+  without_controller?: { same: boolean; action?: ButtonDeed | null }
+}
+
 export type ReadValue<T> = { value: T | null; read_at_ms: number | null }
 
 export type InputInstance = {

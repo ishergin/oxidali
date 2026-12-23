@@ -1,0 +1,206 @@
+import type { ButtonDeed, ButtonStep, KeyAction, KeyRow, KeySaveBody, KeyStep, KeyTarget } from '../api/types.js'
+import { type KeyKind, type SimpleDeed, deedOf, simpleOf } from './key-view.js'
+
+export const MAX_TARGETS = 8
+export const MAX_STEPS = 8
+export const MAX_PAUSE_MS = 60_000
+export const KELVIN = { min: 1000, max: 10_000 }
+
+const DEFAULT_LEVEL = 200
+const NIGHT_LEVEL = 10
+const DEFAULT_KELVIN = 3000
+const DEFAULT_SECONDS = 120
+const DEFAULT_PAUSE_MS = 500
+const WHITE: [number, number, number] = [254, 254, 254]
+const HOLD = 'long_press_start'
+
+export type Choice = KeyKind | 'none'
+
+export const ACTION_CHOICES: readonly (readonly [KeyKind, string])[] = [
+  ['toggle', 'On / off'],
+  ['on', 'On at a level'],
+  ['off', 'Off'],
+  ['scene', 'Scene'],
+  ['temperature', 'Colour temperature'],
+  ['colour', 'Colour'],
+  ['dim', 'Dim, other way each time'],
+  ['commands', 'Commands…'],
+  ['on_then_off', 'On, then off by itself'],
+  ['night', 'On / off, dim at night'],
+  ['next_scene', 'Next scene'],
+  ['all_off', 'All off, leaving home'],
+]
+
+export function choicesFor(gesture: string): readonly (readonly [KeyKind, string])[] {
+  return ACTION_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
+}
+
+const scenic = (target: KeyTarget) => target.scope !== 'cluster_channel'
+const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : [])
+const levelOf = (action: KeyAction | null): number | null => (action && 'level' in action ? action.level : null)
+
+export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | null {
+  const targets = targetsOf(before)
+  const level = levelOf(before)
+  switch (kind) {
+    case 'none':
+      return null
+    case 'toggle':
+      return { kind, targets, level }
+    case 'on':
+      return { kind, targets, level: level ?? DEFAULT_LEVEL }
+    case 'off':
+    case 'dim':
+      return { kind, targets }
+    case 'scene':
+      return { kind, targets: targets.filter(scenic), scene: 0 }
+    case 'temperature':
+      return { kind, targets, kelvin: DEFAULT_KELVIN, level }
+    case 'colour':
+      return { kind, targets, rgb: WHITE, level }
+    case 'on_then_off':
+      return { kind, targets, level, seconds: DEFAULT_SECONDS }
+    case 'night':
+      return { kind, targets, level: level ?? DEFAULT_LEVEL, night_level: NIGHT_LEVEL, from: '23:00', to: '07:00' }
+    case 'next_scene':
+      return { kind, targets: targets.filter(scenic).slice(0, 1), scenes: [0, 1] }
+    case 'all_off':
+      return { kind }
+    case 'commands':
+      return { kind, depends_on: null, lit: [newStep(targets[0])], dark: [], repeats: false }
+  }
+}
+
+export function newStep(target: KeyTarget | undefined): KeyStep {
+  return { command: 'level', target, level: DEFAULT_LEVEL }
+}
+
+const OPERANDS: Record<string, Partial<KeyStep> & Partial<ButtonStep>> = {
+  level: { level: DEFAULT_LEVEL },
+  scene: { scene: 0 },
+  temperature: { kelvin: DEFAULT_KELVIN },
+  colour: { rgb: WHITE },
+}
+
+export const STEP_CHOICES: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
+  ['Light', [['level', 'Level'], ['off', 'Off'], ['last_active', 'Last active level'], ['max', 'Maximum'], ['min', 'Minimum']]],
+  ['Brightness', [
+    ['step_up', 'Step up'], ['step_down', 'Step down'], ['on_and_step_up', 'On and step up'],
+    ['step_down_and_off', 'Step down and off'], ['up', 'Up'], ['down', 'Down'], ['stop_fading', 'Stop fading'],
+  ]],
+  ['Colour and scenes', [['scene', 'Scene'], ['temperature', 'Colour temperature'], ['colour', 'Colour']]],
+  ['Time', [['pause', 'Pause']]],
+]
+
+export function withCommand<T extends KeyStep | ButtonStep>(step: T, command: string, target: KeyStep['target'] | ButtonStep['target']): T {
+  if (command === 'pause') return { command, pause_ms: DEFAULT_PAUSE_MS } as T
+  return { command, target: step.target ?? target, ...OPERANDS[command] } as T
+}
+
+const missing = (steps: readonly { command: string; target?: unknown }[]) =>
+  steps.some((step) => step.command !== 'pause' && step.target === undefined)
+
+function commandsProblem(action: Extract<KeyAction, { kind: 'commands' }>): string | null {
+  const branches = action.depends_on === null ? [action.lit] : [action.lit, action.dark]
+  if (branches.every((steps) => steps.length === 0)) return 'Add a command.'
+  if (branches.some(missing)) return 'Pick a lamp for every command.'
+  if (action.repeats && branches.flat().some((step) => step.command === 'pause')) return 'A repeated list has no pauses.'
+  return null
+}
+
+export function problemOf(action: KeyAction | null): string | null {
+  if (action === null || action.kind === 'all_off') return null
+  if (action.kind === 'commands') return commandsProblem(action)
+  if (action.kind === 'next_scene') return action.scenes.length < 2 ? 'Pick at least two scenes.' : null
+  if (action.targets.length === 0) return 'Pick a lamp.'
+  return action.kind === 'night' && action.from === action.to ? 'The night needs a start and an end.' : null
+}
+
+export function deedProblem(deed: ButtonDeed | null): string | null {
+  if (deed === null) return null
+  const steps = [...deed.lit, ...deed.dark]
+  if (steps.length === 0) return 'Pick a lamp.'
+  return missing(steps.filter((step) => !step.command.startsWith('raw'))) ? 'Pick a lamp for every command.' : null
+}
+
+export type DeedChoice = SimpleDeed['kind'] | 'commands' | 'none'
+
+export const DEED_CHOICES: readonly (readonly [DeedChoice, string])[] = [
+  ['none', 'Nothing'],
+  ['toggle', 'On / off'],
+  ['on', 'On'],
+  ['off', 'Off'],
+  ['scene', 'Scene'],
+  ['dim', 'Dim, other way each time'],
+  ['commands', 'Commands…'],
+]
+
+export function deedChoice(deed: ButtonDeed | null): DeedChoice {
+  return deed === null ? 'none' : (simpleOf(deed)?.kind ?? 'commands')
+}
+
+export function deedChoicesFor(gesture: string): readonly (readonly [DeedChoice, string])[] {
+  return DEED_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
+}
+
+const EVERY_LAMP = { scope: 'broadcast' } as const
+
+export function deedFor(choice: DeedChoice, before: ButtonDeed | null): ButtonDeed | null {
+  if (choice === 'none') return null
+  const held = before === null ? null : simpleOf(before)
+  if (choice === 'commands') {
+    if (before?.lit.length || before?.dark.length) return before
+    const first = { command: 'level', target: EVERY_LAMP, level: DEFAULT_LEVEL }
+    return { repeats: false, condition: { kind: 'always' }, lit: [first], dark: [] }
+  }
+  const targets = held?.targets.length ? held.targets : [EVERY_LAMP]
+  return deedOf({ kind: choice, targets, ask: targets[0], level: held?.level ?? null, scene: held?.scene ?? 0 })
+}
+
+export type KeyDraft = { action: KeyAction | null; same: boolean; deed: ButtonDeed | null }
+
+export function draftOf(row: KeyRow | undefined): KeyDraft {
+  const alone = row?.without_controller ?? null
+  return { action: row?.action ?? null, same: alone?.same ?? true, deed: alone?.action ?? null }
+}
+
+export function isUnsaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
+  const held = draftOf(row)
+  const alone = (one: KeyDraft) => (one.same ? null : { deed: one.deed })
+  return JSON.stringify([draft.action, alone(draft), draft.same]) !== JSON.stringify([held.action, alone(held), held.same])
+}
+
+function whole(action: KeyAction | null): KeyAction | null {
+  return action?.kind === 'commands' && action.depends_on === null ? { ...action, dark: [] } : action
+}
+
+export function saveBody(draft: KeyDraft, ownPart: boolean): KeySaveBody {
+  const action = whole(draft.action)
+  if (!ownPart) return { action }
+  return { action, without_controller: draft.same ? { same: true } : { same: false, action: draft.deed } }
+}
+
+export function ruleTurnBody(row: KeyRow): KeySaveBody {
+  const alone = row.without_controller
+  return alone === null ? { action: null } : { action: null, without_controller: { same: false, action: alone.action } }
+}
+
+export function withRule(source: string, rule: string): string {
+  const text = source.trimEnd()
+  return text === '' ? rule : `${text}\n\n${rule}`
+}
+
+const BLUE = 0
+const BYTE = 8
+const CHANNEL = 0xff
+const LAST_CHANNEL = 254
+
+export function rgbOf(hex: string): [number, number, number] {
+  const packed = Number.parseInt(hex.slice(1), 16)
+  const channel = (shift: number) => Math.min((packed >> shift) & CHANNEL, LAST_CHANNEL)
+  return [channel(BYTE + BYTE), channel(BYTE), channel(BLUE)]
+}
+
+export function hexOf(rgb: readonly number[]): string {
+  return `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}

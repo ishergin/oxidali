@@ -7,7 +7,8 @@
 и [`../rest-api/resources/rules.md`](../rest-api/resources/rules.md); язык правил —
 [`../runtime-modules/rules-engine/operations.md`](../runtime-modules/rules-engine/operations.md);
 статистика правил и входа — экран [`stats.md`](stats.md); карточки —
-`web/design-system/screens/input-devices.html`, `input-device-detail.html`, `button-settings.html`,
+`web/design-system/screens/input-devices.html`, `input-device-detail.html`, `button-keys.html`,
+`button-settings.html`,
 `rules-editor.html`, `components/rule-row.html`, `components/event-feed.html`.
 
 ## Устройства ввода
@@ -39,7 +40,15 @@
 4. **Выдержка NVM** — «настройки закрепляются», пока не прошёл `nvm_settling_until_ms`.
 5. **Откат схемы событий** (`event_scheme_confirmed: false`) — заметная плашка.
 
-**Кнопка DB4B** открывается на вкладке Settings: что к ней подключено, версии и что она делает
+**Клавиши.** Устройство с кнопками, своё или чужое, открывается на вкладке Keys: клавиши стоят,
+как на стене, у каждой три жеста, рядом — форма одного выбранного жеста. Строка говорит, что
+произойдёт и с какими лампами; нажатие на стене подписывает свою клавишу. У DB4B есть второй
+вид, «Without it»: что кнопка делает сама, чем это отличается и какие клавиши замолчат. Правило
+текстом названо и связано ссылкой, форма его не разбирает. «Turn into a rule…» дописывает правило
+в документ и снимает действие с клавиши; обратного пути нет, и экран это говорит до нажатия.
+Жесты вне трёх обычных видны, только если на них что-то есть.
+
+У **кнопки DB4B** есть ещё вкладка Settings: что к ней подключено, версии и что она делает
 без контроллера; всё, что есть у любого устройства ввода, — на вкладке Advanced
 ([модуль](../runtime-modules/dali-button/README.md) §Экраны). Открытая вкладка сама просит
 перечитать запись с кнопки, а до первого чтения ничего не показывает: заводские настройки за

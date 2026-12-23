@@ -1,0 +1,64 @@
+import { api } from '../api/client'
+import type { KeyTarget, VirtualLamp } from '../api/types'
+import { ADAPTER } from '../format'
+import { RECONCILE_MS, useLive, usePoll } from '../hooks'
+import type { OptionGroup, Place } from './key-fields'
+import type { KeyNames } from './key-view'
+
+const NO_NAMES: ReadonlyMap<number, string> = new Map()
+
+export interface Lights {
+  names: KeyNames
+  forActions: OptionGroup<KeyTarget>[]
+  forScenes: OptionGroup<KeyTarget>[]
+  forTheButton: OptionGroup<Place>[]
+  isOn: (target: KeyTarget) => boolean
+}
+
+function shortOf(lamp: VirtualLamp): number | null {
+  return lamp.binding?.physical_short_address ?? null
+}
+
+function byId<T>(rows: readonly T[] | undefined, id: (row: T) => number, name: (row: T) => string): ReadonlyMap<number, string> {
+  return rows ? new Map(rows.map((row) => [id(row), name(row)])) : NO_NAMES
+}
+
+export function useLights(): Lights {
+  const lamps = useLive(() => api.virtualLamps(ADAPTER), ['virtual_lamps']).data?.virtual_lamps.filter((lamp) => shortOf(lamp) !== null)
+  const groups = usePoll(() => api.groups(ADAPTER), RECONCILE_MS).data?.groups
+  const scenes = usePoll(() => api.scenes(ADAPTER), RECONCILE_MS).data?.scenes
+  const channels = usePoll(() => api.clusterRecords('channel').catch(() => []), RECONCILE_MS).data ?? []
+  const names: KeyNames = {
+    lamps: byId(lamps, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
+    shorts: byId(lamps, (lamp) => shortOf(lamp) ?? -1, (lamp) => lamp.name),
+    groups: byId(groups, (group) => group.group_id, (group) => group.name),
+    scenes: byId(scenes, (scene) => scene.scene_id, (scene) => scene.name),
+    channels: byId(channels, (channel) => channel.number, (channel) => channel.name),
+  }
+  const named = (name: string, kind: string, id: number) => name || `${kind} ${id}`
+  const lampList = lamps ?? []
+  const groupList = groups?.filter((group) => group.member_count_desired > 0) ?? []
+  const own: OptionGroup<KeyTarget>[] = [
+    {
+      label: 'Groups',
+      options: groupList.map(({ group_id: id, name }) => ({ value: { scope: 'group', adapter_id: ADAPTER, id }, label: named(name, 'group', id) })),
+    },
+    {
+      label: 'Lamps',
+      options: lampList.map(({ virtual_lamp_id: id, name }) => ({ value: { scope: 'virtual_lamp', adapter_id: ADAPTER, id }, label: named(name, 'lamp', id) })),
+    },
+    { label: 'Everything', options: [{ value: { scope: 'broadcast', adapter_id: ADAPTER }, label: 'all lamps' }] },
+  ]
+  const cluster: OptionGroup<KeyTarget> = {
+    label: 'Cluster',
+    options: channels.map(({ number: id, name }) => ({ value: { scope: 'cluster_channel', id }, label: named(name, 'channel', id) })),
+  }
+  const forTheButton: OptionGroup<Place>[] = [
+    { label: 'Groups', options: groupList.map(({ group_id: address, name }) => ({ value: { scope: 'group', address }, label: named(name, 'group', address) })) },
+    { label: 'Lamps', options: lampList.map((lamp) => ({ value: { scope: 'short', address: shortOf(lamp) ?? 0 }, label: lamp.name })) },
+    { label: 'Everything', options: [{ value: { scope: 'broadcast' }, label: 'all lamps' }] },
+  ]
+  const lit = new Set(lampList.filter((lamp) => lamp.state.power === 'on').map((lamp) => lamp.virtual_lamp_id))
+  const isOn = (target: KeyTarget) => target.scope === 'virtual_lamp' && lit.has(target.id)
+  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, isOn }
+}

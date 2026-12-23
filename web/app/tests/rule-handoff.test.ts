@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { handOffRule, ruleAddress, ruleSkeleton, takeRuleHandoff } from '../src/rule-handoff.js'
+import { handOffRule, keyRuleSkeleton, ruleAddress, ruleSkeleton, takeRuleHandoff } from '../src/rule-handoff.js'
 import { ruleCauseText } from '../src/screens/cluster-view.js'
 
 test('Use in a rule names each cluster target in the rule language', () => {
@@ -37,4 +37,9 @@ test('a rule’s refusal cause is told in words; an unknown one is shown as it c
   assert.equal(ruleCauseText('effect_budget'), 'The rule reached its limit of effects for one firing.')
   assert.equal(ruleCauseText('lamp_not_shared'), 'The lamp is not a cluster lamp of its node: other nodes do not command it.')
   assert.equal(ruleCauseText('something_new'), 'something_new')
+})
+
+test('a rule of a key starts from the event of that key', () => {
+  const text = keyRuleSkeleton(5, 1, 'double_press', 'K2 · press "twice"')
+  assert.equal(text, 'rule "K2 · press twice" {\n  when input(dev=5, inst=1) is double_press\n  do   log("TODO")\n}\n')
 })
