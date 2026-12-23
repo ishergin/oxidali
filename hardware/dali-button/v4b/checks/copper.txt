@@ -1,0 +1,3 @@
+Pads 340 named nets 72
+Tracks by layer {1: 467, 2: 147, 16: 69} vias 110
+0 violations {}

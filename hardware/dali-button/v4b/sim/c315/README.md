@@ -1,0 +1,49 @@
+# H100 with C3 at 15 nF
+
+[Initial placement changes](moved.csv) · [H100-P1 placement changes](prototype.csv) · [Silkscreen index](../../checks/legends.csv) · [BOM](../../assembly/bom.csv) · [Native checks](../../checks/easyeda.json) · [Physical spacing](../../checks/verification.txt) · [Models by reference](positions.csv)
+
+C3 uses [FH 0402B153K500NT](https://jlcpcb.com/partdetail/C501821). C18 stays at 1 nF on the ADC divider. The [MAX16052 delay](https://www.analog.com/media/en/technical-documentation/data-sheets/max16052-max16053.pdf#page=2) is modeled as C3 × threshold / charging current. The 36.34–99.62 ms sensitivity range includes independent initial tolerance, temperature, threshold and charge current. The nominal delay is 60 ms. The converter soft start stays at 4 ms.
+
+## H100-P1 bench prototype
+
+The placement aligns R38–R43 and moves R8 and R9. All six resistor references now appear on top. The 114 unique component labels split into 38 on top and 76 on the back. All 72 nets pass continuity checks. The results below apply to the unchanged circuit and component values. This layout pass included regression tests and did not repeat the full electrical sweep or extract board parasitics.
+
+## Findings
+
+- [105 trials with C3 at 15 nF](start.csv) in a 683-case sensitivity sweep. No supervisor trip in the first 10 ms after enable. The weakest STORE valley was 4.828 V, 0.428 V above the modeled 4.400 V falling threshold in that row. These include phase, capacitance, load and timestep variations. The deliberately independent threshold extremes may be physically correlated. A forced immediate enable can still trip the supervisor. See [paired thresholds](paired.csv) and [switching cases](../buck_h100_corners.csv).
+- [14 cold ngspice cases](cold.csv) using the electrical front end, behavioral regulator and averaged buck reached 3 V without another fall below 2.9 V through 840 ms. At 9.5 V, 88 µF and 0.8 mA rail load this took 345–347 ms idle and 449–455 ms receiving P3. [Waveform samples](wave.csv) use a 100 µs display interval. The 114.6 µF cycle model has different charging assumptions and predicts 424 and 570 ms for its nominal cases. [24 storage-only runs](boot.csv) span 343–639 ms.
+- The [J1 screening](j1/start.csv) covers 30 and 50 µs source ramps. The [finer integration](j1/edge.csv) includes 10 µs ramps that exceed 3 mA. Input charging peaks precede the U2 delay. These tests do not bound live contact or certify compliance.
+- [50 sustained traffic runs](traffic.csv) and [four extended runs](minute.csv) use the reduced energy model with 50% conversion efficiency. Non-stress traffic sustained 0.6–1.0 mA loads at 3V3. With 1.2 mA, six of eight regular profiles fell below 3 V. At 1 mA, STORE can remain under 6 V despite a stable rail. TX eligibility depends on ADC error and the separate recovery gate. [Twelve supply cases](reserve.csv) compare the STORE minimum with the 6.0 V start level of the firmware: at 50% efficiency loads of 1.0 mA and more cannot start a transmission, at 65% a load of 1.4 mA cannot.
+- [22 powered analog cases](analog/electrical.csv) and [66 fitted ADC readings by case and corner](analog/availability.csv) were checked separately. Fitted rows all admitted ordinary transmissions throughout the last 150 ms of these 880 ms cases. [Ripple](ripple.csv) and [load replay](power.csv) are separate experiments. Use the legacy directory only for the former divider.
+- [ARM replay](arm/result.json) at 9.5 V and −20 °C converged in three passes. The observed frame used 46 PA1 edges. Minimum interval margin was 9.26 µs. All [32 forced early tests](early.csv) met their edge check. [Write bursts](write.csv) include deliberately ungated cases. [Journal tests](save.csv) show that 8 of 16 stressed fitted-divider cases can defer a 6 V start beyond the 405 ms observation. The firmware policy remains unchanged.
+- [Host tests](host.txt), [108 regression tests](tests.txt) and [five switching checks](switchtests.txt) passed. These results rely on engineering models. No board parasitic extraction, physical timing validation, EMC testing or qualification for a wiring fault was performed.
+
+## Reproduction
+
+Run from the simulation directory in the source checkout with the existing H100 toolchain and the Renode platform in the platform variable. See the switching model document for the 65 converter cases and independent replay.
+
+```sh
+out=$(mktemp -d)
+mkdir "$out/j1"
+python3 -c 'from release_h100 import start_checks, Path; import sys; start_checks(Path(sys.argv[1]))' "$out/j1"
+python3 c315_start.py "$out/cold.csv"
+python3 h100_c3.py "$out/start.csv"
+python3 h100_boot.py "$out/boot.csv"
+python3 h100_traffic.py "$out/traffic.csv"
+python3 h100_traffic.py "$out/minute.csv" --minute
+python3 h100_reserve.py "$out/reserve.csv"
+python3 tx95.py "$out/analog"
+python3 tx95.py "$out/legacy" --legacy
+python3 tx95_adc.py "$out/analog"
+python3 tx95_adc.py "$out/legacy"
+python3 tx95_ripple.py "$out"
+python3 tx95_arm.py "$platform" "$out/arm"
+python3 tx95_power.py "$out/power.csv"
+python3 tx95_write.py "$out/write.csv"
+python3 tx95_policy.py "$out"
+python3 -c 'from release_h100 import stage, Path; import sys; stage(Path(sys.argv[1]))' "$out/staged"
+python3 "$out/staged/sim/tx95_early.py" "$out/early.csv"
+python3 -m unittest discover -v
+python3 -m unittest buck_h100_test
+sh ../firmware/test.sh
+```

@@ -1,0 +1,131 @@
+[15:44:07.0402] [INFO] Loaded monitor commands from: /opt/homebrew/Cellar/renode/1.17.1/libexec/scripts/monitor.py
+Renode, version 1.17.1 (1.17.1+20261126gite91f8232b)
+
+
+(monitor) include @monitor.resc;  quit
+
+[15:44:07.1420] [INFO] Including script(s): /private/tmp/db4bload/min-clock/monitor.resc
+[15:44:07.1420] [INFO] Including script(s): /private/tmp/db4bload/min-clock/monitor.resc
+[15:44:10.8586] [INFO] System bus created.
+[15:44:12.8910] [WARNING] Translation cache size 536870912 is larger than maximum allowed 134217728. It will be clamped to maximum
+[15:44:13.6965] [INFO] sysbus: Loading block of 192 bytes length at 0x8000000.
+[15:44:13.7240] [INFO] sysbus: Loading block of 14772 bytes length at 0x80000C0.
+[15:44:13.7241] [INFO] sysbus: Loading block of 1388 bytes length at 0x20000000.
+'cortex-m0+' is not a recognized processor for this target (ignoring processor)
+'cortex-m0+' is not a recognized processor for this target (ignoring processor)
+EDGE 0.478118948 True
+EDGE 0.478303148 False
+EDGE 0.478660748 True
+EDGE 0.478844748 False
+EDGE 0.479021748 True
+EDGE 0.479205548 False
+EDGE 0.479382548 True
+EDGE 0.479566548 False
+EDGE 0.479743348 True
+EDGE 0.479927348 False
+EDGE 0.480104348 True
+EDGE 0.480288348 False
+EDGE 0.480465148 True
+EDGE 0.480649148 False
+EDGE 0.480826148 True
+EDGE 0.481010148 False
+EDGE 0.481186948 True
+EDGE 0.481551548 False
+EDGE 0.481908948 True
+EDGE 0.482093148 False
+EDGE 0.482269948 True
+EDGE 0.482453948 False
+EDGE 0.482630948 True
+EDGE 0.482814748 False
+EDGE 0.482991748 True
+EDGE 0.483175748 False
+EDGE 0.483352748 True
+EDGE 0.483536748 False
+EDGE 0.483713748 True
+EDGE 0.483897548 False
+EDGE 0.484074548 True
+EDGE 0.484258548 False
+EDGE 0.484435548 True
+EDGE 0.484619548 False
+EDGE 0.484796348 True
+EDGE 0.484980348 False
+EDGE 0.485157348 True
+EDGE 0.485341348 False
+EDGE 0.485518148 True
+EDGE 0.485702148 False
+EDGE 0.485879148 True
+EDGE 0.486063148 False
+EDGE 0.486240148 True
+EDGE 0.486604748 False
+EDGE 0.486962148 True
+EDGE 0.487146148 False
+0x00000001
+
+0x00000000
+
+0x00000000
+
+0x00000000
+
+0x00000003
+
+0x000000FF
+
+0x00000010
+
+0x00000003
+
+0x00000000
+
+0x00000000
+
+0x00000000
+
+0x00000018
+
+0x00010000
+
+0x00000018
+
+0x000000FF
+
+0x00000010
+
+0x00000000
+
+0x00001CE8
+
+0x00001F2A
+
+0x00000001
+
+0x0000031E
+
+0x00000001
+
+0x00000002
+
+0x00000098
+
+0x0000001B
+
+0x00000000
+
+0x000000A1
+
+0x0000003B
+
+0x00000030
+
+0x0000007C
+
+True
+
+0x0C041300
+
+0x0000D000
+
+0x00001800
+
+Renode is quitting
+

@@ -4,7 +4,8 @@ import type { PhysicalDeviceSummary, Policies, PolicyException } from '../api/ty
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
-import { opCommitted, runOp } from '../toast'
+import { runOp } from '../toast'
+import { SettingsActions } from './field-settings'
 import {
   exceptionKey,
   policyOnScreen,
@@ -21,10 +22,12 @@ const MAX_POLICY_EXCEPTIONS = 32
 function ExceptionsCard({
   policy,
   devices,
+  busy,
   onChange,
 }: {
   policy: Policies
   devices: PhysicalDeviceSummary[]
+  busy: boolean
   onChange: (exceptions: PolicyException[]) => void
 }) {
   const excepted = new Set(policy.exceptions.map(exceptionKey))
@@ -46,6 +49,7 @@ function ExceptionsCard({
           >
             <button
               class="btn sm"
+              disabled={busy}
               onClick={() =>
                 onChange(policy.exceptions.filter((x) => exceptionKey(x) !== exceptionKey(e)))
               }
@@ -66,7 +70,7 @@ function ExceptionsCard({
         <select
           class="sel sm"
           value=""
-          disabled={full || candidates.length === 0}
+          disabled={busy || full || candidates.length === 0}
           onChange={(ev) => {
             const v = (ev.target as HTMLSelectElement).value
             if (v === '') return
@@ -88,33 +92,41 @@ function ExceptionsCard({
 }
 
 export function PoliciesScreen() {
-  const { data, busy, save } = useSettingsDraft(() => api.policies())
+  const { data, busy, save } = useSettingsDraft(api.policies)
   const { data: list } = usePoll(() => api.physicalDevices(ADAPTER))
   const [edits, setEdits] = useState<PolicyEdits | null>(null)
+  const [writing, setWriting] = useState(false)
   useEffect(() => {
-    if (edits && data && withEdit(edits, {}, data) === null) setEdits(null)
-  }, [edits, data])
+    if (data) setEdits((now) => now && withEdit(now, {}, data))
+  }, [data])
 
   if (!data) return <div class="empty">Loading policies…</div>
   const s = policyOnScreen(edits ?? {}, data)
-  const edit = (change: Partial<PolicyFields>) => setEdits(withEdit(edits ?? {}, change, data))
+  const edit = (change: Partial<PolicyFields>) => {
+    if (!busy) setEdits((now) => withEdit(now ?? {}, change, data))
+  }
   const discard = () => setEdits(null)
-  const dirty = edits !== null && Object.keys(policyPatch(edits, data)).length > 0
+  const dirty = edits ? Object.keys(policyPatch(edits, data)).length : 0
 
   const apply = () =>
     void save('Policies', async () => {
-      await sendOnFreshRead(edits ?? {}, api.policies, api.patchPolicies)
+      const saved = await sendOnFreshRead(edits ?? {}, api.policies, api.patchPolicies)
       discard()
+      return saved
     })
 
-  const writeToAll = () =>
-    void (async () => {
-      const op = await runOp('Apply policy to every device', () => api.policiesApply())
-      if (opCommitted(op)) discard()
-    })()
+  const writeToAll = async () => {
+    setWriting(true)
+    try {
+      await runOp('Apply policy to every device', api.policiesApply)
+    } finally {
+      setWriting(false)
+    }
+  }
 
   const level = (value: number | null, set: (n: number | null) => void) => (
     <EditableText
+      disabled={busy}
       value={value === null ? '' : String(value)}
       placeholder="unmanaged"
       onCommit={(raw: string) => {
@@ -135,13 +147,7 @@ export function PoliciesScreen() {
           What a luminaire does when the bus falls silent or mains returns. These are the
           gear's own NVM variables, not settings of ours.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={discard}>
-          Discard
-        </button>
-        <button class="btn primary" disabled={busy || !dirty} onClick={apply}>
-          Apply
-        </button>
+        <SettingsActions busy={busy} dirty={dirty} discard={discard} apply={apply} />
       </div>
 
       <Card title="Fallback levels">
@@ -162,6 +168,7 @@ export function PoliciesScreen() {
           hint="Otherwise the policy reaches a device only when you apply it below."
         >
           <Switch
+            disabled={busy}
             on={s.apply_on_discovery}
             onToggle={() => edit({ apply_on_discovery: !s.apply_on_discovery })}
           />
@@ -169,6 +176,7 @@ export function PoliciesScreen() {
       </Card>
 
       <ExceptionsCard
+        busy={busy}
         policy={s}
         devices={list?.physical_devices ?? []}
         onChange={(exceptions) => edit({ exceptions })}
@@ -181,10 +189,10 @@ export function PoliciesScreen() {
         >
           <button
             class="btn"
-            disabled={busy || dirty || !data.manages_anything}
+            disabled={busy || writing || dirty > 0 || !data.manages_anything}
             onClick={writeToAll}
           >
-            Apply to all
+            {writing ? 'Writing to devices…' : 'Apply to all'}
           </button>
         </FieldRow>
       </Card>
@@ -196,10 +204,9 @@ export function PoliciesScreen() {
           that has never been asked goes to 100 % when the bus dies or the power returns.
         </p>
       )}
-      {dirty && (
+      {dirty > 0 && (
         <p class="warnbar">
-          Unsaved changes. Apply them first: the write below sends what is stored, not what
-          is on screen.
+          Save your changes before using Apply to all. Each write uses the saved policy.
         </p>
       )}
     </div>

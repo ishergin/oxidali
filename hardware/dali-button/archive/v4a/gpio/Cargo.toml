@@ -1,0 +1,15 @@
+[workspace]
+[package]
+name = "db4-gpio-fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "wire"
+path = "wire.rs"
+
+[dependencies]
+dali2rust-dali-phy = { path = "../../../../crates/dali2rust-dali-phy" }
+dali2rust-dali-codec = { path = "../../../../crates/dali2rust-dali-codec" }
+dali2rust-domain = { path = "../../../../crates/dali2rust-domain" }

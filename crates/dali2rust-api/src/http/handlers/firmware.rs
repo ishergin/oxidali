@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use dali2rust_platform::http_fetch::HttpUrl;
 use dali2rust_bus::{BusId, BusPublisher};
 use dali2rust_contracts::msg::commands::FirmwareUpdateBeginCommand;
 use dali2rust_contracts::msg::{fixed_text_96, OperationType};
@@ -65,6 +66,9 @@ fn parse_url(body: &[u8]) -> Result<String, HttpResponse> {
     }
     if url.len() > FirmwareUpdateBeginCommand::URL_MAX_BYTES {
         return Err(json_err(422, "url_too_long"));
+    }
+    if HttpUrl::parse(url).is_none() {
+        return Err(json_err(422, "bad_url"));
     }
     Ok(url.to_string())
 }

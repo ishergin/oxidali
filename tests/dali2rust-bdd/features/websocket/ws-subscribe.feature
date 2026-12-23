@@ -150,3 +150,9 @@ Feature: WebSocket subscribe and event envelope
     When the WebSocket client sends a ping
     Then the WebSocket client should receive a pong
     And the WebSocket client should receive a "RuntimeStateChangedEvent" frame on channel "virtual_lamps"
+
+  @id:WS-063
+  Scenario: A foreign Host is refused even when the WebSocket Origin agrees
+    When I open a WebSocket connection with Host and Origin for "unrelated.invalid"
+    Then the WebSocket connection should be closed with code 1008
+    And the diagnostics websocket counter "upgrades_rejected_total" should be at least 1

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V4B · Защита входа</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#f5f6f7;color:#18334a;margin:0 auto;max-width:1100px;padding:24px}
+header,article,footer{margin-bottom:16px}h1{font-size:30px;line-height:1.2;margin:6px 0}small,footer{color:#4c5d6d}
+select{font:inherit;border:1px solid #abb9c4;border-radius:6px;padding:6px;color:inherit;background:white}
+nav,section{display:flex;gap:16px;flex-wrap:wrap}label{display:flex;flex-direction:column;gap:3px;font-size:14px}
+section{margin:20px 0}section div{flex:1 1 170px;background:white;padding:14px;border-radius:8px;border:1px solid #dce4e8;font-size:14px}
+b{display:block;font-size:25px;font-variant-numeric:tabular-nums}strong{color:#af3420}
+article{background:white;border-radius:8px;padding:12px;border:1px solid #dce4e8}canvas{display:block;width:100%;height:195px;cursor:crosshair;touch-action:pan-y}
+h2{font-size:15px;margin:0}output{float:right;font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:650px){body{padding:10px}output{float:none;display:block}h1{font-size:23px}section{gap:6px}section div{flex-basis:135px;padding:8px}}
+</style></head><body>
+<header><small>DALI BUTTON · V4B · NGSPICE · 38 × 38 ММ</small>
+<h1>Как импульс проходит через защиту</h1>
+<p>+1 кВ, +85 °C, пустой STORE, затвор Q2 предварительно заряжен, канал Q1 подавлен. Пики рассчитаны с шагом до 2 нс. <strong>Плата не готова к выпуску.</strong></p>
+</header>
+<nav>
+<label>Защита U1<select id="part"><option value="H100">100 Ом + BZT52H-B24</option><option value="T100">100 Ом + SMF24A</option><option value="Z100">100 Ом + BZT52C24</option><option value="Z47">47 Ом + BZT52C24</option><option value="D24">Только замена D1 на 24 В</option><option value="PCB">Текущая плата</option></select></label>
+<label>Генератор<select id="source"><option value="combo">Комбинированный</option><option value="legacy">Прежний источник</option></select></label>
+<label>Сопротивление<select id="ohms"><option value="2">2 Ом</option><option value="42">42 Ом</option></select></label>
+<label>Интервал по оси X<select id="span"><option value="1">1 мкс</option><option value="5" selected>5 мкс</option><option value="30">30 мкс</option><option value="220">220 мкс</option></select></label>
+</nav>
+<section id="summary"></section>
+<p><span style="color:#006d82">━ Выбранный вариант</span>　<span style="color:#798697">┄ Текущая плата</span>　<span style="color:#b24325">┄ Ориентир</span></p>
+<main></main>
+<footer>Цифры над графиками относятся ко всему импульсу. В графиках оставлены экстремумы и прореженные точки. При наведении показан ближайший отсчёт.
+U1 оценивается по IN−CHG. Выводы SET и OUT раздельно не моделируются. Ориентир F1 взят с верхней кривой повторных импульсов Vishay для эквивалентной длительности. Для Q2 показан ток канала. Пределы напряжения и тока по отдельности не доказывают безопасную работу. Эта модель не заменяет испытания по ЭМС и электробезопасности.</footer>
+<script>
+const waves="__WAVES__"
+const get=id=>document.getElementById(id)
+const fmt=(x,n=2)=>Number(x).toFixed(n).replace('.',',')
+const item=name=>waves[[get('source').value,get('ohms').value,name].join('-')]
+const axes=[['U1 · IN−CHG',1,'В',40],['F1 · Ток',2,'А',0],['F1 · Мощность',3,'Вт',null],['Q2 · Сток−исток',4,'В',950],['Q2 · Ток канала',5,'А',16],['Q2 · Затвор−исток',7,'В',0],['Q2 · Мощность канала',6,'Вт',0]]
+let cursor=null
+function summary(row){
+ const fields=[['U1 · максимум',row.u1_max_v,'В'],['F1 · пик',row.f1_peak_w,'Вт'],['F1 · энергия',row.f1_energy_mj,'мДж'],['Q2 · пик',row.q2_vds_v,'В'],['Q2 · нагрев',row.q2_rise_k,'К']]
+ get('summary').innerHTML=fields.map(([k,v,u])=>'<div>'+k+'<b>'+fmt(v,u==='К'?3:2)+' '+u+'</b></div>').join('')
+}
+function canvasFor(k,label){
+ const el=document.createElement('article')
+ el.innerHTML='<output></output><h2>'+label+'</h2><canvas aria-label="'+label+'"></canvas>'
+ document.querySelector('main').appendChild(el)
+ const canvas=el.lastChild
+ canvas.onpointermove=e=>{
+  cursor=Math.min(1,Math.max(0,(e.clientX-canvas.getBoundingClientRect().left-60)/(canvas.clientWidth-84)))
+  draw()
+ }
+ canvas.onpointerleave=()=>{cursor=null;draw()}
+ return canvas
+}
+function plot(canvas,[title,key,unit,rule],base,active,span){
+ const g=canvas.getContext('2d'), d=window.devicePixelRatio||1, height=canvas.clientHeight, width=canvas.clientWidth
+ canvas.width=width*d; canvas.height=height*d;g.scale(d,d)
+ const limit=rule===null?Number(active.row.f1_curve_w):rule
+ const series=[base.samples,active.samples].map(a=>a.filter(p=>p[0]<=span+.0001))
+ const values=series.flatMap(a=>a.map(x=>x[key]))
+ const hi=Math.max(.01,limit,...values)*1.1,lo=Math.min(0,...values)
+ const X=x=>60+x/span*(width-84), Y=y=>height-28-(y-lo)/(hi-lo)*(height-44)
+ function line(x,y,xx,yy,color,dash=[]){
+  g.strokeStyle=color;g.beginPath();g.setLineDash(dash);g.moveTo(x,y);g.lineTo(xx,yy);g.stroke()
+ }
+ g.font='12px -apple-system,Arial';g.fillStyle='#576c7c';g.textAlign='right'
+ for(let i=0;i<=4;i++){
+  const v=lo+(hi-lo)*i/4
+  line(60,Y(v),width-24,Y(v),'#dce4e8')
+  g.fillText(fmt(v,hi>50?0:1),53,Y(v)+4)
+ }
+ g.textAlign='center'
+ for(let i=0;i<=4;i++)g.fillText(fmt(span*i/4,span<10?2:1),X(span*i/4),height-7)
+ if(limit)line(60,Y(limit),width-24,Y(limit),'#b24325',[4,4])
+ series.forEach((a,i)=>{
+  g.strokeStyle=i?'#006d82':'#798697';g.lineWidth=i?1.8:2.8;g.setLineDash(i?[]:[4,4]);g.beginPath()
+  a.forEach(p=>g.lineTo(X(p[0]),Y(p[key])));g.stroke()
+ })
+ marker(canvas,g,series[1],X,Y,key,unit,span,line,limit)
+}
+function marker(canvas,g,data,X,Y,k,u,span,line,limit){
+ let text=limit?'Ориентир '+fmt(limit,0)+' '+u:''
+ if(cursor!==null){
+  let t=span*cursor
+  const p=data.reduce((a,b)=>Math.abs(a[0]-t)<Math.abs(b[0]-t)?a:b)
+  text=fmt(p[0],4)+' мкс · '+fmt(p[k],3)+' '+u
+  g.lineWidth=1;line(X(p[0]),16,X(p[0]),canvas.clientHeight-28,'#2b414c')
+  g.fillStyle='#006d82';g.beginPath();g.arc(X(p[0]),Y(p[k]),3.5,0,Math.PI*2);g.fill()
+ }
+ canvas.parentNode.firstChild.textContent=text
+}
+const charts=axes.map(([title,k,u])=>canvasFor(k,title+', '+u))
+function draw(){
+ const active=item(get('part').value), base=item('PCB')
+ summary(active.row)
+ axes.forEach((a,i)=>plot(charts[i],a,base,active,Number(get('span').value)))
+}
+document.querySelectorAll('select').forEach(e=>e.onchange=draw)
+window.onresize=draw;draw()
+</script></body></html>

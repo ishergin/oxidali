@@ -1,0 +1,16 @@
+[package]
+name = "dali2rust-button-sim"
+description = "Host simulation of DALI buttons on one bus: the real link layer and core of the firmware, edge by edge"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+dali2rust-button-core = { path = "../dali2rust-button-core" }
+dali2rust-button-ffi = { path = "../dali2rust-button-ffi" }
+dali2rust-gear-model = { path = "../dali2rust-gear-model" }
+
+[build-dependencies]
+cc = "1"

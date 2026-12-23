@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1255" height="577" viewBox="0 0 1255 577" font-family="Arial,sans-serif">
+<rect width="100%" height="100%" fill="white"/>
+<text x="35.00" y="42.00" font-size="24" font-weight="600" text-anchor="start" transform="rotate(0 35.00 42.00)" fill="#173351">DB4B    /    Зазоры на верхнем слое меди</text>
+<text x="35.00" y="75.00" font-size="16" font-weight="600" text-anchor="start" transform="rotate(0 35.00 75.00)" fill="#16625d">Масштаб одинаковый. Показаны расстояния между краями площадок. Порог проекта 2,50 мм.</text>
+<text x="35.00" y="126.00" font-size="21" font-weight="600" text-anchor="start" transform="rotate(0 35.00 126.00)" fill="#173351">BR1    /    ABS10</text>
+<rect x="35.00" y="145.00" width="577.00" height="326.00" rx="12" fill="#edf3f5"/>
+<rect x="71.00" y="176.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
+<text x="100.04" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 100.04 202.00)" fill="white">1  DA_B</text>
+<rect x="71.00" y="352.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
+<text x="100.04" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 100.04 378.00)" fill="white">2  DA_F</text>
+<rect x="322.68" y="352.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
+<text x="351.72" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 351.72 378.00)" fill="white">3  RECT</text>
+<rect x="322.68" y="176.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
+<text x="351.72" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 351.72 202.00)" fill="white">4  BRM</text>
+<line x1="100.04" y1="220.00" x2="100.04" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="100.04" cy="220.00" r="4.00" fill="#08765d"/>
+<circle cx="100.04" cy="352.00" r="4.00" fill="#08765d"/>
+<text x="113.04" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 113.04 291.00)" fill="#08765d">3,000 мм</text>
+<line x1="351.72" y1="220.00" x2="351.72" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="351.72" cy="220.00" r="4.00" fill="#08765d"/>
+<circle cx="351.72" cy="352.00" r="4.00" fill="#08765d"/>
+<text x="364.72" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 364.72 291.00)" fill="#08765d">3,000 мм</text>
+<text x="642.00" y="126.00" font-size="21" font-weight="600" text-anchor="start" transform="rotate(0 642.00 126.00)" fill="#173351">Q2    /    IPD95R1K2P7</text>
+<rect x="642.00" y="145.00" width="577.00" height="326.00" rx="12" fill="#edf3f5"/>
+<rect x="904.60" y="176.00" width="264.00" height="255.20" rx="3" fill="#173351"/>
+<text x="1036.60" y="307.60" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 1036.60 307.60)" fill="white">2  GND</text>
+<rect x="678.00" y="176.88" width="114.40" height="52.80" rx="3" fill="#173351"/>
+<text x="735.20" y="207.28" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 735.20 207.28)" fill="white">1  HVG</text>
+<rect x="678.00" y="377.52" width="114.40" height="52.80" rx="3" fill="#173351"/>
+<text x="735.20" y="407.92" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 735.20 407.92)" fill="white">3  HVS</text>
+<line x1="792.40" y1="203.28" x2="904.60" y2="203.28" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="792.40" cy="203.28" r="4.00" fill="#08765d"/>
+<circle cx="904.60" cy="203.28" r="4.00" fill="#08765d"/>
+<text x="804.40" y="192.28" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 804.40 192.28)" fill="#08765d">2,550 мм</text>
+<line x1="792.40" y1="403.92" x2="904.60" y2="403.92" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="792.40" cy="403.92" r="4.00" fill="#08765d"/>
+<circle cx="904.60" cy="403.92" r="4.00" fill="#08765d"/>
+<text x="804.40" y="392.92" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 804.40 392.92)" fill="#08765d">2,550 мм</text>
+<text x="71.00" y="425.00" font-size="15" font-weight="600" text-anchor="start" transform="rotate(0 71.00 425.00)" fill="#08765d">Мост MDD ABS10, расстояния по меди</text>
+<text x="35.00" y="515.00" font-size="16" font-weight="600" text-anchor="start" transform="rotate(0 35.00 515.00)" fill="#173351">Четыре зазора заданы посадочными местами. Перенос дорожек не увеличит расстояния между этими площадками.</text>
+<text x="35.00" y="544.00" font-size="15" font-weight="600" text-anchor="start" transform="rotate(0 35.00 544.00)" fill="#16625d">Требуемые пути утечки и воздушные зазоры для изделия определяются отдельно. Изображение не подтверждает стойкость к 230 В.</text>
+</svg>

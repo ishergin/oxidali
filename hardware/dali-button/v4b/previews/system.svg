@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="686" viewBox="0 0 1340 686">
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#425b76"/></marker>
+  <style>
+    text{font-family:Arial,sans-serif;font-size:17px;fill:#16364e}
+    .title{font-size:26px;font-weight:bold}
+    .head{font-weight:bold;font-size:18px}
+    .hint{font-size:15px;fill:#48637a}
+    .note{fill:#a62f21;font-weight:bold}
+    .link{stroke:#425b76;fill:none;stroke-width:2;marker-end:url(#arrow)}
+    .power{fill:#e0f3ed;stroke:#5b988a}
+    .signal{fill:#e6eff9;stroke:#6a96c0}
+    .hot{fill:#fff1df;stroke:#d38a38}
+    .test{fill:#f1edff;stroke:#8d75ac}
+  </style>
+</defs>
+<rect width="1340" height="686" fill="white"/>
+<text x="35" y="44" class="title">DB4B   /   Питание и обмен по DALI</text>
+<text x="1300" y="43" text-anchor="end" class="note">Гальванической развязки нет</text>
+<g class="link">
+  <path d="M179 171H224"/><path d="M462 171H505"/><path d="M720 171H766"/><path d="M989 171H1045"/>
+  <path d="M1110 221V260H951V300"/><path d="M105 265V352H225"/><path d="M462 352H507"/>
+  <path d="M734 352H791"/><path d="M1045 352H997"/>
+  <path d="M873 222V300"/>
+  <path d="M894 403V478"/><path d="M791 530H733"/><path d="M507 530H462"/>
+  <path d="M225 530H103V266"/>
+  <path d="M1175 403V530H997"/>
+</g>
+<text x="35" y="89" class="head">01   Вход, отключение и запас энергии</text>
+<g text-anchor="middle">
+  <rect x="34" y="121" width="145" height="144" rx="9" class="hot"/>
+  <text x="106" y="177" class="head">J1 · DA / DA</text><text x="106" y="206">Два провода</text><text x="106" y="230">без полярности</text>
+  <rect x="225" y="121" width="237" height="100" rx="9" class="hot"/>
+  <text x="344" y="149" class="head">F1 · RV1 · BR1</text><text x="344" y="176">Q2 в обратном плече</text><text x="344" y="201" class="hint">R28 1 Ом · Q3–Q5</text>
+  <rect x="506" y="121" width="214" height="100" rx="9" class="power"/>
+  <text x="613" y="149" class="head">R47 → U1 · LT3092</text><text x="613" y="176">D10 · R2 120 Ом · D2</text><text x="613" y="201" class="hint">2,085 мА в заряд</text>
+  <rect x="767" y="121" width="222" height="100" rx="9" class="power"/>
+  <text x="878" y="149" class="head">C2 · STORE</text><text x="878" y="176">U2 разрешает RUN</text><text x="878" y="201" class="hint">ADC на PA2</text>
+  <rect x="1046" y="121" width="258" height="100" rx="9" class="power"/>
+  <text x="1175" y="149" class="head">Выходные шины</text><text x="1175" y="176">U4 · 3,3 В для логики</text><text x="1175" y="201">U5 · 5 В для U6</text>
+  <rect x="225" y="301" width="237" height="102" rx="9" class="signal"/>
+  <text x="344" y="330" class="head">R38–R43 · D8</text><text x="344" y="357">Сумма напряжений</text><text x="344" y="382" class="hint">До накопителя C2</text>
+  <rect x="507" y="301" width="227" height="102" rx="9" class="signal"/>
+  <text x="620" y="330" class="head">U7 · TLV7011</text><text x="620" y="357">Сравнение с VREF</text><text x="620" y="382" class="hint">RX → PA0</text>
+  <rect x="791" y="301" width="206" height="102" rx="9" class="signal"/>
+  <text x="894" y="330" class="head">U8 · STM32L071</text><text x="894" y="357">Разбор Манчестера</text><text x="894" y="382" class="hint">TIM2 CH1 · история RX</text>
+  <rect x="1046" y="301" width="258" height="102" rx="9" class="signal"/>
+  <text x="1175" y="330" class="head">Связи с периферией</text><text x="1175" y="357">J2 · SWD     J3 · кнопки</text><text x="1175" y="382" class="hint">J4 · LED     U9 / J5 · NFC</text>
+  <rect x="791" y="479" width="206" height="102" rx="9" class="test"/>
+  <text x="894" y="508" class="head">TX · TIM2 CH2</text><text x="894" y="535">Событие и арбитраж</text><text x="894" y="560" class="hint">Сравнение с эхом</text>
+  <rect x="507" y="479" width="226" height="102" rx="9" class="test"/>
+  <text x="620" y="508" class="head">PA1 → U6</text><text x="620" y="535">Драйвер от VDRV</text><text x="620" y="560" class="hint">C37, C38, R44 → R8</text>
+  <rect x="225" y="479" width="237" height="102" rx="9" class="test"/>
+  <text x="344" y="508" class="head">Q1 · ключ TX</text><text x="344" y="535">Через BR1 и Q2</text><text x="344" y="560" class="hint">Низкий уровень шины</text>
+</g>
+<text x="225" y="278" class="head">02   Приём с обоих проводов</text>
+<text x="225" y="453" class="head">03   Передача события от кнопки</text>
+<text x="35" y="631">Пока процессор спит, TIM2 принимает фронты на PA0. Передача по PA1 требует достоверных измерений STORE и частоты.</text>
+<text x="35" y="659" class="hint">После однократной записи модели и UID через I²C телефон читает метку U9 через внешнюю антенну J5. Питание DALI не требуется.</text>
+</svg>

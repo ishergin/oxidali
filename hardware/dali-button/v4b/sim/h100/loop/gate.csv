@@ -1,0 +1,3 @@
+variant,case,before_mv,fresh_mv,waited,delta_us,same_as_reference
+H100,retry,7145,7137,1,18869,0
+H100,droop,6372,6310,1,18867,1

@@ -389,7 +389,7 @@ async fn given_discovered_rgbwaf_only_vl1(world: &mut DaliWorld) {
     bind_discovered_vl1(world);
 }
 
-// SCN-060 SCN-062 SCN-063 REG-031 SYS-211 SYS-213 SYS-241 SYS-251 SYS-252 SYS-253 RULE-031 RULE-033 RULE-036 RULE-038 COMM-110 SCN-095 SCN-097
+// SCN-060 SCN-062 SCN-063 REG-031 SYS-211 SYS-213 SYS-241 SYS-251 SYS-252 SYS-253 RULE-031 RULE-033 RULE-036 RULE-038 COMM-110 SCN-095 SCN-097 VL-104
 #[given(regex = r"^adapter 0 scene (\d+) write for short (\d+) level (\d+) is scripted$")]
 async fn given_scene_write_scripted(world: &mut DaliWorld, scene_id: u8, short: u8, level: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");

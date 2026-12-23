@@ -79,6 +79,7 @@ pub struct DaliWorld {
     pub kept_body: Vec<u8>,
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
+    pub button: Option<steps::button_steps::ButtonRig>,
     pub keypads: Vec<steps::keypad_steps::Keypad>,
     last_request_elapsed: Option<Duration>,
 }
@@ -124,6 +125,7 @@ impl DaliWorld {
             kept_body: Vec::new(),
             peer: None,
             cluster: None,
+            button: None,
             keypads: Vec::new(),
         };
         world.start_test_server();
@@ -255,7 +257,7 @@ impl DaliWorld {
         body: Option<&[u8]>,
         content_type: &str,
     ) -> TestResponse {
-        Self::send_http_request_with_headers(port, method, path, body, content_type, "")
+        Self::send_http_request_with_headers(port, method, path, body, content_type, "127.0.0.1", "")
     }
 
     fn send_http_request_with_headers(
@@ -264,6 +266,7 @@ impl DaliWorld {
         path: &str,
         body: Option<&[u8]>,
         content_type: &str,
+        host: &str,
         extra_headers: &str,
     ) -> TestResponse {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("tcp connect");
@@ -273,7 +276,7 @@ impl DaliWorld {
         let req = if content_length > 0 {
             format!(
                 "{method} {path} HTTP/1.1\r\n\
-                 Host: 127.0.0.1\r\n\
+                 Host: {host}\r\n\
                  {extra_headers}\
                  Content-Type: {content_type}\r\n\
                  Content-Length: {content_length}\r\n\
@@ -282,7 +285,7 @@ impl DaliWorld {
         } else {
             format!(
                 "{method} {path} HTTP/1.1\r\n\
-                 Host: 127.0.0.1\r\n\
+                 Host: {host}\r\n\
                  {extra_headers}\
                  Connection: close\r\n\r\n"
             )
@@ -303,6 +306,7 @@ impl DaliWorld {
             path,
             body,
             "application/json",
+            "127.0.0.1",
             &origin_header,
         );
         self.last_response = Some(response);

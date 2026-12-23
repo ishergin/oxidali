@@ -1,0 +1,5 @@
+PASS capture, noise rejection, four simultaneous keys, busy peer, two simultaneous masters, collision recovery, 16- and 24-bit frames at 332 us half bits during arming, recovery and the recharge wait, echo fault, power, timer wrap, event-driven capture history and the compare-driven transmit plan
+PASS Part 103 commissioning, guarded send-twice, addressing and Part 301 configuration
+PASS received Part 103 query/reply timing, zero vs silence, commissioning and button wire delivery, power fail-closed
+NFC provisioning, Type 5 readback, RF arbitration and recovery passed
+NFC STM32 I2C1 register sequencing passed

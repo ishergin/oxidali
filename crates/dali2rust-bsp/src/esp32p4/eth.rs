@@ -153,6 +153,16 @@ impl NetworkLink for EthLink {
         }
     }
 
+    fn ipv4(&self) -> Option<[u8; 4]> {
+        let mut info = sys::esp_netif_ip_info_t::default();
+        // SAFETY: `info` is a live, correctly typed out-parameter.
+        let err = unsafe { sys::esp_netif_get_ip_info(self.netif, &mut info) };
+        if err != sys::ESP_OK || info.ip.addr == 0 {
+            return None;
+        }
+        Some(info.ip.addr.to_le_bytes())
+    }
+
     fn hardware_address(&self) -> Option<[u8; 6]> {
         Some(self.mac)
     }
@@ -210,16 +220,6 @@ impl EthLink {
             sys::esp_eth_ioctl(self.handle, cmd, &mut out as *mut u32 as *mut c_void)
         };
         (err == sys::ESP_OK).then_some(out)
-    }
-
-    fn ipv4(&self) -> Option<[u8; 4]> {
-        let mut info = sys::esp_netif_ip_info_t::default();
-        // SAFETY: `info` is a live, correctly typed out-parameter.
-        let err = unsafe { sys::esp_netif_get_ip_info(self.netif, &mut info) };
-        if err != sys::ESP_OK || info.ip.addr == 0 {
-            return None;
-        }
-        Some(info.ip.addr.to_le_bytes())
     }
 }
 

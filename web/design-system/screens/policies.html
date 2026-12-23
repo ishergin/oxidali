@@ -202,7 +202,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <span class="spacer"></span>
     <span class="btnbar">
       <button class="btn">Discard</button>
-      <button class="btn primary">Apply</button>
+      <button class="btn primary">Apply (1)</button>
     </span>
   </div>
   <p class="sub">What a luminaire does when the bus falls silent or mains returns. These are the gear&rsquo;s own NVM variables, not settings of ours.</p>
@@ -286,8 +286,25 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
   </div>
 
-  <p class="warnbar">Unsaved changes. Apply them first: the write below sends what is stored, not what is on screen.</p>
+  <p class="warnbar">Save your changes before using Apply to all. Each write uses the saved policy.</p>
 
+  <div class="state-label"><span>A save merges pending exceptions into the current list</span><span class="ln"></span></div>
+  <div class="head">
+    <h1>Policies</h1>
+    <span class="spacer"></span>
+    <button class="btn" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+  </div>
+  <div class="state-label"><span>Writing the saved policy — new edits stay in the draft for the next write</span><span class="ln"></span></div>
+  <div class="panel">
+    <h2>Write it to the installation</h2>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl"><div class="n">Every known device</div></div>
+        <div class="ctl"><button class="btn" disabled>Writing to devices…</button></div>
+      </div>
+    </div>
+  </div>
 </div>
 </body>
 </html>

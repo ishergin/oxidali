@@ -1,0 +1,32 @@
+{
+  "decision": "HOLD",
+  "recovery_60s": 2,
+  "board": "fdf944c69ac639e6fa084e01b1fed479e3fe4b219d9f3f9036c5f3b97eec89f4",
+  "netlist": "f9f1a2cbbe7997047d2d1b5dcca61b469d1774c05a3f3aef16e56e36f9bd3e35",
+  "binary": "f6bf6e2c10dbd01ede1b14d31788c84a056a6ca30e89b8b123a88825ec07bd82",
+  "raw_checks": 415,
+  "raw_failed": 23,
+  "rows": {
+    "results": 953,
+    "tx_guard": 60,
+    "tx_timer": 32,
+    "receiver_margin": 144,
+    "rx_sweep": 432,
+    "hotplug_guard": 168,
+    "contact_phase": 108,
+    "plug_edges": 107,
+    "low_contact": 27,
+    "schedule": 50,
+    "active": 12,
+    "start": 72,
+    "edge": 11,
+    "compensated": 72,
+    "uncompensated": 36,
+    "stream": 24,
+    "gaps": 11,
+    "minute": 4,
+    "reply_phases": 16,
+    "boot": 24,
+    "discharge": 8
+  }
+}

@@ -1,0 +1,765 @@
+use std::collections::BTreeMap;
+
+use cucumber::{given, then, when};
+use dali2rust_button_sim::bus::Bus;
+use dali2rust_button_sim::controller::Answer;
+use dali2rust_button_sim::image::{Image, FACTORY_KEY, STRANGER_KEY};
+use dali2rust_button_sim::line::{Heard, Speaker};
+use dali2rust_button_sim::phone::Outcome;
+
+use crate::DaliWorld;
+
+const MILLISECOND: u64 = 1_000;
+pub(super) const SECOND: u64 = 1_000 * MILLISECOND;
+// IEC 62386-101 Table 22
+const TRANSACTION_GAP: std::ops::RangeInclusive<u64> = 13_500..=14_700;
+const FORWARD_16: u8 = 16;
+const START: u64 = SECOND;
+const REST: u64 = SECOND;
+const KEYS: usize = 4;
+const BLINK_SAMPLE: u64 = 100 * MILLISECOND;
+const BLINK_SAMPLES: usize = 20;
+const FACTORY_VERSION: [u8; 2] = [1, 0];
+const IMAGE_PAGES: usize = 4;
+
+const DEVICE: u8 = 0xFE;
+const UNADDRESSED: u8 = 0xFD;
+const SETTINGS_BANK: u8 = 2;
+const SETTINGS_AT: u8 = 0x10;
+const FLAGS_AT: u8 = 0x11;
+const LEVEL_CHECK_AT: u8 = 0x14;
+const ACTIONS_AT: u8 = 0x18;
+const COMMIT_AT: u8 = 0x08;
+const COMMIT: u8 = 0xA5;
+pub(super) const GESTURES: u8 = 9;
+const ACTION_BYTES: u8 = 3;
+pub(super) const SHORT: u8 = 2;
+const LONG_START: u8 = 4;
+const LONG_REPEAT: u8 = 5;
+pub(super) const GROUP_TARGET: u8 = 0x40;
+pub(super) const TOGGLE: u8 = 6;
+const DIM_ALTERNATE: u8 = 9;
+const DIM_UP: u8 = 7;
+const DIM_DOWN: u8 = 8;
+const CLOCKWISE: u8 = 0;
+const COUNTER_CLOCKWISE: u8 = 1;
+const EVERY: u8 = 0x7F;
+const LAMP_FRAME_TEXT: usize = 5;
+const SET_EVENT_FILTER: u8 = 0x68;
+const SET_DOUBLE_TIMER: u8 = 0x01;
+const DEFAULT_FILTER: u8 = 0b1111_0100;
+const DOUBLE_FILTER: u8 = 0b1000;
+const DOUBLE_UNIT_MS: u64 = 20;
+const ENCODER_PATTERN: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
+
+#[derive(Debug)]
+pub struct ButtonRig {
+    pub(super) bus: Bus,
+    addresses: BTreeMap<u8, usize>,
+    supervision: Option<u64>,
+    supervised_at: u64,
+    checked: usize,
+    answer: Answer,
+    reading: (u8, Vec<Answer>),
+    written: Vec<Answer>,
+    pub(super) firmware: Image,
+    pub(super) key: &'static [u8],
+    faults: Vec<usize>,
+    pub(super) told: Option<Outcome>,
+    pub(super) unanswered: Option<usize>,
+}
+
+impl ButtonRig {
+    fn new() -> Self {
+        Self {
+            bus: Bus::default(),
+            addresses: BTreeMap::new(),
+            supervision: None,
+            supervised_at: 0,
+            checked: 0,
+            answer: Answer::None,
+            reading: (0, Vec::new()),
+            written: Vec::new(),
+            firmware: Image::new([2, 0], IMAGE_PAGES, true),
+            key: FACTORY_KEY,
+            faults: Vec::new(),
+            told: None,
+            unanswered: None,
+        }
+    }
+
+    fn add_button(&mut self) -> usize {
+        let index = self.bus.add_button(&Image::new(FACTORY_VERSION, IMAGE_PAGES, true));
+        self.bus.run_for(START);
+        index
+    }
+
+    pub(super) fn at(&self, address: u8) -> usize {
+        *self.addresses.get(&address).expect("a button with this address")
+    }
+
+    pub(super) fn run(&mut self, duration: u64) {
+        let end = self.bus.now + duration;
+        while let Some(due) = self.supervision.map(|period| self.supervised_at + period).filter(|due| *due <= end) {
+            self.bus.run_until(due);
+            self.supervised_at = due;
+            for address in self.addresses.keys().copied().collect::<Vec<_>>() {
+                self.bus.device_query(address, 0x30);
+            }
+        }
+        self.bus.run_until(end);
+    }
+
+    fn press(&mut self, buttons: &[u8], key: u8, duration: u64) {
+        for pressed in [1 << (key - 1), 0] {
+            for index in buttons.iter().map(|address| self.at(*address)).collect::<Vec<_>>() {
+                let now = self.bus.now;
+                self.bus.buttons[index].set_keys(pressed, now);
+            }
+            self.run(if pressed == 0 { REST } else { duration });
+        }
+    }
+
+    fn configure(&mut self, address: u8, instance: u8, opcode: u8, value: u8) {
+        self.bus.set_dtr(0, value);
+        self.bus.command_twice([address << 1 | 1, instance, opcode]);
+    }
+
+    fn write_settings(&mut self, address: u8, at: u8, bytes: &[u8]) {
+        self.bus.unlock_bank(address, SETTINGS_BANK);
+        self.written = self.bus.write_bank(address, SETTINGS_BANK, at, bytes);
+    }
+
+    fn commit_settings(&mut self, address: u8) {
+        self.write_settings(address, COMMIT_AT, &[COMMIT]);
+        self.bus.run_for(REST);
+    }
+
+    fn map_action(&mut self, address: u8, key: u8, gesture: u8, action: [u8; 3]) {
+        let at = ACTIONS_AT + ((key - 1) * GESTURES + gesture) * ACTION_BYTES;
+        self.write_settings(address, at, &action);
+    }
+
+    fn lose_power(&mut self, duration: u64) {
+        self.bus.set_power(false);
+        self.bus.run_for(duration);
+        self.bus.set_power(true);
+        self.bus.run_for(START);
+    }
+
+    fn press_without_power(&mut self, address: u8, key: u8, duration: u64) {
+        let index = self.at(address);
+        self.bus.set_power(false);
+        for pressed in [0, 1 << (key - 1), 0] {
+            let now = self.bus.now;
+            self.bus.buttons[index].set_keys(pressed, now);
+            self.bus.run_for(duration);
+        }
+        self.bus.set_power(true);
+        self.bus.run_for(START);
+        self.run(REST);
+    }
+
+    fn transfer_until(&mut self, address: u8, last: usize) {
+        assert_ne!(self.bus.start_transfer(address), Answer::None, "the transfer starts");
+        for (number, block) in self.firmware.package(self.key).iter().enumerate().take(last + 1) {
+            assert!(self.bus.send_block(number, block));
+        }
+        assert!(self.bus.transfer_runs());
+    }
+
+    fn button_frames(&self) -> Vec<String> {
+        let by_button = |speakers: &[Speaker]| speakers.iter().any(|speaker| matches!(speaker, Speaker::Button(_)));
+        let heard = self.bus.heard[self.checked..].iter();
+        heard
+            .filter(|heard| by_button(&heard.speakers))
+            .filter_map(|heard| heard.frame)
+            .filter(|&(_, bits)| bits != 8)
+            .map(|(data, bits)| hex(&data.to_be_bytes()[4 - usize::from(bits) / 8..]))
+            .collect()
+    }
+
+    fn take_button_frames(&mut self) -> Vec<String> {
+        let frames = self.button_frames();
+        self.checked = self.bus.heard.len();
+        frames
+    }
+
+    fn transfer(&mut self, address: u8, damaged: Option<usize>) {
+        assert_ne!(self.bus.start_transfer(address), Answer::None, "the transfer starts");
+        self.faults.clear();
+        for (number, mut block) in self.firmware.package(self.key).into_iter().enumerate() {
+            if damaged == Some(number) {
+                block[20] ^= 0x10;
+            }
+            if !self.bus.send_block(number, &block) {
+                self.faults.push(number);
+            }
+        }
+        if damaged.is_none() {
+            assert_eq!(self.bus.finish_transfer(), Answer::None, "the transfer is complete");
+        }
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(" ")
+}
+
+fn bytes(text: &str) -> Vec<u8> {
+    text.split_whitespace().map(|byte| u8::from_str_radix(byte, 16).expect("hex")).collect()
+}
+
+fn numbers(text: &str) -> Vec<u8> {
+    text.split([',', ' ']).filter(|part| !part.is_empty()).map(|part| part.parse().expect("a number")).collect()
+}
+
+fn frames(text: &str) -> Vec<String> {
+    text.split(',').map(|frame| frame.trim().to_string()).filter(|frame| !frame.is_empty()).collect()
+}
+
+fn location(text: &str) -> u8 {
+    u8::from_str_radix(text, 16).expect("hex")
+}
+
+pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
+    world.button.as_mut().expect("the scenario sets up a button bus")
+}
+
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067
+#[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
+async fn buttons_at(world: &mut DaliWorld, addresses: String) {
+    let mut rig = ButtonRig::new();
+    for address in numbers(&addresses) {
+        let index = rig.add_button();
+        rig.bus.set_dtr(0, address);
+        rig.bus.command_twice([UNADDRESSED, DEVICE, 0x14]);
+        rig.addresses.insert(address, index);
+    }
+    rig.checked = rig.bus.heard.len();
+    world.button = Some(rig);
+}
+
+// BTN-010 BTN-013
+#[given(regex = r"^a DALI bus with (\d+) buttons without addresses$")]
+async fn new_buttons(world: &mut DaliWorld, count: usize) {
+    let mut rig = ButtonRig::new();
+    for _ in 0..count {
+        rig.add_button();
+    }
+    world.button = Some(rig);
+}
+
+// BTN-010 BTN-013
+#[when(regex = r"^the controller commissions control devices from address (\d+)$")]
+async fn commission(world: &mut DaliWorld, first: u8) {
+    rig(world).bus.commission(first);
+}
+
+// BTN-010 BTN-013 BTN-054
+#[then(regex = r#"^buttons hold the addresses "([^"]+)"$"#)]
+async fn hold_addresses(world: &mut DaliWorld, addresses: String) {
+    let rig = rig(world);
+    let present = |address: &u8| rig.bus.device_query(*address, 0x30) != Answer::None;
+    let found: Vec<u8> = (0..64).filter(present).collect();
+    assert_eq!(found, numbers(&addresses));
+    assert_eq!(found.len(), rig.bus.buttons.len(), "one address per button");
+}
+
+// BTN-013 BTN-014 BTN-015 BTN-033 BTN-063
+#[when(regex = r"^the bus loses power for (\d+) (seconds|ms)$")]
+async fn power_loss(world: &mut DaliWorld, amount: u64, unit: String) {
+    let unit = if unit == "ms" { MILLISECOND } else { SECOND };
+    let rig = rig(world);
+    rig.bus.run_for(REST);
+    rig.lose_power(amount * unit);
+}
+
+// BTN-055
+#[when(regex = r"^the bus loses power for (\d+) seconds after block (\d+) reached button (\d+)$")]
+async fn power_loss_in_transfer(world: &mut DaliWorld, seconds: u64, last: usize, address: u8) {
+    let rig = rig(world);
+    rig.transfer_until(address, last);
+    rig.lose_power(seconds * SECOND);
+    assert!(!rig.bus.transfer_runs(), "a power cycle ends the transfer");
+}
+
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-020
+#[given(regex = r"^a controller queries every button each (\d+) seconds$")]
+async fn supervise(world: &mut DaliWorld, seconds: u64) {
+    let rig = rig(world);
+    rig.supervision = Some(seconds * SECOND);
+    rig.supervised_at = rig.bus.now;
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-060 BTN-061
+#[given(regex = r"^the controller falls silent for (\d+) seconds$")]
+#[when(regex = r"^the controller falls silent for (\d+) seconds$")]
+async fn controller_silent(world: &mut DaliWorld, seconds: u64) {
+    let rig = rig(world);
+    rig.supervision = None;
+    rig.run(seconds * SECOND);
+}
+
+// BTN-015 BTN-020 BTN-043 BTN-053 BTN-057 BTN-063
+#[when(regex = r"^(\d+) seconds pass$")]
+async fn time_passes(world: &mut DaliWorld, seconds: u64) {
+    rig(world).run(seconds * SECOND);
+}
+
+// BTN-021
+#[when(regex = r"^the controller queries button (\d+) once$")]
+async fn query_once(world: &mut DaliWorld, address: u8) {
+    rig(world).bus.device_query(address, 0x30);
+}
+
+// BTN-001 BTN-002 BTN-003 BTN-005 BTN-007 BTN-008 BTN-009 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-027 BTN-028 BTN-060 BTN-061
+#[when(regex = r"^key (\d) of button (\d+) is held for (\d+) ms$")]
+async fn hold_key(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
+    rig(world).press(&[address], key, duration * MILLISECOND);
+}
+
+// BTN-009
+#[when(regex = r"^key (\d) of button (\d+) is held for (\d+) ms while the bus is without power$")]
+async fn hold_without_power(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
+    rig(world).press_without_power(address, key, duration * MILLISECOND);
+}
+
+// BTN-004
+#[when(regex = r"^key (\d) of buttons (\d+) and (\d+) is held for (\d+) ms$")]
+async fn hold_two(world: &mut DaliWorld, key: u8, one: u8, two: u8, duration: u64) {
+    rig(world).press(&[one, two], key, duration * MILLISECOND);
+}
+
+// BTN-025
+#[when(regex = r"^key (\d) of buttons (\d+) and (\d+) is held for (\d+) ms, the second (\d+) ms later$")]
+async fn hold_staggered(world: &mut DaliWorld, key: u8, one: u8, two: u8, duration: u64, delay: u64) {
+    let rig = rig(world);
+    for (pressed, rest) in [(1 << (key - 1), duration * MILLISECOND), (0, REST)] {
+        for (address, pause) in [(one, delay * MILLISECOND), (two, 0)] {
+            let (index, now) = (rig.at(address), rig.bus.now);
+            rig.bus.buttons[index].set_keys(pressed, now);
+            rig.run(pause);
+        }
+        rig.run(rest);
+    }
+}
+
+// BTN-008
+#[given(regex = r"^key (\d) of button (\d+) reports double presses within (\d+) ms$")]
+async fn double_time(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
+    let rig = rig(world);
+    rig.configure(address, key - 1, SET_EVENT_FILTER, DEFAULT_FILTER | DOUBLE_FILTER);
+    rig.configure(address, key - 1, SET_DOUBLE_TIMER, (duration / DOUBLE_UNIT_MS) as u8);
+}
+
+// BTN-008
+#[when(regex = r"^key (\d) of button (\d+) is pressed twice (\d+) ms apart$")]
+async fn press_twice(world: &mut DaliWorld, key: u8, address: u8, apart: u64) {
+    let rig = rig(world);
+    let index = rig.at(address);
+    let (down, pause) = (1 << (key - 1), apart * MILLISECOND);
+    for (pressed, duration) in [(down, pause), (0, pause), (down, pause), (0, REST)] {
+        let now = rig.bus.now;
+        rig.bus.buttons[index].set_keys(pressed, now);
+        rig.run(duration);
+    }
+}
+
+// BTN-026
+#[given(regex = r"^the encoder of button (\d+) dims group (\d+)$")]
+async fn encoder_dims(world: &mut DaliWorld, address: u8, group: u8) {
+    let rig = rig(world);
+    for (turn, verb) in [(CLOCKWISE, DIM_UP), (COUNTER_CLOCKWISE, DIM_DOWN)] {
+        rig.map_action(address, 1, turn, [GROUP_TARGET + group, verb, 0]);
+    }
+    rig.commit_settings(address);
+}
+
+// BTN-006 BTN-026
+#[when(regex = r"^the encoder of button (\d+) turns (\d+) detents clockwise within (\d+) ms$")]
+async fn turn(world: &mut DaliWorld, address: u8, detents: usize, duration: u64) {
+    let rig = rig(world);
+    let index = rig.at(address);
+    let steps = detents * ENCODER_PATTERN.len();
+    for contacts in ENCODER_PATTERN.iter().cycle().take(steps) {
+        let now = rig.bus.now;
+        rig.bus.buttons[index].set_keys(*contacts, now);
+        rig.run(duration * MILLISECOND / steps as u64);
+    }
+    rig.run(REST);
+}
+
+// BTN-001 BTN-002 BTN-003 BTN-005 BTN-008 BTN-009 BTN-015 BTN-020 BTN-021 BTN-022 BTN-024 BTN-060 BTN-061
+#[then(regex = r#"^the buttons send exactly "([^"]+)"$"#)]
+async fn send_exactly(world: &mut DaliWorld, expected: String) {
+    assert_eq!(rig(world).take_button_frames(), frames(&expected));
+}
+
+// BTN-005 BTN-009 BTN-020 BTN-027
+#[then("the buttons send nothing")]
+async fn send_nothing(world: &mut DaliWorld) {
+    assert_eq!(rig(world).take_button_frames(), Vec::<String>::new());
+}
+
+// BTN-007
+#[then(regex = r#"^the buttons send at the end "([^"]+)"$"#)]
+async fn send_last(world: &mut DaliWorld, expected: String) {
+    let (sent, expected) = (rig(world).take_button_frames(), frames(&expected));
+    assert!(sent.ends_with(&expected), "{sent:?}");
+}
+
+// BTN-025 BTN-026
+#[then(regex = r#"^the lamp commands from the buttons are "([^"]+)"$"#)]
+async fn lamp_commands(world: &mut DaliWorld, expected: String) {
+    let mut sent = rig(world).take_button_frames();
+    sent.retain(|frame| frame.len() == LAMP_FRAME_TEXT);
+    assert_eq!(sent, frames(&expected));
+}
+
+// BTN-028
+#[then(regex = r#"^the button sends "([^"]+)" as a transaction with "([^"]+)"$"#)]
+async fn one_transaction(world: &mut DaliWorld, last: String, first: String) {
+    let heard = &rig(world).bus.heard;
+    let is = |expected: &str| {
+        let data = u32::from_str_radix(&expected.replace(' ', ""), 16).expect("hexadecimal bytes");
+        move |frame: &&Heard| frame.frame == Some((data, FORWARD_16))
+    };
+    let query = heard.iter().find(is(&first)).expect("the first frame");
+    let command = heard.iter().find(is(&last)).expect("the last frame");
+    let gap = command.start - query.end;
+    assert!(TRANSACTION_GAP.contains(&gap), "{gap} us");
+}
+
+// BTN-004
+#[then(regex = r#"^the buttons send in any order "([^"]+)"$"#)]
+async fn send_unordered(world: &mut DaliWorld, expected: String) {
+    let (mut sent, mut expected) = (rig(world).take_button_frames(), frames(&expected));
+    sent.sort();
+    expected.sort();
+    assert_eq!(sent, expected);
+}
+
+// BTN-023
+#[then(regex = r#"^the buttons send the lamp command "([^"]+)"$"#)]
+async fn send_command(world: &mut DaliWorld, expected: String) {
+    let sent = rig(world).take_button_frames();
+    assert!(sent.contains(&expected), "{sent:?}");
+}
+
+// BTN-006
+#[then(regex = r#"^the last frame from the buttons is "([^"]+)"$"#)]
+async fn last_frame(world: &mut DaliWorld, expected: String) {
+    assert_eq!(rig(world).button_frames().last(), Some(&expected));
+}
+
+// BTN-006
+#[then(regex = r"^at most (\d+) frames came from the buttons$")]
+async fn at_most(world: &mut DaliWorld, limit: usize) {
+    let sent = rig(world).button_frames();
+    assert!(sent.len() <= limit, "{sent:?}");
+}
+
+// BTN-002
+#[given(regex = r"^button (\d+) belongs to device group (\d+) and its key (\d) to instance group (\d+)$")]
+async fn groups(world: &mut DaliWorld, address: u8, device_group: u8, key: u8, instance_group: u8) {
+    let rig = rig(world);
+    rig.bus.set_dtr(1, 1 << device_group);
+    rig.bus.set_dtr(2, 0);
+    rig.bus.command_twice([address << 1 | 1, DEVICE, 0x19]);
+    rig.configure(address, key - 1, 0x64, instance_group);
+}
+
+// BTN-040
+#[given(regex = r"^key (\d) of button (\d+) has primary instance group (\d+)$")]
+async fn primary_group(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
+    rig(world).configure(address, key - 1, 0x64, group);
+}
+
+// BTN-002 BTN-004 BTN-011
+#[given(regex = r"^key (\d) of button (\d+) uses event scheme (\d)$")]
+async fn event_scheme(world: &mut DaliWorld, key: u8, address: u8, scheme: u8) {
+    rig(world).configure(address, key - 1, 0x67, scheme);
+}
+
+// BTN-005 BTN-011 BTN-013 BTN-014 BTN-015 BTN-024 BTN-027 BTN-040 BTN-041 BTN-042 BTN-043
+#[when(regex = r#"^the controller sends "([^"]+)"( twice)?$"#)]
+async fn controller_sends(world: &mut DaliWorld, frame: String, twice: String) {
+    let rig = rig(world);
+    let frame = bytes(&frame).try_into().expect("three bytes");
+    rig.answer = if twice.is_empty() { rig.bus.command(frame) } else { rig.bus.command_twice(frame) };
+}
+
+// BTN-011
+#[then("the answer is a violation")]
+async fn answer_violation(world: &mut DaliWorld) {
+    assert_eq!(rig(world).answer, Answer::Violation);
+}
+
+// BTN-014
+#[then(regex = r#"^the answer is "([0-9A-F]{2})"$"#)]
+async fn answer_byte(world: &mut DaliWorld, expected: String) {
+    assert_eq!(rig(world).answer, Answer::Byte(location(&expected)));
+}
+
+// BTN-042
+#[then("there is no answer")]
+async fn no_answer(world: &mut DaliWorld) {
+    assert_eq!(rig(world).answer, Answer::None);
+}
+
+// BTN-012 BTN-067
+#[when(regex = r"^the controller reads (\d+) bytes of memory bank (\d+) of button (\d+) from location (\d+)$")]
+async fn read_bank(world: &mut DaliWorld, count: usize, bank: u8, address: u8, from: u8) {
+    let rig = rig(world);
+    rig.reading = (from, rig.bus.read_bank(address, bank, from, count));
+}
+
+// BTN-067
+#[then(regex = r"^button (\d+) answers the same reading of memory bank (\d+) with other bytes$")]
+async fn reading_differs(world: &mut DaliWorld, address: u8, bank: u8) {
+    let rig = rig(world);
+    let (from, reading) = rig.reading.clone();
+    let other = rig.bus.read_bank(address, bank, from, reading.len());
+    assert!(other.iter().all(|answer| matches!(answer, Answer::Byte(_))), "{other:?}");
+    assert_ne!(other, reading);
+}
+
+// BTN-012 BTN-067
+#[then(regex = r"^byte 0x([0-9A-F]+) of the reading is 0x([0-9A-F]+)$")]
+async fn byte_read(world: &mut DaliWorld, at: String, expected: String) {
+    let (from, reading) = &rig(world).reading;
+    assert_eq!(reading[usize::from(location(&at) - from)], Answer::Byte(location(&expected)));
+}
+
+// BTN-030 BTN-031 BTN-033 BTN-063
+#[when(regex = r#"^the controller writes "([^"]+)" to location 0x([0-9A-F]+) of memory bank 2 of button (\d+)$"#)]
+async fn write_bank(world: &mut DaliWorld, values: String, at: String, address: u8) {
+    let rig = rig(world);
+    rig.write_settings(address, location(&at), &bytes(&values));
+    assert_eq!(rig.written, bytes(&values).into_iter().map(Answer::Byte).collect::<Vec<_>>());
+}
+
+// BTN-032
+#[when(regex = r#"^the controller writes "([^"]+)" to location 0x([0-9A-F]+) of locked memory bank 2 of button (\d+)$"#)]
+async fn write_locked(world: &mut DaliWorld, values: String, at: String, address: u8) {
+    let rig = rig(world);
+    rig.written = rig.bus.write_bank(address, SETTINGS_BANK, location(&at), &bytes(&values));
+}
+
+// BTN-032
+#[then("the write is not acknowledged")]
+async fn write_refused(world: &mut DaliWorld) {
+    assert!(rig(world).written.iter().all(|answer| *answer == Answer::None));
+}
+
+// BTN-030 BTN-031 BTN-033 BTN-063
+#[when(regex = r"^the controller commits memory bank 2 of button (\d+)$")]
+async fn commit(world: &mut DaliWorld, address: u8) {
+    rig(world).commit_settings(address);
+}
+
+// BTN-030 BTN-031
+#[then(regex = r#"^the commit of button (\d+) reads "([^"]+)"$"#)]
+async fn commit_reads(world: &mut DaliWorld, address: u8, expected: String) {
+    let read = rig(world).bus.read_bank(address, SETTINGS_BANK, COMMIT_AT, 1);
+    assert_eq!(read, [Answer::Byte(location(&expected))]);
+}
+
+// BTN-030 BTN-031 BTN-033 BTN-062 BTN-063
+#[then(regex = r"^button (\d+) has (\d) instances$")]
+async fn instances(world: &mut DaliWorld, address: u8, count: u8) {
+    assert_eq!(rig(world).bus.device_query(address, 0x35), Answer::Byte(count));
+}
+
+// BTN-006 BTN-026
+#[given(regex = r"^button (\d+) is configured with port mode (\d)$")]
+async fn port_mode(world: &mut DaliWorld, address: u8, mode: u8) {
+    let rig = rig(world);
+    rig.write_settings(address, SETTINGS_AT, &[mode]);
+    rig.commit_settings(address);
+}
+
+// BTN-040 BTN-041 BTN-042 BTN-043
+#[given(regex = r"^button (\d+) has indicators fitted$")]
+async fn indicators(world: &mut DaliWorld, address: u8) {
+    let rig = rig(world);
+    rig.write_settings(address, FLAGS_AT, &[1]);
+    rig.commit_settings(address);
+}
+
+// BTN-041
+#[given(regex = r"^the stored supply of button (\d+) is (\d+) mV$")]
+async fn stored_supply(world: &mut DaliWorld, address: u8, millivolts: u16) {
+    let rig = rig(world);
+    let index = rig.at(address);
+    rig.bus.buttons[index].supply_mv = millivolts;
+    rig.run(REST);
+}
+
+// BTN-040 BTN-041
+#[then(regex = r#"^the lit indicators of button (\d+) are "([^"]*)"$"#)]
+async fn lit(world: &mut DaliWorld, address: u8, expected: String) {
+    let rig = rig(world);
+    rig.run(REST);
+    let index = rig.at(address);
+    let lights = rig.bus.buttons[index].lights();
+    let lit: Vec<u8> = (1..).zip(lights).filter(|(_, duty)| *duty > 0).map(|(key, _)| key).collect();
+    assert_eq!(lit, numbers(&expected));
+}
+
+// BTN-043
+#[then(regex = r"^(no|every) indicator of button (\d+) blinks$")]
+async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
+    let expected = if quantity == "every" { vec![true, false] } else { vec![false] };
+    let rig = rig(world);
+    let index = rig.at(address);
+    let mut seen = [const { Vec::new() }; KEYS];
+    for _ in 0..BLINK_SAMPLES {
+        rig.run(BLINK_SAMPLE);
+        for (states, duty) in seen.iter_mut().zip(rig.bus.buttons[index].lights()) {
+            states.push(duty > 0);
+        }
+    }
+    for states in &mut seen {
+        states.sort_by(|a, b| b.cmp(a));
+        states.dedup();
+        assert_eq!(*states, expected);
+    }
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
+#[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
+async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
+    let rig = rig(world);
+    rig.bus.add_lamps(&[one, two]);
+    for lamp in [one, two] {
+        rig.bus.send_twice(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x60 + group]), 16);
+        rig.bus.send(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x00]), 16);
+    }
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
+#[given(regex = r"^key (\d) of button (\d+) toggles group (\d+) with a level check$")]
+async fn toggles(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
+    let rig = rig(world);
+    rig.map_action(address, key, SHORT, [GROUP_TARGET + group, TOGGLE, 0]);
+    rig.write_settings(address, LEVEL_CHECK_AT, &[1 << (key - 1)]);
+    rig.commit_settings(address);
+}
+
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028
+#[given(regex = r"^key (\d) of button (\d+) dims group (\d+) in alternating directions$")]
+async fn dims(world: &mut DaliWorld, key: u8, address: u8, group: u8) {
+    let rig = rig(world);
+    for gesture in [LONG_START, LONG_REPEAT] {
+        rig.map_action(address, key, gesture, [GROUP_TARGET + group, DIM_ALTERNATE, 0]);
+    }
+    rig.commit_settings(address);
+}
+
+// BTN-022 BTN-023 BTN-025
+#[given(regex = r"^lamps (\d+) and (\d+) are on$")]
+async fn lamps_on(world: &mut DaliWorld, one: u8, two: u8) {
+    let rig = rig(world);
+    for lamp in [one, two] {
+        rig.bus.send(u32::from_be_bytes([0, 0, lamp << 1 | 1, 0x05]), 16);
+        assert!(rig.bus.lamp(lamp).lamp_on());
+    }
+}
+
+// BTN-022 BTN-023 BTN-025
+#[then(regex = r"^lamps (\d+) and (\d+) are (on|off)$")]
+async fn lamps_are(world: &mut DaliWorld, one: u8, two: u8, state: String) {
+    for lamp in [one, two] {
+        assert_eq!(rig(world).bus.lamp(lamp).lamp_on(), state == "on", "lamp {lamp}");
+    }
+}
+
+// BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-064 BTN-065 BTN-066
+#[given(regex = r#"^firmware "(\d+)\.(\d+)" signed for the button$"#)]
+async fn firmware(world: &mut DaliWorld, major: u8, minor: u8) {
+    let rig = rig(world);
+    rig.firmware = Image::new([major, minor], IMAGE_PAGES, true);
+    rig.key = FACTORY_KEY;
+}
+
+// BTN-052 BTN-065
+#[given("the firmware is signed by a stranger")]
+async fn foreign_signature(world: &mut DaliWorld) {
+    rig(world).key = STRANGER_KEY;
+}
+
+// BTN-053
+#[given("the firmware never confirms itself")]
+async fn hanging_firmware(world: &mut DaliWorld) {
+    rig(world).firmware = Image::new([2, 0], IMAGE_PAGES, false);
+}
+
+// BTN-050 BTN-052 BTN-053 BTN-055 BTN-057
+#[when(regex = r"^the controller transfers the firmware to button (\d+)$")]
+async fn transfer(world: &mut DaliWorld, address: u8) {
+    rig(world).transfer(address, None);
+}
+
+// BTN-056
+#[when("the controller transfers the firmware to every button")]
+async fn transfer_all(world: &mut DaliWorld) {
+    rig(world).transfer(EVERY, None);
+}
+
+// BTN-056
+#[when("the controller restarts every button")]
+async fn restart_all(world: &mut DaliWorld) {
+    rig(world).bus.restart_firmware(EVERY);
+}
+
+// BTN-051
+#[when(regex = r"^the controller transfers the firmware to button (\d+) with block (\d+) damaged$")]
+async fn transfer_damaged(world: &mut DaliWorld, address: u8, block: usize) {
+    rig(world).transfer(address, Some(block));
+}
+
+// BTN-050 BTN-056
+#[then("every block is accepted")]
+async fn all_accepted(world: &mut DaliWorld) {
+    assert_eq!(rig(world).faults, Vec::<usize>::new());
+}
+
+// BTN-051
+#[then(regex = r"^block (\d+) is reported faulty$")]
+async fn one_faulty(world: &mut DaliWorld, block: usize) {
+    assert_eq!(rig(world).faults, [block]);
+}
+
+// BTN-051
+#[when(regex = r"^the controller sends block (\d+) again and finishes$")]
+async fn resend(world: &mut DaliWorld, block: usize) {
+    let rig = rig(world);
+    let blocks = rig.firmware.package(rig.key);
+    assert_eq!(rig.bus.finish_transfer(), Answer::Byte(0xFF), "a block is missing");
+    assert!(rig.bus.send_block(block, &blocks[block]));
+    assert_eq!(rig.bus.finish_transfer(), Answer::None);
+}
+
+// BTN-050 BTN-051 BTN-052 BTN-053 BTN-055 BTN-057
+#[when(regex = r"^the controller restarts button (\d+)$")]
+async fn restart(world: &mut DaliWorld, address: u8) {
+    rig(world).bus.restart_firmware(address);
+}
+
+// BTN-054
+#[when(regex = r"^the controller cancels the transfer to button (\d+) after block (\d+)$")]
+async fn cancel(world: &mut DaliWorld, address: u8, last: usize) {
+    let rig = rig(world);
+    rig.transfer_until(address, last);
+    rig.bus.cancel_transfer();
+    assert!(!rig.bus.transfer_runs());
+}
+
+// BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-064 BTN-065
+#[then(regex = r#"^button (\d+) runs firmware "(\d+)\.(\d+)"$"#)]
+async fn runs(world: &mut DaliWorld, address: u8, major: u8, minor: u8) {
+    let version = rig(world).bus.read_bank(address, 0, 0x09, 2);
+    assert_eq!(version, [Answer::Byte(major), Answer::Byte(minor)]);
+}

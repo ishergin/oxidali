@@ -18,8 +18,6 @@ use dali2rust_platform::flash_gate;
 
 static LAST_SLOT: Mutex<Option<FirmwareSlot>> = Mutex::new(None);
 
-const READ_CHUNK_BYTES: usize = 8 * 1024;
-
 const HTTP_BUFFER_BYTES: usize = 4096;
 
 const HTTP_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(60);
@@ -132,15 +130,20 @@ impl FirmwareUpdatePort for EspFirmwarePort {
                 esp_ota_get_running_partition(),
             )
         };
-        if partition.is_null() {
+        if partition.is_null() || running.is_null() {
             return Err(FirmwareError::NoSlot);
         }
-        if !running.is_null() && core::ptr::eq(partition, running) {
+        if core::ptr::eq(partition, running) {
             log::error!(
                 "ota: refusing to write the running slot {} — no inactive slot to use",
                 label_of(running)
             );
             return Err(FirmwareError::NoSlot);
+        }
+        // SAFETY: the partition was checked above and its descriptor is valid for the life of the application.
+        let capacity = unsafe { (*partition).size };
+        if total_bytes.is_some_and(|length| length > capacity) {
+            return Err(FirmwareError::InvalidImage);
         }
         let handle = open_slot(partition)?;
         log::warn!(
@@ -248,35 +251,17 @@ impl EspImageSource {
         connection
             .initiate_response()
             .map_err(|_| FirmwareError::Fetch)?;
-        if !(200..300).contains(&connection.status()) {
+        if connection.status() != 200 {
             return Err(FirmwareError::Fetch);
         }
-        Ok(connection
-            .header("Content-Length")
-            .and_then(|value| value.parse().ok()))
+        connection.header("Content-Length").map(super::content_length).transpose()
     }
 }
 
 impl FirmwareImageSource for EspImageSource {
-    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<u32, FirmwareError> {
+    fn fetch(&self, url: &str, sink: &mut dyn FirmwareSink) -> Result<(), FirmwareError> {
         let mut connection = Self::connect()?;
         let total = Self::open(&mut connection, url)?;
-        sink.total(total)?;
-        let mut buffer = [0u8; READ_CHUNK_BYTES];
-        let mut written = 0u32;
-        loop {
-            let read = connection
-                .read(&mut buffer)
-                .map_err(|_| FirmwareError::Fetch)?;
-            if read == 0 {
-                break;
-            }
-            sink.chunk(&buffer[..read])?;
-            written = written.saturating_add(read as u32);
-        }
-        if total.is_some_and(|announced| announced != written) {
-            return Err(FirmwareError::Fetch);
-        }
-        Ok(written)
+        super::stream_image(sink, total, |buf| connection.read(buf))
     }
 }

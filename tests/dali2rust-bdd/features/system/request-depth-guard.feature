@@ -16,3 +16,9 @@ Feature: JSON request body depth guard
     Then the response status should be 413
     And the JSON error should be "payload_too_large"
     And the response header "X-Dali2rust-Role" should be "active"
+
+  @id:SYS-271
+  Scenario: A body that ends before its declared length never reaches the JSON parser
+    When I POST a body declared as 4096 bytes but carrying 2 to "/api/v1/dali/level"
+    Then the response status should be 400
+    And the JSON error should be "incomplete_body"

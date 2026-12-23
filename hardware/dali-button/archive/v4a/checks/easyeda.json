@@ -1,0 +1,51 @@
+{
+  "tool": "EasyEDA Pro 4.1.128",
+  "test": "fresh private copy, no importChanges",
+  "pcb_copper_layers": 4,
+  "pcb_PrimitivePour.rebuildAllCopperRegions": 4,
+  "pcb_Drc.check(true,false,true)": [],
+  "sch_Drc.check(true,false,true)": [],
+  "matched_component_ids": 89,
+  "matching_pin_nets_including_NC": 261,
+  "format_validate": {
+    "Dali_Button_V4A/pcb/DB4_36x31_5.epcb2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Dali_Button_V4A/sch/Button/01_Analog.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Dali_Button_V4A/sch/Button/02_Digital.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Dali_Button_V4A/sch/Button/Button.ecfg": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  "file_sha256": {
+    "Dali_Button_V4A/Dali_Button_V4A.eprj3": "21c414d2fc29fcc67c193e33315fae62413a1d32796de716ec4a0f2ce86d70e3",
+    "Dali_Button_V4A/pcb/DB4_36x31_5.epcb2": "1a396dc81fa70146d0096d778b558412f0ce7c020b20aff4e64d33663f18f75b",
+    "Dali_Button_V4A/sch/Button/01_Analog.esch2": "1291318d14118e7f1dcac58ed8005476f470c1f785f2398851f1b13555a3cd44",
+    "Dali_Button_V4A/sch/Button/02_Digital.esch2": "ff9acfa641a42f1dd76c65ef8f2d525b4a524aadcfd5a90779a9c7b424d56961",
+    "Dali_Button_V4A/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+  }
+}

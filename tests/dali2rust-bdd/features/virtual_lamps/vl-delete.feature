@@ -46,6 +46,10 @@ Feature: Deleting a virtual lamp
   Scenario: The deleted lamp's scene rows go with it
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And adapter 0 scene 3 desired row for virtual lamp 1 has level 100
+    And a DALI mock transport with no response
+    And adapter 0 scene 3 write for short 0 level 100 is scripted
+    When I send a POST request to "/api/v1/adapters/0/scenes/3/apply"
+    Then the last operation eventually succeeds
     When I send a GET request to "/api/v1/adapters/0/scenes/3/matrix"
     Then the scene matrix desired row for virtual lamp 1 should be included with level 100 and no color
     When I send a DELETE request to "/api/v1/adapters/0/virtual-lamps/1"
@@ -53,3 +57,6 @@ Feature: Deleting a virtual lamp
     When I send a GET request to "/api/v1/adapters/0/scenes/3/matrix"
     Then the response status should be 200
     And the scene matrix desired row for virtual lamp 1 should serialize excluded setpoint fields as null
+    When I send a DELETE request to "/api/v1/adapters/0/virtual-lamps/1"
+    Then the response status should be 404
+    And the JSON error should be "not_found"

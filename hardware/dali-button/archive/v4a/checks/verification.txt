@@ -1,0 +1,12 @@
+89 components, 261 pins, 234 connected pins. Schematic and PCB match.
+535 segments, min width 0.1600 mm. 73 vias.
+48 named nets connected without pours, no split nets or detached traces.
+Copper gap 0.1800 mm (e1270 to e1396). Edge clearance 0.3000 mm.
+Drill gap 0.4810 mm. Via drill to nearest land 0.2866 mm (e1380 to R12.2).
+J1.1 through F1.1 to any other net or pour envelope: 3.092 mm (D1.1).
+J1 pad gap 4.100 mm. C1 pad gap 0.950 mm.
+PILOT: 44 JLC placements / 18 codes / 18 manual base. Coordinate and population checks passed.
+BUCK_LED: 52 JLC placements / 19 codes / 20 manual base. Coordinate and population checks passed.
+BUCK_noLED: 48 JLC placements / 19 codes / 20 manual base. Coordinate and population checks passed.
+LDO_LED: 50 JLC placements / 18 codes / 19 manual base. Coordinate and population checks passed.
+LDO_noLED: 46 JLC placements / 18 codes / 19 manual base. Coordinate and population checks passed.

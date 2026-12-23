@@ -24,6 +24,10 @@ pub trait NetworkLink: Send + Sync {
 
     fn status(&self) -> LinkStatus;
 
+    fn ipv4(&self) -> Option<[u8; 4]> {
+        self.status().ipv4
+    }
+
     fn stats(&self) -> LinkStats;
 
     fn hardware_address(&self) -> Option<[u8; 6]> {

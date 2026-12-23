@@ -41,3 +41,20 @@ Feature: Firmware update over the network
     When I POST JSON {"url":"http://127.0.0.1:9/x.bin","sha256":"00"} to "/api/v1/firmware/updates"
     Then the response status should be 400
     And the JSON error should be "unknown_field"
+
+  @id:SYS-269
+  Scenario: An update needs a server address before it can start
+    When I POST JSON {"url":"http:///firmware.bin"} to "/api/v1/firmware/updates"
+    Then the response status should be 422
+    And the JSON error should be "bad_url"
+    And the firmware update state should be "idle"
+
+  @id:SYS-270
+  Scenario: An empty download never selects a boot slot
+    Given a firmware image server offering 0 bytes
+    When I request a firmware update from that URL
+    Then the response status should be 202
+    And the firmware operation should end as "failed"
+    And the firmware update state should be "failed"
+    And the firmware update error should be "fetch_failed"
+    And the firmware update should have written 0 bytes

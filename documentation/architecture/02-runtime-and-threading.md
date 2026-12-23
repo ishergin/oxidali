@@ -34,8 +34,12 @@ registry locking → [06](06-registry-and-persistence.md).
   OTA boot verifier, `registry-reload`, started by the first slice import or held-slice
   re-read and then running the byte check and the reload of every import, and the
   registry worker's re-reads of held slices, on its own stack, and
-  the `ws-client` senders of the WebSocket clients, and `ota-run`, a thread per update, on
-  the device as on the host (their stacks: [07](07-memory-and-cores.md)).
+  the `ws-client` senders of the WebSocket clients. On the device, each update also
+  gets a scoped `ota-run` thread ([stack placement](07-memory-and-cores.md)).
+  On the host the OTA listener runs the transfer directly.
+- The IP watcher samples Ethernet when the display is ready and on each subsequent
+  poll. It remembers only the last address change accepted by the bus. A lease
+  acquired during boot and a rejected publication both reach the next check.
 - A Rust std thread that is spawned and joined leaves internal SRAM behind on ESP-IDF, so
   work that recurs with traffic runs on long-lived threads from
   `dali2rust_bsp::stack_runner`: the slice import on one `StackRunner`, a WebSocket
@@ -85,9 +89,9 @@ registry locking → [06](06-registry-and-persistence.md).
 
 - Every thread spawns through `dali2rust_bsp::esp_thread`. `spawn_named_stack_in` is for
   boot-time workers and panics if the spawn fails, because an incomplete stack must not
-  run. `try_spawn_named_stack_in` is for a rare client-triggered occasion, like an update,
-  and for a runner's own start: under `panic = abort` a failed spawn there would be a
-  remote reboot switch. Each takes the thread's `StackHome`
+  run. A runner starts with `try_spawn_named_stack_in`. OTA borrows the listener's
+  inputs through `run_on_named_stack_in` and joins before the listener continues.
+  Both report spawn failures to the caller. Each takes the thread's `StackHome`
   ([07](07-memory-and-cores.md) §Placement); `spawn_named_stack` and
   `try_spawn_named_stack` are the same pair with the stack fixed internal. Work a client
   triggers again and again does not spawn per trigger: it runs on a
@@ -120,7 +124,7 @@ registry locking → [06](06-registry-and-persistence.md).
 
 - The upgrade is the handover. `/api/v1/ws` is registered before the wildcard routes
   (`esp_http_server` matches URI handlers in registration order, and `/*` would take the
-  upgrade) by `dali2rust-adapters/src/http/esp_ws.rs`; the handler checks the Origin,
+  upgrade) by `dali2rust-adapters/src/http/esp_ws.rs`; the handler checks Host and Origin,
   calls `httpd_req_async_handler_begin` and gives the request copy to a worker. That call
   raises `for_async_req`, and the server leaves the socket alone from then on: out of the
   `select` set, skipped by the session loop, exempt from the LRU purge. Nothing of that

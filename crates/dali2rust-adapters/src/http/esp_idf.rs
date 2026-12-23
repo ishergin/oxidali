@@ -15,8 +15,26 @@ use dali2rust_api::http::origin;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
 use dali2rust_views::http::types::{HttpBody, HttpResponse};
 use dali2rust_platform::heap::HeapStatsPort;
+use dali2rust_platform::net::NetworkLink;
 
 use super::wire_method::wire_method;
+
+pub(super) struct EthernetHost {
+    link: Option<Arc<dyn NetworkLink>>,
+    name: Option<String>,
+}
+
+impl EthernetHost {
+    fn new(link: Option<Arc<dyn NetworkLink>>) -> Self {
+        let name = link.as_ref().and_then(|net| net.hostname());
+        Self { link, name }
+    }
+
+    pub(super) fn current(&self) -> origin::ControllerHost<'_> {
+        let address = self.link.as_ref().and_then(|net| net.ipv4());
+        origin::ControllerHost::ethernet(address, self.name.as_deref())
+    }
+}
 
 const HTTPD_TASK_STACK_BYTES: usize = 20 * 1024;
 const HTTPD_MAX_OPEN_SOCKETS: usize = 10;
@@ -96,6 +114,7 @@ pub fn mount(
     router: Arc<Router>,
     ws_hub: Arc<dali2rust_ws_runtime::WsHub>,
     stack_reserve: HttpdStackReserve,
+    link: Option<Arc<dyn NetworkLink>>,
 ) -> Result<EspHttpServer<'static>, EspIOError> {
     drop(stack_reserve);
     log_internal_heap_before_httpd();
@@ -116,7 +135,17 @@ pub fn mount(
 
     let mut server = EspHttpServer::new(&conf)?;
 
-    super::esp_ws::register_ws_handler(&mut server, ws_hub)?;
+    let local = Arc::new(EthernetHost::new(link));
+    super::esp_ws::register_ws_handler(&mut server, ws_hub, Arc::clone(&local))?;
+    register_routes(&mut server, router, local)?;
+    Ok(server)
+}
+
+fn register_routes(
+    server: &mut EspHttpServer<'static>,
+    router: Arc<Router>,
+    local: Arc<EthernetHost>,
+) -> Result<(), EspIOError> {
 
     const METHODS: &[Method] = &[
         Method::Get,
@@ -127,11 +156,12 @@ pub fn mount(
     ];
 
     for &method in METHODS {
-        let r = router.clone();
-        server.fn_handler("/*", method, move |req| handle_request(&r, req))?;
+        let r = Arc::clone(&router);
+        let host = Arc::clone(&local);
+        server.fn_handler("/*", method, move |req| handle_request(&r, host.current(), req))?;
     }
 
-    Ok(server)
+    Ok(())
 }
 
 fn heap_free_and_largest_at_boot() -> (usize, usize) {
@@ -219,8 +249,8 @@ fn read_body(req: &mut Request<&mut EspHttpConnection<'_>>) -> Result<Vec<u8>, B
         return Ok(buf);
     }
     match esp_idf_svc::io::utils::try_read_full(req, &mut buf) {
-        Ok(_) => Ok(buf),
-        Err(_) => Err(BodyRefusal::Incomplete),
+        Ok(read) if read == len => Ok(buf),
+        _ => Err(BodyRefusal::Incomplete),
     }
 }
 
@@ -335,12 +365,13 @@ fn sockets_full_log_due(full: bool) -> bool {
 
 fn handle_request(
     router: &Arc<Router>,
+    host: origin::ControllerHost<'_>,
     mut req: Request<&mut EspHttpConnection<'_>>,
 ) -> Result<(), EspIOError> {
     note_socket_pressure(req.connection());
     let method = wire_method(req.method());
     let uri = req.uri().to_string();
-    if origin::request_refused(method, |name| req.header(name)) {
+    if host.request_refused(method, |name| req.header(name)) {
         let res = router.refuse_cross_origin();
         return respond_refusal(req, method, &uri, res, origin::CROSS_ORIGIN_REFUSED);
     }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 
-use dali2rust_api::http::origin;
+use dali2rust_api::http::origin::ControllerHost;
 use dali2rust_api::http::router::{BodyRefusal, Router, MAX_REQUEST_BODY_BYTES};
 use dali2rust_views::http::types::HttpResponse;
 use dali2rust_ws_runtime::WsHub;
@@ -51,30 +51,31 @@ pub fn run_blocking(
     ws_hub: Arc<WsHub>,
     stop: &AtomicBool,
 ) -> Result<(), std::io::Error> {
-    let inner_port = server.inner_port();
+    let target = Arc::new(host_ws::HttpTarget::new(&server.public, server.inner_port())?);
     std::thread::scope(|scope| {
-        scope.spawn(|| host_ws::run_accept_loop(&server.public, ws_hub, inner_port, stop));
-        serve_http(&server.inner, &router, stop)
+        scope.spawn(|| host_ws::accept_connections(&server.public, ws_hub, Arc::clone(&target), stop));
+        serve_http(&server.inner, &router, &target, stop)
     })
 }
 
 fn serve_http(
     server: &Server,
     router: &Router,
+    target: &host_ws::HttpTarget,
     stop: &AtomicBool,
 ) -> Result<(), std::io::Error> {
     while !stop.load(Ordering::Acquire) {
         match server.recv_timeout(std::time::Duration::from_millis(200)) {
             Ok(None) => continue,
             Err(e) => return Err(e),
-            Ok(Some(req)) => handle_one_request(router, req),
+            Ok(Some(req)) => handle_one_request(router, target.host_for(req.remote_addr()), req),
         }
     }
     Ok(())
 }
 
-fn handle_one_request(router: &Router, mut req: Request) {
-    let res = response_for(router, &mut req);
+fn handle_one_request(router: &Router, local: ControllerHost<'_>, mut req: Request) {
+    let res = response_for(router, local, &mut req);
     let body_vec = res.body.into_bytes();
     let mut r = Response::from_data(body_vec).with_status_code(StatusCode(res.status));
     let ct = Header::from_bytes(&b"Content-Type"[..], res.content_type.as_bytes())
@@ -88,10 +89,10 @@ fn handle_one_request(router: &Router, mut req: Request) {
     let _ = req.respond(r);
 }
 
-fn response_for(router: &Router, req: &mut Request) -> HttpResponse {
+fn response_for(router: &Router, local: ControllerHost<'_>, req: &mut Request) -> HttpResponse {
     let method = wire_method(req.method()).to_string();
     let url = req.url().to_string();
-    if origin::request_refused(&method, |name| header_value(req, name)) {
+    if local.request_refused(&method, |name| header_value(req, name)) {
         return router.refuse_cross_origin();
     }
     let declared_len = declared_content_length(req);
@@ -142,6 +143,9 @@ fn read_body(
             }
             Err(_) => return Err(BodyRefusal::Incomplete),
         }
+    }
+    if declared_len.is_some_and(|len| len != body_buf.len()) {
+        return Err(BodyRefusal::Incomplete);
     }
     Ok(body_buf)
 }

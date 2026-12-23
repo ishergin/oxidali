@@ -1,33 +1,13 @@
 import { api } from '../api/client'
-import type { AttributeGroup, PollerSettings } from '../api/types'
+import type { AttributeGroup } from '../api/types'
 import { notifyPollerSettingsChanged } from '../observation'
 import { Card, clampInt, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
-import { useSettingsDraft } from '../hooks'
-import { withGroupToggled } from './poller-groups'
+import { SettingsActions, useFieldSettings } from './field-settings'
+import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
 
 const MIN_INTERVAL_MS = 200
 const MAX_INTERVAL_MS = 3_600_000
-
-const GROUPS: AttributeGroup[] = [
-  'runtime_status',
-  'common_102',
-  'dt8_color',
-  'dt6_led',
-  'groups',
-  'scenes',
-  'extended',
-]
-
-const GROUP_LABEL: Record<AttributeGroup, string> = {
-  runtime_status: 'Runtime status',
-  common_102: 'Common (102)',
-  dt8_color: 'DT8 colour',
-  dt6_led: 'DT6 LED',
-  groups: 'Groups',
-  scenes: 'Scenes',
-  extended: 'Extended',
-  dt7_switching: 'DT7 switching',
-}
+const GROUP_SELECTION = { key: 'attribute_groups_default', order: POLLER_GROUPS } as const
 
 const PRESETS: { ms: number; label: string }[] = [
   { ms: 1000, label: '1 s' },
@@ -36,53 +16,21 @@ const PRESETS: { ms: number; label: string }[] = [
   { ms: 300_000, label: '5 min' },
 ]
 
-function changedKeys(next: PollerSettings, base: PollerSettings): (keyof PollerSettings)[] {
-  const keys: (keyof PollerSettings)[] = [
-    'enabled',
-    'interval_ms',
-    'attribute_groups_default',
-    'include_dt8_color',
-    'skip_unbound_virtual_lamps',
-    'include_energy',
-    'include_diagnostics',
-    'power_cycle_watch',
-    'button_watch',
-  ]
-  return keys.filter((k) =>
-    k === 'attribute_groups_default'
-      ? next[k].join(',') !== base[k].join(',')
-      : next[k] !== base[k],
-  )
-}
-
-function patchBody(
-  next: PollerSettings,
-  keys: (keyof PollerSettings)[],
-): Partial<PollerSettings> {
-  const body: Partial<PollerSettings> = {}
-  for (const k of keys) Object.assign(body, { [k]: next[k] })
-  return body
-}
-
 export function SettingsPoller() {
-  const { data, current, busy, setDraft, discard, save } = useSettingsDraft(() =>
-    api.pollerSettings(),
+  const { shown: s, edit, actions } = useFieldSettings(
+    'Poller settings',
+    api.pollerSettings,
+    api.patchPollerSettings,
+    GROUP_SELECTION,
+    notifyPollerSettingsChanged,
   )
 
-  if (!data) return <div class="empty">Loading poller settings…</div>
-  const s = current ?? data
-  const edit = (patch: Partial<PollerSettings>) => setDraft({ ...s, ...patch })
-
-  const dirty = changedKeys(s, data)
+  const { busy } = actions
+  if (!s) return <div class="empty">Loading poller settings…</div>
   const groupsEmpty = s.attribute_groups_default.length === 0
 
   const toggleGroup = (g: AttributeGroup) =>
-    edit({ attribute_groups_default: withGroupToggled(s.attribute_groups_default, g, GROUPS) })
-
-  const apply = async () => {
-    await save('Poller settings', () => api.patchPollerSettings(patchBody(s, dirty)))
-    notifyPollerSettingsChanged()
-  }
+    edit({ attribute_groups_default: withGroupToggled(s.attribute_groups_default, g, POLLER_GROUPS) })
 
   return (
     <div>
@@ -92,17 +40,7 @@ export function SettingsPoller() {
           Background attribute reads that keep registry runtime state fresh without manual
           requests.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty.length} onClick={discard}>
-          Discard
-        </button>
-        <button
-          class="btn primary"
-          disabled={busy || !dirty.length || groupsEmpty}
-          onClick={apply}
-        >
-          {dirty.length ? `Apply (${dirty.length})` : 'Apply'}
-        </button>
+        <SettingsActions {...actions} blocked={groupsEmpty} />
       </div>
 
       <p class="warnbar">
@@ -116,7 +54,7 @@ export function SettingsPoller() {
           label="Enabled"
           hint="Off by default; while this is off nothing is polled but what the two watches below ask."
         >
-          <Switch on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
 
         <FieldRow
@@ -124,6 +62,7 @@ export function SettingsPoller() {
           hint="Off by default. Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset."
         >
           <Switch
+            disabled={busy}
             on={s.power_cycle_watch}
             onToggle={() => edit({ power_cycle_watch: !s.power_cycle_watch })}
           />
@@ -133,18 +72,19 @@ export function SettingsPoller() {
           label="DB4B button watch"
           hint="On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press."
         >
-          <Switch on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
+          <Switch disabled={busy} on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
         </FieldRow>
 
         <FieldRow label="Interval" hint={`${MIN_INTERVAL_MS} ms … 1 h between cycles.`}>
           <div class="presets">
             {PRESETS.map((p) => (
-              <SelChip key={p.ms} on={s.interval_ms === p.ms} onClick={() => edit({ interval_ms: p.ms })}>
+              <SelChip disabled={busy} key={p.ms} on={s.interval_ms === p.ms} onClick={() => edit({ interval_ms: p.ms })}>
                 {p.label}
               </SelChip>
             ))}
           </div>
           <EditableText
+            disabled={busy}
             cls="num"
             inputMode="numeric"
             value={String(s.interval_ms)}
@@ -168,16 +108,17 @@ export function SettingsPoller() {
       <Card title="What is read">
         <FieldRow
           label="Attribute groups"
-          hint="At least one. Memory banks 0 and 1 are never polled; the Part 252 and 253 banks follow their switches below."
+          hint="Choose at least one group. DT7 switching applies only to gear that declares it. Banks 0 and 1 are never polled. Parts 252 and 253 have separate switches below."
         >
           <div class="presets">
-            {GROUPS.map((g) => (
+            {POLLER_GROUPS.map((g) => (
               <SelChip
+                disabled={busy}
                 key={g}
                 on={s.attribute_groups_default.includes(g)}
                 onClick={() => toggleGroup(g)}
               >
-                {GROUP_LABEL[g]}
+                {POLLER_GROUP_LABEL[g]}
               </SelChip>
             ))}
           </div>
@@ -189,6 +130,7 @@ export function SettingsPoller() {
           hint="Adds the colour group for gear whose effective type is DT8, without asking it of anything else."
         >
           <Switch
+            disabled={busy}
             on={s.include_dt8_color}
             onToggle={() => edit({ include_dt8_color: !s.include_dt8_color })}
           />
@@ -199,6 +141,7 @@ export function SettingsPoller() {
           hint="DiiA Part 252 banks 202/203/204, and only for gear that declared device type 51. The gear promises one refresh per 30 s, so power is read no faster than that and the accumulating counters far more rarely."
         >
           <Switch
+            disabled={busy}
             on={s.include_energy}
             onToggle={() => edit({ include_energy: !s.include_energy })}
           />
@@ -209,6 +152,7 @@ export function SettingsPoller() {
           hint="DiiA Part 253 banks 205/206/207, for gear that declared device type 52. Dearer than the energy banks — 26 and 30 locations — so it is spaced further apart."
         >
           <Switch
+            disabled={busy}
             on={s.include_diagnostics}
             onToggle={() => edit({ include_diagnostics: !s.include_diagnostics })}
           />
@@ -219,6 +163,7 @@ export function SettingsPoller() {
           hint="A device no virtual lamp is bound to has no reader, so polling it only costs bus time."
         >
           <Switch
+            disabled={busy}
             on={s.skip_unbound_virtual_lamps}
             onToggle={() =>
               edit({ skip_unbound_virtual_lamps: !s.skip_unbound_virtual_lamps })

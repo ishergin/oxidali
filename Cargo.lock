@@ -678,6 +678,7 @@ dependencies = [
  "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
+ "dali2rust-button-sim",
  "dali2rust-cluster-runtime",
  "dali2rust-contracts",
  "dali2rust-domain",
@@ -715,6 +716,27 @@ dependencies = [
  "dali2rust-contracts",
  "dali2rust-test-support",
  "log",
+]
+
+[[package]]
+name = "dali2rust-button-core"
+version = "0.1.0"
+
+[[package]]
+name = "dali2rust-button-ffi"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-button-core",
+]
+
+[[package]]
+name = "dali2rust-button-sim"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dali2rust-button-core",
+ "dali2rust-button-ffi",
+ "dali2rust-gear-model",
 ]
 
 [[package]]

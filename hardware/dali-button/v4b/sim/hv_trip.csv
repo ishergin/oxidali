@@ -1,0 +1,6 @@
+case,v_trip,i_tvs_run
+slow_overvoltage_typ,28.0597,4.06833e-05
+slow_overvoltage_lo,26.859,3.40557e-05
+slow_overvoltage_hi,29.6587,4.64635e-05
+slow_overvoltage_lo_gain_hi,26.8469,3.63982e-05
+slow_overvoltage_hi_gain_lo,30.1298,3.52248e-05

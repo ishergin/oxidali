@@ -70,10 +70,10 @@ fn group_lit(inner: &Inner, adapter_id: u8, group_id: u8) -> ClusterGroupLitView
         commanded: inner.group_commanded.contains(&(adapter_id, group_id)),
         ..ClusterGroupLitView::default()
     };
-    for device in applied_member_devices(inner, adapter_id, group_id) {
+    for (_, device) in applied_member_devices(inner, adapter_id, group_id) {
         view.members = view.members.saturating_add(1);
-        let power = device.map_or(PowerState::Unknown, |rec| lamp_state(rec).power);
-        let answering = device.is_some_and(|rec| !rec.runtime.reports_absence());
+        let power = lamp_state(device).power;
+        let answering = !device.runtime.reports_absence();
         if power != PowerState::Unknown && answering {
             view.known = view.known.saturating_add(1);
             view.lit = view.lit.saturating_add(u8::from(power == PowerState::On));

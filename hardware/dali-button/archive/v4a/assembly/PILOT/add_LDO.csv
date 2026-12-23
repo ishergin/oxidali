@@ -1,0 +1,4 @@
+Designator,Value,MPN,Land pattern,LCSC candidate,Mid X,Mid Y,Layer,Rotation,Pad 1,Assembly note
+C4,10u 50V,CL31A106KBHNNNE,1206,C13585,23.550mm,18.050mm,Top,0,STORE,
+C5,4u7 16V,CL10A475KO8NNNC,0603,C19666,23.750mm,16.150mm,Top,180,3V3,
+U3,TPS70933DBVR,TPS70933DBVR,SOT23-5,C89347,23.650mm,21.000mm,Top,0,STORE,3.3 V only. U4 and L1 must be absent

@@ -1,0 +1,2 @@
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+PASS 2.397 MIPS: EEPROM generation 1, 27 word writes, 1 commits; machine reset restores address 7, priority 5, scheme 2

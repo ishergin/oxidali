@@ -5,13 +5,13 @@ use dali2rust_contracts::msg::{
     FixedText64,
 };
 use dali2rust_domain::registry::{
-    ClusterGroupMapReadPort, ClusterPartLamps, ClusterRecordConflict, GroupApplyRowView, GroupApplySnapshot,
+    ClusterGroupMapReadPort, ClusterPartLamps, ClusterRecordConflict,
     GroupOccupancy, CLUSTER_PART_LOCALS, GROUP_COUNT, VIRTUAL_LAMP_COUNT,
 };
 
 use super::cluster_parts::{check_link, ClusterPartEntry, PartEdit};
 use super::cluster_settings::ClusterRefusal;
-use super::groups::{derived_applied_mask, group_dirty, group_row};
+use super::groups::{group_bit, group_row, membership_rows};
 use super::store::{registry_unix_ms, Inner, RegistryStore};
 
 pub(crate) const MAX_CLUSTER_LAMPS_ENTRIES: usize = dali2rust_domain::registry::CLUSTER_LAMPS_ENTRIES;
@@ -44,40 +44,35 @@ pub(crate) struct LampsCommitted {
     pub groups: [u16; dali2rust_domain::registry::MAX_ADAPTERS as usize],
 }
 
-const fn bit(group: u8) -> u16 {
-    1_u16 << group
-}
-
 const fn lamp_bit(lamp: u8) -> u64 {
     1_u64 << lamp
 }
 
 pub(crate) fn channel_groups(inner: &Inner, adapter: u8) -> u16 {
     let on_adapter = |entry: &&ClusterPartEntry| entry.adapter == adapter;
-    inner.cluster_parts.channels.entries.iter().filter(on_adapter).fold(0, |mask, entry| mask | bit(entry.local))
+    inner.cluster_parts.channels.entries.iter().filter(on_adapter).fold(0, |mask, entry| mask | group_bit(entry.local))
 }
 
 pub(crate) fn taken_groups(inner: &Inner, adapter: u8) -> u16 {
     let taken = |entry: &&ClusterPartEntry| entry.adapter == adapter && entry.taken;
-    inner.cluster_parts.channels.entries.iter().filter(taken).fold(0, |mask, entry| mask | bit(entry.local))
-}
-
-fn group_lamps(inner: &Inner, adapter: u8, group: u8, mask_of: impl Fn(&Inner, u8, u8) -> u16) -> u64 {
-    (0..VIRTUAL_LAMP_COUNT)
-        .filter(|lamp| mask_of(inner, adapter, *lamp) & bit(group) != 0)
-        .fold(0, |lamps, lamp| lamps | lamp_bit(lamp))
+    inner.cluster_parts.channels.entries.iter().filter(taken).fold(0, |mask, entry| mask | group_bit(entry.local))
 }
 
 pub(crate) fn part_lamps(inner: &Inner, kind: ClusterRecordKind, entry: &ClusterPartEntry) -> ClusterPartLamps {
     if kind != ClusterRecordKind::Channel {
         return ClusterPartLamps::default();
     }
-    let desired_of = |inner: &Inner, adapter, lamp| group_row(inner, adapter, lamp).desired_groups_mask;
-    ClusterPartLamps {
-        taken: entry.taken,
-        desired: group_lamps(inner, entry.adapter, entry.local, desired_of),
-        written: group_lamps(inner, entry.adapter, entry.local, derived_applied_mask),
+    let mut lamps = ClusterPartLamps { taken: entry.taken, ..ClusterPartLamps::default() };
+    for row in membership_rows(inner, entry.adapter) {
+        let lamp = lamp_bit(row.virtual_lamp_id);
+        if row.desired_groups_mask & group_bit(entry.local) != 0 {
+            lamps.desired |= lamp;
+        }
+        if row.applied_groups_mask & group_bit(entry.local) != 0 {
+            lamps.written |= lamp;
+        }
     }
+    lamps
 }
 
 fn occupancy(inner: &Inner, adapter: u8) -> GroupOccupancy {
@@ -87,12 +82,14 @@ fn occupancy(inner: &Inner, adapter: u8) -> GroupOccupancy {
     });
     let desired = (0..VIRTUAL_LAMP_COUNT).fold(0, |mask, lamp| mask | group_row(inner, adapter, lamp).desired_groups_mask);
     let named = inner.groups.iter().filter(|(key, record)| on_adapter(key) && !record.name.is_empty());
-    let named = named.fold(0, |mask, ((_, group), _)| mask | bit(*group));
+    let named = named.fold(0, |mask, ((_, group), _)| mask | group_bit(*group));
     GroupOccupancy { gear, desired, named, parts: channel_groups(inner, adapter) }
 }
 
 fn unapplied(inner: &Inner, adapter: u8) -> u16 {
-    (0..GROUP_COUNT).filter(|group| group_dirty(inner, adapter, *group)).fold(0, |mask, group| mask | bit(group))
+    membership_rows(inner, adapter).fold(0, |mask, row| {
+        mask | (row.desired_groups_mask ^ row.applied_groups_mask)
+    })
 }
 
 fn bound(inner: &Inner, adapter: u8) -> u64 {
@@ -133,7 +130,7 @@ fn check_take(inner: &Inner, entry: &ClusterLampsEntry, probed: bool, claims: &C
     }
     let map = occupancy(inner, adapter);
     let held = if probed { map.occupied() } else { map.held_here() };
-    if held & bit(group) != 0 || claims.groups.contains(&(adapter, group)) {
+    if held & group_bit(group) != 0 || claims.groups.contains(&(adapter, group)) {
         return Err(LampsRefusal::of(ClusterRecordConflict::GroupOccupied, Some(group)));
     }
     Ok(())
@@ -191,12 +188,12 @@ fn write_lamps(inner: &mut Inner, adapter: u8, group: u8, lamps: u64) -> bool {
     let mut changed = false;
     for lamp in 0..VIRTUAL_LAMP_COUNT {
         let wanted = lamps & lamp_bit(lamp) != 0;
-        let held = group_row(inner, adapter, lamp).desired_groups_mask & bit(group) != 0;
+        let held = group_row(inner, adapter, lamp).desired_groups_mask & group_bit(group) != 0;
         if wanted == held {
             continue;
         }
         let row = inner.group_matrix.entry((adapter, lamp)).or_default();
-        row.desired_groups_mask ^= bit(group);
+        row.desired_groups_mask ^= group_bit(group);
         changed = true;
     }
     changed
@@ -262,7 +259,7 @@ impl RegistryStore {
         for entry in &stage.entries {
             parts_touched |= apply_entry(&mut g, entry);
             committed.adapters |= 1 << entry.adapter;
-            committed.groups[usize::from(entry.adapter)] |= bit(entry.group);
+            committed.groups[usize::from(entry.adapter)] |= group_bit(entry.group);
         }
         g.group_matrix_revision = g.group_matrix_revision.wrapping_add(1);
         g.groups_metadata_revision = g.groups_metadata_revision.wrapping_add(1);
@@ -277,26 +274,12 @@ impl RegistryStore {
     }
 
     pub(crate) fn is_channel_group(&self, adapter: u8, group: u8) -> bool {
-        group < GROUP_COUNT && channel_groups(&self.read_inner(), adapter) & bit(group) != 0
+        group < GROUP_COUNT && channel_groups(&self.read_inner(), adapter) & group_bit(group) != 0
     }
 
     pub(crate) fn evict_stale_cluster_lamps_stage(&self, max_age_ms: u64) {
         let now = registry_unix_ms();
         self.write_inner().cluster_lamps_stage.take_if(|stage| now.saturating_sub(stage.staged_at_ms) > max_age_ms);
-    }
-
-    pub(crate) fn channel_apply_snapshot_internal(&self, adapter: u8) -> Option<GroupApplySnapshot> {
-        let inner = self.read_inner();
-        if !inner.adapter_exists(adapter) {
-            return None;
-        }
-        let row = |virtual_lamp_id: u8| GroupApplyRowView {
-            virtual_lamp_id,
-            desired_groups_mask: group_row(&inner, adapter, virtual_lamp_id).desired_groups_mask,
-            applied_groups_mask: derived_applied_mask(&inner, adapter, virtual_lamp_id),
-            binding_short: inner.lamps.get(&(adapter, virtual_lamp_id)).and_then(|lamp| lamp.binding_short),
-        };
-        Some(GroupApplySnapshot { adapter_id: adapter, rows: (0..VIRTUAL_LAMP_COUNT).map(row).collect() })
     }
 }
 

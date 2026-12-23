@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { createLatestRequestGate, runLatestRequest } from './latest-request'
+import { createLatestRequestGate, refreshAfterWrite, runLatestRequest, type RequestKind } from './latest-request'
 
 import { connection, subscribe, type WsChannel, type WsEvent } from './api/ws'
 import { mutateBusy, notify } from './toast'
@@ -24,20 +24,30 @@ export function usePoll<T>(
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
 
-  const reload = useCallback(async () => {
+  const accept = useCallback((value: T) => {
+    if (!alive.current) return
+    setData(value)
+    setError(null)
+  }, [])
+  const publish = useCallback((value: T) => {
+    requests.current.invalidate()
+    accept(value)
+  }, [accept])
+
+  const read = useCallback(async (kind: RequestKind) => {
     await runLatestRequest(
       requests.current,
       () => fetcherRef.current(),
-      (value) => {
-        if (!alive.current) return
-        setData(value)
-        setError(null)
-      },
+      accept,
       (cause) => {
         if (alive.current) setError(cause instanceof Error ? cause.message : String(cause))
       },
+      kind,
+      () => !document.hidden,
     )
-  }, [])
+  }, [accept])
+  const reload = useCallback(() => read('explicit'), [read])
+  const refreshOnEvent = useCallback(() => read('event'), [read])
 
   useEffect(() => {
     alive.current = true
@@ -57,12 +67,12 @@ export function usePoll<T>(
 
   useEffect(() => {
     const id = setInterval(() => {
-      if (!document.hidden) void reload()
+      if (!document.hidden) void read('periodic')
     }, intervalMs)
     return () => clearInterval(id)
-  }, [intervalMs, reload])
+  }, [intervalMs, read])
 
-  return { data, error, reload }
+  return { data, error, reload, refreshOnEvent, publish, readFailed: requests.current.failed }
 }
 
 export function useLive<T>(
@@ -78,12 +88,11 @@ export function useLive<T>(
   const state = connection.value
   const live = state === 'live'
   const poll = usePoll(fetcher, live ? RECONCILE_MS : intervalMs, deps)
-  const { reload } = poll
+  const { reload, refreshOnEvent } = poll
   const onEventRef = useRef(onEvent)
   onEventRef.current = onEvent
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastReload = useRef(0)
-  const owed = useRef(false)
   const key = channels.join(',')
 
   const previousState = useRef(state)
@@ -91,10 +100,7 @@ export function useLive<T>(
     const before = previousState.current
     previousState.current = state
     if (state !== 'live' || before === 'live' || before === 'connecting') return
-    if (document.hidden) {
-      owed.current = true
-      return
-    }
+    if (document.hidden) return
     lastReload.current = Date.now()
     void reload()
   }, [state, reload])
@@ -107,56 +113,46 @@ export function useLive<T>(
       const wait = Math.max(REFETCH_DEBOUNCE_MS, REFETCH_MIN_GAP_MS - since)
       timer.current = setTimeout(() => {
         timer.current = null
+        if (document.hidden) return
         lastReload.current = Date.now()
-        void reload()
+        void refreshOnEvent()
       }, wait)
     }
     const dispose = subscribe(channels, (event) => {
       if (onEventRef.current?.(event) === true) return
-      if (document.hidden) {
-        owed.current = true
-        return
-      }
-      scheduleReload()
+      if (!document.hidden) scheduleReload()
     })
-    const onVisible = () => {
-      if (document.hidden || !owed.current) return
-      owed.current = false
-      scheduleReload()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      dispose()
-      document.removeEventListener('visibilitychange', onVisible)
+    const cancelPending = () => {
       if (timer.current) clearTimeout(timer.current)
       timer.current = null
     }
-  }, [key, reload])
+    document.addEventListener('visibilitychange', cancelPending)
+    return () => {
+      dispose()
+      document.removeEventListener('visibilitychange', cancelPending)
+      cancelPending()
+    }
+  }, [key, refreshOnEvent])
 
   return poll
 }
 
 export interface SettingsDraft<T> {
   data: T | null
-  current: T | null
   busy: boolean
-  setDraft: (next: T | null) => void
-  discard: () => void
-  save: (title: string, send: () => Promise<unknown>) => Promise<void>
+  save: (title: string, send: () => Promise<T | void>) => Promise<void>
   withBusy: (fn: () => Promise<void>) => Promise<void>
-  reload: () => void
 }
 
-export function useSettingsDraft<T>(fetcher: () => Promise<T>): SettingsDraft<T> {
-  const { data, reload } = usePoll(fetcher)
-  const [draft, setDraft] = useState<T | null>(null)
+export function useSettingsDraft<T extends object>(fetcher: () => Promise<T>): SettingsDraft<T> {
+  const { data, reload, publish, readFailed } = usePoll(fetcher)
   const [busy, setBusy] = useState(false)
 
-  const save = async (title: string, send: () => Promise<unknown>) => {
-    await mutateBusy(title, setBusy, send, () => {
-      setDraft(null)
-      reload()
-      notify(title, 'succeeded', 'Applied')
+  const save: SettingsDraft<T>['save'] = async (title, send) => {
+    await mutateBusy(title, setBusy, async () => {
+      await refreshAfterWrite(await send(), publish, reload)
+      if (readFailed()) notify(title, 'info', 'Saved. Could not refresh settings. Retrying automatically.')
+      else notify(title, 'succeeded', 'Applied')
     })
   }
 
@@ -171,13 +167,9 @@ export function useSettingsDraft<T>(fetcher: () => Promise<T>): SettingsDraft<T>
 
   return {
     data,
-    current: draft ?? data,
     busy,
-    setDraft,
-    discard: () => setDraft(null),
     save,
     withBusy,
-    reload,
   }
 }
 

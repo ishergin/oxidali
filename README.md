@@ -332,14 +332,18 @@ just ci        # everything a change must pass: clippy, tests, BDD, gates, ESP t
 ### 3. Build and flash the firmware
 
 ```bash
-cargo fw       # build the image for riscv32imafc-esp-espidf
-cargo flash    # build, write bootloader + partition table + app over USB, open the monitor
+cargo fw                 # build the ESP32-P4 image
+just p4-isr-iram-check   # check the linked interrupt path
 ```
 
-Connect the board's USB-C port first. `cargo flash` runs `espflash` with
-`partitions-p4.csv`. On the first boot the controller takes an address over DHCP and
-shows it on the OLED; open `http://<address>/`. Later updates can go over the network
-(Firmware screen, or `POST /api/v1/firmware/updates`).
+For an installation, follow the [flashing runbook](tools/hil/README.md#flashing).
+`hil flash` checks the embedded UI, build settings and linked image. Provision a new
+board over the wire. After DHCP assigns an address, open the IP shown on the OLED
+at `http://<address>/`. Use the device hostname only where it resolves on your LAN.
+The controller checks the request host and has no login. Keep it on a trusted network.
+
+For later updates, the [Firmware screen](documentation/product-design/web-ui/firmware.md)
+accepts the URL of an application image that the controller can download.
 
 ## Hardware-in-the-loop and bench instruments
 

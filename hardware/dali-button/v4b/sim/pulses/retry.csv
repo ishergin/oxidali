@@ -1,0 +1,13 @@
+variant,case,before_mv,fresh_mv,waited,delta_us,same_as_reference
+PCB,retry,7233,7233,0,6277,1
+PCB,droop,6452,6399,1,18867,1
+H100,retry,7145,7137,1,18869,0
+H100,droop,6372,6310,1,18867,1
+Z47,retry,7189,7191,1,18869,0
+Z47,droop,6416,6354,1,18867,1
+Z100,retry,7145,7137,1,18869,0
+Z100,droop,6372,6310,1,18867,1
+T100,retry,7145,7137,1,18869,0
+T100,droop,6372,6310,1,18867,1
+Tlight,retry,7145,7137,1,18869,0
+Tlight,droop,6372,6310,1,18867,1

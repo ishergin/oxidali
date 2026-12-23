@@ -1,0 +1,214 @@
+{
+  "tool": "EasyEDA Pro 4.1.128",
+  "project": "Dali_Button_V4B/Dali_Button_V4B.eprj3",
+  "test": "Native MCP. C3 15 nF, C18 1 nF. Live and cold reopen checks of ERC on all three sheets, DRC, BOM, pick and place, pin assignments and exported artwork. Compare geometry including differences in stroke subdivision.",
+  "erc": [],
+  "drc": [],
+  "references": 127,
+  "matching_pin_assignments": 340,
+  "matching_purchasable_items_including_U9": 113,
+  "model_references": 109,
+  "property_disagreements": {
+    "Device": 0,
+    "Footprint": 0,
+    "Channel ID": 0,
+    "Unique ID": 0,
+    "Value": 0,
+    "LCSC Part #": 0,
+    "Add into BOM": 0,
+    "Manufacturer Part": 0,
+    "3D Model": 0,
+    "3D Model Transform": 0,
+    "Description": 0
+  },
+  "stencil": {
+    "top_apertures": 297,
+    "paste_pads": 294,
+    "SMT_packages": 108,
+    "paste_free": [
+      "U9",
+      "D8",
+      "C30",
+      "test points",
+      "through holes"
+    ],
+    "Q2_tab_windows_mm2": [
+      7.02,
+      7.02,
+      8.1,
+      8.1
+    ],
+    "bottom_paste_layer": false
+  },
+  "Top_mm": {
+    "silk_to_mask": 0.1584,
+    "silk_to_plated_hole": 0.5858,
+    "silk_to_via": 0.1584,
+    "silk_to_edge": 0.495,
+    "mask_web": 0.0836
+  },
+  "Bottom_mm": {
+    "silk_to_mask": 0.1565,
+    "silk_to_plated_hole": 0.5065,
+    "silk_to_via": 0.0742,
+    "silk_to_edge": 0.419,
+    "mask_web": 0.1
+  },
+  "minimum_via_to_via_drill_gap_mm": 0.45,
+  "cross_file_references": "All five external META pointers resolve in the project manifest.",
+  "sha256": {
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "c781794c1f4e8722fda170f41bc74c2fc089d181b6315a02f91f92f4f03a35d9",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "9d236d226808af0f938cbbddbcd711636d1b99cf4586e72a98237eaccfbce457",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "f6ee99330ba14fb0deffc4443e435325e9d33afe74509bd73b287387db9605e3",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
+    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+  },
+  "reopen_gerber_comparison": {
+    "board_sha256": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
+    "Drill_PTH_Through.DRL": {
+      "matching_drill_data": true
+    },
+    "Drill_PTH_Through_Via.DRL": {
+      "matching_drill_data": true
+    },
+    "GKO": {
+      "live_primitives": 8,
+      "reopened_primitives": 8,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GBL": {
+      "live_primitives": 282,
+      "reopened_primitives": 282,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GBO": {
+      "live_primitives": 3369,
+      "reopened_primitives": 3369,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GBS": {
+      "live_primitives": 25,
+      "reopened_primitives": 25,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "G1": {
+      "live_primitives": 361,
+      "reopened_primitives": 361,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "G2": {
+      "live_primitives": 204,
+      "reopened_primitives": 204,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GTL": {
+      "live_primitives": 917,
+      "reopened_primitives": 917,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GTP": {
+      "live_primitives": 297,
+      "reopened_primitives": 297,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GTO": {
+      "live_primitives": 1179,
+      "reopened_primitives": 1179,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    },
+    "GTS": {
+      "live_primitives": 340,
+      "reopened_primitives": 340,
+      "symmetric_difference_mm2": 0.0,
+      "within_tolerance_mm": 3e-05
+    }
+  },
+  "routing": {
+    "tracks": 683,
+    "vias": 110,
+    "raw_sha256": "c1a6dd9463514576097969bba9278d6f958966f75fae66477fa0e854f54f2dd0",
+    "raw_zero_conflict_iteration": 69,
+    "method": "The saved PCB contains local edits. The independent router trial verifies the updated coordinates."
+  },
+  "native_sha256": {
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "c781794c1f4e8722fda170f41bc74c2fc089d181b6315a02f91f92f4f03a35d9",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "9d236d226808af0f938cbbddbcd711636d1b99cf4586e72a98237eaccfbce457",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "f6ee99330ba14fb0deffc4443e435325e9d33afe74509bd73b287387db9605e3",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
+    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+  },
+  "erc_by_page": {
+    "b3e547f1bfe0f2ec8b7c9b8f783fda42": [],
+    "2fdf66a3398427e691e435c1bc34f7c1": [],
+    "f3e51c6b07793d46": []
+  },
+  "format.validate": {
+    "03_Protection.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "DB4B_Top_38x38.epcb2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Button.ecfg": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "01_Analog.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "02_Digital.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  "store_adc": {
+    "R14": "C319591",
+    "R15": "C5122071",
+    "C3": "C501821",
+    "C18": "C14442",
+    "native_bom_and_placement_checked": true
+  },
+  "prototype": "H100-P1b",
+  "position_labels": {
+    "top": 38,
+    "bottom": 76,
+    "unique": 114,
+    "stroke_mm": 0.15,
+    "min_top_spacing_mm": 0.1689,
+    "min_bottom_spacing_mm": 0.1889
+  }
+}

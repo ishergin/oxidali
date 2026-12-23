@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dali2rust_ws_runtime::{
     close_frame, close_code, serve_client_frames, ClientId, Opcode, ReaderExit, RegisterRejected,
-    WsConnection, WsCounters, WsHub, WsSink, WsSinkError, MAX_CLIENT_FRAME_BYTES,
+    WsConnection, WsHub, WsSink, WsSinkError, MAX_CLIENT_FRAME_BYTES,
 };
 use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::server::EspHttpServer;
@@ -13,6 +13,7 @@ use esp_idf_svc::sys::{
     ESP_OK,
 };
 
+use super::esp_idf::EthernetHost;
 use super::esp_ws_wire::EspWire;
 
 const WS_PATH: &str = "/api/v1/ws";
@@ -23,6 +24,7 @@ type Connection = Arc<WsConnection<EspWire>>;
 
 struct WsContext {
     hub: Arc<WsHub>,
+    local: Arc<EthernetHost>,
     server: httpd_handle_t,
 }
 
@@ -44,14 +46,16 @@ impl WsSink for ConnSink {
     }
 }
 
-pub fn register_ws_handler(
+pub(super) fn register_ws_handler(
     server: &mut EspHttpServer<'static>,
     hub: Arc<WsHub>,
+    local: Arc<EthernetHost>,
 ) -> Result<(), EspError> {
     let handle = server.handle();
     // SAFETY: one leak at boot; esp-idf keeps `user_ctx` for the registration, which is never removed.
     let context: &'static WsContext = Box::leak(Box::new(WsContext {
         hub,
+        local,
         server: handle,
     }));
     let config = ws_route(context);
@@ -92,7 +96,8 @@ extern "C" fn ws_uri_handler(req: *mut httpd_req_t) -> esp_err_t {
 }
 
 fn open_session(context: &'static WsContext, req: *mut httpd_req_t, fd: i32) {
-    if let Some(reason) = refuse_reason(req) {
+    if let Some(reason) = refuse_reason(req, &context.local) {
+        context.hub.note_rejected_upgrade();
         refuse_before_handover(context.server, fd, reason);
         return;
     }
@@ -104,7 +109,7 @@ fn open_session(context: &'static WsContext, req: *mut httpd_req_t, fd: i32) {
         Ok(id) => start_reader(&context.hub, id, conn),
         Err(reason) => {
             log::info!("ws: refused upgrade on fd {fd}: {reason:?}");
-            tell_and_drop(&context.hub, &conn, reason);
+            tell_and_drop(&conn, reason);
         }
     }
 }
@@ -130,7 +135,8 @@ fn start_reader(hub: &Arc<WsHub>, id: ClientId, conn: Connection) {
     });
     if let Err(err) = started {
         log::warn!("ws: no reader for client {id} ({err}); refusing it");
-        tell_and_drop(hub, &conn, RegisterRejected::CapacityExhausted);
+        hub.note_rejected_upgrade();
+        tell_and_drop(&conn, RegisterRejected::CapacityExhausted);
         hub.unregister(id);
     }
 }
@@ -140,11 +146,10 @@ fn log_reader_end(id: ClientId, exit: ReaderExit) {
     log::info!("ws: client {id} reader ended ({exit:?})");
 }
 
-fn tell_and_drop(hub: &WsHub, conn: &Connection, reason: RegisterRejected) {
+fn tell_and_drop(conn: &Connection, reason: RegisterRejected) {
     let payload = close_code(reason).to_be_bytes();
     let _ = conn.send_frame(Opcode::Close, &payload);
     conn.break_now();
-    WsCounters::bump(&hub.counters().upgrades_rejected_total, 1);
 }
 
 fn refuse_before_handover(server: httpd_handle_t, fd: i32, reason: RegisterRejected) {
@@ -158,10 +163,10 @@ fn refuse_before_handover(server: httpd_handle_t, fd: i32, reason: RegisterRejec
     close_socket(server, fd);
 }
 
-fn refuse_reason(req: *mut httpd_req_t) -> Option<RegisterRejected> {
+fn refuse_reason(req: *mut httpd_req_t, local: &EthernetHost) -> Option<RegisterRejected> {
     let origin = header(req, c"Origin");
     let host = header(req, c"Host");
-    if !dali2rust_api::http::origin::origin_allowed(origin.as_deref(), host.as_deref()) {
+    if !local.current().upgrade_allowed(origin.as_deref(), host.as_deref()) {
         log::warn!("ws: refused upgrade from origin {origin:?} (host {host:?})");
         return Some(RegisterRejected::OriginRejected);
     }

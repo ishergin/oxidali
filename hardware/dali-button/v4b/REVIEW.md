@@ -1,0 +1,71 @@
+# DB4B review: proposals and open points
+
+This file lists what the independent reviews of the schematic, the board, the simulations and the firmware settled and what they leave open. Each entry names its evidence.
+
+## Decided
+
+- **Surge level.** The board is to be qualified at 1 kV, through 42 Ω and 2 Ω as distinct tests. 4 kV is not a requirement: its rows in the simulation tables show only where the parts reach their limits. The [F1 pulse curve](https://www.vishay.com/docs/28737/nfr25.pdf) and resistor string pulse ratings require separate review. RV1 is downstream of F1.
+- **LDO variant.** U3, C4 and C5 are gone on purpose; the board has one supply variant.
+- **R37.** 47 kΩ reduces the sensitivity of Q4 and Q5 to hot leakage. Verify false trips at 22.5 V.
+- **Q3–Q5.** Keep the onsemi MMBT2222ALT1G and two Nexperia BC847B,215 parts. Compare Q3 channel interruption at the installed R28 value in [the protection study](sim/protection_study.md).
+- **R29–R31.** 3 × 220 kΩ, HV05W8F2203T5E (LCSC C50670358), in the footprints of the 330 kΩ parts; each stays inside 400 V. At a 9.5 V bus about 2.9 V is left across the string. In TX at 9.5 V, 85 °C and 250 mA, [devices.csv](sim/devices.csv) gives Q2 VGS 6.90 V with typical leakage, 6.68 V with D4, the Q2 gate and IDSS at their limits, 5.28 V with Q3–Q5 at the 15 nA BC847 limit and 5.08 V with every leakage at its limit, RDS(on) 1.28–1.32 Ω and a bus low of 2.90–2.91 V against 4.5 V. Collector–base leakage of Q3–Q5 above 30.2 nA at 25 °C (1.93 µA at 85 °C) holds the gate off and TX stops. The string buys this leakage margin and almost nothing during a frame: on copies of the model that are not in the tables the frame `vgs_min` of run.py is 4.78–5.35 V with 990 kΩ and 4.88–5.37 V with 660 kΩ, both with 2.2 nF at DETB. It charges the gate faster, and that has four costs. The peak J1 current between 1 and 70 ms after a start rises by about 0.16 mA, and in the [current budget](sim/current_budget.csv) the two 50 µs cases at 22.5 V and 85 °C reach 3.05 mA. A charged board connected to 253 V peaks at 3.59 A and 356 V in Q2 ([residual.csv](sim/residual.csv)), above the 3 A that run.py holds Q2 to, where the 990 kΩ copy gives 1.19 A; the average Q2 power in that table is below 0.1 mW. A cold board connected to 230 V at the crest at 85 °C conducts 0.70 A, where the 990 kΩ copy conducts nothing. A cold board brings up its 3.3 V rail during a 1 s mains misconnection ([fault_review.md](sim/fault_review.md)). On starved feeders, four more 8-bit cases of [plug_reserve.csv](sim/plug_reserve.csv) lose the frame at the 6.5 V threshold, and the sparse-feeder margin of [plug_frames.csv](sim/plug_frames.csv) is 0.24 µs; the cause of these two is not isolated.
+- **U2 thresholds.** Nominal STORE thresholds are 5.67 V up and 4.27 V down. The [switching model](sim/buck_h100.md) supersedes the averaged startup reserve. C3 now holds enable for about 60 ms. [All 105 fitted C3 startup trials](sim/c315/README.md) sustained RUN. Forcing early enable still triggers a restart with weak storage and pessimistic switching losses. Check C3 under bias and partial discharge on hardware.
+- **STORE ADC.** R14 and R15 are now 470 kΩ and 47 kΩ. The source resistance is 42.7 kΩ. See the [9.5 V replay and C3 study](sim/precision_h100/README.md) for residual error, startup limits and assembly choices.
+- **C36.** 2.2 nF C0G between DETB and BRM. It shunts D5 edge coupling, but also delays an overvoltage trip. Check both ordinary traffic and crest connection.
+- **Y1, C39, C40.** Epson Q13FC13500002 (C48615), 7 pF load and 70 kΩ, with 10 pF load capacitors. Its critical transconductance is 0.76 µA/V, and the firmware drives the LSE at the medium-high level (1.7 µA/V), a margin above 2. The 12.5 pF crystal needs 2.16 µA/V and starts only at the highest level (2.7 µA/V). Recompute the load capacitors for the measured stray capacitance.
+- **D1 stays SMAJ28CA.** SMAJ24CA clamps lower (38.9 V at 10.3 A against 45.4 V at 8.8 A), but its 26.7–29.5 V breakdown overlaps the 26.85–30.13 V slow trip window of the detector, so a slow over-voltage reaches D1 before Q2 opens. On copies of the model that are not in the tables, SMAJ24CA at 26.7 V with the detector at its high tolerance conducts 0.50 A and 13.8 W on the slow ramp and 49 mA and 1.3 W with the bus held at 29 V; with the typical detector, 73 mA and 2.0 W. SMAJ28CA breaks down at 31.1 V or more and carries under 0.05 mA in the slow over-voltage cases of [run.py](sim/results.csv). A lower D5 leaves no room above the 22.5 V bus with hot leakage. The limit of U1 stays open below.
+- **TX start level.** The firmware starts a frame at a STORE of 6.0 V or more and stops below 4.95 V ([store.h](firmware/store.h)), so the 4.9 V rows of [linked_tx](sim/linked_tx.csv) are below every level at which it transmits; one of them, the heavy corner at 85 °C, loses RUN during the frame.
+
+## Open points that need a measurement
+
+- **U1 input.** H100 is now fitted. R47 feeds pins 7 and 8 and D10 returns to CHARGE. See [simulation and limitations](sim/f1/report.md). Confirm LT3092 terminal voltages, pulse energy and recovery on the assembled prototype.
+- **Q2 cutoff.** With R28 = 1 Ω, −20 °C, precharged STORE and Q1 driven at the positive crest, the fitted model gives about 6.27 A peak channel current and 623 V peak VDS. The vendor model gives 7.67 A through the channel, 9.23 A at the port and 651 V peak VDS. These peaks need not coincide. Exclude any rows explicitly labelled legacy. The difference between channel and port matters for pulse energy.
+- **Over-voltage detector at a 22.5 V bus.** The leakage of D5 follows a fitted temperature law that is an assumption, because the BZT52 datasheet gives no hot limit (0.14 µA at 20 V and 25 °C, 4.1 µA at 85 °C). With R37 = 47 kΩ it does not hold Q2 off: the gate stays at 9.32 V or more in [devices.csv](sim/devices.csv). Measure DETB at 22.5 V from −20 to 85 °C.
+- **LT3092 stability.** The earlier sensitivity study assumed 2.2 nF on C1. With 220 pF, D1, Q1, BR1 and board parasitics can still dominate the effective capacitance. Repeat the input stability measurement with cable inductance and realistic source impedance.
+- **Q2 gate in TX.** Five open-loop cases give 4.88–5.40 V against the 5.5 V screening target. They are among the [23 failed checks](sim/h100/holds.csv) of the fitted board. The model does not establish hot on-resistance at these gate levels.
+- **J1 current.** The [fitted ramp study](sim/current_budget.csv) has 48 controlled starts below 3 mA, but a 10 µs edge can exceed it. C1 is now 220 pF. See the [step-size study](sim/ramp_profile.csv) and the [faster contact model](sim/contact_current.csv).
+- **TX timing.** Retain a 6.0 V start gate. The [filter sweep](sim/tx_guard.csv) passes all 52 allowed starts with a minimum 1.806 µs margin. Two of eight forced starts below the gate miss the limit. Check actual supply sag, timer jitter and interrupt delays.
+- **STORE at 9.5 V.** [Five of twelve cases](sim/c315/reserve.csv) cannot start a transmission: at 50 % converter efficiency a load of 1.0 mA leaves 5.991 V, below the 6.0 V start level, and 1.2 mA collapses the rail; at 65 % the limit is near 1.4 mA. Measure the 3.3 V current and the light-load efficiency first. In the prior low_bus sweep, 24 of 36 initial STORE levels clear 7.2 V and 12 of the lower ADC estimates do. Firmware can leave recharge after a fresh admissible sample. 250 ms is a timeout.
+- **L1.** [Sunlord SWPA3015S6R8MT, p. 5](https://datasheet.lcsc.com/datasheet/pdf/dc27f0913034a1bfb18554ababd47a88.pdf#page=5) lists 0.85 A for both saturation and RMS current. Check inrush and light-load switching on the assembled board.
+
+## Board
+
+- The project file carries no net class and no high-voltage rule. After an edit in the editor only `checks/verify.py` and `checks/copper.py` show a lost spacing; the native DRC stays green.
+- The pads of J2 are 0.175–0.225 mm from C6 and C34, and STORE is next to NRST. Solder the header only if needed and from the bottom, or use probes.
+- The lands of Q2 are stretched. A nominal lead has 0.36 mm of land behind its heel; the shortest package can end 0.48 mm past it. Check a sample and the placement preview, because the footprint origin is not the centre of the package.
+- The copper checks measure copper against pads. Of the through-hole bodies they cover F1 and RV1, and the height of F1 over foreign pads. The can of C2 next to the RXB divider is left to the [assembly instructions](assembly/README.md#mechanical-review).
+- Three solder mask webs between different nets are 0.086–0.099 mm, below the 0.10 mm that JLCPCB lists. The copper gaps there are 0.175–0.211 mm, within its spacing limit, so the parts stay in place. Ask the fabricator to keep the webs and inspect the three pairs.
+
+## Firmware
+
+The [firmware tests](firmware/README.md) exercise reference expiry across wrap, a silently lost edge, quantized receive windows and master recovery. Read the [coupled timing and power results](sim/loopback.csv) separately from the Renode runs. The timer model has no physical analog jitter. Neither replay establishes IEC conformance.
+
+## Second review
+
+Four independent passes over the schematic, the board, the simulations and the firmware found no wrong connection, value or pin that stops a bench prototype.
+
+### Settled
+
+| Part | Finding | Settled by |
+| --- | --- | --- |
+| F1 | Its live end cap stands beside pad R41.1 of the other DA wire, and only height separates them | Underside at least 3.1 mm above the board, in the [assembly instructions](assembly/README.md#mechanical-review). `standoff()` in `checks/verify.py` derives the height from the layout and fails when 3.1 mm is not enough |
+| `checks/deck.py` | It missed most deliberate netlist errors | It compares 92 parts, their pins and the diode part numbers with the decks and lists the 35 that no deck models. `checks/test_deck.py` keeps the deliberate errors |
+| C26, C27 | With 100 nF an encoder stops counting at 1.45–3.5 turns per second | 10 nF (C15195) in the [encoder variant](assembly/README.md#encoder-variant) |
+| Brownout | Without `BOR_LEV` the controller runs below its minimum supply on every bus loss | A [production step](assembly/README.md#programming). The firmware reports the level and does not set it |
+| 9.5 V supply | No check compared STORE with the start level of the firmware | `sim/h100_reserve.py` and its [table](sim/c315/reserve.csv) |
+| Q2 lands | A nominal package had no heel fillet | Lead lands 2.6 mm long, the gap 0.4 mm closer to the tab, still 2.55 mm |
+| J1 | 1.30 mm holes did not take solid 1.5 mm² wire | 1.6 mm holes, ring 0.325 mm |
+| Copper | A STORE stub, narrow entries at U6.1 and U9.8, a double SW segment, 2.51 mm from R36.2 to RUN | Corrected. The [export audit](checks/fabrication.txt) reports no finding |
+| C2, J2, outline | The can beside the RXB divider, a header that can be reversed, copper 0.32 mm from the edge | [Assembly instructions](assembly/README.md#mechanical-review) |
+| Emulator | No input filter, no EEPROM locks, no program time | The capture follows the pad by the filter time, and the EEPROM has its locks, times and errors ([firmware](firmware/README.md)) |
+
+`sim/run.py` keeps its limits on RECT and its 1.2 and 2.7 V corners of Q1. They are stricter than the fitted parts, and the [simulation report](sim/README.md) says by how much.
+
+### Open
+
+| Part | Finding | Closed by |
+| --- | --- | --- |
+| Key inputs | A DA wire connected to a KEY terminal by mistake puts the bus voltage, about 22 V, through 1 kΩ on a pin rated for 7.3 V. The DA terminals take that voltage by design | A low-leakage 5 V clamp behind the resistors in the next board revision. Until then a warning in the assembly instructions |
+| 9.5 V supply | Five of twelve cases of the table cannot transmit | A measurement of the load and of the light-load efficiency |
+
+All 23 failed checks of the H100 run reproduce within 0.1 %, and none changes its verdict at a five times smaller step. Two of them are the voltage of Q2 at 4 kV, which is not a requirement. The others are project limits or open-loop cases that the firmware corrects.

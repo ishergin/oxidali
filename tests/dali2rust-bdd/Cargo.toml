@@ -30,6 +30,7 @@ dali2rust-bus = { path = "../../crates/dali2rust-bus" }
 dali2rust-adapters = { path = "../../crates/dali2rust-adapters" }
 dali2rust-cluster-runtime = { path = "../../crates/dali2rust-cluster-runtime" }
 dali2rust-registry-runtime = { path = "../../crates/dali2rust-registry-runtime" }
+dali2rust-button-sim = { path = "../../crates/dali2rust-button-sim" }
 dali2rust-gear-model = { path = "../../crates/dali2rust-gear-model" }
 dali2rust-contracts = { path = "../../crates/dali2rust-contracts" }
 dali2rust-api = { path = "../../crates/dali2rust-api" }

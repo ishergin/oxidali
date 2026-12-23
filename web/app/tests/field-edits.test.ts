@@ -60,3 +60,39 @@ test('an edit made while Apply was in flight outlives it, and what was sent is c
   assert.deepEqual(withoutSent(now, sent), { device_short_address: 8, application_active: false })
   assert.equal(withoutSent(sent, sent), null)
 })
+
+test('editing a probe interval leaves concurrent peer and role changes in place', async () => {
+  const initial = { role: 'primary', peer_url: 'http://old', probe_interval_ms: 2000 }
+  const edits = withFieldEdit({}, { probe_interval_ms: 3000 }, initial)
+  assert.ok(edits)
+  const latest = { ...initial, role: 'standby', peer_url: 'http://new' }
+  assert.deepEqual(fieldsOnScreen(edits, latest), { ...latest, probe_interval_ms: 3000 })
+  const sent: object[] = []
+  await sendFieldsOnFreshRead(edits, async () => latest, async (patch) => sent.push(patch))
+  assert.deepEqual(sent, [{ probe_interval_ms: 3000 }])
+})
+
+test('equal page lists from separate reads do not turn a rotation change into a page write', async () => {
+  const initial = { rotation_deg: 0, pages: ['summary'] }
+  const edits = withFieldEdit({ rotation_deg: 180 }, { pages: ['summary'] }, initial)
+  assert.deepEqual(edits, { rotation_deg: 180 })
+  const latest = { ...initial, pages: ['network', 'activity'] }
+  assert.deepEqual(fieldsOnScreen(edits, latest), { ...latest, rotation_deg: 180 })
+  const sent: object[] = []
+  await sendFieldsOnFreshRead(edits, async () => latest, async (patch) => sent.push(patch))
+  assert.deepEqual(sent, [{ rotation_deg: 180 }])
+})
+
+test('a group list already stored by another tab needs no PATCH', async () => {
+  const edits = { attribute_groups_default: ['common_102', 'dt6_led'] }
+  const latest = { attribute_groups_default: [...edits.attribute_groups_default] }
+  assert.equal(withFieldEdit(edits, {}, latest), null)
+  const patch = await sendFieldsOnFreshRead(edits, async () => latest, async () => assert.fail('unnecessary write'))
+  assert.deepEqual(patch, {})
+})
+
+test('changing a list while a write runs retains only the more recent edit', () => {
+  const sent = { pages: ['summary'] }
+  assert.equal(withoutSent({ pages: ['summary'] }, sent), null)
+  assert.deepEqual(withoutSent({ pages: ['bus'] }, sent), { pages: ['bus'] })
+})

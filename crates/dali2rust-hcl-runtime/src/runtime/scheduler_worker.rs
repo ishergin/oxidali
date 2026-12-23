@@ -507,7 +507,7 @@ fn roll_over_ledger(state: &mut SchedulerState, deps: &SchedulerDeps, year_day: 
 }
 
 fn tick_is_due(deps: &SchedulerDeps) -> Option<LocalCivilTime> {
-    if !deps.role.dali_settings_view().application_active || deps.role.quiescent_remaining_ms().is_some() {
+    if publishing_paused(deps) {
         return None;
     }
     let local = deps.clock.local();
@@ -519,8 +519,10 @@ fn tick_is_due(deps: &SchedulerDeps) -> Option<LocalCivilTime> {
     local
 }
 
-fn held_for_maintenance(deps: &SchedulerDeps) -> bool {
+fn publishing_paused(deps: &SchedulerDeps) -> bool {
     deps.hold.engaged()
+        || !deps.role.dali_settings_view().application_active
+        || deps.role.quiescent_remaining_ms().is_some()
 }
 
 fn run_tick(
@@ -530,9 +532,6 @@ fn run_tick(
     deps: &SchedulerDeps,
 ) {
     deps.counters.ticks.fetch_add(1, Ordering::Relaxed);
-    if held_for_maintenance(deps) {
-        return;
-    }
     let Some(local) = tick_is_due(deps) else {
         return;
     };
@@ -702,6 +701,9 @@ fn publish_one(
     command: &PlannedCommand,
     state: &mut SchedulerState,
 ) -> Option<bool> {
+    if publishing_paused(deps) {
+        return None;
+    }
     let correlation_id = deps.correlation.next_id();
     let frame = BusFrame::command(command_envelope_for(deps, command, correlation_id));
     if deps.publisher.try_publish(BusChannel::Commands, frame) != PublishResult::Queued {

@@ -1,0 +1,6 @@
+Version,Track segments,Non-collinear two-end joins,Vias,Total mm
+V4 previous,761,564,77,939.67
+V4A baseline,758,542,83,935.65
+V4A EasyEDA auto,877,581,77,917.43
+V4A turn penalty,665,454,73,979.68
+V4A selected,535,325,73,961.09

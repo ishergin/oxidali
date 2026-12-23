@@ -19,7 +19,7 @@ if ! command -v rg >/dev/null 2>&1; then
   exit 1
 fi
 
-operation_begin_flows=$(rg -n 'OperationBeginCommand \{' "$ROOT" -g '*.rs' \
+operation_begin_flows=$(rg -n 'OperationBeginCommand \{' . -g '*.rs' \
   --glob '!crates/dali2rust-contracts/src/msg/commands.rs' \
   --glob '!crates/dali2rust-api/src/http/handlers/operation_dispatch.rs' \
   --glob '!crates/dali2rust-operations-runtime/tests/**' || true)

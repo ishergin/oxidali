@@ -149,6 +149,22 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 - Path parameters have their own percent-decoder: `+` is an ordinary character in a path
   (RFC 3986 §3.3) and a space only in a query string.
 
+## HTTP admission and firmware transfers
+
+The HTTP adapter supplies the local connection address on the host and the live Ethernet address
+on the board. The interface name is stable across DHCP renewals. The API's
+`ControllerHost` checks the destination for reads, writes and WebSocket upgrades.
+The [HTTP contract](../product-design/rest-api/README.md) defines the accepted names.
+The platform parses authorities once per check without resolving them through DNS.
+
+For [OTA](decisions/ADR-024-ota-over-ethernet.md), the API validates the URL before
+publishing. Each adapter opens its HTTP connection and feeds the same bounded buffer
+to the transfer worker. Only the worker counts written bytes, enforces the declared
+size and decides when to open, finish or abort a slot. The transfer guard releases
+an unfinished write before background traffic resumes. A status read takes a single
+snapshot of the URL, progress, phase and error. The worker releases the progress lock
+before calling the network or flash port.
+
 ## Confirmation bridge
 
 [ADR-002](decisions/ADR-002-http-confirmation-bridge.md).

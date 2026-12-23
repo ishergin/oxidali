@@ -1,0 +1,4 @@
+SPEED 2.397 MIPS: 1.7500 timer ticks per instruction, expected 1.7500
+PASS 2.397 MIPS: ARM RX (12660743, 16776724, 16776724, 1048117), 8-bit PA1 answer 0x04 after 8253.5 us
+SPEED 2.000 MIPS: 2.0970 timer ticks per instruction, expected 2.0972
+PASS 2.000 MIPS: ARM RX (12660743, 16776724, 16776724, 1048117), 8-bit PA1 answer 0x04 after 8303.0 us

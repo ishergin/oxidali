@@ -1,0 +1,81 @@
+{
+  "name": "Dali_Button_V4A",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-17 07:43:00",
+  "updated_at": "2026-12-17 07:43:00",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  },
+  "profile": {
+    "boards": {
+      "31dde6072a1f15efd3869e338ef10864": {
+        "uuid": "31dde6072a1f15efd3869e338ef10864",
+        "title": "Button",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "f57002d81cf606eec689ca243430cca2": {
+        "uuid": "f57002d81cf606eec689ca243430cca2",
+        "name": "Button",
+        "board": "31dde6072a1f15efd3869e338ef10864",
+        "source": "",
+        "version": "1797482580368",
+        "updateTime": 1797482580368
+      }
+    },
+    "sheets": {
+      "b3e547f1bfe0f2ec8b7c9b8f783fda42": {
+        "uuid": "b3e547f1bfe0f2ec8b7c9b8f783fda42",
+        "title": "01_Analog",
+        "schematic_uuid": "f57002d81cf606eec689ca243430cca2",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797482580368",
+        "updateTime": 1797482580368
+      },
+      "2fdf66a3398427e691e435c1bc34f7c1": {
+        "uuid": "2fdf66a3398427e691e435c1bc34f7c1",
+        "title": "02_Digital",
+        "schematic_uuid": "f57002d81cf606eec689ca243430cca2",
+        "zIndex": 2,
+        "source": "",
+        "version": "1797482580368",
+        "updateTime": 1797482580368
+      }
+    },
+    "pcbs": {
+      "097ac71cfb64d27e336263071aad3bf5": {
+        "uuid": "097ac71cfb64d27e336263071aad3bf5",
+        "title": "DB4_36x31_5",
+        "board": "31dde6072a1f15efd3869e338ef10864",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797482580368",
+        "updateTime": 1797482580368
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  }
+}
