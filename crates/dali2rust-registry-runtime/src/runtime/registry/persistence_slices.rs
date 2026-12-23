@@ -25,6 +25,7 @@ pub const CLUSTER_SCENE_COPIES_SLICE_VERSION: u32 = 1;
 pub const CLUSTER_PLACEMENT_SLICE_VERSION: u32 = 1;
 pub const HA_DELIVERED_SLICE_VERSION: u32 = 1;
 pub const BUTTONS_SLICE_VERSION: u32 = 2;
+pub const KEY_ACTIONS_SLICE_VERSION: u32 = 1;
 
 
 
@@ -288,10 +289,39 @@ pub struct PersistableButtonsWithoutSettings {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableButtonsWithoutReplacements {
+    pub buttons: Vec<PersistableButton>,
+    pub controllers_groups: Vec<PersistableControllersGroup>,
+    pub settings: Vec<PersistableButtonSettings>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PersistableButtonReplacement {
+    pub serial: [u8; 8],
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub left_short_address: u8,
+    pub finished: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableButtonsSlice {
     pub buttons: Vec<PersistableButton>,
     pub controllers_groups: Vec<PersistableControllersGroup>,
     pub settings: Vec<PersistableButtonSettings>,
+    pub replacements: Vec<PersistableButtonReplacement>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableKeyAction {
+    pub key: dali2rust_contracts::msg::KeyAddress,
+    pub action: dali2rust_domain::key_actions::KeyAction,
+    pub own_standin: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersistableKeyActionsSlice {
+    pub keys: Vec<PersistableKeyAction>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

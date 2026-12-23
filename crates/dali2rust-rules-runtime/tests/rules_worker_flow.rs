@@ -6,7 +6,7 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
     DimDirection, ManualConfigSource, OperationType, Origin,
-    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
+    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, StepKind,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::dev103::instance_type;
@@ -19,6 +19,12 @@ use dali2rust_rules_runtime::runtime::persistence::{fnv1a32, RULES_MANIFEST_KEY}
 use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounters};
 use dali2rust_rules_model::action::ActionKind;
 
+mod rules_worker_flow {
+    pub mod keys;
+}
+
+use rules_worker_flow::keys::HeldKeys;
+
 const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
 struct EmptyWorld {
@@ -30,6 +36,7 @@ struct EmptyWorld {
     idle_second_schedule: bool,
     cluster: Option<dali2rust_rules_runtime::ClusterReader>,
     lamp_reads: Arc<std::sync::atomic::AtomicU32>,
+    keys: Arc<HeldKeys>,
 }
 
 const OWN_NODE: u8 = 1;
@@ -139,6 +146,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
             any_on,
             all_off: !any_on,
             member_count: 1,
+            power_known: true,
         }]
     }
     fn devices(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::DeviceState> {
@@ -203,6 +211,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "DaliStopFadeCommand",
     "DaliRecallLevelPresetCommand",
     "DaliDimCommand",
+    "DaliStepCommand",
     "SceneApplyExecuteCommand",
     "OperationBeginCommand",
     "Dali103FeedbackDriveCommand",
@@ -270,6 +279,7 @@ fn bound_lamp(id: u16) -> dali2rust_rules_runtime::runtime::engine::LampState {
         cct_kelvin: None,
         last_level: None,
         bound: true,
+        power_known: true,
     }
 }
 
@@ -314,7 +324,7 @@ fn harness_spawn_through(
             reg.subscribe_confirmations(16),
         )
     });
-    let cluster = world.cluster.clone();
+    let (cluster, keys) = (world.cluster.clone(), world.keys.clone());
     let store = Arc::new(RulesStore::new());
     let cells = Arc::new(dali2rust_rules_runtime::RulesEngineCells::default());
     let counters = Arc::new(RulesWorkerCounters::default());
@@ -328,6 +338,7 @@ fn harness_spawn_through(
             resolver,
             slices: Some(worker_slices),
             world: Arc::new(world),
+            keys,
             cluster,
             confirmations: Some(conf_rx),
             correlation: Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
@@ -686,6 +697,7 @@ fn on_without_a_level_asks_the_gear_for_its_last_active_level() {
             cct_kelvin: None,
             last_level: Some(1),
             bound: true,
+            power_known: true,
         }],
     );
     publish_document(
@@ -1417,6 +1429,40 @@ fn the_old_dim_hold_spelling_dims_by_its_sign() {
     );
 }
 
+#[test]
+fn a_step_publishes_its_own_kind_on_its_scope_and_carries_the_rule_s_hold() {
+    let h = harness("rules-steps");
+    publish_document(
+        &h,
+        1,
+        "rule \"шаги\" hold_hcl false {\n  when http trigger\n  do group(2).step_up()\n     group(2).step_down()\n     \
+         group(2).on_and_step_up()\n     broadcast.step_down_and_off()\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 1).error.is_none());
+    wait_revision(&h.store, 1);
+    publish(&h, 2, dali2rust_contracts::msg::RuleRunCommand { name: dali2rust_contracts::msg::fixed_text_64("шаги"), dry: false });
+
+    let mut published = Vec::new();
+    while published.len() < 4 {
+        let step = dali2rust_test_support::try_recv_command_matching(&h.out_rx, COMMAND_WAIT, |payload| {
+            matches!(payload, BusCommandPayload::DaliStepCommand(_))
+        });
+        let BusCommandPayload::DaliStepCommand(cmd) = step.expect("a step must reach the bus").payload else {
+            unreachable!("filtered above")
+        };
+        published.push((cmd.scope, cmd.group_id, cmd.step, cmd.hold_hcl));
+    }
+    let group = DaliTargetScope::Group;
+    let expected = [
+        (group, 2, StepKind::Up, false),
+        (group, 2, StepKind::Down, false),
+        (group, 2, StepKind::OnAndUp, false),
+        (DaliTargetScope::Broadcast, 0, StepKind::DownAndOff, false),
+    ];
+    assert_eq!(published, expected);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Landing {
     Bus(&'static str),
@@ -1438,6 +1484,11 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("light_stop_fade", "broadcast.stop_fade()", Landing::Bus("DaliStopFadeCommand")),
     ("light_recall_max", "broadcast.recall_max()", Landing::Bus("DaliRecallLevelPresetCommand")),
     ("light_recall_min", "broadcast.recall_min()", Landing::Bus("DaliRecallLevelPresetCommand")),
+    ("light_step_up", "broadcast.step_up()", Landing::Bus("DaliStepCommand")),
+    ("light_step_down", "broadcast.step_down()", Landing::Bus("DaliStepCommand")),
+    ("light_on_and_step_up", "broadcast.on_and_step_up()", Landing::Bus("DaliStepCommand")),
+    ("light_step_down_and_off", "broadcast.step_down_and_off()", Landing::Bus("DaliStepCommand")),
+    ("light_dim_alternate", "broadcast.dim_alternate()", Landing::Bus("DaliDimCommand")),
     ("scene_recall", "scene(3).recall(broadcast)", Landing::Bus("DaliRecallSceneCommand")),
     ("scene_apply", "scene(3).apply()", Landing::Bus("SceneApplyExecuteCommand")),
     ("scene_cycle", "scene.cycle(1, 3, 7)", Landing::Bus("DaliRecallSceneCommand")),
@@ -1503,6 +1554,7 @@ fn landing_lamp(level: Option<u8>) -> dali2rust_rules_runtime::runtime::engine::
         cct_kelvin: Some(3000),
         last_level: level,
         bound: true,
+        power_known: true,
     }
 }
 
@@ -2405,6 +2457,7 @@ rule \"watch dim\" cooldown 0ms {\n  when rule(\"dim\") fails\n  do lamp(6).leve
 fn an_effect_on_a_lamp_with_no_binding_fails_its_activation_and_reaches_no_bus() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(
@@ -2453,6 +2506,7 @@ fn empty_world() -> EmptyWorld {
         idle_second_schedule: false,
         cluster: known_cluster(),
         lamp_reads: Arc::new(std::sync::atomic::AtomicU32::new(0)),
+        keys: Arc::new(HeldKeys::default()),
     }
 }
 
@@ -2629,6 +2683,7 @@ rule \"marker\" {\n  when http trigger\n  do lamp(6).level(55)\n}\n";
 fn a_hold_names_its_target_and_a_lamp_with_no_binding_holds_nothing() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(
@@ -2677,6 +2732,7 @@ rule \"marker\" {\n  when http trigger\n  do lamp(6).level(55)\n}\n";
 fn a_resume_names_its_target_and_a_lamp_with_no_binding_lifts_nothing() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(

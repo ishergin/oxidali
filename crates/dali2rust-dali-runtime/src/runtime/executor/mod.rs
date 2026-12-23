@@ -9,6 +9,7 @@ pub mod dev103_button_settings;
 pub mod dev103_button_status;
 pub mod dev103_feedback;
 pub mod dev103_manual;
+pub mod dev103_place;
 pub mod dev105;
 pub mod discovery;
 pub mod group_presence;

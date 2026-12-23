@@ -101,6 +101,8 @@ use dali2rust_operations_runtime::OperationTrackerHttpRead;
 use dali2rust_platform::clock::Uptime;
 
 use super::http_bridges::{ClusterHttpPorts, RegistryHttpPorts};
+use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
+use dali2rust_views::http::key_actions::KeyActionsHttpState;
 use dali2rust_api::http::handlers::input_devices::{
     InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceButtonSettingsGetHandler, InputDeviceGetHandler,
     InputDeviceListHandler,
@@ -333,6 +335,7 @@ pub(super) fn build_app_router(
     let builder = wire_applies(builder, bus, registry, &op_read);
     let builder = wire_hcl(builder, bus, registry, &hcl_overrides, &op_read);
     let builder = wire_input_devices(builder, bus, registry, &op_read);
+    let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
@@ -799,22 +802,45 @@ fn wire_input_device_actions(
 ) -> AppBuilder {
     let state = &registry.input_device_state;
     let action = |kind: InputDeviceAction| -> Box<InputDeviceActionHandler> {
-        let bus = InputDeviceBus {
-            publisher: bus.publisher.clone(),
-            bus_id: bus.bus_id,
-            correlation: Arc::clone(&bus.correlation),
-            slots: Arc::clone(&bus.slots),
-            timeout_ms: bus.confirmation_timeout_ms,
-            wall: Arc::new(dali2rust_bsp::unix_clock::StdUnixTimeMs),
-        };
-        Box::new(InputDeviceActionHandler::new(bus, Arc::clone(state), Arc::clone(op_read), kind))
+        Box::new(InputDeviceActionHandler::new(input_device_bus(bus), Arc::clone(state), Arc::clone(op_read), kind))
     };
     INPUT_DEVICE_ACTION_ROUTES
         .iter()
         .fold(builder, |builder, (route, kind)| builder.with_handler(*route, action(*kind)))
 }
 
-const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 13] = [
+fn input_device_bus(bus: &HttpBusDispatch) -> InputDeviceBus {
+    InputDeviceBus {
+        publisher: bus.publisher.clone(),
+        bus_id: bus.bus_id,
+        correlation: Arc::clone(&bus.correlation),
+        slots: Arc::clone(&bus.slots),
+        timeout_ms: bus.confirmation_timeout_ms,
+        wall: Arc::new(dali2rust_bsp::unix_clock::StdUnixTimeMs),
+    }
+}
+
+#[inline(never)]
+fn wire_input_device_keys(
+    builder: AppBuilder,
+    bus: &HttpBusDispatch,
+    registry: &RegistryHttpPorts,
+    keys: &Arc<dyn KeyActionsHttpState>,
+) -> AppBuilder {
+    const ROUTES: [(RouteKey, InputDeviceKeysRoute); 4] = [
+        (RouteKey::InputDeviceKeysList, InputDeviceKeysRoute::List),
+        (RouteKey::InputDeviceKeyGet, InputDeviceKeysRoute::Get),
+        (RouteKey::InputDeviceKeyPut, InputDeviceKeysRoute::Put),
+        (RouteKey::InputDeviceKeyDelete, InputDeviceKeysRoute::Delete),
+    ];
+    let handler = |route| -> Box<InputDeviceKeysHandler> {
+        let devices = Arc::clone(&registry.input_device_state);
+        Box::new(InputDeviceKeysHandler::new(input_device_bus(bus), devices, Arc::clone(keys), route))
+    };
+    ROUTES.into_iter().fold(builder, |builder, (key, route)| builder.with_handler(key, handler(route)))
+}
+
+const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 15] = [
     (RouteKey::InputDevicesScan, InputDeviceAction::Scan),
     (RouteKey::InputDevicesCommission, InputDeviceAction::Commission),
     (RouteKey::InputDeviceIdentify, InputDeviceAction::Identify),
@@ -828,12 +854,15 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 13] = [
     (RouteKey::InputDeviceButtonSettingsRefresh, InputDeviceAction::RefreshButtonSettings),
     (RouteKey::InputDeviceButtonSettingsPut, InputDeviceAction::WriteButtonSettings),
     (RouteKey::InputDeviceEventSetup, InputDeviceAction::SetUpEvents),
+    (RouteKey::InputDeviceButtonReplace, InputDeviceAction::ReplaceButton),
+    (RouteKey::InputDeviceButtonFactoryReset, InputDeviceAction::ResetButton),
 ];
 
 pub(crate) struct RulesHttpDeps {
     pub state: Arc<dyn dali2rust_views::http::rules_state::RulesHttpState>,
     pub compiler: Arc<dyn dali2rust_rules_model::RuleCompiler>,
     pub resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
+    pub keys: Arc<dyn KeyActionsHttpState>,
 }
 
 #[inline(never)]

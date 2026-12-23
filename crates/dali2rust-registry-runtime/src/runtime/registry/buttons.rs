@@ -8,12 +8,14 @@ use dali2rust_platform::slice_store::StoreError;
 
 use super::input_devices::MAX_INPUT_DEVICES;
 use super::persistence_slices::{
-    decode_grown_slice, PersistableButton, PersistableButtonsSlice, PersistableButtonsWithoutSettings,
-    PersistableControllersGroup, BUTTONS_SLICE_VERSION,
+    decode_grown_slice, PersistableButton, PersistableButtonsSlice, PersistableButtonsWithoutReplacements,
+    PersistableButtonsWithoutSettings, PersistableControllersGroup, BUTTONS_SLICE_VERSION,
 };
 pub(crate) use self::port_mode::Relisted;
+pub(crate) use self::replace::copy_for;
 pub(crate) use self::settings::ButtonSettingsStage;
 use self::presence::{Heard, Segment};
+use self::replacements::Replacements;
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
 const LAST_SHORT_ADDRESS: u8 = 63;
@@ -26,6 +28,14 @@ pub(crate) struct Buttons {
     segments: [Segment; MAX_DIRTY_ADAPTERS],
     joined_groups: u32,
     displaced: BTreeMap<ButtonSerial, Box<ButtonSettingsCopy>>,
+    replacements: Replacements,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Homecoming {
+    pub(crate) serial: ButtonSerial,
+    pub(crate) left: Vec<DeviceKey>,
+    pub(crate) displaced: Option<ButtonSerial>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +52,17 @@ impl Buttons {
 
     pub(crate) fn forget(&mut self, key: DeviceKey) -> bool {
         self.held.remove(&key).is_some()
+    }
+
+    pub(crate) fn forget_with_its_replacement(&mut self, key: DeviceKey) -> bool {
+        let replacement_forgotten = self.replacements.forget(key);
+        self.forget(key) || replacement_forgotten
+    }
+
+    fn homecoming(&self, key: DeviceKey, serial: ButtonSerial) -> Homecoming {
+        let left = self.held.iter().filter(|(at, other)| **at != key && other.readout.identity.serial == serial);
+        let known = self.at(key).map(|button| button.identity.serial);
+        Homecoming { serial, left: left.map(|(at, _)| *at).collect(), displaced: known.filter(|known| *known != serial) }
     }
 
     fn place(&mut self, key: DeviceKey, readout: ButtonReadout) -> Vec<DeviceKey> {
@@ -92,10 +113,14 @@ impl RegistryStore {
         if !inner.input_devices.contains_key(&key) {
             return Vec::new();
         }
-        let changed = match button {
+        let replaced = button.map(|button| self.meet_the_replacement(&mut inner, key, button)).unwrap_or_default();
+        let arrival = button.map(|button| inner.buttons.homecoming(key, button.identity.serial));
+        let keys_moved = arrival.is_some_and(|arrival| inner.key_actions.follow(key, &arrival));
+        let mut changed = match button {
             Some(button) => inner.buttons.place(key, button),
             None => inner.buttons.forget(key).then_some(key).into_iter().collect(),
         };
+        changed.extend(replaced);
         if changed.is_empty() {
             return changed;
         }
@@ -105,6 +130,10 @@ impl RegistryStore {
             buttons.held.retain(|at, _| input_devices.contains_key(at));
         }
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
+        if keys_moved {
+            inner.note_key_actions();
+            self.dirty.mark_key_actions_dirty();
+        }
         drop(inner);
         self.dirty.mark_buttons_dirty();
         if readopted {
@@ -131,7 +160,8 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableButtonsSlice {
         })
         .collect();
     let settings = held.iter().filter_map(settings::persistable).take(MAX_STORED_SETTINGS).collect();
-    PersistableButtonsSlice { buttons, controllers_groups, settings }
+    let replacements = inner.buttons.replacements.stored().take(MAX_STORED_BUTTONS).collect();
+    PersistableButtonsSlice { buttons, controllers_groups, settings, replacements }
 }
 
 fn persistable((adapter_id, short_address): DeviceKey, button: &ButtonReadout) -> PersistableButton {
@@ -158,8 +188,11 @@ fn stored_buttons(slice: &PersistableButtonsSlice) -> Option<Buttons> {
         }
     }
     let segments = stored_segments(&slice.controllers_groups)?;
-    let fits = held.len() <= MAX_STORED_BUTTONS && slice.settings.len() <= MAX_STORED_SETTINGS;
-    let mut buttons = fits.then_some(Buttons { held, segments, ..Buttons::default() })?;
+    let fits = held.len() <= MAX_STORED_BUTTONS
+        && slice.settings.len() <= MAX_STORED_SETTINGS
+        && slice.replacements.len() <= MAX_STORED_BUTTONS;
+    let replacements = Replacements::restored(&slice.replacements)?;
+    let mut buttons = fits.then_some(Buttons { held, segments, replacements, ..Buttons::default() })?;
     buttons.take_stored_settings(&slice.settings);
     Some(buttons)
 }
@@ -192,11 +225,17 @@ const MAX_STORED_SETTINGS: usize = MAX_INPUT_DEVICES;
 
 fn without_settings(before: PersistableButtonsWithoutSettings) -> PersistableButtonsSlice {
     let PersistableButtonsWithoutSettings { buttons, controllers_groups } = before;
-    PersistableButtonsSlice { buttons, controllers_groups, settings: Vec::new() }
+    PersistableButtonsSlice { buttons, controllers_groups, ..PersistableButtonsSlice::default() }
+}
+
+fn without_replacements(before: PersistableButtonsWithoutReplacements) -> PersistableButtonsSlice {
+    let PersistableButtonsWithoutReplacements { buttons, controllers_groups, settings } = before;
+    PersistableButtonsSlice { buttons, controllers_groups, settings, replacements: Vec::new() }
 }
 
 pub(crate) fn decode_buttons(bytes: &[u8]) -> Result<PersistableButtonsSlice, StoreError> {
-    let slice = decode_grown_slice(bytes, BUTTONS_SLICE_VERSION, without_settings)
+    let slice = decode_grown_slice(bytes, BUTTONS_SLICE_VERSION, without_replacements)
+        .or_else(|_| decode_grown_slice(bytes, BUTTONS_SLICE_VERSION, without_settings))
         .map_err(|e| StoreError::Backend(e.to_string()))?;
     match stored_buttons(&slice) {
         Some(_) => Ok(slice),
@@ -213,6 +252,8 @@ pub(crate) fn hydrate_buttons_inner(inner: &mut Inner, slice: &PersistableButton
 
 mod port_mode;
 mod presence;
+mod replace;
+mod replacements;
 mod settings;
 
 #[cfg(test)]

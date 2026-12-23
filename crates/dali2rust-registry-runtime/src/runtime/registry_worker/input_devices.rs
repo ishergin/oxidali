@@ -1,8 +1,9 @@
 use dali2rust_contracts::msg::{
-    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand,
+    ButtonReplacementIntentCommand,
+    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand,
 };
 
-use super::command_ctx::CommandCtx;
+use super::command_ctx::{CommandCtx, ReloadPorts};
 
 const PATCH_NAME: u8 = InputDeviceMetadataUpdateCommand::PATCH_NAME;
 const PATCH_HA_EXPOSE: u8 = InputDeviceMetadataUpdateCommand::PATCH_HA_EXPOSE;
@@ -51,6 +52,31 @@ pub(super) fn handle_input_device_notes(
         None,
     );
     finish(ctx, body.registry_adapter_id, body.short_address, applied);
+}
+
+pub(super) fn handle_key_action_commit(ctx: &CommandCtx<'_>, body: &KeyActionCommitCommand) {
+    if let Err((code, message)) = ctx.store.hold_key_action(ctx.corr, body) {
+        ctx.reject_with(code, message);
+        return;
+    }
+    if !body.awaits_the_button {
+        if let Ok(Some(device)) = ctx.store.settle_key_action(ctx.corr) {
+            crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
+        }
+    }
+    ctx.confirm_ok();
+}
+
+pub(super) fn handle_replacement_intent(
+    ctx: &CommandCtx<'_>,
+    ports: ReloadPorts<'_>,
+    body: &ButtonReplacementIntentCommand,
+) {
+    let slices = ports.persistence.map(|persistence| persistence.slices.as_ref());
+    match ctx.store.intend_replacement(body, slices) {
+        Ok(()) => ctx.confirm_ok(),
+        Err((code, message)) => ctx.reject_with(code, message),
+    }
 }
 
 fn finish(ctx: &CommandCtx<'_>, adapter_id: u8, short_address: u8, applied: bool) {

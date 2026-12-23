@@ -2,7 +2,7 @@ use dali2rust_button_record::{PortMode, Settings};
 use dali2rust_domain::dali::db4b::{instance_type_of, port_mode_from};
 use dali2rust_domain::dali::dev103::{
     feedback_capability, feedback_colour_capability, Device103Address, ForwardFrame24,
-    InstanceAddress,
+    InstanceAddress, MAX_SHORT_ADDRESS, SHORT_ADDRESS_MASK,
 };
 use dali2rust_platform::dali::TransferOutcome;
 
@@ -16,7 +16,7 @@ pub enum FeedbackDialect {
     Ed1,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FeedbackSpec {
     pub dialect: FeedbackDialect,
     pub capability: u8,
@@ -39,7 +39,7 @@ pub struct InputDeviceSpec {
     pub instances: Vec<InstanceSpec>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FeedbackState {
     spec: FeedbackSpec,
     active: bool,
@@ -64,7 +64,7 @@ impl FeedbackState {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct InstanceState {
     instance_type: u8,
     enabled: bool,
@@ -95,6 +95,12 @@ impl InstanceState {
             feedback: spec.feedback.map(FeedbackState::new),
             occupancy: 0x00,
         }
+    }
+
+    // IEC 62386-103 §9.11.1
+    fn after_reset(&self) -> Self {
+        let spec = InstanceSpec { instance_type: self.instance_type, feedback: self.feedback.map(|feedback| feedback.spec) };
+        Self { enabled: self.enabled, occupancy: self.occupancy, manual: self.manual, ..Self::new(&spec, None) }
     }
 }
 
@@ -580,12 +586,28 @@ fn set_application_active(device: &mut DeviceState, active: bool, twice_armed: b
     Reply::Silent
 }
 
+// IEC 62386-103 §11.5.4
+fn set_short_address(device: &mut DeviceState, raw: u8) -> Reply {
+    if raw <= MAX_SHORT_ADDRESS || raw == SHORT_ADDRESS_MASK {
+        device.short_address = Some(raw).filter(|raw| *raw <= MAX_SHORT_ADDRESS);
+        revert_schemes_needing_address(device);
+    }
+    Reply::Silent
+}
+
 fn on_device_command(device: &mut DeviceState, opcode: u8, dtr: [u8; 3], twice_armed: bool) -> Reply {
     match opcode {
         0x15 if twice_armed => {
             device.write_enabled = true;
             Reply::Silent
         }
+        0x10 if twice_armed => {
+            device.device_groups = 0;
+            device.instances = device.instances.iter().map(InstanceState::after_reset).collect();
+            Reply::Silent
+        }
+        0x14 if twice_armed => set_short_address(device, dtr[0]),
+        0x48 if device.instances.iter().all(|held| *held == held.after_reset()) => Reply::Value(0xFF),
         0x16 => set_application_active(device, true, twice_armed),
         0x17 => set_application_active(device, false, twice_armed),
         0x3D if device.application_active => Reply::Value(0xFF),
@@ -1123,6 +1145,27 @@ mod tests {
         fleet.exchange24(enable, false);
         assert_eq!(fleet.exchange24(status, true), TransferOutcome::Answer(0x08));
         assert!(matches!(fleet.exchange24(enabled, true), TransferOutcome::Answer(_)));
+    }
+
+    #[test]
+    fn a_reset_and_a_new_address_need_the_pair_and_the_reset_keeps_the_address() {
+        let mut fleet = wall_switch(true);
+        fleet.commission_instance(0, 0, 2, 0x0E);
+        let is_reset = device_frame(Device103Command::QueryResetState);
+        assert_eq!(fleet.exchange24(is_reset, true), TransferOutcome::NoAnswer);
+        let reset = device_frame(Device103Command::Reset);
+        fleet.exchange24(reset, false);
+        assert_eq!(fleet.exchange24(is_reset, true), TransferOutcome::NoAnswer, "one frame of the pair changes nothing");
+        fleet.exchange24(reset, false);
+        fleet.exchange24(reset, false);
+        assert_eq!(fleet.exchange24(is_reset, true), TransferOutcome::Answer(0xFF));
+        let moved = device_frame(Device103Command::SetShortAddress);
+        fleet.exchange24(Special103Command::Dtr0.frame(9).as_bytes(), false);
+        fleet.exchange24(moved, false);
+        fleet.exchange24(moved, false);
+        assert_eq!(fleet.exchange24(is_reset, true), TransferOutcome::NoAnswer, "the old address is free");
+        let there = Device103Command::QueryResetState.frame(Device103Address::Short(9)).as_bytes();
+        assert_eq!(fleet.exchange24(there, true), TransferOutcome::Answer(0xFF));
     }
 
     #[test]

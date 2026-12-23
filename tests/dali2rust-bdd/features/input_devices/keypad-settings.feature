@@ -98,6 +98,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
   @id:KEYPAD-036
   Scenario: Saving puts the new settings in force in the button, gives it the controllers' group and sets its events up
     Given a DB4B button answers at control-device address 5
+    And the keys at address 5 send every event with their address
     And the keys of the button at address 5 have event scheme 0
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
@@ -159,7 +160,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
   @id:KEYPAD-040
   Scenario: Another port mode lists the keys anew, sets their events up and switches off the rules of this button only
     Given a DB4B button answers at control-device address 5
-    And the keys of the button at address 5 have event scheme 2
+    And the keys at address 5 send every event with their address
     And an ordinary panel answers at control-device address 3
     When input devices are scanned on adapter 0 and the scan succeeds
     And I PUT JSON {"base_revision":0,"source":"rule \"key\" {\n  when input(dev=5, inst=0) is short_press\n  do broadcast.off()\n}\nrule \"other\" {\n  when input(dev=3, inst=0) is short_press\n  do broadcast.off()\n}\n"} to "/api/v1/rules"

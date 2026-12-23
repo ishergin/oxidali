@@ -20,7 +20,7 @@ fn fit_tag(rig: &mut ButtonRig, address: u8, protected: bool) {
     rig.bus.buttons[button].chip_mut().tag = Some(Tag::new(protected));
 }
 
-// BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066
+// BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 KEYPAD-090
 #[given(regex = r"^button (\d+) carries a protected NFC tag$")]
 async fn protected_tag(world: &mut DaliWorld, address: u8) {
     fit_tag(rig(world), address, true);
@@ -35,12 +35,20 @@ async fn open_tag(world: &mut DaliWorld, address: u8) {
 // BTN-060 BTN-061 BTN-063
 #[when(regex = r"^a phone writes to the tag of button (\d+) that key (\d) toggles group (\d+)$")]
 async fn phone_maps(world: &mut DaliWorld, address: u8, key: u8, group: u8) {
+    leave_a_toggle(rig(world), address, key, group);
+}
+
+pub(super) fn leave_a_toggle(rig: &mut ButtonRig, address: u8, key: u8, group: u8) {
     let mut plan = Plan::default();
     plan.map(Mapping::toggle(key - 1, Target::Group(group)));
     let mut settings = *Settings::DEFAULT.bytes();
     let record = plan.record();
     settings[..record.len()].copy_from_slice(&record);
-    phone(rig(world), address).tag().leave_settings(GENERATION, &settings);
+    phone(rig, address).tag().leave_settings(GENERATION, &settings);
+}
+
+pub(super) fn verdict_on_the_settings(rig: &mut ButtonRig, address: u8) -> Verdict {
+    phone(rig, address).settings_verdict(GENERATION)
 }
 
 // BTN-062
@@ -60,7 +68,7 @@ async fn phone_reads(world: &mut DaliWorld, expected: String, address: u8) {
         "unprotected" => Verdict::Unprotected,
         other => panic!("no verdict is called {other}"),
     };
-    assert_eq!(phone(rig(world), address).settings_verdict(GENERATION), expected);
+    assert_eq!(verdict_on_the_settings(rig(world), address), expected);
 }
 
 // BTN-064 BTN-065

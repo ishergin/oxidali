@@ -17,6 +17,15 @@ def "night" {
   timer("t1").restart(3m)
 }
 
+def "steps" {
+  lamp("коридор").step_up()
+  lamp("коридор").step_down()
+  lamp("коридор").on_and_step_up()
+  lamp("коридор").step_down_and_off()
+  group("кухня").dim_alternate()
+  scene.cycle(1, 2, group("кухня"))
+}
+
 rule "buttons" {
   when input(dev=3, inst=0) is short_press
   when input(group=4, type=button) is press
@@ -98,6 +107,7 @@ rule "periodic" {
   do lamp("коридор").level(lamp("шкаф").last_level)
      group("кухня").dim_up()
      broadcast.dim_down()
+     call("steps")
 }
 
 rule "lamp state" {
@@ -110,7 +120,7 @@ rule "lamp state" {
 rule "aggregates" {
   when group("кухня") becomes all_off
   when scene(3) recalled
-  if var("o") == input(dev=5, inst=0).occupied and lamp("шкаф").level >= input(dev=6, inst=0).light
+  if broadcast any_on and var("o") == input(dev=5, inst=0).occupied and lamp("шкаф").level >= input(dev=6, inst=0).light
   do lamp("шкаф").level(-8)
 }
 
@@ -119,7 +129,7 @@ rule "presence" {
   when device(4) comes online
   when hcl override starts for group("кухня")
   when hcl override clears for lamp("коридор")
-  if var("age") <= input(dev=5, inst=0).last_event_age
+  if first_known(lamp("шкаф"), broadcast) is on and var("age") <= input(dev=5, inst=0).last_event_age
   do lamp("шкаф").level(input(dev=7, inst=0).position)
 }
 

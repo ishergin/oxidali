@@ -224,7 +224,7 @@ fn a_verb_that_needs_the_state_of_a_lamp_the_cache_does_not_know_is_refused_by_n
 #[test]
 fn a_lamp_refuses_the_verbs_the_cluster_does_not_carry_to_a_lamp() {
     let port = known_cluster();
-    for action in ["dim_up()", "dim_down()", "stop_fade()"] {
+    for action in ["dim_up()", "dim_down()", "stop_fade()", "step_up()", "step_down_and_off()", "dim_alternate()"] {
         let cause = refused(&format!("cluster.lamp(2, 6).{action}"), &port);
         assert_eq!(cause, Some(PartialReason::ClusterCommandUnsupported), "{action}");
     }
@@ -334,7 +334,7 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
                   rule \"c\" { when http trigger if cluster.input(2, 3, 0).light above 300 do log(\"x\") }\n\
                   rule \"d\" { when http trigger if cluster.lamp(1, 6) is on do log(\"x\") }";
     let mut eng = engine(source);
-    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true };
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true, power_known: true };
     let at = world(&port, 0).with_view(|view| view.lamps.push(lit));
     for rule in ["a", "b", "c", "d"] {
         assert_eq!(eng.handle(EngineInput::RunRule { name: rule, dry: false }, &at).len(), 1, "{rule}");
@@ -348,6 +348,26 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
         let dry = eng.handle(EngineInput::RunRule { name: rule, dry: true }, &at);
         assert!(only(&dry).partial.is_some_and(PartialReason::names_the_cluster), "{rule}: {dry:?}");
     }
+}
+
+#[test]
+fn the_first_target_of_the_house_whose_state_is_known_answers_for_the_others() {
+    let port = known_cluster();
+    let holds = |condition: &str, dark_lamp: bool| {
+        let source = format!("rule \"a\" {{ when http trigger if {condition} do lamp(7).off() }}");
+        let lamp = LampState { adapter_id: 0, id: 6, is_on: !dark_lamp, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+        let at = world(&port, 0).with_view(|view| view.lamps.push(lamp));
+        let ran = engine(&source).handle(EngineInput::RunRule { name: "a", dry: false }, &at);
+        ran.iter().map(|outcome| outcome.effects.len()).sum::<usize>()
+    };
+    let known = format!("first_known(cluster.channel({CHANNEL}), lamp(6)) is on");
+    assert_eq!(holds(&known, true), 1, "the channel is lit");
+    port.with(|c| {
+        c.channels.insert(CHANNEL, None);
+    });
+    assert_eq!((holds(&known, true), holds(&known, false)), (0, 1), "nobody knows the channel, the lamp decides");
+    let nobody = |state: &str| holds(&format!("first_known(cluster.channel({CHANNEL}), cluster.lamp(2, 40)) {state}"), true);
+    assert_eq!((nobody("is on"), nobody("is off")), (0, 0), "neither on nor off");
 }
 
 #[test]

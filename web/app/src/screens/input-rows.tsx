@@ -68,20 +68,16 @@ export function ApplicationControllerRow({
   active,
   redundancyPeer,
   reload,
-  label = 'Application controller',
-  hint,
 }: {
   short: number
   active: boolean | null
   redundancyPeer: boolean
   reload: () => void
-  label?: string
-  hint?: string
 }) {
   if (redundancyPeer) {
     return (
       <Row
-        k={label}
+        k="Application controller"
         title="This unit is the redundancy peer. Its application controller is switched by the role handover in Redundancy, never from here."
       >
         <span class="faint">switched by redundancy handover</span>
@@ -94,9 +90,7 @@ export function ApplicationControllerRow({
     ).then(reload)
   return (
     <Row
-      k={label}
-      hint={hint}
-      controls={hint !== undefined}
+      k="Application controller"
       title={APPLICATION_CONTROLLER_TITLE}
       prov={active === null ? null : undefined}
     >

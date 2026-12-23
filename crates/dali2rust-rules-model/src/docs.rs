@@ -38,6 +38,7 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "lamp_level",
     "lamp_cct",
     "group_state",
+    "broadcast_state",
     "input_occupancy",
     "input_light",
     "hcl_state",
@@ -53,6 +54,7 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "cluster_channel_state",
     "cluster_input_occupied",
     "cluster_input_light",
+    "first_known_is",
 ];
 
 pub const DOCUMENTED_VALUE_KINDS: &[&str] = &[
@@ -95,6 +97,11 @@ pub const DOCUMENTED_ACTION_KINDS: &[&str] = &[
     "light_stop_fade",
     "light_recall_max",
     "light_recall_min",
+    "light_step_up",
+    "light_step_down",
+    "light_on_and_step_up",
+    "light_step_down_and_off",
+    "light_dim_alternate",
     "scene_recall",
     "scene_apply",
     "scene_cycle",

@@ -27,6 +27,9 @@ pub enum Frame24Contention {
 }
 
 impl Frame24Contention {
+    pub const ALL: [Self; 5] =
+        [Self::Collision, Self::BusBusy, Self::ForeignInWindow, Self::ContendedNoAnswer, Self::PairSplit];
+
     #[must_use]
     pub const fn message(self) -> &'static str {
         match self {

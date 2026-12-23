@@ -182,7 +182,7 @@ fn encoded(buttons: Vec<PersistableButton>) -> Vec<u8> {
 }
 
 fn encoded_with(buttons: Vec<PersistableButton>, controllers_groups: Vec<PersistableControllersGroup>) -> Vec<u8> {
-    let data = PersistableButtonsSlice { buttons, controllers_groups, settings: Vec::new() };
+    let data = PersistableButtonsSlice { buttons, controllers_groups, ..Default::default() };
     encode_persistence_blob(&PersistenceEnvelope { version: BUTTONS_SLICE_VERSION, data }).expect("encode")
 }
 

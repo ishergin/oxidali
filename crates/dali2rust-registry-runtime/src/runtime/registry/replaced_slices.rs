@@ -12,7 +12,7 @@ use log::warn;
 use super::physical_device_banks::{bank_bit, short_bit};
 use super::publish::{
     adapter_settings_frame, cluster_settings_changed, dali_settings_changed, display_settings_changed, group_changed,
-    group_matrix_changed, hcl_schedule_changed, home_assistant_settings_changed, input_device_changed, policies_changed, button_presence_changed,
+    group_matrix_changed, hcl_schedule_changed, home_assistant_settings_changed, input_device_changed, key_actions_changed, policies_changed, button_presence_changed,
     physical_device_changed, poller_settings_changed, redundancy_settings_changed,
     registry_event_frame, scene_changed, scene_matrix_changed, virtual_lamp_changed,
 };
@@ -52,6 +52,7 @@ pub const ANNOUNCED_EVENTS: &[AnnouncedEvent] = &[
     announced("SceneMatrixChangedEvent", PER_RECORD),
     announced("InputDeviceChangedEvent", PER_RECORD),
     announced("ButtonPresenceChangedEvent", PER_RECORD),
+    announced("KeyActionsChangedEvent", PER_RECORD),
     announced("HclScheduleChangedEvent", SCHEDULES_BEFORE_AND_AFTER),
     announced("PollerSettingsChangedEvent", ONE_RECORD),
     announced("DaliSettingsChangedEvent", ONE_RECORD),
@@ -143,7 +144,8 @@ fn record_bit(key: SliceKey) -> Option<u8> {
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ClusterPlacement
         | SliceKey::HaDelivered
-        | SliceKey::Buttons => None,
+        | SliceKey::Buttons
+        | SliceKey::KeyActions => None,
     }
 }
 
@@ -156,6 +158,7 @@ pub(crate) struct ReplacedEntities {
     devices: BTreeMap<u8, u64>,
     scenes: BTreeMap<u8, u64>,
     input_devices: Vec<(u8, u8)>,
+    key_actions: Vec<(u8, u8)>,
     button_presences: Vec<(u8, u8)>,
     schedules: Vec<FixedText32>,
     records: u8,
@@ -212,6 +215,7 @@ impl ReplacedEntities {
             SliceKey::InputDevices { .. } | SliceKey::Buttons => {
                 self.input_devices.extend(inner.input_devices.keys().copied());
             }
+            SliceKey::KeyActions => self.key_actions.extend(inner.key_actions.devices()),
             SliceKey::HclSchedules => self.schedules.extend(inner.hcl_schedules.keys().cloned()),
             SliceKey::ClusterPlacement => {
                 for (adapter_id, lamp) in inner.lamps.keys() {
@@ -274,6 +278,7 @@ impl ReplacedEntities {
         merge_maps(&mut self.devices, other.devices);
         merge_maps(&mut self.scenes, other.scenes);
         self.input_devices.extend(other.input_devices);
+        self.key_actions.extend(other.key_actions);
         self.button_presences.extend(other.button_presences);
         self.schedules.extend(other.schedules);
         self.records |= other.records;
@@ -307,6 +312,8 @@ impl ReplacedEntities {
             adapter_id,
             short_address,
         }));
+        let keys = self.key_actions.into_iter();
+        queue.extend(keys.map(|(adapter_id, short_address)| Announcement::KeyActions { adapter_id, short_address }));
         let presences = self.button_presences.into_iter();
         queue.extend(presences.map(|(adapter_id, short_address)| Announcement::ButtonPresence {
             adapter_id,
@@ -353,6 +360,7 @@ pub(crate) enum Announcement {
     Lamp { adapter_id: u8, virtual_lamp_id: u8 },
     InputDevice { adapter_id: u8, short_address: u8 },
     ButtonPresence { adapter_id: u8, short_address: u8 },
+    KeyActions { adapter_id: u8, short_address: u8 },
 }
 
 impl Announcement {
@@ -406,6 +414,9 @@ impl Announcement {
             }
             Self::InputDevice { adapter_id, short_address } => {
                 (adapter_id, input_device_changed(adapter_id, short_address).into())
+            }
+            Self::KeyActions { adapter_id, short_address } => {
+                (adapter_id, key_actions_changed(adapter_id, short_address).into())
             }
             _ => return None,
         })
@@ -766,6 +777,7 @@ mod tests {
             devices: one.clone(),
             scenes: one,
             input_devices: vec![(0, 0)],
+            key_actions: vec![(0, 0)],
             button_presences: vec![(0, 0)],
             schedules: vec![fixed_text_32("evening")],
             records: SETTINGS.iter().fold(0, |mask, (bit, _)| mask | bit),

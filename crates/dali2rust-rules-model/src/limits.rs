@@ -34,6 +34,7 @@ const UNICODE_PLANE_OFFSET_MASK: u32 = 0xFFFF;
 const UNICODE_FIRST_PLANE_END_NONCHARACTER: u32 = 0xFFFE;
 pub const MAX_RULES_SOURCE_BYTES: usize = 12240;
 pub const MIN_EVERY_PERIOD_MS: u32 = 1000;
+pub const MAX_ASKED_TARGETS: usize = 8;
 pub const MAX_SCENE_CYCLE_ENTRIES: usize = 16;
 pub const MAX_SCENE: u8 = SCENE_COUNT - 1;
 pub const MAX_LEVEL: u8 = 254;
@@ -322,12 +323,15 @@ fn check_rule_payloads(rule: &Rule) -> Result<(), ModelError> {
 }
 
 fn check_condition_payload(rule: &str, condition: &Condition) -> Result<(), ModelError> {
-    if let Condition::VarCompare { value: VarOperand::Text(text), .. } = condition {
-        if text.len() > MAX_VAR_TEXT_BYTES {
-            return Err(ModelError::VarTextTooLong { rule: rule.into(), text: text.clone() });
+    match condition {
+        Condition::VarCompare { value: VarOperand::Text(text), .. } if text.len() > MAX_VAR_TEXT_BYTES => {
+            Err(ModelError::VarTextTooLong { rule: rule.into(), text: text.clone() })
         }
+        Condition::FirstKnownIs { targets, .. } if targets.len() > MAX_ASKED_TARGETS => {
+            Err(ModelError::TooManyAskedTargets { rule: rule.into(), count: targets.len() })
+        }
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn check_action_payload(owner: &str, action: &Action) -> Result<(), ModelError> {
@@ -353,7 +357,7 @@ fn check_scene_payload(owner: &str, scene: &SceneAction) -> Result<(), ModelErro
     };
     match scene {
         SceneAction::Recall { scene, .. } | SceneAction::Apply { scene } => literal_scene(scene),
-        SceneAction::Cycle { scenes } => {
+        SceneAction::Cycle { scenes, .. } => {
             if scenes.len() > MAX_SCENE_CYCLE_ENTRIES {
                 return Err(ModelError::SceneCycleTooLong { rule: owner.into(), count: scenes.len() });
             }

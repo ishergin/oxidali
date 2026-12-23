@@ -181,7 +181,7 @@ min/max — только когда ответы так и не устоялис
 | Команда | Что делает | Прерываемость |
 |---|---|---|
 | `Dali103ScanCommand` | Перечисляет адресованные устройства и их инстансы | по кадру |
-| `Dali103CommissionCommand` | Адресует устройства в сессии `INITIALISE` | никогда |
+| `Dali103CommissionCommand` | Адресует устройства в сессии `INITIALISE`; не хватило адреса — `no_free_short_address` | никогда |
 | `Dali103InstanceConfigureCommand` | Схема событий, фильтр, группы, приоритет, таймеры, `instanceActive` — каждое поле отдельной записью с readback'ом; первый отказ проваливает операцию, доказанные поля публикуются | по шагу |
 | `Dali103IdentifyCommand` | Процедура опознания самого устройства | по кадру |
 | `Dali103ApplicationControllerSetCommand` | `ENABLE` / `DISABLE APPLICATION CONTROLLER` блоку со встроенным контроллером приложения: чтение `QUERY DEVICE CAPABILITIES`, пара, readback бита `applicationActive` в `QUERY DEVICE STATUS`; блок без контроллера отвергается `no_application_controller` до пары | по шагу |
@@ -193,8 +193,11 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonStatusReadCommand` | `QUERY DEVICE STATUS` кнопке DB4B на приоритете 5; с `find_controllers_group` сначала ищет группу устройств без единого устройства, от 31 вниз, по две тишины на группу; отказ без вердикта — только подтверждение | по кадру |
 | `Dali103ButtonSettingsReadCommand` | Настройки кнопки DB4B из банка 2: заголовок, запись, снова заголовок; заголовки и CRC обязаны сойтись, иначе чтение повторяется. Новая запись берётся только у кнопки с известным серийным номером. Известная реестру запись не перечитывается | по кадру |
 | `Dali103ButtonSettingsStageCommand` | Часть новой записи настроек; `DaliWorker` держит части одного `correlation_id`, на провод ничего не уходит | — |
-| `Dali103ButtonSettingsWriteCommand` | Пишет собранную запись в банк 2: сверка поколения с `base_generation`, замок, изменившиеся байты, фиксация, доказательство по заголовку, замок; при смене режима порта или без схемы событий 2 у какой-нибудь клавиши — перечисление инстансов и схема 2 | по шагу, между единицами записи; от фиксации до замка — никогда |
-| `Dali103EventSetupCommand` | Перечисляет инстансы одного устройства и ставит схему событий 2 тем, у кого другая; каждая доказана readback'ом | по шагу |
+| `Dali103ButtonSettingsWriteCommand` | Пишет собранную запись в банк 2: сверка поколения с `base_generation`, замок, изменившиеся байты, фиксация, доказательство по заголовку, замок, контроллер приложения кнопки, если его называет `application_controller`; при смене режима порта или без схемы событий 2 у какой-нибудь клавиши — перечисление инстансов и схема 2 | по шагу, между единицами записи; от фиксации до замка — никогда |
+| `Dali103KeySaveCommand` | Кончает сохранение действия клавиши: сверка `application_controller` и `base_generation` с кнопкой; при `writes_the_record` — собранная из частей запись настроек, как `Dali103ButtonSettingsWriteCommand`, — и событие жеста: схема 2, бит фильтра, для двойного нажатия время; всё доказано readback'ом | по шагу |
+| `Dali103ButtonReplaceCommand` | Новая кнопка DB4B на место сгоревшей: тишина на старом адресе, запись настроек, инстансы, контроллер приложения — всё на прежнем адресе новой, последним её адрес; серийный номер доказывает, что переехала та самая кнопка | по шагу |
+| `Dali103ButtonResetCommand` | Заводская запись в банк 2, затем `RESET` парой и `QUERY RESET STATE`; короткий адрес остаётся | по шагу |
+| `Dali103EventSetupCommand` | Перечисляет инстансы одного устройства и ставит схему событий 2 тем, у кого другая, а клавишам с действиями открывает их жесты; всё доказано readback'ом | по шагу |
 | `Dali105FirmwareStepCommand` | Один шаг передачи прошивки (IEC 62386-105 Табл. 6): начать, закончить, отменить, разрешить перезапуск, перезапустить, вопросы о состоянии — на приоритете 5; пары — одной транзакцией | никогда |
 | `Dali105FirmwareBlockCommand` | Один блок пакета: `BEGIN BLOCK` парой, данные по три байта на кадр, `QUERY BLOCK FAULT` и `QUERY FW UPDATE RUNNING`. Команда несёт номер блока и кадр, с которого продолжать; байты воркер читает через `FirmwareBlockReadPort`. Блок, которого нет, отвергается `no_firmware_block` до провода | по кадру |
 | `Dali103HandoverCommand` | Пара `ENABLE APPLICATION CONTROLLER` пиру и `QUERY APPLICATION CONTROLLER ENABLED` по его адресу одной транзакцией, затем собственный уход в пассив, только после чистого ответа; коллизия на вопросе повторяет только вопрос; направление одно (103 §9.9.1) | никогда |
@@ -233,6 +236,9 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonStatusReadCommand` | `Dali103ButtonStatusReadEvent` | реестр: присутствие кнопки и группа контроллеров; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsReadCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, сигнал операции | реестр: копия записи; поллер: слот вопроса и срок следующего |
 | `Dali103ButtonSettingsWriteCommand` | `Dali103ButtonSettingsChunkEvent`…, `Dali103ButtonSettingsReadEvent`, `Dali103InstanceConfiguredEvent` при настройке событий, сигнал операции | реестр: копия записи и состав инстансов |
+| `Dali103KeySaveCommand` | то же и `Dali103KeySavedEvent` после них; операцию закрывает реестр | реестр: действие клавиши вступает в силу |
+| `Dali103ButtonReplaceCommand` | `Dali103ButtonReplacedEvent` или `Dali103ButtonReplaceAbandonedEvent`, сигнал операции | реестр: запись прежней кнопки достаётся новой, или намерение забыто |
+| `Dali103ButtonResetCommand` | `Dali103ButtonResetEvent`, сигнал операции | реестр: стирает действия и прочитанное у инстансов |
 | `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |
 | `Dali105FirmwareStepCommand`, `Dali105FirmwareBlockCommand` | `Dali105FirmwareStepEvent`, `Dali105FirmwareBlockEvent` | отправитель по корреляции |
 | арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent`; при первом «да» группы — `Dali103ControllersGroupAnsweredEvent` | воркер арбитража; реестр: подтверждение группы |

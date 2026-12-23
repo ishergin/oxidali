@@ -11,7 +11,7 @@ pub(crate) enum Relisted {
     BySettings,
 }
 
-fn listed(mode: ButtonPortMode) -> Vec<InstanceRecord> {
+pub(super) fn listed(mode: ButtonPortMode) -> Vec<InstanceRecord> {
     let typed = |number| Some(InstanceRecord { instance_type: Some(instance_type_of(mode, number)?), ..InstanceRecord::empty(number) });
     (0..).map_while(typed).collect()
 }
@@ -42,7 +42,11 @@ impl RegistryStore {
         log::info!("registry: button a{}/s{} went from {old:?} to {new:?}, its keys are listed anew", key.0, key.1);
         record.relist(new, evidence);
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
+        let keys_dropped = inner.forget_key_actions(key);
         drop(guard);
+        if keys_dropped {
+            self.dirty.mark_key_actions_dirty();
+        }
         self.dirty.mark_input_devices_dirty();
         true
     }

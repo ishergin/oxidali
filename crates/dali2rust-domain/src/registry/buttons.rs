@@ -1,4 +1,6 @@
-use dali2rust_contracts::msg::{ButtonPause, ProbeAudience};
+use dali2rust_contracts::msg::{
+    ButtonPause, Dali103FeedbackConfigureCommand, Dali103InstanceConfigureCommand, ProbeAudience,
+};
 
 use crate::dali::db4b::{crc16, Settings};
 use crate::dali::dev103::MAX_SHORT_ADDRESS;
@@ -59,6 +61,12 @@ impl ButtonSettingsCopy {
     pub fn checksum(&self) -> u16 {
         crc16(self.settings.bytes())
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputInstanceCopy {
+    pub configure: Dali103InstanceConfigureCommand,
+    pub feedback: Dali103FeedbackConfigureCommand,
 }
 
 pub trait ButtonWatchReadPort: Send + Sync {

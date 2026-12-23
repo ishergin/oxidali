@@ -4,7 +4,7 @@ use dali2rust_domain::dali::dev103::{Device103Address, Device103Command};
 use dali2rust_domain::dali::pres::DaliResponse;
 use dali2rust_domain::registry::DEFAULT_CONTROLLERS_GROUP;
 
-use super::dev103::send;
+use super::dev103::{send, verify_readback};
 use crate::runtime::executor::SemanticDaliError;
 
 const SILENCES_OF_AN_EMPTY_GROUP: u8 = 2;
@@ -28,6 +28,10 @@ pub fn read_button_status(
     };
     let controllers_group = silent_group.filter(|_| answer != ButtonAnswer::Silence);
     Ok(ButtonStatusRead { answer, controllers_group })
+}
+
+pub fn read_device_status(controller: &mut impl DaliApplicationController, short_address: u8) -> Result<u8, SemanticDaliError> {
+    verify_readback(ask_status(controller, Device103Address::Short(short_address))?, |_| true)
 }
 
 fn last_silent_group(controller: &mut impl DaliApplicationController) -> Result<Option<u8>, SemanticDaliError> {

@@ -33,8 +33,7 @@ pub(super) fn handle_103_manual_config_set(
         publisher,
         adapter_id,
         correlation_id,
-        proof.outcome,
-        recorded,
+        proof.outcome.map(|()| recorded),
         MANUAL_CONFIG_READ_LOST,
         counters,
     );

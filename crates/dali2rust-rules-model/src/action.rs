@@ -20,6 +20,11 @@ pub enum ActionKind {
     LightStopFade,
     LightRecallMax,
     LightRecallMin,
+    LightStepUp,
+    LightStepDown,
+    LightOnAndStepUp,
+    LightStepDownAndOff,
+    LightDimAlternate,
     SceneRecall,
     SceneApply,
     SceneCycle,
@@ -50,7 +55,7 @@ pub enum ActionKind {
     ClusterSceneRecall,
 }
 
-pub const ACTION_KIND_COUNT: usize = 41;
+pub const ACTION_KIND_COUNT: usize = 46;
 
 const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "light_on",
@@ -66,6 +71,11 @@ const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "light_stop_fade",
     "light_recall_max",
     "light_recall_min",
+    "light_step_up",
+    "light_step_down",
+    "light_on_and_step_up",
+    "light_step_down_and_off",
+    "light_dim_alternate",
     "scene_recall",
     "scene_apply",
     "scene_cycle",
@@ -111,6 +121,11 @@ impl ActionKind {
         ActionKind::LightStopFade,
         ActionKind::LightRecallMax,
         ActionKind::LightRecallMin,
+        ActionKind::LightStepUp,
+        ActionKind::LightStepDown,
+        ActionKind::LightOnAndStepUp,
+        ActionKind::LightStepDownAndOff,
+        ActionKind::LightDimAlternate,
         ActionKind::SceneRecall,
         ActionKind::SceneApply,
         ActionKind::SceneCycle,
@@ -202,6 +217,16 @@ pub enum LightOp {
     RecallMax,
     #[serde(rename = "light_recall_min")]
     RecallMin,
+    #[serde(rename = "light_step_up")]
+    StepUp,
+    #[serde(rename = "light_step_down")]
+    StepDown,
+    #[serde(rename = "light_on_and_step_up")]
+    OnAndStepUp,
+    #[serde(rename = "light_step_down_and_off")]
+    StepDownAndOff,
+    #[serde(rename = "light_dim_alternate")]
+    DimAlternate,
 }
 
 impl LightOp {
@@ -220,6 +245,11 @@ impl LightOp {
             LightOp::StopFade => ActionKind::LightStopFade,
             LightOp::RecallMax => ActionKind::LightRecallMax,
             LightOp::RecallMin => ActionKind::LightRecallMin,
+            LightOp::StepUp => ActionKind::LightStepUp,
+            LightOp::StepDown => ActionKind::LightStepDown,
+            LightOp::OnAndStepUp => ActionKind::LightOnAndStepUp,
+            LightOp::StepDownAndOff => ActionKind::LightStepDownAndOff,
+            LightOp::DimAlternate => ActionKind::LightDimAlternate,
         }
     }
 }
@@ -245,7 +275,11 @@ pub enum SceneAction {
     #[serde(rename = "scene_apply")]
     Apply { scene: ValueExpr },
     #[serde(rename = "scene_cycle")]
-    Cycle { scenes: Vec<u8> },
+    Cycle {
+        scenes: Vec<u8>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        target: Option<LightTarget>,
+    },
 }
 
 impl SceneAction {

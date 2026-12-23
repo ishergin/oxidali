@@ -123,6 +123,25 @@ so any stored copy can lie; they are shown with their read time and re-read on d
   grammar reserves and validates an `adapter=N` qualifier, so multi-adapter reach is a
   configuration question rather than a language change.
 
+### Key actions
+
+An action a form gives to a key of an input device is not a rule. It lives in a registry
+slice of its own, belongs to the device's record and follows it, and the rules document
+neither contains it nor can break it. It is still executed here, because a second executor
+would be a second path to the same light:
+
+- **The engine is the only executor.** The worker converts the stored actions into the
+  typed model and loads them beside the compiled document. No rule text is made for them,
+  and a conversion needs no compiler.
+- **The two sets do not disturb each other.** Key actions have their own bounds (128
+  actions, 32 continuations, one timer each), run before the document's rules on the same
+  event, and carry names the language cannot spell. Loading either set leaves the other's
+  timers and continuations alone; a document that does not compile stops no key.
+- **Text is made once, on request.** "Turn into a rule" prints the action as the text of
+  one or two rules, which then belong to the operator; there is no way back. An action the
+  language cannot state exactly has no text and stays with its key. This is an export, not
+  a printer of the model: the canon of a rule is still its source.
+
 ### Rules storage
 
 The rules document has controller-global slices of its own: the source across banks and

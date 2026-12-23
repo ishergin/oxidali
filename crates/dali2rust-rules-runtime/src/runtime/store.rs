@@ -1,8 +1,10 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;
 
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::RuleSet;
 
+use super::keys::{rules_started_by, KeySource};
 use super::persistence::{record_enabled, RuleManifestEntry};
 use super::rule_runtime::{record, retain_for, Firing, RuleRuntime};
 
@@ -46,6 +48,11 @@ impl RulesStore {
         held.compiled.as_ref().map_or_else(Vec::new, |set| {
             set.mqtt_topics().into_iter().map(str::to_owned).collect()
         })
+    }
+
+    pub fn rules_started_by(&self, source: &KeySource, event: ButtonEvent) -> Vec<String> {
+        let held = self.inner.read().expect("rules store poisoned");
+        held.compiled.as_ref().map_or_else(Vec::new, |set| rules_started_by(set, source, event))
     }
 
     pub fn rule_runtime(&self) -> Vec<RuleRuntime> {

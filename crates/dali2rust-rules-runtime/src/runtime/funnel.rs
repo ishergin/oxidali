@@ -13,7 +13,7 @@ pub(crate) use cluster::unheard;
 
 pub(crate) use cluster::ClusterWatch;
 
-fn button_kind(code: u16) -> Option<InputEventKind> {
+pub(crate) fn button_kind(code: u16) -> Option<InputEventKind> {
     Some(match code {
         0x000 => InputEventKind::Release,
         0x001 => InputEventKind::Press,

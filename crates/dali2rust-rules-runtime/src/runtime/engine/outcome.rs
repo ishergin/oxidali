@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterRecallScope, ClusterRecordRef, ClusterTarget};
+use dali2rust_contracts::msg::{ClusterRecallScope, ClusterRecordRef, ClusterTarget, StepKind};
 use dali2rust_rules_model::{InputRef, LightTarget};
 
 pub use dali2rust_contracts::msg::RulesPartialCause as PartialReason;
@@ -19,11 +19,15 @@ pub enum LightVerb {
     RecallMin,
     DimUp,
     DimDown,
+    Step(StepKind),
 }
 
 impl LightVerb {
     pub fn stands_alone(self) -> bool {
-        matches!(self, Self::StopFade | Self::RecallMax | Self::RecallMin | Self::DimUp | Self::DimDown)
+        matches!(
+            self,
+            Self::StopFade | Self::RecallMax | Self::RecallMin | Self::DimUp | Self::DimDown | Self::Step(_)
+        )
     }
 }
 

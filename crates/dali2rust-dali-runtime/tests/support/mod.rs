@@ -25,8 +25,9 @@ use dali2rust_domain::dali::pres::command::DaliCommand;
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_platform::dali::{DaliTransport, WireActivity, PHY_TICK_US, TX_ARM_LEAD_TICKS};
 use dali2rust_registry_runtime::RegistryStore;
@@ -211,7 +212,8 @@ pub fn next_signal_within(
         match signals.recv_timeout(remaining) {
             Ok(BusFrame::Event(envelope)) => match &envelope.payload {
                 BusEventPayload::OperationWorkerSignalEvent(body)
-                    if body.workflow_correlation_id == correlation_id =>
+                    if body.workflow_correlation_id == correlation_id
+                        && envelope.meta.target_adapter_id == BusId::default().0 =>
                 {
                     return Some(body.clone())
                 }
@@ -409,8 +411,28 @@ impl RegistryReadPort for ReadPortDouble {
         None
     }
 
+    fn button_replacing(&self, _adapter_id: u8, _short: u8, _newcomer: u8) -> Option<ButtonSerial> {
+        None
+    }
+
+    fn listening_keys(&self, _adapter_id: u8, _short: u8) -> Vec<ListeningKey> {
+        Vec::new()
+    }
+
     fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
         false
+    }
+
+    fn known_input_short_addresses(&self, _adapter_id: u8) -> u64 {
+        0
+    }
+
+    fn application_controller_on(&self, _adapter_id: u8, _short: u8) -> Option<bool> {
+        None
+    }
+
+    fn input_instance_copy(&self, _from: (u8, u8), _to_short: u8, _instance: u8) -> Option<InputInstanceCopy> {
+        None
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {

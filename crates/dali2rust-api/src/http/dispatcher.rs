@@ -231,6 +231,27 @@ pub fn dispatch_and_wait_for_success(
     crate::http::handlers::common::ensure_confirmation_success(&confirmed.verdict)
 }
 
+pub fn publish_series_and_wait_for_success(
+    publisher: &dali2rust_bus::BusPublisher,
+    slots: &std::sync::Arc<PendingConfirmationSlots>,
+    timeout_ms: u64,
+    correlation_id: u64,
+    mut stages: Vec<dali2rust_bus::BusFrame>,
+) -> Result<(), HttpResponse> {
+    let Some(commit) = stages.pop() else { return Ok(()) };
+    let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+    let Ok(wait) = slots.try_register(correlation_id, confirmation_to_json_body) else {
+        return Err(HttpResponse::json(503, br#"{"error":"confirmation_slots_exhausted"}"#.to_vec()));
+    };
+    let stages: Vec<_> = stages.into_iter().map(|frame| (correlation_id, frame)).collect();
+    let commit = vec![(correlation_id, commit)];
+    if publish_batch_frames(publisher, &stages) < stages.len() || publish_batch_frames(publisher, &commit) == 0 {
+        slots.cancel(correlation_id);
+        return Err(HttpResponse::json(503, br#"{"error":"commands_ingress_overload"}"#.to_vec()));
+    }
+    collect_batch_confirmations(slots, deadline, vec![wait], &commit)
+}
+
 pub fn publish_batch_and_wait_for_success(
     publisher: &dali2rust_bus::BusPublisher,
     slots: &std::sync::Arc<PendingConfirmationSlots>,

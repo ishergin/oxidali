@@ -39,6 +39,7 @@ fn with_lamp(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: bool
         cct_kelvin: None,
         last_level: Some(level),
         bound: true,
+        power_known: true,
     }))
 }
 
@@ -51,6 +52,7 @@ fn with_unknown_level(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef) ->
         cct_kelvin: None,
         last_level: None,
         bound: true,
+        power_known: true,
     }))
 }
 
@@ -1292,7 +1294,7 @@ rule "будильник" { when at 00:05 do log("б") }
 #[test]
 fn an_input_the_engine_says_reads_no_view_loads_none_while_it_is_handled() {
     let lamp = resolver().resolve_lamp("свет")[0];
-    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true };
+    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true, power_known: true };
     let port = std::sync::Arc::new(CountingPort { lit: vec![lit], ..CountingPort::default() });
     let loads = || port.loads.load(std::sync::atomic::Ordering::Relaxed);
     let mut eng = engine(VIEW_DOC, 0);
@@ -1312,4 +1314,77 @@ fn an_input_the_engine_says_reads_no_view_loads_none_while_it_is_handled() {
     assert!(eng.reads_the_view(&press, &at));
     assert_eq!(eng.handle(press, &at).len(), 1, "the condition read the lamp the port holds");
     assert_eq!(loads(), 1);
+}
+
+const HOLD_TWO_GROUPS: &str = r#"
+rule "hold" {
+  when input(dev=3, inst=0) is long_press_start
+  when input(dev=3, inst=0) is long_press_repeat
+  do group(1).dim_alternate()
+     group(2).dim_alternate()
+}
+"#;
+
+fn held(kind: InputEventKind, code: u16) -> EngineInput<'static> {
+    let EngineInput::InputEvent { adapter_id, short_address, instance_number, instance_type, instance_groups, .. } =
+        button(3, 0, kind)
+    else {
+        unreachable!("button builds an input event")
+    };
+    EngineInput::InputEvent { adapter_id, short_address, instance_number, instance_type, instance_groups, kind, value: code }
+}
+
+#[test]
+fn an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats() {
+    let mut eng = engine(HOLD_TWO_GROUPS, 0);
+    let start = || held(InputEventKind::LongPressStart, 0x009);
+    let repeat = || held(InputEventKind::LongPressRepeat, 0x00B);
+    let mut verbs = |input: EngineInput<'static>, at: u64| -> Vec<LightVerb> {
+        let out = eng.handle(input, &world(at));
+        out[0]
+            .effects
+            .iter()
+            .map(|effect| match effect {
+                Effect::Light { verb, .. } => *verb,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let (up, down) = (vec![LightVerb::DimUp; 2], vec![LightVerb::DimDown; 2]);
+    assert_eq!(verbs(start(), 1_000), up);
+    assert_eq!(verbs(repeat(), 1_200), up);
+    assert_eq!(verbs(start(), 2_000), down);
+    assert_eq!(verbs(repeat(), 2_200), down);
+    assert_eq!(verbs(start(), 3_000), up);
+}
+
+#[test]
+fn an_alternating_hold_lights_a_dark_lamp_and_then_brightens_it() {
+    let lamp = resolver().resolve_lamp("коридор")[0];
+    let src = HOLD_TWO_GROUPS.replace("group(1)", "lamp(\"коридор\")").replace("     group(2).dim_alternate()\n", "");
+    let mut eng = engine(&src, 0);
+    let start = || held(InputEventKind::LongPressStart, 0x009);
+    let mut verb = |input, lit, at| match eng.handle(input, &with_lamp(world(at), lamp, lit, 80))[0].effects[..] {
+        [Effect::Light { verb, .. }] => verb,
+        ref other => panic!("{other:?}"),
+    };
+    let lights = LightVerb::Step(dali2rust_contracts::msg::StepKind::OnAndUp);
+    assert_eq!(verb(start(), false, 1_000), lights);
+    assert_eq!(verb(held(InputEventKind::LongPressRepeat, 0x00B), true, 1_200), LightVerb::DimUp);
+    assert_eq!(verb(start(), false, 2_000), lights, "a lamp put out in between is lit again, not dimmed");
+    assert_eq!(verb(start(), true, 3_000), LightVerb::DimDown);
+}
+
+#[test]
+fn a_scene_cycle_recalls_on_the_target_it_names() {
+    let src = r#"rule "цикл" { when http trigger do scene.cycle(1, 3, group(2)) }"#;
+    let mut eng = engine(src, 0);
+    let mut recalled = |at: u64| eng.handle(run("цикл"), &world(at)).remove(0).effects;
+    let recall = |scene| {
+        let group = dali2rust_rules_model::GroupRef { adapter_id: 0, id: 2 };
+        vec![Effect::SceneRecall { scene, target: Some(LightTarget::Group(group)), hold_hcl: true }]
+    };
+    assert_eq!(recalled(1_000), recall(1));
+    assert_eq!(recalled(2_000), recall(3));
+    assert_eq!(recalled(3_000), recall(1));
 }

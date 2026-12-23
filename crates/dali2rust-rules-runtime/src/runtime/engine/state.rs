@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use dali2rust_rules_model::{LightTarget, VarValue};
+use dali2rust_rules_model::{is_reserved_name, DimDirection, LightTarget, VarValue};
 
 use super::exec::FlatStep;
 use super::world::HclTargetKey;
@@ -71,6 +71,7 @@ pub(crate) struct EverySlot {
 pub(crate) struct Volatile {
     pub last_activation_ms: BTreeMap<String, u64>,
     pub cycle_pos: BTreeMap<String, usize>,
+    pub dimmed: BTreeMap<String, DimDirection>,
     pub vars: BTreeMap<String, VarValue>,
     pub timers: Vec<NamedTimer>,
     pub continuations: Vec<Continuation>,
@@ -124,6 +125,35 @@ impl Volatile {
     pub fn retain_rule_names(&mut self, survives: &dyn Fn(&str) -> bool) {
         self.last_activation_ms.retain(|name, _| survives(name));
         self.cycle_pos.retain(|name, _| survives(name));
+        self.dimmed.retain(|name, _| survives(name));
+    }
+
+    pub fn next_dim(&mut self, rule: &str, starts_lit: Option<Option<bool>>, dry: bool) -> DimDirection {
+        let next = match (self.dimmed.get(rule), starts_lit) {
+            (None, _) | (_, Some(Some(false))) => DimDirection::Up,
+            (Some(last), None) => *last,
+            (Some(DimDirection::Up), _) => DimDirection::Down,
+            (Some(DimDirection::Down), _) => DimDirection::Up,
+        };
+        if !dry {
+            self.dimmed.insert(rule.to_owned(), next);
+        }
+        next
+    }
+
+    pub fn keep_continuations(&mut self, stays: &dyn Fn(&Continuation) -> bool) -> usize {
+        let before = self.continuations.len();
+        self.continuations.retain(stays);
+        before - self.continuations.len()
+    }
+
+    pub fn continuations_like(&self, rule: &str) -> usize {
+        self.continuations.iter().filter(|held| is_reserved_name(&held.rule) == is_reserved_name(rule)).count()
+    }
+
+    pub fn has_room_for_timer(&self, name: &str) -> bool {
+        let of_the_document = self.timers.iter().filter(|timer| !is_reserved_name(&timer.name)).count();
+        is_reserved_name(name) || of_the_document < MAX_TIMERS
     }
 
     pub fn keep_vars(&mut self, names: &[&str]) {

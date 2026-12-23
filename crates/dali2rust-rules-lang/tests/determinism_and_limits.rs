@@ -149,3 +149,22 @@ fn source_bytes_are_the_limit_not_characters() {
     assert!(big.len() > dali2rust_rules_model::limits::MAX_RULES_SOURCE_BYTES);
     assert!(RulesLangV1.compile(&big, &support::resolver()).is_err());
 }
+
+#[test]
+fn first_known_asks_as_many_targets_as_a_key_may_have_and_only_whether_they_are_lit() {
+    let asking = |count: usize, tail: &str| {
+        let targets = vec!["broadcast"; count].join(", ");
+        format!("rule \"x\" {{\n  when http trigger\n  if first_known({targets}) {tail}\n  do log(\"x\")\n}}")
+    };
+    compile_ok(&asking(8, "is off"));
+    for (source, cause) in [
+        (asking(9, "is on"), "asks 9 targets"),
+        (asking(0, "is on"), "expected"),
+        (asking(1, ".level > 3"), "is on or off"),
+    ] {
+        let err = compile_err(&source);
+        assert!(err.message.contains(cause), "{err}");
+    }
+    let scene = compile_err("rule \"x\" { when http trigger if first_known(cluster.scene(3)) is on do log(\"x\") }");
+    assert!(scene.message.contains("cluster.lamp(…) and cluster.channel(…)"), "{scene}");
+}

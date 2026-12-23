@@ -2,14 +2,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::runtime::registry::physical_devices::ReplacementOutcome;
 use crate::runtime::registry::publish::{
-    publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_physical_device_changed,
+    publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_key_actions_changed, publish_key_save_ending,
+    publish_physical_device_changed,
     publish_scene_matrix_changed, publish_unbound_lamps, publish_virtual_lamp_changed,
 };
 use crate::runtime::registry::buttons::Relisted;
+use crate::runtime::registry::key_actions::SAVE_DROPPED;
 use crate::runtime::registry::{ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
-use dali2rust_contracts::msg::{BusEventPayload, LevelTransition};
+use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySavedEvent, ErrorCode, LevelTransition, OperationWorkerSignal};
+use dali2rust_domain::key_actions::KeyActionsReadPort;
 use dali2rust_domain::registry::SCENE_COUNT;
 
 fn apply_and_publish_pd(
@@ -36,14 +39,29 @@ fn follow_button(
     apply: impl FnOnce() -> Vec<(u8, u8)>,
 ) {
     let before = store.input_device_button(key.0, key.1);
+    let keys_before = store.key_actions_revision();
     let changed = apply();
     let relisted = before.is_some_and(|before| store.relist_button(key, &before, evidence));
+    let keys_moved = store.key_actions_revision() != keys_before;
     for (adapter_id, short_address) in changed {
         publish_input_device_changed(publisher, corr, adapter_id, short_address);
+        if keys_moved {
+            publish_key_actions_changed(publisher, corr, (adapter_id, short_address));
+        }
     }
     if relisted {
         publish_button_port_mode_changed(publisher, corr, key);
     }
+}
+
+fn settle_key_save(store: &RegistryStore, (publisher, bus_id): (&BusPublisher, BusId), corr: u64, saved: &Dali103KeySavedEvent) {
+    let settled = store.settle_key_action(corr);
+    if let Ok(Some(device)) = settled {
+        publish_key_actions_changed(publisher, corr, device);
+    }
+    let unfinished = saved.error.as_ref().map(|error| (error.code, error.message.as_str()));
+    let ending = settled.err().map(|_dropped| (ErrorCode::Conflict, SAVE_DROPPED)).or(unfinished);
+    publish_key_save_ending(publisher, corr, bus_id, ending);
 }
 
 fn follow_scene_evidence(
@@ -83,7 +101,7 @@ pub(crate) fn apply_event_frame(
     };
     let corr = ev.meta.correlation_id;
 
-    dispatch_registry_event(&ev.payload, publisher, corr, store, counters);
+    dispatch_registry_event(&ev.payload, publisher, bus_id, corr, store, counters);
 }
 
 dali2rust_contracts::dispatch_bus_events! {
@@ -91,6 +109,7 @@ dali2rust_contracts::dispatch_bus_events! {
     fn dispatch_registry_event(
         payload: &BusEventPayload,
         publisher: &BusPublisher,
+        bus_id: BusId,
         corr: u64,
         store: &RegistryStore,
         counters: &RegistryEventsCounters,
@@ -281,6 +300,24 @@ dali2rust_contracts::dispatch_bus_events! {
         let key = (body.registry_adapter_id, body.short_address);
         let learn = || store.apply_button_settings(corr, body, now_ms).then_some(key).into_iter().collect();
         follow_button(store, publisher, corr, key, Relisted::BySettings, learn);
+    },
+    Dali103ButtonReplacedEvent(body) => {
+        let [home, left] = [body.short_address, body.left_short_address].map(|short| (body.registry_adapter_id, short));
+        follow_button(store, publisher, corr, home, Relisted::ByTheScan, || store.replace_button(home, left, body.serial));
+    },
+    Dali103ButtonReplaceAbandonedEvent(body) => {
+        let [home, left] = [body.short_address, body.new_short_address].map(|short| (body.registry_adapter_id, short));
+        store.abandon_replacement(home, left);
+    },
+    Dali103ButtonResetEvent(body) => {
+        let key = (body.registry_adapter_id, body.short_address);
+        follow_button(store, publisher, corr, key, Relisted::ByTheScan, || store.reset_button(key));
+    },
+    Dali103KeySavedEvent(saved) => settle_key_save(store, (publisher, bus_id), corr, saved),
+    OperationWorkerSignalEvent(body) => {
+        if body.signal == OperationWorkerSignal::WorkerFailed {
+            store.drop_key_save(body.workflow_correlation_id);
+        }
     },
     ButtonWatchChangedEvent(body) => store.apply_button_watch(body.registry_adapter_id, body.paused_by),
     Dali103ScanStartedEvent(body) => {

@@ -49,7 +49,7 @@ fn a_collided_compare_goes_again_with_its_search_address() {
         guard.script_frame24_outcome(TransferOutcome::Collision);
     }
 
-    commission_control_devices(&mut controller, false, &mut |_, _| {}).expect("no device answers");
+    commission_control_devices(&mut controller, false, 0, &mut |_, _| {}).expect("no device answers");
 
     let frames = frames24(&transport);
     let probe = &frames[FRAMES_TO_THE_FIRST_COMPARE - SEARCH_ADDRESS_FRAMES..=FRAMES_TO_THE_FIRST_COMPARE];

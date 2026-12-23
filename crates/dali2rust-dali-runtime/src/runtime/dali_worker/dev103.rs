@@ -113,13 +113,14 @@ pub(super) fn handle_103_commission(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,
+    known_addresses: u64,
     cmd: &Dali103CommissionCommand,
     counters: &DaliWorkerCounters,
 ) {
     let mut on_addressed = |_short: u8, _random: u32| {
         counters.input_devices_addressed.fetch_add(1, Ordering::Relaxed);
     };
-    match commission_control_devices(controller, cmd.include_addressed, &mut on_addressed) {
+    match commission_control_devices(controller, cmd.include_addressed, known_addresses, &mut on_addressed) {
         Ok(_) => publish_worker_succeeded(publisher, adapter_id, correlation_id, counters),
         Err(error) => fail_operation(publisher, adapter_id, correlation_id, error, counters),
     }
@@ -147,10 +148,19 @@ pub(super) fn handle_103_application_controller_set(
     cmd: &Dali103ApplicationControllerSetCommand,
     counters: &DaliWorkerCounters,
 ) {
-    if let Err(error) = require_application_controller(controller, cmd.short_address) {
-        counters.input_config_rejected.fetch_add(1, Ordering::Relaxed);
-        return fail_operation(publisher, adapter_id, correlation_id, error, counters);
-    }
+    let recorded = require_application_controller(controller, cmd.short_address)
+        .and_then(|()| set_application_controller_and_tell(controller, publisher, adapter_id, correlation_id, cmd, counters));
+    close_configuration(publisher, adapter_id, correlation_id, recorded, DEVICE_CONFIGURED_LOST, counters);
+}
+
+pub(super) fn set_application_controller_and_tell(
+    controller: &mut impl DaliApplicationController,
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    cmd: &Dali103ApplicationControllerSetCommand,
+    counters: &DaliWorkerCounters,
+) -> Result<bool, SemanticDaliError> {
     let proof = set_application_controller_verified(controller, cmd.short_address, cmd.enabled);
     let body = Dali103DeviceConfiguredEvent {
         registry_adapter_id: cmd.registry_adapter_id,
@@ -159,10 +169,10 @@ pub(super) fn handle_103_application_controller_set(
     };
     let recorded = proof.pair_left
         && publish_device_configured(publisher, adapter_id, correlation_id, body, counters);
-    close_configuration(publisher, adapter_id, correlation_id, proof.outcome, recorded, DEVICE_CONFIGURED_LOST, counters);
+    proof.outcome.map(|()| recorded)
 }
 
-fn publish_device_configured(
+pub(super) fn publish_device_configured(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,
@@ -187,28 +197,39 @@ pub(super) fn handle_103_instance_configure(
     cmd: &Dali103InstanceConfigureCommand,
     counters: &DaliWorkerCounters,
 ) {
+    let recorded = configure_instance_and_tell(controller, publisher, adapter_id, correlation_id, cmd, counters);
+    close_configuration(publisher, adapter_id, correlation_id, recorded, INSTANCE_CONFIGURED_LOST, counters);
+}
+
+pub(super) fn configure_instance_and_tell(
+    controller: &mut impl DaliApplicationController,
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    cmd: &Dali103InstanceConfigureCommand,
+    counters: &DaliWorkerCounters,
+) -> Result<bool, SemanticDaliError> {
     let mut proved = ProvedWrites::default();
     let outcome = configure_instance(controller, cmd, &mut proved);
     let recorded = (outcome.is_ok() || proved.mask != 0)
         && publish_instance_configured(publisher, adapter_id, correlation_id, cmd, &proved, counters);
-    close_configuration(publisher, adapter_id, correlation_id, outcome, recorded, INSTANCE_CONFIGURED_LOST, counters);
+    outcome.map(|()| recorded)
 }
 
 pub(super) fn close_configuration(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,
-    outcome: Result<(), SemanticDaliError>,
-    recorded: bool,
+    recorded: Result<bool, SemanticDaliError>,
     lost: &str,
     counters: &DaliWorkerCounters,
 ) {
-    match outcome {
+    match recorded {
         Err(error) => {
             counters.input_config_rejected.fetch_add(1, Ordering::Relaxed);
             fail_operation(publisher, adapter_id, correlation_id, error, counters);
         }
-        Ok(()) if !recorded => super::publish::fail_operation_over_lost_fact(
+        Ok(false) => super::publish::fail_operation_over_lost_fact(
             publisher,
             adapter_id,
             correlation_id,
@@ -216,7 +237,7 @@ pub(super) fn close_configuration(
             lost,
             counters,
         ),
-        Ok(()) => publish_worker_succeeded(publisher, adapter_id, correlation_id, counters),
+        Ok(true) => publish_worker_succeeded(publisher, adapter_id, correlation_id, counters),
     }
 }
 
@@ -486,12 +507,24 @@ pub(super) fn handle_103_feedback_configure(
     cmd: &dali2rust_contracts::msg::Dali103FeedbackConfigureCommand,
     counters: &DaliWorkerCounters,
 ) {
+    let recorded = configure_feedback_and_tell(controller, publisher, adapter_id, correlation_id, cmd, counters);
+    close_configuration(publisher, adapter_id, correlation_id, recorded, FEEDBACK_CONFIGURED_LOST, counters);
+}
+
+pub(super) fn configure_feedback_and_tell(
+    controller: &mut impl DaliApplicationController,
+    publisher: &BusPublisher,
+    adapter_id: BusId,
+    correlation_id: u64,
+    cmd: &dali2rust_contracts::msg::Dali103FeedbackConfigureCommand,
+    counters: &DaliWorkerCounters,
+) -> Result<bool, SemanticDaliError> {
     let mut proved = ConfiguredFeedback::default();
     let outcome = configure_feedback(controller, cmd, &mut proved);
     let learned = proved.proved_any() || proved.learned_map(cmd.opcode_map);
     let recorded = (outcome.is_ok() || learned)
         && publish_feedback_configured(publisher, adapter_id, correlation_id, cmd, &proved, counters);
-    close_configuration(publisher, adapter_id, correlation_id, outcome, recorded, FEEDBACK_CONFIGURED_LOST, counters);
+    outcome.map(|()| recorded)
 }
 
 pub(super) fn configured_event_base(

@@ -12,10 +12,10 @@ use super::state::{Continuation, EventCtx, EverySlot, Volatile};
 const WALL_CATCHUP_CAP_MIN: u32 = 60;
 pub(crate) const WALL_POLL_MS: u64 = 1_000;
 
-pub(crate) fn name_order(rules: &RuleSet) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..rules.rules.len()).collect();
+pub(crate) fn name_order(rules: &RuleSet, document: usize) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..document).collect();
     insertion_sort_by(&mut order, |a, b| rules.rules[*a].name > rules.rules[*b].name);
-    order
+    (document..rules.rules.len()).chain(order).collect()
 }
 
 pub(crate) fn service_tick(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
@@ -53,6 +53,7 @@ fn resume(env: &mut ExecEnv<'_>, cont: Continuation) -> ActivationOutcome {
         ctx: cont.ctx,
         budget_left: cont.budget_left,
         steps: cont.steps.into(),
+        dim: None,
     };
     let run = run_steps(env, job);
     super::activate::finish_wet(env, &run, cont.depth, false);
@@ -88,7 +89,7 @@ fn fire_timers(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
 }
 
 fn fire_one_timer(env: &mut ExecEnv<'_>, name: &str, out: &mut Vec<ActivationOutcome>) {
-    for idx in name_order(env.rules) {
+    for idx in name_order(env.rules, env.document) {
         if !is_enabled(env, idx) {
             continue;
         }
@@ -194,7 +195,7 @@ fn has_wall_triggers(env: &ExecEnv<'_>) -> bool {
 
 fn fire_due_wall_rules(env: &mut ExecEnv<'_>, base: u32, window: u32, out: &mut Vec<ActivationOutcome>) {
     let mut solar_unsynced = false;
-    for idx in name_order(env.rules) {
+    for idx in name_order(env.rules, env.document) {
         if !is_enabled(env, idx) {
             continue;
         }

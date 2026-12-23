@@ -31,7 +31,7 @@
 | HCL | точка `level_mode = absolute` или `none` | `DaliSetTargetStateCommand`, `scope ∈ {Group, Broadcast}` (при `none` — только цвет) |
 | HCL | точка `level_mode = last_active` | `DaliRecallLastActiveLevelCommand` на ту же цель + отдельная команда цвета |
 | Кластер | команда соседа каналу или всем лампам | на группу части или broadcast: `DaliSetTargetStateCommand`, `DaliRecallLevelPresetCommand`, `DaliDimCommand`, `DaliStepCommand`, `DaliStopFadeCommand`; вызов сцены — `DaliRecallSceneCommand`; `Origin::Cluster`, тик HCL — `Origin::ClusterHcl` |
-| Правила | световые действия | `DaliSetTargetStateCommand` (лампа, группа, broadcast), `DaliStopFadeCommand`, `DaliRecallLevelPresetCommand`, `DaliDimCommand` |
+| Правила | световые действия | `DaliSetTargetStateCommand` (лампа, группа, broadcast), `DaliStopFadeCommand`, `DaliRecallLevelPresetCommand`, `DaliDimCommand`, `DaliStepCommand` |
 | Правила | сцены | `DaliRecallSceneCommand` (`Group` / `Broadcast` / `VirtualLamp`), `SceneApplyExecuteCommand` |
 | Правила | индикация панелей | `Dali103FeedbackDriveCommand` |
 | Правила | датчик присутствия (303) | `Dali103InstanceActionCommand` |
@@ -40,6 +40,8 @@
 | Поллер | статус узнанных кнопок DB4B | `Dali103ButtonStatusReadCommand` |
 | Поллер, HTTP | настройки кнопки DB4B | `Dali103ButtonSettingsReadCommand` |
 | HTTP | запись настроек кнопки DB4B | `Dali103ButtonSettingsStageCommand`, `Dali103ButtonSettingsWriteCommand` |
+| HTTP | действие клавиши и часть кнопки в нём | `Dali103ButtonSettingsStageCommand`, `Dali103KeySaveCommand` |
+| HTTP | замена сгоревшей кнопки DB4B, заводские настройки | `Dali103ButtonReplaceCommand`, `Dali103ButtonResetCommand` |
 | HTTP | схема событий всех инстансов устройства | `Dali103EventSetupCommand` |
 | Apply orchestrator | ячейки apply | `DaliProgramGroupMembershipCommand`, `DaliProgramSceneCommand` (`target = VirtualLamp`) |
 | Apply orchestrator | ячейки политики | `DaliWriteAttributesCommand` (`signals_operation = false`) |

@@ -25,7 +25,7 @@
 
 | Семейство | События | Издатель | Потребители | Доставка |
 |---|---|---|---|---|
-| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён) | best-effort |
+| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent`, `KeyActionsChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён) | best-effort |
 | Расписания HCL | `HclScheduleChangedEvent` | registry worker | HCL, дисплей | best-effort |
 | Runtime | `RuntimeStateChangedEvent` | registry worker | WS, MQTT, HCL, правила | best-effort |
 | Настройки | `PollerSettingsChangedEvent`, `DaliSettingsChangedEvent`, `HomeAssistantSettingsChangedEvent`, `RedundancySettingsChangedEvent`, `PoliciesChangedEvent`, `DisplaySettingsChangedEvent`, `ClusterSettingsChangedEvent` | registry worker | поллер; арбитраж, правила и кластер; — ; воркер репликации; — ; дисплей; кластер | best-effort |
@@ -34,7 +34,7 @@
 | Результаты DALI | [ниже](#результаты-dali) | `DaliWorker`; recall сцены — и sniffer translator; синтетический исход ячейки применения с ошибкой — оркестратор | по виду | по виду |
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
-| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
+| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent`, `Dali103KeySavedEvent`, `Dali103ButtonReplacedEvent`, `Dali103ButtonReplaceAbandonedEvent`, `Dali103ButtonResetEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
 | Режим порта кнопок DB4B | `ButtonPortModeChangedEvent` | реестр | правила | **required** |
 | Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
@@ -219,6 +219,22 @@
 Воркер правил выключает включённые правила с триггером от инстанса этого устройства. Пока
 документ не компилируется, он помнит устройство и выключает их при первой удачной компиляции;
 память живёт не дольше воркера, перезагрузка её теряет.
+
+`Dali103KeySavedEvent` (**required**) — кнопка приняла свою часть действия клавиши: по его
+корреляции реестр вводит в силу действие, которое держал, и публикует `KeyActionsChangedEvent` с
+адресом устройства. Операцию закрывает он же: `key_save_dropped`, если держать уже нечего, иначе
+ошибкой из поля `error` — действие сохранено, а событие на кнопке не готово, — и успехом без неё.
+Отказ операции с той же корреляцией отпускает действие. То же событие
+выходит, когда действия принесла, унесла на другой адрес или потеряла сама кнопка. Потерянный
+`KeyActionsChangedEvent` стоит одной клавиши до следующего изменения, поэтому движок правил
+перечитывает действия и по своему таймеру.
+
+`Dali103ButtonReplacedEvent` (**required**) — новая кнопка с серийным номером `serial` ответила на
+старом адресе: реестр отдаёт ей имя, заметки, действия и инстансы прежней и забывает адрес, с которого она ушла.
+`Dali103ButtonReplaceAbandonedEvent` (**required**) — операция сорвалась до смены адреса, и реестр
+забывает намерение; потерянное, оно остаётся до следующей замены или другой кнопки на том адресе.
+`Dali103ButtonResetEvent` (**required**) — кнопка сброшена: действия и прочитанные значения
+инстансов забыты, имя осталось. Повтор любого из двух ничего не меняет.
 
 ## Присутствие кнопок DB4B
 

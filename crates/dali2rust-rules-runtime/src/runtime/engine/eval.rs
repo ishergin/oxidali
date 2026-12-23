@@ -1,5 +1,5 @@
 use dali2rust_rules_model::{
-    Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, RuleSet, SolarEvent, TimeBound,
+    AskedTarget, Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, RuleSet, SolarEvent, TimeBound,
     ValueExpr, VarOperand, VarValue, Weekday,
 };
 
@@ -209,6 +209,9 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
             reading_cmp(env, &Reading::LampCct { lamp: *lamp }, *cmp, value)
         }
         Condition::GroupState { group, state, reads } => group_state_cond(env, group, *state, *reads),
+        Condition::BroadcastState { adapter_id, state } => {
+            Ok(env.world.any_lamp_on(*adapter_id) == (*state == GroupAggregate::AnyOn))
+        }
         Condition::InputOccupancy { input, occupied } => {
             let left = eval_reading(env, &Reading::InputOccupied { input: *input })?;
             Ok((left != 0) == *occupied)
@@ -228,6 +231,7 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         Condition::TimerRunning { timer } => Ok(env.vol.timer(timer).is_some()),
         Condition::ControllerActive => Ok(env.world.controller_active),
         Condition::VarCompare { name, cmp, value } => compare_var(env, name, *cmp, value),
+        Condition::FirstKnownIs { targets, on } => first_known_cond(env, targets, *on),
         Condition::ClusterLampIs { .. }
         | Condition::ClusterLampLevel { .. }
         | Condition::ClusterLampCct { .. }
@@ -281,6 +285,18 @@ fn lamp_is_cond(env: &EvalEnv<'_>, lamp: &dali2rust_rules_model::LampRef, on: bo
 fn reading_cmp(env: &EvalEnv<'_>, reading: &Reading, cmp: Cmp, value: &ValueExpr) -> EvalResult<bool> {
     let left = eval_reading(env, reading)?;
     Ok(compare_i64(cmp, left, eval_value(env, value)?))
+}
+
+fn first_known_cond(env: &EvalEnv<'_>, targets: &[AskedTarget], on: bool) -> EvalResult<bool> {
+    let mut answers = targets.iter().filter_map(|target| match target {
+        AskedTarget::Local(target) => env.world.known_to_be_lit(target),
+        AskedTarget::Cluster(target) => super::cluster::target_is_lit(env.world, target),
+    });
+    match (answers.next(), targets.first()) {
+        (Some(lit), _) => Ok(lit == on),
+        (None, Some(AskedTarget::Local(_))) => Ok(!on),
+        _ => Err(Unevaluable),
+    }
 }
 
 fn group_state_cond(env: &EvalEnv<'_>, group: &GroupRef, state: GroupAggregate, reads: ReadScope) -> EvalResult<bool> {

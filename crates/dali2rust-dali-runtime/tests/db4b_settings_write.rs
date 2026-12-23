@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator,
 };
@@ -30,7 +31,7 @@ use dali2rust_gear_model::input_device::{instances_of, DeviceFleet, InputDeviceS
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, TransferOutcome, WireActivity, WirePriority};
 use dali2rust_platform::liveness::LivenessBeat;
 use dali2rust_registry_runtime::{
-    spawn_registry_worker, RegistryStore, RegistryWorkerCounters, REGISTRY_EVENTS_HANDLED_EVENTS,
+    spawn_registry_worker, RegistryStore, RegistryWorkerCounters, SlicePersistence, REGISTRY_EVENTS_HANDLED_EVENTS,
     REGISTRY_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_test_support::{publish_queued, wait_until};
@@ -60,6 +61,7 @@ enum Fault {
     AnswerLost,
     ForeignFrame,
     OperatorArrives,
+    FirstReturns,
 }
 
 struct Line {
@@ -67,9 +69,16 @@ struct Line {
     gate: Arc<WireActivity>,
     fault: Option<(Fault, usize)>,
     exchanges: usize,
+    interruption: Option<(usize, Box<dyn FnOnce() + Send>)>,
 }
 
 impl Line {
+    fn interrupt(&mut self) {
+        if let Some((_, happen)) = self.interruption.take_if(|(at, _)| *at == self.exchanges) {
+            happen();
+        }
+    }
+
     fn strike(&self) -> Option<Fault> {
         let (fault, at) = self.fault?;
         let struck = self.exchanges == at || fault == Fault::ButtonGoes && self.exchanges > at;
@@ -90,13 +99,17 @@ impl DaliTransport for Line {
         answered: bool,
         settle: u32,
     ) -> Result<TransferOutcome, Frame24Error<()>> {
+        self.interrupt();
         let struck = self.strike();
         self.exchanges += 1;
         if struck == Some(Fault::OperatorArrives) {
             self.gate.note_arrival(WirePriority::Interactive);
         }
+        if struck == Some(Fault::FirstReturns) {
+            self.sim.input_fleet_mut().set_on_the_line(0, true);
+        }
         match struck {
-            Some(Fault::ButtonGoes | Fault::FrameLost) => return Ok(TransferOutcome::NoAnswer),
+            Some(Fault::ButtonGoes | Fault::FrameLost | Fault::FirstReturns) => return Ok(TransferOutcome::NoAnswer),
             Some(Fault::ForeignFrame) => return Ok(TransferOutcome::ForeignInWindow),
             _ => {}
         }
@@ -119,20 +132,42 @@ struct Stack {
     transport: Arc<Mutex<Line>>,
     signals: BusSubscriberRx,
     port_modes: BusSubscriberRx,
+    confirmations: BusSubscriberRx,
+    flash: Arc<InMemorySliceStore>,
     _host: BusHost,
 }
 
 impl Stack {
     fn on_the_wire() -> Self {
-        let (host, publisher, (dali_rx, registry_rx, signals, port_modes)) = BusHost::spawn(BusConfig::default(), |reg| {
+        let gate = Arc::new(WireActivity::new());
+        let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
+        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, interruption: None }));
+        Self::started(transport, Arc::new(InMemorySliceStore::new()))
+    }
+
+    fn rebooted(self) -> Self {
+        let flash = Arc::new(self.flash.cloned());
+        Self::started(Arc::clone(&self.transport), flash)
+    }
+
+    fn in_flash(&self) -> RegistryStore {
+        let store = RegistryStore::with_adapter_count(1);
+        store.hydrate_from_store(self.flash.as_ref(), 1);
+        store
+    }
+
+    fn started(transport: Arc<Mutex<Line>>, flash: Arc<InMemorySliceStore>) -> Self {
+        let (host, publisher, (dali_rx, registry_rx, signals, port_modes, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
             (
                 reg.subscribe_commands(INBOX, DALI_WORKER_HANDLED_COMMANDS),
                 reg.subscribe_commands_and_events(INBOX, REGISTRY_WORKER_HANDLED_COMMANDS, REGISTRY_EVENTS_HANDLED_EVENTS),
                 reg.subscribe_events(INBOX, &["OperationWorkerSignalEvent"]),
                 reg.subscribe_events(INBOX, &["ButtonPortModeChangedEvent"]),
+                reg.subscribe_confirmations(INBOX),
             )
         });
         let store = Arc::new(RegistryStore::with_adapter_count(1));
+        store.hydrate_from_store(flash.as_ref(), 1);
         spawn_registry_worker(
             registry_rx,
             publisher.clone(),
@@ -140,12 +175,10 @@ impl Stack {
             1,
             Arc::clone(&store),
             Arc::new(RegistryWorkerCounters::default()),
-            None,
+            Some(SlicePersistence::registry_owned_only(Arc::clone(&flash) as _)),
             Arc::new(LivenessBeat::new("test", LIVENESS_BUDGET_MS)),
         );
-        let gate = Arc::new(WireActivity::new());
-        let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
-        let transport = Arc::new(Mutex::new(Line { sim, gate: Arc::clone(&gate), fault: None, exchanges: 0 }));
+        let gate = Arc::clone(&transport.lock().expect("wire lock").gate);
         spawn_dali_worker(
             dali_rx,
             DaliController::new(Arc::clone(&transport), Box::new(StdClock::new())),
@@ -157,7 +190,7 @@ impl Stack {
             gate,
             Arc::new(CorrelationIdAllocator::new()),
         );
-        Self { store, publisher, transport, signals, port_modes, _host: host }
+        Self { store, publisher, transport, signals, port_modes, confirmations, flash, _host: host }
     }
 
     fn scanned() -> Self {
@@ -178,12 +211,36 @@ impl Stack {
         publish_queued(&self.publisher, BusChannel::Commands, BusFrame::command(envelope));
     }
 
+    fn answers_as(&self, serial: [u8; 8]) {
+        let identity = identity_bytes(&ButtonIdentity { serial, gtin: None, firmware: None, hardware: None });
+        let mode = PortMode::EncoderAndTwoKeys;
+        let button = InputDeviceSpec {
+            short_address: Some(BUTTON),
+            random_address: 0,
+            application_controller: true,
+            manual_config: None,
+            button: Some(ButtonSpec { identity, port_mode: mode, generation: OTHER_GENERATION }),
+            instances: instances_of(mode),
+        };
+        *self.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![button]);
+    }
+
     fn write(&self, settings: &Settings, base_generation: u16, chunks: usize) -> Result<(), String> {
+        self.write_in_mode(settings, base_generation, chunks, None)
+    }
+
+    fn write_in_mode(
+        &self,
+        settings: &Settings,
+        base_generation: u16,
+        chunks: usize,
+        application_controller: Option<bool>,
+    ) -> Result<(), String> {
         for (chunk_index, bytes) in settings_chunks(settings).take(chunks) {
             self.publish(WRITE, Dali103ButtonSettingsStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
-        let write =
-            Dali103ButtonSettingsWriteCommand { registry_adapter_id: ADAPTER, short_address: BUTTON, base_generation };
+        let (registry_adapter_id, short_address) = (ADAPTER, BUTTON);
+        let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id, short_address, base_generation, application_controller };
         self.publish(WRITE, write);
         self.outcome(WRITE)
     }
@@ -259,6 +316,19 @@ fn a_written_record_is_in_force_and_in_the_registry_when_the_operation_ends() {
     let stale = stack.write(&settings(PortMode::FourKeys, false), base.generation, WHOLE);
     assert_eq!(stale, Err("settings_changed".to_string()));
     assert_eq!(copy(&stack), Some((base.generation + 1, wanted)));
+}
+
+#[test]
+fn a_mode_chosen_with_the_settings_switches_the_buttons_own_controller_and_nothing_else_does() {
+    let stack = Stack::scanned();
+    let acts = |stack: &Stack| stack.store.button_presence(ADAPTER, BUTTON).expect("a button").fallback_armed;
+    let mut generation = stack.copy().expect("a copy").generation;
+    for (indicators, chosen, expected) in [(true, Some(false), false), (false, None, false), (true, Some(true), true)] {
+        let written = stack.write_in_mode(&settings(PortMode::FourKeys, indicators), generation, WHOLE, chosen);
+        assert_eq!(written, Ok(()));
+        wait_until(|| acts(&stack) == Some(expected), WAIT);
+        generation += 1;
+    }
 }
 
 #[test]
@@ -374,17 +444,7 @@ fn a_change_of_the_port_mode_cut_at_any_exchange_is_finished_by_the_same_request
 fn a_button_replaced_since_the_scan_is_identified_again_and_its_record_is_not_taken_for_the_old_one() {
     let stack = Stack::scanned();
     let read = || Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON };
-    let identity = identity_bytes(&ButtonIdentity { serial: OTHER_SERIAL, gtin: None, firmware: None, hardware: None });
-    let mode = PortMode::EncoderAndTwoKeys;
-    let other = InputDeviceSpec {
-        short_address: Some(BUTTON),
-        random_address: 0,
-        application_controller: true,
-        manual_config: None,
-        button: Some(ButtonSpec { identity, port_mode: mode, generation: OTHER_GENERATION }),
-        instances: instances_of(mode),
-    };
-    *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![other]);
+    stack.answers_as(OTHER_SERIAL);
     stack.publish(READ, read());
     assert_eq!(stack.outcome(READ), Err("button_replaced".to_string()));
     let serial = || stack.store.input_device_button(ADAPTER, BUTTON).map(|button| button.identity.serial);
@@ -426,4 +486,9 @@ fn setting_events_up_touches_the_scheme_of_the_named_device_only() {
     assert_eq!(stack.scheme_on_the_wire(PANEL, 0), TransferOutcome::Answer(FACTORY_SCHEME), "nobody asked for it");
     stack.publish(SETUP, setup(ABSENT));
     assert_eq!(stack.outcome(SETUP), Err("device_absent".to_string()));
+}
+
+mod db4b_settings_write {
+    mod key_saves;
+    mod replacements;
 }

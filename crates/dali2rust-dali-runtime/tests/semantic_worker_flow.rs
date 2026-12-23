@@ -24,8 +24,9 @@ use dali2rust_domain::dali::ses::DaliSession;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{
-    AdapterSnapshot, ButtonSettingsCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
+    AdapterSnapshot, ButtonSettingsCopy, InputInstanceCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
 };
 use dali2rust_test_support::bus::{recv_confirmation_for, recv_matching_frame};
 
@@ -214,8 +215,28 @@ impl RegistryReadPort for TestReadPort {
         None
     }
 
+    fn button_replacing(&self, _adapter_id: u8, _short: u8, _newcomer: u8) -> Option<ButtonSerial> {
+        None
+    }
+
+    fn listening_keys(&self, _adapter_id: u8, _short: u8) -> Vec<ListeningKey> {
+        Vec::new()
+    }
+
     fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
         false
+    }
+
+    fn known_input_short_addresses(&self, _adapter_id: u8) -> u64 {
+        0
+    }
+
+    fn application_controller_on(&self, _adapter_id: u8, _short: u8) -> Option<bool> {
+        None
+    }
+
+    fn input_instance_copy(&self, _from: (u8, u8), _to_short: u8, _instance: u8) -> Option<InputInstanceCopy> {
+        None
     }
 
     fn physical_device_identity(&self, _adapter_id: u8, _short: u8) -> IdentityRead {
@@ -408,8 +429,11 @@ fn refused_operations() -> Vec<BusCommandPayload> {
         m::DaliGroupPresenceProbeCommand { registry_adapter_id: 0, group_id: 9 }.into(),
         button_settings_read().into(),
         m::Dali103ButtonSettingsStageCommand { registry_adapter_id: 0, chunk_index: 0, bytes: m::ButtonSettingsChunk::new() }.into(),
-        m::Dali103ButtonSettingsWriteCommand { registry_adapter_id: 0, short_address: 5, base_generation: 7 }.into(),
+        m::Dali103ButtonSettingsWriteCommand { registry_adapter_id: 0, short_address: 5, base_generation: 7, application_controller: None }.into(),
         m::Dali103EventSetupCommand { registry_adapter_id: 0, short_address: 5 }.into(),
+        m::Dali103KeySaveCommand { key: m::KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number: 0, gesture: 2 }, base_generation: None, application_controller: None, writes_the_record: false, opens: 4 }.into(),
+        m::Dali103ButtonReplaceCommand { registry_adapter_id: 0, short_address: 5, new_short_address: 6 }.into(),
+        m::Dali103ButtonResetCommand { registry_adapter_id: 0, short_address: 5 }.into(),
     ]
 }
 

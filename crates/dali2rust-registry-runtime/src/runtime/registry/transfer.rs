@@ -34,6 +34,7 @@ pub fn transferable_slices(adapter_count: u8) -> Vec<SliceKey> {
         keys.push(SliceKey::InputDevices { bank });
     }
     keys.push(SliceKey::Buttons);
+    keys.push(SliceKey::KeyActions);
     for bank in 0..SliceKey::RULES_BANKS {
         keys.push(SliceKey::Rules { bank });
     }

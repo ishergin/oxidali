@@ -27,6 +27,7 @@ mod cluster_lamps;
 pub(crate) mod cluster_parts;
 pub(crate) mod cluster_placement;
 pub(crate) mod buttons;
+pub(crate) mod key_actions;
 pub(crate) mod ha_delivered;
 mod ha_entities;
 pub(crate) mod cluster_records;
@@ -47,7 +48,8 @@ mod withheld_slices;
 
 pub use persistence_slices::{
     decode_persistence_blob, decode_versioned_slice, encode_persistence_blob, ClusterSettingsBeforeTombstonesSlice, PersistableAdapterRow,
-    PersistableButtonsSlice, PersistableControllersGroup, BUTTONS_SLICE_VERSION,
+    PersistableButtonsSlice, PersistableControllersGroup, PersistableKeyAction, PersistableKeyActionsSlice,
+    BUTTONS_SLICE_VERSION, KEY_ACTIONS_SLICE_VERSION,
     PersistableAdapterSlice, PersistableClusterSettingsSlice, PersistableDaliSettingsSlice, PersistableGroupMatrixRow,
     PersistableRedundancySettingsSlice,
     PersistableGroupRecord, PersistableGroupsSlice, PersistableHomeAssistantSettingsSlice,

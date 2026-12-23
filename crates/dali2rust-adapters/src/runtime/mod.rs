@@ -348,6 +348,10 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
             Arc::clone(&booted.diagnostics_store),
             0,
         )),
+        keys: Arc::new(http_bridges::KeyActionsBridge::new(
+            Arc::clone(&booted.diagnostics_store),
+            Arc::clone(&booted.rules_store),
+        )),
     }
 }
 

@@ -14,6 +14,7 @@ mod watch;
 mod wheel;
 mod world;
 
+pub(crate) use cluster_match::hears;
 pub use counters::EngineCountersSnapshot;
 pub use input::{EngineInput, InputEventKind};
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
@@ -24,7 +25,7 @@ pub use world::{
     SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView,
 };
 
-use dali2rust_rules_model::{InputRef, RuleSet, TriggerKind};
+use dali2rust_rules_model::{is_reserved_name, InputRef, Rule, RuleSet, TriggerKind};
 
 use activate::{activate, Mode};
 use counters::{bump, EngineCounters, EngineGauges};
@@ -34,6 +35,7 @@ use state::{ChainKey, EventCtx, Volatile};
 
 pub struct Engine {
     rules: Option<RuleSet>,
+    document: Option<usize>,
     enabled: Vec<bool>,
     vol: Volatile,
     counters: EngineCounters,
@@ -45,6 +47,7 @@ impl Engine {
     pub fn new(now_ms: u64) -> Engine {
         Engine {
             rules: None,
+            document: None,
             enabled: Vec::new(),
             vol: Volatile::default(),
             counters: EngineCounters::default(),
@@ -53,24 +56,46 @@ impl Engine {
     }
 
     pub fn set_rules(&mut self, set: Option<RuleSet>, now_ms: u64) {
-        self.now_ms = now_ms;
-        let dropped = self.vol.continuations.len();
-        self.vol.continuations.clear();
-        self.counters.continuations_dropped = self
-            .counters
-            .continuations_dropped
-            .saturating_add(dropped as u32);
+        let (_, keys) = self.take_parts();
+        self.counters.note_dropped(self.vol.keep_continuations(&|held| is_reserved_name(&held.rule)));
         let empty = RuleSet::empty(0);
-        let next = set.as_ref().unwrap_or(&empty);
-        self.vol
-            .retain_rule_names(&|name| next.rules.iter().any(|r| r.name == name));
-        self.vol.keep_stats(&dali2rust_rules_model::stat_names(next));
-        if set.is_some() {
-            self.vol.keep_vars(&dali2rust_rules_model::var_names(next));
+        self.vol.keep_stats(&dali2rust_rules_model::stat_names(set.as_ref().unwrap_or(&empty)));
+        if let Some(set) = &set {
+            self.vol.keep_vars(&dali2rust_rules_model::var_names(set));
         }
-        wheel::rebuild_every(&mut self.vol, next, now_ms);
-        self.enabled = next.rules.iter().map(|r| r.enabled).collect();
-        self.rules = set;
+        self.enabled = set.iter().flat_map(|set| &set.rules).map(|rule| rule.enabled).collect();
+        self.install(set, keys, now_ms);
+    }
+
+    pub fn set_key_rules(&mut self, keys: Vec<Rule>, now_ms: u64) {
+        let (set, before) = self.take_parts();
+        let unchanged = |name: &str| {
+            let named = |rules: &[Rule]| rules.iter().find(|rule| rule.name == name).cloned();
+            named(&keys).is_some_and(|rule| named(&before).as_ref() == Some(&rule))
+        };
+        let stays = |name: &str| !is_reserved_name(name) || unchanged(name);
+        self.counters.note_dropped(self.vol.keep_continuations(&|held| stays(&held.rule)));
+        self.vol.timers.retain(|timer| stays(&timer.name));
+        self.enabled.truncate(self.document.unwrap_or(0));
+        self.install(set, keys, now_ms);
+    }
+
+    fn take_parts(&mut self) -> (Option<RuleSet>, Vec<Rule>) {
+        let mut set = self.rules.take().unwrap_or_else(|| RuleSet::empty(0));
+        let keys = set.rules.split_off(self.document.unwrap_or(0));
+        (self.document.map(|_| set), keys)
+    }
+
+    fn install(&mut self, set: Option<RuleSet>, keys: Vec<Rule>, now_ms: u64) {
+        self.now_ms = now_ms;
+        self.document = set.as_ref().map(|set| set.rules.len());
+        let works = set.is_some() || !keys.is_empty();
+        let mut whole = set.unwrap_or_else(|| RuleSet::empty(0));
+        self.enabled.extend(keys.iter().map(|rule| rule.enabled));
+        whole.rules.extend(keys);
+        self.vol.retain_rule_names(&|name| whole.rules.iter().any(|rule| rule.name == name));
+        wheel::rebuild_every(&mut self.vol, &whole, now_ms);
+        self.rules = works.then_some(whole);
     }
 
     pub fn set_rule_enabled(&mut self, name: &str, on: bool) -> bool {
@@ -96,6 +121,7 @@ impl Engine {
         let mut env = ExecEnv {
             world,
             rules: &rules,
+            document: self.document.unwrap_or(0),
             enabled: &mut self.enabled,
             vol: &mut self.vol,
             counters: &mut self.counters,
@@ -155,7 +181,7 @@ impl Engine {
         self.counters.snapshot(EngineGauges {
             continuations_pending: self.vol.continuations.len() as u32,
             timers_active: self.vol.timers.len() as u32,
-            rules_loaded: self.rules.as_ref().map_or(0, |r| r.rules.len()) as u32,
+            rules_loaded: self.document.unwrap_or(0) as u32,
             vars_in_use: self.vol.vars.len() as u32,
         })
     }
@@ -188,7 +214,7 @@ fn run_rule(env: &mut ExecEnv<'_>, name: &str, dry: bool, out: &mut Vec<Activati
 fn on_external(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutcome>) {
     let depth = input_chain_depth(env, input);
     let ctx = event_ctx(input);
-    for idx in wheel::name_order(env.rules) {
+    for idx in wheel::name_order(env.rules, env.document) {
         let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol, env.world);
         let Some(kind) = hit else { continue };
         if (kind.is_cluster() || input.comes_from_the_cluster()) && !env.world.controller_active {

@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import type { ButtonRecord, RuleJson } from '../src/api/types.js'
 import {
+  asksForAMode,
   bodyOf,
   changedOnTheButton,
   editButton,
@@ -36,8 +37,21 @@ function edited(change: Parameters<typeof editButton>[2]) {
 
 test('settings nobody has read hold nothing to edit', () => {
   assert.equal(heldSettings(null), null)
-  assert.equal(heldSettings({ generation: null, read_at_ms: null, settings: null }), null)
-  assert.deepEqual(heldSettings({ generation: 7, read_at_ms: 1, settings: RECORD }), HELD)
+  assert.equal(heldSettings({ generation: null, read_at_ms: null, settings: null, mode: null }), null)
+  assert.deepEqual(heldSettings({ generation: 7, read_at_ms: 1, mode: 'spare', settings: RECORD }), HELD)
+})
+
+test('other wiring asks a button that acts itself what it does without commands, and nothing else asks', () => {
+  const alone = { generation: 7, read_at_ms: 1, mode: 'autonomous' as const, settings: { ...RECORD, controllers_group: null } }
+  const knob = edited({ port_mode: 'encoder_and_two_keys' })
+  assert.equal(asksForAMode(alone, knob), true)
+  assert.equal(asksForAMode(alone, edited({ indicators_fitted: false })), false)
+  assert.equal(asksForAMode({ ...alone, mode: null }, knob), true, 'nobody read whether it acts')
+  assert.equal(asksForAMode({ ...alone, mode: null, settings: RECORD }, knob), false)
+  assert.equal(asksForAMode({ ...alone, mode: null, settings: { ...alone.settings, actions: [] } }, knob), false)
+  for (const mode of ['spare', 'events_only'] as const) assert.equal(asksForAMode({ ...alone, mode }, knob), false)
+  assert.equal(bodyOf(HELD, knob, 'events_only').mode, 'events_only')
+  assert.equal('mode' in bodyOf(HELD, knob), false)
 })
 
 test('an edit put back is no edit', () => {

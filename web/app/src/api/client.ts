@@ -2,9 +2,13 @@ import { signal } from '@preact/signals'
 
 import { subscribe as subscribeWs } from './ws'
 import type {
+  ButtonMode,
   ButtonRecord,
   ButtonSettings,
   InputButton,
+  KeyDetail,
+  KeyRow,
+  KeySaveBody,
   InputDeviceDetail,
   InputDeviceList,
   Adapter,
@@ -256,10 +260,19 @@ export const api = {
     get<ButtonSettings>(`/adapters/${a}/input-devices/${short}/button/settings`),
   refreshButtonSettings: (a: number, short: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings/refresh`, {}),
-  saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord }) =>
+  saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord; mode?: ButtonMode }) =>
     put<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings`, body),
+  replaceButton: (a: number, short: number, newShort: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/replace`, { new_short_address: newShort }),
+  resetButton: (a: number, short: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/factory-reset`, {}),
   setUpInputEvents: (a: number, short: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/events/setup`, {}),
+  keys: (a: number, short: number) => get<{ keys: KeyRow[] }>(`/adapters/${a}/input-devices/${short}/keys`),
+  key: (a: number, short: number, instance: number, gesture: string) =>
+    get<KeyDetail>(`/adapters/${a}/input-devices/${short}/keys/${instance}/${gesture}`),
+  saveKey: (a: number, short: number, instance: number, gesture: string, body: KeySaveBody) =>
+    put<KeyDetail | OperationAccepted>(`/adapters/${a}/input-devices/${short}/keys/${instance}/${gesture}`, body),
   patchInputDevice: (a: number, short: number, body: Record<string, unknown>) =>
     patch<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`, body),
   forgetInputDevice: (a: number, short: number) =>

@@ -1548,11 +1548,13 @@ declare_bus_payloads! {
         pub registry_adapter_id: u8,
         pub short_address: u8,
         pub base_generation: u16,
+        pub application_controller: Option<bool>,
     }
     budget = Dali103ButtonSettingsWriteCommand {
         registry_adapter_id: u8::MAX,
         short_address: 63,
         base_generation: u16::MAX,
+        application_controller: Some(true),
     };
 
     pub struct Dali103EventSetupCommand {
@@ -1583,6 +1585,101 @@ declare_bus_payloads! {
         block: u32::MAX,
         from_frame: u8::MAX,
     };
+
+    pub struct KeyActionStageCommand {
+        pub registry_adapter_id: u8,
+        pub chunk_index: u8,
+        pub bytes: ButtonSettingsChunk,
+    }
+    budget = KeyActionStageCommand {
+        registry_adapter_id: u8::MAX,
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct KeyActionCommitCommand {
+        pub key: KeyAddress,
+        pub total_len: u16,
+        pub awaits_the_button: bool,
+        pub own_standin: bool,
+    }
+    budget = KeyActionCommitCommand {
+        key: KeyAddress::WORST,
+        total_len: u16::MAX,
+        awaits_the_button: true,
+        own_standin: true,
+    };
+
+    pub struct Dali103KeySaveCommand {
+        pub key: KeyAddress,
+        pub base_generation: Option<u16>,
+        pub application_controller: Option<bool>,
+        pub writes_the_record: bool,
+        pub opens: u8,
+    }
+    budget = Dali103KeySaveCommand {
+        key: KeyAddress::WORST,
+        base_generation: Some(u16::MAX),
+        application_controller: Some(true),
+        writes_the_record: true,
+        opens: u8::MAX,
+    };
+
+    pub struct Dali103ButtonReplaceCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = Dali103ButtonReplaceCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
+
+    pub struct Dali103ButtonResetCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonResetCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct ButtonReplacementIntentCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = ButtonReplacementIntentCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
+
+    pub struct KeyActionReleaseCommand {
+        pub registry_adapter_id: u8,
+    }
+    budget = KeyActionReleaseCommand {
+        registry_adapter_id: u8::MAX,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct KeyAddress {
+    pub registry_adapter_id: u8,
+    pub short_address: u8,
+    pub instance_number: u8,
+    pub gesture: u8,
+}
+
+impl KeyAddress {
+    pub const WORST: Self =
+        Self { registry_adapter_id: u8::MAX, short_address: 63, instance_number: 31, gesture: u8::MAX };
+
+    #[must_use]
+    pub const fn device(&self) -> (u8, u8) {
+        (self.registry_adapter_id, self.short_address)
+    }
 }
 
 impl FirmwareUpdateBeginCommand {

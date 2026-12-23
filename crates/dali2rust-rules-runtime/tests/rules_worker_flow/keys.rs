@@ -1,0 +1,90 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use dali2rust_contracts::msg::{BusEventPayload, KeyAddress, PowerState};
+use dali2rust_contracts::CORRELATION_NONE;
+use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
+use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
+use dali2rust_rules_model::testing::StubResolver;
+use dali2rust_test_support::fs::temp_slice_store;
+use dali2rust_test_support::recv_event_matching;
+
+use crate::{
+    bound_lamp, empty_world, harness_spawn, input_observed, publish_bus_event, publish_document, recv_setpoint, recv_signal, EmptyWorld, Harness,
+    EFFECT_LAMP, EVENT_DEADLINE, PUSH_BUTTON,
+};
+
+const LEVEL: u8 = 77;
+
+#[derive(Default)]
+pub struct HeldKeys {
+    revision: AtomicU32,
+    rows: Mutex<Vec<(KeyAddress, KeyAction)>>,
+}
+
+impl HeldKeys {
+    fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {
+        *self.rows.lock().expect("keys") = rows;
+        self.revision.fetch_add(1, Ordering::Release);
+    }
+}
+
+impl KeyActionsReadPort for HeldKeys {
+    fn key_actions_revision(&self) -> u32 {
+        self.revision.load(Ordering::Acquire)
+    }
+
+    fn key_actions(&self) -> Vec<(KeyAddress, KeyAction)> {
+        self.rows.lock().expect("keys").clone()
+    }
+
+    fn key_action(&self, key: &KeyAddress) -> Option<KeyAction> {
+        self.key_actions().into_iter().find(|(held, _)| held == key).map(|(_, action)| action)
+    }
+}
+
+fn pressed(level: u8) -> Vec<(KeyAddress, KeyAction)> {
+    let (short_address, instance_number) = PUSH_BUTTON;
+    let gesture = u8::try_from(ButtonEvent::ShortPress.code()).expect("a byte");
+    let key = KeyAddress { registry_adapter_id: 0, short_address, instance_number, gesture };
+    let lamp = KeyTarget::Lamp { adapter_id: 0, id: u8::try_from(EFFECT_LAMP).expect("a lamp") };
+    vec![(key, KeyAction { targets: vec![lamp], effect: KeyEffect::On { level } })]
+}
+
+fn press(h: &Harness) {
+    let typed = dali2rust_contracts::msg::InputEventKind::Button;
+    let event = input_observed(PUSH_BUTTON, typed, instance_type::PUSH_BUTTON, ButtonEvent::ShortPress.code());
+    publish_bus_event(h, CORRELATION_NONE, event);
+}
+
+fn worker_with(label: &str) -> (Harness, Arc<HeldKeys>) {
+    let world = EmptyWorld { lamps: vec![bound_lamp(EFFECT_LAMP)], ..empty_world() };
+    let keys = Arc::clone(&world.keys);
+    (harness_spawn(Arc::new(temp_slice_store(label)), world, Arc::new(StubResolver::permissive())), keys)
+}
+
+#[test]
+fn a_saved_key_acts_at_the_next_press_and_a_broken_document_does_not_stop_it() {
+    let (h, keys) = worker_with("rules-keys");
+    keys.hold(pressed(LEVEL));
+    press(&h);
+    assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(LEVEL))), "without any document");
+    publish_document(&h, 11, "rule \"broken\" {", 0);
+    assert_eq!(recv_signal(&h, 11).error.map(|error| error.message.to_string()), Some("rule_compile_failed".into()));
+    keys.hold(pressed(LEVEL + 1));
+    press(&h);
+    assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(LEVEL + 1))), "the action saved last");
+}
+
+#[test]
+fn an_action_of_a_key_is_seen_running_and_takes_no_row_of_the_document() {
+    let (h, keys) = worker_with("rules-keys-row");
+    keys.hold(pressed(LEVEL));
+    for _ in 0..2 {
+        press(&h);
+        recv_event_matching(&h.ev_rx, EVENT_DEADLINE, |payload| {
+            matches!(payload, BusEventPayload::RulesActivationEvent(run) if run.rule_name.as_str() == "\"a0/s3/i1 short_press\"")
+        });
+    }
+    assert!(h.store.rule_runtime().is_empty(), "the first press was accounted before the second ran");
+}

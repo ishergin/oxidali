@@ -1,4 +1,4 @@
-use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef};
+use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef, ClusterLightTarget};
 use crate::refs::{DeviceRef, GroupRef, ReadScope, InputRef, LampRef, LightTarget};
 use crate::time::{DurationMs, TimeBound, DaySet};
 use crate::trigger::GroupAggregate;
@@ -14,6 +14,7 @@ pub enum ConditionKind {
     LampLevel,
     LampCct,
     GroupState,
+    BroadcastState,
     InputOccupancy,
     InputLight,
     HclState,
@@ -29,9 +30,10 @@ pub enum ConditionKind {
     ClusterChannelState,
     ClusterInputOccupied,
     ClusterInputLight,
+    FirstKnownIs,
 }
 
-pub const CONDITION_KIND_COUNT: usize = 22;
+pub const CONDITION_KIND_COUNT: usize = 24;
 
 const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "time_in_range",
@@ -41,6 +43,7 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "lamp_level",
     "lamp_cct",
     "group_state",
+    "broadcast_state",
     "input_occupancy",
     "input_light",
     "hcl_state",
@@ -56,6 +59,7 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "cluster_channel_state",
     "cluster_input_occupied",
     "cluster_input_light",
+    "first_known_is",
 ];
 
 impl ConditionKind {
@@ -67,6 +71,7 @@ impl ConditionKind {
         ConditionKind::LampLevel,
         ConditionKind::LampCct,
         ConditionKind::GroupState,
+        ConditionKind::BroadcastState,
         ConditionKind::InputOccupancy,
         ConditionKind::InputLight,
         ConditionKind::HclState,
@@ -82,6 +87,7 @@ impl ConditionKind {
         ConditionKind::ClusterChannelState,
         ConditionKind::ClusterInputOccupied,
         ConditionKind::ClusterInputLight,
+        ConditionKind::FirstKnownIs,
     ];
 
     pub fn name(self) -> &'static str {
@@ -127,6 +133,13 @@ pub enum VarOperand {
     Value(ValueExpr),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum AskedTarget {
+    Local(LightTarget),
+    Cluster(ClusterLightTarget),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Condition {
@@ -159,6 +172,10 @@ pub enum Condition {
         state: GroupAggregate,
         #[serde(skip_serializing_if = "ReadScope::is_default")]
         reads: ReadScope,
+    },
+    BroadcastState {
+        adapter_id: u8,
+        state: GroupAggregate,
     },
     InputOccupancy {
         #[serde(flatten)]
@@ -225,6 +242,10 @@ pub enum Condition {
         above: bool,
         threshold: ValueExpr,
     },
+    FirstKnownIs {
+        targets: Vec<AskedTarget>,
+        on: bool,
+    },
 }
 
 impl Condition {
@@ -237,6 +258,7 @@ impl Condition {
             Condition::LampLevel { .. } => ConditionKind::LampLevel,
             Condition::LampCct { .. } => ConditionKind::LampCct,
             Condition::GroupState { .. } => ConditionKind::GroupState,
+            Condition::BroadcastState { .. } => ConditionKind::BroadcastState,
             Condition::InputOccupancy { .. } => ConditionKind::InputOccupancy,
             Condition::InputLight { .. } => ConditionKind::InputLight,
             Condition::HclState { .. } => ConditionKind::HclState,
@@ -252,6 +274,7 @@ impl Condition {
             Condition::ClusterChannelState { .. } => ConditionKind::ClusterChannelState,
             Condition::ClusterInputOccupied { .. } => ConditionKind::ClusterInputOccupied,
             Condition::ClusterInputLight { .. } => ConditionKind::ClusterInputLight,
+            Condition::FirstKnownIs { .. } => ConditionKind::FirstKnownIs,
         }
     }
 }

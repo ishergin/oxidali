@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use dali2rust_contracts::msg::StepKind;
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::limits::{
     MAX_ACTIONS_EXPANDED, MAX_BLOCK_CALL_DEPTH, MAX_INSTANCE_GROUP, MAX_LEVEL, MAX_REPEAT,
     MAX_SCENE, MAX_VAR_TEXT_BYTES,
@@ -15,7 +17,7 @@ use super::cluster::Stop;
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::{
-    ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS,
+    ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_VARS,
 };
 use super::world::WorldSnapshot;
 
@@ -165,6 +167,7 @@ fn flatten_branch(
 pub(crate) struct ExecEnv<'a> {
     pub world: &'a WorldSnapshot,
     pub rules: &'a RuleSet,
+    pub document: usize,
     pub enabled: &'a mut Vec<bool>,
     pub vol: &'a mut Volatile,
     pub counters: &'a mut EngineCounters,
@@ -179,6 +182,7 @@ pub(crate) struct Job {
     pub ctx: EventCtx,
     pub budget_left: u32,
     pub steps: VecDeque<FlatStep>,
+    pub dim: Option<DimDirection>,
 }
 
 impl Job {
@@ -263,7 +267,7 @@ fn schedule_continuation(
     steps: Vec<FlatStep>,
     out: &mut RunOutput,
 ) {
-    if env.vol.continuations.len() >= MAX_PENDING_CONTINUATIONS {
+    if env.vol.continuations_like(&job.rule) >= MAX_PENDING_CONTINUATIONS {
         bump(&mut env.counters.continuations_dropped);
         note_partial(&mut out.partial, PartialReason::EffectBudget);
         return;
@@ -348,7 +352,28 @@ pub(crate) fn value_in(env: &ExecEnv<'_>, ctx: &EventCtx, expr: &ValueExpr) -> R
     eval_value(&eval_env, expr)
 }
 
+fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Option<Action> {
+    let mut action = action.clone();
+    let (op, lit) = match &mut action {
+        Action::Light(light) => (&mut light.op, target_is_lit(env, &light.target).ok()),
+        Action::ClusterLight(light) => (&mut light.op, super::cluster::target_is_lit(env.world, &light.target)),
+        _ => return None,
+    };
+    if *op != LightOp::DimAlternate {
+        return None;
+    }
+    let direction = *job.dim.get_or_insert_with(|| {
+        let starts = job.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
+        env.vol.next_dim(&job.rule, starts.then_some(lit), job.dry)
+    });
+    let raises = direction == DimDirection::Up && lit == Some(false);
+    *op = if raises { LightOp::OnAndStepUp } else { LightOp::DimHold { direction } };
+    Some(action)
+}
+
 fn run_prim(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action, out: &mut RunOutput) {
+    let alternated = alternated(env, job, action);
+    let action = alternated.as_ref().unwrap_or(action);
     let executed = match action {
         Action::Light(light) => prim_light(env, job, light).map_err(Stop::from),
         Action::Scene(scene) => prim_scene(env, job, scene).map_err(Stop::from),
@@ -419,11 +444,22 @@ fn light_verb(
             g: *g,
             b: *b,
         })),
-        LightOp::LastActive => Ok(Some(LightVerb::LastActive)),
-        LightOp::StopFade => Ok(Some(LightVerb::StopFade)),
-        LightOp::RecallMax => Ok(Some(LightVerb::RecallMax)),
-        LightOp::RecallMin => Ok(Some(LightVerb::RecallMin)),
+        bare => bare_verb(bare).map(Some).ok_or(Unevaluable),
     }
+}
+
+pub(crate) fn bare_verb(op: &LightOp) -> Option<LightVerb> {
+    Some(match op {
+        LightOp::LastActive => LightVerb::LastActive,
+        LightOp::StopFade => LightVerb::StopFade,
+        LightOp::RecallMax => LightVerb::RecallMax,
+        LightOp::RecallMin => LightVerb::RecallMin,
+        LightOp::StepUp => LightVerb::Step(StepKind::Up),
+        LightOp::StepDown => LightVerb::Step(StepKind::Down),
+        LightOp::OnAndStepUp => LightVerb::Step(StepKind::OnAndUp),
+        LightOp::StepDownAndOff => LightVerb::Step(StepKind::DownAndOff),
+        _ => return None,
+    })
 }
 
 pub(crate) fn opt_level(
@@ -437,17 +473,21 @@ pub(crate) fn opt_level(
     }
 }
 
+fn target_is_lit(env: &ExecEnv<'_>, target: &LightTarget) -> Result<bool, Unevaluable> {
+    Ok(match target {
+        LightTarget::Lamp(l) => env.world.lamp(l.adapter_id, l.id).ok_or(Unevaluable)?.is_on,
+        LightTarget::Group(g) => env.world.group(g.adapter_id, g.id).ok_or(Unevaluable)?.any_on,
+        LightTarget::Broadcast { adapter_id } => env.world.any_lamp_on(*adapter_id),
+    })
+}
+
 fn toggle_verb(
     env: &ExecEnv<'_>,
     job: &Job,
     level: &Option<ValueExpr>,
     target: &LightTarget,
 ) -> Result<LightVerb, Unevaluable> {
-    let currently_on = match target {
-        LightTarget::Lamp(l) => env.world.lamp(l.adapter_id, l.id).ok_or(Unevaluable)?.is_on,
-        LightTarget::Group(g) => env.world.group(g.adapter_id, g.id).ok_or(Unevaluable)?.any_on,
-        LightTarget::Broadcast { adapter_id } => env.world.any_lamp_on(*adapter_id),
-    };
+    let currently_on = target_is_lit(env, target)?;
     if currently_on {
         Ok(LightVerb::Off)
     } else {
@@ -516,7 +556,7 @@ fn prim_scene(
             scene: scene_number(env, job, scene)?,
             hold_hcl: job.hold_hcl,
         })),
-        SceneAction::Cycle { scenes } => cycle_effect(env, job, scenes),
+        SceneAction::Cycle { scenes, target } => cycle_effect(env, job, scenes, *target),
     }
 }
 
@@ -533,6 +573,7 @@ fn cycle_effect(
     env: &mut ExecEnv<'_>,
     job: &Job,
     scenes: &[u8],
+    target: Option<LightTarget>,
 ) -> Result<Option<Effect>, Unevaluable> {
     if scenes.is_empty() {
         return Err(Unevaluable);
@@ -543,7 +584,7 @@ fn cycle_effect(
     }
     Ok(Some(Effect::SceneRecall {
         scene: scenes[pos],
-        target: None,
+        target,
         hold_hcl: job.hold_hcl,
     }))
 }
@@ -625,7 +666,7 @@ fn arm_timer(env: &mut ExecEnv<'_>, job: &Job, name: &str, duration_ms: u32) -> 
     if job.dry {
         return Ok(());
     }
-    if env.vol.timers.len() >= MAX_TIMERS {
+    if !env.vol.has_room_for_timer(name) {
         return Err(Unevaluable);
     }
     env.vol.timers.push(super::state::NamedTimer {
@@ -718,12 +759,7 @@ pub(crate) fn flip_rule_bit(
         *bit = value;
     }
     if !value {
-        let before = vol.continuations.len();
-        vol.continuations.retain(|c| c.rule != rule);
-        let dropped = before - vol.continuations.len();
-        counters.continuations_dropped = counters
-            .continuations_dropped
-            .saturating_add(dropped as u32);
+        counters.note_dropped(vol.keep_continuations(&|held| held.rule != rule));
     }
 }
 

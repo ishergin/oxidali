@@ -41,6 +41,8 @@
 | Настройки контроллера | поллер, DALI, Home Assistant (настройки, пароль брокера, префиксы топиков, `controller_id` + `HomeAssistantSettingsCommitCommand`), отказоустойчивость, политики, дисплей | registry worker | HTTP; флип `applicationActive` — ещё воркер арбитража и `DaliWorker` после передачи шины | подтверждение + apply-watch; флип от воркеров — внутренний факт |
 | Настройки и записи узла кластера | `ClusterSettingsUpdateCommand`, `ClusterRecordUpdateCommand` (создание, переименование, удаление записи канала или сцены), `ClusterTextUpdateCommand` (имя кластера, имя записи), `ClusterPartUpdateCommand` (связь группы или сцены адаптера с записью или её снятие) + `ClusterSettingsCommitCommand` | registry worker | HTTP | подтверждение + apply-watch |
 | Копии чужих записей и возврат своего блока | `ClusterRecordCopyCommand` (сохранить копию записи другого узла, которую называет часть, или бросить её), `ClusterRecordTakeBackCommand` (забрать запись своего блока из копии соседа или поднять память поколения номера) | registry worker | воркер кластера | без подтверждения; изменение — `ClusterSettingsChangedEvent`, отказ на резервной плате и вне блока |
+| Действие клавиши | `KeyActionStageCommand` (части действия), `KeyActionCommitCommand` (клавиша, длина, ждать ли кнопку, своя ли часть у кнопки), `KeyActionReleaseCommand` (запрос кончился отказом: отпустить то, что держится; без подтверждения) | registry worker | HTTP | подтверждение: проверенное действие держится до `Dali103KeySavedEvent`, а если кнопке писать нечего — вступает в силу сразу; `KeyActionsChangedEvent` |
+| Намерение заменить кнопку | `ButtonReplacementIntentCommand` (адрес прежней и адрес новой) | registry worker | HTTP | подтверждение, когда намерение уже во флеше; только после него уходит `Dali103ButtonReplaceCommand` |
 | Лампы канала | `ClusterLampsExecuteCommand` (канал пакета: запись, лампы, снять ли часть) | apply orchestrator | HTTP | операция `cluster_lamps`, слушатель — operation tracker |
 | Запись ламп канала в реестр | `ClusterLampsUpdateCommand` (серия: взять, составить или снять часть) | registry worker | apply orchestrator | `ClusterLampsCommittedEvent`: весь пакет или ничего |
 | Опрос группы | `DaliGroupPresenceProbeCommand` (`QUERY CONTROL GEAR PRESENT` группе и широковещательно) | `DaliWorker` | apply orchestrator | фоновый приоритет; ответ — `DaliGroupPresenceProbedEvent` |
@@ -192,7 +194,7 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 | `commissioning_identify` | `DaliIdentifyDeviceCommand`, `Dali103IdentifyCommand` |
 | `commissioning_address_change` | `DaliAddressingCommand`, `Dali103CommissionCommand` |
 | `commissioning_replace_device` | `DaliReplaceDeviceCommand` |
-| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения и ручная настройка (Part 333) блока Part 103 |
+| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения и ручная настройка (Part 333) блока Part 103, замена и сброс кнопки DB4B |
 | `ha_discovery_publish` | `HomeAssistantDiscoveryPublishCommand` |
 | `firmware_update` | `FirmwareUpdateBeginCommand` |
 

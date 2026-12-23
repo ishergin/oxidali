@@ -1,7 +1,7 @@
 use dali2rust_button_record::{Source, Turn};
 
 use crate::banks::Identity;
-use crate::button::{event_code, passes, Gesture, Key, KeyEvent};
+use crate::button::{event_code, passes, Gesture, Key, KeyEvent, SecondPress};
 use crate::device::{Device, Effects, Inputs};
 use crate::encoder::Encoder;
 use crate::event::{event_frame, power_notification_frame};
@@ -12,7 +12,7 @@ use crate::run::Runner;
 use crate::settings::{Settings, KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
 use crate::time::{Micros, Timer, MILLISECOND};
 use crate::update::Update;
-use crate::variables::{instance_count, instance_kind, key_of, InstanceKind, Variables, VARIABLE_WORDS};
+use crate::variables::{instance_count, instance_kind, key_of, Instance, InstanceKind, Variables, VARIABLE_WORDS};
 
 const NOTIFY_MIN: Micros = 1_300 * MILLISECOND;
 const NOTIFY_SPAN: Micros = 3_600 * MILLISECOND;
@@ -58,6 +58,15 @@ pub struct Core {
 // IEC 62386-103 §9.9.1
 fn may_drive_lamps(device: &Device, index: usize) -> bool {
     device.variables.application_active && device.variables.instances.get(index).is_some_and(|instance| instance.active)
+}
+
+fn acts_itself(device: &Device) -> bool {
+    device.variables.application_active && device.settings.asks_nobody()
+}
+
+fn reports(device: &Device, index: usize, passes: impl FnOnce(u8) -> bool) -> bool {
+    let instance = device.variables.instances.get(index);
+    instance.is_some_and(|instance| instance.active && passes(instance.filter)) && !acts_itself(device)
 }
 
 impl Core {
@@ -199,11 +208,23 @@ impl Core {
             let Some(&config) = self.device.variables.instances.get(index) else {
                 continue;
             };
-            let double = passes(Gesture::Double, config.filter) || self.replaces(index, Source::Key(Gesture::Double));
+            let double = self.second_press(index, &config);
             let sampled = self.keys.get_mut(key);
             if let Some(event) = sampled.and_then(|state| state.sample(now, pressed >> key & 1 != 0, &config, double)) {
                 self.key_event(index, config.filter, event, now);
             }
+        }
+    }
+
+    fn second_press(&self, index: usize, config: &Instance) -> SecondPress {
+        if self.replaces(index, Source::Key(Gesture::Double)) {
+            SecondPress::Awaited
+        } else if acts_itself(&self.device) {
+            SecondPress::Ignored
+        } else if passes(Gesture::Double, config.filter) {
+            SecondPress::Awaited
+        } else {
+            SecondPress::Timed
         }
     }
 
@@ -221,8 +242,7 @@ impl Core {
     }
 
     fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
-        let instance = self.device.variables.instances.get(index);
-        if instance.is_some_and(|instance| instance.active && passes(gesture, instance.filter)) {
+        if reports(&self.device, index, |filter| passes(gesture, filter)) {
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
         }
     }
@@ -301,7 +321,7 @@ impl Core {
     fn next_position(&mut self, now: Micros) -> Option<Transmit> {
         self.in_flight = InFlight::Nothing;
         let config = self.device.variables.instances[0];
-        let enabled = self.device.mode().has_encoder() && config.active && config.filter & 1 != 0;
+        let enabled = self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0);
         if !enabled {
             self.encoder.pause();
         }
@@ -322,7 +342,7 @@ impl Core {
                 let index = usize::from(instance);
                 let config = variables.instances.get(index)?;
                 let kind = self.device.kind(index);
-                (config.active && passes(gesture, config.filter))
+                reports(&self.device, index, |filter| passes(gesture, filter))
                     .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
             }
             Work::PowerNotification => Some(event(power_notification_frame(variables), NOTIFY_PRIORITY)),
@@ -660,13 +680,13 @@ pub(crate) mod tests {
     fn a_disabled_application_controller_drives_no_lamps_but_keeps_reporting() {
         let mut bus = Bus::new();
         map_short_press_to_off(&mut bus);
-        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
+        assert_eq!(bus.click(0), [0x0B00]);
         bus.twice(0xFF_FE17);
         assert_eq!(bus.send(0xFF_FE3D), Reply::None);
         assert_eq!(bus.click(0), [0x82_8002]);
         bus.twice(0xFF_FE16);
         assert_eq!(bus.send(0xFF_FE3D), Reply::Byte(0xFF));
-        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
+        assert_eq!(bus.click(0), [0x0B00]);
     }
 
     #[test]

@@ -1,0 +1,163 @@
+use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::standin::Standin;
+use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY};
+use serde_json::{Map, Value};
+
+use super::super::button_settings::parse_standin;
+use super::super::json_node::{channels, Node};
+use super::{MINUTES_PER_HOUR, PLAIN_VERBS};
+
+const ACTION: &str = "action";
+const WITHOUT_CONTROLLER: &str = "without_controller";
+const CLOCK_DIGITS: usize = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeySave {
+    pub action: Option<KeyAction>,
+    pub without_controller: WithoutController,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WithoutController {
+    AsItWas,
+    Same,
+    Own(Option<Standin>),
+}
+
+pub fn parse_key_save(body: &Map<String, Value>, event: ButtonEvent) -> Result<KeySave, String> {
+    let action = match body.get(ACTION).ok_or(ACTION)? {
+        Value::Null => None,
+        value => Some(action(&Node::of(ACTION.to_owned(), value)?, event)?),
+    };
+    let without_controller = match body.get(WITHOUT_CONTROLLER) {
+        None | Some(Value::Null) => WithoutController::AsItWas,
+        Some(value) => without_controller(&Node::of(WITHOUT_CONTROLLER.to_owned(), value)?)?,
+    };
+    Ok(KeySave { action, without_controller })
+}
+
+fn without_controller(node: &Node<'_>) -> Result<WithoutController, String> {
+    node.only(&["same", "simpler", "outdated", "unknown_lamp", "action"])?;
+    if node.flag("same")? {
+        return Ok(WithoutController::Same);
+    }
+    let standin = node.child_or_null("action")?;
+    Ok(WithoutController::Own(standin.map(|node| parse_standin(&node)).transpose()?))
+}
+
+fn action(node: &Node<'_>, event: ButtonEvent) -> Result<KeyAction, String> {
+    let kind = node.read("kind", Value::as_str)?;
+    node.only(fields_of(kind))?;
+    let targeted = fields_of(kind).contains(&"targets");
+    let targets = if targeted { node.each("targets", |target| self::target(&target))? } else { Vec::new() };
+    let action = KeyAction { targets, effect: effect(kind, node)? };
+    action.check(event).map_err(|field| node.at(&field))?;
+    Ok(action)
+}
+
+fn fields_of(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "toggle" | "on" => &["kind", "targets", "level"],
+        "scene" => &["kind", "targets", "scene"],
+        "temperature" => &["kind", "targets", "kelvin", "level"],
+        "colour" => &["kind", "targets", "rgb", "level"],
+        "commands" => &["kind", "depends_on", "lit", "dark", "repeats"],
+        "on_then_off" => &["kind", "targets", "level", "seconds"],
+        "night" => &["kind", "targets", "level", "night_level", "from", "to"],
+        "next_scene" => &["kind", "targets", "scenes"],
+        "all_off" => &["kind"],
+        _ => &["kind", "targets"],
+    }
+}
+
+fn effect(kind: &str, node: &Node<'_>) -> Result<KeyEffect, String> {
+    Ok(match kind {
+        "off" => KeyEffect::Off,
+        "all_off" => KeyEffect::AllOff,
+        "dim" => KeyEffect::Dim,
+        "on" => KeyEffect::On { level: node.number("level")? },
+        "scene" => KeyEffect::Scene { scene: node.number("scene")? },
+        "next_scene" => KeyEffect::NextScene { scenes: node.read("scenes", scenes)? },
+        "commands" => KeyEffect::Commands(commands(node)?),
+        _ => effect_at_a_level(kind, node)?,
+    })
+}
+
+fn effect_at_a_level(kind: &str, node: &Node<'_>) -> Result<KeyEffect, String> {
+    let level = node.number_or_null("level");
+    Ok(match kind {
+        "toggle" => KeyEffect::Toggle { level: level? },
+        "temperature" => KeyEffect::Temperature { kelvin: node.number("kelvin")?, level: level? },
+        "colour" => KeyEffect::Colour { rgb: node.read("rgb", channels)?, level: level? },
+        "on_then_off" => KeyEffect::OnThenOff { level: level?, seconds: node.number("seconds")? },
+        "night" => KeyEffect::Night {
+            level: level?,
+            night_level: node.number("night_level")?,
+            from_min: node.read("from", minute)?,
+            to_min: node.read("to", minute)?,
+        },
+        _ => return Err(node.at("kind")),
+    })
+}
+
+fn commands(node: &Node<'_>) -> Result<KeyCommands, String> {
+    Ok(KeyCommands {
+        depends_on: node.child_or_null("depends_on")?.map(|asked| target(&asked)).transpose()?,
+        lit: node.each("lit", step)?,
+        dark: node.each("dark", step)?,
+        repeats: node.flag("repeats")?,
+    })
+}
+
+fn target(node: &Node<'_>) -> Result<KeyTarget, String> {
+    let scope = node.read("scope", Value::as_str)?;
+    let target = match scope {
+        "virtual_lamp" => KeyTarget::Lamp { adapter_id: node.number("adapter_id")?, id: node.number("id")? },
+        "group" => KeyTarget::Group { adapter_id: node.number("adapter_id")?, id: node.number("id")? },
+        "broadcast" => KeyTarget::All { adapter_id: node.number("adapter_id")? },
+        "cluster_channel" => KeyTarget::Channel(node.number("id")?),
+        _ => return Err(node.at("scope")),
+    };
+    node.only(match scope {
+        "broadcast" => &["scope", "adapter_id"],
+        "cluster_channel" => &["scope", "id"],
+        _ => &["scope", "adapter_id", "id"],
+    })?;
+    Ok(target)
+}
+
+fn step(node: Node<'_>) -> Result<KeyStep, String> {
+    let command = node.read("command", Value::as_str)?;
+    if command == "pause" {
+        node.only(&["command", "pause_ms"])?;
+        return Ok(KeyStep::Wait(node.number("pause_ms")?));
+    }
+    let (operand, verb) = verb(command, &node)?;
+    node.only(&["command", "target", operand])?;
+    Ok(KeyStep::Light { target: target(&node.child("target")?)?, verb })
+}
+
+fn verb(command: &str, node: &Node<'_>) -> Result<(&'static str, KeyVerb), String> {
+    if let Some((_, verb)) = PLAIN_VERBS.iter().find(|(name, _)| *name == command) {
+        return Ok(("command", *verb));
+    }
+    Ok(match command {
+        "level" => ("level", KeyVerb::Level(node.number("level")?)),
+        "scene" => ("scene", KeyVerb::Scene(node.number("scene")?)),
+        "temperature" => ("kelvin", KeyVerb::Temperature(node.number("kelvin")?)),
+        "colour" => ("rgb", KeyVerb::Colour(node.read("rgb", channels)?)),
+        _ => return Err(node.at("command")),
+    })
+}
+
+fn scenes(value: &Value) -> Option<Vec<u8>> {
+    value.as_array()?.iter().map(|scene| u8::try_from(scene.as_u64()?).ok()).collect()
+}
+
+fn minute(value: &Value) -> Option<u16> {
+    let (hour, minute) = value.as_str()?.split_once(':')?;
+    let digits = |part: &str| part.len() == CLOCK_DIGITS && part.bytes().all(|digit| digit.is_ascii_digit());
+    let number = |part: &str| part.parse::<u16>().ok().filter(|_| digits(part));
+    let (hour, minute) = (number(hour)?, number(minute).filter(|minute| *minute < MINUTES_PER_HOUR)?);
+    Some(hour * MINUTES_PER_HOUR + minute).filter(|minute| *minute < MINUTES_PER_DAY)
+}

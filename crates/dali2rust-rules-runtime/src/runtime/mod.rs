@@ -3,6 +3,7 @@ pub mod cluster_port;
 pub mod engine;
 pub(crate) mod executor;
 pub(crate) mod funnel;
+pub(crate) mod keys;
 pub mod stats;
 pub mod persistence;
 pub mod rule_runtime;

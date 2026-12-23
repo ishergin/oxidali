@@ -37,6 +37,10 @@ pub(crate) struct EngineCounters {
 }
 
 impl EngineCounters {
+    pub(crate) fn note_dropped(&mut self, count: usize) {
+        self.continuations_dropped = self.continuations_dropped.saturating_add(count as u32);
+    }
+
     pub(crate) fn snapshot(&self, gauges: EngineGauges) -> EngineCountersSnapshot {
         EngineCountersSnapshot {
             activations_total: self.activations_total,

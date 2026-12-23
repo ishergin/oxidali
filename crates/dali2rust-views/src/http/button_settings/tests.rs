@@ -16,8 +16,8 @@ fn with_action(mode: PortMode, action: &NewAction<'_>) -> Settings {
 
 #[test]
 fn a_button_nobody_read_shows_nulls_and_not_factory_settings() {
-    let dto = serde_json::to_value(ButtonSettingsDto::from(None)).expect("JSON");
-    assert_eq!(dto, json!({ "generation": null, "read_at_ms": null, "settings": null }));
+    let dto = serde_json::to_value(ButtonSettingsDto::new(None, Some(true))).expect("JSON");
+    assert_eq!(dto, json!({ "generation": null, "mode": null, "read_at_ms": null, "settings": null }));
 }
 
 #[test]

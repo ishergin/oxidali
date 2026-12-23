@@ -21,7 +21,7 @@ use super::state::{
 };
 use super::wire::DaliEventPayload;
 
-pub const MAX_PERSISTENCE_SLICES: usize = 160;
+pub const MAX_PERSISTENCE_SLICES: usize = 161;
 pub const MAX_PERSISTENCE_ERRORS: usize = 150;
 
 pub const MQTT_RULE_PAYLOAD_BYTES: usize = 48;
@@ -53,6 +53,7 @@ pub enum PersistenceSliceKind {
     ClusterPlacement,
     HaDelivered,
     Buttons,
+    KeyActions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1227,6 +1228,57 @@ declare_bus_payloads! {
         outcome: FirmwareBlockOutcome::WORST,
     };
 
+
+    pub struct Dali103KeySavedEvent {
+        pub key: super::commands::KeyAddress,
+        pub error: Option<CompactErrorPayload>,
+    }
+    budget = Dali103KeySavedEvent {
+        key: crate::msg::KeyAddress::WORST,
+        error: Some(crate::msg::payload_test_samples::worst_compact_error_payload()),
+    };
+
+    pub struct KeyActionsChangedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = KeyActionsChangedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct Dali103ButtonReplacedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub left_short_address: u8,
+        pub serial: [u8; 8],
+    }
+    budget = Dali103ButtonReplacedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        left_short_address: 62,
+        serial: [u8::MAX; 8],
+    };
+
+    pub struct Dali103ButtonResetEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonResetEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct Dali103ButtonReplaceAbandonedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = Dali103ButtonReplaceAbandonedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
 }
 
 impl DaliInputManualConfigEvent {

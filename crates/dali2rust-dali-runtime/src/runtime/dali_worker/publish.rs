@@ -28,6 +28,10 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103ControllersGroupAnsweredEvent",
     "Dali103ButtonSettingsChunkEvent",
     "Dali103ButtonSettingsReadEvent",
+    "Dali103KeySavedEvent",
+    "Dali103ButtonReplacedEvent",
+    "Dali103ButtonReplaceAbandonedEvent",
+    "Dali103ButtonResetEvent",
 ];
 
 pub(super) fn publish_event_typed(publisher: &BusPublisher, env: EventEnvelope) {

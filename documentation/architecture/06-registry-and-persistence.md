@@ -365,10 +365,31 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   unchanged reading moves the time in memory and writes no flash. A stored record that no
   longer parses counts as unread. The slot holds a copy for every input device one
   adapter can have.
+- An intended replacement of a button — the address that stays, the one the new button
+  leaves and its serial number — sits at the tail of the same slice, and the registry
+  confirms it only once the flash holds it, before anything moves on the wire. Whoever
+  finds that serial number at the address that stays finishes the replacement in the same
+  commit: the old button's name, actions and settings copy stay there. A failure proved to
+  precede the move, a deletion of either device and another serial number at that address
+  end the intent. A finished one stays as the answer to a repeated request until the next.
+- What the controller does for a key lives in its own slice, `key_actions`, at version 1: up to
+  128 actions by device address, instance and gesture, transferred to the standby. A bump
+  empties it, and each button still has the part of its own. An action comes in chunks of one correlation id and is
+  checked whole; one that needs the button is held until `Dali103KeySavedEvent` of the same
+  correlation, and a failed operation drops it, so a refusal leaves the old action in force. A key
+  takes one held save at a time, a request that ends in a refusal releases its own, and what takes
+  the device's actions away takes its held saves too; the operation succeeds only when the
+  registry put the action in force.
+  Actions follow the button's serial number as its settings do; the displaced ones wait in memory
+  only. The write that first names the controllers' group in a button's settings brings the parts it
+  already had as actions, never over an action that is there; a read brings nothing. A row keeps
+  whether the button's part follows the action or is the operator's own; a part the button changed
+  by itself becomes its own, and rebinding a lamp writes nothing to the button.
 - A button whose port mode changed has other instances under the old numbers. The registry
   relists them by the mode, whoever changed it, in the same commit, and publishes a required
   `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's
-  switches, the rules a key of that device triggers.
+  switches, the rules a key of that device triggers. The same commit drops the actions of that
+  button's keys: an instance number names another key after it.
 - The registry keeps the controller in its buttons' device group: it joins at hydration, at
   the choice and at an import that names another number, and a wire command that removed it
   puts it back under the same lock, so no reader sees it out. It leaves the group of a replaced

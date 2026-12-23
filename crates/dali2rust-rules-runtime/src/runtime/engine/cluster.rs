@@ -7,7 +7,7 @@ use dali2rust_rules_model::{
 
 use super::eval::{compare_i64, eval_value, EvalEnv, EvalResult, Unevaluable};
 use super::group_read::{channel_on, holds, read_channel};
-use super::exec::{clamp_kelvin, clamp_level, opt_level, prim_light, value_in, ExecEnv, Job};
+use super::exec::{bare_verb, clamp_kelvin, clamp_level, opt_level, prim_light, value_in, ExecEnv, Job};
 use super::outcome::{Effect, LightVerb, PartialReason};
 use super::state::INPUT_VALUE_MASK_10BIT;
 use super::world::WorldSnapshot;
@@ -118,7 +118,12 @@ fn lamp_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, reading: Option<Cluster
             let base = known(known(reading)?.kelvin)?;
             Ok(Some(LightVerb::Cct { kelvin: clamp_kelvin(i64::from(base) + i64::from(*delta_k)) }))
         }
-        LightOp::DimHold { .. } | LightOp::StopFade => Err(unsupported()),
+        LightOp::DimHold { .. }
+        | LightOp::StopFade
+        | LightOp::StepUp
+        | LightOp::StepDown
+        | LightOp::OnAndStepUp
+        | LightOp::StepDownAndOff => Err(unsupported()),
         absolute => Ok(Some(absolute_verb(env, job, absolute)?)),
     }
 }
@@ -139,7 +144,6 @@ fn channel_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, any_on: Option<bool>
         | LightOp::Cct { cct: CctSpec::Relative { .. } } => Err(unsupported()),
         LightOp::DimHold { direction: DimDirection::Up } => Ok(LightVerb::DimUp),
         LightOp::DimHold { direction: DimDirection::Down } => Ok(LightVerb::DimDown),
-        LightOp::StopFade => Ok(LightVerb::StopFade),
         absolute => absolute_verb(env, job, absolute),
     }
 }
@@ -163,10 +167,7 @@ fn absolute_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp) -> Result<LightVerb
         }
         LightOp::Xy { x_1e4, y_1e4 } => LightVerb::Xy { x_1e4: *x_1e4, y_1e4: *y_1e4 },
         LightOp::Rgb { r, g, b } => LightVerb::Rgb { r: *r, g: *g, b: *b },
-        LightOp::LastActive => LightVerb::LastActive,
-        LightOp::RecallMax => LightVerb::RecallMax,
-        LightOp::RecallMin => LightVerb::RecallMin,
-        _ => return Err(unsupported()),
+        bare => bare_verb(bare).ok_or_else(unsupported)?,
     })
 }
 
@@ -185,6 +186,13 @@ pub(crate) fn lamp_reading(world: &WorldSnapshot, lamp: ClusterLampRef) -> Readi
 pub(crate) fn channel_lit(world: &WorldSnapshot, channel: ClusterChannelRef, reads: ReadScope) -> Reading<bool> {
     let port = world.cluster().ok_or(PartialReason::ClusterOff)?;
     channel_on(port, channel.number(), reads)
+}
+
+pub(crate) fn target_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
+    match target {
+        ClusterLightTarget::Lamp(lamp) => lamp_reading(world, *lamp).ok().map(|reading| reading.is_on),
+        ClusterLightTarget::Channel(channel) => channel_lit(world, *channel, ReadScope::Cluster).ok(),
+    }
 }
 
 pub(crate) fn input_reading(world: &WorldSnapshot, input: ClusterInputRef) -> Reading<ClusterInputReading> {

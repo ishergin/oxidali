@@ -3,25 +3,28 @@ use super::*;
 use std::cell::RefCell;
 
 use dali2rust_contracts::msg::{
-    BusEventPayload, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsReadEvent,
-    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand,
+    BusEventPayload, Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsReadEvent,
+    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103DeviceConfiguredEvent,
 };
 use dali2rust_domain::dali::db4b::record::PortMode;
-use dali2rust_domain::dali::db4b::{settings_chunks, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::dali::db4b::{settings_chunks, ButtonSerial, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
+use dali2rust_domain::key_actions::save::{ask, events_of_the_record};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::button_status::end_unanswered;
-use super::dev103::publish_verdict;
-use super::event_setup::{set_up_events, EVENTS_NOT_SET_UP};
+use super::dev103::{publish_device_configured, publish_verdict, set_application_controller_and_tell};
+use super::event_setup::{open_key_events, set_up_events, EVENTS_NOT_SET_UP};
 use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
+use crate::runtime::executor::dev103_button_status::read_device_status;
 use crate::runtime::executor::dev103_button_settings::{
-    read_button_settings, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
+    read_button_settings, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
 };
 
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
 const RECORD_INCOMPLETE: &str = "button_settings_incomplete";
-const ANOTHER_BUTTON: &str = "button_replaced";
-const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
+pub(super) const ANOTHER_BUTTON: &str = "button_replaced";
+pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
 
 #[derive(Default)]
 pub(super) struct SettingsStage(RefCell<(u64, SettingsAssembly)>);
@@ -58,7 +61,7 @@ pub(super) fn handle_button_settings_read(
 ) {
     let (registry_adapter_id, short_address) = (cmd.registry_adapter_id, cmd.short_address);
     let job = ButtonJob { env, correlation_id, origin, registry_adapter_id, short_address };
-    let recorded = job.read(controller);
+    let recorded = if origin == Origin::Poller { job.read(controller) } else { job.read_anew(controller) };
     job.close(recorded);
 }
 
@@ -71,14 +74,38 @@ pub(super) fn handle_button_settings_write(
 ) {
     let (registry_adapter_id, short_address) = (cmd.registry_adapter_id, cmd.short_address);
     let job = ButtonJob { env, correlation_id, origin, registry_adapter_id, short_address };
-    let recorded = job.write(controller, cmd.base_generation);
+    let recorded = job.write(controller, cmd);
     if recorded == Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)) {
-        let _ = job.read(controller);
+        let _ = job.read_anew(controller);
     }
     job.close(recorded);
 }
 
-fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
+pub(super) struct Recorded {
+    told: bool,
+    events_set_up: bool,
+    locked: bool,
+    asked: Vec<(u8, u8)>,
+}
+
+impl Recorded {
+    pub(super) fn with_events(
+        self,
+        controller: &mut impl DaliApplicationController,
+        job: &ButtonJob<'_>,
+        also: Option<(u8, u8)>,
+    ) -> Result<bool, SemanticDaliError> {
+        let set_up = self.events_set_up || set_up_events(controller, job).map_err(as_events_not_set_up)?;
+        let mut asked = if self.events_set_up { job.still_closed(self.asked) } else { self.asked };
+        if let Some((instance, opens)) = also {
+            ask(&mut asked, instance, opens);
+        }
+        let opened = open_key_events(controller, job, &asked).map_err(as_events_not_set_up)?;
+        if self.locked { Ok(self.told && set_up && opened) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+    }
+}
+
+pub(super) fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
     if error.is_preempted() {
         return error;
     }
@@ -87,7 +114,7 @@ fn as_events_not_set_up(error: SemanticDaliError) -> SemanticDaliError {
 }
 
 impl ButtonJob<'_> {
-    fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+    pub(super) fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let read = read_button_settings(controller, self.short_address, known.as_ref())?;
         if read.changed.is_some() && !self.is_the_known_button(controller)? {
@@ -95,6 +122,35 @@ impl ButtonJob<'_> {
             return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
         }
         Ok(self.tell(read.header, read.changed.as_ref()))
+    }
+
+    pub(super) fn read_anew(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+        let told = self.read(controller)?;
+        let device_status = Some(read_device_status(controller, self.short_address)?);
+        let (registry_adapter_id, short_address) = (self.registry_adapter_id, self.short_address);
+        let body = Dali103DeviceConfiguredEvent { registry_adapter_id, short_address, device_status };
+        let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
+        Ok(publish_device_configured(publisher, adapter_id, self.correlation_id, body, counters) && told)
+    }
+
+    // IEC 62386-103 Table 15
+    pub(super) fn prove_the_mode(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        application_controller: Option<bool>,
+    ) -> Result<(), SemanticDaliError> {
+        let Some(seen) = application_controller else { return Ok(()) };
+        let acts = read_device_status(controller, self.short_address)? & STATUS_APPLICATION_ACTIVE != 0;
+        if acts == seen { Ok(()) } else { Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)) }
+    }
+
+    pub(super) fn prove_the_generation(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        base_generation: u16,
+    ) -> Result<(), SemanticDaliError> {
+        let held = settings_generation(controller, self.short_address)?;
+        if held == base_generation { Ok(()) } else { Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)) }
     }
 
     fn is_the_known_button(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
@@ -110,22 +166,88 @@ impl ButtonJob<'_> {
         })
     }
 
-    #[inline(never)]
     fn write(
         &self,
         controller: &mut impl DaliApplicationController,
-        base_generation: u16,
+        cmd: &Dali103ButtonSettingsWriteCommand,
     ) -> Result<bool, SemanticDaliError> {
+        let recorded = self.record(controller, cmd.base_generation)?;
+        let switched = cmd.application_controller.map(|enabled| self.switch_application_controller(controller, enabled));
+        let told = switched.transpose()?.unwrap_or(true);
+        Ok(recorded.with_events(controller, self, None)? && told)
+    }
+
+    pub(super) fn switch_application_controller(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        enabled: bool,
+    ) -> Result<bool, SemanticDaliError> {
+        let (registry_adapter_id, short_address) = (self.registry_adapter_id, self.short_address);
+        let set = Dali103ApplicationControllerSetCommand { registry_adapter_id, short_address, enabled };
+        let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
+        set_application_controller_and_tell(controller, publisher, adapter_id, self.correlation_id, &set, counters)
+    }
+
+    #[inline(never)]
+    pub(super) fn record(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        base_generation: u16,
+    ) -> Result<Recorded, SemanticDaliError> {
         let staged = self.env.settings_stage.take(self.correlation_id);
         let wanted = &staged.ok_or(SemanticDaliError::Conflict(RECORD_INCOMPLETE))?;
+        self.write_over(controller, base_generation, wanted)
+    }
+
+    pub(super) fn prove_the_button(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
+        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
+        known.map_or(Ok(()), |serial| self.prove_the_serial(controller, serial))
+    }
+
+    pub(super) fn prove_the_serial(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        serial: ButtonSerial,
+    ) -> Result<(), SemanticDaliError> {
+        if read_serial(controller, self.short_address)? == Some(serial) {
+            return Ok(());
+        }
+        self.identify_again(controller)?;
+        Err(SemanticDaliError::Conflict(ANOTHER_BUTTON))
+    }
+
+    #[inline(never)]
+    pub(super) fn put(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        wanted: &Settings,
+    ) -> Result<bool, SemanticDaliError> {
+        let base_generation = settings_generation(controller, self.short_address)?;
+        let recorded = self.write_over(controller, base_generation, wanted)?;
+        if recorded.locked { Ok(recorded.told) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+    }
+
+    fn write_over(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        base_generation: u16,
+        wanted: &Settings,
+    ) -> Result<Recorded, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write)?;
-        let mut recorded = self.tell(written.header, Some(wanted));
-        if !self.events_are_set_up(known.as_ref(), wanted.port_mode()) {
-            recorded &= set_up_events(controller, self).map_err(as_events_not_set_up)?;
-        }
-        if written.locked { Ok(recorded) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+        Ok(Recorded {
+            told: self.tell(written.header, Some(wanted)),
+            events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
+            locked: written.locked,
+            asked: events_of_the_record(wanted),
+        })
+    }
+
+    fn still_closed(&self, asked: Vec<(u8, u8)>) -> Vec<(u8, u8)> {
+        let keys = self.env.read_port.listening_keys(self.registry_adapter_id, self.short_address);
+        let open = |(number, bits): &(u8, u8)| keys.iter().any(|key| key.instance_number == *number && key.events.carry(*bits));
+        asked.into_iter().filter(|asked| !open(asked)).collect()
     }
 
     fn events_are_set_up(&self, known: Option<&ButtonSettingsCopy>, mode: PortMode) -> bool {

@@ -30,6 +30,14 @@ fn local_twin(trigger: &Trigger) -> Option<(u8, Trigger)> {
     })
 }
 
+pub(crate) fn hears(trigger: &Trigger, input: &EngineInput<'_>, own_node: Option<u8>) -> bool {
+    let unread = |_, _, _| None;
+    match local_twin(trigger) {
+        Some((node, twin)) => own_node == Some(node) && input_event_matches(&twin, input, &unread),
+        None => input_event_matches(trigger, input, &unread),
+    }
+}
+
 pub(crate) fn matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, world: &WorldSnapshot) -> bool {
     let own = world.own_node();
     match trigger {

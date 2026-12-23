@@ -1190,6 +1190,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
     }
 }
 
+use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_views::http::button_settings::ButtonSettingsDto;
 use dali2rust_views::http::input_device_state::{
     button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
@@ -1258,8 +1259,12 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     }
 
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {
-        self.store.input_device_button(adapter_id, short_address)?;
-        Some(self.store.input_device_button_settings(adapter_id, short_address).into())
+        let acts = self.store.button_presence(adapter_id, short_address)?.fallback_armed;
+        Some(ButtonSettingsDto::new(self.store.input_device_button_settings(adapter_id, short_address), acts))
+    }
+
+    fn button_record(&self, adapter_id: u8, short_address: u8) -> Option<Settings> {
+        self.store.input_device_button_settings(adapter_id, short_address).map(|copy| copy.settings)
     }
 
     fn revision(&self) -> u32 {
@@ -1344,6 +1349,134 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
             view.event_count,
             view.input_value,
         ),
+    }
+}
+
+use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::save::{ButtonNow, KeyEvents, KeyNow};
+use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
+use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort};
+use dali2rust_registry_runtime::InstanceView;
+use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
+use dali2rust_rules_runtime::{KeySource, RulesStore};
+use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+
+const PRIMARY_ADAPTER: u8 = 0;
+const DOUBLE_TIMER_SLOT: usize = 1;
+
+pub(crate) struct KeyActionsBridge {
+    store: Arc<RegistryStore>,
+    rules: Arc<RulesStore>,
+}
+
+impl KeyActionsBridge {
+    pub(crate) fn new(store: Arc<RegistryStore>, rules: Arc<RulesStore>) -> Self {
+        Self { store, rules }
+    }
+
+    fn instances(&self, adapter_id: u8, short_address: u8) -> Vec<InstanceView> {
+        let detail = self.store.input_device_detail(adapter_id, short_address);
+        let instances = detail.map(|detail| detail.instances).unwrap_or_default();
+        instances.into_iter().filter(|instance| instance.instance_type == Some(instance_type::PUSH_BUTTON)).collect()
+    }
+
+    fn button(&self, key: &KeyAddress, event: ButtonEvent, action: Option<&KeyAction>) -> Option<ButtonNow> {
+        let (adapter_id, short_address) = key.device();
+        let copy = self.store.input_device_button_settings(adapter_id, short_address)?;
+        let presence = self.store.button_presence(adapter_id, short_address)?;
+        let standin = standin_in(&copy.settings, key.instance_number, event);
+        let lost = |target| self.store.wire_target(adapter_id, target).is_none();
+        let unknown = |target| !self.store.has_a_lamp_for(adapter_id, target);
+        Some(ButtonNow {
+            generation: copy.generation,
+            settings: copy.settings,
+            controllers_group: presence.controllers_group.or(copy.settings.controllers_group()),
+            names_an_unknown_lamp: standin.as_ref().is_some_and(|standin| standin.targets().any(unknown)),
+            application_controller: presence.fallback_armed,
+            standin,
+            follower: action.and_then(|action| self.standin_of(adapter_id, action)),
+            loses_targets: action.is_some_and(|action| action.every_target().any(lost)),
+        })
+    }
+
+    fn now_of(&self, key: &KeyAddress, event: ButtonEvent, instance: Option<&InstanceView>) -> KeyNow {
+        let row = self.store.key_row(key);
+        let own_standin = row.as_ref().is_some_and(|row| row.own_standin);
+        let action = row.map(|row| row.action);
+        let button = self.button(key, event, action.as_ref());
+        KeyNow { events: instance.map(events_of).unwrap_or_default(), button, own_standin, action }
+    }
+
+    fn row(&self, key: &KeyAddress, event: ButtonEvent, instance: &InstanceView) -> KeyDto {
+        let source = KeySource {
+            key: input_of(key),
+            instance_groups: instance.instance_groups.map(|group| group.value.flatten()),
+            own_node: Some(self.store.cluster_settings_view().node_number),
+        };
+        let rules = self.rules.rules_started_by(&source, event);
+        KeyDto::new(key, event, &self.now_of(key, event, Some(instance)), rules)
+    }
+
+    fn rule_text(&self, key: &KeyAddress, event: ButtonEvent) -> Option<String> {
+        let action = self.store.key_action(key)?;
+        text_of(key, event, &action, self.store.adapter_count())
+    }
+}
+
+fn text_of(key: &KeyAddress, event: ButtonEvent, action: &KeyAction, adapter_count: u8) -> Option<String> {
+    let KeyAddress { short_address, instance_number, .. } = *key;
+    let name = format!("key s{short_address}-i{instance_number} {}", event.name());
+    let adapters: Vec<u8> = (0..adapter_count).collect();
+    let origin = KeyOrigin { key: input_of(key), event, name: &name, adapters: &adapters, clock_is_set: true };
+    rule_text(&key_rules(&origin, action), PRIMARY_ADAPTER)
+}
+
+impl KeyActionsHttpState for KeyActionsBridge {
+    fn each_key(&self, adapter_id: u8, short_address: u8, tell: &mut dyn FnMut(KeyDto)) {
+        for instance in self.instances(adapter_id, short_address) {
+            for event in ButtonEvent::ALL {
+                tell(self.row(&address(adapter_id, short_address, instance.instance_number, event), event, &instance));
+            }
+        }
+    }
+
+    fn key(&self, key: &KeyAddress, event: ButtonEvent) -> Option<KeyDetailDto> {
+        let (adapter_id, short_address) = key.device();
+        let instances = self.instances(adapter_id, short_address);
+        let instance = instances.iter().find(|instance| instance.instance_number == key.instance_number)?;
+        Some(KeyDetailDto { key: self.row(key, event, instance), rule_text: self.rule_text(key, event) })
+    }
+
+    fn now(&self, key: &KeyAddress, event: ButtonEvent) -> KeyNow {
+        let (adapter_id, short_address) = key.device();
+        let instances = self.instances(adapter_id, short_address);
+        self.now_of(key, event, instances.iter().find(|instance| instance.instance_number == key.instance_number))
+    }
+
+    fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin> {
+        standin_of(action, &|target| self.store.wire_target(adapter_id, target))
+    }
+}
+
+fn address(registry_adapter_id: u8, short_address: u8, instance_number: u8, event: ButtonEvent) -> KeyAddress {
+    let gesture = u8::try_from(event.code()).unwrap_or(u8::MAX);
+    KeyAddress { registry_adapter_id, short_address, instance_number, gesture }
+}
+
+const fn input_of(key: &KeyAddress) -> InputRef {
+    InputRef {
+        adapter_id: key.registry_adapter_id,
+        device_short_address: key.short_address,
+        instance_number: key.instance_number,
+    }
+}
+
+fn events_of(instance: &InstanceView) -> KeyEvents {
+    KeyEvents {
+        scheme: instance.event_scheme.value,
+        filter: instance.event_filter.value.map(|[buttons, ..]| buttons),
+        double_timer: instance.timers[DOUBLE_TIMER_SLOT].value,
     }
 }
 
@@ -1487,6 +1620,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 cct_kelvin: row.cct_kelvin,
                 last_level: row.last_level,
                 bound: row.bound,
+                power_known: row.power_known,
             })
             .collect()
     }
@@ -1501,6 +1635,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 any_on: row.any_on,
                 all_off: row.all_off(),
                 member_count: row.member_count,
+                power_known: row.power_known,
             })
             .collect()
     }
@@ -2475,13 +2610,24 @@ mod tests {
     use dali2rust_dali_runtime::runtime::executor::program_group_membership;
     use dali2rust_dali_runtime::StdClock;
     use dali2rust_domain::dali::commands::{DaliCommand, StandardCommand};
+    use dali2rust_domain::dali::dev103::ButtonEvent;
     use dali2rust_domain::dali::types::DaliAddress;
+    use dali2rust_domain::key_actions::{KeyAction, KeyEffect};
     use dali2rust_platform::arbitration::ArbitrationAnswerCounters;
     use dali2rust_platform::dali::DaliWireCounters;
 
     const SHORT: u8 = 4;
     const GROUP: u8 = 3;
     const ADAPTERS: u8 = 1;
+
+    #[test]
+    fn leaving_home_has_a_rule_only_where_one_line_is_all_there_is() {
+        let key = super::address(0, SHORT, 1, ButtonEvent::ShortPress);
+        let leaving = KeyAction { targets: Vec::new(), effect: KeyEffect::AllOff };
+        let text = |adapters| super::text_of(&key, ButtonEvent::ShortPress, &leaving, adapters);
+        assert!(text(1).is_some_and(|text| text.contains("broadcast.off()")), "{:?}", text(1));
+        assert_eq!(text(2), None, "a rule cannot name the second line, and half of the action is another action");
+    }
 
     #[test]
     fn every_stats_cause_reads_its_own_part() {

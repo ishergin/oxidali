@@ -1,0 +1,454 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+
+import { api } from '../api/client'
+import type { InputButton, InputDeviceDetail, KeyRow, KeyTarget } from '../api/types'
+import type { WsEvent } from '../api/ws'
+import { ADAPTER } from '../format'
+import { useLive } from '../hooks'
+import type { InputFeedPayload } from '../rule-feed'
+import { mutate } from '../toast'
+import { hasKnob } from './button-view'
+import { KeyEditor, stored } from './key-editor'
+import { drafted, draftOf, isUnsaved, saveBody } from './key-form'
+import { type Planned, overlaid } from './key-layouts'
+import { type Lights, useLights } from './key-names'
+import {
+  FOLLOWS_ONCE_SAVED,
+  type Gesture,
+  type KeyCell,
+  type KeyDraft,
+  actionText,
+  aloneSummary,
+  deedTargets,
+  deedText,
+  followsOnceSaved,
+  isLastCommand,
+  keyCells,
+  linePlight,
+  onlyAlone,
+  ownRows,
+  rowOf,
+  rulesText,
+  targetName,
+  targetsText,
+} from './key-view'
+import { useLeaveGuard } from './leave-guard'
+import { NewButton } from './new-button'
+
+const KEY_EVENTS: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'KeyActionsChangedEvent', 'RulesChangedEvent', 'DropNotice'])
+const VIEWS = [
+  [false, 'With the controller'],
+  [true, 'Without it'],
+] as const
+
+interface Picked {
+  instance: number
+  gesture: string
+}
+
+interface Heard {
+  instance: number
+  event: string
+}
+
+function heardKey(event: WsEvent, short: number): Heard | null {
+  const { short_address, instance_number, event: gesture } = (event.payload ?? {}) as InputFeedPayload
+  if (event.type !== 'DaliInputEventObservedEvent' || short_address !== short || instance_number == null) return null
+  return gesture ? { instance: instance_number, event: gesture } : null
+}
+
+export function Shape({ shape }: { shape: readonly ('tap' | 'long')[] }) {
+  return (
+    <span class="g" aria-hidden="true">
+      {shape.map((press, index) => (
+        <i key={index} class={press === 'long' ? 'long' : undefined} />
+      ))}
+    </span>
+  )
+}
+
+function LampName({ target, lights }: { target: KeyTarget; lights: Lights }) {
+  const lit = lights.isLit(target)
+  return (
+    <span class={lit === null ? undefined : `lamp ${lit ? 'on' : 'off'}`}>
+      {targetName(target, lights.names)}
+      {lit !== null && <span class="vh">{lit ? ', on' : ', off'}</span>}
+    </span>
+  )
+}
+
+function Plight({ row, alone }: { row: KeyRow; alone: boolean }) {
+  return (
+    <>
+      {linePlight(row, alone).map((text) => (
+        <span key={text} class="lost">
+          {text}
+        </span>
+      ))}
+    </>
+  )
+}
+
+function WithController({ label, row, lights }: { label: string; row: KeyRow; lights: Lights }) {
+  const { action, rules } = row
+  const plain = action !== null && 'targets' in action ? action.targets : null
+  const title = action ? actionText(action, lights.names) : rulesText(rules)
+  return (
+    <>
+      <span class="n">{title || label}</span>
+      <span class="t">
+        {onlyAlone(row) && <span>only without the controller</span>}
+        {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
+        {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
+        {action && rules.map((rule) => <span key={rule}>«{rule}»</span>)}
+        {rules.length > 0 && <span class="badge">rule as text</span>}
+        <Plight row={row} alone={false} />
+      </span>
+    </>
+  )
+}
+
+function WithoutIt({ row, follows, lights }: { row: KeyRow; follows: boolean; lights: Lights }) {
+  const alone = row.without_controller
+  if (follows) return <span class="n">{FOLLOWS_ONCE_SAVED}</span>
+  const differs = alone && (!alone.same || alone.simpler || alone.action === null)
+  const instead = row.action ? actionText(row.action, lights.names) : rulesText(row.rules)
+  return (
+    <>
+      <span class="n">{deedText(alone?.action ?? null, lights.names)}</span>
+      <span class="t">
+        {deedTargets(alone?.action ?? null, lights.names).map((name) => (
+          <span key={name}>{name}</span>
+        ))}
+        {differs && instead && <span class={alone.action === null ? 'lost' : undefined}>instead of {instead}</span>}
+        <Plight row={row} alone />
+      </span>
+    </>
+  )
+}
+
+function KeyLine({
+  cell,
+  gesture: [, label, shape],
+  row,
+  alone,
+  on,
+  unsaved,
+  follows,
+  lights,
+  pick,
+}: {
+  cell: KeyCell
+  gesture: Gesture
+  row: KeyRow | undefined
+  alone: boolean
+  on: boolean
+  unsaved: boolean
+  follows: boolean
+  lights: Lights
+  pick: () => void
+}) {
+  const empty = row === undefined || (row.action === null && row.rules.length === 0 && !onlyAlone(row))
+  return (
+    <button class={`krow${on ? ' on' : ''}${empty ? ' none' : ''}${unsaved ? ' draft' : ''}`} aria-current={on ? 'true' : undefined} onClick={pick}>
+      <Shape shape={shape} />
+      <span>
+        <span class="vh">{`${cell.title}, ${empty ? '' : `${label}: `}`}</span>
+        {empty && <span class="n">{label}</span>}
+        {!empty && alone && <WithoutIt row={row} follows={follows} lights={lights} />}
+        {!empty && !alone && <WithController label={label} row={row} lights={lights} />}
+      </span>
+    </button>
+  )
+}
+
+function KnobCell({ short, itself }: { short: number; itself: boolean }) {
+  return (
+    <section class="kcell wide">
+      <div class="dial" />
+      <div>
+        <h4>
+          <span>Knob</span>
+        </h4>
+        {itself ? (
+          <p class="hint">What turning does is set in the button's own record.</p>
+        ) : (
+          <p class="hint">
+            The knob reports its position: use it in a rule, or give its turning a task in the button's own record. The
+            address of the position is on <a href={`#/input-devices/${short}/0`}>Advanced</a>.
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function KeyGrid({
+  cells,
+  rows,
+  plan,
+  draft,
+  alone,
+  picked,
+  heard,
+  lights,
+  pick,
+  knob,
+}: {
+  cells: KeyCell[]
+  rows: readonly KeyRow[]
+  plan: readonly KeyRow[]
+  draft: { at: Picked; follows: boolean } | null
+  alone: boolean
+  picked: Picked | null
+  heard: Heard | null
+  lights: Lights
+  pick: (picked: Picked) => void
+  knob: preact.ComponentChildren
+}) {
+  const drafts = (instance: number, gesture: string) => draft?.at.instance === instance && draft.at.gesture === gesture
+  return (
+    <div class="keys">
+      {knob}
+      {cells.map((cell) => (
+        <section class="kcell" key={cell.instance}>
+          <h4>
+            <span>{cell.title}</span>
+            {heard?.instance === cell.instance && <span class="last">{heard.event.replaceAll('_', ' ')}</span>}
+          </h4>
+          {cell.gestures.map((gesture) => (
+            <KeyLine
+              key={gesture[0]}
+              cell={cell}
+              gesture={gesture}
+              row={rowOf(rows, cell.instance, gesture[0])}
+              alone={alone}
+              on={picked?.instance === cell.instance && picked.gesture === gesture[0]}
+              unsaved={drafts(cell.instance, gesture[0]) || rowOf(plan, cell.instance, gesture[0]) !== undefined}
+              follows={drafts(cell.instance, gesture[0]) && draft?.follows === true}
+              lights={lights}
+              pick={() => pick({ instance: cell.instance, gesture: gesture[0] })}
+            />
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function ViewPick({ alone, show }: { alone: boolean; show: (alone: boolean) => void }) {
+  return (
+    <span class="picks" role="group" aria-label="Show">
+      {VIEWS.map(([view, text]) => (
+        <button key={text} class={`selchip${view === alone ? ' on' : ''}`} aria-pressed={view === alone} onClick={() => show(view)}>
+          {text}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+function Hint({ own, read, alone, rows, show }: { own: boolean; read: boolean; alone: boolean; rows: readonly KeyRow[]; show: () => void }) {
+  if (!own)
+    return (
+      <p class="hint">
+        Press a button on the wall to find it here. A standard button only sends events: without the controller it does
+        nothing.
+      </p>
+    )
+  if (!read) return <p class="hint w">The settings of this button have not been read yet: its keys can be set after that.</p>
+  if (alone)
+    return (
+      <p class="hint">
+        The button does this itself at a press the controller does not answer. The next answered press is the
+        controller's again.
+      </p>
+    )
+  const { text, warns } = aloneSummary(rows)
+  return (
+    <p class={`hint${warns ? ' w' : ''}`}>
+      {text}
+      {warns && (
+        <button class="btn sm ghost" onClick={show}>
+          Show
+        </button>
+      )}
+    </p>
+  )
+}
+
+function ItselfHint({ short }: { short: number }) {
+  return (
+    <p class="hint">
+      The button sends these commands itself, always, and sends no events: a press does not show here. This is chosen on{' '}
+      <a href={`#/input-devices/${short}/settings`}>Settings</a>.
+    </p>
+  )
+}
+
+export function KeysTab({
+  short,
+  device,
+  button,
+}: {
+  short: number
+  device: InputDeviceDetail
+  button: InputButton | undefined
+}) {
+  const own = device.product === 'db4b'
+  const [heard, setHeard] = useState<Heard | null>(null)
+  const { data, reload } = useLive(() => api.keys(ADAPTER, short), ['input', 'rules'], {
+    deps: [short],
+    onEvent: (event) => {
+      const pressed = heardKey(event, short)
+      if (pressed) setHeard(pressed)
+      return !KEY_EVENTS.has(event.type)
+    },
+  })
+  const settings = useLive(() => (own ? api.buttonSettings(ADAPTER, short) : Promise.resolve(null)), ['input'], {
+    deps: [short, own],
+    onEvent: (event) => !KEY_EVENTS.has(event.type),
+  })
+  useEffect(() => void (own && api.refreshButtonSettings(ADAPTER, short).catch(() => undefined)), [short, own])
+  if (!data) return <div class="empty">Loading…</div>
+  const read = !own || settings.data?.settings != null
+  const itself = settings.data?.mode === 'autonomous'
+  return (
+    <KeysWork
+      key={`${short}/${itself}`}
+      short={short}
+      device={device}
+      button={button}
+      itself={itself}
+      commands={settings.data?.settings?.actions.length ?? 0}
+      all={data.keys}
+      read={read}
+      heard={heard}
+      reload={() => Promise.all([reload(), settings.reload()])}
+    />
+  )
+}
+
+function useKeyWork(held: readonly KeyRow[], titleAt: (at: Picked) => string) {
+  const [kept, keep] = useState<{ at: Picked; draft: KeyDraft } | null>(null)
+  const [plan, propose] = useState<readonly Planned[]>([])
+  const row = kept ? rowOf(held, kept.at.instance, kept.at.gesture) : undefined
+  const draft = kept !== null && isUnsaved(kept.draft, row) ? kept : null
+  const unsaved = draft ? titleAt(draft.at) : plan.length > 0 ? 'The new layout' : null
+  const dropped = useRef(false)
+  const [leave, bar] = useLeaveGuard(unsaved, () => {
+    dropped.current = true
+    keep(null)
+    propose([])
+  })
+  const shown = draft ? { at: draft.at, follows: followsOnceSaved(draft.draft, row) } : null
+  return { draft, keep, dropped, plan, propose, leave, bar, shown, rows: draft ? drafted(held, draft.at, draft.draft) : overlaid(held, plan) }
+}
+
+function KeysWork({
+  short,
+  device,
+  button,
+  itself,
+  commands,
+  all,
+  read,
+  heard,
+  reload,
+}: {
+  short: number
+  device: InputDeviceDetail
+  button: InputButton | undefined
+  itself: boolean
+  commands: number
+  all: readonly KeyRow[]
+  read: boolean
+  heard: Heard | null
+  reload: () => Promise<unknown>
+}) {
+  const mode = button?.port_mode ?? null
+  const own = device.product === 'db4b'
+  const lights = useLights()
+  const held = useMemo(() => (itself ? ownRows(all) : all), [itself, all])
+  const [alone, setAlone] = useState(itself)
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cellsOf = (rows: readonly KeyRow[]) => keyCells(device.instances, own ? mode : undefined, rows)
+  const at = ({ instance, gesture }: Picked) => {
+    const cell = cellsOf(held).find((one) => one.instance === instance)
+    const found = cell?.gestures.find(([name]) => name === gesture)
+    return cell && found ? { cell, gesture: found, title: `${cell.title} · ${found[1]}` } : null
+  }
+  const { draft, keep, dropped, plan, propose, leave, bar, shown, rows } = useKeyWork(held, (key) => at(key)?.title ?? 'The key')
+  const cells = cellsOf(rows)
+  const locked = button?.presence.link === 'not_answering' || device.redundancy_peer || !read
+  const isNew = own && !itself && mode === 'four_keys' && !locked && (plan.length > 0 || (held.length === 0 && picked === null))
+  const saveThePlan = async () => {
+    setBusy(true)
+    dropped.current = false
+    await mutate('keys', async () => {
+      for (let left = plan; left.length > 0; propose(left)) {
+        const [{ instance, gesture }] = left
+        if (!(await stored(api.saveKey(ADAPTER, short, instance, gesture, saveBody(draftOf(left[0]), true))))) break
+        if (dropped.current) break
+        left = left.slice(1)
+      }
+    })
+    await reload()
+    setBusy(false)
+  }
+  if (cells.length === 0) return <div class="empty">This device has no keys.</div>
+  const now = isNew ? null : (picked ?? { instance: cells[0].instance, gesture: cells[0].gestures[0][0] })
+  const open = now && at(now)
+  const row = now ? rowOf(held, now.instance, now.gesture) : undefined
+  return (
+    <div class="cols">
+      <div>
+        <div class="card">
+          <header>
+            <h3>{own ? 'Keys' : 'Buttons'}</h3>
+            <span class="spacer" />
+            {own && !itself && <ViewPick alone={alone} show={setAlone} />}
+          </header>
+          <KeyGrid
+            cells={cells}
+            rows={rows}
+            plan={plan}
+            draft={shown}
+            alone={alone}
+            picked={now}
+            heard={heard}
+            lights={lights}
+            pick={(key) => leave(() => setPicked(key))}
+            knob={own && hasKnob(mode) ? <KnobCell short={short} itself={itself} /> : null}
+          />
+        </div>
+        {itself ? (
+          <ItselfHint short={short} />
+        ) : (
+          <Hint own={own} read={read} alone={alone} rows={plan.length > 0 ? rows : held} show={() => setAlone(true)} />
+        )}
+      </div>
+      {isNew && <NewButton short={short} lights={lights} plan={plan} busy={busy} propose={propose} save={() => void saveThePlan()} />}
+      {now && open && (
+        <KeyEditor
+          key={`${now.instance}/${now.gesture}`}
+          place={{ short, ...now }}
+          title={open.title}
+          shape={open.gesture[2]}
+          row={row}
+          alone={alone}
+          ownPart={own}
+          itself={itself ? { held: rowOf(all, now.instance, now.gesture), last: isLastCommand(commands, row) } : null}
+          picked={picked !== null}
+          lights={lights}
+          locked={locked}
+          work={{ draft: draft?.draft ?? null, setDraft: (next) => keep(next && { at: now, draft: next }), busy, setBusy, leave }}
+          showAlone={setAlone}
+          reload={reload}
+        />
+      )}
+      {bar}
+    </div>
+  )
+}

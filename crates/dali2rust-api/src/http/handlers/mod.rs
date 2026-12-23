@@ -6,6 +6,7 @@ pub mod diagnostics;
 pub mod firmware;
 pub mod groups;
 pub mod hcl;
+pub mod input_device_keys;
 pub mod input_devices;
 pub mod rules;
 pub mod hcl_override;
