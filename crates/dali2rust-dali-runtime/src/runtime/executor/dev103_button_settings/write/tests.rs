@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::db4b::record::{PortMode, SettingsWriter};
 use dali2rust_domain::dali::dev103::{Device103Command, Special103Command};
-use dali2rust_domain::dali::ses::DaliPriority;
+use dali2rust_domain::dali::ses::{DaliPriority, RetryPolicy};
 use dali2rust_gear_model::device_memory::ButtonMemory;
 use dali2rust_platform::dali::{
     DaliTransport, Frame24Error, TransferOutcome, WireActivity, WireLease, WirePriority, YieldGranularity,
@@ -35,13 +35,21 @@ struct Wire {
     asked: Vec<([u8; 3], bool)>,
     at_a_store: Disturbance,
     lost_after_the_commit: usize,
+    pairs_broken_after_the_commit: u8,
 }
 
 impl Wire {
     fn with(button: ButtonMemory, at_a_store: Disturbance) -> Self {
         let mock = MockDaliTransport::new();
         mock.hold_button_settings24(BUTTON, button);
-        Self { mock, asked: Vec::new(), at_a_store, lost_after_the_commit: 0 }
+        Self { mock, asked: Vec::new(), at_a_store, lost_after_the_commit: 0, pairs_broken_after_the_commit: 0 }
+    }
+
+    fn breaks_a_pair(&mut self, frame: [u8; 3]) -> bool {
+        let pair = frame == Device103Command::EnableWriteMemory.frame(ADDRESS).as_bytes();
+        let breaks = pair && self.pairs_broken_after_the_commit > 0 && stored(&self.asked).contains(&COMMIT);
+        self.pairs_broken_after_the_commit -= u8::from(breaks);
+        breaks
     }
 
     fn loses_an_answer(&mut self) -> bool {
@@ -65,6 +73,9 @@ impl DaliTransport for Wire {
         expects_backward: bool,
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame24Error<()>> {
+        if self.breaks_a_pair(frame) {
+            return Ok(TransferOutcome::Collision);
+        }
         let lost = expects_backward && self.loses_an_answer();
         self.asked.push((frame, expects_backward));
         let stores = stored(&self.asked).len();
@@ -375,6 +386,16 @@ fn a_verdict_nobody_heard_is_asked_again_before_the_write_ends() {
         let wire = Wire { lost_after_the_commit: lost, ..Wire::with(ButtonMemory::new(held, GENERATION), undisturbed()) };
         assert_in_force(&write_on(wire, &write, &Arc::new(WireActivity::new())), &wanted);
     }
+}
+
+#[test]
+fn a_lock_whose_pair_is_broken_through_every_retry_of_its_unit_is_closed_by_the_next_unit() {
+    let (held, wanted) = (settings(false), settings(true));
+    let known = copy(held);
+    let write = SettingsWrite { base_generation: GENERATION, wanted: &wanted, known: Some(&known) };
+    let pairs_broken_after_the_commit = RetryPolicy::default().effective_max_attempts();
+    let wire = Wire { pairs_broken_after_the_commit, ..Wire::with(ButtonMemory::new(held, GENERATION), undisturbed()) };
+    assert_in_force(&write_on(wire, &write, &Arc::new(WireActivity::new())), &wanted);
 }
 
 #[test]
