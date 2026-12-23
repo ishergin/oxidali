@@ -1,5 +1,6 @@
 use dali2rust_domain::dali::db4b::port_mode_from;
 use dali2rust_domain::dali::db4b::record::{Action, Condition, Gesture, Settings, Source, Step, Target, Turn};
+use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::registry::ButtonSettingsCopy;
 use serde::Serialize;
 
@@ -8,6 +9,7 @@ use super::input_device_state::port_mode_name;
 mod parse;
 
 pub use parse::parse_button_record;
+pub(super) use parse::parse_standin;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ButtonSettingsDto {
@@ -30,6 +32,12 @@ pub struct ButtonRecordDto {
 pub struct ButtonActionDto {
     pub instance: u8,
     pub gesture: &'static str,
+    #[serde(flatten)]
+    pub does: ButtonStandinDto,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ButtonStandinDto {
     pub repeats: bool,
     pub condition: ButtonConditionDto,
     pub lit: Vec<ButtonStepDto>,
@@ -97,14 +105,22 @@ impl From<&Settings> for ButtonRecordDto {
 
 impl From<&Action<'_>> for ButtonActionDto {
     fn from(action: &Action<'_>) -> Self {
-        let steps = |lit| action.steps(lit).map(ButtonStepDto::from).collect();
         Self {
             instance: action.instance,
             gesture: source_name(action.source),
-            repeats: action.repeats,
-            condition: action.condition.into(),
-            lit: steps(true),
-            dark: if action.condition == Condition::Always { Vec::new() } else { steps(false) },
+            does: ButtonStandinDto::from(&Standin::from(action)),
+        }
+    }
+}
+
+impl From<&Standin> for ButtonStandinDto {
+    fn from(standin: &Standin) -> Self {
+        let steps = |steps: &[Step]| steps.iter().copied().map(ButtonStepDto::from).collect();
+        Self {
+            repeats: standin.repeats,
+            condition: standin.condition.into(),
+            lit: steps(&standin.lit),
+            dark: steps(&standin.dark),
         }
     }
 }

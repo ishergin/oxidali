@@ -5,6 +5,7 @@ pub use bus_host::NAMED_EVENT_SUBSCRIBERS;
 mod display_source;
 mod bus_stack;
 mod http_bridges;
+mod key_bridge;
 mod registry_init;
 mod workers;
 
@@ -347,6 +348,10 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
         resolver: Arc::new(http_bridges::RegistryNameResolver::new(
             Arc::clone(&booted.diagnostics_store),
             0,
+        )),
+        keys: Arc::new(key_bridge::KeyActionsBridge::new(
+            Arc::clone(&booted.diagnostics_store),
+            Arc::clone(&booted.rules_store),
         )),
     }
 }

@@ -259,6 +259,7 @@ impl KeyCommands {
     }
 }
 
+pub mod save;
 pub mod standin;
 
 #[cfg(test)]

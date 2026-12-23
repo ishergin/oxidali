@@ -18,7 +18,7 @@ use cucumber::then;
 use dali2rust_test_support::remains_false_for;
 use dali2rust_test_support::sync::wait_until;
 
-// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025 RULE-100 CLU-300 CLU-304 CLU-306
+// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025 RULE-100 CLU-300 CLU-304 CLU-306 KEYPAD-060
 #[then(regex = r#"^within (\d+) seconds the stats pointer "([^"]+)" reaches (\d+)$"#)]
 async fn then_stats_pointer_reaches(world: &mut DaliWorld, secs: u64, pointer: String, expected: u64) {
     let port = world.server_port();
@@ -155,7 +155,7 @@ async fn then_forward_frame_eventually_sent(world: &mut DaliWorld, hex: String) 
     );
 }
 
-// RULE-092 RULE-093 RULE-094 RULE-095 CLU-076 CLU-078 CLU-081 CLU-082 CLU-083 CLU-084 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-098 CLU-099 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-109 CLU-110 CLU-111 GRP-079 CLU-187 CLU-220 CLU-221 CLU-223 CLU-225 CLU-226 CLU-301 CLU-306 CLU-320 CLU-321 CLU-324 CLU-328 CLU-329 CLU-362
+// RULE-092 RULE-093 RULE-094 RULE-095 CLU-076 CLU-078 CLU-081 CLU-082 CLU-083 CLU-084 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-098 CLU-099 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-109 CLU-110 CLU-111 GRP-079 CLU-187 CLU-220 CLU-221 CLU-223 CLU-225 CLU-226 CLU-301 CLU-306 CLU-320 CLU-321 CLU-324 CLU-328 CLU-329 CLU-362 KEYPAD-050 KEYPAD-051 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-065 KEYPAD-069
 #[then(regex = r#"^the DALI mock transport forward trace should eventually be exactly "([0-9A-Fa-f, ]+)"$"#)]
 async fn then_forward_trace_eventually_exactly(world: &mut DaliWorld, trace: String) {
     let expected: Vec<u16> = trace

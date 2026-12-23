@@ -3,7 +3,9 @@ use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, 
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, LampRef, LightTarget, Rule, RuleCompiler, RuleSet};
-use dali2rust_rules_runtime::{Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, WallTime, WorldSnapshot};
+use dali2rust_rules_runtime::{
+    rules_started_by, Effect, Engine, EngineInput, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
+};
 
 const HALL: u8 = 6;
 const PORCH: u8 = 7;
@@ -194,4 +196,23 @@ fn the_timers_of_the_document_leave_room_for_a_key() {
     effects(&mut engine, press(), &world(6 * SECOND, &[]));
     engine.set_key_rules(Vec::new(), 7 * SECOND);
     assert_eq!(engine.counters().timers_active, 16, "a cleared key takes its time along");
+}
+
+#[test]
+fn a_key_names_the_rules_its_event_would_start() {
+    let set = compile(
+        "rule \"by group\" { when input(group=4, type=button) is short_press do log(\"x\") }\n\
+         rule \"here\" { when input(dev=5, inst=0) is short_press do log(\"x\") }\n\
+         rule \"next key\" { when input(dev=5, inst=1) is short_press do log(\"x\") }\n\
+         rule \"off\" enabled false { when input(dev=5, inst=0) is short_press do log(\"x\") }\n\
+         rule \"other gesture\" { when input(dev=5, inst=0) is double_press do log(\"x\") }\n\
+         rule \"our node\" { when cluster.input(2, 5, 0) is short_press do log(\"x\") }\n\
+         rule \"their node\" { when cluster.input(3, 5, 0) is short_press do log(\"x\") }",
+    );
+    let key = InputRef { adapter_id: 0, device_short_address: 5, instance_number: 0 };
+    let source = KeySource { key, instance_groups: [Some(4), None, None], own_node: Some(2) };
+    assert_eq!(rules_started_by(&set, &source, ButtonEvent::ShortPress), ["by group", "here", "our node"]);
+    assert_eq!(rules_started_by(&set, &source, ButtonEvent::DoublePress), ["other gesture"]);
+    let alone = KeySource { instance_groups: [None; 3], own_node: None, ..source };
+    assert_eq!(rules_started_by(&set, &alone, ButtonEvent::ShortPress), ["here"]);
 }

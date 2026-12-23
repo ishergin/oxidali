@@ -11,6 +11,7 @@ use crate::runtime::registry::{ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{BusEventPayload, LevelTransition, OperationWorkerSignal};
+use dali2rust_domain::key_actions::KeyActionsReadPort;
 use dali2rust_domain::registry::SCENE_COUNT;
 
 fn apply_and_publish_pd(
@@ -37,10 +38,15 @@ fn follow_button(
     apply: impl FnOnce() -> Vec<(u8, u8)>,
 ) {
     let before = store.input_device_button(key.0, key.1);
+    let keys_before = store.key_actions_revision();
     let changed = apply();
     let relisted = before.is_some_and(|before| store.relist_button(key, &before, evidence));
+    let keys_moved = store.key_actions_revision() != keys_before;
     for (adapter_id, short_address) in changed {
         publish_input_device_changed(publisher, corr, adapter_id, short_address);
+        if keys_moved {
+            publish_key_actions_changed(publisher, corr, (adapter_id, short_address));
+        }
     }
     if relisted {
         publish_button_port_mode_changed(publisher, corr, key);

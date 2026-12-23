@@ -3,9 +3,11 @@ use dali2rust_domain::dali::db4b::port_mode_code;
 use dali2rust_domain::dali::db4b::record::{
     Condition, NewAction, PortMode, RecordError, Settings, SettingsWriter, Source, Step, Target,
 };
-use serde_json::{Map, Value};
+use dali2rust_domain::key_actions::standin::Standin;
+use serde_json::Value;
 
 use super::super::input_device_state::port_mode_name;
+use super::super::json_node::{channels, Node};
 use super::SOURCES;
 
 const RECORD: &str = "settings";
@@ -13,6 +15,7 @@ const RECORD_FIELDS: &[&str] = &[
     "port_mode", "indicators_fitted", "controllers_group", "encoder_reversed", "transitions_per_detent", "actions",
 ];
 const ACTION_FIELDS: &[&str] = &["instance", "gesture", "repeats", "condition", "lit", "dark"];
+const STANDIN_FIELDS: &[&str] = &["repeats", "condition", "lit", "dark"];
 const PORT_MODES: [ButtonPortMode; 3] =
     [ButtonPortMode::FourKeys, ButtonPortMode::EncoderAndTwoKeys, ButtonPortMode::EncoderWithPushAndKey];
 
@@ -37,60 +40,10 @@ const PLAIN_STEPS: [(&str, MakeStep); 16] = [
     ("hue_back", Step::HueBack),
 ];
 
-struct Node<'a> {
-    path: String,
-    object: &'a Map<String, Value>,
-}
-
-impl<'a> Node<'a> {
-    fn of(path: String, value: &'a Value) -> Result<Self, String> {
-        match value.as_object() {
-            Some(object) => Ok(Self { path, object }),
-            None => Err(path),
-        }
-    }
-
-    fn only(&self, fields: &[&str]) -> Result<(), String> {
-        match self.object.keys().find(|key| !fields.contains(&key.as_str())) {
-            Some(key) => Err(self.at(key)),
-            None => Ok(()),
-        }
-    }
-
-    fn at(&self, name: &str) -> String {
-        format!("{}.{name}", self.path)
-    }
-
-    fn read<T>(&self, name: &str, read: impl FnOnce(&'a Value) -> Option<T>) -> Result<T, String> {
-        self.object.get(name).and_then(read).ok_or_else(|| self.at(name))
-    }
-
-    fn number<T: TryFrom<u64>>(&self, name: &str) -> Result<T, String> {
-        self.read(name, |value| T::try_from(value.as_u64()?).ok())
-    }
-
-    fn flag(&self, name: &str) -> Result<bool, String> {
-        self.read(name, Value::as_bool)
-    }
-
-    fn child(&self, name: &str) -> Result<Node<'a>, String> {
-        Self::of(self.at(name), self.read(name, Some)?)
-    }
-
-    fn each<T>(&self, name: &str, read: impl Fn(Node<'a>) -> Result<T, String>) -> Result<Vec<T>, String> {
-        let items = self.read(name, Value::as_array)?;
-        let child = |(index, item)| read(Self::of(format!("{}[{index}]", self.at(name)), item)?);
-        items.iter().enumerate().map(child).collect()
-    }
-}
-
 struct OwnedAction {
     instance: u8,
     source: Source,
-    repeats: bool,
-    condition: Condition,
-    lit: Vec<Step>,
-    dark: Vec<Step>,
+    does: Standin,
 }
 
 pub fn parse_button_record(value: &Value, controllers_group: Option<u8>) -> Result<Settings, String> {
@@ -102,7 +55,7 @@ pub fn parse_button_record(value: &Value, controllers_group: Option<u8>) -> Resu
         .controllers_group(controllers_group)
         .encoder(record.flag("encoder_reversed")?, record.number("transitions_per_detent")?);
     for (index, action) in record.each("actions", action)?.iter().enumerate() {
-        let OwnedAction { instance, source, repeats, condition, ref lit, ref dark } = *action;
+        let OwnedAction { instance, source, does: Standin { repeats, condition, ref lit, ref dark } } = *action;
         if matches!(source, Source::Knob(_)) != mode.is_encoder(instance) {
             return Err(format!("{}.gesture", action_path(index)));
         }
@@ -142,6 +95,17 @@ fn action(node: Node<'_>) -> Result<OwnedAction, String> {
     Ok(OwnedAction {
         instance: node.number("instance")?,
         source: node.read("gesture", named)?,
+        does: standin(&node)?,
+    })
+}
+
+pub(in crate::http) fn parse_standin(node: &Node<'_>) -> Result<Standin, String> {
+    node.only(STANDIN_FIELDS)?;
+    standin(node)
+}
+
+fn standin(node: &Node<'_>) -> Result<Standin, String> {
+    Ok(Standin {
         repeats: node.flag("repeats")?,
         condition: condition(&node.child("condition")?)?,
         lit: node.each("lit", step)?,
@@ -211,11 +175,6 @@ fn operands(command: &str) -> &'static [&'static str] {
         "raw16" | "raw24" => &["command", "frame", "twice"],
         _ => &["command", "target"],
     }
-}
-
-fn channels(value: &Value) -> Option<[u8; 3]> {
-    let channels: Option<Vec<u8>> = value.as_array()?.iter().map(|one| u8::try_from(one.as_u64()?).ok()).collect();
-    channels?.try_into().ok()
 }
 
 const HEX_DIGITS_PER_BYTE: usize = 2;

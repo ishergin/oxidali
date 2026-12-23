@@ -1,7 +1,10 @@
 use dali2rust_contracts::msg::KeyAddress;
-use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::KeyAction;
-use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, Rule};
+use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, Rule, RuleSet};
+
+use super::engine::{hears, EngineInput};
+use super::funnel::button_kind;
 
 pub(crate) fn rules_of(actions: &[(KeyAddress, KeyAction)], adapters: &[u8], clock_is_set: bool) -> Vec<Rule> {
     actions.iter().flat_map(|(key, action)| rules_of_a_key(key, action, adapters, clock_is_set)).collect()
@@ -17,4 +20,27 @@ fn rules_of_a_key(address: &KeyAddress, action: &KeyAction, adapters: &[u8], clo
         instance_number: address.instance_number,
     };
     key_rules(&KeyOrigin { key, event, name: &reserved_name(key, event), adapters, clock_is_set }, action)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeySource {
+    pub key: InputRef,
+    pub instance_groups: [Option<u8>; 3],
+    pub own_node: Option<u8>,
+}
+
+#[must_use]
+pub fn rules_started_by(set: &RuleSet, source: &KeySource, event: ButtonEvent) -> Vec<String> {
+    let Some(kind) = button_kind(event.code()) else { return Vec::new() };
+    let input = EngineInput::InputEvent {
+        adapter_id: source.key.adapter_id,
+        short_address: Some(source.key.device_short_address),
+        instance_number: Some(source.key.instance_number),
+        instance_type: Some(instance_type::PUSH_BUTTON),
+        instance_groups: source.instance_groups,
+        kind,
+        value: event.code(),
+    };
+    let starts = |rule: &&Rule| rule.enabled && rule.triggers.iter().any(|trigger| hears(trigger, &input, source.own_node));
+    set.rules.iter().filter(starts).map(|rule| rule.name.clone()).collect()
 }

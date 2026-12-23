@@ -143,6 +143,7 @@ pub const WS_PROJECTED_EVENTS: &[&str] = &[
     "SceneChangedEvent",
     "SceneMatrixChangedEvent",
     "InputDeviceChangedEvent",
+    "KeyActionsChangedEvent",
     "DaliInputEventObservedEvent",
     "DaliInputDeviceLifecycleEvent",
     "RulesChangedEvent",
@@ -242,6 +243,14 @@ fn input_device_identity(payload: &BusEventPayload) -> Option<IdentityRow> {
             IdentityIds {
                 short_address: Some(ev.short_address),
                 ..IdentityIds::adapter(ev.adapter_id)
+            },
+        ),
+        BusEventPayload::KeyActionsChangedEvent(ev) => (
+            "KeyActionsChangedEvent",
+            &[Channel::Input][..],
+            IdentityIds {
+                short_address: Some(ev.short_address),
+                ..IdentityIds::adapter(ev.registry_adapter_id)
             },
         ),
         BusEventPayload::DaliInputDeviceLifecycleEvent(ev) => (
@@ -760,6 +769,10 @@ mod tests {
             }),
             envelope(dali2rust_contracts::msg::InputDeviceChangedEvent {
                 adapter_id: 0,
+                short_address: 3,
+            }),
+            envelope(dali2rust_contracts::msg::KeyActionsChangedEvent {
+                registry_adapter_id: 0,
                 short_address: 3,
             }),
             envelope(dali2rust_contracts::msg::DaliInputEventObservedEvent {

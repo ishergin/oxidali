@@ -1,11 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use dali2rust_contracts::msg::{
-    ButtonPortMode, ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES,
-    OPERATION_TTL_MS,
+    ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, OPERATION_TTL_MS,
 };
 use dali2rust_domain::dali::db4b::record::Target;
-use dali2rust_domain::dali::db4b::{instance_type_of, ButtonSerial, Settings};
+use dali2rust_domain::dali::db4b::{ButtonSerial, Settings};
 use dali2rust_domain::dali::dev103::{ButtonEvent, MAX_INSTANCE_INDEX};
 use dali2rust_domain::key_actions::standin::{adopted, event_of, Standin};
 use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyTarget, MAX_KEY_ACTIONS};
@@ -198,17 +197,6 @@ impl Inner {
 
     pub(crate) fn forget_key_actions(&mut self, device: DeviceKey) -> bool {
         let moved = self.key_actions.forget(device);
-        if moved {
-            self.note_key_actions();
-        }
-        moved
-    }
-
-    pub(crate) fn drop_keys_that_changed(&mut self, device: DeviceKey, old: ButtonPortMode, new: ButtonPortMode) -> bool {
-        let before = self.key_actions.held.len();
-        let same = |instance| instance_type_of(new, instance).is_some_and(|kind| instance_type_of(old, instance) == Some(kind));
-        self.key_actions.held.retain(|key, _| key.device() != device || same(key.instance_number));
-        let moved = self.key_actions.held.len() != before;
         if moved {
             self.note_key_actions();
         }

@@ -33,6 +33,7 @@ const IDENTITY_BANK: u8 = 0;
 const IDENTITY_LAST: u8 = 0x1A;
 const LAST_BANK_AT: usize = 0x02;
 const GTIN_AT: usize = 0x03;
+const SERIAL_AT: usize = 0x0B;
 const GTIN: [u8; 6] = [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30];
 const FIRMWARE: [u8; 2] = [1, 2];
 const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
@@ -138,7 +139,7 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042 RED-043 RED-045 RED-046 RED-048 RED-049 RED-050 RED-051 RED-052
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042 RED-043 RED-045 RED-046 RED-048 RED-049 RED-050 RED-051 RED-052 KEYPAD-052 KEYPAD-054 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
@@ -225,12 +226,18 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
-// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040
+// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040 KEYPAD-050 KEYPAD-051 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-069
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
+    put_a_panel_on_the_bus(world, short);
+}
+
+pub(crate) fn put_a_panel_on_the_bus(world: &DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
     answer_device_queries(&mock, short, STATUS_CLEAR);
-    mock.hold_memory_bank24(short, IDENTITY_BANK, identity_bank(IDENTITY_BANK));
+    let mut identity = identity_bank(IDENTITY_BANK);
+    identity[SERIAL_AT] = Some(short);
+    mock.hold_memory_bank24(short, IDENTITY_BANK, identity);
 }
 
 // KEYPAD-018
@@ -240,7 +247,7 @@ async fn given_occupied_group(world: &mut DaliWorld, group: u8) {
     world.dali_mock().lock().expect("mock lock").script_frame24_answer(query.as_bytes(), STATUS_CLEAR);
 }
 
-// KEYPAD-014 KEYPAD-022
+// KEYPAD-014 KEYPAD-022 KEYPAD-058
 #[when(regex = r"^the button at address (\d+) stops answering$")]
 async fn button_stops_answering(world: &mut DaliWorld, short: u8) {
     world.keypads.retain(|known| known.short != short);

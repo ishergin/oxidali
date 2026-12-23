@@ -1,0 +1,193 @@
+use std::sync::Arc;
+
+use dali2rust_bus::BusFrame;
+use dali2rust_contracts::msg::{
+    BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand,
+    KeyActionCommitCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
+};
+use dali2rust_domain::dali::db4b::record::RecordError;
+use dali2rust_domain::dali::db4b::settings_chunks;
+use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
+use dali2rust_domain::key_actions::save::KeyPlan;
+use dali2rust_domain::key_actions::standin::Standin;
+use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction};
+use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
+use dali2rust_views::http::key_actions::{parse_key_save, KeyActionsHttpState, KeySave, WithoutController};
+use dali2rust_views::http::types::HttpResponse;
+
+use super::input_devices::InputDeviceBus;
+use crate::http::dispatcher::publish_series_and_wait_for_success;
+use crate::http::handler::ApiHandler;
+use crate::http::handlers::common::{
+    accepted_operation_response, json_err, json_err_with_message, json_stream_dto, parse_adapter_id,
+    parse_body_object, parse_resource_id_param, MAX_SHORT_ADDRESS,
+};
+use crate::http::handlers::operation_dispatch::publish_begin_then_operation_series;
+
+type PathParams = std::collections::HashMap<String, String>;
+type Answer = Result<HttpResponse, HttpResponse>;
+
+const WRITABLE: [&str; 2] = ["action", "without_controller"];
+const READ_ONLY: [&str; 5] = ["instance", "gesture", "events_ready", "rules", "rule_text"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputDeviceKeysRoute {
+    List,
+    Get,
+    Put,
+    Delete,
+}
+
+pub struct InputDeviceKeysHandler {
+    bus: InputDeviceBus,
+    devices: Arc<dyn InputDeviceHttpState>,
+    keys: Arc<dyn KeyActionsHttpState>,
+    route: InputDeviceKeysRoute,
+}
+
+impl ApiHandler for InputDeviceKeysHandler {
+    fn handle_request(&self, _method: &str, _path: &str, body: &[u8], params: &PathParams) -> HttpResponse {
+        self.act(params, body).unwrap_or_else(|refusal| refusal)
+    }
+}
+
+impl InputDeviceKeysHandler {
+    pub fn new(
+        bus: InputDeviceBus,
+        devices: Arc<dyn InputDeviceHttpState>,
+        keys: Arc<dyn KeyActionsHttpState>,
+        route: InputDeviceKeysRoute,
+    ) -> Self {
+        Self { bus, devices, keys, route }
+    }
+
+    fn act(&self, params: &PathParams, body: &[u8]) -> Answer {
+        let adapter_id = parse_adapter_id(self.devices.adapter_count(), params)?;
+        let short_address = parse_resource_id_param(params, "short_address", u16::from(MAX_SHORT_ADDRESS))?;
+        let device = self.devices.detail(adapter_id, short_address);
+        let device = device.ok_or_else(|| json_err(404, "input_device_not_found"))?;
+        if self.route == InputDeviceKeysRoute::List {
+            return Ok(json_stream_dto(self.keys.keys(adapter_id, short_address)));
+        }
+        let (key, event) = key_of(&device, params)?;
+        match self.route {
+            InputDeviceKeysRoute::Put => {
+                let body = parse_body_object(body, &WRITABLE, &READ_ONLY)?;
+                let save = parse_key_save(&body, event).map_err(|field| invalid(&field))?;
+                self.save(&device, key, event, save)
+            }
+            InputDeviceKeysRoute::Delete => {
+                self.save(&device, key, event, KeySave { action: None, without_controller: WithoutController::Same })
+            }
+            _ => self.shown(&key, event),
+        }
+    }
+
+    fn shown(&self, key: &KeyAddress, event: ButtonEvent) -> Answer {
+        self.keys.key(key, event).map(json_stream_dto).ok_or_else(|| json_err(404, "instance_not_found"))
+    }
+
+    #[inline(never)]
+    fn save(&self, device: &InputDeviceDto, key: KeyAddress, event: ButtonEvent, save: KeySave) -> Answer {
+        if device.redundancy_peer {
+            return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
+        }
+        let plan = self.plan(device, &key, event, &save)?;
+        let corr = self.bus.correlation.next_id();
+        self.hold(corr, key, save.action.as_ref(), plan.needs_the_button())?;
+        if !plan.needs_the_button() {
+            return self.shown(&key, event);
+        }
+        let operation = format!("inp-key-{}-{}-{}", key.registry_adapter_id, key.short_address, key.instance_number);
+        let operation = OperationKey::of(&operation, corr);
+        let begin = OperationBeginCommand::wire_config_write(&operation);
+        publish_begin_then_operation_series(&self.bus.publisher, self.bus.bus_id, corr, begin, self.write(corr, key, &plan))?;
+        Ok(accepted_operation_response(operation.as_str().to_owned(), OperationType::ConfigWrite))
+    }
+
+    #[inline(never)]
+    fn plan(&self, device: &InputDeviceDto, key: &KeyAddress, event: ButtonEvent, save: &KeySave) -> Result<KeyPlan, HttpResponse> {
+        let now = self.keys.now(key, event);
+        if now.button.is_none() {
+            if device.summary.product.is_some() {
+                return Err(json_err_with_message(409, "conflict", "settings_not_read"));
+            }
+            if matches!(save.without_controller, WithoutController::Own(Some(_))) {
+                return Err(invalid("without_controller"));
+            }
+        }
+        let held = now.button.as_ref().and_then(|button| button.standin.clone());
+        let follower = || save.action.as_ref().and_then(|action| self.keys.standin_of(key.registry_adapter_id, action));
+        let standin: Option<Standin> = match &save.without_controller {
+            WithoutController::Own(own) => own.clone(),
+            WithoutController::AsItWas if !now.standin_follows() => held,
+            _ => follower(),
+        };
+        let standin = standin.filter(|_| now.button.is_some());
+        now.plan((key.instance_number, event), save.action.as_ref(), standin.as_ref()).map_err(no_place)
+    }
+
+    #[inline(never)]
+    fn hold(&self, corr: u64, key: KeyAddress, action: Option<&KeyAction>, awaits_the_button: bool) -> Result<(), HttpResponse> {
+        let bytes = action.map(action_bytes).unwrap_or_default();
+        let registry_adapter_id = key.registry_adapter_id;
+        let stages = action_chunks(&bytes)
+            .map(|(chunk_index, bytes)| self.frame(corr, KeyActionStageCommand { registry_adapter_id, chunk_index, bytes }));
+        let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
+        let commit = self.frame(corr, KeyActionCommitCommand { key, total_len, awaits_the_button });
+        let frames = stages.chain(std::iter::once(commit)).collect();
+        publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)
+    }
+
+    #[inline(never)]
+    fn write(&self, corr: u64, key: KeyAddress, plan: &KeyPlan) -> Vec<BusFrame> {
+        let registry_adapter_id = key.registry_adapter_id;
+        let mut frames = Vec::new();
+        if let Some((_, settings)) = &plan.record {
+            frames.extend(settings_chunks(settings).map(|(chunk_index, bytes)| {
+                self.frame(corr, Dali103ButtonSettingsStageCommand { registry_adapter_id, chunk_index, bytes })
+            }));
+        }
+        let base_generation = plan.record.as_ref().map(|(generation, _)| *generation);
+        frames.push(self.frame(corr, Dali103KeySaveCommand { key, base_generation, opens: plan.opens }));
+        frames
+    }
+
+    fn frame<P>(&self, corr: u64, payload: P) -> BusFrame
+    where
+        BusCommandPayload: From<P>,
+    {
+        let origin = Some(dali2rust_contracts::msg::Origin::Api);
+        let source = dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+        let envelope: CommandEnvelope =
+            dali2rust_contracts::bus::command_envelope(source, corr, self.bus.bus_id.0, origin, payload);
+        BusFrame::command(envelope)
+    }
+}
+
+fn key_of(device: &InputDeviceDto, params: &PathParams) -> Result<(KeyAddress, ButtonEvent), HttpResponse> {
+    let invalid_path = || json_err(400, "invalid_resource_id");
+    let instance_number = params.get("instance_number").and_then(|text| text.parse::<u8>().ok()).ok_or_else(invalid_path)?;
+    let named = |event: &ButtonEvent| params.get("gesture").is_some_and(|gesture| gesture == event.name());
+    let event = ButtonEvent::ALL.into_iter().find(named).ok_or_else(invalid_path)?;
+    let mut instances = device.instances.iter();
+    let instance = instances.find(|instance| instance.instance_number == instance_number);
+    let instance = instance.ok_or_else(|| json_err(404, "instance_not_found"))?;
+    if instance.instance_type != Some(instance_type::PUSH_BUTTON) {
+        return Err(json_err(404, "not_a_key"));
+    }
+    let (registry_adapter_id, short_address) = (device.summary.adapter_id, device.summary.short_address);
+    let gesture = u8::try_from(event.code()).unwrap_or(u8::MAX);
+    Ok((KeyAddress { registry_adapter_id, short_address, instance_number, gesture }, event))
+}
+
+fn invalid(field: &str) -> HttpResponse {
+    json_err_with_message(422, "invalid_value", field)
+}
+
+fn no_place(error: RecordError) -> HttpResponse {
+    match error {
+        RecordError::Full => json_err_with_message(422, "button_record_full", "without_controller"),
+        _ => invalid("without_controller"),
+    }
+}

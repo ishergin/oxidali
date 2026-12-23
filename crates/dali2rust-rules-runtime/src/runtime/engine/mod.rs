@@ -14,6 +14,7 @@ mod watch;
 mod wheel;
 mod world;
 
+pub(crate) use cluster_match::hears;
 pub use counters::EngineCountersSnapshot;
 pub use input::{EngineInput, InputEventKind};
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};

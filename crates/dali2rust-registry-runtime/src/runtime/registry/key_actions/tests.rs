@@ -1,13 +1,13 @@
-use dali2rust_contracts::msg::{ButtonReadout, Dali103ButtonSettingsReadEvent};
+use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, Dali103ButtonSettingsReadEvent};
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_platform::slice_store::SliceKey;
 
+use super::super::buttons::Relisted;
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
-use super::super::store::Inner;
 use super::*;
 use crate::test_support::ProbeStore;
 
@@ -167,23 +167,19 @@ fn a_forgotten_device_takes_its_actions_with_it() {
 }
 
 #[test]
-fn a_new_port_mode_drops_only_the_actions_of_the_keys_it_changed() {
+fn a_new_port_mode_drops_every_action_of_that_button_and_of_no_other() {
     let store = store_with_a_button(OLD);
+    let mode = |port_mode| Some(ButtonReadout { port_mode: Some(port_mode), ..button(8) });
+    store.apply_button_read(OLD, mode(ButtonPortMode::FourKeys));
     (0..4).for_each(|instance| assert!(save(&store, at(OLD, instance, PRESS), Some(&toggle(1))).is_some()));
-    let kept = |new| {
-        let mut inner = Inner { key_actions: store.read_inner().key_actions.clone(), ..Inner::default() };
-        inner.drop_keys_that_changed(OLD, ButtonPortMode::FourKeys, new);
-        inner.key_actions.held.keys().map(|key| key.instance_number).collect::<Vec<_>>()
-    };
-    assert_eq!(kept(ButtonPortMode::EncoderAndTwoKeys), still_keys(ButtonPortMode::EncoderAndTwoKeys));
-    assert_eq!(kept(ButtonPortMode::EncoderWithPushAndKey), still_keys(ButtonPortMode::EncoderWithPushAndKey));
-}
-
-fn still_keys(mode: ButtonPortMode) -> Vec<u8> {
-    use dali2rust_domain::dali::dev103::instance_type::PUSH_BUTTON;
-    let keys: Vec<u8> = (0..4).filter(|instance| instance_type_of(mode, *instance) == Some(PUSH_BUTTON)).collect();
-    assert!(keys.len() < 4);
-    keys
+    scanned(&store, NEW);
+    assert!(save(&store, at(NEW, 1, PRESS), Some(&toggle(2))).is_some());
+    let before = store.input_device_button(OLD.0, OLD.1).expect("a button");
+    store.dirty.take_key_actions_dirty();
+    store.apply_button_read(OLD, mode(ButtonPortMode::EncoderAndTwoKeys));
+    assert!(store.relist_button(OLD, &before, Relisted::BySettings));
+    assert_eq!(store.key_actions(), [(at(NEW, 1, PRESS), toggle(2))], "instance 1 was K2 and is K3 now");
+    assert!(store.dirty.take_key_actions_dirty());
 }
 
 fn wire(target: KeyTarget) -> Option<Target> {
