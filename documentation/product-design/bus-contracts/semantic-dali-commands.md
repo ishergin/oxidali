@@ -198,7 +198,7 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonReplaceCommand` | Новая кнопка DB4B на место сгоревшей: тишина на старом адресе, запись настроек, инстансы, контроллер приложения — всё на прежнем адресе новой, последним её адрес; серийный номер доказывает, что переехала та самая кнопка | по шагу |
 | `Dali103ButtonResetCommand` | Заводская запись в банк 2, затем `RESET` парой и `QUERY RESET STATE`; короткий адрес остаётся | по шагу |
 | `Dali103EventSetupCommand` | Перечисляет инстансы одного устройства и ставит схему событий 2 тем, у кого другая, а клавишам с действиями открывает их жесты; всё доказано readback'ом | по шагу |
-| `Dali103KnobRecentreCommand` | Ставит положение ручки DB4B на середину шкалы записью в банк 2; событий кнопка об этом не шлёт | по шагу |
+| `Dali103KnobRecentreCommand` | Ставит положение ручки DB4B на середину шкалы записью в банк 2, сверив серийный номер; событий кнопка об этом не шлёт | по шагу |
 | `Dali105FirmwareStepCommand` | Один шаг передачи прошивки (IEC 62386-105 Табл. 6): начать, закончить, отменить, разрешить перезапуск, перезапустить, вопросы о состоянии — на приоритете 5; пары — одной транзакцией | никогда |
 | `Dali105FirmwareBlockCommand` | Один блок пакета: `BEGIN BLOCK` парой, данные по три байта на кадр, `QUERY BLOCK FAULT` и `QUERY FW UPDATE RUNNING`. Команда несёт номер блока и кадр, с которого продолжать; байты воркер читает через `FirmwareBlockReadPort`. Блок, которого нет, отвергается `no_firmware_block` до провода | по кадру |
 | `Dali103HandoverCommand` | Пара `ENABLE APPLICATION CONTROLLER` пиру и `QUERY APPLICATION CONTROLLER ENABLED` по его адресу одной транзакцией, затем собственный уход в пассив, только после чистого ответа; коллизия на вопросе повторяет только вопрос; направление одно (103 §9.9.1) | никогда |
@@ -241,6 +241,6 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonReplaceCommand` | `Dali103ButtonReplacedEvent` или `Dali103ButtonReplaceAbandonedEvent`, сигнал операции | реестр: запись прежней кнопки достаётся новой, или намерение забыто |
 | `Dali103ButtonResetCommand` | `Dali103ButtonResetEvent`, сигнал операции | реестр: стирает действия и прочитанное у инстансов |
 | `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |
-| `Dali103KnobRecentreCommand` | подтверждение шины | воркер правил: не ждёт |
+| `Dali103KnobRecentreCommand` | подтверждение шины | воркер правил: не ждёт, отказ и молчание за 10 с повторяет позже |
 | `Dali105FirmwareStepCommand`, `Dali105FirmwareBlockCommand` | `Dali105FirmwareStepEvent`, `Dali105FirmwareBlockEvent` | воркер обновления кнопок, по корреляции |
 | арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent`; при первом «да» группы — `Dali103ControllersGroupAnsweredEvent` | воркер арбитража; реестр: подтверждение группы |
