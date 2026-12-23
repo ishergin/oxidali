@@ -20,6 +20,7 @@ import {
   linePlight,
   mirekOf,
   onlyAlone,
+  isLastCommand,
   ownRows,
   simpleOf,
   targetsText,
@@ -190,4 +191,11 @@ test('a button that acts itself shows what it sends and nothing of the controlle
   assert.deepEqual(others, [])
   assert.deepEqual([own.action, own.rules, own.without_controller?.action], [null, [], toggle])
   assert.deepEqual(linePlight(own, true), ['names a lamp this controller does not know'])
+})
+
+test('the last command is the only one in the record, a turn of the knob counted, and only on its own row', () => {
+  const alone = { same: false, simpler: false, outdated: false, unknown_lamp: false, action: null }
+  const acting = row({ without_controller: { ...alone, action: { repeats: false, condition: { kind: 'always' }, lit: [], dark: [] } } })
+  assert.deepEqual([1, 2].map((commands) => isLastCommand(commands, acting)), [true, false])
+  assert.deepEqual([row({ without_controller: alone }), undefined].map((other) => isLastCommand(1, other)), [false, false])
 })

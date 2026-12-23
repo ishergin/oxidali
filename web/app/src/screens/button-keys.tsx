@@ -22,6 +22,7 @@ import {
   deedTargets,
   deedText,
   followsOnceSaved,
+  isLastCommand,
   keyCells,
   linePlight,
   onlyAlone,
@@ -319,6 +320,7 @@ export function KeysTab({
       device={device}
       button={button}
       itself={itself}
+      commands={settings.data?.settings?.actions.length ?? 0}
       all={data.keys}
       read={read}
       heard={heard}
@@ -348,6 +350,7 @@ function KeysWork({
   device,
   button,
   itself,
+  commands,
   all,
   read,
   heard,
@@ -357,6 +360,7 @@ function KeysWork({
   device: InputDeviceDetail
   button: InputButton | undefined
   itself: boolean
+  commands: number
   all: readonly KeyRow[]
   read: boolean
   heard: Heard | null
@@ -396,6 +400,7 @@ function KeysWork({
   if (cells.length === 0) return <div class="empty">This device has no keys.</div>
   const now = isNew ? null : (picked ?? { instance: cells[0].instance, gesture: cells[0].gestures[0][0] })
   const open = now && at(now)
+  const row = now ? rowOf(held, now.instance, now.gesture) : undefined
   return (
     <div class="cols">
       <div>
@@ -431,10 +436,10 @@ function KeysWork({
           place={{ short, ...now }}
           title={open.title}
           shape={open.gesture[2]}
-          row={rowOf(held, now.instance, now.gesture)}
+          row={row}
           alone={alone}
           ownPart={own}
-          itself={itself ? { held: rowOf(all, now.instance, now.gesture) } : null}
+          itself={itself ? { held: rowOf(all, now.instance, now.gesture), last: isLastCommand(commands, row) } : null}
           picked={picked !== null}
           lights={lights}
           locked={locked}

@@ -311,6 +311,18 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </aside>
 </div>
 
+  <div class="state-label"><span>The last command of a button that always acts itself: changed, not cleared</span><span class="ln"></span></div>
+  <!-- The box stands while this gesture holds the only command of the button, a
+       turn of the knob counted. Changing it still works, and so does clearing it
+       once another key has one. "Nothing" blocks Save and says why. -->
+<aside class="card"><header><h3 tabindex="-1">K3 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr kf"><span class="k">Action<span class="rowhint">The button sends it itself, always.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none" selected="">Nothing</option><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option></optgroup></select></span></div>
+<div class="hintbox">This is the last command of the button, and one that always acts itself needs at least one. Change it, give another key a command first, or choose another mode on <a href="#keys">Settings</a>.</div>
+<div class="foot"><span class="lost">The button needs at least one command.</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" disabled="">Save</button>
+</div>
+</aside>
+
   <div class="state-label"><span>The button acts itself: here it asks the lamp first</span><span class="ln"></span></div>
 <aside class="card"><header><h3 tabindex="-1">K1 · press · without the controller</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
 <div class="attr kf"><span class="k">Same as with the controller<span class="rowhint">Set here, so it no longer follows the action.</span></span><span class="v"><button class="selchip" aria-pressed="false">yes</button><button class="selchip" aria-pressed="true">no</button></span></div>

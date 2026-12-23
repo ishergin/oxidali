@@ -25,6 +25,14 @@ export const MODE_CHOICES: readonly (readonly [ButtonMode, string])[] = [
   ['autonomous', 'Always acts itself'],
 ]
 
+export const MODES_WITHOUT_COMMANDS = MODE_CHOICES.filter(([mode]) => mode !== 'autonomous')
+
+export function modeAfterwards(mode: ButtonMode | null): string {
+  return mode === null
+    ? 'It always acts itself, and this leaves it no command to send. Choose what it does then.'
+    : MODE_WORK[mode]
+}
+
 const MODE_WORK: Record<ButtonMode, string> = {
   events_only: 'At a press it sends an event and does nothing more. The controller does the rest; without it a press does nothing.',
   spare:

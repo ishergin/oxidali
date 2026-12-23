@@ -1,4 +1,4 @@
-import type { ButtonRecord, ButtonSettings, InputInstance, RuleJson } from '../api/types.js'
+import type { ButtonMode, ButtonRecord, ButtonSettings, InputInstance, RuleJson } from '../api/types.js'
 import { hasKnob, portModeText } from './button-view.js'
 import { fieldPatch, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
@@ -17,6 +17,7 @@ export interface ButtonDraft {
 export interface ButtonSettingsBody {
   base_generation: number
   settings: ButtonRecord
+  mode?: ButtonMode
 }
 
 const LABELS: readonly (readonly [keyof ButtonFields, string])[] = [
@@ -53,8 +54,14 @@ export function recordOf(held: HeldSettings, draft: ButtonDraft | null): ButtonR
   return { ...held.settings, ...draft?.edits, actions }
 }
 
-export function bodyOf(held: HeldSettings, draft: ButtonDraft): ButtonSettingsBody {
-  return { base_generation: draft.generation, settings: recordOf(held, draft) }
+export function asksForAMode(read: ButtonSettings, draft: ButtonDraft): boolean {
+  const mayActItself = read.mode === null && read.settings?.controllers_group === null && read.settings.actions.length > 0
+  return draft.edits.port_mode !== undefined && (read.mode === 'autonomous' || mayActItself)
+}
+
+export function bodyOf(held: HeldSettings, draft: ButtonDraft, mode: ButtonMode | null = null): ButtonSettingsBody {
+  const body = { base_generation: draft.generation, settings: recordOf(held, draft) }
+  return mode === null ? body : { ...body, mode }
 }
 
 export function unsavedButtonLine(draft: ButtonDraft): string {
