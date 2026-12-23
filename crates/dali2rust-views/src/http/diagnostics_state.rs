@@ -247,6 +247,7 @@ pub struct PhySnifferDto {
     pub backward8: u32,
     pub forward16: u32,
     pub forward24: u32,
+    pub forward32: u32,
     pub decode_failed: u32,
     pub unsupported_len: u32,
     pub dropped: u32,
@@ -438,7 +439,7 @@ declare_widest_dtos! {
         hydrate_default_total, hydrate_error_total, unread_slices,
     }
     PhySnifferDto {
-        frames, backward8, forward16, forward24, decode_failed, unsupported_len, dropped,
+        frames, backward8, forward16, forward24, forward32, decode_failed, unsupported_len, dropped,
         answer_table_torn, answer_decode_overrun,
     }
     DaliWireDto {

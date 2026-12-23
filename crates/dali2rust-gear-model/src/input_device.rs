@@ -7,6 +7,7 @@ use dali2rust_domain::dali::dev103::{
 use dali2rust_platform::dali::TransferOutcome;
 
 use crate::device_memory::{BankAnswer, ButtonSpec, DeviceMemory};
+use crate::firmware_receiver::FirmwareReceiver;
 use crate::manual_config::{ManualConfigSpec, ManualConfigState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +110,7 @@ struct DeviceState {
     application_active: bool,
     manual: Option<ManualConfigState>,
     memory: DeviceMemory,
+    firmware: Option<FirmwareReceiver>,
     write_enabled: bool,
     instances: Vec<InstanceState>,
 }
@@ -138,6 +140,7 @@ impl DeviceFleet {
                 application_active: spec.application_controller,
                 manual: spec.manual_config.map(ManualConfigState::of_device),
                 memory: spec.button.as_ref().map_or_else(DeviceMemory::of_panel, DeviceMemory::of_button),
+                firmware: spec.button.as_ref().map(|button| FirmwareReceiver::new(&button.identity)),
                 write_enabled: false,
                 instances: spec
                     .instances
@@ -155,7 +158,24 @@ impl DeviceFleet {
         }
     }
 
+    // IEC 62386-101 §9.3
+    pub fn hear_another_length(&mut self) {
+        self.devices.iter_mut().filter_map(|device| device.firmware.as_mut()).for_each(FirmwareReceiver::interrupt);
+    }
+
+    pub fn exchange32(&mut self, bytes: [u8; 4]) -> TransferOutcome {
+        self.pending_twice = None;
+        let mut answers = Vec::new();
+        for device in self.devices.iter_mut().filter(|device| device.on_the_line) {
+            let Some(receiver) = device.firmware.as_mut() else { continue };
+            answers.extend(receiver.receive(bytes, device.short_address));
+            device.memory.hold_firmware_version(receiver.firmware());
+        }
+        heard(&answers, 0)
+    }
+
     pub fn exchange24(&mut self, bytes: [u8; 3], _expects_backward: bool) -> TransferOutcome {
+        self.hear_another_length();
         let frame = ForwardFrame24::from_bytes(bytes);
         if !frame.is_command() {
             return TransferOutcome::NoAnswer;

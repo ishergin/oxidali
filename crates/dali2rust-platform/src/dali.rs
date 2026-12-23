@@ -16,11 +16,14 @@ pub enum ObservedRawFrameKind {
     Forward16,
     Forward24,
     Backward8,
+    Forward32,
 }
+
+pub type ObservedBytes = [u8; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ObservedRawFrame {
-    pub bytes: [u8; 3],
+    pub bytes: ObservedBytes,
     pub kind: ObservedRawFrameKind,
     pub observed_at_ms: u64,
     pub observed_at_mono_ms: u32,
@@ -36,6 +39,7 @@ pub enum ObservedItem {
     BusUnitPowerNotification(crate::bus_unit::PowerNotice),
     OwnForward16([u8; 2]),
     OwnForward24,
+    OwnForward32,
     FrameUnseen,
 }
 
@@ -49,13 +53,21 @@ impl ObservedItem {
             | Self::BusUnitPowerNotification(_)
             | Self::OwnForward16(_)
             | Self::OwnForward24
+            | Self::OwnForward32
             | Self::FrameUnseen => false,
         }
     }
 
     #[must_use]
     pub const fn is_wire_frame(&self) -> bool {
-        matches!(self, Self::Frame(_) | Self::OwnForward16(_) | Self::OwnForward24 | Self::FrameUnseen)
+        matches!(
+            self,
+            Self::Frame(_)
+                | Self::OwnForward16(_)
+                | Self::OwnForward24
+                | Self::OwnForward32
+                | Self::FrameUnseen
+        )
     }
 }
 
@@ -87,7 +99,7 @@ pub struct SnifferRecord {
     pub at_ms: u64,
     pub direction: FrameDirection,
     pub kind: ObservedRawFrameKind,
-    pub bytes: [u8; 3],
+    pub bytes: ObservedBytes,
     pub adapter_id: u8,
     pub attempt: u8,
 }
@@ -128,7 +140,7 @@ impl SnifferTap {
         &self,
         direction: FrameDirection,
         kind: ObservedRawFrameKind,
-        bytes: [u8; 3],
+        bytes: ObservedBytes,
         adapter_id: u8,
         attempt: u8,
     ) {
@@ -387,6 +399,7 @@ pub struct PhySnifferCounters {
     pub backward8: core::sync::atomic::AtomicU32,
     pub forward16: core::sync::atomic::AtomicU32,
     pub forward24: core::sync::atomic::AtomicU32,
+    pub forward32: core::sync::atomic::AtomicU32,
     pub decode_failed: core::sync::atomic::AtomicU32,
     pub unsupported_len: core::sync::atomic::AtomicU32,
     pub dropped: core::sync::atomic::AtomicU32,
@@ -419,7 +432,10 @@ pub struct PhySnifferCounters {
 impl PhySnifferCounters {
     #[must_use]
     pub fn foreign_frames_total(&self) -> u32 {
-        self.forward16.load(Relaxed).wrapping_add(self.forward24.load(Relaxed))
+        self.forward16
+            .load(Relaxed)
+            .wrapping_add(self.forward24.load(Relaxed))
+            .wrapping_add(self.forward32.load(Relaxed))
     }
 }
 
@@ -455,6 +471,10 @@ pub static PHY_IDLE_TICKS: core::sync::atomic::AtomicU32 =
     core::sync::atomic::AtomicU32::new(u32::MAX);
 
 pub const PHY_TICK_US: u32 = 104;
+pub const TX_HALF_BIT_TICKS: u32 = 4;
+// IEC 62386-101 §7.4.4
+pub const FORWARD32_HALF_BITS: u32 = 70;
+pub const BACKWARD_WAIT_MS: u64 = 25;
 
 pub const TX_ARM_LEAD_TICKS: u8 = 3;
 
@@ -574,6 +594,8 @@ pub enum Frame24Error<E> {
     Transport(E),
 }
 
+pub type Frame32Error<E> = Frame24Error<E>;
+
 pub trait DaliTransport {
     type Error: core::fmt::Debug;
 
@@ -594,6 +616,19 @@ pub trait DaliTransport {
     }
 
     fn supports_frame24(&self) -> bool {
+        false
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        _frame: [u8; 4],
+        _expects_backward: bool,
+        _min_idle_us: u32,
+    ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
+        Err(Frame32Error::Unsupported)
+    }
+
+    fn supports_frame32(&self) -> bool {
         false
     }
 

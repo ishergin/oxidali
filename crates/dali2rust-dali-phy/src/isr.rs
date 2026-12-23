@@ -1374,7 +1374,9 @@ pub unsafe extern "C" fn dali_phy_alarm_isr(
 mod tests {
     use super::*;
     use crate::answer_table::TABLE_MAX_AGE_TICKS;
-    use crate::frame_length::{FORWARD24_LENGTH_MIN_SAMPLES, FORWARD_LENGTH_MIN_SAMPLES};
+    use crate::frame_length::{
+        FORWARD24_LENGTH_MIN_SAMPLES, FORWARD32_LENGTH_MIN_SAMPLES, FORWARD_LENGTH_MIN_SAMPLES,
+    };
     use crate::fsm::{PHY_TICK_US, TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS};
     use dali2rust_platform::arbitration::LEASE_TTL_MS;
 
@@ -1406,6 +1408,37 @@ mod tests {
             }
         }
         assert!(completed, "the interrupt must report the frame complete");
+    }
+
+    // IEC 62386-101 §7.4.4
+    #[test]
+    fn a_thirty_two_bit_frame_leaves_the_interrupt_half_bit_for_half_bit() {
+        let (mut set, mut clr) = (0u32, 0u32);
+        let (set_ptr, clr_ptr) = (std::ptr::addr_of_mut!(set), std::ptr::addr_of_mut!(clr));
+        let input = 0b0010u32;
+        // SAFETY: the registers outlive the core; every later access uses the same pointers.
+        let core = test_core(unsafe { &mut *set_ptr }, unsafe { &mut *clr_ptr }, &input);
+        let hb = HalfBitBuffer::encode(0xBD01_0283, crate::manchester::FORWARD32_BITS);
+        assert_eq!(u32::from(hb.length), dali2rust_platform::dali::FORWARD32_HALF_BITS);
+        assert!(core.submit_tx(&hb.data, hb.length, false, TxGates::settle(0)));
+
+        let mut dominant = Vec::new();
+        for _ in 0..512 {
+            // SAFETY: single-threaded test standing in for the ISR context.
+            unsafe { core.tick() };
+            // SAFETY: `set` and `clr` are live locals nothing else borrows between ticks.
+            let (low, high) = unsafe { (set_ptr.replace(0), clr_ptr.replace(0)) };
+            let level = if low != 0 { true } else { high == 0 && dominant.last() == Some(&true) };
+            dominant.push(level);
+        }
+        let start = dominant.iter().position(|low| *low).expect("the frame starts dominant");
+        let sent: Vec<bool> = (0..usize::from(hb.length))
+            .map(|half| dominant[start + half * TX_HALF_BIT_TICKS as usize])
+            .collect();
+        let asked: Vec<bool> = (0..usize::from(hb.length))
+            .map(|half| hb.data[half / 8] & (0x80 >> (half % 8)) != 0)
+            .collect();
+        assert_eq!(sent, asked);
     }
 
     #[test]
@@ -3309,6 +3342,7 @@ mod tests {
     }
 
     const QACE_BROADCAST: [u8; 3] = [0xFF, 0xFE, 0x3D];
+    const STATUS_BROADCAST: [u8; 3] = [0xFF, 0xFE, 0x30];
 
     fn frame24_bits(frame: [u8; 3]) -> Vec<bool> {
         let word = u32::from_be_bytes([0, frame[0], frame[1], frame[2]]);
@@ -3318,10 +3352,10 @@ mod tests {
     fn qace_table() -> AnswerTableImage {
         let mut image = AnswerTableImage::SILENT;
         image.short_address = 7;
-        assert!(image.set_device_query(
-            QACE_BROADCAST[2],
-            dali2rust_platform::answer_table::AnswerEntry::by_lease(Some(0xFF), None),
-        ));
+        for query in [QACE_BROADCAST, STATUS_BROADCAST] {
+            let entry = dali2rust_platform::answer_table::AnswerEntry::by_lease(Some(0xFF), None);
+            assert!(image.set_device_query(query[2], entry));
+        }
         image
     }
 
@@ -3405,6 +3439,126 @@ mod tests {
         assert_eq!(captured.len(), 1);
         assert_eq!(captured[0].isr_decode, IsrDecode::NotDecoded);
         assert_eq!(captured[0].sniff_seq, 1);
+    }
+
+    #[test]
+    fn a_thirty_two_bit_capture_is_left_to_the_task_decoder_and_answers_nothing() {
+        let (mut set, mut clr) = (0u32, 0u32);
+        let mut input = 0b0010u32;
+        let input_ptr = std::ptr::addr_of_mut!(input);
+        // SAFETY: `input` outlives the core; all writes below use `input_ptr`.
+        let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
+        arm_table(&core, 0);
+
+        let mut bits = frame24_bits(QACE_BROADCAST);
+        bits.extend([false; 8]);
+        receive_foreign_frame(&core, input_ptr, &bits);
+        // SAFETY: single-threaded test standing in for the ISR context.
+        unsafe { tick_n(&core, 160) };
+
+        let captured = drain_rx(&core);
+        assert_eq!(captured.len(), 1);
+        assert!(captured[0].sample_count >= FORWARD32_LENGTH_MIN_SAMPLES);
+        assert_eq!(captured[0].isr_decode, IsrDecode::NotDecoded);
+        assert_eq!(core.answer_table_counts(), AnswerTableCounts::default());
+        assert_eq!(core.answer_counts().sent, 0);
+    }
+
+    // IEC 62386-101 Table 16
+    const FASTEST_HALF_BITS_NS: [usize; 2] = [366_700, 380_000];
+    const TYPICAL_TO_SLOWEST_HALF_BITS_NS: [usize; 5] = [400_000, 416_700, 433_300, 450_000, 466_700];
+    const TICK_NS: usize = PHY_TICK_US as usize * 1_000;
+    const PHASE_STEP_NS: usize = TICK_NS / 8;
+
+    fn receive_at_speed(core: &PhyIsrCore, input_ptr: *mut u32, bits: &[bool], half_ns: usize, phase_ns: usize) {
+        let halves: Vec<u32> = core::iter::once(&true)
+            .chain(bits)
+            .flat_map(|&bit| if bit { [0, 0b0010] } else { [0b0010, 0] })
+            .collect();
+        for at_ns in (phase_ns..halves.len() * half_ns).step_by(TICK_NS) {
+            drive(core, input_ptr, halves[at_ns / half_ns], 1);
+        }
+        drive(core, input_ptr, 0b0010, 24);
+    }
+
+    struct Heard {
+        capture: RxCompletedEvent,
+        answered: bool,
+    }
+
+    impl Heard {
+        fn decoded(&self) -> Option<(u8, [u8; 4])> {
+            let IsrDecode::Decoded(Some(decode)) = self.capture.isr_decode else {
+                return None;
+            };
+            Some((decode.bit_len, [decode.data[0], decode.data[1], decode.data[2], decode.data[3]]))
+        }
+    }
+
+    fn heard_at_speed(bits: &[bool], half_ns: usize, phase_ns: usize) -> Heard {
+        let (mut set, mut clr) = (0u32, 0u32);
+        let mut input = 0b0010u32;
+        let input_ptr = std::ptr::addr_of_mut!(input);
+        // SAFETY: `input` outlives the core; all writes below use `input_ptr`.
+        let core = test_core(&mut set, &mut clr, unsafe { &*input_ptr });
+        arm_table(&core, 0);
+        receive_at_speed(&core, input_ptr, bits, half_ns, phase_ns);
+        // SAFETY: single-threaded test standing in for the ISR context.
+        unsafe { tick_n(&core, 160) };
+        let mut captured = drain_rx(&core);
+        assert_eq!(captured.len(), 1, "half {half_ns} ns, phase {phase_ns} ns");
+        let answered = core.answer_table_counts().answered == 1;
+        assert_eq!(core.answer_counts().sent, u32::from(answered));
+        Heard { capture: captured.remove(0), answered }
+    }
+
+    fn heard_at_speeds(speeds: &[usize], bits: &[bool]) -> Vec<Heard> {
+        speeds
+            .iter()
+            .flat_map(|&half_ns| (0..TICK_NS).step_by(PHASE_STEP_NS).map(move |phase_ns| (half_ns, phase_ns)))
+            .map(|(half_ns, phase_ns)| heard_at_speed(bits, half_ns, phase_ns))
+            .collect()
+    }
+
+    #[test]
+    fn a_query_is_answered_from_the_typical_speed_to_the_slowest_at_every_sampling_phase() {
+        let mut longest = 0;
+        for query in [QACE_BROADCAST, STATUS_BROADCAST] {
+            for heard in heard_at_speeds(&TYPICAL_TO_SLOWEST_HALF_BITS_NS, &frame24_bits(query)) {
+                longest = longest.max(heard.capture.sample_count);
+                assert!(heard.answered, "{query:02X?} in {} samples", heard.capture.sample_count);
+            }
+        }
+        assert_eq!(longest + 1, FORWARD32_LENGTH_MIN_SAMPLES, "the band ends with the slowest 24-bit frame");
+    }
+
+    #[test]
+    fn a_query_at_the_fastest_speed_is_answered_wherever_it_decodes() {
+        for query in [QACE_BROADCAST, STATUS_BROADCAST] {
+            let heard = heard_at_speeds(&FASTEST_HALF_BITS_NS, &frame24_bits(query));
+            assert!(heard.iter().any(|heard| heard.answered));
+            for heard in heard {
+                let read = heard.decoded().is_some_and(|(bits, data)| bits == 24 && data[..3] == query);
+                assert_eq!(heard.answered, read, "{:?}", heard.decoded());
+            }
+        }
+    }
+
+    #[test]
+    fn a_thirty_two_bit_frame_that_opens_with_a_query_is_never_answered_even_as_short_as_a_24_bit_one() {
+        let speeds = [&FASTEST_HALF_BITS_NS[..], &TYPICAL_TO_SLOWEST_HALF_BITS_NS].concat();
+        let mut decoded_by_the_interrupt = 0;
+        for (query, last) in [QACE_BROADCAST, STATUS_BROADCAST].into_iter().flat_map(|query| (0..=u8::MAX).map(move |last| (query, last))) {
+            let mut bits = frame24_bits(query);
+            bits.extend((0..8).rev().map(|bit| (last >> bit) & 1 != 0));
+            for heard in heard_at_speeds(&speeds, &bits) {
+                assert!(!heard.answered, "{query:02X?} {last:02X} in {} samples", heard.capture.sample_count);
+                let routed = is_forward24_length(heard.capture.sample_count);
+                assert_eq!(routed, heard.capture.isr_decode != IsrDecode::NotDecoded);
+                decoded_by_the_interrupt += usize::from(heard.decoded().is_some());
+            }
+        }
+        assert!(decoded_by_the_interrupt > 0, "the fastest 32-bit frame is as short as the slowest 24-bit one");
     }
 
     #[test]

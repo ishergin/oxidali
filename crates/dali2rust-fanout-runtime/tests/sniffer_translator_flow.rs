@@ -80,7 +80,7 @@ const OBSERVED_MONO_MS: u32 = 7_654_321;
 
 fn forward16(bytes: [u8; 2]) -> ObservedRawFrame {
     ObservedRawFrame {
-        bytes: [bytes[0], bytes[1], 0],
+        bytes: [bytes[0], bytes[1], 0, 0],
         kind: ObservedRawFrameKind::Forward16,
         observed_at_ms: 42,
         observed_at_mono_ms: OBSERVED_MONO_MS,
@@ -230,7 +230,7 @@ fn unrecognized_frames_are_counted_not_published_snif003() {
     harness
         .tx
         .send(ObservedRawFrame {
-            bytes: [0x11, 0x22, 0x33],
+            bytes: [0x11, 0x22, 0x33, 0],
             kind: ObservedRawFrameKind::Forward24,
             observed_at_ms: 43,
             observed_at_mono_ms: OBSERVED_MONO_MS,
@@ -689,7 +689,8 @@ fn the_controller_s_own_colour_command_blinds_a_foreign_staged_colour_and_splits
     own(&harness, [(17 << 1) | 1, 235]);
     activate(&harness, 17);
     assert_eq!(next_colour(&harness).0, ColorMode::Unknown, "a colour command of ours some gear may be enabled for");
-    for own_frame in [ObservedItem::OwnForward16([17 << 1, 200]), ObservedItem::OwnForward24] {
+    let own_frames = [ObservedItem::OwnForward16([17 << 1, 200]), ObservedItem::OwnForward24, ObservedItem::OwnForward32];
+    for own_frame in own_frames {
         harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_000)).expect("send");
         harness.tx.0.send(own_frame).expect("the controller's own frame");
         harness.tx.send(forward16_at(SET_SCENE_5_TO_SHORT_3, 1_040)).expect("send");
@@ -793,9 +794,9 @@ fn sniffer_path_publishes_no_commands_snif030() {
     );
 }
 
-fn forward24(bytes: [u8; 3]) -> ObservedRawFrame {
+fn forward24([first, second, third]: [u8; 3]) -> ObservedRawFrame {
     ObservedRawFrame {
-        bytes,
+        bytes: [first, second, third, 0],
         kind: ObservedRawFrameKind::Forward24,
         observed_at_ms: 42,
         observed_at_mono_ms: OBSERVED_MONO_MS,
@@ -1083,7 +1084,7 @@ fn foreign_up_down_and_a_stopped_fade_are_published_as_their_own_kinds() {
 
 fn forward16_at(bytes: [u8; 2], mono_ms: u32) -> ObservedRawFrame {
     ObservedRawFrame {
-        bytes: [bytes[0], bytes[1], 0],
+        bytes: [bytes[0], bytes[1], 0, 0],
         kind: ObservedRawFrameKind::Forward16,
         observed_at_ms: 42,
         observed_at_mono_ms: mono_ms,

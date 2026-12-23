@@ -515,7 +515,7 @@ declare_counter_mapping! {
     }
 
     phy_sniffer_dto(c: dali2rust_platform::dali::PhySnifferCounters) -> PhySnifferDto {
-        frames, backward8, forward16, forward24, decode_failed, unsupported_len, dropped,
+        frames, backward8, forward16, forward24, forward32, decode_failed, unsupported_len, dropped,
         answer_table_torn, answer_decode_overrun,
     }
 

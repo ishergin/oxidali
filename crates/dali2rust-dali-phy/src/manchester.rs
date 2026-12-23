@@ -1,6 +1,6 @@
 use crate::fsm::DALI_RX_SAMPLE_BUF_LEN;
 
-pub const MANCHESTER_RX_MAX_DECODED_BITS: u8 = 32;
+pub const MANCHESTER_RX_MAX_DECODED_BITS: u8 = FORWARD32_BITS + 1;
 pub const MANCHESTER_RX_MIN_DECODED_BITS: u8 = 3;
 pub const PHASE_SCAN_COUNT: u8 = 4;
 pub const DECODED_BYTES: usize = 8;
@@ -24,7 +24,7 @@ impl BitLengths {
     pub const fn of(mut lengths: &[u8]) -> Self {
         let mut mask = 0u32;
         while let [first, rest @ ..] = lengths {
-            if let Some(bit) = 1u32.checked_shl(*first as u32) {
+            if let Some(bit) = 1u32.checked_shl(first.wrapping_sub(1) as u32) {
                 mask |= bit;
             }
             lengths = rest;
@@ -34,7 +34,7 @@ impl BitLengths {
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     pub const fn contains(self, length: u8) -> bool {
-        match 1u32.checked_shl(length as u32) {
+        match 1u32.checked_shl(length.wrapping_sub(1) as u32) {
             Some(bit) => self.0 & bit != 0,
             None => false,
         }
@@ -334,14 +334,15 @@ const fn accepted(found: Option<PhaseDecode>) -> Option<PhaseDecode> {
     }
 }
 
-pub const SNIFFED_BIT_LENGTHS: BitLengths = BitLengths::of(&[8, 16, 24]);
+pub const SNIFFED_BIT_LENGTHS: BitLengths = BitLengths::of(&[8, 16, FORWARD24_BITS, FORWARD32_BITS]);
 pub const FORWARD24_BITS: u8 = 24;
+pub const FORWARD32_BITS: u8 = 32;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const SNIFFED: BitLengths = BitLengths::of(&[8, 16, 24]);
+    const SNIFFED: BitLengths = SNIFFED_BIT_LENGTHS;
 
     fn window_of(samples: &[u8]) -> SampleWindow {
         let mut buf = [0u8; DALI_RX_SAMPLE_BUF_LEN];
@@ -352,6 +353,7 @@ mod tests {
     #[test]
     fn the_preferred_lengths_are_a_set() {
         assert!(SNIFFED.contains(8) && SNIFFED.contains(16) && SNIFFED.contains(24));
+        assert!(SNIFFED.contains(32) && !SNIFFED.contains(31) && !SNIFFED.contains(33));
         assert!(!SNIFFED.contains(0) && !SNIFFED.contains(23) && !SNIFFED.contains(200));
     }
 

@@ -616,7 +616,7 @@ mod tests {
             at_ms,
             direction: FrameDirection::Tx,
             kind: ObservedRawFrameKind::Forward16,
-            bytes: [0xFE, 0x00, 0x00],
+            bytes: [0xFE, 0x00, 0x00, 0x00],
             adapter_id: 0,
             attempt: 0,
         }

@@ -152,6 +152,8 @@ const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[
         "Dali103ApplicationControlObservedEvent",
         "retired: nothing publishes it; its slot keeps the wire order of the events after it",
     ),
+    ("Dali105FirmwareStepEvent", "answers the sender of the step by its correlation; no composed worker sends one"),
+    ("Dali105FirmwareBlockEvent", "answers the sender of the block by its correlation; no composed worker sends one"),
 ];
 
 fn owners_of<'a>(name: &str, tables: &'a [(&str, &[&str])]) -> Vec<&'a str> {

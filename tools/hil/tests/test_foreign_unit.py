@@ -265,6 +265,30 @@ def test_without_a_monitor_the_controller_counter_decides(monkeypatch, tmp_path)
     assert len(sends) == 1 and not master.retries
 
 
+class _Receiving(_Api):
+    def __init__(self, width, polls):
+        super().__init__()
+        self.width, self.polls, self.asked = width, polls, 0
+
+    def diagnostics(self):
+        self.asked += 1
+        counts = {"forward16": 0, "forward24": 0, "forward32": 0}
+        counts[self.width] = min(self.asked, self.polls)
+        return {"phy_sniffer": counts}
+
+
+@pytest.mark.parametrize("width", ["forward16", "forward24", "forward32"])
+def test_the_line_is_quiet_only_once_no_forward_frame_of_any_length_arrives(monkeypatch, width):
+    polls = 20
+    clock = _Clock()
+    monkeypatch.setattr(foreign.time, "monotonic", clock.now)
+    monkeypatch.setattr(foreign.time, "sleep", clock.sleep)
+    api = _Receiving(width, polls)
+    counts = ForeignMaster(load_config(), api=api)._wait_quiet(polls)
+    assert api.asked > polls
+    assert max(counts.values()) == polls
+
+
 def _batches(monkeypatch):
     master = ForeignMaster(dataclasses.replace(load_config(), lamp_shorts="1",
                                                lamps_read_only=False))

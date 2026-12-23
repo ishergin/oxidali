@@ -20,7 +20,10 @@ use dali2rust_dali_phy::timer_alarm::PhyAlarmIsr;
 
 use dali2rust_domain::dali::frame::ForwardFrame;
 use dali2rust_domain::dali::net::address::{decode_wire_address, DaliAddress};
-use dali2rust_platform::dali::{DaliTransport, Frame24Error, ObservedItem, TransferOutcome};
+use dali2rust_platform::dali::{
+    DaliTransport, Frame24Error, Frame32Error, ObservedBytes, ObservedItem, TransferOutcome,
+    BACKWARD_WAIT_MS,
+};
 
 use dali2rust_dali_phy::{
     dali_phy_alarm_isr, frame_length_class, settle_ticks_on_wire, ExchangeId, FrameLengthClass,
@@ -46,7 +49,7 @@ use crate::dali::transport::{
     TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally,
     BACKWARD_ACCEPTANCE_LIMIT_US,
 };
-use dali2rust_dali_codec::codec::{encode_forward16_raw, encode_forward24_raw};
+use dali2rust_dali_codec::codec::{encode_forward16_raw, encode_forward24_raw, encode_forward32_raw};
 use dali2rust_dali_codec::rx_decode::{RxDecode, SniffedDecode, SniffedFrame};
 
 pub fn isr_core_id() -> Option<u32> {
@@ -65,7 +68,6 @@ const TX_DOUBLE_HALF_BIT_US: u32 = TX_HALF_BIT_US * 2;
 const SESSION_TIMEOUT_MS: u64 = 500;
 const CANCEL_ACK_TIMEOUT_MS: u64 = 10;
 const SESSION_QUERY_BACKWARD_LEAD_MS: u64 = 10;
-const SESSION_QUERY_BACKWARD_WINDOW_MS: u64 = 25;
 const SESSION_POLL_MS: u32 = 1;
 
 const SNIFFER_POLL_MS: u32 = 10;
@@ -101,6 +103,7 @@ const TX_SETTLE_UNMEASURED: u32 = u32::MAX;
 enum TxFrameLabel {
     Forward16(u16),
     Forward24([u8; 3]),
+    Forward32([u8; 4]),
 }
 
 const NO_PREVIOUS_FRAME: u32 = u32::MAX;
@@ -111,6 +114,7 @@ impl TxFrameLabel {
         match self {
             Self::Forward16(frame) => u32::from(frame),
             Self::Forward24([b0, b1, b2]) => FRAME24_KEY_MARK | u32::from_be_bytes([0, b0, b1, b2]),
+            Self::Forward32(bytes) => u32::from_be_bytes(bytes),
         }
     }
 
@@ -118,6 +122,7 @@ impl TxFrameLabel {
         let first = match self {
             Self::Forward16(frame) => (frame >> 8) as u8,
             Self::Forward24(bytes) => bytes[0],
+            Self::Forward32(bytes) => bytes[0],
         };
         super::forward_addresses_single_gear(first)
     }
@@ -130,6 +135,7 @@ impl core::fmt::Display for TxFrameLabel {
             Self::Forward24(b) => {
                 write!(f, "forward24 0x{:02x}{:02x}{:02x}", b[0], b[1], b[2])
             }
+            Self::Forward32(b) => write!(f, "forward32 0x{:08x}", u32::from_be_bytes(*b)),
         }
     }
 }
@@ -330,7 +336,7 @@ fn log_backward_timeout_and_clear(
     window: WindowId,
 ) -> TransferOutcome {
     let waited_ms = if window_was_open {
-        SESSION_QUERY_BACKWARD_WINDOW_MS
+        BACKWARD_WAIT_MS
     } else {
         SESSION_QUERY_BACKWARD_LEAD_MS
     };
@@ -572,7 +578,7 @@ impl EspIdfDaliTransport {
     ) -> Result<TransferOutcome, EspIdfDaliError> {
         let start = std::time::Instant::now();
         let lead = Duration::from_millis(SESSION_QUERY_BACKWARD_LEAD_MS);
-        let open_wait = Duration::from_millis(SESSION_QUERY_BACKWARD_WINDOW_MS);
+        let open_wait = Duration::from_millis(BACKWARD_WAIT_MS);
         let mut deadline = start + lead;
         let mut window_was_open = false;
 
@@ -705,6 +711,30 @@ impl EspIdfDaliTransport {
         None
     }
 
+    fn exchange_long_frame(
+        p: Inner,
+        hb: &HalfBitBuffer,
+        (label, own): (TxFrameLabel, OwnFrame),
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, EspIdfDaliError> {
+        let min_idle_ticks = settle_us_to_idle_ticks(min_idle_us);
+        let exchange_id = Self::prepare_session_exchange(p)?;
+        match Self::do_send_once(p, exchange_id, hb, label, expects_backward, min_idle_ticks)? {
+            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
+            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
+            TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
+                Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
+                note_own_frame(p, sniff_seq, own);
+                if expects_backward {
+                    Self::exchange_backward_outcome(p, None, window)
+                } else {
+                    Ok(TransferOutcome::NoAnswer)
+                }
+            }
+        }
+    }
+
     fn undecodable_in_window(p: Inner, ev: &RxCompletedEvent) -> TransferOutcome {
         let decoded = ev.decode_sniffed_with_phase();
         let (outcome, cause) = classify_undecodable_in_window(ev, decoded.frame);
@@ -724,6 +754,10 @@ impl EspIdfDaliTransport {
                 bytes[0],
                 bytes[1],
                 bytes[2]
+            ),
+            UndecodableCause::ForeignForward32 { bytes } => log::info!(
+                "DALI PHY RX: foreign forward32 in backward window 0x{:08x}",
+                u32::from_be_bytes(bytes)
             ),
             UndecodableCause::Backward8 => {
                 log::warn!("DALI PHY RX: undecodable backward frame in window");
@@ -923,36 +957,28 @@ impl DaliTransport for EspIdfDaliTransport {
         expects_backward: bool,
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        let p = self.inner;
         let hb = encode_forward24_raw(frame[0], frame[1], frame[2]);
-        let min_idle_ticks = settle_us_to_idle_ticks(min_idle_us);
-        let exchange_id = Self::prepare_session_exchange(p).map_err(Frame24Error::Transport)?;
-        let attempt = Self::do_send_once(
-            p,
-            exchange_id,
-            &hb,
-            TxFrameLabel::Forward24(frame),
-            expects_backward,
-            min_idle_ticks,
-        )
-        .map_err(Frame24Error::Transport)?;
-        match attempt {
-            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
-            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
-            TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
-                Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
-                note_own_frame(p, sniff_seq, OwnFrame::Forward24);
-                if expects_backward {
-                    Self::exchange_backward_outcome(p, None, window)
-                        .map_err(Frame24Error::Transport)
-                } else {
-                    Ok(TransferOutcome::NoAnswer)
-                }
-            }
-        }
+        let label = (TxFrameLabel::Forward24(frame), OwnFrame::Forward24);
+        Self::exchange_long_frame(self.inner, &hb, label, expects_backward, min_idle_us)
+            .map_err(Frame24Error::Transport)
     }
 
     fn supports_frame24(&self) -> bool {
+        true
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
+        let label = (TxFrameLabel::Forward32(frame), OwnFrame::Forward32);
+        Self::exchange_long_frame(self.inner, &encode_forward32_raw(frame), label, expects_backward, min_idle_us)
+            .map_err(Frame32Error::Transport)
+    }
+
+    fn supports_frame32(&self) -> bool {
         true
     }
 
@@ -1167,6 +1193,7 @@ fn mirror_sniffer_counters(inner: Inner, frame: SniffedFrame) {
         SniffedFrame::Backward8(_) => &sink.backward8,
         SniffedFrame::Forward16(_) => &sink.forward16,
         SniffedFrame::Forward24(_) => &sink.forward24,
+        SniffedFrame::Forward32(_) => &sink.forward32,
         SniffedFrame::UnsupportedLength(_) => &sink.unsupported_len,
         SniffedFrame::DecodeFailed => &sink.decode_failed,
     };
@@ -1175,7 +1202,7 @@ fn mirror_sniffer_counters(inner: Inner, frame: SniffedFrame) {
 
 fn push_observed_raw_frame(
     inner: Inner,
-    bytes: [u8; 3],
+    bytes: ObservedBytes,
     kind: dali2rust_platform::dali::ObservedRawFrameKind,
     observed_at_mono_ms: u32,
 ) {
@@ -1484,8 +1511,28 @@ fn sniffed_forward24(inner: Inner, b: [u8; 3], observed_at_mono_ms: u32) {
     );
     push_observed_raw_frame(
         inner,
-        b,
+        [b[0], b[1], b[2], 0],
         dali2rust_platform::dali::ObservedRawFrameKind::Forward24,
+        observed_at_mono_ms,
+    );
+}
+
+fn sniffed_forward32(inner: Inner, b: [u8; 4], observed_at_mono_ms: u32) {
+    log::info!("DALI sniff: foreign forward32=0x{:08x}", u32::from_be_bytes(b));
+    push_observed_raw_frame(
+        inner,
+        b,
+        dali2rust_platform::dali::ObservedRawFrameKind::Forward32,
+        observed_at_mono_ms,
+    );
+}
+
+fn sniffed_backward8(inner: Inner, b: u8, observed_at_mono_ms: u32) {
+    log::info!("DALI sniff: foreign backward8=0x{b:02x}");
+    push_observed_raw_frame(
+        inner,
+        [b, 0, 0, 0],
+        dali2rust_platform::dali::ObservedRawFrameKind::Backward8,
         observed_at_mono_ms,
     );
 }
@@ -1506,21 +1553,14 @@ fn dispatch_sniffed_capture(
             log_sniffed_forward16(v, decoded.phase_ticks);
             push_observed_raw_frame(
                 inner,
-                [(v >> 8) as u8, (v & 0xFF) as u8, 0],
+                [(v >> 8) as u8, (v & 0xFF) as u8, 0, 0],
                 dali2rust_platform::dali::ObservedRawFrameKind::Forward16,
                 observed_at_mono_ms,
             );
         }
         SniffedFrame::Forward24(b) => sniffed_forward24(inner, b, observed_at_mono_ms),
-        SniffedFrame::Backward8(b) => {
-            log::info!("DALI sniff: foreign backward8=0x{b:02x}");
-            push_observed_raw_frame(
-                inner,
-                [b, 0, 0],
-                dali2rust_platform::dali::ObservedRawFrameKind::Backward8,
-                observed_at_mono_ms,
-            );
-        }
+        SniffedFrame::Forward32(b) => sniffed_forward32(inner, b, observed_at_mono_ms),
+        SniffedFrame::Backward8(b) => sniffed_backward8(inner, b, observed_at_mono_ms),
         SniffedFrame::UnsupportedLength(bits) => {
             push_unseen_if_forward(inner, ev);
             log_sniff_capture(

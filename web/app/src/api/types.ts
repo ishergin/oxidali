@@ -1305,6 +1305,7 @@ export type PhySnifferCounters = {
   backward8: number
   forward16: number
   forward24: number
+  forward32: number
   decode_failed: number
   unsupported_len: number
   dropped: number

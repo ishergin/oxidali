@@ -227,6 +227,8 @@ fn is_confirmed_request(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103PowerNotificationCommand(_)
             | BusCommandPayload::DaliBusHealthProbeCommand(_)
             | BusCommandPayload::Dali103ButtonStatusReadCommand(_)
+            | BusCommandPayload::Dali105FirmwareStepCommand(_)
+            | BusCommandPayload::Dali105FirmwareBlockCommand(_)
     )
 }
 
@@ -326,6 +328,8 @@ fn bus_unit_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::Dali103ButtonSettingsStageCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103ButtonSettingsWriteCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103EventSetupCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali105FirmwareStepCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali105FirmwareBlockCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103TestFrameCommand(Dali103TestFrameCommand { registry_adapter_id, .. })
         | BusCommandPayload::Dali103PowerNotificationCommand(Dali103PowerNotificationCommand {
             registry_adapter_id,
