@@ -1,0 +1,329 @@
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_bus::{
+    BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator, PublishResult,
+};
+use dali2rust_button_update_runtime::record::{ButtonState, Phase, UpdateRecord};
+use dali2rust_button_update_runtime::shared::ButtonUpdates;
+use dali2rust_button_update_runtime::store::PACKAGE_PART_BYTES;
+use dali2rust_button_update_runtime::worker::{
+    spawn_button_update_worker, ButtonUpdateSeams, BUTTON_UPDATE_HANDLED_COMMANDS, BUTTON_UPDATE_HANDLED_EVENTS,
+};
+use dali2rust_bsp::slice_store_core::RawFlash;
+use dali2rust_contracts::msg::{
+    BusCommandPayload, BusEventPayload, ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, ButtonPackageAction,
+    fixed_text_32, DeliveryStatus, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
+};
+use dali2rust_dali_runtime::{
+    spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
+    DALI_WORKER_HANDLED_COMMANDS,
+};
+use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, BLOCK_BYTES_MAX};
+use dali2rust_gear_model::firmware_image::Image;
+use dali2rust_platform::dali::WireActivity;
+use dali2rust_registry_runtime::RegistryStore;
+use dali2rust_test_support::{
+    recv_command_matching, recv_confirmation_for, recv_event_matching, try_wait_until, NorFlash, SkippingClock,
+};
+
+const BUTTON: u8 = 2;
+const NEW: [u8; 2] = [1, 1];
+const PAGES: usize = 250;
+const KEY: &str = "btn-fw-0-7";
+const BUDGET: Duration = Duration::from_secs(20);
+const TRIAL: Duration = Duration::from_secs(30 * 60);
+const LEFT_SESSION_RETRY: Duration = Duration::from_secs(10);
+const UPDATE: u64 = 7_000;
+const CANCEL: u64 = 8_000;
+const PACKAGE: u64 = 9_000;
+
+struct GatedBlocks {
+    blocks: Arc<ButtonUpdates>,
+    parked_at: Mutex<Option<u32>>,
+    opened: Condvar,
+}
+
+impl GatedBlocks {
+    fn open(&self) {
+        *self.parked_at.lock().expect("the gate") = None;
+        self.opened.notify_all();
+    }
+}
+
+impl FirmwareBlockReadPort for GatedBlocks {
+    fn read_block(&self, adapter: u8, block: u32, out: &mut [u8; BLOCK_BYTES_MAX]) -> Option<usize> {
+        let gate = self.parked_at.lock().expect("the gate");
+        drop(self.opened.wait_while(gate, |parked_at| *parked_at == Some(block)).expect("the gate"));
+        self.blocks.read_block(adapter, block, out)
+    }
+}
+
+struct Board {
+    flash: Arc<NorFlash>,
+    wire: Arc<Mutex<SimDaliTransport>>,
+    clock: Arc<SkippingClock>,
+}
+
+struct Controller {
+    shared: Arc<ButtonUpdates>,
+    publisher: BusPublisher,
+    commands: BusSubscriberRx,
+    events: BusSubscriberRx,
+    confirmations: BusSubscriberRx,
+    updates: JoinHandle<()>,
+    _dali: JoinHandle<()>,
+    gate: Arc<GatedBlocks>,
+    host: BusHost,
+}
+
+impl Board {
+    fn new() -> Self {
+        Self { flash: Arc::default(), wire: Arc::new(Mutex::new(SimDaliTransport::demo_bus().unpaced())), clock: Arc::default() }
+    }
+
+    fn holding(version: [u8; 2]) -> Self {
+        let board = Self::new();
+        let updates = ButtonUpdates::open(Some(Arc::clone(&board.flash) as _));
+        upload(&updates, &board.flash, version);
+        updates.package.keep_the_upload().expect("kept");
+        board
+    }
+
+    fn start(&self) -> Controller {
+        self.start_parked_at(None)
+    }
+
+    fn start_parked_at(&self, block: Option<u32>) -> Controller {
+        let (host, publisher, (inbox, dali, commands, events, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
+            (
+                reg.subscribe_all_kinds_named(64, BUTTON_UPDATE_HANDLED_COMMANDS, BUTTON_UPDATE_HANDLED_EVENTS, "button_update"),
+                reg.subscribe_commands(16, DALI_WORKER_HANDLED_COMMANDS),
+                reg.subscribe_commands(64, &["OperationBeginCommand"]),
+                reg.subscribe_events(1024, &["OperationWorkerSignalEvent", "ButtonFirmwareChangedEvent"]),
+                reg.subscribe_confirmations(64),
+            )
+        });
+        let correlation = Arc::new(CorrelationIdAllocator::new());
+        let shared = Arc::new(ButtonUpdates::open(Some(Arc::clone(&self.flash) as _)));
+        let gate = Arc::new(GatedBlocks { blocks: Arc::clone(&shared), parked_at: Mutex::new(block), opened: Condvar::new() });
+        let _dali = spawn_dali_worker_with_firmware_blocks(
+            dali,
+            DaliController::new(Arc::clone(&self.wire), Box::new(StdClock::new())),
+            DaliRuntimeConfig::default(),
+            Arc::new(RegistryStore::with_adapter_count(1)),
+            publisher.clone(),
+            BusId::default(),
+            Arc::new(DaliWorkerCounters::default()),
+            Arc::new(WireActivity::new()),
+            Arc::clone(&correlation),
+            Arc::clone(&gate) as _,
+        );
+        let seams = ButtonUpdateSeams {
+            bus_id: BusId::default(),
+            correlation,
+            clock: Arc::clone(&self.clock) as _,
+            shared: Arc::clone(&shared),
+        };
+        let updates = spawn_button_update_worker(inbox, publisher.clone(), seams);
+        Controller { shared, publisher, commands, events, confirmations, updates, _dali, gate, host }
+    }
+}
+
+fn upload(updates: &ButtonUpdates, flash: &NorFlash, version: [u8; 2]) {
+    let bytes = Image::new(version, PAGES, true).package().concat();
+    for (part, chunk) in bytes.chunks(PACKAGE_PART_BYTES).enumerate() {
+        updates.package.put_part(part, chunk).expect("a part");
+    }
+    updates.package.seal(bytes.len(), flash.crc32(0, &bytes)).expect("a good package");
+}
+
+fn key(text: &str) -> FixedText32 {
+    fixed_text_32(text)
+}
+
+impl Controller {
+    fn publish(&self, correlation: u64, payload: impl Into<BusCommandPayload>) {
+        let envelope = dali2rust_contracts::bus::command_envelope(0, correlation, 0, Some(Origin::Api), payload);
+        assert_eq!(self.publisher.try_publish(BusChannel::Commands, BusFrame::command(envelope)), PublishResult::Queued);
+    }
+
+    fn begin(&self) {
+        let command = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1 << BUTTON, operation_key: key(KEY) };
+        self.publish(UPDATE, command);
+        assert_eq!(self.signal(UPDATE), (OperationWorkerSignal::WorkerStarted, None));
+    }
+
+    fn cancel(&self, operation: &str) -> Option<String> {
+        self.publish(CANCEL, OperationCancelCommand { operation_key: key(operation) });
+        let answer = recv_confirmation_for(&self.confirmations, CANCEL, BUDGET);
+        let cause = answer.confirmation.error.as_ref().map(|error| error.message.as_str().to_owned());
+        assert_eq!(cause.is_none(), answer.status == DeliveryStatus::Ok);
+        cause
+    }
+
+    fn signal(&self, workflow: u64) -> (OperationWorkerSignal, Option<String>) {
+        let ours = |event: &BusEventPayload| {
+            matches!(event, BusEventPayload::OperationWorkerSignalEvent(signal) if signal.workflow_correlation_id == workflow)
+        };
+        let event = recv_event_matching(&self.events, BUDGET, ours);
+        let BusEventPayload::OperationWorkerSignalEvent(signal) = &event.payload else { unreachable!() };
+        (signal.signal, signal.error.as_ref().map(|error| error.message.as_str().to_owned()))
+    }
+
+    fn record(&self) -> UpdateRecord {
+        self.shared.progress().expect("an update").record
+    }
+
+    fn wait_for(&self, reached: impl Fn(&UpdateRecord) -> bool) {
+        let there = || self.shared.progress().is_some_and(|progress| reached(&progress.record));
+        assert!(try_wait_until(there, BUDGET), "{:?}", self.record());
+    }
+
+    fn sent_all_but(&self, blocks: u32) {
+        let sent = || self.shared.progress().is_some_and(|progress| progress.pace.blocks_left == blocks);
+        assert!(try_wait_until(sent, BUDGET), "{:?}", self.record());
+    }
+
+    fn cut_off(self) {
+        drop(self.host);
+        self.updates.join().expect("the worker ends with its bus");
+        self.gate.open();
+    }
+}
+
+#[test]
+fn an_update_goes_through_the_bus_and_ends_with_the_verdict_of_the_second_read() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(110));
+    controller.begin();
+    controller.sent_all_but(141);
+    assert!(controller.shared.hold().engaged(), "the lamps are not polled during the transfer");
+    controller.gate.open();
+    controller.wait_for(|record| record.phase == Phase::Trying);
+    assert_eq!(controller.record().buttons[0].state, ButtonState::Trying);
+    assert!(!controller.shared.hold().engaged(), "the bus is free again");
+    board.clock.skip(TRIAL);
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerSucceeded, None));
+    let ended = controller.record();
+    assert_eq!((ended.phase, ended.buttons[0].state, ended.buttons[0].from_version), (Phase::Completed, ButtonState::Updated, Some([1, 0])));
+}
+
+#[test]
+fn the_progress_is_told_by_the_percent_and_not_by_the_block() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    controller.begin();
+    controller.wait_for(|record| record.phase == Phase::Trying);
+    let told = controller.events.try_iter().filter(|frame| {
+        matches!(frame, BusFrame::Event(event) if matches!(event.payload, BusEventPayload::ButtonFirmwareChangedEvent(_)))
+    });
+    assert!((80..=110).contains(&told.count()));
+}
+
+#[test]
+fn a_controller_restarted_in_the_middle_goes_on_under_the_same_operation() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(110));
+    controller.begin();
+    controller.sent_all_but(141);
+    controller.cut_off();
+    let restarted = board.start_parked_at(Some(97));
+    assert_eq!(restarted.record().next_block, 97, "three checkpoints of 32 blocks");
+    assert!(restarted.shared.hold().engaged(), "the hold is there before any request");
+    let begin = recv_command_matching(&restarted.commands, BUDGET, |command| matches!(command, BusCommandPayload::OperationBeginCommand(_)));
+    let BusCommandPayload::OperationBeginCommand(operation) = &begin.payload else { unreachable!() };
+    assert_eq!(operation.operation_key.as_str(), KEY);
+    restarted.gate.open();
+    restarted.wait_for(|record| record.phase == Phase::Trying);
+    board.clock.skip(TRIAL);
+    let workflow = begin.meta.correlation_id;
+    assert_eq!(restarted.signal(workflow).0, OperationWorkerSignal::WorkerStarted);
+    assert_eq!(restarted.signal(workflow), (OperationWorkerSignal::WorkerSucceeded, None));
+}
+
+#[test]
+fn a_restart_without_the_package_of_the_update_ends_it_and_lets_the_buttons_go() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(110));
+    controller.begin();
+    controller.sent_all_but(141);
+    let shared = Arc::clone(&controller.shared);
+    controller.cut_off();
+    shared.package.delete().expect("deleted");
+    let restarted = board.start();
+    restarted.wait_for(|record| record.phase == Phase::Interrupted);
+    assert!(!restarted.shared.hold().engaged());
+    board.clock.skip(LEFT_SESSION_RETRY);
+    restarted.wait_for(|record| !record.session_left_open);
+    restarted.cut_off();
+    assert!(!board.start().record().session_left_open, "that is remembered too");
+}
+
+#[test]
+fn a_cancel_is_answered_at_once_and_ends_the_operation_as_cancelled() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(20));
+    assert_eq!(controller.cancel(KEY).as_deref(), Some("no_such_update"));
+    controller.begin();
+    controller.sent_all_but(231);
+    assert_eq!(controller.cancel("btn-fw-0-8").as_deref(), Some("no_such_update"));
+    assert_eq!(controller.cancel(KEY), None);
+    controller.gate.open();
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerCancelled, None));
+    assert_eq!((controller.record().phase, controller.shared.hold().engaged()), (Phase::Cancelled, false));
+}
+
+#[test]
+fn an_update_past_its_transfer_is_not_cancelled() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    controller.begin();
+    controller.wait_for(|record| record.phase == Phase::Trying);
+    assert_eq!(controller.cancel(KEY).as_deref(), Some("too_late_to_cancel"));
+    board.clock.skip(TRIAL);
+    assert_eq!(controller.signal(UPDATE).0, OperationWorkerSignal::WorkerSucceeded);
+}
+
+#[test]
+fn the_package_and_a_second_update_wait_for_the_running_one() {
+    let board = Board::holding(NEW);
+    let controller = board.start_parked_at(Some(20));
+    controller.begin();
+    let refused = (OperationWorkerSignal::WorkerFailed, Some("update_in_progress".to_owned()));
+    for (workflow, action) in [(PACKAGE, ButtonPackageAction::Delete), (PACKAGE + 1, ButtonPackageAction::Store)] {
+        controller.publish(workflow, ButtonFirmwarePackageCommand { action });
+        assert_eq!(controller.signal(workflow), refused);
+    }
+    let second = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1, operation_key: key("btn-fw-0-9") };
+    controller.publish(UPDATE + 1, second);
+    assert_eq!(controller.signal(UPDATE + 1), refused);
+    assert_eq!(controller.shared.package.info().map(|info| info.version), Some(NEW));
+    controller.gate.open();
+}
+
+#[test]
+fn a_checked_upload_is_stored_and_deleted_on_command() {
+    let board = Board::new();
+    let controller = board.start();
+    controller.publish(PACKAGE, ButtonFirmwarePackageCommand { action: ButtonPackageAction::Store });
+    assert_eq!(controller.signal(PACKAGE).0, OperationWorkerSignal::WorkerFailed, "nothing was uploaded");
+    controller.begin_without_a_package();
+    upload(&controller.shared, &board.flash, NEW);
+    controller.publish(PACKAGE + 1, ButtonFirmwarePackageCommand { action: ButtonPackageAction::Store });
+    assert_eq!(controller.signal(PACKAGE + 1), (OperationWorkerSignal::WorkerSucceeded, None));
+    assert_eq!(controller.shared.package.info().map(|info| info.version), Some(NEW));
+    controller.publish(PACKAGE + 2, ButtonFirmwarePackageCommand { action: ButtonPackageAction::Delete });
+    assert_eq!(controller.signal(PACKAGE + 2), (OperationWorkerSignal::WorkerSucceeded, None));
+    assert_eq!(controller.shared.package.info(), None);
+}
+
+impl Controller {
+    fn begin_without_a_package(&self) {
+        let command = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1 << BUTTON, operation_key: key(KEY) };
+        self.publish(UPDATE, command);
+        assert_eq!(self.signal(UPDATE), (OperationWorkerSignal::WorkerFailed, Some("no_package".to_owned())));
+    }
+}

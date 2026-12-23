@@ -605,6 +605,26 @@ impl<S: Sender<BusFrame>, R> BusRegistrar<S, R> {
         (rx, index)
     }
 
+    pub fn subscribe_all_kinds_named(
+        &mut self,
+        inbox_capacity: usize,
+        cmd_handled: &'static [&'static str],
+        ev_handled: &'static [&'static str],
+        name: &'static str,
+    ) -> R
+    where
+        S: Clone,
+    {
+        let (tx, rx) = (self.make_channel)(inbox_capacity);
+        self.cmd_subs.push(tx.clone());
+        self.cmd_handled.push(cmd_handled);
+        self.conf_subs.push(tx.clone());
+        self.ev_subs.push(tx);
+        self.ev_handled.push(ev_handled);
+        self.ev_names.push(name);
+        rx
+    }
+
     pub fn subscribe_commands_and_events_named(
         &mut self,
         inbox_capacity: usize,

@@ -7,6 +7,7 @@ pub struct BusStackRuntime {
     pub(crate) event_publisher: BusPublisher,
     pub(crate) _worker: std::thread::JoinHandle<()>,
     registry_worker: Option<std::thread::JoinHandle<()>>,
+    button_update: Option<std::thread::JoinHandle<()>>,
     pub(crate) _bridge: std::thread::JoinHandle<()>,
     pub(crate) _display: std::thread::JoinHandle<()>,
     pub(crate) _operation_tracker_worker: std::thread::JoinHandle<()>,
@@ -31,6 +32,7 @@ impl BusStackRuntime {
             event_publisher,
             _worker: workers.dali,
             registry_worker: Some(workers.registry),
+            button_update: workers.button_update,
             _bridge: workers.confirmation_bridge,
             _display: workers.display,
             _operation_tracker_worker: workers.operation_tracker_worker,
@@ -59,8 +61,8 @@ impl BusStackRuntime {
 impl Drop for BusStackRuntime {
     fn drop(&mut self) {
         drop(self.host.take());
-        if let Some(registry) = self.registry_worker.take() {
-            let _ = registry.join();
+        for writer in [self.registry_worker.take(), self.button_update.take()].into_iter().flatten() {
+            let _ = writer.join();
         }
     }
 }

@@ -451,6 +451,23 @@ pub const COMMISSIONING_OPERATION_TYPES: [OperationType; 3] = [
 ];
 
 const COMMISSIONING_ACTIVE: &str = "commissioning_active";
+const BUTTON_UPDATE_ACTIVE: &str = "button_update_active";
+const DISCOVERY_ACTIVE: &str = "discovery_active";
+
+pub fn reject_if_button_update_active(operations: &dyn OperationReadPort, adapter_id: u8) -> Result<(), HttpResponse> {
+    if operations.has_active_operation(OperationType::ButtonFirmwareUpdate, adapter_id) {
+        return Err(json_err_with_message(409, "conflict", BUTTON_UPDATE_ACTIVE));
+    }
+    Ok(())
+}
+
+pub fn reject_if_bus_job_active(operations: &dyn OperationReadPort, adapter_id: u8) -> Result<(), HttpResponse> {
+    reject_if_commissioning_active(operations, adapter_id)?;
+    if operations.has_active_operation(OperationType::Discovery, adapter_id) {
+        return Err(json_err_with_message(409, "conflict", DISCOVERY_ACTIVE));
+    }
+    Ok(())
+}
 
 pub fn reject_if_commissioning_active(
     operations: &dyn OperationReadPort,
@@ -462,7 +479,7 @@ pub fn reject_if_commissioning_active(
     {
         return Err(json_err_with_message(409, "conflict", COMMISSIONING_ACTIVE));
     }
-    Ok(())
+    reject_if_button_update_active(operations, adapter_id)
 }
 
 pub fn reject_if_apply_active(

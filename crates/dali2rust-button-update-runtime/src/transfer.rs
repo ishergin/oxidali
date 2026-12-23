@@ -28,7 +28,7 @@ pub trait UpdateLink {
     fn answers(&mut self, short_address: u8) -> Result<bool, Passive>;
     fn version(&mut self, short_address: u8) -> Result<Option<Version>, Passive>;
     fn now_ms(&self) -> u32;
-    fn wait(&mut self, ms: u32);
+    fn wait(&mut self, ms: u32) -> Result<(), Passive>;
     fn is_cancelled(&self) -> bool;
     fn keep(&mut self, record: &UpdateRecord);
     fn show(&mut self, record: &UpdateRecord, pace: Pace);
@@ -201,7 +201,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     }
 
     fn pause(&mut self, ms: u32) -> Result<(), Stop> {
-        self.link.wait(ms);
+        self.link.wait(ms)?;
         if self.link.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) }
     }
 
@@ -211,7 +211,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
             if answer.is_some() {
                 return Ok(answer);
             }
-            self.link.wait(STEP_RETRY_MS);
+            self.link.wait(STEP_RETRY_MS)?;
         }
         Ok(None)
     }

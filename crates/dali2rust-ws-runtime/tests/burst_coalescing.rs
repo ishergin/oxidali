@@ -1,6 +1,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use dali2rust_views::http::button_firmware_state::{
+    ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, UploadRefusal,
+};
 use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
 use dali2rust_views::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
 use dali2rust_views::http::cluster_inputs_state::{
@@ -141,6 +144,30 @@ impl ClusterInputsHttpState for NullCluster {
     }
 }
 
+struct NoButtonFirmware;
+
+impl ButtonFirmwareHttpState for NoButtonFirmware {
+    fn button_firmware(&self) -> ButtonFirmwareDto {
+        ButtonFirmwareDto { package: None, update: None }
+    }
+
+    fn is_updating(&self) -> bool {
+        false
+    }
+
+    fn candidates(&self) -> Vec<ButtonCandidateDto> {
+        Vec::new()
+    }
+
+    fn put_part(&self, _part: usize, _bytes: &[u8]) -> Result<(), UploadRefusal> {
+        Err(UploadRefusal::Damaged("no_such_part"))
+    }
+
+    fn check_upload(&self, _size_bytes: usize, _crc32: u32) -> Result<ButtonPackageDto, UploadRefusal> {
+        Err(UploadRefusal::Unfinished("parts_missing"))
+    }
+}
+
 impl ClusterStatusHttpState for NullCluster {
     fn own(&self) -> ClusterOwnDto {
         ClusterOwnDto {
@@ -239,7 +266,7 @@ fn spawn_harness() -> Harness {
 
 fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<String>>>) -> Box<dyn WsSink>) -> Harness {
     let (_host, publisher, (ev_rx, index)) = BusHost::spawn(BusConfig::default(), |reg| {
-        reg.subscribe_events_indexed(128, dali2rust_views::ws::WS_PROJECTED_EVENTS)
+        reg.subscribe_events_indexed(128, dali2rust_views::ws::WS_SUBSCRIBED_EVENTS)
     });
     let (tap, tap_rx) = SnifferTap::new(8);
     let counters = Arc::new(WsCounters::default());
@@ -258,6 +285,7 @@ fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<Strin
             cluster_info: Arc::new(NullCluster),
             cluster_lamps: Arc::new(NullCluster),
             cluster_inputs: Arc::new(NullCluster),
+            button_firmware: Arc::new(NoButtonFirmware),
         },
         Arc::new(|| 0),
     );
@@ -418,6 +446,19 @@ fn a_dual_channel_subscriber_still_gets_both_views_of_the_survivor() {
 const BUTTON_PRESSED: u16 = 1;
 const BUTTON_RELEASED: u16 = 0;
 const PRESS_PAIRS: usize = 3;
+
+#[test]
+fn a_change_of_the_button_firmware_mirrors_the_resource_to_the_operations_channel() {
+    let h = spawn_harness();
+    h.hub.handle_client_text(h.client_id, r#"{"op":"subscribe","channels":["operations"]}"#);
+    let changed = dali2rust_contracts::msg::ButtonFirmwareChangedEvent { registry_adapter_id: 0 };
+    let event = dali2rust_contracts::bus::event_envelope(0, 1, 0, None, changed);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, BusFrame::event(event)), PublishResult::Queued);
+    let mirrored = || h.frames.lock().expect("frames").iter().find(|frame| frame.contains("\"ButtonFirmware\"")).cloned();
+    wait_until(|| mirrored().is_some(), Duration::from_secs(3));
+    let frame = mirrored().expect("mirrored");
+    assert!(frame.contains(r#""payload":{"package":null,"update":null}"#), "{frame}");
+}
 
 #[test]
 fn a_neighbour_s_presses_reach_the_client_one_frame_each_in_order() {

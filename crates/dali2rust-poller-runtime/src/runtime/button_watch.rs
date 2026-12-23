@@ -282,7 +282,7 @@ fn pause_of(deps: &PollerWiring, adapter_id: u8, adapter_enabled: bool) -> Optio
     } else if deps.role.quiescent_remaining_ms().is_some() {
         Some(ButtonPause::QuiescentMode)
     } else {
-        (deps.hold.engaged() || BUS_JOBS.iter().any(busy)).then_some(ButtonPause::BusJob)
+        (deps.is_held() || BUS_JOBS.iter().any(busy)).then_some(ButtonPause::BusJob)
     }
 }
 

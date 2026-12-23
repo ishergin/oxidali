@@ -250,10 +250,11 @@ impl UpdateLink for Bus {
         self.now
     }
 
-    fn wait(&mut self, ms: u32) {
+    fn wait(&mut self, ms: u32) -> Result<(), Passive> {
         self.now += ms;
         self.passive &= self.active_at.is_none_or(|at| self.now < at);
         self.bring_back();
+        Ok(())
     }
 
     fn is_cancelled(&self) -> bool {
@@ -270,7 +271,7 @@ impl UpdateLink for Bus {
 }
 
 fn begun() -> UpdateRecord {
-    let button = |short_address| ButtonProgress { short_address, from_version: OLD, state: ButtonState::Waiting };
+    let button = |short_address| ButtonProgress { short_address, from_version: None, state: ButtonState::Waiting };
     UpdateRecord {
         operation_key: "btn-fw-0-1".into(),
         adapter_id: 0,
@@ -304,6 +305,7 @@ fn a_package_crosses_once_and_both_buttons_run_the_new_image() {
     assert_eq!(bus.blocks, each_block_once());
     assert_eq!((bus.installed(0), bus.installed(1)), (Some(NEW), Some(NEW)));
     assert!(!ended.session_left_open && !bus.sent.contains(&CANCEL));
+    assert!(ended.buttons.iter().all(|button| button.from_version == Some(OLD)));
 }
 
 #[test]
@@ -551,8 +553,8 @@ impl UpdateLink for Silenced<'_> {
         self.bus.now_ms()
     }
 
-    fn wait(&mut self, ms: u32) {
-        self.bus.wait(ms);
+    fn wait(&mut self, ms: u32) -> Result<(), Passive> {
+        self.bus.wait(ms)
     }
 
     fn is_cancelled(&self) -> bool {

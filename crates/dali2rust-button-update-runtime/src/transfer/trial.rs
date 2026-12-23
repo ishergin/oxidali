@@ -17,7 +17,7 @@ impl<L: UpdateLink> Transfer<'_, L> {
         }
         let begun = self.link.now_ms();
         while self.any(|state| state == ButtonState::Ready) && elapsed(self.link.now_ms(), begun) < RESTART_MS {
-            self.link.wait(RESTART_POLL_MS);
+            self.link.wait(RESTART_POLL_MS)?;
             self.meet_the_restarted()?;
         }
         self.judge_the_silent()?;
@@ -74,10 +74,9 @@ impl<L: UpdateLink> Transfer<'_, L> {
         let begun = self.link.now_ms();
         while self.any(|state| state == ButtonState::Trying) {
             let waited = elapsed(self.link.now_ms(), begun);
-            if waited >= TRIAL_MS {
+            if waited >= TRIAL_MS || self.link.wait(TRIAL_MS - waited).is_err() {
                 break;
             }
-            self.link.wait(TRIAL_MS - waited);
         }
     }
 
@@ -86,8 +85,8 @@ impl<L: UpdateLink> Transfer<'_, L> {
             match self.link.version(short_address) {
                 Ok(Some(version)) if version == self.record.version => return ButtonState::Updated,
                 Ok(Some(_)) => return ButtonState::WentBack,
-                Ok(None) => self.link.wait(VERDICT_RETRY_MS),
-                Err(Passive) => return ButtonState::Interrupted,
+                Ok(None) if self.link.wait(VERDICT_RETRY_MS).is_ok() => {}
+                Ok(None) | Err(Passive) => return ButtonState::Interrupted,
             }
         }
         ButtonState::NoAnswer

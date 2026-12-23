@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use crate::runtime::coalesce::BurstCoalescer;
 use dali2rust_views::ws::{
-    cluster_info_frame, cluster_inputs_frame, cluster_lamps_frame, cluster_status_frame, diagnostics_snapshot_frame, event_channels, health_snapshot_frame,
+    button_firmware_frame, cluster_info_frame, cluster_inputs_frame, cluster_lamps_frame, cluster_status_frame, diagnostics_snapshot_frame, event_channels, health_snapshot_frame,
     log_batch_frame, log_batch_prefix, project_event_where, sniffer_batch_frame,
     stats_snapshot_frame, Channel, SnifferDecoderState,
 };
+use dali2rust_views::http::button_firmware_state::ButtonFirmwareHttpState;
 use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
 use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState;
@@ -56,17 +57,19 @@ pub struct WsWorkerPorts {
     pub cluster_info: Arc<dyn ClusterInfoHttpState>,
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
     pub cluster_inputs: Arc<dyn ClusterInputsHttpState>,
+    pub button_firmware: Arc<dyn ButtonFirmwareHttpState>,
 }
 
 #[derive(Clone, Copy, Default)]
-struct ClusterMoved {
+struct PortsMoved {
     status: bool,
     info: bool,
     lamps: bool,
     inputs: bool,
+    button_firmware: bool,
 }
 
-impl ClusterMoved {
+impl PortsMoved {
     const fn with(self, subject: ClusterSubject) -> Self {
         match subject {
             ClusterSubject::Status => Self { status: true, ..self },
@@ -246,7 +249,7 @@ fn drain_events(
     burst: &mut BurstCoalescer,
     (ports, now_ms): (&WsWorkerPorts, u64),
 ) {
-    let mut moved = push_event(burst, first, ClusterMoved::default());
+    let mut moved = push_event(burst, first, PortsMoved::default());
     while let Ok(frame) = ev_rx.try_recv() {
         moved = push_event(burst, frame, moved);
     }
@@ -260,9 +263,17 @@ fn drain_events(
     burst.release_burst();
     WORKER_STACK.note("events");
     broadcast_cluster(hub, ports, moved, now_ms);
+    broadcast_button_firmware(hub, ports, moved, now_ms);
 }
 
-fn broadcast_cluster(hub: &WsHub, ports: &WsWorkerPorts, moved: ClusterMoved, now_ms: u64) {
+fn broadcast_button_firmware(hub: &WsHub, ports: &WsWorkerPorts, moved: PortsMoved, now_ms: u64) {
+    if moved.button_firmware && hub.any_subscriber(Channel::Operations) {
+        hub.broadcast(Channel::Operations, &button_firmware_frame(ports.button_firmware.as_ref(), now_ms));
+        WORKER_STACK.note("button firmware");
+    }
+}
+
+fn broadcast_cluster(hub: &WsHub, ports: &WsWorkerPorts, moved: PortsMoved, now_ms: u64) {
     if !hub.any_subscriber(Channel::Cluster) {
         return;
     }
@@ -281,15 +292,18 @@ fn broadcast_cluster(hub: &WsHub, ports: &WsWorkerPorts, moved: ClusterMoved, no
     WORKER_STACK.note("cluster");
 }
 
-fn push_event(burst: &mut BurstCoalescer, frame: BusFrame, moved: ClusterMoved) -> ClusterMoved {
+fn push_event(burst: &mut BurstCoalescer, frame: BusFrame, moved: PortsMoved) -> PortsMoved {
     let BusFrame::Event(envelope) = frame else {
         return moved;
     };
-    if let BusEventPayload::ClusterStateChangedEvent(changed) = &envelope.payload {
-        return moved.with(changed.subject);
+    match &envelope.payload {
+        BusEventPayload::ClusterStateChangedEvent(changed) => moved.with(changed.subject),
+        BusEventPayload::ButtonFirmwareChangedEvent(_) => PortsMoved { button_firmware: true, ..moved },
+        _ => {
+            crate::runtime::coalesce::push_envelope(burst, envelope);
+            moved
+        }
     }
-    crate::runtime::coalesce::push_envelope(burst, envelope);
-    moved
 }
 
 fn fan_out_envelope(hub: &WsHub, envelope: &dali2rust_contracts::msg::EventEnvelope, now_ms: u64) {

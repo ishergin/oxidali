@@ -267,6 +267,7 @@ fn spawn_harness_configured(
             role: Arc::clone(&role) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
             interactive: Arc::clone(&interactive),
             hold: Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
+            transfer: Arc::default(),
             config,
         },
     );

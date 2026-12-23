@@ -25,7 +25,7 @@ pub use bus::{
 };
 pub use button_watch::{RunningOperation, WatchedButtons};
 pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
-pub use clock::{AdvancingClock, SettableClock, StoppedClock};
+pub use clock::{AdvancingClock, SettableClock, SkippingClock, StoppedClock};
 pub use cluster::{ClusterHub, ClusterHubBinder, HeldSend, HubDatagram, HubEnd};
 pub use fs::{temp_fs, InMemoryFileSystemHal, temp_slice_store, write_slice};
 pub use ingress_hold::{

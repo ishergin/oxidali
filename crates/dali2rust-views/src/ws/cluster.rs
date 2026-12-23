@@ -16,7 +16,7 @@ pub const CLUSTER_INPUTS_FRAME_CEILING_BYTES: usize = 768;
 
 const CLUSTER_FRAME_FIRST_RESERVE_BYTES: usize = 1_024;
 
-pub const WS_PORT_EVENTS: &[&str] = &["ClusterStateChangedEvent"];
+pub const WS_PORT_EVENTS: &[&str] = &["ClusterStateChangedEvent", "ButtonFirmwareChangedEvent"];
 
 pub const WS_SUBSCRIBED_EVENTS: &[&str] =
     &joined::<{ WS_PROJECTED_EVENTS.len() + WS_PORT_EVENTS.len() }>(WS_PROJECTED_EVENTS, WS_PORT_EVENTS);

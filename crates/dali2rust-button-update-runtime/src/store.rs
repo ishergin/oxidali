@@ -95,10 +95,6 @@ impl PackageStore {
         store
     }
 
-    pub(crate) fn flash(&self) -> &Arc<dyn RawFlash> {
-        &self.flash
-    }
-
     #[must_use]
     pub fn info(&self) -> Option<PackageInfo> {
         *self.stored.read().unwrap_or_else(PoisonError::into_inner)

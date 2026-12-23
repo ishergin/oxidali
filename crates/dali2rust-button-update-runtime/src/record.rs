@@ -100,7 +100,7 @@ impl Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ButtonProgress {
     pub short_address: u8,
-    pub from_version: Version,
+    pub from_version: Option<Version>,
     pub state: ButtonState,
 }
 
@@ -115,6 +115,15 @@ pub struct UpdateRecord {
     pub phase: Phase,
     pub session_left_open: bool,
     pub buttons: Vec<ButtonProgress>,
+}
+
+impl UpdateRecord {
+    pub(crate) fn interrupt(&mut self) {
+        let open = self.buttons.iter_mut().filter(|button| button.state.is_open());
+        open.for_each(|button| button.state = ButtonState::Interrupted);
+        self.phase = Phase::Interrupted;
+        self.session_left_open = true;
+    }
 }
 
 pub struct Journal {
@@ -196,7 +205,7 @@ mod tests {
     const WRITES_PAST_BOTH_SECTORS: u32 = 3 * SLOTS + 1;
 
     fn record(next_block: u32) -> UpdateRecord {
-        let button = |short_address| ButtonProgress { short_address, from_version: [255; 2], state: ButtonState::Interrupted };
+        let button = |short_address| ButtonProgress { short_address, from_version: Some([255; 2]), state: ButtonState::Interrupted };
         UpdateRecord {
             operation_key: "k".repeat(32),
             adapter_id: u8::MAX,

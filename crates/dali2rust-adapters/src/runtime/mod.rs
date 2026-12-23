@@ -1,6 +1,7 @@
 mod app_router;
 pub mod time_settings;
 mod bus_host;
+mod button_firmware_bridge;
 pub use bus_host::NAMED_EVENT_SUBSCRIBERS;
 mod display_source;
 mod bus_stack;
@@ -13,6 +14,9 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_api::http::handlers::static_assets::StaticAsset;
 use dali2rust_api::http::router::Router;
+use self::button_firmware_bridge::ButtonFirmwareBridge;
+use dali2rust_button_update_runtime::shared::ButtonUpdates;
+use dali2rust_button_update_runtime::worker::ButtonUpdateSeams;
 use dali2rust_bus::{BusConfig, BusId, BusPublisher};
 pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
@@ -59,7 +63,14 @@ pub struct StackOptions {
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub mqtt_client: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     pub firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
+    pub button_firmware: ButtonFirmwareOptions,
     pub cluster: ClusterComposition,
+}
+
+#[derive(Clone, Default)]
+pub struct ButtonFirmwareOptions {
+    pub flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
+    pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
 }
 
 impl Default for StackOptions {
@@ -78,6 +89,7 @@ impl Default for StackOptions {
             poller_config: dali2rust_poller_runtime::PollerConfig::default(),
             mqtt_client: None,
             firmware_update: None,
+            button_firmware: ButtonFirmwareOptions::default(),
             cluster: ClusterComposition::default(),
         }
     }
@@ -88,6 +100,7 @@ struct PostBootOptions {
     gauges: http_bridges::PlatformGauges,
     web_assets: &'static [StaticAsset],
     firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
+    button_clock: Arc<dyn dali2rust_platform::clock::Clock>,
     cluster: ClusterComposition,
 }
 
@@ -115,6 +128,7 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         mqtt_client,
         firmware_update,
+        button_firmware,
         cluster,
     } = options;
     let args = BootArgs {
@@ -128,9 +142,11 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         controller_hardware_id: network_link.as_ref().and_then(|l| l.hardware_address()),
         mqtt_client,
+        button_flash: button_firmware.flash,
     };
+    let button_clock = button_firmware.clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
     let gauges = http_bridges::PlatformGauges { heap: heap_stats, link: network_link };
-    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, cluster })
+    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, button_clock, cluster })
 }
 
 pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
@@ -254,6 +270,7 @@ fn boot_read_models(
             as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         transitions,
         ota: booted.ota.clone(),
+        button_updates: Arc::clone(&booted.button_updates),
         firmware_port: rest.firmware_update.as_ref().map(|p| Arc::clone(&p.port)),
         cluster,
         relay: (booted.bus_id, rest.cluster.relay.clone()),
@@ -297,6 +314,7 @@ fn worker_inputs(
         rules: rules_worker_deps(booted, cluster),
         correlation: Arc::clone(&booted.scheduling.poller.correlation),
         ota: ota_worker_deps(rest, booted),
+        button_update: button_update_seams(rest, booted),
         persisted: Arc::clone(&booted.persisted),
         bus_unit_identity: booted.bus_unit_identity,
         cluster_presence: Arc::clone(&cluster.presence) as _,
@@ -371,6 +389,7 @@ struct BootedStack {
     mqtt: Mutex<Option<workers::MqttWorkerDeps>>,
     mqtt_counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
     ota: OtaShared,
+    button_updates: Arc<ButtonUpdates>,
     persisted: Arc<PersistedConfigMark>,
     bus_unit_identity: dali2rust_platform::bus_unit::BusUnitIdentity,
 }
@@ -387,6 +406,15 @@ impl Default for OtaShared {
             state: Arc::new(dali2rust_ota_runtime::OtaState::default()),
             hold: Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
         }
+    }
+}
+
+fn button_update_seams(rest: &PostBootOptions, booted: &BootedStack) -> ButtonUpdateSeams {
+    ButtonUpdateSeams {
+        bus_id: booted.bus_id,
+        correlation: Arc::clone(&booted.dispatch.correlation),
+        clock: Arc::clone(&rest.button_clock),
+        shared: Arc::clone(&booted.button_updates),
     }
 }
 
@@ -430,6 +458,7 @@ fn spawn_websocket_worker(
             cluster_info: Arc::clone(&read_models.cluster_info),
             cluster_lamps: Arc::clone(&read_models.cluster_lamps),
             cluster_inputs: Arc::clone(&read_models.cluster_inputs),
+            button_firmware: Arc::clone(&read_models.button_firmware),
         },
         Arc::new(dali2rust_platform::dali::wall_clock_millis),
     )
@@ -464,6 +493,7 @@ struct BootArgs {
     poller_config: dali2rust_poller_runtime::PollerConfig,
     controller_hardware_id: Option<[u8; 6]>,
     mqtt_client: Option<dali2rust_platform::mqtt::MqttClientBundle>,
+    button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
 }
 
 fn boot_mqtt(
@@ -499,13 +529,14 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         args.mqtt_client, args.adapter_count, args.version, &registry, &bus, &dispatch, &rules_store,
     );
     let ota = OtaShared::default();
+    let button_updates = Arc::new(ButtonUpdates::open(args.button_flash));
     let scheduling = resolve_scheduling_deps(
         &registry.deps.store,
         &dispatch.correlation,
         clock_wiring,
         args.hcl_config,
         args.poller_config,
-        &ota.hold,
+        (&ota.hold, button_updates.hold()),
     );
     Box::new(BootedStack {
         bus_id: args.bus_id,
@@ -522,6 +553,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         mqtt: Mutex::new(mqtt),
         mqtt_counters: Arc::new(dali2rust_mqtt_runtime::MqttCounters::default()),
         ota,
+        button_updates,
         persisted,
         bus_unit_identity: controller_identity(args.version, args.controller_hardware_id),
     })
@@ -598,17 +630,20 @@ struct SchedulingDeps {
     persist_timezone: dali2rust_api::http::handlers::time::TimezonePersist,
 }
 
+type MaintenanceHolds<'a> =
+    (&'a Arc<dali2rust_platform::firmware::MaintenanceHold>, &'a Arc<dali2rust_platform::firmware::MaintenanceHold>);
+
 fn resolve_scheduling_deps(
     store: &Arc<RegistryStore>,
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
     clock_wiring: ClockWiring,
     hcl_config: dali2rust_hcl_runtime::HclConfig,
     poller_config: dali2rust_poller_runtime::PollerConfig,
-    hold: &Arc<dali2rust_platform::firmware::MaintenanceHold>,
+    (hold, transfer): MaintenanceHolds<'_>,
 ) -> SchedulingDeps {
     let (wall_clock, persist_timezone) = clock_wiring;
     let hcl = hcl_deps(store, &wall_clock, correlation, hcl_config, hold);
-    let poller = poller_deps(store, correlation, hold, poller_config);
+    let poller = poller_deps(store, correlation, (hold, transfer), poller_config);
     SchedulingDeps {
         hcl,
         poller,
@@ -654,7 +689,7 @@ fn hcl_deps(
 fn poller_deps(
     store: &Arc<RegistryStore>,
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
-    hold: &Arc<dali2rust_platform::firmware::MaintenanceHold>,
+    (hold, transfer): MaintenanceHolds<'_>,
     config: dali2rust_poller_runtime::PollerConfig,
 ) -> PollerWorkerDeps {
     PollerWorkerDeps {
@@ -663,6 +698,7 @@ fn poller_deps(
         correlation: Arc::clone(correlation),
         role: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         hold: Arc::clone(hold),
+        transfer: Arc::clone(transfer),
         config,
     }
 }
@@ -692,6 +728,7 @@ struct ReadModelArgs {
     dali_settings: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
     ota: OtaShared,
+    button_updates: Arc<ButtonUpdates>,
     firmware_port: Option<Arc<dyn dali2rust_platform::firmware::FirmwareUpdatePort>>,
     cluster: ClusterSeams,
     relay: (BusId, dali2rust_cluster_runtime::relay::RelayComposition),
@@ -731,6 +768,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         cluster_lamps,
         cluster_inputs,
         cluster_relay,
+        button_firmware: Arc::new(ButtonFirmwareBridge::new(args.button_updates, Arc::clone(&args.store))),
         firmware: Arc::new(http_bridges::FirmwareBridge::new(args.ota.state, args.firmware_port)),
         health: Arc::new(dali2rust_views::http::health_state::HealthView::new(
             dali2rust_domain::health::HealthService::new(uptime.clone(), args.version),
@@ -887,6 +925,7 @@ mod tests {
                 as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
             dali_settings: store as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
             transitions: Arc::default(),
+            button_updates: Arc::new(ButtonUpdates::open(None)),
             ota: OtaShared::default(),
             firmware_port: None,
             cluster: ClusterSeams::new(&ClusterComposition::default()),

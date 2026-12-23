@@ -3,6 +3,7 @@ pub mod adapters;
 pub mod common;
 pub mod controller;
 pub mod diagnostics;
+pub mod button_firmware;
 pub mod firmware;
 pub mod groups;
 pub mod hcl;

@@ -34,7 +34,7 @@ impl<L: UpdateLink> Transfer<'_, L> {
             return Ok(if first { ButtonState::Updated } else { ButtonState::Trying });
         }
         if first {
-            self.record.buttons[at].from_version = version.unwrap_or(button.from_version);
+            self.record.buttons[at].from_version = version;
         }
         let holds = self.holds_the_image(button.short_address, first)?;
         Ok(if holds { ButtonState::Ready } else { ButtonState::Left })

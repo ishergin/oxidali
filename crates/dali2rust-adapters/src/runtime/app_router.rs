@@ -55,6 +55,11 @@ use dali2rust_views::http::redundancy_state::RedundancyHttpState;
 use dali2rust_api::http::handlers::cluster_status::{ClusterNodeForgetHandler, ClusterStatusGetHandler};
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_api::http::handlers::button_firmware::{
+    ButtonFirmwareButtonsHandler, ButtonFirmwareGetHandler, ButtonPackageHandler, ButtonPackagePartHandler, ButtonUpdateHandler,
+};
+use dali2rust_api::http::handlers::operations::OperationCancelHandler;
+use dali2rust_views::http::button_firmware_state::ButtonFirmwareHttpState;
 use dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState;
 use dali2rust_api::http::handlers::cluster_commands::{ClusterCommandDeps, ClusterCommandHandler, ClusterCommandRoute};
 use dali2rust_api::http::handlers::cluster_info::{
@@ -123,6 +128,7 @@ pub(crate) struct ReadModelPorts {
     pub cluster_info: Arc<dyn ClusterInfoHttpState>,
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
     pub cluster_inputs: Arc<dyn ClusterInputsHttpState>,
+    pub button_firmware: Arc<dyn ButtonFirmwareHttpState>,
     pub cluster_relay: Arc<dyn dali2rust_domain::cluster_relay::ClusterRelayPort>,
     pub uptime: Uptime,
 }
@@ -323,14 +329,16 @@ pub(super) fn build_app_router(
     let presence = Arc::clone(&parts.read_models.cluster);
     let relay = relay_deps(bus, Arc::clone(&parts.read_models.cluster_relay), &op_read);
     let uptime = parts.read_models.uptime.clone();
+    let button_firmware = Arc::clone(&parts.read_models.button_firmware);
     let base = AppBuilder::new(Arc::clone(&parts.read_models.health))
         .with_role_port(Arc::clone(&registry.role_port));
     let builder = wire_read_models(base, parts.read_models, bus);
     let summary = parts.controller_summary;
     let builder = wire_controller_and_adapters(builder, parts.version, adapter_count, bus, registry, uptime, summary);
     let builder = wire_dali_command_handlers(builder, bus);
-    let builder = wire_operations(builder, &op_read);
-    let builder = wire_physical_devices(builder, adapter_count, bus, registry);
+    let builder = wire_operations(builder, bus, &op_read);
+    let builder = wire_button_firmware(builder, bus, &button_firmware, &op_read);
+    let builder = wire_physical_devices(builder, adapter_count, bus, registry, &op_read);
     let builder = wire_commissioning(builder, adapter_count, bus, registry, &op_read);
     let builder = wire_applies(builder, bus, registry, &op_read);
     let builder = wire_hcl(builder, bus, registry, &hcl_overrides, &op_read);
@@ -465,8 +473,17 @@ fn wire_dali_command_handlers(builder: AppBuilder, bus: &HttpBusDispatch) -> App
 }
 
 #[inline(never)]
-fn wire_operations(builder: AppBuilder, op_read: &Arc<dyn OperationReadPort>) -> AppBuilder {
+fn wire_operations(builder: AppBuilder, bus: &HttpBusDispatch, op_read: &Arc<dyn OperationReadPort>) -> AppBuilder {
+    let cancel = OperationCancelHandler::new(
+        bus.publisher.clone(),
+        Arc::clone(&bus.slots),
+        Arc::clone(&bus.correlation),
+        Arc::clone(op_read),
+        bus.bus_id,
+        bus.confirmation_timeout_ms,
+    );
     builder
+        .with_handler(RouteKey::OperationCancel, Box::new(cancel))
         .with_handler(RouteKey::OperationGet, read(op_read, OperationGetHandler::new))
         .with_handler(RouteKey::OperationsList, read(op_read, OperationsListHandler::new))
 }
@@ -513,6 +530,7 @@ fn wire_physical_devices(
     adapter_count: u8,
     bus: &HttpBusDispatch,
     registry: &RegistryHttpPorts,
+    op_read: &Arc<dyn OperationReadPort>,
 ) -> AppBuilder {
     let wall: Arc<dyn dali2rust_platform::clock::UnixTimeMs> =
         Arc::new(dali2rust_bsp::unix_clock::StdUnixTimeMs);
@@ -529,7 +547,7 @@ fn wire_physical_devices(
             RouteKey::PhysicalDeviceTargetState,
             target_state_with_wall(bus, &registry.physical_state, &wall, PhysicalDeviceTargetStateHandler::new),
         );
-    wire_physical_device_diagnostics(builder, adapter_count, bus, registry)
+    wire_physical_device_diagnostics(builder, adapter_count, bus, registry, op_read)
 }
 
 #[inline(never)]
@@ -611,6 +629,7 @@ fn wire_physical_device_diagnostics(
     adapter_count: u8,
     bus: &HttpBusDispatch,
     registry: &RegistryHttpPorts,
+    op_read: &Arc<dyn OperationReadPort>,
 ) -> AppBuilder {
     builder
         .with_handler(RouteKey::PhysicalDeviceWriteAttrs, Box::new(
@@ -634,6 +653,7 @@ fn wire_physical_device_diagnostics(
             Arc::clone(&bus.correlation),
             bus.bus_id,
             adapter_count,
+            Arc::clone(op_read),
         )))
         .with_handler(RouteKey::PhysicalDeviceAttributeReads, Box::new(
             PhysicalDeviceAttributeReadsHandler::new(
@@ -907,6 +927,32 @@ fn wire_firmware(
                 bus.bus_id,
             )),
         )
+}
+
+#[inline(never)]
+fn wire_button_firmware(
+    builder: AppBuilder,
+    bus: &HttpBusDispatch,
+    state: &Arc<dyn ButtonFirmwareHttpState>,
+    op_read: &Arc<dyn OperationReadPort>,
+) -> AppBuilder {
+    let package = || -> Box<dyn ApiHandler> {
+        Box::new(ButtonPackageHandler::new(bus.publisher.clone(), Arc::clone(&bus.correlation), bus.bus_id, Arc::clone(state)))
+    };
+    let update = ButtonUpdateHandler::new(
+        bus.publisher.clone(),
+        Arc::clone(&bus.correlation),
+        bus.bus_id,
+        Arc::clone(state),
+        Arc::clone(op_read),
+    );
+    builder
+        .with_handler(RouteKey::ButtonFirmware, read(state, ButtonFirmwareGetHandler::new))
+        .with_handler(RouteKey::ButtonFirmwareButtons, read(state, ButtonFirmwareButtonsHandler::new))
+        .with_handler(RouteKey::ButtonFirmwarePartPut, read(state, ButtonPackagePartHandler::new))
+        .with_handler(RouteKey::ButtonFirmwarePackagePost, package())
+        .with_handler(RouteKey::ButtonFirmwarePackageDelete, package())
+        .with_handler(RouteKey::ButtonFirmwareUpdates, Box::new(update))
 }
 
 #[inline(never)]
