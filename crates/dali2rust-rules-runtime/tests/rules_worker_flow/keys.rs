@@ -9,7 +9,7 @@ use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_test_support::fs::temp_slice_store;
 use dali2rust_test_support::recv_event_matching;
 
-use super::{
+use crate::{
     bound_lamp, empty_world, harness_spawn, input_observed, publish_bus_event, publish_document, recv_setpoint, recv_signal, EmptyWorld, Harness,
     EFFECT_LAMP, EVENT_DEADLINE, PUSH_BUTTON,
 };

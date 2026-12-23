@@ -19,10 +19,11 @@ use dali2rust_rules_runtime::runtime::persistence::{fnv1a32, RULES_MANIFEST_KEY}
 use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounters};
 use dali2rust_rules_model::action::ActionKind;
 
-#[path = "rules_worker_flow/keys.rs"]
-mod keys;
+mod rules_worker_flow {
+    pub mod keys;
+}
 
-use keys::HeldKeys;
+use rules_worker_flow::keys::HeldKeys;
 
 const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
