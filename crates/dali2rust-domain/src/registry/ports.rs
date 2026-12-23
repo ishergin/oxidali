@@ -212,6 +212,7 @@ pub trait RegistryReadPort: InputInstanceTypeReadPort {
     fn physical_device_identity(&self, adapter_id: u8, short_address: u8) -> IdentityRead;
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsCopy>;
     fn button_serial(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSerial>;
+    fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial>;
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool;
     fn known_input_short_addresses(&self, adapter_id: u8) -> u64;
     fn application_controller_on(&self, adapter_id: u8, short_address: u8) -> Option<bool>;

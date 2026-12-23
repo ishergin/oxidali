@@ -26,6 +26,7 @@ pub use cluster::{
     ClusterSubject, ClusterTakenRecord, ClusterTarget, ClusterTextField, GroupPresence,
 };
 pub use commands::{
+    ButtonReplacementIntentCommand,
     ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
@@ -162,7 +163,7 @@ pub use events::{
     Dali103ApplicationControlObservedEvent,
     ButtonPortModeChangedEvent, ButtonPresenceChangedEvent, ButtonWatchChangedEvent,
     Dali103ControllersGroupAnsweredEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent,
-    Dali103ButtonSettingsReadEvent, Dali103ButtonReplacedEvent, Dali103ButtonResetEvent, Dali103KeySavedEvent, KeyActionsChangedEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
+    Dali103ButtonSettingsReadEvent, Dali103ButtonReplaceAbandonedEvent, Dali103ButtonReplacedEvent, Dali103ButtonResetEvent, Dali103KeySavedEvent, KeyActionsChangedEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
     Dali103ManualConfigReadEvent,
     Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,

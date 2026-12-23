@@ -607,7 +607,7 @@ impl RegistryStore {
             return false;
         };
         g.retracted_inputs.insert(key, record.instance_views());
-        let button_forgotten = g.buttons.forget(key);
+        let button_forgotten = g.buttons.forget_with_its_replacement(key);
         let keys_forgotten = g.forget_key_actions(key);
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);

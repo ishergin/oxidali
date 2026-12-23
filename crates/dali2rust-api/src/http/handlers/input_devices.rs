@@ -5,7 +5,7 @@ use dali2rust_domain::registry::OperationReadPort;
 use dali2rust_contracts::msg::{
     ClusterPlacementEntity, ClusterPlacementUpdateCommand,
     Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
-    Dali103ButtonReplaceCommand, Dali103ButtonResetCommand, Dali103ButtonSettingsWriteCommand,
+    ButtonReplacementIntentCommand, Dali103ButtonReplaceCommand, Dali103ButtonResetCommand, Dali103ButtonSettingsWriteCommand,
     Dali103ManualConfigSetCommand, Dali103CommissionCommand,
     Dali103EventSetupCommand, Dali103IdentifyCommand, Dali103InstanceConfigureCommand,
     Dali103FeedbackConfigureCommand, Dali103ScanCommand, FeedbackPatchField,
@@ -560,10 +560,9 @@ impl InputDeviceActionHandler {
         if new_short_address > MAX_SHORT_ADDRESS || new_short_address == short_address {
             return Err(json_err(422, "invalid_value"));
         }
-        if self.state.button(adapter_id, new_short_address).is_none() {
-            return Err(json_err_with_message(409, "conflict", "replacement_not_a_button"));
-        }
         self.held_settings(adapter_id, short_address)?;
+        let intent = ButtonReplacementIntentCommand { registry_adapter_id: adapter_id, short_address, new_short_address };
+        self.publish_confirmed(vec![self.frame(intent)])?;
         let replace = Dali103ButtonReplaceCommand { registry_adapter_id: adapter_id, short_address, new_short_address };
         let (corr, semantic) = self.envelope(replace);
         let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);

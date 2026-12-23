@@ -437,6 +437,8 @@ const SUBJECT_SENTENCES: Record<string, string> = {
   button_settings_result_unknown: 'the button did not say whether it took the settings — save again',
   button_still_answers: 'the button at this address still answers — nothing was changed on the new one',
   replacement_not_a_button: 'the new device does not say it is a DB4B button',
+  replacement_not_stored: 'the controller could not write down what goes where, so nothing was changed — try again',
+  replacement_not_recorded: 'the replacement was called off before the new button moved — start it again',
   settings_not_read: 'the settings of the old button were never read, so there is nothing to carry over',
   button_reset_unproved: 'the button does not say that its factory settings are in force — reset again',
   button_replaced: 'another button answers at this address — its settings were not taken for the old one',

@@ -104,6 +104,10 @@ impl KeyActions {
         }
     }
 
+    pub(crate) fn forget_the_displaced(&mut self, serial: ButtonSerial) {
+        self.displaced.remove(&serial);
+    }
+
     pub(crate) fn follow(&mut self, home: DeviceKey, arrival: &Homecoming) -> bool {
         let before = self.held.clone();
         if let Some(gone) = arrival.displaced {

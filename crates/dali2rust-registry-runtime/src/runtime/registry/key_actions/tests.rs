@@ -41,7 +41,11 @@ fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> O
 }
 
 pub(crate) fn with_an_action(store: &RegistryStore, device: DeviceKey) {
-    assert_eq!(save(store, at(device, 1, PRESS), Some(&toggle(2))), Some(device));
+    with_an_action_of(store, device, 1);
+}
+
+pub(crate) fn with_an_action_of(store: &RegistryStore, device: DeviceKey, instance: u8) {
+    assert_eq!(save(store, at(device, instance, PRESS), Some(&toggle(2))), Some(device));
 }
 
 fn widest() -> KeyAction {

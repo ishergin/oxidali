@@ -147,16 +147,20 @@ impl ButtonJob<'_> {
         self.write_over(controller, base_generation, wanted)
     }
 
+    pub(super) fn prove_the_button(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
+        if self.is_the_known_button(controller)? {
+            return Ok(());
+        }
+        self.identify_again(controller)?;
+        Err(SemanticDaliError::Conflict(ANOTHER_BUTTON))
+    }
+
     #[inline(never)]
     pub(super) fn put(
         &self,
         controller: &mut impl DaliApplicationController,
         wanted: &Settings,
     ) -> Result<bool, SemanticDaliError> {
-        if !self.is_the_known_button(controller)? {
-            self.identify_again(controller)?;
-            return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
-        }
         let base_generation = settings_generation(controller, self.short_address)?;
         let recorded = self.write_over(controller, base_generation, wanted)?;
         if recorded.locked { Ok(recorded.told) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }

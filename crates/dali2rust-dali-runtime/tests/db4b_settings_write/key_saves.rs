@@ -22,13 +22,21 @@ fn key(short_address: u8, event: ButtonEvent) -> KeyAddress {
 }
 
 impl Stack {
+    pub(super) fn keep_an_action(&self, corr: u64, short_address: u8, awaits_the_button: bool) {
+        self.commit(corr, key(short_address, ButtonEvent::ShortPress), awaits_the_button);
+    }
+
     fn hold(&self, corr: u64, key: KeyAddress) {
+        self.commit(corr, key, true);
+    }
+
+    fn commit(&self, corr: u64, key: KeyAddress, awaits_the_button: bool) {
         let action = action_bytes(&toggle());
         for (chunk_index, bytes) in action_chunks(&action) {
             self.publish(corr, KeyActionStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
         let total_len = u16::try_from(action.len()).expect("fits");
-        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button: true });
+        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button });
     }
 
     fn save(&self, corr: u64, key: KeyAddress, record: Option<(&Settings, u16)>, opens: u8) -> Result<(), String> {

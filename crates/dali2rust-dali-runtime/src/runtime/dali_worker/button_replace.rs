@@ -1,7 +1,8 @@
 use super::*;
 
 use dali2rust_contracts::msg::{
-    Dali103ApplicationControllerSetCommand, Dali103ButtonReplaceCommand, Dali103ButtonReplacedEvent,
+    Dali103ApplicationControllerSetCommand, Dali103ButtonReplaceAbandonedEvent, Dali103ButtonReplaceCommand,
+    Dali103ButtonReplacedEvent,
     Dali103InstanceConfigureCommand, InstancePatchField,
 };
 use dali2rust_domain::dali::dev103::button_filter;
@@ -12,10 +13,10 @@ use super::dev103::{
     configure_feedback_and_tell, configure_instance_and_tell, configured_event_base, set_application_controller_and_tell,
 };
 use crate::runtime::executor::dev103::ensure_double_press;
-use crate::runtime::executor::dev103_place::{holds_the_address_already, move_button};
+use crate::runtime::executor::dev103_place::{holds_the_address_already, move_button, OLD_BUTTON_ANSWERS};
 
 const COPY_NOT_READ: &str = "settings_not_read";
-const NOT_A_KNOWN_BUTTON: &str = "replacement_not_a_button";
+const NOT_RECORDED: &str = "replacement_not_recorded";
 const DOUBLE_TIMER_SLOT: usize = 1;
 
 pub(super) fn handle_button_replace(
@@ -37,11 +38,15 @@ fn replace(
     home: u8,
 ) -> Result<bool, SemanticDaliError> {
     let (adapter_id, newcomer) = (job.registry_adapter_id, job.short_address);
-    let serial = job.env.read_port.button_serial(adapter_id, newcomer);
-    let serial = serial.ok_or(SemanticDaliError::Conflict(NOT_A_KNOWN_BUTTON))?;
+    let recorded = || job.env.read_port.button_replacing(adapter_id, home, newcomer);
+    let serial = recorded().ok_or(SemanticDaliError::Conflict(NOT_RECORDED))?;
     let mut told = true;
-    if !holds_the_address_already(controller, home, serial)? {
-        told = make_a_copy(controller, job, home)?;
+    if !holds_the_address_already(controller, home, serial).map_err(|error| before_the_move(job, home, error))? {
+        job.prove_the_button(controller)?;
+        told = make_a_copy(controller, job, home).map_err(|error| abandoned(job, home, error))?;
+        if recorded() != Some(serial) {
+            return Err(SemanticDaliError::Conflict(NOT_RECORDED));
+        }
         move_button(controller, newcomer, home, serial)?;
     }
     let replaced = Dali103ButtonReplacedEvent {
@@ -50,6 +55,20 @@ fn replace(
         left_short_address: newcomer,
     };
     Ok(told && job.publish(replaced.into()))
+}
+
+fn before_the_move(job: &ButtonJob<'_>, home: u8, error: SemanticDaliError) -> SemanticDaliError {
+    if error == SemanticDaliError::Conflict(OLD_BUTTON_ANSWERS) { abandoned(job, home, error) } else { error }
+}
+
+fn abandoned(job: &ButtonJob<'_>, home: u8, error: SemanticDaliError) -> SemanticDaliError {
+    let abandoned = Dali103ButtonReplaceAbandonedEvent {
+        registry_adapter_id: job.registry_adapter_id,
+        short_address: home,
+        new_short_address: job.short_address,
+    };
+    let _ = job.publish(abandoned.into());
+    error
 }
 
 fn make_a_copy(

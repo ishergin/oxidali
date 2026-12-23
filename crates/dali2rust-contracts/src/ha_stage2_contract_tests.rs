@@ -5,7 +5,7 @@ use crate::msg::{
     RuntimeRegistryUpdateEntry, RuntimeSource, SceneRow, StatusFlags,
 };
 
-const FROZEN_COMMAND_ORDER: [&str; 109] = [
+const FROZEN_COMMAND_ORDER: [&str; 110] = [
     "DaliCommandPayload",
     "AdapterSettingsUpdateCommand",
     "GroupMetadataUpdateCommand",
@@ -115,6 +115,7 @@ const FROZEN_COMMAND_ORDER: [&str; 109] = [
     "Dali103KeySaveCommand",
     "Dali103ButtonReplaceCommand",
     "Dali103ButtonResetCommand",
+    "ButtonReplacementIntentCommand",
 ];
 
 #[test]
@@ -127,7 +128,7 @@ fn bus_command_payload_variant_order_is_frozen() {
     );
 }
 
-const FROZEN_EVENT_ORDER: [&str; 87] = [
+const FROZEN_EVENT_ORDER: [&str; 88] = [
     "DaliEventPayload",
     "IpAddressAssignedEvent",
     "RuntimeStateChangedEvent",
@@ -215,6 +216,7 @@ const FROZEN_EVENT_ORDER: [&str; 87] = [
     "KeyActionsChangedEvent",
     "Dali103ButtonReplacedEvent",
     "Dali103ButtonResetEvent",
+    "Dali103ButtonReplaceAbandonedEvent",
 ];
 
 #[test]

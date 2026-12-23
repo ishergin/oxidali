@@ -856,6 +856,10 @@ impl RegistryReadPort for RegistryStore {
         self.input_device_button(adapter_id, short_address).map(|button| button.identity.serial)
     }
 
+    fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial> {
+        self.newcomer_replacing((adapter_id, short_address), (adapter_id, new_short_address))
+    }
+
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool {
         let inner = self.read_inner();
         inner.input_devices.get(&(adapter_id, short_address)).is_some_and(|device| device.reports_events_of(instances))

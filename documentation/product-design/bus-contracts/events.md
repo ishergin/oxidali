@@ -34,7 +34,7 @@
 | Результаты DALI | [ниже](#результаты-dali) | `DaliWorker`; recall сцены — и sniffer translator; синтетический исход ячейки применения с ошибкой — оркестратор | по виду | по виду |
 | Наблюдения | `DaliObservedFrameEvent` | sniffer translator | проектор, реестр, дисплей, кластер | **required** |
 | Вход Part 103 | `DaliInputEventObservedEvent`, `DaliInputDeviceLifecycleEvent`, `DaliInputManualConfigEvent`, `BusUnitNvmObservedEvent`, `BusUnitQuiescenceObservedEvent`, `BusUnitIdentificationObservedEvent` | sniffer translator | реестр; правила, MQTT, WS, дисплей, кластер (по виду) | **required** |
-| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent`, `Dali103KeySavedEvent`, `Dali103ButtonReplacedEvent`, `Dali103ButtonResetEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
+| Результаты Part 103 | `Dali103ScanStartedEvent`, `Dali103ScanProgressEvent`, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`, `Dali103ButtonSettingsChunkEvent`, `Dali103ButtonSettingsReadEvent`, `Dali103KeySavedEvent`, `Dali103ButtonReplacedEvent`, `Dali103ButtonReplaceAbandonedEvent`, `Dali103ButtonResetEvent` | `DaliWorker` | реестр; закрывающий — и поллер | **required** |
 | Режим порта кнопок DB4B | `ButtonPortModeChangedEvent` | реестр | правила | **required** |
 | Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
@@ -229,6 +229,8 @@
 
 `Dali103ButtonReplacedEvent` (**required**) — новая кнопка ответила на старом адресе: реестр
 отдаёт ей имя, заметки, действия и инстансы прежней и забывает адрес, с которого она ушла.
+`Dali103ButtonReplaceAbandonedEvent` (**required**) — операция сорвалась до смены адреса, и реестр
+забывает намерение; потерянное, оно остаётся до следующей замены или другой кнопки на том адресе.
 `Dali103ButtonResetEvent` (**required**) — кнопка сброшена: действия и прочитанные значения
 инстансов забыты, имя осталось. Повтор любого из двух ничего не меняет.
 

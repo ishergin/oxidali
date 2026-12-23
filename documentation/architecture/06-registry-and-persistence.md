@@ -365,6 +365,13 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   unchanged reading moves the time in memory and writes no flash. A stored record that no
   longer parses counts as unread. The slot holds a copy for every input device one
   adapter can have.
+- An intended replacement of a button — the address that stays, the one the new button
+  leaves and its serial number — sits at the tail of the same slice, and the registry
+  confirms it only once the flash holds it, before anything moves on the wire. Whoever
+  finds that serial number at the address that stays finishes the replacement in the same
+  commit: the old button's name, actions and settings copy stay there. A failure proved to
+  precede the move, a deletion of either device and another serial number at that address
+  end the intent. A finished one stays as the answer to a repeated request until the next.
 - What the controller does for a key lives in its own slice, `key_actions`, at version 1: up to
   128 actions by device address, instance and gesture, transferred to the standby. A bump
   empties it, and each button still has the part of its own. An action comes in chunks of one correlation id and is

@@ -1636,6 +1636,17 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct ButtonReplacementIntentCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = ButtonReplacementIntentCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

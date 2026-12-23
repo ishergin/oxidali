@@ -214,6 +214,10 @@ impl RegistryReadPort for TestReadPort {
         None
     }
 
+    fn button_replacing(&self, _adapter_id: u8, _short: u8, _newcomer: u8) -> Option<ButtonSerial> {
+        None
+    }
+
     fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
         false
     }

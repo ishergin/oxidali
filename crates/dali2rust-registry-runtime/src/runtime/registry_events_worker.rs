@@ -293,6 +293,10 @@ dali2rust_contracts::dispatch_bus_events! {
         let [home, left] = [body.short_address, body.left_short_address].map(|short| (body.registry_adapter_id, short));
         follow_button(store, publisher, corr, home, Relisted::ByTheScan, || store.replace_button(home, left));
     },
+    Dali103ButtonReplaceAbandonedEvent(body) => {
+        let [home, left] = [body.short_address, body.new_short_address].map(|short| (body.registry_adapter_id, short));
+        store.abandon_replacement(home, left);
+    },
     Dali103ButtonResetEvent(body) => {
         let key = (body.registry_adapter_id, body.short_address);
         follow_button(store, publisher, corr, key, Relisted::ByTheScan, || store.reset_button(key));

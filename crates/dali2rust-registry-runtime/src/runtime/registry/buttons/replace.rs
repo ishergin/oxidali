@@ -1,13 +1,14 @@
 use dali2rust_contracts::msg::{
-    Dali103FeedbackConfigureCommand, Dali103InstanceConfigureCommand, FeedbackPatchField, InstancePatchField,
+    ButtonIdentity, ButtonReadout, Dali103FeedbackConfigureCommand, Dali103InstanceConfigureCommand, FeedbackPatchField, InstancePatchField,
 };
 use dali2rust_domain::dali::dev103::INSTANCE_STATUS_ACTIVE;
-use dali2rust_domain::registry::InputInstanceCopy;
+use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::registry::{ButtonSettingsCopy, InputInstanceCopy};
 
 use super::super::input_devices::{InputDeviceRecord, InstanceRecord};
-use super::super::store::RegistryStore;
+use super::super::store::{Inner, RegistryStore};
 use super::port_mode::listed;
-use super::{Buttons, DeviceKey};
+use super::{Buttons, DeviceKey, Heard, HeldButton};
 
 const PROBE_THE_FEEDBACK: u8 = 0;
 
@@ -87,37 +88,104 @@ impl InputDeviceRecord {
     }
 }
 
-impl Buttons {
-    fn take_the_place(&mut self, home: DeviceKey, left: DeviceKey) {
-        if let Some(button) = self.held.remove(&left) {
-            self.held.insert(home, button);
+impl HeldButton {
+    fn of_the_same_make(gone: &Self, serial: ButtonSerial) -> Self {
+        let identity = ButtonIdentity { serial, firmware: None, hardware: None, ..gone.readout.identity };
+        Self { readout: ButtonReadout { identity, ..gone.readout }, heard: Heard::default(), settings: None }
+    }
+
+    fn with_the_settings_of(mut self, gone: Self) -> Self {
+        if let Some(copy) = gone.settings {
+            let read_at_home = |own: &Box<ButtonSettingsCopy>| own.settings == copy.settings;
+            let copy = self.settings.filter(read_at_home).unwrap_or(copy);
+            self.settings = Some(Box::new(ButtonSettingsCopy { generation: self.readout.generation, ..*copy }));
         }
+        self
     }
 }
 
-impl RegistryStore {
-    pub(crate) fn replace_button(&self, home: DeviceKey, left: DeviceKey) -> Vec<DeviceKey> {
-        let mut guard = self.write_inner();
-        let inner = &mut *guard;
-        let known = inner.buttons.at(left).is_some() && inner.input_devices.contains_key(&home);
-        let Some(arrived) = known.then(|| inner.input_devices.remove(&left)).flatten() else {
-            return Vec::new();
+impl Buttons {
+    fn holds(&self, key: DeviceKey, serial: ButtonSerial) -> bool {
+        self.at(key).is_some_and(|button| button.identity.serial == serial)
+    }
+
+    fn take_the_place(&mut self, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) {
+        let Newcomer { serial, found } = newcomer;
+        self.displaced.remove(&serial);
+        let arrived = if self.holds(left, serial) { self.held.remove(&left) } else { None };
+        let gone = self.held.remove(&home);
+        let Some(mut placed) = arrived.or_else(|| gone.as_ref().map(|gone| HeldButton::of_the_same_make(gone, serial))) else {
+            return;
         };
-        inner.retracted_inputs.insert(left, arrived.instance_views());
-        if let Some(gone) = inner.input_devices.remove(&home) {
-            inner.input_devices.insert(home, arrived.take_the_place_of(gone));
+        placed.readout = found.unwrap_or(placed.readout);
+        let placed = match gone {
+            Some(gone) => placed.with_the_settings_of(gone),
+            None => placed,
+        };
+        self.held.insert(home, placed);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Newcomer {
+    serial: ButtonSerial,
+    found: Option<ButtonReadout>,
+}
+
+impl Inner {
+    fn finish_the_replacement(&mut self, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vacated {
+        let serial = newcomer.serial;
+        let arrived = self.buttons.holds(left, serial).then(|| self.input_devices.remove(&left)).flatten();
+        let vacated = arrived.is_some();
+        if let Some(arrived) = arrived {
+            self.retracted_inputs.insert(left, arrived.instance_views());
+            if let Some(gone) = self.input_devices.remove(&home) {
+                self.input_devices.insert(home, arrived.take_the_place_of(gone));
+            }
         }
-        inner.buttons.take_the_place(home, left);
-        inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
+        self.buttons.take_the_place(home, left, newcomer);
+        self.buttons.replacements.finish(home, serial);
+        self.input_devices_revision = self.input_devices_revision.saturating_add(1);
         log::info!("registry: button a{}/s{} was replaced by the one from s{}", home.0, home.1, left.1);
-        let keys_dropped = inner.forget_key_actions(left);
-        drop(guard);
+        self.key_actions.forget_the_displaced(serial);
+        let keys_dropped = vacated && self.forget_key_actions(left);
+        Vacated { device: vacated.then_some(left), keys_dropped }
+    }
+}
+
+struct Vacated {
+    device: Option<DeviceKey>,
+    keys_dropped: bool,
+}
+
+impl RegistryStore {
+    fn finish_and_mark(&self, inner: &mut Inner, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vec<DeviceKey> {
+        let Vacated { device, keys_dropped } = inner.finish_the_replacement(home, left, newcomer);
         self.dirty.mark_input_devices_dirty();
         self.dirty.mark_buttons_dirty();
         if keys_dropped {
             self.dirty.mark_key_actions_dirty();
         }
-        vec![home, left]
+        std::iter::once(home).chain(device).collect()
+    }
+
+    pub(super) fn meet_the_replacement(&self, inner: &mut Inner, at: DeviceKey, found: ButtonReadout) -> Vec<DeviceKey> {
+        let serial = found.identity.serial;
+        if inner.buttons.replacements.met(at, serial) {
+            self.dirty.mark_buttons_dirty();
+        }
+        let awaited = inner.buttons.replacements.awaited_at(at, serial);
+        let newcomer = Newcomer { serial, found: Some(found) };
+        awaited.map(|left| self.finish_and_mark(inner, at, left, newcomer)).unwrap_or_default()
+    }
+
+    pub(crate) fn replace_button(&self, home: DeviceKey, left: DeviceKey) -> Vec<DeviceKey> {
+        let mut inner = self.write_inner();
+        let awaited = inner.buttons.replacements.between(home, left).filter(|(_, replacement)| !replacement.finished);
+        let Some((serial, _)) = awaited.filter(|_| inner.input_devices.contains_key(&home)) else {
+            return Vec::new();
+        };
+        self.finish_and_mark(&mut inner, home, left, Newcomer { serial, found: None })
     }
 
     pub(crate) fn reset_button(&self, key: DeviceKey) -> Vec<DeviceKey> {
