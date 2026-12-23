@@ -20,6 +20,8 @@ import {
   ruleToAdd,
   ruleTurnBody,
   saveBody,
+  turnChoice,
+  turnFor,
   withCommand,
   withRule,
 } from '../src/screens/key-form.js'
@@ -198,4 +200,31 @@ test('eight commands are what the button holds, and a repeated list has no pause
   const paused = { ...off, lit: [...off.lit, { command: 'pause', pause_ms: 5 }] }
   assert.equal(deedProblem(paused), null)
   assert.match(deedProblem({ ...paused, repeats: true }) ?? '', /no pauses/)
+})
+
+test('a turn offers what a knob changes and nothing a key does', () => {
+  assert.deepEqual(choicesFor('turn').map(([kind]) => kind), ['turn_brightness', 'turn_temperature', 'turn_colour'])
+  assert.deepEqual(choicesFor('push_and_turn'), choicesFor('turn'))
+  assert.ok(!choicesFor('short_press').some(([kind]) => kind.startsWith('turn')))
+})
+
+test('a turn between two equal temperatures is not a turn', () => {
+  const turn = actionOf('turn_temperature', toggle)
+  assert.equal(problemOf(turn), null)
+  assert.match(problemOf(turn && { ...turn, from_kelvin: 3000, to_kelvin: 3000 } as KeyAction) ?? '', /differ/)
+})
+
+test('a turn of the button keeps its lamps and its way when it changes something else', () => {
+  const bright = turnFor('turn_brightness', null)
+  assert.equal(turnChoice(bright), 'turn_brightness')
+  assert.equal(turnFor('own', bright), bright)
+  assert.equal(turnFor('none', bright), null)
+  const other: ButtonDeed = { ...off, back: off }
+  assert.equal(turnChoice(other), 'own')
+})
+
+test('the commands of the way back are checked too', () => {
+  const back: ButtonDeed = { ...off, lit: [{ command: 'off' }] }
+  assert.match(deedProblem({ ...off, back }) ?? '', /every command/)
+  assert.equal(deedProblem({ ...off, back: off }), null)
 })

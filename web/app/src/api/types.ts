@@ -1747,6 +1747,7 @@ export type InputButton = {
   identity: InputButtonIdentity
   port_mode: ButtonPortMode | null
   generation: number
+  changed_elsewhere: boolean
   presence: ButtonPresence
 }
 
@@ -1823,6 +1824,7 @@ export type ButtonDeed = {
   condition: ButtonCondition
   lit: ButtonStep[]
   dark: ButtonStep[]
+  back?: ButtonDeed
 }
 
 export type ButtonAction = ButtonDeed & {
@@ -1875,6 +1877,8 @@ export type KeyAction =
   | { kind: 'next_scene'; targets: KeyTarget[]; scenes: number[] }
   | { kind: 'commands'; depends_on: KeyTarget | null; lit: KeyStep[]; dark: KeyStep[]; repeats: boolean }
   | { kind: 'all_off' }
+  | { kind: 'turn_brightness' | 'turn_colour'; targets: KeyTarget[] }
+  | { kind: 'turn_temperature'; targets: KeyTarget[]; from_kelvin: number; to_kelvin: number }
 
 export type WithoutController = {
   same: boolean

@@ -70,6 +70,7 @@ import { NEWLINE } from '../rule-lexis'
 import { nameQueue, type NameQueue } from '../rule-name-reads'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
+import { SetOnKeys } from './set-on-keys-panel'
 
 const MAX_RULES_SOURCE_BYTES = 12_240
 
@@ -184,6 +185,18 @@ rule "лестница: автовыключение" {
 rule "зал: вернуть индикацию" {
   when input device(dev=3) power cycled
   do   panel_select(group=4, selected=var("зал-сцена"))
+}`,
+  },
+  {
+    label: 'LED follows a group',
+    code: `rule "индикатор: свет горит" {
+  when group("кухня") becomes any_on
+  do   input(dev=3, inst=0).feedback.on()
+}
+
+rule "индикатор: свет погашен" {
+  when group("кухня") becomes all_off
+  do   input(dev=3, inst=0).feedback.off()
 }`,
   },
 ]
@@ -871,6 +884,7 @@ export function RulesScreen() {
             selected={current?.name ?? null}
             onSelect={(name) => setScope(scopeRule(name, full))}
           />
+          <SetOnKeys />
           <div class="panel">
             <h2>Snippets</h2>
             <div class="snips">

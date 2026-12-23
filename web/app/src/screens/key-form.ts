@@ -1,6 +1,6 @@
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRow, KeySaveBody, KeyStep, KeyTarget } from '../api/types.js'
 import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
-import { DEFAULT_MIREK, type KeyDraft, type KeyKind, type SimpleDeed, WHITE, deedOf, simpleOf } from './key-view.js'
+import { DEFAULT_MIREK, type KeyDraft, type KeyKind, type SimpleDeed, type TurnKind, WHITE, deedOf, isTurn, simpleOf, turnDeed, turnOf } from './key-view.js'
 
 export type { KeyDraft }
 
@@ -12,6 +12,8 @@ export const KELVIN = { min: 1000, max: 10_000 }
 const DEFAULT_LEVEL = 200
 const NIGHT_LEVEL = 10
 const DEFAULT_KELVIN = 3000
+const WARMEST_KELVIN = 2700
+const COOLEST_KELVIN = 6500
 const DEFAULT_SECONDS = 120
 const DEFAULT_PAUSE_MS = 500
 export const HOLD = 'long_press_start'
@@ -33,7 +35,14 @@ export const ACTION_CHOICES: readonly (readonly [KeyKind, string])[] = [
   ['all_off', 'All off, leaving home'],
 ]
 
+export const TURN_CHOICES: readonly (readonly [TurnKind, string])[] = [
+  ['turn_brightness', 'Brightness'],
+  ['turn_temperature', 'Colour temperature'],
+  ['turn_colour', 'Colour'],
+]
+
 export function choicesFor(gesture: string): readonly (readonly [KeyKind, string])[] {
+  if (isTurn(gesture)) return TURN_CHOICES
   return ACTION_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
 }
 
@@ -70,6 +79,11 @@ export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | nu
       return { kind }
     case 'commands':
       return { kind, depends_on: null, lit: [newStep(targets[0])], dark: [], repeats: false }
+    case 'turn_brightness':
+    case 'turn_colour':
+      return { kind, targets }
+    case 'turn_temperature':
+      return { kind, targets, from_kelvin: WARMEST_KELVIN, to_kelvin: COOLEST_KELVIN }
   }
 }
 
@@ -124,11 +138,13 @@ export function problemOf(action: KeyAction | null): string | null {
   if (action.kind === 'commands') return commandsProblem(action)
   if (action.kind === 'next_scene') return action.scenes.length < 2 ? 'Pick at least two scenes.' : null
   if (action.targets.length === 0) return 'Pick a lamp.'
+  if (action.kind === 'turn_temperature' && action.from_kelvin === action.to_kelvin) return 'The two ends need to differ.'
   return action.kind === 'night' && action.from === action.to ? 'The night needs a start and an end.' : null
 }
 
 export function deedProblem(deed: ButtonDeed | null): string | null {
   if (deed === null) return null
+  if (deed.back) return deedProblem({ ...deed, back: undefined }) ?? deedProblem(deed.back)
   const steps = [...deed.lit, ...deed.dark]
   if (steps.length === 0) return 'Pick a lamp.'
   if (deed.lit.length > MAX_STEPS || deed.dark.length > MAX_STEPS) return 'The button holds eight commands: fewer lamps, or the last level.'
@@ -157,6 +173,19 @@ export function deedChoice(deed: ButtonDeed | null): DeedChoice {
 
 export function deedChoicesFor(gesture: string): readonly (readonly [DeedChoice, string])[] {
   return DEED_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
+}
+
+export type TurnChoice = TurnKind | 'none' | 'own'
+
+export function turnChoice(deed: ButtonDeed | null): TurnChoice {
+  return deed === null ? 'none' : (turnOf(deed)?.kind ?? 'own')
+}
+
+export function turnFor(choice: TurnChoice, before: ButtonDeed | null): ButtonDeed | null {
+  if (choice === 'none') return null
+  if (choice === 'own') return before
+  const held = before === null ? null : turnOf(before)
+  return turnDeed({ kind: choice, targets: held?.targets ?? [EVERY_LAMP], warms: held?.warms ?? false })
 }
 
 const EVERY_LAMP = { scope: 'broadcast' } as const

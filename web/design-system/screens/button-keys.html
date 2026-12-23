@@ -119,6 +119,12 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .lamp { display: inline-flex; align-items: center; gap: 5px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
 .lamp.on::before { background: var(--accent); border-color: var(--accent); }
+/* What the button will send is shown on request: the frames in the order of the
+   wire and the time they take. The question about the controller comes first,
+   because its silence is what makes the button act. */
+.sent { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); font-size: 11.5px; color: var(--text-muted); }
+.sent code { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font: 11.5px var(--mono); color: var(--text); }
+.krow.one { grid-template-columns: minmax(0, 1fr); }
 .dial { justify-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--raised); position: relative; }
 .dial::after { content: ""; position: absolute; left: 50%; top: 4px; width: 2px; height: 11px; margin-left: -1px; background: var(--text-muted); transform-origin: 50% 16px; transform: rotate(38deg); }
 .layout { display: block; width: 100%; padding: 8px 13px 8px 12px; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--border-soft); background: none; text-align: left; }
@@ -261,6 +267,10 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
 <button class="selchip" aria-pressed="false">Set level</button>
 </span></div>
+<div class="attr kf"><span class="k">DALI frames<span class="rowhint">The first two ask whether a controller is there. Nobody answers.</span></span><span class="v"><button class="btn sm ghost" aria-expanded="true">Hide</button>
+</span></div>
+<div class="sent"><span>if it is on: 4 frames, about 130 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 00</span></code></div>
+<div class="sent"><span>if it is off: 5 frames, about 160 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 91</span><span>89 0A</span></code></div>
 <div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
@@ -305,6 +315,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
 <button class="selchip" aria-pressed="false">Set level</button>
 </span></div>
+<div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
 <div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
@@ -332,6 +344,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Ask if it is on<span class="rowhint">The button asks before it switches: if any lamp of «зал» is on, it switches off, otherwise on.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><optgroup label="Group"><option value="g1" selected="">зал, any lamp</option></optgroup><optgroup label="One lamp"><option value="s1">люстра</option><option value="s6">торшер</option></optgroup><option value="mem">Do not ask</option></select></span></div>
 <div class="attr kf"><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
 <button class="selchip" aria-pressed="false">Set level</button>
+</span></div>
+<div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
 <div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary" id="save" disabled="">Save</button>
@@ -399,6 +413,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="step"><span>1</span><select class="sel" aria-label="Command"><optgroup label="Light"><option value="level">Level</option><option value="off">Off</option><option value="last">Last active level</option><option value="max">Maximum</option><option value="min">Minimum</option></optgroup><optgroup label="Brightness"><option value="stepup">Step up</option><option value="stepdown">Step down</option><option value="onup">On and step up</option><option value="downoff">Step down and off</option><option value="up">Up</option><option value="down">Down</option><option value="stop">Stop fading</option></optgroup><optgroup label="Colour and scenes"><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="rgb">Colour</option></optgroup><optgroup label="Time"><option value="wait">Pause</option></optgroup><optgroup label="Raw frame"><option value="raw16">16-bit frame</option><option value="raw24" selected="">24-bit frame</option></optgroup></select><input class="num frame" aria-label="Frame, hex" value="FFFE00"><label class="twice"><input type="checkbox">twice</label><button class="x" aria-label="Remove command">×</button></div>
 <div class="addstep"><button class="btn sm ghost">+ Add a command</button></div>
 <div class="attr kf"><span class="k">Repeat while held<span class="rowhint">The commands go again at every repeat of the hold, until the key is let go.</span></span><span class="v"><button class="selchip" aria-pressed="true">yes</button><button class="selchip" aria-pressed="false">no</button></span></div>
+<div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
 <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary">Save</button>
 </div>
@@ -413,6 +429,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">зал<button aria-label="Remove зал">×</button></span><select class="sel" aria-label="Add lamps"><option>+ add</option></select></span></div>
 <div class="attr kf"><span class="k">Colour temperature</span><span class="v"><input class="num" type="number" value="2700" aria-label="Colour temperature"><span class="unit">K</span></span></div>
 <div class="attr kf"><span class="k">Level</span><span class="v"><button class="selchip" aria-pressed="true">Last level</button><button class="selchip" aria-pressed="false">Set level</button></span></div>
+<div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
 <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary">Save</button>
 </div>
@@ -506,7 +524,18 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </aside>
 </div>
 
-  <div class="state-label"><span>A knob, its push and one key: the knob itself has no action here</span><span class="ln"></span></div>
+  <div class="state-label"><span>A button that may not act itself</span><span class="ln"></span></div>
+  <!-- Said in both views: with the controller alive nothing else would show it -->
+<p class="hint w">This button may not act itself: without the controller its keys do nothing. It can be allowed to on <a href="#keys">Settings</a>.</p>
+
+  <div class="state-label"><span>Nobody is asked</span><span class="ln"></span></div>
+<div class="attr kf"><span class="k">Ask if it is on<span class="rowhint">The button goes by its own last press. After another switch or the controller changed the light, its first press may do nothing.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><option value="mem" selected="">Do not ask</option></select></span></div>
+
+  <div class="state-label"><span>A knob, its push and one key</span><span class="ln"></span></div>
+  <!-- Turning and turning while pushed are two actions. The controller cannot
+       learn from a third-party knob that it is pushed, so only a button with a
+       push of its own has the second line. The limits of the temperature are
+       the controller's: the button alone steps as far as each lamp goes -->
 <div class="crumbs">Adapter 0 / Input devices / SA 09</div>
     <div class="head"><h1>кухня</h1><span class="badge addr">SA 09</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost">Forget</button>
 </div>
@@ -517,7 +546,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="selchip" aria-pressed="false">Without it</button>
 </span></header>
 <div class="keys"><section class="kcell wide"><div class="dial"></div>
-<div><h4><span>Knob</span><span class="last"></span></h4><p class="hint" style="margin:0;padding:0 13px 8px">The knob reports its position: use it in a rule, or give its turning a task in the button's own record. The address of the position is on <a href="#keys">Advanced</a>.</p>
+<div><h4><span>Knob</span><span class="last"></span></h4><button class="krow    one"><span><span class="vh">Knob, turn: </span><span class="n">Brightness</span><span class="t"><span>turn</span><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
+<button class="krow  on  one" aria-current="true"><span><span class="vh">Knob, push and turn: </span><span class="n">Colour temperature</span><span class="t"><span>push and turn</span><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
 </div>
 </section>
 <section class="kcell  b "><h4><span>Push</span><span class="last"></span></h4><button class="krow    "><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">Push, press: </span><span class="n">On / off</span><span class="t"><span class="lamp on">кухня<span class="vh">, on</span></span></span></span></button>
@@ -531,6 +561,18 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </div>
 </div>
 <p class="hint">Without the controller every key works the same.</p></div>
+<aside class="card"><header><h3 tabindex="-1">Knob · push and turn</h3><span class="spacer"></span></header>
+<div class="attr kf"><span class="k">Changes</span><span class="v"><select class="sel" aria-label="Changes"><option value="none">Nothing</option><option value="kLevel">Brightness</option><option value="kCct" selected="">Colour temperature</option><option value="kHue">Colour</option></select></span></div>
+<div class="attr kf"><span class="k">Lamps<span class="rowhint">Lamps that cannot do it stay as they are.</span></span><span class="v"><span class="tg">кухня<button aria-label="Remove кухня">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
+<div class="attr kf"><span class="k">From, to</span><span class="v"><input class="num" type="number" min="1000" max="10000" step="100" value="2700" aria-label="From">–<input class="num" type="number" min="1000" max="10000" step="100" value="6500" aria-label="To"><span class="unit">K</span></span></div>
+<div class="empty">A push that turns the knob is neither a press nor a hold.</div>
+<div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">The same</button>
+</span></div>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" id="save" disabled="">Save</button>
+</div>
+</aside>
 </div>
 
   <div class="state-label"><span>A third-party button</span><span class="ln"></span></div>

@@ -1050,6 +1050,7 @@ name = "dali2rust-views"
 version = "0.1.0"
 dependencies = [
  "dali2rust-bus",
+ "dali2rust-button-sim",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
