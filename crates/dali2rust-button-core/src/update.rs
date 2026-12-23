@@ -287,8 +287,9 @@ impl Update {
         }
     }
 
-    const fn is_programmed(&self, page: u32) -> bool {
-        self.programmed[(page / u32::BITS) as usize] >> (page % u32::BITS) & 1 != 0
+    fn is_programmed(&self, page: u32) -> bool {
+        let word = self.programmed.get((page / u32::BITS) as usize);
+        word.is_some_and(|word| word >> (page % u32::BITS) & 1 != 0)
     }
 
     #[must_use]
@@ -302,7 +303,9 @@ impl Update {
         }
         self.pending = None;
         if written {
-            self.programmed[(index / u32::BITS) as usize] |= 1 << (index % u32::BITS);
+            if let Some(word) = self.programmed.get_mut((index / u32::BITS) as usize) {
+                *word |= 1 << (index % u32::BITS);
+            }
         } else {
             self.checked(false);
         }

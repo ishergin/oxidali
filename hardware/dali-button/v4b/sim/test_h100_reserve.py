@@ -1,9 +1,10 @@
 import csv
+from pathlib import Path
 import unittest
 
 import h100_reserve as reserve
 
-TABLE = reserve.STORE_H.parents[1] / "sim/c315/reserve.csv"
+TABLE = Path(reserve.__file__).with_name("c315") / "reserve.csv"
 
 
 class SupplyReserve(unittest.TestCase):

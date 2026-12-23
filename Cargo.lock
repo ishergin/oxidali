@@ -727,10 +727,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "dali2rust-button-ffi"
+name = "dali2rust-button-link"
 version = "0.1.0"
 dependencies = [
  "dali2rust-button-core",
+ "dali2rust-button-record",
 ]
 
 [[package]]
@@ -741,9 +742,8 @@ version = "0.1.0"
 name = "dali2rust-button-sim"
 version = "0.1.0"
 dependencies = [
- "cc",
  "dali2rust-button-core",
- "dali2rust-button-ffi",
+ "dali2rust-button-link",
  "dali2rust-button-record",
  "dali2rust-gear-model",
 ]

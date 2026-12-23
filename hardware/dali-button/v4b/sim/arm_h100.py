@@ -1,9 +1,7 @@
 import argparse
 import csv
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 import numpy as np
@@ -18,6 +16,7 @@ import emulate
 import emulate_tx as tx
 import load_emulate as arm
 
+TX_HEX = f"{tx.SHORT_PRESS[0]:06X}"
 END_US = 160000
 PEER_US = 20000
 FILTER_US = 88e6 / emulate.MSI_HZ
@@ -89,9 +88,10 @@ def adc_inputs(x,w):
             last = a,b
 
 
-def commands(x,w,drive,speed,work,measurement=adc_inputs,checkpoints=()):
+def commands(x,w,drive,speed,image,measurement=adc_inputs,checkpoints=()):
     peer, feedback = captures(w,drive)
-    yield from arm.initialize(speed,None)
+    yield from arm.initialize(image,speed,None)
+    yield speed.run_for(arm.start_s(speed))
     yield "sysbus.db4bEcho ScheduleRx 2000 false"
     yield "sysbus.db4bEcho ScheduleRx 3000 true"
     for t,high in peer:
@@ -105,7 +105,7 @@ def commands(x,w,drive,speed,work,measurement=adc_inputs,checkpoints=()):
         yield speed.run_for(stamp-previous)
         yield f"sysbus.gpioPortB OnGPIO 12 {str(bool(level)).lower()}"
         previous = stamp
-    addresses = arm.read_registers(work,1)
+    addresses = arm.read_registers(image,1)
     for stamp in checkpoints:
         yield speed.run_for(stamp*1e-6-previous)
         yield from arm.read_words(addresses[14:16])
@@ -115,8 +115,8 @@ def commands(x,w,drive,speed,work,measurement=adc_inputs,checkpoints=()):
     yield "sysbus.db4bEcho EchoesUsed"
 
 
-def execute(x,w,drive,speed,work,iteration,measurement=adc_inputs,checkpoints=()):
-    result = emulate.renode(work,list(commands(x,w,drive,speed,work,measurement,checkpoints)))
+def execute(x,w,drive,speed,work,image,iteration,measurement=adc_inputs,checkpoints=()):
+    result = emulate.renode(work,list(commands(x,w,drive,speed,image,measurement,checkpoints)))
     (work/f"pass{iteration}.log").write_text(result.stdout)
     words = emulate.words(result.stdout)
     n = 2*len(checkpoints)
@@ -128,8 +128,9 @@ def execute(x,w,drive,speed,work,iteration,measurement=adc_inputs,checkpoints=()
     tx.verify_registers(target,values[:4]+(values[12],)+values[4:12])
     if values[12] or not values[15] or values[13]!=8192:
         raise ValueError(f"invalid TIM2/reference/STORE: {values}")
-    actual = tx.device_edges(result.stdout, speed)
-    tx.verify_pulses(actual)
+    started = arm.start_s(speed) * 1e6
+    actual = [(at-started,level) for at,level in tx.device_edges(result.stdout, speed)]
+    tx.verify_press(actual)
     return actual,values,samples
 
 
@@ -150,9 +151,9 @@ def report(x,w,actual,values,work,iteration,samples):
     feedback = captures(w,actual)[1]
     sel = (t>first) & (t<actual[-1][0]+500)
     record = dict(case=x.name,bus_v=x.volts,temp_c=x.temp,passes=iteration,edges=len(actual),
-                  rx_hex=f"{values[10]:04X}",tx_hex="008002",span=values[13],adc_end_mv=values[14],
+                  rx_hex=f"{values[10]:04X}",tx_hex=TX_HEX,span=values[13],adc_end_mv=values[14],
                   echo_min_us=min(feedback),echo_max_us=max(feedback),rail_min_v=min(w["v(rail)"][sel]),
-                  rail_full_min_v=power_check(w), store_min_v=min(w["v(store)"][sel]),**loop.check_word(w,first))
+                  rail_full_min_v=power_check(w), store_min_v=min(w["v(store)"][sel]),**loop.check_word(w,first,tx.SHORT_PRESS[0]))
     with (work/"edges.csv").open("w") as stream:
         writer=csv.writer(stream)
         writer.writerow(["time_us","pa1","analog_filtered_echo_delay_us"])
@@ -171,15 +172,13 @@ def report(x,w,actual,values,work,iteration,samples):
 def experiment(x,work,platform,circuit=network,measurement=adc_inputs,checkpoints=()):
     speed = emulate.speeds(emulate.MSI_HZ)[0]
     work.mkdir(exist_ok=True, parents=True)
-    subprocess.run(["sh",loop.FW/"build.sh",work,"0"],env=dict(os.environ,NFC_PROVISION="0"),check=True)
-    for src in ("load_fixture.cs","EmulatorEcho.cs"):
-        (work/src).write_bytes((loop.FW/src).read_bytes())
+    image = arm.build(work,provision=False)
     emulate.verify_speed(work,platform,speed)
     (work/"platform.repl").write_text(arm.fixture_platform(platform,speed))
     drive=[]
     for iteration in range(1,10):
         w = solve(x,drive,circuit)
-        actual,values,samples = execute(x,w,drive,speed,work,iteration,measurement,checkpoints)
+        actual,values,samples = execute(x,w,drive,speed,work,image,iteration,measurement,checkpoints)
         print(iteration,actual[0],actual[-1],values,flush=True)
         if converged(drive,actual):
             return report(x,w,actual,values,work,iteration,samples)

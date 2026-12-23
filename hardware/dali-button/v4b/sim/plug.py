@@ -1,8 +1,6 @@
 import argparse
 from dataclasses import dataclass, replace
 from itertools import product
-import os
-import subprocess
 import sys
 from importlib import import_module
 from tempfile import TemporaryDirectory
@@ -18,6 +16,7 @@ from transient import cross, save, simulate, sweep
 FW = run.HERE.parent / "firmware"
 sys.path.insert(0, str(FW))
 replay_code = import_module("spice_replay")
+host_tools = import_module("host_tools")
 manchester, firmware, START = replay_code.manchester, replay_code.firmware, replay_code.START
 
 WORDS = {8: 0x5A, 16: 0x01A0, 24: 0x008002}
@@ -288,21 +287,8 @@ def reconnects(binary):
             yield binary, line, bits, kind, at, 2e-6
 
 
-def compile_decoder(binary, prefiltered=False):
-    subprocess.run(
-        [
-            os.environ.get("CC", "cc"),
-            "-std=c11",
-            "-O2",
-            "-DREPLAY_STEP_US=1",
-            *(["-DREPLAY_FILTER_US=0"] if prefiltered else []),
-            FW / "replay.c",
-            FW / "wire.c",
-            "-o",
-            binary,
-        ],
-        check=True,
-    )
+def compile_decoder(binary):
+    host_tools.place("decoder", binary)
 
 
 def frames(jobs, scenarios=experiments, name="plug_frames"):

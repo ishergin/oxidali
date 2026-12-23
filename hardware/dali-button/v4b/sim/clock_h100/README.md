@@ -1,6 +1,6 @@
 # H100 clock and controller load with NFC unpowered
 
-The production address-0 bench binary uses the STM32L071's 1.5 V
+The firmware uses the STM32L071's 1.5 V
 core regulator (VOS range 2) and MSI range 6. It selects VOS2 while at
 the reset clock, waits for the regulator, raises MSI and waits for
 MSI ready plus sixteen CPU NOP cycles. The regulator and clock remain
@@ -24,7 +24,8 @@ PWR_CSR 8, FLASH_ACR 0 and RCC_CSR 0x0C041300.
 
 TIM21 channel 1 uses the LSE internal remap and input capture division
 by eight. Its measuring sequence is nine captures, 244.14 µs apart,
-with a 64-cycle total span. The measurement method follows
+with a 64-cycle total span. The firmware allows it 10 ms, because the wire
+may hold the service level for milliseconds after it has read the time. The measurement method follows
 [RM0377 §§7.2.14 and 17.4.14](https://www.st.com/resource/en/reference_manual/dm00108282.pdf#page=490).
 The real ADC firmware uses PCLK/4 (0.9472–1.1264 MHz in the range tested),
 which fits range 2's 0.14–8 MHz ADC-frequency specification. The fixture
@@ -37,69 +38,60 @@ enable readiness is 14 ADC clocks and the calibration guard is at least
 
 Three foreign frames at 333.4 µs half intervals arrive in order:
 0x000000/24, 0x010000/24, 0x00FF/16. K1 is held and released to produce
-the local event 0x008002, independently decoded from PA1 transition
+the local event 0x828002, independently decoded from PA1 transition
 times. The second reference measurement deliberately reports an
 invalid span of 7000 before a valid retry intersects the local TX.
-Production clock, ADC, TIM2, PendSV and foreground C paths run in
-Renode, with NFC initialization in its default unpowered state and
-no provisioning requests or I²C bytes. The virtual tag is idle.
+The clock, ADC, TIM2, PendSV and service paths of the product image run in
+Renode without a tag: no provisioning request and no I²C byte.
 
-All four final runs pass the ordered RX history, local TX, no collision,
-no capture overrun, no compare miss, STORE and clock gates. The 46 PA1
-edges reconstruct the correct Manchester word inside the existing
-400–433.3/800–866.7 µs intervals. ADC results and reference IRQs are
-required by the oracle. Renode's speed probe measures the effective
+All four runs pass the ordered RX history, local TX, no collision,
+no capture overrun, no compare miss, STORE and clock gates. The 44 PA1
+edges reconstruct the correct Manchester word inside the
+400–433.3/800–866.7 µs intervals. Renode's speed probe measures the effective
 timer ticks per CPU instruction before each run.
 
-| Actual clock | Throughput | ADC reads | ADC max pair interval | TIM2 capture read latency max | TIM21 capture read latency max |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 3.7888 MHz | 2.165 MIPS | 186 | 15.012 ms | 32.464 µs | 105 µs |
-| 4.194304 MHz | 2.397 MIPS | 188 | 14.416 ms | 30.756 µs | 45 µs |
-| 4.5056 MHz | 2.575 MIPS | 188 | 14.535 ms | 22.195 µs | 42 µs |
-| 3.7888 MHz | 1.804 MIPS | 182 | 19.298 ms | 33.520 µs | 109 µs |
+| Clock and throughput | ADC reads | Longest STORE sample interval | TIM2 response, cycles | Longest PendSV pass, cycles | Transmit load | Receive load | Capture read latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3.7888 MHz, 2.165 MIPS | 204 | 12.461 ms | 852 of 1238 | 6546 | 0.558 | 0.841 | 30.1 µs |
+| 4.1943 MHz, 2.397 MIPS | 226 | 11.475 ms | 864 of 1371 | 6503 | 0.532 | 0.735 | 41.7 µs |
+| 4.5056 MHz, 2.575 MIPS | 244 | 10.629 ms | 840 of 1473 | 6503 | 0.521 | 0.692 | 38.0 µs |
+| 3.7888 MHz, 1.804 MIPS | 204 | 12.902 ms | 840 of 1238 | 6503 | 0.507 | 0.746 | 45.4 µs |
 
-Each run receives 27 reference captures with interrupts enabled and
-zero overcapture; final spans are respectively 7400, 8192, 8800, 7400.
-Each uses the same flash image SHA-256
-`f6bf6e2c10dbd01ede1b14d31788c84a056a6ca30e89b8b123a88825ec07bd82`.
+The limits are 20 ms for the sample, the shortest edge interval for the
+response and 0.9 for each load, as
+[cycle_budget.py](../../firmware/README.md#reproduction) defines them. Each run
+receives 27 reference captures with interrupts enabled and
+no overcapture; the final spans are 7400, 8192, 8800 and 7400. The longest
+interrupt-masked window is 337 cycles. All use the flash image with SHA-256
+`65e5f9552077cb9eeb296c54c68bd827515a3b678588ab434ce66f6770207e84`.
 
-The low-frequency, low-throughput margin case prices the CPU at around
-2.1 cycles/instruction compared to 1.75 in the other cases. Its largest
-observed TIMER2 capture-to-CCR1-read is 33.52 µs, measured via a monitor
-watchpoint on that MMIO access correlated with the trace's capture value.
-The fixture separately measures TIM21 capture age. The longest priced
-TIM2 response is 509 cycles including the 111-cycle longest masked window,
-versus its 1238-cycle edge budget at that frequency. Other runs use
-446/536/493 cycles including their respective longest masked windows.
-The longest PendSV own-cycle charges are approximately 3.78–3.83k cycles.
-The slower run's highest average IRQ demand is 84.2% in a 5 ms window
-and 81.6% over 10 ms. Total CPU demand including foreground is 85.6%
-and 85.0%. The fixed-throughput virtual CPU and instruction cost model
-cannot guarantee silicon worst-case timing.
+The firmware accepts a clock from 3.7888 MHz. The part does not get there: DS10690
+Table 48 gives MSI range 6 as 4.2 MHz typical, ±0.5 % at 25 °C, −4.7/+2.0 % over
+−40 to 110 °C and at most 2.5 %/V, which is about 3.9 MHz at worst. The
+1.804 MIPS case adds a slower core, 2.1 cycles per instruction instead of 1.75.
+Both are margins on top of the data sheet.
 
-ADC regulator-on duration, in ticks, is provided by the trace bins along
-with data-register reads, timer ISR and foreground cycle charges.
-Both the high-frequency and low-margin cases exercise ADC data reads
-in the same millisecond bins as TIM2 and TIM21. At nominal and low
-frequencies the ADC regulator is on during reference/TIM2 activity
-in the retry window. The ADC and TIM21 access counts and exact
-capture/sample timing are independent of final TX/RX counters.
+## STORE freshness
 
-## ADC freshness regression
+The transmit gate closes when the last STORE sample is 20 ms old. The
+converter is stepped by TIM6 at the priority above PendSV, so the interval
+between samples does not depend on the bus traffic.
+[load_sweep.py](../../firmware/load_sweep.py) checks that: it moves the start of
+the traffic over one 23 ms frame period in 16 steps, for the product image and
+for the image that also writes the tag, at the slowest accepted clock. A run
+fails on a sample older than 20 ms, a closed gate, or a TIM2 response or load
+beyond its limit. Every other traced run applies the same check.
 
-An earlier 12 ms delay after ADC shutdown gave a maximum observed
-ADC-pair gap of 21.895 ms in the slower low-clock run and a second gap
-of 20.568 ms. That violated the 20 ms freshness limit even though the
-final RX/TX outcome was successful. Decreasing the post-shutdown ADC
-delay to 9 ms reduces the worst measured gap to 19.298 ms at this
-stress point. The new sample cadence and acquisition timing are also
-checked by the host replay test. There is approximately 0.702 ms
-remaining observed freshness margin at the lower-throughput corner;
-this is a tight bench qualification point. The analysis treats a
-freshness breach as failure and retains its summary even when the
-frame-level virtual test passed.
+| Image | MIPS | Runs | Longest interval, ms | Margin, ms | Gate closed | TIM2 response, cycles | Transmit load | Receive load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `device` | 1.804 | 16 | 13.112 | 6.888 | 0 | 852 of 1238 | 0.546 | 0.826 |
+| `device` | 2.000 | 16 | 12.899 | 7.101 | 0 | 864 of 1238 | 0.564 | 0.869 |
+| `device` | 2.165 | 16 | 12.739 | 7.261 | 0 | 869 of 1238 | 0.567 | 0.843 |
+| `provision` | 1.804 | 16 | 13.111 | 6.889 | 0 | 852 of 1238 | 0.531 | 0.805 |
+| `provision` | 2.000 | 16 | 12.923 | 7.077 | 0 | 852 of 1238 | 0.521 | 0.820 |
+| `provision` | 2.165 | 16 | 12.846 | 7.154 | 0 | 864 of 1238 | 0.563 | 0.821 |
 
-[Failed 12 ms delay run](adc_12ms_margin/cycle_summary.json).
+[All runs](sweep.csv).
 
 ## Current assumptions
 
@@ -117,8 +109,8 @@ measure. [DS10690 Table 29](https://www.st.com/resource/en/datasheet/stm32l071cz
 
 Table 39 gives typical TIM2/GPIOA/GPIOB/PWR peripheral contributions
 totaling about 16 µA/MHz (67 µA nominal, 72 µA high), excluding
-ADC and LSE. The shorter ADC period increases ADC-powered duration,
-which is available in the trace for the power replay. [DS10690 Table 39](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=75).
+ADC and LSE; TIM6 adds 3 µA/MHz. The ADC-powered duration
+is available in the trace for the power replay. [DS10690 Table 39](https://www.st.com/resource/en/datasheet/stm32l071cz.pdf#page=75).
 
 ## Reproduction
 
@@ -126,7 +118,7 @@ From the firmware directory:
 
 ```sh
 platform=/opt/homebrew/Cellar/renode/1.17.1/libexec/platforms/cpus/stm32l071.repl
-out=/tmp/db4b-v2-clock
+out=/tmp/db4b-clock
 for pair in 'low 3788800' 'nominal 4194304' 'high 4505600'; do
     set -- $pair
     python3 load_emulate.py "$platform" --out "$out" --name "$1" --clock "$2" --dali-only --trace --latency
@@ -134,6 +126,7 @@ for pair in 'low 3788800' 'nominal 4194304' 'high 4505600'; do
 done
 python3 load_emulate.py "$platform" --out "$out" --name low-margin --clock 3788800 --mips 1.804 --dali-only --trace --latency
 python3 load_measure.py "$out/low-margin" --clock 3788800 --out "$out/low-margin"
+python3 load_sweep.py "$platform" --out /tmp/db4b-sweep
 python3 -B ../sim/test_load_controller.py
 ```
 

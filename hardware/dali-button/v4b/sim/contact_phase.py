@@ -24,7 +24,7 @@ def replay(binary, bits, wave, span, phase, threshold):
     grid = np.arange(int(t[-1]))
     pos = np.searchsorted(shots, grid, side="right")
     samples = (48 + np.r_[True, levels][pos].astype(np.uint8)).tobytes()
-    result = firmware(binary, samples)
+    result = firmware(binary, samples, "filtered")
     return [(n, w) for _, n, w in result.frames] == [(bits, WORDS[bits])] and not result.result[1]
 
 
@@ -43,7 +43,7 @@ def simulate(args):
 if __name__ == "__main__":
     with TemporaryDirectory() as root:
         binary = Path(root) / "rx"
-        compile_decoder(binary, prefiltered=True)
+        compile_decoder(binary)
         cases = product([binary], WORDS, (False, True), ("once", "bounce"))
         rows = [r for group in sweep(simulate, cases, 3) for r in group]
         save("contact_phase", rows)

@@ -1,10 +1,9 @@
 from itertools import product
-import os
 from pathlib import Path
 import sys
 import subprocess
 from tempfile import TemporaryDirectory
-from tx_timer import HZ, FW, echoes
+from tx_timer import HZ, FW, compile_plan, echoes
 
 import numpy as np
 
@@ -13,27 +12,9 @@ from release_h100 import as_table, stage_guard, table
 from transient import cross, sweep
 
 
-def rustc(host, *arguments):
-    subprocess.run(["rustc", "--edition", "2021", "-O", "--target", host, *arguments], check=True)
-
-
-def button_library(folder):
-    crates = Path(os.environ.get("DB4B_CRATES") or FW.parents[3]/"crates")
-    host = subprocess.check_output(["rustc", "-vV"], text=True).split("host: ")[1].split()[0]
-    core = folder/"libdali2rust_button_core.rlib"
-    library = folder/"libbutton.a"
-    rustc(host, "--crate-type", "rlib", "--crate-name", "dali2rust_button_core", "-o", core,
-          crates/"dali2rust-button-core/src/lib.rs")
-    rustc(host, "--crate-type", "staticlib", "--crate-name", "dali2rust_button_ffi", "-o", library,
-          "--extern", f"dali2rust_button_core={core}", crates/"dali2rust-button-ffi/src/lib.rs")
-    return library
-
-
 def build_reply(folder):
     program = folder/"reply"
-    sources = [FW/f"{name}.c" for name in ("wire", "app_clock", "reply_replay")]
-    subprocess.run(["cc","-O2","-DDB4B_DEVICE_PROFILE=1","-DDB4B_EMULATION=1",*sources,button_library(folder),
-                    "-o",program],check=True)
+    compile_plan(program)
     return program
 
 
@@ -52,7 +33,7 @@ def decode(times):
 
 
 def plan_ticks(binary, delay):
-    raw = subprocess.check_output([binary], input=str(int(delay)), text=True)
+    raw = subprocess.check_output([binary, "reply"], input=str(int(delay)), text=True)
     ticks = np.fromstring(raw, dtype=int, sep=" ")
     if len(ticks) != 16:
         raise ValueError("Wrong plan")

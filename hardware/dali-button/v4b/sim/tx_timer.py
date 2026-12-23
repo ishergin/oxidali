@@ -1,6 +1,6 @@
-import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -9,12 +9,12 @@ from transient import cross, sweep, save
 
 HZ = 4194304
 FW = Path(__file__).resolve().parents[1] / "firmware"
+sys.path.insert(0, str(FW))
+import host_tools
 
 
 def compile_plan(path):
-    sources = [FW / f"{name}.c" for name in ("plan_replay", "wire", "app_clock")]
-    subprocess.run([os.getenv("CC", "cc"), "-std=c11", "-DDB4B_EMULATION=1", "-O2", "-Wall",
-                    "-Wextra", "-Werror", *sources, "-o", path], check=True)
+    host_tools.place("plan", path)
 
 
 def schedule(path, delays):

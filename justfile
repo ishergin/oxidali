@@ -120,7 +120,7 @@ verify:
     python3 scripts/verify_outcome_names.py
     python3 -m unittest discover -s scripts -p 'test_*.py'
 
-ci: clippy test bdd verify esp-check gear-sim-check
+ci: clippy test bdd verify esp-check gear-sim-check button-fw-check
 
 [doc("Maintainer sync state: the embedded UI bundle and the pushed design cards.")]
 verify-release:
@@ -143,6 +143,22 @@ gear-sim-isr-iram-check:
     cd tools/dali-gear-sim && cargo build
     python3 scripts/verify_dali_isr_iram.py --require-tools \
         tools/dali-gear-sim/target/{{p4_target}}/debug/dali-gear-sim
+
+button_fw := "hardware/dali-button/v4b/firmware"
+button_images := button_fw / "target/images"
+button_target := "thumbv6m-none-eabi"
+
+[doc("Test the DALI button's firmware, build its images and bootloader, and run clippy on them.")]
+button-fw-check:
+    sh {{button_fw}}/test.sh
+    sh {{button_fw}}/build.sh {{button_images}} device
+    DB4B_NFC=1 sh {{button_fw}}/build.sh {{button_images}} device
+    sh {{button_fw}}/build_boot.sh {{button_images}}
+    for features in mcu mcu,nfc mcu,provision mcu,emulation; do \
+        (cd {{button_fw}} && cargo clippy --locked --release --target {{button_target}} -Zbuild-std=core \
+            --target-dir target --features "$features" --bins -- \
+            -D warnings -D clippy::undocumented_unsafe_blocks) || exit 1; \
+    done
 
 p4_target := "riscv32imafc-esp-espidf"
 

@@ -7,7 +7,6 @@ test -f "$platform"
 mkdir "$out"
 cd "$(dirname "$0")"
 sim=$PWD
-export DB4B_CRATES="$sim/../../../../crates"
 py=${PYTHON:-python3}
 export DB4B_JOBS=${DB4B_JOBS:-2}
 "$py" -m unittest discover -v > "$out/tests.log" 2>&1
@@ -46,7 +45,7 @@ done
         "$py" "$sim/h100_load.py" "$out/dali-$clock/power.csv" "$out/dali-$clock" "$clock"
     done
     "$py" emulate_device.py "$platform" --edges "$out/device.csv" > "$out/device.log"
-    "$py" emulate.py "$platform" --app --trace "$out/traces" > "$out/app.log"
+    "$py" emulate.py "$platform" --trace "$out/traces" > "$out/app.log"
     "$py" emulate_tx.py "$platform" --trace "$out/traces" > "$out/tx.log"
     "$py" cycle_budget.py "$out/traces" > "$out/cycles.log"
     "$py" load_emulate.py "$platform" --out "$out/load" --name nominal --trace
@@ -55,6 +54,7 @@ done
     "$py" load_emulate.py "$platform" --out "$out/load" --name after-provision --mips 2 --after-provision
     "$py" load_emulate.py "$platform" --out "$out/load" --name min-clock --clock 3788800 --trace
     "$py" load_measure.py "$out/load/min-clock" --clock 3788800 --out "$out/load/min-report"
+    "$py" load_sweep.py "$platform" --out "$out/sweep"
 )
 for test in fault thermal fault-surge fault-surge-inert pulse extra receiver; do
     "$py" hvcheck.py "$test" > "$out/hvcheck-$test.csv"

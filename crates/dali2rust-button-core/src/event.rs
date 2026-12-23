@@ -1,4 +1,4 @@
-use crate::variables::{Instance, InstanceKind, Variables};
+use crate::variables::{Instance, InstanceKind, Variables, MASK};
 
 const FROM_INSTANCE_TYPE: u32 = 0x80_8000;
 const FROM_DEVICE_INSTANCE: u32 = 0x00_8000;
@@ -15,15 +15,16 @@ const HAS_SHORT_ADDRESS: u32 = 1 << 6;
 // IEC 62386-103 Table 3
 #[must_use]
 pub fn event_frame(variables: &Variables, kind: InstanceKind, index: usize, information: u16) -> u32 {
-    let instance: &Instance = &variables.instances[index];
+    let own = |instance: &Instance| (instance.scheme, instance.groups[0]);
+    let (scheme, group) = variables.instances.get(index).map_or((0, MASK), own);
     let upper = |value: u8| u32::from(value) << UPPER_FIELD;
     let kind_field = u32::from(kind.type_number()) << LOWER_FIELD;
     let number_field = (index as u32) << LOWER_FIELD;
-    let source = match instance.scheme {
+    let source = match scheme {
         1 => upper(variables.address) | kind_field,
         2 => upper(variables.address) | FROM_DEVICE_INSTANCE | number_field,
         3 => FROM_DEVICE_GROUP | upper(lowest_group(variables.groups)) | kind_field,
-        4 => FROM_INSTANCE_GROUP | upper(instance.groups[0]) | kind_field,
+        4 => FROM_INSTANCE_GROUP | upper(group) | kind_field,
         _ => FROM_INSTANCE_TYPE | upper(kind.type_number()) | number_field,
     };
     source | u32::from(information & INFORMATION)
@@ -37,7 +38,7 @@ pub fn power_notification_frame(variables: &Variables) -> u32 {
     } else {
         HAS_DEVICE_GROUP | u32::from(lowest_group(variables.groups)) << 7
     };
-    let address = if variables.address == crate::variables::MASK {
+    let address = if variables.address == MASK {
         0
     } else {
         HAS_SHORT_ADDRESS | u32::from(variables.address)

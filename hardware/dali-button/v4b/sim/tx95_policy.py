@@ -7,20 +7,17 @@ from tempfile import TemporaryDirectory
 
 from release_h100 import as_table
 from transient import sweep
-from tx95_adc import Gate, INSTALLED, LEGACY, stationary
+from tx95_adc import Gate, INSTALLED, LEGACY, host_tools, stationary
 
 HERE = Path(__file__).resolve().parent
-FW = HERE.parent/"firmware"
 
 
 @contextmanager
 def fixture():
     with TemporaryDirectory() as scratch:
         binary = Path(scratch)/"policy"
-        journal = Path(scratch)/"nv.o"
-        subprocess.run(["cc","-std=c11","-O2","-c",FW/"nv.c","-o",journal],check=True)
-        subprocess.run(["clang++","-O3","-std=c++17","-Wall","-Wextra","-Werror","-I",FW,
-                        HERE/"tx95_policy.cpp",journal,"-o",binary],check=True)
+        subprocess.run(["clang++","-O3","-std=c++17","-Wall","-Wextra","-Werror",
+                        HERE/"tx95_policy.cpp",host_tools.library(("a",)),"-o",binary],check=True)
         yield binary
 
 

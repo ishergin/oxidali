@@ -20,6 +20,7 @@ SCAN_GLOBS = (
     "crates/dali2rust-firmware/src/**/*.rs",
     "crates/dali2rust-bsp/src/**/*.rs",
     "tools/dali-gear-sim/src/**/*.rs",
+    "hardware/dali-button/v4b/firmware/src/**/*.rs",
 )
 
 FN_RE = re.compile(
