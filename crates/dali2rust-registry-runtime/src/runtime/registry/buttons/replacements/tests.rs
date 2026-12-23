@@ -137,7 +137,8 @@ fn only_a_known_button_is_awaited_in_place_of_a_known_button() {
 
 #[test]
 fn the_intent_ends_with_a_failure_before_the_move_with_a_deletion_and_with_another_button_at_home() {
-    let ends: [(&str, fn(&RegistryStore)); 5] = [
+    type End = fn(&RegistryStore);
+    let ends: [(&str, End); 5] = [
         ("given up", |store| store.abandon_replacement(OLD, NEW)),
         ("the burnt one deleted", |store| assert!(store.forget_input_device(OLD.0, OLD.1))),
         ("the new one deleted", |store| assert!(store.forget_input_device(NEW.0, NEW.1))),

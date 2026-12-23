@@ -760,9 +760,7 @@ fn commission_body(
     let mut addressed = 0u16;
     let mut next_short = free_short_address(controller, 0, known_addresses)?;
     while let Some(random) = find_lowest_random_address(controller)? {
-        let Some(short_address) = next_short else {
-            break;
-        };
+        let short_address = next_short.ok_or(SemanticDaliError::Conflict("no_free_short_address"))?;
         controller.unit_exempt(|c| {
             set_search_address(c, random)?;
             program_short_address(c, random, short_address)

@@ -255,9 +255,9 @@ fn exchanges_of_a_replacement() -> usize {
 
 #[derive(Clone, Copy, Debug)]
 enum FoundBy {
-    AScan,
-    AReading,
-    ARestart,
+    Scan,
+    Reading,
+    Restart,
 }
 
 fn found_after_a_cut(at: usize, found_by: FoundBy) -> bool {
@@ -266,18 +266,18 @@ fn found_after_a_cut(at: usize, found_by: FoundBy) -> bool {
     stack.burn_the_old_one();
     stack.strike_at(Fault::ButtonGoes, at);
     let first = stack.replace();
-    if matches!(found_by, FoundBy::ARestart) {
+    if matches!(found_by, FoundBy::Restart) {
         stack = stack.rebooted();
     }
     let struck = stack.heal();
     let moved = stack.at_home_on_the_wire();
     let place = format!("{found_by:?}, cut at exchange {at} with {first:?}, moved: {moved}");
     match found_by {
-        FoundBy::AReading => {
+        FoundBy::Reading => {
             stack.publish(REREAD, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: HOME });
             let _ = stack.outcome(REREAD);
         }
-        FoundBy::AScan | FoundBy::ARestart => {
+        FoundBy::Scan | FoundBy::Restart => {
             stack.publish(RESCAN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
             assert_eq!(stack.outcome(RESCAN), Ok(()), "{place}");
         }
@@ -290,7 +290,7 @@ fn found_after_a_cut(at: usize, found_by: FoundBy) -> bool {
     if first.is_err() {
         assert_eq!(stack.replace(), Ok(()), "{place}");
     }
-    if moved || !matches!(found_by, FoundBy::ARestart) {
+    if moved || !matches!(found_by, FoundBy::Restart) {
         stack.assert_the_new_one_is_at_home(&place);
     }
     wait_until(|| (stack.serial_at(HOME), stack.serial_at(NEWCOMER)) == (Some(OTHER_SERIAL), None), WAIT);
@@ -302,7 +302,7 @@ fn found_after_a_cut(at: usize, found_by: FoundBy) -> bool {
 fn a_replacement_cut_after_the_address_moved_is_finished_by_whoever_finds_the_button() {
     let all = exchanges_of_a_replacement();
     std::thread::scope(|scope| {
-        for found_by in [FoundBy::AScan, FoundBy::AReading, FoundBy::ARestart] {
+        for found_by in [FoundBy::Scan, FoundBy::Reading, FoundBy::Restart] {
             scope.spawn(move || {
                 let earlier = (0..all - THE_LAST_EXCHANGES).step_by(STRIDE * STRIDE);
                 earlier.chain(all - THE_LAST_EXCHANGES..all).for_each(|at| assert!(found_after_a_cut(at, found_by)));
@@ -428,4 +428,20 @@ fn new_devices_get_neither_the_address_of_a_burnt_button_nor_one_that_answers() 
     let count = |at| stack.asked(Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(at)));
     let answers: Vec<u8> = (0..8).filter(|at| count(*at) != TransferOutcome::NoAnswer).collect();
     assert_eq!(answers, [1, 2, 3]);
+}
+
+#[test]
+fn commissioning_with_no_address_left_for_a_device_says_so_after_it_used_the_last_one() {
+    const LAST_FREE: u8 = 63;
+    let stack = Stack::on_the_wire();
+    let mut waiting: Vec<InputDeviceSpec> = (0..LAST_FREE).map(|at| a_button((at, 0), [at; 8], PortMode::FourKeys)).collect();
+    waiting.extend([1, 2].map(|last| InputDeviceSpec { short_address: None, ..a_button((0, 0), [0xF0 + last; 8], PortMode::FourKeys) }));
+    for (index, device) in waiting.iter_mut().enumerate() {
+        device.random_address = index as u32 + 1;
+    }
+    *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(waiting);
+    stack.publish(CONFIGURE, Dali103CommissionCommand { registry_adapter_id: ADAPTER, include_addressed: false });
+    assert_eq!(stack.outcome(CONFIGURE), Err("no_free_short_address".to_string()));
+    let last = Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(LAST_FREE));
+    assert_ne!(stack.asked(last), TransferOutcome::NoAnswer, "the first of the two has the last address");
 }

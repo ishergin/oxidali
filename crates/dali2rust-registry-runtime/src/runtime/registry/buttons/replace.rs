@@ -96,8 +96,7 @@ impl HeldButton {
 
     fn with_the_settings_of(mut self, gone: Self) -> Self {
         if let Some(copy) = gone.settings {
-            let read_at_home = |own: &Box<ButtonSettingsCopy>| own.settings == copy.settings;
-            let copy = self.settings.filter(read_at_home).unwrap_or(copy);
+            let copy = self.settings.filter(|own| own.settings == copy.settings).unwrap_or(copy);
             self.settings = Some(Box::new(ButtonSettingsCopy { generation: self.readout.generation, ..*copy }));
         }
         self
