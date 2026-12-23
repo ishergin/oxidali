@@ -2005,6 +2005,18 @@ fn a_24_bit_send_twice_pair_split_past_the_interval_is_not_executed() {
     );
 }
 
+#[test]
+fn a_pair_nobody_answers_says_nothing_of_a_window_nobody_listened_to() {
+    for heard in [TransferOutcome::ForeignInWindow, TransferOutcome::CorruptedInWindow] {
+        let scripted = || Arc::new(Mutex::new(ScriptedFrame24Transport::new(&[TransferOutcome::NoAnswer, heard], None)));
+        assert_eq!(DaliController::new(scripted(), test_clock()).send_frame24_twice(PROBE_24), Ok(()));
+        assert_eq!(
+            DaliController::new(scripted(), test_clock()).send_frame32_twice(START_32, false),
+            Ok(DaliResponse::NoAnswer)
+        );
+    }
+}
+
 const START_32: [u8; 4] = [0x05, 0xFB, 0x00, 0x00];
 const STATUS_YES: TransferOutcome = TransferOutcome::Answer(0xFF);
 
