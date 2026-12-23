@@ -60,6 +60,15 @@ fn may_drive_lamps(device: &Device, index: usize) -> bool {
     device.variables.application_active && device.variables.instances.get(index).is_some_and(|instance| instance.active)
 }
 
+fn acts_itself(device: &Device) -> bool {
+    device.variables.application_active && device.settings.asks_nobody()
+}
+
+fn reports(device: &Device, index: usize, passes: impl FnOnce(u8) -> bool) -> bool {
+    let instance = device.variables.instances.get(index);
+    instance.is_some_and(|instance| instance.active && passes(instance.filter)) && !acts_itself(device)
+}
+
 impl Core {
     #[must_use]
     pub fn new(identity: Identity, stored: &Stored, now: Micros, entropy: u32) -> Self {
@@ -221,8 +230,7 @@ impl Core {
     }
 
     fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
-        let instance = self.device.variables.instances.get(index);
-        if instance.is_some_and(|instance| instance.active && passes(gesture, instance.filter)) {
+        if reports(&self.device, index, |filter| passes(gesture, filter)) {
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
         }
     }
@@ -301,7 +309,7 @@ impl Core {
     fn next_position(&mut self, now: Micros) -> Option<Transmit> {
         self.in_flight = InFlight::Nothing;
         let config = self.device.variables.instances[0];
-        let enabled = self.device.mode().has_encoder() && config.active && config.filter & 1 != 0;
+        let enabled = self.device.mode().has_encoder() && reports(&self.device, 0, |filter| filter & 1 != 0);
         if !enabled {
             self.encoder.pause();
         }
@@ -322,7 +330,7 @@ impl Core {
                 let index = usize::from(instance);
                 let config = variables.instances.get(index)?;
                 let kind = self.device.kind(index);
-                (config.active && passes(gesture, config.filter))
+                reports(&self.device, index, |filter| passes(gesture, filter))
                     .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
             }
             Work::PowerNotification => Some(event(power_notification_frame(variables), NOTIFY_PRIORITY)),
@@ -660,13 +668,13 @@ pub(crate) mod tests {
     fn a_disabled_application_controller_drives_no_lamps_but_keeps_reporting() {
         let mut bus = Bus::new();
         map_short_press_to_off(&mut bus);
-        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
+        assert_eq!(bus.click(0), [0x0B00]);
         bus.twice(0xFF_FE17);
         assert_eq!(bus.send(0xFF_FE3D), Reply::None);
         assert_eq!(bus.click(0), [0x82_8002]);
         bus.twice(0xFF_FE16);
         assert_eq!(bus.send(0xFF_FE3D), Reply::Byte(0xFF));
-        assert_eq!(bus.click(0), [0x82_8002, 0x0B00]);
+        assert_eq!(bus.click(0), [0x0B00]);
     }
 
     #[test]

@@ -6,7 +6,8 @@ The firmware is Rust without C. The portable part, tested on the host, is
 protocol. This directory is a cargo workspace of its own with the registers,
 the interrupts and the images of the STM32L071CZT6.
 The target feature set is in [FEATURES.md](FEATURES.md), the application that
-implements it in [BUTTON.md](BUTTON.md).
+implements it in [BUTTON.md](BUTTON.md). A button whose record makes it act by
+itself sends lamp commands and no input events.
 Fabrication and shared-bus deployment remain on hold.
 
 | Image | Use |

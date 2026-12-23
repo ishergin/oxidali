@@ -10,7 +10,7 @@ Feature: A phone sets up a button and updates it through its NFC tag
     When a phone writes to the tag of button 5 that key 1 toggles group 3
     Then the phone reads "accepted" for the settings of button 5
     When key 1 of button 5 is held for 200 ms
-    Then the buttons send exactly "82 80 02, 87 93, 87 91, 87 05"
+    Then the buttons send exactly "87 93, 87 91, 87 05"
 
   @id:BTN-061
   Scenario: A tag that anybody may write changes nothing

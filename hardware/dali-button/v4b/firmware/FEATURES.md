@@ -39,7 +39,7 @@ Groups exist on three levels, and all three are supported.
 
 ## Push-button events
 
-The instances follow Part 301 without extensions.
+The instances follow Part 301 without extensions. The one departure: a button that acts by itself sends no input events ([BUTTON.md](BUTTON.md#without-a-controller)).
 
 - Events: button released, button pressed, short press, double press, long press start, long press repeat, long press stop, button stuck, button free (301 Table 2).
 - Event filter defaults: short press, the three long-press events and stuck/free enabled; released, pressed and double press disabled (301 Table 3).
@@ -73,6 +73,7 @@ The board is a full multi-master unit: it detects collisions, backs off and retr
 The system controller executes the keys. The button's own application controller acts only when nobody answers its question at the press.
 
 - `applicationActive` (103 §9.9.1, NVM, default TRUE) arms it. While it is FALSE the board sends events only.
+- A record with actions and no group of controllers makes the board act at every press. It then asks nobody and sends its DALI commands only, no input events.
 - An active application controller has no duty to transmit, so a silent one is compliant.
 - Quiescent mode (103 §9.9.3) suppresses every forward frame, questions and commands included.
 - The question is `QUERY APPLICATION CONTROLLER ENABLED` (103 §11.6.16) to a device group that holds only controllers. A question to the whole segment would be answered by the other buttons.
