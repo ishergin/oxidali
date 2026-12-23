@@ -266,7 +266,7 @@ fn assert_rising(pairs: &[(u32, Command)]) {
     assert!(seqs.windows(2).all(|two| two.first() < two.get(1)), "the commands left in their order: {seqs:?}");
 }
 
-// CLU-104 CLU-105 CLU-230 CLU-300
+// CLU-104 CLU-105 CLU-230 CLU-300 KEYPAD-136
 #[then(regex = r"^the cluster hub should carry from this controller the commands (\[.*\]) in this order, each twice with one sequence number$")]
 async fn hub_carries_commands_in_order(world: &mut DaliWorld, json: String) {
     let specs: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a list of command specs");

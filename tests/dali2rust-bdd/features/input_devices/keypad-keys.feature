@@ -428,3 +428,33 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "true"
     When a 24-bit input event frame 0A 80 64 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "8702"
+
+  @id:KEYPAD-136
+  Scenario: A key and a knob drive a channel of the cluster, and the button alone has nothing to do for it
+    Given the controller runs on a cluster hub as board "02:00:00:0a:0b:01" at "10.0.0.1"
+    And a DB4B button answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    And an ordinary panel with a knob answers at control-device address 3
+    And the keys at address 3 send every event with their address
+    When I PATCH JSON {"cluster_name":"hall","node_number":0,"enabled":true} to "/api/v1/cluster"
+    And a board "02:00:00:0a:0b:02" at "10.0.0.2" pulses as node 1 of cluster "hall" for installation "site-b"
+    Then the JSON pointer "/nodes/0/heard" at "/api/v1/cluster/status" should eventually be "true"
+    And the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "running"
+    When the board "02:00:00:0a:0b:02" sends info page 0 of set 1 as the last page with [{"channel":16,"mark":[1,5],"name":"Hall"}]
+    Then the JSON pointer "/name" at "/api/v1/cluster/channels/16" should eventually be "Hall"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/3/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"on","targets":[{"scope":"cluster_channel","id":16}],"level":200}} to key 0 of button 5 for a short_press
+    And I send a GET request to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the JSON pointer "/without_controller/action" should be null
+    When I save {"action":{"kind":"turn_brightness","targets":[{"scope":"cluster_channel","id":16}]}} to key 0 of button 3 for a turn
+    And the cluster hub sets aside what this controller has sent so far
+    And a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"level":200,"source":"rules"}] in this order, each twice with one sequence number
+    When the cluster hub sets aside what this controller has sent so far
+    And a 24-bit input event frame 06 80 C8 is observed on the bus
+    And a 24-bit input event frame 06 82 58 is observed on the bus
+    Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"dim":"on_and_step_up","source":"rules"}] in this order, each twice with one sequence number
