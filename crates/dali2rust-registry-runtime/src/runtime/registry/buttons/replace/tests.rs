@@ -80,7 +80,7 @@ fn a_copy_carries_what_was_read_and_names_nothing_else() {
 fn a_new_button_takes_the_address_and_the_name_and_keeps_its_own_serial_number() {
     let store = a_burnt_and_a_new_button();
     configured(&store, NEW, 1);
-    assert_eq!(store.replace_button(OLD, NEW), [OLD, NEW]);
+    assert_eq!(store.replace_button(OLD, NEW, button(9).identity.serial), [OLD, NEW]);
     assert_eq!((serial_at(&store, OLD), serial_at(&store, NEW)), (Some(9), None));
     let device = store.input_device_detail(OLD.0, OLD.1).expect("the old address");
     assert_eq!(device.summary.name.as_deref(), Some("Hall"));
@@ -97,12 +97,12 @@ fn the_exchange_is_stored_and_a_second_report_of_it_changes_nothing() {
     let slices = ProbeStore::default();
     let store = a_burnt_and_a_new_button();
     store.flush_dirty_slices(&slices);
-    store.replace_button(OLD, NEW);
+    store.replace_button(OLD, NEW, button(9).identity.serial);
     store.flush_dirty_slices(&slices);
     let rebooted = booted(&slices);
     assert_eq!((serial_at(&rebooted, OLD), serial_at(&rebooted, NEW)), (Some(9), None));
     assert_eq!((actions_at(&rebooted, OLD), actions_at(&rebooted, NEW)), (1, 0));
-    assert_eq!(store.replace_button(OLD, NEW), []);
+    assert_eq!(store.replace_button(OLD, NEW, button(9).identity.serial), []);
     assert_eq!(serial_at(&store, OLD), Some(9));
 }
 
@@ -110,7 +110,7 @@ fn the_exchange_is_stored_and_a_second_report_of_it_changes_nothing() {
 fn an_ordinary_panel_replaces_nothing_and_stays_listed() {
     let store = store_with(&[OLD, NEW]);
     store.apply_button_read(OLD, Some(four_keys(8)));
-    assert_eq!(store.replace_button(OLD, NEW), []);
+    assert_eq!(store.replace_button(OLD, NEW, button(9).identity.serial), []);
     assert!(store.input_device_detail(NEW.0, NEW.1).is_some());
     assert_eq!(serial_at(&store, OLD), Some(8));
 }

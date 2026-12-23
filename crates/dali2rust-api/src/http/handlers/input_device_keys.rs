@@ -16,7 +16,7 @@ use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpS
 use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
 
-use super::input_devices::InputDeviceBus;
+use super::input_devices::{no_mode, InputDeviceBus};
 use crate::http::dispatcher::publish_series_and_wait_for_success;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
@@ -130,10 +130,11 @@ impl InputDeviceKeysHandler {
             }
         }
         let held = now.button.as_ref().and_then(|button| button.standin.clone());
+        let stays_own = !now.standin_follows() || now.acts_itself();
         let follower = || save.action.as_ref().and_then(|action| self.keys.standin_of(key.registry_adapter_id, action));
         let standin: Option<Standin> = match &save.without_controller {
             WithoutController::Own(own) => own.clone(),
-            WithoutController::AsItWas if !now.standin_follows() => held,
+            WithoutController::AsItWas if stays_own => held,
             _ => follower(),
         };
         let standin = standin.filter(|_| now.button.is_some());
@@ -178,13 +179,19 @@ impl InputDeviceKeysHandler {
     fn write(&self, corr: u64, key: KeyAddress, plan: &KeyPlan) -> Vec<BusFrame> {
         let registry_adapter_id = key.registry_adapter_id;
         let mut frames = Vec::new();
-        if let Some((_, settings)) = &plan.record {
+        if let Some(settings) = &plan.record {
             frames.extend(settings_chunks(settings).map(|(chunk_index, bytes)| {
                 self.frame(corr, Dali103ButtonSettingsStageCommand { registry_adapter_id, chunk_index, bytes })
             }));
         }
-        let base_generation = plan.record.as_ref().map(|(generation, _)| *generation);
-        frames.push(self.frame(corr, Dali103KeySaveCommand { key, base_generation, opens: plan.opens }));
+        let save = Dali103KeySaveCommand {
+            key,
+            base_generation: plan.seen.map(|seen| seen.generation),
+            application_controller: plan.seen.and_then(|seen| seen.application_controller),
+            writes_the_record: plan.record.is_some(),
+            opens: plan.opens,
+        };
+        frames.push(self.frame(corr, save));
         frames
     }
 
@@ -222,7 +229,8 @@ fn invalid(field: &str) -> HttpResponse {
 
 fn no_place(error: NoPlan) -> HttpResponse {
     match error {
-        NoPlan::NoControllersGroup => json_err_with_message(409, "conflict", "no_controllers_group"),
+        NoPlan::Mode(refused) => no_mode(refused),
+        NoPlan::ButtonActsItself => json_err_with_message(409, "conflict", "button_acts_itself"),
         NoPlan::Record(RecordError::Full) => json_err_with_message(422, "button_record_full", "without_controller"),
         _ => invalid("without_controller"),
     }

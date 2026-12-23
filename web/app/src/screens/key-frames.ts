@@ -70,5 +70,6 @@ export function frameProblem(step: ButtonStep): string | null {
 
 export function withFrame(step: ButtonStep, typed: string): ButtonStep {
   const next = { ...step, frame: typed.replace(/\s/g, '').toUpperCase() }
-  return { ...next, twice: changesSettings(next) || (step.twice ?? false) }
+  const chosen = !changesSettings(step) && (step.twice ?? false)
+  return { ...next, twice: changesSettings(next) || chosen }
 }

@@ -1,5 +1,6 @@
 use dali2rust_button_record::{RecordError, Settings};
 
+use super::mode::{check_mode, group_to_write, has_own_actions, may_act_itself, NoMode};
 use super::standin::{does_the_same, event_of, with_standin, Standin};
 use super::KeyAction;
 use crate::dali::dev103::event::button_filter;
@@ -28,6 +29,7 @@ pub struct ButtonNow {
     pub generation: u16,
     pub settings: Settings,
     pub controllers_group: Option<u8>,
+    pub application_controller: Option<bool>,
     pub standin: Option<Standin>,
     pub follower: Option<Standin>,
     pub loses_targets: bool,
@@ -89,7 +91,8 @@ impl KeyNow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoPlan {
     Record(RecordError),
-    NoControllersGroup,
+    Mode(NoMode),
+    ButtonActsItself,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,40 +119,66 @@ pub fn ask(asked: &mut Vec<(u8, u8)>, instance: u8, bits: u8) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeenButton {
+    pub generation: u16,
+    pub application_controller: Option<bool>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyPlan {
-    pub record: Option<(u16, Settings)>,
+    pub seen: Option<SeenButton>,
+    pub record: Option<Settings>,
     pub opens: u8,
 }
 
 impl KeyPlan {
     #[must_use]
     pub const fn needs_the_button(&self) -> bool {
-        self.record.is_some() || self.opens != 0
+        self.seen.is_some() || self.opens != 0
+    }
+}
+
+impl ButtonNow {
+    fn rewritten(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, RecordError> {
+        let group = group_to_write(&self.settings, None, self.controllers_group);
+        let elsewhere = group.is_some() && self.settings.controllers_group() != group;
+        let written = elsewhere && has_own_actions(&self.settings) || self.standin.as_ref() != standin;
+        written.then(|| with_standin(&self.settings, group, key, standin)).transpose()
+    }
+
+    const fn seen(&self) -> SeenButton {
+        SeenButton { generation: self.generation, application_controller: self.application_controller }
+    }
+
+    fn record(&self, key: (u8, ButtonEvent), standin: Option<&Standin>) -> Result<Option<Settings>, NoPlan> {
+        let written = self.rewritten(key, standin).map_err(NoPlan::Record)?;
+        check_mode(&self.settings, None, written.as_ref().unwrap_or(&self.settings)).map_err(NoPlan::Mode)?;
+        Ok(written)
     }
 }
 
 impl KeyNow {
+    #[must_use]
+    pub fn acts_itself(&self) -> bool {
+        self.button.as_ref().is_some_and(|button| may_act_itself(button.application_controller, &button.settings))
+    }
+
     pub fn plan(
         &self,
         (instance, event): (u8, ButtonEvent),
         action: Option<&KeyAction>,
         standin: Option<&Standin>,
     ) -> Result<KeyPlan, NoPlan> {
-        let rewritten = self.button.as_ref().filter(|button| button.standin.as_ref() != standin);
-        let record = rewritten.map(|button| {
-            let settings = with_standin(&button.settings, button.controllers_group, (instance, event), standin);
-            let settings = settings.map_err(NoPlan::Record)?;
-            if button.controllers_group.is_none() && settings.actions().next().is_some() {
-                return Err(NoPlan::NoControllersGroup);
-            }
-            Ok((button.generation, settings))
-        });
+        if self.acts_itself() && action.is_some() && action != self.action.as_ref() {
+            return Err(NoPlan::ButtonActsItself);
+        }
+        let record = self.button.as_ref().map(|button| button.record((instance, event), standin)).transpose()?.flatten();
         let repeats = action.is_some_and(KeyAction::repeats) || standin.is_some_and(|standin| standin.repeats);
         let bits = event_bits(event, repeats);
         let silent = action.is_none() && standin.is_none();
         let opens = if silent || self.events.carry(bits) { 0 } else { bits };
-        Ok(KeyPlan { record: record.transpose()?, opens })
+        Ok(KeyPlan { seen: self.button.as_ref().map(ButtonNow::seen), record, opens })
     }
 }
 

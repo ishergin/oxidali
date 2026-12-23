@@ -1200,6 +1200,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
     }
 }
 
+use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_views::http::button_settings::ButtonSettingsDto;
 use dali2rust_views::http::input_device_state::{
     button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
@@ -1268,8 +1269,12 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     }
 
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {
-        self.store.input_device_button(adapter_id, short_address)?;
-        Some(self.store.input_device_button_settings(adapter_id, short_address).into())
+        let acts = self.store.button_presence(adapter_id, short_address)?.fallback_armed;
+        Some(ButtonSettingsDto::new(self.store.input_device_button_settings(adapter_id, short_address), acts))
+    }
+
+    fn button_record(&self, adapter_id: u8, short_address: u8) -> Option<Settings> {
+        self.store.input_device_button_settings(adapter_id, short_address).map(|copy| copy.settings)
     }
 
     fn revision(&self) -> u32 {
@@ -1398,6 +1403,7 @@ impl KeyActionsBridge {
             settings: copy.settings,
             controllers_group: presence.controllers_group.or(copy.settings.controllers_group()),
             names_an_unknown_lamp: standin.as_ref().is_some_and(|standin| standin.targets().any(unknown)),
+            application_controller: presence.fallback_armed,
             standin,
             follower: action.and_then(|action| self.standin_of(adapter_id, action)),
             loses_targets: action.is_some_and(|action| action.every_target().any(lost)),

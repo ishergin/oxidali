@@ -241,6 +241,7 @@ h2:first-of-type { margin-top: 0; }
    carries its own Scan button, as the header does. */
 .empty { padding: 14px; font-size: 12px; color: var(--text-faint); }
 .emptyact { margin-top: 10px; }
+.hint a, .hintbox a, .v > a:not([class]) { color: inherit; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -355,9 +356,9 @@ h2:first-of-type { margin-top: 0; }
       </div>
     </div>
     <!-- A DB4B answers for its status by itself, so its card is never wholly
-         empty: the status and the switch are there, the prompt names what only
-         a scan reads. The switch needs no capabilities byte here: a DB4B always
-         has an application controller. -->
+         empty: the status is there, the prompt names what only a scan reads.
+         The application controller of a DB4B is part of its mode, so the row
+         has no switch and leads to the one choice on Settings. -->
     <div class="card">
       <header><h3>What the device declares — a DB4B after a reboot</h3></header>
       <div class="empty">
@@ -369,8 +370,8 @@ h2:first-of-type { margin-top: 0; }
           <span class="chip ok"><span class="dot"></span>application active</span>
           <span class="mono faint">0x08</span>
         </span></span><span></span></div>
-      <div class="attr"><span class="k">Application controller</span>
-        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+      <div class="attr controls"><span class="k">Application controller</span>
+        <span class="v"><a href="#settings">set by the mode on Settings</a></span><span></span></div>
     </div>
   </div>
 

@@ -226,11 +226,21 @@ impl Stack {
     }
 
     fn write(&self, settings: &Settings, base_generation: u16, chunks: usize) -> Result<(), String> {
+        self.write_in_mode(settings, base_generation, chunks, None)
+    }
+
+    fn write_in_mode(
+        &self,
+        settings: &Settings,
+        base_generation: u16,
+        chunks: usize,
+        application_controller: Option<bool>,
+    ) -> Result<(), String> {
         for (chunk_index, bytes) in settings_chunks(settings).take(chunks) {
             self.publish(WRITE, Dali103ButtonSettingsStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
-        let write =
-            Dali103ButtonSettingsWriteCommand { registry_adapter_id: ADAPTER, short_address: BUTTON, base_generation };
+        let (registry_adapter_id, short_address) = (ADAPTER, BUTTON);
+        let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id, short_address, base_generation, application_controller };
         self.publish(WRITE, write);
         self.outcome(WRITE)
     }
@@ -306,6 +316,19 @@ fn a_written_record_is_in_force_and_in_the_registry_when_the_operation_ends() {
     let stale = stack.write(&settings(PortMode::FourKeys, false), base.generation, WHOLE);
     assert_eq!(stale, Err("settings_changed".to_string()));
     assert_eq!(copy(&stack), Some((base.generation + 1, wanted)));
+}
+
+#[test]
+fn a_mode_chosen_with_the_settings_switches_the_buttons_own_controller_and_nothing_else_does() {
+    let stack = Stack::scanned();
+    let acts = |stack: &Stack| stack.store.button_presence(ADAPTER, BUTTON).expect("a button").fallback_armed;
+    let mut generation = stack.copy().expect("a copy").generation;
+    for (indicators, chosen, expected) in [(true, Some(false), false), (false, None, false), (true, Some(true), true)] {
+        let written = stack.write_in_mode(&settings(PortMode::FourKeys, indicators), generation, WHOLE, chosen);
+        assert_eq!(written, Ok(()));
+        wait_until(|| acts(&stack) == Some(expected), WAIT);
+        generation += 1;
+    }
 }
 
 #[test]

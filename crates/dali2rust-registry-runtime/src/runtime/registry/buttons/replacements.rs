@@ -39,7 +39,7 @@ impl Replacements {
 
     fn intend(&mut self, home: DeviceKey, left: u8, serial: ButtonSerial) -> bool {
         let wanted = Replacement { home, left, finished: false };
-        let over = self.keep(|_, known| known.home != home || !known.finished);
+        let over = self.keep(|at, known| known.home != home || !known.finished && (known.left != left || *at == serial));
         self.0.insert(serial, wanted) != Some(wanted) || over
     }
 

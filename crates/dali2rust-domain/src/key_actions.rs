@@ -259,6 +259,7 @@ impl KeyCommands {
     }
 }
 
+pub mod mode;
 pub mod save;
 pub mod standin;
 

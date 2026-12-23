@@ -36,8 +36,8 @@ function edited(change: Parameters<typeof editButton>[2]) {
 
 test('settings nobody has read hold nothing to edit', () => {
   assert.equal(heldSettings(null), null)
-  assert.equal(heldSettings({ generation: null, read_at_ms: null, settings: null }), null)
-  assert.deepEqual(heldSettings({ generation: 7, read_at_ms: 1, settings: RECORD }), HELD)
+  assert.equal(heldSettings({ generation: null, read_at_ms: null, settings: null, mode: null }), null)
+  assert.deepEqual(heldSettings({ generation: 7, read_at_ms: 1, mode: 'spare', settings: RECORD }), HELD)
 })
 
 test('an edit put back is no edit', () => {

@@ -254,7 +254,7 @@ Feature: The controller's API and the button's own firmware work together on one
     Then the bus heard from the buttons "0A 80 09, BF FE 3D, BF FE 3D" first and "29 01" 3 times or more
 
   @id:KEYPAD-079
-  Scenario: A button set up with a phone keeps its keys when the controller writes to it for the first time
+  Scenario: A button set up with a phone keeps its keys when the operator puts it under the controller
     Given a DALI bus with buttons at addresses "5"
     And lamps 20 and 21 in group 3
     And key 1 of button 5 toggles group 3
@@ -264,7 +264,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/action" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be null
-    When I PUT JSON {"action":{"kind":"all_off"}} to "/api/v1/adapters/0/input-devices/5/keys/1/short_press"
+    When I choose the mode "spare" for the button at address 5
     Then the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "commands"
     And the JSON pointer "/action/depends_on/id" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be 3
@@ -277,6 +277,121 @@ Feature: The controller's API and the button's own firmware work together on one
     And a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
+
+  @id:KEYPAD-088
+  Scenario: A button that acts itself sends its own commands and no event, and takes no action of the controller
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 5 toggles group 3
+    And key 1 of button 5 uses event scheme 2
+    And the memory writes of button 5 are counted from here
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be null
+    And button 5 has written nothing to its memory
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 91, 87 05"
+    And lamps 20 and 21 on this bus turn on
+    When a person holds key 2 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly ""
+    When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "button_acts_itself"
+    When I PUT JSON {"action":null,"without_controller":{"same":false,"action":{"repeats":false,"condition":{"kind":"always"},"lit":[{"command":"off","target":{"scope":"group","address":3}}],"dark":[]}}} to "/api/v1/adapters/0/input-devices/5/keys/1/short_press"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be null
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    When a person holds key 2 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 00"
+    And lamps 20 and 21 on this bus turn off
+
+  @id:KEYPAD-089
+  Scenario: The chosen mode decides who acts, and in either mode one press acts once
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 5 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    When I choose the mode "spare" for the button at address 5
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 31
+    And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "commands"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And lamps 20 and 21 on this bus turn on
+    And the controller under test sent the lamp command "87 05" exactly once
+    When I choose the mode "autonomous" for the button at address 5
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    And the JSON pointer "/settings/controllers_group" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be null
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 00"
+    And lamps 20 and 21 on this bus turn off
+    And the controller under test never sent the lamp command "87 00"
+    When I choose the mode "events_only" for the button at address 5
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "events_only"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02"
+    And lamps 20 and 21 on this bus turn on
+    When I choose the mode "autonomous" for the button at address 5
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":null} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 00"
+    And lamps 20 and 21 on this bus turn off
+
+  @id:KEYPAD-090
+  Scenario: A button a phone made act itself acts once before the controller learns of it, and the next save finds out
+    Given a DALI bus with buttons at addresses "5"
+    And button 5 carries a protected NFC tag
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    When I PATCH JSON {"button_watch":false} to "/api/v1/settings/poller"
+    Then the response status should be 200
+    When a phone makes button 5 toggle group 3 with key 1 by itself
+    And a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 91, 87 05"
+    And lamps 20 and 21 on this bus turn on
+    And the controller under test never sent the lamp command "86 C8"
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    And the last operation eventually fails within the full-segment budget
+    And the operation error message should be "settings_changed"
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
+    When I choose the mode "spare" for the button at address 5
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "spare"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And the controller under test sent the lamp command "86 C8" exactly once
 
   @id:KEYPAD-086
   Scenario: A replacement cut off after the new button moved is finished by the next scan

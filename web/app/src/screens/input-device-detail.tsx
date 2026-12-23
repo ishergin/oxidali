@@ -61,8 +61,8 @@ const DEV_STATUS: (readonly [number, string, string])[] = [
 ]
 
 const CAP_APPLICATION_CONTROLLER = 1 << 0
-const hasApplicationController = (d: Pick<InputDeviceDetail, 'product' | 'device_capabilities'>) =>
-  d.product === 'db4b' || ((d.device_capabilities ?? 0) & CAP_APPLICATION_CONTROLLER) !== 0
+const hasApplicationController = (d: Pick<InputDeviceDetail, 'device_capabilities'>) =>
+  ((d.device_capabilities ?? 0) & CAP_APPLICATION_CONTROLLER) !== 0
 const STATUS_APPLICATION_ACTIVE = 1 << 3
 
 const PUSH_BUTTON = 1
@@ -808,7 +808,12 @@ function AdvancedTab({
                   </span>
                 </Row>
               )}
-              {hasApplicationController(d) && (
+              {d.product === 'db4b' && (
+                <Row controls k="Application controller" title="On in two of the three modes of the button.">
+                  <a href={`#/input-devices/${short}/settings`}>set by the mode on Settings</a>
+                </Row>
+              )}
+              {d.product !== 'db4b' && hasApplicationController(d) && (
                 <ApplicationControllerRow
                   short={short}
                   active={

@@ -35,12 +35,16 @@ fn button(group: Option<u8>, steps: &[Step]) -> Bus {
     bus
 }
 
-fn press_and_wait_for(bus: &mut Bus, frame: u32) {
+fn press(bus: &mut Bus) {
     for pressed in [1, 0] {
         let now = bus.now;
         bus.buttons[0].set_keys(pressed, now);
         bus.run_for(if pressed == 1 { 200 * MILLISECOND } else { 0 });
     }
+}
+
+fn press_and_wait_for(bus: &mut Bus, frame: u32) {
+    press(bus);
     let deadline = bus.now + SECOND;
     while bus.heard.last().and_then(|heard| heard.frame).is_none_or(|(data, _)| data != frame) {
         assert!(bus.now < deadline, "{frame:06x} was never sent");
@@ -88,7 +92,7 @@ fn a_frame_that_took_the_line_after_a_collision_gets_its_answer() {
     let start = calm.heard.last().expect("the command").start;
     for at in (900..9_000).step_by(700) {
         let mut bus = button(None, steps);
-        press_and_wait_for(&mut bus, EVENT);
+        press(&mut bus);
         let other = bus.source(Speaker::Controller);
         other.change(start + at, true);
         other.change(start + at + 1_000, false);

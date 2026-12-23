@@ -48,7 +48,15 @@ impl Stack {
             self.publish(corr, Dali103ButtonSettingsStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
         let base_generation = record.map(|(_, base)| base);
-        self.publish(corr, Dali103KeySaveCommand { key, base_generation, opens });
+        let writes_the_record = record.is_some();
+        self.publish(corr, Dali103KeySaveCommand { key, base_generation, application_controller: None, writes_the_record, opens });
+        self.outcome(corr)
+    }
+
+    fn save_only_the_action(&self, corr: u64, key: KeyAddress, generation: u16, acts: bool) -> Result<(), String> {
+        self.hold(corr, key);
+        let (base_generation, application_controller) = (Some(generation), Some(acts));
+        self.publish(corr, Dali103KeySaveCommand { key, base_generation, application_controller, writes_the_record: false, opens: 0 });
         self.outcome(corr)
     }
 
@@ -149,8 +157,18 @@ fn a_save_the_button_refused_changes_neither_side_and_frees_its_place() {
 fn a_save_the_registry_no_longer_holds_ends_in_a_failure() {
     let stack = Stack::scanned();
     let pressed = key(BUTTON, ButtonEvent::ShortPress);
-    stack.publish(WRITE, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
+    stack.publish(WRITE, Dali103KeySaveCommand { key: pressed, base_generation: None, application_controller: None, writes_the_record: false, opens: 0 });
     assert_eq!(stack.outcome(WRITE), Err("key_save_dropped".to_string()));
+}
+
+#[test]
+fn a_save_the_registry_no_longer_holds_is_not_called_saved_when_its_event_failed_too() {
+    let stack = Stack::scanned();
+    stack.strike_at(Fault::ButtonGoes, 0);
+    let pressed = key(BUTTON, ButtonEvent::ShortPress);
+    stack.publish(WRITE, Dali103KeySaveCommand { key: pressed, base_generation: None, application_controller: None, writes_the_record: false, opens: button_filter::SHORT_PRESS });
+    assert_eq!(stack.outcome(WRITE), Err("key_save_dropped".to_string()));
+    assert!(stack.heal());
 }
 
 #[test]
@@ -165,6 +183,37 @@ fn a_save_over_settings_changed_on_the_button_brings_them_to_the_controller() {
     assert_eq!(refused, Err("settings_changed".to_string()));
     wait_until(|| stack.copy().is_some_and(|copy| copy.generation == OTHER_GENERATION), WAIT);
     assert_eq!(stack.store.key_action(&pressed), None);
+}
+
+#[test]
+fn a_save_that_writes_nothing_into_the_button_still_finds_what_a_phone_changed() {
+    let stack = Stack::scanned();
+    let armed = |active| {
+        let mut line = stack.transport.lock().expect("wire lock");
+        line.sim.input_fleet_mut().set_application_active(usize::from(BUTTON), active);
+    };
+    armed(true);
+    stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+    assert_eq!(stack.outcome(READ), Ok(()));
+    wait_until(|| stack.store.application_controller_on(ADAPTER, BUTTON) == Some(true), WAIT);
+    let base = stack.copy().expect("a copy");
+    let (pressed, next) = (key(BUTTON, ButtonEvent::ShortPress), base.generation.wrapping_add(1));
+    assert_eq!(stack.save_only_the_action(WRITE, pressed, base.generation, true), Ok(()));
+    wait_until(|| stack.store.key_action(&pressed) == Some(toggle()), WAIT);
+
+    let double = key(BUTTON, ButtonEvent::DoublePress);
+    let (alone, _) = alone_with_a_double_press_and_a_hold(&base.settings);
+    stack.phone_writes(&alone, base.generation);
+    let refused = stack.save_only_the_action(WRITE + 1, double, base.generation, true);
+    assert_eq!(refused, Err("settings_changed".to_string()));
+    wait_until(|| stack.copy().is_some_and(|copy| copy.settings == alone), WAIT);
+
+    armed(false);
+    let refused = stack.save_only_the_action(WRITE + 2, double, next, true);
+    assert_eq!(refused, Err("settings_changed".to_string()));
+    wait_until(|| stack.store.application_controller_on(ADAPTER, BUTTON) == Some(false), WAIT);
+    assert_eq!(stack.store.key_action(&double), None, "neither refused save stored anything");
+    assert_eq!(stack.save_only_the_action(WRITE + 3, double, next, false), Ok(()));
 }
 
 #[test]
@@ -187,8 +236,28 @@ fn an_action_stays_when_its_event_could_not_be_opened() {
     let failed = stack.save(WRITE, pressed, None, button_filter::SHORT_PRESS);
     assert_eq!(failed, Err("button_events_not_set_up".to_string()));
     wait_until(|| stack.store.key_action(&pressed) == Some(toggle()), WAIT);
-    stack.publish(READ, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
+    stack.publish(READ, Dali103KeySaveCommand { key: pressed, base_generation: None, application_controller: None, writes_the_record: false, opens: 0 });
     assert_eq!(stack.next_ended(), READ, "the failed save ends once");
+}
+
+#[test]
+fn an_open_double_press_always_has_its_time_wherever_the_save_was_cut() {
+    let double = key(BUTTON, ButtonEvent::DoublePress);
+    let mut cut = 0;
+    for at in 0.. {
+        let stack = Stack::scanned_with(BUTTON, button_filter::FACTORY_DEFAULT);
+        stack.strike_at(Fault::ButtonGoes, at);
+        let saved = stack.save(WRITE, double, None, button_filter::DOUBLE_PRESS);
+        let struck = stack.heal();
+        let open = stack.filter_on_the_wire(BUTTON) == TransferOutcome::Answer(FACTORY_AND_DOUBLE);
+        assert!(!open || stack.double_time_on_the_wire(BUTTON) == DEFAULT_DOUBLE_TIME, "cut at exchange {at}: {saved:?}");
+        if !struck {
+            assert!(open && saved.is_ok(), "{saved:?}");
+            break;
+        }
+        cut += 1;
+    }
+    assert!(cut > 0);
 }
 
 const FACTORY_DOUBLE_AND_HOLD: u8 = FACTORY_AND_DOUBLE | button_filter::LONG_PRESS_START | button_filter::LONG_PRESS_REPEAT;

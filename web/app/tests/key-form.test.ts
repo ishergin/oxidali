@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { ButtonDeed, KeyAction, KeyRow } from '../src/api/types.js'
+import type { ButtonDeed, ButtonStep, KeyAction, KeyRow } from '../src/api/types.js'
 import {
   actionOf,
   choicesFor,
@@ -12,6 +12,7 @@ import {
   hexOf,
   drafted,
   isUnsaved,
+  ownBody,
   owed,
   problemOf,
   rgbOf,
@@ -66,6 +67,8 @@ test('a draft is unsaved only while it differs from the key', () => {
   assert.equal(isUnsaved({ ...draft, action: null }, held), true)
   assert.equal(isUnsaved({ ...draft, same: false }, held), true)
   assert.equal(isUnsaved(draftOf(undefined), undefined), false)
+  assert.equal(isUnsaved({ action: null, same: false, deed: null }, undefined), false)
+  assert.equal(isUnsaved({ action: null, same: false, deed: null }, held), true)
 })
 
 test('a save says whether the button follows, and a standard button is sent no part of its own', () => {
@@ -73,6 +76,8 @@ test('a save says whether the button follows, and a standard button is sent no p
   assert.deepEqual(saveBody(draft, true), { action: toggle, without_controller: { same: true } })
   assert.deepEqual(saveBody({ ...draft, same: false }, true), { action: toggle, without_controller: { same: false, action: off } })
   assert.deepEqual(saveBody(draft, false), { action: toggle })
+  assert.deepEqual(ownBody({ action: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
+  assert.deepEqual(ownBody({ action: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
 })
 
 test('commands that depend on nothing are sent as one list', () => {
@@ -170,6 +175,10 @@ test('a frame that changes settings goes twice, whatever was chosen', () => {
   for (const setting of ['FFFE10', '010061', '010001']) assert.equal(twice('raw24', setting), true, setting)
   for (const plain of ['FFFE30', '010080', 'C13061', '02FE10']) assert.equal(twice('raw24', plain), false, plain)
   assert.equal(twice('raw16', 'FF05', true), true)
+  const typed = (...frames: string[]) => frames.reduce((step, frame) => withFrame(step, frame), { command: 'raw16', frame: '', twice: false } as ButtonStep)
+  assert.equal(typed('FF20', 'FF05').twice, false, 'edited into an ordinary frame')
+  assert.equal(typed('FF20', 'FF2', 'FF', 'FF05').twice, false, 'through a shorter one')
+  assert.equal(typed('FF05', 'FF20').twice, true)
 })
 
 test('eight commands are what the button holds, and a repeated list has no pauses', () => {

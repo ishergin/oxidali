@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { InputButton } from '../src/api/types.js'
-import { BUTTON_TYPES, buttonAddresses, buttonNote, pauseText, portModeText, serialText } from '../src/screens/button-view.js'
+import type { ButtonSettings, InputButton } from '../src/api/types.js'
+import { BUTTON_TYPES, MODE_CHOICES, buttonAddresses, buttonNote, modeBlock, modeCost, modeWork, pauseText, portModeText, serialText } from '../src/screens/button-view.js'
 
 const button: InputButton = {
   identity: { gtin: '4832543907888', firmware: '1.0', serial: 'DB4B427A90135CE8', hardware: '4.1' },
@@ -59,4 +59,41 @@ test('a button is read again when its record or its presence moves, not when a k
   assert.equal(BUTTON_TYPES.has('InputDeviceChangedEvent'), true)
   assert.equal(BUTTON_TYPES.has('DropNotice'), true, 'a dropped frame may have been either')
   assert.equal(BUTTON_TYPES.has('DaliInputEventObservedEvent'), false)
+})
+
+const read = (part: Partial<ButtonSettings>): ButtonSettings => ({
+  generation: 1,
+  read_at_ms: 1,
+  mode: 'spare',
+  settings: {
+    port_mode: 'four_keys',
+    indicators_fitted: true,
+    controllers_group: 31,
+    encoder_reversed: false,
+    transitions_per_detent: 4,
+    actions: [],
+  },
+  ...part,
+})
+
+test('the operator chooses one of three modes, and a button without a command of its own cannot be left alone', () => {
+  assert.deepEqual(MODE_CHOICES.map(([mode]) => mode), ['events_only', 'spare', 'autonomous'])
+  assert.deepEqual([modeBlock('spare', read({})), modeBlock('events_only', read({}))], [null, null])
+  assert.match(modeBlock('autonomous', read({})) ?? '', /command of its own/)
+  const step = { command: 'off', target: { scope: 'broadcast' as const } }
+  const deed = { repeats: false, condition: { kind: 'always' as const }, lit: [step], dark: [] }
+  const set = { ...read({}).settings!, actions: [{ instance: 0, gesture: 'short_press', ...deed }] }
+  assert.equal(modeBlock('autonomous', read({ settings: set as ButtonSettings['settings'] })), null)
+})
+
+test('a button that acts itself is said to send no event, so a press does not find it', () => {
+  assert.match(modeWork('autonomous'), /no event.*a press does not find this button: a scan and Identify do/)
+  assert.doesNotMatch(modeWork('spare'), /no event/)
+  assert.match(modeWork(null), /not said yet/)
+})
+
+test('before the button is left to act itself the keys that do less are named', () => {
+  assert.match(modeCost('autonomous', []), /^The controller's actions on these keys, and rules started by them, will not run in this mode\.$/)
+  assert.match(modeCost('autonomous', ['K1 press', 'K2 hold']), /These do less than before: K1 press, K2 hold\.$/)
+  assert.doesNotMatch(modeCost('spare', ['K1 press']), /less/)
 })

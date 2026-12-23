@@ -4,6 +4,7 @@ import { subscribe as subscribeWs } from './ws'
 import type {
   ButtonCandidate,
   ButtonFirmware,
+  ButtonMode,
   ButtonRecord,
   ButtonSettings,
   InputButton,
@@ -267,7 +268,7 @@ export const api = {
     get<ButtonSettings>(`/adapters/${a}/input-devices/${short}/button/settings`),
   refreshButtonSettings: (a: number, short: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings/refresh`, {}),
-  saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord }) =>
+  saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord; mode?: ButtonMode }) =>
     put<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings`, body),
   replaceButton: (a: number, short: number, newShort: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/replace`, { new_short_address: newShort }),

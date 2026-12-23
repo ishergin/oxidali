@@ -132,6 +132,11 @@ impl Settings {
     }
 
     #[must_use]
+    pub fn asks_nobody(&self) -> bool {
+        self.controllers_group().is_none() && self.actions().next().is_some()
+    }
+
+    #[must_use]
     pub const fn encoder_reversed(&self) -> bool {
         self.bytes[ENCODER_FLAGS] & ENCODER_REVERSED != 0
     }

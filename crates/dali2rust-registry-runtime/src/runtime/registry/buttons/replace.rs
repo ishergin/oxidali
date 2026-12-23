@@ -178,12 +178,12 @@ impl RegistryStore {
         awaited.map(|left| self.finish_and_mark(inner, at, left, newcomer)).unwrap_or_default()
     }
 
-    pub(crate) fn replace_button(&self, home: DeviceKey, left: DeviceKey) -> Vec<DeviceKey> {
+    pub(crate) fn replace_button(&self, home: DeviceKey, left: DeviceKey, serial: ButtonSerial) -> Vec<DeviceKey> {
         let mut inner = self.write_inner();
-        let awaited = inner.buttons.replacements.between(home, left).filter(|(_, replacement)| !replacement.finished);
-        let Some((serial, _)) = awaited.filter(|_| inner.input_devices.contains_key(&home)) else {
+        let awaited = inner.buttons.replacements.awaited_at(home, serial) == Some(left);
+        if !awaited || !inner.input_devices.contains_key(&home) {
             return Vec::new();
-        };
+        }
         self.finish_and_mark(&mut inner, home, left, Newcomer { serial, found: None })
     }
 

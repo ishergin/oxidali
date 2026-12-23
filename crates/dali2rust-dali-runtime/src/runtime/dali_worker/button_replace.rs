@@ -1,7 +1,7 @@
 use super::*;
 
 use dali2rust_contracts::msg::{
-    Dali103ApplicationControllerSetCommand, Dali103ButtonReplaceAbandonedEvent, Dali103ButtonReplaceCommand,
+    Dali103ButtonReplaceAbandonedEvent, Dali103ButtonReplaceCommand,
     Dali103ButtonReplacedEvent,
     Dali103InstanceConfigureCommand, InstancePatchField,
 };
@@ -9,9 +9,7 @@ use dali2rust_domain::dali::dev103::button_filter;
 use dali2rust_domain::registry::InputInstanceCopy;
 
 use super::button_settings::ButtonJob;
-use super::dev103::{
-    configure_feedback_and_tell, configure_instance_and_tell, configured_event_base, set_application_controller_and_tell,
-};
+use super::dev103::{configure_feedback_and_tell, configure_instance_and_tell, configured_event_base};
 use crate::runtime::executor::dev103::ensure_double_press;
 use crate::runtime::executor::dev103_place::{holds_the_address_already, move_button, OLD_BUTTON_ANSWERS};
 
@@ -42,7 +40,7 @@ fn replace(
     let serial = recorded().ok_or(SemanticDaliError::Conflict(NOT_RECORDED))?;
     let mut told = true;
     if !holds_the_address_already(controller, home, serial).map_err(|error| before_the_move(job, home, error))? {
-        job.prove_the_button(controller)?;
+        job.prove_the_button(controller).map_err(|error| abandoned(job, home, error))?;
         told = make_a_copy(controller, job, home).map_err(|error| abandoned(job, home, error))?;
         if recorded() != Some(serial) {
             return Err(SemanticDaliError::Conflict(NOT_RECORDED));
@@ -53,6 +51,7 @@ fn replace(
         registry_adapter_id: adapter_id,
         short_address: home,
         left_short_address: newcomer,
+        serial,
     };
     Ok(told && job.publish(replaced.into()))
 }
@@ -90,11 +89,7 @@ fn make_a_copy(
     let Some(enabled) = read_port.application_controller_on(job.registry_adapter_id, home) else {
         return Ok(told);
     };
-    let (registry_adapter_id, short_address) = (job.registry_adapter_id, job.short_address);
-    let set = Dali103ApplicationControllerSetCommand { registry_adapter_id, short_address, enabled };
-    let WorkerEnv { publisher, adapter_id, counters, .. } = *job.env;
-    let set = set_application_controller_and_tell(controller, publisher, adapter_id, job.correlation_id, &set, counters)?;
-    Ok(set && told)
+    Ok(job.switch_application_controller(controller, enabled)? && told)
 }
 
 fn copy_an_instance(

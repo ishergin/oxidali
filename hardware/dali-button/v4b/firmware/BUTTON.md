@@ -94,11 +94,14 @@ python3 package.py /tmp/db4b/db4b-device.elf --firmware 1.1 --hardware 4.1-4.1 -
 
 ## Without a controller
 
-A key with a mapped action sends its event first and then asks the controllers' device group `QUERY APPLICATION CONTROLLER ENABLED` at priority 5. Any answer, a violating one included, leaves the action to the controller. Two silences in a row run the action. A window that a foreign frame took is not a silence. A held key and a continuous turn ask once and keep the verdict until the release or the pause. Without a group in the record the button asks nobody and always acts.
-
+A key with a mapped action sends its event first and then asks the controllers' device group `QUERY APPLICATION CONTROLLER ENABLED` at priority 5. Any answer, a violating one included, leaves the action to the controller. Two silences in a row run the action. A window that a foreign frame took is not a silence. A held key and a continuous turn ask once and keep the verdict until the release or the pause.
 The question to the lamps and the first command form one transaction, except a command longer than 7 frames, which is every RGB colour: it is a transaction of its own. A foreign forward frame inside a transaction starts it over. A group is asked `QUERY LAMP POWER ON`; its silence is followed by `QUERY CONTROL GEAR PRESENT`, and a second silence leaves the decision to the button's own last action: the lamps are taken to be as the list that ran last left them, a list that only dims leaves them as they were, and "step down and off" counts as off, so that the next press can light them again. One lamp is asked `QUERY ACTUAL LEVEL`. The rest of a list goes frame by frame, with events and answers in between.
 
 `DISABLE APPLICATION CONTROLLER` turns all of it off, and the button only sends events.
+
+A record with actions and without a group makes the button act by itself, always. While its application controller is enabled it asks nobody and sends no input event of any instance: a key without an action, the encoder and a stuck key included. The stored event filters, `instanceActive` and the answers to queries stay as they are, and the events return with the next record or with `DISABLE APPLICATION CONTROLLER`, without a restart. The power notification is still sent. A record without actions and without a group, the factory one, sends events.
+
+This departs from 103 §9.7.4 and from §9.4.7 of 301 and 302, which require an event for a change of the input: an event would make a controller act on the same press.
 
 ## Update
 

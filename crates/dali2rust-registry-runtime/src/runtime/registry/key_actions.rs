@@ -71,6 +71,11 @@ impl KeySave {
         age > if self.ready.is_some() { HELD_MAX_AGE } else { STAGED_MAX_AGE }
     }
 
+    fn held_action(&self) -> Option<&KeyAction> {
+        let (_, row) = self.ready.as_ref()?;
+        row.as_ref().map(|row| &row.action)
+    }
+
     fn is_held_for(&self, fits: impl Fn(&KeyAddress) -> bool) -> bool {
         self.ready.as_ref().is_some_and(|(key, _)| fits(key))
     }
@@ -145,6 +150,11 @@ impl KeyActions {
             self.held.extend(moved_to(brought, home));
         }
         self.held != before
+    }
+
+    fn awaited_action<'a>(&'a self, key: &KeyAddress, row: &'a KeyRow) -> Option<&'a KeyAction> {
+        let under_way = self.saves.values().find(|save| save.is_held_for(|at| at == key));
+        under_way.map_or(Some(&row.action), KeySave::held_action)
     }
 
     fn has_room_for(&self, key: &KeyAddress) -> bool {
@@ -255,7 +265,8 @@ impl Inner {
             let part = |settings| event.and_then(|event| standin_in(settings, key.instance_number, event));
             let held = part(now);
             if part(before) != held {
-                own.push((*key, held != self.follower(device.0, &row.action)));
+                let action = self.key_actions.awaited_action(key, row);
+                own.push((*key, held != action.and_then(|action| self.follower(device.0, action))));
             }
         }
         let mut moved = false;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
+import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Card, TriSwitch } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
@@ -25,22 +25,23 @@ import {
 } from './button-form'
 import { DeviceCard } from './button-place'
 import { type PlaceChange, replaceBlock } from './button-place-view'
-import { BUTTON_TYPES, PORT_MODE_CHOICES, hasKnob } from './button-view'
-import { ApplicationControllerRow, Row } from './input-rows'
-
-const STATUS_APPLICATION_ACTIVE = 1 << 3
+import { BUTTON_TYPES, MODE_CHOICES, PORT_MODE_CHOICES, hasKnob, modeBlock, modeCost, modeWork } from './button-view'
+import { Row } from './input-rows'
+import { keyCells, keysDoingLess } from './key-view'
 
 function Picks<T extends string>({
   label,
   choices,
   value,
   disabled,
+  blocked = () => null,
   pick,
 }: {
   label: string
   choices: readonly (readonly [T, string])[]
   value: T | null
   disabled: boolean
+  blocked?: (choice: T) => string | null
   pick: (choice: T) => void
 }) {
   return (
@@ -50,7 +51,8 @@ function Picks<T extends string>({
           key={choice}
           class={`selchip${choice === value ? ' on' : ''}`}
           aria-pressed={choice === value}
-          disabled={disabled}
+          disabled={disabled || blocked(choice) !== null}
+          title={blocked(choice) ?? undefined}
           onClick={() => pick(choice)}
         >
           {text}
@@ -292,43 +294,114 @@ function ButtonCard({
   )
 }
 
-function WithoutControllerCard({
+function ModeCost({
+  short,
+  instances,
+  held,
+  mode,
+}: {
+  short: number
+  instances: InputDeviceDetail['instances']
+  held: HeldSettings
+  mode: ButtonMode
+}) {
+  const { data } = usePoll(() => api.keys(ADAPTER, short), RECONCILE_MS, [short])
+  const rows = data?.keys ?? []
+  const cells = keyCells(instances, held.settings.port_mode, rows)
+  return <div class="hintbox">{modeCost(mode, keysDoingLess(rows, cells))}</div>
+}
+
+function ModeChoice({
   short,
   device,
-  button,
+  read,
+  held,
+  silent,
   reload,
 }: {
   short: number
   device: InputDeviceDetail
-  button: InputButton | undefined
-  reload: () => void
+  read: ButtonSettings
+  held: HeldSettings
+  silent: boolean
+  reload: () => Promise<unknown>
 }) {
-  const status = device.device_status
-  const group = button?.presence.controllers_group ?? null
+  const [asked, ask] = useState<ButtonMode | null>(null)
+  const [busy, setBusy] = useState(false)
+  const wanted = asked === read.mode ? null : asked
+  const change = async (mode: ButtonMode) => {
+    setBusy(true)
+    const body = { base_generation: held.generation, settings: held.settings, mode }
+    const done = opCommitted(await runOp('button mode', () => api.saveButtonSettings(ADAPTER, short, body)))
+    await reload()
+    if (done) ask(null)
+    setBusy(false)
+  }
+  return (
+    <>
+      <Row controls k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
+        <Picks
+          label="At a press the button"
+          choices={MODE_CHOICES}
+          value={wanted ?? read.mode}
+          disabled={busy || silent || device.redundancy_peer}
+          blocked={(mode) => modeBlock(mode, read)}
+          pick={ask}
+        />
+      </Row>
+      {wanted && (
+        <>
+          <ModeCost short={short} instances={device.instances} held={held} mode={wanted} />
+          <div class="foot">
+            <span>{busy ? 'Writing to the button…' : 'Not saved'}</span>
+            <span class="footacts">
+              <button class="btn ghost" disabled={busy} onClick={() => ask(null)}>
+                Cancel
+              </button>
+              <button class="btn primary" disabled={busy || silent} onClick={() => void change(wanted)}>
+                Change
+              </button>
+            </span>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function WithoutControllerCard({
+  short,
+  device,
+  read,
+  silent,
+  reload,
+}: {
+  short: number
+  device: InputDeviceDetail
+  read: ButtonSettings | null
+  silent: boolean
+  reload: () => Promise<unknown>
+}) {
+  const held = heldSettings(read)
+  const group = held?.settings.controllers_group ?? null
   return (
     <Card title="Without the controller">
-      <ApplicationControllerRow
-        label="The button acts itself"
-        hint="Off: the button only ever sends events."
-        short={short}
-        active={status === null ? null : (status & STATUS_APPLICATION_ACTIVE) !== 0}
-        redundancyPeer={device.redundancy_peer}
-        reload={reload}
-      />
-      <Row
-        controls
-        k="How it knows"
-        hint="After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself."
-      >
-        It asks at the press
-      </Row>
-      <Row
-        controls
-        k="Whom it asks"
-        hint="The controllers, both of a pair. Never the lamps while a controller answers."
-      >
-        {group === null ? <span class="faint">no group yet</span> : `Device group ${group}`}
-      </Row>
+      {read && held ? (
+        <>
+          <ModeChoice short={short} device={device} read={read} held={held} silent={silent} reload={reload} />
+          {read.mode === 'spare' && (
+            <Row
+              controls
+              k="Whom it asks"
+              hint="The controllers, both of a pair. Never the lamps while a controller answers."
+            >
+              {group === null ? <span class="faint">no group yet</span> : `Device group ${group}`}
+            </Row>
+          )}
+        </>
+      ) : (
+        <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
+      )}
     </Card>
   )
 }
@@ -390,7 +463,7 @@ export function ButtonSettingsTab({
             reload={reloadAll}
           />
         </div>
-        <WithoutControllerCard short={short} device={device} button={button} reload={reload} />
+        <WithoutControllerCard short={short} device={device} read={data ?? null} silent={silent} reload={reloadAll} />
       </div>
     </>
   )

@@ -130,6 +130,7 @@ fn an_older_version_in_the_button_and_a_lamp_nobody_knows_are_said_on_the_row() 
         generation: 1,
         settings: Settings::DEFAULT,
         controllers_group: Some(4),
+        application_controller: Some(true),
         standin: Some(off(17)),
         follower: Some(off(18)),
         loses_targets: false,

@@ -1839,10 +1839,13 @@ export type ButtonRecord = {
   actions: ButtonAction[]
 }
 
+export type ButtonMode = 'events_only' | 'spare' | 'autonomous'
+
 export type ButtonSettings = {
   generation: number | null
   read_at_ms: number | null
   settings: ButtonRecord | null
+  mode: ButtonMode | null
 }
 
 export type KeyTarget =

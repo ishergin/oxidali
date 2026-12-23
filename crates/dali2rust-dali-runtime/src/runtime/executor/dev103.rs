@@ -435,10 +435,10 @@ pub fn open_key_event(
 ) -> Result<OpenedKey, SemanticDaliError> {
     ensure_event_scheme(controller, short_address, instance_number, EventScheme::DeviceInstance)?;
     controller.step_boundary();
-    let filter = ensure_filter_passes(controller, short_address, instance_number, opens)?;
-    controller.step_boundary();
     let double = opens & button_filter::DOUBLE_PRESS != 0;
     let double_timer = double.then(|| ensure_double_press(controller, short_address, instance_number)).transpose()?;
+    controller.step_boundary();
+    let filter = ensure_filter_passes(controller, short_address, instance_number, opens)?;
     Ok(OpenedKey { filter, double_timer })
 }
 

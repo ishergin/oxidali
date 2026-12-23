@@ -77,7 +77,7 @@ fn a_scan_that_meets_the_awaited_button_at_home_finishes_the_replacement() {
     intend(&store);
     assert_eq!(store.apply_button_read(OLD, Some(four_keys(NEWCOMER, NEW_GENERATION))), [OLD, NEW]);
     assert_the_newcomer_is_home(&store);
-    assert_eq!(store.replace_button(OLD, NEW), [], "the report of it comes second");
+    assert_eq!(store.replace_button(OLD, NEW, serial(NEWCOMER)), [], "the report of it comes second");
     assert_the_newcomer_is_home(&store);
 }
 
@@ -102,7 +102,7 @@ fn a_restart_between_the_move_and_its_report_keeps_the_intent() {
     let again = booted(&slices);
     assert_the_newcomer_is_home(&again);
     assert_eq!(again.intend_replacement(&intent(OLD, NEW), Some(&slices)), Ok(()), "the repeated request");
-    assert_eq!((replacing(&again), again.replace_button(OLD, NEW)), (Some(serial(NEWCOMER)), vec![]));
+    assert_eq!((replacing(&again), again.replace_button(OLD, NEW, serial(NEWCOMER))), (Some(serial(NEWCOMER)), vec![]));
 }
 
 #[test]
@@ -191,13 +191,25 @@ fn a_stranger_that_took_the_freed_address_stays_where_it_is() {
 fn a_finished_replacement_gives_way_to_the_next_one() {
     let store = a_burnt_and_a_new_button();
     intend(&store);
-    assert_eq!(store.replace_button(OLD, NEW), [OLD, NEW]);
+    assert_eq!(store.replace_button(OLD, NEW, serial(NEWCOMER)), [OLD, NEW]);
     scanned(&store, NEW);
     store.apply_button_read(NEW, Some(four_keys(STRANGER, OLD_GENERATION)));
     intend(&store);
     assert_eq!(replacing(&store), Some(serial(STRANGER)));
     store.abandon_replacement(OLD, NEW);
     assert_eq!(replacing(&store), None);
+}
+
+#[test]
+fn the_button_met_at_the_new_address_takes_the_intent_of_the_one_that_was_there() {
+    let store = a_burnt_and_a_new_button();
+    intend(&store);
+    store.apply_button_read(NEW, Some(four_keys(STRANGER, OLD_GENERATION)));
+    intend(&store);
+    assert_eq!(store.read_inner().buttons.replacements.stored().map(|row| row.serial).collect::<Vec<_>>(), [serial(STRANGER)]);
+    assert_eq!(store.replace_button(OLD, NEW, serial(NEWCOMER)), [], "it was sent away before it moved");
+    assert_eq!(store.replace_button(OLD, NEW, serial(STRANGER)), [OLD, NEW]);
+    assert_eq!(store.input_device_button(OLD.0, OLD.1).map(|button| button.identity.serial), Some(serial(STRANGER)));
 }
 
 #[test]

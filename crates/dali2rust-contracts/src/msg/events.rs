@@ -1231,11 +1231,11 @@ declare_bus_payloads! {
 
     pub struct Dali103KeySavedEvent {
         pub key: super::commands::KeyAddress,
-        pub closes_the_operation: bool,
+        pub error: Option<CompactErrorPayload>,
     }
     budget = Dali103KeySavedEvent {
         key: crate::msg::KeyAddress::WORST,
-        closes_the_operation: true,
+        error: Some(crate::msg::payload_test_samples::worst_compact_error_payload()),
     };
 
     pub struct KeyActionsChangedEvent {
@@ -1251,11 +1251,13 @@ declare_bus_payloads! {
         pub registry_adapter_id: u8,
         pub short_address: u8,
         pub left_short_address: u8,
+        pub serial: [u8; 8],
     }
     budget = Dali103ButtonReplacedEvent {
         registry_adapter_id: u8::MAX,
         short_address: 63,
         left_short_address: 62,
+        serial: [u8::MAX; 8],
     };
 
     pub struct Dali103ButtonResetEvent {
