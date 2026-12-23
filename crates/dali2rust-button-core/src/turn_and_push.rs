@@ -4,6 +4,7 @@ use crate::core::tests::Bus;
 use crate::frame::Reply;
 use crate::outbox::Outcome;
 use crate::settings::{PortMode, SettingsWriter};
+use crate::time::MILLISECOND;
 
 const DETENT: [u8; 4] = [0b01, 0b11, 0b10, 0b00];
 const PUSH: u8 = 0b100;
@@ -163,6 +164,44 @@ fn a_deadtime_of_seconds_does_not_hold_the_push_back() {
     hand.turns(&mut bus);
     assert_eq!(hand.turns(&mut bus), []);
     assert_eq!(bus.keys(0, 24), [0x82_8400]);
+}
+
+fn let_go_during_a_report_after_which_the_deadtime_is(units: u8) -> (Vec<u32>, u32) {
+    let mut bus = button();
+    bus.send(0xC1_3000 | u32::from(units));
+    bus.twice(0xFF_0011);
+    let hand = Hand { push: PUSH, clockwise: true };
+    hand.rests(&mut bus, 200);
+    let mut scan = |contacts: u8| {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, contacts);
+    };
+    DETENT.iter().for_each(|contacts| scan(contacts | PUSH));
+    let position = bus.core.next(bus.now).expect("the first detent is due");
+    assert_eq!(position.data, 0x84_8201);
+    let mut scan = |contacts: u8| {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, contacts);
+    };
+    DETENT.iter().for_each(|contacts| scan(contacts | PUSH));
+    (0..SETTLED_MS / 4).for_each(|_| scan(0));
+    bus.core.transmitted(bus.now, Outcome::Sent(Reply::None));
+    let mut waited = 0;
+    loop {
+        waited += 4;
+        let sent = bus.keys(0, 4);
+        if sent.contains(&PUSH_EVENT) {
+            return (sent, waited);
+        }
+    }
+}
+
+#[test]
+fn a_detent_made_while_a_position_flies_is_told_before_the_push_unless_the_new_deadtime_is_long() {
+    assert_eq!(let_go_during_a_report_after_which_the_deadtime_is(2), (vec![0x84_8202, PUSH_EVENT], DEADTIME_MS));
+    for units in [3, 255] {
+        assert_eq!(let_go_during_a_report_after_which_the_deadtime_is(units), (vec![PUSH_EVENT], 4), "{units} × 50 ms");
+    }
 }
 
 #[test]

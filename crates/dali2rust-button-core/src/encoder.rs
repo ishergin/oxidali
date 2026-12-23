@@ -126,9 +126,9 @@ impl Encoder {
 
     pub fn reported(&mut self, now: Micros, config: &Instance) {
         self.changed = self.moved_since_offered;
-        self.awaited = core::mem::take(&mut self.awaited_anew);
         self.report.stop();
         let deadtime = deadtime(config);
+        self.awaited = core::mem::take(&mut self.awaited_anew) && deadtime <= AWAITED_AT_MOST;
         if deadtime > 0 {
             self.deadtime = Timer::until(now.wrapping_add(deadtime));
         }

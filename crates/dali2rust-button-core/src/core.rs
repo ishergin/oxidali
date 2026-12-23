@@ -307,7 +307,7 @@ impl Core {
             }
         }
         while let Some(work) = self.outbox.head() {
-            if work == Work::Position && self.knob_is_heard() && self.encoder.is_awaited() {
+            if self.waits_for_the_knob(work) {
                 break;
             }
             if let Some(transmit) = self.frame_of(&work) {
@@ -324,6 +324,10 @@ impl Core {
         let (id, transmit) = self.runner.next(&device.settings, now, |index| may_drive_lamps(device, usize::from(index)))?;
         self.in_flight = InFlight::Replacement(id);
         Some(transmit)
+    }
+
+    fn waits_for_the_knob(&self, work: Work) -> bool {
+        work == Work::Position && self.knob_is_heard() && self.encoder.is_awaited()
     }
 
     fn knob_is_heard(&self) -> bool {
@@ -418,7 +422,8 @@ impl Core {
                 *light = if self.device.is_identifying() { blink } else { shown };
             }
         }
-        self.governor.grant(wanted, !self.outbox.is_empty() || self.runner.wants_the_line(now))
+        let has_a_frame = self.outbox.head().is_some_and(|work| !self.waits_for_the_knob(work));
+        self.governor.grant(wanted, has_a_frame || self.runner.wants_the_line(now))
     }
 
     pub fn offer_settings(&mut self, bytes: &[u8; SETTINGS_BYTES], now: Micros) -> bool {
@@ -562,6 +567,30 @@ pub(crate) mod tests {
         };
         writer.action(&off).expect("room");
         assert!(bus.core.offer_settings(writer.finish().expect("valid").bytes(), bus.now));
+    }
+
+    #[test]
+    fn an_indicator_does_not_blink_while_the_push_waits_for_the_deadtime_of_the_knob() {
+        let mut bus = Bus::new();
+        let settings = SettingsWriter::new(PortMode::EncoderWithPushAndKey).indicators(true).finish().expect("valid");
+        assert!(bus.core.offer_settings(settings.bytes(), bus.now));
+        bus.send(0xC1_3003);
+        bus.twice(0xFF_0168);
+        bus.keys(0, 40);
+        bus.core.supply(7_000);
+        bus.core.show(1, true, bus.now);
+        let shown = bus.core.lights(bus.now);
+        assert_ne!(shown, [0; KEYS]);
+        bus.keys(0b100, 200);
+        for contacts in [0b101, 0b111, 0b110, 0b100].repeat(2) {
+            bus.keys(contacts, 4);
+        }
+        assert_eq!(bus.keys(0, 40), []);
+        assert_eq!(bus.core.outbox.head(), Some(Work::Position));
+        assert_eq!(bus.core.lights(bus.now), shown);
+        bus.core.outbox.push(Work::PowerNotification, bus.now);
+        bus.core.outbox.finish();
+        assert_eq!(bus.core.lights(bus.now), [0; KEYS], "a frame that may leave darkens them");
     }
 
     #[test]
