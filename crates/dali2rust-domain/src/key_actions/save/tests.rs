@@ -157,6 +157,21 @@ fn the_own_part_of_a_button_that_acts_itself_is_saved_without_a_group() {
 }
 
 #[test]
+fn the_last_own_action_leaves_a_button_that_acts_itself_only_for_another_one() {
+    let (now, off) = autonomous(None);
+    let one = with_standin(&SettingsWriter::new(PortMode::FourKeys).finish().expect("a record"), None, KEY, Some(&off)).expect("room");
+    let last = with_the_record(now, one, Some(31));
+    assert_eq!(last.plan(KEY, None, None), Err(NoPlan::Mode(NoMode::NoOwnAction)));
+    let max = standin(Step::Max(Target::Short(3)), false);
+    let changed = last.plan(KEY, None, Some(&max)).expect("a plan").record.expect("a record");
+    assert_eq!((changed.controllers_group(), changed.actions().count()), (None, 1));
+    let button = last.button.clone().map(|button| ButtonNow { application_controller: Some(false), ..button });
+    let events_only = KeyNow { button, ..last };
+    let cleared = events_only.plan(KEY, None, None).expect("a plan").record.expect("a record");
+    assert_eq!(cleared.actions().count(), 0);
+}
+
+#[test]
 fn the_first_action_of_a_factory_button_brings_the_group_and_waits_for_one() {
     let off = standin(Step::Off(Target::Short(3)), false);
     let empty = SettingsWriter::new(PortMode::FourKeys).finish().expect("a record");

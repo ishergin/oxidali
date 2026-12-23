@@ -171,7 +171,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   кнопки (`dali2rust-button-record`);
 - `409 conflict`: `settings_not_read` — запись этой кнопки ещё не читали; `no_controllers_group` —
   группа контроллеров не известна, а она нужна: выбран `spare` или у запасной кнопки есть действия;
-  `no_own_action` — `autonomous` без единого действия в записи;
+  `no_own_action` — в записи нет ни одного действия, а режим `autonomous`: выбран или прежний;
 - `404` — как у [`GET …/button`](#get-button).
 
 Операция пишет только изменившиеся байты и доказывает запись чтением состояния, поколения и

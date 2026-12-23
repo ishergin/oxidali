@@ -38,7 +38,6 @@ use dali2rust_views::http::types::HttpResponse;
 
 type PathParams = std::collections::HashMap<String, String>;
 
-
 fn path_u8(params: &PathParams, key: &str) -> Option<u8> {
     params.get(key)?.parse::<u8>().ok()
 }
@@ -173,7 +172,7 @@ fn parse_mode(value: Option<&serde_json::Value>) -> Result<Option<ButtonMode>, H
     known.map(Some).ok_or_else(|| json_err_with_message(422, "invalid_value", "mode"))
 }
 
-fn parse_button_settings(body: &[u8], held: &Settings, controllers: Option<u8>) -> Result<WantedSettings, HttpResponse> {
+fn parse_button_settings(body: &[u8], (acts, held): (Option<bool>, &Settings), controllers: Option<u8>) -> Result<WantedSettings, HttpResponse> {
     const WRITABLE: [&str; 3] = ["base_generation", "settings", "mode"];
     let body = parse_body_object(body, &WRITABLE, &[])?;
     let invalid = |field: &str| json_err_with_message(422, "invalid_value", field);
@@ -181,7 +180,7 @@ fn parse_button_settings(body: &[u8], held: &Settings, controllers: Option<u8>) 
     let base = body.get("base_generation").and_then(serde_json::Value::as_u64).and_then(|base| u16::try_from(base).ok());
     let record = body.get("settings").unwrap_or(&serde_json::Value::Null);
     let settings = parse_button_record(record, group_to_write(held, mode, controllers)).map_err(|field| invalid(&field))?;
-    check_mode(held, mode, &settings).map_err(no_mode)?;
+    check_mode((acts, held), mode, &settings).map_err(no_mode)?;
     Ok(WantedSettings { base_generation: base.ok_or_else(|| invalid("base_generation"))?, mode, settings })
 }
 
@@ -534,7 +533,7 @@ impl InputDeviceActionHandler {
         let (short_address, button) = self.button(adapter_id, params)?;
         let held = self.held_settings(adapter_id, short_address)?;
         let controllers = button.presence.controllers_group.or(held.controllers_group());
-        Ok((short_address, parse_button_settings(body, &held, controllers)?))
+        Ok((short_address, parse_button_settings(body, (button.presence.fallback_armed, &held), controllers)?))
     }
 
     #[inline(never)]
