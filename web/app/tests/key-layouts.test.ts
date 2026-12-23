@@ -60,12 +60,12 @@ const toggle: KeyRow = {
   gesture: 'short_press',
   action: { kind: 'toggle', targets: [group(1)], level: null },
   events_ready: false,
-  without_controller: { same: false, simpler: false, action: null },
+  without_controller: { same: false, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: ['guests'],
 }
 
 test('the same keys carry the actions and what the button does itself, and no rule', () => {
-  const ruled: KeyRow = { ...toggle, instance: 1, action: null, without_controller: { same: true, simpler: false, action: null } }
+  const ruled: KeyRow = { ...toggle, instance: 1, action: null, without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: null } }
   const [copied, ...rest] = sameKeys([toggle, ruled])
   assert.deepEqual(rest, [], 'a key with nothing but a rule has nothing to copy')
   assert.deepEqual(copied.rules, [])

@@ -3,13 +3,22 @@ import test from 'node:test'
 
 import type { ButtonDeed, KeyAction, KeyRow } from '../src/api/types.js'
 import {
+  DEFAULT_MIREK,
   type KeyNames,
+  WHITE,
   actionText,
+  aloneSentence,
   aloneSummary,
+  aloneText,
   deedOf,
   deedTargets,
   deedText,
+  isLit,
+  kelvinOf,
   keyCells,
+  linePlight,
+  mirekOf,
+  onlyAlone,
   simpleOf,
   targetsText,
 } from '../src/screens/key-view.js'
@@ -27,7 +36,7 @@ const row = (part: Partial<KeyRow>): KeyRow => ({
   gesture: 'short_press',
   action: { kind: 'all_off' },
   events_ready: true,
-  without_controller: { same: true, simpler: false, action: null },
+  without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: [],
   ...part,
 })
@@ -72,14 +81,25 @@ const toggle: ButtonDeed = {
 
 test('what the button does alone is read back into the form it was written from', () => {
   const targets = [group3, { scope: 'short', address: 20 } as const]
-  for (const kind of ['toggle', 'on', 'off', 'scene', 'dim'] as const) {
+  for (const kind of ['toggle', 'on', 'off', 'scene', 'dim', 'temperature', 'colour'] as const) {
     const ask = kind === 'toggle' || kind === 'dim' ? group3 : null
-    const simple = { kind, targets, ask, level: kind === 'on' ? 90 : null, scene: kind === 'scene' ? 4 : 0 }
-    assert.deepEqual(simpleOf(deedOf(simple)), simple)
+    for (const level of ['off', 'scene', 'dim'].includes(kind) ? [null] : [null, 90]) {
+      const mirek = kind === 'temperature' ? 250 : DEFAULT_MIREK
+      const rgb: [number, number, number] = kind === 'colour' ? [254, 0, 9] : WHITE
+      const simple = { kind, targets, ask, level, scene: kind === 'scene' ? 4 : 0, mirek, rgb }
+      assert.deepEqual(simpleOf(deedOf(simple)), simple)
+    }
   }
   assert.equal(deedText(toggle, names), 'On / off')
   assert.deepEqual(deedTargets(toggle, names), ['kitchen'])
   assert.equal(deedText(null, names), 'Nothing')
+})
+
+test('a colour with a level is two commands to each lamp, the colour first', () => {
+  const targets = [group3, { scope: 'short', address: 20 } as const]
+  const warm = deedOf({ kind: 'temperature', targets, ask: null, level: 127, scene: 0, mirek: 250, rgb: WHITE })
+  assert.deepEqual(warm.lit.map(({ command, target }) => [command, target]), targets.flatMap((target) => [['temperature', target], ['level', target]]))
+  assert.equal(deedText(warm, names), '4000 K, 50 %')
 })
 
 test('a list the form has no word for stays a list', () => {
@@ -90,8 +110,8 @@ test('a list the form has no word for stays a list', () => {
 })
 
 test('the screen counts the keys that go dead or simpler before the controller is gone', () => {
-  const works = row({ without_controller: { same: true, simpler: false, action: toggle } })
-  const simpler = row({ without_controller: { same: true, simpler: true, action: toggle } })
+  const works = row({ without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle } })
+  const simpler = row({ without_controller: { same: true, simpler: true, outdated: false, unknown_lamp: false, action: toggle } })
   assert.deepEqual(aloneSummary([]), { text: 'No key has an action yet.', warns: false })
   assert.deepEqual(aloneSummary([works]), { text: 'Without the controller every key works the same.', warns: false })
   assert.deepEqual(aloneSummary([works, row({}), simpler, simpler]), {
@@ -100,4 +120,49 @@ test('the screen counts the keys that go dead or simpler before the controller i
   })
   const ruleOnly = row({ action: null, rules: ['guests'] })
   assert.match(aloneSummary([ruleOnly]).text, /1 action does nothing/)
+})
+
+test('the state of a group is its lamps, and nothing is said where a lamp is not known', () => {
+  const lamps = { adapter: 0, power: new Map([[1, 'on'], [2, 'off'], [3, 'off'], [4, 'unknown']]), members: new Map([[0, [4, 1]], [1, [2, 3]], [2, [2, 4]], [3, []]]) }
+  const group = (id: number) => isLit({ scope: 'group', adapter_id: 0, id }, lamps)
+  assert.deepEqual([0, 1, 2, 3, 9].map(group), [true, false, null, null, null])
+  const lamp = (id: number) => isLit({ scope: 'virtual_lamp', adapter_id: 0, id }, lamps)
+  assert.deepEqual([1, 2, 4, 9].map(lamp), [true, false, null, null])
+  assert.equal(isLit({ scope: 'broadcast', adapter_id: 0 }, lamps), true)
+  assert.equal(isLit({ scope: 'broadcast', adapter_id: 1 }, lamps), null)
+  assert.equal(isLit({ scope: 'cluster_channel', id: 1 }, lamps), null)
+})
+
+const saved = (part: Partial<NonNullable<KeyRow['without_controller']>>) =>
+  row({ without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle, ...part } })
+const draftFrom = ({ action, without_controller: alone }: KeyRow) => ({ action, same: alone?.same ?? true, deed: alone?.action ?? null })
+
+test('what the button will do alone is said of the draft, and a rule is not called the same', () => {
+  const held = saved({})
+  const said = (draft: Parameters<typeof aloneText>[0], of: KeyRow) => [aloneText(draft, of, names), aloneSentence(draft, of, names)]
+  assert.deepEqual(said(draftFrom(held), held), ['The same', 'On / off, kitchen'])
+  const other = { ...draftFrom(held), action: { kind: 'off', targets: [] } as KeyAction }
+  assert.deepEqual(said(other, held), ['The same, once it is saved', 'The same, once it is saved'])
+  const own = saved({ same: false })
+  assert.equal(said({ ...draftFrom(own), same: true }, own)[0], 'The same, once it is saved')
+  assert.equal(said(draftFrom(saved({ simpler: true })), saved({ simpler: true }))[0], 'On / off')
+  const ruled = row({ action: null, rules: ['guests'] })
+  assert.deepEqual(said(draftFrom(ruled), ruled), ['Nothing, instead of «guests»', 'Nothing, instead of «guests»'])
+  assert.equal(said({ ...draftFrom(held), action: null }, held)[0], 'Nothing')
+})
+
+test('a line says what is wrong with its key', () => {
+  assert.deepEqual(linePlight(saved({}), false), [])
+  assert.deepEqual(linePlight({ ...saved({}), events_ready: false }, false), ['events are not set up'])
+  assert.deepEqual(linePlight(row({ action: null, rules: ['guests'], events_ready: false }), false), ['events are not set up'])
+  assert.deepEqual(linePlight(row({ action: null, events_ready: false }), false), [])
+  const both = row({ rules: ['guests'] })
+  assert.deepEqual([linePlight(both, false), linePlight(both, true)], [['both run'], []])
+  assert.deepEqual(linePlight(saved({ outdated: true, unknown_lamp: true }), true).length, 2)
+  assert.deepEqual([onlyAlone({ ...saved({}), action: null }), onlyAlone(saved({})), onlyAlone(row({ action: null }))], [true, false, false])
+  assert.match(aloneSummary([saved({ outdated: true })]).text, /1 action is an older version/)
+})
+
+test('a colour temperature typed in kelvin is read back as it was typed', () => {
+  for (const kelvin of [1000, 2700, 3000, 4000, 6500]) assert.equal(kelvinOf(mirekOf(kelvin)), kelvin)
 })

@@ -1,5 +1,8 @@
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRow, KeySaveBody, KeyStep, KeyTarget } from '../api/types.js'
-import { type KeyKind, type SimpleDeed, deedOf, simpleOf } from './key-view.js'
+import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
+import { DEFAULT_MIREK, type KeyDraft, type KeyKind, type SimpleDeed, WHITE, deedOf, simpleOf } from './key-view.js'
+
+export type { KeyDraft }
 
 export const MAX_TARGETS = 8
 export const MAX_STEPS = 8
@@ -11,8 +14,7 @@ const NIGHT_LEVEL = 10
 const DEFAULT_KELVIN = 3000
 const DEFAULT_SECONDS = 120
 const DEFAULT_PAUSE_MS = 500
-const WHITE: [number, number, number] = [254, 254, 254]
-const HOLD = 'long_press_start'
+export const HOLD = 'long_press_start'
 
 export type Choice = KeyKind | 'none'
 
@@ -92,20 +94,25 @@ export const STEP_CHOICES: readonly (readonly [string, readonly (readonly [strin
   ['Time', [['pause', 'Pause']]],
 ]
 
+export const OWN_STEP_CHOICES = [...STEP_CHOICES, RAW_CHOICES]
+
 export function withCommand<T extends KeyStep | ButtonStep>(step: T, command: string, target: KeyStep['target'] | ButtonStep['target']): T {
   if (command === 'pause') return { command, pause_ms: DEFAULT_PAUSE_MS } as T
+  if (isRaw(command)) return { command, frame: '', twice: false } as T
   return { command, target: step.target ?? target, ...OPERANDS[command] } as T
 }
 
 const missing = (steps: readonly { command: string; target?: unknown }[]) =>
   steps.some((step) => step.command !== 'pause' && step.target === undefined)
 
+const pausesProblem = (steps: readonly { command: string }[]) =>
+  steps.some((step) => step.command === 'pause') ? 'A repeated list has no pauses.' : null
+
 function commandsProblem(action: Extract<KeyAction, { kind: 'commands' }>): string | null {
   const branches = action.depends_on === null ? [action.lit] : [action.lit, action.dark]
   if (branches.every((steps) => steps.length === 0)) return 'Add a command.'
   if (branches.some(missing)) return 'Pick a lamp for every command.'
-  if (action.repeats && branches.flat().some((step) => step.command === 'pause')) return 'A repeated list has no pauses.'
-  return null
+  return action.repeats ? pausesProblem(branches.flat()) : null
 }
 
 export function problemOf(action: KeyAction | null): string | null {
@@ -120,7 +127,10 @@ export function deedProblem(deed: ButtonDeed | null): string | null {
   if (deed === null) return null
   const steps = [...deed.lit, ...deed.dark]
   if (steps.length === 0) return 'Pick a lamp.'
-  return missing(steps.filter((step) => !step.command.startsWith('raw'))) ? 'Pick a lamp for every command.' : null
+  if (deed.lit.length > MAX_STEPS || deed.dark.length > MAX_STEPS) return 'The button holds eight commands: fewer lamps, or the last level.'
+  const [frames, commands] = [steps.filter((step) => isRaw(step.command)), steps.filter((step) => !isRaw(step.command))]
+  if (missing(commands)) return 'Pick a lamp for every command.'
+  return frames.map(frameProblem).find((problem) => problem !== null) ?? (deed.repeats ? pausesProblem(steps) : null)
 }
 
 export type DeedChoice = SimpleDeed['kind'] | 'commands' | 'none'
@@ -131,6 +141,8 @@ export const DEED_CHOICES: readonly (readonly [DeedChoice, string])[] = [
   ['on', 'On'],
   ['off', 'Off'],
   ['scene', 'Scene'],
+  ['temperature', 'Colour temperature'],
+  ['colour', 'Colour'],
   ['dim', 'Dim, other way each time'],
   ['commands', 'Commands…'],
 ]
@@ -154,10 +166,9 @@ export function deedFor(choice: DeedChoice, before: ButtonDeed | null): ButtonDe
     return { repeats: false, condition: { kind: 'always' }, lit: [first], dark: [] }
   }
   const targets = held?.targets.length ? held.targets : [EVERY_LAMP]
-  return deedOf({ kind: choice, targets, ask: targets[0], level: held?.level ?? null, scene: held?.scene ?? 0 })
+  const { level = null, scene = 0, mirek = DEFAULT_MIREK, rgb = WHITE } = held ?? {}
+  return deedOf({ kind: choice, targets, ask: targets[0], level, scene, mirek, rgb })
 }
-
-export type KeyDraft = { action: KeyAction | null; same: boolean; deed: ButtonDeed | null }
 
 export function draftOf(row: KeyRow | undefined): KeyDraft {
   const alone = row?.without_controller ?? null
@@ -168,6 +179,21 @@ export function isUnsaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
   const held = draftOf(row)
   const alone = (one: KeyDraft) => (one.same ? null : { deed: one.deed })
   return JSON.stringify([draft.action, alone(draft), draft.same]) !== JSON.stringify([held.action, alone(held), held.same])
+}
+
+export function owed(row: KeyRow | undefined): string | null {
+  if (row === undefined) return null
+  if (row.action !== null && !row.events_ready) return 'Events are not set up. Save again.'
+  return row.without_controller?.outdated ? 'The button holds an older version. Save again.' : null
+}
+
+export function drafted(rows: readonly KeyRow[], place: { instance: number; gesture: string }, draft: KeyDraft): KeyRow[] {
+  const at = (row: KeyRow) => row.instance === place.instance && row.gesture === place.gesture
+  const held = rows.find(at)
+  const own = { simpler: false, outdated: false, unknown_lamp: false, same: draft.same, action: draft.deed }
+  const without_controller = draft.same ? (held?.without_controller ?? null) : own
+  const row = { ...place, events_ready: true, rules: [], ...held, action: draft.action, without_controller }
+  return [...rows.filter((one) => !at(one)), row]
 }
 
 function whole(action: KeyAction | null): KeyAction | null {
@@ -183,6 +209,19 @@ export function saveBody(draft: KeyDraft, ownPart: boolean): KeySaveBody {
 export function ruleTurnBody(row: KeyRow): KeySaveBody {
   const alone = row.without_controller
   return alone === null ? { action: null } : { action: null, without_controller: { same: false, action: alone.action } }
+}
+
+const NAME = /rule\s+"([^"]*)"/g
+const namesIn = (text: string) => [...text.matchAll(NAME)].map(([, name]) => name)
+
+export function ruleToAdd(source: string, rule: string, name: string): string | null {
+  const taken = namesIn(source)
+  for (let copy = 1; copy <= taken.length + 1; copy++) {
+    const own = copy === 1 ? rule : rule.replaceAll(`"${name}`, `"${name} (${copy})`)
+    if (source.includes(own.trimEnd())) return null
+    if (!namesIn(own).some((one) => taken.includes(one))) return own
+  }
+  return rule
 }
 
 export function withRule(source: string, rule: string): string {

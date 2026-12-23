@@ -45,6 +45,7 @@ export function NewButton({
   const burnt = otherButtons(rows, short).filter((row) => buttons.get(row.short_address)?.presence.link === 'not_answering')
   const alike = otherButtons(rows, short).filter((row) => !burnt.includes(row) && buttons.get(row.short_address)?.port_mode === 'four_keys')
   const [chosen, choose] = useState<Layout | number | null>(null)
+  const [unread, setUnread] = useState(false)
   const groups = lights.forActions[0].options
   const rooms = groups.length > 0 ? groups : [{ value: EVERYTHING, label: 'all lamps' }]
   const [roomCode, setRoomCode] = useState<string | null>(null)
@@ -55,7 +56,8 @@ export function NewButton({
   }
   const copy = async (from: number) => {
     try {
-      const { keys } = await api.keys(ADAPTER, from)
+      const [{ keys }, { settings }] = await Promise.all([api.keys(ADAPTER, from), api.buttonSettings(ADAPTER, from)])
+      setUnread(settings === null)
       choose(from)
       propose(sameKeys(keys))
     } catch (error) {
@@ -105,7 +107,11 @@ export function NewButton({
       </fieldset>
       <div class="foot">
         {plan.length > 0 && <span class="lost">{busy ? `Writing to the button, ${plan.length} left…` : 'Not saved'}</span>}
-        {chosen !== null && plan.length === 0 && <span>Nothing to copy: that button has no actions.</span>}
+        {typeof chosen === 'number' && plan.length === 0 && (
+          <span class={unread ? 'lost' : undefined}>
+            {unread ? 'The settings of that button have not been read yet: open its page, then try again.' : 'Nothing to copy: that button has no actions.'}
+          </span>
+        )}
         <span class="footacts">
           <button
             class="btn ghost"

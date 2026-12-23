@@ -2,14 +2,14 @@ import type { ComponentChildren } from 'preact'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { LEVEL_MAX, SCENE_COUNT } from '../format'
-import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
-import { type KeyNames, levelText, placeName, targetName } from './key-view'
+import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
+import { changesSettings, isRaw, withFrame } from './key-frames'
+import { type KeyNames, kelvinOf, levelText, mirekOf, placeName, targetName } from './key-view'
 
 export type Place = NonNullable<ButtonStep['target']>
 export type Option<T> = { value: T; label: string }
 export type OptionGroup<T> = { label: string; options: Option<T>[] }
 
-const MIREK_PER_KELVIN = 1_000_000
 const SCENES = Array.from({ length: SCENE_COUNT }, (_, scene) => scene)
 const code = (value: unknown) => JSON.stringify(value)
 
@@ -46,6 +46,19 @@ export function Select<T extends string>({
         </option>
       ))}
     </select>
+  )
+}
+
+export function YesNo({ label, value, change }: { label: string; value: boolean; change: (value: boolean) => void }) {
+  return (
+    <span class="picks" role="group" aria-label={label}>
+      <button class={`selchip${value ? ' on' : ''}`} aria-pressed={value} onClick={() => change(true)}>
+        yes
+      </button>
+      <button class={`selchip${value ? '' : ' on'}`} aria-pressed={!value} onClick={() => change(false)}>
+        no
+      </button>
+    </span>
   )
 }
 
@@ -209,7 +222,25 @@ export function ColourPick({ value, pick }: { value: readonly number[]; pick: (r
   return <input type="color" aria-label="Colour" value={hexOf(value)} onChange={(e) => pick(rgbOf(e.currentTarget.value))} />
 }
 
+export function KelvinOfMirek({ label, mirek, change }: { label: string; mirek: number; change: (mirek: number) => void }) {
+  return <Num label={label} value={kelvinOf(mirek)} {...KELVIN} step={100} change={(kelvin) => change(mirekOf(kelvin))} />
+}
+
 type AnyStep = KeyStep & Omit<ButtonStep, 'target'>
+
+function FrameField({ step, change }: { step: ButtonStep; change: (step: ButtonStep) => void }) {
+  const put = (typed: string) => change(withFrame(step, typed))
+  return <input class="num frame" aria-label="Frame, hex" placeholder={step.command === 'raw16' ? 'FE00' : 'FFFE00'} value={step.frame} onChange={(e) => put(e.currentTarget.value)} />
+}
+
+function TwiceField({ step, change }: { step: ButtonStep; change: (step: ButtonStep) => void }) {
+  return (
+    <label class="twice">
+      <input type="checkbox" checked={step.twice} disabled={changesSettings(step)} onChange={(e) => change({ ...step, twice: e.currentTarget.checked })} />
+      twice
+    </label>
+  )
+}
 
 function Operand({ step, names, change }: { step: AnyStep; names: KeyNames; change: (step: Partial<AnyStep>) => void }) {
   if (step.level !== undefined) return <Num label="Level" value={step.level} min={1} max={LEVEL_MAX} change={(level) => change({ level })} />
@@ -219,19 +250,16 @@ function Operand({ step, names, change }: { step: AnyStep; names: KeyNames; chan
     return <Num label="Pause, ms" value={step.pause_ms} min={1} max={MAX_PAUSE_MS} step={100} change={(pause_ms) => change({ pause_ms })} />
   if (step.kelvin !== undefined)
     return <Num label="Kelvin" value={step.kelvin} {...KELVIN} step={100} change={(kelvin) => change({ kelvin })} />
-  if (step.mirek !== undefined) {
-    const kelvin = Math.round(MIREK_PER_KELVIN / step.mirek)
-    return <Num label="Kelvin" value={kelvin} {...KELVIN} step={100} change={(next) => change({ mirek: Math.round(MIREK_PER_KELVIN / next) })} />
-  }
-  return <span class="mono">{step.frame ?? ''}</span>
+  if (step.mirek !== undefined) return <KelvinOfMirek label="Kelvin" mirek={step.mirek} change={(mirek) => change({ mirek })} />
+  return <span />
 }
 
-function CommandPick({ step, pick }: { step: AnyStep; pick: (command: string) => void }) {
-  const known = STEP_CHOICES.some(([, commands]) => commands.some(([command]) => command === step.command))
+function CommandPick({ step, choices, pick }: { step: AnyStep; choices: typeof STEP_CHOICES; pick: (command: string) => void }) {
+  const known = choices.some(([, commands]) => commands.some(([command]) => command === step.command))
   return (
     <select class="sel" aria-label="Command" value={step.command} onChange={(e) => pick(e.currentTarget.value)}>
       {!known && <option value={step.command}>{step.command.replaceAll('_', ' ')}</option>}
-      {STEP_CHOICES.map(([label, commands]) => (
+      {choices.map(([label, commands]) => (
         <optgroup key={label} label={label}>
           {commands.map(([command, text]) => (
             <option key={command} value={command}>
@@ -248,13 +276,13 @@ export function Steps<S extends KeyStep | ButtonStep>({
   steps,
   names,
   groups,
-  asMirek,
+  own,
   change,
 }: {
   steps: readonly S[]
   names: KeyNames
   groups: readonly OptionGroup<NonNullable<S['target']>>[]
-  asMirek?: boolean
+  own?: boolean
   change: (steps: S[]) => void
 }) {
   type Target = NonNullable<S['target']>
@@ -264,19 +292,19 @@ export function Steps<S extends KeyStep | ButtonStep>({
   const lastTarget = steps.findLast((step) => step.target !== undefined)?.target
   const commanded = (step: S, command: string): S => {
     const next = withCommand(step, command, lastTarget) as S & { kelvin?: number }
-    if (!asMirek || next.kelvin === undefined) return next
+    if (!own || next.kelvin === undefined) return next
     const { kelvin, ...rest } = next
-    return { ...rest, mirek: Math.round(MIREK_PER_KELVIN / kelvin) } as unknown as S
+    return { ...rest, mirek: mirekOf(kelvin) } as unknown as S
   }
   return (
     <>
       {steps.map((step, index) => (
         <div class="step" key={index}>
           <span>{index + 1}</span>
-          <CommandPick step={step as AnyStep} pick={(command) => put(index, commanded(step, command))} />
-          {step.command === 'pause' || step.command.startsWith('raw') ? (
-            <span />
-          ) : (
+          <CommandPick step={step as AnyStep} choices={own ? OWN_STEP_CHOICES : STEP_CHOICES} pick={(command) => put(index, commanded(step, command))} />
+          {step.command === 'pause' && <span />}
+          {isRaw(step.command) && <FrameField step={step as ButtonStep} change={(next) => put(index, next as S)} />}
+          {step.command !== 'pause' && !isRaw(step.command) && (
             <OnePlace
               label="Lamp"
               value={step.target as Target | undefined}
@@ -285,10 +313,15 @@ export function Steps<S extends KeyStep | ButtonStep>({
               pick={(target) => put(index, { ...step, target: target ?? undefined })}
             />
           )}
-          <Operand step={step as AnyStep} names={names} change={(part) => put(index, { ...step, ...part } as S)} />
+          {isRaw(step.command) ? (
+            <TwiceField step={step as ButtonStep} change={(next) => put(index, next as S)} />
+          ) : (
+            <Operand step={step as AnyStep} names={names} change={(part) => put(index, { ...step, ...part } as S)} />
+          )}
           <button class="x" aria-label={`Remove command ${index + 1}`} onClick={() => change(steps.filter((_, at) => at !== index))}>
             ×
           </button>
+          {changesSettings(step as ButtonStep) && <span class="note">Changes settings inside devices, so it goes twice.</span>}
         </div>
       ))}
       {steps.length < MAX_STEPS && (

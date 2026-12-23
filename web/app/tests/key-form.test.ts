@@ -10,14 +10,18 @@ import {
   deedProblem,
   draftOf,
   hexOf,
+  drafted,
   isUnsaved,
+  owed,
   problemOf,
   rgbOf,
+  ruleToAdd,
   ruleTurnBody,
   saveBody,
   withCommand,
   withRule,
 } from '../src/screens/key-form.js'
+import { withFrame } from '../src/screens/key-frames.js'
 
 const lamp = { scope: 'virtual_lamp', adapter_id: 0, id: 1 } as const
 const channel = { scope: 'cluster_channel', id: 2 } as const
@@ -29,7 +33,7 @@ const held: KeyRow = {
   gesture: 'short_press',
   action: toggle,
   events_ready: true,
-  without_controller: { same: true, simpler: false, action: off },
+  without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: off },
   rules: [],
 }
 
@@ -52,7 +56,7 @@ test('a form that says too little names what is missing', () => {
   assert.match(problemOf(list) ?? '', /every command/)
   assert.equal(problemOf({ ...list, lit: [{ command: 'pause', pause_ms: 1 }] }), null)
   assert.match(problemOf({ ...list, lit: [] }) ?? '', /Add a command/)
-  assert.equal(deedProblem({ ...off, lit: [{ command: 'raw16', frame: 'FE00' }] }), null)
+  assert.equal(deedProblem({ ...off, lit: [{ command: 'raw16', frame: 'FE00', twice: false }] }), null)
   assert.match(deedProblem({ ...off, lit: [{ command: 'max' }] }) ?? '', /every command/)
 })
 
@@ -108,4 +112,74 @@ test('what the button does alone changes its kind and keeps its lamps', () => {
 test('a colour is three channels that never carry the mask', () => {
   assert.deepEqual(rgbOf('#ff8000'), [254, 128, 0])
   assert.equal(hexOf([254, 128, 0]), '#fe8000')
+})
+
+const KEY = 'key s5-i0 short_press'
+const RULE = `rule "${KEY}" {\n  when input(dev=5, inst=0, adapter=0) is short_press\n  do   light.off(broadcast)\n}\n`
+
+test('a second rule for the same key gets a name of its own, and an identical one is not added again', () => {
+  assert.equal(ruleToAdd('', RULE, KEY), RULE)
+  assert.equal(ruleToAdd(withRule('rule "b" {}', RULE), RULE, KEY), null)
+  const other = RULE.replace('light.off', 'light.on')
+  const second = ruleToAdd(RULE, other, KEY)
+  assert.equal(second, other.replace(KEY, `${KEY} (2)`))
+  assert.equal(ruleToAdd(withRule(RULE, second ?? ''), other, KEY), null)
+})
+
+test('a key of two rules and a timer is renamed as a whole', () => {
+  const pair = `rule "${KEY}" {\n  do   timer("${KEY} off").restart(2min)\n}\nrule "${KEY} off" {\n  when timer("${KEY} off") fires\n}\n`
+  const taken = `rule "${KEY} off" {}`
+  assert.equal(ruleToAdd(taken, pair, KEY), pair.replaceAll(KEY, `${KEY} (2)`))
+})
+
+test('a key whose save was not finished asks to be saved again', () => {
+  const alone = held.without_controller
+  assert.ok(alone)
+  assert.equal(owed(held), null)
+  assert.equal(owed(undefined), null)
+  assert.match(owed({ ...held, events_ready: false }) ?? '', /Events are not set up/)
+  assert.match(owed({ ...held, without_controller: { ...alone, outdated: true } }) ?? '', /older version/)
+  assert.equal(owed({ ...held, action: null, events_ready: false }), null, 'saving nothing opens nothing')
+})
+
+test('a draft stands in the list in the place of its key', () => {
+  const place = { instance: 0, gesture: 'short_press' }
+  const other = { ...held, instance: 1 }
+  const draft = { ...draftOf(held), action: null, same: false }
+  const [kept, shown] = drafted([held, other], place, draft)
+  assert.equal(kept, other)
+  assert.deepEqual([shown.action, shown.without_controller?.action, shown.without_controller?.same], [null, off, false])
+  assert.equal(drafted([], place, { ...draftOf(undefined), action: toggle }).length, 1)
+})
+
+test('the button takes a frame of the right length that endangers nobody', () => {
+  const frame = (command: string, typed: string) => deedProblem({ ...off, lit: [withFrame(withCommand({ command: 'off' }, command, group), typed)] })
+  assert.match(frame('raw16', '') ?? '', /4 hex digits/)
+  assert.match(frame('raw24', 'FFFE') ?? '', /6 hex digits/)
+  assert.match(frame('raw16', 'FEGG') ?? '', /hex/)
+  for (const good of ['FE00', 'ff 05', 'FF20', '8080', 'A380']) assert.equal(frame('raw16', good), null, good)
+  for (const bad of ['A500', 'A700', 'B703', 'FF80', '0180']) assert.match(frame('raw16', bad) ?? '', /addresses/, bad)
+  for (const good of ['FFFE00', 'C13005', '01000A', 'FEFE1D']) assert.equal(frame('raw24', good), null, good)
+  for (const bad of ['FFFE1D', '01FE14', 'C10100', 'C10200', 'C10803']) assert.match(frame('raw24', bad) ?? '', /addresses/, bad)
+})
+
+test('a frame that changes settings goes twice, whatever was chosen', () => {
+  const twice = (command: string, frame: string, before = false) => withFrame({ command, frame: '', twice: before }, frame).twice
+  for (const setting of ['FF20', 'FF2D', '0181']) assert.equal(twice('raw16', setting), true, setting)
+  for (const plain of ['FE20', 'FF05', 'FF90', 'A320']) assert.equal(twice('raw16', plain), false, plain)
+  for (const setting of ['FFFE10', '010061', '010001']) assert.equal(twice('raw24', setting), true, setting)
+  for (const plain of ['FFFE30', '010080', 'C13061', '02FE10']) assert.equal(twice('raw24', plain), false, plain)
+  assert.equal(twice('raw16', 'FF05', true), true)
+})
+
+test('eight commands are what the button holds, and a repeated list has no pauses', () => {
+  const lamps = Array.from({ length: 5 }, (_, address) => ({ scope: 'group', address }) as const)
+  const warm = deedFor('temperature', { ...off, lit: lamps.map((target) => ({ command: 'off', target })) })
+  assert.ok(warm)
+  assert.equal(deedProblem(warm), null)
+  const lit = lamps.flatMap((target) => [{ command: 'temperature', target, mirek: 333 }, { command: 'level', target, level: 9 }])
+  assert.match(deedProblem({ ...warm, lit }) ?? '', /eight commands/)
+  const paused = { ...off, lit: [...off.lit, { command: 'pause', pause_ms: 5 }] }
+  assert.equal(deedProblem(paused), null)
+  assert.match(deedProblem({ ...paused, repeats: true }) ?? '', /no pauses/)
 })

@@ -1,5 +1,5 @@
 import type { ButtonDeed, ButtonStep, InputDeviceSummary, KeyAction, KeyRow, KeyStep, KeyTarget } from '../api/types.js'
-import { type SimpleDeed, deedOf } from './key-view.js'
+import { DEFAULT_MIREK, type SimpleDeed, WHITE, deedOf } from './key-view.js'
 
 export type Layout = 'one_room' | 'four_rooms' | 'up_and_down'
 export type Planned = KeyRow & { without_controller: NonNullable<KeyRow['without_controller']> }
@@ -23,7 +23,7 @@ function placeOf(target: KeyTarget): Place | null {
 }
 
 const simple = (kind: SimpleDeed['kind'], place: Place, level: number | null = null, scene = 0): ButtonDeed =>
-  deedOf({ kind, targets: [place], ask: place, level, scene })
+  deedOf({ kind, targets: [place], ask: place, level, scene, mirek: DEFAULT_MIREK, rgb: WHITE })
 
 function aloneOf(action: KeyAction, place: Place): ButtonDeed | null {
   switch (action.kind) {
@@ -47,7 +47,8 @@ function aloneOf(action: KeyAction, place: Place): ButtonDeed | null {
 function planned(instance: number, gesture: string, action: KeyAction, target: KeyTarget): Planned {
   const place = placeOf(target)
   const alone = place === null ? null : aloneOf(action, place)
-  return { instance, gesture, action, events_ready: true, without_controller: { same: true, simpler: false, action: alone }, rules: [] }
+  const without_controller = { same: true, simpler: false, outdated: false, unknown_lamp: false, action: alone }
+  return { instance, gesture, action, events_ready: true, without_controller, rules: [] }
 }
 
 const press = (instance: number, action: KeyAction, target: KeyTarget) => planned(instance, PRESS, action, target)
