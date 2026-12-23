@@ -7,7 +7,6 @@ const REGION_SECTORS: u32 = 32;
 
 pub const REGION_BYTES: u32 = REGION_SECTORS * SECTOR_BYTES;
 
-// An address cut to 24 bits stays the same below this line
 pub const THREE_BYTE_ADDRESS_END: u32 = 0x0100_0000;
 
 const REGION_START: u32 = THREE_BYTE_ADDRESS_END - REGION_BYTES;
