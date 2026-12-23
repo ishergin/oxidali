@@ -427,7 +427,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
         if !(expects_backward && answered) {
             self.judge_send_twice_pair(half)?;
         }
-        Ok(second)
+        Ok(if expects_backward { second } else { TransferOutcome::NoAnswer })
     }
 
     fn try_unit_once(
