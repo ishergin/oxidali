@@ -525,6 +525,10 @@ impl MockDaliTransport {
         self.inner.lock().unwrap().wire.inject(bytes, kind)
     }
 
+    pub fn answer_to(&self, frame: [u8; 3]) -> Option<u8> {
+        self.inner.lock().unwrap().wire.answer(frame)
+    }
+
     pub fn inject_unseen_frame(&self) -> bool {
         self.inner.lock().unwrap().wire.report_unseen()
     }

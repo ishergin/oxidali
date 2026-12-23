@@ -828,10 +828,12 @@ declare_bus_payloads! {
     pub struct Dali103ArbitrationProbedEvent {
         pub registry_adapter_id: u8,
         pub owned: bool,
+        pub outside_the_group: bool,
     }
     budget = Dali103ArbitrationProbedEvent {
         registry_adapter_id: u8::MAX,
         owned: true,
+        outside_the_group: true,
     };
 
 
@@ -1154,6 +1156,15 @@ declare_bus_payloads! {
         adapter_id: u8::MAX,
         short_address: 63,
         presence: ButtonPresence::WORST,
+    };
+
+    pub struct Dali103ControllersGroupAnsweredEvent {
+        pub registry_adapter_id: u8,
+        pub group: u8,
+    }
+    budget = Dali103ControllersGroupAnsweredEvent {
+        registry_adapter_id: u8::MAX,
+        group: 31,
     };
 
 }

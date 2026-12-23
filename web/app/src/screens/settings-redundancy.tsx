@@ -1,9 +1,11 @@
 import { api } from '../api/client'
+import type { RedundancyState as Pair } from '../api/types'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
 import { SettingsActions, useFieldSettings } from './field-settings'
+import { askedWhom, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
   const { shown: s, edit, actions } = useFieldSettings(
@@ -55,10 +57,12 @@ export function SettingsRedundancy() {
         </FieldRow>
       </Card>
 
+      {state && <TakeoverWarning state={state} />}
+
       <Card title="Detection">
         <FieldRow
           label="Probe interval, ms"
-          hint="How often a standby asks the segment whether it still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus."
+          hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus."
         >
           <EditableText
             disabled={busy}
@@ -89,7 +93,7 @@ export function SettingsRedundancy() {
         </FieldRow>
         <FieldRow
           label="Peer short address"
-          hint="The peer's Part 103 control-device address (0–63, empty = none). Needed only for a planned switchover; the probe is broadcast."
+          hint="The other controller's address among input devices (0–63, empty = none). Needed only for a planned switchover."
         >
           <EditableText
             disabled={busy}
@@ -106,6 +110,7 @@ export function SettingsRedundancy() {
             }}
           />
         </FieldRow>
+        {state && <WhoIsAsked state={state} />}
       </Card>
 
       <Card title="Configuration pull">
@@ -134,12 +139,33 @@ export function SettingsRedundancy() {
   )
 }
 
+function TakeoverWarning({ state }: { state: Pair }) {
+  const warning = takeoverWarning(state.takeover_blocked_by, state.armed_buttons, state.controllers_group)
+  if (warning === null) return null
+  return (
+    <div class="warnbar">
+      <b>The standby will not take over.</b> {warning}
+    </div>
+  )
+}
+
+function WhoIsAsked({ state }: { state: Pair }) {
+  const asks = state.enabled && state.role === 'standby'
+  const { who, hint, answer } = askedWhom(asks, state.controllers_group, state.controllers_group_confirmed)
+  return (
+    <FieldRow label="Who is asked" hint={hint}>
+      <span class="mono">{who}</span>
+      {answer && <span class={answer === 'has answered' ? 'chip ok' : 'chip'}>{answer}</span>}
+    </FieldRow>
+  )
+}
+
 function RedundancyState({
   state,
   onSwitchover,
   busy,
 }: {
-  state: import('../api/types').RedundancyState
+  state: Pair
   onSwitchover: () => void
   busy: boolean
 }) {

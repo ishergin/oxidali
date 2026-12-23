@@ -208,9 +208,9 @@ answer to any next one, and the slot no longer waits for a task.
   and `applicationControllerError` is FALSE; otherwise it is not answered. This is the one
   accepted deviation of the answer path: 103 §11.6.16 ties the answer to
   `applicationActive` alone. It shows only while the controller is already failing, and it
-  keeps the standby's probe one broadcast frame per period that no address change can
-  break, and a failed controller fail-silent to every DiiA 351 type B unit, a third-party
-  one included.
+  keeps the standby's probe a question that no short address can break
+  ([ADR-018](ADR-018-controller-redundancy.md) says whom it asks), and a failed controller
+  fail-silent to every DiiA 351 type B unit, a third-party one included.
 
 ### `SEND TESTFRAME` while passive
 
@@ -263,7 +263,8 @@ the rest.
   superimpose every addressed answer, and the other master would re-address one of them.
   A clash the wire made is recorded and refuses nothing, so a save that leaves the
   address alone still lands.
-- The pair's takeover does not depend on any short address: the probe stays broadcast.
+- The pair's takeover does not depend on any short address: the probe asks the controllers'
+  device group or the whole segment.
 - Planned switchover verifies what it hands over. After `ENABLE APPLICATION CONTROLLER`
   at `peer_device_short_address`, the active unit asks the peer
   `QUERY APPLICATION CONTROLLER ENABLED` at that address — a passive unit now answers
@@ -308,7 +309,8 @@ the rest.
   came from.
 - A master's commissioning run stops this controller from driving light for its length,
   and at most 15 min after a `START QUIESCENT MODE` without a `STOP`.
-- The redundancy pair's arbitration probe keeps its frame and its broadcast, answered by
+- The redundancy pair's arbitration probe keeps its query, whomever it is addressed to
+  ([ADR-018](ADR-018-controller-redundancy.md)), answered by
   the model; the lease's lapse becomes a reported application-controller error.
 - No task latency reaches the answer slot. The drain runs at the 10 ms pace in both roles,
   and the interrupt carries one decode and one lookup per 24-bit frame.

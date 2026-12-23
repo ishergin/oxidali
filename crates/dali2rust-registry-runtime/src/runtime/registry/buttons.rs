@@ -15,7 +15,7 @@ use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 
 const LAST_SHORT_ADDRESS: u8 = 63;
 
-type DeviceKey = (u8, u8);
+pub(crate) type DeviceKey = (u8, u8);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Buttons {
@@ -76,9 +76,7 @@ impl RegistryStore {
         if changed.is_empty() {
             return changed;
         }
-        if button.is_some() && inner.readopt_controllers_group(key.0) {
-            inner.follow_controllers_groups();
-        }
+        let readopted = button.is_some() && inner.readopt_controllers_group(key.0);
         if !devices_held {
             let Inner { buttons, input_devices, .. } = &mut *inner;
             buttons.held.retain(|at, _| input_devices.contains_key(at));
@@ -86,6 +84,9 @@ impl RegistryStore {
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
         drop(inner);
         self.dirty.mark_buttons_dirty();
+        if readopted {
+            self.join_the_controllers_group();
+        }
         changed
     }
 

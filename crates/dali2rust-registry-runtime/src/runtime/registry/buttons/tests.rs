@@ -7,11 +7,11 @@ use super::super::transfer::{transferable_slices, RegistryOwnedOnly};
 use super::*;
 use crate::test_support::ProbeStore;
 
-pub(super) const OLD: DeviceKey = (0, 5);
-pub(super) const NEW: DeviceKey = (0, 9);
+pub(crate) const OLD: DeviceKey = (0, 5);
+pub(crate) const NEW: DeviceKey = (0, 9);
 const SCANNED_AT_MS: u64 = 500;
 
-pub(super) fn button(last_of_serial: u8) -> ButtonReadout {
+pub(crate) fn button(last_of_serial: u8) -> ButtonReadout {
     ButtonReadout {
         identity: ButtonIdentity {
             gtin: Some([4, 0x65, 0x2A, 0x10, 0x20, 0x30]),
@@ -24,7 +24,7 @@ pub(super) fn button(last_of_serial: u8) -> ButtonReadout {
     }
 }
 
-pub(super) fn scanned(store: &RegistryStore, (registry_adapter_id, short_address): DeviceKey) {
+pub(crate) fn scanned(store: &RegistryStore, (registry_adapter_id, short_address): DeviceKey) {
     let progress = Dali103ScanProgressEvent {
         registry_adapter_id,
         short_address,
@@ -37,7 +37,7 @@ pub(super) fn scanned(store: &RegistryStore, (registry_adapter_id, short_address
     store.apply_input_scan_progress(&progress, SCANNED_AT_MS);
 }
 
-pub(super) fn store_with(devices: &[DeviceKey]) -> RegistryStore {
+pub(crate) fn store_with(devices: &[DeviceKey]) -> RegistryStore {
     let store = RegistryStore::with_adapter_count(1);
     devices.iter().for_each(|key| scanned(&store, *key));
     store
@@ -57,7 +57,7 @@ fn is_button(store: &RegistryStore, key: DeviceKey) -> bool {
     store.input_device_detail(key.0, key.1).expect("a scanned device").summary.button.is_some()
 }
 
-pub(super) fn booted(slices: &ProbeStore) -> RegistryStore {
+pub(crate) fn booted(slices: &ProbeStore) -> RegistryStore {
     let store = RegistryStore::with_adapter_count(1);
     store.hydrate_from_store(slices, 1);
     store
@@ -135,7 +135,7 @@ fn a_restart_keeps_the_button_without_a_scan() {
     assert!(!rebooted.dirty.take_buttons_dirty(), "a read slice is not written back");
 }
 
-pub(super) fn held_by_a_standby(active: &RegistryStore, standby: RegistryStore) -> RegistryStore {
+pub(crate) fn held_by_a_standby(active: &RegistryStore, standby: RegistryStore) -> RegistryStore {
     let (of_active, of_standby) = (ProbeStore::default(), ProbeStore::default());
     active.flush_dirty_slices(&of_active);
     let staged: Vec<StagedSlice> = transferable_slices(1)

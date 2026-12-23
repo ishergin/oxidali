@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx, PublishResult};
@@ -9,7 +9,8 @@ use dali2rust_contracts::msg::{
     RedundancyTransitionEvent,
 };
 use dali2rust_domain::registry::{
-    AdapterEnabledReadPort, ApplicationActiveMover, DaliSettingsReadPort, RedundancySettingsReadPort,
+    AdapterEnabledReadPort, ApplicationActiveMover, ControllersGroupReadPort, DaliSettingsReadPort,
+    RedundancySettingsReadPort,
 };
 
 use super::arbitration::{
@@ -47,6 +48,7 @@ pub struct ArbitrationWorkerCounters {
     pub stand_downs: AtomicU32,
     pub role_publish_failed: AtomicU32,
     pub ignored_events: AtomicU32,
+    pub answered_outside_the_group: AtomicBool,
 }
 
 pub struct ArbitrationWorkerDeps {
@@ -56,6 +58,7 @@ pub struct ArbitrationWorkerDeps {
     pub redundancy: Arc<dyn RedundancySettingsReadPort>,
     pub dali: Arc<dyn DaliSettingsReadPort>,
     pub adapters: Arc<dyn AdapterEnabledReadPort>,
+    pub controllers: Arc<dyn ControllersGroupReadPort>,
     pub counters: Arc<ArbitrationWorkerCounters>,
     pub transitions: SharedTransitionLog,
 }
@@ -215,6 +218,7 @@ fn publish_probe(deps: &ArbitrationWorkerDeps) {
         Some(Origin::Poller),
         Dali103ArbitrationProbeCommand {
             registry_adapter_id: deps.registry_adapter_id,
+            audience: deps.controllers.controllers_group(deps.registry_adapter_id).audience(),
         },
     );
     if deps
@@ -359,6 +363,7 @@ fn note_probe(
         &deps.counters.probes_unowned
     };
     counter.fetch_add(1, Ordering::Relaxed);
+    deps.counters.answered_outside_the_group.store(body.outside_the_group, Ordering::Relaxed);
     state.note_verdict(body.owned);
 }
 

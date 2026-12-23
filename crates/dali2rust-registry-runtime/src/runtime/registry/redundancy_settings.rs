@@ -1,7 +1,13 @@
 use dali2rust_contracts::msg::RedundancySettingsUpdateCommand;
 use dali2rust_domain::registry::{RedundancySettingsReadPort, RedundancySettingsView};
 
-use super::persistence_slices::PersistableRedundancySettingsSlice;
+use dali2rust_platform::slice_store::StoreError;
+
+use super::controllers_group::{persistable_confirmed_groups, restored_confirmed_groups, ConfirmedGroups};
+use super::persistence_slices::{
+    decode_grown_slice, PersistableRedundancySettingsSlice, RedundancySettingsBeforeConfirmedGroupsSlice,
+    REDUNDANCY_SETTINGS_SLICE_VERSION,
+};
 use super::store::{Inner, RegistryStore};
 
 const MAX_DEVICE_SHORT_ADDRESS: u8 = 63;
@@ -21,6 +27,8 @@ pub(crate) struct RedundancySettingsRecord {
     pub boot_listen_ms: u32,
     pub peer_device_short_address: Option<u8>,
     pub peer_url: String,
+    pub confirmed_groups: ConfirmedGroups,
+    pub joined_groups: u32,
 }
 
 impl Default for RedundancySettingsRecord {
@@ -33,6 +41,8 @@ impl Default for RedundancySettingsRecord {
             boot_listen_ms: 2_000,
             peer_device_short_address: None,
             peer_url: String::new(),
+            confirmed_groups: ConfirmedGroups::default(),
+            joined_groups: 0,
         }
     }
 }
@@ -91,6 +101,7 @@ impl RegistryStore {
         let applied = g.redundancy_settings.clone();
         drop(g);
         self.dirty.mark_redundancy_settings_dirty();
+        self.join_the_controllers_group();
         applied
     }
 
@@ -123,6 +134,27 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableRedundancySettin
         boot_listen_ms: inner.redundancy_settings.boot_listen_ms,
         peer_device_short_address: inner.redundancy_settings.peer_device_short_address,
         peer_url: inner.redundancy_settings.peer_url.clone(),
+        confirmed_groups: persistable_confirmed_groups(&inner.redundancy_settings.confirmed_groups),
+        joined_groups: inner.redundancy_settings.joined_groups,
+    }
+}
+
+pub(crate) fn decode_redundancy_settings(bytes: &[u8]) -> Result<PersistableRedundancySettingsSlice, StoreError> {
+    decode_grown_slice(bytes, REDUNDANCY_SETTINGS_SLICE_VERSION, with_no_group_confirmed)
+        .map_err(|e| StoreError::Backend(e.to_string()))
+}
+
+fn with_no_group_confirmed(before: RedundancySettingsBeforeConfirmedGroupsSlice) -> PersistableRedundancySettingsSlice {
+    PersistableRedundancySettingsSlice {
+        enabled: before.enabled,
+        standby_role: before.standby_role,
+        probe_interval_ms: before.probe_interval_ms,
+        takeover_after_missed: before.takeover_after_missed,
+        boot_listen_ms: before.boot_listen_ms,
+        peer_device_short_address: before.peer_device_short_address,
+        peer_url: before.peer_url,
+        confirmed_groups: Vec::new(),
+        joined_groups: 0,
     }
 }
 
@@ -144,6 +176,8 @@ pub(crate) fn hydrate_redundancy_settings_inner(
             .peer_device_short_address
             .filter(|a| *a <= MAX_DEVICE_SHORT_ADDRESS),
         peer_url: slice.peer_url.clone(),
+        confirmed_groups: restored_confirmed_groups(&slice.confirmed_groups),
+        joined_groups: slice.joined_groups | inner.redundancy_settings.joined_groups,
     };
 }
 
@@ -254,6 +288,8 @@ mod tests {
                 boot_listen_ms: u32::MAX,
                 peer_device_short_address: Some(200),
                 peer_url: "http://peer.example".to_string(),
+                confirmed_groups: Vec::new(),
+                joined_groups: 0,
             },
         );
         assert_eq!(inner.redundancy_settings.probe_interval_ms, MIN_PROBE_INTERVAL_MS);
@@ -264,5 +300,53 @@ mod tests {
         assert_eq!(inner.redundancy_settings.boot_listen_ms, MAX_BOOT_LISTEN_MS);
         assert_eq!(inner.redundancy_settings.peer_device_short_address, None);
         assert_eq!(inner.redundancy_settings.peer_url, "http://peer.example");
+    }
+
+    fn slice_before_confirmed_groups() -> RedundancySettingsBeforeConfirmedGroupsSlice {
+        RedundancySettingsBeforeConfirmedGroupsSlice {
+            enabled: true,
+            standby_role: true,
+            probe_interval_ms: 500,
+            takeover_after_missed: 3,
+            boot_listen_ms: 1_000,
+            peer_device_short_address: Some(3),
+            peer_url: "http://peer.example".to_string(),
+        }
+    }
+
+    fn stored_as(slice: &impl serde::Serialize) -> Vec<u8> {
+        postcard::to_allocvec(&(REDUNDANCY_SETTINGS_SLICE_VERSION, slice)).expect("encode")
+    }
+
+    #[test]
+    fn a_slice_stored_before_the_confirmed_groups_keeps_the_pair_s_settings() {
+        let slice = decode_redundancy_settings(&stored_as(&slice_before_confirmed_groups())).expect("decode");
+        assert!(slice.enabled && slice.standby_role);
+        assert_eq!((slice.probe_interval_ms, slice.takeover_after_missed, slice.boot_listen_ms), (500, 3, 1_000));
+        assert_eq!((slice.peer_device_short_address, slice.peer_url.as_str()), (Some(3), "http://peer.example"));
+        assert!(slice.confirmed_groups.is_empty() && slice.joined_groups == 0);
+    }
+
+    #[test]
+    fn a_slice_cut_short_of_its_older_fields_is_refused() {
+        let bytes = stored_as(&slice_before_confirmed_groups());
+        for cut in 0..bytes.len() {
+            assert!(decode_redundancy_settings(&bytes[..cut]).is_err(), "{cut} bytes of {}", bytes.len());
+        }
+    }
+
+    #[test]
+    fn an_older_image_reads_the_slice_that_carries_the_confirmed_groups() {
+        let store = RegistryStore::with_adapter_count(1);
+        let mut inner = store.write_inner();
+        inner.redundancy_settings.enabled = true;
+        inner.redundancy_settings.confirmed_groups[0] = Some(31);
+        inner.redundancy_settings.joined_groups = 1 << 31;
+        let bytes = stored_as(&persistable_snapshot(&inner));
+        let (_, older): (u32, RedundancySettingsBeforeConfirmedGroupsSlice) =
+            postcard::from_bytes(&bytes).expect("decode");
+        assert!(older.enabled);
+        let slice = decode_redundancy_settings(&bytes).expect("decode");
+        assert_eq!((slice.confirmed_groups.len(), slice.joined_groups), (1, 1 << 31));
     }
 }

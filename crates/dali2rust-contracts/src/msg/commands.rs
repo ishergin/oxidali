@@ -9,7 +9,7 @@ use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
     HclLevelMode,
-    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, StepKind,
+    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, ProbeAudience, StepKind,
     RuntimeSource,
 };
 use super::payload_macros::declare_bus_payloads;
@@ -1012,9 +1012,11 @@ declare_bus_payloads! {
 
     pub struct Dali103ArbitrationProbeCommand {
         pub registry_adapter_id: u8,
+        pub audience: ProbeAudience,
     }
     budget = Dali103ArbitrationProbeCommand {
         registry_adapter_id: u8::MAX,
+        audience: ProbeAudience::GroupThenSegment(31),
     };
 
 
