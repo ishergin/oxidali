@@ -278,7 +278,8 @@ pub(crate) fn decode_key_actions(bytes: &[u8]) -> Result<PersistableKeyActionsSl
 }
 
 pub(crate) fn hydrate_key_actions_inner(inner: &mut Inner, slice: &PersistableKeyActionsSlice) {
-    inner.key_actions.held = slice.keys.iter().map(|row| (row.key, row.action.clone())).collect();
+    inner.key_actions.held.clear();
+    inner.key_actions.held.extend(slice.keys.iter().map(|row| (row.key, row.action.clone())));
     inner.note_key_actions();
 }
 
