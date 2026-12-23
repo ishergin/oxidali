@@ -327,7 +327,7 @@ function AloneForm({ gesture, draft, simpler, change, lights }: { gesture: strin
   )
 }
 
-async function stored(answer: Promise<KeyDetail | OperationAccepted>): Promise<boolean> {
+export async function stored(answer: Promise<KeyDetail | OperationAccepted>): Promise<boolean> {
   const got = await answer
   if ('operation_id' in got) return opCommitted(await trackOp('key', got))
   notify('key', 'succeeded', 'Saved')

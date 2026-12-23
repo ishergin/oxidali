@@ -102,6 +102,7 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .krow { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; align-items: center; width: 100%; min-height: 34px; padding: 5px 13px 5px 11px; border: 0; border-left: 2px solid transparent; background: none; text-align: left; font-size: 12px; }
 .krow:hover { background: var(--hover); }
 .krow.on { background: var(--overlay); border-left-color: var(--info); }
+.krow.draft { border-left-color: var(--accent); }
 .krow:focus-visible, .rrow:focus-visible { outline-offset: -2px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .krow .n { display: block; font-size: 13px; font-weight: 550; }
@@ -115,6 +116,12 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .lamp.on::before { background: var(--accent); border-color: var(--accent); }
 .dial { justify-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--raised); position: relative; }
 .dial::after { content: ""; position: absolute; left: 50%; top: 4px; width: 2px; height: 11px; margin-left: -1px; background: var(--text-muted); transform-origin: 50% 16px; transform: rotate(38deg); }
+.layout { display: block; width: 100%; padding: 8px 13px 8px 12px; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--border-soft); background: none; text-align: left; }
+.layout:hover { background: var(--hover); }
+.layout.on { background: var(--overlay); border-left-color: var(--info); }
+.layout:focus-visible { outline-offset: -2px; }
+.layout .n { display: block; font-size: 13px; font-weight: 550; }
+.layout .t { display: block; font-size: 11px; color: var(--text-muted); }
 .hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 74ch; } .hint.w { color: var(--warn); }
 .addstep { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); }
 .attr.kf { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
@@ -308,6 +315,52 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
+
+  <div class="state-label"><span>A new button</span><span class="ln"></span></div>
+  <!-- A DB4B with four keys and nothing on them. A layout only fills the keys in,
+       marked as not saved; Save writes them one by one, and what did not get
+       through stays marked. A press on an empty key opens its editor instead.
+       A burnt button is replaced on its own Settings tab, and the row leads there. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 14</div>
+    <div class="head"><h1>— unnamed</h1><span class="badge addr">SA 14</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost">Forget</button>
+</div>
+    
+    <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Advanced</a></div>
+<div class="ptabline"></div>
+    <div class="cols"><div><div class="card"><header><h3>Keys</h3><span class="spacer"></span><span role="group" aria-label="Show" style="display:flex;gap:8px"><button class="selchip" aria-pressed="true">With the controller</button>
+<button class="selchip" aria-pressed="false">Without it</button>
+</span></header>
+<div class="keys"><section class="kcell   "><h4><span>K1</span><span class="last"></span></h4><button class="krow   draft "><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K1, press: </span><span class="n">On / off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K1, </span><span class="n">press twice</span></span></button>
+<button class="krow   draft "><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K1, hold: </span><span class="n">Dim, other way each time</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+</section>
+<section class="kcell r  "><h4><span>K2</span><span class="last"></span></h4><button class="krow   draft "><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K2, press: </span><span class="n">Scene «вечер»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K2, </span><span class="n">press twice</span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K2, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell  b "><h4><span>K3</span><span class="last"></span></h4><button class="krow   draft "><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K3, press: </span><span class="n">Scene «кино»</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K3, </span><span class="n">press twice</span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K3, </span><span class="n">hold</span></span></button>
+</section>
+<section class="kcell r b "><h4><span>K4</span><span class="last"></span></h4><button class="krow   draft "><span class="g" aria-hidden="true"><i></i></span><span><span class="vh">K4, press: </span><span class="n">Off</span><span class="t"><span class="lamp ">зал<span class="vh">, off</span></span></span></span></button>
+<button class="krow none   "><span class="g" aria-hidden="true"><i></i><i></i></span><span><span class="vh">K4, </span><span class="n">press twice</span></span></button>
+<button class="krow   draft "><span class="g" aria-hidden="true"><i class="long"></i></span><span><span class="vh">K4, hold: </span><span class="n">Off</span><span class="t">all lamps</span></span></button>
+</section>
+</div>
+</div>
+<p class="hint">Without the controller every key works the same.</p></div>
+<aside class="card"><header><h3>What is this button for</h3></header>
+<div class="attr kf"><span class="k">Room</span><span class="v"><select class="sel" aria-label="Room"><option value="g1" selected="">зал</option><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></select></span></div>
+    <button class="layout on" aria-pressed="true"><span class="n">One room</span><span class="t">press for on/off, hold to dim; two scenes; all off</span></button>
+<button class="layout" aria-pressed="false"><span class="n">Four rooms</span><span class="t">a key for each, from the chosen one on: press for on/off, hold to dim</span></button>
+<button class="layout" aria-pressed="false"><span class="n">Up and down</span><span class="t">left keys: on and brighter, off and darker; right keys: a scene, all off</span></button>
+<button class="layout" aria-pressed="false"><span class="n">Same keys as «зал, у двери»</span><span class="t">its actions, without its rules</span></button>
+<button class="layout" aria-pressed="false"><span class="n">Instead of «гараж»</span><span class="t">it does not answer; this one takes its address, name, keys and rules</span></button>
+    <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Undo</button>
+<button class="btn primary">Save</button>
+</div>
+</aside>
+</div>
 
   <div class="state-label"><span>A knob, its push and one key: the knob itself has no action here</span><span class="ln"></span></div>
 <div class="crumbs">Adapter 0 / Input devices / SA 09</div>

@@ -23,7 +23,9 @@ import {
   rulesOnKeys,
   unsavedButtonLine,
 } from './button-form'
-import { BUTTON_TYPES, PORT_MODE_CHOICES, hasKnob, serialText } from './button-view'
+import { DeviceCard } from './button-place'
+import { type PlaceChange, replaceBlock } from './button-place-view'
+import { BUTTON_TYPES, PORT_MODE_CHOICES, hasKnob } from './button-view'
 import { ApplicationControllerRow, Row } from './input-rows'
 
 const STATUS_APPLICATION_ACTIVE = 1 << 3
@@ -290,20 +292,6 @@ function ButtonCard({
   )
 }
 
-function DeviceCard({ device, button }: { device: InputDeviceDetail; button: InputButton | undefined }) {
-  const identity = button?.identity
-  return (
-    <Card title="Device">
-      <Row controls k="Firmware">{identity?.firmware ?? '—'}</Row>
-      <Row controls k="Board">{identity?.hardware ?? '—'}</Row>
-      <Row controls k="Serial number">
-        {identity ? serialText(identity.serial) : '—'}
-      </Row>
-      <Row controls k="Last answer">{device.last_seen_ms !== null ? ago(device.last_seen_ms) : 'not seen'}</Row>
-    </Card>
-  )
-}
-
 function WithoutControllerCard({
   short,
   device,
@@ -361,7 +349,9 @@ export function ButtonSettingsTab({
     onEvent: (event) => !BUTTON_TYPES.has(event.type),
   })
   useEffect(() => void api.refreshButtonSettings(ADAPTER, short).catch(() => undefined), [short])
+  const [asked, ask] = useState<PlaceChange | null>(null)
   const silent = button?.presence.link === 'not_answering'
+  const settingsRead = heldSettings(data ?? null) !== null
   const reloadAll = () => Promise.all([reloadSettings(), reload()])
   return (
     <>
@@ -369,6 +359,15 @@ export function ButtonSettingsTab({
         <div class="warnbar">
           The button does not answer{device.last_seen_ms !== null ? `, last heard ${ago(device.last_seen_ms)}` : ''}. Its
           settings can be changed when it answers again.
+          {replaceBlock(button, settingsRead) === null && (
+            <>
+              {' '}
+              If it is dead,{' '}
+              <button class="btn sm" onClick={() => ask('replace')}>
+                replace it…
+              </button>
+            </>
+          )}
         </div>
       )}
       <div class="cols">
@@ -381,7 +380,15 @@ export function ButtonSettingsTab({
             reload={reloadAll}
             silent={silent}
           />
-          <DeviceCard device={device} button={button} />
+          <DeviceCard
+            short={short}
+            device={device}
+            button={button}
+            settingsRead={settingsRead}
+            asked={asked}
+            ask={ask}
+            reload={reloadAll}
+          />
         </div>
         <WithoutControllerCard short={short} device={device} button={button} reload={reload} />
       </div>

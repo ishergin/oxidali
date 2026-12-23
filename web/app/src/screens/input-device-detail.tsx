@@ -968,7 +968,7 @@ export function InputDeviceDetailScreen({
         <ButtonTabs short={short} tab={shown} own={isButton} first={d.instances[0]?.instance_number ?? 0} />
       )}
       {shown === 'keys' && <KeysTab short={short} device={d} button={button} />}
-      {shown === 'settings' && <ButtonSettingsTab short={short} device={d} button={button} reload={reload} />}
+      {shown === 'settings' && <ButtonSettingsTab key={short} short={short} device={d} button={button} reload={reload} />}
       {shown === 'advanced' && <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />}
     </div>
   )

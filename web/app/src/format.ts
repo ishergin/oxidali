@@ -435,6 +435,10 @@ const SUBJECT_SENTENCES: Record<string, string> = {
     'the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1',
   button_events_not_set_up: 'the settings are in force on the button, but not every key got event scheme 2 — set up events',
   button_settings_result_unknown: 'the button did not say whether it took the settings — save again',
+  button_still_answers: 'the button at this address still answers — nothing was changed on the new one',
+  replacement_not_a_button: 'the new device does not say it is a DB4B button',
+  settings_not_read: 'the settings of the old button were never read, so there is nothing to carry over',
+  button_reset_unproved: 'the button does not say that its factory settings are in force — reset again',
   button_replaced: 'another button answers at this address — its settings were not taken for the old one',
   bank1_readback: 'the writes went out, but the read-back of bank 1 did not finish, so none is proved — read bank 1',
 }

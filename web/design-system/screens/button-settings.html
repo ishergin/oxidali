@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Button settings" subtitle="The Settings tab of a DB4B button: what is wired to it, the board itself, and what it does without the controller" -->
+<!-- @dsCard group="Screens" name="Button settings" subtitle="The Settings tab of a DB4B button: what is wired to it, the board itself with its replacement and factory settings, and what it does without the controller" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -106,6 +106,7 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.foot + .attr { border-top: 1px solid var(--border-soft); }
 .footacts { display: flex; gap: 8px; margin-left: auto; }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
 </style>
@@ -135,6 +136,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -168,6 +171,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -206,6 +211,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -240,6 +247,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -276,6 +285,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -313,6 +324,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>
@@ -332,7 +345,7 @@ button { cursor: pointer; }
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip warn">not answering</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
-<div class="warnbar">The button does not answer, last heard 4 m ago. Its settings can be changed when it answers again.</div>
+<div class="warnbar">The button does not answer, last heard 4 m ago. Its settings can be changed when it answers again. If it is dead, <button class="btn sm">replace it…</button></div>
 <div class="cols">
   <div class="stack">
     <div class="card">
@@ -347,6 +360,86 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">4 m ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm" disabled title="This button does not answer">Reset…</button></span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Replacing a burnt button: which one takes its place</span><span class="ln"></span></div>
+<!-- Every other DB4B the controller knows is offered; with none the card says how
+     to give the new one an address. The controller asks the old address on the
+     wire first and refuses if anybody answers there. The new button changes its
+     address last, so a replacement cut short is finished by the same press. -->
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip warn">not answering</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="warnbar">The button does not answer, last heard 4 m ago. Its settings can be changed when it answers again. If it is dead, <button class="btn sm">replace it…</button></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
+      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">4 m ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm">Replace…</button></span></div>
+      <div class="attr"><span class="k">New button<span class="rowhint">Identify on its own page tells which one it is.</span></span><span class="v"><span class="picks" role="group" aria-label="New button"><button class="selchip on" aria-pressed="true">SA 06</button><button class="selchip" aria-pressed="false">SA 11 · garage</button></span></span></div>
+      <div class="hintbox">The button at SA 06 gets the settings and the address of the burnt one. What it was set to do itself is lost, and SA 06 becomes free.</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary">Replace</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm" disabled title="This button does not answer">Reset…</button></span></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <header><h3>Without the controller</h3></header>
+      <!-- The button's own application controller, the switch Advanced shows by
+           its standard name. Off, no key acts while no controller answers. -->
+      <div class="attr"><span class="k">The button acts itself<span class="rowhint">Off: the button only ever sends events.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="The button acts itself"></button></span></div>
+      <div class="attr"><span class="k">How it knows<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v">It asks at the press</span></div>
+      <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
+    </div>
+  </div>
+</div>
+<div class="state-label"><span>Factory settings: what stops is said before the reset</span><span class="ln"></span></div>
+<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#advanced">Advanced</a></div>
+<div class="ptabline"></div>
+<div class="cols">
+  <div class="stack">
+    <div class="card">
+      <header><h3>Button</h3></header>
+      <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
+      <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+    </div>
+    <div class="card">
+      <header><h3>Device</h3></header>
+      <div class="attr"><span class="k">Firmware</span><span class="v">1.0</span></div>
+      <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
+      <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
+      <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="This button still answers">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
+      <div class="hintbox">Every key stops doing anything, with the controller and without it. No rule starts from this button until you set up its events again.</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary">Reset</button></span></div>
     </div>
   </div>
   <div>
@@ -378,6 +471,8 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Board</span><span class="v">4.1</span></div>
       <div class="attr"><span class="k">Serial number</span><span class="v">DB 4B 42 7A 90 13 5C E8</span></div>
       <div class="attr"><span class="k">Last answer</span><span class="v">12 s ago</span></div>
+      <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="Its settings were never read, so there is nothing to carry over">Replace…</button></span></div>
+      <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm">Reset…</button></span></div>
     </div>
   </div>
   <div>

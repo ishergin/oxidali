@@ -261,6 +261,10 @@ export const api = {
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings/refresh`, {}),
   saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord }) =>
     put<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings`, body),
+  replaceButton: (a: number, short: number, newShort: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/replace`, { new_short_address: newShort }),
+  resetButton: (a: number, short: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/factory-reset`, {}),
   setUpInputEvents: (a: number, short: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/events/setup`, {}),
   keys: (a: number, short: number) => get<{ keys: KeyRow[] }>(`/adapters/${a}/input-devices/${short}/keys`),

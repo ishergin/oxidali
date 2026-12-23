@@ -6,8 +6,11 @@ import type { WsEvent } from '../api/ws'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
+import { mutate } from '../toast'
 import { hasKnob } from './button-view'
-import { KeyEditor } from './key-editor'
+import { KeyEditor, stored } from './key-editor'
+import { draftOf, saveBody } from './key-form'
+import { type Planned, overlaid } from './key-layouts'
 import { type Lights, useLights } from './key-names'
 import {
   type Gesture,
@@ -21,6 +24,7 @@ import {
   targetName,
   targetsText,
 } from './key-view'
+import { NewButton } from './new-button'
 
 const KEY_EVENTS: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'KeyActionsChangedEvent', 'DropNotice'])
 const VIEWS = [
@@ -99,6 +103,7 @@ function KeyLine({
   row,
   alone,
   on,
+  draft,
   lights,
   pick,
 }: {
@@ -107,12 +112,13 @@ function KeyLine({
   row: KeyRow | undefined
   alone: boolean
   on: boolean
+  draft: boolean
   lights: Lights
   pick: () => void
 }) {
   const empty = row === undefined
   return (
-    <button class={`krow${on ? ' on' : ''}${empty ? ' none' : ''}`} aria-current={on ? 'true' : undefined} onClick={pick}>
+    <button class={`krow${on ? ' on' : ''}${empty ? ' none' : ''}${draft ? ' draft' : ''}`} aria-current={on ? 'true' : undefined} onClick={pick}>
       <Shape shape={shape} />
       <span>
         <span class="vh">{`${cell.title}, ${empty ? '' : `${label}: `}`}</span>
@@ -143,6 +149,7 @@ function KnobCell({ short }: { short: number }) {
 function KeyGrid({
   cells,
   rows,
+  plan,
   alone,
   picked,
   heard,
@@ -152,6 +159,7 @@ function KeyGrid({
 }: {
   cells: KeyCell[]
   rows: readonly KeyRow[]
+  plan: readonly KeyRow[]
   alone: boolean
   picked: Picked | null
   heard: Heard | null
@@ -176,6 +184,7 @@ function KeyGrid({
               row={rowOf(rows, cell.instance, gesture[0])}
               alone={alone}
               on={picked?.instance === cell.instance && picked.gesture === gesture[0]}
+              draft={rowOf(plan, cell.instance, gesture[0]) !== undefined}
               lights={lights}
               pick={() => pick({ instance: cell.instance, gesture: gesture[0] })}
             />
@@ -257,13 +266,30 @@ export function KeysTab({
   const lights = useLights()
   const [alone, setAlone] = useState(false)
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [plan, propose] = useState<readonly Planned[]>([])
+  const [busy, setBusy] = useState(false)
   if (!data) return <div class="empty">Loading…</div>
-  const cells = keyCells(device.instances, own ? mode : undefined, data.keys)
+  const locked = silent || device.redundancy_peer || (own && !read)
+  const isNew = own && mode === 'four_keys' && !locked && (plan.length > 0 || (data.keys.length === 0 && picked === null))
+  const rows = isNew ? overlaid(data.keys, plan) : data.keys
+  const saveThePlan = async () => {
+    setBusy(true)
+    await mutate('keys', async () => {
+      for (let left = plan; left.length > 0; propose(left)) {
+        const [{ instance, gesture }] = left
+        if (!(await stored(api.saveKey(ADAPTER, short, instance, gesture, saveBody(draftOf(left[0]), true))))) break
+        left = left.slice(1)
+      }
+    })
+    await reload()
+    setBusy(false)
+  }
+  const cells = keyCells(device.instances, own ? mode : undefined, rows)
   const first = cells[0] && { instance: cells[0].instance, gesture: cells[0].gestures[0][0] }
-  const now = picked ?? first ?? null
+  const now = isNew ? null : (picked ?? first ?? null)
   const cell = cells.find((one) => one.instance === now?.instance)
   const gesture = cell?.gestures.find(([name]) => name === now?.gesture)
-  if (!cell || !gesture) return <div class="empty">This device has no keys.</div>
+  if (cells.length === 0) return <div class="empty">This device has no keys.</div>
   return (
     <div class="cols">
       <div>
@@ -275,31 +301,35 @@ export function KeysTab({
           </header>
           <KeyGrid
             cells={cells}
-            rows={data.keys}
+            rows={rows}
+            plan={plan}
             alone={alone}
             picked={now}
             heard={heard}
             lights={lights}
-            pick={setPicked}
+            pick={(key) => plan.length === 0 && setPicked(key)}
             knob={own && hasKnob(mode) ? <KnobCell short={short} /> : null}
           />
         </div>
-        <Hint own={own} read={read} alone={alone} rows={data.keys} show={() => setAlone(true)} />
+        <Hint own={own} read={read} alone={alone} rows={rows} show={() => setAlone(true)} />
       </div>
-      <KeyEditor
-        key={`${cell.instance}/${gesture[0]}`}
-        place={{ short, instance: cell.instance, gesture: gesture[0] }}
-        title={`${cell.title} · ${gesture[1]}`}
-        shape={gesture[2]}
-        row={rowOf(data.keys, cell.instance, gesture[0])}
-        alone={alone}
-        ownPart={own}
-        picked={picked !== null}
-        lights={lights}
-        locked={silent || device.redundancy_peer || (own && !read)}
-        showAlone={setAlone}
-        reload={reload}
-      />
+      {isNew && <NewButton short={short} lights={lights} plan={plan} busy={busy} propose={propose} save={() => void saveThePlan()} />}
+      {cell && gesture && (
+        <KeyEditor
+          key={`${cell.instance}/${gesture[0]}`}
+          place={{ short, instance: cell.instance, gesture: gesture[0] }}
+          title={`${cell.title} · ${gesture[1]}`}
+          shape={gesture[2]}
+          row={rowOf(data.keys, cell.instance, gesture[0])}
+          alone={alone}
+          ownPart={own}
+          picked={picked !== null}
+          lights={lights}
+          locked={locked}
+          showAlone={setAlone}
+          reload={reload}
+        />
+      )}
     </div>
   )
 }

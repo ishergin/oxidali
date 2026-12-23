@@ -992,6 +992,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 @media (max-width: 900px) { .input-devices .cols { grid-template-columns: minmax(0, 1fr); } }
 .input-devices .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px;
   font-size: 11.5px; color: var(--text-muted); }
+.input-devices .foot + .attr { border-top: 1px solid var(--border-soft); }
 .input-devices .footacts { display: flex; gap: 8px; margin-left: auto; }
 .input-devices .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); }
 .input-devices .kcell { background: var(--surface); padding-bottom: 6px; min-width: 0; }
@@ -1005,6 +1006,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
   color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .input-devices .krow:hover { background: var(--hover); }
 .input-devices .krow.on { background: var(--overlay); border-left-color: var(--info); }
+.input-devices .krow.draft { border-left-color: var(--accent); }
 .input-devices .krow:focus-visible { outline-offset: -2px; }
 .input-devices .krow .n { display: block; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
 .input-devices .krow .t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 11px; color: var(--text-muted); }
@@ -1022,6 +1024,13 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
   background: var(--raised); position: relative; }
 .input-devices .dial::after { content: ""; position: absolute; left: 50%; top: 4px; width: 2px; height: 11px; margin-left: -1px;
   background: var(--text-muted); transform-origin: 50% 16px; transform: rotate(38deg); }
+.input-devices .layout { display: block; width: 100%; padding: 8px 13px 8px 12px; border: 0; border-left: 2px solid transparent;
+  border-bottom: 1px solid var(--border-soft); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.input-devices .layout:hover { background: var(--hover); }
+.input-devices .layout.on { background: var(--overlay); border-left-color: var(--info); }
+.input-devices .layout:focus-visible { outline-offset: -2px; }
+.input-devices .layout .n { display: block; font-size: 13px; font-weight: 550; }
+.input-devices .layout .t { display: block; font-size: 11px; color: var(--text-muted); }
 .input-devices .hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 74ch; }
 .input-devices .hintbox a { color: inherit; text-decoration: underline; }
 .input-devices .hint.w, .input-devices .lost { color: var(--warn); }
