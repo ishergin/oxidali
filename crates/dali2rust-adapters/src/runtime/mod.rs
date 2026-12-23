@@ -1,7 +1,6 @@
 mod app_router;
 pub mod time_settings;
 mod bus_host;
-mod button_firmware_bridge;
 pub use bus_host::NAMED_EVENT_SUBSCRIBERS;
 mod display_source;
 mod bus_stack;
@@ -13,7 +12,6 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_api::http::handlers::static_assets::StaticAsset;
 use dali2rust_api::http::router::Router;
-use self::button_firmware_bridge::ButtonFirmwareBridge;
 use dali2rust_button_update_runtime::shared::ButtonUpdates;
 use dali2rust_button_update_runtime::worker::ButtonUpdateSeams;
 use dali2rust_bus::{BusConfig, BusId, BusPublisher};
@@ -733,7 +731,18 @@ struct ReadModelArgs {
     relay: (BusId, dali2rust_cluster_runtime::relay::RelayComposition),
 }
 
+fn redundancy_bridge(args: &ReadModelArgs) -> http_bridges::RedundancyBridge {
+    http_bridges::RedundancyBridge::new(
+        Arc::clone(&args.redundancy_settings),
+        Arc::clone(&args.dali_settings),
+        Arc::clone(&args.store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
+        args.counters.clone(),
+        Arc::clone(&args.transitions),
+    )
+}
+
 fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
+    let redundancy = Arc::new(redundancy_bridge(&args));
     let uptime = dali2rust_platform::clock::Uptime::start(args.clock);
     let cluster_lamps = cluster_lamps_bridge(&args.store, &args.cluster);
     let cluster_info = cluster_info_bridge(&args.store, &args.cluster, Arc::clone(&cluster_lamps));
@@ -747,13 +756,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
             args.counters.clone(),
             Arc::clone(&args.store),
         )),
-        redundancy: Arc::new(http_bridges::RedundancyBridge::new(
-            Arc::clone(&args.redundancy_settings),
-            Arc::clone(&args.dali_settings),
-            Arc::clone(&args.store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
-            args.counters.clone(),
-            args.transitions,
-        )),
+        redundancy,
         stats_causes: Arc::new(http_bridges::StatsCausesBridge::new(args.counters.clone())),
         stats: Arc::new(http_bridges::StatsBridge::new(
             uptime.clone(),
@@ -767,7 +770,7 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         cluster_lamps,
         cluster_inputs,
         cluster_relay,
-        button_firmware: Arc::new(ButtonFirmwareBridge::new(args.button_updates, Arc::clone(&args.store))),
+        button_firmware: Arc::new(http_bridges::ButtonFirmwareBridge::new(args.button_updates, Arc::clone(&args.store))),
         firmware: Arc::new(http_bridges::FirmwareBridge::new(args.ota.state, args.firmware_port)),
         health: Arc::new(dali2rust_views::http::health_state::HealthView::new(
             dali2rust_domain::health::HealthService::new(uptime.clone(), args.version),

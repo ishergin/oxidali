@@ -1773,6 +1773,12 @@ export type ButtonUpdateState =
   | 'cancelled'
   | 'interrupted'
 
+export type ButtonParticipant = {
+  short_address: number
+  from_version: string | null
+  state: ButtonUpdateState
+}
+
 export type ButtonUpdate = {
   operation_id: string
   adapter_id: number
@@ -1780,7 +1786,7 @@ export type ButtonUpdate = {
   phase: 'sending' | 'trying' | 'completed' | 'cancelled' | 'interrupted'
   percent: number
   seconds_left: number | null
-  participants: { short_address: number; from_version: string | null; state: ButtonUpdateState }[]
+  participants: ButtonParticipant[]
 }
 
 export type ButtonFirmware = { package: ButtonPackage | null; update: ButtonUpdate | null }
