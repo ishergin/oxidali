@@ -44,7 +44,6 @@ const RETRIED: ReadonlySet<ButtonUpdateState> = new Set([
   'incomplete',
   'cancelled',
   'interrupted',
-  'verdict_unknown',
 ])
 
 function stateTone(state: ButtonUpdateState, version: string, from: string): Tone {

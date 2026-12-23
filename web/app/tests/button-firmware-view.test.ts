@@ -112,7 +112,7 @@ test('a mixed ending says of each button what it runs', () => {
 
 test('only a button that can take the file now is offered it again', () => {
   const ended = update('completed', { 5: 'updated', 6: 'went_back', 9: 'refused', 12: 'no_answer', 13: 'verdict_unknown', 14: 'incomplete' })
-  const now = [candidate(5, 'up_to_date'), candidate(6), candidate(9), candidate(12), candidate(13, 'up_to_date')]
+  const now = [candidate(5, 'up_to_date'), candidate(6), candidate(9), candidate(12), candidate(13)]
   assert.deepEqual(retryable(ended, now, '1.1'), [6, 12])
   assert.deepEqual(retryable(ended, now, null), [], 'there is no file to send')
 })
