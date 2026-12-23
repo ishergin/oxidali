@@ -1,0 +1,228 @@
+@stage-R18
+Feature: A new firmware reaches the buttons over the bus while they keep working
+
+  The controller keeps one package, sends it to every chosen button at once and
+  asks each of them for its version when it has restarted and again half an hour
+  later. The buttons run their own firmware code on a simulated line.
+
+  @id:KEYPAD-110
+  Scenario: One transfer updates two buttons and each is asked twice before it counts as updated
+    Given a DALI bus with buttons at addresses "5, 6"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages is uploaded for the buttons
+    Then the JSON pointer "/0/obstacle" at "/api/v1/button-firmware/buttons" should eventually be null
+    When I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 202
+    And the update of the buttons is eventually "trying"
+    And the buttons of the update stand as "5 trying, 6 trying"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated, 6 updated"
+    And the operation of the update eventually is "succeeded"
+    And button 5 on this bus runs firmware "2.0"
+    And button 6 on this bus runs firmware "2.0"
+    And the JSON pointer "/1/firmware_version" at "/api/v1/button-firmware/buttons" should eventually be "2.0"
+    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 422
+    And the JSON error should be "up_to_date"
+
+  @id:KEYPAD-111
+  Scenario: A button that cannot live with the new firmware goes back and is named
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages that never confirms itself is uploaded for the buttons
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the update of the buttons is eventually "trying"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 went_back"
+    And the operation of the update eventually is "failed"
+    And button 5 on this bus runs firmware "1.0"
+
+  @id:KEYPAD-112
+  Scenario: The parts of a package come in any order and twice, and a damaged one is never offered
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When the parts of firmware "2.0" of 250 pages are uploaded without part 1
+    And the uploaded parts are declared a package
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "parts_missing"
+    When the parts of firmware "2.0" of 250 pages are uploaded backwards and twice with a damaged byte
+    And the uploaded parts are declared a package
+    Then the response status should be 422
+    And the JSON pointer "/package" at "/api/v1/button-firmware" should eventually be null
+    When the parts of firmware "2.0" of 250 pages are uploaded backwards and twice
+    And the uploaded parts are declared a package
+    Then the response status should be 202
+    And the JSON pointer "/package/version" at "/api/v1/button-firmware" should eventually be "2.0"
+    When I send a DELETE request to "/api/v1/button-firmware/package"
+    Then the response status should be 202
+    And the JSON pointer "/package" at "/api/v1/button-firmware" should eventually be null
+    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "no_package"
+
+  @id:KEYPAD-113
+  Scenario: While a transfer runs the package stays and nothing else takes the segment
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When the parts of firmware "2.1" of 12 pages are uploaded without part 1
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "update_in_progress"
+    When I send a DELETE request to "/api/v1/button-firmware/package"
+    Then the response status should be 409
+    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 409
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/scan"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "button_update_active"
+    When I POST JSON {"mode":"refresh_known"} to "/api/v1/adapters/0/discovery-runs"
+    Then the response status should be 409
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/commission"
+    Then the response status should be 409
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/identify"
+    Then the response status should be 409
+    When the held transfer goes on
+    Then the update of the buttons is eventually "trying"
+
+  @id:KEYPAD-114
+  Scenario: A cancelled update leaves the buttons on the firmware they run
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When I cancel the operation of the update
+    Then the response status should be 202
+    When the held transfer goes on
+    Then the operation of the update eventually is "cancelled"
+    And the buttons of the update stand as "5 cancelled"
+    When I cancel the operation of the update
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "already_finished"
+    And button 5 on this bus runs firmware "1.0"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to the cancellation of the last operation
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "not_cancellable"
+    When I send a POST request to "/api/v1/operations/no-such-operation/cancel"
+    Then the response status should be 404
+
+  @id:KEYPAD-115
+  Scenario: An update whose buttons already try the new firmware is no longer cancelled
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages is uploaded for the buttons
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the update of the buttons is eventually "trying"
+    When I cancel the operation of the update
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "too_late_to_cancel"
+
+  @id:KEYPAD-116
+  Scenario: A controller that restarts goes on with the update from its checkpoint
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When the controller under test restarts
+    Then the update keeps its operation
+    And the update of the buttons is eventually "trying"
+    And pages 1 to 30 went over the bus once
+    When half an hour passes on this bus
+    Then the buttons of the update stand as "5 updated"
+    And the operation of the update eventually is "succeeded"
+    And button 5 on this bus runs firmware "2.0"
+
+  @id:KEYPAD-117
+  Scenario: A transfer goes on when the bus has its power back
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When this bus loses its power for 3 seconds
+    And the held transfer goes on
+    Then the update of the buttons is eventually "trying"
+    And button 5 on this bus runs firmware "2.0"
+
+  @id:KEYPAD-118
+  Scenario: A button that dies during the transfer does not keep the others
+    Given a DALI bus with buttons at addresses "5, 6"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When the button at address 6 burns out
+    And the held transfer goes on
+    Then the buttons of the update stand as "5 trying, 6 not_answering"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "trying"
+    And the buttons of the update stand as "5 trying, 6 no_answer"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated, 6 no_answer"
+    And the operation of the update eventually is "failed"
+
+  @id:KEYPAD-119
+  Scenario: Keys, lamps and rules work during the transfer
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And button 5 asks the controllers of device group 31
+    And key 1 of button 5 toggles group 3
+    And key 1 of button 5 uses event scheme 2
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I PUT JSON {"base_revision":0,"source":"rule \"on\" {\n  when input(dev=5, inst=0) is short_press\n  do broadcast.on()\n}\n"} to "/api/v1/rules"
+    Then the last operation eventually succeeds
+    When firmware "2.0" of 250 pages is uploaded for the buttons
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And a person holds key 1 of button 5 for 200 ms during the transfer
+    Then lamps 20 and 21 on this bus turn on
+    And the update of the buttons is eventually "trying"
+    And the lamps turned on before the last page of the transfer
+
+  @id:KEYPAD-120
+  Scenario: A controller that became the standby leaves the update interrupted
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 250 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
+    And the held transfer goes on
+    Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
+    And the update of the buttons is eventually "interrupted"
+    And the buttons of the update stand as "5 interrupted"
+    And the operation of the update eventually is "failed"
+
+  @id:KEYPAD-121
+  Scenario: The WebSocket mirrors the update to whoever watches the operations
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages is uploaded for the buttons
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "operations"
+    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the WebSocket client sees the update "sending" and then "trying"

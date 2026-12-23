@@ -858,6 +858,7 @@ pub struct HttpTestPorts {
     pub network_link: Option<Arc<dyn dali2rust_platform::net::NetworkLink>>,
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub display_panel: Option<Arc<Mutex<dyn dali2rust_display_runtime::DisplayPanel>>>,
+    pub button_firmware: ButtonFirmwareOptions,
     pub cluster: Option<ClusterComposition>,
 }
 
@@ -888,6 +889,7 @@ pub fn build_http_test_stack<T: DaliTransport + Send + 'static>(
             mqtt_client: ports.mqtt_client,
             network_link: ports.network_link,
             firmware_update: Some(crate::ota::FirmwareUpdatePorts::host()),
+            button_firmware: ports.button_firmware,
             cluster: ports.cluster.unwrap_or_default(),
             ..StackOptions::default()
         },

@@ -1,0 +1,258 @@
+use std::time::Duration;
+
+use cucumber::{then, when};
+use dali2rust_button_sim::controller::Answer;
+use dali2rust_button_sim::image::Image;
+use dali2rust_button_sim::line::Speaker;
+use dali2rust_test_support::try_wait_until;
+use serde_json::Value;
+
+use super::button_controller_steps::{pass, wire};
+use super::button_steps::{MILLISECOND, SECOND};
+use super::polling::fetch_json;
+use crate::button_wire::ButtonWire;
+use crate::DaliWorld;
+
+const RESOURCE: &str = "/api/v1/button-firmware";
+const PARTS: &str = "/api/v1/button-firmware/package/parts";
+const PART_BYTES: usize = 16 * 1024;
+const DAMAGED_AT: usize = 5_000;
+const UPDATE_TIMEOUT: Duration = Duration::from_secs(60);
+const HALF_AN_HOUR: Duration = Duration::from_secs(30 * 60);
+const FIRMWARE_VERSION_AT: u8 = 0x09;
+const FORWARD_32: u8 = 32;
+// IEC 62386-105 Table 6
+const BEGIN_BLOCK: u32 = 0xCB;
+const BLOCK_NUMBER: u32 = 0x00FF_FFFF;
+const SENT_TWICE: usize = 2;
+const LAMP_ON: (u32, u8) = (0xFF0A, 16);
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let byte_in = |crc: u32, byte: &u8| (0..8).fold(crc ^ u32::from(*byte), |crc, _| (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg()));
+    !bytes.iter().fold(u32::MAX, byte_in)
+}
+
+fn package((major, minor): (u8, u8), pages: usize, confirms: bool) -> Vec<u8> {
+    Image::new([major, minor], pages, confirms).package().concat()
+}
+
+fn put_part(world: &mut DaliWorld, part: usize, bytes: &[u8]) {
+    world.send_http_request("PUT", &format!("{PARTS}/{part}"), Some(bytes), "application/octet-stream");
+}
+
+fn declare(world: &mut DaliWorld, bytes: &[u8]) {
+    let body = serde_json::json!({ "size_bytes": bytes.len(), "crc32": crc32(bytes) }).to_string();
+    world.send_http_request("POST", "/api/v1/button-firmware/package", Some(body.as_bytes()), "application/json");
+}
+
+fn upload(world: &mut DaliWorld, bytes: &[u8]) {
+    for (part, chunk) in bytes.chunks(PART_BYTES).enumerate() {
+        put_part(world, part, chunk);
+    }
+    declare(world, bytes);
+    super::polling::wait_for_operation_status(world, "succeeded");
+}
+
+fn update(world: &DaliWorld) -> Value {
+    fetch_json(world.server_port(), RESOURCE).map_or(Value::Null, |resource| resource["update"].clone())
+}
+
+fn reaches(world: &DaliWorld, what: &str, there: impl Fn(&Value) -> bool) {
+    let reached = try_wait_until(|| there(&update(world)), UPDATE_TIMEOUT);
+    assert!(reached, "{what}: {}", update(world));
+}
+
+fn stand(update: &Value) -> String {
+    let buttons = update["participants"].as_array().cloned().unwrap_or_default();
+    let place = |button: &Value| format!("{} {}", button["short_address"], button["state"].as_str().unwrap_or_default());
+    buttons.iter().map(place).collect::<Vec<_>>().join(", ")
+}
+
+fn page_starts(wire: &ButtonWire) -> Vec<u32> {
+    let own = wire.rig.bus.heard.iter().filter(|heard| heard.speakers.contains(&Speaker::Controller));
+    let started = own.filter_map(|heard| heard.frame).filter(|&(data, bits)| bits == FORWARD_32 && data >> 24 == BEGIN_BLOCK);
+    started.map(|(data, _)| data & BLOCK_NUMBER).collect()
+}
+
+// KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121
+#[when(regex = r#"^firmware "(\d+)\.(\d+)" of (\d+) pages is uploaded for the buttons$"#)]
+async fn good_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
+    upload(world, &package((major, minor), pages, true));
+}
+
+// KEYPAD-111
+#[when(regex = r#"^firmware "(\d+)\.(\d+)" of (\d+) pages that never confirms itself is uploaded for the buttons$"#)]
+async fn hanging_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
+    upload(world, &package((major, minor), pages, false));
+}
+
+// KEYPAD-112 KEYPAD-113
+#[when(regex = r#"^the parts of firmware "(\d+)\.(\d+)" of (\d+) pages are uploaded without part (\d+)$"#)]
+async fn incomplete_upload(world: &mut DaliWorld, major: u8, minor: u8, pages: usize, missing: usize) {
+    let bytes = package((major, minor), pages, true);
+    for (part, chunk) in bytes.chunks(PART_BYTES).enumerate().filter(|(part, _)| *part != missing) {
+        put_part(world, part, chunk);
+    }
+    world.kept_body = bytes;
+}
+
+// KEYPAD-112
+#[when(regex = r#"^the parts of firmware "(\d+)\.(\d+)" of (\d+) pages are uploaded backwards and twice( with a damaged byte)?$"#)]
+async fn upload_backwards(world: &mut DaliWorld, major: u8, minor: u8, pages: usize, damaged: String) {
+    let mut bytes = package((major, minor), pages, true);
+    if !damaged.is_empty() {
+        bytes[DAMAGED_AT] ^= 1;
+    }
+    for (part, chunk) in bytes.chunks(PART_BYTES).enumerate().collect::<Vec<_>>().into_iter().rev() {
+        put_part(world, part, chunk);
+        put_part(world, part, chunk);
+    }
+    world.kept_body = bytes;
+}
+
+// KEYPAD-112
+#[when("the uploaded parts are declared a package")]
+async fn declared(world: &mut DaliWorld) {
+    let bytes = std::mem::take(&mut world.kept_body);
+    declare(world, &bytes);
+}
+
+// KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120
+#[when(regex = r"^the transfer is held at page (\d+)$")]
+async fn hold_transfer(world: &mut DaliWorld, page: u32) {
+    world.button_storage.hold_at_page(page);
+}
+
+// KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120
+#[then("the transfer waits at its page")]
+async fn transfer_waits(world: &mut DaliWorld) {
+    assert!(try_wait_until(|| world.button_storage.holds(), UPDATE_TIMEOUT), "{}", update(world));
+}
+
+// KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120
+#[when("the held transfer goes on")]
+async fn transfer_goes_on(world: &mut DaliWorld) {
+    world.button_storage.release();
+}
+
+// KEYPAD-116
+#[when("the controller under test restarts")]
+async fn controller_restarts(world: &mut DaliWorld) {
+    world.remembered_json = Some(update(world));
+    world.restart_server();
+}
+
+// KEYPAD-116
+#[then("the update keeps its operation")]
+async fn same_operation(world: &mut DaliWorld) {
+    let before = world.remembered_json.take().expect("the update before the restart");
+    reaches(world, "the same operation", |update| update["operation_id"] == before["operation_id"]);
+    let operation = format!("/api/v1/operations/{}", before["operation_id"].as_str().expect("an id"));
+    let known = || fetch_json(world.server_port(), &operation).is_some();
+    assert!(try_wait_until(known, UPDATE_TIMEOUT), "{operation}");
+}
+
+// KEYPAD-117
+#[when(regex = r"^this bus loses its power for (\d+) seconds$")]
+async fn bus_loses_power(world: &mut DaliWorld, seconds: u64) {
+    wire(world).rig.bus.set_power(false);
+    pass(world, seconds * SECOND);
+    wire(world).rig.bus.set_power(true);
+}
+
+// KEYPAD-110 KEYPAD-111 KEYPAD-116 KEYPAD-118
+#[when("half an hour passes on this bus")]
+async fn half_an_hour(world: &mut DaliWorld) {
+    let mut wire = wire(world);
+    wire.rig.bus.run_for(HALF_AN_HOUR.as_secs() * SECOND);
+    world.button_storage.clock.skip(HALF_AN_HOUR);
+}
+
+// KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120
+#[then(regex = r#"^the update of the buttons is eventually "([a-z]+)"$"#)]
+async fn update_reaches(world: &mut DaliWorld, phase: String) {
+    reaches(world, &phase, |update| update["phase"] == phase.as_str());
+}
+
+// KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120
+#[then(regex = r#"^the buttons of the update stand as "([^"]+)"$"#)]
+async fn buttons_stand(world: &mut DaliWorld, expected: String) {
+    reaches(world, &expected, |update| stand(update) == expected);
+}
+
+// KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120
+#[then(regex = r#"^the operation of the update eventually is "([a-z]+)"$"#)]
+async fn operation_reaches(world: &mut DaliWorld, status: String) {
+    let path = operation_path(world);
+    let ended = || fetch_json(world.server_port(), &path).is_some_and(|operation| operation["status"] == status.as_str());
+    assert!(try_wait_until(ended, UPDATE_TIMEOUT), "{:?}", fetch_json(world.server_port(), &path));
+}
+
+fn operation_path(world: &DaliWorld) -> String {
+    format!("/api/v1/operations/{}", update(world)["operation_id"].as_str().expect("an update"))
+}
+
+// KEYPAD-114 KEYPAD-115
+#[when("I cancel the operation of the update")]
+async fn cancel_update(world: &mut DaliWorld) {
+    let path = format!("{}/cancel", operation_path(world));
+    world.send_http_request("POST", &path, None, "");
+}
+
+// KEYPAD-114
+#[when("I POST JSON {} to the cancellation of the last operation")]
+async fn cancel_last(world: &mut DaliWorld) {
+    let last = super::last_json(world)["operation_id"].as_str().expect("an operation").to_owned();
+    world.send_http_request("POST", &format!("/api/v1/operations/{last}/cancel"), Some(b"{}"), "application/json");
+}
+
+// KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117
+#[then(regex = r#"^button (\d+) on this bus runs firmware "(\d+)\.(\d+)"$"#)]
+async fn button_runs(world: &mut DaliWorld, address: u8, major: u8, minor: u8) {
+    let version = wire(world).rig.bus.read_bank(address, 0, FIRMWARE_VERSION_AT, 2);
+    assert_eq!(version, [Answer::Byte(major), Answer::Byte(minor)]);
+}
+
+// KEYPAD-116
+#[then(regex = r"^pages (\d+) to (\d+) went over the bus once$")]
+async fn pages_went_once(world: &mut DaliWorld, first: u32, last: u32) {
+    let starts = page_starts(&wire(world));
+    let repeated: Vec<u32> = (first..=last).filter(|page| starts.iter().filter(|start| *start == page).count() != SENT_TWICE).collect();
+    assert_eq!(repeated, Vec::<u32>::new(), "{starts:?}");
+}
+
+// KEYPAD-119
+#[when(regex = r"^a person holds key (\d) of button (\d+) for (\d+) ms during the transfer$")]
+async fn person_holds_during_transfer(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
+    reaches(world, "some pages went", |update| update["percent"].as_u64() > Some(0));
+    {
+        let rig = &mut wire(world).rig;
+        let (index, now) = (rig.at(address), rig.bus.now);
+        rig.bus.buttons[index].set_keys(1 << (key - 1), now);
+        rig.bus.run_for(duration * MILLISECOND);
+        let now = rig.bus.now;
+        rig.bus.buttons[index].set_keys(0, now);
+    }
+    pass(world, SECOND);
+}
+
+// KEYPAD-119
+#[then("the lamps turned on before the last page of the transfer")]
+async fn lamps_before_the_end(world: &mut DaliWorld) {
+    let wire = wire(world);
+    let heard = &wire.rig.bus.heard;
+    let own = |wanted: &dyn Fn((u32, u8)) -> bool| heard.iter().rposition(|heard| heard.frame.is_some_and(wanted));
+    let lamps = own(&|frame| frame == LAMP_ON).expect("the lamp command");
+    let last_page = own(&|(data, bits)| bits == FORWARD_32 && data >> 24 == BEGIN_BLOCK).expect("a page");
+    assert!(lamps < last_page, "{lamps} of {last_page}");
+}
+
+// KEYPAD-121
+#[then(regex = r#"^the WebSocket client sees the update "([a-z]+)" and then "([a-z]+)"$"#)]
+async fn mirrored(world: &mut DaliWorld, first: String, then: String) {
+    let client = world.ws_clients.last_mut().expect("a WebSocket client");
+    for phase in [first, then] {
+        let shows = |frame: &Value| frame["type"] == "ButtonFirmware" && frame["payload"]["update"]["phase"] == phase.as_str();
+        assert!(client.wait_for(shows).is_some(), "no frame showed the update {phase}");
+    }
+}
