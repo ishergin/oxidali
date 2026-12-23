@@ -1,6 +1,6 @@
 use std::sync::{Mutex, PoisonError};
 
-use dali2rust_bsp::partition_tail::TAIL_BYTES;
+use dali2rust_bsp::package_region::REGION_BYTES;
 use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_platform::slice_store::StoreError;
 
@@ -16,7 +16,7 @@ pub struct NorFlash(Mutex<Cells>);
 
 impl Default for NorFlash {
     fn default() -> Self {
-        Self(Mutex::new(Cells { bytes: vec![ERASED; TAIL_BYTES as usize], power_left: None }))
+        Self(Mutex::new(Cells { bytes: vec![ERASED; REGION_BYTES as usize], power_left: None }))
     }
 }
 

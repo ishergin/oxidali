@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use dali2rust_bsp::partition_tail::TAIL_BYTES;
+use dali2rust_bsp::package_region::REGION_BYTES;
 use dali2rust_bsp::slice_layout::SECTOR_BYTES;
 use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, BLOCK_BYTES_MAX};
@@ -16,7 +16,7 @@ const DATA_OFFSET: u32 = SECTOR_BYTES;
 const DATA_BYTES: u32 = (PACKAGE_BYTES_MAX as u32).next_multiple_of(SECTOR_BYTES);
 pub(crate) const JOURNAL_OFFSET: u32 = DATA_OFFSET + DATA_BYTES;
 pub(crate) const JOURNAL_BYTES: u32 = 2 * SECTOR_BYTES;
-const _: () = assert!(JOURNAL_OFFSET + JOURNAL_BYTES <= TAIL_BYTES);
+const _: () = assert!(JOURNAL_OFFSET + JOURNAL_BYTES <= REGION_BYTES);
 
 const HEADER_WORDS: usize = 3;
 const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
