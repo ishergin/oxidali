@@ -1,8 +1,12 @@
+import sys
 import unittest
 from pathlib import Path
 
 import inrush_screen
 import run
+from release_h100 import FIRMWARE
+
+sys.path.insert(0, str(FIRMWARE))
 
 
 class CurrentBoard(unittest.TestCase):
@@ -126,13 +130,55 @@ class Coverage(unittest.TestCase):
 class DynamicLoad(unittest.TestCase):
     def test_busy_current_uses_adc_and_bus_activity(self):
         import h100_load as h
-        bins, drive = h.read()
-        self.assertEqual(len(drive),46)
-        self.assertEqual(sum(int(r["i2c_data"]) for r in bins),161)
-        light, active = h.series(bins,0), h.series(bins,.4)
+        record = h.read()
+        self.assertEqual(len(record.drive),44)
+        self.assertEqual(sum(int(r["i2c_data"]) for r in record.bins),161)
+        light, active = h.series(record,0), h.series(record,.4)
         self.assertLess(max(light),.95)
         self.assertGreater(max(active),1.)
         self.assertEqual(light[950],active[950])
+
+    def test_work_of_the_service_interrupt_draws_current(self):
+        import h100_load as h
+        row = dict.fromkeys((*h.HANDLERS, "adc_data", "i2c_data", "timer_ms"), "0")
+        idle, busy = h.series(h.Recording([row, row | {"service_irq": str(h.CYCLES_MS/2)}], [], [0]), 0)
+        self.assertAlmostEqual(busy - idle, .53/2)
+
+    def test_the_recorded_captures_fall_into_the_replayed_traffic(self):
+        import h100_load as h
+        for folder in (None, h.DATA.parent/"h100/dali-4194304", h.DATA.parent/"h100/dali-3788800"):
+            record = h.read(folder)
+            for start in map(int, record.frames_ms):
+                busy = [ms for ms in range(start-4, start+4) if float(record.bins[ms]["timer_irq"]) > 300]
+                with self.subTest(folder=folder, start=start):
+                    self.assertAlmostEqual(busy[0], start, delta=1)
+
+    def test_a_record_with_a_gap_or_without_the_observed_window_or_work_is_refused(self):
+        import h100_load as h
+        from dataclasses import replace
+        record = h.read(h.DATA.parent/"h100/dali-4194304")
+        times = [str(ms) for ms in range(len(record.bins))]
+        self.assertIs(h.verify(record, times), record)
+        end = int(record.frames_ms[0]) + h.OBSERVED_MS
+        idle = [replace(record, bins=[row | {name: "0"} for row in record.bins])
+                for name in ("timer_irq", "wire_service")]
+        damaged = {"no time": (record, []), "a gap": (record, times[:500] + times[501:]),
+                   "a late start": (record, times[1:]), "cut": (replace(record, bins=record.bins[:end]), times),
+                   "no edges": (idle[0], times), "no wire service": (idle[1], times)}
+        for name, (broken, stamps) in damaged.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                h.verify(broken, stamps)
+
+    def test_a_record_without_a_handler_is_refused(self):
+        import h100_load as h
+        from load_measure import OWNERS
+        self.assertEqual(h.HANDLERS, OWNERS)
+        whole = dict.fromkeys(h.HANDLERS, "1")
+        self.assertEqual(h.cycles(whole), len(h.HANDLERS))
+        for name in h.HANDLERS:
+            for damaged in ({k: v for k, v in whole.items() if k != name}, whole | {name: ""}):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    h.cycles(damaged)
 
     def test_power_cannot_be_inferred_after_an_injected_brownout(self):
         import arm_h100 as a

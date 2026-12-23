@@ -436,8 +436,7 @@ fn setting_events_up_touches_the_scheme_of_the_named_device_only() {
     assert_eq!(stack.outcome(SETUP), Err("device_absent".to_string()));
 }
 
-#[path = "db4b_settings_write/key_saves.rs"]
-mod key_saves;
-
-#[path = "db4b_settings_write/replacements.rs"]
-mod replacements;
+mod db4b_settings_write {
+    mod key_saves;
+    mod replacements;
+}

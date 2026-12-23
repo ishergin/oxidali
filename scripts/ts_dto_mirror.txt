@@ -9,6 +9,7 @@ ButtonActionDto ButtonAction
 ButtonPresenceDto ButtonPresence
 ButtonRecordDto ButtonRecord
 ButtonSettingsDto ButtonSettings
+ButtonStandinDto ButtonDeed
 ButtonStepDto ButtonStep
 ButtonTargetDto ButtonTarget
 CapabilityFlagsDto CapabilityFlags
@@ -91,6 +92,9 @@ InputButtonIdentityDto InputButtonIdentity
 InputDeviceDto InputDeviceDetail
 InputDeviceSummaryDto InputDeviceSummary
 InstanceDto InputInstance
+KeyDetailDto KeyDetail
+KeyDto KeyRow
+KeyStepDto KeyStep
 LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest
 LuminaireMaintenanceDto LuminaireMaintenance
@@ -167,6 +171,7 @@ VirtualLampDto VirtualLamp
 VirtualLampsListBody VirtualLampList
 WafDto Waf
 WebSocketDto WebSocketCounters
+WithoutControllerDto WithoutController
 XyBody Xy
 XyDto Xy
 

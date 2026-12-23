@@ -1,29 +1,24 @@
 import argparse
-import bisect
 import csv
 import hashlib
-import os
 import re
 import shutil
-import subprocess
 import struct
 import tempfile
 from contextlib import nullcontext
 from pathlib import Path
 
-from emulate import HERE, MSI_HZ, Speed, machine, platform_text, renode, speeds, symbols, verify_speed, words
-from emulate_tx import PLATFORM_FIXTURE, ECHO_DELAY_US, device_edges, echo
-from package import HEADER_OFFSET, MAGIC, blocks, finalise, load_image
+from emulate import (BOOT_VECTORS, FIRMWARE, HARDWARE, HERE, MSI_HZ, SLOT, Image, Speed, board, build, platform_text,
+                     renode, speeds, verify_speed, words)
+from emulate_tx import ECHO_DELAY_US, HALF_US, PLATFORM_FIXTURE, VIOLATION, decode, device_edges, echo, split_frames
+from package import HEADER_OFFSET, MAGIC, blocks, finalise
 
-BOOT_VECTORS, SLOT, OTHER_SLOT = 0x08000000, 0x08001000, 0x08019000
+OTHER_SLOT = 0x08019000
 BOOT_STATE_HIGH, BOOT_STATE_WORDS = 0x08081780, 30
-HALF_US = 417
 ANSWER_WINDOW_US = (5500, 10500)
-FRAME_GAP_US = 2000
-VIOLATION_US = 1200
 BOOT_SECONDS, POWER_UP_SECONDS, PULSE_SECONDS = 0.1, 0.12, 0.001
 FRAME_SECONDS = 0.04
-VIOLATION, SILENCE = "violation", None
+SILENCE = None
 MARGIN_HZ, MARGIN_MIPS = 3788800, 1.804
 FACTORY_REGISTER, VREF_FACTORY = 0x1ff80078, 1650
 STORE_SENSE, STORE_LOW_SENSE, MIN_STORE_READINGS = 900, 650, 30
@@ -61,7 +56,7 @@ KEY_EVENTS = [(1, 0x0E8402)]
 SAVE_SECONDS, CUT_SECONDS, HELD_SECONDS = 0.275, 0.045, 0.02
 EEPROM_COUNTERS = ("Programmed", "LockedWrites", "BusyWrites", "BusyReads", "Interrupted")
 LOW_KEY, STORE_BACK, LOW_KEY_EVENT = 1, 9, 0x828402
-FIRMWARE, NEW_FIRMWARE, HARDWARE, GTIN = b"\x01\x00", b"\x02\x00", b"\x04\x01", 0x04652A102030
+NEW_FIRMWARE, GTIN = b"\x02\x00", 0x04652A102030
 DATA_SECONDS = 0.043
 STACK_TOP, STACK_BYTES, STACK_SPARE_BYTES = 0x20005000, 8192, 1024
 CHECK_SECONDS = 8
@@ -72,30 +67,6 @@ AFTER_DATA = [(0xBFFB0800, SILENCE), (0xBFFB0700, 0xFF), *twice(0xBFFB0300), (0x
 RESTART = twice(0x0FFB0100)
 CHIP_ID = f'sysbus SetHookAfterPeripheralRead sysbus.flashController "value = {UNIQUE_ID}.get(offset, value)" <0x50 0x18>'
 END_OF_PROGRAM = 'sysbus SetHookAfterPeripheralRead sysbus.flashController "value = value | 2" <0x18 0x4>'
-
-
-def layout(work, structure, header, fields):
-    source = work / f"{structure}-layout.c"
-    arguments = ", ".join(f"offsetof({structure}, {field})" for field in fields)
-    pattern = " ".join("%zu" for _ in fields)
-    source.write_text(f'#include "{header}"\n#include <stddef.h>\n#include <stdio.h>\n'
-                      f'int main(void) {{ printf("{pattern}\\n", {arguments}); }}\n')
-    program = source.with_suffix("")
-    subprocess.run(["cc", "-DDB4B_DEVICE_PROFILE=1", "-I", str(HERE), source, "-o", program], check=True)
-    return [int(value) for value in subprocess.check_output([program], text=True).split()]
-
-
-class Image:
-    def __init__(self, work, name):
-        self.name = name
-        self.symbols = symbols(work / name)
-        listener = layout(work, "Listener", "capture.h", ("written", "overwritten", "overruns"))
-        store = layout(work, "ButtonApp", "button_app.h", ("nv.writes", "nv.commits", "nv.errors"))
-        self.reception = [self.symbols["db4b_app"] + offset for offset in listener]
-        self.storage = [self.symbols["db4b_button"] + offset for offset in store]
-
-    def read(self, addresses):
-        return [f"sysbus ReadDoubleWord 0x{address:x}" for address in addresses]
 
 
 def prepare_bus(speed, real):
@@ -132,33 +103,6 @@ def press(speed, key):
     yield speed.run_for(0.1)
 
 
-def split_frames(edges):
-    frames = []
-    for time, low in edges:
-        if not frames or time - frames[-1][-1][0] > FRAME_GAP_US:
-            frames.append([])
-        frames[-1].append((time, low))
-    return frames
-
-
-def decode(frame):
-    times = [time - frame[0][0] for time, _ in frame]
-    levels = [low for _, low in frame]
-    assert levels == [index % 2 == 0 for index in range(len(levels))], frame
-    widths = [b - a for a, b in zip(times, times[1:])]
-    if any(low and width > VIOLATION_US for width, low in zip(widths, levels)):
-        return VIOLATION, 0
-    assert all(400 <= width <= 433.3 or 800 <= width <= 866.7 for width in widths), widths
-    count = (round(times[-1] / HALF_US) + 1) // 2
-    bits = []
-    for bit in range(count):
-        halves = [levels[bisect.bisect_right(times, (2 * bit + part) * HALF_US) - 1] for part in (0.5, 1.5)]
-        assert halves[0] != halves[1], (bit, frame)
-        bits.append(halves[0])
-    assert bits[0]
-    return sum(value << (count - 2 - index) for index, value in enumerate(bits[1:])), count - 1
-
-
 def sections(output):
     marks = list(re.finditer(r"^(FRAME 0x[0-9a-f]+|KEY \d)$", output, re.M))
     for mark, after in zip(marks, [*marks[1:], None]):
@@ -192,21 +136,6 @@ def verify_answer_delay(results, script, speed):
         delays.append(edges[0][0] - frame_end)
     assert all(ANSWER_WINDOW_US[0] <= delay <= ANSWER_WINDOW_US[1] for delay in delays), delays
     return min(delays), max(delays)
-
-
-def build(work, profile, nfc):
-    environment = {**os.environ, "DB4B_NFC": str(int(nfc))}
-    subprocess.run(["sh", HERE / "build.sh", work, profile], env=environment, check=True)
-    subprocess.run(["sh", HERE / "build_boot.sh", work], check=True, stdout=subprocess.DEVNULL)
-    elf = work / f"db4b-{profile}.elf"
-    image = finalise(load_image(elf), FIRMWARE, (HARDWARE, HARDWARE))
-    (work / "application.bin").write_bytes(image)
-
-
-def board(name, trace=None):
-    yield from machine(name, trace, BOOT_VECTORS)
-    yield f"sysbus LoadBinary @application.bin 0x{SLOT:08x}"
-    yield "sysbus LoadELF @db4b-boot.elf"
 
 
 def question_end_us():
@@ -444,7 +373,7 @@ def main():
         for source in ("EmulatorEcho.cs", "load_fixture.cs"):
             shutil.copyfile(HERE / source, work / source)
         profile = "device" if args.real else "device-test"
-        build(work, profile, args.nfc)
+        build(work, profile, DB4B_NFC=args.nfc)
         print(f"IMAGE {profile}: {PROFILES[profile]}", flush=True)
         chosen = [Speed(MARGIN_HZ, MARGIN_MIPS)] if args.margin else speeds(MSI_HZ)[:1 if args.persistent or args.update else None]
         traces = [args.trace.resolve() / "device-talk.trace"] if args.trace else []

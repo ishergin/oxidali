@@ -3,7 +3,7 @@ import sys
 
 import numpy as np
 
-from release_h100 import table, as_table
+from release_h100 import SHORT_PRESS_EDGES, table, as_table
 from transient import cross
 
 
@@ -13,11 +13,11 @@ def terminal_idle(times, start, last, end):
     return round(float(end-times[last]), 2)
 
 
-def inspect(name, wave, start):
+def inspect(name, wave, start, edges=46):
     t = wave["time"]*1e6
     changes, up = cross(t, wave["v(line)"], 8)
     k = np.searchsorted(changes, start-1)
-    idle = terminal_idle(changes[k:], start, 45, t[-1])
+    idle = terminal_idle(changes[k:], start, edges - 1, t[-1])
     if k < 1 or up[k] or not up[-1]:
         raise ValueError(name)
     gap = changes[k] - changes[k-1]
@@ -38,9 +38,9 @@ def check(root):
             yield inspect(row["case"], w, float(row["last_us"]))
     for profile in ("normal","low"):
         folder = root/"arm2"/profile
-        start = float(table(folder/"edges.csv",46)[0]["time_us"])
+        start = float(table(folder/"edges.csv",SHORT_PRESS_EDGES)[0]["time_us"])
         with np.load(folder/"analog.npz") as w:
-            yield inspect("arm_"+profile, w, start)
+            yield inspect("arm_"+profile, w, start, SHORT_PRESS_EDGES)
 
 
 if __name__ == "__main__":

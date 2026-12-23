@@ -53,12 +53,14 @@ impl LampMemory {
     }
 
     pub fn remember(&mut self, target: Target, on: bool) {
-        let known = self.entries.iter().position(|entry| matches!(entry, Some((known, _)) if *known == target));
-        let slot = known.unwrap_or(usize::from(self.next));
-        if known.is_none() {
-            self.next = (self.next + 1) % REMEMBERED_TARGETS as u8;
+        if let Some((_, known)) = self.entries.iter_mut().flatten().find(|(known, _)| *known == target) {
+            *known = on;
+            return;
         }
-        self.entries[slot] = Some((target, on));
+        if let Some(oldest) = self.entries.get_mut(usize::from(self.next)) {
+            *oldest = Some((target, on));
+        }
+        self.next = (self.next + 1) % REMEMBERED_TARGETS as u8;
     }
 }
 

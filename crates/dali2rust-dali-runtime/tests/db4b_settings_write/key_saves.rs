@@ -4,7 +4,7 @@ use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
 use dali2rust_domain::dali::db4b::record::Target;
 
-use super::*;
+use crate::*;
 
 const LAMPS: u8 = 3;
 const SAVES_AT_ONCE: u64 = 4;

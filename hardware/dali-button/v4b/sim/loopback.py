@@ -15,7 +15,7 @@ import run
 from current_budget import stressed_current
 from inrush_screen import parameters, protection_model, PROFILES
 from linked_tx import Trial, CORNERS, device_values, analog, power_params
-from plug import manchester, START, compile_decoder, firmware
+from plug import manchester, START, compile_decoder, firmware, host_tools
 from transient import cross, simulate, sweep
 
 END = 620000
@@ -193,12 +193,7 @@ EXAMPLES = [
 
 
 def compile_controller(path):
-    import os
-
-    sources = [FW / f"{name}.c" for name in ("loopback", "wire", "store", "app_clock", "adc_replay")]
-    subprocess.run(
-        [os.getenv("CC", "cc"), "-std=c11", "-DDB4B_EMULATION=1", "-O2", "-Wall", "-Wextra", "-Werror", *sources, "-o", path], check=True
-    )
+    host_tools.place("loopback", path)
 
 
 def observer(w, binary):
@@ -287,10 +282,11 @@ def batch(folder, jobs):
     return rows
 
 
-def check_timing(w, start):
+def check_timing(w, start, word):
     times, rising = cross(w["time"] * 1e6, w["v(line)"], 8)
     select = (times >= start - 1) & (times <= start + 21000)
-    assert sum(select) == 46 and np.array_equal(rising[select], np.arange(46) % 2 != 0)
+    count = len(manchester(word, 24))
+    assert sum(select) == count and np.array_equal(rising[select], np.arange(count) % 2 != 0)
     widths = np.diff(times[select])
     singles = widths < 600
     lower = np.where(singles, 400, 800)
@@ -302,14 +298,14 @@ def check_timing(w, start):
                 margin_us=round(margin, 4))
 
 
-def check_word(w, start):
+def check_word(w, start, word=0x008002):
     levels = np.interp(start + (np.arange(50) + 0.5) * 417, w["time"] * 1e6, w["v(line)"])
     low = levels < 8
     assert np.all(low[::2] != low[1::2]) and low[0]
     assert np.all(levels[low] <= 4.5) and np.all(levels[~low] >= 9.5)
     bits = "".join("1" if level else "0" for level in low[2::2])
-    assert int(bits, 2) == 0x008002
-    return dict(last_us=start, low_v=round(levels[low].max(), 6), high_v=round(levels[~low].min(), 6)) | check_timing(w, start)
+    assert int(bits, 2) == word
+    return dict(last_us=start, low_v=round(levels[low].max(), 6), high_v=round(levels[~low].min(), 6)) | check_timing(w, start, word)
 
 
 def validate(row, history, deferred_cases=("droop",)):

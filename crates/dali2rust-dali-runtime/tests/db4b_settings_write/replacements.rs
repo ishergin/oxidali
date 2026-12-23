@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::dev103::{button_filter, Button301Command, ForwardFrame24};
 use dali2rust_domain::registry::RegistryReadPort;
 
-use super::*;
+use crate::*;
 
 const HOME: u8 = BUTTON;
 const NEWCOMER: u8 = 9;

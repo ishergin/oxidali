@@ -1,8 +1,0 @@
-{
-  "clock_hz": 3788800,
-  "mips": 1.804,
-  "dilation": 2.7716186252771617,
-  "nfc_provision": false,
-  "latency": true,
-  "binary_sha256": "3a94ca5fa8b001e70358e18d76fd84c7e82b292662bbff351e02dae37a5a625c"
-}

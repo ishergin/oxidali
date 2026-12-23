@@ -1,49 +1,22 @@
 #define DB4B_BUCK_LIBRARY
 #include "buck_h100.cpp"
+struct Progress { unsigned writes, commits, busy_until; };
 extern "C" {
-#include "nv.h"
+unsigned save_start_mv();
+void save_request();
+Progress save_step(uint32_t now, uint32_t sampled, uint16_t mv);
 }
-#include <cassert>
 
-static std::array<std::array<uint32_t,NV_BANK_WORDS>,NV_BANKS> cells;
-static NvStore journal;
-static unsigned busy_until, stamp, consumed, sampled;
-static unsigned address;
-static uint32_t proposed;
+static Progress progress;
+static unsigned stamp, sampled;
 static uint16_t sensed;
-
-bool nv_port_init() { return true; }
-uint32_t nv_port_read(NvBank bank, unsigned i) { return cells.at(bank).at(i); }
-bool nv_port_begin(unsigned index, uint32_t value) {
-    assert(stamp >= busy_until);
-    address=index;
-    proposed=value;
-    busy_until=stamp+7880;
-    consumed=sampled;
-    return true;
-}
-
-NvIo nv_port_poll() {
-    if (stamp < busy_until) return NV_IO_BUSY;
-    cells.at(NV_WRITE_BANK).at(address)=proposed;
-    return NV_IO_DONE;
-}
-
-void request_save() {
-    for (auto& bank : cells) bank.fill(0xaaaaaaaa);
-    if (!nv_boot(&journal)) std::abort();
-    std::array<uint32_t,BUTTON_VARIABLE_WORDS> changed;
-    changed.fill(7);
-    nv_request(&journal,NV_VARIABLES,changed.data(),0,true);
-}
 
 void service(unsigned cadence, double voltage, double threshold) {
     if (stamp%cadence==0) {
         sampled=stamp;
-        sensed=static_cast<uint16_t>(NV_START_MV+1000*(voltage-threshold));
+        sensed=static_cast<uint16_t>(save_start_mv()+1000*(voltage-threshold));
     }
-    bool ready=consumed!=sampled && nv_power_ready(true,sensed,stamp-sampled);
-    nv_service(&journal,stamp,ready);
+    progress=save_step(stamp,sampled,sensed);
 }
 
 struct Limits {
@@ -67,7 +40,7 @@ void advance_step(Params& p, State& s, Limits& z, double rise, double fall, doub
 void run(Params p, unsigned cadence, double threshold, double rise, double fall, double delay) {
     State s=initial(p);
     Limits z;
-    if (cadence) request_save();
+    if (cadence) save_request();
     auto steps=std::lround(p.duration/p.dt);
     const auto interval=std::lround(.0005/p.dt);
     for (long k=0;k<steps;++k) {
@@ -75,13 +48,13 @@ void run(Params p, unsigned cadence, double threshold, double rise, double fall,
         stamp=std::lround(s.t*1e6);
         if (cadence && k%interval==0) {
             service(cadence,circuit(p,s).vin,threshold);
-            if (journal.commits) break;
+            if (progress.commits) break;
         }
-        if (cadence) p.load=.0012+(stamp<busy_until ? .0025 : 0.);
+        if (cadence) p.load=.0012+(stamp<progress.busy_until ? .0025 : 0.);
         advance_step(p,s,z,rise,fall,delay);
     }
     std::cout<<std::setprecision(8)<<z.since<<" "<<z.store_min<<" "<<z.store_max<<" "
-        <<z.rail_min<<" "<<s.restarts<<" "<<journal.writes<<" "<<journal.commits<<" "<<stamp<<"\n";
+        <<z.rail_min<<" "<<s.restarts<<" "<<progress.writes<<" "<<progress.commits<<" "<<stamp<<"\n";
 }
 
 int main(int argc,char** argv) {

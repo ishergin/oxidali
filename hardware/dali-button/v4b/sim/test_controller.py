@@ -2,7 +2,6 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 import numpy as np
 
 import sys
@@ -12,8 +11,7 @@ import scope
 sys.path.insert(0, str(loopback.FW))
 from emulate import platform_text, speeds, MSI_HZ
 from contact_phase import filter_samples
-from emulate_tx import verify_pulses
-import cycle_budget
+from emulate_tx import SHORT_PRESS, verify_press
 
 
 class ControllerTests(unittest.TestCase):
@@ -33,28 +31,17 @@ class ControllerTests(unittest.TestCase):
 
     def test_adc_cadence_and_sample_hold(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (37000, 1))
-        raw[3380:3400, 1] = 0
-        raw[16100:16500, 1] = 0
-        raw[28000:, 2] = 4095
+        raw[3620:3640, 1] = 0
+        raw[14300:14700, 1] = 0
+        raw[24400:, 2] = 4095
         state = loopback.controller(self.binary, raw.tobytes())
-        self.assertEqual(state["adc"], [(3600, 7978), (16400, 0), (29200, 0)])
+        self.assertEqual(state["adc"], [(3794, 7978), (14761, 0), (25728, 0), (36695, 0)])
 
     def test_adc_power_cycle(self):
         raw = np.tile(np.array([5, 900, 1500], dtype=np.uint16), (10000, 1))
         raw[3300:4000, 0] = 0
         state = loopback.controller(self.binary, raw.tobytes())
-        self.assertEqual(state["adc"], [(7600, 7978)])
-
-    def test_missing_arm_runs(self):
-        with TemporaryDirectory() as workspace, patch.object(cycle_budget, "report_trace"):
-            (Path(workspace) / "rx-app.trace").touch()
-            with self.assertRaisesRegex(SystemExit, "tx-clean"):
-                cycle_budget.report(workspace)
-
-    def test_trace_without_bus_activity(self):
-        with patch.object(cycle_budget, "measure", return_value=cycle_budget.Measurement()):
-            with self.assertRaisesRegex(ValueError, "TIM2"):
-                cycle_budget.report_trace(Path("rx-app.trace"), [])
+        self.assertEqual(state["adc"], [(7794, 7978)])
 
     def test_recharge_checks_every_received_frame(self):
         import emulate_tx as tx
@@ -89,15 +76,15 @@ class ControllerTests(unittest.TestCase):
         template = Path(self.folder.name) / "chip.repl"
         speed = speeds(MSI_HZ)[0]
         other = "timer3: Timers.STM32_Timer @ sysbus 0x40000400\n    frequency: 10000000\n"
-        template.write_text(other)
-        with self.assertRaises(ValueError):
-            platform_text(template, speed)
-        timer = other.replace("timer3", "timer2").replace("0400", "0000")
-        template.write_text(timer + other)
-        self.assertEqual(platform_text(template, speed), timer.replace("10000000", str(speed.timer_hz)) + other)
-        template.write_text(timer + timer)
-        with self.assertRaises(ValueError):
-            platform_text(template, speed)
+        clocked = [other.replace("timer3", name).replace("0400", base)
+                   for name, base in (("timer2", "0000"), ("timer6", "1000"))]
+        template.write_text("".join(clocked) + other)
+        scaled = "".join(clocked).replace("10000000", str(speed.timer_hz))
+        self.assertEqual(platform_text(template, speed), scaled + other)
+        for wrong in (other, clocked[0] + other, clocked[1] + other, "".join(clocked) + clocked[1]):
+            template.write_text(wrong)
+            with self.assertRaises(ValueError):
+                platform_text(template, speed)
 
     def test_scope_preserves_controller_events(self):
         records = [dict(event=k, time_us=str(t), value=str(v)) for k, t, v in
@@ -127,11 +114,11 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(result["capture"], edges)
 
     def test_no_spurious_replay_edge(self):
-        levels = [x for bit in "1" + f"{0x008002:024b}" for x in (bit == "1", bit == "0")]
+        levels = [x for bit in "1" + f"{SHORT_PRESS[0]:024b}" for x in (bit == "1", bit == "0")]
         edges = [(i * 417, x) for i, x in enumerate(levels + [False]) if i == 0 or levels[i-1] != x]
-        verify_pulses(edges)
+        verify_press(edges)
         with self.assertRaises((AssertionError, ValueError)):
-            verify_pulses(edges + [(edges[-1][0] + 417, False)])
+            verify_press(edges + [(edges[-1][0] + 417, False)])
 
 
 if __name__ == "__main__":

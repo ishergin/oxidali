@@ -1811,13 +1811,16 @@ export type ButtonStep = {
   twice?: boolean
 }
 
-export type ButtonAction = {
-  instance: number
-  gesture: string
+export type ButtonDeed = {
   repeats: boolean
   condition: ButtonCondition
   lit: ButtonStep[]
   dark: ButtonStep[]
+}
+
+export type ButtonAction = ButtonDeed & {
+  instance: number
+  gesture: string
 }
 
 export type ButtonRecord = {
@@ -1834,8 +1837,6 @@ export type ButtonSettings = {
   read_at_ms: number | null
   settings: ButtonRecord | null
 }
-
-export type ButtonDeed = Pick<ButtonAction, 'repeats' | 'condition' | 'lit' | 'dark'>
 
 export type KeyTarget =
   | { scope: 'virtual_lamp' | 'group'; adapter_id: number; id: number }

@@ -55,10 +55,14 @@ class ExtraLoad(unittest.TestCase):
 
 class LoadTrace(unittest.TestCase):
     def test_powered_adc_costs_current_without_dr_read(self):
+        from h100_load import HANDLERS
         from tx95_power import estimate
-        row = dict(foreground=1000,timer_irq=0,reference_irq=0,wire_service=0,
-                   adc_powered_ticks=2000,adc_data=0,i2c_data=0)
-        self.assertAlmostEqual(estimate(row,4000),.28+.72*.25+.08+.07*.5)
+        row = dict.fromkeys(HANDLERS,"0") | dict(foreground="1000",service_irq="500",sampler_irq="500",
+                                                adc_powered_ticks="2000",adc_data="0",i2c_data="0")
+        self.assertAlmostEqual(estimate(row,4000),.28+.72*.5+.08+.07*.5)
+        for name in HANDLERS:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                estimate({k: v for k, v in row.items() if k != name},4000)
 
 class Reserve(unittest.TestCase):
     def test_real_alternative_load(self):
