@@ -749,6 +749,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dali2rust-button-update-runtime"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-bsp",
+ "dali2rust-bus",
+ "dali2rust-contracts",
+ "dali2rust-domain",
+ "dali2rust-gear-model",
+ "dali2rust-platform",
+ "dali2rust-test-support",
+ "log",
+ "postcard",
+ "serde",
+]
+
+[[package]]
 name = "dali2rust-cluster-runtime"
 version = "0.1.0"
 dependencies = [

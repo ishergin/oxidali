@@ -16,6 +16,7 @@ use esp_idf_svc::sys::{
     esp_partition_mmap_memory_t_ESP_PARTITION_MMAP_DATA,
 };
 
+use crate::partition_tail::PartitionTail;
 use crate::slice_layout::{LAYOUT_BYTES, SECTOR_BYTES};
 use crate::slice_store_core::{RawFlash, SliceStoreCore};
 
@@ -206,23 +207,28 @@ impl RawFlash for EspPartitionFlash {
     }
 }
 
+fn find_storage() -> Result<(*const esp_partition_t, u32), StoreError> {
+    // SAFETY: a NUL-terminated literal label; the call only looks a descriptor up in the partition table.
+    let partition = unsafe {
+        esp_partition_find_first(
+            esp_partition_type_t_ESP_PARTITION_TYPE_DATA,
+            esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_ANY,
+            PARTITION_LABEL.as_ptr().cast(),
+        )
+    };
+    if partition.is_null() {
+        return Err(StoreError::Backend("no `storage` partition".to_string()));
+    }
+    // SAFETY: non-null descriptor returned by the lookup above.
+    let size = unsafe { (*partition).size };
+    Ok((partition, size))
+}
+
 pub struct RawPartitionSliceStore;
 
 impl RawPartitionSliceStore {
     pub fn mount() -> Result<SliceStoreCore<impl RawFlash>, StoreError> {
-        // SAFETY: a NUL-terminated literal label; the call only looks a descriptor up in the partition table.
-        let partition = unsafe {
-            esp_partition_find_first(
-                esp_partition_type_t_ESP_PARTITION_TYPE_DATA,
-                esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_ANY,
-                PARTITION_LABEL.as_ptr().cast(),
-            )
-        };
-        if partition.is_null() {
-            return Err(StoreError::Backend("no `storage` partition".to_string()));
-        }
-        // SAFETY: non-null descriptor returned by the lookup above.
-        let size = unsafe { (*partition).size };
+        let (partition, size) = find_storage()?;
         if size < LAYOUT_BYTES {
             return Err(StoreError::Backend(format!(
                 "`storage` is {size} B, layout needs {LAYOUT_BYTES} B"
@@ -236,6 +242,12 @@ impl RawPartitionSliceStore {
             mapped_len,
         }))
     }
+}
+
+pub fn mount_partition_tail() -> Result<PartitionTail<impl RawFlash>, StoreError> {
+    let (partition, size) = find_storage()?;
+    let flash = EspPartitionFlash { partition, mapped: core::ptr::null(), mapped_len: 0 };
+    PartitionTail::at_the_end_of(flash, size)
 }
 
 pub const fn layout_sectors() -> u32 {
