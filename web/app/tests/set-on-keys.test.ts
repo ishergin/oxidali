@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { ButtonMode, KeyRow } from '../src/api/types.js'
 import type { KeyNames } from '../src/screens/key-view.js'
-import { type KeyReads, readSetOnKeys, setOnKeys } from '../src/screens/set-on-keys.js'
+import { type KeyReads, readSetOnKeys, setOnKeys, unreadText } from '../src/screens/set-on-keys.js'
 
 const names: KeyNames = {
   lamps: new Map(),
@@ -40,7 +40,7 @@ test('every action set on a key or a knob is listed with its button and its lamp
     set(2, 'long_press_start', { kind: 'all_off' }),
     set(2, 'short_press', null),
   ]
-  assert.deepEqual(setOnKeys(await readSetOnKeys([button(2)], world('spare', rows)), names), [
+  assert.deepEqual(setOnKeys((await readSetOnKeys([button(2)], world('spare', rows))).devices, names), [
     { short: 2, key: 'by the door: Knob turn', does: 'Brightness, hall' },
     { short: 2, key: 'by the door: Push press', does: 'On / off, hall' },
     { short: 2, key: 'by the door: K4 hold', does: 'All off, leaving home' },
@@ -49,21 +49,23 @@ test('every action set on a key or a knob is listed with its button and its lamp
 
 test('a button that acts itself is not on the list', async () => {
   const rows = [set(1, 'short_press', { kind: 'all_off' })]
-  assert.deepEqual(await readSetOnKeys([button(2)], world('autonomous', rows)), [])
-  assert.equal((await readSetOnKeys([button(2)], world('events_only', rows))).length, 1)
+  assert.deepEqual(await readSetOnKeys([button(2)], world('autonomous', rows)), { devices: [], unread: [] })
+  assert.equal((await readSetOnKeys([button(2)], world('events_only', rows))).devices.length, 1)
 })
 
 test('a button of another maker is listed without asking for its settings', async () => {
   const rows = [set(1, 'short_press', { kind: 'all_off' })]
   const reads = { ...world(null, rows, [3, 1]), mode: () => Promise.reject(new Error('it has none')) }
-  const [only] = setOnKeys(await readSetOnKeys([panel(5)], reads), names)
+  const [only] = setOnKeys((await readSetOnKeys([panel(5)], reads)).devices, names)
   assert.equal(only.key, 'by the door: Button 1 press')
 })
 
-test('a button that cannot be read does not hide the others', async () => {
+test('a button that cannot be read is named, and the others are listed', async () => {
   const rows = [set(1, 'short_press', { kind: 'all_off' })]
   const reads = world('spare', rows)
   const keys = (short: number) => (short === 2 ? Promise.reject(new Error('gone')) : reads.keys(short))
   const found = await readSetOnKeys([button(2), button(4)], { ...reads, keys })
-  assert.deepEqual(found.map(({ short }) => short), [4])
+  assert.deepEqual(found.devices.map(({ short }) => short), [4])
+  assert.equal(unreadText(found.unread), 'The keys of SA 2 could not be read.')
+  assert.equal(unreadText([]), null)
 })

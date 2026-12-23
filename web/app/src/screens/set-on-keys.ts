@@ -35,14 +35,26 @@ async function keysOf(row: Row, reads: KeyReads): Promise<KeysOfADevice | null> 
   return { short, name, rows, cells: cells.map(({ instance, title, gestures }) => ({ instance, title, gestures: gestures.map(([gesture, label]) => [gesture, label] as const) })) }
 }
 
-export async function readSetOnKeys(rows: readonly Row[], reads: KeyReads): Promise<KeysOfADevice[]> {
-  const found: KeysOfADevice[] = []
+export interface FoundOnKeys {
+  devices: KeysOfADevice[]
+  unread: number[]
+}
+
+export async function readSetOnKeys(rows: readonly Row[], reads: KeyReads): Promise<FoundOnKeys> {
+  const found: FoundOnKeys = { devices: [], unread: [] }
   for (const row of rows) {
-    const keys = await keysOf(row, reads).catch(() => null)
-    if (keys) found.push(keys)
+    try {
+      const keys = await keysOf(row, reads)
+      if (keys) found.devices.push(keys)
+    } catch {
+      found.unread.push(row.short_address)
+    }
   }
   return found
 }
+
+export const unreadText = (unread: readonly number[]) =>
+  unread.length === 0 ? null : `The keys of ${unread.map((short) => `SA ${short}`).join(', ')} could not be read.`
 
 export function setOnKeys(devices: readonly KeysOfADevice[], names: KeyNames): SetOnAKey[] {
   return devices.flatMap(({ short, name, cells, rows }) =>
