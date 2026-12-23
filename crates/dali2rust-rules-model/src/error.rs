@@ -33,6 +33,7 @@ pub enum ModelError {
     NoTriggers { rule: String },
     TooManyTriggers { rule: String, count: usize },
     TooManyConditions { rule: String, count: usize },
+    TooManyAskedTargets { rule: String, count: usize },
     NoActions { owner: String },
     TooManyActions { rule: String, count: usize },
     TooManyBlockActions { block: String, count: usize },
@@ -68,6 +69,7 @@ impl ModelError {
             ModelError::NoTriggers { rule }
             | ModelError::TooManyTriggers { rule, .. }
             | ModelError::TooManyConditions { rule, .. }
+            | ModelError::TooManyAskedTargets { rule, .. }
             | ModelError::TooManyActions { rule, .. }
             | ModelError::UnknownRuleReference { referenced_by: rule, .. }
             | ModelError::CallDepthExceeded { rule, .. }
@@ -113,6 +115,7 @@ impl fmt::Display for ModelError {
             Self::NoTriggers { rule } => write!(f, "rule \"{rule}\" has no `when` trigger"),
             Self::TooManyTriggers { rule, count } => write!(f, "rule \"{rule}\" has {count} triggers"),
             Self::TooManyConditions { rule, count } => write!(f, "rule \"{rule}\" has {count} conditions"),
+            Self::TooManyAskedTargets { rule, count } => write!(f, "rule \"{rule}\" asks {count} targets in first_known(…)"),
             Self::NoActions { owner } => write!(f, "\"{owner}\" has no actions"),
             Self::TooManyActions { rule, count } => write!(f, "rule \"{rule}\" has {count} actions"),
             Self::TooManyBlockActions { block, count } => write!(f, "block \"{block}\" has {count} actions"),

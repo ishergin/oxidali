@@ -15,6 +15,7 @@ pub struct RulesLampRow {
     pub cct_kelvin: Option<u16>,
     pub last_level: Option<u8>,
     pub bound: bool,
+    pub power_known: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +24,7 @@ pub struct RulesGroupRow {
     pub id: u16,
     pub any_on: bool,
     pub member_count: u8,
+    pub power_known: bool,
 }
 
 impl RulesGroupRow {
@@ -77,6 +79,7 @@ fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLam
         cct_kelvin: rt.and_then(|pd| pd.runtime.kelvin),
         last_level: level.map(|l| l.max(1)),
         bound: lamp.binding_short.is_some(),
+        power_known: rt.is_some_and(|pd| pd.runtime.power != PowerState::Unknown),
     }
 }
 
@@ -119,13 +122,14 @@ impl RegistryStore {
         let mut rows = Vec::new();
         for adapter in 0..u8::try_from(g.adapters.len()).unwrap_or(u8::MAX) {
             for group_id in 0..GROUP_COUNT {
-                let (any_on, member_count) =
+                let (any_on, member_count, power_known) =
                     super::ha_publish::group_state_for_rules(&g, adapter, group_id);
                 rows.push(RulesGroupRow {
                     adapter_id: adapter,
                     id: u16::from(group_id),
                     any_on,
                     member_count,
+                    power_known,
                 });
             }
         }

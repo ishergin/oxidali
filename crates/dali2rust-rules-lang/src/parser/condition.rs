@@ -6,7 +6,7 @@ use crate::parser::timeval;
 use crate::parser::trigger::{group_aggregate, quoted_ref};
 use dali2rust_rules_model::limits::MAX_VAR_TEXT_BYTES;
 use dali2rust_rules_model::{
-    Cmp, CompileError, Condition, ConditionKind, DurationMs, HclState, ValueExpr, VarOperand,
+    AskedTarget, Cmp, CompileError, Condition, ConditionKind, DurationMs, HclState, ValueExpr, VarOperand,
 };
 
 pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
@@ -27,6 +27,7 @@ pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
     ConditionKind::TimerRunning,
     ConditionKind::ControllerActive,
     ConditionKind::VarCompare,
+    ConditionKind::FirstKnownIs,
 ];
 
 pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
@@ -46,6 +47,7 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
         "timer" => timer_condition(c),
         "controller" => controller_condition(c),
         "var" => var_condition(c),
+        "first_known" => first_known_condition(c),
         "cluster" => crate::parser::cluster::condition(c),
         _ => Err(pos.err(format!("unknown condition \"{word}\""))),
     }
@@ -107,6 +109,27 @@ pub(crate) fn lamp_condition_tail(c: &mut Cursor<'_>) -> Result<LampConditionTai
         "cct" => Ok(LampConditionTail::Cct(cmp, value)),
         _ => Err(pos.err(format!("unknown lamp property \"{prop}\" in a condition"))),
     }
+}
+
+fn first_known_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
+    c.expect(&TokenKind::LParen, "`(` and the targets to ask in turn")?;
+    let mut targets = vec![asked_target(c)?];
+    while c.accept(&TokenKind::Comma) {
+        targets.push(asked_target(c)?);
+    }
+    c.expect(&TokenKind::RParen, "`)` after the targets")?;
+    let at = c.here();
+    match lamp_condition_tail(c)? {
+        LampConditionTail::Is(on) => Ok(Condition::FirstKnownIs { targets, on }),
+        _ => Err(at.err("first_known(…) is on or off: it has no level and no cct")),
+    }
+}
+
+fn asked_target(c: &mut Cursor<'_>) -> Result<AskedTarget, CompileError> {
+    if c.accept_kw("cluster") {
+        return crate::parser::cluster::light_target(c).map(AskedTarget::Cluster);
+    }
+    refs::light_target(c).map(AskedTarget::Local)
 }
 
 fn group_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {

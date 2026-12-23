@@ -24,7 +24,7 @@ pub use cluster::{
     ClusterLightTarget, ClusterSceneAction, ClusterSceneRef,
 };
 pub use compiler::{NameResolver, RuleCompiler};
-pub use condition::{Cmp, Condition, ConditionKind, HclState, VarOperand};
+pub use condition::{AskedTarget, Cmp, Condition, ConditionKind, HclState, VarOperand};
 pub use error::{CompileError, ModelError};
 pub use keys::{is_reserved_name, key_rules, reserved_name, rule_text, KeyOrigin};
 pub use limits::{expanded_action_count, stat_names, validate, var_names};

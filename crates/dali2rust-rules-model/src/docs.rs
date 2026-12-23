@@ -54,6 +54,7 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "cluster_channel_state",
     "cluster_input_occupied",
     "cluster_input_light",
+    "first_known_is",
 ];
 
 pub const DOCUMENTED_VALUE_KINDS: &[&str] = &[

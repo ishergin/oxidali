@@ -1614,6 +1614,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 cct_kelvin: row.cct_kelvin,
                 last_level: row.last_level,
                 bound: row.bound,
+                power_known: row.power_known,
             })
             .collect()
     }
@@ -1628,6 +1629,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 any_on: row.any_on,
                 all_off: row.all_off(),
                 member_count: row.member_count,
+                power_known: row.power_known,
             })
             .collect()
     }

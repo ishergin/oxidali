@@ -119,7 +119,7 @@ fn bench(channel: Channel) -> Bench {
 
 impl Bench {
     fn world(&self) -> WorldSnapshot {
-        let group = GroupState { adapter_id: 0, id: GROUP, any_on: self.own_lit, all_off: !self.own_lit, member_count: 1 };
+        let group = GroupState { adapter_id: 0, id: GROUP, any_on: self.own_lit, all_off: !self.own_lit, member_count: 1, power_known: true };
         let cluster = Some(ClusterReader(Arc::new(self.port.clone())));
         WorldSnapshot { cluster, controller_active: self.active, ..WorldSnapshot::empty(self.now_ms) }
             .with_view(|view| view.groups.push(group))

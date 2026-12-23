@@ -422,6 +422,15 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     }
 }
 
+pub(crate) fn light_target(c: &mut Cursor<'_>) -> Result<ClusterLightTarget, CompileError> {
+    let (target, at) = target(c)?;
+    match target {
+        Target::Lamp => lamp_ref(c).map(ClusterLightTarget::Lamp),
+        Target::Channel => channel_ref(c).map(ClusterLightTarget::Channel),
+        Target::Scene | Target::Input => Err(at.err("only cluster.lamp(…) and cluster.channel(…) are on or off")),
+    }
+}
+
 pub fn action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     let (target, at) = target(c)?;
     let light = match target {

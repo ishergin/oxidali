@@ -450,7 +450,7 @@ impl GroupReadPort for RegistryStore {
 #[cfg(test)]
 mod tests {
     use dali2rust_bsp::psram::PsramBox;
-    use dali2rust_contracts::msg::GroupMatrixDesiredRow;
+    use dali2rust_contracts::msg::{GroupMatrixDesiredRow, PowerState};
     use dali2rust_domain::registry::{AttributeSource, GroupReadPort, ObservedValue, GROUP_COUNT, VIRTUAL_LAMP_COUNT};
     use dali2rust_platform::slice_store::SliceKey;
 
@@ -478,6 +478,20 @@ mod tests {
         g.lamps.entry((ADAPTER, VL)).or_default().binding_short = Some(SHORT);
         drop(g);
         store
+    }
+
+    #[test]
+    fn the_rules_are_told_a_lamp_and_its_group_nobody_heard_from_from_a_dark_one() {
+        let store = store_with_bound_lamp(Some(1));
+        let seen = |power| {
+            store.write_inner().physical_devices.get_mut(&(ADAPTER, SHORT)).expect("the device").runtime.power = power;
+            let (lamp, group) = (store.rules_lamp_rows()[0], store.rules_group_rows()[0]);
+            [(lamp.is_on, lamp.power_known), (group.any_on, group.power_known)]
+        };
+        assert_eq!(seen(PowerState::Unknown), [(false, false); 2]);
+        assert_eq!(seen(PowerState::Off), [(false, true); 2]);
+        assert_eq!(seen(PowerState::On), [(true, true); 2]);
+        assert!(!store.rules_group_rows()[1].power_known, "a group without lamps is neither");
     }
 
     #[test]

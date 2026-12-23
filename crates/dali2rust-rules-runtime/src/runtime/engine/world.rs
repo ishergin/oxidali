@@ -1,7 +1,9 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
-use dali2rust_rules_model::LightTarget;
+use dali2rust_rules_model::{LightTarget, ReadScope};
+
+use super::group_read::channel_read;
 
 use crate::runtime::cluster_port::{ClusterReader, LinkedGroups, RulesClusterPort};
 use crate::runtime::world_port::RulesWorldPort;
@@ -29,6 +31,7 @@ pub struct LampState {
     pub cct_kelvin: Option<u16>,
     pub last_level: Option<u8>,
     pub bound: bool,
+    pub power_known: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +41,7 @@ pub struct GroupState {
     pub any_on: bool,
     pub all_off: bool,
     pub member_count: u8,
+    pub power_known: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,6 +223,22 @@ impl WorldSnapshot {
 
     pub(crate) fn own_node(&self) -> Option<u8> {
         self.cluster().map(RulesClusterPort::own_node)
+    }
+
+    pub(crate) fn known_to_be_lit(&self, target: &LightTarget) -> Option<bool> {
+        let known = |lit: bool, known: bool| (lit || known).then_some(lit);
+        match target {
+            LightTarget::Lamp(at) => self.lamp(at.adapter_id, at.id).and_then(|lamp| known(lamp.is_on, lamp.power_known)),
+            LightTarget::Group(at) => match channel_read(self, at, ReadScope::default()) {
+                Some(lit) => lit.ok(),
+                None => self.group(at.adapter_id, at.id).and_then(|group| known(group.any_on, group.power_known)),
+            },
+            LightTarget::Broadcast { adapter_id } => {
+                let mut line = self.view().lamps.iter().filter(|lamp| lamp.adapter_id == *adapter_id && lamp.bound).peekable();
+                line.peek()?;
+                known(self.any_lamp_on(*adapter_id), line.all(|lamp| lamp.power_known))
+            }
+        }
     }
 
     pub(crate) fn any_lamp_on(&self, adapter_id: u8) -> bool {
