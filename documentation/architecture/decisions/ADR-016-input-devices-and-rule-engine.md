@@ -141,6 +141,15 @@ would be a second path to the same light:
   one or two rules, which then belong to the operator; there is no way back. An action the
   language cannot state exactly has no text and stays with its key. This is an export, not
   a printer of the model: the canon of a rule is still its source.
+- **A knob is not a set of rules.** A Part 302 event carries an absolute position and nothing
+  else, so the direction is the difference of two positions and the push is the press of the
+  knob's own button instance. A rule holds no state between two events, therefore each knob
+  has a small state of its own in the engine: the last position, the press, and the value the
+  turn drives. It is bounded by the same 128 actions, starts anew after a power cycle or a
+  settings write of the button, and has no text as a rule.
+- **A turn is coalesced before it is published.** The knob publishes the value it has
+  reached, not every value it passed: at most one command in 100 ms and no more than half of
+  the wire's time, and the last value always leaves.
 
 ### Rules storage
 

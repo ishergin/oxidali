@@ -120,7 +120,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
   ответила «не задано» (все байты `0xFF`).
 - `port_mode` — что подключено к порту: `four_keys`, `encoder_and_two_keys`,
   `encoder_with_push_and_key`; `null` — код, которого контроллер не знает.
-- `generation` — поколение записи настроек, каким его прочитали последним.
+- `generation` — поколение записи настроек, каким его прочитали последним; `changed_elsewhere` —
+  его записал не этот контроллер, и с тех пор он кнопку не писал; перезагрузка пометку снимает.
 - `presence` — на месте ли кнопка сейчас; контроллер спрашивает её сам
   ([`dali-button`](../../runtime-modules/dali-button/README.md) §На месте ли кнопка):
   - `link` — `present`, `not_answering` (три запроса подряд без ответа), `paused` (не
@@ -380,7 +381,7 @@ CONFIGURATION …` парой, чтение байта обратно. Перв�
 | `unknown_field` | 400 | Поле тела, которого у маршрута нет (у `scan` и `identify` полей нет) |
 | `unsupported_field` | 422 | Поле ответа устройства, инстанса или индикации, которое `PATCH` не пишет |
 | `empty_patch` | 400 | Тело без полей |
-| `not_a_key` | 404 | Инстанс не кнопка ([§`…/keys`](#keys--действия-клавиш)) |
+| `not_a_key`, `not_a_knob` | 404 | Инстанс не кнопка или не ручка ([`…/keys`](input-device-keys.md)) |
 | `button_record_full` | 422 | Своя часть клавиши не поместилась в запись кнопки |
 | `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`) или обновление кнопок (`button_update_active`); `scan`, `button/replace` и `button/factory-reset` — пока идёт обновление кнопок; `application-controller` и `manual-config` устройства на адрес резервного пира (`redundancy_peer`) |
 | `missing_enabled` | 400 | `application-controller` без поля `enabled` |

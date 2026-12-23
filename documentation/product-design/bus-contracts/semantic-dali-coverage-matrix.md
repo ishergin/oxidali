@@ -43,6 +43,7 @@
 | HTTP | действие клавиши и часть кнопки в нём | `Dali103ButtonSettingsStageCommand`, `Dali103KeySaveCommand` |
 | HTTP | замена сгоревшей кнопки DB4B, заводские настройки | `Dali103ButtonReplaceCommand`, `Dali103ButtonResetCommand` |
 | HTTP | схема событий всех инстансов устройства | `Dali103EventSetupCommand` |
+| Воркер правил | ушедшее к краю положение ручки DB4B — обратно на середину | `Dali103KnobRecentreCommand` |
 | Apply orchestrator | ячейки apply | `DaliProgramGroupMembershipCommand`, `DaliProgramSceneCommand` (`target = VirtualLamp`) |
 | Apply orchestrator | ячейки политики | `DaliWriteAttributesCommand` (`signals_operation = false`) |
 | Воркер арбитража | зонд владельца шины | `Dali103ArbitrationProbeCommand` |
