@@ -2,7 +2,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use dali2rust_bsp::slice_store_core::RawFlash;
-use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, CorrelationIdAllocator, PublishResult};
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, CorrelationIdAllocator, PublishResult, REQUIRED_PUBLISH_BACKOFF_MS};
 use dali2rust_button_update_runtime::shared::ButtonUpdates;
 use dali2rust_button_update_runtime::worker::{spawn_button_update_worker, ButtonUpdateSeams, BUTTON_UPDATE_HANDLED_COMMANDS};
 use dali2rust_contracts::msg::{
@@ -15,7 +15,7 @@ use dali2rust_test_support::{
 
 const WORKFLOW: u64 = 7;
 const BUDGET: Duration = Duration::from_secs(20);
-const TRIES_OF_THE_OUTCOME: u32 = 10;
+const TRIES_BEFORE_THE_WORKER_WAITS: u32 = 2 * REQUIRED_PUBLISH_BACKOFF_MS.len() as u32 + 1;
 
 struct GatedFlash {
     cells: NorFlash,
@@ -68,7 +68,7 @@ fn an_outcome_the_bus_did_not_take_is_told_again() {
     let refused = || publisher.counters_snapshot().events.ingress_overflow;
     let before = refused();
     go_on.send(()).expect("the worker waits");
-    assert!(try_wait_until(|| refused() > before + TRIES_OF_THE_OUTCOME, BUDGET), "the outcome was not refused");
+    assert!(try_wait_until(|| refused() > before + TRIES_BEFORE_THE_WORKER_WAITS, BUDGET), "a waiting worker does not try again");
     ingress.release();
 
     let ours = |event: &BusEventPayload| {
