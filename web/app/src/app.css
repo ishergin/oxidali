@@ -1032,7 +1032,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .layout .n { display: block; font-size: 13px; font-weight: 550; }
 .input-devices .layout .t { display: block; font-size: 11px; color: var(--text-muted); }
 .input-devices .hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 74ch; }
-.input-devices .hintbox a { color: inherit; text-decoration: underline; }
+.input-devices .hintbox a, .input-devices .hint a, .input-devices .v > a:not([class]) { color: inherit; text-decoration: underline; }
 .input-devices .hint.w, .input-devices .lost { color: var(--warn); }
 .input-devices .hint .btn { margin-left: 8px; }
 .input-devices fieldset .empty { padding: 14px; text-align: left; font-size: 12px; }

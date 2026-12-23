@@ -14,11 +14,13 @@ import {
   deedTargets,
   deedText,
   isLit,
+  keysDoingLess,
   kelvinOf,
   keyCells,
   linePlight,
   mirekOf,
   onlyAlone,
+  ownRows,
   simpleOf,
   targetsText,
 } from '../src/screens/key-view.js'
@@ -161,8 +163,31 @@ test('a line says what is wrong with its key', () => {
   assert.deepEqual(linePlight(saved({ outdated: true, unknown_lamp: true }), true).length, 2)
   assert.deepEqual([onlyAlone({ ...saved({}), action: null }), onlyAlone(saved({})), onlyAlone(row({ action: null }))], [true, false, false])
   assert.match(aloneSummary([saved({ outdated: true })]).text, /1 action is an older version/)
+  const left = { ...saved({}), action: null }
+  assert.deepEqual(aloneSummary([left]), { text: 'Without the controller 1 action runs that the controller does not have.', warns: true })
 })
 
 test('a colour temperature typed in kelvin is read back as it was typed', () => {
   for (const kelvin of [1000, 2700, 3000, 4000, 6500]) assert.equal(kelvinOf(mirekOf(kelvin)), kelvin)
+})
+
+test('the keys that lose something when the button acts itself are named, and only those', () => {
+  const cells = keyCells([{ instance_number: 0, instance_type: 1 }, { instance_number: 1, instance_type: 1 }], 'four_keys', [])
+  const rows = [
+    row({}),
+    { ...saved({}), gesture: 'double_press' },
+    { ...saved({ simpler: true }), gesture: 'long_press_start' },
+    { ...saved({}), instance: 1, action: null, rules: ['guests'] },
+    { ...row({ action: null, rules: ['guests'] }), instance: 1, gesture: 'double_press' },
+    { ...row({ action: null }), instance: 1, gesture: 'long_press_start' },
+  ]
+  assert.deepEqual(keysDoingLess(rows, cells), ['K1 press', 'K1 hold', 'K2 press twice'])
+})
+
+test('a button that acts itself shows what it sends and nothing of the controller', () => {
+  const both = saved({ simpler: true, outdated: true, unknown_lamp: true })
+  const [own, ...others] = ownRows([{ ...both, rules: ['guests'], events_ready: false }, row({})])
+  assert.deepEqual(others, [])
+  assert.deepEqual([own.action, own.rules, own.without_controller?.action], [null, [], toggle])
+  assert.deepEqual(linePlight(own, true), ['names a lamp this controller does not know'])
 })

@@ -313,6 +313,27 @@ export function linePlight(row: KeyRow, alone: boolean): string[] {
   return said.filter((one) => one !== null)
 }
 
+const doesLess = (row: KeyRow) =>
+  (row.action !== null || row.rules.length > 0) && (!row.without_controller?.action || row.without_controller.simpler)
+
+export function keysDoingLess(rows: readonly KeyRow[], cells: readonly KeyCell[]): string[] {
+  return cells.flatMap(({ instance, title, gestures }) =>
+    gestures.flatMap(([gesture, label]) => {
+      const row = rowOf(rows, instance, gesture)
+      return row && doesLess(row) ? [`${title} ${label}`] : []
+    }),
+  )
+}
+
+export function ownRows(rows: readonly KeyRow[]): KeyRow[] {
+  return rows.flatMap((row) => {
+    const alone = row.without_controller
+    if (!alone?.action) return []
+    const own = { ...alone, same: false, simpler: false, outdated: false }
+    return [{ ...row, action: null, rules: [], events_ready: true, without_controller: own }]
+  })
+}
+
 const acts = (count: number, verb: string) => `${count} ${count === 1 ? 'action' : 'actions'} ${verb}`
 
 export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: boolean } {
@@ -320,12 +341,14 @@ export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: bo
   const silent = held.filter((row) => row.without_controller?.action === null).length
   const simpler = held.filter((row) => row.without_controller?.simpler).length
   const outdated = held.filter((row) => row.without_controller?.outdated).length
-  if (held.length === 0) return { text: 'No key has an action yet.', warns: false }
-  if (silent + simpler + outdated === 0) return { text: 'Without the controller every key works the same.', warns: false }
+  const own = rows.filter(onlyAlone).length
+  if (held.length + own === 0) return { text: 'No key has an action yet.', warns: false }
+  if (silent + simpler + outdated + own === 0) return { text: 'Without the controller every key works the same.', warns: false }
   const parts = [
     silent > 0 ? acts(silent, silent === 1 ? 'does nothing' : 'do nothing') : null,
     simpler > 0 ? acts(simpler, simpler === 1 ? 'does something simpler' : 'do something simpler') : null,
     outdated > 0 ? acts(outdated, outdated === 1 ? 'is an older version' : 'are older versions') : null,
+    own > 0 ? acts(own, own === 1 ? 'runs that the controller does not have' : 'run that the controller does not have') : null,
   ]
   return { text: `Without the controller ${parts.filter((part) => part !== null).join(', ')}.`, warns: true }
 }

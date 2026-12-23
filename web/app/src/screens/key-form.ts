@@ -177,8 +177,9 @@ export function draftOf(row: KeyRow | undefined): KeyDraft {
 
 export function isUnsaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
   const held = draftOf(row)
-  const alone = (one: KeyDraft) => (one.same ? null : { deed: one.deed })
-  return JSON.stringify([draft.action, alone(draft), draft.same]) !== JSON.stringify([held.action, alone(held), held.same])
+  const nothing = ({ action, deed }: KeyDraft) => action === null && deed === null
+  const alone = (one: KeyDraft) => (one.same || nothing(one) ? null : { deed: one.deed })
+  return JSON.stringify([draft.action, alone(draft)]) !== JSON.stringify([held.action, alone(held)])
 }
 
 export function owed(row: KeyRow | undefined): string | null {
@@ -204,6 +205,10 @@ export function saveBody(draft: KeyDraft, ownPart: boolean): KeySaveBody {
   const action = whole(draft.action)
   if (!ownPart) return { action }
   return { action, without_controller: draft.same ? { same: true } : { same: false, action: draft.deed } }
+}
+
+export function ownBody(draft: KeyDraft, held: KeyRow | undefined): KeySaveBody {
+  return { action: held?.action ?? null, without_controller: { same: false, action: draft.deed } }
 }
 
 export function ruleTurnBody(row: KeyRow): KeySaveBody {

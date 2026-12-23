@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputButton, InputDeviceDetail, KeyRow, KeyTarget } from '../api/types'
@@ -25,6 +25,7 @@ import {
   keyCells,
   linePlight,
   onlyAlone,
+  ownRows,
   rowOf,
   rulesText,
   targetName,
@@ -160,7 +161,7 @@ function KeyLine({
   )
 }
 
-function KnobCell({ short }: { short: number }) {
+function KnobCell({ short, itself }: { short: number; itself: boolean }) {
   return (
     <section class="kcell wide">
       <div class="dial" />
@@ -168,10 +169,14 @@ function KnobCell({ short }: { short: number }) {
         <h4>
           <span>Knob</span>
         </h4>
-        <p class="hint">
-          The knob reports its position: use it in a rule, or give its turning a task in the button's own record. The
-          address of the position is on <a href={`#/input-devices/${short}/0`}>Advanced</a>.
-        </p>
+        {itself ? (
+          <p class="hint">What turning does is set in the button's own record.</p>
+        ) : (
+          <p class="hint">
+            The knob reports its position: use it in a rule, or give its turning a task in the button's own record. The
+            address of the position is on <a href={`#/input-devices/${short}/0`}>Advanced</a>.
+          </p>
+        )}
       </div>
     </section>
   )
@@ -271,6 +276,15 @@ function Hint({ own, read, alone, rows, show }: { own: boolean; read: boolean; a
   )
 }
 
+function ItselfHint({ short }: { short: number }) {
+  return (
+    <p class="hint">
+      The button sends these commands itself, always, and sends no events: a press does not show here. This is chosen on{' '}
+      <a href={`#/input-devices/${short}/settings`}>Settings</a>.
+    </p>
+  )
+}
+
 export function KeysTab({
   short,
   device,
@@ -297,7 +311,20 @@ export function KeysTab({
   useEffect(() => void (own && api.refreshButtonSettings(ADAPTER, short).catch(() => undefined)), [short, own])
   if (!data) return <div class="empty">Loading…</div>
   const read = !own || settings.data?.settings != null
-  return <KeysWork key={short} short={short} device={device} button={button} held={data.keys} read={read} heard={heard} reload={reload} />
+  const itself = settings.data?.mode === 'autonomous'
+  return (
+    <KeysWork
+      key={`${short}/${itself}`}
+      short={short}
+      device={device}
+      button={button}
+      itself={itself}
+      all={data.keys}
+      read={read}
+      heard={heard}
+      reload={() => Promise.all([reload(), settings.reload()])}
+    />
+  )
 }
 
 function useKeyWork(held: readonly KeyRow[], titleAt: (at: Picked) => string) {
@@ -320,7 +347,8 @@ function KeysWork({
   short,
   device,
   button,
-  held,
+  itself,
+  all,
   read,
   heard,
   reload,
@@ -328,7 +356,8 @@ function KeysWork({
   short: number
   device: InputDeviceDetail
   button: InputButton | undefined
-  held: readonly KeyRow[]
+  itself: boolean
+  all: readonly KeyRow[]
   read: boolean
   heard: Heard | null
   reload: () => Promise<unknown>
@@ -336,7 +365,8 @@ function KeysWork({
   const mode = button?.port_mode ?? null
   const own = device.product === 'db4b'
   const lights = useLights()
-  const [alone, setAlone] = useState(false)
+  const held = useMemo(() => (itself ? ownRows(all) : all), [itself, all])
+  const [alone, setAlone] = useState(itself)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [busy, setBusy] = useState(false)
   const cellsOf = (rows: readonly KeyRow[]) => keyCells(device.instances, own ? mode : undefined, rows)
@@ -348,7 +378,7 @@ function KeysWork({
   const { draft, keep, dropped, plan, propose, leave, bar, shown, rows } = useKeyWork(held, (key) => at(key)?.title ?? 'The key')
   const cells = cellsOf(rows)
   const locked = button?.presence.link === 'not_answering' || device.redundancy_peer || !read
-  const isNew = own && mode === 'four_keys' && !locked && (plan.length > 0 || (held.length === 0 && picked === null))
+  const isNew = own && !itself && mode === 'four_keys' && !locked && (plan.length > 0 || (held.length === 0 && picked === null))
   const saveThePlan = async () => {
     setBusy(true)
     dropped.current = false
@@ -373,7 +403,7 @@ function KeysWork({
           <header>
             <h3>{own ? 'Keys' : 'Buttons'}</h3>
             <span class="spacer" />
-            {own && <ViewPick alone={alone} show={setAlone} />}
+            {own && !itself && <ViewPick alone={alone} show={setAlone} />}
           </header>
           <KeyGrid
             cells={cells}
@@ -385,10 +415,14 @@ function KeysWork({
             heard={heard}
             lights={lights}
             pick={(key) => leave(() => setPicked(key))}
-            knob={own && hasKnob(mode) ? <KnobCell short={short} /> : null}
+            knob={own && hasKnob(mode) ? <KnobCell short={short} itself={itself} /> : null}
           />
         </div>
-        <Hint own={own} read={read} alone={alone} rows={plan.length > 0 ? rows : held} show={() => setAlone(true)} />
+        {itself ? (
+          <ItselfHint short={short} />
+        ) : (
+          <Hint own={own} read={read} alone={alone} rows={plan.length > 0 ? rows : held} show={() => setAlone(true)} />
+        )}
       </div>
       {isNew && <NewButton short={short} lights={lights} plan={plan} busy={busy} propose={propose} save={() => void saveThePlan()} />}
       {now && open && (
@@ -400,6 +434,7 @@ function KeysWork({
           row={rowOf(held, now.instance, now.gesture)}
           alone={alone}
           ownPart={own}
+          itself={itself ? { held: rowOf(all, now.instance, now.gesture) } : null}
           picked={picked !== null}
           lights={lights}
           locked={locked}

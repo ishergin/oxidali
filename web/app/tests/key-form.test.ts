@@ -12,6 +12,7 @@ import {
   hexOf,
   drafted,
   isUnsaved,
+  ownBody,
   owed,
   problemOf,
   rgbOf,
@@ -66,6 +67,8 @@ test('a draft is unsaved only while it differs from the key', () => {
   assert.equal(isUnsaved({ ...draft, action: null }, held), true)
   assert.equal(isUnsaved({ ...draft, same: false }, held), true)
   assert.equal(isUnsaved(draftOf(undefined), undefined), false)
+  assert.equal(isUnsaved({ action: null, same: false, deed: null }, undefined), false)
+  assert.equal(isUnsaved({ action: null, same: false, deed: null }, held), true)
 })
 
 test('a save says whether the button follows, and a standard button is sent no part of its own', () => {
@@ -73,6 +76,8 @@ test('a save says whether the button follows, and a standard button is sent no p
   assert.deepEqual(saveBody(draft, true), { action: toggle, without_controller: { same: true } })
   assert.deepEqual(saveBody({ ...draft, same: false }, true), { action: toggle, without_controller: { same: false, action: off } })
   assert.deepEqual(saveBody(draft, false), { action: toggle })
+  assert.deepEqual(ownBody({ action: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
+  assert.deepEqual(ownBody({ action: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
 })
 
 test('commands that depend on nothing are sent as one list', () => {

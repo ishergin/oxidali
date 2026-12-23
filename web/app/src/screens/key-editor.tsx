@@ -26,6 +26,7 @@ import {
   isUnsaved,
   newStep,
   owed,
+  ownBody,
   problemOf,
   ruleToAdd,
   ruleTurnBody,
@@ -302,7 +303,7 @@ function DeedForm({ asList, ...props }: DeedProps & { asList: boolean }) {
         <Places label="lamps" values={simple.targets} text={text} groups={lights.forTheButton} most={most} change={(targets) => targets.length > 0 && put({ targets })} />
       </Field>
       {simple.kind === 'toggle' && (
-        <Field k="Ask if it is on" hint="The controller is not there to tell, so the button asks: if a lamp is on, it switches off, otherwise on.">
+        <Field k="Ask if it is on" hint="The button asks before it switches: if a lamp is on, it switches off, otherwise on.">
           <OnePlace label="Ask if it is on" value={simple.ask} text={text} groups={lights.forTheButton} none="Do not ask" pick={(ask) => put({ ask })} />
         </Field>
       )}
@@ -376,12 +377,24 @@ interface AloneProps {
   lights: Lights
 }
 
-function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
+function OwnForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'row'> & { hint: string }) {
   const [asList, setAsList] = useState(false)
+  const put = (deed: ButtonDeed | null) => change({ ...draft, same: false, deed })
   const choose = (choice: DeedChoice) => {
     setAsList(choice === 'commands')
-    change({ ...draft, deed: deedFor(choice, draft.deed) })
+    put(deedFor(choice, draft.deed))
   }
+  return (
+    <>
+      <Field k="Action" hint={hint}>
+        <Select label="Action" value={asList ? 'commands' : deedChoice(draft.deed)} choices={deedChoicesFor(gesture)} pick={choose} />
+      </Field>
+      {draft.deed && <DeedForm gesture={gesture} deed={draft.deed} asList={asList} change={put} lights={lights} />}
+    </>
+  )
+}
+
+function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
   const follows = row?.without_controller?.simpler
     ? 'The button cannot do that one itself, this is the closest.'
     : 'It follows the action. Change it here to do something else.'
@@ -394,12 +407,13 @@ function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
       {draft.same ? (
         <div class="empty">{aloneSentence(draft, row, lights.names)}</div>
       ) : (
-        <>
-          <Field k="Action" hint="The button does it itself, only when the controller does not answer.">
-            <Select label="Action" value={asList ? 'commands' : deedChoice(draft.deed)} choices={deedChoicesFor(gesture)} pick={choose} />
-          </Field>
-          {draft.deed && <DeedForm gesture={gesture} deed={draft.deed} asList={asList} change={(deed) => change({ ...draft, deed })} lights={lights} />}
-        </>
+        <OwnForm
+          gesture={gesture}
+          draft={draft}
+          hint="The button does it itself, only when the controller does not answer."
+          change={change}
+          lights={lights}
+        />
       )}
     </>
   )
@@ -496,6 +510,7 @@ export function KeyEditor({
   row,
   alone,
   ownPart,
+  itself,
   picked,
   lights,
   locked,
@@ -509,6 +524,7 @@ export function KeyEditor({
   row: KeyRow | undefined
   alone: boolean
   ownPart: boolean
+  itself: { held: KeyRow | undefined } | null
   picked: boolean
   lights: Lights
   locked: boolean
@@ -539,19 +555,29 @@ export function KeyEditor({
   }
   const save = async () => {
     const send = (body: KeySaveBody) => stored(api.saveKey(ADAPTER, place.short, place.instance, place.gesture, body))
-    if (await run(() => send(saveBody(draft, ownPart)))) done()
+    if (await run(() => send(itself ? ownBody(draft, itself.held) : saveBody(draft, ownPart)))) done()
   }
   return (
     <aside class="card" ref={card}>
       <header>
-        <h3 ref={heading} tabIndex={-1}>{alone ? `${title} · without the controller` : title}</h3>
+        <h3 ref={heading} tabIndex={-1}>{alone && !itself ? `${title} · without the controller` : title}</h3>
         <span class="spacer" />
         <Shape shape={shape} />
       </header>
       <fieldset disabled={busy || locked}>
-        {alone ? (
+        {itself && (
+          <OwnForm
+            gesture={place.gesture}
+            draft={draft}
+            hint="The button sends it itself, always."
+            change={setDraft}
+            lights={lights}
+          />
+        )}
+        {!itself && alone && (
           <AloneForm gesture={place.gesture} draft={draft} row={row} change={setDraft} lights={lights} />
-        ) : (
+        )}
+        {!itself && !alone && (
           <ActionForm place={place} name={title} action={draft.action} row={row} change={(action) => setDraft({ ...draft, action })} lights={lights} leave={leave} />
         )}
       </fieldset>
