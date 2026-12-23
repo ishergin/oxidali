@@ -121,6 +121,17 @@ fn drain_at_least(rig: &Rig, count: usize) -> Vec<String> {
     out
 }
 
+fn drain_until(rig: &Rig, wanted: &str) -> Vec<String> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut out = Vec::new();
+    while !out.iter().any(|name| name == wanted) && std::time::Instant::now() < deadline {
+        while let Ok(BusFrame::Command(ce)) = rig.cmd_rx.try_recv() {
+            out.push(payload_name(&ce.payload));
+        }
+    }
+    out
+}
+
 fn drain_empty(rig: &Rig) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
     let mut seen = Vec::new();
@@ -267,7 +278,7 @@ fn silences_further_apart_than_the_window_do_not_take_the_bus() {
         run_turn(&mut state, &rig.deps, 2_501),
         ArbitrationAction::Claim(TransitionReason::PeerSilent)
     );
-    assert!(drain_at_least(&rig, 1).contains(&"role:true".to_string()));
+    assert_eq!(drain_until(&rig, "role:true").last().map(String::as_str), Some("role:true"));
 }
 
 #[test]
@@ -462,7 +473,7 @@ fn a_probe_that_never_reached_the_bus_is_not_evidence_against_the_peer() {
         run_turn(&mut state, &rig.deps, 1_000 + tick * 250);
     }
     assert_eq!(state.state(), ArbitrationState::PASSIVE);
-    assert!(!drain_at_least(&rig, 0).contains(&"role:true".to_string()));
+    assert_eq!(drain_at_least(&rig, 4), ["probe"; 4]);
 }
 
 #[test]
