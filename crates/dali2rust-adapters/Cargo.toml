@@ -12,6 +12,7 @@ dali2rust-bsp = { path = "../dali2rust-bsp" }
 dali2rust-platform = { path = "../dali2rust-platform" }
 dali2rust-dali-phy = { path = "../dali2rust-dali-phy" }
 dali2rust-dali-codec = { path = "../dali2rust-dali-codec" }
+dali2rust-button-update-runtime = { path = "../dali2rust-button-update-runtime" }
 dali2rust-bus = { path = "../dali2rust-bus" }
 dali2rust-api = { path = "../dali2rust-api" }
 dali2rust-views = { path = "../dali2rust-views" }

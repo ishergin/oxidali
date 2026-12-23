@@ -792,6 +792,7 @@ fn adapter_discovery_runs_contract() {
         Arc::clone(&harness.correlation),
         BusId::default(),
         1,
+        Arc::new(dali2rust_test_support::RunningOperation::default()),
     );
     let request_params = params(&[("adapter_id", "0")]);
 

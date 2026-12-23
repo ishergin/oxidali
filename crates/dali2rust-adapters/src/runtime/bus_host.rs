@@ -40,6 +40,7 @@ pub const NAMED_EVENT_SUBSCRIBERS: &[&str] = &[
     "arb-supervisor",
     "replication",
     "cluster",
+    "button_update",
 ];
 
 #[derive(Clone, Copy)]
@@ -81,6 +82,9 @@ const REPLICATION: EventInbox =
 const CLUSTER_CONFIRMATION_INBOX: usize = 32;
 const CLUSTER: EventInbox =
     event_inbox("cluster", dali2rust_cluster_runtime::CLUSTER_WORKER_HANDLED_EVENTS, 128);
+
+const BUTTON_UPDATE: EventInbox =
+    event_inbox("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_EVENTS, 64);
 
 fn named_events<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
     reg: &mut dali2rust_bus::BusRegistrar<S, dali2rust_bus::BusSubscriberRx>,
@@ -157,6 +161,12 @@ fn service_channels<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
                 2,
                 dali2rust_ota_runtime::OTA_WORKER_HANDLED_COMMANDS,
             )),
+            button_update: Some(reg.subscribe_all_kinds_named(
+                BUTTON_UPDATE.inbox,
+                dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_COMMANDS,
+                BUTTON_UPDATE.handled,
+                BUTTON_UPDATE.name,
+            )),
             supervisor_ev: Some(named_events(reg, SUPERVISOR)),
             mqtt_ev: Some(named_commands_and_events(
                 reg,
@@ -188,7 +198,7 @@ fn periodic_channels<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
 #[cfg(test)]
 mod tests {
     use super::{
-        spawn_bus_subscribers, EventInbox, APPLY_ORCHESTRATOR, ARBITRATION, CLUSTER, DISPLAY,
+        spawn_bus_subscribers, EventInbox, APPLY_ORCHESTRATOR, ARBITRATION, BUTTON_UPDATE, CLUSTER, DISPLAY,
         HCL_SCHEDULER, MQTT_BRIDGE, NAMED_EVENT_SUBSCRIBERS, OPERATION_TRACKER, POLLER,
         PROJECTOR, REGISTRY, REPLICATION, RULES, SUPERVISOR, WS_FANOUT,
     };
@@ -197,7 +207,7 @@ mod tests {
         ANNOUNCEMENT_SHARE_OF_INBOX,
     };
 
-    const EVENT_INBOXES: [EventInbox; 14] = [
+    const EVENT_INBOXES: [EventInbox; 15] = [
         REGISTRY,
         DISPLAY,
         OPERATION_TRACKER,
@@ -212,6 +222,7 @@ mod tests {
         SUPERVISOR,
         REPLICATION,
         CLUSTER,
+        BUTTON_UPDATE,
     ];
 
     fn most_announced_in_a_park(handled: &[&str]) -> usize {
@@ -250,7 +261,6 @@ mod tests {
 
     use dali2rust_views::http::diagnostics_state::{
         WORST_COMMAND_SUBSCRIBERS, WORST_CONFIRMATION_SUBSCRIBERS, WORST_EVENT_SUBSCRIBERS,
-        WORST_EVENT_SUBSCRIBER_NAME,
     };
 
     fn composed_bus() -> super::BusSubscribers {
@@ -267,7 +277,7 @@ mod tests {
         let rows = [
             ("command", counters.command_subscribers.len(), WORST_COMMAND_SUBSCRIBERS),
             ("confirmation", counters.confirmation_subscribers.len(), WORST_CONFIRMATION_SUBSCRIBERS),
-            ("event", counters.event_subscribers.len(), WORST_EVENT_SUBSCRIBERS),
+            ("event", counters.event_subscribers.len(), WORST_EVENT_SUBSCRIBERS.len()),
         ];
         for (kind, live, modelled) in rows {
             assert_eq!(
@@ -276,13 +286,9 @@ mod tests {
                  with the bus, and the DiagnosticsSnapshot ceiling test judges the new worst case"
             );
         }
-        for subscriber in &counters.event_subscribers {
-            assert!(
-                subscriber.name.len() <= WORST_EVENT_SUBSCRIBER_NAME.len(),
-                "subscriber name {:?} is longer than the modelled worst case",
-                subscriber.name
-            );
-        }
+        let named: Vec<&str> = counters.event_subscribers.iter().map(|subscriber| subscriber.name).collect();
+        let modelled = WORST_EVENT_SUBSCRIBERS.iter().all(|name| named.contains(name));
+        assert!(modelled, "the frame model names other subscribers than {named:?}");
     }
 
     #[test]

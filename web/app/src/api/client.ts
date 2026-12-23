@@ -2,6 +2,8 @@ import { signal } from '@preact/signals'
 
 import { subscribe as subscribeWs } from './ws'
 import type {
+  ButtonCandidate,
+  ButtonFirmware,
   ButtonMode,
   ButtonRecord,
   ButtonSettings,
@@ -129,6 +131,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  return answerOf<T>(res)
+}
+
+async function answerOf<T>(res: Response): Promise<T> {
   noteRole(res)
   const text = await res.text()
   const json = text ? JSON.parse(text) : null
@@ -153,6 +159,8 @@ export function isRulesParseError(v: unknown): v is RulesParseError {
 const get = <T>(path: string) => request<T>('GET', path)
 const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {})
 const put = <T>(path: string, body: unknown) => request<T>('PUT', path, body)
+const putBytes = async (path: string, body: Uint8Array<ArrayBuffer>) =>
+  answerOf<null>(await fetch(`${BASE}${path}`, { method: 'PUT', body }))
 const patch = <T>(path: string, body: unknown) => request<T>('PATCH', path, body)
 const del = <T>(path: string) => request<T>('DELETE', path)
 const delWith = <T>(path: string, body: unknown) => request<T>('DELETE', path, body)
@@ -388,6 +396,16 @@ export const api = {
   firmware: () => get<FirmwareState>('/firmware'),
   startFirmwareUpdate: (url: string) =>
     post<OperationAccepted>('/firmware/updates', { url }),
+
+  buttonFirmware: () => get<ButtonFirmware>('/button-firmware'),
+  buttonFirmwareButtons: () => get<ButtonCandidate[]>('/button-firmware/buttons'),
+  putButtonPackagePart: (part: number, bytes: Uint8Array<ArrayBuffer>) =>
+    putBytes(`/button-firmware/package/parts/${part}`, bytes),
+  storeButtonPackage: (size: number, crc32: number) =>
+    post<OperationAccepted>('/button-firmware/package', { size_bytes: size, crc32 }),
+  startButtonUpdate: (a: number, shorts: number[]) =>
+    post<OperationAccepted>('/button-firmware/updates', { adapter_id: a, short_addresses: shorts }),
+  cancelOperation: (id: string) => post<OperationAccepted>(`/operations/${encodeURIComponent(id)}/cancel`),
 
   pollerSettings: () => get<PollerSettings>('/settings/poller'),
 

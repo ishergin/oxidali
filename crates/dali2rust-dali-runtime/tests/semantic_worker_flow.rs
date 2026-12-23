@@ -460,6 +460,7 @@ fn refused_requests() -> Vec<BusCommandPayload> {
         power_notification(),
         m::DaliBusHealthProbeCommand { registry_adapter_id: 0, query_power_failure: false }.into(),
         m::Dali103ButtonStatusReadCommand { registry_adapter_id: 0, short_address: 5, find_controllers_group: true }.into(),
+        m::Dali103ButtonIdentityReadCommand { registry_adapter_id: 0, short_address: 5 }.into(),
         m::Dali105FirmwareStepCommand { registry_adapter_id: 0, step: m::DeviceFirmwareStep::Session(m::FirmwareSessionAction::Cancel) }.into(),
         m::Dali105FirmwareBlockCommand { registry_adapter_id: 0, block: 1, from_frame: 0 }.into(),
     ]

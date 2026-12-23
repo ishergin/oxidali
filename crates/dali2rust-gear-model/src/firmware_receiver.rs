@@ -45,6 +45,11 @@ impl FirmwareReceiver {
         self.update.interrupt();
     }
 
+    pub fn lose_power(&mut self) {
+        self.update = Update::IDLE;
+        self.slot.clear();
+    }
+
     // IEC 62386-105 §11.3
     pub fn receive(&mut self, bytes: [u8; 4], short_address: Option<u8>) -> Option<u8> {
         let start = self.now.wrapping_add(GAP);
@@ -183,6 +188,15 @@ mod tests {
         let information = &Image::new(NEW, PAGES, true).package()[0];
         assert_eq!(send(&mut fleet, 0, information), TransferOutcome::NoAnswer);
         assert_eq!(fleet.exchange32(RUNNING), YES);
+    }
+
+    #[test]
+    fn a_button_taken_off_the_line_forgets_the_transfer() {
+        let mut fleet = fleet(&[Some(Image::GTIN)]);
+        twice(&mut fleet, START_ALL);
+        assert_eq!(fleet.exchange32(RUNNING), YES);
+        assert!(fleet.set_on_the_line(0, false) && fleet.set_on_the_line(0, true));
+        assert_eq!(fleet.exchange32(RUNNING), TransferOutcome::NoAnswer);
     }
 
     #[test]

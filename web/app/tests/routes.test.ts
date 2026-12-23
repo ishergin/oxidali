@@ -10,3 +10,8 @@ test('every tab of an input device opens that device', () => {
   }
   assert.equal(routeOf('#/input-devices/5/other').name, 'dashboard')
 })
+
+test('the firmware of the buttons has a page of its own', () => {
+  assert.equal(routeOf('#/button-firmware').name, 'button-firmware')
+  assert.equal(routeOf('#/firmware').name, 'firmware')
+})

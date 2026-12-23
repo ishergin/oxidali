@@ -1750,6 +1750,55 @@ export type InputButton = {
   presence: ButtonPresence
 }
 
+export type ButtonPackage = {
+  version: string
+  image_bytes: number
+  gtin: string
+  hardware_from: string
+  hardware_to: string
+}
+
+export type ButtonUpdateState =
+  | 'waiting'
+  | 'receiving'
+  | 'left_the_transfer'
+  | 'not_answering'
+  | 'restarting'
+  | 'trying'
+  | 'updated'
+  | 'went_back'
+  | 'no_answer'
+  | 'refused'
+  | 'incomplete'
+  | 'cancelled'
+  | 'interrupted'
+  | 'verdict_unknown'
+
+export type ButtonParticipant = {
+  short_address: number
+  from_version: string | null
+  state: ButtonUpdateState
+}
+
+export type ButtonUpdate = {
+  operation_id: string
+  adapter_id: number
+  version: string
+  phase: 'sending' | 'trying' | 'completed' | 'cancelled' | 'interrupted'
+  percent: number
+  seconds_left: number | null
+  participants: ButtonParticipant[]
+}
+
+export type ButtonFirmware = { package: ButtonPackage | null; update: ButtonUpdate | null }
+
+export type ButtonCandidate = {
+  adapter_id: number
+  short_address: number
+  firmware_version: string | null
+  obstacle: string | null
+}
+
 export type ButtonTarget = { scope: 'short' | 'group' | 'broadcast'; address?: number }
 
 export type ButtonCondition =

@@ -1402,3 +1402,31 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rulepop code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
 .rrow .meta .cause, .feed .cause { font-size: 11px; color: var(--warn); }
 .lockhint.err { color: var(--err); }
+
+.button-firmware .card { max-width: 760px; }
+.bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
+.bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
+.bfw-head .rowhint { display: block; font-size: 11px; }
+.bfw-head .v .btn { white-space: normal; }
+.bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; align-items: center; justify-content: flex-end; gap: 6px;
+  font-family: var(--mono); font-size: 13px; }
+.button-firmware .filepick { position: relative; overflow: hidden; cursor: pointer; }
+.button-firmware .filepick.off { opacity: .45; cursor: default; }
+.button-firmware .filepick input { position: absolute; inset: 0; opacity: 0; cursor: inherit; font-size: 0; }
+.button-firmware .filepick:focus-within { outline: 2px solid var(--info); outline-offset: 1px; }
+.button-firmware .prog { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin: 0 14px 12px; }
+.button-firmware .prog i { display: block; height: 100%; background: var(--info); }
+.button-firmware .wrap { overflow-x: auto; border-top: 1px solid var(--border); }
+.button-firmware table { border-collapse: collapse; width: 100%; }
+.button-firmware th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.button-firmware td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; }
+.button-firmware tr:last-child td { border-bottom: 0; }
+.button-firmware td.mono { font-family: var(--mono); font-size: 12px; }
+.button-firmware .ck { display: flex; padding: 12px 14px; margin: -8px -14px; }
+.button-firmware .narrow { display: none; }
+@media (max-width: 520px) {
+  .button-firmware th, .button-firmware td { padding-left: 8px; padding-right: 8px; }
+  .button-firmware td .narrow { display: block; margin-top: 4px; }
+  .button-firmware .st { display: none; }
+}

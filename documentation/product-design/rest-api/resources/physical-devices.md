@@ -362,7 +362,9 @@ scope `Short`, для `recall` — `DaliRecallLevelPresetCommand`), синхро
 Тело `{"mode": …}` — `scan_known_short_addresses` · `refresh_known` ·
 `commission_unaddressed` ([`../contracts/enums.md`](../contracts/enums.md)); диапазон
 адресов клиент не задаёт. Неизвестный или отсутствующий режим — `422 invalid_enum`;
-другое поле тела — `400 unknown_field`.
+другое поле тела — `400 unknown_field`. Пока на адаптере идёт обновление прошивки кнопок
+([`button-firmware.md`](button-firmware.md)) — `409 conflict` с `message =
+button_update_active`.
 
 - Прибор попадает в реестр только после подтверждения: стабильный random address,
   затем проверка пары «short + random» последовательностью поиска. При занятой шине

@@ -171,6 +171,7 @@ pub struct PollerWiring {
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub interactive: Arc<dali2rust_platform::dali::WireActivity>,
     pub hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
+    pub transfer: Arc<dali2rust_platform::firmware::MaintenanceHold>,
     pub config: PollerConfig,
 }
 
@@ -482,6 +483,12 @@ const SETTLE_READ_ATTEMPTS: u8 = 3;
 
 const BACKGROUND_WIRE_REST_MULTIPLE: u32 = 3;
 
+impl PollerWiring {
+    pub(crate) fn is_held(&self) -> bool {
+        self.hold.engaged() || self.transfer.engaged()
+    }
+}
+
 fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
     if !state.settings.enabled {
         state.queue.clear();
@@ -489,7 +496,7 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
             state.probe_due.clear();
         }
     }
-    if stand_down_if_passive(state, deps) || deps.hold.engaged() || deps.role.quiescent_remaining_ms().is_some() {
+    if stand_down_if_passive(state, deps) || deps.is_held() || deps.role.quiescent_remaining_ms().is_some() {
         return;
     }
     let probe_ready = probe_ready(state);
@@ -1242,6 +1249,7 @@ mod tests {
             counters: Arc::new(PollerCounters::default()),
             interactive: Arc::new(dali2rust_platform::dali::WireActivity::new()),
             hold: Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
+            transfer: Arc::default(),
             config: PollerConfig::default(),
         };
         TestDeps { deps, _host }
@@ -1488,10 +1496,12 @@ mod tests {
         state.settings.enabled = false;
         let purpose = ReadPurpose::Settle { contended: 0 };
         queue_settle_read(&mut state, PollTarget { purpose, ..poll_target(1) });
-        t.deps.hold.engage();
-        pump_queue(&mut state, &t.deps);
-        assert!(state.outstanding.is_none());
-        t.deps.hold.release();
+        for hold in [Arc::clone(&t.deps.hold), Arc::clone(&t.deps.transfer)] {
+            hold.engage();
+            pump_queue(&mut state, &t.deps);
+            assert!(state.outstanding.is_none());
+            hold.release();
+        }
         pump_queue(&mut state, &t.deps);
         assert_eq!(state.outstanding.map(|read| read.target.purpose), Some(purpose));
     }

@@ -37,6 +37,7 @@
 |---|---|---|
 | `RuntimeStateChangedEvent` | `virtual_lamps`, `physical_devices` | Полная: идентификаторы плюс `state` = `RuntimeStateContract`. |
 | `OperationStatusChangedEvent` | `operations` | Поля `OperationView`, но не все: строковый `operation_id`, `type`, `status` и `error {code, message}`, когда он есть. `result` и `attribute_read_outcomes` кадр не несёт — за ними `GET /operations/{id}`. |
+| `ButtonFirmware` | `operations` | Тело `GET /api/v1/button-firmware`; строится по `ButtonFirmwareChangedEvent`, один кадр на бёрст событий. |
 | `AdapterSettingsChangedEvent` | `adapters` | Триггер. |
 | `PhysicalDeviceChangedEvent` | `physical_devices` | Триггер. |
 | `VirtualLampChangedEvent` | `virtual_lamps` | Триггер. |

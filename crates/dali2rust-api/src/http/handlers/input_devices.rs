@@ -27,7 +27,7 @@ use crate::http::handlers::common::{
     parse_strict_body,
     check_body_keys, parse_adapter_id, parse_body_object, parse_required_enabled,
     parse_resource_id_param,
-    reject_if_commissioning_active, MAX_SHORT_ADDRESS,
+    reject_if_button_update_active, reject_if_commissioning_active, MAX_SHORT_ADDRESS,
     MAX_NAME_BYTES,
 };
 use crate::http::handlers::operation_dispatch::{publish_begin_then_operation_series, publish_begin_then_semantic_command};
@@ -406,6 +406,7 @@ impl InputDeviceActionHandler {
     }
 
     fn scan(&self, adapter_id: u8, body: &[u8]) -> Answer {
+        reject_if_button_update_active(self.operations.as_ref(), adapter_id)?;
         parse_body_object(body, &[], &[])?;
         let (corr, semantic) = self.envelope(Dali103ScanCommand {
             registry_adapter_id: adapter_id,
@@ -584,6 +585,7 @@ impl InputDeviceActionHandler {
     }
 
     fn replace_button(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        reject_if_button_update_active(self.operations.as_ref(), adapter_id)?;
         let (short_address, _) = self.button(adapter_id, params)?;
         let ButtonReplaceRequest { new_short_address } = parse_strict_body(body)?;
         if new_short_address > MAX_SHORT_ADDRESS || new_short_address == short_address {
@@ -599,6 +601,7 @@ impl InputDeviceActionHandler {
     }
 
     fn reset_button(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {
+        reject_if_button_update_active(self.operations.as_ref(), adapter_id)?;
         let (short_address, _) = self.button(adapter_id, params)?;
         parse_body_object(body, &[], &[])?;
         let reset = Dali103ButtonResetCommand { registry_adapter_id: adapter_id, short_address };

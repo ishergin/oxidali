@@ -63,6 +63,7 @@
 | Home Assistant | `HomeAssistantDiscoveryPublishCommand`, `MqttPublishCommand` | MQTT bridge | HTTP; правила (`mqtt.publish`) | `202` + операция; без ответа |
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
 | Прошивка | `FirmwareUpdateBeginCommand` | OTA worker | HTTP | `202` + операция `firmware_update` |
+| Прошивка кнопок | `ButtonFirmwarePackageCommand`, `ButtonFirmwareUpdateCommand`, `OperationCancelCommand` | воркер обновления | HTTP | `202` + операция `config_write` для пакета, `button_firmware_update` для обновления; отмена — подтверждение запроса |
 
 `OperationRegistryResetCommand` (терминирует все активные операции с
 `registry_reset`) продового издателя не имеет.
@@ -194,9 +195,10 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 | `commissioning_identify` | `DaliIdentifyDeviceCommand`, `Dali103IdentifyCommand` |
 | `commissioning_address_change` | `DaliAddressingCommand`, `Dali103CommissionCommand` |
 | `commissioning_replace_device` | `DaliReplaceDeviceCommand` |
-| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения и ручная настройка (Part 333) блока Part 103, замена и сброс кнопки DB4B |
+| `config_write` | чанковые записи матриц и HCL, документ и ручной запуск правил, конфигурация инстансов и индикации Part 103, контроллер приложения и ручная настройка (Part 333) блока Part 103, замена и сброс кнопки DB4B, пакет её прошивки |
 | `ha_discovery_publish` | `HomeAssistantDiscoveryPublishCommand` |
 | `firmware_update` | `FirmwareUpdateBeginCommand` |
+| `button_firmware_update` | `ButtonFirmwareUpdateCommand` → `Dali105FirmwareStepCommand`, `Dali105FirmwareBlockCommand` |
 
 `signals_operation` говорит, чья операция: у маршрута `write-attributes` терминал —
 сигнал `DaliWorker`, у ячейки применения политики корреляция принадлежит прогону, и

@@ -435,6 +435,7 @@ impl Segmented {
             role: Arc::clone(&role) as _,
             interactive: Arc::new(WireActivity::new()),
             hold: Arc::new(MaintenanceHold::new()),
+            transfer: Arc::default(),
             config: PollerConfig::default(),
         };
         Self { watch: ButtonWatch::default(), deps, buttons, role, job, commands, events, _host: host }
@@ -507,8 +508,11 @@ fn a_firmware_update_is_a_job_on_the_bus_and_a_lamp_s_identification_is_not() {
     let segment = Segmented::with(WatchedButtons::at(&[5], Some(31)));
     segment.job.set(Some(OperationType::CommissioningIdentify));
     assert_eq!(segment.cause(), None);
-    segment.deps.hold.engage();
-    assert_eq!(segment.cause(), Some(ButtonPause::BusJob));
+    for hold in [&segment.deps.hold, &segment.deps.transfer] {
+        hold.engage();
+        assert_eq!(segment.cause(), Some(ButtonPause::BusJob));
+        hold.release();
+    }
 }
 
 #[test]

@@ -282,6 +282,7 @@ fn operation_tag(kind: OperationType) -> &'static str {
         OperationType::FirmwareUpdate => "FW",
         OperationType::ClusterRelay => "RELAY",
         OperationType::ClusterLamps => "LAMPS",
+        OperationType::ButtonFirmwareUpdate => "BTNFW",
     }
 }
 

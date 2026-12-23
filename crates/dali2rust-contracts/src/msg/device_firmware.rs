@@ -64,6 +64,14 @@ impl FirmwareBlockOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
+pub enum ButtonPackageAction {
+    Store = 0,
+    Delete = 1,
+    AwaitUpload = 2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
 pub enum FirmwarePauseCause {
     Preempted = 0,
     Passive = 1,

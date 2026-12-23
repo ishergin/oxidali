@@ -7,6 +7,7 @@ pub mod fs;
 pub mod ingress_hold;
 pub mod json;
 pub mod net;
+pub mod nor_flash;
 pub mod peer;
 pub mod relay;
 pub mod role;
@@ -24,7 +25,7 @@ pub use bus::{
 };
 pub use button_watch::{RunningOperation, WatchedButtons};
 pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
-pub use clock::{AdvancingClock, SettableClock, StoppedClock};
+pub use clock::{AdvancingClock, SettableClock, SkippingClock, StoppedClock};
 pub use cluster::{ClusterHub, ClusterHubBinder, HeldSend, HubDatagram, HubEnd};
 pub use fs::{temp_fs, InMemoryFileSystemHal, temp_slice_store, write_slice};
 pub use ingress_hold::{
@@ -32,6 +33,7 @@ pub use ingress_hold::{
     HeldEventsIngress,
 };
 pub use net::MockNetworkLink;
+pub use nor_flash::NorFlash;
 pub use peer::FakePeerController;
 pub use role::ActiveRole;
 pub use relay::{NeighbourTable, ScriptedAnswer, ScriptedFetch, SeenRequest};

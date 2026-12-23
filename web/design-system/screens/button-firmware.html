@@ -1,0 +1,217 @@
+<!-- @dsCard group="Screens" name="Button firmware" subtitle="One panel for the whole update of the DB4B buttons: choice, sending, trial, outcome of each" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button firmware — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+:root { color-scheme: dark; }
+/* One panel changes its first line as the update goes on; the table under it
+   stays, so the operator watches one row per button from start to end. The
+   outcome stays until "All buttons", which leads back to the choice */
+* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; } .head .crumb { font-size: 12px; color: var(--text-faint); }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
+.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
+.btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
+.btn { flex: none; }
+.btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.narrow { display: none; }
+.empty { padding: 26px 14px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.button-firmware .card { max-width: 760px; }
+/* Two buttons beside a long name go under it on a phone */
+.bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
+.bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; }
+.bfw-head .v .btn { white-space: normal; flex: 0 1 auto; }
+.bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
+.wrap { border-top: 1px solid var(--border); }
+table { border-collapse: collapse; width: 100%; } .wrap { overflow-x: auto; }
+th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.ck { display: flex; padding: 12px 14px; margin: -8px -14px; }
+td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; } tr:last-child td { border-bottom: 0; } td.mono { font-family: var(--mono); font-size: 12px; }
+.prog { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin: 0 14px 12px; } .prog i { display: block; height: 100%; background: var(--info); }
+@media (max-width: 520px) { .page { padding-left: 12px; padding-right: 12px; } th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; margin-top: 4px; } .st { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+</style>
+</head>
+<body>
+<div class="page button-firmware">
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span><span class="v"><button class="btn ghost">Other file…</button>
+<button class="btn primary">Update 3 buttons</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05" checked="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw06" checked="" aria-label="зал, у окна" value="on"></label></td><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw09" checked="" aria-label="кухня" value="on"></label></td><td><label for="fw09">кухня</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw11" disabled="" aria-label="гараж" value="on"></label></td><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw12" disabled="" aria-label="лестница" value="on"></label></td><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>No file yet</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">No file yet<span class="rowhint">Choose the update file made with the firmware.</span></span><span class="v"><button class="btn ghost">Choose file…</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05n" disabled="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05n">зал, у двери</label><span class="narrow"><span class="chip">no file</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip">no file</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>Sending</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">Sending 1.1<span class="rowhint">About 12 min left. The buttons and the light work as usual.</span></span><span class="v">44 % <button class="btn ghost">Cancel</button>
+</span></div>
+<div class="prog"><i style="width:44%"></i></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>Only a silent button is awaited: its share stands, there is no estimate</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">Waiting for гараж<span class="rowhint">It is updated if it answers within 30 min. The buttons and the light work as usual.</span></span><span class="v">100 % <button class="btn ghost">Cancel</button>
+</span></div>
+<div class="prog"><i style="width:100%"></i></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>On trial</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">1.1 is being tried<span class="rowhint">A button that has trouble with it goes back to its old version by itself within 30 min.</span></span><span class="v"></span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>Done, one button went back</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">2 updated, 1 went back<span class="rowhint">кухня works as before, on 1.0.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<button class="btn">Try кухня again</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip err">went back to 1.0</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip err">went back to 1.0</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>This controller gave the bus away before any restart</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<button class="btn">Try 2 buttons again</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>The file was lost with the restart of the controller: the hint asks for it, and there is no retry</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. The controller has no file. Choose it again.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>Endings differ: the line counts them, the hint says who runs what</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">1 interrupted, 1 not confirmed<span class="rowhint">This controller could not finish it. гараж works as before, on 1.0. зал, у двери runs 1.1, but whether it stays was not read. Scan the input devices later. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<button class="btn">Try гараж again</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">1.1 not confirmed</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>The list is not read, failed, or is empty</span><span class="ln"></span></div>
+<div class="card"><div class="empty">Loading the buttons…</div></div><br>
+<div class="card"><div class="empty">Could not read the buttons: request timed out</div></div><br>
+<div class="card"><div class="empty">No DB4B button is known. Scan the input devices first.</div></div>
+</div>
+</body>
+</html>

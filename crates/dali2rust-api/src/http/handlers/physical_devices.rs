@@ -20,14 +20,14 @@ use dali2rust_views::http::physical_device_state::{
 };
 use dali2rust_views::http::types::HttpResponse;
 use dali2rust_domain::dali::devices::dt7_switching::Threshold;
-use dali2rust_domain::registry::AttributeSectionKind;
+use dali2rust_domain::registry::{AttributeSectionKind, OperationReadPort};
 
 use super::common::{
     accepted_operation_response, json_err, parse_body_object, refuse_unwritable_keys,
     json_err_with_message, json_stream_dto, parse_adapter_id, parse_color_mode, parse_device_type,
     parse_json_body, parse_physical_short, parse_typed_body, pd_cap_supports_color_mode,
     wait_apply_counter, write_json_array_items, APPLY_WATCH_BUDGET_MS,
-    MAX_NAME_BYTES,
+    MAX_NAME_BYTES, reject_if_button_update_active,
 };
 use dali2rust_views::http::target_state_request::{TargetRequest, TargetStateBody};
 use super::operation_dispatch::{
@@ -535,6 +535,22 @@ declare_handler_shell! {
         correlation: Arc<CorrelationIdAllocator>,
         bus_id: BusId,
         adapter_count: u8,
+        operations: Arc<dyn OperationReadPort>,
+    }
+}
+
+impl AdapterDiscoveryRunsHandler {
+    fn begin(&self, body: &[u8], params: &HashMap<String, String>) -> Result<HttpResponse, HttpResponse> {
+        let adapter_id = parse_adapter_id(self.adapter_count, params)?;
+        let v = parse_body_object(body, &["mode"], &[])?;
+        let mode_s = v.get("mode").and_then(|x| x.as_str()).unwrap_or_default();
+        let mode = parse_discovery_mode(mode_s).ok_or_else(|| json_err(422, "invalid_enum"))?;
+        reject_if_button_update_active(self.operations.as_ref(), adapter_id)?;
+        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-disc-{adapter_id}"), self.correlation.next_id());
+        let workflow = self.correlation.next_id();
+        let disc = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(dali2rust_contracts::msg::Origin::Api), dali2rust_contracts::msg::DaliDiscoverDevicesCommand { mode, registry_adapter_id: adapter_id });
+        publish_begin_then_semantic_command_pair(&self.publisher, self.bus_id, workflow, &op_key, OperationType::Discovery, disc)?;
+        Ok(accepted_operation_response(op_key.as_str().to_owned(), OperationType::Discovery))
     }
 }
 
@@ -549,33 +565,7 @@ impl ApiHandler for AdapterDiscoveryRunsHandler {
         if method != "POST" {
             return HttpResponse::method_not_allowed();
         }
-        let adapter_id = match parse_adapter_id(self.adapter_count, params) {
-            Ok(a) => a,
-            Err(e) => return e,
-        };
-        let v = match parse_body_object(body, &["mode"], &[]) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        let mode_s = v.get("mode").and_then(|x| x.as_str()).unwrap_or_default();
-        let Some(mode) = parse_discovery_mode(mode_s) else {
-            return json_err(422, "invalid_enum");
-        };
-        let op_serial = self.correlation.next_id();
-        let op_key = dali2rust_contracts::msg::OperationKey::of(&format!("pd-disc-{adapter_id}"), op_serial);
-        let workflow = self.correlation.next_id();
-        let disc = dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, workflow, self.bus_id.0, Some(dali2rust_contracts::msg::Origin::Api), dali2rust_contracts::msg::DaliDiscoverDevicesCommand { mode, registry_adapter_id: adapter_id });
-        if let Err(e) = publish_begin_then_semantic_command_pair(
-            &self.publisher,
-            self.bus_id,
-            workflow,
-            &op_key,
-            OperationType::Discovery,
-            disc,
-        ) {
-            return e;
-        }
-        accepted_operation_response(op_key.as_str().to_owned(), OperationType::Discovery)
+        self.begin(body, params).unwrap_or_else(|refusal| refusal)
     }
 }
 

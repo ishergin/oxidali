@@ -154,6 +154,13 @@ pub enum RouteKey {
     InputDeviceApplicationController,
     InputDeviceManualConfig,
     InputDeviceInstanceManualConfig,
+    ButtonFirmware,
+    ButtonFirmwareButtons,
+    ButtonFirmwarePartPut,
+    ButtonFirmwarePackagePost,
+    ButtonFirmwarePackageDelete,
+    ButtonFirmwareUpdates,
+    OperationCancel,
     Firmware,
     FirmwareUpdates,
     WebUiRoot,
@@ -703,6 +710,13 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         HttpMethod::Patch,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/instances/{instance_number}/feedback",
     ),
+    (RouteKey::ButtonFirmware, HttpMethod::Get, "/api/v1/button-firmware"),
+    (RouteKey::ButtonFirmwareButtons, HttpMethod::Get, "/api/v1/button-firmware/buttons"),
+    (RouteKey::ButtonFirmwarePartPut, HttpMethod::Put, "/api/v1/button-firmware/package/parts/{part}"),
+    (RouteKey::ButtonFirmwarePackagePost, HttpMethod::Post, "/api/v1/button-firmware/package"),
+    (RouteKey::ButtonFirmwarePackageDelete, HttpMethod::Delete, "/api/v1/button-firmware/package"),
+    (RouteKey::ButtonFirmwareUpdates, HttpMethod::Post, "/api/v1/button-firmware/updates"),
+    (RouteKey::OperationCancel, HttpMethod::Post, "/api/v1/operations/{id}/cancel"),
     (RouteKey::Firmware, HttpMethod::Get, "/api/v1/firmware"),
     (RouteKey::FirmwareUpdates, HttpMethod::Post, "/api/v1/firmware/updates"),
     (RouteKey::RulesGet, HttpMethod::Get, "/api/v1/rules"),
@@ -778,7 +792,7 @@ impl AppBuilder {
     }
 }
 
-const RAW_BODY_ROUTES: &[RouteKey] = &[RouteKey::ConfigSlicePut];
+const RAW_BODY_ROUTES: &[RouteKey] = &[RouteKey::ConfigSlicePut, RouteKey::ButtonFirmwarePartPut];
 
 fn route_spec(
     key: RouteKey,
@@ -803,7 +817,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 151, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 158, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

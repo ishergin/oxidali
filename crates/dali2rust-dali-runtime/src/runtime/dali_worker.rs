@@ -52,6 +52,7 @@ use dali2rust_bsp::esp_thread;
 mod arbitration_probe;
 mod attribute_read;
 mod blocked;
+mod button_identity;
 mod button_replace;
 mod button_reset;
 mod button_settings;
@@ -499,6 +500,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         button_replace::handle_button_replace(controller, env, correlation_id, origin, replace),
     Dali103ButtonResetCommand(reset) =>
         button_reset::handle_button_reset(controller, env, correlation_id, origin, reset),
+    Dali103ButtonIdentityReadCommand(read) =>
+        button_identity::handle_button_identity_read(controller, env, correlation_id, read),
     Dali105FirmwareStepCommand(step) =>
         device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
     Dali105FirmwareBlockCommand(block) =>

@@ -43,6 +43,7 @@ impl SecondController {
             poller_config: PollerConfig::default(),
             display_panel: None,
             cluster: Some(rig.composition_at(address, SECOND_BOOT_EPOCH)),
+            ..HttpTestPorts::default()
         };
         (mqtt, ports)
     }

@@ -9,13 +9,14 @@ use dali2rust_button_sim::line::{Heard, Speaker, STOP_US};
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::BusUnitIdentity;
 use dali2rust_platform::dali::{
-    DaliTransport, Frame24Error, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
+    DaliTransport, Frame24Error, Frame32Error, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
 };
 
 use crate::steps::button_steps::ButtonRig;
 
 const FORWARD_16: u8 = 16;
 const FORWARD_24: u8 = 24;
+const FORWARD_32: u8 = 32;
 const BACKWARD: u8 = 8;
 const STEP_US: u64 = 1_000;
 const IDLE_TRIES: u32 = 1_000;
@@ -223,6 +224,21 @@ impl DaliTransport for ButtonWire {
         self.wire.report_own_forward24();
         let data = u32::from_be_bytes([0, high, middle, low]);
         Ok(self.exchange(data, FORWARD_24, expects_backward, min_idle_us))
+    }
+
+    fn exchange_frame32_with_settle(
+        &mut self,
+        frame: [u8; 4],
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
+        self.wire.note_own_forward();
+        self.wire.report_own_forward32();
+        Ok(self.exchange(u32::from_be_bytes(frame), FORWARD_32, expects_backward, min_idle_us))
+    }
+
+    fn supports_frame32(&self) -> bool {
+        true
     }
 
     fn supports_frame24(&self) -> bool {

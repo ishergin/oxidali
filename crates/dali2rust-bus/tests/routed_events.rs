@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, PublishResult};
-use dali2rust_test_support::{command_frame, event_frame, projected_event_frame, wait_until};
+use dali2rust_test_support::{command_frame, confirmation_frame, event_frame, projected_event_frame, wait_until};
 
 const RECV: Duration = Duration::from_millis(500);
 
@@ -108,6 +108,23 @@ fn funneled_inbox_routes_commands_and_events_by_their_own_sets() {
         funnel.try_recv().is_err(),
         "the undeclared kind must not have been funneled"
     );
+}
+
+#[test]
+fn one_inbox_takes_its_commands_its_events_and_every_confirmation() {
+    let (host, publisher, inbox) = BusHost::spawn(BusConfig::default(), |reg| {
+        reg.subscribe_all_kinds_named(8, &["DaliCommandPayload"], RUNTIME_EVENT, "all_kinds")
+    });
+    assert_eq!(publisher.try_publish(BusChannel::Commands, command_frame()), PublishResult::Queued);
+    assert!(matches!(inbox.recv_timeout(RECV), Ok(BusFrame::Command(_))));
+    publish_ok(&publisher, event_frame());
+    publish_ok(&publisher, projected_event_frame(2));
+    assert!(matches!(inbox.recv_timeout(RECV), Ok(BusFrame::Event(_))));
+    assert_eq!(publisher.try_publish(BusChannel::Confirmations, confirmation_frame()), PublishResult::Queued);
+    assert!(matches!(inbox.recv_timeout(RECV), Ok(BusFrame::Confirmation(_))));
+    assert!(inbox.try_recv().is_err(), "the undeclared event did not come");
+    let named: Vec<_> = host.counters_snapshot().event_subscribers.iter().map(|subscriber| subscriber.name).collect();
+    assert_eq!(named, ["all_kinds"]);
 }
 
 #[test]

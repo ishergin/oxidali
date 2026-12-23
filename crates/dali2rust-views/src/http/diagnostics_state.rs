@@ -1,9 +1,11 @@
 use serde::Serialize;
 
-pub const WORST_COMMAND_SUBSCRIBERS: usize = 9;
-pub const WORST_CONFIRMATION_SUBSCRIBERS: usize = 6;
-pub const WORST_EVENT_SUBSCRIBERS: usize = 14;
-pub const WORST_EVENT_SUBSCRIBER_NAME: &str = "wwwwwwwwwwwwwwwwwwwwwwww";
+pub const WORST_COMMAND_SUBSCRIBERS: usize = 10;
+pub const WORST_CONFIRMATION_SUBSCRIBERS: usize = 7;
+pub const WORST_EVENT_SUBSCRIBERS: [&str; 15] = [
+    "registry", "display", "operation_tracker", "apply_orchestrator", "fanout_projector", "hcl_scheduler", "poller",
+    "rules", "mqtt_bridge", "ws_fanout", "arbitration", "arb-supervisor", "replication", "cluster", "button_update",
+];
 
 #[cfg(test)]
 fn widest_subscribers(rows: usize) -> Vec<SubscriberCountersDto> {
@@ -12,14 +14,8 @@ fn widest_subscribers(rows: usize) -> Vec<SubscriberCountersDto> {
 
 #[cfg(test)]
 fn widest_event_subscribers() -> Vec<EventSubscriberCountersDto> {
-    vec![
-        EventSubscriberCountersDto {
-            delivered: u32::MAX,
-            receiver_overflow: u32::MAX,
-            name: WORST_EVENT_SUBSCRIBER_NAME,
-        };
-        WORST_EVENT_SUBSCRIBERS
-    ]
+    let widest = |name| EventSubscriberCountersDto { delivered: u32::MAX, receiver_overflow: u32::MAX, name };
+    WORST_EVENT_SUBSCRIBERS.map(widest).to_vec()
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]

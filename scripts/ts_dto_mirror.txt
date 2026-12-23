@@ -6,12 +6,17 @@ BusCountersDto BusCounters
 BusUnitConfigurationDto BusUnitConfiguration
 BusUnitSetByDto BusUnitSetBy
 ButtonActionDto ButtonAction
+ButtonCandidateDto ButtonCandidate
+ButtonFirmwareDto ButtonFirmware
+ButtonPackageDto ButtonPackage
+ButtonParticipantDto ButtonParticipant
 ButtonPresenceDto ButtonPresence
 ButtonRecordDto ButtonRecord
 ButtonSettingsDto ButtonSettings
 ButtonStandinDto ButtonDeed
 ButtonStepDto ButtonStep
 ButtonTargetDto ButtonTarget
+ButtonUpdateDto ButtonUpdate
 CapabilityFlagsDto CapabilityFlags
 ChannelCountersDto ChannelCounters
 ClusterBirthMarkDto ClusterBirthMark

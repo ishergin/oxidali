@@ -171,6 +171,7 @@ fn signal_event_with_origin(
         OperationWorkerSignal::WorkerStarted => Sig::started(correlation_id),
         OperationWorkerSignal::WorkerSucceeded => Sig::succeeded(correlation_id),
         OperationWorkerSignal::WorkerFailed => Sig::failed(correlation_id, code, ""),
+        OperationWorkerSignal::WorkerCancelled => Sig::cancelled(correlation_id),
     };
     BusFrame::event(dali2rust_contracts::bus::event_envelope(
         SOURCE_ID_UNSPECIFIED,
@@ -294,6 +295,18 @@ fn operation_failed_with_worker_error_op002() {
     );
     assert_eq!(tail_for(&tracker, "op-failed").last().copied(), Some(OperationStatus::Failed));
     assert_eq!(last_error_for(&tracker, "op-failed"), Some(ErrorCode::OperationFailed));
+}
+
+#[test]
+fn a_worker_that_was_asked_to_stop_ends_its_operation_as_cancelled() {
+    let (publisher, tracker, counters, _host) = spawn_harness_with_counters();
+    publish(&publisher, BusChannel::Commands, begin_envelope(9003, "btn-fw-0-9003", OperationType::ButtonFirmwareUpdate, 600_000));
+    for signal in [OperationWorkerSignal::WorkerStarted, OperationWorkerSignal::WorkerCancelled] {
+        publish(&publisher, BusChannel::Events, signal_event(9003, signal, ErrorCode::InvalidJson));
+    }
+    let ended = [OperationStatus::Accepted, OperationStatus::Running, OperationStatus::Cancelled];
+    wait_until(|| tail_for(&tracker, "btn-fw-0-9003") == ended, Duration::from_millis(500));
+    assert_eq!((counters.totals().failed, counters.totals().in_flight()), (0, 0), "a cancelled operation is over and did not fail");
 }
 
 #[test]
@@ -1401,6 +1414,7 @@ fn a_bus_job_is_visible_for_its_registry_adapter_only() {
         (9750, 10, "inp-id-10-3-9750", OperationType::CommissioningIdentify),
         (9760, 10, "inp-scan-10-9760", OperationType::Discovery),
         (9770, 11, "pd-disc-11-9770", OperationType::Discovery),
+        (9780, 10, "btn-fw-10-9780", OperationType::ButtonFirmwareUpdate),
     ] {
         assert!(!read.has_active_operation(op_type, adapter_id), "{key} has not begun");
         publish(&publisher, BusChannel::Commands, begin_envelope(corr, key, op_type, 600_000));

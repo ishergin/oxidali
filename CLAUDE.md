@@ -79,6 +79,8 @@ Detail: [01](documentation/architecture/01-overview.md).
   source text and hands it to `dyn RuleCompiler`, never parses it.
 - `dali2rust-redundancy-runtime` — active/standby arbitration, config pull (ADR-018).
 - `dali2rust-ota-runtime` — firmware update over the network (ADR-024).
+- `dali2rust-button-update-runtime` — the package of the buttons' firmware, its place in
+  flash, and the worker that sends it over the bus.
 - `dali2rust-cluster-runtime` — the cluster's datagram frames, their codec, the
   duplicate window, presence, the caches of other nodes, the sender and receiver
   workers and the relay (ADR-035).

@@ -37,6 +37,7 @@ const COMMAND_OWNERS: &[(&str, &[&str])] = &[
         "cluster",
         dali2rust_cluster_runtime::CLUSTER_WORKER_HANDLED_COMMANDS,
     ),
+    ("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_COMMANDS),
 ];
 
 const EVENT_CONSUMERS: &[(&str, &[&str])] = &[
@@ -96,6 +97,7 @@ const EVENT_CONSUMERS: &[(&str, &[&str])] = &[
         "cluster",
         dali2rust_cluster_runtime::CLUSTER_WORKER_HANDLED_EVENTS,
     ),
+    ("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_EVENTS),
 ];
 
 const REQUIRED_EVENT_PUBLISHERS: &[(&str, &[&str])] = &[
@@ -136,6 +138,7 @@ const REQUIRED_EVENT_PUBLISHERS: &[(&str, &[&str])] = &[
         dali2rust_cluster_runtime::relay::CLUSTER_RELAY_REQUIRED_EVENTS,
     ),
     ("poller", dali2rust_poller_runtime::POLLER_REQUIRED_EVENTS),
+    ("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_REQUIRED_EVENTS),
 ];
 
 const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[
@@ -152,8 +155,6 @@ const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[
         "Dali103ApplicationControlObservedEvent",
         "retired: nothing publishes it; its slot keeps the wire order of the events after it",
     ),
-    ("Dali105FirmwareStepEvent", "answers the sender of the step by its correlation; no composed worker sends one"),
-    ("Dali105FirmwareBlockEvent", "answers the sender of the block by its correlation; no composed worker sends one"),
 ];
 
 fn owners_of<'a>(name: &str, tables: &'a [(&str, &[&str])]) -> Vec<&'a str> {

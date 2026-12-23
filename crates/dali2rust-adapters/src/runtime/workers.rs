@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use dali2rust_api::confirmation_bridge::{spawn_confirmation_bridge, PendingConfirmationSlots};
 use dali2rust_bus::{BusId, BusPublisher, BusSubscriberRx};
+use dali2rust_button_update_runtime::worker::{spawn_button_update_worker, ButtonUpdateSeams};
 use dali2rust_display_runtime::{spawn_display_worker, DisplayView, HardwareDisplay};
 use dali2rust_domain::registry::{InputInstanceTypeReadPort, OperationReadPort, ProjectorReadPort, RegistryReadPort};
 use dali2rust_fanout_runtime::{
@@ -27,7 +28,7 @@ pub(crate) const SNIFFER_WINDOW_CAPACITY: usize = 256;
 pub(super) const SNIFFER_REGISTRY_ADAPTER_ID: u8 = 0;
 
 use dali2rust_dali_runtime::{
-    spawn_dali_worker, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
+    spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
 };
 
 pub(crate) struct SpawnedWorkers {
@@ -51,6 +52,7 @@ pub(crate) struct SpawnedWorkers {
     pub mqtt: Option<std::thread::JoinHandle<()>>,
     pub ws_worker: Option<std::thread::JoinHandle<()>>,
     pub ota: Option<std::thread::JoinHandle<()>>,
+    pub button_update: Option<std::thread::JoinHandle<()>>,
     pub cluster: Option<dali2rust_cluster_runtime::ClusterWorkerThreads>,
 }
 
@@ -94,6 +96,7 @@ pub(crate) struct ServiceChannels {
     pub projector_ev: BusSubscriberRx,
     pub periodic: PeriodicChannels,
     pub ota_cmd: Option<BusSubscriberRx>,
+    pub button_update: Option<BusSubscriberRx>,
     pub supervisor_ev: Option<BusSubscriberRx>,
     pub mqtt_ev: Option<BusSubscriberRx>,
 }
@@ -194,6 +197,7 @@ pub(crate) struct PollerWorkerDeps {
     pub buttons: Arc<dyn dali2rust_domain::registry::ButtonWatchReadPort>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
+    pub transfer: Arc<dali2rust_platform::firmware::MaintenanceHold>,
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub config: dali2rust_poller_runtime::PollerConfig,
 }
@@ -252,13 +256,13 @@ fn spawn_pipeline_workers<T: DaliTransport + Send + 'static>(
     bus_id: BusId,
     beats: &RedundancyBeats,
 ) -> PipelineWorkers {
-    let PipelineInputs { runtime_config, registry, channels, correlation } = inputs;
+    let PipelineInputs { runtime_config, registry, channels, correlation, firmware_blocks } = inputs;
     let clock = Box::new(StdClock::new());
     let mut controller = DaliController::with_retry_policy(transport, clock, runtime_config.retry);
     controller.set_sniffer_tap(wire.sniffer_tap, SNIFFER_REGISTRY_ADAPTER_ID);
     controller.set_wire_counters(wire.counters);
     let dali_counters = Arc::new(DaliWorkerCounters::default());
-    let dali = spawn_dali_worker(
+    let dali = spawn_dali_worker_with_firmware_blocks(
         channels.dali_cmd,
         controller,
         runtime_config,
@@ -268,6 +272,7 @@ fn spawn_pipeline_workers<T: DaliTransport + Send + 'static>(
         Arc::clone(&dali_counters),
         wire.interactive,
         correlation,
+        firmware_blocks,
     );
     let registry_counters_handle = Arc::clone(&registry.counters);
     let registry = spawn_registry_worker(
@@ -495,6 +500,7 @@ fn spawn_poller_worker_thread(
             role: poller.role,
             interactive,
             hold: poller.hold,
+            transfer: poller.transfer,
             config: poller.config,
         },
     );
@@ -837,6 +843,7 @@ pub(crate) struct WorkerSpawnInputs {
     pub rules: RulesWorkerDeps,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub ota: Option<OtaWorkerDeps>,
+    pub button_update: ButtonUpdateSeams,
     pub persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     pub bus_unit_identity: dali2rust_platform::bus_unit::BusUnitIdentity,
     pub cluster_presence: Arc<dyn dali2rust_cluster_runtime::ClusterPresenceReadPort>,
@@ -882,8 +889,10 @@ pub(crate) fn spawn_bus_workers<T: DaliTransport + Send + 'static>(
         &services.publisher,
         services.bus_id,
     );
+    let button_update = spawn_button_updates(&mut services);
     let (mut spawned, counters) = finish_spawn(services, wire, pipeline, mqtt, beats);
     spawned.ota = ota;
+    spawned.button_update = button_update;
     (spawned, counters)
 }
 
@@ -892,6 +901,7 @@ struct PipelineInputs {
     registry: RegistryDeps,
     channels: PipelineChannels,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
+    firmware_blocks: Arc<dyn dali2rust_domain::dali::dev105::FirmwareBlockReadPort>,
 }
 
 struct ServiceInputs {
@@ -911,6 +921,7 @@ struct ServiceInputs {
     ws_counters: Arc<dali2rust_ws_runtime::WsCounters>,
     rules: RulesWorkerDeps,
     ota: Option<OtaWorkerDeps>,
+    button_update: Option<ButtonUpdateSeams>,
     transfer: TransferSeams,
     persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     cluster_presence: Arc<dyn dali2rust_cluster_runtime::ClusterPresenceReadPort>,
@@ -931,6 +942,7 @@ impl WorkerSpawnInputs {
                 registry: self.registry,
                 channels: self.pipeline_channels,
                 correlation: self.correlation,
+                firmware_blocks: Arc::clone(&self.button_update.shared) as _,
             },
             ServiceInputs {
                 bus_id: self.wiring.bus_id,
@@ -949,6 +961,7 @@ impl WorkerSpawnInputs {
                 ws_counters: self.ws_counters,
                 rules: self.rules,
                 ota: self.ota,
+                button_update: Some(self.button_update),
                 transfer,
                 persisted: self.persisted,
                 cluster_presence: self.cluster_presence,
@@ -1066,6 +1079,11 @@ fn spawn_ota_if_configured(
     ));
     crate::runtime::registry_init::log_internal_free("after ota worker");
     handle
+}
+
+fn spawn_button_updates(services: &mut ServiceInputs) -> Option<std::thread::JoinHandle<()>> {
+    let (inbox, seams) = services.channels.button_update.take().zip(services.button_update.take())?;
+    Some(spawn_button_update_worker(inbox, services.publisher.clone(), seams))
 }
 
 fn spawn_mqtt_if_configured(
@@ -1222,6 +1240,7 @@ fn gather_handles(
         replication: solo.2,
         ws_worker: None,
         ota: None,
+        button_update: None,
         cluster: None,
     }
 }

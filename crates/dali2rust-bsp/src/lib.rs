@@ -14,6 +14,7 @@ pub mod slice_store_raw;
 pub mod slice_store_core;
 #[cfg(target_os = "espidf")]
 pub mod sntp_sync;
+pub mod package_region;
 pub mod psram;
 #[cfg(target_os = "espidf")]
 pub mod psram_selftest;

@@ -1,4 +1,5 @@
 mod batch;
+pub mod button_firmware;
 pub mod cluster;
 pub mod protocol;
 mod request;
@@ -15,6 +16,7 @@ pub use project::{
     coalesce_key, event_channels, project_event, project_event_where, CoalesceKey,
     WS_PROJECTED_EVENTS,
 };
+pub use button_firmware::{button_firmware_frame, BUTTON_FIRMWARE_FRAME_CEILING_BYTES};
 pub use cluster::{
     cluster_info_frame, cluster_inputs_frame, cluster_lamps_frame, cluster_status_frame, CLUSTER_INFO_FRAME_CEILING_BYTES,
     CLUSTER_INPUTS_FRAME_CEILING_BYTES, CLUSTER_LAMPS_FRAME_CEILING_BYTES,

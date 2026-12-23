@@ -616,6 +616,7 @@ dependencies = [
  "dali2rust-api",
  "dali2rust-bsp",
  "dali2rust-bus",
+ "dali2rust-button-update-runtime",
  "dali2rust-cluster-runtime",
  "dali2rust-contracts",
  "dali2rust-dali-codec",
@@ -746,6 +747,26 @@ dependencies = [
  "dali2rust-button-link",
  "dali2rust-button-record",
  "dali2rust-gear-model",
+]
+
+[[package]]
+name = "dali2rust-button-update-runtime"
+version = "0.1.0"
+dependencies = [
+ "dali2rust-adapters",
+ "dali2rust-bsp",
+ "dali2rust-bus",
+ "dali2rust-button-record",
+ "dali2rust-contracts",
+ "dali2rust-dali-runtime",
+ "dali2rust-domain",
+ "dali2rust-gear-model",
+ "dali2rust-platform",
+ "dali2rust-registry-runtime",
+ "dali2rust-test-support",
+ "log",
+ "postcard",
+ "serde",
 ]
 
 [[package]]

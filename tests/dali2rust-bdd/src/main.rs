@@ -25,6 +25,7 @@ use dali2rust_test_support::{wait_for_tcp_ready, MockNetworkLink};
 use dali2rust_adapters::http::host::HostServer;
 
 pub mod button_wire;
+pub mod held_flash;
 pub mod steps;
 pub mod ws_client;
 
@@ -82,6 +83,7 @@ pub struct DaliWorld {
     pub kept_body: Vec<u8>,
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
+    pub button_storage: held_flash::ButtonStorage,
     pub button: Option<steps::button_steps::ButtonRig>,
     pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
     pub keypads: Vec<steps::keypad_steps::Keypad>,
@@ -129,6 +131,7 @@ impl DaliWorld {
             kept_body: Vec::new(),
             peer: None,
             cluster: None,
+            button_storage: held_flash::ButtonStorage::default(),
             button: None,
             button_wire: None,
             keypads: Vec::new(),
@@ -208,6 +211,7 @@ impl DaliWorld {
         }
         self.ws_clients.clear();
         self.release_held_send();
+        self.button_storage.leave_the_controller();
         self.stop.store(true, Ordering::SeqCst);
         if let Some(h) = self.server_thread.take() {
             let _ = h.join();
@@ -258,6 +262,7 @@ impl DaliWorld {
             network_link,
             poller_config: self.poller_config,
             display_panel: Some(display_panel),
+            button_firmware: self.button_storage.options(),
             cluster: self.cluster.as_ref().map(steps::cluster_steps::ClusterRig::composition),
         }
     }

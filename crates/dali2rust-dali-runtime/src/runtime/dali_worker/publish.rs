@@ -32,6 +32,8 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103ButtonReplacedEvent",
     "Dali103ButtonReplaceAbandonedEvent",
     "Dali103ButtonResetEvent",
+    "Dali105FirmwareStepEvent",
+    "Dali105FirmwareBlockEvent",
 ];
 
 pub(super) fn publish_event_typed(publisher: &BusPublisher, env: EventEnvelope) {
@@ -212,6 +214,9 @@ pub(super) fn publish_operation_worker_signal(
         OperationWorkerSignal::WorkerSucceeded => {
             dali2rust_contracts::msg::OperationWorkerSignalEvent::succeeded(workflow_correlation_id)
         }
+        OperationWorkerSignal::WorkerCancelled => {
+            dali2rust_contracts::msg::OperationWorkerSignalEvent::cancelled(workflow_correlation_id)
+        }
         OperationWorkerSignal::WorkerFailed => {
             let (code, message) = error.unwrap_or(EXECUTION_FAILED);
             dali2rust_contracts::msg::OperationWorkerSignalEvent::failed(
@@ -230,9 +235,9 @@ pub(super) fn publish_operation_worker_signal(
     );
     let kind = match signal {
         OperationWorkerSignal::WorkerStarted => PublishKind::Series,
-        OperationWorkerSignal::WorkerSucceeded | OperationWorkerSignal::WorkerFailed => {
-            PublishKind::Singleton
-        }
+        OperationWorkerSignal::WorkerSucceeded
+        | OperationWorkerSignal::WorkerFailed
+        | OperationWorkerSignal::WorkerCancelled => PublishKind::Singleton,
     };
     publish_event_required(publisher, ev, counters, kind, "operation-worker-signal");
 }

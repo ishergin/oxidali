@@ -52,6 +52,7 @@ pub struct SimDaliTransport {
     active_ticks: u32,
     tx_ticks: u32,
     overlap_rng: Rng,
+    paced: bool,
 }
 
 impl SimDaliTransport {
@@ -70,6 +71,7 @@ impl SimDaliTransport {
             active_ticks: 0,
             tx_ticks: 0,
             overlap_rng: Rng::new(OVERLAP_RNG_SEED),
+            paced: true,
         }
     }
 
@@ -94,7 +96,14 @@ impl SimDaliTransport {
             active_ticks: 0,
             tx_ticks: 0,
             overlap_rng: Rng::new(OVERLAP_RNG_SEED),
+            paced: true,
         }
+    }
+
+    #[must_use]
+    pub fn unpaced(mut self) -> Self {
+        self.paced = false;
+        self
     }
 
     pub fn input_fleet_mut(&mut self) -> &mut dali2rust_gear_model::input_device::DeviceFleet {
@@ -363,6 +372,10 @@ impl DaliTransport for SimDaliTransport {
         Ok(if expects_backward { outcome } else { TransferOutcome::NoAnswer })
     }
 
+    fn honours_settle(&self) -> bool {
+        !self.paced
+    }
+
     fn supports_frame32(&self) -> bool {
         true
     }
@@ -390,10 +403,6 @@ impl DaliTransport for SimDaliTransport {
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Self::Error> {
         Ok(self.record_and_exchange(frame, expects_backward, min_idle_us))
-    }
-
-    fn honours_settle(&self) -> bool {
-        false
     }
 }
 

@@ -240,5 +240,5 @@ min/max — только когда ответы так и не устоялис
 | `Dali103ButtonReplaceCommand` | `Dali103ButtonReplacedEvent` или `Dali103ButtonReplaceAbandonedEvent`, сигнал операции | реестр: запись прежней кнопки достаётся новой, или намерение забыто |
 | `Dali103ButtonResetCommand` | `Dali103ButtonResetEvent`, сигнал операции | реестр: стирает действия и прочитанное у инстансов |
 | `Dali103EventSetupCommand` | `Dali103InstanceConfiguredEvent` на инстанс, сигнал операции | реестр устройств ввода |
-| `Dali105FirmwareStepCommand`, `Dali105FirmwareBlockCommand` | `Dali105FirmwareStepEvent`, `Dali105FirmwareBlockEvent` | отправитель по корреляции |
+| `Dali105FirmwareStepCommand`, `Dali105FirmwareBlockCommand` | `Dali105FirmwareStepEvent`, `Dali105FirmwareBlockEvent` | воркер обновления кнопок, по корреляции |
 | арбитраж | `Dali103ArbitrationProbedEvent`, `Dali103HandoverSentEvent`; при первом «да» группы — `Dali103ControllersGroupAnsweredEvent` | воркер арбитража; реестр: подтверждение группы |
