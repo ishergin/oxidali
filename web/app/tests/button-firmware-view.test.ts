@@ -86,9 +86,9 @@ test('a running update is shown whatever the operator left', () => {
 test('the outcome counts each ending and names who works as before', () => {
   const ended = update('completed', { 5: 'updated', 6: 'updated', 9: 'went_back' })
   assert.equal(outcomeTitle(ended), '2 updated, 1 went back')
-  assert.equal(outcomeHint(ended, () => 'stairs'), 'stairs works as before, on 1.0.')
+  assert.equal(outcomeHint(ended, () => 'stairs', '1.1'), 'stairs works as before, on 1.0.')
   assert.equal(outcomeTitle(update('completed', { 5: 'no_answer', 6: 'refused' })), '1 did not answer, 1 refused the file')
-  assert.equal(outcomeHint(update('completed', { 5: 'updated' }), () => ''), null)
+  assert.equal(outcomeHint(update('completed', { 5: 'updated' }), () => '', '1.1'), null)
   assert.equal(outcomeTitle(update('cancelled', { 5: 'cancelled' })), 'Update to 1.1 cancelled')
   assert.equal(outcomeTitle(update('interrupted', { 5: 'interrupted' })), 'Update to 1.1 interrupted')
 })
@@ -98,16 +98,24 @@ const names = (short: number) => ({ 5: 'hall', 9: 'stairs' })[short] ?? 'desk'
 test('a mixed ending says of each button what it runs', () => {
   const cancelled = update('cancelled', { 5: 'updated', 9: 'cancelled' })
   assert.equal(outcomeTitle(cancelled), '1 updated, 1 cancelled')
-  assert.equal(outcomeHint(cancelled, names), 'stairs works as before, on 1.0.')
+  assert.equal(outcomeHint(cancelled, names, '1.1'), 'stairs works as before, on 1.0.')
   const interrupted = update('interrupted', { 5: 'verdict_unknown', 9: 'interrupted' })
   assert.equal(outcomeTitle(interrupted), '1 interrupted, 1 not confirmed')
   assert.equal(
-    outcomeHint(interrupted, names),
+    outcomeHint(interrupted, names, '1.1'),
     'This controller could not finish it. stairs works as before, on 1.0. hall runs 1.1, but whether it stays was not read. Scan the input devices later. Start again when it drives the bus.',
   )
   const [row] = firmwareRows([candidate(5)], known, '1.1', interrupted)
   assert.deepEqual([row.version, row.state.text], ['1.1', '1.1 not confirmed'])
-  assert.equal(outcomeHint(update('cancelled', { 5: 'cancelled', 9: 'cancelled' }), names), 'The buttons stay on the firmware they had.')
+  assert.equal(outcomeHint(update('cancelled', { 5: 'cancelled', 9: 'cancelled' }), names, null), 'The buttons stay on the firmware they had.')
+})
+
+test('an update whose file is gone asks for the file and not for the bus', () => {
+  const lost = update('interrupted', { 5: 'interrupted', 9: 'interrupted' })
+  assert.equal(
+    outcomeHint(lost, names, null),
+    'This controller could not finish it. The buttons stay on the firmware they had. The controller has no file. Choose it again.',
+  )
 })
 
 test('only a button that can take the file now is offered it again', () => {

@@ -177,16 +177,17 @@ function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: F
 interface Ended {
   update: ButtonUpdate
   rows: FirmwareRow[]
+  offered: string | null
   again: number[]
   act: Actions
   leave: () => void
 }
 
-function Outcome({ update, rows, again, act, leave }: Ended) {
+function Outcome({ update, rows, offered, again, act, leave }: Ended) {
   const nameOf = nameIn(rows)
   return (
     <>
-      <Head title={outcomeTitle(update)} hint={outcomeHint(update, nameOf)}>
+      <Head title={outcomeTitle(update)} hint={outcomeHint(update, nameOf, offered)}>
         <button class="btn ghost" onClick={leave}>All buttons</button>
         {again.length > 0 && (
           <button class="btn" disabled={act.busy} onClick={() => act.start(again)}>
@@ -266,6 +267,7 @@ export function ButtonFirmwareScreen() {
           <Outcome
             update={update}
             rows={rows}
+            offered={offered}
             again={retryable(update, own ?? [], offered)}
             act={act}
             leave={() => setLeft(update.operation_id)}

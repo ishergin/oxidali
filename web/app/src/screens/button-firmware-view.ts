@@ -174,9 +174,10 @@ function notConfirmed(update: ButtonUpdate, nameOf: NameOf): string {
   return `${namesOf(open, nameOf)} ${runs} ${update.version}, but whether ${stays} was not read. Scan the input devices later.`
 }
 
-export function outcomeHint(update: ButtonUpdate, nameOf: NameOf): string | null {
+export function outcomeHint(update: ButtonUpdate, nameOf: NameOf, offered: string | null): string | null {
   const stopped = update.phase === 'interrupted' ? 'This controller could not finish it.' : ''
-  const again = inStates(update, new Set(['interrupted'])).length > 0 ? 'Start again when it drives the bus.' : ''
+  const next = offered === null ? REFUSALS.no_package : 'Start again when it drives the bus.'
+  const again = inStates(update, new Set(['interrupted'])).length > 0 ? next : ''
   const told = [stopped, asBefore(update, nameOf), notConfirmed(update, nameOf), again].filter((one) => one !== '')
   return told.length === 0 ? null : told.join(' ')
 }
