@@ -1,6 +1,7 @@
 use super::*;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use dali2rust_contracts::msg::{
     BusEventPayload, Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsReadEvent,
@@ -30,13 +31,7 @@ pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, 
 #[derive(Default)]
 pub(super) struct SettingsStage {
     staged: RefCell<(u64, SettingsAssembly)>,
-    unjudged: Cell<Option<Unjudged>>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Unjudged {
-    button: (u8, u8),
-    checksum: u16,
+    unjudged: RefCell<BTreeMap<(u8, u8), u16>>,
 }
 
 impl SettingsStage {
@@ -53,12 +48,16 @@ impl SettingsStage {
         record.whole().filter(|_| staged_by == correlation_id).and_then(|record| Settings::parse(record).ok())
     }
 
-    fn judges(&self, found: Unjudged) -> bool {
-        let is_ours = self.unjudged.get() == Some(found);
-        if is_ours {
-            self.unjudged.set(None);
-        }
-        is_ours
+    fn is_unjudged(&self, button: (u8, u8), checksum: u16) {
+        self.unjudged.borrow_mut().insert(button, checksum);
+    }
+
+    fn is_judged(&self, button: (u8, u8)) {
+        self.unjudged.borrow_mut().remove(&button);
+    }
+
+    fn judges(&self, button: (u8, u8), checksum: u16) -> bool {
+        self.unjudged.borrow_mut().remove(&button) == Some(checksum)
     }
 }
 
@@ -151,7 +150,7 @@ impl ButtonJob<'_> {
             self.identify_again(controller)?;
             return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
         }
-        let is_ours = read.changed.is_some() && self.env.settings_stage.judges(self.unjudged(read.header.checksum));
+        let is_ours = read.changed.is_some() && self.env.settings_stage.judges(self.button(), read.header.checksum);
         Ok(self.tell(read.header, read.changed.as_ref(), is_ours))
     }
 
@@ -273,8 +272,13 @@ impl ButtonJob<'_> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write);
-        let is_unjudged = written == Err(SemanticDaliError::OperationFailed(RESULT_UNKNOWN));
-        self.env.settings_stage.unjudged.set(is_unjudged.then(|| self.unjudged(crc16(wanted.bytes()))));
+        match &written {
+            Err(SemanticDaliError::OperationFailed(RESULT_UNKNOWN)) => {
+                self.env.settings_stage.is_unjudged(self.button(), crc16(wanted.bytes()));
+            }
+            Ok(_) => self.env.settings_stage.is_judged(self.button()),
+            Err(_) => {}
+        }
         let written = written?;
         Ok(Recorded {
             told: self.tell(written.header, Some(wanted), true),
@@ -284,8 +288,8 @@ impl ButtonJob<'_> {
         })
     }
 
-    const fn unjudged(&self, checksum: u16) -> Unjudged {
-        Unjudged { button: (self.registry_adapter_id, self.short_address), checksum }
+    const fn button(&self) -> (u8, u8) {
+        (self.registry_adapter_id, self.short_address)
     }
 
     fn still_closed(&self, asked: Vec<(u8, u8)>) -> Vec<(u8, u8)> {
@@ -350,17 +354,20 @@ impl ButtonJob<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SettingsStage, Unjudged};
+    use super::SettingsStage;
 
     #[test]
-    fn a_record_is_ours_by_its_button_and_its_checksum_and_only_once() {
-        let stage = SettingsStage::default();
-        let written = Unjudged { button: (0, 5), checksum: 0x1234 };
-        assert!(!stage.judges(written));
-        stage.unjudged.set(Some(written));
-        assert!(!stage.judges(Unjudged { checksum: 0x1235, ..written }), "somebody else wrote after us");
-        assert!(!stage.judges(Unjudged { button: (0, 6), ..written }));
-        assert!(stage.judges(written));
-        assert!(!stage.judges(written));
+    fn a_write_without_a_verdict_is_forgotten_only_by_a_verdict_of_its_own_button() {
+        let (stage, one, other) = (SettingsStage::default(), (0, 5), (0, 6));
+        assert!(!stage.judges(one, 0x1234));
+        stage.is_unjudged(one, 0x1234);
+        stage.is_unjudged(other, 0x5678);
+        stage.is_judged(other);
+        assert!(!stage.judges(other, 0x5678), "its write got a verdict");
+        assert!(stage.judges(one, 0x1234));
+        assert!(!stage.judges(one, 0x1234), "told once");
+        stage.is_unjudged(one, 0x1234);
+        assert!(!stage.judges(one, 0x1235), "somebody else wrote after us");
+        assert!(!stage.judges(one, 0x1234));
     }
 }

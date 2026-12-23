@@ -475,6 +475,9 @@ fn a_write_whose_verdict_was_lost_is_known_as_ours_by_the_next_reading() {
         if held == base || ended != Err("button_settings_result_unknown".to_string()) {
             continue;
         }
+        stack.strike_at(Fault::ButtonGoes, 0);
+        assert!(stack.write(&wanted, base, WHOLE).is_err(), "the button is away");
+        stack.heal();
         stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
         assert_eq!(stack.outcome(READ), Ok(()));
         wait_until(|| stack.copy().is_some_and(|copy| copy.generation == held), WAIT);
