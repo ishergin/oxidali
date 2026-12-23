@@ -249,6 +249,9 @@ impl Runner {
     }
 
     fn keep(&mut self, kept: impl Fn(&Run) -> bool) {
+        if self.runs.iter().flatten().all(&kept) {
+            return;
+        }
         let mut runs = [None; RUNS];
         for (slot, run) in runs.iter_mut().zip(self.runs.into_iter().flatten().filter(kept)) {
             *slot = Some(run);
