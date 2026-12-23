@@ -212,7 +212,8 @@ pub fn next_signal_within(
         match signals.recv_timeout(remaining) {
             Ok(BusFrame::Event(envelope)) => match &envelope.payload {
                 BusEventPayload::OperationWorkerSignalEvent(body)
-                    if body.workflow_correlation_id == correlation_id =>
+                    if body.workflow_correlation_id == correlation_id
+                        && envelope.meta.target_adapter_id == BusId::default().0 =>
                 {
                     return Some(body.clone())
                 }

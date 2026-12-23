@@ -54,14 +54,14 @@ fn follow_button(
     }
 }
 
-fn settle_key_save(store: &RegistryStore, publisher: &BusPublisher, corr: u64, saved: &Dali103KeySavedEvent) {
+fn settle_key_save(store: &RegistryStore, (publisher, bus_id): (&BusPublisher, BusId), corr: u64, saved: &Dali103KeySavedEvent) {
     let settled = store.settle_key_action(corr);
     if let Ok(Some(device)) = settled {
         publish_key_actions_changed(publisher, corr, device);
     }
     if saved.closes_the_operation {
         let lost = settled.err().map(|_dropped| (ErrorCode::Conflict, SAVE_DROPPED));
-        publish_key_save_ending(publisher, corr, u16::from(saved.key.registry_adapter_id), lost);
+        publish_key_save_ending(publisher, corr, bus_id, lost);
     }
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn apply_event_frame(
     };
     let corr = ev.meta.correlation_id;
 
-    dispatch_registry_event(&ev.payload, publisher, corr, store, counters);
+    dispatch_registry_event(&ev.payload, publisher, bus_id, corr, store, counters);
 }
 
 dali2rust_contracts::dispatch_bus_events! {
@@ -110,6 +110,7 @@ dali2rust_contracts::dispatch_bus_events! {
     fn dispatch_registry_event(
         payload: &BusEventPayload,
         publisher: &BusPublisher,
+        bus_id: BusId,
         corr: u64,
         store: &RegistryStore,
         counters: &RegistryEventsCounters,
@@ -313,7 +314,7 @@ dali2rust_contracts::dispatch_bus_events! {
         let key = (body.registry_adapter_id, body.short_address);
         follow_button(store, publisher, corr, key, Relisted::ByTheScan, || store.reset_button(key));
     },
-    Dali103KeySavedEvent(saved) => settle_key_save(store, publisher, corr, saved),
+    Dali103KeySavedEvent(saved) => settle_key_save(store, (publisher, bus_id), corr, saved),
     OperationWorkerSignalEvent(body) => {
         if body.signal == OperationWorkerSignal::WorkerFailed {
             store.drop_key_save(body.workflow_correlation_id);

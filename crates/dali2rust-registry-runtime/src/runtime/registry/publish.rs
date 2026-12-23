@@ -184,13 +184,13 @@ fn worker_signal(
 pub(crate) fn publish_key_save_ending(
     publisher: &BusPublisher,
     workflow_correlation_id: u64,
-    bus_id: u16,
+    bus_id: dali2rust_bus::BusId,
     error: Option<(ErrorCode, &str)>,
 ) {
     dali2rust_bus::publish_required(
         publisher,
         BusChannel::Events,
-        worker_signal(workflow_correlation_id, bus_id, error),
+        worker_signal(workflow_correlation_id, bus_id.0, error),
         &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
         dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
         "registry-key-save-ending",
