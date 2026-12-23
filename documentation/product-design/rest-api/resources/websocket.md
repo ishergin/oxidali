@@ -30,7 +30,7 @@ WebSocket — третья JSON-граница рядом с REST и MQTT. По�
 | Канал | Что приходит |
 |---|---|
 | `adapters`, `physical_devices`, `virtual_lamps`, `groups`, `scenes` | Триггеры изменения ресурсов; `virtual_lamps` и `physical_devices` дополнительно получают полное новое состояние света. |
-| `operations` | Переходы статусов операций, без их итогов ([payloads](websocket-payloads.md)). |
+| `operations` | Переходы статусов операций, без их итогов, и ход обновления кнопок ([payloads](websocket-payloads.md)). |
 | `stats` | Снимок `/api/v1/stats` каждые 5 с. |
 | `diagnostics` | Снимок `/api/v1/diagnostics` каждые 2 с. |
 | `health` | Снимок `/api/v1/health` каждые 2 с: живость, версия, роль и quiescent mode другого контроллера. |

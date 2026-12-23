@@ -28,9 +28,10 @@
 | [`rules-engine`](rules-engine/README.md) ([язык](rules-engine/operations.md)) | `dali2rust-rules-model`, `-lang`, `-runtime` | Локальная автоматика: события → действия |
 | [`redundancy`](redundancy/README.md) | `dali2rust-redundancy-runtime` | Пара контроллеров на одном сегменте: арбитраж, лиза, репликация |
 | Обновление прошивки | `dali2rust-ota-runtime` | Загрузка образа по сети в неактивный слот ([`ADR-024`](../../architecture/decisions/ADR-024-ota-over-ethernet.md), [REST](../rest-api/resources/firmware.md)) |
+| Обновление кнопок DB4B | `dali2rust-button-update-runtime` | Пакет прошивки, его передача по DALI и испытание ([`firmware-update`](dali-button/firmware-update.md)) |
 | [`cluster`](cluster/README.md) | `dali2rust-cluster-runtime` | Несколько контроллеров одного сегмента Ethernet как одна система: каналы и сцены кластера, лампы и входы соседей, передача правки узлу записи |
 | [`dali-proxy`](dali-proxy/README.md) | — | Запланирован (`I7`) |
-| [`dali-button`](dali-button/README.md) ([действия клавиш](dali-button/key-actions.md), [сценарии](dali-button/use-cases.md)) | без своего крейта (`dev103_button` в `DaliWorker`, `db4b` в `dali2rust-domain`) | Узнавание кнопки DB4B; запланированы (`R18`) связь с ней, её настройки в банке памяти, запасные действия, обновление по шине |
+| [`dali-button`](dali-button/README.md) ([действия клавиш](dali-button/key-actions.md), [обновление](dali-button/firmware-update.md), [сценарии](dali-button/use-cases.md)) | без своего крейта (`dev103_button` в `DaliWorker`, `db4b` в `dali2rust-domain`) | Узнавание кнопки DB4B, связь с ней, её настройки в банке памяти, действия клавиш с контроллером и без него, замена, обновление по шине |
 
 `dali2rust-adapters` модулем не является: он только подписывает воркеров на шину,
 спавнит их и связывает порты

@@ -21,6 +21,7 @@ export interface Route {
     | 'stats'
     | 'diagnostics'
     | 'firmware'
+    | 'button-firmware'
     | 'settings-poller'
     | 'settings-display'
     | 'settings-dali'
@@ -58,6 +59,7 @@ const ROUTES: { re: RegExp; name: Route['name']; keys: string[] }[] = [
   { re: /^\/stats$/, name: 'stats', keys: [] },
   { re: /^\/diagnostics$/, name: 'diagnostics', keys: [] },
   { re: /^\/firmware$/, name: 'firmware', keys: [] },
+  { re: /^\/button-firmware$/, name: 'button-firmware', keys: [] },
   { re: /^\/settings\/poller$/, name: 'settings-poller', keys: [] },
   { re: /^\/settings\/display$/, name: 'settings-display', keys: [] },
   { re: /^\/settings\/dali$/, name: 'settings-dali', keys: [] },

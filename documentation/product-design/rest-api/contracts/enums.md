@@ -73,6 +73,7 @@ REST знает три значения: `dt6_led`, `dt8_color`, `unknown`; лю
 | `ha_discovery_publish` | повторная публикация HA discovery |
 | `commissioning_identify`, `commissioning_address_change`, `commissioning_replace_device` | commissioning control gear; identify и commissioning Part 103 используют те же типы |
 | `firmware_update` | обновление прошивки; заканчивается перезагрузкой |
+| `button_firmware_update` | обновление прошивки кнопок DB4B по шине, вместе с получасовым испытанием; единственный тип, который можно отменить |
 | `policy_apply` | запись политик отказоустойчивости в приборы |
 | `cluster_lamps` | состав ламп каналов этого узла: взятие свободной группы и запись членства ([`../resources/cluster-channel-lamps.md`](../resources/cluster-channel-lamps.md)) |
 | `cluster_relay` | запись части или записи кластера, переданная её узлу; исход — `result.outcome` ([`../resources/cluster-relay.md`](../resources/cluster-relay.md)) |

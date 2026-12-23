@@ -148,6 +148,12 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   slot re-addresses every slice behind it. The device-bank authority below depends on
   this — a moved bank would load whatever envelope lies at its new offset — so a test
   pins the installed offsets.
+- The last 128 KiB of `storage` are not slices: they hold one firmware package for the
+  buttons and the journal of its update (`dali2rust-bsp::partition_tail`,
+  `dali2rust-button-update-runtime`). The region counts from the end of the partition and
+  opens only if the slices end before it, which a test checks against `partitions-p4.csv`
+  and the start against the partition found. Its header is written after the data, so a
+  torn upload leaves no package, and it is not part of a configuration export.
 - Physical devices are stored in banks of four short addresses, and a bank that loads is
   authoritative for its addresses even when it is empty. The registry never writes the
   legacy whole-adapter slot; a configuration import or a redundancy pull can, and the

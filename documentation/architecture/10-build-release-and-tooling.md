@@ -135,7 +135,7 @@ abort the boot where no `cargo check` sees it. Experiments layer on top
 | `nvs` | `0x9000` | 64 KB | never initialised ([08](08-dali-phy-and-transport.md)) |
 | `otadata` | `0x1A000` | 8 KB | below 16 MB, or the bootloader ignores it |
 | `ota_0`, `ota_1` | `0x20000`, `0x620000` | 6 MB each | below 16 MB, or an update started from the slot faults; empty `otadata` boots `ota_0` |
-| `storage` | `0xC20000` | 4 MB | persistence slices; never moves (that orphans every virtual-lamp binding) |
+| `storage` | `0xC20000` | 4 MB | persistence slices and, in the last 128 KiB, the buttons' firmware package ([06](06-registry-and-persistence.md)); never moves (that orphans every virtual-lamp binding) |
 
 There is no `phy_init`: the board has no radio, and ESP-IDF 5.5.3 registers its PHY
 component without sources on the ESP32-P4 (`components/esp_phy/CMakeLists.txt`), so nothing

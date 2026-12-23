@@ -367,7 +367,7 @@ CONFIGURATION …` парой, чтение байта обратно. Перв�
 | `empty_patch` | 400 | Тело без полей |
 | `not_a_key` | 404 | Инстанс не кнопка ([§`…/keys`](#keys--действия-клавиш)) |
 | `button_record_full` | 422 | Своя часть клавиши не поместилась в запись кнопки |
-| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`); `application-controller` и `manual-config` устройства на адрес резервного пира (`redundancy_peer`) |
+| `conflict` | 409 | `commission`, `identify` или `application-controller`, пока на адаптере идёт commissioning (`commissioning_active`) или обновление кнопок (`button_update_active`); `scan`, `button/replace` и `button/factory-reset` — пока идёт обновление кнопок; `application-controller` и `manual-config` устройства на адрес резервного пира (`redundancy_peer`) |
 | `missing_enabled` | 400 | `application-controller` без поля `enabled` |
 | `invalid_value`, `invalid_timer_range`, `invalid_feedback_colour`, `feedback_not_supported`, `feedback_unverifiable` | 422 | См. выше |
 

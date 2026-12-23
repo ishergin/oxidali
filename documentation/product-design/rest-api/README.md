@@ -61,7 +61,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Input devices](resources/input-devices.md) | `/adapters/{id}/input-devices/…` |
 | [Key actions](resources/input-device-keys.md) | `/adapters/{id}/input-devices/{short}/keys/…` |
 | [Rules](resources/rules.md) | `/rules`, `/rules/parse`, `/rules/{name}[/run]` |
-| [Operations](resources/operations.md) | `/operations[/{id}]` |
+| [Operations](resources/operations.md) | `/operations[/{id}[/cancel]]` |
 | [Settings — Poller](resources/settings-poller.md) | `/settings/poller` |
 | [Settings — DALI](resources/settings-dali.md) | `/settings/dali` |
 | [Settings — Display](resources/settings-display.md) | `/settings/display` |
@@ -75,6 +75,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Policies](resources/policies.md) | `/policies[/apply]` |
 | [Config transfer](resources/config-transfer.md) | `/config/slices[/{slice}]` |
 | [Firmware](resources/firmware.md) | `/firmware`, `/firmware/updates` |
+| [Button firmware](resources/button-firmware.md) | `/button-firmware[/buttons\|/updates]`, `/button-firmware/package[/parts/{part}]` |
 | [Stats](resources/stats.md) | `/stats` |
 | [Stats — causes](resources/stats-causes.md) | `/stats/causes` |
 | [Diagnostics](resources/diagnostics.md) | `/diagnostics` |

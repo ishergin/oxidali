@@ -47,6 +47,7 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-rules-runtime` | Rules document store and worker, its persistence, the engine |
 | `dali2rust-redundancy-runtime` | Controller redundancy: arbitration lease, supervisor, arbitration and replication workers ([ADR-018](decisions/ADR-018-controller-redundancy.md)) |
 | `dali2rust-ota-runtime` | Firmware update over the network ([ADR-024](decisions/ADR-024-ota-over-ethernet.md)) |
+| `dali2rust-button-update-runtime` | Firmware of the DB4B buttons: the package in the tail of `storage`, the journal of an update and the worker that carries it over DALI ([resource](../product-design/rest-api/resources/button-firmware.md)) |
 | `dali2rust-cluster-runtime` | The cluster's datagram frames, their codec, the per-sender duplicate window, presence (pulse, hello and the table of heard boards), the caches of other nodes' records, lamps and inputs, the sender and receiver workers and the relay ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md)) |
 | `dali2rust-bsp` | Board support: thread spawner, stack classes, task registry, PSRAM box, heap stats, slice-store flash binding |
 | `dali2rust-test-support` | Shared host-side test helpers and port doubles |

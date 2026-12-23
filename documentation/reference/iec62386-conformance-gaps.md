@@ -158,14 +158,17 @@ design counts from hydration.
 DiiA 351's bank 201 is omitted by decision, since 103:2014 §9.10.9 reserves banks
 200–255. DALI-2 certification is out of reach until the rest is built.
 
-### 8.1 Part 105 — firmware transfer — `GAP`
+### 8.1 Part 105 — firmware transfer — `MINOR`
 
-The wire is built: 32-bit frames in every layer, the commands to control devices, and
-their execution block by block ([dali-worker](../product-design/runtime-modules/dali-worker/README.md)). Not built:
-storage for a package and the operation that sends one, so nothing in the product starts a
-transfer; the read-back of a block and any command to control gear, which no installed
-device needs; and the controller as a receiver of firmware over DALI, which updates over
-the network instead.
+The controller sends firmware to control devices: 32-bit frames in every layer, one
+command per step and per block
+([dali-worker](../product-design/runtime-modules/dali-worker/README.md)), and an update of
+several DB4B buttons at once
+([resource](../product-design/rest-api/resources/button-firmware.md)). Not built: quiescent
+mode for the time of a transfer, which the standard recommends and the product leaves off so
+that keys keep working; the read-back of a block and any command to control gear, which no
+installed device needs; and the controller as a receiver of firmware over DALI, which
+updates over the network instead.
 
 ## 9. Parts not implemented
 

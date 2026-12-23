@@ -52,6 +52,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When the parts of firmware "2.0" of 250 pages are uploaded backwards and twice with a damaged byte
     And the uploaded parts are declared a package
     Then the response status should be 422
+    And the JSON error should be "package_block"
     And the JSON pointer "/package" at "/api/v1/button-firmware" should eventually be null
     When the parts of firmware "2.0" of 250 pages are uploaded backwards and twice
     And the uploaded parts are declared a package
