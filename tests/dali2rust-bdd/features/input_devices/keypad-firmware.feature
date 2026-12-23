@@ -340,3 +340,121 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
     Then the WebSocket client sees the update "sending" and then "trying"
     And the last such frame is the answer of "/api/v1/button-firmware" word for word
+
+  @id:KEYPAD-122
+  Scenario: A button that acts itself is updated without ever sending an event and stays as it was
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 5 toggles group 3
+    And key 1 of button 5 uses event scheme 2
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    When firmware "2.0" of 250 pages is uploaded for the buttons
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And a person holds key 1 of button 5 for 200 ms during the transfer
+    Then lamps 20 and 21 on this bus turn on
+    And the update of the buttons is eventually "trying"
+    And the buttons of the update stand as "5 trying"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated"
+    And the operation of the update eventually is "succeeded"
+    And button 5 on this bus runs firmware "2.0"
+    And no button on this bus ever sent an input event
+    And the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 00"
+    And lamps 20 and 21 on this bus turn off
+
+  @id:KEYPAD-123
+  Scenario: A key saved while its button takes a new firmware works at once and outlives the update
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    Then the transfer waits at its page
+    When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    When the held transfer goes on
+    Then the last operation eventually succeeds within the full-segment budget
+    And the update of the buttons is eventually "trying"
+    And the settings of the button were written before the last page of the transfer
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And lamps 20 and 21 on this bus turn on
+    And the controller under test sent the lamp command "86 C8" exactly once
+
+  @id:KEYPAD-124
+  Scenario: An update asked for behind a key save and a factory reset comes after both
+    Given a DALI bus with buttons at addresses "5, 6"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 6 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/6/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/6/button/settings" should eventually be "autonomous"
+    When firmware "2.0" of 12 pages is uploaded for the buttons
+    And I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 202
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/6/button/factory-reset"
+    Then the response status should be 202
+    When I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 202
+    And the update of the buttons is eventually "trying"
+    And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
+    And the JSON pointer "/events_ready" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "true"
+    And the JSON pointer "/without_controller/action" at "/api/v1/adapters/0/input-devices/6/keys/0/short_press" should eventually be null
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated, 6 updated"
+    When a person holds key 1 of button 6 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And lamps 20 and 21 on this bus turn on
+
+  @id:KEYPAD-125
+  Scenario: An update asked for behind a replacement reaches the new button at the address it took
+    Given a DALI bus with buttons at addresses "0"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/0/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/0/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When the button at address 0 burns out
+    And a new button without an address is wired to this bus
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/commission"
+    Then the last operation eventually succeeds within the full-segment budget
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/1/button" should eventually be "DB4BB76875C50EF7"
+    When firmware "2.0" of 12 pages is uploaded for the buttons
+    And I POST JSON {"new_short_address":1} to "/api/v1/adapters/0/input-devices/0/button/replace"
+    Then the response status should be 202
+    When I POST JSON {"adapter_id":0,"short_addresses":[0]} to "/api/v1/button-firmware/updates"
+    Then the response status should be 202
+    And the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/0/button" should eventually be "DB4BB76875C50EF7"
+    And the update of the buttons is eventually "trying"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "0 updated"
+    And the operation of the update eventually is "succeeded"

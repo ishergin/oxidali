@@ -77,4 +77,5 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 | `409 conflict` | `no_package`; `update_in_progress` или `button_update_active` — обновление уже идёт; `commissioning_active`, `discovery_active` |
 
 Пока обновление не кончилось, скан, discovery, адресация, опознание, замена и сброс кнопки на
-этом адаптере отвечают `409 conflict` с `button_update_active`.
+этом адаптере отвечают `409 conflict` с `button_update_active`. Клавиши и настройки кнопки
+пишутся и во время обновления.

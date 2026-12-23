@@ -20,7 +20,13 @@ const DAMAGED_AT: usize = 5_000;
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(60);
 const HALF_AN_HOUR: Duration = Duration::from_secs(30 * 60);
 const FIRMWARE_VERSION_AT: u8 = 0x09;
+const FORWARD_24: u8 = 24;
 const FORWARD_32: u8 = 32;
+// IEC 62386-103 Table 22
+const WRITE_MEMORY: u32 = 0xC120;
+// IEC 62386-103 Table 3, Table 7
+const COMMAND_FRAME: u32 = 1 << 16;
+const POWER_NOTIFICATION: u32 = 0xFE_E000;
 // IEC 62386-105 Table 6
 const BEGIN_BLOCK: u32 = 0xCB;
 const BLOCK_NUMBER: u32 = 0x00FF_FFFF;
@@ -79,7 +85,7 @@ fn page_starts(wire: &ButtonWire) -> Vec<u32> {
     own_update_frames(wire).filter(|data| data >> 24 == BEGIN_BLOCK).map(|data| data & BLOCK_NUMBER).collect()
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
 #[when(regex = r#"^firmware "(\d+)\.(\d+)" of (\d+) pages is uploaded for the buttons$"#)]
 async fn good_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
     upload(world, &package((major, minor), pages, true));
@@ -122,19 +128,19 @@ async fn declared(world: &mut DaliWorld) {
     declare(world, &bytes);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
 #[when(regex = r"^the transfer is held at page (\d+)$")]
 async fn hold_transfer(world: &mut DaliWorld, page: u32) {
     world.button_storage.hold_at_page(page);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
 #[then("the transfer waits at its page")]
 async fn transfer_waits(world: &mut DaliWorld) {
     assert!(try_wait_until(|| world.button_storage.holds(), UPDATE_TIMEOUT), "{}", update(world));
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
 #[when("the held transfer goes on")]
 async fn transfer_goes_on(world: &mut DaliWorld) {
     world.button_storage.release();
@@ -199,7 +205,7 @@ async fn bus_loses_power(world: &mut DaliWorld, seconds: u64) {
     wire(world).rig.bus.set_power(true);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-110 KEYPAD-111 KEYPAD-116 KEYPAD-118
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-110 KEYPAD-111 KEYPAD-116 KEYPAD-118 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
 #[when("half an hour passes on this bus")]
 async fn half_an_hour(world: &mut DaliWorld) {
     let mut wire = wire(world);
@@ -207,19 +213,19 @@ async fn half_an_hour(world: &mut DaliWorld) {
     world.button_storage.clock.skip(HALF_AN_HOUR);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120
+// KEYPAD-104 KEYPAD-105 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
 #[then(regex = r#"^the update of the buttons is eventually "([a-z]+)"$"#)]
 async fn update_reaches(world: &mut DaliWorld, phase: String) {
     reaches(world, &phase, |update| update["phase"] == phase.as_str());
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
 #[then(regex = r#"^the buttons of the update stand as "([^"]+)"$"#)]
 async fn buttons_stand(world: &mut DaliWorld, expected: String) {
     reaches(world, &expected, |update| stand(update) == expected);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-125
 #[then(regex = r#"^the operation of the update eventually is "([a-z]+)"$"#)]
 async fn operation_reaches(world: &mut DaliWorld, status: String) {
     let path = operation_path(world);
@@ -245,7 +251,7 @@ async fn cancel_last(world: &mut DaliWorld) {
     world.send_http_request("POST", &format!("/api/v1/operations/{last}/cancel"), Some(b"{}"), "application/json");
 }
 
-// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117
+// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-122
 #[then(regex = r#"^button (\d+) on this bus runs firmware "(\d+)\.(\d+)"$"#)]
 async fn button_runs(world: &mut DaliWorld, address: u8, major: u8, minor: u8) {
     let version = wire(world).rig.bus.read_bank(address, 0, FIRMWARE_VERSION_AT, 2);
@@ -260,7 +266,7 @@ async fn pages_went_once(world: &mut DaliWorld, first: u32, last: u32) {
     assert_eq!(repeated, Vec::<u32>::new(), "{starts:?}");
 }
 
-// KEYPAD-119
+// KEYPAD-119 KEYPAD-122
 #[when(regex = r"^a person holds key (\d) of button (\d+) for (\d+) ms during the transfer$")]
 async fn person_holds_during_transfer(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
     reaches(world, "some pages went", |update| update["percent"].as_u64() > Some(0));
@@ -275,15 +281,29 @@ async fn person_holds_during_transfer(world: &mut DaliWorld, key: u8, address: u
     pass(world, SECOND);
 }
 
+fn last_own(wire: &ButtonWire, wanted: impl Fn((u32, u8)) -> bool) -> usize {
+    let mut heard = wire.rig.bus.heard.iter();
+    heard.rposition(|heard| heard.frame.is_some_and(&wanted)).expect("such a frame")
+}
+
+fn last_page(wire: &ButtonWire) -> usize {
+    last_own(wire, |(data, bits)| bits == FORWARD_32 && data >> 24 == BEGIN_BLOCK)
+}
+
 // KEYPAD-119
 #[then("the lamps turned on before the last page of the transfer")]
 async fn lamps_before_the_end(world: &mut DaliWorld) {
     let wire = wire(world);
-    let heard = &wire.rig.bus.heard;
-    let own = |wanted: &dyn Fn((u32, u8)) -> bool| heard.iter().rposition(|heard| heard.frame.is_some_and(wanted));
-    let lamps = own(&|frame| frame == LAMP_ON).expect("the lamp command");
-    let last_page = own(&|(data, bits)| bits == FORWARD_32 && data >> 24 == BEGIN_BLOCK).expect("a page");
-    assert!(lamps < last_page, "{lamps} of {last_page}");
+    let (lamps, page) = (last_own(&wire, |frame| frame == LAMP_ON), last_page(&wire));
+    assert!(lamps < page, "{lamps} of {page}");
+}
+
+// KEYPAD-123
+#[then("the settings of the button were written before the last page of the transfer")]
+async fn settings_before_the_end(world: &mut DaliWorld) {
+    let wire = wire(world);
+    let (written, page) = (last_own(&wire, |(data, bits)| bits == FORWARD_24 && data >> 8 == WRITE_MEMORY), last_page(&wire));
+    assert!(written < page, "{written} of {page}");
 }
 
 // KEYPAD-121
@@ -302,4 +322,14 @@ async fn mirrored(world: &mut DaliWorld, first: String, then: String) {
 async fn same_as_rest(world: &mut DaliWorld, path: String) {
     let answer = fetch_json(world.server_port(), &path).expect("the resource");
     assert_eq!(world.remembered_json.take(), Some(answer));
+}
+
+// KEYPAD-122
+#[then("no button on this bus ever sent an input event")]
+async fn no_input_event(world: &mut DaliWorld) {
+    let wire = wire(world);
+    let of_a_button = wire.rig.bus.heard.iter().filter(|heard| heard.speakers.iter().any(|speaker| matches!(speaker, Speaker::Button(_))));
+    let is_event = |&(data, bits): &(u32, u8)| bits == FORWARD_24 && data & COMMAND_FRAME == 0 && data & POWER_NOTIFICATION != POWER_NOTIFICATION;
+    let events: Vec<_> = of_a_button.filter_map(|heard| heard.frame).filter(is_event).collect();
+    assert!(events.is_empty(), "{events:06x?}");
 }
