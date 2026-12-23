@@ -25,14 +25,18 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 
 - `package` — `null` или `version`, `image_bytes`, `gtin`, `hardware_from`, `hardware_to`.
 - `update` — `null` или последнее обновление, в том числе законченное: `operation_id`,
-  `adapter_id`, `version`, `phase`, `percent`, `seconds_left` (`null` вне передачи) и
-  `participants`. Переживает перезагрузку контроллера.
+  `adapter_id`, `version`, `phase`, `percent`, `seconds_left` и `participants`. Есть с приёма
+  команды, раньше первого кадра в шину, и переживает перезагрузку контроллера.
+  - `percent` — доля отправленных блоков. Пока контроллер ждёт только молчащую кнопку, она
+    стоит; у конченного обновления остаётся та, на которой передача кончилась.
+  - `seconds_left` — `null`, пока темп не измерен и пока никто не принимает.
   - `phase`: `sending` → `trying` → `completed`; либо `cancelled`, `interrupted` (контроллер
     отдал шину, или пакет не пережил перезагрузку).
   - `participants` — `short_address`, `from_version` и `state`: `waiting`, `receiving`,
     `left_the_transfer`, `not_answering`, `restarting`, `trying`, а в конце `updated`,
     `went_back`, `no_answer`, `refused` (не принимает этот образ), `incomplete` (после всех
-    проходов образ не полон), `cancelled` или `interrupted`.
+    проходов образ не полон), `cancelled`, `interrupted` (осталась на прежней прошивке) или
+    `verdict_unknown` (перешла на новую, а подтвердила ли её, контроллер не прочёл).
 
 ## `GET /button-firmware/buttons`
 
@@ -45,11 +49,13 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 Пакет — блоки IEC 62386-105 подряд, без разделителей. Он режется на части по 16 КиБ, все
 кроме последней полные; `{part}` считается с нуля. Порядок и повторы не важны, последняя
 запись части побеждает. Тело части — байты. `POST package` несёт `size_bytes` и `crc32` всего
-пакета (CRC-32 как у zlib). Части живут в памяти до него и перезагрузки не переживают.
+пакета (CRC-32 как у zlib). Части живут в памяти до него и перезагрузки не переживают;
+забываются и через десять минут после последней, и с отказом `422` на `POST package`, и с
+началом обновления.
 
 | Ошибка | Когда |
 |---|---|
-| `409 conflict`, `parts_missing` | какой-то части нет или она короче, чем нужно этому размеру |
+| `409 conflict`, `parts_missing` | какой-то части нет, её длина не та, что нужна этому `size_bytes`, части уже забыты, или сам размер вне пределов |
 | `409 conflict`, `update_in_progress` | идёт обновление: пакет занят |
 | `422 no_such_part`, `422 part_length` | номер или размер части вне пределов |
 | `422 package_checksum` | `crc32` не сошёлся |
@@ -68,7 +74,7 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 | `422 invalid_value` | список пуст или адрес больше 63 |
 | `404 button_not_found` | по адресу нет узнанной кнопки DB4B |
 | `422` с кодом из `obstacle` | пакет этой кнопке не подходит; `message` называет кнопку |
-| `409 conflict` | `no_package`, `update_in_progress`, `commissioning_active`, `discovery_active` |
+| `409 conflict` | `no_package`; `update_in_progress` или `button_update_active` — обновление уже идёт; `commissioning_active`, `discovery_active` |
 
 Пока обновление не кончилось, скан, discovery, адресация, опознание, замена и сброс кнопки на
 этом адаптере отвечают `409 conflict` с `button_update_active`.
