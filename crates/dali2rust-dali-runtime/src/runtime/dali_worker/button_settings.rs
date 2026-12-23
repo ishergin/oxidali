@@ -15,7 +15,7 @@ use super::dev103::publish_verdict;
 use super::event_setup::{set_up_events, EVENTS_NOT_SET_UP};
 use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
 use crate::runtime::executor::dev103_button_settings::{
-    read_button_settings, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
+    read_button_settings, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
 };
 
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
@@ -144,6 +144,30 @@ impl ButtonJob<'_> {
     ) -> Result<Recorded, SemanticDaliError> {
         let staged = self.env.settings_stage.take(self.correlation_id);
         let wanted = &staged.ok_or(SemanticDaliError::Conflict(RECORD_INCOMPLETE))?;
+        self.write_over(controller, base_generation, wanted)
+    }
+
+    #[inline(never)]
+    pub(super) fn put(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        wanted: &Settings,
+    ) -> Result<bool, SemanticDaliError> {
+        if !self.is_the_known_button(controller)? {
+            self.identify_again(controller)?;
+            return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
+        }
+        let base_generation = settings_generation(controller, self.short_address)?;
+        let recorded = self.write_over(controller, base_generation, wanted)?;
+        if recorded.locked { Ok(recorded.told) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+    }
+
+    fn write_over(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        base_generation: u16,
+        wanted: &Settings,
+    ) -> Result<Recorded, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write)?;

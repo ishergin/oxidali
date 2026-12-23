@@ -8,7 +8,8 @@ use dali2rust_bsp::unix_clock::unix_wall_clock_millis;
 use dali2rust_contracts::msg::fixed_text_64;
 use dali2rust_domain::dali::banks::IdentityRead;
 use dali2rust_domain::dali::db4b::ButtonSerial;
-use dali2rust_domain::registry::{ButtonSettingsCopy, HaInputInstanceView, RegistryReadPort};
+use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
+use dali2rust_domain::registry::{ButtonSettingsCopy, HaInputInstanceView, InputInstanceCopy, RegistryReadPort};
 use dali2rust_platform::arbitration::AnswerInputs;
 
 use super::adapters::AdapterRow;
@@ -858,6 +859,24 @@ impl RegistryReadPort for RegistryStore {
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool {
         let inner = self.read_inner();
         inner.input_devices.get(&(adapter_id, short_address)).is_some_and(|device| device.reports_events_of(instances))
+    }
+
+    fn known_input_short_addresses(&self, adapter_id: u8) -> u64 {
+        let inner = self.read_inner();
+        let shorts = inner.input_devices.keys().filter(|key| key.0 == adapter_id).map(|key| key.1);
+        shorts.fold(0, |mask, short| mask | 1u64.checked_shl(u32::from(short)).unwrap_or(0))
+    }
+
+    fn application_controller_on(&self, adapter_id: u8, short_address: u8) -> Option<bool> {
+        let inner = self.read_inner();
+        let status = inner.input_devices.get(&(adapter_id, short_address))?.device_status?;
+        Some(status & STATUS_APPLICATION_ACTIVE != 0)
+    }
+
+    fn input_instance_copy(&self, from: (u8, u8), to_short: u8, instance_number: u8) -> Option<InputInstanceCopy> {
+        let inner = self.read_inner();
+        let held = inner.input_devices.get(&from)?.instances.iter().find(|held| held.instance_number == instance_number)?;
+        Some(super::buttons::copy_for(held, from.0, to_short))
     }
 
     fn physical_device_identity(&self, adapter_id: u8, short_address: u8) -> IdentityRead {

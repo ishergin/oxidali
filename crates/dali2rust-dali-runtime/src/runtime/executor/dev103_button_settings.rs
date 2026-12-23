@@ -48,6 +48,13 @@ pub fn read_button_settings(
     Err(SemanticDaliError::Conflict(RECORD_IN_CHANGE))
 }
 
+pub fn settings_generation(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+) -> Result<u16, SemanticDaliError> {
+    header(controller, BankHolder::Device(Device103Address::Short(short_address))).map(|header| header.generation)
+}
+
 fn is_copy_of(known: &ButtonSettingsCopy, header: &SettingsHeader) -> bool {
     (known.generation, known.checksum()) == (header.generation, header.checksum)
 }

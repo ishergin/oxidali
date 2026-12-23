@@ -40,6 +40,10 @@ fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> O
     store.settle_key_action(SAVE)
 }
 
+pub(crate) fn with_an_action(store: &RegistryStore, device: DeviceKey) {
+    assert_eq!(save(store, at(device, 1, PRESS), Some(&toggle(2))), Some(device));
+}
+
 fn widest() -> KeyAction {
     let target = KeyTarget::Lamp { adapter_id: 7, id: 63 };
     let steps = vec![KeyStep::Light { target, verb: KeyVerb::Colour([u8::MAX; 3]) }; MAX_KEY_STEPS];

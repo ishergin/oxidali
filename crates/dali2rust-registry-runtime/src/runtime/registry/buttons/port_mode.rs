@@ -11,7 +11,7 @@ pub(crate) enum Relisted {
     BySettings,
 }
 
-fn listed(mode: ButtonPortMode) -> Vec<InstanceRecord> {
+pub(super) fn listed(mode: ButtonPortMode) -> Vec<InstanceRecord> {
     let typed = |number| Some(InstanceRecord { instance_type: Some(instance_type_of(mode, number)?), ..InstanceRecord::empty(number) });
     (0..).map_while(typed).collect()
 }

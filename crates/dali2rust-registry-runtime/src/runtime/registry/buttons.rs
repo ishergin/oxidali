@@ -12,6 +12,7 @@ use super::persistence_slices::{
     PersistableControllersGroup, BUTTONS_SLICE_VERSION,
 };
 pub(crate) use self::port_mode::Relisted;
+pub(crate) use self::replace::copy_for;
 pub(crate) use self::settings::ButtonSettingsStage;
 use self::presence::{Heard, Segment};
 use super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
@@ -232,6 +233,7 @@ pub(crate) fn hydrate_buttons_inner(inner: &mut Inner, slice: &PersistableButton
 
 mod port_mode;
 mod presence;
+mod replace;
 mod settings;
 
 #[cfg(test)]

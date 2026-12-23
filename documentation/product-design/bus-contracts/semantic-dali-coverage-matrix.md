@@ -41,6 +41,7 @@
 | Поллер, HTTP | настройки кнопки DB4B | `Dali103ButtonSettingsReadCommand` |
 | HTTP | запись настроек кнопки DB4B | `Dali103ButtonSettingsStageCommand`, `Dali103ButtonSettingsWriteCommand` |
 | HTTP | действие клавиши и часть кнопки в нём | `Dali103ButtonSettingsStageCommand`, `Dali103KeySaveCommand` |
+| HTTP | замена сгоревшей кнопки DB4B, заводские настройки | `Dali103ButtonReplaceCommand`, `Dali103ButtonResetCommand` |
 | HTTP | схема событий всех инстансов устройства | `Dali103EventSetupCommand` |
 | Apply orchestrator | ячейки apply | `DaliProgramGroupMembershipCommand`, `DaliProgramSceneCommand` (`target = VirtualLamp`) |
 | Apply orchestrator | ячейки политики | `DaliWriteAttributesCommand` (`signals_operation = false`) |

@@ -17,7 +17,7 @@ pub(crate) enum ManualScope {
 }
 
 // IEC 62386-333 §9.4.2
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ManualConfigState {
     scope: ManualScope,
     capability: [u8; 3],

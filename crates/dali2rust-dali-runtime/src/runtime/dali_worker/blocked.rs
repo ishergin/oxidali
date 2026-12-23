@@ -252,6 +252,8 @@ fn is_untallied_operation(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::Dali103ButtonSettingsWriteCommand(_)
             | BusCommandPayload::Dali103EventSetupCommand(_)
             | BusCommandPayload::Dali103KeySaveCommand(_)
+            | BusCommandPayload::Dali103ButtonReplaceCommand(_)
+            | BusCommandPayload::Dali103ButtonResetCommand(_)
     )
 }
 
@@ -330,6 +332,8 @@ fn bus_unit_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::Dali103ButtonSettingsWriteCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103EventSetupCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103KeySaveCommand(cmd) => Some(cmd.key.registry_adapter_id),
+        BusCommandPayload::Dali103ButtonReplaceCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::Dali103ButtonResetCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali105FirmwareStepCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali105FirmwareBlockCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::Dali103TestFrameCommand(Dali103TestFrameCommand { registry_adapter_id, .. })

@@ -289,6 +289,14 @@ dali2rust_contracts::dispatch_bus_events! {
         let learn = || store.apply_button_settings(corr, body, now_ms).then_some(key).into_iter().collect();
         follow_button(store, publisher, corr, key, Relisted::BySettings, learn);
     },
+    Dali103ButtonReplacedEvent(body) => {
+        let [home, left] = [body.short_address, body.left_short_address].map(|short| (body.registry_adapter_id, short));
+        follow_button(store, publisher, corr, home, Relisted::ByTheScan, || store.replace_button(home, left));
+    },
+    Dali103ButtonResetEvent(body) => {
+        let key = (body.registry_adapter_id, body.short_address);
+        follow_button(store, publisher, corr, key, Relisted::ByTheScan, || store.reset_button(key));
+    },
     Dali103KeySavedEvent(_saved) => {
         if let Some(device) = store.settle_key_action(corr) {
             publish_key_actions_changed(publisher, corr, device);

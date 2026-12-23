@@ -128,3 +128,78 @@ Feature: The controller's API and the button's own firmware work together on one
     And a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
+
+  @id:KEYPAD-070
+  Scenario: A new button takes the place of a burnt one with everything it did
+    Given a DALI bus with buttons at addresses "0"
+    And button 0 has indicators fitted
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/0/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/0/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PATCH JSON {"name":"Hall"} to "/api/v1/adapters/0/input-devices/0"
+    And I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/0/keys/0/short_press"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"base_revision":0,"source":"rule \"second key\" {\n  when input(dev=0, inst=1) is short_press\n  do broadcast.off()\n}\n"} to "/api/v1/rules"
+    Then the last operation eventually succeeds
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/0/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PATCH JSON {"active_brightness":40} to "/api/v1/adapters/0/input-devices/0/instances/0/feedback" and the operation succeeds
+    And the button at address 0 burns out
+    And a new button without an address is wired to this bus
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/commission"
+    Then the last operation eventually succeeds within the full-segment budget
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/0/button" should eventually be "DB4BCA888F40C3CA"
+    And the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/1/button" should eventually be "DB4BB76875C50EF7"
+    When I POST JSON {"new_short_address":1} to "/api/v1/adapters/0/input-devices/0/button/replace"
+    Then the response status should be 202
+    And the JSON pointer "/type" should be "config_write"
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/0/button" should eventually be "DB4BB76875C50EF7"
+    And the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/0" should eventually be "Hall"
+    And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/0/keys/0/short_press" should eventually be "toggle"
+    And the JSON pointer "/instances/0/feedback/active_brightness" at "/api/v1/adapters/0/input-devices/0" should eventually be 40
+    When I send a GET request to "/api/v1/adapters/0/input-devices/1"
+    Then the response status should be 404
+    When the new button is held as button 0
+    And a person holds key 1 of button 0 for 200 ms
+    Then the bus heard from the buttons exactly "00 80 02, BF FE 3D"
+    And lamps 20 and 21 on this bus turn on
+    And the controller under test sent the lamp command "86 C8" exactly once
+    When a person holds key 2 of button 0 for 200 ms
+    Then the bus heard from the buttons exactly "00 84 02"
+    And lamps 20 and 21 on this bus turn off
+    When the controller under test hangs
+    And its promise to answer runs out
+    And a person holds key 1 of button 0 for 200 ms
+    Then the bus heard from the buttons exactly "00 80 02, BF FE 3D, BF FE 3D, 87 93, 87 91, 86 C8"
+    And lamps 20 and 21 on this bus turn on
+
+  @id:KEYPAD-071
+  Scenario: Factory settings leave a button with its address and its name and nothing to do
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PATCH JSON {"name":"Hall"} to "/api/v1/adapters/0/input-devices/5"
+    And I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/factory-reset"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/action" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be null
+    And the JSON pointer "/without_controller/action" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be null
+    And the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02"
+    When the controller under test hangs
+    And its promise to answer runs out
+    And a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02"
+

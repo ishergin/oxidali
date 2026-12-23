@@ -131,6 +131,8 @@ pub enum RouteKey {
     InputDeviceButtonGet,
     InputDeviceButtonSettingsGet,
     InputDeviceButtonSettingsRefresh,
+    InputDeviceButtonReplace,
+    InputDeviceButtonFactoryReset,
     InputDeviceButtonSettingsPut,
     InputDeviceEventSetup,
     InputDeviceKeysList,
@@ -627,6 +629,16 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/settings",
     ),
     (
+        RouteKey::InputDeviceButtonReplace,
+        HttpMethod::Post,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/replace",
+    ),
+    (
+        RouteKey::InputDeviceButtonFactoryReset,
+        HttpMethod::Post,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/factory-reset",
+    ),
+    (
         RouteKey::InputDeviceEventSetup,
         HttpMethod::Post,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/events/setup",
@@ -791,7 +803,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 149, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 151, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {

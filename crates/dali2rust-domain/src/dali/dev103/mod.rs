@@ -23,3 +23,5 @@ pub use command::{
     MANUAL_CONFIG_DEVICE_SHORT_ADDRESS, MANUAL_CONFIG_INSTANCE_103_MAX,
 };
 pub use frame::ForwardFrame24;
+
+pub const INSTANCE_STATUS_ACTIVE: u8 = 1 << 1;

@@ -37,6 +37,7 @@ const SERIAL_AT: usize = 0x0B;
 const GTIN: [u8; 6] = [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30];
 const FIRMWARE: [u8; 2] = [1, 2];
 const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
+const OTHER_SERIAL: [u8; 8] = [0xDB, 0x4B, 9, 9, 9, 9, 9, 9];
 const HARDWARE: [u8; 2] = [4, 1];
 
 const FOREIGN_LAST: u8 = 0x1F;
@@ -44,11 +45,11 @@ const GENERATION: u16 = 7;
 const LAMP_GROUP: u8 = 3;
 const LAMP_LEVEL: u8 = 200;
 
-fn identity_bank(last_bank: u8) -> Vec<Option<u8>> {
+fn identity_bank(last_bank: u8, serial: &[u8; 8]) -> Vec<Option<u8>> {
     let mut locations = vec![None; usize::from(IDENTITY_LAST) + 1];
     locations[0] = Some(IDENTITY_LAST);
     locations[LAST_BANK_AT] = Some(last_bank);
-    let identity = GTIN.iter().chain(&FIRMWARE).chain(&SERIAL).chain(&HARDWARE);
+    let identity = GTIN.iter().chain(&FIRMWARE).chain(serial).chain(&HARDWARE);
     for (location, byte) in locations[GTIN_AT..].iter_mut().zip(identity) {
         *location = Some(*byte);
     }
@@ -95,6 +96,7 @@ fn answer_device_queries(mock: &MockDaliTransport, short: u8, status: u8) {
 #[derive(Debug, Clone)]
 pub struct Keypad {
     short: u8,
+    serial: [u8; 8],
     status: u8,
     record: [u8; SETTINGS_BYTES],
     settings_last: u8,
@@ -106,6 +108,7 @@ impl Keypad {
     fn factory(short: u8) -> Self {
         Self {
             short,
+            serial: SERIAL,
             status: STATUS_APPLICATION_ACTIVE,
             record: *Settings::DEFAULT.bytes(),
             settings_last: SETTINGS_LAST,
@@ -116,7 +119,7 @@ impl Keypad {
 
     pub fn answer_on(&self, mock: &MockDaliTransport) {
         answer_device_queries(mock, self.short, self.status);
-        mock.hold_memory_bank24(self.short, IDENTITY_BANK, identity_bank(SETTINGS_BANK));
+        mock.hold_memory_bank24(self.short, IDENTITY_BANK, identity_bank(SETTINGS_BANK, &self.serial));
         match self.settled() {
             Some(settings) => mock.hold_button_settings24(self.short, ButtonMemory::new(settings, self.generation)),
             None => mock.hold_memory_bank24(self.short, SETTINGS_BANK, settings_bank(self)),
@@ -139,10 +142,16 @@ fn put_on_the_bus(world: &mut DaliWorld, keypad: Keypad) {
     world.keypads.push(keypad);
 }
 
-// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042 RED-043 RED-045 RED-046 RED-048 RED-049 RED-050 RED-051 RED-052 KEYPAD-052 KEYPAD-054 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068
+// KEYPAD-001 KEYPAD-002 KEYPAD-003 KEYPAD-004 KEYPAD-010 KEYPAD-011 KEYPAD-012 KEYPAD-013 KEYPAD-014 KEYPAD-016 KEYPAD-017 KEYPAD-018 KEYPAD-019 KEYPAD-020 RED-039 RED-040 RED-041 RED-042 KEYPAD-021 KEYPAD-022 KEYPAD-023 KEYPAD-024 KEYPAD-025 KEYPAD-031 KEYPAD-032 KEYPAD-035 KEYPAD-036 KEYPAD-037 KEYPAD-038 KEYPAD-039 KEYPAD-040 KEYPAD-041 KEYPAD-042 RED-043 RED-045 RED-046 RED-048 RED-049 RED-050 RED-051 RED-052 KEYPAD-052 KEYPAD-054 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068 KEYPAD-072 KEYPAD-073 KEYPAD-074 KEYPAD-075 KEYPAD-076
 #[given(regex = r"^a DB4B button answers at control-device address (\d+)$")]
 async fn given_button(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad::factory(short));
+}
+
+// KEYPAD-072 KEYPAD-074
+#[given(regex = r"^a DB4B button with another serial number answers at control-device address (\d+)$")]
+async fn given_other_button(world: &mut DaliWorld, short: u8) {
+    put_on_the_bus(world, Keypad { serial: OTHER_SERIAL, ..Keypad::factory(short) });
 }
 
 fn toggle_a_lamp_group(mode: PortMode) -> [u8; SETTINGS_BYTES] {
@@ -226,7 +235,7 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
-// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040 KEYPAD-050 KEYPAD-051 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-069
+// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040 KEYPAD-050 KEYPAD-051 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-069 KEYPAD-073 KEYPAD-075 KEYPAD-076
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     put_a_panel_on_the_bus(world, short);
@@ -235,7 +244,7 @@ async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
 pub(crate) fn put_a_panel_on_the_bus(world: &DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
     answer_device_queries(&mock, short, STATUS_CLEAR);
-    let mut identity = identity_bank(IDENTITY_BANK);
+    let mut identity = identity_bank(IDENTITY_BANK, &SERIAL);
     identity[SERIAL_AT] = Some(short);
     mock.hold_memory_bank24(short, IDENTITY_BANK, identity);
 }

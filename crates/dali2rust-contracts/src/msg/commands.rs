@@ -1616,6 +1616,26 @@ declare_bus_payloads! {
         base_generation: Some(u16::MAX),
         opens: u8::MAX,
     };
+
+    pub struct Dali103ButtonReplaceCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = Dali103ButtonReplaceCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
+
+    pub struct Dali103ButtonResetCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonResetCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

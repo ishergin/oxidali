@@ -5,7 +5,7 @@ use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, LightSetpo
 use crate::dali::banks::luminaire_write::Bank1Layout;
 use crate::dali::banks::IdentityRead;
 
-use super::buttons::ButtonSettingsCopy;
+use super::buttons::{ButtonSettingsCopy, InputInstanceCopy};
 use crate::dali::db4b::ButtonSerial;
 use super::apply_diff::{GroupApplySnapshot, SceneApplySnapshot};
 use super::attributes::{AttributeSectionKind, AttributeSectionView};
@@ -213,6 +213,9 @@ pub trait RegistryReadPort: InputInstanceTypeReadPort {
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsCopy>;
     fn button_serial(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSerial>;
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool;
+    fn known_input_short_addresses(&self, adapter_id: u8) -> u64;
+    fn application_controller_on(&self, adapter_id: u8, short_address: u8) -> Option<bool>;
+    fn input_instance_copy(&self, from: (u8, u8), to_short: u8, instance_number: u8) -> Option<InputInstanceCopy>;
 }
 
 pub trait AdapterEnabledReadPort: Send + Sync {

@@ -10,6 +10,8 @@ Home Assistant.
 `input` ([`websocket-payloads.md`](websocket-payloads.md)). BDD —
 [`input_devices`](../../../../tests/dali2rust-bdd/features/input_devices/).
 
+Действия клавиш — [`input-device-keys.md`](input-device-keys.md).
+
 `{short_address}` здесь — адрес в собственном пространстве устройств ввода, а не адрес
 control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#part-103-control-devices)).
 
@@ -23,10 +25,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
 | `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
 | `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
-| `GET` | `{short_address}/keys` | Действия клавиш устройства | `200` |
-| `GET` | `{short_address}/keys/{instance_number}/{gesture}` | Одно действие и его текст для правила | `200` |
-| `PUT` | `{short_address}/keys/{instance_number}/{gesture}` | Задать действие и то, что кнопка делает сама | `200`; `202` `config_write` |
-| `DELETE` | `{short_address}/keys/{instance_number}/{gesture}` | Убрать и действие, и часть кнопки | `200`; `202` `config_write` |
+| `POST` | `{short_address}/button/replace` | Поставить новую кнопку DB4B на место сгоревшей | `202` `config_write` |
+| `POST` | `{short_address}/button/factory-reset` | Вернуть кнопке DB4B заводские настройки | `202` `config_write` |
 | `POST` | `{short_address}/events/setup` | Дать всем инстансам схему событий 2 | `202` `config_write` |
 | `PATCH` | `{short_address}` | `name`, `notes`, `ha_expose`, `ha_device` | `200` |
 | `DELETE` | `{short_address}` | Забыть запись реестра | `200 {"forgotten": true}` |
@@ -42,7 +42,9 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 `scan` не открывает сессию `INITIALISE` и безопасен на живой шине. `commission` с
 пустым телом адресует только устройства без адреса; `{"include_addressed": true}` —
 переадресация работающего сегмента, разрушительный вариант, который надо попросить
-явно; `include_addressed` не bool — `422 invalid_value`. Commissioning держит шину
+явно; `include_addressed` не bool — `422 invalid_value`. Новому устройству достаётся адрес, на
+котором никто не отвечает и которого нет у устройств реестра: молчащее устройство хранит свой
+адрес, пока его не забудут или не заменят. Commissioning держит шину
 целиком, как и у control gear, и `commission`, `identify` и `application-controller`
 подчиняются тому же
 [исключению на адаптер](commissioning.md#исключение-на-адаптер).
@@ -199,70 +201,35 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
 кадром `InputDeviceChangedEvent`.
 
-## `…/keys` — действия клавиш
+## `POST …/button/replace`
 
-Что делает клавиша и почему так — [`key-actions.md`](../../runtime-modules/dali-button/key-actions.md).
-Маршруты одни для DB4B и для любой кнопки Part 301. Клавиша — инстанс типа 1, жест — имя события
-(`short_press`, `double_press`, `long_press_start`…).
+Тело — `{"new_short_address": N}`: на каком адресе сейчас стоит новая кнопка. Она получает адрес
+из пути, а с ним имя, заметки, действия клавиш и правила; копию настроек; схему событий, фильтр,
+приоритет, группы, таймеры и яркость индикаторов каждой клавиши — всё, что контроллер прочитал у
+прежней, — и выключатель контроллера приложения. Своего у новой кнопки не остаётся, кроме
+серийного номера. Время двойного нажатия, которого контроллер не помнит, становится 400 мс, если
+нажатие открыто.
 
-`GET …/keys` отдаёт `{"keys": […]}` — только те клавиши и жесты, у которых есть действие, своя
-часть кнопки или правило:
+Отказы до шины: `404` — как у [`GET …/button`](#get-button); `422 invalid_value` — адрес больше 63
+или тот же самый; `409 conflict` — `replacement_not_a_button`, если на новом адресе реестр не знает
+кнопки DB4B, и `settings_not_read`, если настроек прежней никто не читал.
 
-- `instance`, `gesture`; `action` — действие контроллера или `null`;
-- `events_ready` — реестр прочитал у инстанса схему событий 2 и открытый жест, а для двойного
-  нажатия и ненулевое время. `false` — нажатие до контроллера с адресом кнопки не дойдёт;
-- `without_controller` — `null` у чужой кнопки и пока настройки DB4B не читали. Иначе `same`
-  (повторяет действие), `simpler` (повторяет упрощённо или без части ламп) и `action` — действие
-  из записи кнопки той же формы, что в [`GET …/button/settings`](#get-buttonsettings), без
-  `instance` и `gesture`;
-- `rules` — имена включённых правил документа, которые начинаются с этого же события.
+Есть ли ещё прежняя кнопка, решает шина: на старом адресе молчат трижды. Адрес новая кнопка меняет
+последним, поэтому до этого шага для установки не меняется ничего, а повтор того же запроса доводит
+начатое до конца, на каком бы шаге оно ни оборвалось. Операция кончается ошибкой
+`button_still_answers`, если на старом адресе кто-то отвечает, `button_replaced`, если на новом
+отвечает другая кнопка, и ошибками записи настроек.
 
-`GET` одной клавиши отвечает и там, где ничего не задано, и добавляет `rule_text` — действие
-текстом правила; `null`, если действия нет или в языке правил его точно не записать.
+## `POST …/button/factory-reset`
 
-Тело `PUT` — `action` (обязательно; `null` убирает действие) и, по желанию, `without_controller`:
+Тело — `{}`. Пишет в кнопку заводскую запись настроек — четыре клавиши, ни одного действия, группа
+контроллеров не названа — и шлёт `RESET` (103 §9.9.4), который доказывает чтением. Короткий адрес,
+имя, заметки и выключатель контроллера приложения остаются. Действия клавиш в контроллере
+стираются вместе с записью. Схема событий становится заводской, адреса кнопки в событиях больше
+нет, и правила с её клавиш не начинаются, пока не сделан `POST …/events/setup`.
 
-- поля нет — часть кнопки остаётся в прежнем отношении к действию: повторяла — повторит новое,
-  была своей — останется;
-- `{"same": true}` — повторять действие; `{"same": false, "action": {…} | null}` — своё или ничего.
-
-Форма `action` — `kind` и его поля:
-
-| `kind` | Поля |
-|---|---|
-| `toggle`, `on` | `targets`, `level` (у `toggle` `null` — последний уровень) |
-| `off`, `dim` | `targets`; `dim` — только удержание, направление чередуется |
-| `scene` | `targets`, `scene` |
-| `temperature` | `targets`, `kelvin`, `level` или `null` |
-| `colour` | `targets`, `rgb`, `level` или `null` |
-| `on_then_off` | `targets`, `level` или `null`, `seconds` |
-| `night` | `targets`, `level` или `null`, `night_level`, `from`, `to` — `"HH:MM"` |
-| `next_scene` | `targets`, `scenes` |
-| `all_off` | — |
-| `commands` | `depends_on` — цель или `null`; `lit`, `dark` — до восьми шагов; `repeats` |
-
-Цель — `{"scope": "virtual_lamp" | "group", "adapter_id", "id"}`, `{"scope": "broadcast",
-"adapter_id"}` или `{"scope": "cluster_channel", "id"}`; у действия их не больше восьми. Шаг —
-`command`, `target` и операнд `level`, `scene`, `kelvin` или `rgb`; пауза — `{"command": "pause",
-"pause_ms"}`.
-
-Кнопка, которой писать нечего, — ответ `200` с новой строкой: у чужой кнопки с готовыми событиями
-так всегда. Иначе `202`: одна операция пишет запись кнопки и доказывает её чтением, после этого
-действие вступает в силу, и последним готовится событие. Отказ кнопки оставляет прежнее действие;
-ошибки операции — как у [`PUT …/button/settings`](#put-buttonsettings). При
-`button_events_not_set_up` действие сохранено, а событие не готово: `events_ready` остаётся
-`false`, и повтор того же запроса доделает.
-
-Отказы:
-
-- `404 instance_not_found`, `404 not_a_key` — инстанса нет или он не кнопка; `400
-  invalid_resource_id` — такого жеста нет;
-- `422 invalid_value`, `message` — путь поля: `action.lit[0].command`,
-  `without_controller.action.dark[1].level`;
-- `422 button_record_full`, `message` — `without_controller`: своя часть не поместилась в запись;
-- `409 conflict`: `settings_not_read` — настройки этой DB4B ещё не читали; `key_actions_full` —
-  в контроллере уже 128 действий; `key_saves_busy` — одновременно идут четыре других сохранения;
-  `redundancy_peer` — адрес парного контроллера.
+`button_reset_unproved` — кнопка не подтвердила, что сброшена; остальное — как у записи настроек.
+Повтор того же запроса доделает.
 
 ## `PATCH …` — метаданные
 

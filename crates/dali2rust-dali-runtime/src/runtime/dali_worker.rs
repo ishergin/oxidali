@@ -52,6 +52,8 @@ use dali2rust_bsp::esp_thread;
 mod arbitration_probe;
 mod attribute_read;
 mod blocked;
+mod button_replace;
+mod button_reset;
 mod button_settings;
 mod button_status;
 mod commissioning;
@@ -419,6 +421,7 @@ dali2rust_contracts::dispatch_bus_commands! {
         publisher,
         adapter_id,
         correlation_id,
+        env.read_port.known_input_short_addresses(cm.registry_adapter_id),
         cm,
         counters,
     ),
@@ -492,6 +495,10 @@ dali2rust_contracts::dispatch_bus_commands! {
         button_settings::handle_button_settings_write(controller, env, correlation_id, origin, write),
     Dali103EventSetupCommand(setup) => event_setup::handle_event_setup(controller, env, correlation_id, origin, setup),
     Dali103KeySaveCommand(save) => key_save::handle_key_save(controller, env, correlation_id, origin, save),
+    Dali103ButtonReplaceCommand(replace) =>
+        button_replace::handle_button_replace(controller, env, correlation_id, origin, replace),
+    Dali103ButtonResetCommand(reset) =>
+        button_reset::handle_button_reset(controller, env, correlation_id, origin, reset),
     Dali105FirmwareStepCommand(step) =>
         device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
     Dali105FirmwareBlockCommand(block) =>

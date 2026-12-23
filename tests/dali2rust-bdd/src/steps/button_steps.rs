@@ -19,7 +19,7 @@ pub(super) const SECOND: u64 = 1_000 * MILLISECOND;
 const TRANSACTION_GAP: std::ops::RangeInclusive<u64> = 13_500..=14_700;
 const FORWARD_16: u8 = 16;
 const BACKWARD: u8 = 8;
-const START: u64 = SECOND;
+pub(super) const START: u64 = SECOND;
 pub(super) const REST: u64 = SECOND;
 const BLINK_SAMPLE: u64 = 100 * MILLISECOND;
 const BLINK_SAMPLES: usize = 20;
@@ -54,6 +54,10 @@ pub struct ButtonRig {
     pub(super) unanswered: Option<usize>,
 }
 
+pub(super) fn factory_image() -> Image {
+    Image::new(FACTORY_VERSION, IMAGE_PAGES, true)
+}
+
 impl ButtonRig {
     fn new() -> Self {
         Self {
@@ -74,9 +78,13 @@ impl ButtonRig {
     }
 
     fn add_button(&mut self) -> usize {
-        let index = self.bus.add_button(&Image::new(FACTORY_VERSION, IMAGE_PAGES, true));
+        let index = self.bus.add_button(&factory_image());
         self.bus.run_for(START);
         index
+    }
+
+    pub(super) fn stands_at(&mut self, address: u8, index: usize) {
+        self.addresses.insert(address, index);
     }
 
     pub(super) fn at(&self, address: u8) -> usize {
@@ -214,7 +222,7 @@ pub(super) fn rig(world: &mut DaliWorld) -> &mut ButtonRig {
     world.button.as_mut().expect("the scenario sets up a button bus")
 }
 
-// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067
+// BTN-001 BTN-002 BTN-003 BTN-004 BTN-005 BTN-006 BTN-007 BTN-008 BTN-009 BTN-011 BTN-012 BTN-014 BTN-015 BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-030 BTN-031 BTN-032 BTN-033 BTN-040 BTN-041 BTN-042 BTN-043 BTN-050 BTN-051 BTN-052 BTN-053 BTN-054 BTN-055 BTN-056 BTN-057 BTN-060 BTN-061 BTN-062 BTN-063 BTN-064 BTN-065 BTN-066 BTN-067 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071
 #[given(regex = r#"^a DALI bus with buttons at addresses "([^"]+)"$"#)]
 async fn buttons_at(world: &mut DaliWorld, addresses: String) {
     let mut rig = ButtonRig::new();
@@ -558,7 +566,7 @@ async fn port_mode(world: &mut DaliWorld, address: u8, mode: u8) {
     rig(world).plan(address, |plan| plan.mode = PortMode::from_byte(mode).expect("a port mode"));
 }
 
-// BTN-040 BTN-041 BTN-042 BTN-043 BTN-081
+// BTN-040 BTN-041 BTN-042 BTN-043 BTN-081 KEYPAD-070
 #[given(regex = r"^button (\d+) has indicators fitted$")]
 async fn indicators(world: &mut DaliWorld, address: u8) {
     rig(world).plan(address, |plan| plan.indicators = true);
@@ -604,7 +612,7 @@ async fn blinks(world: &mut DaliWorld, quantity: String, address: u8) {
     }
 }
 
-// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067
+// BTN-020 BTN-021 BTN-022 BTN-023 BTN-024 BTN-025 BTN-026 BTN-027 BTN-028 BTN-070 BTN-071 BTN-072 BTN-073 BTN-074 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071
 #[given(regex = r"^lamps (\d+) and (\d+) in group (\d+)$")]
 async fn lamps(world: &mut DaliWorld, one: u8, two: u8, group: u8) {
     let rig = rig(world);

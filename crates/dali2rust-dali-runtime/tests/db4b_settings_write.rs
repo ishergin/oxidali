@@ -60,6 +60,7 @@ enum Fault {
     AnswerLost,
     ForeignFrame,
     OperatorArrives,
+    FirstReturns,
 }
 
 struct Line {
@@ -95,8 +96,11 @@ impl DaliTransport for Line {
         if struck == Some(Fault::OperatorArrives) {
             self.gate.note_arrival(WirePriority::Interactive);
         }
+        if struck == Some(Fault::FirstReturns) {
+            self.sim.input_fleet_mut().set_on_the_line(0, true);
+        }
         match struck {
-            Some(Fault::ButtonGoes | Fault::FrameLost) => return Ok(TransferOutcome::NoAnswer),
+            Some(Fault::ButtonGoes | Fault::FrameLost | Fault::FirstReturns) => return Ok(TransferOutcome::NoAnswer),
             Some(Fault::ForeignFrame) => return Ok(TransferOutcome::ForeignInWindow),
             _ => {}
         }
@@ -434,3 +438,6 @@ fn setting_events_up_touches_the_scheme_of_the_named_device_only() {
 
 #[path = "db4b_settings_write/key_saves.rs"]
 mod key_saves;
+
+#[path = "db4b_settings_write/replacements.rs"]
+mod replacements;

@@ -283,4 +283,4 @@ pub(crate) fn hydrate_key_actions_inner(inner: &mut Inner, slice: &PersistableKe
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

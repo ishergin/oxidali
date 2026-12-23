@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::Dali103InstanceAction;
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::dali::dev103::{
     button_filter, instance_type, Button301Command, Device103Address, Device103Command, EventScheme,
-    InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress,
+    InitialiseScope103, ForwardFrame24, Instance103Command, InstanceAddress, INSTANCE_STATUS_ACTIVE,
     Occupancy303Command, ShortAddressOperand, Special103Command, MAX_INSTANCE_INDEX,
     MAX_SHORT_ADDRESS,
 };
@@ -20,8 +20,6 @@ pub const TRANSPORT_UNSUPPORTED_24BIT: &str = "transport_unsupported_24bit";
 
 const RANDOM_ADDRESS_MAX: u32 = 0x00FF_FFFE;
 const RANDOMISE_SETTLE_MS: u64 = 100;
-
-const INSTANCE_STATUS_ACTIVE: u8 = 1 << 1;
 
 // IEC 62386-103 Table 14
 const CAPABILITY_APPLICATION_CONTROLLER: u8 = 1 << 0;
@@ -460,7 +458,7 @@ fn ensure_filter_passes(
     set_event_filter_verified(controller, short_address, instance_number, wanted)
 }
 
-fn ensure_double_press(
+pub fn ensure_double_press(
     controller: &mut impl DaliApplicationController,
     short_address: u8,
     instance_number: u8,
@@ -726,6 +724,7 @@ pub fn run_instance_action(
 pub fn commission_control_devices(
     controller: &mut impl DaliApplicationController,
     include_addressed: bool,
+    known_addresses: u64,
     on_addressed: &mut dyn FnMut(u8, u32),
 ) -> Result<u16, SemanticDaliError> {
     let scope = if include_addressed {
@@ -734,7 +733,7 @@ pub fn commission_control_devices(
         InitialiseScope103::Unaddressed
     };
     send_twice(controller, Device103Command::StartQuiescentMode.frame(Device103Address::Broadcast))?;
-    let result = commission_body(controller, scope, on_addressed);
+    let result = commission_body(controller, scope, known_addresses, on_addressed);
     let terminate = send(controller, Special103Command::Terminate.frame(0x00), false);
     let unquiesce = send_twice(
         controller,
@@ -750,6 +749,7 @@ pub fn commission_control_devices(
 fn commission_body(
     controller: &mut impl DaliApplicationController,
     scope: InitialiseScope103,
+    known_addresses: u64,
     on_addressed: &mut dyn FnMut(u8, u32),
 ) -> Result<u16, SemanticDaliError> {
     send_twice(controller, Special103Command::Initialise.frame(scope.encode()))?;
@@ -758,7 +758,7 @@ fn commission_body(
     std::thread::sleep(std::time::Duration::from_millis(RANDOMISE_SETTLE_MS));
 
     let mut addressed = 0u16;
-    let mut next_short = first_free_short_address(controller)?;
+    let mut next_short = free_short_address(controller, 0, known_addresses)?;
     while let Some(random) = find_lowest_random_address(controller)? {
         let Some(short_address) = next_short else {
             break;
@@ -769,7 +769,7 @@ fn commission_body(
         })?;
         on_addressed(short_address, random);
         addressed = addressed.saturating_add(1);
-        next_short = next_free_short_address(short_address);
+        next_short = free_short_address(controller, short_address + 1, known_addresses)?;
     }
     Ok(addressed)
 }
@@ -841,10 +841,12 @@ fn program_short_address(
     Ok(())
 }
 
-fn first_free_short_address(
+fn free_short_address(
     controller: &mut impl DaliApplicationController,
+    first: u8,
+    known_addresses: u64,
 ) -> Result<Option<u8>, SemanticDaliError> {
-    for short_address in 0..=MAX_SHORT_ADDRESS {
+    for short_address in (first..=MAX_SHORT_ADDRESS).filter(|short| known_addresses >> short & 1 == 0) {
         let answer = send(
             controller,
             Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(short_address)),
@@ -855,12 +857,4 @@ fn first_free_short_address(
         }
     }
     Ok(None)
-}
-
-const fn next_free_short_address(previous: u8) -> Option<u8> {
-    if previous < MAX_SHORT_ADDRESS {
-        Some(previous + 1)
-    } else {
-        None
-    }
 }

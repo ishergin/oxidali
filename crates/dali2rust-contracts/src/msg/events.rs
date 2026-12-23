@@ -1244,6 +1244,26 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct Dali103ButtonReplacedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub left_short_address: u8,
+    }
+    budget = Dali103ButtonReplacedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        left_short_address: 62,
+    };
+
+    pub struct Dali103ButtonResetEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonResetEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
 }
 
 impl DaliInputManualConfigEvent {
