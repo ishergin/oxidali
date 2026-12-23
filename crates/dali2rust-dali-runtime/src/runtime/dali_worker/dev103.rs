@@ -2,7 +2,7 @@ use super::*;
 
 use dali2rust_contracts::msg::{
     Dali103ApplicationControllerSetCommand, Dali103ButtonReadEvent, Dali103DeviceConfiguredEvent,
-    Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceActionCommand, Dali103KnobRecentreCommand,
+    Dali103CommissionCommand, Dali103IdentifyCommand, Dali103InstanceActionCommand,
     Dali103InstanceConfigureCommand, Dali103ScanCommand, Dali103ScanProgressEvent, ErrorCode,
     InstancePatchField,
 };
@@ -15,7 +15,6 @@ use crate::runtime::executor::dev103::{
     set_button_timer_verified, set_event_filter_verified, set_event_priority_verified,
     set_event_scheme_verified, set_instance_group_verified, Scan103Summary, ScannedDevice,
 };
-use crate::runtime::executor::dev103_button_settings::recentre_knob;
 use crate::runtime::executor::dev103_button::{recognise_buttons, ButtonVerdict};
 
 const NOT_AN_OCCUPANCY_SENSOR: &str = "input_instance_not_occupancy";
@@ -653,17 +652,6 @@ pub(super) fn handle_103_instance_action(
     confirm_request(publisher, correlation_id, counters, outcome);
 }
 
-pub(super) fn handle_103_knob_recentre(
-    controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    correlation_id: u64,
-    cmd: &Dali103KnobRecentreCommand,
-    counters: &DaliWorkerCounters,
-) {
-    let outcome = recentre_knob(controller, cmd.short_address);
-    confirm_request(publisher, correlation_id, counters, outcome);
-}
-
 fn occupancy_sensor(
     read_port: &dyn RegistryReadPort,
     cmd: &Dali103InstanceActionCommand,
@@ -679,7 +667,7 @@ fn occupancy_sensor(
     Err(SemanticDaliError::Conflict(NOT_AN_OCCUPANCY_SENSOR))
 }
 
-fn confirm_request(
+pub(super) fn confirm_request(
     publisher: &BusPublisher,
     correlation_id: u64,
     counters: &DaliWorkerCounters,

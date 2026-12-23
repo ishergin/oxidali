@@ -1,24 +1,25 @@
 use super::*;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use dali2rust_contracts::msg::{
     BusEventPayload, Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsChunkEvent, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsReadEvent,
-    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103DeviceConfiguredEvent,
+    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103DeviceConfiguredEvent, Dali103KnobRecentreCommand,
 };
 use dali2rust_domain::dali::db4b::record::PortMode;
-use dali2rust_domain::dali::db4b::{settings_chunks, ButtonSerial, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
+use dali2rust_domain::dali::db4b::{crc16, settings_chunks, ButtonSerial, Settings, SettingsAssembly, SettingsHeader, SETTINGS_CHUNKS};
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::key_actions::save::{ask, events_of_the_record};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::button_status::end_unanswered;
-use super::dev103::{publish_device_configured, publish_verdict, set_application_controller_and_tell};
+use super::dev103::{confirm_request, publish_device_configured, publish_verdict, set_application_controller_and_tell};
 use super::event_setup::{open_key_events, set_up_events, EVENTS_NOT_SET_UP};
 use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
 use crate::runtime::executor::dev103_button_status::read_device_status;
 use crate::runtime::executor::dev103_button_settings::{
-    read_button_settings, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, SETTINGS_CHANGED,
+    read_button_settings, recentre_knob, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, NOT_A_BUTTON,
+    RESULT_UNKNOWN, SETTINGS_CHANGED,
 };
 
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
@@ -27,11 +28,20 @@ pub(super) const ANOTHER_BUTTON: &str = "button_replaced";
 pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
 
 #[derive(Default)]
-pub(super) struct SettingsStage(RefCell<(u64, SettingsAssembly)>);
+pub(super) struct SettingsStage {
+    staged: RefCell<(u64, SettingsAssembly)>,
+    unjudged: Cell<Option<Unjudged>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Unjudged {
+    button: (u8, u8),
+    checksum: u16,
+}
 
 impl SettingsStage {
     pub(super) fn put(&self, correlation_id: u64, chunk: &Dali103ButtonSettingsStageCommand) {
-        let mut held = self.0.borrow_mut();
+        let mut held = self.staged.borrow_mut();
         if held.0 != correlation_id {
             *held = (correlation_id, SettingsAssembly::default());
         }
@@ -39,8 +49,16 @@ impl SettingsStage {
     }
 
     fn take(&self, correlation_id: u64) -> Option<Settings> {
-        let (staged_by, record) = self.0.take();
+        let (staged_by, record) = self.staged.take();
         record.whole().filter(|_| staged_by == correlation_id).and_then(|record| Settings::parse(record).ok())
+    }
+
+    fn judges(&self, found: Unjudged) -> bool {
+        let is_ours = self.unjudged.get() == Some(found);
+        if is_ours {
+            self.unjudged.set(None);
+        }
+        is_ours
     }
 }
 
@@ -79,6 +97,18 @@ pub(super) fn handle_button_settings_write(
         let _ = job.read_anew(controller);
     }
     job.close(recorded);
+}
+
+pub(super) fn handle_knob_recentre(
+    controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
+    correlation_id: u64,
+    origin: Origin,
+    cmd: &Dali103KnobRecentreCommand,
+) {
+    let (registry_adapter_id, short_address) = (cmd.registry_adapter_id, cmd.short_address);
+    let job = ButtonJob { env, correlation_id, origin, registry_adapter_id, short_address };
+    confirm_request(env.publisher, correlation_id, env.counters, job.recentre(controller));
 }
 
 pub(super) struct Recorded {
@@ -121,7 +151,8 @@ impl ButtonJob<'_> {
             self.identify_again(controller)?;
             return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
         }
-        Ok(self.tell(read.header, read.changed.as_ref(), false))
+        let is_ours = read.changed.is_some() && self.env.settings_stage.judges(self.unjudged(read.header.checksum));
+        Ok(self.tell(read.header, read.changed.as_ref(), is_ours))
     }
 
     pub(super) fn read_anew(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
@@ -199,6 +230,12 @@ impl ButtonJob<'_> {
         self.write_over(controller, base_generation, wanted)
     }
 
+    fn recentre(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
+        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
+        self.prove_the_serial(controller, known.ok_or(SemanticDaliError::Conflict(NOT_A_BUTTON))?)?;
+        recentre_knob(controller, self.short_address)
+    }
+
     pub(super) fn prove_the_button(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
         let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
         known.map_or(Ok(()), |serial| self.prove_the_serial(controller, serial))
@@ -235,13 +272,20 @@ impl ButtonJob<'_> {
     ) -> Result<Recorded, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
-        let written = write_button_settings(controller, self.short_address, &write)?;
+        let written = write_button_settings(controller, self.short_address, &write);
+        let is_unjudged = written == Err(SemanticDaliError::OperationFailed(RESULT_UNKNOWN));
+        self.env.settings_stage.unjudged.set(is_unjudged.then(|| self.unjudged(crc16(wanted.bytes()))));
+        let written = written?;
         Ok(Recorded {
             told: self.tell(written.header, Some(wanted), true),
             events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
             locked: written.locked,
             asked: events_of_the_record(wanted),
         })
+    }
+
+    const fn unjudged(&self, checksum: u16) -> Unjudged {
+        Unjudged { button: (self.registry_adapter_id, self.short_address), checksum }
     }
 
     fn still_closed(&self, asked: Vec<(u8, u8)>) -> Vec<(u8, u8)> {
@@ -301,5 +345,22 @@ impl ButtonJob<'_> {
                 publish_worker_failed(publisher, adapter_id, id, origin, error.code(), error.message(), counters);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SettingsStage, Unjudged};
+
+    #[test]
+    fn a_record_is_ours_by_its_button_and_its_checksum_and_only_once() {
+        let stage = SettingsStage::default();
+        let written = Unjudged { button: (0, 5), checksum: 0x1234 };
+        assert!(!stage.judges(written));
+        stage.unjudged.set(Some(written));
+        assert!(!stage.judges(Unjudged { checksum: 0x1235, ..written }), "somebody else wrote after us");
+        assert!(!stage.judges(Unjudged { button: (0, 6), ..written }));
+        assert!(stage.judges(written));
+        assert!(!stage.judges(written));
     }
 }

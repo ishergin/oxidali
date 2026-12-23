@@ -503,7 +503,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     Dali103ButtonIdentityReadCommand(read) =>
         button_identity::handle_button_identity_read(controller, env, correlation_id, read),
     Dali103KnobRecentreCommand(knob) =>
-        dev103::handle_103_knob_recentre(controller, publisher, correlation_id, knob, counters),
+        button_settings::handle_knob_recentre(controller, env, correlation_id, origin, knob),
     Dali105FirmwareStepCommand(step) =>
         device_firmware::handle_firmware_step(controller, env, correlation_id, origin, step),
     Dali105FirmwareBlockCommand(block) =>

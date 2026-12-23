@@ -11,8 +11,8 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ButtonIdentity, ButtonPortMode, Dali103ButtonSettingsReadCommand,
-    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103EventSetupCommand, Dali103ScanCommand,
-    Origin,
+    Dali103ButtonSettingsStageCommand, Dali103ButtonSettingsWriteCommand, Dali103EventSetupCommand, Dali103KnobRecentreCommand,
+    Dali103ScanCommand, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_dali_runtime::{
@@ -34,7 +34,7 @@ use dali2rust_registry_runtime::{
     spawn_registry_worker, RegistryStore, RegistryWorkerCounters, SlicePersistence, REGISTRY_EVENTS_HANDLED_EVENTS,
     REGISTRY_WORKER_HANDLED_COMMANDS,
 };
-use dali2rust_test_support::{publish_queued, wait_until};
+use dali2rust_test_support::{publish_queued, recv_confirmation_for, wait_until};
 use support::next_signal_within;
 
 const ADAPTER: u8 = 0;
@@ -69,6 +69,7 @@ struct Line {
     gate: Arc<WireActivity>,
     fault: Option<(Fault, usize)>,
     exchanges: usize,
+    sent: Vec<[u8; 3]>,
     interruption: Option<(usize, Box<dyn FnOnce() + Send>)>,
 }
 
@@ -102,6 +103,7 @@ impl DaliTransport for Line {
         self.interrupt();
         let struck = self.strike();
         self.exchanges += 1;
+        self.sent.push(frame);
         if struck == Some(Fault::OperatorArrives) {
             self.gate.note_arrival(WirePriority::Interactive);
         }
@@ -141,7 +143,7 @@ impl Stack {
     fn on_the_wire() -> Self {
         let gate = Arc::new(WireActivity::new());
         let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
-        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, interruption: None }));
+        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, sent: Vec::new(), interruption: None }));
         Self::started(transport, Arc::new(InMemorySliceStore::new()))
     }
 
@@ -453,6 +455,54 @@ fn a_button_replaced_since_the_scan_is_identified_again_and_its_record_is_not_ta
     stack.publish(READ, read());
     assert_eq!(stack.outcome(READ), Ok(()));
     wait_until(|| stack.copy().is_some_and(|copy| copy.generation == OTHER_GENERATION), WAIT);
+}
+
+#[test]
+fn a_write_whose_verdict_was_lost_is_known_as_ours_by_the_next_reading() {
+    let stack = Stack::scanned();
+    let mut settled = 0;
+    for at in 0.. {
+        let ButtonSettingsCopy { generation: base, settings: known, .. } = stack.copy().expect("a copy");
+        let lit = settings(PortMode::FourKeys, true);
+        let wanted = if known == lit { settings(PortMode::FourKeys, false) } else { lit };
+        stack.strike_at(Fault::ButtonGoes, at);
+        let ended = stack.write(&wanted, base, WHOLE);
+        let struck = stack.heal();
+        if !struck {
+            break;
+        }
+        let held = SettingsHeader::parse(&stack.header_on_the_wire()).expect("a header").generation;
+        if held == base || ended != Err("button_settings_result_unknown".to_string()) {
+            continue;
+        }
+        stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+        assert_eq!(stack.outcome(READ), Ok(()));
+        wait_until(|| stack.copy().is_some_and(|copy| copy.generation == held), WAIT);
+        assert!(!stack.store.button_changed_elsewhere(ADAPTER, BUTTON), "exchange {at}: {ended:?}");
+        settled += 1;
+    }
+    assert!(settled > 0, "inconclusive: no write lost its verdict");
+}
+
+#[test]
+fn a_recentre_writes_only_into_the_button_the_registry_knows_at_that_address() {
+    let stack = Stack::scanned();
+    let recentred = |corr| {
+        stack.transport.lock().expect("wire lock").sent.clear();
+        stack.publish(corr, Dali103KnobRecentreCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+        let answer = recv_confirmation_for(&stack.confirmations, corr, WAIT);
+        let writes = &Special103Command::WriteMemoryLocation.frame(0).as_bytes()[..2];
+        let sent = std::mem::take(&mut stack.transport.lock().expect("wire lock").sent);
+        let written = sent.iter().any(|frame| frame.starts_with(writes));
+        (answer.confirmation.error.as_ref().map(|error| error.message.as_str().to_string()), written)
+    };
+    assert_eq!(recentred(31), (None, true));
+    stack.answers_as(OTHER_SERIAL);
+    assert_eq!(recentred(32), (Some("button_replaced".to_string()), false));
+    wait_until(|| stack.store.input_device_button(ADAPTER, BUTTON).is_some_and(|it| it.identity.serial == OTHER_SERIAL), WAIT);
+    stack.publish(33, Dali103KnobRecentreCommand { registry_adapter_id: ADAPTER, short_address: PANEL });
+    let refused = recv_confirmation_for(&stack.confirmations, 33, WAIT).confirmation.error.as_ref().map(|error| error.message.as_str().to_string());
+    assert_eq!(refused, Some("not_a_button".to_string()));
 }
 
 #[test]
