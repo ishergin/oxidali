@@ -1,7 +1,7 @@
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY};
 
-use crate::action::{Action, CctSpec, FlowAction, LevelSpec, LightAction, LightOp, SceneAction};
+use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightAction, LightOp, SceneAction};
 use crate::cluster::{ClusterChannelRef, ClusterLightAction, ClusterLightTarget};
 use crate::condition::Condition;
 use crate::refs::{GroupRef, InputRef, InputSelector, LampRef, LightTarget, ReadScope};
@@ -243,14 +243,13 @@ fn step(step: &KeyStep) -> Option<Action> {
 }
 
 fn op_of(verb: KeyVerb) -> LightOp {
-    use crate::action::DimDirection::{Down, Up};
     match verb {
         KeyVerb::Off => LightOp::Off,
         KeyVerb::LastActive => LightOp::LastActive,
         KeyVerb::Max => LightOp::RecallMax,
         KeyVerb::Min => LightOp::RecallMin,
-        KeyVerb::Up => LightOp::DimHold { direction: Up },
-        KeyVerb::Down => LightOp::DimHold { direction: Down },
+        KeyVerb::Up => LightOp::DimHold { direction: DimDirection::Up },
+        KeyVerb::Down => LightOp::DimHold { direction: DimDirection::Down },
         KeyVerb::Level(at) => level(at),
         KeyVerb::Temperature(kelvin) => white(kelvin),
         KeyVerb::Colour(rgb) => rgb_of(rgb),

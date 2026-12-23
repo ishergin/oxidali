@@ -6,7 +6,7 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
     DimDirection, ManualConfigSource, OperationType, Origin,
-    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
+    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, StepKind,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::dev103::instance_type;
@@ -1428,7 +1428,6 @@ fn the_old_dim_hold_spelling_dims_by_its_sign() {
 
 #[test]
 fn a_step_publishes_its_own_kind_on_its_scope_and_carries_the_rule_s_hold() {
-    use dali2rust_contracts::msg::{BusCommandPayload, StepKind};
     let h = harness("rules-steps");
     publish_document(
         &h,
