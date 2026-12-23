@@ -371,6 +371,9 @@ impl DeviceFleet {
         };
         device.on_the_line = on_the_line;
         device.initialise &= on_the_line;
+        if let Some(receiver) = device.firmware.as_mut().filter(|_| !on_the_line) {
+            receiver.lose_power();
+        }
         true
     }
 

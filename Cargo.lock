@@ -754,6 +754,7 @@ version = "0.1.0"
 dependencies = [
  "dali2rust-bsp",
  "dali2rust-bus",
+ "dali2rust-button-record",
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-gear-model",

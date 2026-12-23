@@ -160,3 +160,13 @@ fn a_deleted_package_stays_deleted() {
     assert_eq!((bench.version(), block(&bench.store, 1)), (None, None));
     assert_eq!(bench.restarted().version(), None);
 }
+
+#[test]
+fn a_new_package_takes_the_place_of_the_stored_one() {
+    let bench = Bench::holding(OLD);
+    let bytes = package(NEW);
+    send(&bench.store, &bytes, 0..parts(&bytes));
+    bench.seal(&bytes).expect("a good package");
+    bench.store.keep_the_upload().expect("kept");
+    assert_eq!((bench.version(), bench.restarted().version()), (Some(NEW), Some(NEW)));
+}

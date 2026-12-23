@@ -18,7 +18,7 @@ pub(crate) const JOURNAL_OFFSET: u32 = DATA_OFFSET + DATA_BYTES;
 pub(crate) const JOURNAL_BYTES: u32 = 2 * SECTOR_BYTES;
 const _: () = assert!(JOURNAL_OFFSET + JOURNAL_BYTES <= TAIL_BYTES);
 
-const HEADER_WORDS: usize = 4;
+const HEADER_WORDS: usize = 3;
 const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
 const HEADER_MAGIC: u32 = u32::from_le_bytes(*b"DBP1");
 
@@ -68,20 +68,19 @@ pub struct PackageStore {
     upload: Mutex<Upload>,
 }
 
-fn encode_header(size: u32, checksum: u32) -> [u8; HEADER_BYTES] {
+fn encode_header(size: u32) -> [u8; HEADER_BYTES] {
     let mut header = [0; HEADER_BYTES];
-    let words = [HEADER_MAGIC, size, checksum, !size ^ checksum];
+    let words = [size, !size, HEADER_MAGIC];
     for (place, word) in header.chunks_exact_mut(size_of::<u32>()).zip(words) {
         place.copy_from_slice(&word.to_le_bytes());
     }
     header
 }
 
-fn decode_header(header: [u8; HEADER_BYTES]) -> Option<(u32, u32)> {
-    let word = |at: usize| u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]]);
-    let (size, checksum) = (word(4), word(8));
-    let whole = encode_header(size, checksum) == header && size as usize <= PACKAGE_BYTES_MAX;
-    whole.then_some((size, checksum))
+fn decode_header(header: [u8; HEADER_BYTES]) -> Option<u32> {
+    let size = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let whole = encode_header(size) == header && size as usize <= PACKAGE_BYTES_MAX;
+    whole.then_some(size)
 }
 
 impl PackageStore {
@@ -116,14 +115,13 @@ impl PackageStore {
     fn read_back(&self) -> Result<Option<PackageInfo>, StoreError> {
         let mut header = [0; HEADER_BYTES];
         self.flash.read(HEADER_OFFSET, &mut header)?;
-        let Some((size, checksum)) = decode_header(header) else {
+        let Some(size) = decode_header(header) else {
             return Ok(None);
         };
         let mut bytes = vec![0; size as usize];
         self.flash.read(DATA_OFFSET, &mut bytes)?;
-        let intact = self.flash.crc32(0, &bytes) == checksum;
-        let info = intact.then(|| inspect(&bytes, self.flash.as_ref()).ok()).flatten();
-        info.map(Some).ok_or_else(|| StoreError::Backend(PACKAGE_UNREADABLE.into()))
+        let info = inspect(&bytes, self.flash.as_ref()).map_err(|_| StoreError::Backend(PACKAGE_UNREADABLE.into()))?;
+        Ok(Some(info))
     }
 
     pub fn put_part(&self, part: usize, bytes: &[u8]) -> Result<(), UploadFault> {
@@ -170,7 +168,7 @@ impl PackageStore {
             self.flash.erase(offset, SECTOR_BYTES)?;
             self.flash.write(offset, chunk)?;
         }
-        self.flash.write(HEADER_OFFSET, &encode_header(bytes.len() as u32, self.flash.crc32(0, bytes)))
+        self.flash.write(HEADER_OFFSET, &encode_header(bytes.len() as u32))
     }
 
     pub fn delete(&self) -> Result<(), StoreError> {

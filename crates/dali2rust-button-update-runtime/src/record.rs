@@ -1,0 +1,267 @@
+use std::sync::Arc;
+
+use dali2rust_bsp::slice_layout::SECTOR_BYTES;
+use dali2rust_bsp::slice_store_core::RawFlash;
+use dali2rust_platform::slice_store::StoreError;
+use serde::{Deserialize, Serialize};
+
+use crate::package::Version;
+use crate::store::{JOURNAL_BYTES, JOURNAL_OFFSET};
+
+const SLOT_BYTES: u32 = 1024;
+const SLOTS: u32 = JOURNAL_BYTES / SLOT_BYTES;
+const SLOTS_PER_SECTOR: u32 = SECTOR_BYTES / SLOT_BYTES;
+const ERASED_BYTE: u8 = 0xFF;
+const HEADER_WORDS: usize = 4;
+const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
+const PAYLOAD_BYTES_MAX: usize = SLOT_BYTES as usize - HEADER_BYTES;
+const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ1");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ButtonState {
+    Waiting,
+    Receiving,
+    Left,
+    Absent,
+    Ready,
+    Trying,
+    Updated,
+    WentBack,
+    NoAnswer,
+    Refused,
+    Incomplete,
+    Cancelled,
+    Interrupted,
+}
+
+impl ButtonState {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Receiving => "receiving",
+            Self::Left => "left_the_transfer",
+            Self::Absent => "not_answering",
+            Self::Ready => "restarting",
+            Self::Trying => "trying",
+            Self::Updated => "updated",
+            Self::WentBack => "went_back",
+            Self::NoAnswer => "no_answer",
+            Self::Refused => "refused",
+            Self::Incomplete => "incomplete",
+            Self::Cancelled => "cancelled",
+            Self::Interrupted => "interrupted",
+        }
+    }
+
+    #[must_use]
+    pub const fn wants_the_image(self) -> bool {
+        matches!(self, Self::Waiting | Self::Receiving | Self::Left | Self::Absent)
+    }
+
+    #[must_use]
+    pub const fn is_untried(self) -> bool {
+        self.wants_the_image() || matches!(self, Self::Ready)
+    }
+
+    #[must_use]
+    pub const fn is_open(self) -> bool {
+        self.is_untried() || matches!(self, Self::Trying)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Phase {
+    Sending,
+    Trying,
+    Completed,
+    Cancelled,
+    Interrupted,
+}
+
+impl Phase {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sending => "sending",
+            Self::Trying => "trying",
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+            Self::Interrupted => "interrupted",
+        }
+    }
+
+    #[must_use]
+    pub const fn is_running(self) -> bool {
+        matches!(self, Self::Sending | Self::Trying)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonProgress {
+    pub short_address: u8,
+    pub from_version: Version,
+    pub state: ButtonState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRecord {
+    pub operation_key: String,
+    pub adapter_id: u8,
+    pub version: Version,
+    pub session: [u8; 8],
+    pub pages: u32,
+    pub next_block: u32,
+    pub phase: Phase,
+    pub session_left_open: bool,
+    pub buttons: Vec<ButtonProgress>,
+}
+
+pub struct Journal {
+    flash: Arc<dyn RawFlash>,
+    slot: u32,
+    sequence: u32,
+}
+
+const fn slot_offset(slot: u32) -> u32 {
+    JOURNAL_OFFSET + slot * SLOT_BYTES
+}
+
+impl Journal {
+    #[must_use]
+    pub fn open(flash: Arc<dyn RawFlash>) -> (Self, Option<UpdateRecord>) {
+        let mut journal = Self { flash, slot: SLOTS - 1, sequence: 0 };
+        let mut newest = None;
+        for slot in 0..SLOTS {
+            let Some((sequence, record)) = journal.read(slot) else { continue };
+            if newest.is_none() || sequence > journal.sequence {
+                (journal.slot, journal.sequence) = (slot, sequence);
+                newest = Some(record);
+            }
+        }
+        (journal, newest)
+    }
+
+    fn read(&self, slot: u32) -> Option<(u32, UpdateRecord)> {
+        let mut bytes = vec![0; SLOT_BYTES as usize];
+        self.flash.read(slot_offset(slot), &mut bytes).ok()?;
+        let (header, payload) = bytes.split_at(HEADER_BYTES);
+        let word = |at: usize| u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]]);
+        let (sequence, length) = (word(4), word(8));
+        let payload = payload.get(..length as usize).filter(|_| word(0) == SLOT_MAGIC)?;
+        let intact = self.checksum(sequence, payload) == word(12);
+        postcard::from_bytes(payload).ok().filter(|_| intact).map(|record| (sequence, record))
+    }
+
+    fn checksum(&self, sequence: u32, payload: &[u8]) -> u32 {
+        self.flash.crc32(self.flash.crc32(0, &sequence.to_le_bytes()), payload)
+    }
+
+    fn is_blank(&self, slot: u32) -> bool {
+        let mut bytes = vec![0; SLOT_BYTES as usize];
+        self.flash.read(slot_offset(slot), &mut bytes).is_ok() && bytes.iter().all(|byte| *byte == ERASED_BYTE)
+    }
+
+    fn next_slot(&self) -> u32 {
+        let next = self.slot + 1;
+        let usable = next % SLOTS_PER_SECTOR == 0 || self.is_blank(next);
+        (if usable { next } else { next.next_multiple_of(SLOTS_PER_SECTOR) }) % SLOTS
+    }
+
+    pub fn write(&mut self, record: &UpdateRecord) -> Result<(), StoreError> {
+        let payload = postcard::to_allocvec(record).map_err(|error| StoreError::Backend(format!("{error}")))?;
+        if payload.len() > PAYLOAD_BYTES_MAX {
+            return Err(StoreError::TooLarge { len: payload.len(), capacity: PAYLOAD_BYTES_MAX });
+        }
+        self.slot = self.next_slot();
+        self.sequence = self.sequence.wrapping_add(1);
+        if self.slot % SLOTS_PER_SECTOR == 0 {
+            self.flash.erase(slot_offset(self.slot), SECTOR_BYTES)?;
+        }
+        let words = [SLOT_MAGIC, self.sequence, payload.len() as u32, self.checksum(self.sequence, &payload)];
+        let mut slot: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        slot.extend(payload);
+        self.flash.write(slot_offset(self.slot), &slot)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dali2rust_contracts::msg::{FixedText32, OperationKey};
+    use dali2rust_domain::dali::dev103::MAX_SHORT_ADDRESS;
+    use dali2rust_test_support::NorFlash;
+
+    use super::*;
+
+    const WRITES_PAST_BOTH_SECTORS: u32 = 3 * SLOTS + 1;
+
+    fn record(next_block: u32) -> UpdateRecord {
+        let button = |short_address| ButtonProgress { short_address, from_version: [255; 2], state: ButtonState::Interrupted };
+        UpdateRecord {
+            operation_key: "k".repeat(32),
+            adapter_id: u8::MAX,
+            version: [255; 2],
+            session: [255; 8],
+            pages: u32::MAX,
+            next_block,
+            phase: Phase::Interrupted,
+            session_left_open: true,
+            buttons: (0..=MAX_SHORT_ADDRESS).map(button).collect(),
+        }
+    }
+
+    fn reopened(flash: &Arc<NorFlash>) -> (Journal, Option<u32>) {
+        let (journal, found) = Journal::open(Arc::clone(flash) as _);
+        let next_block = found.map(|found| {
+            assert_eq!(found, record(found.next_block));
+            found.next_block
+        });
+        (journal, next_block)
+    }
+
+    #[test]
+    fn the_longest_record_fits_a_slot_and_its_key_the_bus() {
+        let bytes = postcard::to_allocvec(&record(u32::MAX)).expect("a record");
+        assert!(bytes.len() <= PAYLOAD_BYTES_MAX, "{} B", bytes.len());
+        let longest = OperationKey::whole(&"k".repeat(64));
+        assert_eq!(longest.as_str().len(), record(0).operation_key.len(), "{}", size_of::<FixedText32>());
+    }
+
+    #[test]
+    fn every_write_is_the_one_a_restart_finds() {
+        let flash = Arc::new(NorFlash::default());
+        assert_eq!(reopened(&flash).1, None);
+        for next_block in 0..WRITES_PAST_BOTH_SECTORS {
+            reopened(&flash).0.write(&record(next_block)).expect("a write");
+            assert_eq!(reopened(&flash).1, Some(next_block));
+        }
+    }
+
+    #[test]
+    fn a_damaged_record_is_passed_by() {
+        let flash = Arc::new(NorFlash::default());
+        let mut journal = reopened(&flash).0;
+        (0..2).for_each(|next_block| journal.write(&record(next_block)).expect("a write"));
+        flash.flip_a_bit(slot_offset(1) + HEADER_BYTES as u32 + 5);
+        assert_eq!(Journal::open(Arc::clone(&flash) as _).1, Some(record(0)));
+    }
+
+    #[test]
+    fn a_write_the_power_cut_leaves_the_record_before_it() {
+        let whole = HEADER_BYTES + postcard::to_allocvec(&record(1)).expect("a record").len();
+        for write in 1..=2 * SLOTS {
+            for written in [0, HEADER_BYTES, whole - 1] {
+                let flash = Arc::new(NorFlash::default());
+                let mut journal = reopened(&flash).0;
+                (0..write).for_each(|next_block| journal.write(&record(next_block)).expect("a write"));
+                flash.cut_the_power_after(written);
+                assert!(journal.write(&record(write)).is_err());
+                flash.restore_the_power();
+                let (mut journal, found) = reopened(&flash);
+                assert_eq!(found, Some(write - 1), "write {write}, {written} B");
+                journal.write(&record(write + 1)).expect("a write after the restart");
+                assert_eq!(reopened(&flash).1, Some(write + 1), "write {write}, {written} B");
+            }
+        }
+    }
+}

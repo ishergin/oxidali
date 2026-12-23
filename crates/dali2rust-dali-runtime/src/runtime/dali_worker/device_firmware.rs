@@ -68,7 +68,7 @@ fn end_step(
         Some(origin),
         fact,
     );
-    if env.publisher.try_publish(BusChannel::Events, BusFrame::event(ev)) != PublishResult::Queued {
+    if !publish_event_required(env.publisher, ev, env.counters, PublishKind::Singleton, "device-firmware") {
         let lost = (ErrorCode::CommandsIngressOverload, FIRMWARE_FACT_LOST);
         answer_each_failed(env.publisher, &[correlation_id], env.counters, lost);
     }

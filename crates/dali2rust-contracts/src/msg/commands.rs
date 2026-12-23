@@ -5,7 +5,7 @@ use super::cluster::{
     ClusterPartLink, ClusterPlacementEntity, ClusterPlacementSetting, ClusterRecordAction, HaHome, ClusterRecordKind, ClusterSourceClass, ClusterTakenRecord, ClusterTextField,
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
-use super::device_firmware::DeviceFirmwareStep;
+use super::device_firmware::{ButtonPackageAction, DeviceFirmwareStep};
 use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
@@ -1636,6 +1636,40 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct Dali103ButtonIdentityReadCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonIdentityReadCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
+    pub struct ButtonFirmwarePackageCommand {
+        pub action: ButtonPackageAction,
+    }
+    budget = ButtonFirmwarePackageCommand {
+        action: ButtonPackageAction::Delete,
+    };
+
+    pub struct ButtonFirmwareUpdateCommand {
+        pub registry_adapter_id: u8,
+        pub short_addresses: u64,
+        pub operation_key: FixedText32,
+    }
+    budget = ButtonFirmwareUpdateCommand {
+        registry_adapter_id: u8::MAX,
+        short_addresses: u64::MAX,
+        operation_key: crate::msg::payload_test_samples::worst_text32(),
+    };
+
+    pub struct OperationCancelCommand {
+        pub operation_key: FixedText32,
+    }
+    budget = OperationCancelCommand {
+        operation_key: crate::msg::payload_test_samples::worst_text32(),
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1686,11 +1720,13 @@ pub const fn operation_ttl_ms(operation_type: OperationType) -> u32 {
         OperationType::Discovery => DISCOVERY_TTL_MS,
         OperationType::ConfigWrite => CONFIG_WRITE_TTL_MS,
         OperationType::FirmwareUpdate => FIRMWARE_UPDATE_TTL_MS,
+        OperationType::ButtonFirmwareUpdate => BUTTON_FIRMWARE_UPDATE_TTL_MS,
         _ => OPERATION_TTL_MS,
     }
 }
 
 pub const FIRMWARE_UPDATE_TTL_MS: u32 = 300_000;
+pub const BUTTON_FIRMWARE_UPDATE_TTL_MS: u32 = 86_400_000;
 pub const OPERATION_FINISHED_RETENTION_MS: u32 = 60_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

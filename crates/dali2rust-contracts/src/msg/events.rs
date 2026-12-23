@@ -1264,6 +1264,13 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct ButtonFirmwareChangedEvent {
+        pub registry_adapter_id: u8,
+    }
+    budget = ButtonFirmwareChangedEvent {
+        registry_adapter_id: u8::MAX,
+    };
 }
 
 impl DaliInputManualConfigEvent {
@@ -1437,6 +1444,14 @@ impl OperationWorkerSignalEvent {
         Self {
             workflow_correlation_id,
             signal: OperationWorkerSignal::WorkerSucceeded,
+            error: None,
+        }
+    }
+
+    pub fn cancelled(workflow_correlation_id: u64) -> Self {
+        Self {
+            workflow_correlation_id,
+            signal: OperationWorkerSignal::WorkerCancelled,
             error: None,
         }
     }

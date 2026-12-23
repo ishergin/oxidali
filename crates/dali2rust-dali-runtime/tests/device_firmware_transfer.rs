@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, PublishResult};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand, DeliveryStatus,
+    BusCommandPayload, BusEventPayload, Dali103ButtonIdentityReadCommand, Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand, DeliveryStatus,
     DeviceCommandScope, DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, ErrorCode,
     FirmwareBlockOutcome, FirmwarePauseCause, FirmwareSessionAction, Origin,
 };
@@ -27,6 +27,7 @@ use support::{interactive_target_state_frame, HoldSwitch, ReadPortDouble, EVENT_
 
 const BUTTON: u8 = 2;
 const PANEL: u8 = 0;
+const NOBODY: u8 = 40;
 const OLD_VERSION: [u8; 2] = [1, 0];
 const NEW_VERSION: [u8; 2] = [1, 7];
 const PAGES: usize = 3;
@@ -417,4 +418,25 @@ fn an_address_no_device_can_have_is_refused_before_the_wire() {
     let refusal = harness.refusal(Dali105FirmwareStepCommand { registry_adapter_id: 0, step }.into());
     assert_eq!(refusal, (ErrorCode::Conflict, "invalid_short_address".to_owned()));
     assert!(harness.sent().is_empty(), "the address of the session commands went out instead");
+}
+
+#[test]
+fn the_identity_of_one_button_is_read_on_request_and_says_the_version_it_runs() {
+    let mut harness = Harness::with_package();
+    let correlation = harness.publish(Dali103ButtonIdentityReadCommand { registry_adapter_id: 0, short_address: BUTTON }.into());
+    let fact = recv_event_matching(&harness.events, EVENT_BUDGET, |event| matches!(event, BusEventPayload::Dali103ButtonReadEvent(_)));
+    let BusEventPayload::Dali103ButtonReadEvent(read) = &fact.payload else { unreachable!() };
+    assert_eq!((fact.meta.correlation_id, read.short_address), (correlation, BUTTON));
+    assert_eq!(read.button.and_then(|button| button.identity.firmware), Some(OLD_VERSION));
+}
+
+#[test]
+fn a_silent_address_and_a_panel_give_a_cause_and_leave_the_registry_alone() {
+    let mut harness = Harness::with_package();
+    for (short_address, cause) in [(NOBODY, "memory_bank_pointer_unconfirmed"), (PANEL, "not_a_button")] {
+        let (_, message) = harness.refusal(Dali103ButtonIdentityReadCommand { registry_adapter_id: 0, short_address }.into());
+        assert_eq!(message, cause);
+    }
+    let read = |frame: &BusFrame| matches!(frame, BusFrame::Event(event) if matches!(event.payload, BusEventPayload::Dali103ButtonReadEvent(_)));
+    assert!(!harness.events.try_iter().any(|frame| read(&frame)), "a fact without a button deletes it");
 }

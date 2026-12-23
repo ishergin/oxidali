@@ -33,6 +33,7 @@ pub use cluster::{
     CONTROLLER_PASSIVE, LAMP_NOT_SHARED,
 };
 pub use device_firmware::{
+    ButtonPackageAction,
     DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome, FirmwarePauseCause,
     FirmwareSessionAction,
 };
@@ -61,6 +62,7 @@ pub use wire::{DaliCommandPayload, DaliConfirmationPayload, DaliEventPayload};
 pub use commands::{
     Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
     Dali103ButtonSettingsWriteCommand, Dali103ButtonReplaceCommand, Dali103ButtonResetCommand, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, Dali103ButtonStatusReadCommand, Dali103EventSetupCommand, Dali103ManualConfigSetCommand,
+    ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, Dali103ButtonIdentityReadCommand, OperationCancelCommand,
     Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand,
     Dali103CommissionCommand, Dali103FeedbackConfigureCommand, Dali103FeedbackDriveCommand,
     Dali103IdentifyCommand, Dali103InstanceActionCommand, Dali103InstanceConfigureCommand,
@@ -164,7 +166,7 @@ pub use events::{
     Dali103ControllersGroupAnsweredEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent,
     Dali103ButtonSettingsReadEvent, Dali103ButtonReplacedEvent, Dali103ButtonResetEvent, Dali103KeySavedEvent, KeyActionsChangedEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
     Dali103ManualConfigReadEvent,
-    Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
+    ButtonFirmwareChangedEvent, Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
     Dali103InstanceConfiguredEvent,
     Dali103ScanProgressEvent,

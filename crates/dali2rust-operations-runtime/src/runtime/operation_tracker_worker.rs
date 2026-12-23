@@ -1645,6 +1645,9 @@ fn apply_worker_signal(
         OperationWorkerSignal::WorkerFailed => {
             apply_worker_failure(out, guard, workflow_c, &op, sig);
         }
+        OperationWorkerSignal::WorkerCancelled => {
+            apply_terminal(out, guard, workflow_c, &op, OperationStatus::Cancelled, None);
+        }
     }
 }
 
@@ -1827,6 +1830,7 @@ const fn adapter_scoped_key_families(
         OperationType::ClusterLamps => Some(&["cl-lamps"]),
         OperationType::SceneApply => Some(&["scn-apply"]),
         OperationType::PolicyApply => Some(&["policy-apply"]),
+        OperationType::ButtonFirmwareUpdate => Some(&["btn-fw"]),
         OperationType::CommissioningIdentify => Some(&["comm-ident", "inp-id"]),
         OperationType::CommissioningAddressChange => Some(&["comm-addr", "inp-comm"]),
         OperationType::CommissioningReplaceDevice => Some(&["comm-repl"]),

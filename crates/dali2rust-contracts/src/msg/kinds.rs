@@ -266,6 +266,7 @@ pub enum OperationType {
     PolicyApply = 12,
     ClusterRelay = 13,
     ClusterLamps = 14,
+    ButtonFirmwareUpdate = 15,
 }
 
 impl OperationType {
@@ -286,6 +287,7 @@ impl OperationType {
             Self::PolicyApply => "policy_apply",
             Self::ClusterRelay => "cluster_relay",
             Self::ClusterLamps => "cluster_lamps",
+            Self::ButtonFirmwareUpdate => "button_firmware_update",
         }
     }
 
@@ -299,6 +301,7 @@ impl OperationType {
                 | Self::PolicyApply
                 | Self::ClusterRelay
                 | Self::ClusterLamps
+                | Self::ButtonFirmwareUpdate
                 | Self::CommissioningIdentify
                 | Self::CommissioningAddressChange
                 | Self::CommissioningReplaceDevice
@@ -356,6 +359,7 @@ pub enum OperationWorkerSignal {
     WorkerStarted = 0,
     WorkerSucceeded = 1,
     WorkerFailed = 2,
+    WorkerCancelled = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
