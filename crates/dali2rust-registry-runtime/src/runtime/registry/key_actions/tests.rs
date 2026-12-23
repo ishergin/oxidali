@@ -257,6 +257,7 @@ fn read(store: &RegistryStore, settings: &Settings, generation: u16) {
         generation,
         checksum: crc16(settings.bytes()),
         chunk_count: SETTINGS_CHUNKS,
+        written_here: false,
     };
     store.apply_button_settings(u64::from(generation), &event, 1);
 }

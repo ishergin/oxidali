@@ -1265,7 +1265,8 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto> {
         let presence = self.store.button_presence(adapter_id, short_address)?;
         let button = self.store.input_device_button(adapter_id, short_address)?;
-        Some(InputButtonDto::new(&button, presence))
+        let changed_elsewhere = self.store.button_changed_elsewhere(adapter_id, short_address);
+        Some(InputButtonDto { changed_elsewhere, ..InputButtonDto::new(&button, presence) })
     }
 
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto> {

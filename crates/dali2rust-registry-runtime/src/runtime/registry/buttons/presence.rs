@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{
-    ButtonAnswer, ButtonLink, ButtonPause, ButtonPresence, ButtonReadout, Dali103ButtonStatusReadEvent,
+    ButtonAnswer, ButtonLink, ButtonPause, ButtonPresence, ButtonReadout, Dali103ButtonSettingsReadEvent,
+    Dali103ButtonStatusReadEvent,
 };
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::registry::{BusUnitSetter, ButtonWatchReadPort, ButtonWatchView, SILENCES_UNTIL_GONE};
@@ -19,17 +20,26 @@ pub(super) struct Segment {
 pub(super) struct Heard {
     answered: bool,
     silences: u8,
+    changed_elsewhere: bool,
 }
 
 impl Heard {
     const fn after(self, answer: ButtonAnswer) -> Self {
         match answer {
             ButtonAnswer::Silence => Self { silences: self.silences.saturating_add(1), ..self },
-            ButtonAnswer::Garbled | ButtonAnswer::Status(_) => Self::ALIVE,
+            ButtonAnswer::Garbled | ButtonAnswer::Status(_) => self.alive(),
         }
     }
 
-    const ALIVE: Self = Self { answered: true, silences: 0 };
+    const fn alive(self) -> Self {
+        Self { answered: true, silences: 0, ..self }
+    }
+
+    pub(super) fn noted(self, known: Option<u16>, read: &Dali103ButtonSettingsReadEvent) -> Self {
+        let another = known.is_some_and(|known| known != read.generation);
+        let elsewhere = if known.is_none() { false } else { another || self.changed_elsewhere };
+        Self { changed_elsewhere: elsewhere && !read.written_here, ..self }
+    }
 
     const fn link(self) -> ButtonLink {
         if self.silences >= SILENCES_UNTIL_GONE {
@@ -160,7 +170,7 @@ impl Inner {
     pub(crate) fn hear_from_button(&mut self, key: DeviceKey) -> bool {
         let before = self.button_presence(key);
         if let Some(button) = self.buttons.held.get_mut(&key) {
-            button.heard = Heard::ALIVE;
+            button.heard = button.heard.alive();
         }
         self.button_presence(key) != before
     }
@@ -190,6 +200,11 @@ impl Inner {
 impl RegistryStore {
     pub fn button_presence(&self, adapter_id: u8, short_address: u8) -> Option<ButtonPresence> {
         self.read_inner().button_presence((adapter_id, short_address))
+    }
+
+    pub fn button_changed_elsewhere(&self, adapter_id: u8, short_address: u8) -> bool {
+        let inner = self.read_inner();
+        inner.buttons.held.get(&(adapter_id, short_address)).is_some_and(|button| button.heard.changed_elsewhere)
     }
 
     pub(crate) fn announce_button_presence(&self, key: DeviceKey) {

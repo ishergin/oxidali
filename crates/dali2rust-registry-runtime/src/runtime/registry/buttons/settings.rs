@@ -68,6 +68,7 @@ impl RegistryStore {
         };
         let before = button.settings.as_ref().map(|known| known.settings);
         let stood_alone = button.settings.as_ref().is_some_and(|known| known.settings.controllers_group().is_none());
+        button.heard = button.heard.noted(button.settings.as_ref().map(|known| known.generation), read);
         let moved = button.learn(ButtonSettingsCopy { generation: read.generation, read_at_ms: now_ms, settings });
         if moved {
             inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);

@@ -121,7 +121,7 @@ impl ButtonJob<'_> {
             self.identify_again(controller)?;
             return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
         }
-        Ok(self.tell(read.header, read.changed.as_ref()))
+        Ok(self.tell(read.header, read.changed.as_ref(), false))
     }
 
     pub(super) fn read_anew(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
@@ -237,7 +237,7 @@ impl ButtonJob<'_> {
         let write = SettingsWrite { base_generation, wanted, known: known.as_ref() };
         let written = write_button_settings(controller, self.short_address, &write)?;
         Ok(Recorded {
-            told: self.tell(written.header, Some(wanted)),
+            told: self.tell(written.header, Some(wanted), true),
             events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
             locked: written.locked,
             asked: events_of_the_record(wanted),
@@ -256,7 +256,7 @@ impl ButtonJob<'_> {
         same_keys && self.env.read_port.events_are_set_up(adapter_id, short_address, mode.instances() as u8)
     }
 
-    pub(super) fn tell(&self, header: SettingsHeader, settings: Option<&Settings>) -> bool {
+    pub(super) fn tell(&self, header: SettingsHeader, settings: Option<&Settings>, written_here: bool) -> bool {
         let (registry_adapter_id, short_address) = (self.registry_adapter_id, self.short_address);
         let mut chunks = settings.into_iter().flat_map(settings_chunks);
         let carried = chunks.all(|(chunk_index, bytes)| {
@@ -269,6 +269,7 @@ impl ButtonJob<'_> {
             generation: header.generation,
             checksum: header.checksum,
             chunk_count: settings.map_or(0, |_| SETTINGS_CHUNKS),
+            written_here,
         };
         carried && self.publish(read.into())
     }
