@@ -231,23 +231,27 @@ Feature: The controller's API and the button's own firmware work together on one
     Given a DALI bus with buttons at addresses "5"
     And lamps 20 and 21 in group 3
     And the controller under test runs on this bus
+    When I start a discovery run for adapter 0
+    Then the last operation eventually succeeds within the full-segment budget
+    When I PUT JSON {"physical_short_address":20} to "/api/v1/adapters/0/virtual-lamps/1/binding"
+    Then the response status should be 200
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
     When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
-    When I PUT JSON {"action":{"kind":"on","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":100}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    When I PUT JSON {"action":{"kind":"on","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":100}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
     Then the last operation eventually succeeds within the full-segment budget
-    When I PUT JSON {"action":{"kind":"dim","targets":[{"scope":"group","adapter_id":0,"id":3}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/long_press_start"
+    When I PUT JSON {"action":{"kind":"dim","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}]}} to "/api/v1/adapters/0/input-devices/5/keys/0/long_press_start"
     Then the last operation eventually succeeds within the full-segment budget
     When a person holds key 1 of button 5 for 200 ms
-    Then lamps 20 and 21 on this bus turn on
+    Then the controller under test sent the lamp command "28 64" exactly once
     When a person holds key 1 of button 5 for 2000 ms
     Then the bus heard from the buttons "0A 80 09, BF FE 3D" first and "0A 80 0B" 3 times or more
-    And the controller under test sent the lamp command "87 01" 3 times or more
+    And the controller under test sent the lamp command "29 01" 3 times or more
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 5 for 2000 ms
-    Then the bus heard from the buttons "0A 80 09, BF FE 3D, BF FE 3D" first and "87 01" 3 times or more
+    Then the bus heard from the buttons "0A 80 09, BF FE 3D, BF FE 3D" first and "29 01" 3 times or more
 
   @id:KEYPAD-079
   Scenario: A button set up with a phone keeps its keys when the controller writes to it for the first time

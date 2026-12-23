@@ -109,7 +109,7 @@ Feature: What only the controller can do with a key, and what a button cannot ho
     When input devices are scanned on adapter 0 and the scan succeeds
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
-    When I save {"action":{"kind":"toggle","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":128}} to key 0 of button 5 for a short_press
+    When I save {"action":{"kind":"toggle","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":128}} to key 1 of button 5 for a short_press
     And another tool sets the button at address 5 up for a knob
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
@@ -121,5 +121,5 @@ Feature: What only the controller can do with a key, and what a button cannot ho
     And the JSON pointer "/keys/1" should be absent
     Given the DALI mock transport trace is cleared
     And the mock transport 24-bit trace is cleared
-    When a 24-bit input event frame 0A 80 02 is observed on the bus
+    When a 24-bit input event frame 0A 84 02 is observed on the bus
     Then nothing should be sent to the lamps or the input devices for 800 ms

@@ -165,7 +165,7 @@ fn lamp_command(address: &str, command: &str) -> (u32, u8) {
     (u32::from_str_radix(&format!("{address}{command}"), 16).expect("hexadecimal bytes"), 16)
 }
 
-// KEYPAD-067 KEYPAD-070 KEYPAD-077
+// KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078
 #[then(regex = r#"^the controller under test sent the lamp command "([0-9A-F]{2}) ([0-9A-F]{2})" exactly once$"#)]
 async fn controller_sent_once(world: &mut DaliWorld, address: String, command: String) {
     let wanted = lamp_command(&address, &command);
