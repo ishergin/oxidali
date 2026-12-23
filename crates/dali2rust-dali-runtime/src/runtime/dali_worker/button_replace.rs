@@ -42,7 +42,7 @@ fn replace(
     let serial = recorded().ok_or(SemanticDaliError::Conflict(NOT_RECORDED))?;
     let mut told = true;
     if !holds_the_address_already(controller, home, serial).map_err(|error| before_the_move(job, home, error))? {
-        job.prove_the_button(controller)?;
+        job.prove_the_button(controller).map_err(|error| abandoned(job, home, error))?;
         told = make_a_copy(controller, job, home).map_err(|error| abandoned(job, home, error))?;
         if recorded() != Some(serial) {
             return Err(SemanticDaliError::Conflict(NOT_RECORDED));
@@ -53,6 +53,7 @@ fn replace(
         registry_adapter_id: adapter_id,
         short_address: home,
         left_short_address: newcomer,
+        serial,
     };
     Ok(told && job.publish(replaced.into()))
 }

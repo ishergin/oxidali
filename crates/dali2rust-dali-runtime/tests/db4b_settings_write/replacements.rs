@@ -344,6 +344,20 @@ fn a_try_that_ended_before_the_move_leaves_no_intent_behind() {
     wait_until(|| !stack.awaits_the_new_one(), WAIT);
 }
 
+const SECOND_NEWCOMER: [u8; 8] = [0xDB, 0x4B, 9, 9, 9, 9, 9, 10];
+
+#[test]
+fn a_second_new_button_at_the_same_address_replaces_the_burnt_one_and_not_the_first() {
+    assert!(OTHER_SERIAL < SECOND_NEWCOMER, "the first one sorts lower");
+    let stack = Stack::with_a_configured_button_and_a_new_one();
+    let second = a_button((NEWCOMER, NEW_GENERATION), SECOND_NEWCOMER, PortMode::FourKeys);
+    *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![second]);
+    assert_eq!(stack.replace(), Err("button_replaced".to_string()));
+    wait_until(|| stack.serial_at(NEWCOMER) == Some(SECOND_NEWCOMER) && !stack.awaits_the_new_one(), WAIT);
+    assert_eq!(stack.replace(), Ok(()));
+    wait_until(|| (stack.serial_at(HOME), stack.serial_at(NEWCOMER)) == (Some(SECOND_NEWCOMER), None), WAIT);
+}
+
 #[test]
 fn a_replacement_called_off_while_the_copy_was_made_moves_nothing() {
     let stack = Stack::with_a_configured_button_and_a_new_one();

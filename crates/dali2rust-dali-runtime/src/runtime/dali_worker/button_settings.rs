@@ -22,7 +22,7 @@ use crate::runtime::executor::dev103_button_settings::{
 const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
 const RECORD_INCOMPLETE: &str = "button_settings_incomplete";
 const ANOTHER_BUTTON: &str = "button_replaced";
-const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
+pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
 
 #[derive(Default)]
 pub(super) struct SettingsStage(RefCell<(u64, SettingsAssembly)>);

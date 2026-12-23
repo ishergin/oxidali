@@ -154,6 +154,16 @@ fn a_save_the_registry_no_longer_holds_ends_in_a_failure() {
 }
 
 #[test]
+fn a_save_the_registry_no_longer_holds_is_not_called_saved_when_its_event_failed_too() {
+    let stack = Stack::scanned();
+    stack.strike_at(Fault::ButtonGoes, 0);
+    let pressed = key(BUTTON, ButtonEvent::ShortPress);
+    stack.publish(WRITE, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: button_filter::SHORT_PRESS });
+    assert_eq!(stack.outcome(WRITE), Err("key_save_dropped".to_string()));
+    assert!(stack.heal());
+}
+
+#[test]
 fn a_save_over_settings_changed_on_the_button_brings_them_to_the_controller() {
     let stack = Stack::scanned();
     let base = stack.copy().expect("a copy");
@@ -189,6 +199,26 @@ fn an_action_stays_when_its_event_could_not_be_opened() {
     wait_until(|| stack.store.key_action(&pressed) == Some(toggle()), WAIT);
     stack.publish(READ, Dali103KeySaveCommand { key: pressed, base_generation: None, opens: 0 });
     assert_eq!(stack.next_ended(), READ, "the failed save ends once");
+}
+
+#[test]
+fn an_open_double_press_always_has_its_time_wherever_the_save_was_cut() {
+    let double = key(BUTTON, ButtonEvent::DoublePress);
+    let mut cut = 0;
+    for at in 0.. {
+        let stack = Stack::scanned_with(BUTTON, button_filter::FACTORY_DEFAULT);
+        stack.strike_at(Fault::ButtonGoes, at);
+        let saved = stack.save(WRITE, double, None, button_filter::DOUBLE_PRESS);
+        let struck = stack.heal();
+        let open = stack.filter_on_the_wire(BUTTON) == TransferOutcome::Answer(FACTORY_AND_DOUBLE);
+        assert!(!open || stack.double_time_on_the_wire(BUTTON) == DEFAULT_DOUBLE_TIME, "cut at exchange {at}: {saved:?}");
+        if !struck {
+            assert!(open && saved.is_ok(), "{saved:?}");
+            break;
+        }
+        cut += 1;
+    }
+    assert!(cut > 0);
 }
 
 const FACTORY_DOUBLE_AND_HOLD: u8 = FACTORY_AND_DOUBLE | button_filter::LONG_PRESS_START | button_filter::LONG_PRESS_REPEAT;

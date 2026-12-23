@@ -59,10 +59,9 @@ fn settle_key_save(store: &RegistryStore, (publisher, bus_id): (&BusPublisher, B
     if let Ok(Some(device)) = settled {
         publish_key_actions_changed(publisher, corr, device);
     }
-    if saved.closes_the_operation {
-        let lost = settled.err().map(|_dropped| (ErrorCode::Conflict, SAVE_DROPPED));
-        publish_key_save_ending(publisher, corr, bus_id, lost);
-    }
+    let unfinished = saved.error.as_ref().map(|error| (error.code, error.message.as_str()));
+    let ending = settled.err().map(|_dropped| (ErrorCode::Conflict, SAVE_DROPPED)).or(unfinished);
+    publish_key_save_ending(publisher, corr, bus_id, ending);
 }
 
 fn follow_scene_evidence(
@@ -304,7 +303,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     Dali103ButtonReplacedEvent(body) => {
         let [home, left] = [body.short_address, body.left_short_address].map(|short| (body.registry_adapter_id, short));
-        follow_button(store, publisher, corr, home, Relisted::ByTheScan, || store.replace_button(home, left));
+        follow_button(store, publisher, corr, home, Relisted::ByTheScan, || store.replace_button(home, left, body.serial));
     },
     Dali103ButtonReplaceAbandonedEvent(body) => {
         let [home, left] = [body.short_address, body.new_short_address].map(|short| (body.registry_adapter_id, short));

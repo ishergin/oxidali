@@ -336,6 +336,21 @@ fn a_stand_in_changed_on_the_button_is_its_own_and_a_rebound_lamp_changes_nobody
 }
 
 #[test]
+fn a_part_written_by_a_save_under_way_is_judged_by_the_action_of_that_save() {
+    let standin = |lamps| standin_of(&toggle(lamps), &wire);
+    for (saved, written, own) in [(Some(3), standin(3), false), (None, None, false), (Some(3), standin(9), true)] {
+        let store = store_with_a_button(OLD);
+        read(&store, &holding(&[(1, standin(2))]), 1);
+        with_an_action(&store, OLD);
+        let action = saved.map(toggle);
+        assert_eq!(hold(&store, SAVE, at(OLD, 1, PRESS), action.as_ref()), Ok(()));
+        read(&store, &holding(&[(1, written)]), 2);
+        assert_eq!(store.key_action(&at(OLD, 1, PRESS)), Some(toggle(2)), "not settled yet");
+        assert_eq!(is_own(&store, 1), own, "{saved:?}");
+    }
+}
+
+#[test]
 fn an_adopted_action_follows_only_when_its_button_does_exactly_that() {
     let store = store_with_a_button(OLD);
     bound(&store, 7, Some(17));
