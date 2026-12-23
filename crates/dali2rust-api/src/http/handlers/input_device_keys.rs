@@ -1,18 +1,19 @@
+use std::io::Write;
 use std::sync::Arc;
 
-use dali2rust_bus::BusFrame;
+use dali2rust_bus::{publish_required, BusChannel, BusFrame, HANDLER_PUBLISH_BACKOFF_MS, REQUIRED_PUBLISH_UNCAPPED};
 use dali2rust_contracts::msg::{
     BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand,
-    KeyActionCommitCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
+    KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
 };
 use dali2rust_domain::dali::db4b::record::RecordError;
 use dali2rust_domain::dali::db4b::settings_chunks;
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
-use dali2rust_domain::key_actions::save::KeyPlan;
+use dali2rust_domain::key_actions::save::{KeyPlan, NoPlan};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction};
 use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
-use dali2rust_views::http::key_actions::{parse_key_save, KeyActionsHttpState, KeySave, WithoutController};
+use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
 
 use super::input_devices::InputDeviceBus;
@@ -45,6 +46,11 @@ pub struct InputDeviceKeysHandler {
     route: InputDeviceKeysRoute,
 }
 
+struct Planned {
+    plan: KeyPlan,
+    own_standin: bool,
+}
+
 impl ApiHandler for InputDeviceKeysHandler {
     fn handle_request(&self, _method: &str, _path: &str, body: &[u8], params: &PathParams) -> HttpResponse {
         self.act(params, body).unwrap_or_else(|refusal| refusal)
@@ -67,7 +73,9 @@ impl InputDeviceKeysHandler {
         let device = self.devices.detail(adapter_id, short_address);
         let device = device.ok_or_else(|| json_err(404, "input_device_not_found"))?;
         if self.route == InputDeviceKeysRoute::List {
-            return Ok(json_stream_dto(self.keys.keys(adapter_id, short_address)));
+            let keys = Arc::clone(&self.keys);
+            let write = move |out: &mut dyn Write| write_keys(keys.as_ref(), (adapter_id, short_address), out);
+            return Ok(HttpResponse::json_stream(200, Box::new(write)));
         }
         let (key, event) = key_of(&device, params)?;
         match self.route {
@@ -92,21 +100,26 @@ impl InputDeviceKeysHandler {
         if device.redundancy_peer {
             return Err(json_err_with_message(409, "conflict", "redundancy_peer"));
         }
-        let plan = self.plan(device, &key, event, &save)?;
+        let planned = self.plan(device, &key, event, &save)?;
         let corr = self.bus.correlation.next_id();
-        self.hold(corr, key, save.action.as_ref(), plan.needs_the_button())?;
+        self.carry_out(corr, key, event, save.action.as_ref(), &planned).inspect_err(|_| self.release(corr, &key))
+    }
+
+    fn carry_out(&self, corr: u64, key: KeyAddress, event: ButtonEvent, action: Option<&KeyAction>, planned: &Planned) -> Answer {
+        let plan = &planned.plan;
+        self.hold(corr, key, action, planned)?;
         if !plan.needs_the_button() {
             return self.shown(&key, event);
         }
         let operation = format!("inp-key-{}-{}-{}", key.registry_adapter_id, key.short_address, key.instance_number);
         let operation = OperationKey::of(&operation, corr);
         let begin = OperationBeginCommand::wire_config_write(&operation);
-        publish_begin_then_operation_series(&self.bus.publisher, self.bus.bus_id, corr, begin, self.write(corr, key, &plan))?;
+        publish_begin_then_operation_series(&self.bus.publisher, self.bus.bus_id, corr, begin, self.write(corr, key, plan))?;
         Ok(accepted_operation_response(operation.as_str().to_owned(), OperationType::ConfigWrite))
     }
 
     #[inline(never)]
-    fn plan(&self, device: &InputDeviceDto, key: &KeyAddress, event: ButtonEvent, save: &KeySave) -> Result<KeyPlan, HttpResponse> {
+    fn plan(&self, device: &InputDeviceDto, key: &KeyAddress, event: ButtonEvent, save: &KeySave) -> Result<Planned, HttpResponse> {
         let now = self.keys.now(key, event);
         if now.button.is_none() {
             if device.summary.product.is_some() {
@@ -124,19 +137,41 @@ impl InputDeviceKeysHandler {
             _ => follower(),
         };
         let standin = standin.filter(|_| now.button.is_some());
-        now.plan((key.instance_number, event), save.action.as_ref(), standin.as_ref()).map_err(no_place)
+        let own_standin = now.button.is_some()
+            && match save.without_controller {
+                WithoutController::Own(_) => true,
+                WithoutController::AsItWas => !now.standin_follows(),
+                WithoutController::Same => false,
+            };
+        let plan = now.plan((key.instance_number, event), save.action.as_ref(), standin.as_ref()).map_err(no_place)?;
+        Ok(Planned { plan, own_standin })
     }
 
     #[inline(never)]
-    fn hold(&self, corr: u64, key: KeyAddress, action: Option<&KeyAction>, awaits_the_button: bool) -> Result<(), HttpResponse> {
+    fn hold(&self, corr: u64, key: KeyAddress, action: Option<&KeyAction>, planned: &Planned) -> Result<(), HttpResponse> {
         let bytes = action.map(action_bytes).unwrap_or_default();
         let registry_adapter_id = key.registry_adapter_id;
         let stages = action_chunks(&bytes)
             .map(|(chunk_index, bytes)| self.frame(corr, KeyActionStageCommand { registry_adapter_id, chunk_index, bytes }));
         let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
-        let commit = self.frame(corr, KeyActionCommitCommand { key, total_len, awaits_the_button });
+        let Planned { plan, own_standin } = *planned;
+        let commit = KeyActionCommitCommand { key, total_len, awaits_the_button: plan.needs_the_button(), own_standin };
+        let commit = self.frame(corr, commit);
         let frames = stages.chain(std::iter::once(commit)).collect();
         publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)
+    }
+
+    #[inline(never)]
+    fn release(&self, corr: u64, key: &KeyAddress) {
+        let release = KeyActionReleaseCommand { registry_adapter_id: key.registry_adapter_id };
+        publish_required(
+            &self.bus.publisher,
+            BusChannel::Commands,
+            self.frame(corr, release),
+            &HANDLER_PUBLISH_BACKOFF_MS,
+            REQUIRED_PUBLISH_UNCAPPED,
+            "http-key-release",
+        );
     }
 
     #[inline(never)]
@@ -185,9 +220,10 @@ fn invalid(field: &str) -> HttpResponse {
     json_err_with_message(422, "invalid_value", field)
 }
 
-fn no_place(error: RecordError) -> HttpResponse {
+fn no_place(error: NoPlan) -> HttpResponse {
     match error {
-        RecordError::Full => json_err_with_message(422, "button_record_full", "without_controller"),
+        NoPlan::NoControllersGroup => json_err_with_message(409, "conflict", "no_controllers_group"),
+        NoPlan::Record(RecordError::Full) => json_err_with_message(422, "button_record_full", "without_controller"),
         _ => invalid("without_controller"),
     }
 }

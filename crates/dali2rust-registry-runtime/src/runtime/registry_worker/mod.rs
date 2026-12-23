@@ -300,7 +300,7 @@ fn evict_and_flush_on_idle(deps: &RegistryWorkerDeps, clock: &mut FlushClock) {
         .evict_stale_home_assistant_stage(HOME_ASSISTANT_STAGE_MAX_AGE_MS);
     deps.store.evict_stale_cluster_stage(CLUSTER_STAGE_MAX_AGE_MS);
     deps.store.evict_stale_cluster_lamps_stage(CLUSTER_STAGE_MAX_AGE_MS);
-    deps.store.evict_stale_key_saves();
+    deps.store.evict_stale_key_saves(Instant::now());
     deps.store.evict_stale_import();
     flush_paced(deps, clock, |_| PERSISTENCE_DEBOUNCE);
     announce_queued(deps);

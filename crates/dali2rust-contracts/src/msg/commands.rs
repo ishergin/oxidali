@@ -1599,11 +1599,13 @@ declare_bus_payloads! {
         pub key: KeyAddress,
         pub total_len: u16,
         pub awaits_the_button: bool,
+        pub own_standin: bool,
     }
     budget = KeyActionCommitCommand {
         key: KeyAddress::WORST,
         total_len: u16::MAX,
         awaits_the_button: true,
+        own_standin: true,
     };
 
     pub struct Dali103KeySaveCommand {
@@ -1635,6 +1637,24 @@ declare_bus_payloads! {
     budget = Dali103ButtonResetCommand {
         registry_adapter_id: u8::MAX,
         short_address: 63,
+    };
+
+    pub struct ButtonReplacementIntentCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub new_short_address: u8,
+    }
+    budget = ButtonReplacementIntentCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        new_short_address: 62,
+    };
+
+    pub struct KeyActionReleaseCommand {
+        pub registry_adapter_id: u8,
+    }
+    budget = KeyActionReleaseCommand {
+        registry_adapter_id: u8::MAX,
     };
 
     pub struct Dali103ButtonIdentityReadCommand {

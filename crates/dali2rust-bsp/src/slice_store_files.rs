@@ -124,6 +124,11 @@ impl InMemorySliceStore {
         }
     }
 
+    #[must_use]
+    pub fn cloned(&self) -> Self {
+        Self { slices: std::sync::Mutex::new(self.lock().clone()), claims: WriteClaims::default() }
+    }
+
     pub fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = self.lock().keys().cloned().collect();
         labels.sort();

@@ -4,6 +4,7 @@ use dali2rust_domain::registry::RegistryReadPort;
 
 use super::super::super::input_devices::InstanceReadback;
 use super::super::super::key_actions::tests::with_an_action;
+use super::super::replacements::tests::intent;
 use super::super::tests::{booted, button, scanned, store_with, NEW, OLD};
 use super::*;
 use crate::test_support::ProbeStore;
@@ -39,6 +40,7 @@ fn a_burnt_and_a_new_button() -> RegistryStore {
     assert!(store.patch_input_device_metadata(OLD.0, OLD.1, Some(Some("Hall".to_string())), None, None));
     with_an_action(&store, OLD);
     with_an_action(&store, NEW);
+    assert_eq!(store.intend_replacement(&intent(OLD, NEW), None), Ok(()));
     store
 }
 

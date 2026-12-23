@@ -141,3 +141,11 @@ fn the_name_of_a_key_rule_cannot_be_written_in_a_document() {
     }
     assert!(!is_reserved_name("hall key"));
 }
+
+#[test]
+fn a_list_that_drives_more_lamps_than_may_be_asked_still_has_its_rule() {
+    let off = |ids: std::ops::Range<u8>| -> Vec<KeyStep> { ids.map(|id| step(KeyTarget::Lamp { adapter_id: 0, id }, KeyVerb::Off)).collect() };
+    let rules = converted(&list(Some(GROUP), &off(0..8), &off(8..16)), ButtonEvent::ShortPress, &[0]);
+    let text = rule_text(&rules, 0).expect("text");
+    assert_eq!(compiled(&text), rules, "{text}");
+}

@@ -1,4 +1,4 @@
-use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef};
+use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef, ClusterLightTarget};
 use crate::refs::{DeviceRef, GroupRef, ReadScope, InputRef, LampRef, LightTarget};
 use crate::time::{DurationMs, TimeBound, DaySet};
 use crate::trigger::GroupAggregate;
@@ -30,9 +30,10 @@ pub enum ConditionKind {
     ClusterChannelState,
     ClusterInputOccupied,
     ClusterInputLight,
+    FirstKnownIs,
 }
 
-pub const CONDITION_KIND_COUNT: usize = 23;
+pub const CONDITION_KIND_COUNT: usize = 24;
 
 const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "time_in_range",
@@ -58,6 +59,7 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "cluster_channel_state",
     "cluster_input_occupied",
     "cluster_input_light",
+    "first_known_is",
 ];
 
 impl ConditionKind {
@@ -85,6 +87,7 @@ impl ConditionKind {
         ConditionKind::ClusterChannelState,
         ConditionKind::ClusterInputOccupied,
         ConditionKind::ClusterInputLight,
+        ConditionKind::FirstKnownIs,
     ];
 
     pub fn name(self) -> &'static str {
@@ -128,6 +131,13 @@ pub enum HclState {
 pub enum VarOperand {
     Text(String),
     Value(ValueExpr),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum AskedTarget {
+    Local(LightTarget),
+    Cluster(ClusterLightTarget),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -232,6 +242,10 @@ pub enum Condition {
         above: bool,
         threshold: ValueExpr,
     },
+    FirstKnownIs {
+        targets: Vec<AskedTarget>,
+        on: bool,
+    },
 }
 
 impl Condition {
@@ -260,6 +274,7 @@ impl Condition {
             Condition::ClusterChannelState { .. } => ConditionKind::ClusterChannelState,
             Condition::ClusterInputOccupied { .. } => ConditionKind::ClusterInputOccupied,
             Condition::ClusterInputLight { .. } => ConditionKind::ClusterInputLight,
+            Condition::FirstKnownIs { .. } => ConditionKind::FirstKnownIs,
         }
     }
 }

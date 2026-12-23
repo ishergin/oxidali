@@ -65,14 +65,16 @@ impl RegistryStore {
             log::warn!("registry: the settings of button a{}/s{} came incomplete", key.0, key.1);
             return false;
         };
+        let before = button.settings.as_ref().map(|known| known.settings);
         let stood_alone = button.settings.as_ref().is_some_and(|known| known.settings.controllers_group().is_none());
         let moved = button.learn(ButtonSettingsCopy { generation: read.generation, read_at_ms: now_ms, settings });
         if moved {
             inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
             self.dirty.mark_buttons_dirty();
         }
+        let changed = before.is_some_and(|before| inner.note_what_the_button_changed(key, &before, &settings));
         let joined = stood_alone && settings.controllers_group().is_some();
-        if joined && inner.adopt_what_the_button_did(key, &settings) {
+        if joined && inner.adopt_what_the_button_did(key, &settings) || changed {
             self.dirty.mark_key_actions_dirty();
         }
         moved
@@ -117,4 +119,4 @@ impl Buttons {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

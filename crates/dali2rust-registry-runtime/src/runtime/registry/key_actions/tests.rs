@@ -1,12 +1,14 @@
 use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, Dali103ButtonSettingsReadEvent};
-use dali2rust_domain::dali::db4b::record::PortMode;
+use dali2rust_domain::dali::db4b::record::{Condition, PortMode};
 use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
+use dali2rust_domain::dali::dev103::button_filter;
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::Relisted;
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
+use super::super::input_devices::InstanceReadback;
 use super::super::persistence_slices::{encode_persistence_blob, PersistenceEnvelope};
 use super::*;
 use crate::test_support::ProbeStore;
@@ -32,16 +34,20 @@ fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAc
         store.stage_key_action(corr, index, &chunk);
     }
     let total_len = u16::try_from(bytes.len()).expect("fits");
-    store.hold_key_action(corr, &KeyActionCommitCommand { key, total_len, awaits_the_button: true })
+    store.hold_key_action(corr, &KeyActionCommitCommand { key, total_len, awaits_the_button: true, own_standin: false })
 }
 
 fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> Option<DeviceKey> {
     hold(store, SAVE, key, action).expect("held");
-    store.settle_key_action(SAVE)
+    store.settle_key_action(SAVE).expect("the save is there")
 }
 
 pub(crate) fn with_an_action(store: &RegistryStore, device: DeviceKey) {
-    assert_eq!(save(store, at(device, 1, PRESS), Some(&toggle(2))), Some(device));
+    with_an_action_of(store, device, 1);
+}
+
+pub(crate) fn with_an_action_of(store: &RegistryStore, device: DeviceKey, instance: u8) {
+    assert_eq!(save(store, at(device, instance, PRESS), Some(&toggle(2))), Some(device));
 }
 
 fn widest() -> KeyAction {
@@ -63,7 +69,7 @@ fn a_save_is_in_force_only_once_the_button_took_its_part() {
     assert_eq!(hold(&store, SAVE, key, Some(&toggle(2))), Ok(()));
     assert_eq!((store.key_action(&key), store.key_actions_revision()), (None, revision));
     store.drop_key_save(SAVE);
-    assert_eq!(store.settle_key_action(SAVE), None, "a refused save is gone");
+    assert_eq!(store.settle_key_action(SAVE), Err(Dropped), "a refused save is gone");
     assert_eq!((store.key_action(&key), store.dirty.take_key_actions_dirty()), (None, false));
 
     assert_eq!(save(&store, key, Some(&toggle(2))), Some(OLD));
@@ -85,7 +91,7 @@ fn a_save_that_came_incomplete_or_for_an_unknown_device_is_refused() {
     store.stage_key_action(SAVE, 2, &chunks[2]);
     store.stage_key_action(SAVE, 1, &chunks[1]);
     let total_len = u16::try_from(bytes.len()).expect("fits");
-    let commit = KeyActionCommitCommand { key: hold_key, total_len, awaits_the_button: true };
+    let commit = KeyActionCommitCommand { key: hold_key, total_len, awaits_the_button: true, own_standin: false };
     assert_eq!(store.hold_key_action(SAVE, &commit), Err((ErrorCode::Conflict, SAVE_INCOMPLETE)));
     assert_eq!(hold(&store, SAVE, hold_key, Some(&widest())), Ok(()));
     assert_eq!(hold(&store, SAVE + 1, at(NEW, 0, PRESS), Some(&toggle(1))).map_err(|refusal| refusal.0), Err(ErrorCode::NotFound));
@@ -99,11 +105,58 @@ fn saves_beyond_the_few_at_once_are_refused_and_an_abandoned_one_goes_away() {
     }
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), Some(&toggle(1))), Err((ErrorCode::Conflict, SAVES_BUSY)));
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), None), Err((ErrorCode::Conflict, SAVES_BUSY)));
-    store.evict_stale_key_saves();
+    store.evict_stale_key_saves(Instant::now() + HELD_MAX_AGE / 2);
     assert_eq!(store.read_inner().key_actions.saves.len(), MAX_SAVES_AT_ONCE);
-    store.write_inner().key_actions.saves.values_mut().for_each(|save| save.staged_at_ms -= SAVE_MAX_AGE_MS + 1);
-    store.evict_stale_key_saves();
+    store.evict_stale_key_saves(Instant::now() + HELD_MAX_AGE);
     assert_eq!(hold(&store, SAVE, at(OLD, 0, HOLD), Some(&toggle(1))), Ok(()));
+}
+
+#[test]
+fn a_stage_nobody_committed_goes_away_long_before_a_held_save() {
+    let store = store_with(&[OLD]);
+    assert_eq!(hold(&store, SAVE, at(OLD, 0, PRESS), Some(&toggle(1))), Ok(()));
+    store.stage_key_action(SAVE + 1, 0, &action_chunks(&action_bytes(&toggle(1))).next().expect("a chunk").1);
+    store.evict_stale_key_saves(Instant::now() + STAGED_MAX_AGE);
+    let left: Vec<u64> = store.read_inner().key_actions.saves.keys().copied().collect();
+    assert_eq!(left, [SAVE]);
+}
+
+#[test]
+fn a_key_with_a_save_under_way_takes_no_other_until_it_ends() {
+    let store = store_with(&[OLD]);
+    let key = at(OLD, 0, PRESS);
+    assert_eq!(hold(&store, SAVE, key, Some(&toggle(1))), Ok(()));
+    assert_eq!(hold(&store, SAVE + 1, key, None), Err((ErrorCode::Conflict, SAVE_IN_PROGRESS)));
+    assert_eq!(hold(&store, SAVE + 2, at(OLD, 0, HOLD), Some(&toggle(3))), Ok(()));
+    assert_eq!(store.settle_key_action(SAVE), Ok(Some(OLD)));
+    assert_eq!(hold(&store, SAVE + 1, key, None), Ok(()));
+    assert_eq!(store.settle_key_action(SAVE + 1), Ok(Some(OLD)));
+    assert_eq!(store.key_action(&key), None);
+}
+
+#[test]
+fn a_save_does_not_outlive_the_button_or_the_keys_it_was_for() {
+    type Loss = fn(&RegistryStore);
+    let losses: [Loss; 4] = [
+        |store| assert!(store.forget_input_device(OLD.0, OLD.1)),
+        |store| assert!(store.forget_input_device(OLD.0, OLD.1) && { scanned(store, OLD); true }),
+        |store| {
+            store.write_inner().input_devices.clear();
+        },
+        |store| {
+            let before = store.input_device_button(OLD.0, OLD.1).expect("a button");
+            store.apply_button_read(OLD, Some(ButtonReadout { port_mode: Some(ButtonPortMode::EncoderAndTwoKeys), ..button(8) }));
+            assert!(store.relist_button(OLD, &before, Relisted::BySettings));
+        },
+    ];
+    for (case, lose) in losses.iter().enumerate() {
+        let store = store_with_a_button(OLD);
+        store.apply_button_read(OLD, Some(ButtonReadout { port_mode: Some(ButtonPortMode::FourKeys), ..button(8) }));
+        assert_eq!(hold(&store, SAVE, at(OLD, 1, PRESS), Some(&toggle(2))), Ok(()));
+        lose(&store);
+        assert_eq!(store.settle_key_action(SAVE), Err(Dropped), "case {case}");
+        assert_eq!(store.key_actions(), [], "case {case}");
+    }
 }
 
 #[test]
@@ -116,7 +169,7 @@ fn a_full_slice_takes_a_changed_key_and_refuses_one_more() {
     assert_eq!(hold(&store, 1, keys[MAX_KEY_ACTIONS - 1], Some(&toggle(1))), Ok(()));
     let more = hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1)));
     assert_eq!(more, Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)), "the last place is promised to a save under way");
-    assert!(store.settle_key_action(1).is_some());
+    assert!(store.settle_key_action(1).is_ok_and(|changed| changed.is_some()));
     assert_eq!(hold(&store, SAVE, keys[MAX_KEY_ACTIONS], Some(&toggle(1))), Err((ErrorCode::Conflict, KEY_ACTIONS_FULL)));
     assert!(save(&store, keys[0], Some(&toggle(9))).is_some());
 }
@@ -239,12 +292,90 @@ fn a_button_first_read_when_already_in_the_group_brings_nothing() {
     assert_eq!(store.key_actions(), []);
 }
 
+fn bound(store: &RegistryStore, lamp: u8, short: Option<u8>) {
+    store.write_inner().lamps.entry((0, lamp)).or_default().binding_short = short;
+}
+
+fn on_the_lamp(lamp: u8) -> KeyAction {
+    KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 0, id: lamp }], ..toggle(0) }
+}
+
+fn holding(standins: &[(u8, Option<Standin>)]) -> Settings {
+    standins.iter().fold(Settings::DEFAULT, |settings, (instance, standin)| {
+        with_standin(&settings, Some(4), (*instance, ButtonEvent::ShortPress), standin.as_ref()).expect("fits")
+    })
+}
+
+fn is_own(store: &RegistryStore, instance: u8) -> bool {
+    store.key_row(&at(OLD, instance, PRESS)).expect("the row").own_standin
+}
+
+#[test]
+fn a_stand_in_changed_on_the_button_is_its_own_and_a_rebound_lamp_changes_nobody() {
+    let store = store_with_a_button(OLD);
+    bound(&store, 7, Some(17));
+    let follower = |store: &RegistryStore| standin_of(&on_the_lamp(7), &|target| store.wire_target(0, target));
+    save(&store, at(OLD, 1, PRESS), Some(&on_the_lamp(7)));
+    save(&store, at(OLD, 0, PRESS), Some(&toggle(2)));
+    let of_the_group = standin_of(&toggle(2), &wire);
+    let first = [(1, follower(&store)), (0, of_the_group.clone())];
+    read(&store, &holding(&first), 1);
+    assert!(!is_own(&store, 1));
+
+    bound(&store, 7, Some(18));
+    read(&store, &holding(&first), 2);
+    assert!(!is_own(&store, 1), "the button holds an older version, nobody chose it");
+    let revision = store.key_actions_revision();
+    store.dirty.take_key_actions_dirty();
+    read(&store, &holding(&[(1, standin_of(&toggle(9), &wire)), (0, of_the_group.clone())]), 3);
+    assert_eq!((is_own(&store, 1), is_own(&store, 0)), (true, false));
+    assert!(store.dirty.take_key_actions_dirty());
+    assert_ne!(store.key_actions_revision(), revision);
+    read(&store, &holding(&[(1, follower(&store)), (0, of_the_group)]), 4);
+    assert!(!is_own(&store, 1), "put back by hand it is the follower again");
+}
+
+#[test]
+fn an_adopted_action_follows_only_when_its_button_does_exactly_that() {
+    let store = store_with_a_button(OLD);
+    bound(&store, 7, Some(17));
+    let toggles = standin_of(&toggle(1), &wire).expect("a stand-in");
+    let remembers = Standin { condition: Condition::Remembered, ..toggles.clone() };
+    let joined = holding(&[(0, Some(toggles)), (1, Some(remembers))]);
+    let alone = with_standin(&joined, None, (3, ButtonEvent::ShortPress), None).expect("fits");
+    read(&store, &alone, 1);
+    read(&store, &joined, 2);
+    assert_eq!(store.key_actions().len(), 2);
+    assert_eq!((is_own(&store, 0), is_own(&store, 1)), (false, true));
+}
+
+#[test]
+fn a_button_lists_what_every_key_of_it_waits_for() {
+    let store = store_with_a_button(OLD);
+    for number in 0..2 {
+        let readback = InstanceReadback {
+            instance_type: Some(instance_type::PUSH_BUTTON),
+            event_scheme: Some(2),
+            event_filter: Some([button_filter::SHORT_PRESS, 0, 0]),
+            ..InstanceReadback::default()
+        };
+        assert!(store.apply_instance_readback(OLD.0, OLD.1, number, &readback, 1));
+    }
+    save(&store, at(OLD, 1, PRESS), Some(&toggle(2)));
+    save(&store, at(OLD, 1, HOLD), Some(&widest()));
+    let events = KeyEvents { scheme: Some(2), filter: Some(button_filter::SHORT_PRESS), double_timer: None };
+    let asked = button_filter::SHORT_PRESS | button_filter::LONG_PRESS_START | button_filter::LONG_PRESS_REPEAT;
+    let expected = [(0, 0), (1, asked)].map(|(instance_number, asked)| ListeningKey { instance_number, asked, events });
+    assert_eq!(store.keys_that_listen(OLD), expected);
+    assert_eq!(store.keys_that_listen(NEW), []);
+}
+
 fn encoded(version: u32, keys: Vec<PersistableKeyAction>) -> Vec<u8> {
     encode_persistence_blob(&PersistenceEnvelope { version, data: PersistableKeyActionsSlice { keys } }).expect("encode")
 }
 
 fn row(key: KeyAddress, action: KeyAction) -> PersistableKeyAction {
-    PersistableKeyAction { key, action }
+    PersistableKeyAction { key, action, own_standin: true }
 }
 
 #[test]
@@ -266,7 +397,7 @@ fn the_stored_shape_is_pinned_to_its_version() {
         row(at(OLD, 1, PRESS), KeyAction { targets: vec![KeyTarget::Channel(3)], effect: night }),
     ];
     let bytes = encoded(KEY_ACTIONS_SLICE_VERSION, rows);
-    let expected = [1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3];
+    let expected = [1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 1, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3, 1];
     assert_eq!((KEY_ACTIONS_SLICE_VERSION, bytes.as_slice()), (1, &expected[..]), "a new shape needs a new version");
 }
 

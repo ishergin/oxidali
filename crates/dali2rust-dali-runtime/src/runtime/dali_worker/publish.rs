@@ -30,6 +30,7 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103ButtonSettingsReadEvent",
     "Dali103KeySavedEvent",
     "Dali103ButtonReplacedEvent",
+    "Dali103ButtonReplaceAbandonedEvent",
     "Dali103ButtonResetEvent",
     "Dali105FirmwareStepEvent",
     "Dali105FirmwareBlockEvent",

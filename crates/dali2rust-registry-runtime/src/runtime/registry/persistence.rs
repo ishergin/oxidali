@@ -98,7 +98,7 @@ macro_rules! flush_global_wrappers {
     ($(
         $name:ident => $take:ident, $mark:ident, $key:expr, $version:path, $label:literal, $snapshot:path;
     )*) => {$(
-        fn $name(&self, slices: &dyn SliceStore) {
+        pub(crate) fn $name(&self, slices: &dyn SliceStore) {
             self.flush_global_slice_if_dirty(
                 slices,
                 self.dirty.$take(),

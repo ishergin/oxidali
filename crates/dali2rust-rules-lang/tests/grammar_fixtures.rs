@@ -86,6 +86,8 @@ const CONDITION_SNIPPETS: &[&str] = &[
     "controller is active",
     "var(\"режим\") == \"ночь\"",
     "var(\"счётчик\") >= 3",
+    "first_known(lamp(\"X\"), group(\"кухня\"), broadcast, cluster.channel(3)) is on",
+    "first_known(cluster.lamp(2, 6)) is off",
 ];
 
 #[test]

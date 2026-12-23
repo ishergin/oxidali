@@ -39,6 +39,7 @@ fn with_lamp(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: bool
         cct_kelvin: None,
         last_level: Some(level),
         bound: true,
+        power_known: true,
     }))
 }
 
@@ -51,6 +52,7 @@ fn with_unknown_level(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef) ->
         cct_kelvin: None,
         last_level: None,
         bound: true,
+        power_known: true,
     }))
 }
 
@@ -1292,7 +1294,7 @@ rule "будильник" { when at 00:05 do log("б") }
 #[test]
 fn an_input_the_engine_says_reads_no_view_loads_none_while_it_is_handled() {
     let lamp = resolver().resolve_lamp("свет")[0];
-    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true };
+    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true, power_known: true };
     let port = std::sync::Arc::new(CountingPort { lit: vec![lit], ..CountingPort::default() });
     let loads = || port.loads.load(std::sync::atomic::Ordering::Relaxed);
     let mut eng = engine(VIEW_DOC, 0);

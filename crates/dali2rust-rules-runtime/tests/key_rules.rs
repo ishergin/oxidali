@@ -4,7 +4,7 @@ use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, LampRef, LightTarget, Rule, RuleCompiler, RuleSet};
 use dali2rust_rules_runtime::{
-    rules_started_by, Effect, Engine, EngineInput, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
+    rules_started_by, Effect, Engine, EngineInput, GroupState, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
 };
 
 const HALL: u8 = 6;
@@ -52,7 +52,7 @@ fn world(now_ms: u64, lit: &[u8]) -> WorldSnapshot {
     let state = |id: u8| {
         let is_on = lit.contains(&id);
         let level = Some(if is_on { 200 } else { 0 });
-        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true }
+        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true, power_known: true }
     };
     WorldSnapshot::empty(now_ms).with_view(|view| view.lamps.extend([HALL, PORCH].map(state)))
 }
@@ -88,6 +88,82 @@ fn the_first_lamp_decides_for_all_the_lamps_of_a_toggle() {
     let both = |verb: LightVerb| vec![on(HALL, verb), on(PORCH, verb)];
     assert_eq!(effects(&mut engine, press(), &world(0, &[HALL])), both(LightVerb::Off));
     assert_eq!(effects(&mut engine, press(), &world(1, &[PORCH])), both(LightVerb::On { level: None }));
+}
+
+fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
+    let state = |&(id, power): &(u8, Option<bool>)| LampState {
+        adapter_id: 0,
+        id: u16::from(id),
+        is_on: power == Some(true),
+        level: None,
+        cct_kelvin: None,
+        last_level: None,
+        bound: true,
+        power_known: power.is_some(),
+    };
+    WorldSnapshot::empty(0).with_view(|view| view.lamps.extend(states.iter().map(state)))
+}
+
+fn verb_of(engine: &mut Engine, world: &WorldSnapshot) -> Option<LightVerb> {
+    match effects(engine, press(), world).first() {
+        Some(Effect::Light { verb, .. }) => Some(*verb),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_first_lamp_whose_state_is_known_decides_a_toggle() {
+    let mut engine = with(short(&[lamp(HALL), lamp(PORCH)], KeyEffect::Toggle { level: None }));
+    let (lit, dark, unknown) = (Some(true), Some(false), None);
+    let (off, on) = (Some(LightVerb::Off), Some(LightVerb::On { level: None }));
+    for (hall, porch, verb) in [
+        (unknown, lit, off),
+        (unknown, dark, on),
+        (dark, lit, on),
+        (lit, dark, off),
+        (unknown, unknown, on),
+    ] {
+        assert_eq!(verb_of(&mut engine, &powered(&[(HALL, hall), (PORCH, porch)])), verb, "{hall:?} {porch:?}");
+    }
+    let mut alone = with(short(&[lamp(HALL)], KeyEffect::Toggle { level: None }));
+    assert_eq!(verb_of(&mut alone, &powered(&[(HALL, unknown)])), on, "one lamp nobody knows goes on");
+}
+
+#[test]
+fn a_line_with_a_lamp_nobody_knows_is_dark_only_when_the_others_say_nothing_better() {
+    let line = KeyTarget::All { adapter_id: 0 };
+    let of = |hall, porch| powered(&[(HALL, hall), (PORCH, porch)]);
+    let group = KeyTarget::Group { adapter_id: 0, id: 1 };
+    let with_a_group = |world: WorldSnapshot, any_on, power_known| {
+        let group = GroupState { adapter_id: 0, id: 1, any_on, all_off: !any_on, member_count: 2, power_known };
+        world.with_view(|view| view.groups.push(group))
+    };
+    let mut engine = with(short(&[line, group], KeyEffect::Toggle { level: None }));
+    let beside = |hall, porch, lit_group| with_a_group(of(hall, porch), lit_group, true);
+    assert_eq!(verb_of(&mut engine, &beside(None, Some(true), false)), Some(LightVerb::Off), "one lit lamp lights the line");
+    assert_eq!(verb_of(&mut engine, &beside(None, Some(false), true)), Some(LightVerb::Off), "the group answers for the line");
+    assert_eq!(verb_of(&mut engine, &beside(Some(false), Some(false), true)), Some(LightVerb::On { level: None }));
+    let empty = with_a_group(WorldSnapshot::empty(0), true, true);
+    assert_eq!(verb_of(&mut engine, &empty), Some(LightVerb::Off), "a line without lamps says nothing");
+    let mut group_first = with(short(&[group, lamp(PORCH)], KeyEffect::Toggle { level: None }));
+    let grouped = |any_on, power_known| with_a_group(of(None, Some(true)), any_on, power_known);
+    assert_eq!(verb_of(&mut group_first, &grouped(false, false)), Some(LightVerb::Off), "the lamp answers for the group");
+    assert_eq!(verb_of(&mut group_first, &grouped(false, true)), Some(LightVerb::On { level: None }));
+}
+
+#[test]
+fn commands_that_depend_on_a_lamp_nobody_knows_ask_the_lamps_they_drive() {
+    let step = |id, verb| vec![KeyStep::Light { target: lamp(id), verb }];
+    let commands = KeyCommands {
+        depends_on: Some(lamp(HALL)),
+        lit: step(PORCH, KeyVerb::Min),
+        dark: step(PORCH, KeyVerb::Max),
+        repeats: false,
+    };
+    let mut engine = with(short(&[], KeyEffect::Commands(commands)));
+    let of = |hall, porch| powered(&[(HALL, hall), (PORCH, porch)]);
+    assert_eq!(verb_of(&mut engine, &of(None, Some(true))), Some(LightVerb::RecallMin));
+    assert_eq!(verb_of(&mut engine, &of(Some(false), Some(true))), Some(LightVerb::RecallMax));
 }
 
 #[test]

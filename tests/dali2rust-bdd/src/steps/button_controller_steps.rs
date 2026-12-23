@@ -28,7 +28,7 @@ fn by_controller(rig: &ButtonRig) -> Vec<(u32, u8)> {
     heard.filter_map(|heard| heard.frame).collect()
 }
 
-// BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109
+// BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109
 #[given("the controller under test runs on this bus")]
 async fn controller_joins(world: &mut DaliWorld) {
     let mut rig = world.button.take().expect("the scenario sets up a button bus");
@@ -37,19 +37,19 @@ async fn controller_joins(world: &mut DaliWorld) {
     world.restart_server();
 }
 
-// BTN-078 BTN-079 KEYPAD-067 KEYPAD-070 KEYPAD-071
+// BTN-078 BTN-079 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079
 #[when("the controller under test hangs")]
 async fn controller_hangs(world: &mut DaliWorld) {
     world.stop_server();
 }
 
-// BTN-078 BTN-079 KEYPAD-067 KEYPAD-070 KEYPAD-071
+// BTN-078 BTN-079 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079
 #[when("its promise to answer runs out")]
 async fn promise_lapses(world: &mut DaliWorld) {
     pass(world, u64::from(LEASE_TTL_MS + CLOCK_READ_SKEW_MS) * MILLISECOND);
 }
 
-// KEYPAD-070 KEYPAD-118 KEYPAD-104 KEYPAD-106 KEYPAD-107
+// KEYPAD-070 KEYPAD-086 KEYPAD-118 KEYPAD-104 KEYPAD-106 KEYPAD-107
 #[when(regex = r"^the button at address (\d+) burns out$")]
 async fn button_burns_out(world: &mut DaliWorld, address: u8) {
     {
@@ -60,19 +60,32 @@ async fn button_burns_out(world: &mut DaliWorld, address: u8) {
     pass(world, REST);
 }
 
-// KEYPAD-070
+// KEYPAD-070 KEYPAD-086
 #[when("a new button without an address is wired to this bus")]
 async fn new_button_is_wired(world: &mut DaliWorld) {
     wire(world).rig.bus.add_button(&factory_image());
     pass(world, START);
 }
 
-// KEYPAD-070
+// KEYPAD-070 KEYPAD-086
 #[when(regex = r"^the new button is held as button (\d+)$")]
 async fn new_button_is(world: &mut DaliWorld, address: u8) {
     let rig = &mut wire(world).rig;
     let newest = rig.bus.buttons.len() - 1;
     rig.stands_at(address, newest);
+}
+
+// KEYPAD-086
+#[when(regex = r"^the controller under test is about to lose the bus (\d+) frames after it moves a button$")]
+async fn controller_loses_the_line(world: &mut DaliWorld, frames: usize) {
+    wire(world).lose_the_line_after_a_move(frames);
+}
+
+// KEYPAD-086
+#[when("the controller under test is back on this bus")]
+async fn controller_is_back(world: &mut DaliWorld) {
+    pass(world, REST);
+    wire(world).plug_in();
 }
 
 // BTN-080
@@ -85,27 +98,54 @@ async fn another_master(world: &mut DaliWorld, frame: String) {
     }
 }
 
-// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071
+// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-078 KEYPAD-079 KEYPAD-086
 #[when(regex = r"^a person holds key (\d) of button (\d+) for (\d+) ms$")]
 async fn person_holds(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
+    move_the_key(world, address, &[(1 << (key - 1), duration * MILLISECOND), (0, REST)]);
+}
+
+// KEYPAD-077
+#[when(regex = r"^a person presses key (\d) of button (\d+) twice (\d+) ms apart$")]
+async fn person_presses_twice(world: &mut DaliWorld, key: u8, address: u8, apart: u64) {
+    let (down, pause) = (1 << (key - 1), apart * MILLISECOND);
+    move_the_key(world, address, &[(down, pause), (0, pause), (down, pause), (0, REST)]);
+}
+
+fn move_the_key(world: &DaliWorld, address: u8, contacts: &[(u8, u64)]) {
     wire(world).rig.take_button_frames();
-    for (pressed, held) in [(1 << (key - 1), duration * MILLISECOND), (0, REST)] {
+    for (pressed, held) in contacts {
         {
-            let bus = &mut wire(world).rig;
-            let (index, now) = (bus.at(address), bus.bus.now);
-            bus.bus.buttons[index].set_keys(pressed, now);
+            let rig = &mut wire(world).rig;
+            let (index, now) = (rig.at(address), rig.bus.now);
+            rig.bus.buttons[index].set_keys(*pressed, now);
         }
-        pass(world, held);
+        pass(world, *held);
     }
 }
 
-// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071
+// KEYPAD-078
+#[then(regex = r#"^the bus heard from the buttons "([^"]+)" first and "([^"]+)" (\d+) times or more$"#)]
+async fn heard_repeated(world: &mut DaliWorld, first: String, repeated: String, times: usize) {
+    let heard = wire(world).rig.take_button_frames();
+    assert!(heard.starts_with(&frames(&first)), "{heard:?}");
+    assert!(heard.iter().filter(|frame| **frame == repeated).count() >= times, "{heard:?}");
+}
+
+// KEYPAD-078
+#[then(regex = r#"^the controller under test sent the lamp command "([0-9A-F]{2}) ([0-9A-F]{2})" (\d+) times or more$"#)]
+async fn controller_repeated(world: &mut DaliWorld, address: String, command: String, times: usize) {
+    let wanted = lamp_command(&address, &command);
+    let sent = by_controller(&wire(world).rig);
+    assert!(sent.iter().filter(|frame| **frame == wanted).count() >= times, "{sent:x?}");
+}
+
+// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-079 KEYPAD-086
 #[then(regex = r#"^the bus heard from the buttons exactly "([^"]+)"$"#)]
 async fn heard_from_buttons(world: &mut DaliWorld, expected: String) {
     assert_eq!(wire(world).rig.take_button_frames(), frames(&expected));
 }
 
-// BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-119
+// BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-119
 #[then(regex = r"^lamps (\d+) and (\d+) on this bus turn (on|off)$")]
 async fn lamps_turn(world: &mut DaliWorld, one: u8, two: u8, state: String) {
     for lamp in [one, two] {
@@ -125,7 +165,7 @@ fn lamp_command(address: &str, command: &str) -> (u32, u8) {
     (u32::from_str_radix(&format!("{address}{command}"), 16).expect("hexadecimal bytes"), 16)
 }
 
-// KEYPAD-067 KEYPAD-070
+// KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078
 #[then(regex = r#"^the controller under test sent the lamp command "([0-9A-F]{2}) ([0-9A-F]{2})" exactly once$"#)]
 async fn controller_sent_once(world: &mut DaliWorld, address: String, command: String) {
     let wanted = lamp_command(&address, &command);

@@ -129,7 +129,7 @@ rule "presence" {
   when device(4) comes online
   when hcl override starts for group("кухня")
   when hcl override clears for lamp("коридор")
-  if var("age") <= input(dev=5, inst=0).last_event_age
+  if first_known(lamp("шкаф"), broadcast) is on and var("age") <= input(dev=5, inst=0).last_event_age
   do lamp("шкаф").level(input(dev=7, inst=0).position)
 }
 

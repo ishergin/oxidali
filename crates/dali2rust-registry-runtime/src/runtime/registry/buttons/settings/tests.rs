@@ -4,7 +4,7 @@ use dali2rust_domain::dali::db4b::settings_chunks;
 
 use super::super::super::input_devices::MAX_INPUT_DEVICES;
 use super::super::super::persistence_slices::{
-    encode_persistence_blob, PersistableButtonsWithoutSettings, PersistenceEnvelope, BUTTONS_SLICE_VERSION,
+    encode_persistence_blob, PersistableButtonReplacement, PersistableButtonsWithoutSettings, PersistenceEnvelope, BUTTONS_SLICE_VERSION,
 };
 use super::super::tests::{booted, button, held_by_a_standby, scanned, store_with, store_with_a_button, NEW, OLD};
 use super::super::{decode_buttons, persistable_snapshot, MAX_STORED_BUTTONS};
@@ -39,12 +39,12 @@ fn ending(key: DeviceKey, settings: &Settings, generation: u16) -> Dali103Button
     }
 }
 
-fn read(store: &RegistryStore, key: DeviceKey, settings: &Settings, generation: u16, now_ms: u64) -> bool {
+pub(crate) fn read(store: &RegistryStore, key: DeviceKey, settings: &Settings, generation: u16, now_ms: u64) -> bool {
     settings_chunks(settings).for_each(|(index, chunk)| store.stage_button_settings(READING, key, index, &chunk));
     store.apply_button_settings(READING, &ending(key, settings, generation), now_ms)
 }
 
-fn copy_at(store: &RegistryStore, key: DeviceKey) -> Option<ButtonSettingsCopy> {
+pub(crate) fn copy_at(store: &RegistryStore, key: DeviceKey) -> Option<ButtonSettingsCopy> {
     store.input_device_button_settings(key.0, key.1)
 }
 
@@ -191,6 +191,9 @@ fn every_device_with_the_longest_record_fits_the_slot() {
             read_at_ms: u64::MAX,
             record: vec![u8::MAX; SETTINGS_BYTES],
         })
+        .collect();
+    slice.replacements = (0..u8::try_from(MAX_STORED_BUTTONS).expect("fits"))
+        .map(|last| PersistableButtonReplacement { serial: [last; 8], short_address: 63, left_short_address: 62, ..Default::default() })
         .collect();
     assert_eq!((slice.buttons.len(), slice.settings.len()), (MAX_STORED_BUTTONS, MAX_INPUT_DEVICES));
     let encode = |data| encode_persistence_blob(&PersistenceEnvelope { version: BUTTONS_SLICE_VERSION, data }).expect("encode");

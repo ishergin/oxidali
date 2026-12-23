@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyRow, KeySaveBody, KeyStep, OperationAccepted } from '../api/types'
+import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyRow, KeySaveBody, KeyStep, OperationAccepted } from '../api/types'
 import { ADAPTER, SCENE_COUNT } from '../format'
-import { nav } from '../router'
+import { type AskToLeave, nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
-import { mutateBusy, notify, opCommitted, trackOp } from '../toast'
+import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { ColourPick, Field, Level, Num, OnePlace, Places, ScenePick, Select, Steps } from './key-fields'
+import { ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
 import {
   type Choice,
   type DeedChoice,
   type KeyDraft,
+  HOLD,
   KELVIN,
+  MAX_STEPS,
   MAX_TARGETS,
   actionOf,
   choicesFor,
@@ -23,18 +25,20 @@ import {
   draftOf,
   isUnsaved,
   newStep,
+  owed,
   problemOf,
+  ruleToAdd,
   ruleTurnBody,
   saveBody,
   withRule,
 } from './key-form'
 import type { Lights } from './key-names'
-import { deedOf, deedTargets, deedText, placeName, simpleOf, targetName } from './key-view'
+import { aloneSentence, aloneText, deedOf, placeName, rulesText, simpleOf, targetName } from './key-view'
 
 const DEFAULT_LEVEL = 200
 const MAX_SECONDS = 86_400
 
-interface KeyPlace {
+export interface KeyPlace {
   short: number
   instance: number
   gesture: string
@@ -72,7 +76,18 @@ function ScenesPick({ action, lights, change }: { action: Extract<KeyAction, { k
   )
 }
 
-function CommandsForm({ action, lights, change }: { action: Extract<KeyAction, { kind: 'commands' }>; lights: Lights; change: (action: KeyAction) => void }) {
+function Repeats({ gesture, value, change }: { gesture: string; value: boolean; change: (repeats: boolean) => void }) {
+  if (gesture !== HOLD) return null
+  return (
+    <Field k="Repeat while held" hint="The commands go again at every repeat of the hold, until the key is let go.">
+      <YesNo label="Repeat while held" value={value} change={change} />
+    </Field>
+  )
+}
+
+type CommandsAction = Extract<KeyAction, { kind: 'commands' }>
+
+function CommandsForm({ gesture, action, lights, change }: { gesture: string; action: CommandsAction; lights: Lights; change: (action: KeyAction) => void }) {
   const steps = (branch: 'lit' | 'dark') => (
     <Steps<KeyStep> steps={action[branch]} names={lights.names} groups={lights.forActions} change={(list) => change({ ...action, [branch]: list })} />
   )
@@ -93,11 +108,19 @@ function CommandsForm({ action, lights, change }: { action: Extract<KeyAction, {
       {steps('lit')}
       {action.depends_on !== null && <div class="branch">If it is off</div>}
       {action.depends_on !== null && steps('dark')}
+      <Repeats gesture={gesture} value={action.repeats} change={(repeats) => change({ ...action, repeats })} />
     </>
   )
 }
 
-function Operands({ action, change, lights }: { action: KeyAction; change: (action: KeyAction) => void; lights: Lights }) {
+interface OperandsProps {
+  gesture: string
+  action: KeyAction
+  change: (action: KeyAction) => void
+  lights: Lights
+}
+
+function Operands({ gesture, action, change, lights }: OperandsProps) {
   switch (action.kind) {
     case 'toggle':
       return <LevelChoice label="Turn on at" level={action.level} change={(level) => change({ ...action, level })} />
@@ -133,11 +156,11 @@ function Operands({ action, change, lights }: { action: KeyAction; change: (acti
         </>
       )
     default:
-      return <TimedOperands action={action} change={change} lights={lights} />
+      return <TimedOperands gesture={gesture} action={action} change={change} lights={lights} />
   }
 }
 
-function TimedOperands({ action, change, lights }: { action: KeyAction; change: (action: KeyAction) => void; lights: Lights }) {
+function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
   switch (action.kind) {
     case 'on_then_off':
       return (
@@ -166,7 +189,7 @@ function TimedOperands({ action, change, lights }: { action: KeyAction; change: 
     case 'next_scene':
       return <ScenesPick action={action} lights={lights} change={change} />
     case 'commands':
-      return <CommandsForm action={action} lights={lights} change={change} />
+      return <CommandsForm gesture={gesture} action={action} lights={lights} change={change} />
     default:
       return null
   }
@@ -194,20 +217,39 @@ function writeRule({ short, instance, gesture }: KeyPlace, name: string) {
   nav('/rules')
 }
 
+function RulesNote({ place, row, action }: { place: KeyPlace; row: KeyRow; action: KeyAction | null }) {
+  const one = row.rules.length === 1
+  return (
+    <div class="hintbox">
+      {rulesText(row.rules)} in the <a href="#/rules">rules</a> start{one ? 's' : ''} from this too
+      {action ? <span class="lost">: the action and the rule{one ? '' : 's'} both run</span> : ''}.
+      {!action && !row.events_ready && (
+        <span class="lost">
+          {' '}
+          The event does not reach the controller yet: press «Set up events» and open the gesture in the filter on{' '}
+          <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
+        </span>
+      )}
+    </div>
+  )
+}
+
 function ActionForm({
   place,
   name,
   action,
-  rules,
+  row,
   change,
   lights,
+  leave,
 }: {
   place: KeyPlace
   name: string
   action: KeyAction | null
-  rules: readonly string[]
+  row: KeyRow | undefined
   change: (action: KeyAction | null) => void
   lights: Lights
+  leave: AskToLeave
 }) {
   const choices = [['none', 'Nothing'], ...choicesFor(place.gesture), ['rule', 'Rule as text…']] as readonly (readonly [Choice | 'rule', string])[]
   return (
@@ -217,30 +259,37 @@ function ActionForm({
           label="Action"
           value={action?.kind ?? 'none'}
           choices={choices}
-          pick={(kind) => (kind === 'rule' ? writeRule(place, name) : change(actionOf(kind, action)))}
+          pick={(kind) => (kind === 'rule' ? leave(() => writeRule(place, name)) : change(actionOf(kind, action)))}
         />
       </Field>
       {action && <LampsField action={action} change={change} lights={lights} />}
-      {action && <Operands action={action} change={change} lights={lights} />}
+      {action && <Operands gesture={place.gesture} action={action} change={change} lights={lights} />}
       {action && place.gesture === 'double_press' && (
         <div class="hintbox">
           A single press of this key then waits for a possible second one. The time is on{' '}
           <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
         </div>
       )}
-      {rules.length > 0 && (
-        <div class="hintbox">
-          {rules.map((rule) => `«${rule}»`).join(', ')} in the <a href="#/rules">rules</a> start{rules.length === 1 ? 's' : ''} from
-          this too{action ? ': both run' : ''}.
-        </div>
-      )}
+      {row !== undefined && row.rules.length > 0 && <RulesNote place={place} row={row} action={action} />}
     </>
   )
 }
 
-function DeedForm({ deed, asList, change, lights }: { deed: ButtonDeed; asList: boolean; change: (deed: ButtonDeed) => void; lights: Lights }) {
+interface DeedProps {
+  gesture: string
+  deed: ButtonDeed
+  change: (deed: ButtonDeed) => void
+  lights: Lights
+}
+
+const MAX_COLOURED = MAX_STEPS / 2
+
+function DeedForm({ asList, ...props }: DeedProps & { asList: boolean }) {
+  const { deed, change, lights } = props
   const simple = asList ? null : simpleOf(deed)
-  if (simple === null) return <DeedSteps deed={deed} change={change} lights={lights} />
+  if (simple === null) return <DeedSteps {...props} />
+  const coloured = simple.kind === 'temperature' || simple.kind === 'colour'
+  const most = coloured && simple.level !== null ? MAX_COLOURED : MAX_TARGETS
   const put = (part: Partial<typeof simple>) => {
     const asksTheFirst = JSON.stringify(simple.ask) === JSON.stringify(simple.targets[0])
     const ask = part.targets && asksTheFirst ? part.targets[0] : simple.ask
@@ -250,7 +299,7 @@ function DeedForm({ deed, asList, change, lights }: { deed: ButtonDeed; asList: 
   return (
     <>
       <Field k="Lamps">
-        <Places label="lamps" values={simple.targets} text={text} groups={lights.forTheButton} most={MAX_TARGETS} change={(targets) => targets.length > 0 && put({ targets })} />
+        <Places label="lamps" values={simple.targets} text={text} groups={lights.forTheButton} most={most} change={(targets) => targets.length > 0 && put({ targets })} />
       </Field>
       {simple.kind === 'toggle' && (
         <Field k="Ask if it is on" hint="The controller is not there to tell, so the button asks: if a lamp is on, it switches off, otherwise on.">
@@ -258,6 +307,18 @@ function DeedForm({ deed, asList, change, lights }: { deed: ButtonDeed; asList: 
         </Field>
       )}
       {(simple.kind === 'toggle' || simple.kind === 'on') && <LevelChoice label="Turn on at" level={simple.level} change={(level) => put({ level })} />}
+      {simple.kind === 'temperature' && (
+        <Field k="Colour temperature">
+          <KelvinOfMirek label="Colour temperature" mirek={simple.mirek} change={(mirek) => put({ mirek })} />
+          <span class="unit">K</span>
+        </Field>
+      )}
+      {simple.kind === 'colour' && (
+        <Field k="Colour">
+          <ColourPick value={simple.rgb} pick={(rgb) => put({ rgb })} />
+        </Field>
+      )}
+      {coloured && <LevelChoice label="Level" level={simple.level} change={(level) => put({ level })} />}
       {simple.kind === 'scene' && (
         <Field k="Scene">
           <ScenePick value={simple.scene} names={lights.names} pick={(scene) => put({ scene })} />
@@ -267,60 +328,77 @@ function DeedForm({ deed, asList, change, lights }: { deed: ButtonDeed; asList: 
   )
 }
 
-function DeedSteps({ deed, change, lights }: { deed: ButtonDeed; change: (deed: ButtonDeed) => void; lights: Lights }) {
+const MEMORY = 'remembered'
+
+function askedOf(condition: ButtonCondition): Place | typeof MEMORY | null {
+  if (condition.kind === 'lamp') return condition.target
+  return condition.kind === MEMORY ? MEMORY : null
+}
+
+function withAsked(deed: ButtonDeed, asked: Place | typeof MEMORY | null): ButtonDeed {
+  if (asked === null) return { ...deed, condition: { kind: 'always' }, dark: [] }
+  return { ...deed, condition: asked === MEMORY ? { kind: MEMORY } : { kind: 'lamp', target: asked } }
+}
+
+function DeedSteps({ gesture, deed, change, lights }: DeedProps) {
   const { condition } = deed
-  const asked = condition.kind === 'lamp' ? condition.target : null
+  const memory = { label: 'Without asking', options: [{ value: MEMORY, label: 'its own last press' } as const] }
   const two = condition.kind !== 'always'
   const steps = (branch: 'lit' | 'dark') => (
-    <Steps<ButtonStep> asMirek steps={deed[branch]} names={lights.names} groups={lights.forTheButton} change={(list) => change({ ...deed, [branch]: list })} />
+    <Steps<ButtonStep> own steps={deed[branch]} names={lights.names} groups={lights.forTheButton} change={(list) => change({ ...deed, [branch]: list })} />
   )
   return (
     <>
-      <Field k="Ask if it is on" hint="With an answer the button picks one of two lists.">
-        <OnePlace
-          label="Ask if it is on"
-          value={asked}
-          text={(place) => placeName(place, lights.names)}
-          groups={lights.forTheButton}
-          none="Do not ask"
-          pick={(target) => change(target ? { ...deed, condition: { kind: 'lamp', target } } : { ...deed, condition: { kind: 'always' }, dark: [] })}
+      <Field k="Depends on" hint="The button asks the lamp if it is on, or goes by its own last press, and picks one of two lists.">
+        <OnePlace<Place | typeof MEMORY>
+          label="Depends on"
+          value={askedOf(condition)}
+          text={(asked) => (asked === MEMORY ? 'its own last press' : placeName(asked, lights.names))}
+          groups={[memory, ...lights.forTheButton]}
+          none="nothing: one list"
+          pick={(asked) => change(withAsked(deed, asked))}
         />
       </Field>
       {two && <div class="branch">If it is on</div>}
       {steps('lit')}
       {two && <div class="branch">If it is off</div>}
       {two && steps('dark')}
+      <Repeats gesture={gesture} value={deed.repeats} change={(repeats) => change({ ...deed, repeats })} />
     </>
   )
 }
 
-function AloneForm({ gesture, draft, simpler, change, lights }: { gesture: string; draft: KeyDraft; simpler: boolean; change: (draft: KeyDraft) => void; lights: Lights }) {
+interface AloneProps {
+  gesture: string
+  draft: KeyDraft
+  row: KeyRow | undefined
+  change: (draft: KeyDraft) => void
+  lights: Lights
+}
+
+function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
   const [asList, setAsList] = useState(false)
   const choose = (choice: DeedChoice) => {
     setAsList(choice === 'commands')
     change({ ...draft, deed: deedFor(choice, draft.deed) })
   }
-  const hint = simpler && draft.same ? 'The button cannot do that one itself, this is the closest.' : 'It follows the action. Change it here to do something else.'
+  const follows = row?.without_controller?.simpler
+    ? 'The button cannot do that one itself, this is the closest.'
+    : 'It follows the action. Change it here to do something else.'
+  const hint = draft.same ? follows : 'Set here, so it no longer follows the action.'
   return (
     <>
       <Field k="Same as with the controller" hint={hint}>
-        <span class="picks" role="group" aria-label="Same as with the controller">
-          <button class={`selchip${draft.same ? ' on' : ''}`} aria-pressed={draft.same} onClick={() => change({ ...draft, same: true })}>
-            yes
-          </button>
-          <button class={`selchip${draft.same ? '' : ' on'}`} aria-pressed={!draft.same} onClick={() => change({ ...draft, same: false })}>
-            no
-          </button>
-        </span>
+        <YesNo label="Same as with the controller" value={draft.same} change={(same) => change({ ...draft, same })} />
       </Field>
       {draft.same ? (
-        <div class="empty">{deedText(draft.deed, lights.names)}{deedTargets(draft.deed, lights.names).map((name) => `, ${name}`).join('')}</div>
+        <div class="empty">{aloneSentence(draft, row, lights.names)}</div>
       ) : (
         <>
           <Field k="Action" hint="The button does it itself, only when the controller does not answer.">
             <Select label="Action" value={asList ? 'commands' : deedChoice(draft.deed)} choices={deedChoicesFor(gesture)} pick={choose} />
           </Field>
-          {draft.deed && <DeedForm deed={draft.deed} asList={asList} change={(deed) => change({ ...draft, deed })} lights={lights} />}
+          {draft.deed && <DeedForm gesture={gesture} deed={draft.deed} asList={asList} change={(deed) => change({ ...draft, deed })} lights={lights} />}
         </>
       )}
     </>
@@ -334,17 +412,55 @@ export async function stored(answer: Promise<KeyDetail | OperationAccepted>): Pr
   return true
 }
 
-function RuleTurn({ place, row, busy, run }: { place: KeyPlace; row: KeyRow; busy: boolean; run: (job: () => Promise<boolean>) => Promise<boolean> }) {
-  const [asked, setAsked] = useState(false)
-  const turn = async () => {
-    const { rule_text } = await api.key(ADAPTER, place.short, place.instance, place.gesture)
-    if (rule_text === null) {
-      notify('Turn into a rule', 'failed', 'The language of rules has no exact text for this action.')
-      return false
+interface TurnProps {
+  place: KeyPlace
+  row: KeyRow
+  busy: boolean
+  run: (job: () => Promise<boolean>) => Promise<boolean>
+}
+
+const BOTH_RUN = 'The rule is in the rules, and the action is still on the key: both run. Turn it again to take the action off the key.'
+
+function useRuleText({ short, instance, gesture }: KeyPlace, action: KeyAction | null): string | null {
+  const [text, setText] = useState<string | null>(null)
+  const held = JSON.stringify(action)
+  useEffect(() => {
+    let wanted = true
+    setText(null)
+    const read = async () => {
+      const detail = await api.key(ADAPTER, short, instance, gesture).catch(() => null)
+      if (wanted) setText(detail?.rule_text ?? null)
     }
-    const { source, revision } = await api.rules()
-    const saved = opCommitted(await trackOp('rules', await api.putRules(withRule(source, rule_text), revision)))
-    return saved && (await stored(api.saveKey(ADAPTER, place.short, place.instance, place.gesture, ruleTurnBody(row))))
+    void read()
+    return () => void (wanted = false)
+  }, [short, instance, gesture, held])
+  return text
+}
+
+async function addRule(text: string, name: string): Promise<boolean> {
+  const { source, revision } = await api.rules()
+  const rule = ruleToAdd(source, text, name)
+  return rule === null || opCommitted(await trackOp('rules', await api.putRules(withRule(source, rule), revision)))
+}
+
+async function clearKey({ short, instance, gesture }: KeyPlace, row: KeyRow): Promise<boolean> {
+  try {
+    return await stored(api.saveKey(ADAPTER, short, instance, gesture, ruleTurnBody(row)))
+  } catch (error) {
+    notify('key', 'failed', errorMessage(error))
+    return false
+  }
+}
+
+function RuleTurn({ place, row, busy, run }: TurnProps) {
+  const [asked, setAsked] = useState(false)
+  const text = useRuleText(place, row.action)
+  if (text === null) return null
+  const turn = async () => {
+    if (!(await addRule(text, `key s${place.short}-i${place.instance} ${place.gesture}`))) return false
+    const cleared = await clearKey(place, row)
+    if (!cleared) notify('Turn into a rule', 'failed', BOTH_RUN)
+    return cleared
   }
   if (!asked)
     return (
@@ -365,6 +481,14 @@ function RuleTurn({ place, row, busy, run }: { place: KeyPlace; row: KeyRow; bus
   )
 }
 
+export interface KeyWork {
+  draft: KeyDraft | null
+  setDraft: (draft: KeyDraft | null) => void
+  busy: boolean
+  setBusy: (busy: boolean) => void
+  leave: AskToLeave
+}
+
 export function KeyEditor({
   place,
   title,
@@ -375,6 +499,7 @@ export function KeyEditor({
   picked,
   lights,
   locked,
+  work: { draft: kept, setDraft, busy, setBusy, leave },
   showAlone,
   reload,
 }: {
@@ -387,16 +512,25 @@ export function KeyEditor({
   picked: boolean
   lights: Lights
   locked: boolean
+  work: KeyWork
   showAlone: (alone: boolean) => void
   reload: () => Promise<unknown>
 }) {
   const card = useRef<HTMLElement>(null)
-  useEffect(() => void (picked && card.current?.scrollIntoView({ block: 'nearest' })), [picked])
-  const [kept, setDraft] = useState<KeyDraft | null>(null)
-  const [busy, setBusy] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!picked) return
+    card.current?.scrollIntoView({ block: 'nearest' })
+    heading.current?.focus({ preventScroll: true })
+  }, [picked])
+  const done = () => {
+    setDraft(null)
+    document.querySelector<HTMLElement>('.krow[aria-current="true"]')?.focus()
+  }
   const draft = kept ?? draftOf(row)
   const unsaved = isUnsaved(draft, row)
   const problem = problemOf(draft.action) ?? (draft.same ? null : deedProblem(draft.deed))
+  const debt = unsaved ? null : owed(row)
   const run = async (job: () => Promise<boolean>) => {
     let done = false
     await mutateBusy('key', setBusy, async () => void (done = await job()))
@@ -405,38 +539,38 @@ export function KeyEditor({
   }
   const save = async () => {
     const send = (body: KeySaveBody) => stored(api.saveKey(ADAPTER, place.short, place.instance, place.gesture, body))
-    if (await run(() => send(saveBody(draft, ownPart)))) setDraft(null)
+    if (await run(() => send(saveBody(draft, ownPart)))) done()
   }
-  const simpler = row?.without_controller?.simpler ?? false
   return (
     <aside class="card" ref={card}>
       <header>
-        <h3>{alone ? `${title} · without the controller` : title}</h3>
+        <h3 ref={heading} tabIndex={-1}>{alone ? `${title} · without the controller` : title}</h3>
         <span class="spacer" />
         <Shape shape={shape} />
       </header>
       <fieldset disabled={busy || locked}>
         {alone ? (
-          <AloneForm gesture={place.gesture} draft={draft} simpler={simpler} change={setDraft} lights={lights} />
+          <AloneForm gesture={place.gesture} draft={draft} row={row} change={setDraft} lights={lights} />
         ) : (
-          <ActionForm place={place} name={title} action={draft.action} rules={row?.rules ?? []} change={(action) => setDraft({ ...draft, action })} lights={lights} />
+          <ActionForm place={place} name={title} action={draft.action} row={row} change={(action) => setDraft({ ...draft, action })} lights={lights} leave={leave} />
         )}
       </fieldset>
       {!alone && ownPart && (
         <Field k="Without the controller" hint="What the button does itself then.">
           <button class="btn sm ghost" onClick={() => showAlone(true)}>
-            {draft.same && !simpler ? 'The same' : deedText(draft.deed, lights.names)}
+            {aloneText(draft, row, lights.names)}
           </button>
         </Field>
       )}
       <div class="foot">
         {!alone && !unsaved && row?.action && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
         {unsaved && <span class="lost">{problem ?? 'Not saved'}</span>}
+        {debt && <span class="lost">{debt}</span>}
         <span class="footacts">
-          <button class="btn ghost" disabled={busy || !unsaved} onClick={() => setDraft(null)}>
+          <button class="btn ghost" disabled={busy || !unsaved} onClick={done}>
             Cancel
           </button>
-          <button class="btn primary" disabled={busy || locked || !unsaved || problem !== null} onClick={() => void save()}>
+          <button class="btn primary" disabled={busy || locked || (!unsaved && debt === null) || problem !== null} onClick={() => void save()}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </span>

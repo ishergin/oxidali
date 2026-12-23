@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightOp, SceneAction};
 use crate::cluster::ClusterLightTarget;
-use crate::condition::Condition;
+use crate::condition::{AskedTarget, Condition};
 use crate::limits::validate;
 use crate::refs::{InputSelector, LightTarget, ReadScope};
 use crate::rule::{Rule, RuleSet};
@@ -77,8 +77,20 @@ fn condition_text(condition: &Condition, primary: u8) -> Option<String> {
         Condition::ClusterChannelState { channel, state, reads: ReadScope::Cluster } => {
             format!("cluster.channel({}) {}", channel.number(), aggregate(*state))
         }
+        Condition::FirstKnownIs { targets, on: true } => {
+            let asked: Option<Vec<String>> = targets.iter().map(|target| asked_text(target, primary)).collect();
+            format!("first_known({}) is on", asked?.join(", "))
+        }
         _ => return None,
     })
+}
+
+fn asked_text(target: &AskedTarget, primary: u8) -> Option<String> {
+    match target {
+        AskedTarget::Local(target) => place(target, primary),
+        AskedTarget::Cluster(ClusterLightTarget::Channel(channel)) => Some(format!("cluster.channel({})", channel.number())),
+        AskedTarget::Cluster(ClusterLightTarget::Lamp(_)) => None,
+    }
 }
 
 fn actions_text(actions: &[Action], primary: u8, indent: &str) -> Option<String> {

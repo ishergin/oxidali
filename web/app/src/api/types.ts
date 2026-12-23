@@ -1873,7 +1873,13 @@ export type KeyAction =
   | { kind: 'commands'; depends_on: KeyTarget | null; lit: KeyStep[]; dark: KeyStep[]; repeats: boolean }
   | { kind: 'all_off' }
 
-export type WithoutController = { same: boolean; simpler: boolean; action: ButtonDeed | null }
+export type WithoutController = {
+  same: boolean
+  simpler: boolean
+  outdated: boolean
+  unknown_lamp: boolean
+  action: ButtonDeed | null
+}
 
 export type KeyRow = {
   instance: number

@@ -1,18 +1,19 @@
 import { api } from '../api/client'
-import type { KeyTarget, VirtualLamp } from '../api/types'
-import { ADAPTER } from '../format'
+import type { GroupMatrixRow, KeyTarget, VirtualLamp } from '../api/types'
+import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import type { OptionGroup, Place } from './key-fields'
-import type { KeyNames } from './key-view'
+import { type KeyNames, isLit } from './key-view'
 
 const NO_NAMES: ReadonlyMap<number, string> = new Map()
+const GROUPS = Array.from({ length: GROUP_COUNT }, (_, group) => group)
 
 export interface Lights {
   names: KeyNames
   forActions: OptionGroup<KeyTarget>[]
   forScenes: OptionGroup<KeyTarget>[]
   forTheButton: OptionGroup<Place>[]
-  isOn: (target: KeyTarget) => boolean
+  isLit: (target: KeyTarget) => boolean | null
 }
 
 function shortOf(lamp: VirtualLamp): number | null {
@@ -23,10 +24,15 @@ function byId<T>(rows: readonly T[] | undefined, id: (row: T) => number, name: (
   return rows ? new Map(rows.map((row) => [id(row), name(row)])) : NO_NAMES
 }
 
+function membersOf(rows: readonly GroupMatrixRow[]): ReadonlyMap<number, readonly number[]> {
+  return new Map(GROUPS.map((group) => [group, rows.filter((row) => row.applied[group]).map((row) => row.virtual_lamp_id)]))
+}
+
 export function useLights(): Lights {
   const lamps = useLive(() => api.virtualLamps(ADAPTER), ['virtual_lamps']).data?.virtual_lamps.filter((lamp) => shortOf(lamp) !== null)
   const groups = usePoll(() => api.groups(ADAPTER), RECONCILE_MS).data?.groups
   const scenes = usePoll(() => api.scenes(ADAPTER), RECONCILE_MS).data?.scenes
+  const matrix = usePoll(() => api.groupMatrix(ADAPTER), RECONCILE_MS).data?.rows ?? []
   const channels = usePoll(() => api.clusterRecords('channel').catch(() => []), RECONCILE_MS).data ?? []
   const names: KeyNames = {
     lamps: byId(lamps, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
@@ -58,7 +64,6 @@ export function useLights(): Lights {
     { label: 'Lamps', options: lampList.map((lamp) => ({ value: { scope: 'short', address: shortOf(lamp) ?? 0 }, label: lamp.name })) },
     { label: 'Everything', options: [{ value: { scope: 'broadcast' }, label: 'all lamps' }] },
   ]
-  const lit = new Set(lampList.filter((lamp) => lamp.state.power === 'on').map((lamp) => lamp.virtual_lamp_id))
-  const isOn = (target: KeyTarget) => target.scope === 'virtual_lamp' && lit.has(target.id)
-  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, isOn }
+  const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members: membersOf(matrix) }
+  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, isLit: (target) => isLit(target, now) }
 }

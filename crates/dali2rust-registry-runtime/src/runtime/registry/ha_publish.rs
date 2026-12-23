@@ -73,14 +73,16 @@ fn lamp_view(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> Option<HaLam
     })
 }
 
-pub(crate) fn group_state_for_rules(inner: &Inner, adapter_id: u8, group_id: u8) -> (bool, u8) {
+pub(crate) fn group_state_for_rules(inner: &Inner, adapter_id: u8, group_id: u8) -> (bool, u8, bool) {
     let mut members = 0u8;
     let mut any_on = false;
+    let mut all_known = true;
     for (_, device) in applied_member_devices(inner, adapter_id, group_id) {
         members = members.saturating_add(1);
         any_on |= device.runtime.power == PowerState::On;
+        all_known &= device.runtime.power != PowerState::Unknown;
     }
-    (any_on, members)
+    (any_on, members, all_known && members > 0)
 }
 
 fn group_state(inner: &Inner, adapter_id: u8, group_id: u8) -> HaGroupStateView {

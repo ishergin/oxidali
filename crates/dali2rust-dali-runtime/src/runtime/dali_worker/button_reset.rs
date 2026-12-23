@@ -20,6 +20,7 @@ pub(super) fn handle_button_reset(
 }
 
 fn reset(controller: &mut impl DaliApplicationController, job: &ButtonJob<'_>) -> Result<bool, SemanticDaliError> {
+    job.prove_the_button(controller)?;
     let told = job.put(controller, &Settings::DEFAULT)?;
     controller.step_boundary();
     reset_device_verified(controller, job.short_address)?;

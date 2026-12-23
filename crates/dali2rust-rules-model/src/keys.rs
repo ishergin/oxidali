@@ -3,8 +3,9 @@ use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, 
 
 use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightAction, LightOp, SceneAction};
 use crate::cluster::{ClusterChannelRef, ClusterLightAction, ClusterLightTarget};
-use crate::condition::Condition;
+use crate::condition::{AskedTarget, Condition};
 use crate::refs::{GroupRef, InputRef, InputSelector, LampRef, LightTarget, ReadScope};
+use crate::limits::MAX_ASKED_TARGETS;
 use crate::rule::{default_cooldown_ms, Rule};
 use crate::time::{DurationMs, TimeBound, TimeOfDay};
 use crate::trigger::{GroupAggregate, InputEventMatch, Trigger};
@@ -202,13 +203,27 @@ fn toggle(targets: &[KeyTarget], level: Option<u8>) -> Vec<Action> {
     match targets {
         [] => Vec::new(),
         [_] => lights(targets, &[LightOp::Toggle { level: level.map(literal) }]),
-        [first, ..] => either(*first, lights(targets, &[LightOp::Off]), lights(targets, &turned_on)),
+        several => either(several, lights(targets, &[LightOp::Off]), lights(targets, &turned_on)),
     }
 }
 
-fn either(asked: KeyTarget, then_actions: Vec<Action>, else_actions: Vec<Action>) -> Vec<Action> {
+fn either(asked: &[KeyTarget], then_actions: Vec<Action>, else_actions: Vec<Action>) -> Vec<Action> {
     let branch = |condition| Action::Flow(FlowAction::Conditional { condition, then_actions, else_actions });
-    is_lit(asked).map(branch).into_iter().collect()
+    some_is_lit(asked).map(branch).into_iter().collect()
+}
+
+fn some_is_lit(asked: &[KeyTarget]) -> Option<Condition> {
+    match asked {
+        [] => None,
+        [one] => is_lit(*one),
+        several => {
+            let place = |target: &KeyTarget| match local(*target) {
+                Some(target) => Some(AskedTarget::Local(target)),
+                None => channel(*target).map(|channel| AskedTarget::Cluster(ClusterLightTarget::Channel(channel))),
+            };
+            Some(Condition::FirstKnownIs { targets: several.iter().filter_map(place).collect(), on: true })
+        }
+    }
 }
 
 fn is_lit(target: KeyTarget) -> Option<Condition> {
@@ -230,8 +245,19 @@ fn command_list(commands: &KeyCommands) -> Vec<Action> {
     let list = |steps: &[KeyStep]| steps.iter().filter_map(step).collect();
     match commands.depends_on {
         None => list(&commands.lit),
-        Some(asked) => either(asked, list(&commands.lit), list(&commands.dark)),
+        Some(asked) => either(&asked_in_turn(asked, commands), list(&commands.lit), list(&commands.dark)),
     }
+}
+
+fn asked_in_turn(first: KeyTarget, commands: &KeyCommands) -> Vec<KeyTarget> {
+    let mut asked = vec![first];
+    for step in commands.lit.iter().chain(&commands.dark) {
+        match step {
+            KeyStep::Light { target, .. } if asked.len() < MAX_ASKED_TARGETS && !asked.contains(target) => asked.push(*target),
+            _ => {}
+        }
+    }
+    asked
 }
 
 fn step(step: &KeyStep) -> Option<Action> {

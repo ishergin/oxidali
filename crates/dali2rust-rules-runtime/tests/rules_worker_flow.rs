@@ -146,6 +146,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
             any_on,
             all_off: !any_on,
             member_count: 1,
+            power_known: true,
         }]
     }
     fn devices(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::DeviceState> {
@@ -278,6 +279,7 @@ fn bound_lamp(id: u16) -> dali2rust_rules_runtime::runtime::engine::LampState {
         cct_kelvin: None,
         last_level: None,
         bound: true,
+        power_known: true,
     }
 }
 
@@ -695,6 +697,7 @@ fn on_without_a_level_asks_the_gear_for_its_last_active_level() {
             cct_kelvin: None,
             last_level: Some(1),
             bound: true,
+            power_known: true,
         }],
     );
     publish_document(
@@ -1551,6 +1554,7 @@ fn landing_lamp(level: Option<u8>) -> dali2rust_rules_runtime::runtime::engine::
         cct_kelvin: Some(3000),
         last_level: level,
         bound: true,
+        power_known: true,
     }
 }
 
@@ -2453,6 +2457,7 @@ rule \"watch dim\" cooldown 0ms {\n  when rule(\"dim\") fails\n  do lamp(6).leve
 fn an_effect_on_a_lamp_with_no_binding_fails_its_activation_and_reaches_no_bus() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(
@@ -2678,6 +2683,7 @@ rule \"marker\" {\n  when http trigger\n  do lamp(6).level(55)\n}\n";
 fn a_hold_names_its_target_and_a_lamp_with_no_binding_holds_nothing() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(
@@ -2726,6 +2732,7 @@ rule \"marker\" {\n  when http trigger\n  do lamp(6).level(55)\n}\n";
 fn a_resume_names_its_target_and_a_lamp_with_no_binding_lifts_nothing() {
     let unbound = dali2rust_rules_runtime::runtime::engine::LampState {
         bound: false,
+        power_known: false,
         ..bound_lamp(8)
     };
     let h = harness_with_lamps(

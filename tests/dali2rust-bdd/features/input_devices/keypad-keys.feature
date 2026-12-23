@@ -85,10 +85,13 @@ Feature: The controller runs the action of a key and gives the button its own pa
     When input devices are scanned on adapter 0 and the scan succeeds
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
     Then the last operation eventually succeeds within the full-segment budget
+    Given the DALI mock transport trace is cleared
+    And the mock transport 24-bit trace is cleared
     When I PUT JSON <body> to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
     Then the response status should be 422
     And the JSON pointer "/error" should be "<error>"
     And the JSON pointer "/message" should be "<field>"
+    And nothing should be sent to the lamps or the input devices for 300 ms
 
     Examples:
       | body | error | field |
@@ -204,7 +207,7 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "false"
     Given the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
-    Then the mock transport should have sent no frames
+    Then nothing should be sent to the lamps or the input devices for 800 ms
     When I PATCH JSON {"application_active":true} to "/api/v1/settings/dali"
     Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "true"
     When a 24-bit input event frame 0A 80 02 is observed on the bus
@@ -277,8 +280,9 @@ Feature: The controller runs the action of a key and gives the button its own pa
     When I send a GET request to "/api/v1/adapters/0/input-devices/5/button/settings"
     Then the JSON pointer "/settings/actions/0" should be absent
     Given the DALI mock transport trace is cleared
+    And the mock transport 24-bit trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
-    Then the mock transport should have sent no frames
+    Then nothing should be sent to the lamps or the input devices for 800 ms
 
   @id:KEYPAD-064
   Scenario: The part of the button follows the action until the operator writes another
@@ -332,7 +336,7 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/1/keys/0/short_press" should eventually be "off"
 
   @id:KEYPAD-068
-  Scenario: A screen hears of an action that a button brought along or took part in
+  Scenario: A screen hears when the action of a DB4B button is in force and when it is cleared
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And a DB4B button answers at control-device address 5
     And the keys at address 5 send every event with their address

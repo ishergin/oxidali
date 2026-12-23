@@ -1,4 +1,4 @@
-import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRow, KeyStep, KeyTarget } from '../api/types.js'
+import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRow, KeyStep, KeyTarget, RuntimeState } from '../api/types.js'
 
 export type KeyKind = KeyAction['kind']
 export type Gesture = readonly [gesture: string, label: string, shape: readonly ('tap' | 'long')[]]
@@ -83,6 +83,21 @@ export function targetName(target: KeyTarget, names: KeyNames): string {
   }
 }
 
+export interface LightNow {
+  adapter: number
+  power: ReadonlyMap<number, RuntimeState['power']>
+  members: ReadonlyMap<number, readonly number[]>
+}
+
+export function isLit(target: KeyTarget, { adapter, power, members }: LightNow): boolean | null {
+  if (target.scope === 'cluster_channel' || target.adapter_id !== adapter) return null
+  const everyone = [...power.keys()]
+  const lamps = target.scope === 'broadcast' ? everyone : target.scope === 'group' ? (members.get(target.id) ?? []) : [target.id]
+  const seen = lamps.map((lamp) => power.get(lamp))
+  if (seen.includes('on')) return true
+  return seen.length > 0 && seen.every((one) => one === 'off') ? false : null
+}
+
 type PlaceOnTheBus = NonNullable<ButtonStep['target']>
 
 export function placeName(target: PlaceOnTheBus, names: KeyNames): string {
@@ -147,20 +162,35 @@ export function targetsText(action: KeyAction, names: KeyNames): string[] {
 }
 
 export interface SimpleDeed {
-  kind: 'toggle' | 'on' | 'off' | 'scene' | 'dim'
+  kind: 'toggle' | 'on' | 'off' | 'scene' | 'dim' | 'temperature' | 'colour'
   targets: PlaceOnTheBus[]
   ask: PlaceOnTheBus | null
   level: number | null
   scene: number
+  mirek: number
+  rgb: [number, number, number]
 }
+
+export const DEFAULT_MIREK = 333
+export const WHITE: [number, number, number] = [254, 254, 254]
+const MIREK_PER_KELVIN = 1_000_000
+
+const KELVIN_GRAIN = 50
+
+export const mirekOf = (kelvin: number) => Math.round(MIREK_PER_KELVIN / kelvin)
+export const kelvinOf = (mirek: number) => Math.round(MIREK_PER_KELVIN / mirek / KELVIN_GRAIN) * KELVIN_GRAIN
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 const everyIs = (steps: readonly ButtonStep[], command: string) =>
   steps.length > 0 && steps.every((step) => step.command === command)
 const placesOf = (steps: readonly ButtonStep[]) => steps.flatMap((step) => (step.target ? [step.target] : []))
+const places = (steps: readonly ButtonStep[]) =>
+  placesOf(steps).filter((place, index, all) => all.findIndex((one) => same(one, place)) === index)
 
-export function deedOf({ kind, targets, ask, level, scene }: SimpleDeed): ButtonDeed {
-  const each = (step: Omit<ButtonStep, 'target'>): ButtonStep[] => targets.map((target) => ({ ...step, target }) as ButtonStep)
+export function deedOf({ kind, targets, ask, level, scene, mirek, rgb }: SimpleDeed): ButtonDeed {
+  const each = (...steps: Omit<ButtonStep, 'target'>[]): ButtonStep[] =>
+    targets.flatMap((target) => steps.map((step) => ({ ...step, target }) as ButtonStep))
+  const lit = level === null ? [] : [{ command: 'level', level }]
   const on = level === null ? each({ command: 'last_active' }) : each({ command: 'level', level })
   const always = { repeats: false, condition: { kind: 'always' } as const, dark: [] }
   const asked = ask === null ? ({ kind: 'remembered' } as const) : ({ kind: 'lamp', target: ask } as const)
@@ -173,6 +203,10 @@ export function deedOf({ kind, targets, ask, level, scene }: SimpleDeed): Button
       return { ...always, lit: each({ command: 'off' }) }
     case 'scene':
       return { ...always, lit: each({ command: 'scene', scene }) }
+    case 'temperature':
+      return { ...always, lit: each({ command: 'temperature', mirek }, ...lit) }
+    case 'colour':
+      return { ...always, lit: each({ command: 'colour', rgb }, ...lit) }
     case 'dim': {
       const steps = each({ command: 'dim_alternate' })
       return { repeats: true, condition: asked, lit: steps, dark: steps }
@@ -184,14 +218,16 @@ function guessed(deed: ButtonDeed): SimpleDeed | null {
   const { condition, lit, dark } = deed
   const first = lit[0]
   if (!first) return null
-  const plain = { targets: placesOf(lit), ask: null, level: null, scene: 0 }
+  const { level = null, scene = 0, mirek = DEFAULT_MIREK, rgb = WHITE } = { ...lit[1], ...first } as Partial<ButtonStep>
+  const plain = { targets: places(lit), ask: null, level: null, scene, mirek, rgb }
   if (condition.kind !== 'always') {
     const ask = condition.kind === 'lamp' ? condition.target : null
     const kind = everyIs(lit, 'dim_alternate') ? 'dim' : 'toggle'
     return { ...plain, kind, ask, level: dark[0]?.level ?? null }
   }
   if (everyIs(lit, 'off')) return { ...plain, kind: 'off' }
-  if (everyIs(lit, 'scene')) return { ...plain, kind: 'scene', scene: first.scene ?? 0 }
+  if (everyIs(lit, 'scene')) return { ...plain, kind: 'scene' }
+  if (first.command === 'temperature' || first.command === 'colour') return { ...plain, kind: first.command, level }
   const switchesOn = everyIs(lit, 'level') || everyIs(lit, 'last_active')
   return switchesOn ? { ...plain, kind: 'on', level: first.level ?? null } : null
 }
@@ -200,7 +236,7 @@ export function simpleOf(deed: ButtonDeed): SimpleDeed | null {
   const simple = guessed(deed)
   if (simple === null) return null
   const again = deedOf(simple)
-  const alike = (steps: readonly ButtonStep[]) => steps.map(({ command, target, level, scene }) => [command, target, level, scene])
+  const alike = (steps: readonly ButtonStep[]) => steps.map(({ command, target, level, scene, mirek, rgb }) => [command, target, level, scene, mirek, rgb])
   const whole = same(alike(again.lit), alike(deed.lit)) && same(alike(again.dark), alike(deed.dark))
   return whole && again.repeats === deed.repeats ? simple : null
 }
@@ -219,6 +255,10 @@ export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
       return 'Off'
     case 'scene':
       return sceneName(simple.scene, names)
+    case 'temperature':
+      return `${kelvinOf(simple.mirek)} K${atLevel(simple.level)}`
+    case 'colour':
+      return `Colour${atLevel(simple.level)}`
     case 'dim':
       return 'Dim, other way each time'
   }
@@ -229,17 +269,63 @@ export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] 
   return once(placesOf([...deed.lit, ...deed.dark]).map((place) => placeName(place, names)))
 }
 
+export interface KeyDraft {
+  action: KeyAction | null
+  same: boolean
+  deed: ButtonDeed | null
+}
+
+export const FOLLOWS_ONCE_SAVED = 'The same, once it is saved'
+
+export const rulesText = (rules: readonly string[]) => rules.map((rule) => `«${rule}»`).join(', ')
+
+export function followsOnceSaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
+  const settled = same(draft.action, row?.action ?? null) && row?.without_controller?.same !== false
+  return draft.same && draft.action !== null && !settled
+}
+
+export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
+  if (followsOnceSaved(draft, row)) return FOLLOWS_ONCE_SAVED
+  if (draft.same && draft.action !== null && draft.deed !== null && !row?.without_controller?.simpler) return 'The same'
+  const deed = draft.same && draft.action === null ? null : draft.deed
+  const instead = draft.action === null && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
+  return `${deedText(deed, names)}${instead}`
+}
+
+export function aloneSentence(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
+  if (draft.deed === null || followsOnceSaved(draft, row)) return aloneText(draft, row, names)
+  return [deedText(draft.deed, names), ...deedTargets(draft.deed, names)].join(', ')
+}
+
+export function onlyAlone(row: KeyRow): boolean {
+  return row.action === null && row.rules.length === 0 && (row.without_controller?.action ?? null) !== null
+}
+
+export function linePlight(row: KeyRow, alone: boolean): string[] {
+  const { action, rules, events_ready: ready, without_controller: button } = row
+  const starts = action !== null || rules.length > 0
+  const said = [
+    !alone && action !== null && rules.length > 0 ? 'both run' : null,
+    !alone && starts && !ready ? 'events are not set up' : null,
+    button?.outdated ? 'the button holds an older version' : null,
+    button?.unknown_lamp ? 'names a lamp this controller does not know' : null,
+  ]
+  return said.filter((one) => one !== null)
+}
+
 const acts = (count: number, verb: string) => `${count} ${count === 1 ? 'action' : 'actions'} ${verb}`
 
 export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: boolean } {
   const held = rows.filter((row) => row.action !== null || row.rules.length > 0)
   const silent = held.filter((row) => row.without_controller?.action === null).length
   const simpler = held.filter((row) => row.without_controller?.simpler).length
+  const outdated = held.filter((row) => row.without_controller?.outdated).length
   if (held.length === 0) return { text: 'No key has an action yet.', warns: false }
-  if (silent === 0 && simpler === 0) return { text: 'Without the controller every key works the same.', warns: false }
+  if (silent + simpler + outdated === 0) return { text: 'Without the controller every key works the same.', warns: false }
   const parts = [
     silent > 0 ? acts(silent, silent === 1 ? 'does nothing' : 'do nothing') : null,
     simpler > 0 ? acts(simpler, simpler === 1 ? 'does something simpler' : 'do something simpler') : null,
+    outdated > 0 ? acts(outdated, outdated === 1 ? 'is an older version' : 'are older versions') : null,
   ]
   return { text: `Without the controller ${parts.filter((part) => part !== null).join(', ')}.`, warns: true }
 }

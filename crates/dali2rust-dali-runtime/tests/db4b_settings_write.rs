@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator,
 };
@@ -30,7 +31,7 @@ use dali2rust_gear_model::input_device::{instances_of, DeviceFleet, InputDeviceS
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, TransferOutcome, WireActivity, WirePriority};
 use dali2rust_platform::liveness::LivenessBeat;
 use dali2rust_registry_runtime::{
-    spawn_registry_worker, RegistryStore, RegistryWorkerCounters, REGISTRY_EVENTS_HANDLED_EVENTS,
+    spawn_registry_worker, RegistryStore, RegistryWorkerCounters, SlicePersistence, REGISTRY_EVENTS_HANDLED_EVENTS,
     REGISTRY_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_test_support::{publish_queued, wait_until};
@@ -68,9 +69,16 @@ struct Line {
     gate: Arc<WireActivity>,
     fault: Option<(Fault, usize)>,
     exchanges: usize,
+    interruption: Option<(usize, Box<dyn FnOnce() + Send>)>,
 }
 
 impl Line {
+    fn interrupt(&mut self) {
+        if let Some((_, happen)) = self.interruption.take_if(|(at, _)| *at == self.exchanges) {
+            happen();
+        }
+    }
+
     fn strike(&self) -> Option<Fault> {
         let (fault, at) = self.fault?;
         let struck = self.exchanges == at || fault == Fault::ButtonGoes && self.exchanges > at;
@@ -91,6 +99,7 @@ impl DaliTransport for Line {
         answered: bool,
         settle: u32,
     ) -> Result<TransferOutcome, Frame24Error<()>> {
+        self.interrupt();
         let struck = self.strike();
         self.exchanges += 1;
         if struck == Some(Fault::OperatorArrives) {
@@ -123,20 +132,42 @@ struct Stack {
     transport: Arc<Mutex<Line>>,
     signals: BusSubscriberRx,
     port_modes: BusSubscriberRx,
+    confirmations: BusSubscriberRx,
+    flash: Arc<InMemorySliceStore>,
     _host: BusHost,
 }
 
 impl Stack {
     fn on_the_wire() -> Self {
-        let (host, publisher, (dali_rx, registry_rx, signals, port_modes)) = BusHost::spawn(BusConfig::default(), |reg| {
+        let gate = Arc::new(WireActivity::new());
+        let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
+        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, interruption: None }));
+        Self::started(transport, Arc::new(InMemorySliceStore::new()))
+    }
+
+    fn rebooted(self) -> Self {
+        let flash = Arc::new(self.flash.cloned());
+        Self::started(Arc::clone(&self.transport), flash)
+    }
+
+    fn in_flash(&self) -> RegistryStore {
+        let store = RegistryStore::with_adapter_count(1);
+        store.hydrate_from_store(self.flash.as_ref(), 1);
+        store
+    }
+
+    fn started(transport: Arc<Mutex<Line>>, flash: Arc<InMemorySliceStore>) -> Self {
+        let (host, publisher, (dali_rx, registry_rx, signals, port_modes, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
             (
                 reg.subscribe_commands(INBOX, DALI_WORKER_HANDLED_COMMANDS),
                 reg.subscribe_commands_and_events(INBOX, REGISTRY_WORKER_HANDLED_COMMANDS, REGISTRY_EVENTS_HANDLED_EVENTS),
                 reg.subscribe_events(INBOX, &["OperationWorkerSignalEvent"]),
                 reg.subscribe_events(INBOX, &["ButtonPortModeChangedEvent"]),
+                reg.subscribe_confirmations(INBOX),
             )
         });
         let store = Arc::new(RegistryStore::with_adapter_count(1));
+        store.hydrate_from_store(flash.as_ref(), 1);
         spawn_registry_worker(
             registry_rx,
             publisher.clone(),
@@ -144,12 +175,10 @@ impl Stack {
             1,
             Arc::clone(&store),
             Arc::new(RegistryWorkerCounters::default()),
-            None,
+            Some(SlicePersistence::registry_owned_only(Arc::clone(&flash) as _)),
             Arc::new(LivenessBeat::new("test", LIVENESS_BUDGET_MS)),
         );
-        let gate = Arc::new(WireActivity::new());
-        let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
-        let transport = Arc::new(Mutex::new(Line { sim, gate: Arc::clone(&gate), fault: None, exchanges: 0 }));
+        let gate = Arc::clone(&transport.lock().expect("wire lock").gate);
         spawn_dali_worker(
             dali_rx,
             DaliController::new(Arc::clone(&transport), Box::new(StdClock::new())),
@@ -161,7 +190,7 @@ impl Stack {
             gate,
             Arc::new(CorrelationIdAllocator::new()),
         );
-        Self { store, publisher, transport, signals, port_modes, _host: host }
+        Self { store, publisher, transport, signals, port_modes, confirmations, flash, _host: host }
     }
 
     fn scanned() -> Self {
