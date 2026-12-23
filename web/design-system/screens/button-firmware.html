@@ -82,6 +82,7 @@ button { cursor: pointer; }
 .card > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
 .card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
 .narrow { display: none; }
+.empty { padding: 26px 14px; text-align: center; color: var(--text-faint); font-size: 13px; }
 .button-firmware .card { max-width: 760px; }
 /* Two buttons beside a long name go under it on a phone */
 .bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
@@ -138,6 +139,17 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </tbody></table></div>
 </div>
 
+  <div class="state-label"><span>Only a silent button is awaited: its share stands, there is no estimate</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">Waiting for гараж<span class="rowhint">It is updated if it answers within 30 min. The buttons and the light work as usual.</span></span><span class="v">100 % <button class="btn ghost">Cancel</button>
+</span></div>
+<div class="prog"><i style="width:100%"></i></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+</tbody></table></div>
+</div>
+
   <div class="state-label"><span>On trial</span><span class="ln"></span></div>
 <div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
 <div class="card"><div class="bfw-head"><span class="k">1.1 is being tried<span class="rowhint">A button that has trouble with it goes back to its old version by itself within 30 min.</span></span><span class="v"></span></div>
@@ -163,9 +175,10 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
 </tbody></table></div>
 </div>
-  <div class="state-label"><span>Cancelled, or this controller gave the bus away</span><span class="ln"></span></div>
+
+  <div class="state-label"><span>This controller gave the bus away before any restart</span><span class="ln"></span></div>
 <div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
-<div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons work as before; start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 <button class="btn">Try 2 buttons again</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
@@ -173,6 +186,22 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <tr><td>зал, у окна<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
 </tbody></table></div>
 </div>
+
+  <div class="state-label"><span>Endings differ: the line counts them, the hint says who runs what</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">1 interrupted, 1 not confirmed<span class="rowhint">This controller could not finish it. гараж works as before, on 1.0. зал, у двери runs 1.1, but whether it stays was not read. Scan the input devices later. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<button class="btn">Try гараж again</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">1.1 not confirmed</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>The list is not read, failed, or is empty</span><span class="ln"></span></div>
+<div class="card"><div class="empty">Loading the buttons…</div></div><br>
+<div class="card"><div class="empty">Could not read the buttons: request timed out</div></div><br>
+<div class="card"><div class="empty">No DB4B button is known. Scan the input devices first.</div></div>
 </div>
 </body>
 </html>

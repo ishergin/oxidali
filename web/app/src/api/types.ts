@@ -1772,6 +1772,7 @@ export type ButtonUpdateState =
   | 'incomplete'
   | 'cancelled'
   | 'interrupted'
+  | 'verdict_unknown'
 
 export type ButtonParticipant = {
   short_address: number

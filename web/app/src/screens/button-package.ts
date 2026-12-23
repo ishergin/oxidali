@@ -5,7 +5,14 @@ const BYTE_BITS = 8
 
 export const PART_BYTES = 16 * 1024
 
+export const FILE_BYTES_MAX = 256 * 1024
+
 export const NOT_A_PACKAGE = 'This is not a firmware file for a DALI button.'
+
+export async function contentOf(file: Pick<File, 'size' | 'text'>): Promise<Uint8Array<ArrayBuffer>> {
+  if (file.size > FILE_BYTES_MAX) throw new Error(NOT_A_PACKAGE)
+  return packageBytes(await file.text())
+}
 
 function blockOf(line: string, expected: number): number[] {
   const [, number, data] = BLOCK_LINE.exec(line) ?? []

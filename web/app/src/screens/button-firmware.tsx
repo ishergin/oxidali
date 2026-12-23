@@ -1,14 +1,15 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api, ApiError, awaitOperation } from '../api/client'
-import type { ButtonCandidate, ButtonFirmware, ButtonPackage, ButtonUpdate } from '../api/types'
+import type { ButtonFirmware, ButtonPackage, ButtonUpdate } from '../api/types'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, bytes, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
 import {
   buttonsText,
+  emptyText,
   firmwareRows,
   type FirmwareRow,
   isRunning,
@@ -17,20 +18,19 @@ import {
   outcomeTitle,
   refusalText,
   retryable,
+  sendingText,
   shownUpdate,
-  timeLeft,
 } from './button-firmware-view'
-import { crc32, packageBytes, partsOf } from './button-package'
+import { contentOf, crc32, partsOf } from './button-package'
 
 const TITLE = 'Button firmware'
 const NO_FIRMWARE: ButtonFirmware = { package: null, update: null }
-const NO_CANDIDATES: ButtonCandidate[] = []
 
 const refused = (error: unknown) =>
   notify(TITLE, 'failed', refusalText(error instanceof ApiError ? error : { message: String((error as Error).message) }))
 
 async function sendPackage(file: File) {
-  const content = packageBytes(await file.text())
+  const content = await contentOf(file)
   for (const [number, part] of partsOf(content).entries()) await api.putButtonPackagePart(number, part)
   const kept = await awaitOperation(await api.storeButtonPackage(content.length, crc32(content)))
   if (kept.status !== 'succeeded') throw new Error('The controller could not keep the file. Try again.')
@@ -147,6 +147,9 @@ function Choice({ held, rows, act }: { held: ButtonPackage | null; rows: Firmwar
   )
 }
 
+const nameIn = (rows: FirmwareRow[]) => (short: number) =>
+  rows.find((row) => row.short === short)?.name ?? `SA ${pad2(short)}`
+
 function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: FirmwareRow[]; busy: boolean; cancel: () => void }) {
   if (update.phase === 'trying') {
     const hint = 'A button that has trouble with it goes back to its old version by itself within 30 min.'
@@ -159,7 +162,7 @@ function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: F
   }
   return (
     <>
-      <Head title={`Sending ${update.version}`} hint={`${timeLeft(update.seconds_left)} The buttons and the light work as usual.`}>
+      <Head {...sendingText(update, nameIn(rows))}>
         {update.percent} %
         <button class="btn ghost" disabled={busy} onClick={cancel}>Cancel</button>
       </Head>
@@ -171,9 +174,16 @@ function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: F
   )
 }
 
-function Outcome({ update, rows, act, leave }: { update: ButtonUpdate; rows: FirmwareRow[]; act: Actions; leave: () => void }) {
-  const nameOf = (short: number) => rows.find((row) => row.short === short)?.name ?? `SA ${pad2(short)}`
-  const again = retryable(update)
+interface Ended {
+  update: ButtonUpdate
+  rows: FirmwareRow[]
+  again: number[]
+  act: Actions
+  leave: () => void
+}
+
+function Outcome({ update, rows, again, act, leave }: Ended) {
+  const nameOf = nameIn(rows)
   return (
     <>
       <Head title={outcomeTitle(update)} hint={outcomeHint(update, nameOf)}>
@@ -204,8 +214,14 @@ function useButtonFirmware() {
   })
   const firmware = state.data ?? NO_FIRMWARE
   const moment = `${firmware.package?.version ?? ''}/${firmware.update?.phase ?? ''}`
-  const candidates = useLive(() => api.buttonFirmwareButtons(), ['input'], { deps: [moment] })
-  return { firmware, loaded: state.data !== null, error: state.error, reload: state.reload, candidates: candidates.data ?? NO_CANDIDATES }
+  const candidates = useLive(() => api.buttonFirmwareButtons(), ['input'])
+  const readAt = useRef(moment)
+  useEffect(() => {
+    if (readAt.current === moment) return
+    readAt.current = moment
+    void candidates.reload()
+  }, [moment, candidates.reload])
+  return { firmware, loaded: state.data !== null, error: state.error, reload: state.reload, candidates }
 }
 
 export function ButtonFirmwareScreen() {
@@ -230,8 +246,10 @@ export function ButtonFirmwareScreen() {
     upload: (file) => void during(() => sendPackage(file)),
   }
   const update = shownUpdate(firmware, left)
-  const own = candidates.filter((one) => one.adapter_id === ADAPTER)
-  const rows = firmwareRows(own, known, firmware.package?.version ?? null, update)
+  const own = candidates.data?.filter((one) => one.adapter_id === ADAPTER) ?? null
+  const offered = firmware.package?.version ?? null
+  const rows = firmwareRows(own ?? [], known, offered, update)
+  const empty = emptyText(own, candidates.error)
   if (!loaded) return <div class="empty" role="status">{error ? `Could not read it: ${error}` : 'Loading…'}</div>
   return (
     <div class="button-firmware">
@@ -245,9 +263,15 @@ export function ButtonFirmwareScreen() {
         ) : isRunning(update) ? (
           <Running update={update} rows={rows} busy={busy} cancel={() => void during(() => api.cancelOperation(update.operation_id))} />
         ) : (
-          <Outcome update={update} rows={rows} act={act} leave={() => setLeft(update.operation_id)} />
+          <Outcome
+            update={update}
+            rows={rows}
+            again={retryable(update, own ?? [], offered)}
+            act={act}
+            leave={() => setLeft(update.operation_id)}
+          />
         )}
-        {rows.length === 0 && <div class="empty">No DB4B button is known. Scan the input devices first.</div>}
+        {empty && <div class="empty" role="status">{empty}</div>}
       </div>
     </div>
   )
