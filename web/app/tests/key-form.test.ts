@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { ButtonDeed, KeyAction, KeyRow } from '../src/api/types.js'
+import type { ButtonDeed, ButtonStep, KeyAction, KeyRow } from '../src/api/types.js'
 import {
   actionOf,
   choicesFor,
@@ -170,6 +170,10 @@ test('a frame that changes settings goes twice, whatever was chosen', () => {
   for (const setting of ['FFFE10', '010061', '010001']) assert.equal(twice('raw24', setting), true, setting)
   for (const plain of ['FFFE30', '010080', 'C13061', '02FE10']) assert.equal(twice('raw24', plain), false, plain)
   assert.equal(twice('raw16', 'FF05', true), true)
+  const typed = (...frames: string[]) => frames.reduce((step, frame) => withFrame(step, frame), { command: 'raw16', frame: '', twice: false } as ButtonStep)
+  assert.equal(typed('FF20', 'FF05').twice, false, 'edited into an ordinary frame')
+  assert.equal(typed('FF20', 'FF2', 'FF', 'FF05').twice, false, 'through a shorter one')
+  assert.equal(typed('FF05', 'FF20').twice, true)
 })
 
 test('eight commands are what the button holds, and a repeated list has no pauses', () => {
