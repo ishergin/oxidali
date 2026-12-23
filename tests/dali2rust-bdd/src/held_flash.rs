@@ -7,6 +7,7 @@ use dali2rust_platform::slice_store::StoreError;
 use dali2rust_test_support::{NorFlash, SkippingClock};
 
 const CUT: &str = "the controller is gone";
+const SOMEWHERE_IN_THE_PACKAGE: u32 = 5_000;
 
 #[derive(Default)]
 struct Gate {
@@ -92,6 +93,10 @@ impl ButtonStorage {
 
     pub fn release(&self) {
         self.held.change(|gate| gate.pages_left = None);
+    }
+
+    pub fn decay(&self) {
+        self.held.cells.flip_a_bit(SOMEWHERE_IN_THE_PACKAGE);
     }
 
     pub fn leave_the_controller(&mut self) {
