@@ -57,7 +57,7 @@ pub struct Core {
 
 // IEC 62386-103 §9.9.1
 fn may_drive_lamps(device: &Device, index: usize) -> bool {
-    device.variables.application_active && device.variables.instances[index].active
+    device.variables.application_active && device.variables.instances.get(index).is_some_and(|instance| instance.active)
 }
 
 impl Core {
@@ -143,11 +143,15 @@ impl Core {
     fn inputs_state(&self) -> Inputs {
         let mode = self.device.mode();
         let mut inputs = Inputs { position: self.encoder.position(), ..Inputs::default() };
-        for index in 0..instance_count(mode) {
-            let key = &self.keys[key_of(mode, index)];
-            let is_button = instance_kind(mode, index) == InstanceKind::Button;
-            inputs.pressed[index] = is_button && key.is_pressed();
-            inputs.stuck[index] = is_button && key.is_stuck();
+        let states = inputs.pressed.iter_mut().zip(&mut inputs.stuck).enumerate();
+        for (index, (pressed, stuck)) in states.take(instance_count(mode)) {
+            if instance_kind(mode, index) == InstanceKind::Encoder {
+                continue;
+            }
+            if let Some(key) = self.keys.get(key_of(mode, index)) {
+                *pressed = key.is_pressed();
+                *stuck = key.is_stuck();
+            }
         }
         inputs
     }
@@ -192,16 +196,18 @@ impl Core {
                 continue;
             }
             let key = key_of(mode, index);
-            let config = self.device.variables.instances[index];
+            let Some(&config) = self.device.variables.instances.get(index) else {
+                continue;
+            };
             let double = passes(Gesture::Double, config.filter) || self.replaces(index, Source::Key(Gesture::Double));
-            if let Some(event) = self.keys[key].sample(now, pressed >> key & 1 != 0, &config, double) {
-                self.key_event(index, event, now);
+            let sampled = self.keys.get_mut(key);
+            if let Some(event) = sampled.and_then(|state| state.sample(now, pressed >> key & 1 != 0, &config, double)) {
+                self.key_event(index, config.filter, event, now);
             }
         }
     }
 
-    fn key_event(&mut self, index: usize, event: KeyEvent, now: Micros) {
-        let filter = self.device.variables.instances[index].filter;
+    fn key_event(&mut self, index: usize, filter: u8, event: KeyEvent, now: Micros) {
         if event.gesture == Some(Gesture::Double) && !passes(Gesture::Double, filter) {
             self.report(index, Gesture::Short, now);
             self.report(index, Gesture::Short, now);
@@ -215,8 +221,8 @@ impl Core {
     }
 
     fn report(&mut self, index: usize, gesture: Gesture, now: Micros) {
-        let instance = &self.device.variables.instances[index];
-        if instance.active && passes(gesture, instance.filter) {
+        let instance = self.device.variables.instances.get(index);
+        if instance.is_some_and(|instance| instance.active && passes(gesture, instance.filter)) {
             self.outbox.push(Work::Event { instance: index as u8, gesture }, now);
         }
     }
@@ -314,7 +320,7 @@ impl Core {
         match *work {
             Work::Event { instance, gesture } => {
                 let index = usize::from(instance);
-                let config = &variables.instances[index];
+                let config = variables.instances.get(index)?;
                 let kind = self.device.kind(index);
                 (config.active && passes(gesture, config.filter))
                     .then(|| event(event_frame(variables, kind, index, event_code(gesture)), config.priority))
@@ -355,7 +361,9 @@ impl Core {
 
     fn show(&mut self, index: usize, on: bool, now: Micros) {
         if self.device.has_feedback(index) {
-            self.device.feedback[index].set(on, now);
+            if let Some(light) = self.device.feedback.get_mut(index) {
+                light.set(on, now);
+            }
         }
     }
 
@@ -370,10 +378,12 @@ impl Core {
             if !self.device.has_feedback(index) {
                 continue;
             }
-            let config = self.device.variables.feedback[index];
-            let shown = self.device.feedback[index].brightness(now, &config);
+            let config = self.device.variables.feedback.get(index);
+            let shown = config.zip(self.device.feedback.get_mut(index)).map(|(config, light)| light.brightness(now, config));
             let blink = if (now / IDENTIFY_HALF_PERIOD) & 1 == 0 { u8::MAX } else { 0 };
-            wanted[key_of(mode, index)] = if self.device.is_identifying() { blink } else { shown };
+            if let Some((light, shown)) = wanted.get_mut(key_of(mode, index)).zip(shown) {
+                *light = if self.device.is_identifying() { blink } else { shown };
+            }
         }
         self.governor.grant(wanted, !self.outbox.is_empty() || self.runner.wants_the_line(now))
     }

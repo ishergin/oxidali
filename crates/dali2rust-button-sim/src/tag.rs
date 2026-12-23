@@ -1,8 +1,9 @@
 pub use dali2rust_button_core::settings::SETTINGS_BYTES;
+use dali2rust_button_link::io::Io;
+use dali2rust_button_link::tag::{Transfer, SYSTEM_AREA};
 
 const MEMORY_BYTES: usize = 8192;
 const STATIC_BYTES: usize = 32;
-const SYSTEM_AREA: u16 = 0x8000;
 const DYNAMIC_AREA: u16 = 0x2000;
 const MAIL_CONTROL: u16 = 0x2006;
 const MAILBOX: u16 = 0x2008;
@@ -24,22 +25,6 @@ const VERDICT_MASK: u8 = 0x7F;
 
 const OCTET_US: u64 = 200;
 const EEPROM_US: u64 = 5_500;
-
-const STEP_BUSY: u32 = 0;
-const STEP_DONE: u32 = 1;
-pub const STEP_FAILED: u32 = 2;
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub struct TagIo {
-    address: u16,
-    count: u8,
-    read: bool,
-    data: *mut u8,
-}
-
-// SAFETY: the buffer it points into belongs to the same button and moves with it.
-unsafe impl Send for TagIo {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -70,7 +55,7 @@ pub struct Tag {
     powered: bool,
     arrived: bool,
     programmed_at: u64,
-    transfer: Option<(u64, TagIo)>,
+    transfer: Option<(u64, Transfer)>,
 }
 
 impl Tag {
@@ -108,30 +93,29 @@ impl Tag {
         self.transfer = None;
     }
 
-    pub fn start(&mut self, now: u64, io: TagIo) -> bool {
+    pub fn start(&mut self, now: u64, transfer: Transfer) -> bool {
         assert!(self.powered && self.transfer.is_none(), "one transfer at a time on a powered tag");
-        self.transfer = Some((now + OCTET_US * (u64::from(io.count) + 3), io));
+        self.transfer = Some((now + OCTET_US * (u64::from(transfer.count) + 3), transfer));
         true
     }
 
-    pub fn step(&mut self, now: u64) -> u32 {
-        let Some((ready, io)) = self.transfer else {
-            return STEP_FAILED;
+    pub fn step(&mut self, now: u64, data: &mut [u8]) -> Io {
+        let Some((ready, transfer)) = self.transfer else {
+            return Io::Failed;
         };
         if now < ready {
-            return STEP_BUSY;
+            return Io::Busy;
         }
         self.transfer = None;
-        let done = now >= self.programmed_at && self.carry_out(now, io);
-        if done { STEP_DONE } else { STEP_FAILED }
+        let done = now >= self.programmed_at && self.carry_out(now, transfer, data);
+        if done { Io::Done } else { Io::Failed }
     }
 
-    fn carry_out(&mut self, now: u64, io: TagIo) -> bool {
-        if io.count == 0 {
+    fn carry_out(&mut self, now: u64, io: Transfer, data: &mut [u8]) -> bool {
+        assert_eq!(data.len(), usize::from(io.count), "the buffer is the transfer's own");
+        if data.is_empty() {
             return true;
         }
-        // SAFETY: the firmware lends `count` bytes at `data` until the transfer ends.
-        let data = unsafe { core::slice::from_raw_parts_mut(io.data, usize::from(io.count)) };
         match io.address {
             SYSTEM_AREA.. => self.read_register(usize::from(io.address - SYSTEM_AREA), data, io.read),
             MAILBOX.. => self.mail_access(usize::from(io.address - MAILBOX), data, io.read),

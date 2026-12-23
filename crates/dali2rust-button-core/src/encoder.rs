@@ -58,7 +58,7 @@ impl Encoder {
 
     pub fn sample(&mut self, contacts: u8, per_detent: u8, reversed: bool) -> i8 {
         let contacts = contacts & 0b11;
-        let step = STEPS[usize::from(self.contacts << 2 | contacts)];
+        let step = STEPS[usize::from((self.contacts & 0b11) << 2 | contacts)];
         self.contacts = contacts;
         if !core::mem::replace(&mut self.sampled, true) {
             return 0;

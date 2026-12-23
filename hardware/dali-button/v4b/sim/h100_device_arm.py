@@ -11,7 +11,7 @@ import emulate_device as dev
 def reply(work, platform, speed, delay):
     work.mkdir(parents=True)
     shutil.copyfile(FW/"EmulatorEcho.cs", work/"EmulatorEcho.cs")
-    dev.build(work, "device-test", False)
+    dev.build(work, "device-test")
     edges = dev.device_edges(dev.ask(work, platform, speed, delay), speed)
     as_table(work/"pa1.csv", [dict(bus_us=t,pa1=int(v)) for t,v in edges])
     if [bool(v) for t,v in edges] != [True,False]*8:

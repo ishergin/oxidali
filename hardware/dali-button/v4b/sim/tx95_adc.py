@@ -3,9 +3,7 @@ import ctypes as ct
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
-import subprocess
 import sys
-from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -13,7 +11,9 @@ from release_h100 import as_table
 from transient import simulate
 from tx95 import HISTORY, TAIL
 
-FW = Path(__file__).resolve().parents[1]/"firmware"
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"firmware"))
+import host_tools
+
 ADC_CAP = 8e-12
 ADC_R = 1000
 MAX_CLOCK = 4505600
@@ -55,22 +55,19 @@ INSTALLED = Divider("fitted",470e3,47e3,.001,25e-6)
 
 class Gate:
     def __enter__(self):
-        self.folder = TemporaryDirectory()
-        library = Path(self.folder.name)/"gate.so"
-        subprocess.run(["cc","-std=c11","-shared","-O2","-fPIC",FW/"store.c",FW/"wire.c","-o",library],check=True)
-        self.driver = ct.CDLL(str(library))
+        self.driver = ct.CDLL(str(host_tools.library(("dylib","so"))))
         self.driver.store_mv.argtypes = [ct.c_uint]*3
         self.driver.store_mv.restype = ct.c_uint16
-        self.driver.store_ready.argtypes = [ct.c_int,ct.c_uint16,ct.c_uint32]
-        self.driver.store_ready.restype = ct.c_bool
+        self.driver.store_ready_to_start.argtypes = [ct.c_uint16,ct.c_uint32]
+        self.driver.store_ready_to_start.restype = ct.c_bool
         return self
 
     def read(self, sense, ref, age=0):
         mv = self.driver.store_mv(sense,ref,VREF_FACTORY)
-        return mv,self.driver.store_ready(0,mv,age)
+        return mv,self.driver.store_ready_to_start(mv,age)
 
     def __exit__(self,*args):
-        self.folder.cleanup()
+        del self.driver
 
 
 def residue(rth, cap):

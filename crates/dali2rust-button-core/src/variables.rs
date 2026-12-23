@@ -140,8 +140,9 @@ impl Instance {
         };
         self.scheme <= SCHEME_MAX
             && (kind == InstanceKind::Button || self.filter <= ENCODER_FILTER)
-            && (0..timers).all(|timer| Self::accepts_timer(kind, timer, self.timers[timer]))
-            && self.timers[timers..].iter().all(|&unused| unused == 0)
+            && self.timers.iter().enumerate().all(|(timer, &value)| {
+                if timer < timers { Self::accepts_timer(kind, timer, value) } else { value == 0 }
+            })
     }
 }
 
@@ -234,11 +235,10 @@ impl Variables {
     }
 
     fn feedback_words(&self, words: &mut [u32]) {
-        for (index, feedback) in self.feedback.iter().enumerate() {
-            let fields = [feedback.timing, feedback.active_brightness, feedback.inactive_brightness];
-            for (field, value) in fields.into_iter().enumerate() {
-                let at = index * fields.len() + field;
-                words[at / 4] |= u32::from(value) << (at % 4 * 8);
+        let fields = |of: &FeedbackVariables| [of.timing, of.active_brightness, of.inactive_brightness];
+        for (at, value) in self.feedback.iter().flat_map(fields).enumerate() {
+            if let Some(word) = words.get_mut(at / 4) {
+                *word |= u32::from(value) << (at % 4 * 8);
             }
         }
     }

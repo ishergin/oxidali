@@ -203,7 +203,7 @@ fn check_pool(pool: &[u8], mode: PortMode) -> Result<(), RecordError> {
         }
         used += entry.len();
     }
-    if pool[used..].iter().any(|&byte| byte != 0) { Err(RecordError::Reserved) } else { Ok(()) }
+    if pool.iter().skip(used).any(|&byte| byte != 0) { Err(RecordError::Reserved) } else { Ok(()) }
 }
 
 #[derive(Debug, Clone)]

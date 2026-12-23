@@ -118,6 +118,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const double SamplingCycles = 160.5;
         private const double ConversionCycles = 12.5;
         private const double ResultPclkCycles = 8.5;
+        private const ulong ClockEnableRegister = 0x40021034;
+        private const uint ClockEnable = 1u << 9;
 
         public LoadAdc(IMachine machine) : base(machine) {}
         public uint Sense { get; set; } = 900;
@@ -136,8 +138,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ++generation;
         }
 
+        private bool Clocked => (Machine.SystemBus.ReadDoubleWord(ClockEnableRegister) & ClockEnable) != 0;
+
+        private void WhenClocked(double us, Action action)
+        {
+            Later(us, () => { if(Clocked) action(); });
+        }
+
         public override uint ReadDoubleWord(long offset)
         {
+            if(!Clocked) return 0;
             switch(offset)
             {
                 case 0: return isr;
@@ -156,7 +166,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var old = cr;
             cr = value;
             if((value & 0x80000000u) != 0)
-                Later(Math.Max(CalibrationGuardUs, AdcUs(CalibrationCycles)), () => cr &= ~0x80000000u);
+                WhenClocked(Math.Max(CalibrationGuardUs, AdcUs(CalibrationCycles)), () => cr &= ~0x80000000u);
             if((value & 2) != 0) cr &= ~3u;
             if((value & 16) != 0)
             {
@@ -164,7 +174,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 ++generation;
             }
             if((value & 1) != 0 && (old & 1) == 0)
-                Later(AdcUs(EnableCycles), () => { if((cr & 1) != 0) isr |= 1; });
+                WhenClocked(AdcUs(EnableCycles), () => { if((cr & 1) != 0) isr |= 1; });
             if((value & 4) != 0 && (old & 4) == 0 && !ConversionStalls)
                 StartConversion();
         }
@@ -177,10 +187,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(cfgr != 0x80000000 || smpr != 7 || (common & 0x02400000) != 0x02400000) return;
             var channel = chsel;
             int current = ++generation;
-            Later(PclkUs(TriggerPclkCycles) + AdcUs(SamplingCycles), () => {
+            WhenClocked(PclkUs(TriggerPclkCycles) + AdcUs(SamplingCycles), () => {
                 if(current != generation || (cr & 4) == 0) return;
                 uint held = channel == 4 ? Sense : channel == (1u << 17) ? Vref : 4095u;
-                Later(AdcUs(ConversionCycles) + PclkUs(ResultPclkCycles), () => Complete(current, held));
+                WhenClocked(AdcUs(ConversionCycles) + PclkUs(ResultPclkCycles), () => Complete(current, held));
             });
         }
 
@@ -195,6 +205,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public override void WriteDoubleWord(long offset, uint value)
         {
+            if(!Clocked) return;
             switch(offset)
             {
                 case 0: isr &= ~value; break;

@@ -16,6 +16,7 @@ pub mod governor;
 mod instances;
 pub mod lamps;
 pub mod outbox;
+mod place;
 #[cfg(test)]
 mod replacement;
 pub mod run;

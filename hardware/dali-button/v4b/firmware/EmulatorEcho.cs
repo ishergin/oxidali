@@ -32,6 +32,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
         public uint Transitions { get; private set; }
         public bool InjectCollision { get; set; }
+        public double CollisionStartMicroseconds { get; set; } = 624;
         public double Dilation { get; set; }
         public double EchoDelayMicroseconds { get; set; }
         public uint EchoesUsed { get; private set; }
@@ -75,7 +76,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     InjectCollision = false;
                     machine.ScheduleAction(BusInterval(CollisionStartMicroseconds), _ => Peer = true);
-                    machine.ScheduleAction(BusInterval(CollisionEndMicroseconds), _ => Peer = false);
+                    machine.ScheduleAction(BusInterval(CollisionStartMicroseconds + CollisionMicroseconds), _ => Peer = false);
                 }
                 drive = value;
                 Propagate();
@@ -164,8 +165,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             machine.ScheduleAction(BusInterval(microseconds), _ => action());
         }
 
-        private const double CollisionStartMicroseconds = 624;
-        private const double CollisionEndMicroseconds = 1040;
+        private const double CollisionMicroseconds = 416;
         private const double BreakMinimumMicroseconds = 1000;
         private const double MicrosecondsPerSecond = 1e6;
         private readonly IMachine machine;

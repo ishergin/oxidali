@@ -3,6 +3,7 @@ use dali2rust_button_record::{Action, Condition, Gesture, Source, Step, Target, 
 use crate::frame::{Reply, FORWARD_16, FORWARD_24};
 use crate::lamps::{hue_after, leaves_unsaid, level_query, lit_by_level, lit_by_presence, presence_query, unit, Course, LampMemory, Lit, Unit};
 use crate::outbox::{Outcome, Transmit, KEY_COMMAND_PRIORITY, TRANSACTION_PRIORITY};
+use crate::place::Place;
 use crate::settings::Settings;
 use crate::time::{Micros, Timer, MILLISECOND, SECOND};
 
@@ -81,7 +82,7 @@ enum Stage {
 struct Run {
     id: u8,
     at: u8,
-    instance: u8,
+    instance: Place,
     continues: bool,
     repeats: bool,
     lit: bool,
@@ -100,11 +101,11 @@ impl Run {
         }
     }
 
-    const fn expendable(&self, instance: u8) -> u8 {
+    const fn expendable(&self, instance: Place) -> u8 {
         match self.stage {
             _ if self.repeats => 0,
             Stage::Steps { step: 1.., .. } => 3,
-            _ if self.instance == instance => 1,
+            _ if self.instance as u8 == instance as u8 => 1,
             _ => 2,
         }
     }
@@ -169,11 +170,15 @@ impl Runner {
     }
 
     pub fn pressed(&mut self, instance: usize) {
-        self.sessions[instance].restart();
+        if let Some(session) = self.sessions.get_mut(instance) {
+            session.restart();
+        }
     }
 
     pub fn turned(&mut self, instance: usize, now: Micros) {
-        let session = &mut self.sessions[instance];
+        let Some(session) = self.sessions.get_mut(instance) else {
+            return;
+        };
         if !session.until.is_running() || session.until.expired(now) {
             session.restart();
         }
@@ -189,8 +194,10 @@ impl Runner {
     }
 
     pub fn start(&mut self, at: u8, action: &Action<'_>, repeated: bool, now: Micros) {
-        let index = usize::from(action.instance);
-        if self.sessions[index].verdict == Verdict::Theirs {
+        let Some(instance) = Place::of(action.instance) else {
+            return;
+        };
+        if self.session(instance).verdict == Verdict::Theirs {
             return;
         }
         let continues = repeated || matches!(action.source, Source::Knob(_));
@@ -198,15 +205,19 @@ impl Runner {
         if repeats && self.waits_already(at) {
             return;
         }
-        self.cut_pause(action.instance, now);
-        self.make_room(action.instance);
+        self.cut_pause(instance, now);
+        self.make_room(instance);
         let run = Run {
-            id: self.free_id(), at, instance: action.instance, continues, repeats, lit: true,
+            id: self.free_id(), at, instance, continues, repeats, lit: true,
             stage: Stage::Controller { silent: false }, wait: Timer::STOPPED, since: None, attempts: 0,
         };
         if let Some(slot) = self.runs.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(run);
         }
+    }
+
+    fn session(&mut self, instance: Place) -> &mut Session {
+        &mut self.sessions[instance as usize]
     }
 
     fn free_id(&mut self) -> u8 {
@@ -218,7 +229,7 @@ impl Runner {
         id
     }
 
-    fn make_room(&mut self, instance: u8) {
+    fn make_room(&mut self, instance: Place) {
         if self.runs.iter().any(Option::is_none) {
             return;
         }
@@ -233,11 +244,14 @@ impl Runner {
         self.runs.iter().flatten().filter(|run| run.at == at && !run.in_transaction()).count() > 1
     }
 
-    fn cut_pause(&mut self, instance: u8, now: Micros) {
+    fn cut_pause(&mut self, instance: Place, now: Micros) {
         self.keep(|run| run.instance != instance || !run.is_waiting_for_time(now));
     }
 
     fn keep(&mut self, kept: impl Fn(&Run) -> bool) {
+        if self.runs.iter().flatten().all(&kept) {
+            return;
+        }
         let mut runs = [None; RUNS];
         for (slot, run) in runs.iter_mut().zip(self.runs.into_iter().flatten().filter(kept)) {
             *slot = Some(run);
@@ -267,7 +281,7 @@ impl Runner {
     pub fn next(
         &mut self, settings: &Settings, now: Micros, may_act: impl Fn(u8) -> bool,
     ) -> Option<(u8, Transmit)> {
-        self.keep(|run| may_act(run.instance));
+        self.keep(|run| may_act(run.instance as u8));
         while let Some(run) = self.open_transaction().and_then(|id| self.find(id).copied()).or_else(|| self.ready(now)) {
             match self.transmit(run, settings, now) {
                 Move::Send(transmit) => return Some((run.id, transmit)),
@@ -303,7 +317,7 @@ impl Runner {
     }
 
     fn course(&self, run: &Run) -> Course {
-        let session = &self.sessions[usize::from(run.instance)];
+        let session = &self.sessions[run.instance as usize];
         Course { up: session.up, lit: run.lit, hue: session.hue }
     }
 
@@ -354,7 +368,7 @@ impl Runner {
     }
 
     fn ask_controller(&mut self, run: &Run, action: &Action<'_>, settings: &Settings) -> Move {
-        let session = &mut self.sessions[usize::from(run.instance)];
+        let session = self.session(run.instance);
         let Some(group) = settings.controllers_group() else {
             session.verdict = Verdict::Ours;
             return self.act(run, action);
@@ -369,7 +383,7 @@ impl Runner {
     }
 
     fn act(&mut self, run: &Run, action: &Action<'_>) -> Move {
-        let known = self.sessions[usize::from(run.instance)].known(run.at, action.asked()).filter(|_| run.continues);
+        let known = self.session(run.instance).known(run.at, action.asked()).filter(|_| run.continues);
         match (action.condition, known) {
             (Condition::Always, _) => self.decide(run, action, true, false),
             (_, Some(lit)) => self.decide(run, action, lit, false),
@@ -388,7 +402,7 @@ impl Runner {
     }
 
     fn decide(&mut self, run: &Run, action: &Action<'_>, lit: bool, opening: bool) {
-        let session = &mut self.sessions[usize::from(run.instance)];
+        let session = self.session(run.instance);
         if action.steps(lit).any(|step| matches!(step, Step::DimAlternate(_))) {
             session.direct(lit);
         }
@@ -423,16 +437,15 @@ impl Runner {
     }
 
     fn controller_answered(&mut self, run: &Run, silent: bool, answer: Reply) {
-        let index = usize::from(run.instance);
         match (answer, silent) {
             (Reply::None, false) => {
                 if let Some(run) = self.find(run.id) {
                     run.enter(Stage::Controller { silent: true });
                 }
             }
-            (Reply::None, true) => self.sessions[index].verdict = Verdict::Ours,
+            (Reply::None, true) => self.session(run.instance).verdict = Verdict::Ours,
             (Reply::Byte(_) | Reply::Violation, _) => {
-                self.sessions[index].verdict = Verdict::Theirs;
+                self.session(run.instance).verdict = Verdict::Theirs;
                 self.keep(|other| other.instance != run.instance || !matches!(other.stage, Stage::Controller { .. }));
             }
         }
@@ -467,7 +480,7 @@ impl Runner {
     }
 
     fn step_done(&mut self, run: &Run, action: &Action<'_>, step: Step) -> Option<Shown> {
-        let session = &mut self.sessions[usize::from(run.instance)];
+        let session = self.session(run.instance);
         session.hue = hue_after(&step, session.hue);
         let raised = matches!(step, Step::DimAlternate(_)) && session.up || matches!(step, Step::OnAndStepUp(_));
         let scene = matches!(step, Step::Scene(..)).then_some(!run.lit || action.condition == Condition::Always);
@@ -477,8 +490,8 @@ impl Runner {
         }
         let on = step.leaves_on().or(raised.then_some(true)).or(scene)?;
         self.memory.remember(target, on);
-        session.left(action.asked(), target, on);
-        scene.is_none().then_some(Shown { instance: run.instance, on })
+        self.session(run.instance).left(action.asked(), target, on);
+        scene.is_none().then_some(Shown { instance: run.instance as u8, on })
     }
 }
 

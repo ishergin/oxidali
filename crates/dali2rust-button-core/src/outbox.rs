@@ -91,8 +91,10 @@ impl Outbox {
             self.remove(self.superseded(&work));
             self.dropped = self.dropped.wrapping_add(1);
         }
-        self.entries[usize::from(self.count)] = Some(Entry { work, since: now });
-        self.count += 1;
+        if let Some(free) = self.entries.get_mut(usize::from(self.count)) {
+            *free = Some(Entry { work, since: now });
+            self.count += 1;
+        }
     }
 
     // IEC 62386-301 §9.4.7
@@ -106,8 +108,8 @@ impl Outbox {
     }
 
     fn remove(&mut self, index: usize) {
-        self.entries.copy_within(index + 1.., index);
-        self.entries[QUEUE - 1] = None;
+        let mut kept = self.entries.into_iter().enumerate().filter(|&(at, _)| at != index);
+        self.entries = core::array::from_fn(|_| kept.next().and_then(|(_, entry)| entry));
         self.count -= 1;
     }
 

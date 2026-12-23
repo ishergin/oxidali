@@ -13,6 +13,7 @@ SIM = HERE.parent / "sim"
 sys.path.insert(0, str(SIM))
 sys.dont_write_bytecode = True
 from run import BASE, OPTS
+import host_tools
 
 STEP = 8
 START = 4096
@@ -114,8 +115,8 @@ def spice(work, peer, drive, end, reverse=False, low_bus=False):
     return Wave([v * 1e6 for v in t], bus, pad)
 
 
-def firmware(binary, samples, mode="rx", phase=0):
-    lines = subprocess.run([binary, mode, str(phase)], input=samples,
+def firmware(binary, samples, mode="rx", phase=0, step=1):
+    lines = subprocess.run([binary, mode, str(phase), str(step)], input=samples,
                            stdout=subprocess.PIPE, check=True).stdout.decode().splitlines()
     groups = {}
     for record in csv.reader(lines):
@@ -124,6 +125,10 @@ def firmware(binary, samples, mode="rx", phase=0):
     states = [tuple(map(int, row)) for row in groups.get("state", [])]
     frames = [(int(t), int(bits), int(word, 16)) for t, bits, word in groups.get("frame", [])]
     return Replay(drive, states, frames, tuple(map(int, groups["result"][0])))
+
+
+def sampled(binary, samples, mode="rx", phase=0):
+    return firmware(binary, samples, mode, phase, STEP)
 
 
 def crossings(wave, channel, threshold):
@@ -156,7 +161,7 @@ def metrics(expected, wave):
 
 
 def samples_table(binary, wave, bits, word, reject):
-    rows = [firmware(binary, wave.samples(phase), phase=phase) for phase in range(0, STEP, 2)]
+    rows = [sampled(binary, wave.samples(phase), phase=phase) for phase in range(0, STEP, 2)]
     for r in rows:
         if reject:
             assert not r.frames and r.result[1] > 0, r
@@ -196,7 +201,7 @@ def converge(work, binary, peer, template, end, reverse, low_bus):
     drive = template
     for i in range(1, 9):
         wave = spice(work, peer, drive, end, reverse, low_bus)
-        capture = firmware(binary, wave.samples(), mode="tx")
+        capture = sampled(binary, wave.samples(), mode="tx")
         if os.environ.get("DB4B_REPLAY_DEBUG"):
             print(i, capture.result, capture.drive[:9], capture.states[:12], file=sys.stderr, flush=True)
         if capture.drive == drive:
@@ -220,7 +225,7 @@ def collision_case(work, binary, name, peer, seed, end, *, foreign_word=None, re
         assert recovered == 1 and 4000 <= recovery <= 4600
     else:
         assert recovered == 0 and 16300 <= recovery <= 17700
-    observer = firmware(binary, wave.samples())
+    observer = sampled(binary, wave.samples())
     expected = [(24, 0x8002)] if foreign_word is None else [(16, foreign_word), (24, 0x8002)]
     assert [(bits, word) for _, bits, word in observer.frames] == expected, observer.frames
     prior = [t for t, _ in pad if t < decision]
@@ -241,7 +246,7 @@ def collision_case(work, binary, name, peer, seed, end, *, foreign_word=None, re
 
 def collision_cases(work, binary):
     end = 138000
-    ideal = firmware(binary, b"1" * (end // STEP), mode="ideal")
+    ideal = sampled(binary, b"1" * (end // STEP), mode="ideal")
     assert ideal.result[2] == 1
     first = ideal.drive[0][0]
     start = first + 624
@@ -250,7 +255,7 @@ def collision_cases(work, binary):
     word = 0xA1A0
     peer = [(t + first - START, low) for t, low in manchester(word, 16)]
     for reverse, low_bus in [(False, False), (True, True)]:
-        independent = firmware(binary, spice(work, peer, [], first + 18000, reverse, low_bus).samples())
+        independent = sampled(binary, spice(work, peer, [], first + 18000, reverse, low_bus).samples())
         assert [(bits, data) for _, bits, data in independent.frames] == [(16, word)]
         yield collision_case(work, binary, "same_start_different_frame", peer, ideal.drive, end,
                              foreign_word=word, reverse=reverse, low_bus=low_bus)
@@ -304,8 +309,7 @@ def graph(path, panels):
 
 def run(work, out):
     binary = work / "fw-replay"
-    subprocess.run([os.environ.get("CC", "cc"), f"-DREPLAY_STEP_US={STEP}", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                    HERE / "replay.c", HERE / "wire.c", "-o", binary], check=True)
+    host_tools.place("decoder", binary)
     rows, panels = [], []
     for row, wave, peer in rx_cases(work, binary):
         rows.append(row)

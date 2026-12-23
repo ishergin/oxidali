@@ -1,18 +1,20 @@
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
+from package import finalise, load_image
+
 HERE = Path(__file__).resolve().parent
-EXPECTED = (0xEBFFFCF4, 0x00FFFFFF, 0, 0, 0x01A0, 16, 1)
-LISTEN_EXPECTED = (0xEBFFFCF2, 0xFFFFFFFF, 0x01A0, 16, 1, 1, 0)
-APP_EXPECTED = (0xEBFFFCFA, 0x00FDF3FF, 0x01A0, 16, 1, 1, 1, 0, 0)
+BOOT_VECTORS, SLOT = 0x08000000, 0x08001000
+FIRMWARE, HARDWARE = b"\x01\x00", b"\x04\x01"
+EXPECTED = (0xEBFFFCFA, 0x00FFFFFF, 0x01A0, 16, 1, 1, 1, 0, 0)
+STATUS_FIELDS, CLOCK_SPAN, PERMITTED = 7, 1, 3
 PATTERN = (1, *(0x01A0 >> shift & 1 for shift in range(15, -1, -1)))
 MSI_HZ = 4194304
-LISTEN_MSI_HZ = 2097152
-POLL_HZ = 24000000
 CYCLES_PER_INSTRUCTION = 1.75
 EMULATED_MIPS = 5
 QUANTUM_SECONDS = 1 / (EMULATED_MIPS * 1e6)
@@ -20,18 +22,18 @@ SPEED_TOLERANCE = 0.01
 SHORT_SLED, LONG_SLED = 1000, 2000
 RENODE_TIMEOUT_S = 600
 HALF_BIT_S = 0.000416
+RECEIVE_S = 0.005
 TIM2_DIER = 0x4000000C
 TIM2_SR = 0x40000010
 TIMER_IDLE_INTERRUPTS = 0x1B
+CLOCKED_TIMERS = (("timer2", 0x40000000), ("timer6", 0x40001000))
 PAD_CAPTURE = r"^(gpioPortA:[ \t]*\n)[ \t]+0 -> timer2@00[ \t]*\n"
 
 
 def honest_mips(clock_hz):
     return clock_hz / CYCLES_PER_INSTRUCTION / 1e6
 
-IMAGES = {"listen": "db4b-listen.elf", "app": "db4b.elf", "poll": "db4b-poll.elf"}
-PROFILE_HZ = {"listen": LISTEN_MSI_HZ, "app": MSI_HZ, "poll": POLL_HZ}
-MARGIN_MIPS = {LISTEN_MSI_HZ: 1.0, MSI_HZ: 2.0}
+MARGIN_MIPS = {MSI_HZ: 2.0}
 
 
 class Speed:
@@ -58,10 +60,12 @@ def speeds(clock_hz):
 
 def platform_text(platform, speed, fixture=""):
     lines = [line for line in platform.read_text().splitlines() if "ApplySVD" not in line]
-    pattern = r"^(timer2:\s+Timers\.STM32_Timer @ sysbus 0x40000000[ \t]*\n[ \t]+frequency:[ \t]*)\d+[ \t]*$"
-    text, count = re.subn(pattern, lambda m: m[1] + str(speed.timer_hz), "\n".join(lines), flags=re.MULTILINE)
-    if count != 1:
-        raise ValueError(f"Expected one STM32 TIM2 clock at 0x40000000, got {count}")
+    text = "\n".join(lines)
+    for name, base in CLOCKED_TIMERS:
+        pattern = rf"^({name}:\s+Timers\.STM32_Timer @ sysbus 0x{base:x}[ \t]*\n[ \t]+frequency:[ \t]*)\d+[ \t]*$"
+        text, count = re.subn(pattern, lambda m: m[1] + str(speed.timer_hz), text, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError(f"Expected one STM32 {name} clock at 0x{base:x}, got {count}")
     if fixture:
         text, count = re.subn(PAD_CAPTURE, r"\1", text, flags=re.MULTILINE)
         if count != 1:
@@ -104,7 +108,7 @@ def words(output):
 
 def symbols(elf):
     listing = subprocess.check_output(["nm", elf], text=True)
-    return {name: int(addr, 16) for addr, name in re.findall(r"^(\w+) [BD] (\w+)$", listing, re.M)}
+    return {name: int(addr, 16) for addr, name in re.findall(r"^(\w+) [ABD] ([\w.]+)$", listing, re.M)}
 
 
 def verify_speed(work, platform, speed):
@@ -125,47 +129,61 @@ def verify_speed(work, platform, speed):
     print(f"SPEED {speed}: {measured:.4f} timer ticks per instruction, expected {expected:.4f}", flush=True)
 
 
-def structure_address(work, profile):
-    layout = work / "layout.c"
-    layout.write_text(
-        '#include "capture.h"\n#include <stddef.h>\n#include <stdio.h>\n'
-        'int main(void) { printf("%zu %zu %zu %zu\\n", offsetof(Board, rx) + offsetof(Receiver, last),'
-        'offsetof(Board, frames), offsetof(Listener, written), offsetof(Listener, overruns)); }\n'
-    )
-    subprocess.run(["cc", "-I", str(HERE), str(layout), "-o", str(work / "layout")], check=True)
-    offsets = [int(x) for x in subprocess.check_output([work / "layout"], text=True).split()]
-    image = IMAGES[profile]
-    locations = symbols(work / image)
-    base = locations[{"listen": "db4b_listen", "app": "db4b_app", "poll": "db4b"}[profile]]
-    frame = [base + offsets[0], base + offsets[0] + 4, base + offsets[1]]
-    if profile != "poll":
-        result = frame + [base + offsets[2], base + offsets[3]]
-        return result + [locations["db4b_status"] + 4, locations["db4b_status"] + 12] if profile == "app" else result
-    return [locations["timing_faults"], locations["calibration_q8"]] + frame
+class Image:
+    def __init__(self, work, name):
+        self.name = name
+        self.symbols = symbols(work / name)
+        self.reception = self.fields("db4b_app", ("written", "overwritten", "overruns"))
+        self.storage = self.fields("db4b_button", ("writes", "commits", "errors"))
+        self.transmission = self.fields("db4b_app", ("sent", "collisions", "recovered", "faults"))
+        self.last = self.frame(self.symbols["db4b_app"] + self.symbols["db4b_app.last"])
+        self.status = [self.symbols["db4b_status"] + 4 * field for field in range(STATUS_FIELDS)]
+
+    def fields(self, structure, names):
+        return [self.symbols[structure] + self.symbols[f"{structure}.{name}"] for name in names]
+
+    def frame(self, address):
+        return [address, address + self.symbols["db4b_frame.bits"]]
+
+    def history(self, count):
+        first = self.symbols["db4b_app"] + self.symbols["db4b_app.history"] + self.symbols["db4b_record.frame"]
+        return [address for record in range(count)
+                for address in self.frame(first + record * self.symbols["db4b_record.bytes"])]
+
+    def read(self, addresses):
+        return [f"sysbus ReadDoubleWord 0x{address:x}" for address in addresses]
 
 
-def monitor(work, profile, speed, trace):
-    image = IMAGES[profile]
-    yield from machine(image, trace)
+def build(work, profile, **options):
+    environment = {**os.environ, **{name: str(int(value)) for name, value in options.items()}}
+    subprocess.run(["sh", HERE / "build.sh", work, profile], env=environment, check=True)
+    subprocess.run(["sh", HERE / "build_boot.sh", work], check=True, stdout=subprocess.DEVNULL)
+    name = f"db4b-{profile}.elf"
+    (work / "application.bin").write_bytes(finalise(load_image(work / name), FIRMWARE, (HARDWARE, HARDWARE)))
+    return Image(work, name)
+
+
+def board(name, trace=None):
+    yield from machine(name, trace, BOOT_VECTORS)
+    yield f"sysbus LoadBinary @application.bin 0x{SLOT:08x}"
+    yield "sysbus LoadELF @db4b-boot.elf"
+
+
+def monitor(image, speed, trace):
+    yield from board(image.name, trace)
     yield "sysbus.gpioPortA OnGPIO 0 true"
     for pin in range(12, 16):
         yield f"sysbus.gpioPortB OnGPIO {pin} true"
     yield speed.run_for(0.300)
-    if profile == "app":
-        yield "sysbus.gpioPortA OnGPIO 0 true"
-        yield speed.run_for(0.008)
-        yield "sysbus.gpioPortA OnGPIO 0 false"
-        yield speed.run_for(0.005)
-        yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0"
-        yield "sysbus.gpioPortA OnGPIO 0 true"
-        yield f"sysbus WriteDoubleWord 0x{TIM2_SR:x} 0"
-        yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0x{TIMER_IDLE_INTERRUPTS:x}"
-        yield speed.run_for(0.012)
-    elif profile == "listen":
-        yield "sysbus.gpioPortA OnGPIO 0 false"
-        yield speed.run_for(0.001)
-        yield "sysbus.gpioPortA OnGPIO 0 true"
-        yield speed.run_for(0.008)
+    yield "sysbus.gpioPortA OnGPIO 0 true"
+    yield speed.run_for(0.008)
+    yield "sysbus.gpioPortA OnGPIO 0 false"
+    yield speed.run_for(0.005)
+    yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0"
+    yield "sysbus.gpioPortA OnGPIO 0 true"
+    yield f"sysbus WriteDoubleWord 0x{TIM2_SR:x} 0"
+    yield f"sysbus WriteDoubleWord 0x{TIM2_DIER:x} 0x{TIMER_IDLE_INTERRUPTS:x}"
+    yield speed.run_for(0.012)
     yield "sysbus ReadDoubleWord 0x50000000"
     yield "sysbus ReadDoubleWord 0x50000400"
     for bit in PATTERN:
@@ -173,46 +191,36 @@ def monitor(work, profile, speed, trace):
             yield f"sysbus.gpioPortA OnGPIO 0 {str(high).lower()}"
             yield speed.run_for(HALF_BIT_S)
     yield "sysbus.gpioPortA OnGPIO 0 true"
-    yield speed.run_for(0.003)
-    for addr in structure_address(work, profile):
-        yield f"sysbus ReadDoubleWord 0x{addr:x}"
+    yield speed.run_for(RECEIVE_S)
+    frames = image.fields("db4b_app", ("frames",))
+    written, _, overruns = image.reception
+    yield from image.read([*image.last, *frames, written, overruns, image.status[CLOCK_SPAN], image.status[PERMITTED]])
 
 
-def verify(work, platform, profile, speed, trace):
-    target = "0" if profile == "app" else profile
-    subprocess.run(["sh", HERE / "build.sh", work, target], check=True)
+def verify(work, platform, speed, trace):
+    image = build(work, "device")
     (work / "platform.repl").write_text(platform_text(platform, speed))
-    trace_file = trace / f"rx-{profile}.trace" if trace else None
+    trace_file = trace / "rx-app.trace" if trace else None
     if trace_file:
-        shutil.copyfile(work / IMAGES[profile], trace_file.with_suffix(".elf"))
-    result = renode(work, list(monitor(work, profile, speed, trace_file)))
+        shutil.copyfile(work / image.name, trace_file.with_suffix(".elf"))
+    result = renode(work, list(monitor(image, speed, trace_file)))
     actual = words(result.stdout)
-    expected = {"listen": LISTEN_EXPECTED, "app": APP_EXPECTED, "poll": EXPECTED}[profile]
-    if result.returncode or actual != expected:
-        raise SystemExit(f"FAIL at {speed}: expected {expected}, read {actual}\n{result.stdout}")
-    if profile == "app":
-        print(f"PASS at {speed}: combined ARM ELF reset, TIM2 PA0 receive after a missed capture, "
-              "history and fail-closed TX gates")
-    elif profile == "listen":
-        print(f"PASS at {speed}: ARM ELF reset, PA0 0x01A0 through TIM2 capture and receive history")
-    else:
-        print(f"PASS at {speed}: ARM ELF reset, GPIO configuration, receive-only clock fallback "
-              "and PA0 0x01A0 capture")
+    if result.returncode or actual != EXPECTED:
+        raise SystemExit(f"FAIL at {speed}: expected {EXPECTED}, read {actual}\n{result.stdout}")
+    print(f"PASS at {speed}: device ELF through its bootloader, TIM2 PA0 receive after a missed capture, "
+          "history and fail-closed TX gates")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", type=Path)
-    parser.add_argument("--listen", action="store_true")
-    parser.add_argument("--app", action="store_true")
     parser.add_argument("--trace", type=Path)
     args = parser.parse_args()
-    profile = "app" if args.app else "listen" if args.listen else "poll"
     trace = args.trace.resolve() if args.trace else None
     if trace:
         trace.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder).resolve()
-        for index, speed in enumerate(speeds(PROFILE_HZ[profile])):
+        for index, speed in enumerate(speeds(MSI_HZ)):
             verify_speed(work, args.platform, speed)
-            verify(work, args.platform, profile, speed, trace if index == 0 else None)
+            verify(work, args.platform, speed, trace if index == 0 else None)
