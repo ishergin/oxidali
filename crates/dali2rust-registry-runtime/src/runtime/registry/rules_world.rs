@@ -54,6 +54,7 @@ pub struct RulesInputRow {
     pub last_event_age_ms: Option<u32>,
     pub counts_detents: bool,
     pub has_push: bool,
+    pub is_absent: bool,
 }
 
 const ONLINE_WINDOW_MS: u32 = 15 * 60 * 1_000;
@@ -90,7 +91,7 @@ fn input_row(
     adapter_id: u8,
     short_address: u8,
     inst: &InstanceRecord,
-    (now_mono_ms, port_mode): (u32, Option<PortMode>),
+    (now_mono_ms, port_mode, is_absent): (u32, Option<PortMode>, bool),
 ) -> RulesInputRow {
     let reading_of =
         |kind| (inst.instance_type == Some(kind)).then_some(inst.input_value).flatten();
@@ -107,6 +108,7 @@ fn input_row(
         last_event_age_ms: inst.last_event_mono_ms.map(|at| age_since(now_mono_ms, at)),
         counts_detents: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number)),
         has_push: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number) && mode.has_push()),
+        is_absent,
     }
 }
 
@@ -162,7 +164,7 @@ impl RegistryStore {
         let g = self.read_inner();
         let mut rows = Vec::new();
         for ((adapter, short), record) in &g.input_devices {
-            let heard = (now_mono_ms, g.port_mode_of((*adapter, *short)));
+            let heard = (now_mono_ms, g.port_mode_of((*adapter, *short)), !record.present);
             rows.extend(record.instances.iter().map(|inst| input_row(*adapter, *short, inst, heard)));
         }
         rows.sort_unstable();
@@ -282,6 +284,17 @@ mod tests {
     fn an_instance_never_heard_from_has_no_age() {
         let store = store_with(&[instance_type::OCCUPANCY]);
         assert_eq!(store.rules_input_rows(EVENT_AT_MONO_MS)[0].last_event_age_ms, None);
+    }
+
+    #[test]
+    fn an_input_of_a_device_that_is_gone_is_absent_until_it_is_heard_again() {
+        let store = store_with(&[instance_type::ABSOLUTE_INPUT]);
+        let is_absent = || store.rules_input_rows(EVENT_AT_MONO_MS)[0].is_absent;
+        assert!(!is_absent());
+        store.write_inner().input_devices.get_mut(&(0, SHORT)).expect("scanned").present = false;
+        assert!(is_absent());
+        assert!(store.apply_input_event(&reading(0, InputEventKind::Position, 512)));
+        assert!(!is_absent());
     }
 
     fn store_with_groups(readback_groups: [Option<Option<u8>>; 3]) -> RegistryStore {

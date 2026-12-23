@@ -1,4 +1,5 @@
 use super::super::input::InputEventKind;
+use super::RECENTRE_LANDS_WITHIN_MS;
 
 pub(super) const PAUSE_MS: u64 = 1_500;
 // IEC 62386-302 §9.4.3
@@ -9,7 +10,7 @@ const DETENTS_AFTER_A_PAUSE: i32 = 4;
 const SHARE_AFTER_A_PAUSE: i32 = 64;
 const SHARE_IN_ONE_REPORT: i32 = 767;
 const FAR_FROM_THE_CENTRE: i32 = 256;
-const _: () = assert!(FAR_FROM_THE_CENTRE > 2 * DETENTS_IN_ONE_REPORT, "only one reading of a position is possible");
+const _: () = assert!(FAR_FROM_THE_CENTRE > 2 * DETENTS_IN_ONE_REPORT, "a knob at rest since the ask has one reading");
 const LONGEST_WAIT_AFTER: u32 = 5;
 // IEC 62386-301 §9.4.1
 const PRESS_LASTS_MS: u64 = 21_000;
@@ -31,7 +32,7 @@ impl Travel {
 pub(super) struct Dial {
     position: Option<i32>,
     moved_ms: u64,
-    centring: bool,
+    centring_until_ms: Option<u64>,
     recentre_at_ms: Option<u64>,
     refusals: u32,
 }
@@ -46,15 +47,16 @@ impl Dial {
         if self.position == Some(position) {
             return None;
         }
-        let (rested, centring) = (self.rests(now_ms), self.centring);
+        let rested = self.rests(now_ms);
         let before = self.position.replace(position);
         self.moved_ms = now_ms;
         let far = is_far(position);
         self.recentre_at_ms = far.then(|| now_ms.saturating_add(PAUSE_MS));
-        self.centring &= far;
         self.refusals = 0;
         if counts_detents {
-            return detents(position, before, centring, rested);
+            let by = self.detents(position, before, now_ms);
+            let by = if rested { by.clamp(-DETENTS_AFTER_A_PAUSE, DETENTS_AFTER_A_PAUSE) } else { by };
+            return (by != 0).then_some(Travel::Detents(by));
         }
         share(position, before?, rested)
     }
@@ -67,11 +69,35 @@ impl Dial {
         self.recentre_at_ms.take_if(|at| *at <= now_ms).is_some()
     }
 
-    pub(super) const fn recentre_asked(&mut self) {
-        self.centring = true;
+    fn detents(&mut self, position: i32, before: Option<i32>, now_ms: u64) -> i32 {
+        let at_most = if before.is_some() { DETENTS_IN_ONE_REPORT } else { DETENTS_AFTER_A_PAUSE };
+        let from = |place: i32| Some(position - place).filter(|by| by.abs() <= at_most);
+        let may_be_centred = before.is_none() || self.centring_until_ms.is_some();
+        let (on, anew) = (before.and_then(from), from(CENTRE).filter(|_| may_be_centred));
+        if on.is_none() && anew.is_some() || self.centring_until_ms.is_some_and(|until| until <= now_ms) {
+            self.centring_until_ms = None;
+        }
+        match (on, anew) {
+            (Some(on), Some(anew)) if on.signum() != anew.signum() => 0,
+            (Some(on), Some(anew)) => if on.abs() < anew.abs() { on } else { anew },
+            (by, None) | (None, by) => by.unwrap_or(0),
+        }
+    }
+
+    pub(super) const fn recentre_asked(&mut self, now_ms: u64) {
+        self.centring_until_ms = Some(now_ms.saturating_add(RECENTRE_LANDS_WITHIN_MS));
+    }
+
+    pub(super) fn recentre_over(&mut self, now_ms: u64) {
+        self.centring_until_ms = self.centring_until_ms.map(|until| until.min(now_ms));
+    }
+
+    pub(super) const fn recentre_later(&mut self, now_ms: u64) {
+        self.recentre_at_ms = Some(now_ms.saturating_add(PAUSE_MS << LONGEST_WAIT_AFTER));
     }
 
     pub(super) fn recentre_refused(&mut self, now_ms: u64) {
+        self.recentre_over(now_ms);
         if self.recentre_at_ms.is_none() && self.position.is_some_and(is_far) {
             self.recentre_at_ms = Some(now_ms.saturating_add(PAUSE_MS << self.refusals));
             self.refusals = (self.refusals + 1).min(LONGEST_WAIT_AFTER);
@@ -81,15 +107,6 @@ impl Dial {
 
 const fn is_far(position: i32) -> bool {
     (position - CENTRE).abs() >= FAR_FROM_THE_CENTRE
-}
-
-fn detents(position: i32, before: Option<i32>, centring: bool, rested: bool) -> Option<Travel> {
-    let at_most = if before.is_some() { DETENTS_IN_ONE_REPORT } else { DETENTS_AFTER_A_PAUSE };
-    let from_the_centre = (centring || before.is_none()).then_some(CENTRE);
-    let mut readings = [before, from_the_centre].into_iter().flatten().map(|from| position - from);
-    let by = readings.find(|by| by.abs() <= at_most)?;
-    let by = if rested { by.clamp(-DETENTS_AFTER_A_PAUSE, DETENTS_AFTER_A_PAUSE) } else { by };
-    (by != 0).then_some(Travel::Detents(by))
 }
 
 fn share(position: i32, before: i32, rested: bool) -> Option<Travel> {

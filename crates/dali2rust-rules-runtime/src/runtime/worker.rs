@@ -379,8 +379,10 @@ impl RulesWorker {
         while let Ok(frame) = rx.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
                 late.extend(self.pending.answer(&confirmation));
-                if let Some(knob) = self.recentring.refused_by(&confirmation) {
-                    self.engine.recentre_refused(knob, self.world.now_ms());
+                match self.recentring.answered(&confirmation) {
+                    Some((knob, true)) => self.engine.recentre_taken(knob, self.world.now_ms()),
+                    Some((knob, false)) => self.engine.recentre_refused(knob, self.world.now_ms()),
+                    None => {}
                 }
             }
         }

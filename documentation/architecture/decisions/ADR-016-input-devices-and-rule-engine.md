@@ -158,12 +158,18 @@ would be a second path to the same light:
   and the knob does not send the value again.
 - **Every action reads the registry after its own pause.** What a turn drives is read again
   1.5 s after the last turn of that action, not of the knob: the knob's other action does
-  not make old values fresh. A lamp somebody switches off during a turn leaves the turn and
+  not make old values fresh. When the other action drove the same quantity within that pause,
+  the values are read again over the ones the other action has reached, because the registry
+  may not hold them yet. A lamp somebody switches off during a turn leaves the turn and
   takes no other lamp with it.
-- **A position has one reading.** It is measured from the last position, or from the centre
-  once the engine asked for a recentre; the two cannot both be possible, because a recentre
-  is asked only 256 steps away and one report carries at most 64. A position with no possible
-  reading moves nothing and becomes the new start.
+- **A position that reads both ways moves nothing.** It is measured from the last position and, while
+  a recentre may still land, from the centre too. A knob left alone since the ask has one
+  possible reading, because a recentre is asked only 256 steps away and one report carries at
+  most 64. A knob turned back meanwhile may have two: the shorter one counts when they agree
+  on the direction, and nothing moves when they do not. The centre stops being a start with
+  the first report that only it explains, or with the first one after the answer, or after
+  10 s without an answer. A position with no possible reading moves nothing and becomes the
+  new start. A button the registry marks absent is not asked.
 
 ### Rules storage
 

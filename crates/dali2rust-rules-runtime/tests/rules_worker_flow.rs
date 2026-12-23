@@ -30,6 +30,7 @@ const EVENT_DEADLINE: Duration = Duration::from_secs(3);
 
 struct EmptyWorld {
     started: std::time::Instant,
+    skipped_ms: Arc<std::sync::atomic::AtomicU32>,
     lamps: Vec<dali2rust_rules_runtime::runtime::engine::LampState>,
     active: bool,
     lit_group: Arc<std::sync::atomic::AtomicBool>,
@@ -121,7 +122,8 @@ const FIXED_UNIX_MS: u64 = 1_790_000_000_000;
 
 impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
     fn now_ms(&self) -> u64 {
-        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+        let skipped = u64::from(self.skipped_ms.load(std::sync::atomic::Ordering::Relaxed));
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX).saturating_add(skipped)
     }
     fn unix_ms(&self) -> u64 {
         FIXED_UNIX_MS
@@ -208,6 +210,7 @@ fn input_state(
         last_event_age_ms: None,
         counts_detents: false,
         has_push: false,
+        is_absent: false,
     }
 }
 
@@ -2508,6 +2511,7 @@ const WIDE_ID_DOC: &str = "rule \"лампа\" {\n  when http trigger\n  do lamp
 fn empty_world() -> EmptyWorld {
     EmptyWorld {
         started: std::time::Instant::now(),
+        skipped_ms: Arc::default(),
         lamps: Vec::new(),
         active: true,
         lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),

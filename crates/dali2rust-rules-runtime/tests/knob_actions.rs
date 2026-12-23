@@ -21,13 +21,14 @@ struct Room {
     lamps: Vec<(u8, bool, Option<u8>, Option<u16>)>,
     counts_detents: bool,
     has_push: bool,
+    is_absent: bool,
     active: bool,
 }
 
 impl Room {
     fn lit(levels: &[(u8, u8)]) -> Self {
         let lamps = levels.iter().map(|(id, level)| (*id, *level > 0, Some(*level), None)).collect();
-        Self { lamps, counts_detents: true, has_push: true, active: true }
+        Self { lamps, counts_detents: true, has_push: true, is_absent: false, active: true }
     }
 
     fn at(&self, now_ms: u64) -> WorldSnapshot {
@@ -61,6 +62,7 @@ impl Room {
             last_event_age_ms: None,
             counts_detents: self.counts_detents,
             has_push: self.has_push,
+            is_absent: self.is_absent,
         };
         let world = WorldSnapshot { controller_active: self.active, ..WorldSnapshot::empty(now_ms) };
         world.with_view(|view| {
@@ -132,7 +134,11 @@ impl Bench {
 }
 
 fn knob(gesture: KeyGesture, effect: KeyEffect) -> KnobAction {
-    let action = KeyAction { targets: vec![KeyTarget::Group { adapter_id: 0, id: GROUP }], effect };
+    knob_of(gesture, KeyTarget::Group { adapter_id: 0, id: GROUP }, effect)
+}
+
+fn knob_of(gesture: KeyGesture, target: KeyTarget, effect: KeyEffect) -> KnobAction {
+    let action = KeyAction { targets: vec![target], effect };
     action.check(gesture).expect("a knob may do this");
     let key = KeyAddress { registry_adapter_id: 0, short_address: SHORT, instance_number: KNOB, gesture: gesture.code() };
     KnobAction::of(&key, &action).expect("an action of a knob")
@@ -304,6 +310,75 @@ fn the_first_report_after_a_pause_never_turns_the_light_the_other_way() {
     }
 }
 
+fn recentred_at(position: u16) -> Bench {
+    let mut bench = dimmer(Room::lit(&[(1, 100)]));
+    bench.position(position);
+    bench.wait(1_600);
+    assert_eq!(bench.recentred, 1);
+    bench
+}
+
+fn verbs_of(bench: &mut Bench, positions: &[i16]) -> Vec<LightVerb> {
+    bench.sent.clear();
+    positions.iter().for_each(|by| bench.position(CENTRE.saturating_add_signed(*by)));
+    bench.verbs()
+}
+
+#[test]
+fn a_detent_back_before_the_recentre_lands_does_not_cost_the_next_one() {
+    let mut bench = recentred_at(CENTRE + 256);
+    assert_eq!(verbs_of(&mut bench, &[255, 1, 2]), [level(92), level(100), level(108)]);
+}
+
+#[test]
+fn the_centre_is_no_start_any_more_after_a_report_only_it_explains() {
+    let mut bench = recentred_at(CENTRE + 256);
+    assert_eq!(verbs_of(&mut bench, &[3, 1]), [level(124), level(108)]);
+}
+
+#[test]
+fn a_position_with_two_opposite_readings_moves_nothing_and_the_knob_is_whole_again_once_the_recentre_is_over() {
+    let knob = InputRef { adapter_id: 0, device_short_address: SHORT, instance_number: KNOB };
+    let answered = [Some(true), Some(false), None];
+    for answer in answered {
+        let mut bench = recentred_at(CENTRE - 256);
+        verbs_of(&mut bench, &[-200, -150, -100, -40]);
+        bench.wait(2_000);
+        match answer {
+            Some(true) => bench.engine.recentre_taken(knob, bench.now_ms),
+            Some(false) => bench.engine.recentre_refused(knob, bench.now_ms),
+            None => bench.wait(10_000),
+        }
+        bench.room = Room::lit(&[(1, 100)]);
+        assert_eq!(verbs_of(&mut bench, &[-1]), [], "39 forward or one back: {answer:?}");
+        assert_eq!(verbs_of(&mut bench, &[-2, -1]), [level(92), level(100)], "{answer:?}");
+    }
+}
+
+#[test]
+fn a_turn_near_the_centre_before_the_recentre_is_answered_goes_the_way_both_readings_agree_on() {
+    let mut bench = recentred_at(CENTRE - 256);
+    verbs_of(&mut bench, &[-200, -150, -100, -40]);
+    bench.wait(2_000);
+    assert_eq!(verbs_of(&mut bench, &[-1, -3]), [level(84)]);
+
+    let mut bench = recentred_at(CENTRE - 256);
+    verbs_of(&mut bench, &[-200, -150, -100, -40]);
+    bench.wait(2_000);
+    assert_eq!(verbs_of(&mut bench, &[2]), [level(116)]);
+}
+
+#[test]
+fn a_button_that_is_gone_is_not_asked_and_one_that_is_back_is() {
+    let mut bench = dimmer(Room { is_absent: true, ..Room::lit(&[(1, 100)]) });
+    bench.position(1_023);
+    bench.wait(86_400_000);
+    assert_eq!(bench.recentred, 0);
+    bench.room.is_absent = false;
+    bench.wait(48_000);
+    assert_eq!((bench.recentred, bench.engine.next_deadline_ms()), (1, None));
+}
+
 #[test]
 fn a_refused_recentre_is_asked_again_more_and_more_rarely_while_the_knob_stays_far() {
     let mut bench = dimmer(Room::lit(&[(1, 100)]));
@@ -448,6 +523,41 @@ fn lamps_the_registry_knows_as_dark_are_not_lit_again_before_their_events_are_he
 }
 
 #[test]
+fn a_dark_group_the_knob_lit_and_somebody_switched_off_stays_dark() {
+    let dark = || Room::lit(&[(1, 0), (2, 0), (4, 0)]);
+    let mut bench = half_sent(dimmer(dark()));
+    bench.hear(goes_dark(2));
+    bench.wait(1_000);
+    assert_eq!(bench.verbs(), [level(8)], "one of them is heard, the registry knows the rest");
+
+    for (known, sent) in [(Room::lit(&[(1, 8), (2, 8), (4, 8)]), 2), (dark(), 3)] {
+        let mut bench = half_sent(dimmer(dark()));
+        bench.room = known;
+        bench.wait(200);
+        bench.room = dark();
+        bench.position(CENTRE + 4);
+        assert_eq!(bench.verbs(), [level(8), level(24), level(32)][..sent]);
+    }
+    let mut bench = half_sent(dimmer(dark()));
+    for lamp_id in [1, 2, 4] {
+        bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0) });
+    }
+    bench.wait(1_000);
+    assert_eq!(bench.verbs(), [level(8)], "lit and dark again before anything was sent");
+}
+
+#[test]
+fn the_first_lighting_of_a_dark_group_is_not_cut_short_by_a_registry_that_lags() {
+    let mut bench = half_sent(dimmer(Room::lit(&[(1, 0), (2, 0), (4, 0)])));
+    bench.room = Room::lit(&[(1, 8), (2, 0), (4, 0)]);
+    bench.wait(1_000);
+    bench.position(CENTRE + 4);
+    let group = LightTarget::Group(dali2rust_rules_model::GroupRef { adapter_id: 0, id: u16::from(GROUP) });
+    let sent: Vec<_> = bench.sent.iter().map(|(_, target, verb)| (*target, *verb)).collect();
+    assert_eq!(sent, [(group, level(8)), (group, level(24)), (group, level(32))]);
+}
+
+#[test]
 fn a_group_gets_its_last_temperature_and_colour_until_the_last_of_its_lit_lamps_goes_dark() {
     for effect in [white(), KeyEffect::TurnColour] {
         let turned = |dark: &[u16]| {
@@ -537,6 +647,146 @@ fn each_action_starts_from_what_the_lamps_have_now_after_its_own_pause() {
     bench.wait(300);
     bench.position(CENTRE + 3);
     assert_eq!(bench.last(), Some(level(48)));
+}
+
+fn two_dimmers(room: Room, pushed: KeyTarget) -> Bench {
+    let mut bench = Bench::new(room, &[]);
+    let pushed = knob_of(KeyGesture::PushAndTurn, pushed, KeyEffect::TurnBrightness);
+    bench.engine.set_knobs(vec![knob(KeyGesture::Turn, KeyEffect::TurnBrightness), pushed]);
+    bench
+}
+
+const WHOLE_GROUP: KeyTarget = KeyTarget::Group { adapter_id: 0, id: GROUP };
+
+fn there_and_back(bench: &mut Bench, between_ms: u64, known: Option<Room>) {
+    let mut at = |by: u16| {
+        bench.hear(event(KNOB, InputEventKind::PositionChanged, CENTRE + by));
+        bench.wait(between_ms);
+    };
+    at(1);
+    at(2);
+    bench.hear(event(PUSH, InputEventKind::Press, 1));
+    let mut at = |by: u16| {
+        bench.hear(event(KNOB, InputEventKind::PositionChanged, CENTRE + by));
+        bench.wait(between_ms);
+    };
+    (3..=9).for_each(&mut at);
+    bench.hear(event(PUSH, InputEventKind::Release, 0));
+    bench.room = known.unwrap_or_else(|| bench.room.clone());
+    bench.hear(event(KNOB, InputEventKind::PositionChanged, CENTRE + 10));
+    bench.wait(1_000);
+}
+
+fn last_for(bench: &Bench, lamp_id: u8) -> Option<LightVerb> {
+    let group = LightTarget::Group(dali2rust_rules_model::GroupRef { adapter_id: 0, id: u16::from(GROUP) });
+    bench.sent.iter().rfind(|(_, target, _)| [lamp(lamp_id), group].contains(target)).map(|(_, _, verb)| *verb)
+}
+
+#[test]
+fn two_brightness_actions_of_one_knob_go_on_from_each_other_whatever_the_registry_knows() {
+    let known = |levels| Some(Room::lit(levels));
+    for (between_ms, group, one) in [
+        (0, None, None),
+        (10, None, None),
+        (40, None, None),
+        (100, None, None),
+        (100, known(&[(1, 172), (2, 172)]), known(&[(1, 172), (2, 116)])),
+        (400, known(&[(1, 172), (2, 172)]), known(&[(1, 172), (2, 116)])),
+    ] {
+        let mut bench = two_dimmers(Room::lit(&[(1, 100), (2, 100)]), WHOLE_GROUP);
+        there_and_back(&mut bench, between_ms, group);
+        assert_eq!([1, 2].map(|id| last_for(&bench, id)), [Some(level(180)); 2], "{between_ms} ms, {:?}", bench.sent);
+
+        let mut bench = two_dimmers(Room::lit(&[(1, 100), (2, 100)]), KeyTarget::Lamp { adapter_id: 0, id: 1 });
+        there_and_back(&mut bench, between_ms, one);
+        let expected = [Some(level(180)), Some(level(124))];
+        assert_eq!([1, 2].map(|id| last_for(&bench, id)), expected, "{between_ms} ms, {:?}", bench.sent);
+    }
+}
+
+#[test]
+fn an_action_goes_on_in_a_group_the_other_one_has_just_lit_and_leaves_it_dark_once_it_was_switched_off() {
+    let dark = || Room::lit(&[(1, 0), (2, 0)]);
+    for (seen_lit, expected) in [(false, vec![level(8), level(16)]), (true, vec![level(8)])] {
+        let mut bench = two_dimmers(dark(), WHOLE_GROUP);
+        bench.hear(event(PUSH, InputEventKind::Press, 1));
+        bench.position(CENTRE + 1);
+        bench.hear(event(PUSH, InputEventKind::Release, 0));
+        if seen_lit {
+            for lamp_id in [1, 2] {
+                bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0) });
+            }
+        }
+        bench.position(CENTRE + 2);
+        assert_eq!(bench.verbs(), expected, "seen lit: {seen_lit}");
+    }
+}
+
+#[test]
+fn an_action_the_other_one_followed_starts_from_the_registry_once_the_turn_is_long_over() {
+    let mut bench = two_dimmers(Room::lit(&[(1, 100)]), WHOLE_GROUP);
+    there_and_back(&mut bench, 100, None);
+    bench.hear(event(PUSH, InputEventKind::Press, 1));
+    bench.position(CENTRE + 11);
+    bench.hear(event(PUSH, InputEventKind::Release, 0));
+    bench.wait(2_000);
+    bench.room = Room::lit(&[(1, 40)]);
+    bench.position(CENTRE + 12);
+    assert_eq!(bench.last(), Some(level(48)));
+}
+
+#[test]
+fn an_action_keeps_its_own_place_when_the_other_one_drove_something_else() {
+    let mut bench = Bench::new(Room::lit(&[(1, 100), (2, 0)]), &[(KeyGesture::Turn, KeyEffect::TurnBrightness), (KeyGesture::PushAndTurn, KeyEffect::TurnColour)]);
+    bench.position(CENTRE + 1);
+    bench.hear(event(PUSH, InputEventKind::Press, 1));
+    bench.position(CENTRE + 2);
+    bench.hear(event(PUSH, InputEventKind::Release, 0));
+    bench.room = Room::lit(&[(1, 108), (2, 40)]);
+    bench.position(CENTRE + 3);
+    bench.wait(2_000);
+    let colour = LightVerb::Rgb { r: 254, g: 64, b: 0 };
+    assert_eq!(bench.verbs(), [level(108), colour, level(116)], "a lamp somebody else lit joins after the pause, not before");
+}
+
+fn in_one_go(room: Room, last: u16) -> Bench {
+    let mut bench = two_dimmers(room, WHOLE_GROUP);
+    let hear = |bench: &mut Bench, by: u16| bench.hear(event(KNOB, InputEventKind::PositionChanged, CENTRE + by));
+    hear(&mut bench, 1);
+    hear(&mut bench, 4);
+    bench.hear(event(PUSH, InputEventKind::Press, 1));
+    hear(&mut bench, 5);
+    bench.hear(event(PUSH, InputEventKind::Release, 0));
+    hear(&mut bench, last);
+    bench.wait(2_000);
+    bench
+}
+
+#[test]
+fn what_an_action_still_owed_when_the_other_one_followed_is_not_lost() {
+    assert_eq!(in_one_go(Room::lit(&[(1, 240)]), 6).last(), Some(level(254)));
+    let mut unknown = Room::lit(&[]);
+    unknown.lamps = vec![(1, true, None, None)];
+    assert_eq!(in_one_go(unknown, 4).last(), Some(LightVerb::DimUp), "three detents on, one back");
+}
+
+#[test]
+fn two_temperatures_and_two_colours_of_one_knob_go_on_from_each_other() {
+    let narrow = KeyEffect::TurnTemperature { from_kelvin: 6_500, to_kelvin: 3_000 };
+    let (cold, colour) = (LightVerb::Cct { kelvin: 3_937 }, LightVerb::Rgb { r: 190, g: 254, b: 0 });
+    for (pair, expected) in [([white(), narrow], cold), ([KeyEffect::TurnColour, KeyEffect::TurnColour], colour)] {
+        let mut room = Room::lit(&[(1, 100)]);
+        room.lamps[0].3 = Some(4_000);
+        let [plain, pushed] = pair;
+        let mut bench = Bench::new(room, &[(KeyGesture::Turn, plain), (KeyGesture::PushAndTurn, pushed)]);
+        bench.position(CENTRE + 1);
+        bench.hear(event(PUSH, InputEventKind::Press, 1));
+        bench.position(CENTRE + 4);
+        bench.hear(event(PUSH, InputEventKind::Release, 0));
+        bench.position(CENTRE + 5);
+        bench.wait(2_000);
+        assert_eq!(bench.last(), Some(expected));
+    }
 }
 
 #[test]

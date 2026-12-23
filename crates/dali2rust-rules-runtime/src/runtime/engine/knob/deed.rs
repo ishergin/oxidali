@@ -34,6 +34,10 @@ impl Deed {
         }
     }
 
+    pub(super) fn is_like(self, other: Self) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
     pub(super) fn span(self) -> (i32, i32) {
         let (low, high) = match self {
             Self::Brightness => (LOWEST_LEVEL, HIGHEST_LEVEL),

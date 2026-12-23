@@ -63,6 +63,7 @@ pub struct InputState {
     pub last_event_age_ms: Option<u32>,
     pub counts_detents: bool,
     pub has_push: bool,
+    pub is_absent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

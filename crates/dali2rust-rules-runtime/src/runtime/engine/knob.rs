@@ -8,13 +8,16 @@ use super::world::WorldSnapshot;
 use deed::Deed;
 use dial::{Dial, Push, Travel, PAUSE_MS};
 use lines::Lines;
+use room::Room;
 use slots::Slots;
 
 mod deed;
 mod dial;
 mod lines;
+mod room;
 mod slots;
 
+pub(crate) const RECENTRE_LANDS_WITHIN_MS: u64 = 10_000;
 const BETWEEN_COMMANDS_MS: u64 = 100;
 const PUSH_AFTER_THE_KNOB: u8 = 1;
 
@@ -89,6 +92,7 @@ impl Knobs {
             let act = same.unwrap_or_else(|| Act { action, slots: Slots::default(), moved_ms: 0 });
             if let Some(knob) = self.knobs.iter_mut().find(|knob| knob.at == at) {
                 knob.acts.push(act);
+                knob.acts.sort_by_key(|act| act.moved_ms);
             }
         }
     }
@@ -138,6 +142,12 @@ impl Knobs {
             knob.dial.recentre_refused(now_ms);
         }
     }
+
+    pub(crate) fn recentre_taken(&mut self, at: InputRef, now_ms: u64) {
+        if let Some(knob) = self.knobs.iter_mut().find(|knob| knob.at == at) {
+            knob.dial.recentre_over(now_ms);
+        }
+    }
 }
 
 impl Knob {
@@ -176,6 +186,10 @@ impl Knob {
                 }
                 _ => {}
             },
+            In::LampChanged { adapter_id, lamp_id, is_on: true, .. } => {
+                let lit = LampRef { adapter_id: *adapter_id, id: *lamp_id };
+                self.acts.iter_mut().for_each(|act| act.slots.went_lit(lit));
+            }
             In::LampChanged { adapter_id, lamp_id, is_on: false, was_on: true, .. } => {
                 let dark = LampRef { adapter_id: *adapter_id, id: *lamp_id };
                 self.acts.iter_mut().for_each(|act| act.slots.went_dark(act.action.deed, dark));
@@ -207,8 +221,11 @@ impl Knob {
             return;
         };
         let pushed = self.kind.has_push && self.push.is_down(world.now_ms);
-        if let Some(act) = self.acts.iter_mut().find(|act| act.action.pushed == pushed) {
-            act.move_by(travel, world);
+        if let Some(at) = self.acts.iter().position(|act| act.action.pushed == pushed) {
+            let moves_last = at + 1 == self.acts.len();
+            let mut act = self.acts.remove(at);
+            act.move_by(travel, world, self.acts.last().filter(|_| !moves_last));
+            self.acts.push(act);
         }
     }
 
@@ -216,7 +233,11 @@ impl Knob {
         if !self.dial.is_to_be_centred(world.now_ms) || !kind_of(self.at, world).counts_detents {
             return None;
         }
-        self.dial.recentre_asked();
+        if world.input(self.at.adapter_id, self.at.device_short_address, self.at.instance_number).is_some_and(|knob| knob.is_absent) {
+            self.dial.recentre_later(world.now_ms);
+            return None;
+        }
+        self.dial.recentre_asked(world.now_ms);
         if !world.controller_active {
             return None;
         }
@@ -243,12 +264,19 @@ impl Knob {
 }
 
 impl Act {
-    fn move_by(&mut self, travel: Travel, world: &WorldSnapshot) {
+    const fn rests(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.moved_ms) >= PAUSE_MS
+    }
+
+    fn move_by(&mut self, travel: Travel, world: &WorldSnapshot, moved_since: Option<&Self>) {
         let KnobAction { deed, targets, .. } = &self.action;
-        let rested = world.now_ms.saturating_sub(self.moved_ms) >= PAUSE_MS;
+        let is_over = self.rests(world.now_ms) && !self.slots.are_waiting();
+        let ahead = moved_since.filter(|other| other.action.deed.is_like(*deed) && !other.rests(world.now_ms));
         self.moved_ms = world.now_ms;
-        if self.slots.are_empty() || rested && !self.slots.are_waiting() {
-            self.slots.read(*deed, targets, travel.is_clockwise(), world);
+        if self.slots.are_empty() || is_over || ahead.is_some() {
+            let own = Some((*deed, &self.slots)).filter(|_| !is_over);
+            let room = Room::left_by(world, [own, ahead.map(|other| (other.action.deed, &other.slots))]);
+            self.slots.read(*deed, targets, travel.is_clockwise(), &room);
         }
         self.slots.move_by(*deed, travel);
     }

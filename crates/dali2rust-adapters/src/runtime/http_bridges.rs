@@ -1691,6 +1691,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 last_event_age_ms: row.last_event_age_ms,
                 counts_detents: row.counts_detents,
                 has_push: row.has_push,
+                is_absent: row.is_absent,
             })
             .collect()
     }

@@ -34,6 +34,7 @@ use counters::{bump, EngineCounters, EngineGauges};
 use exec::ExecEnv;
 use input::EngineInput as In;
 use knob::Knobs;
+pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
 use state::{ChainKey, EventCtx, Volatile};
 
 pub struct Engine {
@@ -156,6 +157,10 @@ impl Engine {
 
     pub fn recentre_refused(&mut self, knob: InputRef, now_ms: u64) {
         self.knobs.recentre_refused(knob, now_ms);
+    }
+
+    pub fn recentre_taken(&mut self, knob: InputRef, now_ms: u64) {
+        self.knobs.recentre_taken(knob, now_ms);
     }
 
     #[must_use]

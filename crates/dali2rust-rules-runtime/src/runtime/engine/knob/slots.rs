@@ -9,14 +9,15 @@ use super::super::world::{LampState, WorldSnapshot};
 use super::deed::{Deed, UNIT};
 use super::dial::Travel;
 use super::lines::{Line, Lines};
+use super::room::{Left, Room};
 
 const LEVELS_AT_ONCE: usize = 4;
 const REFUSALS_IN_A_ROW: u8 = 30;
-const LAMPS_IN_A_MASK: u16 = 64;
+pub(super) const LAMPS_IN_A_MASK: u16 = 64;
 
 #[derive(Debug, Clone, Copy)]
 enum Drive {
-    To { value: i32, sent: LightVerb },
+    To { value: i32, sent: Option<LightVerb> },
     By { travelled: i32, lit: bool },
 }
 
@@ -25,7 +26,7 @@ struct Slot {
     place: AskedTarget,
     drive: Drive,
     lamps: u64,
-    was_lit: bool,
+    lit: u64,
     sent_ms: u64,
 }
 
@@ -60,7 +61,20 @@ impl Slots {
         self.waiting = self.slots.iter().any(|slot| slot.waits(deed));
     }
 
+    pub(super) const fn hue(&self) -> i32 {
+        self.hue
+    }
+
+    pub(super) fn left(&self, deed: Deed) -> Vec<Left> {
+        self.slots.iter().filter_map(|slot| slot.left(deed)).collect()
+    }
+
+    pub(super) fn went_lit(&mut self, lit: LampRef) {
+        self.slots.iter_mut().filter(|slot| slot.holds(lit)).for_each(|slot| slot.lit |= 1 << lit.id);
+    }
+
     pub(super) fn went_dark(&mut self, deed: Deed, dark: LampRef) {
+        self.slots.iter_mut().filter(|slot| slot.holds(dark)).for_each(|slot| slot.lit = slot.lamps);
         self.let_go(deed, dark, |_| true);
         self.see_who_waits(deed);
     }
@@ -71,9 +85,15 @@ impl Slots {
     }
 
     fn let_go_of_the_dark(&mut self, deed: Deed, world: &WorldSnapshot) {
-        if deed == Deed::Brightness && self.slots.iter().any(|slot| slot.was_lit) {
-            for lamp in world.view().lamps.iter().filter(|lamp| lamp.power_known && !lamp.is_on) {
-                self.let_go(deed, LampRef { adapter_id: lamp.adapter_id, id: lamp.id }, |slot| slot.was_lit);
+        if deed != Deed::Brightness {
+            return;
+        }
+        for lamp in world.view().lamps.iter().filter(|lamp| lamp.power_known) {
+            let at = LampRef { adapter_id: lamp.adapter_id, id: lamp.id };
+            if lamp.is_on {
+                self.went_lit(at);
+            } else if self.slots.iter().any(|slot| slot.was_lit(at)) {
+                self.let_go(deed, at, |slot| slot.was_lit(at));
             }
         }
     }
@@ -92,12 +112,14 @@ impl Slots {
         self.see_who_waits(deed);
     }
 
-    pub(super) fn read(&mut self, deed: Deed, targets: &[KeyTarget], clockwise: bool, world: &WorldSnapshot) {
+    pub(super) fn read(&mut self, deed: Deed, targets: &[KeyTarget], clockwise: bool, room: &Room<'_>) {
+        self.hue = room.hue.unwrap_or(self.hue);
+        let before = std::mem::take(&mut self.slots);
         let places = targets.iter().filter_map(|target| place_of(*target));
         self.slots = match deed {
-            Deed::Brightness => places.flat_map(|place| brightness_of(place, clockwise, world)).collect(),
-            Deed::Temperature { .. } => places.map(|place| temperature_of(deed, place, clockwise, world)).collect(),
-            Deed::Colour => places.map(|place| slot(deed, place, self.hue).over(&lit_at(&place, world))).collect(),
+            Deed::Brightness => places.flat_map(|place| brightness_of(place, clockwise, room)).collect(),
+            Deed::Temperature { .. } => places.map(|place| temperature_of(deed, place, clockwise, room)).collect(),
+            Deed::Colour => places.map(|place| slot(deed, place, self.hue).over(&room.lit_at(&place), room)).collect(),
         };
         let mut seen = Vec::new();
         self.slots.retain(|slot| {
@@ -105,6 +127,9 @@ impl Slots {
             seen.push(slot.place);
             is_new
         });
+        for slot in &mut self.slots {
+            slot.keep_the_steps_of(&before);
+        }
         self.waiting = false;
     }
 
@@ -156,22 +181,47 @@ impl Slot {
         }
     }
 
-    fn over(self, lamps: &[LampState]) -> Self {
-        let bits = lamps.iter().filter(|lamp| lamp.id < LAMPS_IN_A_MASK).map(|lamp| 1 << lamp.id);
-        Self { lamps: bits.fold(0, |mask, bit: u64| mask | bit), ..self }
+    fn over(mut self, lamps: &[LampState], room: &Room<'_>) -> Self {
+        for lamp in lamps.iter().filter(|lamp| lamp.id < LAMPS_IN_A_MASK) {
+            self.lamps |= 1 << lamp.id;
+            self.lit |= u64::from(room.has_seen_lit(lamp)) << lamp.id;
+        }
+        if let Drive::To { sent, .. } = &mut self.drive {
+            *sent = sent.filter(|_| !room.is_ahead_of_the_registry(lamps));
+        }
+        self
+    }
+
+    fn keep_the_steps_of(&mut self, before: &[Self]) {
+        let same = before.iter().find(|slot| slot.place == self.place);
+        if let (Drive::By { travelled, .. }, Some(Drive::By { travelled: waiting, .. })) = (&mut self.drive, same.map(|slot| slot.drive)) {
+            *travelled = waiting;
+        }
+    }
+
+    fn left(&self, deed: Deed) -> Option<Left> {
+        let (Some(adapter_id), Drive::To { value, .. }) = (self.line(), self.drive) else { return None };
+        Some(Left { adapter_id, lamps: self.lamps, lit: self.lit, verb: deed.verb(value) })
+    }
+
+    fn holds(&self, lamp: LampRef) -> bool {
+        self.line() == Some(lamp.adapter_id) && lamp.id < LAMPS_IN_A_MASK && self.lamps >> lamp.id & 1 == 1
+    }
+
+    fn was_lit(&self, lamp: LampRef) -> bool {
+        matches!(self.drive, Drive::To { .. }) && self.holds(lamp) && self.lit >> lamp.id & 1 == 1
     }
 
     fn without(self, deed: Deed, dark: LampRef) -> Vec<Self> {
-        let holds = |id: &u16| *id < LAMPS_IN_A_MASK && self.lamps >> id & 1 == 1;
-        if self.line() != Some(dark.adapter_id) || !holds(&dark.id) {
+        if !self.holds(dark) {
             return vec![self];
         }
         let left = self.lamps & !(1 << dark.id);
         if deed != Deed::Brightness || matches!(self.drive, Drive::By { .. }) {
             return if left == 0 { Vec::new() } else { vec![Self { lamps: left, ..self }] };
         }
-        let others = (0..LAMPS_IN_A_MASK).filter(holds).filter(|id| *id != dark.id);
-        others.map(|id| Self { place: lamp_at(dark.adapter_id, id), lamps: 1 << id, ..self }).collect()
+        let others = (0..LAMPS_IN_A_MASK).filter(|id| left >> id & 1 == 1);
+        others.map(|id| Self { place: lamp_at(dark.adapter_id, id), lamps: 1 << id, lit: self.lit & 1 << id, ..self }).collect()
     }
 }
 
@@ -191,7 +241,7 @@ impl Drive {
 
     fn verb(self, deed: Deed) -> Option<LightVerb> {
         match self {
-            Self::To { value, sent } => Some(deed.verb(value)).filter(|verb| *verb != sent),
+            Self::To { value, sent } => Some(deed.verb(value)).filter(|verb| Some(*verb) != sent),
             Self::By { travelled: 0, .. } => None,
             Self::By { travelled: ..0, .. } => Some(LightVerb::DimDown),
             Self::By { lit: true, .. } => Some(LightVerb::DimUp),
@@ -201,7 +251,7 @@ impl Drive {
 
     fn has_sent(&mut self, verb: LightVerb) {
         match self {
-            Self::To { sent, .. } => *sent = verb,
+            Self::To { sent, .. } => *sent = Some(verb),
             Self::By { travelled, lit } => {
                 *travelled = 0;
                 *lit |= verb == LightVerb::Step(StepKind::OnAndUp);
@@ -211,7 +261,7 @@ impl Drive {
 }
 
 fn slot(deed: Deed, place: AskedTarget, value: i32) -> Slot {
-    Slot { place, drive: Drive::To { value, sent: deed.verb(value) }, lamps: 0, was_lit: false, sent_ms: 0 }
+    Slot { place, drive: Drive::To { value, sent: Some(deed.verb(value)) }, lamps: 0, lit: 0, sent_ms: 0 }
 }
 
 fn effect(place: AskedTarget, verb: LightVerb, world: &WorldSnapshot) -> Result<Effect, PartialReason> {
@@ -225,19 +275,6 @@ fn effect(place: AskedTarget, verb: LightVerb, world: &WorldSnapshot) -> Result<
     }
 }
 
-fn members(target: &LightTarget, world: &WorldSnapshot) -> Vec<LampState> {
-    let mask = match target {
-        LightTarget::Group(at) => world.group(at.adapter_id, at.id).map_or(0, |group| group.members),
-        _ => 0,
-    };
-    let is_member = |lamp: &LampState| match target {
-        LightTarget::Lamp(at) => (at.adapter_id, at.id) == (lamp.adapter_id, lamp.id),
-        LightTarget::Broadcast { adapter_id } => *adapter_id == lamp.adapter_id && lamp.bound,
-        LightTarget::Group(at) => at.adapter_id == lamp.adapter_id && lamp.id < LAMPS_IN_A_MASK && mask >> lamp.id & 1 == 1,
-    };
-    world.view().lamps.iter().filter(|lamp| is_member(lamp)).copied().collect()
-}
-
 fn lit_channel(place: &AskedTarget, world: &WorldSnapshot) -> Option<bool> {
     let AskedTarget::Cluster(ClusterLightTarget::Channel(channel)) = place else { return None };
     read_channel(world.cluster()?, channel.number(), ReadScope::Cluster).ok()?.on
@@ -246,27 +283,29 @@ fn lit_channel(place: &AskedTarget, world: &WorldSnapshot) -> Option<bool> {
 fn relative(place: AskedTarget, lit: Option<bool>, clockwise: bool) -> Option<Slot> {
     let acts = clockwise || lit != Some(false);
     let drive = Drive::By { travelled: 0, lit: lit == Some(true) };
-    acts.then_some(Slot { place, drive, lamps: 0, was_lit: false, sent_ms: 0 })
+    acts.then_some(Slot { place, drive, lamps: 0, lit: 0, sent_ms: 0 })
 }
 
-fn brightness_of(place: AskedTarget, clockwise: bool, world: &WorldSnapshot) -> Vec<Slot> {
+fn brightness_of(place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Vec<Slot> {
     let AskedTarget::Local(target) = place else {
-        return relative(place, lit_channel(&place, world), clockwise).into_iter().collect();
+        return relative(place, lit_channel(&place, room.world), clockwise).into_iter().collect();
     };
-    let lamps = members(&target, world);
+    let lamps = room.members(&target);
     let lit: Vec<&LampState> = lamps.iter().filter(|lamp| lamp.is_on).collect();
     let is_known = |lamp: &LampState| if lamp.is_on { lamp.level.is_some() } else { lamp.power_known };
     if lamps.is_empty() || !lamps.iter().all(is_known) {
         let all = relative(place, (!lit.is_empty()).then_some(true), clockwise);
-        return all.map(|slot| slot.over(&lamps)).into_iter().collect();
+        return all.map(|slot| slot.over(&lamps, room)).into_iter().collect();
     }
     let level = |lamp: &LampState| i32::from(lamp.level.unwrap_or_default()) * UNIT;
     let one_level = lit.len() == lamps.len() && lit.windows(2).all(|pair| pair[0].level == pair[1].level);
-    let lit_slot = |place, lamp: &LampState| Slot { was_lit: true, ..slot(Deed::Brightness, place, level(lamp)) };
     match lit.first() {
-        None => clockwise.then(|| slot(Deed::Brightness, place, 0).over(&lamps)).into_iter().collect(),
-        Some(first) if one_level => vec![lit_slot(place, first).over(&lamps)],
-        Some(_) => lit.iter().map(|lamp| lit_slot(lamp_at(lamp.adapter_id, lamp.id), lamp).over(&[**lamp])).collect(),
+        None => clockwise.then(|| slot(Deed::Brightness, place, 0).over(&lamps, room)).into_iter().collect(),
+        Some(first) if one_level => vec![slot(Deed::Brightness, place, level(first)).over(&lamps, room)],
+        Some(_) => {
+            let alone = |lamp: &&LampState| slot(Deed::Brightness, lamp_at(lamp.adapter_id, lamp.id), level(lamp)).over(&[**lamp], room);
+            lit.iter().map(alone).collect()
+        }
     }
 }
 
@@ -282,16 +321,9 @@ const fn adapter_of(target: &LightTarget) -> u8 {
     }
 }
 
-fn lit_at(place: &AskedTarget, world: &WorldSnapshot) -> Vec<LampState> {
-    let AskedTarget::Local(target) = place else { return Vec::new() };
-    let mut lamps = members(target, world);
-    lamps.retain(|lamp| lamp.is_on);
-    lamps
-}
-
-fn temperature_of(deed: Deed, place: AskedTarget, clockwise: bool, world: &WorldSnapshot) -> Slot {
-    let lit = lit_at(&place, world);
+fn temperature_of(deed: Deed, place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Slot {
+    let lit = room.lit_at(&place);
     let (low, high) = deed.span();
     let known = lit.iter().find_map(|lamp| lamp.cct_kelvin).map(|kelvin| deed.place_of_kelvin(kelvin));
-    slot(deed, place, known.unwrap_or(if clockwise { low } else { high })).over(&lit)
+    slot(deed, place, known.unwrap_or(if clockwise { low } else { high })).over(&lit, room)
 }

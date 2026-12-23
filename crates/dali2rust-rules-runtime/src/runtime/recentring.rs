@@ -2,9 +2,7 @@ use dali2rust_contracts::msg::{ConfirmationEnvelope, DeliveryStatus};
 use dali2rust_rules_model::InputRef;
 
 use super::cluster_pending::CLUSTER_ANSWER_POLL_MS;
-use super::engine::{ActivationOutcome, Effect};
-
-const ANSWER_WINDOW_MS: u64 = 10_000;
+use super::engine::{ActivationOutcome, Effect, RECENTRE_LANDS_WITHIN_MS};
 
 #[derive(Debug, Clone, Copy)]
 struct Asked {
@@ -28,14 +26,14 @@ impl Recentring {
         if self.0.is_empty() { due_in_ms } else { due_in_ms.min(CLUSTER_ANSWER_POLL_MS) }
     }
 
-    pub(crate) fn refused_by(&mut self, confirmation: &ConfirmationEnvelope) -> Option<InputRef> {
+    pub(crate) fn answered(&mut self, confirmation: &ConfirmationEnvelope) -> Option<(InputRef, bool)> {
         let at = self.0.iter().position(|asked| asked.correlation_id == confirmation.meta.correlation_id)?;
         let asked = self.0.swap_remove(at);
-        (confirmation.status != DeliveryStatus::Ok).then_some(asked.knob)
+        Some((asked.knob, confirmation.status == DeliveryStatus::Ok))
     }
 
     pub(crate) fn unanswered(&mut self, now_ms: u64) -> Vec<InputRef> {
-        let is_late = |asked: &Asked| now_ms.saturating_sub(asked.at_ms) > ANSWER_WINDOW_MS;
+        let is_late = |asked: &Asked| now_ms.saturating_sub(asked.at_ms) > RECENTRE_LANDS_WITHIN_MS;
         let late = self.0.iter().filter(|asked| is_late(asked)).map(|asked| asked.knob).collect();
         self.0.retain(|asked| !is_late(asked));
         late
@@ -65,9 +63,9 @@ mod tests {
         recentring.sent(&recentre(2), &[], 9, 0);
         recentring.sent(&recentre(1), &[], 10, 1);
         assert_eq!(recentring.wait_ms(u64::MAX), CLUSTER_ANSWER_POLL_MS);
-        assert_eq!(recentring.unanswered(ANSWER_WINDOW_MS), []);
-        assert_eq!(recentring.unanswered(ANSWER_WINDOW_MS + 1), [knob(2)]);
-        assert_eq!(recentring.unanswered(ANSWER_WINDOW_MS + 2), [knob(1)]);
+        assert_eq!(recentring.unanswered(RECENTRE_LANDS_WITHIN_MS), []);
+        assert_eq!(recentring.unanswered(RECENTRE_LANDS_WITHIN_MS + 1), [knob(2)]);
+        assert_eq!(recentring.unanswered(RECENTRE_LANDS_WITHIN_MS + 2), [knob(1)]);
         assert_eq!((recentring.unanswered(u64::MAX), recentring.wait_ms(5)), (Vec::new(), 5));
     }
 }
