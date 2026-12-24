@@ -5,7 +5,7 @@ use dali2rust_rules_runtime::{
     DeviceState, Effect, Engine, HclTargetState, InputState, LampState, PartialReason, SunTimes, WallTime, WorldSnapshot,
     WorldView,
 };
-use support::{engine, group, lamp, run, world};
+use support::{answered, engine, group, lamp, run, world};
 
 const FALSE: Option<bool> = Some(false);
 const TRUE: Option<bool> = Some(true);
@@ -31,7 +31,11 @@ fn branch(condition: &str, at: &WorldSnapshot) -> Option<bool> {
     let mut eng = prepared(&format!(
         "{HELPERS}rule \"r\" {{ when http trigger do if {condition} {{ log(\"yes\") }} else {{ log(\"no\") }} log(\"after\") }}"
     ));
-    let outcome = eng.handle(run("r"), at).remove(0);
+    let mut out = eng.handle(run("r"), at);
+    for target in eng.take_asks() {
+        out.extend(answered(&mut eng, target, None, at));
+    }
+    let outcome = out.remove(0);
     let said = |text: &str| outcome.effects.contains(&Effect::Log { text: text.into() });
     assert!(said("after"), "{condition}: the steps after a branch run whatever it decided");
     match (said("yes"), said("no")) {

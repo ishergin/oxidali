@@ -16,7 +16,7 @@ use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
 use super::cluster_pending::PendingCluster;
 use super::cluster_port::ClusterReader;
 use super::engine::{Engine, EngineInput};
-use super::funnel::FunnelState;
+use super::funnel::{news_for_a_question, FunnelState};
 use super::recentring::Recentring;
 use super::stats::{LatencyWindow, RulesEngineCells};
 use super::store::RulesStore;
@@ -46,6 +46,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ClusterStateChangedEvent",
     "ButtonPortModeChangedEvent",
     "Dali103ButtonSettingsReadEvent",
+    "DaliLampPowerReadEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -249,6 +250,9 @@ impl RulesWorker {
                 self.left_to_others = is_a_press_left_to_others(&ev.payload);
                 self.feed_batch(inputs);
                 self.left_to_others = false;
+                if let Some(news) = news_for_a_question(&ev.payload) {
+                    self.feed(news, None);
+                }
                 if moves_cluster_state(&ev.payload) {
                     self.feed_cluster_edges();
                 }

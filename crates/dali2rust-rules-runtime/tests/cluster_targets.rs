@@ -3,11 +3,12 @@ mod support;
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterSourceClass, ClusterTarget};
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
-use dali2rust_rules_model::{LampRef, LightTarget, ReadScope, RuleCompiler};
+use dali2rust_rules_model::{GroupRef, LampRef, LightTarget, ReadScope, RuleCompiler};
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterInputReading, ClusterLampReading, Effect, Engine, EngineInput, GroupState,
     InputEventKind, LampState, LightVerb, PartialReason, WorldSnapshot, MAX_CHAIN_DEPTH,
 };
+use support::answered;
 use support::cluster::{known_cluster, record, world, FakePort, CHANNEL, FAR, LAMP, OWN, SCENE};
 
 fn engine(source: &str) -> Engine {
@@ -167,7 +168,6 @@ fn while_nobody_knows_the_channel_our_own_part_answers_for_it() {
     assert_eq!(channel_done("toggle()", &dark), Ok(LightVerb::On { level: None }), "our dark lamps turn on");
     assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, true))), Ok(LightVerb::Off));
     assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, false))), Ok(LightVerb::Off), "one lit lamp is enough");
-    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(false, 0b11, false))), unknown, "our own lamps are unknown too");
     assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(false, 0, true))), unknown, "no lamp of ours");
     port.with(|c| c.linked.clear());
     let elsewhere = world(&port, 0).with_view(|view| view.groups.push(our_part(false, 0b11, true)));
@@ -178,6 +178,34 @@ fn while_nobody_knows_the_channel_our_own_part_answers_for_it() {
     });
     let known = world(&port, 0).with_view(|view| view.groups.push(our_part(true, 0b11, true)));
     assert_eq!(channel_done("toggle()", &known), Ok(LightVerb::On { level: None }), "a known channel answers for itself");
+}
+
+#[test]
+fn while_nobody_knows_the_channel_nor_our_own_lamps_the_lamps_are_asked() {
+    let port = known_cluster();
+    let unread = with_our_part(&port, our_part(false, 0b11, false));
+    let ours = LightTarget::Group(GroupRef { adapter_id: 0, id: OURS });
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let several = "rule \"far\" { when http trigger do if first_known(cluster.channel(3)) is on { cluster.channel(3).off() } else { cluster.channel(3).on() } }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    for (source, nobody) in [(toggle, PartialReason::ClusterStateUnknown), (several, PartialReason::ConditionUnevaluable)] {
+        let on = LightVerb::On { level: None };
+        for (lit, done) in [(Some(true), Ok(LightVerb::Off)), (Some(false), Ok(on)), (None, Err(Some(nobody)))] {
+            let mut eng = engine(source);
+            assert_eq!((eng.handle(run.clone(), &unread), eng.take_asks()), (vec![], vec![ours]));
+            let out = answered(&mut eng, ours, lit, &unread);
+            let acted = match only(&out).effects.first() {
+                Some(Effect::ClusterLight { verb, .. }) => Ok(*verb),
+                _ => Err(only(&out).partial),
+            };
+            assert_eq!(acted, done, "{source}: {lit:?}");
+        }
+        port.with(|c| c.refusal = Some(PartialReason::ClusterOff));
+        let mut eng = engine(source);
+        eng.handle(run.clone(), &unread);
+        assert_eq!(eng.take_asks(), [], "a cluster that takes no command is not worth a question");
+        port.with(|c| c.refusal = None);
+    }
 }
 
 #[test]

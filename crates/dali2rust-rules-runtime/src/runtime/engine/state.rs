@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use dali2rust_rules_model::{DimDirection, VarValue};
+use dali2rust_rules_model::{DimDirection, LightTarget, VarValue};
 
 use super::chain::Chain;
 use super::hearing::LightSeen;
@@ -18,6 +18,7 @@ pub(crate) struct Volatile {
     pub light_seen: LightSeen,
     pub chain: Chain,
     pub wheel: Wheel,
+    pub asks: Vec<LightTarget>,
 }
 
 impl Volatile {

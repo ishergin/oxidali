@@ -20,6 +20,8 @@ pub(super) fn matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldS
         EngineInput::InputEvent { .. }
         | EngineInput::RunRule { .. }
         | EngineInput::Tick
+        | EngineInput::LitAnswered { .. }
+        | EngineInput::LampCommandedByOthers { .. }
         | EngineInput::ButtonSettingsChanged { .. }
         | EngineInput::ClusterLampChanged { .. }
         | EngineInput::ClusterChannelChanged { .. }

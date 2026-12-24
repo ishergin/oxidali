@@ -1290,6 +1290,21 @@ declare_bus_payloads! {
     budget = ButtonFirmwareChangedEvent {
         registry_adapter_id: u8::MAX,
     };
+
+    pub struct DaliLampPowerReadEvent {
+        pub registry_adapter_id: u8,
+        pub scope: DaliTargetScope,
+        pub virtual_lamp_id: u8,
+        pub group_id: u8,
+        pub lit: Option<bool>,
+    }
+    budget = DaliLampPowerReadEvent {
+        registry_adapter_id: u8::MAX,
+        scope: DaliTargetScope::AddressRange,
+        virtual_lamp_id: 63,
+        group_id: 15,
+        lit: Some(true),
+    };
 }
 
 impl DaliInputEventObservedEvent {

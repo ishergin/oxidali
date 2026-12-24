@@ -147,6 +147,10 @@ and for the length of a scan.
 - **Runtime state is never replicated.** Levels, colour and status flags are projected
   from observed traffic by the same translator the active controller uses for foreign
   frames; a second producer for those fields would prove nothing about the real one.
+- **A toggle on lamps of unknown state reads the lamps first.** A primary that returns knows no lamp's
+  power, while the standby still in the lead knows it; planned from the unknown, one press would
+  switch on here and off there. The rules engine asks the wire once (`QUERY LAMP POWER ON`), waits
+  a bounded time and drops the step if another controller commands the lamp meanwhile.
 - **Configuration is pulled over HTTP** by the passive unit from its peer's slice
   export into the registry's import stage; only a reload command crosses the bus, and the
   registry worker writes the slices of the pass that decode and reloads once

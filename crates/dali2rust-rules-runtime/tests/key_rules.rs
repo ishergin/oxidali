@@ -1,3 +1,5 @@
+mod support;
+
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
 use dali2rust_rules_lang::RulesLangV1;
@@ -6,6 +8,8 @@ use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, LampR
 use dali2rust_rules_runtime::{
     rules_started_by, Effect, Engine, EngineInput, GroupState, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
 };
+
+use support::answered;
 
 const HALL: u8 = 6;
 const PORCH: u8 = 7;
@@ -105,7 +109,11 @@ fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
 }
 
 fn verb_of(engine: &mut Engine, world: &WorldSnapshot) -> Option<LightVerb> {
-    match effects(engine, press(), world).first() {
+    let mut acted = effects(engine, press(), world);
+    for target in engine.take_asks() {
+        acted.extend(answered(engine, target, None, world).into_iter().flat_map(|outcome| outcome.effects));
+    }
+    match acted.first() {
         Some(Effect::Light { verb, .. }) => Some(*verb),
         _ => None,
     }

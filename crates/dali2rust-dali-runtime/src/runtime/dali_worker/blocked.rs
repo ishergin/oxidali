@@ -219,6 +219,7 @@ fn is_confirmed_request(payload: &BusCommandPayload) -> bool {
             | BusCommandPayload::DaliRecallLevelPresetCommand(_)
             | BusCommandPayload::DaliDimCommand(_)
             | BusCommandPayload::DaliStepCommand(_)
+            | BusCommandPayload::DaliLampPowerReadCommand(_)
             | BusCommandPayload::Dali103FeedbackDriveCommand(_)
             | BusCommandPayload::Dali103InstanceActionCommand(_)
             | BusCommandPayload::Dali103HandoverCommand(_)
@@ -311,6 +312,7 @@ fn control_gear_adapter_id(payload: &BusCommandPayload) -> Option<u8> {
         BusCommandPayload::DaliAddressingCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::DaliBusHealthProbeCommand(cmd) => Some(cmd.registry_adapter_id),
         BusCommandPayload::DaliGroupPresenceProbeCommand(cmd) => Some(cmd.registry_adapter_id),
+        BusCommandPayload::DaliLampPowerReadCommand(cmd) => Some(cmd.registry_adapter_id),
         _ => None,
     }
 }

@@ -1705,6 +1705,19 @@ declare_bus_payloads! {
         registry_adapter_id: u8::MAX,
         short_address: 63,
     };
+
+    pub struct DaliLampPowerReadCommand {
+        pub registry_adapter_id: u8,
+        pub scope: DaliTargetScope,
+        pub virtual_lamp_id: u8,
+        pub group_id: u8,
+    }
+    budget = DaliLampPowerReadCommand {
+        registry_adapter_id: u8::MAX,
+        scope: DaliTargetScope::AddressRange,
+        virtual_lamp_id: 63,
+        group_id: 15,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

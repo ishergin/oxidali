@@ -64,6 +64,7 @@ mod dev103_manual;
 mod device_firmware;
 mod event_setup;
 mod key_save;
+mod lamp_power;
 mod discovery;
 mod level_transition;
 mod membership;
@@ -109,6 +110,7 @@ use scene::{
     scene_levels_fixed,
 };
 use scheduling::run_command_loop;
+use lamp_power::handle_lamp_power_read;
 use stop_fade::handle_stop_fade;
 use level_transition::{handle_level_transition, LevelTransitionRequest};
 use target_state::handle_set_target_state;
@@ -401,6 +403,7 @@ dali2rust_contracts::dispatch_bus_commands! {
         handle_power_notification(controller, publisher, correlation_id, notification, counters)
     },
     DaliGroupPresenceProbeCommand(probe) => handle_group_presence_probe(controller, publisher, adapter_id, correlation_id, probe),
+    DaliLampPowerReadCommand(read) => handle_lamp_power_read(controller, env, correlation_id, read),
     DaliBusHealthProbeCommand(probe) => handle_bus_health_probe(
         controller,
         publisher,

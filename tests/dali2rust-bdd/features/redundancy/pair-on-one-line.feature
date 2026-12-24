@@ -93,10 +93,11 @@ Feature: Two controllers and the buttons share one DALI line
     When this controller is back on the DALI line
     Then the standby should eventually be passive
     When a person holds key 1 of button 5 for 200 ms
-    Then this controller has sent the lamp command "86 C8" 1 time
+    Then this controller has sent the lamp command "86 00" 1 time
+    And lamps 20 and 21 on this bus turn off
     When a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
-    And lamps 20 and 21 on this bus turn off
+    And lamps 20 and 21 on this bus turn on
 
   @id:RED-065
   Scenario: Without a network the pair keeps its roles and its keys, and the copy catches up once it is back
@@ -174,8 +175,8 @@ Feature: Two controllers and the buttons share one DALI line
     When this controller is switched on again
     And a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus turn off
-    And the standby has sent the lamp command "87 00" 1 time
-    And this controller has sent the lamp command "87 00" 0 times
+    And the standby has sent the lamp command "86 00" 1 time
+    And this controller has sent the lamp command "86 00" 0 times
 
   @id:RED-099
   Scenario: Every press flips the light once while the primary dies, the standby takes over and the primary returns

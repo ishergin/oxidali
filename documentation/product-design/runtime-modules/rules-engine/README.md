@@ -59,7 +59,8 @@
   (импорт или репликация), документ перечитывается и грузится в движок безусловно, а не
   по смене ревизии: у документа пира может быть та же ревизия при других байтах.
 - **Публикует** с `Origin::Rules`: `DaliSetTargetStateCommand`, `DaliStopFadeCommand`,
-  `DaliRecallLevelPresetCommand` и `DaliDimCommand` — свет; `DaliRecallSceneCommand` и `SceneApplyExecuteCommand` —
+  `DaliRecallLevelPresetCommand` и `DaliDimCommand` — свет; `DaliLampPowerReadCommand` — вопрос
+  переключателя, горят ли лампы; `DaliRecallSceneCommand` и `SceneApplyExecuteCommand` —
   сцены, перед вторым — `OperationBeginCommand` его операции; `HclOverrideHoldCommand` — `hcl.hold`; `HclOverrideResumeCommand` — `hcl.resume`;
   `HclScheduleEnableCommand` —
   `hcl.enable` / `hcl.disable` (исполняет реестр); `Dali103FeedbackDriveCommand` —

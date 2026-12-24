@@ -1,15 +1,16 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use dali2rust_bus::BusFrame;
-use dali2rust_contracts::msg::RuleRunCommand;
-use dali2rust_contracts::rules_chain_correlation;
-use dali2rust_rules_model::is_reserved_name;
+use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame};
+use dali2rust_contracts::bus::command_envelope;
+use dali2rust_contracts::msg::{DaliLampPowerReadCommand, Origin, RuleRunCommand};
+use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
+use dali2rust_rules_model::{is_reserved_name, LightTarget};
 
 use super::RulesWorker;
 use crate::runtime::cluster_pending::Sent;
 use crate::runtime::engine::{ActivationOutcome, EngineInput, LinkedCache, ViewCache, WorldSnapshot};
-use crate::runtime::executor::{EffectExecutor, ExecutionReport};
+use crate::runtime::executor::{scope_of, EffectExecutor, ExecutionReport};
 use crate::runtime::rule_runtime::{classify, Firing};
 
 impl RulesWorker {
@@ -72,6 +73,7 @@ impl RulesWorker {
         let started = self.world.now_ms();
         let snapshot = self.snapshot(started, &input);
         let outcomes = self.engine.handle(input, &snapshot);
+        let asks = self.engine.take_asks();
         let mut failed_rules: Vec<usize> = Vec::new();
         for (index, outcome) in outcomes.iter().enumerate() {
             let corr = run_corr.unwrap_or_else(|| self.chain_correlation(outcome.depth));
@@ -79,9 +81,21 @@ impl RulesWorker {
                 failed_rules.push(index);
             }
         }
+        self.ask_the_wire(&asks);
         self.store_engine_cells();
         if !from_failure {
             self.feed_failures(&outcomes, failed_rules);
+        }
+    }
+
+    fn ask_the_wire(&self, asks: &[LightTarget]) {
+        for target in asks {
+            let Some((scope, virtual_lamp_id, group_id, registry_adapter_id)) = scope_of(target) else {
+                continue;
+            };
+            let read = DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id };
+            let command = command_envelope(SOURCE_ID_UNSPECIFIED, self.chain_correlation(0), self.bus_id.0, Some(Origin::Rules), read);
+            publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(command), "rules-ask");
         }
     }
 

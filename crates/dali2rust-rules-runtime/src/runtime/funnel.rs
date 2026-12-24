@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{
-    BusEventPayload, DaliInputEventObservedEvent, DaliInputManualConfigEvent,
-    InputEventKind as WireKind, PowerState, RuntimeStateChangedEvent,
+    BusEventPayload, DaliInputEventObservedEvent, DaliInputManualConfigEvent, DaliLampPowerReadEvent, DaliTargetScope,
+    InputEventKind as WireKind, PowerState, RuntimeSource, RuntimeStateChangedEvent,
 };
+use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
 
 use crate::runtime::engine::{ChangeOrigin, EngineInput, GroupState, InputEventKind};
 use crate::runtime::world_port::RulesWorldPort;
@@ -37,6 +38,28 @@ fn manual_config_inputs(ev: &DaliInputManualConfigEvent) -> Vec<EngineInput<'sta
             short_address,
         })
         .collect()
+}
+
+pub(crate) fn news_for_a_question(payload: &BusEventPayload) -> Option<EngineInput<'static>> {
+    match payload {
+        BusEventPayload::DaliLampPowerReadEvent(read) => {
+            Some(EngineInput::LitAnswered { target: target_read(read)?, lit: read.lit })
+        }
+        BusEventPayload::RuntimeStateChangedEvent(ev) if ev.commit_source == RuntimeSource::Sniffer && ev.commit_dimensions.level => {
+            Some(EngineInput::LampCommandedByOthers { adapter_id: ev.adapter_id, lamp_id: ev.virtual_lamp_id? })
+        }
+        _ => None,
+    }
+}
+
+fn target_read(read: &DaliLampPowerReadEvent) -> Option<LightTarget> {
+    let adapter_id = read.registry_adapter_id;
+    Some(match read.scope {
+        DaliTargetScope::VirtualLamp => LightTarget::Lamp(LampRef { adapter_id, id: u16::from(read.virtual_lamp_id) }),
+        DaliTargetScope::Group => LightTarget::Group(GroupRef { adapter_id, id: u16::from(read.group_id) }),
+        DaliTargetScope::Broadcast => LightTarget::Broadcast { adapter_id },
+        DaliTargetScope::Short | DaliTargetScope::AddressRange => return None,
+    })
 }
 
 const OCCUPANCY_OCCUPIED_BIT: u16 = 1 << 1;
@@ -333,6 +356,37 @@ impl FunnelState {
 mod tests {
     use super::*;
     use dali2rust_contracts::msg::{LightSetpoint, RuntimeObservation, RuntimeSource};
+
+    #[test]
+    fn the_answer_and_a_level_another_master_set_are_news_for_a_question() {
+        let read = |scope| DaliLampPowerReadEvent { registry_adapter_id: 1, scope, virtual_lamp_id: 6, group_id: 2, lit: Some(true) };
+        for (scope, target) in [
+            (DaliTargetScope::VirtualLamp, Some(LightTarget::Lamp(LampRef { adapter_id: 1, id: 6 }))),
+            (DaliTargetScope::Group, Some(LightTarget::Group(GroupRef { adapter_id: 1, id: 2 }))),
+            (DaliTargetScope::Broadcast, Some(LightTarget::Broadcast { adapter_id: 1 })),
+            (DaliTargetScope::Short, None),
+        ] {
+            let news = target.map(|target| EngineInput::LitAnswered { target, lit: Some(true) });
+            assert_eq!(news_for_a_question(&read(scope).into()), news, "{scope:?}");
+        }
+        let commit = |commit_source, level| {
+            let state_setpoint = LightSetpoint { power: PowerState::Unknown, level, color: None };
+            RuntimeStateChangedEvent {
+                adapter_id: 1,
+                virtual_lamp_id: Some(6),
+                short_address: Some(6),
+                commit_dimensions: state_setpoint.dimensions(),
+                state_setpoint,
+                state_observation: RuntimeObservation::default(),
+                commit_source,
+                commit_holds_hcl: true,
+            }
+        };
+        let news = |source, level| news_for_a_question(&commit(source, level).into());
+        assert_eq!(news(RuntimeSource::Sniffer, Some(0)), Some(EngineInput::LampCommandedByOthers { adapter_id: 1, lamp_id: 6 }));
+        assert_eq!(news(RuntimeSource::Sniffer, None), None, "a colour alone turns nothing on or off");
+        assert_eq!(news(RuntimeSource::Rules, Some(0)), None, "our own command is no other controller");
+    }
 
     fn lamp_said(funnel: &mut FunnelState, power: PowerState, level: Option<u8>) -> (bool, bool) {
         let state_setpoint = LightSetpoint { power, level, color: None };

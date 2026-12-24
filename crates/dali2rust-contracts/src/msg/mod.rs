@@ -129,7 +129,7 @@ pub use commands::{
 };
 pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
-    ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand,
+    ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand,
     HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;
@@ -150,7 +150,7 @@ pub use commands::{
 };
 pub use events::{
     ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
-    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent,
+    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent,
     DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;

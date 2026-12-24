@@ -626,6 +626,7 @@ mod tests {
             acknowledged_wire_sequence: 0,
             acknowledged_quiescence: 0,
             acknowledged_identification: sequence,
+            boot_listen_ms: 0,
         });
     }
 

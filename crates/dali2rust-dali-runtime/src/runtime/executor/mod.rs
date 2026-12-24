@@ -14,6 +14,7 @@ pub mod dev105;
 pub mod discovery;
 pub mod group_presence;
 pub mod helpers;
+pub mod lamp_power;
 pub mod majority;
 pub mod membership;
 pub mod memory_bank;

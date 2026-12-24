@@ -4,10 +4,10 @@ use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightO
 use crate::cluster::ClusterLightTarget;
 use crate::condition::{AskedTarget, Condition};
 use crate::limits::validate;
-use crate::refs::{InputSelector, LightTarget, ReadScope};
+use crate::refs::{InputSelector, LightTarget};
 use crate::rule::{Rule, RuleSet};
 use crate::time::{TimeBound, TimeOfDay};
-use crate::trigger::{GroupAggregate, Trigger};
+use crate::trigger::Trigger;
 use crate::value::ValueExpr;
 
 use super::event_match;
@@ -50,13 +50,6 @@ fn trigger_text(trigger: &Trigger) -> Option<String> {
     }
 }
 
-fn aggregate(state: GroupAggregate) -> &'static str {
-    match state {
-        GroupAggregate::AnyOn => "any_on",
-        GroupAggregate::AllOff => "all_off",
-    }
-}
-
 fn clock_text(bound: &TimeBound) -> Option<String> {
     match bound {
         TimeBound::Clock(TimeOfDay { hour, minute }) => Some(format!("{hour:02}:{minute:02}")),
@@ -67,16 +60,6 @@ fn clock_text(bound: &TimeBound) -> Option<String> {
 fn condition_text(condition: &Condition, primary: u8) -> Option<String> {
     Some(match condition {
         Condition::TimeInRange { start, end } => format!("time in {} .. {}", clock_text(start)?, clock_text(end)?),
-        Condition::LampIs { lamp, on: true } => format!("lamp({}, adapter={}) is on", lamp.id, lamp.adapter_id),
-        Condition::GroupState { group, state, reads: ReadScope::Cluster } => {
-            format!("group({}, adapter={}) {}", group.id, group.adapter_id, aggregate(*state))
-        }
-        Condition::BroadcastState { adapter_id, state } if *adapter_id == primary => {
-            format!("broadcast {}", aggregate(*state))
-        }
-        Condition::ClusterChannelState { channel, state, reads: ReadScope::Cluster } => {
-            format!("cluster.channel({}) {}", channel.number(), aggregate(*state))
-        }
         Condition::FirstKnownIs { targets, on: true } => {
             let asked: Option<Vec<String>> = targets.iter().map(|target| asked_text(target, primary)).collect();
             format!("first_known({}) is on", asked?.join(", "))

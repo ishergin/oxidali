@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
 use dali2rust_contracts::rule_command_depth;
-use dali2rust_rules_model::ReadScope;
+use dali2rust_rules_model::{LightTarget, ReadScope};
 
 use super::world::HclTargetKey;
 
@@ -116,6 +116,14 @@ pub enum EngineInput<'a> {
     RunRule {
         name: &'a str,
         dry: bool,
+    },
+    LitAnswered {
+        target: LightTarget,
+        lit: Option<bool>,
+    },
+    LampCommandedByOthers {
+        adapter_id: u8,
+        lamp_id: u8,
     },
     Tick,
     RuleFailed {

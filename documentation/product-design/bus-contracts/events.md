@@ -47,6 +47,7 @@
 | Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |
 | Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
 | Опрос группы | `DaliGroupPresenceProbedEvent` | `DaliWorker` | apply orchestrator | best-effort: потеря кончается сроком пакета как «неизвестно» |
+| Горят ли лампы | `DaliLampPowerReadEvent` (`lit`: горит хоть одна, не горит ни одна, неизвестно) | `DaliWorker` | правила | best-effort: потеря кончается сроком вопроса |
 | Загрузка и сервис | `IpAddressAssignedEvent`, `PersistenceLoadResultEvent`, `StatsReportedEvent`, `DaliEventPayload` | композиция; `DaliWorker` | дисплей и кластер; остальные observed-only | best-effort |
 
 ## Изменения реестра

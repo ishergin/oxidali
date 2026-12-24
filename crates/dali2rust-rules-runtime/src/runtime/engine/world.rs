@@ -239,12 +239,17 @@ impl WorldSnapshot {
     }
 
     pub(crate) fn known_to_be_lit(&self, target: &LightTarget) -> Option<bool> {
+        let of_the_channel = match target {
+            LightTarget::Group(at) => channel_read(self, at, ReadScope::default()),
+            LightTarget::Lamp(_) | LightTarget::Broadcast { .. } => None,
+        };
+        of_the_channel.map_or_else(|| self.own_lamps_lit(target), Result::ok)
+    }
+
+    pub(crate) fn own_lamps_lit(&self, target: &LightTarget) -> Option<bool> {
         match target {
             LightTarget::Lamp(at) => self.lamp(at.adapter_id, at.id).and_then(|lamp| known_lit(lamp.is_on, lamp.power_known)),
-            LightTarget::Group(at) => match channel_read(self, at, ReadScope::default()) {
-                Some(lit) => lit.ok(),
-                None => self.group(at.adapter_id, at.id).and_then(|group| known_lit(group.any_on, group.power_known)),
-            },
+            LightTarget::Group(at) => self.group(at.adapter_id, at.id).and_then(|group| known_lit(group.any_on, group.power_known)),
             LightTarget::Broadcast { adapter_id } => {
                 let mut line = self.view().lamps.iter().filter(|lamp| lamp.adapter_id == *adapter_id && lamp.bound).peekable();
                 line.peek()?;

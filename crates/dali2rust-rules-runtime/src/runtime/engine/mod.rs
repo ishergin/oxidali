@@ -1,4 +1,5 @@
 mod activate;
+mod ask;
 mod broker_chain;
 mod cause;
 mod chain;
@@ -21,7 +22,7 @@ mod watch;
 mod wheel;
 mod world;
 
-use dali2rust_rules_model::{is_reserved_name, stat_names, var_names, InputRef, Rule, RuleSet, Trigger, TriggerKind};
+use dali2rust_rules_model::{is_reserved_name, stat_names, var_names, InputRef, LightTarget, Rule, RuleSet, Trigger, TriggerKind};
 
 use activate::{activate, wake};
 use cause::{Cause, EventCtx, Mode};
@@ -149,8 +150,15 @@ impl Engine {
         self.knobs.recentre_taken(knob, now_ms);
     }
 
+    pub fn take_asks(&mut self) -> Vec<LightTarget> {
+        std::mem::take(&mut self.vol.asks)
+    }
+
     #[must_use]
     pub fn reads_the_world(&self, input: &EngineInput<'_>) -> bool {
+        if matches!(input, In::LitAnswered { .. } | In::LampCommandedByOthers { .. }) {
+            return self.vol.wheel.waits_for_an_answer();
+        }
         self.book.is_loaded() || !self.knobs.is_empty() || cluster_chain::seeds_a_hint(input)
     }
 
@@ -164,6 +172,7 @@ impl Engine {
         }
         let rules = self.book.rules();
         match input {
+            In::LitAnswered { .. } | In::LampCommandedByOthers { .. } => self.vol.wheel.waits_for_an_answer(),
             In::Tick => self.vol.wheel.has_something_due(rules, world),
             In::RunRule { .. } => true,
             other => rules.iter().any(|rule| heard(rule, &Occasion::Input(other), &self.vol.light_seen, world).is_some()),
@@ -205,6 +214,13 @@ impl Engine {
 fn dispatch(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutcome>) {
     match input {
         In::Tick => tick::service(env, out),
+        In::LitAnswered { target, lit } => {
+            env.vol.wheel.answered(target, *lit, env.world.now_ms);
+        }
+        In::LampCommandedByOthers { adapter_id, lamp_id } => {
+            env.vol.wheel.done_by_others(&|target| ask::touches(env.world, target, *adapter_id, *lamp_id), env.world.now_ms);
+            tick::resume_continuations(env, out);
+        }
         In::RunRule { name, dry } => out.extend(run_rule(env, name, *dry)),
         other => {
             wake(env, &Occasion::Input(other), out);

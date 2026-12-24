@@ -502,7 +502,7 @@ impl Master {
         Arc::clone(&self.quiet) as Arc<dyn WireHold>
     }
 
-    pub const fn take_role(&mut self, active: bool) {
+    pub fn take_role(&mut self, active: bool) {
         if let Some(unit) = self.unit.as_mut() {
             unit.nvm.application_active = active;
             unit.revision += 1;

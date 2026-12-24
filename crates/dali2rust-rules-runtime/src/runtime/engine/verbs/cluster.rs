@@ -7,6 +7,7 @@ use dali2rust_rules_model::{
 use super::light::{absolute, alternated, held, moved_kelvin, moved_level, toggled};
 use super::{Acted, Stop};
 use crate::runtime::cluster_port::ClusterLampReading;
+use crate::runtime::engine::ask;
 use crate::runtime::engine::cluster::{lamp_byte, part_is_lit, remote_lamp, sender, target_is_lit};
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::group_read::read_channel;
@@ -38,7 +39,8 @@ fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, 
 
 fn channel_light(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, channel: ClusterChannelRef, hold_hcl: bool) -> Acted {
     let asked = ClusterLightTarget::Channel(channel);
-    let lit = target_is_lit(env.world, &asked).or_else(|| part_is_lit(env.world, &asked));
+    let told = ask::answer_of_our_part(env.world, &job.cause.ctx, &asked);
+    let lit = told.or_else(|| target_is_lit(env.world, &asked)).or_else(|| part_is_lit(env.world, &asked));
     let alternated = alternated(env, job, op, lit);
     let port = sender(env.world)?;
     let reading = read_channel(port, channel.number(), ReadScope::Cluster)?;

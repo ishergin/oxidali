@@ -51,12 +51,16 @@ pub(crate) fn target_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) 
 
 pub(crate) fn part_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
     let ClusterLightTarget::Channel(channel) = target else { return None };
-    let is_ours = |group: &&GroupState| {
-        group.members != 0 && world.linked_channel(group.adapter_id, group.id) == Some(channel.number())
-    };
-    let mut ours = world.view().groups.iter().filter(is_ours).peekable();
+    let mut ours = our_groups(world, *channel).peekable();
     ours.peek()?;
     known_lit(ours.clone().any(|group| group.any_on), ours.all(|group| group.power_known))
+}
+
+pub(crate) fn our_groups(world: &WorldSnapshot, channel: ClusterChannelRef) -> impl Iterator<Item = &GroupState> + Clone {
+    let is_ours = move |group: &&GroupState| {
+        group.members != 0 && world.linked_channel(group.adapter_id, group.id) == Some(channel.number())
+    };
+    world.view().groups.iter().filter(is_ours)
 }
 
 pub(crate) fn input_reading(world: &WorldSnapshot, input: ClusterInputRef) -> Reading<ClusterInputReading> {
