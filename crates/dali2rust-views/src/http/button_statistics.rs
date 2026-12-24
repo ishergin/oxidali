@@ -67,7 +67,7 @@ impl ButtonStatisticsDto {
         Self {
             read_at_ms: Some(read_at_ms),
             supported: Some(counters.is_some()),
-            counting_since_ms: counters.map(|counters| read_at_ms.saturating_sub(counted_ms(counters))),
+            counting_since_ms: counters.and_then(|counters| read_at_ms.checked_sub(counted_ms(counters))),
             counters: counters.as_ref().map(ButtonCountersDto::from),
         }
     }
@@ -147,6 +147,12 @@ mod tests {
         assert_eq!(serde_json::to_value(ButtonStatisticsDto::new(None)).expect("json"), absent);
         let old = json!({"read_at_ms": 1_000_000, "supported": false, "counting_since_ms": null, "counters": null});
         assert_eq!(shown(None), old);
+    }
+
+    #[test]
+    fn a_clock_younger_than_the_button_names_no_beginning() {
+        let counted = |seconds| shown(Some([seconds; dali2rust_contracts::msg::BUTTON_COUNTERS]))["counting_since_ms"].clone();
+        assert_eq!([counted(1_000), counted(1_001)], [json!(0), json!(null)]);
     }
 
     #[test]
