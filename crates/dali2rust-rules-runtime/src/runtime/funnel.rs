@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{
     BusEventPayload, DaliInputEventObservedEvent, DaliInputManualConfigEvent,
-    InputEventKind as WireKind, RuntimeStateChangedEvent,
+    InputEventKind as WireKind, PowerState, RuntimeStateChangedEvent,
 };
 
-use crate::runtime::engine::{EngineInput, InputEventKind};
+use crate::runtime::engine::{ChangeOrigin, EngineInput, GroupState, InputEventKind};
 use crate::runtime::world_port::RulesWorldPort;
 
 mod cluster;
@@ -101,6 +101,30 @@ fn occupancy_edge(previous: Option<bool>, now_occupied: bool, still: bool) -> bo
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Mover {
+    adapter_id: u8,
+    lamp_id: u16,
+    lit: bool,
+    origin: ChangeOrigin,
+}
+
+impl Mover {
+    fn of(input: &EngineInput<'_>) -> Option<Self> {
+        match *input {
+            EngineInput::LampChanged { adapter_id, lamp_id, is_on, was_on, origin, .. } if is_on != was_on => {
+                Some(Self { adapter_id, lamp_id, lit: is_on, origin })
+            }
+            _ => None,
+        }
+    }
+
+    fn flipped(&self, group: &GroupState) -> bool {
+        let member = 1u64.checked_shl(u32::from(self.lamp_id)).is_some_and(|bit| group.members & bit != 0);
+        member && group.adapter_id == self.adapter_id && group.any_on == self.lit
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct FunnelState {
     occupied: HashMap<(u8, u8, u8), bool>,
@@ -117,19 +141,22 @@ impl FunnelState {
     pub(crate) fn map<'a>(
         &mut self,
         payload: &'a BusEventPayload,
+        correlation_id: u64,
         world: &dyn RulesWorldPort,
     ) -> Vec<EngineInput<'a>> {
         match payload {
             BusEventPayload::DaliInputEventObservedEvent(ev) => self.input_event(ev, world),
             BusEventPayload::RuntimeStateChangedEvent(ev) => {
-                let mut inputs = self.lamp_event(ev);
-                inputs.extend(self.group_edges(world));
+                let mut inputs = self.lamp_event(ev, ChangeOrigin::of(ev.commit_source, correlation_id));
+                let mover = inputs.first().and_then(Mover::of);
+                inputs.extend(self.group_edges(world, mover));
                 inputs
             }
             BusEventPayload::DaliSceneRecalledEvent(ev) if ev.error.is_none() => {
                 vec![EngineInput::SceneRecalled {
                     adapter_id: ev.registry_adapter_id,
                     scene_id: ev.scene_id,
+                    origin: ChangeOrigin::of(ev.source, correlation_id),
                 }]
             }
             BusEventPayload::DaliInputManualConfigEvent(ev) => manual_config_inputs(ev),
@@ -185,17 +212,20 @@ impl FunnelState {
             .collect()
     }
 
-    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent) -> Vec<EngineInput<'a>> {
+    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent, origin: ChangeOrigin) -> Vec<EngineInput<'a>> {
         let Some(lamp_id) = ev.virtual_lamp_id else {
             return Vec::new();
         };
-        let is_on = matches!(
-            ev.state_setpoint.power,
-            dali2rust_contracts::msg::PowerState::On
-        );
-        let level = ev.state_setpoint.level;
         let key = (ev.adapter_id, u16::from(lamp_id));
-        let (was_on, previous_level) = self.lamps.insert(key, (is_on, level)).unwrap_or((is_on, level));
+        let held = self.lamps.get(&key).copied();
+        let is_on = match ev.state_setpoint.power {
+            PowerState::On => true,
+            PowerState::Unknown => held.is_some_and(|(was_on, _)| was_on),
+            _ => false,
+        };
+        let level = ev.state_setpoint.level;
+        let (was_on, previous_level) = held.unwrap_or((is_on, level));
+        self.lamps.insert(key, (is_on, level));
         vec![EngineInput::LampChanged {
             adapter_id: ev.adapter_id,
             lamp_id: u16::from(lamp_id),
@@ -203,6 +233,7 @@ impl FunnelState {
             level,
             was_on,
             previous_level,
+            origin,
         }]
     }
 
@@ -242,7 +273,7 @@ impl FunnelState {
         self.watch_groups = on;
     }
 
-    pub(crate) fn group_edges<'a>(&mut self, world: &dyn RulesWorldPort) -> Vec<EngineInput<'a>> {
+    pub(crate) fn group_edges<'a>(&mut self, world: &dyn RulesWorldPort, mover: Option<Mover>) -> Vec<EngineInput<'a>> {
         if !self.watch_groups {
             return Vec::new();
         }
@@ -256,6 +287,7 @@ impl FunnelState {
                     group_id: group.id,
                     any_on: group.any_on,
                     was_any_on: previous.unwrap_or(!group.any_on),
+                    origin: mover.filter(|mover| mover.flipped(&group)).map_or(ChangeOrigin::Unproven, |mover| mover.origin),
                 });
             }
         }
@@ -280,7 +312,7 @@ impl FunnelState {
         &mut self,
         world: &dyn RulesWorldPort,
     ) -> Vec<EngineInput<'a>> {
-        let mut inputs = self.group_edges(world);
+        let mut inputs = self.group_edges(world, None);
         inputs.extend(self.hcl_edges(world));
         for device in world.devices() {
             let key = (device.adapter_id, device.short_address);
@@ -300,6 +332,54 @@ impl FunnelState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_contracts::msg::{LightSetpoint, RuntimeObservation, RuntimeSource};
+
+    fn lamp_said(funnel: &mut FunnelState, power: PowerState, level: Option<u8>) -> (bool, bool) {
+        let state_setpoint = LightSetpoint { power, level, color: None };
+        let event = RuntimeStateChangedEvent {
+            adapter_id: 0,
+            virtual_lamp_id: Some(1),
+            short_address: Some(1),
+            commit_dimensions: state_setpoint.dimensions(),
+            state_setpoint,
+            state_observation: RuntimeObservation::default(),
+            commit_source: RuntimeSource::Api,
+            commit_holds_hcl: true,
+        };
+        match funnel.lamp_event(&event, ChangeOrigin::Unproven).as_slice() {
+            [EngineInput::LampChanged { was_on, is_on, .. }] => (*was_on, *is_on),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_event_that_states_no_power_is_no_edge_of_it() {
+        let mut funnel = FunnelState::default();
+        assert_eq!(lamp_said(&mut funnel, PowerState::On, Some(200)), (true, true), "the first word is a baseline");
+        assert_eq!(lamp_said(&mut funnel, PowerState::Unknown, None), (true, true), "nobody said the lamp went dark");
+        assert_eq!(lamp_said(&mut funnel, PowerState::Off, Some(0)), (true, false));
+        assert_eq!(lamp_said(&mut funnel, PowerState::Unknown, None), (false, false));
+        assert_eq!(lamp_said(&mut funnel, PowerState::On, Some(9)), (false, true));
+        assert_eq!(lamp_said(&mut FunnelState::default(), PowerState::Unknown, None), (false, false));
+    }
+
+    fn lamp_said_by(lamp_id: u16, was_on: bool, is_on: bool) -> EngineInput<'static> {
+        let (level, previous_level, origin) = (None, None, ChangeOrigin::Outside);
+        EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on, level, was_on, previous_level, origin }
+    }
+
+    #[test]
+    fn a_lamp_flips_the_groups_it_is_in_and_only_the_way_it_went_itself() {
+        let group = |adapter_id, members, any_on| GroupState { adapter_id, id: 2, any_on, all_off: !any_on, members, power_known: true };
+        let lit = Mover::of(&lamp_said_by(1, false, true)).expect("it moved");
+        assert!(lit.flipped(&group(0, 0b10, true)));
+        assert!(!lit.flipped(&group(0, 0b01, true)), "another lamp's group");
+        assert!(!lit.flipped(&group(1, 0b10, true)), "another adapter's group");
+        assert!(!lit.flipped(&group(0, 0b10, false)), "a lamp that was lit darkened nothing");
+        let far = Mover::of(&lamp_said_by(64, false, true)).expect("it moved");
+        assert!(!far.flipped(&group(0, u64::MAX, true)));
+        assert!(Mover::of(&lamp_said_by(1, true, true)).is_none(), "it stood still");
+    }
 
     const SENSOR: Option<u8> = Some(1);
     const OCCUPIED_MOVING: u16 = 0b011;

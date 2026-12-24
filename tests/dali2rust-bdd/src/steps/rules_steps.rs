@@ -40,7 +40,7 @@ async fn then_stats_pointer_reaches(world: &mut DaliWorld, secs: u64, pointer: S
     );
 }
 
-// RULE-069
+// RULE-069 RULE-134 RULE-136
 #[then(regex = r#"^the stats pointer "([^"]+)" eventually reads (\d+)$"#)]
 async fn then_stats_pointer_reads(world: &mut DaliWorld, pointer: String, expected: u64) {
     let port = world.server_port();
@@ -87,7 +87,7 @@ fn rule_fire_count(port: u16, name: &str) -> Option<u64> {
         .as_u64()
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102 RULE-101 CLU-302 CLU-303 CLU-391 CLU-392 CLU-309 CLU-310 RULE-102 CLU-415 CLU-431
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-032 RULE-039 RULE-061 RULE-066 INP-100 INP-101 INP-102 RULE-101 CLU-302 CLU-303 CLU-391 CLU-392 CLU-309 CLU-310 RULE-102 CLU-415 CLU-431 RULE-103 RULE-113 RULE-114 RULE-120 RULE-123 RULE-128 RULE-129
 #[then(regex = r#"^the rule "([^"]+)" eventually has fired (\d+) times?$"#)]
 async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
@@ -98,14 +98,14 @@ async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expecte
     assert_eq!(rule_fire_count(port, &name), Some(expected), "fire count of rule {name}");
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101 RULE-100 RULE-101 CLU-302 CLU-303 CLU-304 CLU-308 CLU-309 CLU-310 RULE-102 CLU-415
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101 RULE-100 RULE-101 CLU-302 CLU-303 CLU-304 CLU-308 CLU-309 CLU-310 RULE-102 CLU-415 RULE-103 RULE-104 RULE-105 RULE-106 RULE-107 RULE-108 RULE-109 RULE-110 RULE-111 RULE-112 RULE-113 RULE-114 RULE-115 RULE-116 RULE-117 RULE-118 RULE-119 RULE-120 RULE-121 RULE-129
 #[then(regex = r#"^the rule "([^"]+)" should have fired (\d+) times?$"#)]
 async fn then_rule_has_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
     assert_eq!(rule_fire_count(port, &name), Some(expected), "fire count of rule {name}");
 }
 
-// RULE-037 RULE-038 RULE-061
+// RULE-037 RULE-038 RULE-061 RULE-109 RULE-110 RULE-114
 #[then(regex = r#"^the rule "([^"]+)" eventually has fired at least (\d+) times?$"#)]
 async fn then_rule_eventually_fired_at_least(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
@@ -130,7 +130,7 @@ fn rule_runtime_text(port: u16, name: &str, field: &str) -> (Option<String>, ser
     (text.map(str::to_owned), rule)
 }
 
-// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306 CLU-391 CLU-392 CLU-431
+// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306 CLU-391 CLU-392 CLU-431 RULE-123
 #[then(regex = r#"^the rule "([^"]+)" should have the last outcome "([a-z_]+)"$"#)]
 async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: String) {
     let (outcome, rule) = rule_runtime_text(world.server_port(), &name, "last_outcome");
@@ -144,7 +144,7 @@ async fn then_rule_last_error(world: &mut DaliWorld, name: String, expected: Str
     assert_eq!(error.as_deref(), Some(expected.as_str()), "{rule}");
 }
 
-// RULE-080 RULE-083 INP-100 KEYPAD-134
+// RULE-080 RULE-083 INP-100 RULE-103 RULE-104 RULE-105 RULE-106 RULE-107 RULE-108 RULE-109 RULE-110 RULE-111 RULE-112 RULE-113 RULE-114 RULE-115 RULE-116 RULE-117 RULE-118 RULE-119 RULE-120 RULE-121 RULE-123 KEYPAD-134
 #[then(regex = r"^the DALI mock transport should eventually have sent forward frame 0x([0-9a-fA-F]+)$")]
 async fn then_forward_frame_eventually_sent(world: &mut DaliWorld, hex: String) {
     let wanted = u16::from_str_radix(&hex, 16).expect("hex frame");
@@ -155,7 +155,7 @@ async fn then_forward_frame_eventually_sent(world: &mut DaliWorld, hex: String) 
     );
 }
 
-// RULE-092 RULE-093 RULE-094 RULE-095 CLU-076 CLU-078 CLU-081 CLU-082 CLU-083 CLU-084 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-098 CLU-099 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-109 CLU-110 CLU-111 GRP-079 CLU-187 CLU-220 CLU-221 CLU-223 CLU-225 CLU-226 CLU-301 CLU-306 CLU-320 CLU-321 CLU-324 CLU-328 CLU-329 CLU-362 KEYPAD-050 KEYPAD-051 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-065 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-083 KEYPAD-134 KEYPAD-135
+// RULE-092 RULE-093 RULE-094 RULE-095 CLU-076 CLU-078 CLU-081 CLU-082 CLU-083 CLU-084 CLU-088 CLU-089 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-098 CLU-099 CLU-101 CLU-102 CLU-103 CLU-104 CLU-105 CLU-106 CLU-107 CLU-109 CLU-110 CLU-111 GRP-079 CLU-187 CLU-220 CLU-221 CLU-223 CLU-225 CLU-226 CLU-301 CLU-306 CLU-320 CLU-321 CLU-324 CLU-328 CLU-329 CLU-362 KEYPAD-050 KEYPAD-051 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-065 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-083 KEYPAD-134 KEYPAD-135 RULE-122 RULE-126 RULE-127 RULE-128 RULE-129 RULE-130 RULE-132 RULE-133 RULE-136
 #[then(regex = r#"^the DALI mock transport forward trace should eventually be exactly "([0-9A-Fa-f, ]+)"$"#)]
 async fn then_forward_trace_eventually_exactly(world: &mut DaliWorld, trace: String) {
     let expected: Vec<u16> = trace

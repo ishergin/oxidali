@@ -1,10 +1,11 @@
 use dali2rust_contracts::msg::ClusterHintTarget;
-use dali2rust_rules_model::{GroupAggregate, ReadScope, Trigger};
+use dali2rust_rules_model::{GroupAggregate, InputRef, ReadScope, Trigger};
 
-use super::input::EngineInput;
-use super::matching::{becomes_edge, input_event_matches, lamp_matches, trigger_matches};
-use super::state::Volatile;
-use super::world::WorldSnapshot;
+use super::events;
+use super::facts::{becomes_edge, lamp_matches};
+use super::{input_heard, LightSeen};
+use crate::runtime::engine::input::{ChangeOrigin, EngineInput};
+use crate::runtime::engine::world::WorldSnapshot;
 
 fn local_twin(trigger: &Trigger) -> Option<(u8, Trigger)> {
     Some(match trigger {
@@ -31,14 +32,14 @@ fn local_twin(trigger: &Trigger) -> Option<(u8, Trigger)> {
 }
 
 pub(crate) fn hears(trigger: &Trigger, input: &EngineInput<'_>, own_node: Option<u8>) -> bool {
-    let unread = |_, _, _| None;
+    let unread = |_: &InputRef| None;
     match local_twin(trigger) {
-        Some((node, twin)) => own_node == Some(node) && input_event_matches(&twin, input, &unread),
-        None => input_event_matches(trigger, input, &unread),
+        Some((node, twin)) => own_node == Some(node) && events::matches(&twin, input, &unread),
+        None => events::matches(trigger, input, &unread),
     }
 }
 
-pub(crate) fn matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile, world: &WorldSnapshot) -> bool {
+pub(super) fn matches(trigger: &Trigger, input: &EngineInput<'_>, seen: &LightSeen, world: &WorldSnapshot) -> bool {
     let own = world.own_node();
     match trigger {
         Trigger::ClusterChannelBecomes { channel, becomes, reads } => {
@@ -50,8 +51,8 @@ pub(crate) fn matches(trigger: &Trigger, input: &EngineInput<'_>, vol: &Volatile
                 if *seen == scene.number()
         ),
         _ => match local_twin(trigger) {
-            Some((node, twin)) if own == Some(node) => trigger_matches(&twin, input, vol, world),
-            Some((node, twin)) => remote_matches(&twin, node, input, vol),
+            Some((node, twin)) if own == Some(node) => input_heard(&twin, input, seen, world),
+            Some((node, twin)) => remote_matches(&twin, node, input, seen),
             None => false,
         },
     }
@@ -64,7 +65,7 @@ fn channel_matches(number: u8, scope: ReadScope, becomes: GroupAggregate, input:
     channel == number && reads == scope && becomes_edge(becomes, any_on, was_any_on)
 }
 
-fn remote_matches(twin: &Trigger, node: u8, input: &EngineInput<'_>, vol: &Volatile) -> bool {
+fn remote_matches(twin: &Trigger, node: u8, input: &EngineInput<'_>, seen: &LightSeen) -> bool {
     match *input {
         EngineInput::ClusterLampChanged { node: from, adapter_id, lamp, is_on, level, was_on, previous_level }
             if from == node =>
@@ -76,18 +77,18 @@ fn remote_matches(twin: &Trigger, node: u8, input: &EngineInput<'_>, vol: &Volat
                 level,
                 was_on,
                 previous_level,
+                origin: ChangeOrigin::Unproven,
             };
             lamp_matches(twin, &local)
         }
         EngineInput::ClusterInputEvent { node: from, .. } if from == node => {
-            let prior = |a: u8, s: u8, i: u8| vol.cluster_light_edge.get(&(node, a, s, i)).copied();
-            input_event_matches(twin, &local_input(input), &prior)
+            events::matches(twin, &local_input(input), &|at| seen.at(node, at))
         }
         _ => false,
     }
 }
 
-pub(crate) fn local_input<'a>(input: &EngineInput<'_>) -> EngineInput<'a> {
+fn local_input<'a>(input: &EngineInput<'_>) -> EngineInput<'a> {
     match *input {
         EngineInput::ClusterInputEvent {
             adapter_id,

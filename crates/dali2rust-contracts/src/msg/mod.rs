@@ -27,7 +27,7 @@ pub use cluster::{
 };
 pub use commands::{
     ButtonReplacementIntentCommand,
-    ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+    ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,

@@ -1,178 +1,111 @@
-use dali2rust_rules_model::TriggerKind;
+use super::cause::{Cause, EventCtx, Mode};
+use super::chain::{starter_of, ChainKey, MAX_CHAIN_DEPTH};
+use super::counters::bump;
+use super::eval::{eval_condition, false_because, Unevaluable};
+use super::exec::{run, ExecEnv, Job};
+use super::hearing::{heard, Occasion};
+use super::outcome::{ActivationOutcome, PartialReason};
 
-use super::counters::{bump, EngineCounters};
-use super::eval::{eval_condition, false_because, EvalEnv, Unevaluable};
-use super::exec::{flatten_rule, record_effect_chain, run_steps, ExecEnv, Job};
-use super::outcome::{ActivationOutcome, Effect, PartialReason};
-use super::state::{EventCtx, Volatile, MAX_CHAIN_DEPTH};
-use super::world::WorldSnapshot;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Auto,
-    Manual,
-    Dry,
+pub(crate) fn wake(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>, out: &mut Vec<ActivationOutcome>) {
+    let mut told: Option<(u32, Option<ChainKey>)> = None;
+    for idx in env.book.in_turn() {
+        let rule = &env.book.rules()[idx];
+        if !rule.enabled && occasion.is_of_the_clock() {
+            continue;
+        }
+        let Some(kind) = heard(rule, occasion, &env.vol.light_seen, env.world) else {
+            continue;
+        };
+        if !may_start(env, idx) {
+            continue;
+        }
+        let (depth, starter) = told.get_or_insert_with(|| told_by(env, occasion)).clone();
+        out.extend(activate(env, idx, Cause { kind, ctx: ctx_of(occasion), depth, mode: Mode::Auto, starter }));
+    }
 }
 
-pub(crate) fn activate(
-    env: &mut ExecEnv<'_>,
-    rule_idx: usize,
-    kind: TriggerKind,
-    ctx: EventCtx,
-    depth: u32,
-    mode: Mode,
-    out: &mut Vec<ActivationOutcome>,
-) {
-    let Some(rule) = env.rules.rules.get(rule_idx) else {
-        return;
-    };
-    let name = rule.name.clone();
-    if mode == Mode::Auto && in_cooldown(env, &name, rule.cooldown_ms) {
-        bump(&mut env.counters.suppressed_cooldown);
-        return;
-    }
-    if depth > MAX_CHAIN_DEPTH {
-        bump(&mut env.counters.chain_depth_exceeded);
-        out.push(refusal(name, mode, kind, depth, PartialReason::ChainDepth));
-        return;
-    }
-    match conditions_hold(env, rule_idx, &ctx, mode) {
-        Ok(true) => {}
-        Ok(false) => {
-            bump(&mut env.counters.conditions_rejected);
-            return;
-        }
-        Err(cause) => {
-            note_wet_partial(env, mode);
-            out.push(refusal(name, mode, kind, depth, cause));
-            return;
-        }
-    }
-    out.push(execute(env, rule_idx, name, kind, ctx, depth, mode));
-}
-
-fn in_cooldown(env: &ExecEnv<'_>, name: &str, cooldown_ms: u32) -> bool {
-    if cooldown_ms == 0 {
+fn may_start(env: &mut ExecEnv<'_>, idx: usize) -> bool {
+    if !env.book.rules()[idx].enabled {
+        bump(&mut env.counters.suppressed_disabled);
         return false;
     }
-    match env.vol.last_activation_ms.get(name) {
-        Some(at) => env.world.now_ms.saturating_sub(*at) < u64::from(cooldown_ms),
-        None => false,
+    let rested = !in_cooldown(env, idx);
+    if !rested {
+        bump(&mut env.counters.suppressed_cooldown);
+    }
+    rested
+}
+
+fn told_by(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>) -> (u32, Option<ChainKey>) {
+    match occasion {
+        Occasion::Input(input) => (env.vol.chain.depth_of(env.world, input), starter_of(env.world, input)),
+        _ => (0, None),
     }
 }
 
-fn conditions_hold(
-    env: &ExecEnv<'_>,
-    rule_idx: usize,
-    ctx: &EventCtx,
-    mode: Mode,
-) -> Result<bool, PartialReason> {
-    let rule = &env.rules.rules[rule_idx];
-    let eval_env = EvalEnv {
-        world: env.world,
-        vol: env.vol,
-        rules: env.rules,
-        enabled: env.enabled,
-        ctx,
-    };
-    for condition in &rule.conditions {
-        let holds = eval_condition(&eval_env, condition).map_err(|Unevaluable| PartialReason::ConditionUnevaluable)?;
+fn ctx_of(occasion: &Occasion<'_>) -> EventCtx {
+    match occasion {
+        Occasion::Input(input) => EventCtx::of(input),
+        _ => EventCtx::default(),
+    }
+}
+
+pub(crate) fn activate(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Option<ActivationOutcome> {
+    if cause.depth > MAX_CHAIN_DEPTH {
+        bump(&mut env.counters.chain_depth_exceeded);
+        return Some(refusal(env, idx, cause, PartialReason::ChainDepth));
+    }
+    match conditions_hold(env, idx, &cause) {
+        Ok(true) => Some(execute(env, idx, cause)),
+        Ok(false) => {
+            bump(&mut env.counters.conditions_rejected);
+            None
+        }
+        Err(reason) => {
+            if !cause.is_dry() {
+                bump(&mut env.counters.partial_outcomes);
+            }
+            Some(refusal(env, idx, cause, reason))
+        }
+    }
+}
+
+fn in_cooldown(env: &ExecEnv<'_>, idx: usize) -> bool {
+    let rule = &env.book.rules()[idx];
+    let last = env.vol.last_activation_ms.get(&rule.name);
+    last.is_some_and(|at| env.world.now_ms.saturating_sub(*at) < u64::from(rule.cooldown_ms))
+}
+
+fn conditions_hold(env: &ExecEnv<'_>, idx: usize, cause: &Cause) -> Result<bool, PartialReason> {
+    let reading = env.reading(&cause.ctx);
+    for condition in &env.book.rules()[idx].conditions {
+        let holds = eval_condition(&reading, condition).map_err(|Unevaluable| PartialReason::ConditionUnevaluable)?;
         if !holds {
-            return dry_cause(&eval_env, condition, mode).map_or(Ok(false), Err);
+            let unknown = cause.is_dry().then(|| false_because(&reading, condition)).flatten();
+            return unknown.map_or(Ok(false), Err);
         }
     }
     Ok(true)
 }
 
-fn dry_cause(env: &EvalEnv<'_>, condition: &dali2rust_rules_model::Condition, mode: Mode) -> Option<PartialReason> {
-    if mode != Mode::Dry {
-        return None;
-    }
-    false_because(env, condition)
-}
-
-fn refusal(
-    rule: String,
-    mode: Mode,
-    kind: TriggerKind,
-    depth: u32,
-    reason: PartialReason,
-) -> ActivationOutcome {
+fn refusal(env: &ExecEnv<'_>, idx: usize, cause: Cause, reason: PartialReason) -> ActivationOutcome {
     ActivationOutcome {
-        rule,
-        dry: mode == Mode::Dry,
+        rule: env.book.rules()[idx].name.clone(),
+        dry: cause.is_dry(),
         effects: Vec::new(),
         partial: Some(reason),
-        trigger_kind: kind.name(),
-        depth,
+        trigger_kind: cause.kind.name(),
+        depth: cause.depth,
     }
 }
 
-fn note_wet_partial(env: &mut ExecEnv<'_>, mode: Mode) {
-    if mode != Mode::Dry {
-        bump(&mut env.counters.partial_outcomes);
-    }
-}
-
-fn execute(
-    env: &mut ExecEnv<'_>,
-    rule_idx: usize,
-    name: String,
-    kind: TriggerKind,
-    ctx: EventCtx,
-    depth: u32,
-    mode: Mode,
-) -> ActivationOutcome {
-    let rule = &env.rules.rules[rule_idx];
-    let dry = mode == Mode::Dry;
-    let job = Job {
-        rule: name.clone(),
-        trigger_kind: kind.name(),
-        depth,
-        dry,
-        hold_hcl: rule.hold_hcl,
-        ctx,
-        budget_left: Job::budget_for_activation(),
-        steps: flatten_rule(&rule.actions, &env.rules.blocks),
-        dim: None,
-    };
-    if dry {
+fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> ActivationOutcome {
+    let job = Job::of(&env.book.rules()[idx], cause, env);
+    if job.cause.is_dry() {
         bump(&mut env.counters.activations_dry);
     } else {
         bump(&mut env.counters.activations_total);
-        env.vol.last_activation_ms.insert(name.clone(), env.world.now_ms);
+        env.vol.last_activation_ms.insert(job.rule.clone(), env.world.now_ms);
     }
-    let run = run_steps(env, job);
-    finish_wet(env, &run, depth, dry);
-    ActivationOutcome {
-        rule: name,
-        dry,
-        effects: run.effects,
-        partial: run.partial,
-        trigger_kind: kind.name(),
-        depth,
-    }
-}
-
-pub(crate) fn finish_wet(env: &mut ExecEnv<'_>, run: &super::exec::RunOutput, depth: u32, dry: bool) {
-    if dry {
-        return;
-    }
-    note_effects((env.vol, env.counters), env.world, (&run.effects, run.partial), depth);
-}
-
-pub(crate) fn note_effects(
-    (vol, counters): (&mut Volatile, &mut EngineCounters),
-    world: &WorldSnapshot,
-    (effects, partial): (&[Effect], Option<PartialReason>),
-    depth: u32,
-) {
-    for effect in effects {
-        record_effect_chain(vol, effect, depth, world.now_ms);
-        super::cluster_chain::record_cluster_effect(vol, world, effect, depth);
-    }
-    counters.effects_emitted = counters.effects_emitted.saturating_add(effects.len() as u32);
-    if partial.is_some() {
-        bump(&mut counters.partial_outcomes);
-    }
+    run(env, job)
 }

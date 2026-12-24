@@ -3,7 +3,7 @@ use dali2rust_domain::dali::ses::line_time::{unit_ms, COLOUR_FRAMES};
 use dali2rust_domain::key_actions::{KeyAction, KeyEffect, KeyGesture, KeyTarget};
 use dali2rust_rules_model::{InputRef, LampRef, LightTarget};
 use dali2rust_rules_runtime::{
-    Effect, Engine, EngineInput, GroupState, InputEventKind, InputState, KnobAction, LampState, LightVerb, WorldSnapshot,
+    ChangeOrigin, Effect, Engine, EngineInput, GroupState, InputEventKind, InputState, KnobAction, LampState, LightVerb, WorldSnapshot,
 };
 
 const SHORT: u8 = 5;
@@ -476,6 +476,7 @@ fn lamps_somebody_switches_off_during_a_turn_are_not_lit_by_what_was_left_to_sen
         level: Some(0),
         was_on: true,
         previous_level: Some(108),
+        origin: ChangeOrigin::Unproven,
     };
     bench.hear(dark);
     bench.wait(1_000);
@@ -483,7 +484,7 @@ fn lamps_somebody_switches_off_during_a_turn_are_not_lit_by_what_was_left_to_sen
 }
 
 fn goes_dark(lamp_id: u16) -> EngineInput<'static> {
-    EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: false, level: Some(0), was_on: true, previous_level: Some(108) }
+    EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: false, level: Some(0), was_on: true, previous_level: Some(108), origin: ChangeOrigin::Unproven }
 }
 
 fn half_sent(mut bench: Bench) -> Bench {
@@ -540,7 +541,7 @@ fn a_dark_group_the_knob_lit_and_somebody_switched_off_stays_dark() {
     }
     let mut bench = half_sent(dimmer(dark()));
     for lamp_id in [1, 2, 4] {
-        bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0) });
+        bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0), origin: ChangeOrigin::Unproven });
     }
     bench.wait(1_000);
     assert_eq!(bench.verbs(), [level(8)], "lit and dark again before anything was sent");
@@ -714,7 +715,7 @@ fn an_action_goes_on_in_a_group_the_other_one_has_just_lit_and_leaves_it_dark_on
         bench.hear(event(PUSH, InputEventKind::Release, 0));
         if seen_lit {
             for lamp_id in [1, 2] {
-                bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0) });
+                bench.hear(EngineInput::LampChanged { adapter_id: 0, lamp_id, is_on: true, level: Some(8), was_on: false, previous_level: Some(0), origin: ChangeOrigin::Unproven });
             }
         }
         bench.position(CENTRE + 2);

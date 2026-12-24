@@ -4,6 +4,7 @@ use dali2rust_rules_model::{
     Action, ActionKind, Condition, ConditionKind, FlowAction, InputEventMatch, InputSelector,
     SceneAction, StateAction, TimeBound, Trigger, TriggerKind, ValueExpr,
 };
+use dali2rust_rules_model::limits::MAX_NAME_BYTES;
 use dali2rust_rules_lang::testing::{SECTION7_AWAY, SECTION7_BOOT, SECTION7_NIGHT, SECTION7_ONE_BUTTON};
 use support::{compile_ok, the_rule, wrap_condition, wrap_trigger};
 
@@ -280,6 +281,9 @@ fn the_docs_own_examples_exceed_its_own_byte_limits() {
     )
     .unwrap_err();
     assert!(long_name.message.contains("rule name exceeds 48 bytes"), "{long_name}");
+    let fits = "n".repeat(MAX_NAME_BYTES);
+    let set = support::compile_ok(&format!("rule \"{fits}\" {{ when http trigger do stat(\"{fits}\").count() }}"));
+    assert_eq!(set.rules[0].name, fits, "a name of exactly the limit is a name");
     let long_var = support::compile(
         "rule \"ушёл\" { when http trigger do var(\"режим\").set(\"отсутствие\") }",
     )

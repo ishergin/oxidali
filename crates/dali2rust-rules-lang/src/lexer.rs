@@ -104,6 +104,7 @@ impl<'a> Lexer<'a> {
             if c.is_whitespace() {
                 self.bump();
             } else if c == '#' {
+                self.bump();
                 while let Some(&c) = self.chars.peek() {
                     if c == '\n' {
                         break;
@@ -124,7 +125,7 @@ impl<'a> Lexer<'a> {
             return self.number(pos);
         }
         if c.is_ascii_alphabetic() || c == '_' {
-            return Ok(self.ident());
+            return Ok(self.ident(c));
         }
         self.punct(c, pos)
     }
@@ -148,8 +149,9 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn ident(&mut self) -> TokenKind {
-        let mut s = String::new();
+    fn ident(&mut self, first: char) -> TokenKind {
+        self.bump();
+        let mut s = String::from(first);
         while let Some(&c) = self.chars.peek() {
             if c.is_ascii_alphanumeric() || c == '_' {
                 s.push(c);
@@ -252,7 +254,7 @@ impl<'a> Lexer<'a> {
 
     fn duration(&mut self, int: i64, frac: i64, frac_digits: u32, pos: Pos) -> Result<TokenKind, CompileError> {
         let unit = self.unit_ms(pos)?;
-        let scale = 10u64.pow(frac_digits);
+        let scale = 10u64.checked_pow(frac_digits).ok_or_else(|| pos.err("too many decimal places"))?;
         let total = (int as u64)
             .checked_mul(unit)
             .and_then(|w| w.checked_mul(scale))

@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::KeyAddress;
 use dali2rust_domain::key_actions::{KeyAction, KeyGesture, KeyTarget};
+use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{reserved_name, InputRef, LampRef, TriggerKind};
 
 use super::input::{EngineInput as In, InputEventKind};
@@ -92,7 +93,7 @@ impl Knobs {
             let act = same.unwrap_or_else(|| Act { action, slots: Slots::default(), moved_ms: 0 });
             if let Some(knob) = self.knobs.iter_mut().find(|knob| knob.at == at) {
                 knob.acts.push(act);
-                knob.acts.sort_by_key(|act| act.moved_ms);
+                insertion_sort_by(&mut knob.acts, |a, b| a.moved_ms > b.moved_ms);
             }
         }
     }
@@ -118,7 +119,7 @@ impl Knobs {
         let mut out: Vec<_> = self.knobs.iter_mut().filter_map(|knob| knob.handle(input, world)).collect();
         if sends {
             let mut in_turn: Vec<&mut Knob> = self.knobs.iter_mut().collect();
-            in_turn.sort_by_key(|knob| knob.next_command_ms);
+            insertion_sort_by(&mut in_turn, |a, b| a.next_command_ms > b.next_command_ms);
             out.extend(in_turn.into_iter().flat_map(|knob| knob.send(&mut self.lines, world)));
         }
         out

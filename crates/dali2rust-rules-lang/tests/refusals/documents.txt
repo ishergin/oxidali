@@ -1,0 +1,68 @@
+lamp(1).on()
+    1:1: expected `rule` or `def`
+"rule" "t" { when http trigger do log("x") }
+    1:1: expected `rule` or `def`
+rule t { when http trigger do log("x") }
+    1:6: expected quoted rule name
+rule "" { when http trigger do log("x") }
+    1:6: rule name must not be empty
+rule "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" { when http trigger do log("x") }
+    1:6: rule name exceeds 48 bytes
+rule "t" when http trigger do log("x")
+    1:10: expected `{`
+rule "t" { do log("x") }
+    1:12: rule "t" needs a `when` trigger
+rule "t" { if sun is up do log("x") }
+    1:12: rule "t" needs a `when` trigger
+rule "t" { when http trigger if sun is up log("x") }
+    1:43: expected `do`
+rule "t" { when http trigger do }
+    1:33: rule "t" needs at least one action
+rule "t" { when http trigger do log("x")
+    1:41: expected `}`
+rule "t" { when http trigger when http trigger when http trigger when http trigger when http trigger do log("x") }
+    1:84: rule "t" has more than 4 `when` triggers
+rule "t" { when http trigger if sun is up and sun is up and sun is up and sun is up and sun is up do log("x") }
+    1:85: rule "t" has more than 4 conditions
+rule "t" enabled { when http trigger do log("x") }
+    1:18: expected true or false
+rule "t" enabled maybe { when http trigger do log("x") }
+    1:18: expected true or false, got "maybe"
+rule "t" cooldown 5 { when http trigger do log("x") }
+    1:19: expected cooldown duration (e.g. 500ms, 0.7s, 5m)
+rule "t" cooldown 5000000s { when http trigger do log("x") }
+    1:19: duration too large
+rule "t" hold_hcl 1 { when http trigger do log("x") }
+    1:19: expected true or false
+rule "t" { when http trigger do log("x") } trailing
+    1:44: expected `rule` or `def`
+def "b" { }
+    1:9: block "b" has no actions
+def b { log("x") }
+    1:5: expected quoted block name
+def "b" log("x")
+    1:9: expected `{`
+def "b" { log("x")
+    1:19: expected `}`
+def "b" { log("x") } def "b" { log("x") }
+    1:26: duplicate block name "b"
+rule "t" { when http trigger do log("x") } rule "t" { when http trigger do log("x") }
+    1:49: duplicate rule name "t"
+def "a" { call("b") } def "b" { call("c") } def "c" { log("x") } rule "t" { when http trigger do call("a") }
+    1:71: rule "t": call of block "c" exceeds call depth
+def "a" { after 1s do { log("x") } } rule "t" { when http trigger do after 1s do { call("a") } }
+    1:43: rule "t": nested after block
+def "a" { if sun is up { log("x") } } rule "t" { when http trigger do if sun is up { call("a") } }
+    1:44: rule "t": nested if/else
+def "a" { call("ghost") } rule "t" { when http trigger do log("x") }
+    1:5: unknown block "ghost" referenced by rules: "a"
+def "a" { rule("ghost").enable() } rule "t" { when http trigger do log("x") }
+    1:5: unknown rule "ghost" referenced by rule "a"
+rule "t" { when http trigger if rule("ghost") is enabled do log("x") }
+    1:6: unknown rule "ghost" referenced by rule "t"
+rule "t" { when at 1:2:3 do log("x") }
+    1:20: invalid time, expected HH:MM
+rule "t" { when http trigger do log("two\nlines") }
+    1:37: unterminated string
+rule "t" { when http trigger do lamp(1).xy(99999999999999999999.5, 0.1) }
+    1:44: number too large

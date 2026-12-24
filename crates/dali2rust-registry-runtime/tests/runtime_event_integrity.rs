@@ -68,6 +68,37 @@ fn runtime_state_changed_event_reflects_post_commit_physical_when_vl_bound() {
 }
 
 #[test]
+fn a_commit_a_rules_mass_command_caused_carries_the_cause_and_confirms_nothing() {
+    let stack = spawn_registry_stack(1, 16);
+    seed_physical_via_discovery(&stack.publisher, 2, 7, DeviceType::Dt6Led, &stack.store);
+    let commit = |correlation_id, level| {
+        let entry = dali2rust_contracts::msg::RuntimeRegistryUpdateEntry {
+            short_address: Some(7),
+            virtual_lamp_id: None,
+            ..dali2rust_contracts::msg::RuntimeRegistryUpdateEntry::sniffer_level(12, level, 99_001)
+        };
+        let update = dali2rust_contracts::msg::RegistryRuntimeUpdateCommand::internal(0, entry);
+        let origin = Some(dali2rust_contracts::msg::Origin::Internal);
+        publish_cmd(
+            &stack.publisher,
+            dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, BusId::default().0, origin, update),
+        );
+    };
+    let echo = dali2rust_contracts::rules_echo_correlation(3);
+    commit(echo, 55);
+    assert_eq!(recv_runtime_state_changed(&stack.ev_rx, echo).state_setpoint.level, Some(55));
+    commit(9, 56);
+    let first = std::iter::from_fn(|| stack.conf_rx.recv_timeout(std::time::Duration::from_secs(2)).ok())
+        .find_map(|frame| match frame {
+            dali2rust_bus::BusFrame::Confirmation(said) if [echo, 9].contains(&said.meta.correlation_id) => {
+                Some(said.meta.correlation_id)
+            }
+            _ => None,
+        });
+    assert_eq!(first, Some(9), "nobody waits for an echo");
+}
+
+#[test]
 fn a_short_only_commit_names_the_lamp_bound_to_that_short_address() {
     let stack = spawn_registry_stack(1, 16);
     seed_physical_via_discovery(&stack.publisher, 2, 7, DeviceType::Dt6Led, &stack.store);

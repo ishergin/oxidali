@@ -66,7 +66,10 @@ httpd stack in [07](07-memory-and-cores.md).
   scene rows), sniffer facts, read results and absence observations carry
   `CORRELATION_NONE` and are never confirmed: nobody waits for them, fan-out cannot flood
   the confirmations channel, and a borrowed correlation would turn a delivery rejection
-  into the failure of someone else's operation.
+  into the failure of someone else's operation. The entries of a rule's own mass command
+  carry `rules_echo_correlation` instead: the command's chain depth and nothing to confirm
+  (`awaits_a_confirmation`). The commit's event keeps it, so the rules engine reads how
+  deep the cause of each lamp's change was.
 - Group and scene apply diffs are expanded by the apply orchestrator from a registry
   snapshot ([ADR-007](decisions/ADR-007-apply-orchestrator.md)), never by the registry.
 

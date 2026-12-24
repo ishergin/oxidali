@@ -1,0 +1,248 @@
+input(dev=3, inst=0) foo
+    4:29: expected `is`, `becomes` or a property after input(…)
+input(dev=3, inst=0) becomes shut
+    4:37: expected occupied or vacant, got "shut"
+input(dev=3, inst=0) becomes 5
+    4:37: expected occupied or vacant
+input(group=4) becomes occupied
+    4:13: this form addresses one instance — use dev=…, inst=… (group addressing is only for `is <event>`)
+input(group=4).light crosses above 3
+    4:13: this form addresses one instance — use dev=…, inst=… (group addressing is only for `is <event>`)
+input(dev=3, inst=0).colour changes
+    4:29: unknown input trigger property "colour"
+input(dev=3, inst=0).light above 3
+    4:35: expected `crosses`
+input(dev=3, inst=0).light crosses near 3
+    4:43: expected above or below, got "near"
+input(dev=3, inst=0).light crosses above 1024
+    4:49: light threshold must be 0..=1023, got 1024
+input(dev=3, inst=0) is shove
+    4:32: unknown input event "shove"
+input(dev=3, inst=0) is event
+    5:3: expected `(` after event
+input(dev=3, inst=0) is event(data=1024)
+    4:43: event data must be 0..=1023, got 1024
+input(dev=3, inst=0) is event(value=1)
+    4:38: expected `data`
+input()
+    4:14: expected input device name or id
+input(dev=3) is press
+    4:19: expected inst=…
+input(inst=0) is press
+    4:20: expected dev=… or group=…
+input(dev=3, inst=0, group=1) is press
+    4:35: group addressing excludes dev/inst
+input(group=1, inst=0) is press
+    4:20: group addressing excludes dev/inst
+input(group=1, dev=3) is press
+    4:20: group addressing excludes dev/inst
+input(3, 0, 1) is press
+    4:20: too many positional input arguments
+input(dev=3, inst=0, colour=1) is press
+    4:29: unknown input argument "colour"
+input(dev=64, inst=0) is press
+    4:18: device short address 64 out of range 0..=63
+input(dev=3, inst=32) is press
+    4:26: inst must be 0..=31, got 32
+input(group=32) is press
+    4:20: group must be 0..=31, got 32
+input(group=4, type=knob) is press
+    4:28: unknown instance type "knob"
+input(group=4, type="x") is press
+    4:28: expected instance type
+input(dev=3, inst=0, adapter=9) is press
+    4:37: unknown adapter 9
+input device(dev=3) broke
+    4:28: expected `power cycled` or `manual config changed`
+input device(dev=3) power failed
+    4:34: expected `cycled`
+input device(dev=3) manual config read
+    4:42: expected `changed`
+every 999ms
+    4:14: every period must be at least 1s
+every 5
+    4:14: expected every period duration (e.g. 500ms, 0.7s, 5m)
+every 5x
+    4:14: unknown duration unit "x"
+lamp(1) turns blue
+    4:22: expected on or off, got "blue"
+lamp(1) blinks
+    4:16: expected `turns` or `.level`
+lamp(1).level crosses above 255
+    4:36: level threshold must be 0..=254, got 255
+lamp(1).level passes above 3
+    4:22: expected `crosses`
+lamp(1).colour crosses above 3
+    4:16: expected `level`
+group(1) becomes red
+    4:25: expected any_on or all_off, got "red"
+group(1) turns on
+    4:17: expected `becomes`
+scene(16) recalled
+    4:14: scene must be 0..=15, got 16
+scene(1) applied
+    4:17: expected `recalled`
+scene recalled
+    4:14: expected `(` after scene
+device(64) goes offline
+    4:15: short address 64 out of range 0..=63
+device(3) goes away
+    4:23: expected `offline`
+device(3) comes offline
+    4:24: expected `online`
+device(3) leaves
+    4:18: expected `comes`
+hcl pause starts
+    4:12: expected `override`
+hcl override stops for lamp(1)
+    4:21: expected starts or clears, got "stops"
+hcl override starts lamp(1)
+    4:28: expected `for`
+hcl override starts for cluster.lamp(1, 2)
+    4:32: a cluster target is not taken here: HCL and a local scene act on this node's lamp(…), group(…) or broadcast; a cluster scene is cluster.scene(n).recall(…)
+hcl override starts for scene(1)
+    4:32: expected lamp(…), group(…) or broadcast
+timer("t") rings
+    4:19: expected `fires`
+timer(5) fires
+    4:14: expected quoted timer name
+timer("") fires
+    4:14: timer name must not be empty
+controller stops
+    4:19: expected `becomes`
+controller becomes passive
+    4:27: expected `active`
+rule("X") passes
+    4:18: expected `fails`
+rule(X) fails
+    4:13: expected quoted rule name
+http call
+    4:13: expected `trigger`
+mqtt "a" is 5
+    4:20: expected quoted mqtt payload
+at 7
+    4:11: expected HH:MM, sunrise or sunset
+at 25:00
+    4:11: invalid time, expected HH:MM
+at noon
+    4:11: expected HH:MM, sunrise or sunset, got "noon"
+at 07:60
+    4:11: invalid time, expected HH:MM
+at 07:00 on someday
+    4:20: unknown day "someday"
+at 07:00 on mon..5
+    4:25: expected a day (mon..sun)
+at sunrise+400000h
+    4:19: duration too large
+at sunrise+5
+    4:19: expected solar offset duration (e.g. 500ms, 0.7s, 5m)
+teleport
+    4:8: unknown trigger "teleport"
+5
+    4:8: expected a trigger
+cluster lamp(1, 2) turns on
+    4:16: expected `.` and a cluster target: cluster.lamp(…), cluster.channel(…), cluster.scene(…) or cluster.input(…)
+cluster.group(1) becomes any_on
+    4:16: unknown cluster target "group": cluster.lamp(…), cluster.channel(…), cluster.scene(…) or cluster.input(…)
+cluster.lamp(1.6) turns on
+    4:21: write a cluster address as separate numbers, cluster.lamp(node, lamp[, adapter=N]): a dotted `1.6` reads as one decimal number
+cluster.lamp("a", 1) turns on
+    4:21: cluster.lamp takes numbers, not names: another node may rename its lamps and devices without this node knowing; write cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(true, 1) turns on
+    4:21: expected a number in cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(8, 1) turns on
+    4:21: node must be 0..=7, got 8
+cluster.lamp(1, 64) turns on
+    4:24: lamp must be 0..=63, got 64
+cluster.lamp(1) turns on
+    4:22: cluster.lamp needs its lamp: write cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(1, 2, 3) turns on
+    4:27: cluster.lamp takes 2 number(s); write cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(1, 2, adapter=1, adapter=2) turns on
+    4:38: adapter given twice
+cluster.lamp(1, 2, bus=1) turns on
+    4:27: unknown cluster.lamp argument "bus": write cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(1, 2, adapter=1, 3) turns on
+    4:38: write the numbers before the named arguments: cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(reachable, 1) turns on
+    4:21: expected a number in cluster.lamp(node, lamp[, adapter=N])
+cluster.lamp(1, 2) blinks
+    4:27: expected `turns` or `.level`
+cluster.channel(3, local) becomes any_on
+    4:27: a cluster channel has no local reading: this node's own part is read as group(n, local)
+cluster.channel(3, cluster, cluster) becomes any_on
+    4:36: the reading (cluster, local or reachable) given twice
+cluster.channel(3) turns on
+    4:27: expected `becomes`
+cluster.scene(3) applied
+    4:25: expected `recalled`
+cluster.input(2, 3) is press
+    4:26: cluster.input needs its instance: write cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.input(2, 3, 0, dev=4) is press
+    4:35: device given twice: write cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.input(2, 3, 0, type=button) is press
+    4:36: type=… narrows group addressing only: write cluster.input(node, group=G, type=T)
+cluster.input(2, 3, group=4) is press
+    4:34: group addressing excludes device and instance: write cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.input() is press
+    4:22: cluster.input needs its node: write cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.input(group=1) is press
+    4:29: cluster.input needs its node: write cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.input(2, group=1) becomes occupied
+    4:21: this form addresses one instance — use dev=…, inst=… (group addressing is only for `is <event>`)
+cluster.input(2, 3, 0) wakes
+    4:31: expected `is`, `becomes` or a property after input(…)
+group(1, nearby) becomes any_on
+    4:17: unknown reading "nearby": write cluster, local or reachable
+group(1, local, cluster) becomes any_on
+    4:24: the reading (cluster, local or reachable) given twice
+group(1, adapter=1, adapter=1) becomes any_on
+    4:28: adapter given twice
+lamp(1 turns on
+    4:15: expected `)`
+lamp(,) turns on
+    4:13: expected lamp name or id
+input(dev=3, inst=0, group=1) becomes occupied
+    4:35: group addressing excludes dev/inst
+cluster.input(2, 3, 32) is press
+    4:28: instance must be 0..=31, got 32
+cluster.input(2, 64, 0) is press
+    4:25: device must be 0..=63, got 64
+cluster.input(2, group=32) is press
+    4:31: group must be 0..=31, got 32
+cluster.input(2, inst=0, 3) is press
+    4:33: write the numbers before the named arguments: cluster.input(node, device, instance[, adapter=N]) or cluster.input(node, group=G[, type=T][, adapter=N])
+cluster.channel(255) becomes any_on
+    4:24: channel must be 0..=127, got 255
+cluster.lamp turns on
+    4:21: expected `(` after cluster.lamp
+input(group=4, type=32) is press
+    4:28: instance type must be 0..=31, got 32
+scene(1, adapter=9) recalled
+    4:25: unknown adapter 9
+input device(dev=64) power cycled
+    4:25: device short address 64 out of range 0..=63
+input device() power cycled
+    4:21: expected input device name or id
+input device(dev 3) power cycled
+    4:25: expected `=` after dev
+lamp(1) turns 5
+    4:22: expected on or off
+device() goes offline
+    4:15: expected device name or id
+scene(1, bus=1) recalled
+    4:17: expected `adapter`
+input device dev=3 power cycled
+    4:21: expected `(` after device
+at sunrise+600h
+    4:19: solar offset too large
+input(dev=3, inst=0).5 crosses
+    4:29: expected light or position
+input(dev=3, inst=0) is 5
+    4:32: expected an input event
+input(dev=3, inst=0) is event(data 5)
+    4:43: expected `=` after data
+input(dev=3, inst=0) is event data
+    4:38: expected `(` after event
+mqtt ""
+    4:13: an mqtt topic is one exact topic: not empty, no `+`, `#`, control character or Unicode noncharacter

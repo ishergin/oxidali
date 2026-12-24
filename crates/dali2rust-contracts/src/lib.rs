@@ -2,7 +2,10 @@ pub mod bus;
 pub mod msg;
 pub mod source_id;
 
-pub use source_id::{rules_chain_correlation, rules_chain_depth, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+pub use source_id::{
+    awaits_a_confirmation, rule_command_depth, rules_chain_correlation, rules_chain_depth, rules_echo_correlation,
+    CORRELATION_NONE, SOURCE_ID_UNSPECIFIED,
+};
 
 #[cfg(test)]
 mod ha_stage2_contract_tests;

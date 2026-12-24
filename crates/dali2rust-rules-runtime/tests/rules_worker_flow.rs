@@ -6,9 +6,10 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
     DimDirection, ManualConfigSource, OperationType, Origin,
-    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, StepKind,
+    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
+    RuntimeSource, StepKind,
 };
-use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::{
@@ -22,6 +23,7 @@ use dali2rust_rules_model::action::ActionKind;
 mod rules_worker_flow {
     pub mod keys;
     pub mod knob;
+    pub mod run;
 }
 
 use rules_worker_flow::keys::HeldKeys;
@@ -950,6 +952,129 @@ fn runtime_state_changed(lamp_id: u8) -> dali2rust_contracts::msg::RuntimeStateC
     }
 }
 
+fn scene_recalled_by(source: RuntimeSource) -> dali2rust_contracts::msg::DaliSceneRecalledEvent {
+    dali2rust_contracts::msg::DaliSceneRecalledEvent { source, ..scene_recalled(3, false) }
+}
+
+#[test]
+fn a_scene_a_person_recalls_is_answered_every_time_and_one_a_rule_recalled_until_the_depth() {
+    let h = harness("rules-scene-origin");
+    publish_document(&h, 91, "rule \"сцена\" cooldown 0ms {\n  when scene(3) recalled\n  do lamp(6).level(33)\n     scene(3).recall()\n}\n", 0);
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    let answered = |source, corr| {
+        publish_bus_event(&h, corr, scene_recalled_by(source));
+        recv_setpoint(&h).is_some()
+    };
+    for turn in 0..12 {
+        assert!(answered(RuntimeSource::Api, 92), "turn {turn}");
+    }
+    let depth = u8::try_from(dali2rust_rules_runtime::MAX_CHAIN_DEPTH).expect("a small depth");
+    let told = |depth| dali2rust_contracts::rules_chain_correlation(depth, 1);
+    assert!(answered(RuntimeSource::Rules, told(depth - 1)));
+    assert!(!answered(RuntimeSource::Rules, told(depth)));
+}
+
+fn siblings_answered(said: &str, answer: impl Fn(u8) -> String, correlation: impl Fn(u8) -> u64) -> usize {
+    let h = harness(said);
+    let rules: String = (0..8)
+        .map(|n| format!("rule \"r{n}\" cooldown 0ms {{\n  when lamp({n}) turns on\n  do {}\n}}\n", answer(n)))
+        .collect();
+    publish_document(&h, 91, &rules, 0);
+    assert!(recv_signal(&h, 91).error.is_none(), "{rules}");
+    wait_revision(&h.store, 1);
+    for (lamp, lit) in (0..8).flat_map(|lamp| [(lamp, false), (lamp, true)]) {
+        publish_bus_event(&h, correlation(lamp), flipped(lamp, lit, RuntimeSource::Rules));
+    }
+    let light = ["DaliRecallSceneCommand", "DaliSetTargetStateCommand"];
+    drain_commands(&h).iter().filter(|ce| light.contains(&ce.payload.variant_name())).count()
+}
+
+#[test]
+fn eight_lamps_one_command_of_a_rule_lights_are_all_answered() {
+    let scene = |n: u8| format!("scene({n}).recall()");
+    let group = |n: u8| format!("group({n}).level(100)");
+    let mixed = |n: u8| if n.is_multiple_of(2) { scene(n) } else { group(n) };
+    let one_by_one = |lamp: u8| dali2rust_contracts::rules_chain_correlation(0, u32::from(lamp));
+    let by_one_mass_command = |_| dali2rust_contracts::rules_echo_correlation(2);
+    let run_by_a_request = |lamp: u8| 5_000 + u64::from(lamp);
+    let answers: [&dyn Fn(u8) -> String; 3] = [&scene, &group, &mixed];
+    for (kind, answer) in answers.into_iter().enumerate() {
+        assert_eq!(siblings_answered("rules-siblings-one", answer, one_by_one), 8, "answer {kind}");
+        assert_eq!(siblings_answered("rules-siblings-mass", answer, by_one_mass_command), 8, "answer {kind}");
+        assert_eq!(siblings_answered("rules-siblings-run", answer, run_by_a_request), 8, "answer {kind}");
+    }
+}
+
+fn member_flipped(lit: bool, source: RuntimeSource) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {
+    flipped(0, lit, source)
+}
+
+fn flipped(lamp_id: u8, lit: bool, source: RuntimeSource) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {
+    let state_setpoint = dali2rust_contracts::msg::LightSetpoint {
+        power: dali2rust_contracts::msg::PowerState::for_level(if lit { 200 } else { 0 }),
+        level: Some(if lit { 200 } else { 0 }),
+        color: None,
+    };
+    dali2rust_contracts::msg::RuntimeStateChangedEvent { state_setpoint, commit_source: source, ..runtime_state_changed(lamp_id) }
+}
+
+#[test]
+fn a_group_a_person_flips_is_answered_every_time_and_one_the_rules_flip_until_the_depth() {
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let h = harness_full(
+        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-group-origin")),
+        Vec::new(),
+        true,
+        Arc::clone(&lit),
+    );
+    publish_document(
+        &h,
+        91,
+        "rule \"горит\" cooldown 0ms {\n  when group(2) becomes any_on\n  do group(2).level(33)\n}\n\
+         rule \"темно\" cooldown 0ms {\n  when group(2) becomes all_off\n  do group(2).level(44)\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_bus_event(&h, 92, member_flipped(false, RuntimeSource::Api));
+    let answer = |on: bool, source| {
+        lit.store(on, std::sync::atomic::Ordering::Relaxed);
+        publish_bus_event(&h, CORRELATION_NONE, member_flipped(on, source));
+        recv_setpoint(&h).and_then(|(_, level)| level)
+    };
+    for turn in 0..12 {
+        let on = turn % 2 == 0;
+        assert_eq!(answer(on, RuntimeSource::Api), Some(if on { 33 } else { 44 }), "turn {turn}");
+    }
+    let depth = dali2rust_rules_runtime::MAX_CHAIN_DEPTH as usize;
+    let answered = (0..depth + 1).filter(|turn| answer(turn % 2 == 0, RuntimeSource::Rules).is_some()).count();
+    assert_eq!(answered, depth, "the first echo is one deep");
+}
+
+#[test]
+fn a_lamp_and_the_group_it_flips_are_one_message_and_not_an_answer_to_each_other() {
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-one-message"));
+    let h = harness_full(slices, Vec::new(), true, Arc::clone(&lit));
+    publish_document(
+        &h,
+        91,
+        "rule \"лампа\" cooldown 0ms {\n  when lamp(0) turns on\n  do broadcast.level(33)\n}\n\
+         rule \"группа\" cooldown 0ms {\n  when group(2) becomes any_on\n  do group(2).level(44)\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_bus_event(&h, CORRELATION_NONE, member_flipped(false, RuntimeSource::Readback));
+    drain_commands(&h);
+    lit.store(true, std::sync::atomic::Ordering::Relaxed);
+    publish_bus_event(&h, CORRELATION_NONE, member_flipped(true, RuntimeSource::Readback));
+    let depths: Vec<_> =
+        drain_commands(&h).iter().map(|ce| dali2rust_contracts::rules_chain_depth(ce.meta.correlation_id)).collect();
+    assert_eq!(depths, [Some(0), Some(0)]);
+}
+
 #[test]
 fn a_failed_activation_fires_the_rule_that_watches_it() {
     let h = harness("rules-failure");
@@ -1848,7 +1973,11 @@ fn every_light_argument_reaches_the_setpoint() {
     let sp = landing_setpoint("xy", "lamp(0).xy(0.3128, 0.3290)");
     let color = sp.color.expect("an xy verb states a colour");
     assert_eq!(color.mode, ColorMode::Xy);
-    assert_eq!((color.x, color.y), (3128, 3290));
+    assert_eq!((color.x, color.y), (20_499, 21_561), "in the units of the wire, as REST states them");
+
+    let sp = landing_setpoint("xy-ends", "lamp(0).xy(1, 0)");
+    let color = sp.color.expect("an xy verb states a colour");
+    assert_eq!((color.x, color.y), (65_534, 0), "a whole one is not the MASK of IEC 62386-209");
 }
 
 #[test]

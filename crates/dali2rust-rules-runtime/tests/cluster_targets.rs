@@ -1,135 +1,20 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+mod support;
 
-use dali2rust_contracts::msg::{
-    ClusterBirthMark, ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterRecordKind, ClusterRecordRef,
-    ClusterSourceClass, ClusterTarget,
-};
+use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterSourceClass, ClusterTarget};
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
-use dali2rust_rules_model::{InputRef, LampRef, LightTarget, ReadScope, RuleCompiler};
+use dali2rust_rules_model::{LampRef, LightTarget, ReadScope, RuleCompiler};
 use dali2rust_rules_runtime::{
-    ActivationOutcome, ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader,
-    Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, LinkedGroups, OwnPart, OwnParts, PartialReason,
-    RulesClusterPort, WorldSnapshot, MAX_CHAIN_DEPTH, MAX_OWN_PARTS,
+    ActivationOutcome, ClusterInputReading, ClusterLampReading, Effect, Engine, EngineInput, GroupState,
+    InputEventKind, LampState, LightVerb, PartialReason, WorldSnapshot, MAX_CHAIN_DEPTH,
 };
-
-const OWN: u8 = 1;
-const FAR: u8 = 2;
-const CHANNEL: u8 = 3;
-const SCENE: u8 = 1;
-const LAMP: u8 = 6;
-const MARK: ClusterBirthMark = ClusterBirthMark { generation: 7, nonce: 9 };
-
-#[derive(Default)]
-struct Cluster {
-    refusal: Option<PartialReason>,
-    silent: Vec<u8>,
-    lamps: HashMap<(u8, u8, u8), Option<ClusterLampReading>>,
-    not_shared: Vec<(u8, u8, u8)>,
-    channels: HashMap<u8, Option<bool>>,
-    scenes: Vec<u8>,
-    inputs: HashMap<(u8, u8, u8), ClusterInputReading>,
-    own_groups: Vec<(u8, u8)>,
-    own_scenes: Vec<(u8, u8)>,
-    part_nodes: u8,
-}
-
-#[derive(Clone, Default)]
-struct FakePort(Arc<Mutex<Cluster>>);
-
-impl FakePort {
-    fn with(&self, edit: impl FnOnce(&mut Cluster)) {
-        edit(&mut self.0.lock().expect("fake port"));
-    }
-}
-
-const fn record(number: u8) -> ClusterRecordRef {
-    ClusterRecordRef { number, mark: MARK }
-}
-
-impl RulesClusterPort for FakePort {
-    fn own_node(&self) -> u8 {
-        OWN
-    }
-
-    fn refusal(&self) -> Option<PartialReason> {
-        self.0.lock().expect("fake port").refusal
-    }
-
-    fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {
-        let held = self.0.lock().expect("fake port");
-        if held.silent.contains(&node) {
-            return Err(PartialReason::ClusterNodeSilent);
-        }
-        held.lamps.get(&(node, adapter, lamp)).copied().ok_or(PartialReason::ClusterTargetUnknown)
-    }
-
-    fn lamp_shared(&self, node: u8, adapter: u8, lamp: u8) -> Option<bool> {
-        let held = self.0.lock().expect("fake port");
-        held.lamps.contains_key(&(node, adapter, lamp)).then(|| !held.not_shared.contains(&(node, adapter, lamp)))
-    }
-
-    fn channels(&self, wanted: &[(u8, ReadScope)], out: &mut [ClusterRead<ClusterChannelReading>]) {
-        let held = self.0.lock().expect("fake port");
-        for (slot, &(number, _)) in out.iter_mut().zip(wanted) {
-            let on = held.channels.get(&number).copied().ok_or(PartialReason::ClusterTargetUnknown);
-            *slot = on.map(|on| ClusterChannelReading { record: record(number), on });
-        }
-    }
-
-    fn scene(&self, number: u8) -> ClusterRead<ClusterRecordRef> {
-        let held = self.0.lock().expect("fake port");
-        held.scenes.contains(&number).then_some(record(number)).ok_or(PartialReason::ClusterTargetUnknown)
-    }
-
-    fn input(&self, node: u8, input: InputRef) -> ClusterRead<ClusterInputReading> {
-        let held = self.0.lock().expect("fake port");
-        if held.silent.contains(&node) {
-            return Err(PartialReason::ClusterNodeSilent);
-        }
-        let key = (node, input.device_short_address, input.instance_number);
-        held.inputs.get(&key).copied().ok_or(PartialReason::ClusterTargetUnknown)
-    }
-
-    fn own_parts(&self, kind: ClusterRecordKind, _number: u8) -> OwnParts {
-        let mut parts = [None; MAX_OWN_PARTS];
-        let held = self.0.lock().expect("fake port");
-        let own = if kind == ClusterRecordKind::Channel { &held.own_groups } else { &held.own_scenes };
-        for (slot, (adapter, local)) in own.iter().enumerate() {
-            parts[slot] = Some(OwnPart { adapter: *adapter, local: *local });
-        }
-        parts
-    }
-
-    fn part_nodes(&self, _kind: ClusterRecordKind, _number: u8) -> u8 {
-        self.0.lock().expect("fake port").part_nodes
-    }
-
-    fn linked_groups(&self) -> LinkedGroups {
-        LinkedGroups::default()
-    }
-}
-
-fn known_cluster() -> FakePort {
-    let port = FakePort::default();
-    port.with(|c| {
-        c.lamps.insert((FAR, 0, LAMP), Some(ClusterLampReading { is_on: true, level: Some(100), kelvin: Some(3000) }));
-        c.channels.insert(CHANNEL, Some(true));
-        c.scenes.push(SCENE);
-    });
-    port
-}
+use support::cluster::{known_cluster, record, world, FakePort, CHANNEL, FAR, LAMP, OWN, SCENE};
 
 fn engine(source: &str) -> Engine {
     let set = RulesLangV1.compile(source, &StubResolver::permissive()).expect("fixture compiles");
     let mut engine = Engine::new(0);
     engine.set_rules(Some(set), 0);
     engine
-}
-
-fn world(port: &FakePort, now_ms: u64) -> WorldSnapshot {
-    WorldSnapshot { cluster: Some(ClusterReader(Arc::new(port.clone()))), ..WorldSnapshot::empty(now_ms) }
 }
 
 fn only(out: &[ActivationOutcome]) -> &ActivationOutcome {
@@ -415,7 +300,7 @@ fn a_trigger_on_the_own_node_binds_to_the_local_facts() {
         "rule \"own lamp\" { when cluster.lamp(1, 6) turns on do log(\"x\") }\n\
          rule \"own press\" { when cluster.input(1, 3, 0) is short_press do log(\"x\") }",
     );
-    let local = EngineInput::LampChanged { adapter_id: 0, lamp_id: 6, is_on: true, level: Some(9), was_on: false, previous_level: Some(0) };
+    let local = support::lamp_turned(6, true);
     assert_eq!(only(&eng.handle(local, &world(&port, 0))).rule, "own lamp");
     let press = EngineInput::InputEvent {
         adapter_id: 0,
@@ -549,7 +434,7 @@ fn a_rules_command_received_for_a_channel_chains_the_local_group_it_moves() {
         target: ClusterHintTarget::Channel(CHANNEL),
     };
     assert!(eng.handle(hint, &world(&port, 0)).is_empty());
-    let edge = EngineInput::GroupChanged { adapter_id: 0, group_id: 5, any_on: true, was_any_on: false };
+    let edge = support::group_turned(5, true);
     assert_eq!(only(&eng.handle(edge, &world(&port, 100))).depth, 3);
 }
 
@@ -652,4 +537,108 @@ fn a_rule_s_own_cluster_effect_chains_the_neighbour_s_answering_state() {
     );
     eng.handle(EngineInput::RunRule { name: "send", dry: false }, &world(&port, 0));
     assert_eq!(only(&eng.handle(lamp_edge(FAR, false, true), &world(&port, 100))).depth, 1);
+}
+
+#[test]
+fn a_standby_hears_the_local_trigger_of_a_rule_whose_first_trigger_names_the_cluster() {
+    let port = known_cluster();
+    let mut eng = engine(
+        "rule \"both\" { when cluster.input(1, 3, 0) is press when input(dev=3, inst=0) is press do log(\"x\") }",
+    );
+    let press = EngineInput::InputEvent {
+        adapter_id: 0,
+        short_address: Some(3),
+        instance_number: Some(0),
+        instance_type: None,
+        instance_groups: [None; 3],
+        kind: InputEventKind::Press,
+        value: 1,
+    };
+    let standby = WorldSnapshot { controller_active: false, ..world(&port, 0) };
+    assert_eq!(only(&eng.handle(press.clone(), &standby)).trigger_kind, "input_event");
+    assert_eq!(only(&eng.handle(press, &world(&port, 1))).trigger_kind, "cluster_input_event");
+}
+
+#[test]
+fn a_channel_s_edge_answers_a_command_to_a_lamp_of_its_own_part() {
+    let port = known_cluster();
+    port.with(|c| c.own_groups = vec![(0, 2)]);
+    let mut eng = engine("rule \"loop\" { when cluster.channel(3) becomes any_on do lamp(1).off() }");
+    let mut depth_at = |now: u64, members: u64| {
+        let group = GroupState { adapter_id: 0, id: 2, any_on: true, all_off: false, members, power_known: true };
+        let at = world(&port, now).with_view(|view| view.groups = vec![group]);
+        let lit = EngineInput::ClusterChannelChanged { channel: CHANNEL, reads: ReadScope::Cluster, any_on: true, was_any_on: false };
+        only(&eng.handle(lit, &at)).depth
+    };
+    assert_eq!((depth_at(1_000, 0b10), depth_at(2_000, 0b10), depth_at(3_000, 0b01)), (0, 1, 0));
+}
+
+#[test]
+fn a_command_to_a_channel_is_a_link_to_the_nodes_that_hold_it_and_to_no_other() {
+    const ELSEWHERE: u8 = 3;
+    let port = known_cluster();
+    port.with(|c| c.part_nodes = 1 << FAR);
+    let mut eng = engine(
+        "rule \"start\" { when http trigger do cluster.channel(3).on() }\n\
+         rule \"far\" cooldown 0ms { when cluster.lamp(2, 6) turns on do log(\"x\") }\n\
+         rule \"elsewhere\" cooldown 0ms { when cluster.lamp(3, 6) turns on do log(\"x\") }",
+    );
+    eng.handle(EngineInput::RunRule { name: "start", dry: false }, &world(&port, 0));
+    assert_eq!(only(&eng.handle(lamp_edge(FAR, false, true), &world(&port, 100))).depth, 1);
+    assert_eq!(only(&eng.handle(lamp_edge(ELSEWHERE, false, true), &world(&port, 100))).depth, 0);
+}
+
+#[test]
+fn a_rules_command_received_for_the_whole_cluster_chains_every_lamp_of_this_node() {
+    let port = known_cluster();
+    let lit = |now_ms| world(&port, now_ms).with_view(|view| view.lamps.push(support::lamp(1, true, Some(200))));
+    let mut eng = engine("rule \"lamp\" { when lamp(1) turns on do log(\"x\") }");
+    let hint = EngineInput::ClusterCommandSeen {
+        node: FAR,
+        outgoing: false,
+        source: ClusterSourceClass::Rules,
+        depth: 2,
+        target: ClusterHintTarget::All,
+    };
+    assert!(eng.handle(hint, &lit(0)).is_empty());
+    assert_eq!(only(&eng.handle(support::lamp_turned(1, true), &lit(100))).depth, 3);
+}
+
+#[test]
+fn the_same_lamp_and_input_of_another_neighbour_start_nothing() {
+    const ELSEWHERE: u8 = 3;
+    let port = known_cluster();
+    let wakes = |trigger: &str, input: EngineInput<'static>| {
+        let mut eng = engine(&format!("rule \"r\" {{ when {trigger} do log(\"x\") }}"));
+        !eng.handle(input, &world(&port, 0)).is_empty()
+    };
+    let press_at = |from: u8| match far_input(InputEventKind::Press, 1) {
+        EngineInput::ClusterInputEvent {
+            adapter_id, short_address, instance_number, instance_type, instance_groups, kind, value, ..
+        } => EngineInput::ClusterInputEvent {
+            node: from, adapter_id, short_address, instance_number, instance_type, instance_groups, kind, value,
+        },
+        other => other,
+    };
+    for (node, heard) in [(FAR, true), (ELSEWHERE, false)] {
+        assert_eq!(wakes("cluster.lamp(2, 6) turns on", lamp_edge(node, false, true)), heard, "lamp of node {node}");
+        assert_eq!(wakes("cluster.input(2, 3, 0) is press", press_at(node)), heard, "input of node {node}");
+    }
+}
+
+#[test]
+fn a_neighbour_s_light_equal_to_the_bound_is_neither_above_nor_below_it() {
+    let port = known_cluster();
+    let holds = |light: u16, side: &str| {
+        port.with(|c| {
+            c.inputs.insert((FAR, 3, 0), ClusterInputReading { occupied: None, light: Some(light) });
+        });
+        let mut eng = engine(&format!(
+            "rule \"l\" {{ when http trigger if cluster.input(2, 3, 0).light {side} 300 do log(\"x\") }}"
+        ));
+        !eng.handle(EngineInput::RunRule { name: "l", dry: false }, &world(&port, 0)).is_empty()
+    };
+    for (light, above, below) in [(299, false, true), (300, false, false), (301, true, false)] {
+        assert_eq!((holds(light, "above"), holds(light, "below")), (above, below), "{light}");
+    }
 }

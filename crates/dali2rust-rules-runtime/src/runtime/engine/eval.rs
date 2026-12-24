@@ -1,13 +1,14 @@
 use dali2rust_rules_model::{
-    AskedTarget, Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, RuleSet, SolarEvent, TimeBound,
+    AskedTarget, Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, SolarEvent, TimeBound,
     ValueExpr, VarOperand, VarValue, Weekday,
 };
 
+use super::cause::EventCtx;
 use super::group_read::{channel_read, holds};
-
 use super::outcome::PartialReason;
-use super::state::{EventCtx, Volatile, INPUT_VALUE_MASK_10BIT};
-use super::world::WorldSnapshot;
+use super::rulebook::Rulebook;
+use super::state::Volatile;
+use super::world::{WorldSnapshot, INPUT_VALUE_MASK_10BIT};
 
 const MS_PER_MINUTE: i32 = 60_000;
 
@@ -19,8 +20,7 @@ pub(crate) type EvalResult<T> = Result<T, Unevaluable>;
 pub(crate) struct EvalEnv<'a> {
     pub world: &'a WorldSnapshot,
     pub vol: &'a Volatile,
-    pub rules: &'a RuleSet,
-    pub enabled: &'a [bool],
+    pub book: &'a Rulebook,
     pub ctx: &'a EventCtx,
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         Condition::LastFiredOlderThan { rule, than_ms } => {
             Ok(last_fired_older(env, rule, than_ms.0))
         }
-        Condition::TimerRunning { timer } => Ok(env.vol.timer(timer).is_some()),
+        Condition::TimerRunning { timer } => Ok(env.vol.wheel.runs_timer(timer)),
         Condition::ControllerActive => Ok(env.world.controller_active),
         Condition::VarCompare { name, cmp, value } => compare_var(env, name, *cmp, value),
         Condition::FirstKnownIs { targets, on } => first_known_cond(env, targets, *on),
@@ -329,12 +329,7 @@ fn hcl_state(env: &EvalEnv<'_>, target: &dali2rust_rules_model::LightTarget, sta
 }
 
 fn rule_enabled(env: &EvalEnv<'_>, name: &str) -> bool {
-    env.rules
-        .rules
-        .iter()
-        .position(|r| r.name == name)
-        .and_then(|idx| env.enabled.get(idx).copied())
-        .unwrap_or(false)
+    env.book.rule(name).is_some_and(|rule| rule.enabled)
 }
 
 fn last_fired_older(env: &EvalEnv<'_>, rule: &str, than_ms: u32) -> bool {

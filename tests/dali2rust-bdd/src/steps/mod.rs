@@ -29,6 +29,7 @@ pub mod hcl_steps;
 pub mod input_devices_steps;
 pub mod key_action_steps;
 pub mod keypad_steps;
+pub mod rule_chain_steps;
 pub mod rules_steps;
 pub mod mqtt_steps;
 pub mod operations_steps;

@@ -28,6 +28,13 @@ fn sub_millisecond_durations_are_rejected_not_rounded() {
 }
 
 #[test]
+fn the_largest_whole_number_is_read_and_the_next_one_is_refused() {
+    assert_eq!(one("1000000000"), TokenKind::Int(1_000_000_000));
+    let error = lex("1000000001").expect_err("past the limit");
+    assert_eq!((error.line, error.column, error.message.as_str()), (1, 1, "number too large"));
+}
+
+#[test]
 fn times_and_decimals_lex_distinctly() {
     assert_eq!(one("07:30"), TokenKind::Time { hour: 7, minute: 30 });
     assert_eq!(one("0.313"), TokenKind::Decimal1e4(3130));
@@ -49,4 +56,14 @@ fn columns_count_characters_not_bytes() {
     assert_eq!(lexed.tokens[0].pos.column, 1);
     let lexed = lex("\"имя\" x").expect("lexes");
     assert_eq!(lexed.tokens[1].pos.column, 7);
+}
+
+#[test]
+fn a_duration_of_any_number_of_decimals_is_read_or_refused_at_its_first_digit() {
+    assert_eq!(one("1.0000000000000000s"), TokenKind::Duration(1_000));
+    for zeros in [17, 20, 64, 500] {
+        let source = format!("  1.{}s", "0".repeat(zeros));
+        let error = lex(&source).expect_err("no such precision");
+        assert_eq!((error.line, error.column), (1, 3), "{zeros} zeros: {error}");
+    }
 }

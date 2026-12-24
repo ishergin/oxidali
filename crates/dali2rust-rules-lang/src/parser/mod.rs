@@ -11,35 +11,45 @@ use crate::cursor::Cursor;
 use crate::lexer::{lex, Pos, TokenKind};
 use action::Nesting;
 use dali2rust_rules_model::limits::{
-    MAX_ACTIONS_PER_RULE, MAX_CONDITIONS_PER_RULE, MAX_TRIGGERS_PER_RULE,
+    MAX_ACTIONS_PER_RULE, MAX_BLOCKS, MAX_CONDITIONS_PER_RULE, MAX_RULES, MAX_TRIGGERS_PER_RULE,
 };
 use dali2rust_rules_model::rule::default_cooldown_ms;
 use dali2rust_rules_model::{
     Action, CompileError, Condition, DefBlock, ModelError, NameResolver, Rule, RuleSet, Trigger,
 };
 
+#[derive(Default)]
 pub struct SpanIndex {
-    names: Vec<(String, Pos)>,
+    rules: Vec<(String, Pos)>,
+    blocks: Vec<(String, Pos)>,
+}
+
+const DOCUMENT_START: Pos = Pos { line: 1, column: 1 };
+
+fn position_of(names: &[(String, Pos)], name: &str) -> Option<Pos> {
+    names.iter().find(|(known, _)| known == name).map(|(_, pos)| *pos)
 }
 
 impl SpanIndex {
-    fn insert(&mut self, name: &str, pos: Pos) {
-        self.names.push((name.to_owned(), pos));
+    fn insert(&mut self, name: &str, pos: Pos, is_rule: bool) {
+        let names = if is_rule { &mut self.rules } else { &mut self.blocks };
+        names.push((name.to_owned(), pos));
     }
 
-    fn find(&self, name: &str) -> Option<Pos> {
-        self.names
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, pos)| *pos)
+    fn position(&self, error: &ModelError) -> Option<Pos> {
+        match error {
+            ModelError::TooManyRules { .. } => self.rules.get(MAX_RULES).map(|(_, pos)| *pos),
+            ModelError::TooManyBlocks { .. } => self.blocks.get(MAX_BLOCKS).map(|(_, pos)| *pos),
+            ModelError::TooManyBlockActions { block, .. } => position_of(&self.blocks, block),
+            other => {
+                let owner = other.anchor()?;
+                position_of(&self.rules, owner).or_else(|| position_of(&self.blocks, owner))
+            }
+        }
     }
 
     pub fn locate(&self, error: &ModelError) -> CompileError {
-        let pos = error
-            .anchor()
-            .and_then(|name| self.find(name))
-            .unwrap_or(Pos { line: 1, column: 1 });
-        pos.err(error.to_string())
+        self.position(error).unwrap_or(DOCUMENT_START).err(error.to_string())
     }
 }
 
@@ -51,7 +61,7 @@ pub fn parse_document(
     let lexed = lex(source)?;
     let mut c = Cursor::new(lexed, resolver);
     let mut set = RuleSet::empty(lang_id);
-    let mut spans = SpanIndex { names: Vec::new() };
+    let mut spans = SpanIndex::default();
     loop {
         if c.peek().is_none() {
             return Ok((set, spans));
@@ -84,7 +94,7 @@ fn unique_name(
     if duplicate {
         return Err(pos.err(format!("duplicate {what} \"{name}\"")));
     }
-    spans.insert(&name, pos);
+    spans.insert(&name, pos, is_rule);
     Ok(name)
 }
 

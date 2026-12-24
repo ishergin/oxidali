@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
-use dali2rust_rules_model::{LightTarget, ReadScope};
+use dali2rust_rules_model::{LampRef, LightTarget, ReadScope};
 
 use super::group_read::channel_read;
 
@@ -9,6 +9,8 @@ use crate::runtime::cluster_port::{ClusterReader, LinkedGroups, RulesClusterPort
 use crate::runtime::world_port::RulesWorldPort;
 
 pub type HclTargetKey = LightTarget;
+
+pub(crate) const INPUT_VALUE_MASK_10BIT: u16 = 0x3FF;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WallTime {
@@ -182,6 +184,10 @@ impl WorldSnapshot {
         edit(&mut view);
         self.view = ViewCache::ready(view);
         self
+    }
+
+    pub(crate) fn lamp_at(&self, lamp: LampRef) -> Option<&LampState> {
+        self.lamp(lamp.adapter_id, lamp.id)
     }
 
     pub(crate) fn lamp(&self, adapter_id: u8, id: u16) -> Option<&LampState> {

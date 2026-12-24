@@ -186,8 +186,10 @@ cache. The editor may offer a name and write the address.
 - A rule's command to a local group is forwarded like the operator's when the `Rules`
   source of forwarding is switched on, and the forwarded frame carries the depth. The
   switch is off by default and no combination of settings is refused for it.
-- What depth does not catch: a link through anything that is not a rule (an operator,
-  Home Assistant, a foreign master), a link slower than the chain window, a change
+- A loop through anything that is not a rule (an operator, Home Assistant, a foreign
+  master) gains no depth; the engine counts its consecutive rounds on one target and cuts
+  it at `MAX_KEY_ROUNDS`.
+- What neither catches: a link slower than the chain window, a change
   and its reversal that land between two reads of a neighbour's cache, and two nodes whose
   rules act only on their own lamps and hear each other only through announced state —
   no frame of lamp state carries a depth, so the default cooldown alone paces that loop.
