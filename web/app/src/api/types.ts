@@ -835,6 +835,7 @@ export interface ConfigSliceRow {
   bytes: number | null
   crc32: number
   base?: SliceVersion[]
+  observed_over?: SliceVersion[]
 }
 
 export interface SliceVersion {

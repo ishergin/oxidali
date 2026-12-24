@@ -147,6 +147,7 @@ SceneMatrixRowDto SceneMatrixRow
 SceneRowStateDto SceneRowState
 ScenesListBody SceneList
 SliceManifestEntry ConfigSliceRow
+SliceVersion SliceVersion
 SnifferTranslatorDto SnifferTranslatorCounters
 SourceDiagnosticsDto SourceDiagnostics
 StatsBusBusyCausesDto StatsBusBusyCauses
