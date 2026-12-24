@@ -5,7 +5,7 @@ use dali2rust_rules_model::{
 use super::eval::{compare_i64, eval_value, EvalEnv, EvalResult, Unevaluable};
 use super::group_read::{channel_on, holds};
 use super::outcome::PartialReason;
-use super::world::{WorldSnapshot, INPUT_VALUE_MASK_10BIT};
+use super::world::{known_lit, GroupState, WorldSnapshot, INPUT_VALUE_MASK_10BIT};
 use crate::runtime::cluster_port::{ClusterInputReading, ClusterLampReading, RulesClusterPort};
 
 pub(crate) fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
@@ -47,6 +47,16 @@ pub(crate) fn target_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) 
         ClusterLightTarget::Lamp(lamp) => lamp_reading(world, *lamp).ok().map(|reading| reading.is_on),
         ClusterLightTarget::Channel(channel) => channel_lit(world, *channel, ReadScope::Cluster).ok(),
     }
+}
+
+pub(crate) fn part_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
+    let ClusterLightTarget::Channel(channel) = target else { return None };
+    let is_ours = |group: &&GroupState| {
+        group.members != 0 && world.linked_channel(group.adapter_id, group.id) == Some(channel.number())
+    };
+    let mut ours = world.view().groups.iter().filter(is_ours).peekable();
+    ours.peek()?;
+    known_lit(ours.clone().any(|group| group.any_on), ours.all(|group| group.power_known))
 }
 
 pub(crate) fn input_reading(world: &WorldSnapshot, input: ClusterInputRef) -> Reading<ClusterInputReading> {

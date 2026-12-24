@@ -7,7 +7,7 @@ use dali2rust_rules_model::{
 use super::light::{absolute, alternated, held, moved_kelvin, moved_level, toggled};
 use super::{Acted, Stop};
 use crate::runtime::cluster_port::ClusterLampReading;
-use crate::runtime::engine::cluster::{lamp_byte, remote_lamp, sender, target_is_lit};
+use crate::runtime::engine::cluster::{lamp_byte, part_is_lit, remote_lamp, sender, target_is_lit};
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::group_read::read_channel;
 use crate::runtime::engine::outcome::{Effect, LightVerb, PartialReason};
@@ -37,13 +37,14 @@ fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, 
 }
 
 fn channel_light(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, channel: ClusterChannelRef, hold_hcl: bool) -> Acted {
-    let lit = target_is_lit(env.world, &ClusterLightTarget::Channel(channel));
+    let asked = ClusterLightTarget::Channel(channel);
+    let lit = target_is_lit(env.world, &asked).or_else(|| part_is_lit(env.world, &asked));
     let alternated = alternated(env, job, op, lit);
     let port = sender(env.world)?;
     let reading = read_channel(port, channel.number(), ReadScope::Cluster)?;
     let verb = match alternated {
         Some(verb) => verb,
-        None => channel_verb(env, job, op, reading.on)?,
+        None => channel_verb(env, job, op, lit)?,
     };
     Ok(Some(Effect::ClusterLight { target: ClusterTarget::Channel(reading.record), verb, hold_hcl }))
 }
@@ -92,9 +93,9 @@ fn dimmed(reading: ClusterLampReading, delta: i16) -> Result<Option<LightVerb>, 
     Ok(Some(LightVerb::Level { level: moved_level(base, i64::from(delta)) }))
 }
 
-fn channel_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, any_on: Option<bool>) -> Result<LightVerb, Stop> {
+fn channel_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lit: Option<bool>) -> Result<LightVerb, Stop> {
     match op {
-        LightOp::Toggle { level } => Ok(toggled(env, job, level, known(any_on)?)?),
+        LightOp::Toggle { level } => Ok(toggled(env, job, level, known(lit)?)?),
         LightOp::DimHold { direction } => Ok(held(*direction)),
         stated => absolute(env, job, stated)?.ok_or(UNSUPPORTED),
     }

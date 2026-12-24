@@ -25,6 +25,7 @@ pub struct Cluster {
     pub scenes: Vec<u8>,
     pub inputs: HashMap<(u8, u8, u8), ClusterInputReading>,
     pub own_groups: Vec<(u8, u8)>,
+    pub linked: Vec<(u8, u8)>,
     pub own_scenes: Vec<(u8, u8)>,
     pub part_nodes: u8,
 }
@@ -101,7 +102,11 @@ impl RulesClusterPort for FakePort {
     }
 
     fn linked_groups(&self) -> LinkedGroups {
-        LinkedGroups::default()
+        let mut linked = LinkedGroups::default();
+        for (adapter, group) in &self.0.lock().expect("fake port").linked {
+            linked.link(*adapter, *group, CHANNEL);
+        }
+        linked
     }
 }
 

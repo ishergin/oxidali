@@ -292,11 +292,18 @@ fn first_known_cond(env: &EvalEnv<'_>, targets: &[AskedTarget], on: bool) -> Eva
         AskedTarget::Local(target) => env.world.known_to_be_lit(target),
         AskedTarget::Cluster(target) => super::cluster::target_is_lit(env.world, target),
     });
-    match (answers.next(), targets.first()) {
+    match (answers.next().or_else(|| known_part(env, targets)), targets.first()) {
         (Some(lit), _) => Ok(lit == on),
         (None, Some(AskedTarget::Local(_))) => Ok(!on),
         _ => Err(Unevaluable),
     }
+}
+
+fn known_part(env: &EvalEnv<'_>, targets: &[AskedTarget]) -> Option<bool> {
+    targets.iter().find_map(|target| match target {
+        AskedTarget::Local(_) => None,
+        AskedTarget::Cluster(target) => super::cluster::part_is_lit(env.world, target),
+    })
 }
 
 fn group_state_cond(env: &EvalEnv<'_>, group: &GroupRef, state: GroupAggregate, reads: ReadScope) -> EvalResult<bool> {

@@ -23,8 +23,12 @@ fn only(out: &[ActivationOutcome]) -> &ActivationOutcome {
 }
 
 fn act(action: &str, port: &FakePort) -> ActivationOutcome {
+    act_in(action, &world(port, 0))
+}
+
+fn act_in(action: &str, at: &WorldSnapshot) -> ActivationOutcome {
     let mut eng = engine(&format!("rule \"far\" {{ when http trigger do {action} }}"));
-    only(&eng.handle(EngineInput::RunRule { name: "far", dry: false }, &world(port, 0))).clone()
+    only(&eng.handle(EngineInput::RunRule { name: "far", dry: false }, at)).clone()
 }
 
 fn far_lamp() -> ClusterTarget {
@@ -131,6 +135,75 @@ fn a_channel_takes_the_group_verbs_and_toggles_by_its_lit_members() {
         c.channels.insert(CHANNEL, None);
     });
     assert_eq!(refused("cluster.channel(3).toggle()", &port), Some(PartialReason::ClusterStateUnknown));
+}
+
+const OURS: u16 = 5;
+
+fn with_our_part(port: &FakePort, group: GroupState) -> WorldSnapshot {
+    port.with(|c| {
+        c.channels.insert(CHANNEL, None);
+        c.linked = vec![(0, OURS as u8)];
+    });
+    world(port, 0).with_view(|view| view.groups.push(group))
+}
+
+fn our_part(any_on: bool, members: u64, power_known: bool) -> GroupState {
+    GroupState { adapter_id: 0, id: OURS, any_on, all_off: !any_on, members, power_known }
+}
+
+fn channel_done(action: &str, at: &WorldSnapshot) -> Result<LightVerb, Option<PartialReason>> {
+    let outcome = act_in(&format!("cluster.channel(3).{action}"), at);
+    match outcome.effects.first() {
+        Some(Effect::ClusterLight { verb, .. }) => Ok(*verb),
+        _ => Err(outcome.partial),
+    }
+}
+
+#[test]
+fn while_nobody_knows_the_channel_our_own_part_answers_for_it() {
+    let port = known_cluster();
+    let unknown = Err(Some(PartialReason::ClusterStateUnknown));
+    let dark = with_our_part(&port, our_part(false, 0b11, true));
+    assert_eq!(channel_done("toggle()", &dark), Ok(LightVerb::On { level: None }), "our dark lamps turn on");
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, true))), Ok(LightVerb::Off));
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, false))), Ok(LightVerb::Off), "one lit lamp is enough");
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(false, 0b11, false))), unknown, "our own lamps are unknown too");
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(false, 0, true))), unknown, "no lamp of ours");
+    port.with(|c| c.linked.clear());
+    let elsewhere = world(&port, 0).with_view(|view| view.groups.push(our_part(false, 0b11, true)));
+    assert_eq!(channel_done("toggle()", &elsewhere), unknown, "a group of ours outside the channel says nothing about it");
+    let _ = with_our_part(&port, our_part(true, 0b11, true));
+    port.with(|c| {
+        c.channels.insert(CHANNEL, Some(false));
+    });
+    let known = world(&port, 0).with_view(|view| view.groups.push(our_part(true, 0b11, true)));
+    assert_eq!(channel_done("toggle()", &known), Ok(LightVerb::On { level: None }), "a known channel answers for itself");
+}
+
+#[test]
+fn a_condition_on_the_channel_never_takes_our_own_part_for_the_whole() {
+    let port = known_cluster();
+    let dark = with_our_part(&port, our_part(false, 0b11, true));
+    let mut eng = engine(
+        "rule \"channel\" { when http trigger if cluster.channel(3) all_off do log(\"x\") }\n\
+         rule \"group\" { when http trigger if group(5) all_off do log(\"x\") }\n\
+         rule \"asked\" { when http trigger if first_known(cluster.channel(3)) is off do log(\"x\") }",
+    );
+    let mut ran = |rule| {
+        let out = eng.handle(EngineInput::RunRule { name: rule, dry: false }, &dark);
+        out.iter().any(|outcome| !outcome.effects.is_empty())
+    };
+    assert_eq!((ran("channel"), ran("group")), (false, false));
+    assert!(ran("asked"), "a toggle's question is answered by our part");
+}
+
+#[test]
+fn a_target_whose_whole_state_is_known_answers_before_a_part_of_a_channel() {
+    let port = known_cluster();
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+    let at = with_our_part(&port, our_part(false, 0b11, true)).with_view(|view| view.lamps.push(lit));
+    let mut eng = engine("rule \"a\" { when http trigger if first_known(cluster.channel(3), lamp(6)) is on do log(\"x\") }");
+    assert_eq!(eng.handle(EngineInput::RunRule { name: "a", dry: false }, &at).len(), 1);
 }
 
 #[test]
