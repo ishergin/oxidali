@@ -615,12 +615,12 @@ fn on_device_command(device: &mut DeviceState, opcode: u8, dtr: [u8; 3], twice_a
         0x17 => set_application_active(device, false, twice_armed),
         0x3D if device.application_active => Reply::Value(0xFF),
         0x30 => Reply::Value(device_status(device)),
+        0x33 if device.short_address.is_none() => Reply::Value(0xFF),
         0x34 => Reply::Value(2 << 2),
         0x35 => Reply::Value(u8::try_from(device.instances.len()).unwrap_or(u8::MAX)),
         0x36 => Reply::Value(dtr[0]),
         0x37 => Reply::Value(dtr[1]),
         0x38 => Reply::Value(dtr[2]),
-        0x3A if device.short_address.is_none() => Reply::Value(0xFF),
         0x46 => Reply::Value(
             u8::from(!device.instances.is_empty()) << 1 | u8::from(device.application_controller),
         ),
@@ -1070,6 +1070,16 @@ mod tests {
             true,
         );
         assert_eq!(seen, TransferOutcome::Answer(63), "the Table 4 default survived three bad writes");
+    }
+
+    // IEC 62386-103 §11.6.6
+    #[test]
+    fn only_a_device_without_an_address_says_it_misses_one() {
+        let mut fleet = panel(FeedbackDialect::DiiaCorrected);
+        let missing = Device103Command::QueryMissingShortAddress.frame(Device103Address::Broadcast).as_bytes();
+        assert_eq!(fleet.exchange24(missing, true), TransferOutcome::NoAnswer);
+        fleet.devices[0].short_address = None;
+        assert_eq!(fleet.exchange24(missing, true), TransferOutcome::Answer(0xFF));
     }
 
     #[test]

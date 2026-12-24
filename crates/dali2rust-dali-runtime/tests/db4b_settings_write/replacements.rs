@@ -517,3 +517,26 @@ fn commissioning_with_no_address_left_for_a_device_says_so_after_it_used_the_las
     let last = Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(LAST_FREE));
     assert_ne!(stack.asked(last), TransferOutcome::NoAnswer, "the first of the two has the last address");
 }
+
+// IEC 62386-103 §11.6.6
+#[test]
+fn a_search_that_reaches_nobody_while_a_device_has_no_address_does_not_end_as_done() {
+    let run = |lost_at: Option<usize>| {
+        let stack = Stack::on_the_wire();
+        let waiting = InputDeviceSpec { short_address: None, ..a_button((0, 0), OLD_SERIAL, PortMode::FourKeys) };
+        *stack.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![waiting]);
+        if let Some(at) = lost_at {
+            stack.strike_at(Fault::AnswerLost, at);
+        }
+        stack.publish(CONFIGURE, Dali103CommissionCommand { registry_adapter_id: ADAPTER, include_addressed: false });
+        let outcome = stack.outcome(CONFIGURE);
+        let sent = std::mem::take(&mut stack.transport.lock().expect("wire lock").sent);
+        (outcome, sent)
+    };
+    let (addressed, frames) = run(None);
+    assert_eq!(addressed, Ok(()), "control: a device that is heard gets its address");
+    let compare = Special103Command::Compare.frame(0x00).as_bytes();
+    let first_compare = frames.iter().position(|frame| *frame == compare).expect("a search compares");
+    let (missed, _) = run(Some(first_compare));
+    assert_eq!(missed, Err("unaddressed_device_not_reached".to_string()));
+}
