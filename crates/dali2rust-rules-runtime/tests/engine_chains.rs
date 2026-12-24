@@ -49,7 +49,7 @@ fn a_command_to_a_lamp_is_a_link_to_the_groups_it_is_a_member_of() {
                   rule \"lit\" cooldown 0ms { when group(2) becomes all_off do lamp(1).on() }";
     let of = |members: u64| move |now| world(now).with_view(|view| view.groups = vec![group(2, true, members)]);
     let echo = |turn: u32| {
-        let lit = turn % 2 == 0;
+        let lit = turn.is_multiple_of(2);
         EngineInput::GroupChanged { adapter_id: 0, group_id: 2, any_on: lit, was_any_on: !lit }
     };
     assert_eq!(cut_after_echoes(source, of(0b10), echo), Some(MAX_CHAIN_DEPTH + 1));
@@ -115,7 +115,7 @@ fn two_rules_that_answer_each_other_with_scenes_stop_at_the_depth() {
         "rule \"dark\" cooldown 0ms { when lamp(1) turns on do scene(1).recall() }\n\
          rule \"lit\" cooldown 0ms { when lamp(1) turns off do scene(2).recall() }",
     );
-    let cut = turns_until_cut(&mut eng, |turn| lamp_turned(1, turn % 2 == 0));
+    let cut = turns_until_cut(&mut eng, |turn| lamp_turned(1, turn.is_multiple_of(2)));
     assert_eq!(cut, Some(MAX_CHAIN_DEPTH + 1));
 }
 

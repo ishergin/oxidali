@@ -1,37 +1,12 @@
-use dali2rust_contracts::msg::{ClusterLampAddress, ClusterRecallScope, ClusterTarget};
 use dali2rust_rules_model::{
-    CctSpec, ClusterChannelRef, ClusterInputRef, ClusterLampRef, ClusterLightAction, ClusterLightTarget,
-    ClusterSceneAction, Cmp, Condition, DimDirection, LevelSpec, LightAction, LightOp, LightTarget, ReadScope,
-    ValueExpr,
+    ClusterChannelRef, ClusterInputRef, ClusterLampRef, ClusterLightTarget, Cmp, Condition, ReadScope, ValueExpr,
 };
 
 use super::eval::{compare_i64, eval_value, EvalEnv, EvalResult, Unevaluable};
-use super::group_read::{channel_on, holds, read_channel};
-use super::exec::{bare_verb, clamp_kelvin, clamp_level, opt_level, prim_light, value_in, ExecEnv, Job};
-use super::outcome::{Effect, LightVerb, PartialReason};
-use super::state::INPUT_VALUE_MASK_10BIT;
-use super::world::WorldSnapshot;
+use super::group_read::{channel_on, holds};
+use super::outcome::PartialReason;
+use super::world::{WorldSnapshot, INPUT_VALUE_MASK_10BIT};
 use crate::runtime::cluster_port::{ClusterInputReading, ClusterLampReading, RulesClusterPort};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stop {
-    Unevaluable,
-    Refused(PartialReason),
-}
-
-impl From<Unevaluable> for Stop {
-    fn from(_: Unevaluable) -> Stop {
-        Stop::Unevaluable
-    }
-}
-
-impl From<PartialReason> for Stop {
-    fn from(cause: PartialReason) -> Stop {
-        Stop::Refused(cause)
-    }
-}
-
-pub(crate) type Acted = Result<Option<Effect>, Stop>;
 
 pub(crate) fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
     if !world.controller_active {
@@ -41,134 +16,13 @@ pub(crate) fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, Par
     port.refusal().map_or(Ok(port), Err)
 }
 
-pub(crate) fn light(env: &mut ExecEnv<'_>, job: &Job, action: &ClusterLightAction) -> Acted {
-    let hold_hcl = action.hold_hcl.unwrap_or(job.hold_hcl);
-    match action.target {
-        ClusterLightTarget::Lamp(lamp) if env.world.own_node() == Some(lamp.node()) => {
-            let local = LightAction { op: action.op.clone(), target: LightTarget::Lamp(lamp.lamp()), hold_hcl: action.hold_hcl };
-            Ok(prim_light(env, job, &local)?)
-        }
-        ClusterLightTarget::Lamp(lamp) => lamp_light(env, job, &action.op, lamp, hold_hcl),
-        ClusterLightTarget::Channel(channel) => channel_light(env, job, &action.op, channel, hold_hcl),
-    }
-}
-
-fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, hold_hcl: bool) -> Acted {
-    let port = sender(env.world)?;
-    let reading = remote_lamp(port, lamp)?;
-    shared(port, lamp)?;
-    let Some(verb) = lamp_verb(env, job, op, reading)? else {
-        return Ok(None);
-    };
-    let at = lamp.lamp();
-    let address = ClusterLampAddress { node: lamp.node(), adapter: at.adapter_id, lamp: lamp_byte(at.id) };
-    Ok(Some(Effect::ClusterLight { target: ClusterTarget::Lamp(address), verb, hold_hcl }))
-}
-
-fn channel_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, channel: ClusterChannelRef, hold_hcl: bool) -> Acted {
-    let port = sender(env.world)?;
-    let reading = read_channel(port, channel.number(), ReadScope::Cluster)?;
-    let verb = channel_verb(env, job, op, reading.on)?;
-    Ok(Some(Effect::ClusterLight { target: ClusterTarget::Channel(reading.record), verb, hold_hcl }))
-}
-
-pub(crate) fn scene(env: &ExecEnv<'_>, job: &Job, action: &ClusterSceneAction) -> Acted {
-    let ClusterSceneAction::Recall { scene, channel } = action;
-    let port = sender(env.world)?;
-    let record = port.scene(scene.number())?;
-    let scope = match channel {
-        None => ClusterRecallScope::Node,
-        Some(channel) => ClusterRecallScope::Channel(read_channel(port, channel.number(), ReadScope::Cluster)?.record),
-    };
-    Ok(Some(Effect::ClusterScene { scene: record, scope, hold_hcl: job.hold_hcl }))
-}
-
-fn lamp_byte(id: u16) -> u8 {
+pub(super) fn lamp_byte(id: u16) -> u8 {
     u8::try_from(id).unwrap_or(u8::MAX)
 }
 
-fn remote_lamp(port: &dyn RulesClusterPort, lamp: ClusterLampRef) -> Result<Option<ClusterLampReading>, PartialReason> {
+pub(super) fn remote_lamp(port: &dyn RulesClusterPort, lamp: ClusterLampRef) -> Result<Option<ClusterLampReading>, PartialReason> {
     let at = lamp.lamp();
     port.lamp(lamp.node(), at.adapter_id, lamp_byte(at.id))
-}
-
-fn shared(port: &dyn RulesClusterPort, lamp: ClusterLampRef) -> Result<(), PartialReason> {
-    let at = lamp.lamp();
-    let shared = port.lamp_shared(lamp.node(), at.adapter_id, lamp_byte(at.id));
-    if shared == Some(false) { Err(PartialReason::LampNotShared) } else { Ok(()) }
-}
-
-fn known<T>(value: Option<T>) -> Result<T, Stop> {
-    value.ok_or(Stop::Refused(PartialReason::ClusterStateUnknown))
-}
-
-const fn unsupported() -> Stop {
-    Stop::Refused(PartialReason::ClusterCommandUnsupported)
-}
-
-fn lamp_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, reading: Option<ClusterLampReading>) -> Result<Option<LightVerb>, Stop> {
-    match op {
-        LightOp::Toggle { level } => Ok(Some(toggled(env, job, level, known(reading)?.is_on)?)),
-        LightOp::Level { level: LevelSpec::Relative { delta } } => {
-            let base = known(known(reading)?.level)?;
-            Ok(Some(LightVerb::Level { level: clamp_level(i64::from(base) + i64::from(*delta)) }))
-        }
-        LightOp::Dim { delta } => dimmed(known(reading)?, *delta),
-        LightOp::Cct { cct: CctSpec::Relative { delta_k } } => {
-            let base = known(known(reading)?.kelvin)?;
-            Ok(Some(LightVerb::Cct { kelvin: clamp_kelvin(i64::from(base) + i64::from(*delta_k)) }))
-        }
-        LightOp::DimHold { .. }
-        | LightOp::StopFade
-        | LightOp::StepUp
-        | LightOp::StepDown
-        | LightOp::OnAndStepUp
-        | LightOp::StepDownAndOff => Err(unsupported()),
-        absolute => Ok(Some(absolute_verb(env, job, absolute)?)),
-    }
-}
-
-fn dimmed(reading: ClusterLampReading, delta: i16) -> Result<Option<LightVerb>, Stop> {
-    if !reading.is_on {
-        return Ok(None);
-    }
-    let base = known(reading.level)?;
-    Ok(Some(LightVerb::Level { level: clamp_level(i64::from(base) + i64::from(delta)) }))
-}
-
-fn channel_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp, any_on: Option<bool>) -> Result<LightVerb, Stop> {
-    match op {
-        LightOp::Toggle { level } => toggled(env, job, level, known(any_on)?),
-        LightOp::Level { level: LevelSpec::Relative { .. } }
-        | LightOp::Dim { .. }
-        | LightOp::Cct { cct: CctSpec::Relative { .. } } => Err(unsupported()),
-        LightOp::DimHold { direction: DimDirection::Up } => Ok(LightVerb::DimUp),
-        LightOp::DimHold { direction: DimDirection::Down } => Ok(LightVerb::DimDown),
-        absolute => absolute_verb(env, job, absolute),
-    }
-}
-
-fn toggled(env: &ExecEnv<'_>, job: &Job, level: &Option<ValueExpr>, lit: bool) -> Result<LightVerb, Stop> {
-    if lit {
-        return Ok(LightVerb::Off);
-    }
-    Ok(LightVerb::On { level: opt_level(env, job, level)? })
-}
-
-fn absolute_verb(env: &ExecEnv<'_>, job: &Job, op: &LightOp) -> Result<LightVerb, Stop> {
-    Ok(match op {
-        LightOp::On { level } => LightVerb::On { level: opt_level(env, job, level)? },
-        LightOp::Off => LightVerb::Off,
-        LightOp::Level { level: LevelSpec::Absolute(expr) } => {
-            LightVerb::Level { level: clamp_level(value_in(env, &job.ctx, expr)?) }
-        }
-        LightOp::Cct { cct: CctSpec::Absolute(expr) } => {
-            LightVerb::Cct { kelvin: clamp_kelvin(value_in(env, &job.ctx, expr)?) }
-        }
-        LightOp::Xy { x_1e4, y_1e4 } => LightVerb::Xy { x_1e4: *x_1e4, y_1e4: *y_1e4 },
-        LightOp::Rgb { r, g, b } => LightVerb::Rgb { r: *r, g: *g, b: *b },
-        bare => bare_verb(bare).ok_or_else(unsupported)?,
-    })
 }
 
 pub(crate) type Reading<T> = Result<T, PartialReason>;

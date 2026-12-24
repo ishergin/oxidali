@@ -6,11 +6,11 @@ use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
 use super::input::EngineInput;
 use super::outcome::Effect;
-use super::state::{group_chain_keys, ChainKey, Volatile, MAX_CHAIN_DEPTH};
+use super::chain::{group_keys, Chain, ChainKey, MAX_CHAIN_DEPTH};
 use super::world::WorldSnapshot;
 use crate::runtime::cluster_port::OwnPart;
 
-pub(crate) fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
+fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
     match effect {
         Effect::ClusterLight { target: ClusterTarget::Channel(record), .. } => {
             Some(ClusterHintTarget::Channel(record.number))
@@ -51,7 +51,7 @@ fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
     }
 }
 
-pub(crate) fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
+fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
     let mut keys = Vec::new();
     match *target {
         ClusterHintTarget::Channel(number) => {
@@ -76,15 +76,15 @@ pub(crate) fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Ve
     keys
 }
 
-pub(crate) fn record_cluster_effect(vol: &mut Volatile, world: &WorldSnapshot, effect: &Effect, depth: u32) {
+pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, depth: u32) {
     let Some(target) = hint_of_effect(effect) else {
         return;
     };
     for key in hint_keys(world, &target) {
-        vol.record_chain(key, depth, world.now_ms);
+        chain.link(key, depth, world.now_ms);
     }
     for node in holding_nodes(world, &target) {
-        vol.record_chain(ChainKey::ClusterNode(node), depth, world.now_ms);
+        chain.link(ChainKey::ClusterNode(node), depth, world.now_ms);
     }
 }
 
@@ -99,30 +99,29 @@ fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iter
     (0..CLUSTER_NODE_COUNT).filter(move |node| held & (1 << node) != 0 && own != Some(*node))
 }
 
-pub(crate) fn seeds_a_hint(input: &EngineInput<'_>) -> bool {
+pub(super) fn seeds_a_hint(input: &EngineInput<'_>) -> bool {
     matches!(input, EngineInput::ClusterCommandSeen { source: ClusterSourceClass::Rules, .. })
 }
 
-pub(crate) fn seed_from_hint(vol: &mut Volatile, world: &WorldSnapshot, input: &EngineInput<'_>) -> bool {
+pub(super) fn seed(chain: &mut Chain, world: &WorldSnapshot, input: &EngineInput<'_>) {
     let EngineInput::ClusterCommandSeen { node, outgoing, source: ClusterSourceClass::Rules, depth, target } = input
     else {
-        return false;
+        return;
     };
     let depth = u32::from(*depth).min(MAX_CHAIN_DEPTH + 1);
     for key in hint_keys(world, target) {
-        vol.record_chain(key, depth, world.now_ms);
+        chain.link(key, depth, world.now_ms);
     }
     if *outgoing {
         for held in holding_nodes(world, target) {
-            vol.record_chain(ChainKey::ClusterNode(held), depth, world.now_ms);
+            chain.link(ChainKey::ClusterNode(held), depth, world.now_ms);
         }
     } else {
-        vol.record_chain(ChainKey::ClusterNode(*node), depth, world.now_ms);
+        chain.link(ChainKey::ClusterNode(*node), depth, world.now_ms);
     }
-    true
 }
 
-pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<ChainKey> {
+pub(super) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<ChainKey> {
     match input {
         EngineInput::ClusterLampChanged { node, adapter_id, lamp, .. } => {
             vec![ChainKey::ClusterLamp(*node, *adapter_id, *lamp), ChainKey::ClusterNode(*node)]
@@ -130,7 +129,7 @@ pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
         EngineInput::ClusterChannelChanged { channel, .. } | EngineInput::LinkedGroupChanged { channel, .. } => {
             let mut keys = vec![ChainKey::ClusterChannel(*channel)];
             for part in own_parts(world, ClusterRecordKind::Channel, *channel) {
-                keys.extend(group_chain_keys(world, part.adapter, u16::from(part.local)));
+                keys.extend(group_keys(world, part.adapter, u16::from(part.local)));
             }
             keys.extend(holding_nodes(world, &ClusterHintTarget::Channel(*channel)).map(ChainKey::ClusterNode));
             keys

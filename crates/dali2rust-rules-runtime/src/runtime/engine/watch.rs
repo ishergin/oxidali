@@ -1,4 +1,4 @@
-use dali2rust_rules_model::{ReadScope, RuleSet, Trigger};
+use dali2rust_rules_model::{ReadScope, Rule, Trigger};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClusterWatch {
@@ -15,9 +15,9 @@ fn add<T: PartialEq>(list: &mut Vec<T>, key: T) {
 
 impl ClusterWatch {
     #[must_use]
-    pub fn of(rules: Option<&RuleSet>) -> ClusterWatch {
+    pub fn of(rules: &[Rule]) -> ClusterWatch {
         let mut watch = ClusterWatch::default();
-        let triggers = rules.iter().flat_map(|set| set.rules.iter()).flat_map(|rule| rule.triggers.iter());
+        let triggers = rules.iter().flat_map(|rule| rule.triggers.iter());
         for trigger in triggers {
             watch.note(trigger);
         }
