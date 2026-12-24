@@ -1,6 +1,9 @@
 use dali2rust_contracts::msg::{ClusterLightVerb, ColorMode, ColorValue, LevelTransition, LightSetpoint, PowerState};
+use dali2rust_domain::dali::devices::dt8_color::COLOUR_VALUE_MASK;
 
 use crate::runtime::engine::{LampState, LightVerb};
+
+const COORDINATE_ONE: u32 = 10_000;
 
 pub(super) fn setpoint_of(verb: &LightVerb, current: Option<&LampState>) -> Option<LightSetpoint> {
     let powered = |power| LightSetpoint { power, ..LightSetpoint::default() };
@@ -54,8 +57,8 @@ fn colour_of(
         }
         LightVerb::Xy { x_1e4, y_1e4 } => ColorValue {
             mode: ColorMode::Xy,
-            x: *x_1e4,
-            y: *y_1e4,
+            x: coordinate_of(*x_1e4),
+            y: coordinate_of(*y_1e4),
             ..cct(0)
         },
         LightVerb::Rgb { r, g, b } => {
@@ -63,6 +66,11 @@ fn colour_of(
         }
         _ => return None,
     })
+}
+
+fn coordinate_of(ten_thousandths: u16) -> u16 {
+    let scaled = u32::from(ten_thousandths) * u32::from(COLOUR_VALUE_MASK) / COORDINATE_ONE;
+    u16::try_from(scaled).unwrap_or(COLOUR_VALUE_MASK).min(COLOUR_VALUE_MASK - 1)
 }
 
 fn cct(kelvin: u16) -> ColorValue {

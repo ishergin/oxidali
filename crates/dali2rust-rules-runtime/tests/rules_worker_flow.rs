@@ -1849,7 +1849,11 @@ fn every_light_argument_reaches_the_setpoint() {
     let sp = landing_setpoint("xy", "lamp(0).xy(0.3128, 0.3290)");
     let color = sp.color.expect("an xy verb states a colour");
     assert_eq!(color.mode, ColorMode::Xy);
-    assert_eq!((color.x, color.y), (3128, 3290));
+    assert_eq!((color.x, color.y), (20_499, 21_561), "in the units of the wire, as REST states them");
+
+    let sp = landing_setpoint("xy-ends", "lamp(0).xy(1, 0)");
+    let color = sp.color.expect("an xy verb states a colour");
+    assert_eq!((color.x, color.y), (65_534, 0), "a whole one is not the MASK of IEC 62386-209");
 }
 
 #[test]
