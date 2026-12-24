@@ -590,32 +590,48 @@ fn controller_send_command_observed_marks_contended_query_answer() {
 }
 
 #[test]
-fn controller_send_command_observed_aggregates_contended_extended_prelude() {
+fn a_frame_heard_behind_enable_device_type_has_the_pair_repeated() {
     let mock = MockDaliTransport::new();
-    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame().raw();
-    let query = DaliCommand::Extended {
+    let command = DaliCommand::Extended {
         address: DaliAddress::short(0).unwrap(),
         command: ExtendedCommand::Dt8(Dt8Command::QueryColourStatus),
-    }
-    .to_forward_frame()
-    .raw();
+    };
+    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame().raw();
+    let query = command.to_forward_frame().raw();
     mock.expect_forward_frame_with_backward_contended(enable, None);
+    mock.expect_forward_frame_with_backward(query, Some(0x55));
+    mock.expect_forward_frame_with_backward(enable, None);
     mock.expect_forward_frame_with_backward(query, Some(0x00));
     let transport = Arc::new(Mutex::new(mock));
 
     let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
-    let (response, contended) = controller
-        .send_command_observed(&DaliCommand::Extended {
-            address: DaliAddress::short(0).unwrap(),
-            command: ExtendedCommand::Dt8(Dt8Command::QueryColourStatus),
-        })
-        .unwrap();
+    let (response, _) = controller.send_command_observed(&command).unwrap();
 
-    assert_eq!(response, DaliResponse::Answer(0x00));
-    assert!(contended);
+    assert_eq!(response, DaliResponse::Answer(0x00), "not what another device type may have said");
     let guard = transport.lock().unwrap();
-    assert_eq!(guard.sent_frames(), vec![enable, query]);
+    assert_eq!(guard.sent_frames(), vec![enable, query, enable, query]);
     assert_eq!(guard.scripted_exchanges_remaining(), 0);
+}
+
+#[test]
+fn a_frame_heard_inside_a_unit_has_the_whole_unit_repeated() {
+    let mock = MockDaliTransport::new();
+    let (dtr0, store) = (ForwardFrame(0xA310), ForwardFrame(0x292B));
+    mock.expect_forward_frame_with_backward_contended(dtr0.raw(), None);
+    for frame in [store, dtr0, store] {
+        mock.expect_forward_frame_with_backward(frame.raw(), None);
+    }
+    let transport = Arc::new(Mutex::new(mock));
+
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    let done = controller.unit(|c| {
+        c.send_raw(dtr0, false)?;
+        c.send_raw(store, false)
+    });
+
+    assert_eq!(done, Ok(DaliResponse::NoAnswer));
+    let guard = transport.lock().unwrap();
+    assert_eq!(guard.sent_frames(), [dtr0, store, dtr0, store].map(|frame| frame.raw()));
 }
 
 #[test]

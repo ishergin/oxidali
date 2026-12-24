@@ -119,6 +119,7 @@ pub struct WireSession<H: SessionHost> {
     host: H,
     foreign_activity: AtomicU32,
     exchange_floor: AtomicU32,
+    own_frame_sent: AtomicBool,
     last_tx_settle_ticks: AtomicU32,
     last_tx_sniff_seq: AtomicU32,
     captures_between_last_two_tx: AtomicU32,
@@ -181,6 +182,7 @@ impl<H: SessionHost> WireSession<H> {
             host,
             foreign_activity: AtomicU32::new(0),
             exchange_floor: AtomicU32::new(0),
+            own_frame_sent: AtomicBool::new(false),
             last_tx_settle_ticks: AtomicU32::new(TX_SETTLE_UNMEASURED),
             last_tx_sniff_seq: AtomicU32::new(0),
             captures_between_last_two_tx: AtomicU32::new(0),
@@ -281,7 +283,7 @@ impl<H: SessionHost> WireSession<H> {
     }
 
     fn prepare_session_exchange(&self) -> Result<ExchangeId, SessionFault> {
-        self.exchange_floor.store(self.isr.latest_capture(), Ordering::Release);
+        self.own_frame_sent.store(false, Ordering::Release);
         let pending = self.cancel_unacknowledged.load(Ordering::Acquire);
         if pending != 0 {
             let cancelled = ExchangeId(pending);
@@ -402,6 +404,8 @@ impl<H: SessionHost> WireSession<H> {
 
     fn record_sent_frame(&self, pre_idle_ticks: u16, sniff_seq: u32) {
         self.record_tx_settle(pre_idle_ticks);
+        self.exchange_floor.store(sniff_seq, Ordering::Relaxed);
+        self.own_frame_sent.store(true, Ordering::Release);
         let previous = self.last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel);
         self.captures_between_last_two_tx
             .store(sniff_seq.wrapping_sub(previous), Ordering::Release);

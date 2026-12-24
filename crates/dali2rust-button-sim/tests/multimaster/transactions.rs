@@ -1,6 +1,7 @@
 use dali2rust_button_record::{Step, Target, MAX_STEPS};
 use dali2rust_button_sim::line::{Meant, Speaker};
 use dali2rust_domain::dali::ses::TransactionPriority;
+use dali2rust_domain::dali::DaliApplicationController;
 
 use crate::rig::*;
 
@@ -12,6 +13,7 @@ const TEMPERATURE: Meant = (0x29E7, 16);
 const ACTIVATE: Meant = (0x29E2, 16);
 const STAGED: [Meant; 6] = [DTR0, DTR1, ENABLE_DT8, TEMPERATURE, ENABLE_DT8, ACTIVATE];
 const OTHERS_DTR0: Meant = (0xA3FF, 16);
+const STORE: Meant = (0x292B, 16);
 const IN_THE_SETTLE_US: u64 = 6_000;
 
 fn staging_controller(seed: u32) -> (Rig, usize) {
@@ -132,4 +134,37 @@ fn the_longest_action_of_a_button_is_cut_into_transactions_that_leave_the_line_i
         let lasted = frames[frames.len() - 1].end - frames[0].start;
         assert!(lasted <= LONGEST_US, "{lasted} us\n{}", rig.trace(from));
     }
+}
+
+fn a_unit_stalled_for(stall: u64, seed: u32) -> Vec<Meant> {
+    let mut rig = Rig::default();
+    let (master, foreign) = (rig.add_master(3), rig.bus.add_foreign(seed));
+    rig.bus.run_for(100 * MILLISECOND);
+    let (now, berth, mut stalls) = (rig.bus.now, rig.bus.masters[master].berth(), Some(stall));
+    rig.bus.masters[master].start(now, move |c| {
+        let done = c.unit(|c| {
+            send(c, DTR0, false)?;
+            stalls.take().into_iter().for_each(|stall| berth.sleep_until(berth.now() + stall));
+            send(c, STORE, false)
+        });
+        assert_eq!(done, Ok(()));
+    });
+    rig.wait_for(DTR0, SECOND);
+    rig.ask(foreign, 2, &[OTHERS_DTR0]);
+    rig.finish(SECOND);
+    rig.frames()
+}
+
+#[test]
+fn a_task_that_stalls_inside_a_unit_notices_who_took_the_line_and_repeats_the_unit() {
+    const STALL_STEP_US: u64 = 1_700;
+    let mut overtaken = 0;
+    for step in 1..=40 {
+        let stall = u64::from(step) * STALL_STEP_US;
+        let frames = a_unit_stalled_for(stall, step);
+        overtaken += u32::from(frames.last() != Some(&OTHERS_DTR0));
+        let last = frames.iter().rposition(|&frame| frame == STORE).expect("the unit ends with its command");
+        assert_eq!(frames[last - 1], DTR0, "a stall of {stall} us: {frames:x?}");
+    }
+    assert!(overtaken > 0, "no stall let the other master in");
 }

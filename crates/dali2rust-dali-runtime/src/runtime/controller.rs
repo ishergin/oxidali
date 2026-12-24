@@ -87,6 +87,7 @@ struct TransactionState {
     first_frame_sent: bool,
     shielded_across_release: bool,
     exempt: bool,
+    closes_pair: bool,
     first_frame_at_ms: u64,
     last_frame_at_ms: u64,
 }
@@ -426,7 +427,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     fn try_long_pair_once(&mut self, half: WireFrame, expects_backward: bool) -> Result<TransferOutcome, FrameError> {
         self.exchange_with_attempts(half, false, 1)?;
-        let second = self.exchange_with_attempts(half, expects_backward, 1)?.outcome;
+        let second = self.exchange_second_half(half, expects_backward)?.outcome;
         let answered = matches!(second, TransferOutcome::Answer(_) | TransferOutcome::CorruptedInWindow);
         if !(expects_backward && answered) {
             self.judge_send_twice_pair(half)?;
@@ -447,10 +448,14 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         let (mut backward, observed) = self.exchange_once(frame, expects_backward)?;
         contended |= observed;
+        // IEC 62386-102 §9.18
+        if enable.is_some() && self.somebody_came_between() {
+            return Err(FrameError::BusBusy);
+        }
         if repeats {
-            let (repeat_backward, observed) = self.exchange_once(frame, expects_backward)?;
-            backward = repeat_backward;
-            contended |= observed;
+            let repeat = self.exchange_second_half(WireFrame::Forward16(frame), expects_backward)?;
+            backward = response_from_outcome(repeat.outcome);
+            contended |= repeat.contended;
             self.judge_send_twice_pair(WireFrame::Forward16(frame))?;
         }
         Ok((backward, contended))

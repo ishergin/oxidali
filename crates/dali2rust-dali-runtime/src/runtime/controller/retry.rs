@@ -29,12 +29,14 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let mut attempt = 0;
         let asked_ms = self.clock.monotonic_ms();
         while attempt < attempts {
+            let under_way = self.unit_under_way();
             let exchange = self.try_once(frame, expects_backward)?;
             contended |= exchange.contended;
             if self.waits_for_the_line(exchange.outcome, asked_ms) {
                 continue;
             }
             self.tap_exchange(frame, exchange.outcome, attempt);
+            self.cut_into(under_way, exchange.outcome)?;
             if let Some(result) =
                 self.resolve_exchange_outcome(exchange, expects_backward, attempt, attempts, frame)?
             {

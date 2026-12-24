@@ -177,7 +177,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
             .last_tx_settle_ticks()
     }
 
-    pub(super) fn captures_between_last_two_tx(&self) -> Option<u32> {
+    pub(super) fn somebody_came_between(&self) -> bool {
+        self.captures_between_last_two_tx().is_some_and(|captures| captures > 0)
+    }
+
+    fn captures_between_last_two_tx(&self) -> Option<u32> {
         self.transport
             .lock()
             .expect("DaliController: transport mutex poisoned (previous panic in transport code)")

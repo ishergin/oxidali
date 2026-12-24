@@ -110,3 +110,20 @@ fn our_answers_keep_their_window_while_other_masters_fill_the_line() {
         assert!(ANSWER_SETTLE_US.contains(&two[1].idle_before), "{} us", two[1].idle_before);
     }
 }
+
+#[test]
+fn a_question_that_only_waited_behind_another_masters_frame_is_asked_once() {
+    const NOBODY: Meant = (0x5190, 16);
+    const TAKEN: Meant = (0xA3FF, 16);
+    const STEP_US: u64 = 370;
+    for step in 1..=60 {
+        let mut rig = Rig::default();
+        let (master, foreign) = (rig.add_master(step as u32), rig.bus.add_foreign(77));
+        rig.bus.run_for(100 * MILLISECOND);
+        rig.ask(foreign, 2, &[TAKEN]);
+        rig.bus.run_for(step * STEP_US);
+        rig.give(master, question(TransactionPriority::PeriodicQuery, NOBODY));
+        rig.finish(SECOND);
+        assert_eq!(rig.frames(), [TAKEN, NOBODY], "{} us after the other master began", step * STEP_US);
+    }
+}

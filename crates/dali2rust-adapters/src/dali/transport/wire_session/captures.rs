@@ -207,6 +207,16 @@ impl<H: SessionHost> WireSession<H> {
         self.push_observed_raw_frame([b, 0, 0, 0], ObservedRawFrameKind::Backward8, observed_at_mono_ms);
     }
 
+    fn note_if_heard_after_our_frame(&self, ev: &RxCompletedEvent, frame: SniffedFrame) {
+        if !self.own_frame_sent.load(Ordering::Acquire) {
+            return;
+        }
+        let floor = self.exchange_floor.load(Ordering::Relaxed);
+        if sniffed_is_new_foreign_activity(ev, frame, floor) {
+            self.note_foreign_activity();
+        }
+    }
+
     fn dispatch_sniffed_capture(
         &self,
         ev: &RxCompletedEvent,
@@ -214,10 +224,7 @@ impl<H: SessionHost> WireSession<H> {
         observed_at_mono_ms: u32,
         diagnostics: &mut SnifferDiagnostics,
     ) {
-        let floor = self.exchange_floor.load(Ordering::Acquire);
-        if sniffed_is_new_foreign_activity(ev, decoded.frame, floor) {
-            self.note_foreign_activity();
-        }
+        self.note_if_heard_after_our_frame(ev, decoded.frame);
         match decoded.frame {
             SniffedFrame::Forward16(v) => {
                 log_sniffed_forward16(v, decoded.phase_ticks);

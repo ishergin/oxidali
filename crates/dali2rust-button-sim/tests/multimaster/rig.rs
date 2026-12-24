@@ -56,7 +56,7 @@ pub fn question(class: TransactionPriority, frame: Meant) -> Order {
     Order { class, frames: vec![frame], asks: true }
 }
 
-fn send(c: &mut Controller, (data, bits): Meant, asks: bool) -> Result<(), String> {
+pub fn send(c: &mut Controller, (data, bits): Meant, asks: bool) -> Result<(), String> {
     let bytes = data.to_be_bytes();
     match bits {
         16 => c.send_raw_observed(ForwardFrame(data as u16), asks).map(drop).map_err(told),
@@ -211,13 +211,30 @@ impl Rig {
     }
 
     pub fn forward(&self) -> Vec<&Heard> {
-        let is_forward = |heard: &&Heard| heard.frame.is_some_and(|(_, bits)| bits != BACKWARD_BITS);
+        let is_forward = |heard: &&Heard| {
+            heard.frame.is_some_and(|(_, bits)| bits != BACKWARD_BITS) || self.overlaid(heard).is_some()
+        };
         self.bus.heard.iter().filter(is_forward).collect()
+    }
+
+    // iec62386-conformance-gaps.md §1.9
+    pub fn overlaid(&self, heard: &Heard) -> Option<Meant> {
+        if heard.frame.is_some() || heard.speakers.len() < 2 {
+            return None;
+        }
+        let meant = |speaker: &Speaker| match speaker {
+            Speaker::Master(index) => self.bus.masters[*index].meant_at(heard.start),
+            _ => None,
+        };
+        let first = meant(&heard.speakers[0])?;
+        heard.speakers.iter().all(|speaker| meant(speaker) == Some(first)).then_some(first)
     }
 
     pub fn runs(&self, speaker: Speaker, frames: &[Meant]) -> Vec<Vec<&Heard>> {
         let is_whole = |run: &&[&Heard]| {
-            run.iter().zip(frames).all(|(heard, &frame)| heard.frame == Some(frame) && heard.speakers.contains(&speaker))
+            run.iter().zip(frames).all(|(heard, &frame)| {
+                heard.speakers.contains(&speaker) && (heard.frame == Some(frame) || self.overlaid(heard) == Some(frame))
+            })
         };
         self.forward().windows(frames.len()).filter(is_whole).map(<[_]>::to_vec).collect()
     }
