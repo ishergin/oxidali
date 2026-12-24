@@ -28,6 +28,34 @@ pub(crate) struct TakenImport {
     pub(crate) over: Vec<(SliceKey, Option<StoredVersion>)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyRefusal {
+    Unreadable,
+    DevicesDiffer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedCopy {
+    pub key: SliceKey,
+    pub version: StoredVersion,
+    pub why: CopyRefusal,
+}
+
+#[derive(Default)]
+pub(crate) struct RefusedCopies(Mutex<Vec<RefusedCopy>>);
+
+impl RefusedCopies {
+    fn lock(&self) -> MutexGuard<'_, Vec<RefusedCopy>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn judged(&self, staged: &[SliceKey], refused: Vec<RefusedCopy>) {
+        let mut held = self.lock();
+        held.retain(|copy| !staged.contains(&copy.key));
+        held.extend(refused);
+    }
+}
+
 struct PendingImport {
     workflow: u64,
     import: TakenImport,
@@ -71,6 +99,14 @@ impl RegistryStore {
             staged_at: Instant::now(),
         });
         Ok(())
+    }
+
+    pub fn refused_copies(&self) -> Vec<RefusedCopy> {
+        self.refused_copies.lock().clone()
+    }
+
+    pub fn keep_refused_copies(&self, offered: impl Fn(&RefusedCopy) -> bool) {
+        self.refused_copies.lock().retain(offered);
     }
 
     pub fn discard_import(&self, workflow: u64) {

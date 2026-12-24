@@ -738,9 +738,9 @@ struct ReadModelArgs {
 
 fn redundancy_bridge(args: &ReadModelArgs) -> http_bridges::RedundancyBridge {
     http_bridges::RedundancyBridge::new(
+        Arc::clone(&args.store),
         Arc::clone(&args.redundancy_settings),
         Arc::clone(&args.dali_settings),
-        Arc::clone(&args.store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
         args.counters.clone(),
         Arc::clone(&args.transitions),
         Arc::clone(&args.persisted),

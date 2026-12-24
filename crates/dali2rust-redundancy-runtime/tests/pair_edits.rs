@@ -1,19 +1,27 @@
 mod support;
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
+use std::time::Duration;
 
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
-use dali2rust_platform::slice_store::{SliceKey, SliceStore};
-use dali2rust_redundancy_runtime::{run_pass, take_what_the_peer_changed, PassOutcome, Telling, BASES_PER_EDIT};
-use dali2rust_redundancy_runtime::{QUICK_TELLS, REPLICATION_INTERVAL_MS, TELL_INTERVAL_MS};
+use dali2rust_bus::{BusConfig, BusHost, BusId};
+use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
+use dali2rust_redundancy_runtime::{run_pass, take_what_the_peer_changed, PassOutcome, ReplicationSink, Telling, BASES_PER_EDIT};
+use dali2rust_redundancy_runtime::{
+    OwnWritesPort, PersistedConfigMark, WakeOnPersistSliceStore, QUICK_TELLS, REFUSAL_STRIKES,
+    REPLICATION_INTERVAL_MS, TELL_INTERVAL_MS,
+};
 use dali2rust_test_support::write_slice;
+use dali2rust_views::http::redundancy_state::RefusalReason;
 use support::{join, part, Board};
 
 const NAME: SliceKey = SliceKey::PollerSettings;
 const OTHER: SliceKey = SliceKey::Policies;
 const TEXT: SliceKey = SliceKey::Rules { bank: 0 };
 const REST: SliceKey = SliceKey::Rules { bank: 1 };
+const PANEL: SliceKey = SliceKey::InputDevices { bank: 0 };
+const PANELS: SliceKey = SliceKey::InputDevices { bank: 1 };
 
 struct Pair {
     primary: Arc<Board>,
@@ -24,7 +32,7 @@ impl Pair {
     fn in_step() -> Self {
         let primary = Board::boot(false, true, Arc::new(InMemorySliceStore::new()));
         let standby = Board::boot(true, false, Arc::new(InMemorySliceStore::new()));
-        for key in [NAME, OTHER, TEXT, REST] {
+        for key in [NAME, OTHER, TEXT, REST, PANEL, PANELS] {
             primary.writes(key, "old");
         }
         join(&primary, &standby);
@@ -462,7 +470,8 @@ fn the_first_version_a_change_was_made_on_outlives_many_that_were_served() {
         reader.note_served(&NAME.label(), text.as_bytes());
     }
     pair.standby.writes(NAME, "Hall");
-    assert!(reader.base_of(&NAME.label()).unwrap().len() <= BASES_PER_EDIT);
+    let base = reader.manifest_row(NAME.label(), (None, 0)).base.expect("a change");
+    assert!(base.len() <= BASES_PER_EDIT);
     pair.primary_returns();
     pair.meet();
     pair.settle();
@@ -502,4 +511,217 @@ fn the_peer_is_told_quickly_at_first_and_then_at_each_period_and_never_given_up(
         at += if told < QUICK_TELLS { TELL_INTERVAL_MS } else { period };
     }
     assert!(!pair.standby.mark.edits.is_empty());
+}
+
+#[test]
+fn a_change_made_after_a_restart_over_an_observation_of_the_lead_still_descends_from_the_primarys_version() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.observes(NAME, "seen on the wire");
+    pair.standby_restarts(true);
+    pair.standby.writes(NAME, "Hall");
+    pair.primary_returns();
+    pair.meet();
+    pair.settle();
+    assert_eq!(pair.both(NAME), ("Hall".into(), "Hall".into()));
+    assert_eq!(pair.standby.conflicts().0, 0);
+}
+
+#[test]
+fn a_family_with_one_part_changed_and_one_observed_is_taken_after_a_restart_too() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.writes(PANEL, "Hall");
+    pair.standby.observes(PANELS, "seen on the wire");
+    pair.standby_restarts(true);
+    pair.primary_returns();
+    pair.meet();
+    take_what_the_peer_changed(&pair.primary.deps);
+    assert_eq!(pair.primary.held(PANEL).as_deref(), Some("Hall"), "the primary takes the family");
+    pair.settle();
+    assert_eq!(pair.both(PANEL), ("Hall".into(), "Hall".into()));
+    assert_eq!(pair.standby.conflicts().0, 0);
+}
+
+#[test]
+fn an_observation_of_the_lead_is_written_down_once_however_often_it_is_repeated() {
+    let pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.observes(NAME, "seen once");
+    let written = pair.standby.flash.load(SliceKey::PairEdits).expect("written down");
+    for seen in ["seen twice", "seen again"] {
+        pair.standby.observes(NAME, seen);
+        assert_eq!(pair.standby.flash.load(SliceKey::PairEdits).expect("held"), written, "{seen}");
+    }
+}
+
+#[test]
+fn what_was_written_down_of_an_observation_goes_when_the_primarys_copy_lands() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.observes(NAME, "seen on the wire");
+    pair.primary_returns();
+    pair.primary.writes(NAME, "Kitchen");
+    pair.meet();
+    pair.settle();
+    pair.standby_restarts(true);
+    pair.standby.writes(NAME, "Hall");
+    pair.primary.writes(NAME, "old");
+    join(&pair.primary, &pair.standby);
+    pair.standby.leads(false);
+    pair.settle();
+    assert_eq!(pair.both(NAME), ("old".into(), "old".into()), "the change was made on Kitchen, not on old");
+    assert_eq!(pair.standby.conflicts(), (1, vec![NAME.label()]));
+}
+
+#[test]
+fn a_part_the_primary_only_observed_does_not_cost_the_change_whichever_side_looks_first() {
+    for standby_first in [true, false] {
+        let mut pair = Pair::in_step();
+        pair.primary_dies();
+        pair.standby.writes(PANEL, "Hall");
+        pair.primary_returns();
+        pair.primary.observes(PANELS, "seen on the wire");
+        pair.meet();
+        if standby_first {
+            run_pass(&pair.standby.deps);
+        }
+        assert_eq!(pair.standby.mark.edits.pending(), [PANEL.label()], "standby first: {standby_first}");
+        pair.settle();
+        assert_eq!(pair.both(PANEL), ("Hall".into(), "Hall".into()), "standby first: {standby_first}");
+        assert_eq!(pair.standby.conflicts().0, 0);
+    }
+}
+
+#[test]
+fn many_observations_of_the_primary_do_not_forget_the_version_the_standby_took() {
+    let pair = Pair::in_step();
+    pair.primary.observes(NAME, "seen 0");
+    pair.primary.observes(NAME, "seen 1");
+    run_pass(&pair.standby.deps);
+    assert_eq!(pair.standby.held(NAME).as_deref(), Some("seen 1"));
+    pair.standby.leads(true);
+    pair.standby.writes(NAME, "Hall");
+    for seen in 0..BASES_PER_EDIT * 2 {
+        pair.primary.observes(NAME, &format!("seen later {seen}"));
+    }
+    pair.standby.leads(false);
+    pair.settle();
+    assert_eq!(pair.both(NAME), ("Hall".into(), "Hall".into()));
+    assert_eq!(pair.standby.conflicts().0, 0);
+}
+
+fn a_change_the_primary_refuses(why: RefusalReason) -> Pair {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.writes(NAME, "Hall");
+    pair.primary_returns();
+    *pair.primary.sink.refuses.lock().unwrap() = Some((NAME, why));
+    pair.meet();
+    take_what_the_peer_changed(&pair.primary.deps);
+    run_pass(&pair.standby.deps);
+    pair
+}
+
+#[test]
+fn a_change_the_primary_refuses_is_kept_and_the_reason_is_named() {
+    for (why, named) in [(RefusalReason::Unreadable, "peer_cannot_read"), (RefusalReason::DevicesDiffer, "peer_devices_differ")] {
+        let pair = a_change_the_primary_refuses(why);
+        assert_eq!(pair.both(NAME), ("old".into(), "Hall".into()));
+        assert_eq!(pair.standby.not_taken(), Some(named));
+        pair.standby.writes(NAME, "Hall again");
+        run_pass(&pair.standby.deps);
+        assert_eq!(pair.standby.not_taken(), Some("waiting"), "the primary has not seen this one");
+    }
+}
+
+#[test]
+fn a_change_that_waits_for_a_device_is_offered_every_time_and_taken_once_it_fits() {
+    let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
+    for _ in 0..REFUSAL_STRIKES * 2 {
+        take_what_the_peer_changed(&pair.primary.deps);
+    }
+    *pair.primary.sink.refuses.lock().unwrap() = None;
+    take_what_the_peer_changed(&pair.primary.deps);
+    assert_eq!(pair.primary.held(NAME).as_deref(), Some("Hall"));
+    pair.settle();
+    assert_eq!(pair.standby.not_taken(), None);
+}
+
+#[test]
+fn a_copy_the_primary_cannot_read_is_not_fetched_at_every_tell() {
+    let pair = a_change_the_primary_refuses(RefusalReason::Unreadable);
+    for _ in 0..REFUSAL_STRIKES {
+        take_what_the_peer_changed(&pair.primary.deps);
+    }
+    *pair.primary.sink.refuses.lock().unwrap() = None;
+    take_what_the_peer_changed(&pair.primary.deps);
+    assert_eq!(pair.primary.held(NAME).as_deref(), Some("old"), "the same bytes stay unreadable for a while");
+}
+
+#[test]
+fn a_refusal_is_forgotten_with_the_offer_it_answered() {
+    let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
+    run_pass(&pair.primary.deps);
+    assert_eq!(pair.primary.sink.refused().len(), 1, "still offered");
+    pair.primary.writes(NAME, "Kitchen");
+    pair.settle();
+    run_pass(&pair.primary.deps);
+    assert_eq!(pair.both(NAME), ("Kitchen".into(), "Kitchen".into()));
+    assert_eq!(pair.primary.sink.refused(), []);
+}
+
+struct SlowFlash {
+    inner: InMemorySliceStore,
+    writing: Barrier,
+    written: Barrier,
+}
+
+impl SliceStore for SlowFlash {
+    fn load(&self, key: SliceKey) -> Result<Vec<u8>, StoreError> {
+        self.inner.load(key)
+    }
+
+    fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {
+        if key == SliceKey::PairEdits {
+            self.writing.wait();
+            self.written.wait();
+        }
+        self.inner.begin_write(key)
+    }
+}
+
+#[test]
+fn whoever_asks_about_the_changes_does_not_wait_for_the_flash() {
+    let flash =
+        Arc::new(SlowFlash { inner: InMemorySliceStore::new(), writing: Barrier::new(2), written: Barrier::new(2) });
+    let mark = Arc::new(PersistedConfigMark::over(Arc::clone(&flash) as Arc<dyn SliceStore>));
+    mark.edits.follow(Arc::new(LeadingStandby));
+    let (_host, publisher, _reloads) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(4, &[]));
+    let inner = Arc::clone(&flash) as Arc<dyn SliceStore>;
+    let store = WakeOnPersistSliceStore::new(inner, vec![NAME], Arc::clone(&mark), publisher, BusId(1));
+    let writer = std::thread::spawn(move || write_slice(&store, NAME, b"Hall"));
+    flash.writing.wait();
+    let (asked, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || asked.send(mark.edits.pending()));
+    let pending = answered.recv_timeout(Duration::from_secs(2));
+    flash.written.wait();
+    writer.join().expect("written");
+    assert_eq!(pending.expect("answered while the flash was busy"), [NAME.label()]);
+}
+
+struct LeadingStandby;
+
+impl OwnWritesPort for LeadingStandby {
+    fn stands_by(&self) -> bool {
+        true
+    }
+
+    fn writes_in_the_lead(&self) -> bool {
+        true
+    }
+
+    fn a_user_changed(&self, _key: SliceKey) -> bool {
+        true
+    }
 }

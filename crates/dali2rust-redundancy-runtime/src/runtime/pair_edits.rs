@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use dali2rust_domain::registry::RedundancySettingsView;
 use dali2rust_platform::flash_gate;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
-use dali2rust_views::http::config_transfer::SliceVersion;
+use dali2rust_views::http::config_transfer::{SliceManifestEntry, SliceVersion};
 use dali2rust_views::http::redundancy_state::not_taken;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,7 @@ struct StoredEdits {
 #[derive(Debug, Serialize, Deserialize)]
 struct StoredEdit {
     name: String,
+    edited: bool,
     base: Vec<SliceVersion>,
 }
 
@@ -38,7 +39,9 @@ struct StoredEdit {
 struct Row {
     base: Vec<SliceVersion>,
     edited: bool,
+    lasting: bool,
     served: Vec<SliceVersion>,
+    last_served: Option<SliceVersion>,
     survived_a_restart: bool,
 }
 
@@ -48,10 +51,34 @@ impl Row {
             return false;
         }
         if self.base.len() >= BASES_PER_EDIT {
-            self.base.remove(1);
+            let the_peer_may_hold = |at: &usize| self.base.get(*at).copied() == self.last_served;
+            let least_needed = (1..self.base.len()).find(|at| !the_peer_may_hold(at)).unwrap_or(1);
+            self.base.remove(least_needed);
         }
         self.base.push(version);
         true
+    }
+
+    fn written_over(&mut self, held: Option<SliceVersion>, edit: bool, in_the_lead: bool) -> bool {
+        if !self.edited {
+            let _known = held.map(|held| self.descend_from(held));
+        }
+        let changed = edit || self.edited;
+        let descended = changed && self.edit_over(held);
+        let starts_to_last = !self.lasting && (changed || in_the_lead);
+        self.lasting |= starts_to_last;
+        descended || starts_to_last
+    }
+
+    fn note_served(&mut self, version: SliceVersion) {
+        self.last_served = Some(version);
+        if self.descends_from(&version) {
+            return;
+        }
+        if self.served.len() >= BASES_PER_EDIT {
+            self.served.remove(0);
+        }
+        self.served.push(version);
     }
 
     fn edit_over(&mut self, held: Option<SliceVersion>) -> bool {
@@ -89,6 +116,7 @@ pub struct PairEdits {
     store: Option<Arc<dyn SliceStore>>,
     writes: OnceLock<Arc<dyn OwnWritesPort>>,
     rows: Mutex<Rows>,
+    saving: Mutex<()>,
     conflicts: AtomicU32,
 }
 
@@ -106,8 +134,22 @@ fn stored_rows(store: &dyn SliceStore) -> BTreeMap<String, Row> {
         log::error!("replication: what this unit changed in the lead cannot be read");
         return BTreeMap::new();
     };
-    let row = |base| Row { base, edited: true, served: Vec::new(), survived_a_restart: true };
-    stored.edits.into_iter().map(|edit| (edit.name, row(edit.base))).collect()
+    let row = |edited, base| Row { base, edited, lasting: true, survived_a_restart: true, ..Row::default() };
+    stored.edits.into_iter().map(|edit| (edit.name, row(edit.edited, edit.base))).collect()
+}
+
+impl Rows {
+    fn lasting(&self) -> StoredEdits {
+        let lasting = self.by_name.iter().filter(|(_, row)| row.lasting);
+        let stored = |(name, row): (&String, &Row)| StoredEdit { name: name.clone(), edited: row.edited, base: row.base.clone() };
+        StoredEdits { version: PAIR_EDITS_SLICE_VERSION, edits: lasting.map(stored).collect() }
+    }
+
+    fn drop_row(&mut self, name: &str) -> Option<Row> {
+        let dropped = self.by_name.remove(name)?;
+        self.unsaved |= dropped.lasting;
+        Some(dropped)
+    }
 }
 
 impl PairEdits {
@@ -125,25 +167,28 @@ impl PairEdits {
         self.rows.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn save(&self, rows: &mut Rows) {
-        let edited = rows.by_name.iter().filter(|(_, row)| row.edited);
-        let edits = edited.map(|(name, row)| StoredEdit { name: name.clone(), base: row.base.clone() }).collect();
-        let stored = StoredEdits { version: PAIR_EDITS_SLICE_VERSION, edits };
+    fn save(&self) {
+        let _one_at_a_time = self.saving.lock().unwrap_or_else(PoisonError::into_inner);
+        let stored = {
+            let mut rows = self.rows();
+            rows.unsaved = false;
+            rows.lasting()
+        };
         let written = match self.store.as_ref() {
             Some(_) if flash_gate::firmware_write_open() => Err(StoreError::Deferred),
             Some(store) => write(store.as_ref(), &stored),
             None => Ok(()),
         };
-        rows.unsaved = written.is_err();
         if let Err(e) = written {
+            self.rows().unsaved = true;
             log::warn!("replication: what this unit changed in the lead is not saved: {e}");
         }
     }
 
     pub fn save_what_was_not(&self) {
-        let mut rows = self.rows();
-        if rows.unsaved {
-            self.save(&mut rows);
+        let unsaved = self.rows().unsaved;
+        if unsaved {
+            self.save();
         }
     }
 
@@ -155,18 +200,16 @@ impl PairEdits {
         if held == Some(next) {
             return;
         }
-        let edit = only_a_user_writes(key) || (writes.a_user_changed(key) && writes.writes_in_the_lead());
-        let mut rows = self.rows();
+        let leads = writes.writes_in_the_lead();
+        let edit = only_a_user_writes(key) || (writes.a_user_changed(key) && leads);
         if edit && !writes.stands_by() {
-            rows.by_name.remove(&key.label());
+            self.rows().drop_row(&key.label());
             return;
         }
-        let row = rows.by_name.entry(key.label()).or_default();
-        if !row.edited {
-            let _first = held.map(|held| row.descend_from(held));
-        }
-        if (edit || row.edited) && row.edit_over(held) {
-            self.save(&mut rows);
+        let in_the_lead = leads && writes.stands_by();
+        let moved = self.rows().by_name.entry(key.label()).or_default().written_over(held, edit, in_the_lead);
+        if moved {
+            self.save();
         }
     }
 
@@ -182,7 +225,7 @@ impl PairEdits {
         let mut rows = self.rows();
         let named = rows.landing.iter().position(|landing| landing.name == name);
         let landing = named.map(|at| rows.landing.swap_remove(at));
-        let edited = rows.by_name.remove(name).is_some_and(|row| row.edited);
+        let edited = rows.drop_row(name).is_some_and(|row| row.edited);
         if !edited && !landing.is_some_and(|landing| landing.over_a_change_of_ours) {
             return;
         }
@@ -191,32 +234,24 @@ impl PairEdits {
         if !rows.overruled.iter().any(|known| known == name) {
             rows.overruled.push(name.to_string());
         }
-        self.save(&mut rows);
     }
 
     pub fn note_served(&self, name: &str, bytes: &[u8]) {
         let version = SliceVersion::of(bytes);
         if let Some(row) = self.rows().by_name.get_mut(name) {
-            if !row.descends_from(&version) && row.served.len() < BASES_PER_EDIT {
-                row.served.push(version);
-            }
+            row.note_served(version);
         }
     }
 
     #[must_use]
-    pub fn base_of(&self, name: &str) -> Option<Vec<SliceVersion>> {
+    pub fn manifest_row(&self, name: String, held: (Option<usize>, u32)) -> SliceManifestEntry {
+        let (bytes, crc32) = held;
         let rows = self.rows();
-        let row = rows.by_name.get(name).filter(|row| row.edited)?;
-        Some(row.base.iter().chain(&row.served).copied().collect())
-    }
-
-    pub(crate) fn was_made_on(&self, name: &str, version: &SliceVersion) -> bool {
-        self.rows().by_name.get(name).is_some_and(|row| row.descends_from(version))
-    }
-
-    #[must_use]
-    pub fn observed_over(&self, name: &str) -> Option<Vec<SliceVersion>> {
-        self.rows().by_name.get(name).filter(|row| !row.edited).map(|row| row.base.clone())
+        let row = rows.by_name.get(&name);
+        let base = row.filter(|row| row.edited).map(|row| row.base.iter().chain(&row.served).copied().collect());
+        let observed_over = row.filter(|row| !row.edited).map(|row| row.base.clone());
+        drop(rows);
+        SliceManifestEntry { name, bytes, crc32, base, observed_over }
     }
 
     #[must_use]
@@ -243,12 +278,11 @@ impl PairEdits {
 
     fn forget(&self, settled: impl Fn(&String, &Row) -> bool) {
         let mut rows = self.rows();
-        let edited = |rows: &Rows| rows.by_name.values().filter(|row| row.edited).count();
-        let before = edited(&rows);
-        rows.by_name.retain(|name, row| !settled(name, row));
-        if edited(&rows) != before {
-            self.save(&mut rows);
-        }
+        let gone: Vec<String> =
+            rows.by_name.iter().filter(|(name, row)| settled(name, row)).map(|(name, _)| name.clone()).collect();
+        gone.iter().for_each(|name| drop(rows.drop_row(name)));
+        drop(rows);
+        self.save_what_was_not();
     }
 
     pub(crate) fn held_up_by(&self, reason: Option<&'static str>) {
@@ -297,7 +331,7 @@ mod tests {
     #[test]
     fn a_change_of_every_slice_with_every_base_fits_its_slot() {
         let version = SliceVersion { bytes: LONGEST_SLICE_BYTES, crc32: u32::MAX };
-        let row = |key: SliceKey| StoredEdit { name: key.label(), base: vec![version; BASES_PER_EDIT] };
+        let row = |key: SliceKey| StoredEdit { name: key.label(), edited: true, base: vec![version; BASES_PER_EDIT] };
         let edits = SliceKey::every(ADAPTERS).map(row).collect();
         let stored = StoredEdits { version: PAIR_EDITS_SLICE_VERSION, edits };
         let bytes = postcard::to_allocvec(&stored).expect("encoded").len();
@@ -313,5 +347,26 @@ mod tests {
             assert!(row.edit_over(None));
         }
         assert_eq!(row.base, [0, 3, 4, 5].map(version));
+    }
+
+    #[test]
+    fn a_full_row_gives_up_the_versions_the_peer_was_not_given_first() {
+        let version = |crc32| SliceVersion { bytes: 1, crc32 };
+        let mut row = Row::default();
+        row.descend_from(version(0));
+        row.descend_from(version(1));
+        row.note_served(version(1));
+        for crc in 2..=9 {
+            row.descend_from(version(crc));
+        }
+        assert_eq!(row.base, [0, 1, 8, 9].map(version));
+    }
+
+    #[test]
+    fn the_last_versions_served_are_the_ones_remembered() {
+        let version = |crc32| SliceVersion { bytes: 1, crc32 };
+        let mut row = Row::default();
+        (0..9).for_each(|crc| row.note_served(version(crc)));
+        assert_eq!(row.served, [5, 6, 7, 8].map(version));
     }
 }

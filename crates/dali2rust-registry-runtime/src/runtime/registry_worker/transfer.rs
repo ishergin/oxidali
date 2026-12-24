@@ -140,7 +140,7 @@ fn validate_and_write(
     corr: u64,
 ) -> Result<Written, ImportFailure> {
     let TakenImport { slices, over } = store.take_import(corr).ok_or(NO_STAGE)?;
-    let (staged, refused) = validated(store, persistence, slices)?;
+    let (staged, refused) = validated(store, persistence, slices, corr == CORRELATION_NONE)?;
     if let Some(failure) = unsaved_local_change(store, &staged, adapter_count) {
         return Err(failure);
     }
@@ -157,9 +157,13 @@ fn validated(
     store: &Arc<RegistryStore>,
     persistence: &SlicePersistence,
     staged: Vec<StagedSlice>,
+    from_the_peer: bool,
 ) -> Result<(Vec<StagedSlice>, u32), ImportFailure> {
     let (validating, foreign) = (Arc::clone(store), Arc::clone(&persistence.foreign));
-    let validate = move || validating.keep_decodable(staged, foreign.as_ref());
+    let validate = move || match from_the_peer {
+        true => validating.keep_what_fits(staged, foreign.as_ref()),
+        false => validating.keep_decodable(staged, foreign.as_ref()),
+    };
     let (staged, refused) = import_on_hydration_stack("validate", validate)?;
     if staged.is_empty() {
         return Err(INVALID_SLICE);

@@ -96,7 +96,7 @@ use dali2rust_views::http::{
     VirtualLampBindingApplyWatchBridge, VirtualLampHttpState, VirtualLampHttpStateBridge,
     VirtualLampPatchWatch, VirtualLampPatchWatchBridge,
 };
-use dali2rust_views::http::config_transfer::{ImportRefusal, SliceManifestEntry};
+use dali2rust_views::http::config_transfer::{ImportRefusal, SliceManifestEntry, SliceVersion};
 use dali2rust_bus::BusPublisher;
 use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView, Naming};
 use dali2rust_cluster_runtime::presence::{IgnoredReason, OwnMode, WireOwner, MAX_HEARD_BOARDS};
@@ -107,7 +107,7 @@ use dali2rust_cluster_runtime::{
 use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{
     cluster_node_of, AdapterReadPort, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
-    ClusterRecordReadPort, ClusterSettingsReadPort, ClusterWire, RegistryReadPort,
+    ClusterRecordReadPort, ClusterSettingsReadPort, ClusterWire, ControllersGroupReadPort, RegistryReadPort,
 };
 use dali2rust_operations_runtime::{ApplyOrchestratorCounters, OperationTrackerCounters};
 use dali2rust_platform::clock::Uptime;
@@ -116,7 +116,7 @@ use dali2rust_platform::net::{ipv4_text, node_name, LinkStats, NetworkLink};
 use dali2rust_mqtt_runtime::MqttCounters;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_registry_runtime::{
-    ForeignSliceOwner, ImportStageRefusal, InputDeviceSummary, StagedSlice,
+    CopyRefusal, ForeignSliceOwner, ImportStageRefusal, InputDeviceSummary, RefusedCopy, StagedSlice,
     PersistenceCounters, RegistryApplyWatch, RegistryStore, RegistryWorkerCounters,
 };
 use dali2rust_ws_runtime::WsCounters;
@@ -892,13 +892,7 @@ fn manifest_entries(
     store
         .slice_manifest(slices.as_ref(), transfer.adapter_count)
         .into_iter()
-        .map(|row| SliceManifestEntry {
-            base: edits.base_of(&row.name),
-            observed_over: edits.observed_over(&row.name),
-            name: row.name,
-            bytes: row.bytes,
-            crc32: row.crc32,
-        })
+        .map(|row| edits.manifest_row(row.name, (row.bytes, row.crc32)))
         .collect()
 }
 
@@ -978,7 +972,7 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     }
 
     fn stage(&self, pulled: Vec<dali2rust_redundancy_runtime::PulledSlice>) -> bool {
-        let stored = |over: dali2rust_views::http::config_transfer::SliceVersion| (over.bytes, over.crc32);
+        let stored = |over: SliceVersion| (over.bytes, over.crc32);
         let over = pulled.iter().map(|slice| Some((self.accepted_key(&slice.name)?, slice.over.map(stored)))).collect();
         let staged: Option<Vec<StagedSlice>> =
             pulled.into_iter().map(|slice| self.staged(slice)).collect();
@@ -992,6 +986,29 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     fn discard_staged(&self) {
         self.store.discard_import(dali2rust_contracts::CORRELATION_NONE);
     }
+
+    fn refused(&self) -> Vec<rs::RefusedSliceDto> {
+        refused_copies(&self.store)
+    }
+
+    fn keep_refused_among(&self, offered: &[dali2rust_redundancy_runtime::SliceDigest]) {
+        let named = |copy: &RefusedCopy, row: &dali2rust_redundancy_runtime::SliceDigest| {
+            row.name == copy.key.label() && (row.bytes, row.crc32) == (Some(copy.version.0), copy.version.1)
+        };
+        self.store.keep_refused_copies(|copy| offered.iter().any(|row| named(copy, row)));
+    }
+}
+
+fn refused_copies(store: &RegistryStore) -> Vec<rs::RefusedSliceDto> {
+    let row = |copy: RefusedCopy| rs::RefusedSliceDto {
+        slice: copy.key.label(),
+        version: SliceVersion { bytes: copy.version.0, crc32: copy.version.1 },
+        why: match copy.why {
+            CopyRefusal::Unreadable => rs::RefusalReason::Unreadable,
+            CopyRefusal::DevicesDiffer => rs::RefusalReason::DevicesDiffer,
+        },
+    };
+    store.refused_copies().into_iter().map(row).collect()
 }
 
 pub(crate) struct OwnWritesBridge(pub Arc<RegistryStore>);
@@ -1040,9 +1057,9 @@ impl dali2rust_views::http::role::ControllerRolePort for RoleBridge {
 }
 
 pub(crate) struct RedundancyBridge {
+    store: Arc<RegistryStore>,
     settings: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
     dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
-    controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
     counters: RuntimeCounterHandles,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
     persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
@@ -1077,17 +1094,17 @@ fn role_name(standby: bool) -> &'static str {
 
 impl RedundancyBridge {
     pub(crate) fn new(
+        store: Arc<RegistryStore>,
         settings: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
         dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
-        controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
         counters: RuntimeCounterHandles,
         transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
         persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     ) -> Self {
         Self {
+            store,
             settings,
             dali,
-            controllers,
             counters,
             transitions,
             persisted,
@@ -1133,6 +1150,7 @@ impl RedundancyBridge {
             not_taken: edits.not_taken(view, active),
             conflicts,
             conflict_slices,
+            refused: refused_copies(&self.store),
         }
     }
 }
@@ -1145,7 +1163,7 @@ impl dali2rust_views::http::redundancy_state::RedundancyHttpState for Redundancy
         let inputs = &self.counters.answer_inputs;
         let worker = &self.counters.arbitration_worker;
         let outside = worker.answered_outside_the_group.load(Relaxed);
-        let controllers = self.controllers.controllers_group(super::workers::SNIFFER_REGISTRY_ADAPTER_ID);
+        let controllers = self.store.controllers_group(super::workers::SNIFFER_REGISTRY_ADAPTER_ID);
         rs::RedundancyStateDto {
             now_ms: now,
             controllers_group: controllers.number,

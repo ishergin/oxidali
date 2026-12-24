@@ -50,6 +50,10 @@ impl Buttons {
         self.held.get(&key).map(|button| button.readout)
     }
 
+    pub(crate) fn devices(&self) -> impl Iterator<Item = DeviceKey> + '_ {
+        self.held.keys().copied()
+    }
+
     pub(crate) fn forget(&mut self, key: DeviceKey) -> bool {
         self.held.remove(&key).is_some()
     }

@@ -33,6 +33,7 @@ mod ha_entities;
 pub(crate) mod cluster_records;
 pub(crate) mod cluster_settings;
 pub(crate) mod display_settings;
+mod device_references;
 mod edit_marks;
 mod own_writes;
 pub mod publish;

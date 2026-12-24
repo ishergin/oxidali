@@ -20,6 +20,7 @@ use dali2rust_redundancy_runtime::{
     ReplicationDeps, ReplicationSink, SliceDigest, WakeOnPersistSliceStore, PEER_WAKE_PATH,
     REPLICATION_HANDLED_EVENTS, TELL_INTERVAL_MS,
 };
+use dali2rust_views::http::redundancy_state::RefusedSliceDto;
 use dali2rust_test_support::{remains_false_for, try_wait_until, write_slice};
 
 const MANIFEST: &str = "/api/v1/config/slices";
@@ -104,6 +105,12 @@ impl ReplicationSink for OneSlice {
     }
 
     fn discard_staged(&self) {}
+
+    fn refused(&self) -> Vec<RefusedSliceDto> {
+        Vec::new()
+    }
+
+    fn keep_refused_among(&self, _offered: &[SliceDigest]) {}
 }
 
 struct Pair {

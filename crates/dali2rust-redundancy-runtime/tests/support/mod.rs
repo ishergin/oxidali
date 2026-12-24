@@ -14,9 +14,16 @@ use dali2rust_redundancy_runtime::{
 };
 use dali2rust_test_support::write_slice;
 use dali2rust_views::http::config_transfer::{SliceManifestEntry, SliceVersion};
+use dali2rust_views::http::redundancy_state::{RefusalReason, RefusedSliceDto};
 
-pub const KEYS: [SliceKey; 4] =
-    [SliceKey::PollerSettings, SliceKey::Policies, SliceKey::Rules { bank: 0 }, SliceKey::Rules { bank: 1 }];
+pub const KEYS: [SliceKey; 6] = [
+    SliceKey::PollerSettings,
+    SliceKey::Policies,
+    SliceKey::InputDevices { bank: 0 },
+    SliceKey::InputDevices { bank: 1 },
+    SliceKey::Rules { bank: 0 },
+    SliceKey::Rules { bank: 1 },
+];
 
 const MANIFEST: &str = "/api/v1/config/slices";
 
@@ -67,8 +74,18 @@ impl OwnWritesPort for Unit {
     }
 }
 
-struct Flash {
+pub struct Flash {
     store: Arc<WakeOnPersistSliceStore>,
+    pub refuses: Mutex<Option<(SliceKey, RefusalReason)>>,
+    refused: Mutex<Vec<RefusedSliceDto>>,
+}
+
+impl Flash {
+    fn refusal_of(&self, slice: &PulledSlice) -> Option<RefusedSliceDto> {
+        let (key, why) = (*self.refuses.lock().expect("refuses"))?;
+        let version = SliceVersion::of(&slice.bytes);
+        (key.label() == slice.name).then(|| RefusedSliceDto { slice: slice.name.clone(), version, why })
+    }
 }
 
 impl ReplicationSink for Flash {
@@ -90,12 +107,29 @@ impl ReplicationSink for Flash {
 
     fn stage(&self, pulled: Vec<PulledSlice>) -> bool {
         for slice in pulled {
+            let refusal = self.refusal_of(&slice);
+            let mut refused = self.refused.lock().expect("refused");
+            refused.retain(|row| row.slice != slice.name);
+            if let Some(row) = refusal {
+                refused.push(row);
+                continue;
+            }
+            drop(refused);
             write_slice(self.store.as_ref(), key_of(&slice.name).expect("accepted"), &slice.bytes);
         }
         true
     }
 
     fn discard_staged(&self) {}
+
+    fn refused(&self) -> Vec<RefusedSliceDto> {
+        self.refused.lock().expect("refused").clone()
+    }
+
+    fn keep_refused_among(&self, offered: &[SliceDigest]) {
+        let still = |row: &RefusedSliceDto| offered.iter().any(|offer| offer.name == row.slice && offer.version() == Some(row.version));
+        self.refused.lock().expect("refused").retain(still);
+    }
 }
 
 type Hook = Box<dyn Fn() + Send + Sync>;
@@ -124,7 +158,9 @@ impl Link {
         if self.speaks_the_old_firmware.load(Ordering::Relaxed) {
             return format!(r#"{{"enabled":{enabled}}}"#).into_bytes();
         }
-        format!(r#"{{"enabled":{enabled},"peer_url_set":{set}}}"#).into_bytes()
+        let refused = serde_json::to_string(&peer.sink.refused()).expect("refused");
+        let replication = format!(r#"{{"refused":{refused}}}"#);
+        format!(r#"{{"enabled":{enabled},"peer_url_set":{set},"replication":{replication}}}"#).into_bytes()
     }
 
     fn body(&self, peer: &Board, name: &str) -> Option<Vec<u8>> {
@@ -161,6 +197,7 @@ pub struct Board {
     pub store: Arc<WakeOnPersistSliceStore>,
     pub mark: Arc<PersistedConfigMark>,
     pub link: Arc<Link>,
+    pub sink: Arc<Flash>,
     pub deps: ReplicationDeps,
     _reloads: Mutex<BusSubscriberRx>,
     _host: BusHost,
@@ -183,28 +220,23 @@ impl Board {
         let store = WakeOnPersistSliceStore::new(inner, KEYS.to_vec(), Arc::clone(&mark), publisher.clone(), BusId(1));
         let store = Arc::new(store);
         let link = Arc::new(Link::default());
+        let sink = Arc::new(Flash { store: Arc::clone(&store), refuses: Mutex::default(), refused: Mutex::default() });
         let deps = ReplicationDeps {
             publisher,
             bus_id: BusId(1),
             fetch: Arc::clone(&link) as Arc<dyn HttpFetch>,
-            sink: Arc::new(Flash { store: Arc::clone(&store) }),
+            sink: Arc::clone(&sink) as Arc<dyn ReplicationSink>,
             redundancy: Arc::clone(&unit) as Arc<dyn RedundancySettingsReadPort>,
             dali: Arc::clone(&unit) as Arc<dyn DaliSettingsReadPort>,
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::clone(&mark),
             ledger: ReplicationLedger::default(),
         };
-        Arc::new(Self { unit, flash, store, mark, link, deps, _reloads: Mutex::new(reloads), _host: host })
+        Arc::new(Self { unit, flash, store, mark, link, sink, deps, _reloads: Mutex::new(reloads), _host: host })
     }
 
     fn manifest(&self) -> Vec<SliceManifestEntry> {
-        let row = |digest: SliceDigest| SliceManifestEntry {
-            base: self.mark.edits.base_of(&digest.name),
-            observed_over: self.mark.edits.observed_over(&digest.name),
-            name: digest.name,
-            bytes: digest.bytes,
-            crc32: digest.crc32,
-        };
+        let row = |digest: SliceDigest| self.mark.edits.manifest_row(digest.name, (digest.bytes, digest.crc32));
         self.deps.sink.local_digests().into_iter().map(row).collect()
     }
 

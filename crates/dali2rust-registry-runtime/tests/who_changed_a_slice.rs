@@ -3,19 +3,22 @@ mod support;
 use std::sync::Arc;
 
 use dali2rust_bus::BusId;
-use dali2rust_contracts::bus::command_envelope;
-use dali2rust_contracts::msg::{fixed_text_64, DeviceType, Origin, VirtualLampConfigUpdateCommand};
+use dali2rust_contracts::bus::{command_envelope, event_envelope};
+use dali2rust_contracts::msg::{
+    fixed_text_64, Dali103ScanProgressEvent, DeviceType, Origin, VirtualLampConfigUpdateCommand,
+};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::VirtualLampReadPort;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_test_support::{temp_slice_store, wait_until, FailingSliceWrite};
 use support::{
-    publish_cmd, seed_physical_via_discovery, spawn_registry_stack_with, RegistryStackOptions, RegistryTestStack,
+    publish_cmd, publish_event, seed_physical_via_discovery, spawn_registry_stack_with, RegistryStackOptions, RegistryTestStack,
     CONFIRMATION_DEADLINE,
 };
 
 const LAMPS: SliceKey = SliceKey::VirtualLamps { adapter_id: 0 };
 const DEVICES: SliceKey = SliceKey::PhysicalDeviceBank { adapter_id: 0, bank: 0 };
+const PANELS: SliceKey = SliceKey::InputDevices { bank: 0 };
 const SHORT: u8 = 3;
 
 fn stack_that_never_saves(key: SliceKey, label: &str) -> RegistryTestStack {
@@ -39,13 +42,62 @@ fn name_the_lamp(stack: &RegistryTestStack, name: &str) {
     publish_cmd(&stack.publisher, command_envelope(SOURCE_ID_UNSPECIFIED, 90, BusId::default().0, origin, command));
 }
 
-#[test]
-fn a_device_found_on_the_wire_is_no_change_of_a_user_and_a_name_is() {
-    let stack = stack_that_never_saves(DEVICES, "who-changed-devices");
+fn stack_that_saves_until_told(label: &str) -> (RegistryTestStack, Arc<FailingSliceWrite>) {
+    let failing = Arc::new(FailingSliceWrite::over(Arc::new(temp_slice_store(label))));
+    let stack = spawn_registry_stack_with(RegistryStackOptions {
+        slices: Some(Arc::clone(&failing) as Arc<dyn SliceStore>),
+        ..RegistryStackOptions::default()
+    });
+    (stack, failing)
+}
+
+fn find_the_panel(stack: &RegistryTestStack, instance_count: u8) {
+    let progress = Dali103ScanProgressEvent {
+        registry_adapter_id: 0,
+        short_address: SHORT,
+        instance_count,
+        device_capabilities: None,
+        device_status: None,
+        version_number: None,
+        presence_unproven: false,
+    };
+    publish_event(&stack.publisher, event_envelope(SOURCE_ID_UNSPECIFIED, 80, BusId::default().0, Some(Origin::Internal), progress));
+    wait_until(
+        || stack.store.input_device_summaries(0).iter().any(|panel| panel.instance_count == instance_count),
+        CONFIRMATION_DEADLINE,
+    );
+}
+
+fn find_the_lamp(stack: &RegistryTestStack) {
     seed_physical_via_discovery(&stack.publisher, 70, SHORT, DeviceType::Dt8Color, &stack.store);
-    name_the_lamp(&stack, "Hall");
-    wait_until(|| stack.store.virtual_lamp_view(0, 1).name == "Hall", CONFIRMATION_DEADLINE);
-    assert!(!stack.store.a_user_changed(DEVICES), "the scan found it");
+}
+
+type Find = fn(&RegistryTestStack, u8);
+
+#[test]
+fn a_record_found_again_is_no_change_of_a_user() {
+    let finds: [(SliceKey, Find); 2] = [(DEVICES, |stack, _| find_the_lamp(stack)), (PANELS, find_the_panel)];
+    for (key, find) in finds {
+        let (stack, flash) = stack_that_saves_until_told("who-changed-found-again");
+        find(&stack, 2);
+        wait_until(|| flash.load(key).is_ok() && !stack.store.a_user_changed(key), CONFIRMATION_DEADLINE);
+        flash.fail_every_write_of(key);
+        find(&stack, 3);
+        name_the_lamp(&stack, "Hall");
+        wait_until(|| stack.store.virtual_lamp_view(0, 1).name == "Hall", CONFIRMATION_DEADLINE);
+        assert!(!stack.store.a_user_changed(key), "{key:?}");
+    }
+}
+
+#[test]
+fn a_record_a_scan_created_is_a_change_until_it_is_saved() {
+    let stack = stack_that_never_saves(DEVICES, "who-changed-devices");
+    find_the_lamp(&stack);
+    wait_until(|| stack.store.a_user_changed(DEVICES), CONFIRMATION_DEADLINE);
+
+    let stack = stack_that_never_saves(PANELS, "who-changed-panels");
+    find_the_panel(&stack, 2);
+    wait_until(|| stack.store.a_user_changed(PANELS), CONFIRMATION_DEADLINE);
 }
 
 #[test]

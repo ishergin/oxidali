@@ -25,8 +25,22 @@ pub struct SliceManifestEntry {
 
 impl SliceManifestEntry {
     #[must_use]
-    pub fn grew_out_of(&self) -> Option<&Vec<SliceVersion>> {
+    pub fn version(&self) -> Option<SliceVersion> {
+        Some(SliceVersion { bytes: self.bytes?, crc32: self.crc32 })
+    }
+
+    fn grew_out_of(&self) -> Option<&Vec<SliceVersion>> {
         self.base.as_ref().or(self.observed_over.as_ref())
+    }
+
+    fn versions(&self) -> impl Iterator<Item = SliceVersion> + '_ {
+        self.version().into_iter().chain(self.grew_out_of().into_iter().flatten().copied())
+    }
+
+    #[must_use]
+    pub fn changed_apart_from(&self, standby: &Self) -> bool {
+        let from_nothing = self.grew_out_of().is_some_and(Vec::is_empty);
+        self.bytes.is_some() && !from_nothing && !self.versions().any(|ours| standby.versions().any(|theirs| theirs == ours))
     }
 }
 

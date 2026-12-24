@@ -188,7 +188,9 @@ use dali2rust_contracts::msg::{BusEventPayload, RegistrySliceReloadCommand};
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPort};
 use dali2rust_views::http::health_state::parse_health_version;
-use dali2rust_views::http::redundancy_state::{not_taken, why_the_peer_takes_nothing};
+use dali2rust_views::http::redundancy_state::{
+    not_taken, why_the_peer_takes_nothing, OfferedSlice, RefusalReason, RefusedSliceDto,
+};
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::pair_edits::Landing;
@@ -243,6 +245,8 @@ pub trait ReplicationSink: Send + Sync {
     fn family(&self, name: &str) -> String;
     fn stage(&self, pulled: Vec<PulledSlice>) -> bool;
     fn discard_staged(&self);
+    fn refused(&self) -> Vec<RefusedSliceDto>;
+    fn keep_refused_among(&self, offered: &[SliceDigest]);
 }
 
 pub const REFUSED_RETRY_PASSES: u32 = 20;
@@ -295,6 +299,14 @@ impl LedgerRows {
 impl ReplicationLedger {
     fn rows(&self) -> std::sync::MutexGuard<'_, LedgerRows> {
         self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn forgive(&self, refused: &[RefusedSliceDto]) {
+        let waits = |sent: &SliceDigest| {
+            let same = |row: &RefusedSliceDto| row.slice == sent.name && Some(row.version) == sent.version();
+            refused.iter().any(|row| row.why == RefusalReason::DevicesDiffer && same(row))
+        };
+        self.rows().landing.retain(|landing| !waits(&landing.sent));
     }
 
     fn settle(&self, peer: &[SliceDigest], local: &[SliceDigest], pass: u32, counters: &ReplicationCounters) {
@@ -380,12 +392,25 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
 
 fn idle(deps: &ReplicationDeps, peer_url: Option<&str>) -> PassOutcome {
     deps.counters.peer_version.set(None);
-    if let Some(peer_url) = peer_url.filter(|_| !deps.persisted.edits.is_empty()) {
-        if let Ok(peer) = fetch_manifest(deps.fetch.as_ref(), peer_url) {
-            deps.persisted.edits.forget_what_both_hold(&peer, &deps.sink.local_digests());
-        }
+    let edits = &deps.persisted.edits;
+    let Some(peer_url) = peer_url else {
+        deps.sink.keep_refused_among(&[]);
+        return PassOutcome::Idle;
+    };
+    if edits.is_empty() && deps.sink.refused().is_empty() {
+        return PassOutcome::Idle;
+    }
+    if let Ok(peer) = fetch_manifest(deps.fetch.as_ref(), peer_url) {
+        let local = deps.sink.local_digests();
+        edits.forget_what_both_hold(&peer, &local);
+        still_refused(deps, &peer, &local);
     }
     PassOutcome::Idle
+}
+
+fn still_refused(deps: &ReplicationDeps, peer: &[SliceDigest], local: &[SliceDigest]) {
+    let offered: Vec<SliceDigest> = peer.iter().filter(|row| !local.contains(row)).cloned().collect();
+    deps.sink.keep_refused_among(&offered);
 }
 
 fn peers_rows(deps: &ReplicationDeps, peer_url: &str) -> Result<Vec<SliceManifestEntry>, FetchError> {
@@ -412,34 +437,41 @@ fn pull_from(deps: &ReplicationDeps, peer_url: &str, taken_in: &Stance) -> PassO
     let peer: Vec<SliceDigest> = theirs.iter().cloned().map(SliceDigest::from).collect();
     deps.persisted.edits.forget_what_both_hold(&peer, &local);
     let kept = kept_for_the_peer(deps, &theirs, &local);
+    still_refused(deps, &peer, &local);
     if !kept.is_empty() {
-        let answer = deps.fetch.get(peer_url, REDUNDANCY_PATH);
-        let reason = answer.map_or(Some(not_taken::PEER_UNREACHABLE), |body| why_the_peer_takes_nothing(&body));
-        deps.persisted.edits.held_up_by(reason);
+        deps.persisted.edits.held_up_by(why_kept(deps, peer_url, &peer, &local));
     }
     let rows: Vec<SliceDigest> =
         peer.into_iter().filter(|row| !kept.contains(&deps.sink.family(&row.name))).collect();
     take_rows(deps, (peer_url, taken_in), &Offered { rows, over_ours: Vec::new() }, &local, pass)
 }
 
-fn held_by_the_peer(row: &SliceManifestEntry) -> Option<SliceVersion> {
-    Some(SliceVersion { bytes: row.bytes?, crc32: row.crc32 })
+fn why_kept(
+    deps: &ReplicationDeps,
+    peer_url: &str,
+    peer: &[SliceDigest],
+    local: &[SliceDigest],
+) -> Option<&'static str> {
+    let Ok(body) = deps.fetch.get(peer_url, REDUNDANCY_PATH) else {
+        return Some(not_taken::PEER_UNREACHABLE);
+    };
+    let families: Vec<String> = deps.persisted.edits.pending().iter().map(|name| deps.sink.family(name)).collect();
+    let offered = local.iter().filter(|row| families.contains(&deps.sink.family(&row.name)));
+    let offered: Vec<OfferedSlice> = offered.filter_map(|row| Some((row.name.clone(), row.version()?))).collect();
+    let unheard_of = |(name, _): &OfferedSlice| !peer.iter().any(|row| row.name == *name);
+    let unread = offered.iter().any(unheard_of).then_some(not_taken::PEER_CANNOT_READ);
+    why_the_peer_takes_nothing(&body, &offered).or(unread)
 }
 
-fn grew_out_of(row: &SliceManifestEntry, ours: impl Fn(&SliceVersion) -> bool) -> bool {
-    let from_nothing = row.grew_out_of().is_some_and(Vec::is_empty);
-    from_nothing || held_by_the_peer(row).iter().chain(row.grew_out_of().into_iter().flatten()).any(ours)
+fn own_row(deps: &ReplicationDeps, name: &str, local: &[SliceDigest]) -> SliceManifestEntry {
+    let held = local.iter().find(|row| row.name == name).map_or((None, 0), |row| (row.bytes, row.crc32));
+    deps.persisted.edits.manifest_row(name.to_string(), held)
 }
 
 fn kept_for_the_peer(deps: &ReplicationDeps, peer: &[SliceManifestEntry], local: &[SliceDigest]) -> Vec<String> {
-    let edits = &deps.persisted.edits;
-    let moved_on = |row: &&SliceManifestEntry| {
-        let theirs = held_by_the_peer(row);
-        let ours = |version: &SliceVersion| edits.was_made_on(&row.name, version);
-        theirs.is_some() && theirs != version_of(local, &row.name) && !grew_out_of(row, ours)
-    };
+    let moved_on = |row: &&SliceManifestEntry| row.changed_apart_from(&own_row(deps, &row.name, local));
     let moved_on: Vec<String> = peer.iter().filter(moved_on).map(|row| deps.sink.family(&row.name)).collect();
-    let edited = edits.pending().into_iter().map(|name| deps.sink.family(&name));
+    let edited = deps.persisted.edits.pending().into_iter().map(|name| deps.sink.family(&name));
     edited.filter(|family| !moved_on.contains(family)).collect()
 }
 
@@ -457,6 +489,8 @@ fn take_from(deps: &ReplicationDeps, peer_url: &str, taken_in: &Stance) -> PassO
         Err(e) => return PassOutcome::PeerUnreachable(e),
     };
     let local = deps.sink.local_digests();
+    let peer: Vec<SliceDigest> = rows.iter().cloned().map(SliceDigest::from).collect();
+    still_refused(deps, &peer, &local);
     let wanted = match taken_in {
         Stance::Returning(_) => all_the_leader_holds(deps, rows, &local),
         _ => made_on_what_we_hold(deps, rows, &local),
@@ -472,18 +506,8 @@ struct Offered {
     over_ours: Vec<String>,
 }
 
-fn made_on(row: &SliceManifestEntry, ours: &SliceVersion) -> bool {
-    let same = row.bytes == Some(ours.bytes) && row.crc32 == ours.crc32;
-    same || row.grew_out_of().is_some_and(|base| base.contains(ours))
-}
-
 fn changed_apart(deps: &ReplicationDeps, row: &SliceManifestEntry, local: &[SliceDigest]) -> bool {
-    let Some(ours) = version_of(local, &row.name) else {
-        return false;
-    };
-    let observed_over = deps.persisted.edits.observed_over(&row.name);
-    let from_nothing = observed_over.as_ref().is_some_and(Vec::is_empty);
-    !from_nothing && !std::iter::once(&ours).chain(observed_over.iter().flatten()).any(|ours| made_on(row, ours))
+    own_row(deps, &row.name, local).changed_apart_from(row)
 }
 
 fn all_the_leader_holds(deps: &ReplicationDeps, rows: Vec<SliceManifestEntry>, local: &[SliceDigest]) -> Offered {
@@ -506,6 +530,7 @@ fn take_rows(
     local: &[SliceDigest],
     pass: u32,
 ) -> PassOutcome {
+    deps.ledger.forgive(&deps.sink.refused());
     deps.ledger.settle(&offered.rows, local, pass, &deps.counters);
     let wanted = wanted_now(deps, &offered.rows, local);
     let pulled = pull_each(deps, peer_url, &wanted, local);
@@ -679,6 +704,7 @@ fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
         if turn.woken {
             log_outcome(take_what_the_peer_changed(deps));
         }
+        deps.persisted.edits.save_what_was_not();
         let now_ms = monotonic_ms();
         let wait = wake_peer_when_quiet(deps, now_ms);
         let wait = telling.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));

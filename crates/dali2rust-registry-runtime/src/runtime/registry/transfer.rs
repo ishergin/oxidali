@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use dali2rust_platform::slice_store::{InMemorySlices, SliceKey, SliceStore, StoreError};
 
-use super::import_stage::{StagedSlice, StoredVersion};
+use super::import_stage::{CopyRefusal, RefusedCopy, StagedSlice, StoredVersion};
 use super::persistence::validate_registry_slice;
 use super::store::RegistryStore;
 use super::withheld_slices::HeldSlices;
@@ -81,8 +81,7 @@ impl RegistryStore {
     }
 
     pub fn stored_version(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<StoredVersion> {
-        let blob = slices.load(key).ok()?;
-        Some((blob.len(), dali2rust_platform::http_fetch::crc32(&blob)))
+        Some(version_of(&slices.load(key).ok()?))
     }
 
     pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
@@ -130,6 +129,27 @@ impl RegistryStore {
         (decodable, u32::try_from(refused.len()).unwrap_or(u32::MAX))
     }
 
+    pub(crate) fn keep_what_fits(&self, staged: Vec<StagedSlice>, foreign: &dyn ForeignSliceOwner) -> (Vec<StagedSlice>, u32) {
+        let offered: Vec<(SliceKey, StoredVersion)> = staged.iter().map(|slice| (slice.key, version_of(&slice.bytes))).collect();
+        let (mut fitting, _) = self.keep_decodable(staged, foreign);
+        let decoded: Vec<SliceKey> = fitting.iter().map(|slice| slice.key).collect();
+        if !self.stands_by() {
+            let dangling = self.copies_that_would_dangle(&fitting);
+            dangling.iter().for_each(|key| log::warn!("registry: {} from the peer waits: the devices differ", key.label()));
+            fitting.retain(|slice| !dangling.contains(&slice.key.family()));
+        }
+        let fits = |key: &SliceKey| fitting.iter().any(|slice| slice.key == *key);
+        let refused: Vec<RefusedCopy> = offered
+            .iter()
+            .filter(|(key, _)| !fits(key))
+            .map(|(key, version)| RefusedCopy { key: *key, version: *version, why: why_refused(decoded.contains(key)) })
+            .collect();
+        let count = u32::try_from(refused.len()).unwrap_or(u32::MAX);
+        let keys: Vec<SliceKey> = offered.iter().map(|(key, _)| *key).collect();
+        self.refused_copies.judged(&keys, refused);
+        (fitting, count)
+    }
+
     pub fn write_staged(
         &self,
         slices: &dyn SliceStore,
@@ -175,6 +195,18 @@ impl RegistryStore {
         self.persist_counters
             .unread_slices
             .store(self.unread_slices(adapter_count), Ordering::Relaxed);
+    }
+}
+
+fn version_of(bytes: &[u8]) -> StoredVersion {
+    (bytes.len(), dali2rust_platform::http_fetch::crc32(bytes))
+}
+
+fn why_refused(decoded: bool) -> CopyRefusal {
+    if decoded {
+        CopyRefusal::DevicesDiffer
+    } else {
+        CopyRefusal::Unreadable
     }
 }
 

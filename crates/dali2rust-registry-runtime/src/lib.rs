@@ -23,7 +23,7 @@ pub use runtime::registry::{
     VIRTUAL_LAMPS_SLICE_VERSION,
 };
 pub use runtime::registry::input_devices::{InputDeviceDetail, InputDeviceSummary, InstanceView, ManualConfigRead, ReadValue};
-pub use runtime::registry::import_stage::{ImportStageRefusal, StagedSlice, StoredVersion};
+pub use runtime::registry::import_stage::{CopyRefusal, ImportStageRefusal, RefusedCopy, StagedSlice, StoredVersion};
 pub use runtime::registry::rules_world::{
     RulesDeviceRow, RulesGroupRow, RulesInputRow, RulesLampRow,
 };

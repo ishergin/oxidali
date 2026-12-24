@@ -1,4 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use super::config_transfer::SliceVersion;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct RedundancyTransitionDto {
@@ -44,6 +46,23 @@ pub struct RedundancyArbitrationDto {
     pub handover_incomplete: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalReason {
+    Unreadable,
+    DevicesDiffer,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefusedSliceDto {
+    pub slice: String,
+    #[serde(flatten)]
+    pub version: SliceVersion,
+    pub why: RefusalReason,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RedundancyReplicationDto {
     pub passes: u32,
@@ -58,6 +77,7 @@ pub struct RedundancyReplicationDto {
     pub not_taken: Option<&'static str>,
     pub conflicts: u32,
     pub conflict_slices: Vec<String>,
+    pub refused: Vec<RefusedSliceDto>,
 }
 
 pub mod not_taken {
@@ -68,22 +88,43 @@ pub mod not_taken {
     pub const PEER_REDUNDANCY_DISABLED: &str = "peer_redundancy_disabled";
     pub const PEER_WITHOUT_PEER_URL: &str = "peer_without_peer_url";
     pub const PEER_TOO_OLD: &str = "peer_too_old";
+    pub const PEER_CANNOT_READ: &str = "peer_cannot_read";
+    pub const PEER_DEVICES_DIFFER: &str = "peer_devices_differ";
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 struct PeerPairing {
     enabled: bool,
     peer_url_set: Option<bool>,
+    #[serde(default)]
+    replication: PeerReplication,
 }
 
+#[derive(Default, Deserialize)]
+struct PeerReplication {
+    #[serde(default)]
+    refused: Vec<RefusedSliceDto>,
+}
+
+pub type OfferedSlice = (String, SliceVersion);
+
 #[must_use]
-pub fn why_the_peer_takes_nothing(redundancy_body: &[u8]) -> Option<&'static str> {
+pub fn why_the_peer_takes_nothing(redundancy_body: &[u8], offered: &[OfferedSlice]) -> Option<&'static str> {
     match serde_json::from_slice::<PeerPairing>(redundancy_body) {
-        Ok(PeerPairing { peer_url_set: Some(_), enabled: false }) => Some(not_taken::PEER_REDUNDANCY_DISABLED),
+        Ok(PeerPairing { peer_url_set: Some(_), enabled: false, .. }) => Some(not_taken::PEER_REDUNDANCY_DISABLED),
         Ok(PeerPairing { peer_url_set: Some(false), .. }) => Some(not_taken::PEER_WITHOUT_PEER_URL),
-        Ok(PeerPairing { peer_url_set: Some(true), .. }) => None,
+        Ok(PeerPairing { peer_url_set: Some(true), replication, .. }) => why_refused(&replication.refused, offered),
         Ok(PeerPairing { peer_url_set: None, .. }) | Err(_) => Some(not_taken::PEER_TOO_OLD),
     }
+}
+
+fn why_refused(refused: &[RefusedSliceDto], offered: &[OfferedSlice]) -> Option<&'static str> {
+    let ours = |row: &&RefusedSliceDto| offered.iter().any(|(name, version)| *name == row.slice && *version == row.version);
+    let reasons: Vec<RefusalReason> = refused.iter().filter(ours).map(|row| row.why).collect();
+    if reasons.contains(&RefusalReason::Unreadable) {
+        return Some(not_taken::PEER_CANNOT_READ);
+    }
+    reasons.contains(&RefusalReason::DevicesDiffer).then_some(not_taken::PEER_DEVICES_DIFFER)
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -121,7 +162,7 @@ mod tests {
 
     #[test]
     fn what_keeps_the_peer_from_taking_a_change_is_read_from_its_own_state() {
-        let why = |body: &str| why_the_peer_takes_nothing(body.as_bytes());
+        let why = |body: &str| why_the_peer_takes_nothing(body.as_bytes(), &[]);
         assert_eq!(why(r#"{"enabled":true,"peer_url_set":true}"#), None);
         assert_eq!(why(r#"{"enabled":true,"peer_url_set":false}"#), Some(not_taken::PEER_WITHOUT_PEER_URL));
         assert_eq!(why(r#"{"enabled":false,"peer_url_set":true}"#), Some(not_taken::PEER_REDUNDANCY_DISABLED));
@@ -133,6 +174,37 @@ mod tests {
     #[test]
     fn the_state_this_build_serves_is_one_a_peer_can_read() {
         let state = RedundancyStateDto { enabled: true, peer_url_set: true, ..RedundancyStateDto::default() };
-        assert_eq!(why_the_peer_takes_nothing(&serde_json::to_vec(&state).expect("state")), None);
+        assert_eq!(why_the_peer_takes_nothing(&serde_json::to_vec(&state).expect("state"), &[]), None);
+    }
+
+    fn refused(slice: &str, crc32: u32, why: RefusalReason) -> RefusedSliceDto {
+        RefusedSliceDto { slice: slice.into(), version: SliceVersion { bytes: 40, crc32 }, why }
+    }
+
+    fn why_with(refused: Vec<RefusedSliceDto>, offered: &[OfferedSlice]) -> Option<&'static str> {
+        let replication = RedundancyReplicationDto { refused, ..RedundancyReplicationDto::default() };
+        let state = RedundancyStateDto { enabled: true, peer_url_set: true, replication, ..RedundancyStateDto::default() };
+        why_the_peer_takes_nothing(&serde_json::to_vec(&state).expect("state"), offered)
+    }
+
+    #[test]
+    fn a_refusal_names_the_reason_only_for_the_version_that_is_offered() {
+        use RefusalReason::{DevicesDiffer, Unreadable};
+        let offered = [("a0/lamps".to_string(), SliceVersion { bytes: 40, crc32: 7 })];
+        let why = |slice, crc, reason| why_with(vec![refused(slice, crc, reason)], &offered);
+        assert_eq!(why("a0/lamps", 7, DevicesDiffer), Some(not_taken::PEER_DEVICES_DIFFER));
+        assert_eq!(why("a0/lamps", 7, Unreadable), Some(not_taken::PEER_CANNOT_READ));
+        assert_eq!(why("a0/lamps", 8, Unreadable), None, "an older change of ours");
+        assert_eq!(why("a0/groups", 7, Unreadable), None, "another slice");
+        assert_eq!(why("a0/lamps", 7, RefusalReason::Unknown), None, "a reason this build does not know");
+        let both = vec![refused("a0/lamps", 7, DevicesDiffer), refused("a0/lamps", 7, Unreadable)];
+        assert_eq!(why_with(both, &offered), Some(not_taken::PEER_CANNOT_READ));
+    }
+
+    #[test]
+    fn a_reason_of_a_later_firmware_does_not_make_the_peer_look_old() {
+        let body = r#"{"enabled":true,"peer_url_set":true,"replication":{"refused":[
+            {"slice":"a0/lamps","bytes":40,"crc32":7,"why":"moon_phase"}]}}"#;
+        assert_eq!(why_the_peer_takes_nothing(body.as_bytes(), &[]), None);
     }
 }
