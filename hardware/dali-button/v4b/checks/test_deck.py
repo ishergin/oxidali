@@ -9,7 +9,7 @@ NET = json.loads((deck.HERE / "netlist.json").read_text())
 VALUES = {"C2": "1u 35V", "C3": "1n", "C6": "1u", "C10": "1u", "R14": "47k", "R3": "470k", "R4": "200k", "R5": "300k",
           "R45": "100kΩ", "R46": "20kΩ", "F1": "33R", "D4": "BZT52C24", "D5": "BZT52C10", "D7": "BZT52C10", "D10": "BZT52C5V1",
           "D1": "SMAJ58CA", "RV1": "07D241K", "C17": "1n", "C18": "1u", "R7": "1k", "Q1": "2N7002", "Q2": "IPD60R",
-          "Q3": "BC847B", "R2": "100R", "R10": "1k", "C35": "100nF"}
+          "Q3": "BC847B", "R2": "100R", "R10": "1k", "C35": "100nF", "C34": "1n"}
 SWAPS = {"D2": "12", "D3": "12", "D4": "12", "D5": "12", "D6": "12", "D7": "12", "D8": "13", "D9": "13", "D10": "12",
          "U7": "34", "U6": "34", "C2": "12", "Q1": "13", "Q2": "13", "Q3": "12", "Q4": "13", "Q5": "13", "BR1": "34"}
 CHECKED, SKIPPED = deck.inventory()
@@ -98,6 +98,11 @@ class Decks(unittest.TestCase):
             a, k, *rest = deck.deck_elements()[name]
             with self.subTest(name=name):
                 self.assertTrue(self.altered(name, [k, a, *rest]))
+
+    def test_the_nominal_parameters_belong_to_the_fitted_parts(self):
+        for key, value in (("rf", "33"), ("vz10", "24"), ("vz24", "10")):
+            with self.subTest(key=key), mock.patch.object(deck, "base_params", return_value=deck.base_params() | {key: value}):
+                self.assertTrue(deck.differences(NET))
 
     def test_wrong_models(self):
         for name in [row[0] for row in deck.DIODES.values()] + [row[0] for row in deck.TRANSISTORS]:

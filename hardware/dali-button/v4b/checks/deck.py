@@ -48,6 +48,11 @@ PARTS = {"BR1": "ABS10", "D1": "SMAJ28CA", "F1": "NFR25H0003308JR500", "RV1": "0
          "Q1": "SSM3K341R,LF", "Q2": "IPD95R1K2P7", "Q3": "MMBT2222ALT1G", "Q4": "BC847B,215", "Q5": "BC847B,215",
          "U1": "LT3092ITS8#TRMPBF", "U2": "MAX16052AUT+T", "U4": "AP63200WU-7", "U5": "TPS70950DBVR",
          "U6": "SN74LVC1T45DBVR", "U7": "TLV7011DBVR"} | {ref: row[-1] for ref, row in DIODES.items()}
+RATED = {ref: mpn for refs, mpn in (("R47", "CRCW1206100RFKEAHP"), ("R28", "1206W4F100KT5E"), ("R29 R30 R31", "HV05W8F2203T5E"),
+                                    ("R34 R35 R36 R38 R39 R40 R41 R42 R43", "HV05W8F1003T5E")) for ref in refs.split()}
+PARTS |= RATED
+NOMINAL = {"rf": ("F1", 3.3), "vz10": ("D4", 10), "vz24": ("D5 D7", 24)}
+CHARGE_KNEE = (24, 0.02)
 NAMES = {"D2": "PMEG4010CEH", "D8": "BAV170", "D10": "BZT52H-B24", "Q1": "SSM3K341R", "Q3": "MMBT2222A", "Q4": "BC847B", "Q5": "BC847B"}
 UNPOLARIZED = {"D1": "GND RECT", "F1": "DA_A DA_F", "RV1": "DA_B DA_F", "L1": "SW 3V3", "R1": "ISET CHARGE", "R2": "CHARGE IOUT",
                "C3": "DLY GND", "R12": "VREF 3V3", "R13": "VREF GND"}
@@ -190,7 +195,7 @@ def inventory_errors(net):
 def part_errors(net):
     errors = []
     for ref, mpn in PARTS.items():
-        if net[ref]["mpn"] != mpn or net[ref]["value"] != NAMES.get(ref, mpn):
+        if net[ref]["mpn"] != mpn or ref not in RATED and net[ref]["value"] != NAMES.get(ref, mpn):
             errors.append(f"{ref} model fits {mpn}, schematic has {net[ref]['value']} / {net[ref]['mpn']}")
     for ref, ends in UNPOLARIZED.items():
         if sorted(net[ref]["pins"].values()) != sorted(ends.split()):
@@ -232,6 +237,14 @@ def diode_errors(deck, net):
     return errors
 
 
+def model_errors(base):
+    errors = [f"{key} differs from the fitted {refs}" for key, (refs, value) in NOMINAL.items() if off(number(base[key]), value)]
+    knee = re.search(r"^\.model zcharge .*?\bbv=([\d.]+)", (SIM / "board_h100.inc").read_text(), re.M)
+    if off(float(knee.group(1)), *CHARGE_KNEE):
+        errors.append("zcharge differs from the fitted D10")
+    return errors
+
+
 def supply_errors(deck, net):
     text = (SIM / "cross_review_power.inc").read_text()
     lines = {row[0]: row[1:] for row in map(str.split, text.splitlines()) if row}
@@ -245,7 +258,7 @@ def supply_errors(deck, net):
         errors.append(f"C3 does not give the modelled delay {delay:g} s")
     for rail, (refs, farads) in BULK.items():
         ends = all(set(net[ref]["pins"].values()) == {rail, "GND"} for ref in refs.split())
-        if not ends or off(sum(number(net[ref]["value"]) for ref in refs.split()), farads):
+        if not ends or off(sum(number(net[ref]["value"]) for ref in refs.split()), farads, 1e-6):
             errors.append(f"{rail} capacitance differs from the modelled {farads:g} F")
     if off(number(re.match(r"[\d.]+[a-z]", deck["Cst"][2]).group()), BULK["STORE"][1], 1e-2):
         errors.append("Cst differs from the STORE capacitance")
@@ -284,7 +297,7 @@ def differences(net):
             if abs(val - ref) > 1e-3 * ref:
                 bad.append("%s value: deck %g, schematic %g" % (name, ref, val))
     return (bad + pin_errors(deck, net) + reference_errors(deck, net, base) + part_errors(net) + diode_errors(deck, net)
-            + peripheral_errors(net) + supply_errors(deck, net) + converter_errors(net))
+            + model_errors(base) + peripheral_errors(net) + supply_errors(deck, net) + converter_errors(net))
 
 
 def main():
