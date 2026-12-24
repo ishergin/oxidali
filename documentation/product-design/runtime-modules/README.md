@@ -30,6 +30,7 @@
 | Обновление прошивки | `dali2rust-ota-runtime` | Загрузка образа по сети в неактивный слот ([`ADR-024`](../../architecture/decisions/ADR-024-ota-over-ethernet.md), [REST](../rest-api/resources/firmware.md)) |
 | Обновление кнопок DB4B | `dali2rust-button-update-runtime` | Пакет прошивки, его передача по DALI и испытание ([`firmware-update`](dali-button/firmware-update.md)) |
 | [`cluster`](cluster/README.md) | `dali2rust-cluster-runtime` | Несколько контроллеров одного сегмента Ethernet как одна система: каналы и сцены кластера, лампы и входы соседей, передача правки узлу записи |
+| [`group-commands`](group-commands/README.md) | без своего крейта | Сводка по командам группам ламп, группам Part 103 и каналам: входы, кадры, запись участникам, доказательство исполнения |
 | [`dali-proxy`](dali-proxy/README.md) | — | Запланирован (`I7`) |
 | [`dali-button`](dali-button/README.md) ([действия клавиш](dali-button/key-actions.md), [обновление](dali-button/firmware-update.md), [сценарии](dali-button/use-cases.md)) | без своего крейта (`dev103_button` в `DaliWorker`, `db4b` в `dali2rust-domain`) | Узнавание кнопки DB4B, связь с ней, её настройки в банке памяти, действия клавиш с контроллером и без него, замена, обновление по шине |
 
