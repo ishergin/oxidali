@@ -1,5 +1,6 @@
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -150,7 +151,8 @@ def report(x,w,actual,values,work,iteration,samples):
     t = w["time"]*1e6
     feedback = captures(w,actual)[1]
     sel = (t>first) & (t<actual[-1][0]+500)
-    record = dict(case=x.name,bus_v=x.volts,temp_c=x.temp,passes=iteration,edges=len(actual),
+    image = hashlib.sha256((work/"application.bin").read_bytes()).hexdigest()
+    record = dict(case=x.name,image_sha256=image,bus_v=x.volts,temp_c=x.temp,passes=iteration,edges=len(actual),
                   rx_hex=f"{values[10]:04X}",tx_hex=TX_HEX,span=values[13],adc_end_mv=values[14],
                   echo_min_us=min(feedback),echo_max_us=max(feedback),rail_min_v=min(w["v(rail)"][sel]),
                   rail_full_min_v=power_check(w), store_min_v=min(w["v(store)"][sel]),**loop.check_word(w,first,tx.SHORT_PRESS[0]))

@@ -55,6 +55,27 @@ def test_sense_nets():
     assert list(parts["U7"]["pins"].values()) == ["RX", "GND", "VIN_RX", "VREF", "3V3"]
 
 
+def check_replay(cases, step, current):
+    trials = ("nominal", "noise_low_12us", "noise_high_12us", "noise_low_64us")
+    expected = {(bits, polarity, trial) for bits in (16, 24, 32)
+                for polarity in ("direct", "reverse") for trial in trials}
+    rx = [row for row in cases if row["kind"] == "rx"]
+    assert len(cases) == len(expected) + 4 and len(rx) == len(expected)
+    assert {(int(row["bits"]), row["polarity"], row["case"]) for row in rx} == expected
+    assert all(row["charge_current_setpoint"] == current and int(row["sample_step_us"]) == step for row in cases)
+    phases = 1 if step == 1 else 4
+    for row in rx:
+        assert int(row["phase_runs"]) == phases
+        if row["case"] == "noise_low_64us":
+            assert int(row["frames"]) == 0 and int(row["rx_errors"]) >= phases
+        else:
+            assert int(row["frames"]) == phases and int(row["rx_errors"]) == 0
+    for row in cases:
+        if row["kind"] == "collision":
+            assert int(row["tx_collisions"]) == 1 and int(row["tx_sent"]) == 1
+            assert int(row["observer_frames"]) == (2 if row["case"] == "same_start_different_frame" else 1)
+
+
 def test_budget():
     import run
     from power_sweep import lt_current
@@ -64,10 +85,10 @@ def test_budget():
     for row in table("current_traffic", 24):
         if int(row["r2"]) == run.R2:
             assert float(row["rail_rx_min"]) > 3 and float(row["run_rx_min"]) > 1.23, row
-    for key in ("spice-fine", "spice-replay"):
+    for key, step in (("spice-fine", 1), ("spice-replay", 8)):
         with (HERE.parent / "firmware" / (key + ".csv")).open() as stream:
             cases = list(csv.DictReader(stream))
-        assert len(cases) == 20 and all(row["charge_current_setpoint"] == run.BASE["iset"] for row in cases)
+        check_replay(cases, step, run.BASE["iset"])
     for row in table("traffic", 64):
         assert f"_{run.R2}_" in row["case"]
 

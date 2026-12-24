@@ -61,11 +61,12 @@ fn any_answer_to_the_question_leaves_the_lamps_to_the_controller() {
     ] {
         assert_eq!(asking(line).click(0), [EVENT, QUESTION]);
     }
-    let second = |sent: &Transmit, before: usize| match (sent.data, before) {
-        (QUESTION, 2) => Outcome::Sent(Reply::Byte(0xFF)),
-        _ => SILENCE,
-    };
-    assert_eq!(asking(second).click(0), [EVENT, QUESTION, QUESTION]);
+    for second in [
+        (|sent, before| Outcome::Sent(if (sent.data, before) == (QUESTION, 2) { Reply::Byte(0xFF) } else { Reply::None })) as fn(&Transmit, usize) -> Outcome,
+        |sent, before| Outcome::Sent(if (sent.data, before) == (QUESTION, 2) { Reply::Violation } else { Reply::None }),
+    ] {
+        assert_eq!(asking(second).click(0), [EVENT, QUESTION, QUESTION]);
+    }
 }
 
 #[test]
@@ -525,6 +526,28 @@ fn hurried(bus: &mut Bus, presses: usize) {
         bus.now += 4 * MILLISECOND;
         bus.core.inputs(bus.now, pressed);
     }
+}
+
+#[test]
+fn a_controller_that_leaves_between_queued_presses_owns_only_the_first() {
+    let mut bus = asking(|sent, before| match (sent.data, before) {
+        (QUESTION, 2) => Outcome::Sent(Reply::Byte(0xFF)),
+        _ => SILENCE,
+    });
+    bus.keys(0, 40);
+    hurried(&mut bus, 2);
+    assert_eq!(bus.keys(0, 40), [EVENT, EVENT, QUESTION, QUESTION, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A]);
+}
+
+#[test]
+fn a_controller_that_returns_between_queued_presses_owns_the_second() {
+    let mut bus = asking(|sent, before| match (sent.data, before) {
+        (QUESTION, 7) => Outcome::Sent(Reply::Byte(0xFF)),
+        _ => SILENCE,
+    });
+    bus.keys(0, 40);
+    hurried(&mut bus, 2);
+    assert_eq!(bus.keys(0, 40), [EVENT, EVENT, QUESTION, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A, QUESTION]);
 }
 
 #[test]

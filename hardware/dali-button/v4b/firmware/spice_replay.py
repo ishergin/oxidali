@@ -82,7 +82,7 @@ def deck(peer, drive, end, reverse, low_bus):
     step = 2 if end > 40000 else 0.5
     return f"""DB4B digital replay
 .param {row}
-.include "{SIM / 'board.inc'}"
+.include "{SIM / 'board_h100.inc'}"
 Bfeed {n} {p} I=min(0.25,max(0,({hi}-v({p},{n}))/2))
 Cline {p} {n} 100n ic={hi}
 Vpeer ctl 0 {pwl(peer, 5)}
@@ -173,15 +173,15 @@ def samples_table(binary, wave, bits, word, reject):
 
 
 def rx_cases(work, binary):
-    for bits, word in [(16, 0x01A0), (24, 0x008C02)]:
+    for bits, word in [(16, 0x01A0), (24, 0x008C02), (32, 0x0FFB0500)]:
         nominal = manchester(word, bits)
         for reverse in (False, True):
             for name, level, width in [("nominal", 0, 0), ("noise_low_12us", 1, 12),
                                        ("noise_high_12us", 0, 12), ("noise_low_64us", 1, 64)]:
                 peer = add_noise(nominal, level, width) if width else nominal
-                wave = spice(work, peer, [], 31000, reverse)
+                wave = spice(work, peer, [], nominal[-1][0] + 6000, reverse)
                 row = {"kind": "rx", "case": name, "polarity": "reverse" if reverse else "direct",
-                       "bits": bits, "word": f"0x{word:06X}", "bus_voltage_v": 16,
+                       "bits": bits, "word": f"0x{word:0{bits // 4}X}", "bus_voltage_v": 16,
                        "charge_current_setpoint": BASE["iset"], "return_shunt_ohm": BASE["rs"]}
                 row.update(samples_table(binary, wave, bits, word, width == 64))
                 row.update(metrics(nominal, wave))
@@ -328,7 +328,7 @@ def run(work, out):
         item["sample_step_us"] = STEP
     keys = list(dict.fromkeys(key for row in rows for key in row))
     with (out / "spice-replay.csv").open("w") as handle:
-        writer = csv.DictWriter(handle, keys)
+        writer = csv.DictWriter(handle, keys, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     graph(out / "spice-replay.svg", panels)

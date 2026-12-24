@@ -11,6 +11,14 @@ import pulse_review as pulse
 
 
 class ProtectionStudy(unittest.TestCase):
+    def test_every_eft_pulse_keeps_its_polarity_through_the_tail(self):
+        for volts in (-1000, 1000, -500):
+            body, _, _ = pulse.stimulus(pulse.Stress("H100", "eft", volts=volts))
+            rows = [line.split() for line in body.splitlines() if line.startswith("+ ") and len(line.split()) == 9]
+            self.assertEqual(len(rows), 30)
+            for row in rows:
+                self.assertEqual(list(map(float, row[2::2])), [0, volts, volts / 2, 0])
+
     def test_local_tvs_only_protects_charger_and_keeps_d1(self):
         net = pulse.modify(devices.BOARD, "T100")
         self.assertIn("Ru rect uin 100\n", net)

@@ -161,7 +161,7 @@ async fn given_extended_frame_collides_once(
     mock.expect_forward_frame(extended);
 }
 
-// DIAG-151
+// DIAG-151 KEYPAD-134
 #[then(
     regex = r"^the DALI mock transport should have sent exactly the forward frames ((?:0x[0-9a-fA-F]+ ?)+)$"
 )]

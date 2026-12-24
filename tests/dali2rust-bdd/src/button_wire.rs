@@ -175,6 +175,10 @@ impl ButtonWire {
         let Some((data, bits)) = heard.frame else {
             return;
         };
+        if bits == FORWARD_32 {
+            self.seats[seat].wire.inject_forward32(data.to_be_bytes());
+            return;
+        }
         let [_, high, middle, low] = data.to_be_bytes();
         let (bytes, kind) = match bits {
             FORWARD_16 => ([middle, low, 0], ObservedRawFrameKind::Forward16),
@@ -183,7 +187,7 @@ impl ButtonWire {
             _ => return,
         };
         let Seat { speaker, wire, .. } = &mut self.seats[seat];
-        if let Some(answer) = wire.answer(bytes).filter(|_| bits == FORWARD_24) {
+        if let Some(answer) = (bits == FORWARD_24).then(|| wire.answer(bytes)).flatten() {
             let at = heard.end + ANSWER_DELAY_US;
             self.rig.bus.source(*speaker).frame(at, u32::from(answer), BACKWARD);
         }
@@ -201,8 +205,10 @@ impl ButtonWire {
         let end = self.rig.bus.source(speaker).frame(start, data, bits);
         self.let_the_others_decide(end);
         self.run_for(end + STOP_US + 1 - start);
-        self.await_idle(STOP_US);
-        let own = self.rig.bus.heard.iter().rfind(|heard| heard.speakers.contains(&speaker));
+        if !self.await_idle(STOP_US) {
+            return TransferOutcome::BusBusy;
+        }
+        let own = self.rig.bus.heard.iter().rfind(|heard| heard.start == start && heard.speakers.contains(&speaker));
         let sent = own.filter(|heard| heard.frame == Some((data, bits))).map(|heard| heard.end);
         let outcome = match sent {
             None => TransferOutcome::Collision,
@@ -236,12 +242,12 @@ impl ButtonWire {
     fn answer(&mut self, seat: usize, end: u64) -> TransferOutcome {
         let before = self.rig.bus.heard.len();
         self.rig.bus.run_until(end + ANSWER_WINDOW_US);
-        while self.rig.bus.idle_since().is_none_or(|since| self.rig.bus.now <= since + STOP_US) {
-            self.rig.bus.run_for(STEP_US);
+        if !self.rig.bus.finish_capture() {
+            return TransferOutcome::BusBusy;
         }
         match self.rig.bus.heard.get(before).cloned() {
             None => TransferOutcome::NoAnswer,
-            Some(Heard { frame: Some((_, FORWARD_16 | FORWARD_24)), .. }) => {
+            Some(Heard { frame: Some((_, FORWARD_16 | FORWARD_24 | FORWARD_32)), .. }) => {
                 self.report();
                 TransferOutcome::ForeignInWindow
             }
