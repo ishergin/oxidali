@@ -249,6 +249,7 @@ struct RegistryWorkerDeps {
 static WORKER_STACK: StackLowWater =
     StackLowWater::new("registry_worker", std_thread_stack::STATE_WORKER_STACK);
 
+#[inline(never)]
 fn flush_before_import(frame: &BusFrame, deps: &RegistryWorkerDeps, clock: &mut FlushClock) {
     let BusFrame::Command(command) = frame else {
         return;

@@ -16,6 +16,7 @@ use crate::runtime::registry::{HydrateCounts, RegistryStore};
 use super::command_ctx::{CommandCtx, ReloadPorts};
 use super::{RegistryCommandCounters, RegistryWorkerDeps, SlicePersistence};
 
+#[inline(never)]
 pub(super) fn handle_slice_reload(
     ctx: &CommandCtx<'_>,
     reload: ReloadPorts<'_>,

@@ -134,8 +134,11 @@ fn stored_rows(store: &dyn SliceStore) -> BTreeMap<String, Row> {
         log::error!("replication: what this unit changed in the lead cannot be read");
         return BTreeMap::new();
     };
-    let row = |edited, base| Row { base, edited, lasting: true, survived_a_restart: true, ..Row::default() };
-    stored.edits.into_iter().map(|edit| (edit.name, row(edit.edited, edit.base))).collect()
+    let mut rows = BTreeMap::new();
+    for StoredEdit { name, edited, base } in stored.edits {
+        rows.insert(name, Row { base, edited, lasting: true, survived_a_restart: true, ..Row::default() });
+    }
+    rows
 }
 
 impl Rows {
