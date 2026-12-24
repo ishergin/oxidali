@@ -50,9 +50,17 @@ pub struct RedundancyArbitrationDto {
 #[serde(rename_all = "snake_case")]
 pub enum RefusalReason {
     Unreadable,
-    DevicesDiffer,
+    DeviceUnknown,
+    DeviceInUse,
     #[serde(other)]
     Unknown,
+}
+
+impl RefusalReason {
+    #[must_use]
+    pub const fn may_pass(self) -> bool {
+        matches!(self, Self::DeviceUnknown | Self::DeviceInUse)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +97,8 @@ pub mod not_taken {
     pub const PEER_WITHOUT_PEER_URL: &str = "peer_without_peer_url";
     pub const PEER_TOO_OLD: &str = "peer_too_old";
     pub const PEER_CANNOT_READ: &str = "peer_cannot_read";
-    pub const PEER_DEVICES_DIFFER: &str = "peer_devices_differ";
+    pub const PEER_DEVICE_UNKNOWN: &str = "peer_device_unknown";
+    pub const PEER_DEVICE_IN_USE: &str = "peer_device_in_use";
 }
 
 #[derive(Deserialize)]
@@ -121,10 +130,12 @@ pub fn why_the_peer_takes_nothing(redundancy_body: &[u8], offered: &[OfferedSlic
 fn why_refused(refused: &[RefusedSliceDto], offered: &[OfferedSlice]) -> Option<&'static str> {
     let ours = |row: &&RefusedSliceDto| offered.iter().any(|(name, version)| *name == row.slice && *version == row.version);
     let reasons: Vec<RefusalReason> = refused.iter().filter(ours).map(|row| row.why).collect();
-    if reasons.contains(&RefusalReason::Unreadable) {
-        return Some(not_taken::PEER_CANNOT_READ);
-    }
-    reasons.contains(&RefusalReason::DevicesDiffer).then_some(not_taken::PEER_DEVICES_DIFFER)
+    let named = [
+        (RefusalReason::Unreadable, not_taken::PEER_CANNOT_READ),
+        (RefusalReason::DeviceUnknown, not_taken::PEER_DEVICE_UNKNOWN),
+        (RefusalReason::DeviceInUse, not_taken::PEER_DEVICE_IN_USE),
+    ];
+    named.into_iter().find(|(reason, _)| reasons.contains(reason)).map(|(_, why)| why)
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -158,7 +169,7 @@ pub trait RedundancyHttpState: Send + Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::RefusalReason::{DevicesDiffer, Unreadable};
+    use super::RefusalReason::{DeviceInUse, DeviceUnknown, Unreadable};
     use super::*;
 
     #[test]
@@ -192,13 +203,15 @@ mod tests {
     fn a_refusal_names_the_reason_only_for_the_version_that_is_offered() {
         let offered = [("a0/lamps".to_string(), SliceVersion { bytes: 40, crc32: 7 })];
         let why = |slice, crc, reason| why_with(vec![refused(slice, crc, reason)], &offered);
-        assert_eq!(why("a0/lamps", 7, DevicesDiffer), Some(not_taken::PEER_DEVICES_DIFFER));
+        assert_eq!(why("a0/lamps", 7, DeviceUnknown), Some(not_taken::PEER_DEVICE_UNKNOWN));
+        assert_eq!(why("a0/lamps", 7, DeviceInUse), Some(not_taken::PEER_DEVICE_IN_USE));
         assert_eq!(why("a0/lamps", 7, Unreadable), Some(not_taken::PEER_CANNOT_READ));
         assert_eq!(why("a0/lamps", 8, Unreadable), None, "an older change of ours");
         assert_eq!(why("a0/groups", 7, Unreadable), None, "another slice");
         assert_eq!(why("a0/lamps", 7, RefusalReason::Unknown), None, "a reason this build does not know");
-        let both = vec![refused("a0/lamps", 7, DevicesDiffer), refused("a0/lamps", 7, Unreadable)];
-        assert_eq!(why_with(both, &offered), Some(not_taken::PEER_CANNOT_READ));
+        let both = |first, second| vec![refused("a0/lamps", 7, first), refused("a0/lamps", 7, second)];
+        assert_eq!(why_with(both(DeviceUnknown, Unreadable), &offered), Some(not_taken::PEER_CANNOT_READ));
+        assert_eq!(why_with(both(DeviceInUse, DeviceUnknown), &offered), Some(not_taken::PEER_DEVICE_UNKNOWN));
     }
 
     #[test]

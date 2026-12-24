@@ -1004,7 +1004,8 @@ fn refused_copies(store: &RegistryStore) -> Vec<rs::RefusedSliceDto> {
         version: SliceVersion { bytes: copy.version.0, crc32: copy.version.1 },
         why: match copy.why {
             CopyRefusal::Unreadable => rs::RefusalReason::Unreadable,
-            CopyRefusal::DevicesDiffer => rs::RefusalReason::DevicesDiffer,
+            CopyRefusal::DeviceUnknown => rs::RefusalReason::DeviceUnknown,
+            CopyRefusal::DeviceInUse => rs::RefusalReason::DeviceInUse,
         },
     };
     store.refused_copies().into_iter().map(row).collect()

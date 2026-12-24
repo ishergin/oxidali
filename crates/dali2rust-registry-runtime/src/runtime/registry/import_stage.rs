@@ -5,6 +5,7 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use dali2rust_contracts::msg::CONFIG_WRITE_TTL_MS;
 
+use super::device_references::Device;
 use super::store::RegistryStore;
 
 pub const IMPORT_STAGE_MAX_AGE: Duration = Duration::from_millis(CONFIG_WRITE_TTL_MS as u64);
@@ -31,7 +32,8 @@ pub(crate) struct TakenImport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyRefusal {
     Unreadable,
-    DevicesDiffer,
+    DeviceUnknown,
+    DeviceInUse,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,18 +43,29 @@ pub struct RefusedCopy {
     pub why: CopyRefusal,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WaitingCopy {
+    pub(crate) copy: RefusedCopy,
+    pub(crate) names: Vec<Device>,
+}
+
 #[derive(Default)]
-pub(crate) struct RefusedCopies(Mutex<Vec<RefusedCopy>>);
+pub(crate) struct RefusedCopies(Mutex<Vec<WaitingCopy>>);
 
 impl RefusedCopies {
-    fn lock(&self) -> MutexGuard<'_, Vec<RefusedCopy>> {
+    fn lock(&self) -> MutexGuard<'_, Vec<WaitingCopy>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn judged(&self, offered: &[(SliceKey, StoredVersion)], refused: Vec<RefusedCopy>) {
+    pub(crate) fn judged(&self, offered: &[(SliceKey, StoredVersion)], refused: Vec<WaitingCopy>) {
         let mut held = self.lock();
-        held.retain(|copy| !offered.iter().any(|(key, _)| *key == copy.key));
+        held.retain(|waiting| !offered.iter().any(|(key, _)| *key == waiting.copy.key));
         held.extend(refused);
+    }
+
+    pub(crate) fn bring(&self, slice: SliceKey, device: Device) -> bool {
+        let brings = |waiting: &WaitingCopy| waiting.copy.key.family() == slice.family() && waiting.names.contains(&device);
+        self.lock().iter().any(brings)
     }
 }
 
@@ -102,11 +115,11 @@ impl RegistryStore {
     }
 
     pub fn refused_copies(&self) -> Vec<RefusedCopy> {
-        self.refused_copies.lock().clone()
+        self.refused_copies.lock().iter().map(|waiting| waiting.copy).collect()
     }
 
     pub fn keep_refused_copies(&self, offered: impl Fn(&RefusedCopy) -> bool) {
-        self.refused_copies.lock().retain(offered);
+        self.refused_copies.lock().retain(|waiting| offered(&waiting.copy));
     }
 
     pub fn discard_import(&self, workflow: u64) {

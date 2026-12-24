@@ -790,7 +790,7 @@ export interface RedundancyRefusedSlice extends SliceVersion {
   why: RedundancyRefusalReason
 }
 
-export type RedundancyRefusalReason = 'unreadable' | 'devices_differ' | 'unknown'
+export type RedundancyRefusalReason = 'unreadable' | 'device_unknown' | 'device_in_use' | 'unknown'
 
 export type RedundancyNotTaken =
   | 'waiting'
@@ -801,7 +801,8 @@ export type RedundancyNotTaken =
   | 'peer_without_peer_url'
   | 'peer_too_old'
   | 'peer_cannot_read'
-  | 'peer_devices_differ'
+  | 'peer_device_unknown'
+  | 'peer_device_in_use'
 
 export interface RedundancyState {
   now_ms: number

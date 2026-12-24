@@ -423,9 +423,15 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="state-label"><span>The change names a lamp the other controller does not know: each of the two says it from its own side</span><span class="ln"></span></div>
 
-  <div class="warnbar"><b>Not on the other controller yet.</b> Changed here while this controller drove the bus: virtual lamps. They name a lamp or a button the other controller does not know, or remove one it still uses. Scan the bus there.</div>
-  <div class="warnbar"><b>Changes of the other controller are waiting.</b> Offered by the other controller and not taken: virtual lamps. They name a lamp or a button this controller does not know, or remove one it still uses. Scan the bus here.</div>
+  <div class="warnbar"><b>Not on the other controller yet.</b> Changed here while this controller drove the bus: virtual lamps. They name a lamp or a button the other controller does not know. Scan the bus there.</div>
+  <div class="warnbar"><b>Changes of the other controller are waiting.</b> Offered by the other controller and not taken: virtual lamps. They name a lamp or a button this controller does not know. Scan the bus here.</div>
   <p class="hint">The first line is on the standby that holds the change, the second on the primary that cannot take it. A binding without its lamp would vanish without a word, so it waits instead and lands by itself once the scan finds the lamp.</p>
+
+  <div class="state-label"><span>The change removes a lamp the other controller has bound meanwhile: the way out is there, and it is not a scan</span><span class="ln"></span></div>
+
+  <div class="warnbar"><b>Not on the other controller yet.</b> Changed here while this controller drove the bus: physical devices. They remove a lamp or a button the other controller still uses. Unbind the lamp from its virtual lamp or delete the actions of the button there.</div>
+  <div class="warnbar"><b>Changes of the other controller are waiting.</b> Offered by the other controller and not taken: physical devices. They remove a lamp or a button this controller still uses. Unbind the lamp from its virtual lamp or delete the actions of the button here.</div>
+  <p class="hint">A removal is refused as long as something here points at the lamp. Each reason has its own way out, so copies that wait for different reasons are listed apart, each with what to do.</p>
 
   <div class="state-label"><span>Both had changed the same settings: the primary&rsquo;s version stays, and the loss is said aloud</span><span class="ln"></span></div>
 

@@ -1,6 +1,8 @@
 use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout};
 use dali2rust_domain::dali::db4b::instance_type_of;
+use dali2rust_platform::slice_store::SliceKey;
 
+use super::super::device_references::Device;
 use super::super::input_devices::{InputDeviceRecord, InstanceRecord};
 use super::super::store::RegistryStore;
 use super::DeviceKey;
@@ -28,6 +30,14 @@ impl InputDeviceRecord {
 }
 
 impl RegistryStore {
+    fn mark_the_listed_keys(&self, key: DeviceKey) {
+        for slice in [SliceKey::InputDevices { bank: 0 }, SliceKey::Buttons] {
+            self.note_a_moved_record(slice, Device::input(key));
+        }
+        self.dirty.mark_input_devices_dirty();
+        self.dirty.mark_buttons_dirty();
+    }
+
     pub(crate) fn relist_button(&self, key: DeviceKey, before: &ButtonReadout, evidence: Relisted) -> bool {
         let mut guard = self.write_inner();
         let inner = &mut *guard;
@@ -45,9 +55,9 @@ impl RegistryStore {
         let keys_dropped = inner.forget_key_actions(key);
         drop(guard);
         if keys_dropped {
-            self.dirty.mark_key_actions_dirty();
+            self.mark_moved_key_actions(key);
         }
-        self.dirty.mark_input_devices_dirty();
+        self.mark_the_listed_keys(key);
         true
     }
 }

@@ -364,9 +364,9 @@ impl crate::runtime::registry::store::RegistryStore {
         self.flush_cluster_scene_copies_if_dirty(slices);
         self.flush_policies_if_dirty(slices);
         self.flush_home_assistant_settings_if_dirty(slices);
-        self.flush_input_devices_if_dirty(slices);
-        self.flush_buttons_if_dirty(slices);
         self.flush_key_actions_if_dirty(slices);
+        self.flush_buttons_if_dirty(slices);
+        self.flush_input_devices_if_dirty(slices);
     }
 
     fn note_flush_failure(&self, what: core::fmt::Arguments<'_>, e: &StoreError) {

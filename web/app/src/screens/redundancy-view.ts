@@ -78,14 +78,16 @@ const NOT_TAKEN: Record<RedundancyNotTaken, string> = {
     'The other controller has no peer address, so it cannot fetch them. Set the address of this one there.',
   peer_too_old: 'The firmware of the other controller cannot take them. Update it.',
   peer_cannot_read: 'The firmware of the other controller cannot read them. Update it.',
-  peer_devices_differ:
-    'They name a lamp or a button the other controller does not know, or remove one it still uses. Scan the bus there.',
+  peer_device_unknown: 'They name a lamp or a button the other controller does not know. Scan the bus there.',
+  peer_device_in_use:
+    'They remove a lamp or a button the other controller still uses. Unbind the lamp from its virtual lamp or delete the actions of the button there.',
 }
 
 const REFUSED: Record<RedundancyRefusalReason, string> = {
   unreadable: 'The firmware of this controller cannot read them. Update it.',
-  devices_differ:
-    'They name a lamp or a button this controller does not know, or remove one it still uses. Scan the bus here.',
+  device_unknown: 'They name a lamp or a button this controller does not know. Scan the bus here.',
+  device_in_use:
+    'They remove a lamp or a button this controller still uses. Unbind the lamp from its virtual lamp or delete the actions of the button here.',
   unknown: 'The reason is not known to this version of the page.',
 }
 
@@ -96,10 +98,11 @@ export function pendingText(replication: RedundancyReplication): string | null {
 }
 
 export function refusedText(replication: RedundancyReplication): string | null {
-  const [first] = replication.refused
-  if (first === undefined) return null
-  const reason = replication.refused.some((row) => row.why === 'unreadable') ? 'unreadable' : first.why
-  return `Offered by the other controller and not taken: ${sliceList(replication.refused.map((row) => row.slice))}. ${REFUSED[reason]}`
+  const { refused } = replication
+  if (refused.length === 0) return null
+  const slicesOf = (why: RedundancyRefusalReason) => sliceList(refused.filter((row) => row.why === why).map((row) => row.slice))
+  const parts = [...new Set(refused.map((row) => row.why))].map((why) => `${slicesOf(why)}. ${REFUSED[why]}`)
+  return `Offered by the other controller and not taken: ${parts.join(' Also not taken: ')}`
 }
 
 export function conflictText(replication: RedundancyReplication): string | null {

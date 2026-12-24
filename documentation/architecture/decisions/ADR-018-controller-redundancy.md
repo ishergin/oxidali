@@ -147,7 +147,8 @@ and for the length of a scan.
   writes whether a command or only evidence from the wire changed it: evidence is never handed
   over, and evidence of the primary's own does not stand in the way of the standby's change. A
   record a scan creates is a change: lamps and keys are bound to it, and a binding that arrived
-  without its device would be dropped in silence. A copy whose references do not hold on the
+  without its device would be dropped in silence. So is one it moves to another address, or the key
+  actions of a moved button would be lost on both units. A copy whose references do not hold on the
   primary is refused and named on both units instead; the standby keeps it until they do.
 - **What transfers** is everything that describes the installation, the broker password
   included (the maintainer's decision for a trusted LAN); what never transfers, and why, is in

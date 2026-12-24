@@ -4,7 +4,9 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::dev103::INSTANCE_STATUS_ACTIVE;
 use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::registry::{ButtonSettingsCopy, InputInstanceCopy};
+use dali2rust_platform::slice_store::SliceKey;
 
+use super::super::device_references::Device;
 use super::super::input_devices::{InputDeviceRecord, InstanceRecord};
 use super::super::store::{Inner, RegistryStore};
 use super::port_mode::listed;
@@ -160,10 +162,13 @@ struct Vacated {
 impl RegistryStore {
     fn finish_and_mark(&self, inner: &mut Inner, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vec<DeviceKey> {
         let Vacated { device, keys_dropped } = inner.finish_the_replacement(home, left, newcomer);
+        [SliceKey::InputDevices { bank: 0 }, SliceKey::Buttons]
+            .into_iter()
+            .for_each(|slice| self.note_a_moved_record(slice, Device::input(home)));
         self.dirty.mark_input_devices_dirty();
         self.dirty.mark_buttons_dirty();
         if keys_dropped {
-            self.dirty.mark_key_actions_dirty();
+            self.mark_moved_key_actions(home);
         }
         std::iter::once(home).chain(device).collect()
     }
@@ -171,6 +176,7 @@ impl RegistryStore {
     pub(super) fn meet_the_replacement(&self, inner: &mut Inner, at: DeviceKey, found: ButtonReadout) -> Vec<DeviceKey> {
         let serial = found.identity.serial;
         if inner.buttons.replacements.met(at, serial) {
+            self.note_a_moved_record(SliceKey::Buttons, Device::input(at));
             self.dirty.mark_buttons_dirty();
         }
         let awaited = inner.buttons.replacements.awaited_at(at, serial);

@@ -625,7 +625,11 @@ fn a_change_the_primary_refuses(why: RefusalReason) -> Pair {
 
 #[test]
 fn a_change_the_primary_refuses_is_kept_and_the_reason_is_named() {
-    for (why, named) in [(RefusalReason::Unreadable, "peer_cannot_read"), (RefusalReason::DevicesDiffer, "peer_devices_differ")] {
+    for (why, named) in [
+        (RefusalReason::Unreadable, "peer_cannot_read"),
+        (RefusalReason::DeviceUnknown, "peer_device_unknown"),
+        (RefusalReason::DeviceInUse, "peer_device_in_use"),
+    ] {
         let pair = a_change_the_primary_refuses(why);
         assert_eq!(pair.both(NAME), ("old".into(), "Hall".into()));
         assert_eq!(pair.standby.not_taken(), Some(named));
@@ -637,15 +641,17 @@ fn a_change_the_primary_refuses_is_kept_and_the_reason_is_named() {
 
 #[test]
 fn a_change_that_waits_for_a_device_is_offered_every_time_and_taken_once_it_fits() {
-    let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
-    for _ in 0..REFUSAL_STRIKES * 2 {
+    for why in [RefusalReason::DeviceUnknown, RefusalReason::DeviceInUse] {
+        let pair = a_change_the_primary_refuses(why);
+        for _ in 0..REFUSAL_STRIKES * 2 {
+            take_what_the_peer_changed(&pair.primary.deps);
+        }
+        pair.primary.sink.refuses.lock().unwrap().clear();
         take_what_the_peer_changed(&pair.primary.deps);
+        assert_eq!(pair.primary.held(NAME).as_deref(), Some("Hall"));
+        pair.settle();
+        assert_eq!(pair.standby.not_taken(), None);
     }
-    pair.primary.sink.refuses.lock().unwrap().clear();
-    take_what_the_peer_changed(&pair.primary.deps);
-    assert_eq!(pair.primary.held(NAME).as_deref(), Some("Hall"));
-    pair.settle();
-    assert_eq!(pair.standby.not_taken(), None);
 }
 
 #[test]
@@ -661,7 +667,7 @@ fn a_copy_the_primary_cannot_read_is_not_fetched_at_every_tell() {
 
 #[test]
 fn a_refusal_is_forgotten_with_the_offer_it_answered() {
-    let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
+    let pair = a_change_the_primary_refuses(RefusalReason::DeviceUnknown);
     run_pass(&pair.primary.deps);
     assert_eq!(pair.primary.sink.refused().len(), 1, "still offered");
     pair.primary.writes(NAME, "Kitchen");
@@ -678,7 +684,7 @@ fn a_device_missing_for_one_slice_does_not_excuse_another_the_primary_cannot_rea
     pair.standby.writes(NAME, "Hall");
     pair.standby.writes(OTHER, "ours");
     pair.primary_returns();
-    let refuses = [(NAME, RefusalReason::DevicesDiffer), (OTHER, RefusalReason::Unreadable)];
+    let refuses = [(NAME, RefusalReason::DeviceUnknown), (OTHER, RefusalReason::Unreadable)];
     pair.primary.sink.refuses.lock().unwrap().extend(refuses);
     pair.meet();
     for _ in 0..=REFUSAL_STRIKES {
@@ -695,7 +701,7 @@ fn a_primary_nobody_wakes_forgets_a_refusal_once_the_offer_is_gone_or_made_good(
     let offer_gone = |pair: &Pair| pair.standby.writes(NAME, "old");
     let made_good = |pair: &Pair| pair.primary.writes(NAME, "Hall");
     for settle in [offer_gone, made_good] as [fn(&Pair); 2] {
-        let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
+        let pair = a_change_the_primary_refuses(RefusalReason::DeviceUnknown);
         settle(&pair);
         run_pass(&pair.primary.deps);
         assert_eq!(pair.primary.sink.refused(), []);

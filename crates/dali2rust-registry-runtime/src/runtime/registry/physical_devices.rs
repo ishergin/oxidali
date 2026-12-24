@@ -4,6 +4,7 @@ use core::ptr::addr_of_mut;
 use crate::runtime::registry::conversions::{
     capabilities_view, color_mode_str, device_type_str, override_source_str,
 };
+use crate::runtime::registry::device_references::Device;
 use crate::runtime::registry::physical_device_banks::bank_key;
 use crate::runtime::registry::policies::device_policy_mismatch;
 use crate::runtime::registry::runtime_fields::RuntimeObservationData;
@@ -550,7 +551,7 @@ impl RegistryStore {
         g.physical_devices_revision = g.physical_devices_revision.saturating_add(1);
         drop(g);
         if created {
-            self.dirty.edits.add(bank_key(adapter_id, short_address));
+            self.note_a_moved_record(bank_key(adapter_id, short_address), Device::Gear(adapter_id, short_address));
         }
         self.dirty.mark_physical_device_dirty(adapter_id, short_address);
         true
@@ -1012,7 +1013,7 @@ impl RegistryStore {
 
 #[cfg(test)]
 mod tests {
-    use super::super::store::RegistryStore;
+use super::super::store::RegistryStore;
     use super::DISCOVERY_EVICT_MISS_THRESHOLD;
 
     const VERIFIED_SHORT: u8 = 0;

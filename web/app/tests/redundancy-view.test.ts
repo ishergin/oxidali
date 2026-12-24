@@ -75,18 +75,24 @@ test('a change nobody took is named with what to do about it', () => {
 
 test('settings the other controller offers and this one cannot take are named with what to do here', () => {
   assert.equal(refusedText(replication({})), null)
-  const row = (slice: string, why: 'unreadable' | 'devices_differ') => ({ slice, bytes: 9, crc32: 1, why })
-  const lamps = row('a0/virtual_lamps', 'devices_differ')
-  assert.match(refusedText(replication({ refused: [lamps] })) ?? '', /: virtual lamps\. .*Scan the bus here/)
-  const both = refusedText(replication({ refused: [lamps, row('rules_b0', 'unreadable')] }))
-  assert.match(both ?? '', /: virtual lamps, rules\. .*cannot read them\. Update it/)
+  const row = (slice: string, why: 'unreadable' | 'device_unknown' | 'device_in_use') => ({ slice, bytes: 9, crc32: 1, why })
+  const lamps = row('a0/virtual_lamps', 'device_unknown')
+  const bank = row('a0/physical_devices_b5', 'device_in_use')
+  const text = (...refused: (typeof lamps)[]) => refusedText(replication({ refused })) ?? ''
+  assert.match(text(lamps), /: virtual lamps\. .*does not know\. Scan the bus here\.$/)
+  assert.match(text(bank), /: physical devices\. .*still uses\. Unbind the lamp .* delete the actions of the button here\.$/)
+  assert.doesNotMatch(text(bank), /Scan/)
+  const each = text(lamps, bank, row('rules_b0', 'unreadable'))
+  assert.match(each, /: virtual lamps\. .*Scan .* physical devices\. .*Unbind .* rules\. .*cannot read them\. Update it\.$/)
 })
 
 test('a change the other controller refused says what to do there', () => {
-  const text = (not_taken: 'peer_cannot_read' | 'peer_devices_differ') =>
+  const text = (not_taken: 'peer_cannot_read' | 'peer_device_unknown' | 'peer_device_in_use') =>
     pendingText(replication({ pending: ['a0/virtual_lamps'], not_taken })) ?? ''
   assert.match(text('peer_cannot_read'), /cannot read them\. Update it/)
-  assert.match(text('peer_devices_differ'), /does not know, or remove one it still uses\. Scan the bus there/)
+  assert.match(text('peer_device_unknown'), /does not know\. Scan the bus there\.$/)
+  assert.match(text('peer_device_in_use'), /still uses\. Unbind the lamp .* delete the actions of the button there\.$/)
+  assert.doesNotMatch(text('peer_device_in_use'), /Scan/)
 })
 
 test('a change both made names the settings and whose version stays', () => {

@@ -93,7 +93,7 @@ async fn controller_is_back(world: &mut DaliWorld) {
     wire(world).plug_in();
 }
 
-// BTN-080
+// BTN-080 RED-091 RED-092
 #[when(regex = r#"^another master sends "([0-9A-F ]+)" twice on this bus$"#)]
 async fn another_master(world: &mut DaliWorld, frame: String) {
     let data = u32::from_str_radix(&frame.replace(' ', ""), 16).expect("hexadecimal bytes");

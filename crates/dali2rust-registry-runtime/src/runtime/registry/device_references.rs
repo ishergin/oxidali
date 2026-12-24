@@ -1,7 +1,7 @@
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::buttons::decode_buttons;
-use super::import_stage::StagedSlice;
+use super::import_stage::{CopyRefusal, StagedSlice};
 use super::input_devices::PersistableInputDevicesSlice;
 use super::key_actions::decode_key_actions;
 use super::persistence_slices::{
@@ -12,10 +12,18 @@ use super::physical_device_banks::{bank_bit, bank_key};
 use super::store::{Inner, RegistryStore};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Device {
+pub(crate) enum Device {
     Gear(u8, u8),
     Input(u8, u8),
 }
+
+impl Device {
+    pub(crate) const fn input((adapter_id, short): (u8, u8)) -> Self {
+        Self::Input(adapter_id, short)
+    }
+}
+
+type Refusals = Vec<(SliceKey, CopyRefusal)>;
 
 #[derive(Debug, Default)]
 struct Mentions {
@@ -55,33 +63,45 @@ impl Arriving<'_> {
         self.staged.iter().any(|(_, mentions)| mentions.holds.contains(&device)) || self.held.devices.iter().any(stays)
     }
 
-    fn naming_an_unknown_device(&self) -> Vec<SliceKey> {
+    fn naming_an_unknown_device(&self) -> Vec<(SliceKey, Device)> {
         let unknown = |key, device| !self.known_after(device) && !self.held.lacks_already(key, device);
-        let names_one = |(key, mentions): &&&(SliceKey, Mentions)| mentions.refers.iter().any(|device| unknown(*key, *device));
-        self.staged.iter().filter(names_one).map(|(key, _)| *key).collect()
+        let first = |(key, mentions): &&(SliceKey, Mentions)| {
+            mentions.refers.iter().find(|device| unknown(*key, **device)).map(|device| (*key, *device))
+        };
+        self.staged.iter().filter_map(first).collect()
     }
 
-    fn taking_a_device_in_use(&self) -> Vec<SliceKey> {
-        let staying = self.held.refers.iter().filter(|(key, _)| !self.stages(*key));
-        let in_use: Vec<Device> = staying.flat_map(|(_, devices)| devices.iter().copied()).collect();
-        let taken = |(device, _): &&(Device, SliceKey)| in_use.contains(device) && !self.known_after(*device);
-        self.held.devices.iter().filter(taken).map(|(_, home)| *home).collect()
+    fn taking_a_device_in_use(&self) -> Vec<(SliceKey, SliceKey)> {
+        let holds_up = |key: &SliceKey| *key != SliceKey::Buttons && !self.stages(*key);
+        let staying: Vec<_> = self.held.refers.iter().filter(|(key, _)| holds_up(key)).collect();
+        let user = |device| staying.iter().find(|(_, devices)| devices.contains(device)).map(|(key, _)| *key);
+        let gone = self.held.devices.iter().filter(|(device, _)| !self.known_after(*device));
+        gone.filter_map(|(device, home)| Some((*home, user(device)?))).collect()
     }
 }
 
-fn dangling(held: &Held, mentions: &[(SliceKey, Mentions)]) -> Vec<SliceKey> {
-    let mut refused: Vec<SliceKey> = Vec::new();
+fn reason_of(refused: &Refusals, slice: SliceKey) -> Option<CopyRefusal> {
+    refused.iter().find(|(family, _)| *family == slice.family()).map(|(_, why)| *why)
+}
+
+fn dangling(held: &Held, mentions: &[(SliceKey, Mentions)]) -> Refusals {
+    let mut refused = Refusals::new();
+    let home_of = |device: Device| mentions.iter().find(|(_, row)| row.holds.contains(&device)).map(|(key, _)| *key);
     loop {
-        let staged = mentions.iter().filter(|(key, _)| !refused.contains(&key.family())).collect();
+        let staged = mentions.iter().filter(|(key, _)| reason_of(&refused, *key).is_none()).collect();
         let arriving = Arriving { held, staged };
-        let mut found = arriving.naming_an_unknown_device();
+        let unknown = arriving.naming_an_unknown_device().into_iter();
+        let mut found: Refusals = unknown
+            .map(|(key, device)| (key, home_of(device).and_then(|home| reason_of(&refused, home)).unwrap_or(CopyRefusal::DeviceUnknown)))
+            .collect();
         if found.is_empty() {
-            found = arriving.taking_a_device_in_use();
+            let in_use = arriving.taking_a_device_in_use().into_iter();
+            found = in_use.map(|(key, user)| (key, reason_of(&refused, user).unwrap_or(CopyRefusal::DeviceInUse))).collect();
         }
         if found.is_empty() {
             return refused;
         }
-        refused.extend(found.into_iter().map(|key| key.family()));
+        refused.extend(found.into_iter().map(|(key, why)| (key.family(), why)));
     }
 }
 
@@ -144,8 +164,19 @@ fn held_by(inner: &Inner) -> Held {
     Held { devices: gear.chain(inputs).collect(), refers }
 }
 
+pub(crate) fn devices_named_in(slice: &StagedSlice) -> Vec<Device> {
+    let Mentions { holds, refers } = mentions_of(slice);
+    holds.into_iter().chain(refers).collect()
+}
+
 impl RegistryStore {
-    pub(crate) fn copies_that_would_dangle(&self, staged: &[StagedSlice]) -> Vec<SliceKey> {
+    pub(crate) fn note_a_moved_record(&self, slice: SliceKey, device: Device) {
+        if !self.refused_copies.bring(slice, device) {
+            self.dirty.edits.add(slice);
+        }
+    }
+
+    pub(crate) fn copies_that_would_dangle(&self, staged: &[StagedSlice]) -> Refusals {
         let mut mentions: Vec<(SliceKey, Mentions)> =
             staged.iter().map(|slice| (slice.key, mentions_of(slice))).collect();
         let held = held_by(&self.read_inner());
@@ -165,6 +196,7 @@ impl RegistryStore {
 
 #[cfg(test)]
 mod tests {
+    use super::CopyRefusal::{DeviceInUse, DeviceUnknown};
     use super::*;
 
     const LAMPS: SliceKey = SliceKey::VirtualLamps { adapter_id: 0 };
@@ -198,7 +230,7 @@ mod tests {
     fn a_copy_naming_a_device_waits_until_the_device_is_known_or_comes_with_it() {
         for (key, device) in [(LAMPS, GEAR), (KEYS, PANEL), (SliceKey::Buttons, PANEL)] {
             let copy = || naming(key, device);
-            assert_eq!(dangling(&Held::default(), &[copy()]), [key]);
+            assert_eq!(dangling(&Held::default(), &[copy()]), [(key, DeviceUnknown)]);
             assert_eq!(dangling(&held(&[device], &[]), &[copy()]), []);
             assert_eq!(dangling(&Held::default(), &[copy(), holding(bank_of(device), &[device])]), []);
         }
@@ -208,15 +240,15 @@ mod tests {
     fn a_device_missing_already_does_not_hold_up_the_slice_that_names_it() {
         let missing_here_too = held(&[], &[(KEYS, PANEL)]);
         assert_eq!(dangling(&missing_here_too, &[naming(KEYS, PANEL)]), []);
-        assert_eq!(dangling(&missing_here_too, &[naming(KEYS, Device::Input(0, 6))]), [KEYS]);
-        assert_eq!(dangling(&missing_here_too, &[naming(SliceKey::Buttons, PANEL)]), [SliceKey::Buttons]);
+        assert_eq!(dangling(&missing_here_too, &[naming(KEYS, Device::Input(0, 6))]), [(KEYS, DeviceUnknown)]);
+        assert_eq!(dangling(&missing_here_too, &[naming(SliceKey::Buttons, PANEL)]), [(SliceKey::Buttons, DeviceUnknown)]);
     }
 
     #[test]
     fn a_copy_without_a_device_in_use_waits_until_nothing_here_names_it() {
         let bound = held(&[GEAR], &[(LAMPS, GEAR)]);
         let without = || holding(bank_of(GEAR), &[]);
-        assert_eq!(dangling(&bound, &[without()]), [bank_of(GEAR)]);
+        assert_eq!(dangling(&bound, &[without()]), [(bank_of(GEAR), DeviceInUse)]);
         assert_eq!(dangling(&bound, &[without(), holding(LAMPS, &[])]), [], "the lamps come unbound with it");
         assert_eq!(dangling(&held(&[GEAR], &[]), &[without()]), [], "nobody names it");
         assert_eq!(dangling(&bound, &[holding(bank_of(Device::Gear(0, 40)), &[])]), [], "another bank");
@@ -226,15 +258,30 @@ mod tests {
     fn a_refused_lamp_slice_takes_with_it_the_bank_its_older_copy_still_needs() {
         let bound = held(&[GEAR], &[(LAMPS, GEAR)]);
         let copies = [naming(LAMPS, Device::Gear(0, 40)), holding(bank_of(GEAR), &[])];
-        assert_eq!(dangling(&bound, &copies), [LAMPS, bank_of(GEAR)]);
+        assert_eq!(dangling(&bound, &copies), [(LAMPS, DeviceUnknown), (bank_of(GEAR), DeviceUnknown)]);
+    }
+
+    #[test]
+    fn a_lamp_bound_to_a_device_of_a_refused_bank_waits_for_what_the_bank_waits_for() {
+        let bound = held(&[PANEL], &[(KEYS, PANEL)]);
+        let found = Device::Input(0, 6);
+        let copies = [holding(bank_of(PANEL), &[found]), naming(SliceKey::Buttons, found)];
+        assert_eq!(dangling(&bound, &copies), [(bank_of(PANEL), DeviceInUse), (SliceKey::Buttons, DeviceInUse)]);
+    }
+
+    #[test]
+    fn the_record_of_a_button_does_not_hold_up_its_removal() {
+        let known = held(&[PANEL], &[(SliceKey::Buttons, PANEL)]);
+        assert_eq!(dangling(&known, &[holding(bank_of(PANEL), &[])]), []);
     }
 
     #[test]
     fn a_lamp_moved_to_a_device_that_leaves_with_the_same_copy_is_refused() {
         let known = held(&[GEAR], &[]);
         let copies = [naming(LAMPS, GEAR), holding(bank_of(GEAR), &[])];
-        assert_eq!(dangling(&known, &copies), [LAMPS]);
-        assert_eq!(dangling(&held(&[GEAR], &[(LAMPS, GEAR)]), &copies), [LAMPS, bank_of(GEAR)], "bound here already");
+        assert_eq!(dangling(&known, &copies), [(LAMPS, DeviceUnknown)]);
+        let both = [(LAMPS, DeviceUnknown), (bank_of(GEAR), DeviceUnknown)];
+        assert_eq!(dangling(&held(&[GEAR], &[(LAMPS, GEAR)]), &copies), both, "bound here already");
     }
 
     #[test]
@@ -247,9 +294,9 @@ mod tests {
         source.flush_dirty_slices(&slices);
         let copy = [StagedSlice { key: LAMPS, bytes: source.export_slice(&slices, LAMPS).expect("lamps") }];
         let target = RegistryStore::with_adapter_count(1);
-        assert_eq!(target.copies_that_would_dangle(&copy), [LAMPS]);
+        assert_eq!(target.copies_that_would_dangle(&copy), [(LAMPS, DeviceUnknown)]);
         target.dirty.settle_physical_device_banks(0, 0, bank_bit(40));
-        assert_eq!(target.copies_that_would_dangle(&copy), [LAMPS]);
+        assert_eq!(target.copies_that_would_dangle(&copy), [(LAMPS, DeviceUnknown)]);
         target.dirty.settle_physical_device_banks(0, 0, bank_bit(20));
         assert_eq!(target.copies_that_would_dangle(&copy), []);
     }

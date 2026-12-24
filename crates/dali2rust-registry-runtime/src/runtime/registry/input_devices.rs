@@ -10,6 +10,7 @@ use dali2rust_domain::registry::HaInputInstanceView;
 use dali2rust_platform::slice_store::SliceKey;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
+use super::device_references::Device;
 use super::store::Inner;
 
 pub(crate) const MAX_INPUT_DEVICES: usize = 32;
@@ -522,7 +523,7 @@ impl RegistryStore {
         let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
         if created {
-            self.dirty.edits.add(SliceKey::InputDevices { bank: 0 });
+            self.note_a_moved_record(SliceKey::InputDevices { bank: 0 }, Device::input(key));
         }
         self.dirty.mark_input_devices_dirty();
         if placed {

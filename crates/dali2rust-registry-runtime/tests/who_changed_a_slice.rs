@@ -5,10 +5,13 @@ use std::sync::Arc;
 use dali2rust_bus::BusId;
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
-    fixed_text_64, Dali103ScanProgressEvent, DeviceType, Origin, VirtualLampConfigUpdateCommand,
+    fixed_text_32, fixed_text_64, BusEventPayload, DaliAddressingCompletedEvent, DaliDeviceReplacedEvent,
+    DaliDiscoveryScanReconciledEvent, Dali103ScanProgressEvent, DeviceType, Origin, VirtualLampBindCommand,
+    VirtualLampConfigUpdateCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::VirtualLampReadPort;
+use dali2rust_registry_runtime::DISCOVERY_EVICT_MISS_THRESHOLD;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_test_support::{temp_slice_store, wait_until, FailingSliceWrite};
 use support::{
@@ -119,4 +122,66 @@ fn a_saved_change_leaves_no_mark_for_the_next_write() {
     name_the_lamp(&stack, "Hall");
     wait_until(|| saved.load(LAMPS).is_ok(), CONFIRMATION_DEADLINE);
     wait_until(|| !stack.store.a_user_changed(LAMPS), CONFIRMATION_DEADLINE);
+}
+
+const REPLACEMENT: u8 = 9;
+
+fn bound_and_saved(label: &str) -> (RegistryTestStack, Arc<FailingSliceWrite>) {
+    let (stack, flash) = stack_that_saves_until_told(label);
+    find_the_lamp(&stack);
+    seed_physical_via_discovery(&stack.publisher, 72, REPLACEMENT, DeviceType::Dt8Color, &stack.store);
+    let bind = VirtualLampBindCommand { adapter_id: 0, virtual_lamp_id: 1, physical_short_address: SHORT };
+    publish_cmd(&stack.publisher, command_envelope(SOURCE_ID_UNSPECIFIED, 91, BusId::default().0, Some(Origin::Api), bind));
+    wait_until(|| stack.store.virtual_lamp_view(0, 1).binding_short == Some(SHORT), CONFIRMATION_DEADLINE);
+    let changed = |key| stack.store.a_user_changed(key);
+    wait_until(|| flash.load(LAMPS).is_ok() && !changed(LAMPS) && !changed(DEVICES), CONFIRMATION_DEADLINE);
+    (stack, flash)
+}
+
+fn evicts() -> BusEventPayload {
+    DaliDiscoveryScanReconciledEvent { registry_adapter_id: 0, confirmed_mask: 1 << REPLACEMENT }.into()
+}
+
+fn moves() -> BusEventPayload {
+    let free = REPLACEMENT + 1;
+    DaliAddressingCompletedEvent {
+        registry_adapter_id: 0,
+        old_short_address: SHORT,
+        new_short_address: free,
+        operation_key: fixed_text_32(""),
+        error: None,
+    }
+    .into()
+}
+
+fn replaces() -> BusEventPayload {
+    DaliDeviceReplacedEvent {
+        registry_adapter_id: 0,
+        failed_short_address: SHORT,
+        replacement_short_address: REPLACEMENT,
+        restored_metadata_and_overrides: true,
+        operation_key: fixed_text_32(""),
+        error: None,
+    }
+    .into()
+}
+
+#[test]
+fn a_lamp_evicted_moved_or_replaced_is_a_change_of_everything_that_named_it() {
+    let table: [(fn() -> BusEventPayload, SliceKey, u8); 5] = [
+        (evicts, DEVICES, DISCOVERY_EVICT_MISS_THRESHOLD),
+        (evicts, LAMPS, DISCOVERY_EVICT_MISS_THRESHOLD),
+        (moves, DEVICES, 1),
+        (moves, LAMPS, 1),
+        (replaces, DEVICES, 1),
+    ];
+    for (event, key, times) in table {
+        let (stack, flash) = bound_and_saved("who-changed-moved-lamp");
+        flash.fail_every_write_of(key);
+        for _ in 0..times {
+            assert!(!stack.store.a_user_changed(key));
+            publish_event(&stack.publisher, event_envelope(SOURCE_ID_UNSPECIFIED, 80, BusId::default().0, Some(Origin::Internal), event()));
+        }
+        wait_until(|| stack.store.a_user_changed(key), CONFIRMATION_DEADLINE);
+    }
 }

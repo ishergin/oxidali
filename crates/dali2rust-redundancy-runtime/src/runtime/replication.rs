@@ -189,7 +189,7 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPort};
 use dali2rust_views::http::health_state::parse_health_version;
 use dali2rust_views::http::redundancy_state::{
-    not_taken, why_the_peer_takes_nothing, OfferedSlice, RefusalReason, RefusedSliceDto,
+    not_taken, why_the_peer_takes_nothing, OfferedSlice, RefusedSliceDto,
 };
 use dali2rust_platform::liveness::monotonic_ms;
 
@@ -304,7 +304,7 @@ impl ReplicationLedger {
     fn forgive(&self, refused: &[RefusedSliceDto]) {
         let waits = |sent: &SliceDigest| {
             let same = |row: &RefusedSliceDto| row.slice == sent.name && Some(row.version) == sent.version();
-            refused.iter().any(|row| row.why == RefusalReason::DevicesDiffer && same(row))
+            refused.iter().any(|row| row.why.may_pass() && same(row))
         };
         self.rows().landing.retain(|landing| !waits(&landing.sent));
     }
