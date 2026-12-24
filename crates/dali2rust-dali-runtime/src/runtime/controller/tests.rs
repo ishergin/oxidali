@@ -614,6 +614,21 @@ fn a_frame_heard_behind_enable_device_type_has_the_pair_repeated() {
 }
 
 #[test]
+fn a_collision_in_a_unit_that_opened_behind_foreign_traffic_keeps_its_name() {
+    let (dtr0, store) = (ForwardFrame(0xA310), ForwardFrame(0x292B));
+    let (transport, mut controller) = scripted_controller(&[(Some(FOREIGN_QUERY), dtr0.raw())], 1);
+    transport.lock().unwrap().expect_forward_frame_collision(store.raw());
+
+    let done = controller.unit(|c| {
+        c.send_raw(dtr0, false)?;
+        c.send_raw(store, false)
+    });
+
+    assert_eq!(done, Err(FrameError::Collision));
+    assert_script_consumed(&transport);
+}
+
+#[test]
 fn a_frame_heard_inside_a_unit_has_the_whole_unit_repeated() {
     let mock = MockDaliTransport::new();
     let (dtr0, store) = (ForwardFrame(0xA310), ForwardFrame(0x292B));
