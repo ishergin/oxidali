@@ -5,6 +5,7 @@ use super::hearing::{sun_is_missed, Occasion};
 use super::outcome::ActivationOutcome;
 use super::wheel::reads_the_clock;
 
+#[inline(never)]
 pub(crate) fn service(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
     env.vol.light_seen.forget_the_silent(env.world);
     resume_continuations(env, out);

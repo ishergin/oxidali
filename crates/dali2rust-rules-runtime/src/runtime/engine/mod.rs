@@ -120,6 +120,7 @@ impl Engine {
         out
     }
 
+    #[inline(never)]
     fn turn_the_knobs(&mut self, input: &EngineInput<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
         let out = self.knobs.handle(input, world);
         for outcome in &out {
@@ -205,6 +206,7 @@ fn dispatch(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutco
     }
 }
 
+#[inline(never)]
 fn run_rule(env: &mut ExecEnv<'_>, name: &str, dry: bool) -> Option<ActivationOutcome> {
     let idx = env.book.rules().iter().position(|rule| rule.name == name)?;
     if !dry && !env.book.rules()[idx].enabled {
