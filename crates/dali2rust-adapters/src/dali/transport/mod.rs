@@ -15,19 +15,12 @@ pub mod esp_idf;
 )]
 mod sniffer_diagnostics;
 
-#[cfg_attr(
-    not(target_os = "espidf"),
-    allow(dead_code, reason = "only the ESP sniffer thread runs it; host tests exercise it")
-)]
 mod answer_path;
 
-#[cfg_attr(
-    not(target_os = "espidf"),
-    allow(dead_code, reason = "only the ESP sniffer thread runs it; host tests exercise it")
-)]
 mod own_frames;
 
 pub mod bus_unit_wire;
+pub mod wire_session;
 
 #[cfg(target_os = "espidf")]
 pub mod phy_interrupt;

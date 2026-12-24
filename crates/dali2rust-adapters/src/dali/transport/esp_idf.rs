@@ -18,39 +18,15 @@ use esp_idf_svc::sys::{
 use super::phy_interrupt::{self, PhyIsrLevel};
 use dali2rust_dali_phy::timer_alarm::PhyAlarmIsr;
 
-use dali2rust_domain::dali::frame::ForwardFrame;
-use dali2rust_domain::dali::net::address::{decode_wire_address, DaliAddress};
-use dali2rust_platform::dali::{
-    DaliTransport, Frame24Error, Frame32Error, ObservedBytes, ObservedItem, TransferOutcome,
-    BACKWARD_WAIT_MS,
-};
+use dali2rust_platform::dali::{DaliTransport, Frame24Error, Frame32Error, TransferOutcome};
 
 use dali2rust_dali_phy::{
-    dali_phy_alarm_isr, frame_length_class, settle_ticks_on_wire, ExchangeId, FrameLengthClass,
-    HalfBitBuffer, PhyIsrCore, RegisterGpio, RxCompletedEvent, SessionEvent, TxGates,
-    WindowClose, WindowId,
-    BUS_POWER_DOWN_TICKS, MIN_SAMPLES_FOR_DECODE, PHY_TICK_US, RECEIVER_SETTLE_MIN_US, RX_RING_CAP,
-    TABLE_MAX_AGE_TICKS, TX_ARM_LEAD_TICKS, TX_HALF_BIT_TICKS,
+    dali_phy_alarm_isr, PhyIsrCore, RegisterGpio, PHY_TICK_US, RX_RING_CAP, TABLE_MAX_AGE_TICKS, TX_HALF_BIT_TICKS,
 };
 
-use super::bus_unit_wire::{sniffed_unit_frame, Capture, TickClock, UnitReports, UnitTap};
-use super::answer_path::{
-    arbitration_answers, mirror_answer_counts, AnswerPublisher, PUBLISH_BUDGET_TICKS,
-};
-use super::own_frames::{CaptureMark, OwnFrame, OwnFrameQueue};
-use super::sniffer_diagnostics::{gap_to_u32, SnifferDiagnostics};
+use super::sniffer_diagnostics::gap_to_u32;
+use super::wire_session::{SessionFault, SessionHost, SnifferTask, WireSession};
 use super::{LATE_REPORT_BYTES, MICROS_PER_MILLI};
-use crate::dali::transport::{
-    arrived_too_early_for_a_backward_frame, arrived_too_late_for_a_backward_frame, backward_timing,
-    classify_tx_event, classify_undecodable_in_window, collision_restart_gate,
-    foreign_forward_outcome, settle_then_close, sniffed_is_new_foreign_activity, BackwardCause,
-    TickAnchor,
-    BackwardTiming, BackwardWindow, BusyCause, GiveUp, busy_cause_of_backward, note_busy_cause,
-    TxAttemptOutcome, TxEventCause, UndecodableCause, WindowTally,
-    BACKWARD_ACCEPTANCE_LIMIT_US,
-};
-use dali2rust_dali_codec::codec::{encode_forward16_raw, encode_forward24_raw, encode_forward32_raw};
-use dali2rust_dali_codec::rx_decode::{RxDecode, SniffedDecode, SniffedFrame};
 
 pub fn isr_core_id() -> Option<u32> {
     dali2rust_dali_phy::isr_core_id()
@@ -64,11 +40,6 @@ const TX_DOUBLE_HALF_BIT_MIN_US: u32 = 800;
 const TX_DOUBLE_HALF_BIT_MAX_US: u32 = 866;
 const TX_HALF_BIT_US: u32 = PHY_TICK_US * TX_HALF_BIT_TICKS;
 const TX_DOUBLE_HALF_BIT_US: u32 = TX_HALF_BIT_US * 2;
-
-const SESSION_TIMEOUT_MS: u64 = 500;
-const CANCEL_ACK_TIMEOUT_MS: u64 = 10;
-const SESSION_QUERY_BACKWARD_LEAD_MS: u64 = 10;
-const SESSION_POLL_MS: u32 = 1;
 
 const SNIFFER_POLL_MS: u32 = 10;
 
@@ -93,52 +64,6 @@ unsafe fn arm_late_tick_probe(isr: &PhyIsrCore) {
     log::info!("DALI ISR late-tick probe armed (esp_timer clock, per-core task + nesting slots)");
 }
 
-const fn settle_us_to_idle_ticks(settle_us: u32) -> u32 {
-    settle_us.div_ceil(PHY_TICK_US)
-}
-
-const TX_SETTLE_UNMEASURED: u32 = u32::MAX;
-
-#[derive(Clone, Copy)]
-enum TxFrameLabel {
-    Forward16(u16),
-    Forward24([u8; 3]),
-    Forward32([u8; 4]),
-}
-
-const NO_PREVIOUS_FRAME: u32 = u32::MAX;
-const FRAME24_KEY_MARK: u32 = 1 << 24;
-
-impl TxFrameLabel {
-    fn key(self) -> u32 {
-        match self {
-            Self::Forward16(frame) => u32::from(frame),
-            Self::Forward24([b0, b1, b2]) => FRAME24_KEY_MARK | u32::from_be_bytes([0, b0, b1, b2]),
-            Self::Forward32(bytes) => u32::from_be_bytes(bytes),
-        }
-    }
-
-    fn addresses_single_gear(self) -> bool {
-        let first = match self {
-            Self::Forward16(frame) => (frame >> 8) as u8,
-            Self::Forward24(bytes) => bytes[0],
-            Self::Forward32(bytes) => bytes[0],
-        };
-        super::forward_addresses_single_gear(first)
-    }
-}
-
-impl core::fmt::Display for TxFrameLabel {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Forward16(frame) => write!(f, "forward16 0x{frame:04x}"),
-            Self::Forward24(b) => {
-                write!(f, "forward24 0x{:02x}{:02x}{:02x}", b[0], b[1], b[2])
-            }
-            Self::Forward32(b) => write!(f, "forward32 0x{:08x}", u32::from_be_bytes(*b)),
-        }
-    }
-}
 
 fn out_regs(pin: u8) -> (*mut u32, *mut u32, u32) {
     if pin < 32 {
@@ -165,28 +90,12 @@ fn in_reg(pin: u8) -> (*const u32, u32) {
 }
 
 struct TransportInner {
-    isr: PhyIsrCore,
+    line: WireSession<EspHost>,
     timer: gptimer_handle_t,
     intr: AtomicPtr<esp_idf_svc::sys::intr_handle_data_t>,
     alarm_isr: PhyAlarmIsr,
     _tx_pin: PinDriver<'static, Output>,
     _rx_pin: PinDriver<'static, Input>,
-    foreign_activity: AtomicU32,
-    exchange_floor: AtomicU32,
-    last_tx_settle_ticks: AtomicU32,
-    last_tx_sniff_seq: AtomicU32,
-    captures_between_last_two_tx: AtomicU32,
-    previous_forward: AtomicU32,
-    cancel_unacknowledged: AtomicU32,
-    forward_single_gear: AtomicBool,
-    observed_tx: std::sync::OnceLock<dali2rust_platform::dali::ObservedFrameSender>,
-    observed_lost: AtomicBool,
-    own_frames: std::sync::Mutex<OwnFrameQueue>,
-    sniffer_counters: std::sync::OnceLock<Arc<dali2rust_platform::dali::PhySnifferCounters>>,
-    wire_counters: std::sync::OnceLock<Arc<dali2rust_platform::dali::DaliWireCounters>>,
-    answer_inputs:
-        std::sync::OnceLock<Arc<dali2rust_platform::arbitration::AnswerInputs>>,
-    bus_unit_identity: std::sync::OnceLock<dali2rust_platform::bus_unit::BusUnitIdentity>,
 }
 
 #[derive(Clone, Copy)]
@@ -202,6 +111,10 @@ impl Inner {
     fn get(&self) -> &TransportInner {
         // SAFETY: `new`'s contract; after it the block changes only in atomics, `OnceLock`s, the own-frame mutex and ISR cells.
         unsafe { &*self.0 }
+    }
+
+    fn line(&self) -> &WireSession<EspHost> {
+        &self.get().line
     }
 }
 
@@ -233,7 +146,7 @@ unsafe fn start_phy_timer(
     // SAFETY: the caller's contract; `alarm_isr` shares `isr`'s internal-RAM block and outlives the interrupt.
     unsafe {
         let arg = core::ptr::addr_of_mut!((*inner).alarm_isr).cast();
-        phy_interrupt::start_raw((*inner).timer, arg, &(*inner).isr, level, TIMER_ALARM_TICKS)
+        phy_interrupt::start_raw((*inner).timer, arg, &(*inner).line.isr, level, TIMER_ALARM_TICKS)
     }
 }
 
@@ -260,13 +173,50 @@ unsafe fn start_phy_timer_driver(inner: *mut TransportInner) -> Result<(), EspEr
     EspError::convert(gptimer_register_event_callbacks(
         (*inner).timer,
         &cbs,
-        core::ptr::addr_of!((*inner).isr) as *mut core::ffi::c_void,
+        core::ptr::addr_of!((*inner).line.isr) as *mut core::ffi::c_void,
     ))?;
     phy_interrupt::set_phy_alarm((*inner).timer, TIMER_ALARM_TICKS)?;
     EspError::convert(gptimer_enable((*inner).timer))?;
     EspError::convert(gptimer_start((*inner).timer))?;
     log::info!("DALI PHY interrupt: level 3, gptimer driver handler");
     Ok(())
+}
+
+struct EspHost;
+
+impl SessionHost for EspHost {
+    const TICK_MS: u32 = TICK_MS;
+
+    fn entropy() -> u32 {
+        // SAFETY: `esp_random` reads the hardware RNG register and has no preconditions.
+        unsafe { esp_random() }
+    }
+
+    fn now(&self) -> Duration {
+        // SAFETY: `esp_timer_get_time` reads the system timer and has no preconditions.
+        Duration::from_micros(unsafe { esp_idf_svc::sys::esp_timer_get_time() }.unsigned_abs())
+    }
+
+    fn sleep(&self, step: Duration) {
+        // sleep-ok: the session's own step, decided by its caller
+        std::thread::sleep(step);
+    }
+
+    fn frame_active(&self) -> bool {
+        dali2rust_platform::dali::PHY_FRAME_ACTIVE.load(Ordering::Relaxed)
+    }
+
+    fn observation_ms(&self) -> u32 {
+        dali2rust_bsp::monotonic_clock::observation_stamp_ms()
+    }
+
+    fn lease_ms(&self) -> u32 {
+        dali2rust_platform::liveness::monotonic_ms()
+    }
+
+    fn unix_ms(&self) -> u64 {
+        dali2rust_bsp::unix_clock::unix_wall_clock_millis()
+    }
 }
 
 pub struct EspIdfDaliTransport {
@@ -284,527 +234,15 @@ pub enum EspIdfDaliError {
     Other(&'static str),
 }
 
+impl From<SessionFault> for EspIdfDaliError {
+    fn from(SessionFault(reason): SessionFault) -> Self {
+        Self::Other(reason)
+    }
+}
+
 impl From<EspError> for EspIdfDaliError {
     fn from(e: EspError) -> Self {
         Self::Hal(e)
-    }
-}
-
-struct LiveWindow {
-    inner: Inner,
-    window: WindowId,
-    deadline: std::time::Instant,
-}
-
-impl LiveWindow {
-    fn settling(inner: Inner, window: WindowId) -> Self {
-        let bound = u64::from(BUS_POWER_DOWN_TICKS) * u64::from(PHY_TICK_US);
-        let deadline = std::time::Instant::now() + Duration::from_micros(bound);
-        Self { inner, window, deadline }
-    }
-}
-
-impl BackwardWindow for LiveWindow {
-    fn take_late_outcome(&mut self) -> Option<TransferOutcome> {
-        EspIdfDaliTransport::take_late_session_outcome(self.inner)
-    }
-
-    fn reception_began(&self) -> Option<u8> {
-        self.inner.get().isr.session_rx_started(self.window)
-    }
-
-    fn bus_failure_flags(&self) -> u32 {
-        self.inner.get().isr.bus_failure_flags()
-    }
-
-    fn frame_active(&self) -> bool {
-        dali2rust_platform::dali::PHY_FRAME_ACTIVE.load(Ordering::Relaxed)
-    }
-
-    fn wait_a_step(&mut self) -> bool {
-        EspIdfDaliTransport::wait_for_notification_or_deadline(self.inner, self.deadline)
-    }
-
-    fn close(&mut self) -> WindowClose {
-        self.inner.get().isr.close_backward_window(self.window)
-    }
-}
-
-fn log_backward_timeout_and_clear(
-    p: Inner,
-    window_was_open: bool,
-    window: WindowId,
-) -> TransferOutcome {
-    let waited_ms = if window_was_open {
-        BACKWARD_WAIT_MS
-    } else {
-        SESSION_QUERY_BACKWARD_LEAD_MS
-    };
-    match settle_then_close(&mut LiveWindow::settling(p, window)) {
-        GiveUp::Named(outcome) => outcome,
-        GiveUp::Incomplete { rx_pre_idle, outcome } => {
-            note_foreign_activity(p);
-            log_incomplete_reception(p, waited_ms, rx_pre_idle);
-            outcome
-        }
-        GiveUp::Silent => {
-            log::info!("DALI PHY RX: backward timeout ({waited_ms} ms)");
-            TransferOutcome::NoAnswer
-        }
-    }
-}
-
-fn log_incomplete_reception(p: Inner, waited_ms: u64, rx_pre_idle: u8) {
-    let (idle_ticks, failure_flags) =
-        (p.get().isr.idle_ticks(), p.get().isr.bus_failure_flags());
-    let (cause, verdict) = match backward_timing(rx_pre_idle) {
-        BackwardTiming::TooEarly => (
-            BackwardCause::EarlyRejected,
-            "before Table 20, not a conforming answer",
-        ),
-        BackwardTiming::InWindow => (
-            BackwardCause::Incomplete,
-            "inside Table 20, §8.2.5 backward frame",
-        ),
-        BackwardTiming::TooLate => {
-            (BackwardCause::LateRejected, "past Table 20, not our answer")
-        }
-    };
-    count_backward_cause(p, cause);
-    log::warn!(
-        "DALI PHY RX: reception began and never completed ({waited_ms} ms; \
-         rx_pre_idle={rx_pre_idle} ticks ({} us, {verdict}) \
-         idle_ticks={idle_ticks} bus_failure=0x{failure_flags:x})",
-        u32::from(rx_pre_idle).saturating_mul(u32::from(PHY_TICK_US))
-    );
-}
-
-impl EspIdfDaliTransport {
-    fn sleep_while_frame_is_on_the_wire(half_bits: u8, deadline: std::time::Instant) {
-        let ticks = u32::from(TX_ARM_LEAD_TICKS) + u32::from(half_bits) * TX_HALF_BIT_TICKS;
-        let on_wire = Duration::from_micros(u64::from(ticks) * u64::from(PHY_TICK_US));
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        // sleep-ok: the frame's own measured time on the wire, not a poll step
-        std::thread::sleep(on_wire.min(remaining));
-    }
-
-    fn wait_for_notification_or_deadline(
-        p: Inner,
-        deadline: std::time::Instant,
-    ) -> bool {
-        let now = std::time::Instant::now();
-        if now >= deadline {
-            return false;
-        }
-        let remaining = deadline.saturating_duration_since(now);
-        let step = remaining.min(Duration::from_millis(u64::from(SESSION_POLL_MS)));
-        let step_ms = u32::try_from(step.as_millis()).unwrap_or(u32::MAX);
-        if !dali2rust_platform::dali::sleep_parks_the_task(step_ms, TICK_MS) {
-            if let Some(w) = p.get().wire_counters.get() {
-                w.session_poll_spins.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        // sleep-ok: one tick at 1 kHz, so this parks
-        std::thread::sleep(step);
-        true
-    }
-
-    fn take_session_event(p: Inner) -> Option<SessionEvent> {
-        p.get().isr.pop_session_event()
-    }
-
-    fn drain_session_events(p: Inner) {
-        while p.get().isr.pop_any_session_event().is_some() {}
-        let dropped = p.get().isr.take_session_dropped();
-        if dropped > 0 {
-            log::warn!("DALI PHY session: {dropped} event(s) dropped");
-        }
-    }
-
-    fn prepare_session_exchange(p: Inner) -> Result<ExchangeId, EspIdfDaliError> {
-        p.get().exchange_floor.store(p.get().isr.latest_capture(), Ordering::Release);
-        let pending = p.get().cancel_unacknowledged.load(Ordering::Acquire);
-        if pending != 0 {
-            let cancelled = ExchangeId(pending);
-            if !p.get().isr.cancellation_acknowledged(cancelled) {
-                return Err(EspIdfDaliError::Other(
-                    "DALI TX cancellation acknowledgement pending",
-                ));
-            }
-            p.get().cancel_unacknowledged.store(0, Ordering::Release);
-        }
-        let exchange_id = p.get().isr.begin_exchange();
-        Self::drain_session_events(p);
-        Ok(exchange_id)
-    }
-
-    fn cancel_current_exchange(p: Inner) -> Result<(), EspIdfDaliError> {
-        let exchange_id = p.get().isr.current_exchange();
-        p.get().cancel_unacknowledged
-            .store(exchange_id.0, Ordering::Release);
-        p.get().isr.cancel_exchange(exchange_id);
-        let deadline = std::time::Instant::now() + Duration::from_millis(CANCEL_ACK_TIMEOUT_MS);
-        while !p.get().isr.cancellation_acknowledged(exchange_id) {
-            if !Self::wait_for_notification_or_deadline(p, deadline) {
-                return Err(EspIdfDaliError::Other(
-                    "DALI TX cancellation acknowledgement timeout",
-                ));
-            }
-        }
-        p.get().cancel_unacknowledged.store(0, Ordering::Release);
-        Ok(())
-    }
-
-    fn cancel_keeping_verdict(p: Inner) {
-        if let Err(error) = Self::cancel_current_exchange(p) {
-            log::warn!(
-                "DALI TX: {error:?}; the next exchange refuses to open until the interrupt applies it"
-            );
-        }
-    }
-
-    fn wait_for_tx_outcome(
-        p: Inner,
-        deadline: std::time::Instant,
-        label: &str,
-    ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
-        loop {
-            while let Some(event) = Self::take_session_event(p) {
-                if let Some(outcome) = Self::tx_outcome_of(event, label) {
-                    return Ok(outcome);
-                }
-            }
-            if std::time::Instant::now() >= deadline
-                || !Self::wait_for_notification_or_deadline(p, deadline)
-            {
-                Self::cancel_keeping_verdict(p);
-                return Ok(TxAttemptOutcome::BusBusy(BusyCause::AcquireDeadline));
-            }
-        }
-    }
-
-    fn tx_outcome_of(event: SessionEvent, label: &str) -> Option<TxAttemptOutcome> {
-        let (outcome, cause) = classify_tx_event(&event);
-        match cause {
-            TxEventCause::Completed => log::info!("DALI PHY TX: {label} (ISR-owned bitbang)"),
-            TxEventCause::Collision => log::warn!("DALI PHY TX: collision on {label}"),
-            TxEventCause::Rejected => log::warn!("DALI PHY TX: start_tx rejected for {label}"),
-            TxEventCause::Voided => {
-                log::warn!("DALI PHY TX: {label} voided by a foreign forward frame");
-            }
-            TxEventCause::UnexpectedBackward => {
-                log::warn!("DALI PHY TX: unexpected backward RX while waiting for TX completion");
-            }
-        }
-        outcome
-    }
-
-    // IEC 62386-101 §9.1.4, §9.3
-    fn tx_gates(p: Inner, frame: TxFrameLabel, min_idle_ticks: u32) -> TxGates {
-        let key = frame.key();
-        let previous = p.get().previous_forward.swap(key, Ordering::Relaxed);
-        // SAFETY: a plain call into the hardware random number generator.
-        let draw = unsafe { esp_random() };
-        let previous = (previous != NO_PREVIOUS_FRAME).then_some(previous);
-        TxGates {
-            min_idle_ticks: u8::try_from(min_idle_ticks).unwrap_or(u8::MAX),
-            restart_gate: collision_restart_gate(key, previous, draw),
-        }
-    }
-
-    fn do_send_once(
-        p: Inner,
-        exchange_id: ExchangeId,
-        hb: &HalfBitBuffer,
-        frame: TxFrameLabel,
-        expects_backward: bool,
-        min_idle_ticks: u32,
-    ) -> Result<TxAttemptOutcome, EspIdfDaliError> {
-        let deadline = std::time::Instant::now() + Duration::from_millis(SESSION_TIMEOUT_MS);
-        p.get().forward_single_gear
-            .store(frame.addresses_single_gear(), Ordering::Relaxed);
-        let gates = Self::tx_gates(p, frame, min_idle_ticks);
-        while !p.get().isr.submit_tx_for(&hb.data, hb.length, expects_backward, gates, exchange_id)
-        {
-            if std::time::Instant::now() >= deadline {
-                return Err(EspIdfDaliError::Other(
-                    "DALI TX command slot busy (timeout)",
-                ));
-            }
-            Self::wait_for_notification_or_deadline(p, deadline);
-        }
-        Self::sleep_while_frame_is_on_the_wire(hb.length, deadline);
-        Self::wait_for_tx_outcome(p, deadline, &frame.to_string())
-    }
-
-    fn record_tx_settle(p: Inner, pre_idle_ticks: u16) {
-        let on_wire = settle_ticks_on_wire(pre_idle_ticks, TX_ARM_LEAD_TICKS);
-        p.get().last_tx_settle_ticks
-            .store(u32::from(on_wire), Ordering::Release);
-    }
-
-    fn record_sent_frame(p: Inner, pre_idle_ticks: u16, sniff_seq: u32) {
-        Self::record_tx_settle(p, pre_idle_ticks);
-        let previous = p.get().last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel);
-        p.get().captures_between_last_two_tx
-            .store(sniff_seq.wrapping_sub(previous), Ordering::Release);
-    }
-
-    fn bus_busy(p: Inner, cause: BusyCause) -> TransferOutcome {
-        if let Some(w) = p.get().wire_counters.get() {
-            note_busy_cause(w, cause);
-        }
-        TransferOutcome::BusBusy
-    }
-
-    fn exchange_backward_outcome(
-        p: Inner,
-        forward_frame: Option<u16>,
-        window: WindowId,
-    ) -> Result<TransferOutcome, EspIdfDaliError> {
-        let outcome = Self::do_receive_backward_outcome(p, forward_frame, window)?;
-        Ok(busy_cause_of_backward(outcome).map_or(outcome, |cause| Self::bus_busy(p, cause)))
-    }
-
-    fn backward_window_has_closed(p: Inner) -> bool {
-        let idle_ticks = p.get().isr.idle_ticks();
-        idle_ticks.saturating_mul(PHY_TICK_US) >= BACKWARD_ACCEPTANCE_LIMIT_US
-    }
-
-    fn do_receive_backward_outcome(
-        p: Inner,
-        forward_frame: Option<u16>,
-        window: WindowId,
-    ) -> Result<TransferOutcome, EspIdfDaliError> {
-        let start = std::time::Instant::now();
-        let lead = Duration::from_millis(SESSION_QUERY_BACKWARD_LEAD_MS);
-        let open_wait = Duration::from_millis(BACKWARD_WAIT_MS);
-        let mut deadline = start + lead;
-        let mut window_was_open = false;
-
-        loop {
-            if let Some(outcome) = Self::take_backward_session_outcome(p, forward_frame) {
-                return Ok(outcome);
-            }
-            let closed = Self::backward_window_has_closed(p);
-            if !closed && p.get().isr.window_is_open(window) {
-                window_was_open = true;
-                deadline = start + open_wait;
-            }
-            if closed
-                || std::time::Instant::now() >= deadline
-                || !Self::wait_for_notification_or_deadline(p, deadline)
-            {
-                let outcome =
-                    Self::last_look_then_give_up(p, forward_frame, window_was_open, window);
-                return Ok(outcome);
-            }
-        }
-    }
-
-    fn last_look_then_give_up(
-        p: Inner,
-        forward_frame: Option<u16>,
-        window_was_open: bool,
-        window: WindowId,
-    ) -> TransferOutcome {
-        Self::take_backward_session_outcome(p, forward_frame)
-            .unwrap_or_else(|| log_backward_timeout_and_clear(p, window_was_open, window))
-    }
-
-    fn take_backward_session_outcome(
-        p: Inner,
-        forward_frame: Option<u16>,
-    ) -> Option<TransferOutcome> {
-        Self::take_window_outcome(p, |ev| Self::backward_outcome_of_capture(p, forward_frame, ev))
-    }
-
-    fn take_late_session_outcome(p: Inner) -> Option<TransferOutcome> {
-        let outcome = Self::take_window_outcome(p, |ev| Self::late_capture_outcome(p, ev))?;
-        count_resolved_late(p);
-        log::info!("DALI PHY RX: capture completed after the backward wait -> {outcome:?}");
-        Some(outcome)
-    }
-
-    fn take_window_outcome(
-        p: Inner,
-        of_capture: impl Fn(&RxCompletedEvent) -> TransferOutcome,
-    ) -> Option<TransferOutcome> {
-        while let Some(event) = Self::take_session_event(p) {
-            match event {
-                SessionEvent::RxComplete(ev) => return Some(of_capture(&ev)),
-                SessionEvent::ForeignForward {
-                    pre_idle_ticks,
-                    sample_count,
-                } => {
-                    return Some(Self::foreign_forward_in_window(
-                        p,
-                        pre_idle_ticks,
-                        sample_count,
-                    ));
-                }
-                SessionEvent::TxComplete { .. }
-                | SessionEvent::TxCollision
-                | SessionEvent::TxRejected
-                | SessionEvent::TxVoided => {}
-            }
-        }
-        None
-    }
-
-    // IEC 62386-101 §8.2.5
-    fn late_capture_outcome(p: Inner, ev: &RxCompletedEvent) -> TransferOutcome {
-        Self::outside_the_backward_window(p, ev)
-            .unwrap_or_else(|| Self::undecodable_in_window(p, ev))
-    }
-
-    fn backward_outcome_of_capture(
-        p: Inner,
-        forward_frame: Option<u16>,
-        ev: &RxCompletedEvent,
-    ) -> TransferOutcome {
-        if let Some(outcome) = Self::outside_the_backward_window(p, ev) {
-            return outcome;
-        }
-        if ev.timing_degraded {
-            log::warn!(
-                "DALI PHY RX: {} us ISR sample gap during backward capture; retaining decode",
-                ev.max_sample_gap_us
-            );
-        }
-        let b = ev.decode_backward_byte();
-        log::info!("DALI PHY RX: backward decode -> {b:?}");
-        if let Some(frame) = forward_frame {
-            log_random_address_rx_samples(frame, ev, b);
-        }
-        if let Some(backward) = b {
-            return TransferOutcome::Answer(backward);
-        }
-        Self::undecodable_in_window(p, ev)
-    }
-
-    fn outside_the_backward_window(
-        p: Inner,
-        ev: &RxCompletedEvent,
-    ) -> Option<TransferOutcome> {
-        if arrived_too_late_for_a_backward_frame(ev) {
-            note_foreign_activity(p);
-            count_backward_cause(p, BackwardCause::LateRejected);
-            log::info!(
-                "DALI PHY RX: frame arrived {} ticks after ours — past the \
-                 IEC 62386-101 Table 20 backward window, not our answer",
-                ev.pre_idle_ticks
-            );
-            return Some(TransferOutcome::ForeignInWindow);
-        }
-        if arrived_too_early_for_a_backward_frame(ev) {
-            note_foreign_activity(p);
-            count_backward_cause(p, BackwardCause::EarlyRejected);
-            log::info!(
-                "DALI PHY RX: frame arrived {} ticks after ours — below the \
-                 IEC 62386-101 Table 20 floor ({} us), counted as foreign",
-                ev.pre_idle_ticks,
-                RECEIVER_SETTLE_MIN_US
-            );
-            return Some(TransferOutcome::ForeignInWindow);
-        }
-        None
-    }
-
-    fn exchange_long_frame(
-        p: Inner,
-        hb: &HalfBitBuffer,
-        (label, own): (TxFrameLabel, OwnFrame),
-        expects_backward: bool,
-        min_idle_us: u32,
-    ) -> Result<TransferOutcome, EspIdfDaliError> {
-        let min_idle_ticks = settle_us_to_idle_ticks(min_idle_us);
-        let exchange_id = Self::prepare_session_exchange(p)?;
-        match Self::do_send_once(p, exchange_id, hb, label, expects_backward, min_idle_ticks)? {
-            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
-            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
-            TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
-                Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
-                note_own_frame(p, sniff_seq, own);
-                if expects_backward {
-                    Self::exchange_backward_outcome(p, None, window)
-                } else {
-                    Ok(TransferOutcome::NoAnswer)
-                }
-            }
-        }
-    }
-
-    fn undecodable_in_window(p: Inner, ev: &RxCompletedEvent) -> TransferOutcome {
-        let decoded = ev.decode_sniffed_with_phase();
-        let (outcome, cause) = classify_undecodable_in_window(ev, decoded.frame);
-        match cause.tally() {
-            WindowTally::ForeignFrame => note_foreign_activity(p),
-            WindowTally::Backward(backward) => count_backward_cause(p, backward),
-        }
-        Self::log_undecodable_in_window(cause, decoded.phase_ticks);
-        outcome
-    }
-
-    fn log_undecodable_in_window(cause: UndecodableCause, phase_ticks: i8) {
-        match cause {
-            UndecodableCause::ForeignForward16 { raw } => log_sniffed_forward16(raw, phase_ticks),
-            UndecodableCause::ForeignForward24 { bytes } => log::info!(
-                "DALI PHY RX: foreign forward24 in backward window 0x{:02x}{:02x}{:02x}",
-                bytes[0],
-                bytes[1],
-                bytes[2]
-            ),
-            UndecodableCause::ForeignForward32 { bytes } => log::info!(
-                "DALI PHY RX: foreign forward32 in backward window 0x{:08x}",
-                u32::from_be_bytes(bytes)
-            ),
-            UndecodableCause::Backward8 => {
-                log::warn!("DALI PHY RX: undecodable backward frame in window");
-            }
-            UndecodableCause::FrameSize { bits } => log::warn!(
-                "DALI PHY RX: frame size violation in backward window ({bits} bits) \
-                 — §8.2.5 backward frame"
-            ),
-            UndecodableCause::BusPowerDown { run_ticks: run } => log::warn!(
-                "DALI PHY RX: active {run} ticks ({} ms) through the backward window \
-                 — bus power down past 45 ms (101 Tables 18/19 footnote b), not an answer",
-                held_ms(run)
-            ),
-            UndecodableCause::LineHeld { run_ticks: run } => log::warn!(
-                "DALI PHY RX: line HELD through the backward window, {run} ticks \
-                 ({} ms), no edges — a bit-timing violation (101 Tables 18/19), \
-                 so a §8.2.5 backward frame",
-                held_ms(run)
-            ),
-            UndecodableCause::BitTiming { run_ticks: run } => log::warn!(
-                "DALI PHY RX: bit timing violation in backward window (longest \
-                 dominant run {run} ticks) — §8.2.5 backward frame"
-            ),
-        }
-    }
-
-    fn foreign_forward_in_window(
-        p: Inner,
-        pre_idle_ticks: u8,
-        sample_count: u16,
-    ) -> TransferOutcome {
-        note_foreign_activity(p);
-        match backward_timing(pre_idle_ticks) {
-            BackwardTiming::TooEarly => count_backward_cause(p, BackwardCause::EarlyRejected),
-            BackwardTiming::TooLate => count_backward_cause(p, BackwardCause::LateRejected),
-            BackwardTiming::InWindow => {}
-        }
-        let outcome = foreign_forward_outcome(pre_idle_ticks);
-        log::info!(
-            "DALI PHY RX: foreign forward frame ({sample_count} samples) {pre_idle_ticks} ticks \
-             after ours — {}",
-            match outcome {
-                TransferOutcome::NoAnswer => "past the IEC 62386-101 Table 20 window, our query unanswered",
-                _ => "inside our backward window, counted as foreign",
-            }
-        );
-        outcome
     }
 }
 
@@ -863,27 +301,12 @@ impl EspIdfDaliTransport {
         // SAFETY: released by `free_internal` exactly once, in `Drop` or on the spawn-failure path.
         unsafe {
             alloc_internal(TransportInner {
-                isr: PhyIsrCore::new(gpio),
+                line: WireSession::new(gpio, EspHost),
                 timer,
                 intr: AtomicPtr::new(ptr::null_mut()),
                 alarm_isr: PhyAlarmIsr::unarmed(),
                 _tx_pin: tx,
                 _rx_pin: rx,
-                foreign_activity: AtomicU32::new(0),
-                exchange_floor: AtomicU32::new(0),
-                last_tx_settle_ticks: AtomicU32::new(TX_SETTLE_UNMEASURED),
-                last_tx_sniff_seq: AtomicU32::new(0),
-                captures_between_last_two_tx: AtomicU32::new(0),
-                previous_forward: AtomicU32::new(NO_PREVIOUS_FRAME),
-                cancel_unacknowledged: AtomicU32::new(0),
-                forward_single_gear: AtomicBool::new(true),
-                observed_tx: std::sync::OnceLock::new(),
-                observed_lost: AtomicBool::new(false),
-                own_frames: std::sync::Mutex::new(OwnFrameQueue::default()),
-                sniffer_counters: std::sync::OnceLock::new(),
-                answer_inputs: std::sync::OnceLock::new(),
-                bus_unit_identity: std::sync::OnceLock::new(),
-                wire_counters: std::sync::OnceLock::new(),
             })
         }
     }
@@ -921,9 +344,9 @@ impl EspIdfDaliTransport {
 
         // SAFETY: `raw` is valid and the timer not started; `alarm_isr` lives in the same block as the ISR core.
         unsafe {
-            arm_late_tick_probe(&(*raw).isr);
+            arm_late_tick_probe(&(*raw).line.isr);
             (*raw).alarm_isr = PhyAlarmIsr::new(
-                core::ptr::addr_of!((*raw).isr),
+                core::ptr::addr_of!((*raw).line.isr),
                 phy_interrupt::timer_alarm_regs(),
             );
         }
@@ -951,16 +374,23 @@ impl EspIdfDaliTransport {
 impl DaliTransport for EspIdfDaliTransport {
     type Error = EspIdfDaliError;
 
+    fn exchange_frame_with_settle(
+        &mut self,
+        frame: u16,
+        expects_backward: bool,
+        min_idle_us: u32,
+    ) -> Result<TransferOutcome, Self::Error> {
+        Ok(self.inner.line().exchange_forward16(frame, expects_backward, min_idle_us)?)
+    }
+
     fn exchange_frame24_with_settle(
         &mut self,
         frame: [u8; 3],
         expects_backward: bool,
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame24Error<Self::Error>> {
-        let hb = encode_forward24_raw(frame[0], frame[1], frame[2]);
-        let label = (TxFrameLabel::Forward24(frame), OwnFrame::Forward24);
-        Self::exchange_long_frame(self.inner, &hb, label, expects_backward, min_idle_us)
-            .map_err(Frame24Error::Transport)
+        let sent = self.inner.line().exchange_forward24(frame, expects_backward, min_idle_us);
+        sent.map_err(|fault| Frame24Error::Transport(fault.into()))
     }
 
     fn supports_frame24(&self) -> bool {
@@ -973,9 +403,8 @@ impl DaliTransport for EspIdfDaliTransport {
         expects_backward: bool,
         min_idle_us: u32,
     ) -> Result<TransferOutcome, Frame32Error<Self::Error>> {
-        let label = (TxFrameLabel::Forward32(frame), OwnFrame::Forward32);
-        Self::exchange_long_frame(self.inner, &encode_forward32_raw(frame), label, expects_backward, min_idle_us)
-            .map_err(Frame32Error::Transport)
+        let sent = self.inner.line().exchange_forward32(frame, expects_backward, min_idle_us);
+        sent.map_err(|fault| Frame32Error::Transport(fault.into()))
     }
 
     fn supports_frame32(&self) -> bool {
@@ -983,72 +412,35 @@ impl DaliTransport for EspIdfDaliTransport {
     }
 
     fn set_observed_frame_sender(&mut self, sender: dali2rust_platform::dali::ObservedFrameSender) {
-        let _ = self.inner.get().observed_tx.set(sender);
+        let _ = self.inner.line().observed_tx.set(sender);
     }
 
     fn set_sniffer_counters(&mut self, sink: Arc<dali2rust_platform::dali::PhySnifferCounters>) {
-        let _ = self.inner.get().sniffer_counters.set(sink);
+        let _ = self.inner.line().sniffer_counters.set(sink);
     }
 
     fn set_wire_counters(&mut self, sink: Arc<dali2rust_platform::dali::DaliWireCounters>) {
-        let _ = self.inner.get().wire_counters.set(sink);
+        let _ = self.inner.line().wire_counters.set(sink);
     }
 
-    fn set_answer_inputs(
-        &mut self,
-        inputs: Arc<dali2rust_platform::arbitration::AnswerInputs>,
-    ) {
-        let _ = self.inner.get().answer_inputs.set(inputs);
+    fn set_answer_inputs(&mut self, inputs: Arc<dali2rust_platform::arbitration::AnswerInputs>) {
+        let _ = self.inner.line().answer_inputs.set(inputs);
     }
 
     fn set_bus_unit_identity(&mut self, identity: dali2rust_platform::bus_unit::BusUnitIdentity) {
-        let _ = self.inner.get().bus_unit_identity.set(identity);
-    }
-
-    fn exchange_frame_with_settle(
-        &mut self,
-        frame: u16,
-        expects_backward: bool,
-        min_idle_us: u32,
-    ) -> Result<TransferOutcome, Self::Error> {
-        let p = self.inner;
-        let hb = encode_forward16_raw(frame);
-        let min_idle_ticks = settle_us_to_idle_ticks(min_idle_us);
-        let exchange_id = Self::prepare_session_exchange(p)?;
-        let outcome = match Self::do_send_once(
-            p,
-            exchange_id,
-            &hb,
-            TxFrameLabel::Forward16(frame),
-            expects_backward,
-            min_idle_ticks,
-        )? {
-            TxAttemptOutcome::BusBusy(cause) => Ok(Self::bus_busy(p, cause)),
-            TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
-            TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
-                Self::record_sent_frame(p, pre_idle_ticks, sniff_seq);
-                note_own_frame(p, sniff_seq, OwnFrame::Forward16(frame));
-                if expects_backward {
-                    Self::exchange_backward_outcome(p, Some(frame), window)
-                } else {
-                    Ok(TransferOutcome::NoAnswer)
-                }
-            }
-        };
-        outcome
+        let _ = self.inner.line().bus_unit_identity.set(identity);
     }
 
     fn foreign_activity(&self) -> u32 {
-        self.inner.get().foreign_activity.load(Ordering::Acquire)
+        self.inner.line().foreign_activity()
     }
 
     fn last_tx_settle_ticks(&self) -> Option<u16> {
-        let raw = self.inner.get().last_tx_settle_ticks.load(Ordering::Acquire);
-        u16::try_from(raw).ok()
+        self.inner.line().last_tx_settle_ticks()
     }
 
     fn captures_between_last_two_tx(&self) -> Option<u32> {
-        Some(self.inner.get().captures_between_last_two_tx.load(Ordering::Acquire))
+        Some(self.inner.line().captures_between_last_two_tx())
     }
 
     fn honours_settle(&self) -> bool {
@@ -1116,7 +508,7 @@ fn mirror_isr_timing(
     probe: (u32, u32),
     raw: (u32, u32),
 ) {
-    let Some(sink) = inner.get().sniffer_counters.get() else {
+    let Some(sink) = inner.line().sniffer_counters.get() else {
         return;
     };
     let (lost, extra) = window;
@@ -1144,7 +536,7 @@ fn mirror_poll_gap(inner: Inner, gap_us: Option<i64>, poll_ms: u32) {
     let Some(gap_us) = gap_us else {
         return;
     };
-    let Some(sink) = inner.get().sniffer_counters.get() else {
+    let Some(sink) = inner.line().sniffer_counters.get() else {
         return;
     };
     let gap = gap_to_u32(gap_us);
@@ -1154,237 +546,15 @@ fn mirror_poll_gap(inner: Inner, gap_us: Option<i64>, poll_ms: u32) {
     }
 }
 
-fn note_answer_published(
-    inner: Inner,
-    diagnostics: &mut SnifferDiagnostics,
-    ticks: u32,
-) {
-    diagnostics.note_publish_delay(ticks, PUBLISH_BUDGET_TICKS);
-    let Some(sink) = inner.get().sniffer_counters.get() else {
-        return;
-    };
-    sink.answer_table_publish_max_ticks.fetch_max(ticks, Ordering::Relaxed);
-}
-
-fn count_backward_cause(inner: Inner, cause: BackwardCause) {
-    let Some(sink) = inner.get().sniffer_counters.get() else {
-        return;
-    };
-    let single_gear = inner.get().forward_single_gear.load(Ordering::Relaxed);
-    let counter = match cause {
-        BackwardCause::Undecodable | BackwardCause::FrameSize if !single_gear => {
-            &sink.backward_multi_answer
-        }
-        BackwardCause::Undecodable => &sink.backward_undecodable,
-        BackwardCause::FrameSize => &sink.backward_frame_size,
-        BackwardCause::Incomplete => &sink.backward_incomplete,
-        BackwardCause::EarlyRejected => &sink.backward_early_rejected,
-        BackwardCause::LateRejected => &sink.backward_late_rejected,
-    };
-    counter.fetch_add(1, Ordering::Relaxed);
-}
-
-fn mirror_sniffer_counters(inner: Inner, frame: SniffedFrame) {
-    let Some(sink) = inner.get().sniffer_counters.get() else {
-        return;
-    };
-    sink.frames.fetch_add(1, Ordering::Relaxed);
-    let counter = match frame {
-        SniffedFrame::Backward8(_) => &sink.backward8,
-        SniffedFrame::Forward16(_) => &sink.forward16,
-        SniffedFrame::Forward24(_) => &sink.forward24,
-        SniffedFrame::Forward32(_) => &sink.forward32,
-        SniffedFrame::UnsupportedLength(_) => &sink.unsupported_len,
-        SniffedFrame::DecodeFailed => &sink.decode_failed,
-    };
-    counter.fetch_add(1, Ordering::Relaxed);
-}
-
-fn push_observed_raw_frame(
-    inner: Inner,
-    bytes: ObservedBytes,
-    kind: dali2rust_platform::dali::ObservedRawFrameKind,
-    observed_at_mono_ms: u32,
-) {
-    let Some(tx) = inner.get().observed_tx.get() else {
-        return;
-    };
-    let frame = dali2rust_platform::dali::ObservedRawFrame {
-        bytes,
-        kind,
-        observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
-        observed_at_mono_ms,
-    };
-    push_observed_item(inner, tx, ObservedItem::Frame(frame));
-}
-
-fn push_observed_item(inner: Inner, tx: &dali2rust_platform::dali::ObservedFrameSender, item: ObservedItem) {
-    if !dali2rust_platform::dali::send_observed(tx, &inner.get().observed_lost, item) {
-        log::warn!("DALI sniff: observed-frame channel full; frame dropped");
-        count_sniff_drop(inner);
-    }
-}
-
-fn note_own_frame(inner: Inner, after_capture: u32, frame: OwnFrame) {
-    if inner.get().observed_tx.get().is_some() {
-        lock_own_frames(&inner).note(after_capture, frame);
-    }
-}
-
-fn lock_own_frames(inner: &Inner) -> std::sync::MutexGuard<'_, OwnFrameQueue> {
-    inner.get().own_frames.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-fn hand_over_own_frames(inner: Inner, mark: Option<CaptureMark>) {
-    let Some(tx) = inner.get().observed_tx.get() else {
-        return;
-    };
-    let emit = |item| push_observed_item(inner, tx, item);
-    let mut queue = lock_own_frames(&inner);
-    match mark {
-        Some(mark) => queue.before_capture(mark, emit),
-        None => queue.hand_over_rest(emit),
-    }
-}
-
-fn push_unseen_if_forward(inner: Inner, ev: &RxCompletedEvent) {
-    if frame_length_class(ev.sample_count) == FrameLengthClass::Forward {
-        push_unseen(inner);
-    }
-}
-
-fn push_unseen(inner: Inner) {
-    if let Some(tx) = inner.get().observed_tx.get() {
-        push_observed_item(inner, tx, ObservedItem::FrameUnseen);
-    }
-}
-
-fn count_sniff_drop(inner: Inner) {
-    if let Some(sink) = inner.get().sniffer_counters.get() {
-        sink.dropped.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-fn push_bus_unit_reports(inner: Inner, reports: UnitReports) {
-    let Some(tx) = inner.get().observed_tx.get() else {
-        return;
-    };
-    for item in reports.items() {
-        let resent = item.resent_until_acknowledged();
-        if tx.try_send(item).is_ok() {
-            continue;
-        }
-        if resent {
-            log::warn!("DALI sniff: observed-frame channel full; bus-unit report waits for its resend");
-            continue;
-        }
-        log::warn!("DALI sniff: observed-frame channel full; a bus-unit frame request dropped");
-        count_sniff_drop(inner);
-    }
-}
-
-fn esp_entropy() -> u32 {
-    // SAFETY: `esp_random` reads the hardware RNG register and has no preconditions.
-    unsafe { esp_random() }
-}
-
-#[derive(Default)]
-struct SnifferAnswers {
-    publisher: AnswerPublisher,
-    unit: UnitTap,
-    clock: TickClock,
-}
-
-fn mirror_bus_failure_counters(inner: Inner) {
-    let Some(w) = inner.get().wire_counters.get() else {
-        return;
-    };
-    let flags = inner.get().isr.bus_failure_flags();
-    w.bus_power_down_active.store(
-        u32::from(flags & dali2rust_dali_phy::isr::BUS_FAILURE_POWER_DOWN != 0),
-        Ordering::Relaxed,
-    );
-    w.system_failure_active.store(
-        u32::from(flags & dali2rust_dali_phy::isr::BUS_FAILURE_SYSTEM != 0),
-        Ordering::Relaxed,
-    );
-    w.bus_power_down_entries.store(
-        inner.get().isr.bus_power_down_entries(),
-        Ordering::Relaxed,
-    );
-    w.system_failure_entries.store(
-        inner.get().isr.system_failure_entries(),
-        Ordering::Relaxed,
-    );
-}
-
-fn mirror_collision_restarts(inner: Inner) {
-    let Some(w) = inner.get().wire_counters.get() else {
-        return;
-    };
-    w.collision_restarts
-        .store(inner.get().isr.collision_restarts(), Ordering::Relaxed);
-}
-
-fn mirror_arbitration_counters(inner: Inner) {
-    let (c, t) = (inner.get().isr.answer_counts(), inner.get().isr.answer_table_counts());
-    if let Some(sink) = inner.get().sniffer_counters.get() {
-        mirror_answer_counts(sink, &c, &t);
-    }
-    if let Some(inputs) = inner.get().answer_inputs.get() {
-        inputs.mirror_answers(arbitration_answers(&c, &t));
-    }
-}
-
-fn mirror_wire_occupancy(
-    inner: Inner,
-    window: &mut dali2rust_platform::dali::WireLoadWindow,
-) {
-    let Some(w) = inner.get().wire_counters.get() else {
-        return;
-    };
-    let (total, active, tx) = inner.get().isr.wire_tick_counts();
-    w.wire_ticks_total.store(total, Ordering::Relaxed);
-    w.wire_ticks_active.store(active, Ordering::Relaxed);
-    w.wire_ticks_tx.store(tx, Ordering::Relaxed);
-    if let Some(load) = window.sample(total, active, tx) {
-        w.load_permille
-            .store(u32::from(load.permille), Ordering::Relaxed);
-        w.load_own_permille
-            .store(u32::from(load.own_permille), Ordering::Relaxed);
-    }
-}
-
 const TICK_MS: u32 = 1_000 / esp_idf_svc::sys::configTICK_RATE_HZ;
 const _: () = assert!(dali2rust_platform::dali::sleep_parks_the_task(SNIFFER_POLL_MS, TICK_MS));
 const _: () = assert!(SNIFFER_POLL_MS * MICROS_PER_MILLI / PHY_TICK_US < TABLE_MAX_AGE_TICKS);
 
-#[inline(never)]
-fn publish_answer_table(
-    inner: Inner,
-    answers: &mut SnifferAnswers,
-    diagnostics: &mut SnifferDiagnostics,
-) {
-    let inputs = inner.get().answer_inputs.get().map(Arc::as_ref);
-    let now_ms = dali2rust_platform::liveness::monotonic_ms();
-    let isr = &inner.get().isr;
-    let at_ms = answers.clock.at(isr.wire_tick_counts().0);
-    let caught_up = answers.publisher.caught_up(isr);
-    let (resend, table) = answers.unit.on_poll(inputs, at_ms, caught_up);
-    push_bus_unit_reports(inner, resend);
-    if let Some(ticks) = answers.publisher.publish(isr, inputs, table.as_ref(), now_ms) {
-        note_answer_published(inner, diagnostics, ticks);
-    }
-}
-
 fn dali_sniffer_loop(inner_addr: usize, stop: Arc<AtomicBool>) {
     // SAFETY: the transport built the block before spawning this thread, and `Drop` joins it before the free.
     let inner = unsafe { Inner::new(inner_addr as *mut TransportInner) };
-    let mut diagnostics = Box::new(SnifferDiagnostics::new());
     let mut late_scratch = vec![0u8; LATE_REPORT_BYTES].into_boxed_slice();
-    let mut load_window =
-        dali2rust_platform::dali::WireLoadWindow::new(super::WIRE_LOAD_WINDOW_TICKS);
-    let mut answers = Box::<SnifferAnswers>::default();
+    let mut task = Box::<SnifferTask>::default();
     let poll_ms = SNIFFER_POLL_MS;
     while !stop.load(Ordering::Acquire) {
         // sleep-ok: >= one tick
@@ -1392,334 +562,34 @@ fn dali_sniffer_loop(inner_addr: usize, stop: Arc<AtomicBool>) {
         if stop.load(Ordering::Acquire) {
             break;
         }
-        mirror_isr_state(inner, &mut diagnostics, &mut load_window);
+        inner.line().mirror_isr_state(&mut task);
         let sample = coherent_isr_tick_sample(inner);
         let now_us = sample
             .map(|(clock, _)| clock)
             // SAFETY: `esp_timer_get_time` reads the system timer and has no preconditions.
             .unwrap_or_else(|| unsafe { esp_idf_svc::sys::esp_timer_get_time() });
-        let gap_us = diagnostics.note_poll(now_us, poll_ms);
+        let gap_us = task.diagnostics.note_poll(now_us, poll_ms);
         mirror_poll_gap(inner, gap_us, poll_ms);
         let window = sample
-            .map(|(clock, ticks)| diagnostics.account_isr_ticks(clock, ticks))
+            .map(|(clock, ticks)| task.diagnostics.account_isr_ticks(clock, ticks))
             .unwrap_or((0, 0, 0, 0));
-        let probe_counts = inner.get().isr.late_tick_counts();
-        diagnostics.note_probe_counts(probe_counts);
+        let probe_counts = inner.line().isr.late_tick_counts();
+        task.diagnostics.note_probe_counts(probe_counts);
         mirror_isr_timing(inner, (window.0, window.1), probe_counts, (window.2, window.3));
-        if let Some(late) = inner.get().isr.take_late_tick() {
-            diagnostics.note_late_tick(late);
+        if let Some(late) = inner.line().isr.take_late_tick() {
+            task.diagnostics.note_late_tick(late);
         }
-        process_sniffed_captures(inner, &mut answers, &mut diagnostics);
-        publish_answer_table(inner, &mut answers, &mut diagnostics);
-        diagnostics.maybe_report(std::time::Instant::now(), &mut late_scratch);
+        inner.line().drain_captures(&mut task);
+        task.diagnostics.maybe_report(std::time::Instant::now(), &mut late_scratch);
     }
-}
-
-fn process_sniffed_captures(
-    inner: Inner,
-    answers: &mut SnifferAnswers,
-    diagnostics: &mut SnifferDiagnostics,
-) {
-    let SnifferAnswers { publisher, unit, clock } = answers;
-    unit.attach(inner.get().bus_unit_identity.get(), esp_entropy);
-    let anchor = tick_anchor(inner);
-    publisher.drain(
-        || inner.get().isr.pop_rx(),
-        |ev, after_gap| {
-            let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
-            let mark = CaptureMark { sniff_seq: ev.sniff_seq, epoch: ev.rx_epoch, forward_length, after_gap };
-            hand_over_own_frames(inner, Some(mark));
-            let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
-                let decoded = ev.decode_sniffed_with_phase();
-                diagnostics.record_frame(ev.sample_count, decoded);
-                mirror_sniffer_counters(inner, decoded.frame);
-                dispatch_sniffed_capture(inner, ev, decoded, anchor.mono_ms_at(ev.rx_tick), diagnostics);
-                sniffed_unit_frame(decoded.frame)
-            });
-            let at_ms = clock.at(ev.rx_tick);
-            let capture = Capture { after_gap, epoch: ev.rx_epoch, forward_length, frame, at_ms };
-            observe_unit_capture(inner, unit, capture);
-        },
-    );
-    hand_over_own_frames(inner, None);
-}
-
-fn tick_anchor(inner: Inner) -> TickAnchor {
-    TickAnchor::sample(dali2rust_bsp::monotonic_clock::observation_stamp_ms, || {
-        inner.get().isr.wire_tick_counts().0
-    })
-}
-
-#[inline(never)]
-fn observe_unit_capture(inner: Inner, unit: &mut UnitTap, capture: Capture) {
-    push_bus_unit_reports(inner, unit.on_capture(capture));
 }
 
 fn coherent_isr_tick_sample(inner: Inner) -> Option<(i64, u32)> {
-    let before = inner.get().isr.wire_tick_counts().0;
+    let before = inner.line().isr.wire_tick_counts().0;
     // SAFETY: `esp_timer_get_time` reads the system timer and has no preconditions.
     let now_us = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
-    let after = inner.get().isr.wire_tick_counts().0;
+    let after = inner.line().isr.wire_tick_counts().0;
     (before == after).then_some((now_us, before))
 }
 
-fn held_ms(run_ticks: u16) -> u32 {
-    PHY_TICK_US.saturating_mul(u32::from(run_ticks)) / MICROS_PER_MILLI
-}
-
-fn count_resolved_late(inner: Inner) {
-    if let Some(sink) = inner.get().sniffer_counters.get() {
-        sink.backward_resolved_late.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-fn note_foreign_activity(p: Inner) {
-    p.get().foreign_activity.fetch_add(1, Ordering::Relaxed);
-}
-
-fn mirror_isr_state(
-    inner: Inner,
-    diagnostics: &mut SnifferDiagnostics,
-    load_window: &mut dali2rust_platform::dali::WireLoadWindow,
-) {
-    mirror_bus_failure_counters(inner);
-    mirror_wire_occupancy(inner, load_window);
-    mirror_arbitration_counters(inner);
-    let (runs, max_ticks) = inner.get().isr.take_line_held_counts();
-    diagnostics.note_line_held(runs, max_ticks);
-    mirror_collision_restarts(inner);
-    let holds = (inner.get().isr.tx_yields(), inner.get().isr.tx_voided());
-    diagnostics.note_tx_holds(holds.0, holds.1);
-    let dropped = inner.get().isr.take_sniff_dropped();
-    if dropped > 0 {
-        log::warn!("DALI sniff: {dropped} frame(s) dropped (RX ring full)");
-        diagnostics.record_dropped(dropped);
-        if let Some(sink) = inner.get().sniffer_counters.get() {
-            sink.dropped
-                .fetch_add(dropped, core::sync::atomic::Ordering::Relaxed);
-        }
-    }
-}
-
-fn sniffed_forward24(inner: Inner, b: [u8; 3], observed_at_mono_ms: u32) {
-    log::info!(
-        "DALI sniff: foreign forward24=0x{:02x}{:02x}{:02x} (addr=0x{:02x})",
-        b[0],
-        b[1],
-        b[2],
-        b[0]
-    );
-    push_observed_raw_frame(
-        inner,
-        [b[0], b[1], b[2], 0],
-        dali2rust_platform::dali::ObservedRawFrameKind::Forward24,
-        observed_at_mono_ms,
-    );
-}
-
-fn sniffed_forward32(inner: Inner, b: [u8; 4], observed_at_mono_ms: u32) {
-    log::info!("DALI sniff: foreign forward32=0x{:08x}", u32::from_be_bytes(b));
-    push_observed_raw_frame(
-        inner,
-        b,
-        dali2rust_platform::dali::ObservedRawFrameKind::Forward32,
-        observed_at_mono_ms,
-    );
-}
-
-fn sniffed_backward8(inner: Inner, b: u8, observed_at_mono_ms: u32) {
-    log::info!("DALI sniff: foreign backward8=0x{b:02x}");
-    push_observed_raw_frame(
-        inner,
-        [b, 0, 0, 0],
-        dali2rust_platform::dali::ObservedRawFrameKind::Backward8,
-        observed_at_mono_ms,
-    );
-}
-
-fn dispatch_sniffed_capture(
-    inner: Inner,
-    ev: &RxCompletedEvent,
-    decoded: SniffedDecode,
-    observed_at_mono_ms: u32,
-    diagnostics: &mut SnifferDiagnostics,
-) {
-    let floor = inner.get().exchange_floor.load(Ordering::Acquire);
-    if sniffed_is_new_foreign_activity(ev, decoded.frame, floor) {
-        note_foreign_activity(inner);
-    }
-    match decoded.frame {
-        SniffedFrame::Forward16(v) => {
-            log_sniffed_forward16(v, decoded.phase_ticks);
-            push_observed_raw_frame(
-                inner,
-                [(v >> 8) as u8, (v & 0xFF) as u8, 0, 0],
-                dali2rust_platform::dali::ObservedRawFrameKind::Forward16,
-                observed_at_mono_ms,
-            );
-        }
-        SniffedFrame::Forward24(b) => sniffed_forward24(inner, b, observed_at_mono_ms),
-        SniffedFrame::Forward32(b) => sniffed_forward32(inner, b, observed_at_mono_ms),
-        SniffedFrame::Backward8(b) => sniffed_backward8(inner, b, observed_at_mono_ms),
-        SniffedFrame::UnsupportedLength(bits) => {
-            push_unseen_if_forward(inner, ev);
-            log_sniff_capture(
-                ev,
-                &decoded,
-                format_args!("unsupported decoded length (bits={bits})"),
-            );
-        }
-        SniffedFrame::DecodeFailed => {
-            push_unseen_if_forward(inner, ev);
-            log_sniff_capture(ev, &decoded, "decode failed");
-        }
-    }
-    maybe_dump_calibration_capture(ev, decoded, diagnostics);
-}
-
-fn log_sniffed_forward16(raw: u16, phase_ticks: i8) {
-    let frame = ForwardFrame(raw);
-    let addr = frame.address_byte();
-    let data = frame.command_byte();
-    let mode = if frame.is_direct_arc_power() {
-        "dapc"
-    } else {
-        "command"
-    };
-    log_sniffed_forward16_address(raw, mode, addr, data, phase_ticks);
-}
-
-fn log_sniffed_forward16_address(raw: u16, mode: &str, addr: u8, data: u8, phase_ticks: i8) {
-    match decode_wire_address(addr) {
-        Ok(DaliAddress::Short(short)) => {
-            log_sniff_forward16_short(raw, mode, short, addr, data, phase_ticks)
-        }
-        Ok(DaliAddress::Group(group)) => {
-            log_sniff_forward16_group(raw, mode, group, addr, data, phase_ticks)
-        }
-        Ok(DaliAddress::Broadcast) => log_sniff_forward16_line(
-            raw,
-            mode,
-            format_args!("broadcast"),
-            addr,
-            data,
-            phase_ticks,
-        ),
-        Ok(DaliAddress::BroadcastUnaddressed) => log_sniff_forward16_line(
-            raw,
-            mode,
-            format_args!("broadcast-unaddressed"),
-            addr,
-            data,
-            phase_ticks,
-        ),
-        Err(_) => log_sniff_forward16_reserved(raw, mode, addr, data, phase_ticks),
-    }
-}
-
-fn log_sniff_forward16_short(raw: u16, mode: &str, short: u8, addr: u8, data: u8, phase: i8) {
-    log_sniff_forward16_line(raw, mode, format_args!("short={short}"), addr, data, phase);
-}
-
-fn log_sniff_forward16_group(raw: u16, mode: &str, group: u8, addr: u8, data: u8, phase: i8) {
-    log_sniff_forward16_line(raw, mode, format_args!("group={group}"), addr, data, phase);
-}
-
-fn log_sniff_forward16_reserved(raw: u16, mode: &str, addr: u8, data: u8, phase: i8) {
-    log_sniff_forward16_line(
-        raw,
-        mode,
-        format_args!("reserved addr=0x{addr:02x}"),
-        addr,
-        data,
-        phase,
-    );
-}
-
-fn log_sniff_forward16_line(
-    raw: u16,
-    mode: &str,
-    addr_label: core::fmt::Arguments<'_>,
-    addr: u8,
-    data: u8,
-    phase_ticks: i8,
-) {
-    if phase_ticks == 0 {
-        log::info!(
-            "DALI sniff: foreign forward16=0x{raw:04x} ({mode}, {addr_label}, addr=0x{addr:02x}, data=0x{data:02x})"
-        );
-    } else {
-        log::info!(
-            "DALI sniff: foreign forward16=0x{raw:04x} ({mode}, {addr_label}, addr=0x{addr:02x}, data=0x{data:02x}, phase-adjusted, phase_ticks={phase_ticks})"
-        );
-    }
-}
-
 const RANDOM_ADDR_DIAG_MAX_SAMPLES: usize = 32;
-
-fn log_random_address_rx_samples(forward_frame: u16, ev: &RxCompletedEvent, decoded: Option<u8>) {
-    let byte_label = match (forward_frame & 0x00FF) as u8 {
-        0xC2 => "H",
-        0xC3 => "M",
-        0xC4 => "L",
-        _ => return,
-    };
-    let n = core::cmp::min(ev.sample_count as usize, RANDOM_ADDR_DIAG_MAX_SAMPLES)
-        .min(ev.samples.len());
-    let mut hex_buf = [0u8; RANDOM_ADDR_DIAG_MAX_SAMPLES * 3];
-    let hex_len = write_hex_bytes(&ev.samples[..n], &mut hex_buf);
-    let hex = core::str::from_utf8(&hex_buf[..hex_len]).unwrap_or("");
-    log::info!(
-        "DALI PHY RX diag: QueryRandomAddress{byte_label} forward16=0x{forward_frame:04x} decoded={decoded:?} sample_count={count} raw=[{hex}]",
-        count = ev.sample_count
-    );
-}
-
-fn maybe_dump_calibration_capture(
-    ev: &RxCompletedEvent,
-    decoded: SniffedDecode,
-    diagnostics: &mut SnifferDiagnostics,
-) {
-    if diagnostics.calibration_dump_due(decoded.frame) {
-        log_sniff_capture(ev, &decoded, "calibration (this one DECODED)");
-    }
-}
-
-fn log_sniff_capture(
-    ev: &RxCompletedEvent,
-    decoded: &SniffedDecode,
-    detail: impl core::fmt::Display,
-) {
-    let n = core::cmp::min(usize::from(ev.sample_count), RxCompletedEvent::MAX_SAMPLES);
-    let mut hex_buf = [0u8; RxCompletedEvent::MAX_SAMPLES * 3];
-    let hex_len = write_hex_bytes(&ev.samples[..n], &mut hex_buf);
-    let hex = core::str::from_utf8(&hex_buf[..hex_len]).unwrap_or("");
-    log::warn!(
-        "DALI sniff: {detail}: samples={} pre_idle={} phase={} score={} capture=[{hex}]",
-        ev.sample_count,
-        ev.pre_idle_ticks,
-        decoded.phase_ticks,
-        decoded.score
-    );
-}
-
-fn write_hex_bytes(bytes: &[u8], out: &mut [u8]) -> usize {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut pos = 0;
-    for (i, &b) in bytes.iter().enumerate() {
-        if i > 0 {
-            if pos >= out.len() {
-                break;
-            }
-            out[pos] = b' ';
-            pos += 1;
-        }
-        if pos + 2 > out.len() {
-            break;
-        }
-        out[pos] = HEX[(b >> 4) as usize];
-        out[pos + 1] = HEX[(b & 0x0F) as usize];
-        pos += 2;
-    }
-    pos
-}
