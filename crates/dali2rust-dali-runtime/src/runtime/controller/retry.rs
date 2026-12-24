@@ -29,17 +29,8 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let mut attempt = 0;
         let asked_ms = self.clock.monotonic_ms();
         while attempt < attempts {
-            self.stop_before_frame()?;
-            if self.wait_out_stray_half(frame) {
-                self.stop_before_frame()?;
-            }
-            self.at_step_boundary = false;
-            self.credit_natural_release();
-            let (priority, settle_us) = self.next_settle();
-            self.session_wait(settle_us)?;
-            let exchange = self.perform_exchange(frame, expects_backward, settle_us)?;
+            let exchange = self.try_once(frame, expects_backward)?;
             contended |= exchange.contended;
-            self.note_frame_transmitted(exchange.outcome, priority);
             if self.waits_for_the_line(exchange.outcome, asked_ms) {
                 continue;
             }
@@ -56,6 +47,20 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         self.wire_counters.retry_exhausted.fetch_add(1, Relaxed);
         Err(FrameError::TransportError)
+    }
+
+    fn try_once(&mut self, frame: WireFrame, expects_backward: bool) -> Result<ExchangeObservation, FrameError> {
+        self.stop_before_frame()?;
+        if self.wait_out_stray_half(frame) {
+            self.stop_before_frame()?;
+        }
+        self.at_step_boundary = false;
+        self.credit_natural_release();
+        let (priority, settle_us) = self.next_settle();
+        self.session_wait(settle_us)?;
+        let exchange = self.perform_exchange(frame, expects_backward, settle_us)?;
+        self.note_frame_transmitted(exchange.outcome, priority);
+        Ok(exchange)
     }
 
     // IEC 62386-101 §9.1.2

@@ -18,6 +18,7 @@ use dali2rust_domain::dali::DaliApplicationController;
 pub const MILLISECOND: u64 = 1_000;
 pub const SECOND: u64 = 1_000 * MILLISECOND;
 pub const BACKWARD_BITS: u8 = 8;
+pub const LATEST_INNER_SETTLE_US: u64 = 14_800;
 const PPM_STEP: u32 = 61;
 const PPM_SPAN: u32 = 200;
 const PAGES: usize = 3;
@@ -92,6 +93,11 @@ pub fn carry_out(c: &mut Controller, order: &Order) -> Result<(), String> {
         Ok(())
     };
     c.with_wire_class(Some(order.class), |c| if order.frames.len() == 1 { unit(c) } else { c.unit(unit) })
+}
+
+// IEC 62386-101 §9.2, Table 22
+pub fn is_transaction(run: &[&Heard]) -> bool {
+    run[1..].iter().all(|heard| heard.idle_before <= LATEST_INNER_SETTLE_US)
 }
 
 impl Rig {
@@ -209,14 +215,16 @@ impl Rig {
         self.bus.heard.iter().filter(is_forward).collect()
     }
 
+    pub fn runs(&self, speaker: Speaker, frames: &[Meant]) -> Vec<Vec<&Heard>> {
+        let is_whole = |run: &&[&Heard]| {
+            run.iter().zip(frames).all(|(heard, &frame)| heard.frame == Some(frame) && heard.speakers.contains(&speaker))
+        };
+        self.forward().windows(frames.len()).filter(is_whole).map(<[_]>::to_vec).collect()
+    }
+
     pub fn find(&self, speaker: Speaker, frames: &[Meant], from: u64, until: u64) -> bool {
-        let forward = self.forward();
-        forward.windows(frames.len()).any(|run| {
-            let whole = run.iter().zip(frames).all(|(heard, &frame)| {
-                heard.frame == Some(frame) && heard.speakers.contains(&speaker)
-            });
-            whole && run[0].start >= from && run[frames.len() - 1].start <= until
-        })
+        let runs = self.runs(speaker, frames);
+        runs.iter().any(|run| is_transaction(run) && run[0].start >= from && run[run.len() - 1].start <= until)
     }
 
     pub fn trace(&self, from: u64) -> String {

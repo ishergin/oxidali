@@ -26,15 +26,21 @@ const SEEDS_VARIABLE: &str = "MULTIMASTER_SEEDS";
 const SEEDS: RangeInclusive<u32> = 1..=16;
 const WORKERS: usize = 4;
 const STARTS_AT_MOST: u32 = 60;
+const RUSHES: u32 = 7;
 
 #[derive(Debug, Clone, Copy)]
 struct Load {
     pause_ms: u32,
     faults_per_mille: usize,
+    rushes: bool,
 }
 
-const EVENING: Load = Load { pause_ms: 120, faults_per_mille: 0 };
-const OVERLOAD: Load = Load { pause_ms: 40, faults_per_mille: 100 };
+const EVENING: Load = Load { pause_ms: 120, faults_per_mille: 0, rushes: false };
+const OVERLOAD: Load = Load { pause_ms: 40, faults_per_mille: 100, rushes: false };
+const RUSHED: Load = Load { pause_ms: 60, faults_per_mille: 100, rushes: true };
+// IEC 62386-101 Tables 20 and 22: past every answer, short of priority 1
+const TOO_EARLY_US: u64 = 13_450;
+const RUSHED_FRAME: Meant = (0xA3FF, 16);
 
 struct Dice(u32);
 
@@ -82,6 +88,7 @@ struct Scene {
     fingers: [Finger; 2],
     verdicts: Arc<Mutex<Vec<Option<bool>>>>,
     from: u64,
+    rushes: usize,
 }
 
 impl Scene {
@@ -100,7 +107,7 @@ impl Scene {
         rig.bus.run_for(200 * MILLISECOND);
         rig.bus.heard.clear();
         let from = rig.bus.now;
-        Self { rig, dice, masters, standby, foreigners, fingers: Default::default(), verdicts: Arc::default(), from }
+        Self { rig, dice, masters, standby, foreigners, fingers: Default::default(), verdicts: Arc::default(), from, rushes: 0 }
     }
 
     fn probe(&mut self) {
@@ -141,24 +148,41 @@ impl Scene {
         }
     }
 
+    fn rush(&mut self) {
+        let Some(since) = self.rig.bus.idle_since() else {
+            return;
+        };
+        self.pass(self.rig.bus.now.max(since + TOO_EARLY_US));
+        let now = self.rig.bus.now;
+        if self.rig.bus.idle_since() == Some(since) && now == since + TOO_EARLY_US {
+            self.rushes += 1;
+            self.rig.bus.source(Speaker::Controller).frame(now, RUSHED_FRAME.0, RUSHED_FRAME.1);
+        }
+    }
+
+    fn give_something(&mut self, load: Load) {
+        match self.dice.roll(7 + if load.rushes { RUSHES } else { 0 }) as usize {
+            who @ (0 | 1) => {
+                let order = self.dice.order(who as u32);
+                self.rig.give(self.masters[who], order);
+            }
+            who @ (2 | 3) if who - 2 < self.foreigners => {
+                let order = self.dice.order(who as u32);
+                self.rig.ask(who - 2, order.class as u8, &order.frames);
+            }
+            button @ (4 | 5) => self.press(button - 4),
+            6 => self.probe(),
+            7.. => self.rush(),
+            _ => {}
+        }
+    }
+
     fn play(&mut self, load: Load) {
         let end = self.rig.bus.now + TRAFFIC_US;
         while self.rig.bus.now < end {
             let pause = u64::from(1 + self.dice.roll(2 * load.pause_ms)) * MILLISECOND;
             self.pass(self.rig.bus.now + pause);
-            match self.dice.roll(7) as usize {
-                who @ (0 | 1) => {
-                    let order = self.dice.order(who as u32);
-                    self.rig.give(self.masters[who], order);
-                }
-                who @ (2 | 3) if who - 2 < self.foreigners => {
-                    let order = self.dice.order(who as u32);
-                    self.rig.ask(who - 2, order.class as u8, &order.frames);
-                }
-                button @ (4 | 5) => self.press(button - 4),
-                6 => self.probe(),
-                _ => {}
-            }
+            self.give_something(load);
         }
         self.pass(end + PRESS_GAP_US);
         self.rig.finish(BACKLOG_US);
@@ -186,9 +210,9 @@ impl Scene {
         tally
     }
 
-    fn assert_foreigners(&self, what: &str) {
+    fn assert_foreigners(&self, load: Load, what: &str) {
         for (index, foreign) in self.rig.bus.foreigners.iter().enumerate() {
-            assert_eq!(foreign.counts.cut_in, 0, "{what}: somebody cut into a foreign transaction");
+            assert!(load.rushes || foreign.counts.cut_in == 0, "{what}: somebody cut into a foreign transaction");
             for done in &foreign.done {
                 let whole = self.rig.find(Speaker::Foreign(index), &done.errand.frames, done.started, done.finished);
                 assert!(whole, "{what}: {done:x?}\n{}", self.rig.trace(done.started));
@@ -198,14 +222,9 @@ impl Scene {
     }
 
     fn assert_buttons(&self, what: &str) {
-        let forward = self.rig.forward();
         let said = |button: usize, frames: &[Meant]| {
-            let by = |run: &[&dali2rust_button_sim::line::Heard]| {
-                run.iter().zip(frames).all(|(heard, &frame)| {
-                    heard.frame == Some(frame) && heard.speakers.contains(&Speaker::Button(button))
-                })
-            };
-            forward.windows(frames.len()).filter(|run| by(run)).count()
+            let runs = self.rig.runs(Speaker::Button(button), frames);
+            runs.iter().filter(|run| is_transaction(run)).count()
         };
         assert_eq!(said(0, &[EVENT]), self.fingers[0].presses, "{what}: events of the spare button");
         assert_eq!(said(0, &[SPARE_COMMAND]), 0, "{what}: a spare button acted beside a live controller");
@@ -214,7 +233,7 @@ impl Scene {
 
     fn assert_all(&self, load: Load, what: &str) -> Tally {
         assert!(self.rig.bus.merged.is_empty(), "{what}: a frame nobody sent {:x?}", self.rig.bus.merged);
-        self.assert_foreigners(what);
+        self.assert_foreigners(load, what);
         self.assert_buttons(what);
         let verdicts = self.verdicts.lock().expect("verdicts");
         assert!(!verdicts.contains(&Some(false)), "{what}: the standby took a live controller for a dead one");
@@ -222,6 +241,7 @@ impl Scene {
         tally.frames = self.rig.bus.heard.len();
         tally.broken = self.rig.bus.heard.iter().filter(|heard| heard.frame.is_none()).count();
         tally.seconds = (self.rig.bus.now - self.from) / SECOND;
+        tally.rushes = self.rushes;
         tally.probes = verdicts.len();
         tally.unsure = verdicts.iter().filter(|verdict| verdict.is_none()).count();
         tally
@@ -234,6 +254,7 @@ struct Tally {
     orders: usize,
     frames: usize,
     broken: usize,
+    rushes: usize,
     probes: usize,
     unsure: usize,
     faults: BTreeMap<(u8, String), usize>,
@@ -246,6 +267,7 @@ impl Tally {
         self.orders += other.orders;
         self.frames += other.frames;
         self.broken += other.broken;
+        self.rushes += other.rushes;
         self.probes += other.probes;
         self.unsure += other.unsure;
         other.faults.into_iter().for_each(|(fault, count)| *self.faults.entry(fault).or_default() += count);
@@ -258,8 +280,8 @@ impl Tally {
             let (last, count) = (waits.len() - 1, waits.len());
             format!("P{class}: {count} orders, median {}, p99 {}, max {} ms", waits[last / 2], waits[last * 99 / 100], waits[last])
         }).collect();
-        let Self { seconds, orders, frames, broken, probes, unsure, faults, .. } = self;
-        format!("{load:?}: {seconds} s, {orders} orders, {frames} frames, {broken} broken, faults {faults:?}, \
+        let Self { seconds, orders, frames, broken, rushes, probes, unsure, faults, .. } = self;
+        format!("{load:?}: {seconds} s, {orders} orders, {frames} frames, {broken} broken, {rushes} rushed, faults {faults:?}, \
                  {probes} probes, {unsure} unsure\n  {}", waits.join("\n  "))
     }
 }
@@ -301,4 +323,9 @@ fn an_evening_of_random_traffic_loses_nothing() {
 #[test]
 fn an_overloaded_line_breaks_no_transaction_and_reports_every_loss() {
     sweep(OVERLOAD);
+}
+
+#[test]
+fn a_master_that_starts_too_early_breaks_transactions_and_every_one_is_repeated_whole() {
+    sweep(RUSHED);
 }

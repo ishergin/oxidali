@@ -1,4 +1,4 @@
-use dali2rust_button_record::{Step, Target};
+use dali2rust_button_record::{Step, Target, MAX_STEPS};
 use dali2rust_button_sim::line::{Meant, Speaker};
 use dali2rust_domain::dali::ses::TransactionPriority;
 
@@ -112,4 +112,24 @@ fn an_operator_waits_out_a_long_foreign_transaction() {
     rig.finish(3 * SECOND);
     assert_eq!(rig.told()[0].fault, None);
     assert_eq!(rig.frames(), [long, vec![(0x02FE, 16)]].concat());
+}
+
+#[test]
+fn the_longest_action_of_a_button_is_cut_into_transactions_that_leave_the_line_in_time() {
+    const LONGEST_US: u64 = 400 * MILLISECOND;
+    let mut rig = Rig::default();
+    let button = rig.add_button(None, &[Step::Colour(Target::Short(LAMP), [1, 2, 3]); MAX_STEPS]);
+    let from = rig.bus.now;
+    for down in [true, false] {
+        rig.press(button, down);
+        rig.bus.run_for(200 * MILLISECOND);
+    }
+    rig.bus.run_for(5 * SECOND);
+    let frames = rig.by(Speaker::Button(button));
+    let transactions: Vec<_> = frames.chunk_by(|_, next| next.idle_before <= LATEST_INNER_SETTLE_US).collect();
+    assert_eq!(transactions.len(), MAX_STEPS, "{}", rig.trace(from));
+    for frames in transactions {
+        let lasted = frames[frames.len() - 1].end - frames[0].start;
+        assert!(lasted <= LONGEST_US, "{lasted} us\n{}", rig.trace(from));
+    }
 }
