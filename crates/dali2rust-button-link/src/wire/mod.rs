@@ -7,7 +7,7 @@ mod transmit;
 
 use dali2rust_button_core::frame::{Received, Reply};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
-use dali2rust_button_core::statistics::{count, LineCounts};
+use dali2rust_button_core::statistics::count;
 
 pub use application::Application;
 pub use plan::{TxPlan, PLAN_EDGES};
@@ -190,21 +190,6 @@ impl<A: Application> Board<A> {
         self.take_answer(Answer::Given(Reply::Violation));
     }
 
-    const fn line_counts(&self) -> LineCounts {
-        let tx = &self.tx;
-        LineCounts {
-            frames_received: self.frames,
-            answers: self.replies,
-            events: tx.events,
-            commands: tx.commands,
-            queries: tx.queries,
-            lost: tx.dropped,
-            repeated: tx.repeated,
-            collisions: tx.collisions,
-            yielded: tx.yielded,
-        }
-    }
-
     fn process_command(&mut self, end: Micros) {
         let Frame { data, bits } = self.rx.last;
         self.random = self.random.wrapping_add(end);
@@ -214,8 +199,8 @@ impl<A: Application> Board<A> {
         self.take_answer(if bits == 8 { Answer::Given(Reply::Byte(data as u8)) } else { Answer::Foreign });
         let entropy = self.entropy();
         let received = Received { data, bits: bits as u8, start: self.rx.start, end };
-        let line = self.line_counts();
-        let reply = self.application.receive(&received, &line, entropy);
+        let line = || self.tx.line_counts(self.frames, self.replies);
+        let reply = self.application.receive(&received, line, entropy);
         self.refresh_next(end);
         if reply != Reply::None {
             self.schedule_reply(reply, end);
@@ -249,19 +234,15 @@ impl<A: Application> Board<A> {
     fn bus_lost(&mut self) {
         self.power_lost = true;
         self.power_losses = self.power_losses.wrapping_add(1);
-        self.count_the_cut();
+        if !self.replying {
+            self.tx.count_lost();
+        }
         self.drive = false;
         self.tx.state = TxState::Idle;
         self.tx.attempts = 0;
         self.discard_reply();
         self.application.bus_down();
         self.next = None;
-    }
-
-    const fn count_the_cut(&mut self) {
-        if !self.replying {
-            self.tx.count_lost();
-        }
     }
 
     fn power_step(&mut self, now: Micros) {
@@ -301,9 +282,7 @@ impl<A: Application> Board<A> {
     pub fn supply(&mut self, calibrated: bool, supply_good: bool) {
         self.calibrated = calibrated;
         self.supply_good = supply_good;
-        if !(calibrated && supply_good) {
-            self.count_the_cut();
-        }
+        let own = !self.replying;
         if !supply_good {
             self.discard_reply();
         }
@@ -312,6 +291,9 @@ impl<A: Application> Board<A> {
         }
         if (calibrated || self.replying) && supply_good || self.tx.state == TxState::Idle {
             return;
+        }
+        if own {
+            self.tx.count_lost();
         }
         self.drive = false;
         self.tx.state = TxState::Idle;

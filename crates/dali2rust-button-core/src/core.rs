@@ -67,6 +67,19 @@ fn acts_itself(device: &Device) -> bool {
     device.variables.application_active && device.settings.asks_nobody()
 }
 
+fn second_press(device: &Device, index: usize, config: &Instance) -> SecondPress {
+    let replaced = || device.settings.action(index as u8, Source::Key(Gesture::Double)).is_some();
+    if may_drive_lamps(device, index) && replaced() {
+        SecondPress::Awaited
+    } else if acts_itself(device) {
+        SecondPress::Ignored
+    } else if passes(Gesture::Double, config.filter) {
+        SecondPress::Awaited
+    } else {
+        SecondPress::Timed
+    }
+}
+
 fn reports(device: &Device, index: usize, passes: impl FnOnce(u8) -> bool) -> bool {
     let instance = device.variables.instances.get(index);
     instance.is_some_and(|instance| instance.active && passes(instance.filter)) && !acts_itself(device)
@@ -140,7 +153,7 @@ impl Core {
         self.update.interrupt();
     }
 
-    pub fn receive(&mut self, frame: &Received, line: &LineCounts, entropy: u32) -> Reply {
+    pub fn receive(&mut self, frame: &Received, line: impl FnOnce() -> LineCounts, entropy: u32) -> Reply {
         let transfer = self.update.receive(frame, self.device.variables.address, &self.device.identity);
         if frame.bits >= FORWARD_16 {
             self.runner.interrupted(frame.end);
@@ -154,7 +167,7 @@ impl Core {
         let reply = self.device.receive(frame, &inputs, entropy);
         let statistic = self.device.effects.statistics_read.take();
         self.apply_effects(frame.end);
-        statistic.map_or(reply, |location| self.read_statistics(location, line))
+        statistic.map_or(reply, |location| self.read_statistics(location, &line()))
     }
 
     fn read_statistics(&mut self, location: u8, line: &LineCounts) -> Reply {
@@ -245,23 +258,12 @@ impl Core {
             let Some(&config) = self.device.variables.instances.get(index) else {
                 continue;
             };
-            let double = self.second_press(index, &config);
+            let device = &self.device;
+            let double = || second_press(device, index, &config);
             let sampled = self.keys.get_mut(key);
             if let Some(event) = sampled.and_then(|state| state.sample(now, pressed >> key & 1 != 0, &config, double)) {
                 self.key_event(index, config.filter, event, now);
             }
-        }
-    }
-
-    fn second_press(&self, index: usize, config: &Instance) -> SecondPress {
-        if self.replaces(index, Source::Key(Gesture::Double)) {
-            SecondPress::Awaited
-        } else if acts_itself(&self.device) {
-            SecondPress::Ignored
-        } else if passes(Gesture::Double, config.filter) {
-            SecondPress::Awaited
-        } else {
-            SecondPress::Timed
         }
     }
 
@@ -323,10 +325,6 @@ impl Core {
                 self.runner.start(at, &action, repeated, now);
             }
         }
-    }
-
-    fn replaces(&self, index: usize, source: Source) -> bool {
-        self.may_drive_lamps(index) && self.device.settings.action(index as u8, source).is_some()
     }
 
     fn may_drive_lamps(&self, index: usize) -> bool {
@@ -557,7 +555,7 @@ pub(crate) mod tests {
         pub fn send_ending_at(&mut self, word: u32, end: Micros) -> Reply {
             self.now = end;
             let start = end.wrapping_sub(FRAME_TIME);
-            self.core.receive(&Received { data: word, bits: FORWARD_24, start, end }, &self.counts, self.entropy)
+            self.core.receive(&Received { data: word, bits: FORWARD_24, start, end }, || self.counts, self.entropy)
         }
 
         pub fn send_after(&mut self, gap: Micros, word: u32) -> Reply {
@@ -571,7 +569,7 @@ pub(crate) mod tests {
         fn update_frame(&mut self, data: u32) -> Reply {
             let start = self.now.wrapping_add(FRAME_GAP);
             self.now = start.wrapping_add(UPDATE_TIME);
-            self.core.receive(&Received { data, bits: FORWARD_32, start, end: self.now }, &self.counts, self.entropy)
+            self.core.receive(&Received { data, bits: FORWARD_32, start, end: self.now }, || self.counts, self.entropy)
         }
 
         pub fn twice(&mut self, word: u32) {

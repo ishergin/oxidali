@@ -577,9 +577,9 @@ fn a_foreign_frame_inside_a_transaction_starts_it_over() {
     let waiting = bus.core.next(bus.now).map(|frame| frame.data);
     assert_eq!(waiting, Some(0xC108));
     let end = bus.now;
-    bus.core.receive(&Received { data: 0xFF, bits: 8, start: end, end }, &LineCounts::default(), 1);
+    bus.core.receive(&Received { data: 0xFF, bits: 8, start: end, end }, LineCounts::default, 1);
     assert_eq!(bus.core.next(bus.now).map(|frame| frame.data), Some(0xC108), "an answer to another master is harmless");
-    bus.core.receive(&Received { data: 0xA3FF, bits: 16, start: end, end }, &LineCounts::default(), 1);
+    bus.core.receive(&Received { data: 0xA3FF, bits: 16, start: end, end }, LineCounts::default, 1);
     assert_eq!(send(&mut bus, 9), [0xA372, 0xC301, 0xC108, 0x0BE7, 0xC108, 0x0BE2]);
 }
 

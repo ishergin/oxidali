@@ -1,6 +1,6 @@
 use dali2rust_button_core::frame::{Reply, FORWARD_24};
 use dali2rust_button_core::outbox::Transmit;
-use dali2rust_button_core::statistics::count;
+use dali2rust_button_core::statistics::{count, LineCounts};
 
 use super::timing::{
     BREAK_US, CHECK_US, COLLISION_ACTIVE_TIMEOUT_US, COLLISION_LONG_MAX_US, COLLISION_LONG_MIN_US,
@@ -81,6 +81,20 @@ impl Transmitter {
         state: TxState::Idle,
         first_echo: false,
     };
+
+    pub(super) const fn line_counts(&self, frames_received: u32, answers: u32) -> LineCounts {
+        LineCounts {
+            frames_received,
+            answers,
+            events: self.events,
+            commands: self.commands,
+            queries: self.queries,
+            lost: self.dropped,
+            repeated: self.repeated,
+            collisions: self.collisions,
+            yielded: self.yielded,
+        }
+    }
 
     // IEC 62386-103 Table 1
     pub(super) const fn count_sent(&mut self, frame: &Transmit) {

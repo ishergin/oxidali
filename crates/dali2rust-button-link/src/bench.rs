@@ -79,7 +79,7 @@ impl ShortPresses {
 }
 
 impl Application for ShortPresses {
-    fn receive(&mut self, _frame: &Received, _line: &LineCounts, _entropy: u32) -> Reply {
+    fn receive(&mut self, _frame: &Received, _line: impl FnOnce() -> LineCounts, _entropy: u32) -> Reply {
         Reply::None
     }
 

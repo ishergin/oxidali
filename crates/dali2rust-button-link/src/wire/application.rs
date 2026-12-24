@@ -6,7 +6,7 @@ use dali2rust_button_core::statistics::LineCounts;
 use crate::time::Micros;
 
 pub trait Application {
-    fn receive(&mut self, frame: &Received, line: &LineCounts, entropy: u32) -> Reply;
+    fn receive(&mut self, frame: &Received, line: impl FnOnce() -> LineCounts, entropy: u32) -> Reply;
     fn inputs(&mut self, now: Micros, pressed: u8);
     fn next(&mut self, now: Micros) -> Option<Transmit>;
     fn transmitted(&mut self, now: Micros, outcome: Outcome);
@@ -16,7 +16,7 @@ pub trait Application {
 }
 
 impl Application for Core {
-    fn receive(&mut self, frame: &Received, line: &LineCounts, entropy: u32) -> Reply {
+    fn receive(&mut self, frame: &Received, line: impl FnOnce() -> LineCounts, entropy: u32) -> Reply {
         Self::receive(self, frame, line, entropy)
     }
 
