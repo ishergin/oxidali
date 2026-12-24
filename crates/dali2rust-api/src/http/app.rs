@@ -131,6 +131,8 @@ pub enum RouteKey {
     InputDeviceButtonGet,
     InputDeviceButtonSettingsGet,
     InputDeviceButtonSettingsRefresh,
+    InputDeviceButtonStatisticsGet,
+    InputDeviceButtonStatisticsRefresh,
     InputDeviceButtonReplace,
     InputDeviceButtonFactoryReset,
     InputDeviceButtonSettingsPut,
@@ -629,6 +631,16 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         RouteKey::InputDeviceButtonSettingsRefresh,
         HttpMethod::Post,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/settings/refresh",
+    ),
+    (
+        RouteKey::InputDeviceButtonStatisticsGet,
+        HttpMethod::Get,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/statistics",
+    ),
+    (
+        RouteKey::InputDeviceButtonStatisticsRefresh,
+        HttpMethod::Post,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/button/statistics/refresh",
     ),
     (
         RouteKey::InputDeviceButtonSettingsPut,

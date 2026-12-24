@@ -77,6 +77,7 @@ impl Buttons {
         for (key, button) in &mut self.held {
             let was = known.held.get(key);
             button.heard = was.map(|was| was.heard_if_same(&button.readout)).unwrap_or_default();
+            button.statistics = was.cloned().and_then(|mut was| was.statistics_if_same(&button.readout));
         }
     }
 

@@ -106,6 +106,83 @@ Feature: The controller's API and the button's own firmware work together on one
     And the last operation eventually succeeds
     And the indicators of button 5 blink on this bus
 
+  @id:BTN-082
+  Scenario: The button's own counters are read through the API and tell an answered press
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And button 5 asks the controllers of device group 31
+    And key 1 of button 5 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    And the JSON pointer "/read_at_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
+    And the JSON pointer "/supported" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
+    And the JSON pointer "/counters" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D"
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/statistics/refresh"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/supported" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be "true"
+    And the JSON pointer "/read_at_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counting_since_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counters/sent/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/queries" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/commands" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/controller/answers" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/controller/silences" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/actions_executed" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/trouble/lost" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/discarded/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/received/frames" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counters/sent/answers" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+
+  @id:BTN-083
+  Scenario: A press nobody answered is counted as two silences and an action of the button itself
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And button 5 asks the controllers of device group 31
+    And key 1 of button 5 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When another master sends "BF FE 17" twice on this bus
+    Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "false"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D, BF FE 3D, 87 93, 87 91, 87 05"
+    When another master sends "BF FE 16" twice on this bus
+    Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "true"
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/statistics/refresh"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/counters/controller/silences" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 2
+    And the JSON pointer "/counters/controller/answers" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/actions_executed" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/queries" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 4
+    And the JSON pointer "/counters/sent/commands" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+
+  @id:BTN-084
+  Scenario: A button that acts itself counts its commands and neither events nor questions to the controllers
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And key 1 of button 5 toggles group 3
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/presence/controllers_group" at "/api/v1/adapters/0/input-devices/5/button" should eventually be 31
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "87 93, 87 91, 87 05"
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/statistics/refresh"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/counters/actions_executed" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/commands" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
+    And the JSON pointer "/counters/sent/queries" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 2
+    And the JSON pointer "/counters/sent/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/discarded/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/controller/answers" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+    And the JSON pointer "/counters/controller/silences" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 0
+
   @id:KEYPAD-067
   Scenario: A saved key acts once and from the controller, and from the button when the controller hangs
     Given a DALI bus with buttons at addresses "5"

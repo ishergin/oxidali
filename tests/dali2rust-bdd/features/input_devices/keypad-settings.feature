@@ -202,3 +202,34 @@ Feature: The controller keeps a copy of a DB4B button's settings
     Then the last operation eventually fails
     And the mock transport 24-bit trace should include "C1 30 02"
     And the mock transport 24-bit trace should include "0B 00 67"
+
+  @id:KEYPAD-138
+  Scenario: A button with older firmware is said to have no counters, and nothing else changes
+    Given a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And the mock transport 24-bit trace is cleared
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/statistics/refresh"
+    Then the response status should be 202
+    And the last operation eventually succeeds within the full-segment budget
+    And the JSON pointer "/supported" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be "false"
+    And the JSON pointer "/read_at_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counting_since_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
+    And the JSON pointer "/counters" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
+    And the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"
+
+  @id:KEYPAD-139
+  Scenario Outline: Counters are asked only of a button and only with an empty request
+    Given an ordinary panel answers at control-device address 3
+    And a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And the mock transport 24-bit trace is cleared
+    And I POST JSON <body> to "/api/v1/adapters/0/input-devices/<short>/button/statistics/refresh"
+    Then the response status should be <status>
+    And the JSON error should be "<error>"
+    And the mock transport should have sent no 24-bit frames
+
+    Examples:
+      | short | body           | status | error                  |
+      | 5     | {"force":true} | 400    | unknown_field          |
+      | 3     | {}             | 404    | not_a_button           |
+      | 7     | {}             | 404    | input_device_not_found |

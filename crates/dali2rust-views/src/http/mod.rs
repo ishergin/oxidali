@@ -9,6 +9,7 @@ pub mod health_state;
 pub mod lenient;
 pub mod button_firmware_state;
 pub mod button_settings;
+pub mod button_statistics;
 pub mod input_device_state;
 pub mod rules_state;
 pub mod physical_device_state;
