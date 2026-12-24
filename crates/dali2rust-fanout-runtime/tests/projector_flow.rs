@@ -131,6 +131,7 @@ fn lamp_with_caps(
         virtual_lamp_id: vl,
         binding_short: Some(short),
         capabilities,
+        colourless: false,
     }
 }
 
@@ -305,6 +306,7 @@ fn observed(
         observed_at_ms: 42,
         observed_at_mono_ms: PRODUCER_MONO_MS,
         unknown_color_family: ColorFamily::None,
+        written_group: None,
     }
 }
 
@@ -2202,4 +2204,75 @@ fn an_unknown_colour_of_another_family_is_not_restated_by_a_later_one() {
     }
     assert_no_more_updates(&projected.tap);
     assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_foreign_up_or_down_reaches_every_lamp_it_reached_on_the_wire() {
+    let port = FakeReadPort { group_rows: vec![group_row(1, 2), group_row(2, 3)], ..FakeReadPort::default() };
+    let h = spawn_harness(port);
+    let mut group_up = observed(ObservedKind::DimmingObserved, DaliTargetScope::Group, None, false);
+    group_up.group_id = Some(7);
+    group_up.level_transition = Some(LevelTransition::Up);
+    let mut short_down = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    short_down.short_address = Some(17);
+    short_down.level_transition = Some(LevelTransition::Down);
+    publish_event(&h.publisher, 90, group_up);
+    publish_event(&h.publisher, 91, short_down);
+
+    let told: Vec<_> = (0..3).map(|_| recv_transition(&h.tap).1).collect();
+    let mut lamps: Vec<_> = told[..2].iter().map(|cmd| (cmd.virtual_lamp_id, cmd.transition)).collect();
+    lamps.sort_unstable_by_key(|(lamp, _)| *lamp);
+    assert_eq!(lamps, [(Some(1), LevelTransition::Up), (Some(2), LevelTransition::Up)]);
+    assert_eq!((told[2].short_address, told[2].transition), (Some(17), LevelTransition::Down));
+    assert!(told.iter().all(|cmd| cmd.hold_hcl && cmd.source == RuntimeSource::Sniffer), "a hand moved them, not the schedule");
+}
+
+#[test]
+fn a_foreign_membership_write_or_a_stopped_fade_moves_no_lamp() {
+    let port = FakeReadPort { group_rows: vec![group_row(1, 2)], ..FakeReadPort::default() };
+    let h = spawn_harness(port);
+    for kind in [ObservedKind::GroupAddObserved, ObservedKind::GroupRemovalObserved, ObservedKind::FadeStopObserved] {
+        let mut body = observed(kind, DaliTargetScope::Group, None, false);
+        body.group_id = Some(7);
+        body.written_group = Some(5);
+        publish_event(&h.publisher, 92, body);
+    }
+    let mut marker = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    marker.short_address = Some(17);
+    marker.level_transition = Some(LevelTransition::Up);
+    publish_event(&h.publisher, 93, marker);
+    let first = h.tap.recv_timeout(Duration::from_secs(1)).expect("the marker's transition");
+    let BusFrame::Command(first) = first else {
+        panic!("the tap carries commands");
+    };
+    let BusCommandPayload::RegistryLevelTransitionCommand(cmd) = &first.payload else {
+        panic!("a write projected {:?}", first.payload);
+    };
+    assert_eq!(cmd.short_address, Some(17));
+}
+
+#[test]
+fn a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour() {
+    let port = FakeReadPort {
+        group_rows: vec![group_row(1, 2), group_row(2, 3)],
+        lamps: vec![
+            lamp_with_caps(1, 2, caps(true, false, false)),
+            VirtualLampCapabilityView { colourless: true, ..lamp_with_caps(2, 3, caps(false, false, false)) },
+        ],
+        ..FakeReadPort::default()
+    };
+    let h = spawn_harness(port);
+    let told = LightSetpoint { color: Some(cct_color(4000)), ..setpoint(200) };
+    let body = DaliTargetStateAppliedEvent { group_id: Some(7), ..applied(DaliTargetScope::Group, told, true) };
+    publish_event(&h.publisher, 98, body);
+
+    let mut heard: Vec<_> = (0..2)
+        .map(|_| {
+            let (_, cmd) = recv_runtime_update(&h.tap);
+            let sp = cmd.update.setpoint.expect("a setpoint");
+            (cmd.update.virtual_lamp_id, sp.level, sp.color.is_some())
+        })
+        .collect();
+    heard.sort_unstable();
+    assert_eq!(heard, [(Some(1), Some(200), true), (Some(2), Some(200), false)]);
 }

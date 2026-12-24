@@ -17,9 +17,7 @@ use dali2rust_contracts::msg::{
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
 use dali2rust_contracts::{rule_command_depth, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
-use dali2rust_domain::registry::{
-    capability_accepts_color_mode, CapabilityFlagsView, ProjectorReadPort,
-};
+use dali2rust_domain::registry::{ProjectorReadPort, VirtualLampCapabilityView};
 
 #[derive(Debug, Default)]
 pub struct ProjectorCounters {
@@ -392,13 +390,13 @@ fn count_required_outcome(counters: &ProjectorCounters, outcome: &RequiredPublis
 
 fn filter_setpoint_for_capabilities(
     setpoint: &LightSetpoint,
-    caps: CapabilityFlagsView,
+    lamp: &VirtualLampCapabilityView,
     unknown_color_family: ColorFamily,
 ) -> LightSetpoint {
     let color = setpoint
         .color
         .as_ref()
-        .filter(|c| colour_reaches(c.mode, unknown_color_family, caps))
+        .filter(|c| colour_reaches(c.mode, unknown_color_family, lamp))
         .cloned();
     LightSetpoint {
         color,
@@ -406,11 +404,11 @@ fn filter_setpoint_for_capabilities(
     }
 }
 
-fn colour_reaches(mode: ColorMode, unknown_color_family: ColorFamily, caps: CapabilityFlagsView) -> bool {
+fn colour_reaches(mode: ColorMode, unknown_color_family: ColorFamily, lamp: &VirtualLampCapabilityView) -> bool {
     if mode != ColorMode::Unknown {
-        return capability_accepts_color_mode(caps, mode);
+        return lamp.takes_color_mode(mode);
     }
-    let takes = |mode| capability_accepts_color_mode(caps, mode);
+    let takes = |mode| lamp.takes_color_mode(mode);
     match unknown_color_family {
         ColorFamily::None => false,
         ColorFamily::Xy => takes(ColorMode::Xy),
@@ -422,12 +420,12 @@ fn colour_reaches(mode: ColorMode, unknown_color_family: ColorFamily, caps: Capa
 
 fn unknown_colour_within(
     setpoint: &LightSetpoint,
-    caps: CapabilityFlagsView,
+    lamp: &VirtualLampCapabilityView,
     unknown_color_family: ColorFamily,
 ) -> LightSetpoint {
     match &setpoint.color {
         Some(color) if color.mode == ColorMode::Unknown => {
-            filter_setpoint_for_capabilities(setpoint, caps, unknown_color_family)
+            filter_setpoint_for_capabilities(setpoint, lamp, unknown_color_family)
         }
         _ => setpoint.clone(),
     }
@@ -557,9 +555,7 @@ fn expand_group(
         .iter()
         .filter(|row| row.applied_groups_mask & bit != 0)
     {
-        let caps = read_port
-            .virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id)
-            .capabilities;
+        let lamp = read_port.virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id);
         pace.publish(
             publisher,
             bus_id,
@@ -568,7 +564,7 @@ fn expand_group(
                 registry_adapter_id: exp.registry_adapter_id,
                 virtual_lamp_id: Some(row.virtual_lamp_id),
                 short_address: None,
-                setpoint: filter_setpoint_for_capabilities(exp.setpoint, caps, exp.unknown_color_family),
+                setpoint: filter_setpoint_for_capabilities(exp.setpoint, &lamp, exp.unknown_color_family),
                 observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
                 last_dapc_source: exp.last_dapc_source,
                 source: exp.source,
@@ -617,7 +613,7 @@ fn expand_broadcast(
                 short_address: None,
                 setpoint: filter_setpoint_for_capabilities(
                     exp.setpoint,
-                    view.capabilities,
+                    &view,
                     exp.unknown_color_family,
                 ),
                 observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
@@ -685,11 +681,9 @@ fn publish_scene_row(
     let Some(target) = row.applied_target.as_ref() else {
         return;
     };
-    let caps = read_port
-        .virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id)
-        .capabilities;
+    let lamp = read_port.virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id);
     let setpoint =
-        filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), caps, ColorFamily::None);
+        filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), &lamp, ColorFamily::None);
     pace.publish(
         publisher,
         bus_id,
@@ -827,13 +821,14 @@ fn handle_observed_frame(
         ObservedKind::TargetStateObserved => handle_observed_target_state(
             publisher, bus_id, read_port, counters, body,
         ),
-        ObservedKind::LevelTransitionObserved => {
+        ObservedKind::LevelTransitionObserved | ObservedKind::DimmingObserved => {
             handle_observed_level_transition(publisher, bus_id, read_port, counters, body)
         }
         ObservedKind::SceneRecallObserved
         | ObservedKind::SceneWriteObserved
         | ObservedKind::SceneRemovalObserved
-        | ObservedKind::DimmingObserved
+        | ObservedKind::GroupAddObserved
+        | ObservedKind::GroupRemovalObserved
         | ObservedKind::FadeStopObserved => {}
     }
 }
@@ -1088,7 +1083,7 @@ fn bound_short_setpoint(
     match bound {
         Some(view) => (
             Some(view.virtual_lamp_id),
-            unknown_colour_within(setpoint, view.capabilities, body.unknown_color_family),
+            unknown_colour_within(setpoint, &view, body.unknown_color_family),
         ),
         None => (None, setpoint.clone()),
     }

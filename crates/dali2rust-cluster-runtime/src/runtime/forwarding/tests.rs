@@ -127,6 +127,7 @@ fn observed(kind: ObservedKind, scope: DaliTargetScope) -> DaliObservedFrameEven
         observed_at_ms: 0,
         observed_at_mono_ms: 0,
         unknown_color_family: dali2rust_contracts::msg::ColorFamily::None,
+        written_group: None,
     }
 }
 

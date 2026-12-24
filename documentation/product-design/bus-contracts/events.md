@@ -143,14 +143,15 @@
 
 - Публикуются только понятые кадры: `TargetStateObserved`, `LevelTransitionObserved`,
   `DimmingObserved` (чужие `UP` и `DOWN`), `FadeStopObserved` (`DAPC` MASK),
-  `SceneWriteObserved` и `SceneRemovalObserved`. Варианты `UnknownObserved` и
+  `SceneWriteObserved`, `SceneRemovalObserved`, `GroupAddObserved` и
+  `GroupRemovalObserved` (номер группы — `written_group`). Варианты `UnknownObserved` и
   `SceneRecallObserved` в контракте остаются без производителя; на первый у проектора
   есть счётчик на случай нового производителя.
 - `raw_frame` и `decode_status` — диагностическое свидетельство, не продуктовые
   данные.
 - Наблюдение — единственный носитель чужой команды для кластера, поэтому оно
-  обязательное. `DimmingObserved` и `FadeStopObserved` читает только кластер: проектор и
-  реестр их пропускают.
+  обязательное. `DimmingObserved` читают ещё проектор и поллер, запись состава группы и
+  сцены — реестр, а `FadeStopObserved` — только кластер.
 - `GO TO SCENE` транслятор публикует не наблюдением, а фактом `DaliSceneRecalledEvent`
   с источником `Sniffer`: проектор, реестр, правила и дисплей видят recall — наш или
   чужой — одним событием.

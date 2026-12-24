@@ -9,7 +9,7 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     AttributeGroupReadOutcome, BusEventPayload, DaliAttributeGroup,
     BusHealthVerdict, ConfirmationEnvelope, DaliAttributeReadOutcomesEvent, DaliBusHealthProbeCommand,
-    Dali103ButtonStatusReadEvent, DaliBusHealthProbedEvent, DaliLevelTransitionAppliedEvent, DaliReadAttributesCommand,
+    Dali103ButtonStatusReadEvent, DaliBusHealthProbedEvent, DaliReadAttributesCommand,
     DeliveryStatus, ErrorCode, MemoryBankReadPreset, Origin,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -20,7 +20,7 @@ use super::button_watch::{
     ask_a_button, give_up_a_lost_question, note_button_answer, note_no_answer, note_settings_read, observe_buttons, ButtonWatch,
 };
 use super::power_cycle::{short_bit, PollerConfig, PowerCycleWatch};
-use super::settle::settle_shorts;
+use super::settle::{dimmed_by_a_foreign_master, dimmed_by_us, settle_shorts, DimmedTarget};
 
 const MAX_IDLE_WAIT: Duration = Duration::from_secs(1);
 const MIN_IDLE_WAIT: Duration = Duration::from_millis(10);
@@ -746,7 +746,8 @@ dali2rust_contracts::dispatch_bus_events! {
     RegistrySliceReloadedEvent(_reloaded) => adopt_settings(state, deps.read_port.poller_settings_view()),
     DaliAttributeReadOutcomesEvent(body) => complete_read(state, deps, corr, body),
     DaliBusHealthProbedEvent(body) => record_health_probe(state, deps, corr, body),
-    DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, body),
+    DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, dimmed_by_us(body)),
+    DaliObservedFrameEvent(body) => settle_a_foreign_dim(state, deps, dimmed_by_a_foreign_master(body)),
     Dali103ButtonReadEvent(body) => state.buttons.found_by_a_scan(body, deps.config.buttons, Instant::now()),
     Dali103ButtonStatusReadEvent(body) => hear_a_button(state, deps, corr, body),
     Dali103ButtonSettingsReadEvent(_body) => {
@@ -766,10 +767,20 @@ fn charge_a_button_question(state: &mut PollerState, corr: u64, asked_at: Option
     }
 }
 
-fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, body: &DaliLevelTransitionAppliedEvent) {
-    let adapter_id = body.registry_adapter_id;
+fn settle_a_foreign_dim(state: &mut PollerState, deps: &PollerWiring, dimmed: Option<DimmedTarget>) {
+    if dimmed.is_some() {
+        deps.interactive.note_activity();
+        queue_settle_reads(state, deps, dimmed);
+    }
+}
+
+fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, dimmed: Option<DimmedTarget>) {
+    let Some(dimmed) = dimmed else {
+        return;
+    };
+    let adapter_id = dimmed.adapter_id;
     let targets = || deps.read_port.list_poll_targets(adapter_id).targets;
-    for short_address in settle_shorts(body, targets) {
+    for short_address in settle_shorts(&dimmed, targets) {
         queue_settle_read(
             state,
             PollTarget {

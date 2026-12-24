@@ -79,6 +79,12 @@ pub struct CapabilityFlagsView {
     pub groups: bool,
 }
 
+impl CapabilityFlagsView {
+    pub const fn any_colour(&self) -> bool {
+        self.cct || self.xy || self.rgb || self.rgbwaf
+    }
+}
+
 pub fn capability_supports_color_mode(caps: CapabilityFlagsView, mode: ColorMode) -> bool {
     match mode {
         ColorMode::Brightness => caps.brightness,
@@ -121,8 +127,7 @@ pub fn seed_capability_from_color_mode(caps: &mut CapabilityFlagsView, mode: Col
 }
 
 pub fn capability_accepts_color_mode(caps: CapabilityFlagsView, mode: ColorMode) -> bool {
-    let known = caps.cct || caps.xy || caps.rgb || caps.rgbwaf;
-    !known || capability_supports_color_mode(caps, mode)
+    !caps.any_colour() || capability_supports_color_mode(caps, mode)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

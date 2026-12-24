@@ -95,6 +95,19 @@ pub(crate) fn write_groups_membership_read(
     merge_groups_membership_read(attrs, membership, now_ms)
 }
 
+pub(crate) fn write_groups_membership_written(
+    attrs: &mut PhysicalDeviceAttributesView,
+    written: impl FnOnce(u16) -> u16,
+    now_ms: u64,
+) -> bool {
+    let slot = &mut attrs.groups.membership;
+    let Some(known) = slot.as_ref().map(|observed| observed.value) else {
+        return false;
+    };
+    let next = written(known);
+    next != known && merge_write_attr(slot, next, now_ms)
+}
+
 pub(crate) fn write_scene_level_read(
     attrs: &mut PhysicalDeviceAttributesView,
     scene_id: u8,

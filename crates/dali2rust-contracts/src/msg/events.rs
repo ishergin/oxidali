@@ -489,6 +489,7 @@ declare_bus_payloads! {
         pub observed_at_ms: u64,
         pub observed_at_mono_ms: u32,
         pub unknown_color_family: ColorFamily,
+        pub written_group: Option<u8>,
     }
     budget = DaliObservedFrameEvent {
         registry_adapter_id: u8::MAX,
@@ -506,6 +507,7 @@ declare_bus_payloads! {
         observed_at_ms: u64::MAX,
         observed_at_mono_ms: u32::MAX,
         unknown_color_family: ColorFamily::XyAndChannels,
+        written_group: Some(15),
     };
 
     pub struct DaliDeviceIdentifiedEvent {

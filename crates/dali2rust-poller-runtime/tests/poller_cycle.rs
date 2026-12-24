@@ -9,10 +9,11 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::bus::{build_confirmation_envelope_with_product_error, event_envelope};
 use dali2rust_contracts::msg::{
-    AttributeGroupReadOutcome, BusCommandPayload, BusHealthVerdict, DaliAttributeGroup,
+    AttributeGroupReadOutcome, BusCommandPayload, BusHealthVerdict, ColorFamily, DaliAttributeGroup,
     DaliAttributeReadOutcomesEvent, DaliBusHealthProbeCommand, DaliBusHealthProbedEvent,
-    DaliLevelTransitionAppliedEvent, DaliReadAttributesCommand, DaliTargetScope, DeliveryStatus,
-    ErrorCode, LevelTransition, MemoryBankReadPreset, Origin, PollerSettingsChangedEvent,
+    DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent, DaliReadAttributesCommand, DaliTargetScope,
+    DecodeStatus, DeliveryStatus, ErrorCode, LevelTransition, MemoryBankReadPreset, ObservedFrameWidth,
+    ObservedKind, Origin, PollerSettingsChangedEvent,
     RegistrySliceReloadedEvent, RuntimeSource,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -2099,4 +2100,44 @@ fn a_read_back_owed_beside_a_sweep_read_outlives_the_sweep() {
     h.release_one();
     wait_until(|| h.seen_len() == 2, WAIT);
     assert_eq!(seen_shorts(&h), vec![1, 2], "the watch went off, the UP's level is still unknown");
+}
+
+fn publish_foreign(publisher: &BusPublisher, kind: ObservedKind, group_id: u8, transition: Option<LevelTransition>) {
+    let ev = event_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        0,
+        BusId::default().0,
+        Some(Origin::Sniffer),
+        DaliObservedFrameEvent {
+            registry_adapter_id: 0,
+            observed_kind: kind,
+            scope: DaliTargetScope::Group,
+            short_address: None,
+            group_id: Some(group_id),
+            scene_id: None,
+            setpoint: None,
+            dapc_observed: false,
+            level_transition: transition,
+            raw_frame: [0; 3],
+            raw_width: ObservedFrameWidth::Forward16,
+            decode_status: DecodeStatus::Decoded,
+            observed_at_ms: 0,
+            observed_at_mono_ms: 0,
+            unknown_color_family: ColorFamily::None,
+            written_group: None,
+        },
+    );
+    assert_eq!(publisher.try_publish(BusChannel::Events, BusFrame::event(ev)), PublishResult::Queued);
+}
+
+#[test]
+fn a_foreign_dim_of_a_group_is_read_back_once_the_key_is_let_go() {
+    let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
+
+    publish_foreign(&h.publisher, ObservedKind::LevelTransitionObserved, 3, Some(LevelTransition::StepUp));
+    publish_foreign(&h.publisher, ObservedKind::DimmingObserved, 3, Some(LevelTransition::Up));
+    wait_until(|| !h.interactive.quiet_for(Duration::from_secs(5)), WAIT);
+    assert_eq!(h.seen_len(), 0, "the foreign operator's hand is on the light");
+    wait_until(|| h.seen_len() == 2, WAIT);
+    assert_eq!(seen_shorts(&h), vec![1, 4], "each member of the group, and no one for the step");
 }
