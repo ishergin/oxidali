@@ -46,7 +46,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(current != generation || (cr & 1) == 0) return;
                 if(Enabled && (ccer & 1) != 0 && (ccmr & 0xd) == 0xd && option == 16)
                 {
-                    capture = (capture + ClockSpan / 8) & 0xffff;
+                    capture = (capture + measuredSpan / 8) & 0xffff;
                     if((sr & 2) != 0) { sr |= 512; if((dier & 2) != 0) ++Misses; }
                     sr |= 2;
                     captureAt = Machine.ElapsedVirtualTime.TimeElapsed.TotalSeconds;
@@ -78,7 +78,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             switch(offset)
             {
                 case 0:
-                    if((cr & 1) == 0 && (value & 1) != 0) ScheduleCapture(++generation);
+                    if((cr & 1) == 0 && (value & 1) != 0)
+                    {
+                        measuredSpan = ClockSpan;
+                        ScheduleCapture(++generation);
+                    }
                     if((value & 1) == 0) ++generation;
                     cr = value;
                     break;
@@ -104,7 +108,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private double captureAt;
-        private uint cr, dier, sr, ccmr, ccer, option, capture;
+        private uint cr, dier, sr, ccmr, ccer, option, capture, measuredSpan;
         private int generation;
     }
 

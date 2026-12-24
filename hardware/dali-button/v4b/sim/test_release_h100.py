@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -30,6 +31,13 @@ class CurrentBoard(unittest.TestCase):
             self.assertEqual((target / "board.inc").read_bytes(), (run.HERE / "board_h100.inc").read_bytes())
             self.assertIn("v_u1_pk max par('v(uin)-v(chg)')", (target / "run.py").read_text())
             self.assertFalse((target / "results.csv").exists())
+
+    def test_a_staged_copy_reads_the_firmware_sources_of_the_repository(self):
+        from release_h100 import stage
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            target = stage(Path(folder))
+            subprocess.run([sys.executable, "-c", "import tx95_early"], cwd=target, check=True)
 
 
 class FrameSchedule(unittest.TestCase):
