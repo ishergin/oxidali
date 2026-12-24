@@ -39,6 +39,7 @@
 | Поллер | health-probe сегмента | `DaliBusHealthProbeCommand` |
 | Поллер | статус узнанных кнопок DB4B | `Dali103ButtonStatusReadCommand` |
 | Поллер, HTTP | настройки кнопки DB4B | `Dali103ButtonSettingsReadCommand` |
+| HTTP | счётчики кнопки DB4B | `Dali103ButtonStatisticsReadCommand` |
 | HTTP | запись настроек кнопки DB4B | `Dali103ButtonSettingsStageCommand`, `Dali103ButtonSettingsWriteCommand` |
 | HTTP | действие клавиши и часть кнопки в нём | `Dali103ButtonSettingsStageCommand`, `Dali103KeySaveCommand` |
 | HTTP | замена сгоревшей кнопки DB4B, заводские настройки | `Dali103ButtonReplaceCommand`, `Dali103ButtonResetCommand` |
