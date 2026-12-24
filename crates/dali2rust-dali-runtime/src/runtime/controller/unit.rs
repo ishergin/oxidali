@@ -56,7 +56,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
     // IEC 62386-101 §9.2
     pub(super) fn cut_into(&mut self, was_under_way: bool, outcome: TransferOutcome) -> Result<(), FrameError> {
         let unsent = matches!(outcome, TransferOutcome::BusBusy | TransferOutcome::Overtaken | TransferOutcome::Collision);
-        if !was_under_way || unsent || self.tx.closes_pair || !self.somebody_came_between() {
+        if !was_under_way || unsent || self.tx.closes_pair || !self.a_command_came_between() {
             return Ok(());
         }
         self.break_unit(FrameError::BusBusy);

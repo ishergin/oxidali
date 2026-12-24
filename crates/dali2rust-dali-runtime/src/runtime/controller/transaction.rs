@@ -183,6 +183,15 @@ impl<T: DaliTransport + Send> DaliController<T> {
         self.captures_between_last_two_tx().is_some_and(|captures| captures > 0)
     }
 
+    // IEC 62386-102 §9.18
+    pub(super) fn a_command_came_between(&self) -> bool {
+        self.transport
+            .lock()
+            .expect("DaliController: transport mutex poisoned (previous panic in transport code)")
+            .forward_captures_between_last_two_tx()
+            .is_some_and(|captures| captures > 0)
+    }
+
     fn captures_between_last_two_tx(&self) -> Option<u32> {
         self.transport
             .lock()

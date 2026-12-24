@@ -23,11 +23,13 @@ use super::{
     foreign_forward_outcome, note_busy_cause, settle_then_close, BackwardCause, BackwardTiming, BackwardWindow,
     BusyCause, GiveUp, TxAttemptOutcome, TxEventCause, WindowTally,
 };
+use short_captures::ShortCaptures;
 use log_lines::{log_random_address_rx_samples, log_undecodable_in_window};
 
 mod captures;
 mod log_lines;
 mod mirrors;
+mod short_captures;
 
 pub use captures::SnifferTask;
 
@@ -124,6 +126,8 @@ pub struct WireSession<H: SessionHost> {
     last_tx_settle_ticks: AtomicU32,
     last_tx_sniff_seq: AtomicU32,
     captures_between_last_two_tx: AtomicU32,
+    forward_captures_between_last_two_tx: AtomicU32,
+    short_captures: ShortCaptures,
     previous_forward: AtomicU32,
     cancel_unacknowledged: AtomicU32,
     forward_single_gear: AtomicBool,
@@ -187,6 +191,8 @@ impl<H: SessionHost> WireSession<H> {
             last_tx_settle_ticks: AtomicU32::new(TX_SETTLE_UNMEASURED),
             last_tx_sniff_seq: AtomicU32::new(0),
             captures_between_last_two_tx: AtomicU32::new(0),
+            forward_captures_between_last_two_tx: AtomicU32::new(0),
+            short_captures: ShortCaptures::default(),
             previous_forward: AtomicU32::new(NO_PREVIOUS_FRAME),
             cancel_unacknowledged: AtomicU32::new(0),
             forward_single_gear: AtomicBool::new(true),
@@ -240,6 +246,10 @@ impl<H: SessionHost> WireSession<H> {
 
     pub fn captures_between_last_two_tx(&self) -> u32 {
         self.captures_between_last_two_tx.load(Ordering::Acquire)
+    }
+
+    pub fn forward_captures_between_last_two_tx(&self) -> u32 {
+        self.forward_captures_between_last_two_tx.load(Ordering::Acquire)
     }
 
     fn take_session_event(&self) -> Option<SessionEvent> {
@@ -401,6 +411,8 @@ impl<H: SessionHost> WireSession<H> {
         let previous = self.last_tx_sniff_seq.swap(sniff_seq, Ordering::AcqRel);
         self.captures_between_last_two_tx
             .store(sniff_seq.wrapping_sub(previous), Ordering::Release);
+        self.forward_captures_between_last_two_tx
+            .store(self.short_captures.others_between(previous, sniff_seq), Ordering::Release);
     }
 
     fn bus_busy(&self, cause: BusyCause) -> TransferOutcome {
@@ -569,11 +581,11 @@ impl<H: SessionHost> WireSession<H> {
         let exchange_id = self.prepare_session_exchange()?;
         match self.do_send_once(exchange_id, hb, label, expects_backward, min_idle_ticks)? {
             TxAttemptOutcome::BusBusy(cause) => Ok(self.bus_busy(cause)),
+            TxAttemptOutcome::Overtaken => Ok(TransferOutcome::Overtaken),
             TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 self.previous_forward.store(label.key(), Ordering::Relaxed);
                 self.record_sent_frame(pre_idle_ticks, sniff_seq);
-            TxAttemptOutcome::Overtaken => Ok(TransferOutcome::Overtaken),
                 self.note_own_frame(sniff_seq, own);
                 if expects_backward {
                     self.exchange_backward_outcome(label.forward16(), window)

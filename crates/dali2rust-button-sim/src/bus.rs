@@ -28,6 +28,7 @@ pub struct Bus {
     pub heard: Vec<Heard>,
     pub merged: Vec<Heard>,
     pub controllers: Vec<u8>,
+    pub gear_answer_us: u64,
     pub gear_spread_us: u64,
     sources: BTreeMap<Speaker, Source>,
     monitor: Monitor,
@@ -45,6 +46,7 @@ impl Default for Bus {
             heard: Vec::new(),
             merged: Vec::new(),
             controllers: Vec::new(),
+            gear_answer_us: GEAR_ANSWER_US,
             gear_spread_us: GEAR_SPREAD_US,
             sources: BTreeMap::new(),
             monitor: Monitor::NEW,
@@ -216,9 +218,9 @@ impl Bus {
         self.gear.advance_to_ms(self.now / 1_000);
         let expects = self.gear.expects_backward(frame);
         self.gear.exchange(frame, expects);
-        let spread = self.gear_spread_us;
+        let (first, spread) = (self.gear_answer_us, self.gear_spread_us);
         for (index, answer) in self.gear.last_answers().to_vec().into_iter().enumerate() {
-            let at = end + GEAR_ANSWER_US + index as u64 * spread;
+            let at = end + first + index as u64 * spread;
             self.source(Speaker::Gear(index)).frame(at, u32::from(answer), 8);
         }
     }

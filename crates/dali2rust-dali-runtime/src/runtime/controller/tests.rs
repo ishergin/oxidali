@@ -652,6 +652,66 @@ fn a_frame_heard_inside_a_unit_has_the_whole_unit_repeated() {
     assert_eq!(guard.sent_frames(), [dtr0, store, dtr0, store].map(|frame| frame.raw()));
 }
 
+// IEC 62386-101 §9.2, IEC 62386-102 §9.18
+#[test]
+fn a_late_answer_inside_a_unit_breaks_nothing_and_a_command_there_does() {
+    let sent_with = |script: fn(ScriptedFrame24Transport) -> ScriptedFrame24Transport| {
+        let transport = Arc::new(Mutex::new(script(ScriptedFrame24Transport::new(&[], None))));
+        let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+        let done = controller.unit(|c| {
+            c.send_frame24(PROBE_24, true)?;
+            c.send_frame24([0xC1, 0x30, 0x01], false)
+        });
+        assert_eq!(done, Ok(DaliResponse::NoAnswer));
+        let sent = transport.lock().unwrap().sent.len();
+        sent
+    };
+    assert_eq!(sent_with(|line| line.with_a_late_answer_before(1)), 2);
+    assert_eq!(sent_with(|line| line.with_a_capture_before(1)), 4);
+}
+
+struct OnlyAnswersBetween(MockDaliTransport);
+
+impl DaliTransport for OnlyAnswersBetween {
+    type Error = <MockDaliTransport as DaliTransport>::Error;
+
+    fn exchange_frame_with_settle(&mut self, frame: u16, asks: bool, idle_us: u32) -> Result<TransferOutcome, Self::Error> {
+        self.0.exchange_frame_with_settle(frame, asks, idle_us)
+    }
+
+    fn captures_between_last_two_tx(&self) -> Option<u32> {
+        self.0.captures_between_last_two_tx()
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(0)
+    }
+}
+
+// IEC 62386-102 §9.18
+#[test]
+fn a_late_answer_behind_enable_device_type_does_not_spend_it() {
+    let mock = MockDaliTransport::new();
+    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame();
+    let query = query_status_command(1).to_forward_frame();
+    mock.expect_forward_frame_with_backward_contended(enable.raw(), None);
+    mock.expect_forward_frame_with_backward(query.raw(), Some(0x11));
+    let transport = Arc::new(Mutex::new(OnlyAnswersBetween(mock)));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    let answer = controller.send_raw_enabled_query(enable, query).map(|(answer, _)| answer);
+    assert_eq!(answer, Ok(DaliResponse::Answer(0x11)));
+    assert_eq!(transport.lock().unwrap().0.sent_frames().len(), 2);
+}
+
+#[test]
+fn a_late_answer_between_the_halves_still_splits_a_pair() {
+    let line = ScriptedFrame24Transport::new(&[], None).with_a_late_answer_before(1);
+    let transport = Arc::new(Mutex::new(line));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    assert_eq!(controller.send_frame24_twice(PROBE_24), Ok(()));
+    assert_eq!(transport.lock().unwrap().sent.len(), 4);
+}
+
 #[test]
 fn background_work_stops_at_the_frame_boundary_after_the_lease_is_revoked() {
     let mock = MockDaliTransport::new();
@@ -1919,6 +1979,7 @@ struct ScriptedFrame24Transport {
     sent32: Vec<[u8; 4]>,
     settle_ticks: Option<u16>,
     captured_before: Vec<usize>,
+    answered_before: Vec<usize>,
     entropy: Option<u32>,
 }
 
@@ -1931,6 +1992,7 @@ impl ScriptedFrame24Transport {
             sent32: Vec::new(),
             settle_ticks,
             captured_before: Vec::new(),
+            answered_before: Vec::new(),
             entropy: None,
         }
     }
@@ -1942,6 +2004,11 @@ impl ScriptedFrame24Transport {
 
     fn with_a_capture_before(mut self, frame_index: usize) -> Self {
         self.captured_before.push(frame_index);
+        self
+    }
+
+    fn with_a_late_answer_before(mut self, frame_index: usize) -> Self {
+        self.answered_before.push(frame_index);
         self
     }
 }
@@ -1995,6 +2062,11 @@ impl DaliTransport for ScriptedFrame24Transport {
     }
 
     fn captures_between_last_two_tx(&self) -> Option<u32> {
+        let last = (self.sent.len() + self.sent32.len()).checked_sub(1)?;
+        Some(u32::from(self.captured_before.contains(&last)) + u32::from(self.answered_before.contains(&last)))
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
         let last = (self.sent.len() + self.sent32.len()).checked_sub(1)?;
         Some(u32::from(self.captured_before.contains(&last)))
     }

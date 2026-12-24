@@ -167,7 +167,10 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   it completed on (`SessionEvent::TxComplete`), so the transport tells how many captures
   came between its last two frames (`captures_between_last_two_tx`), synchronously and
   whatever the sniffer has drained; a send-twice pair is judged by it
-  ([09](09-dali-protocol-rules.md) §Transactions). The bus epoch
+  ([09](09-dali-protocol-rules.md) §Transactions). A unit is judged by
+  `forward_captures_between_last_two_tx`, which leaves out the captures the drain knows to
+  be of backward length: they write no register. An undrained one counts as a forward
+  frame. The bus epoch
   moves on every forward capture and every forward frame we start that does not yield
   before its first edge, and a backward capture carries it unchanged, so the drain sees
   from a capture's epoch that a frame of ours passed before it.

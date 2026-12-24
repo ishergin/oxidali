@@ -448,6 +448,10 @@ impl DaliTransport for EspIdfDaliTransport {
         Some(self.inner.line().captures_between_last_two_tx())
     }
 
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(self.inner.line().forward_captures_between_last_two_tx())
+    }
+
     fn honours_settle(&self) -> bool {
         true
     }

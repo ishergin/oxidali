@@ -145,3 +145,57 @@ fn a_frame_read_late_that_came_before_our_question_does_not_repeat_it() {
         assert_eq!(rig.frames(), [TAKEN, NOBODY], "the sniffer read it {held_ms} ms later");
     }
 }
+
+fn unit_with_a_question(master_seed: u32, answers_after_us: u64) -> Rig {
+    const STAGED: Meant = (0xA310, 16);
+    let mut rig = Rig::default();
+    rig.bus.add_lamps(&[LAMP]);
+    rig.bus.gear_answer_us = answers_after_us;
+    let master = rig.add_master(master_seed);
+    rig.bus.run_for(100 * MILLISECOND + u64::from(master_seed) * 137);
+    let frames = [(u32::from(ASK_LEVEL), 16), STAGED];
+    rig.give(master, Order { asks: true, ..order(TransactionPriority::UserAction, &frames) });
+    rig.finish(SECOND);
+    rig
+}
+
+// IEC 62386-101 §9.2, Table 20
+#[test]
+fn an_answer_later_than_a_master_may_wait_breaks_no_transaction() {
+    for (seed, late_us) in (1..).zip((12_600..=13_300).step_by(50)) {
+        let rig = unit_with_a_question(seed, late_us);
+        assert_eq!(rig.told()[0].fault, None, "{late_us} us\n{}", rig.trace(0));
+        assert_eq!(rig.frames().len(), 2, "{late_us} us: a late answer writes no register\n{}", rig.trace(0));
+    }
+}
+
+// IEC 62386-101 Table 20
+#[test]
+fn the_latest_answer_a_master_must_accept_is_received() {
+    const LATEST_US: u64 = 12_300;
+    for seed in 1..=60 {
+        let (mut rig, master) = lit_lamps(&[LAMP]);
+        rig.bus.gear_answer_us = LATEST_US;
+        rig.bus.run_for(seed * 137);
+        let answer = asked(&mut rig, master, ASK_LEVEL);
+        assert!(matches!(answer, Ok(DaliResponse::Answer(_))), "phase {seed}: {answer:?}\n{}", rig.trace(0));
+        assert_eq!(rig.frames().len(), 1);
+    }
+}
+
+#[test]
+fn the_table_of_answers_is_ready_after_one_look_at_the_line() {
+    const ANY: Meant = (0x0701, 16);
+    const ONE_LOOK_BEFORE_THE_QUESTION_ENDS_US: u64 = 28 * MILLISECOND;
+    for seed in 1..=8 {
+        let mut rig = Rig::default();
+        let (unit, foreign) = (rig.add_bus_unit(seed, Some(GROUP)), rig.bus.add_foreign(seed + 50));
+        rig.bus.run_for(100 * MILLISECOND);
+        rig.ask(foreign, 2, &[ANY, IS_A_CONTROLLER_ACTIVE]);
+        let looks_at = rig.wait_for(ANY, SECOND).end + ONE_LOOK_BEFORE_THE_QUESTION_ENDS_US;
+        rig.bus.masters[unit].stall_sniffer_until(looks_at);
+        rig.finish(SECOND);
+        let answer = rig.bus.heard.last().expect("the question at least");
+        assert_eq!(answer.speakers, [Speaker::Master(unit)], "seed {seed}\n{}", rig.trace(0));
+    }
+}

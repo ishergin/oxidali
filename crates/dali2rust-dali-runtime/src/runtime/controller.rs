@@ -458,7 +458,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let (mut backward, observed) = self.exchange_once(frame, expects_backward)?;
         contended |= observed;
         // IEC 62386-102 §9.18
-        if enable.is_some() && self.somebody_came_between() {
+        if enable.is_some() && self.a_command_came_between() {
             return Err(FrameError::BusBusy);
         }
         if repeats {

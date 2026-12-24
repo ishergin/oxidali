@@ -254,6 +254,10 @@ impl DaliTransport for SessionTransport {
         Some(self.line.session.captures_between_last_two_tx())
     }
 
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(self.line.session.forward_captures_between_last_two_tx())
+    }
+
     fn honours_settle(&self) -> bool {
         true
     }
@@ -344,11 +348,11 @@ impl Master {
             berth: Arc::clone(&berth),
             frame_active: Arc::clone(&frame_active),
             task_delay_us: setup.task_delay_us,
+            poll: setup.poll,
         };
         let wiring = wire(host(), high, setup.bus_unit.is_some());
         let exchanges = Arc::<Mutex<Vec<Exchange>>>::default();
         let (line, log) = (Arc::clone(&wiring.line), Arc::clone(&exchanges));
-            poll: setup.poll,
         let transport = SessionTransport { line, berth: Arc::clone(&berth), exchanges: log };
         let actor = on_stage(stage, setup.seed, transport, host(), &wiring);
         Self::assembled(now, setup, wiring, Parts { actor, berth, frame_active, exchanges })
