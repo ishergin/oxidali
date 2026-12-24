@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{ClusterTarget, StepKind};
 use dali2rust_domain::key_actions::KeyTarget;
+use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{place_of, AskedTarget, ClusterLightTarget, LampRef, LightTarget, ReadScope};
 
 use super::super::cluster::sender;
@@ -145,7 +146,7 @@ impl Slots {
 
     pub(super) fn send(&mut self, deed: Deed, lines: &mut Lines, world: &WorldSnapshot) -> Sent {
         self.let_go_of_the_dark(deed, world);
-        self.slots.sort_by_key(|slot| slot.sent_ms);
+        insertion_sort_by(&mut self.slots, |a, b| a.sent_ms > b.sent_ms);
         self.offered.clear();
         let at_once = if deed == Deed::Brightness { LEVELS_AT_ONCE } else { 1 };
         let open = lines.clone();
