@@ -56,6 +56,21 @@ fn the_controller_opens_in_the_window_of_its_priority_and_goes_on_at_priority_1(
 }
 
 #[test]
+fn the_frame_after_a_question_nobody_answered_still_goes_at_priority_1() {
+    const NOBODY: Meant = (0x5190, 16);
+    const NEXT: Meant = (0x5191, 16);
+    const PHASE_US: u64 = 137;
+    let mut rig = Rig::default();
+    let master = rig.add_master(5);
+    for _ in 0..4 * ROUNDS {
+        rig.bus.run_for(PHASE_US);
+        rig.give(master, Order { asks: true, ..order(TransactionPriority::PeriodicQuery, &[NOBODY, NEXT]) });
+        rig.finish(SECOND);
+    }
+    assert_drawn_within(&settles(&rig, Speaker::Master(master), NEXT), 1);
+}
+
+#[test]
 fn a_button_opens_at_priority_2_and_goes_on_at_priority_1() {
     const TEMPERATURE: Meant = (0xA372, 16);
     const TEMPERATURE_HIGH: Meant = (0xC301, 16);

@@ -9,6 +9,7 @@ use dali2rust_dali_phy::{
     TxGates, WindowClose, WindowId, BUS_POWER_DOWN_TICKS, PHY_TICK_US, RECEIVER_SETTLE_MIN_US, TX_ARM_LEAD_TICKS,
     TX_HALF_BIT_TICKS,
 };
+use dali2rust_domain::dali::ses::DaliPriority;
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::BusUnitIdentity;
 use dali2rust_platform::dali::{
@@ -20,7 +21,7 @@ use super::{
     arrived_too_early_for_a_backward_frame, arrived_too_late_for_a_backward_frame, backward_timing,
     busy_cause_of_backward, classify_tx_event, classify_undecodable_in_window, collision_restart_gate,
     foreign_forward_outcome, note_busy_cause, settle_then_close, BackwardCause, BackwardTiming, BackwardWindow,
-    BusyCause, GiveUp, TxAttemptOutcome, TxEventCause, WindowTally, BACKWARD_ACCEPTANCE_LIMIT_US,
+    BusyCause, GiveUp, TxAttemptOutcome, TxEventCause, WindowTally,
 };
 use log_lines::{log_random_address_rx_samples, log_undecodable_in_window};
 
@@ -37,6 +38,17 @@ const SESSION_POLL_MS: u32 = 1;
 const TX_SETTLE_UNMEASURED: u32 = u32::MAX;
 const NO_PREVIOUS_FRAME: u32 = u32::MAX;
 const FRAME24_KEY_MARK: u32 = 1 << 24;
+// IEC 62386-101 Table 20
+const LATEST_ANSWER_OWED_US: u32 = 12_400;
+const SILENCE_AFTER_US: u32 = 12_500;
+const TASK_WAKES_LATE_US: u32 = 500;
+const LATEST_FRAME_AFTER_SILENCE_US: u32 = SILENCE_AFTER_US
+    + SESSION_POLL_MS * 1_000
+    + TASK_WAKES_LATE_US
+    + (TX_ARM_LEAD_TICKS as u32 + 3) * PHY_TICK_US;
+const _: () = assert!(SILENCE_AFTER_US > LATEST_ANSWER_OWED_US);
+// IEC 62386-101 §9.2, Table 22
+const _: () = assert!(LATEST_FRAME_AFTER_SILENCE_US <= DaliPriority::Transaction.max_settle_us());
 
 pub trait SessionHost {
     const TICK_MS: u32;
@@ -413,7 +425,7 @@ impl<H: SessionHost> WireSession<H> {
 
     fn backward_window_has_closed(&self) -> bool {
         let idle_ticks = self.isr.idle_ticks();
-        idle_ticks.saturating_mul(PHY_TICK_US) >= BACKWARD_ACCEPTANCE_LIMIT_US
+        idle_ticks.saturating_mul(PHY_TICK_US) >= SILENCE_AFTER_US
     }
 
     fn do_receive_backward_outcome(
