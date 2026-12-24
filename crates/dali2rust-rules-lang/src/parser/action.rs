@@ -469,9 +469,10 @@ fn var_value(c: &mut Cursor<'_>) -> Result<VarValue, CompileError> {
         }
         return Ok(VarValue::Text(text));
     }
+    let pos = c.here();
     match expr::value_expr(c)? {
         ValueExpr::Literal(n) => Ok(VarValue::Int(n)),
-        _ => Err(c.err_here("var.set takes a string or an integer literal")),
+        _ => Err(pos.err("var.set takes a string or an integer literal")),
     }
 }
 

@@ -1,6 +1,6 @@
 mod support;
 
-use dali2rust_rules_model::limits::MAX_MQTT_TRIGGER_TOPICS;
+use dali2rust_rules_model::limits::{MAX_BLOCKS, MAX_MQTT_TRIGGER_TOPICS, MAX_RULES};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{
     Action, DeviceRef, GroupRef, InputDeviceRef, LampRef, LightTarget, RuleSet, SceneAction,
@@ -483,4 +483,33 @@ fn a_scene_name_resolves_on_the_adapter_the_action_runs_on() {
     let err = compile_with(&wrap_action("scene(\"вечер\").recall(lamp(\"кухня\"))"), &only_on_one)
         .unwrap_err();
     assert!(err.message.contains("scene \"вечер\" is on adapter 1, not 0"), "{err}");
+}
+
+#[test]
+fn one_rule_or_block_too_many_is_named_at_its_own_line() {
+    let rules = |count: usize| -> String {
+        (0..count).map(|n| format!("rule \"r{n}\" {{ when http trigger do log(\"x\") }}\n")).collect()
+    };
+    let blocks = |count: usize| -> String { (0..count).map(|n| format!("def \"b{n}\" {{ log(\"x\") }}\n")).collect() };
+    compile_ok(&rules(MAX_RULES));
+    compile_ok(&(blocks(MAX_BLOCKS) + &rules(1)));
+    let err = compile_err(&rules(MAX_RULES + 2));
+    assert_eq!((err.line as usize, err.column), (MAX_RULES + 1, 6), "{err}");
+    let err = compile_err(&(blocks(MAX_BLOCKS + 2) + &rules(1)));
+    assert_eq!((err.line as usize, err.column), (MAX_BLOCKS + 1, 5), "{err}");
+}
+
+#[test]
+fn an_error_of_a_rule_is_not_placed_at_the_block_of_the_same_name() {
+    let err = compile_err(
+        "def \"evening\" { log(\"x\") }\n\
+         rule \"evening\" { when rule(\"ghost\") fails do log(\"x\") }",
+    );
+    assert_eq!((err.line, err.column), (2, 6), "{err}");
+}
+
+#[test]
+fn a_reading_given_to_var_set_is_refused_where_it_stands() {
+    let err = compile_err(&wrap_action("var(\"v\").set(lamp(1).level)"));
+    assert_eq!((err.line, err.column), (5, 19), "{err}");
 }

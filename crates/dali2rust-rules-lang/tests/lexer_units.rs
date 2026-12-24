@@ -50,3 +50,13 @@ fn columns_count_characters_not_bytes() {
     let lexed = lex("\"имя\" x").expect("lexes");
     assert_eq!(lexed.tokens[1].pos.column, 7);
 }
+
+#[test]
+fn a_duration_of_any_number_of_decimals_is_read_or_refused_at_its_first_digit() {
+    assert_eq!(one("1.0000000000000000s"), TokenKind::Duration(1_000));
+    for zeros in [17, 20, 64, 500] {
+        let source = format!("  1.{}s", "0".repeat(zeros));
+        let error = lex(&source).expect_err("no such precision");
+        assert_eq!((error.line, error.column), (1, 3), "{zeros} zeros: {error}");
+    }
+}

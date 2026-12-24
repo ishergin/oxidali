@@ -252,7 +252,7 @@ impl<'a> Lexer<'a> {
 
     fn duration(&mut self, int: i64, frac: i64, frac_digits: u32, pos: Pos) -> Result<TokenKind, CompileError> {
         let unit = self.unit_ms(pos)?;
-        let scale = 10u64.pow(frac_digits);
+        let scale = 10u64.checked_pow(frac_digits).ok_or_else(|| pos.err("too many decimal places"))?;
         let total = (int as u64)
             .checked_mul(unit)
             .and_then(|w| w.checked_mul(scale))
