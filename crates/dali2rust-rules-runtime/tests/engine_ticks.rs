@@ -251,7 +251,7 @@ fn only_an_enabled_rule_of_the_sun_misses_the_sun() {
     let missed = |source: &str, sun: Option<SunTimes>| {
         let mut eng = engine(source);
         for (now_ms, minute) in [(0, 600), (60_000, 601)] {
-            tick(&mut eng, &WorldSnapshot { sun: sun.clone(), ..at_clock(now_ms, minute, 1) });
+            tick(&mut eng, &WorldSnapshot { sun, ..at_clock(now_ms, minute, 1) });
         }
         eng.counters().ticks_time_unsynced
     };
