@@ -399,8 +399,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   replication runtime's wrapper of the slice store, belongs to this unit and never transfers. An
   event that only reports evidence is listed in `only_observes`; one that is not counts as a
   user's change, and so does evidence that creates, moves or removes a record
-  (`note_a_moved_record`), unless a copy that waits here brings the same device. Evidence written in the lead has its
-  base saved too, once per slice per lead. A
+  (`note_a_moved_record`), unless a copy that waits here brings the same device. Evidence written
+  in the lead has its base saved too, once per slice per lead. A
   bump or an unreadable one empties it, and what was not handed over yet gives way to the
   primary's version ([ADR-018](decisions/ADR-018-controller-redundancy.md)).
 - A copy from the peer lands on a unit that does not stand by only if every device it names is

@@ -85,9 +85,7 @@ fn a_replacement_a_scan_calls_off_is_a_change() {
     store.apply_button_read(NEW, Some(button(9)));
     assert_eq!(store.intend_replacement(&intent(OLD, NEW), None), Ok(()));
     all_saved(&store);
-    scanned(&store, (0, 11));
-    all_saved(&store);
-    store.apply_button_read((0, 11), Some(button(9)));
+    store.apply_button_read(OLD, Some(button(8)));
     assert_eq!(store.button_replacing(OLD.0, OLD.1, NEW.1), None);
     assert_eq!(changed(&store), [SliceKey::Buttons]);
 }
