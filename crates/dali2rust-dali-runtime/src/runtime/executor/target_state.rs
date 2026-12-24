@@ -28,14 +28,15 @@ use dali2rust_domain::dali::devices::dt8_color::{
     COLOUR_STATUS_XY_OUT_OF_RANGE as DT8_STATUS_XY_OUT_OF_RANGE,
 };
 
-pub fn apply_with_sequence_retry<T>(
+pub fn apply_with_sequence_retry<C: DaliApplicationController, T>(
+    controller: &mut C,
     sequence_retries: u8,
-    mut run: impl FnMut() -> Result<T, SemanticDaliError>,
+    mut run: impl FnMut(&mut C) -> Result<T, SemanticDaliError>,
 ) -> Result<T, SemanticDaliError> {
-    let mut result = run();
+    let mut result = run(controller);
     for _ in 0..sequence_retries {
         match result {
-            Err(error) if error.is_bus_contended() => result = run(),
+            Err(error) if error.is_bus_contended() && controller.may_repeat() => result = run(controller),
             other => return other,
         }
     }

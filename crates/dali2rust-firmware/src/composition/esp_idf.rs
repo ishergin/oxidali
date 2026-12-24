@@ -13,6 +13,9 @@ use dali2rust_platform::net::NetworkLink;
 const PROJECT_LOG_TARGETS: &[&str] = &[
     "dali2rust_adapters::dali::transport::esp_idf",
     "dali2rust_adapters::dali::transport::phy_interrupt",
+    "dali2rust_adapters::dali::transport::wire_session",
+    "dali2rust_adapters::dali::transport::wire_session::captures",
+    "dali2rust_adapters::dali::transport::wire_session::log_lines",
     "dali2rust_adapters::http::esp_idf",
     "dali2rust_adapters::http::wire_method",
     "dali2rust_adapters::runtime::registry_init",

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use dali2rust_platform::dali::WireLease;
 
@@ -116,6 +117,12 @@ pub trait DaliProductController {
     fn session(&self) -> &DaliSession;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineWait {
+    WholeCommand,
+    SinceTheLastFrame,
+}
+
 pub trait DaliApplicationController: DaliProductController {
     fn send_raw(
         &mut self,
@@ -179,6 +186,11 @@ pub trait DaliApplicationController: DaliProductController {
         Ok((self.send_raw(frame, expects_backward)?, false))
     }
 
+    fn pause(&mut self, step: Duration) {
+        // sleep-ok: a wait the protocol names, never for a condition
+        std::thread::sleep(step);
+    }
+
     fn with_wire_lease<R>(&mut self, lease: WireLease, run: impl FnOnce(&mut Self) -> R) -> R {
         let _ = lease;
         run(self)
@@ -211,6 +223,15 @@ pub trait DaliApplicationController: DaliProductController {
     ) -> R {
         let _ = class;
         run(self)
+    }
+
+    fn with_line_wait<R>(&mut self, wait: LineWait, run: impl FnOnce(&mut Self) -> R) -> R {
+        let _ = wait;
+        run(self)
+    }
+
+    fn may_repeat(&self) -> bool {
+        true
     }
 
     // IEC 62386-101 §9.2

@@ -55,8 +55,7 @@ pub fn reset_device_verified(
 ) -> Result<(), SemanticDaliError> {
     let address = Device103Address::Short(short_address);
     send_twice(controller, Device103Command::Reset.frame(address))?;
-    // sleep-ok: documented protocol wait (RESET settling), not a poll
-    std::thread::sleep(std::time::Duration::from_millis(RESET_SETTLE_MS));
+    controller.pause(std::time::Duration::from_millis(RESET_SETTLE_MS));
     let proved = send(controller, Device103Command::QueryResetState.frame(address), true)?.is_yes();
     if proved { Ok(()) } else { Err(SemanticDaliError::OperationFailed(RESET_UNPROVED)) }
 }
