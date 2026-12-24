@@ -14,6 +14,14 @@ LAMPS = 64
 HTTP_PORT = 8080
 FIRST_HOST = 10
 SETTLE_DEADLINE_S = 240
+PEER_ON_THE_WIRE = 1
+CONTROLLER_LINE = re.compile(r"^  controller dev=%d (on|off)" % PEER_ON_THE_WIRE)
+ROLE_DEADLINE_S = 30
+COPY_DEADLINE_S = 60
+PAIR_LEVEL = 140
+STANDBY_LEVEL = 60
+RETURNED_LEVEL = 170
+STANDBY_REFUSAL = "controller_standby"
 OPERATION_DEADLINE_S = 300
 WIRE_DEADLINE_S = 20
 CLUSTER_NAME = "sim"
@@ -743,6 +751,98 @@ def scenario_partition(nodes, report, args):
     report["node_cut_from_the_segment_and_back"] = out
 
 
+def leads(node):
+    status, answer = node.call("GET", "/api/v1/redundancy")
+    return status == 200 and answer["active"]
+
+
+def peer_on_the_wire(node, state):
+    node.console("controller %d %s" % (PEER_ON_THE_WIRE, state), CONTROLLER_LINE)
+
+
+def manifest(node):
+    status, rows = node.call("GET", "/api/v1/config/slices")
+    return {row["name"]: (row["bytes"], row["crc32"]) for row in rows} if status == 200 else None
+
+
+def in_step(one, other):
+    held = manifest(one)
+    return held is not None and held == manifest(other)
+
+
+def poller_interval(node):
+    return node.get("/api/v1/settings/poller")["interval_ms"]
+
+
+def names_a_split_pair(node):
+    return node.get("/api/v1/cluster/status")["own"]["split_pair"]
+
+
+def pair_up(primary, standby, out):
+    peer_on_the_wire(standby, "on")
+    for node, role, peer in ((primary, "primary", standby), (standby, "standby", primary)):
+        node.must("PATCH", "/api/v1/settings/redundancy", {"enabled": True, "role": role, "peer_url": peer.base, "boot_listen_ms": 0})
+    out["passive_s"] = round(wait("the standby passive", lambda: not leads(standby), ROLE_DEADLINE_S), 2)
+    out["copied_s"] = round(wait("the standby holding the primary's slices", lambda: in_step(primary, standby), COPY_DEADLINE_S), 2)
+
+
+def restart(args, node, verb):
+    words = [args.binary, args.run_dir] if verb == "start-one" else [args.run_dir]
+    subprocess.run([args.nodes_script, verb, *words, str(node.index)], check=True)
+
+
+def scenario_pair(nodes, report, args):
+    needs_nodes(nodes, "pair")
+    primary, standby, rest = nodes[0], nodes[-1], nodes[1:-1]
+    lit = [node for node in rest if node.index != len(nodes) // 2]
+    everyone = list(range(LAMPS))
+    at = lambda level: (lambda levels: all(levels.get(short) == level for short in everyone))
+    row = lambda: next((r for r in rest[0].get("/api/v1/cluster/status")["nodes"] if r["node"] == primary.index), {})
+    out = {"primary": primary.index, "standby": standby.index}
+    report["a_pair_in_the_cluster"] = out
+    pair_up(primary, standby, out)
+
+    changed = poller_interval(primary) + 1
+    primary.must("PATCH", "/api/v1/settings/poller", {"interval_ms": changed})
+    out["change_on_the_standby_s"] = round(wait("the change on the standby", lambda: poller_interval(standby) == changed, COPY_DEADLINE_S), 2)
+    status, answer = standby.call("PATCH", "/api/v1/settings/poller", {"interval_ms": changed + 1})
+    out["write_on_the_standby"] = "%s %s" % (status, answer.get("error"))
+    if out["write_on_the_standby"] != "409 %s" % STANDBY_REFUSAL:
+        out["error"] = "a passive controller took a write its peer overwrites"
+    out["command_before"] = command([primary, *lit], rest[0], 0, {"level": PAIR_LEVEL}, at(PAIR_LEVEL))
+    if at_level(standby, everyone, PAIR_LEVEL):
+        out["error"] = "the passive controller executed a cluster command"
+
+    segment(args, "cut", standby.index)
+    time.sleep(LOSS_WINDOW_S)
+    segment(args, "mend", standby.index)
+    if leads(standby) or not leads(primary):
+        out["error"] = "a cut network moved the role"
+
+    wait("the pair in step again", lambda: in_step(primary, standby), COPY_DEADLINE_S)
+    restart(args, primary, "stop-one")
+    peer_on_the_wire(standby, "off")
+    out["takeover_s"] = round(wait("the standby leading", lambda: leads(standby), ROLE_DEADLINE_S), 2)
+    out["running_after_takeover_s"] = round(wait("the standby running as the node", lambda: own_status(standby)["state"] == "running", RETURN_DEADLINE_S), 2)
+    if own_status(standby)["node_number"] != primary.index:
+        out["error"] = "the standby took over under another node number"
+    out["heard_after_takeover_s"] = round(wait("the node heard from the standby", lambda: bool(row().get("heard")), RETURN_DEADLINE_S), 2)
+    out["command_to_the_standby"] = command([standby, *lit], rest[0], 0, {"level": STANDBY_LEVEL}, at(STANDBY_LEVEL))
+    out["command_from_the_standby"] = command([standby, *lit], standby, 0, {"level": STANDBY_LEVEL + 1}, at(STANDBY_LEVEL + 1))
+
+    changed += 10
+    standby.must("PATCH", "/api/v1/settings/poller", {"interval_ms": changed})
+    restart(args, primary, "start-one")
+    wait("the primary answers again", lambda: primary.call("GET", "/api/v1/health")[0] == 200, RETURN_DEADLINE_S)
+    out["both_led"] = leads(standby) and leads(primary)
+    out["split_named_s"] = round(wait("two leaders named as a split pair", lambda: names_a_split_pair(standby), RETURN_DEADLINE_S), 2)
+    peer_on_the_wire(standby, "on")
+    out["given_back_s"] = round(wait("the standby passive again", lambda: not leads(standby), ROLE_DEADLINE_S), 2)
+    out["change_back_on_the_primary_s"] = round(wait("the standby's change on the primary", lambda: poller_interval(primary) == changed, COPY_DEADLINE_S), 2)
+    out["in_step_again_s"] = round(wait("the pair in step", lambda: in_step(primary, standby), COPY_DEADLINE_S), 2)
+    out["whole_again_s"] = round(wait("no split pair", lambda: not names_a_split_pair(primary), RETURN_DEADLINE_S), 2)
+
+
 def scenario_counters(nodes, report):
     stats = each(nodes, Node.cluster_stats)
     loud = {node.index: {key: held[key] for key in ALWAYS_ZERO if held.get(key)} for node, held in zip(nodes, stats)}
@@ -781,6 +881,7 @@ ON_THE_SEGMENT = {
     "loss": scenario_loss,
     "partition": scenario_partition,
     "silent": scenario_silent,
+    "pair": scenario_pair,
 }
 
 
@@ -793,7 +894,7 @@ def main():
     parser.add_argument("--nodes-script", default=str(pathlib.Path(__file__).with_name("nodes.sh")))
     parser.add_argument("--segment-script", default=str(pathlib.Path(__file__).with_name("segment.sh")))
     parser.add_argument("--report", default="report.json")
-    parser.add_argument("scenarios", nargs="*", default=["prepare", "join", *SCENARIOS, *ON_THE_SEGMENT, "counters"])
+    parser.add_argument("scenarios", nargs="*", default=["prepare", "join", *SCENARIOS, *(name for name in ON_THE_SEGMENT if name != "pair"), "counters", "pair"])
     args = parser.parse_args()
     nodes = [Node(index, args.subnet, args.run_dir) for index in range(args.nodes)]
     report = {"nodes": args.nodes}

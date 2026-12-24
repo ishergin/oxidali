@@ -33,8 +33,11 @@ all), `foreign` (a foreign master's group frame on one wire drives the rest),
 frames lost and delayed: a record still spreads, sequence gaps are counted, a command
 after it reaches everyone), `partition` (a node cut from the segment with its gear alive:
 the rest follow a command, the node is forgotten, returns and follows the next one),
-`silent` (a node killed and returned) and `counters` (the counters with no cause here
-stay at zero). Each records what it measured and the cluster counters that moved; a
+`silent` (a node killed and returned), `counters` (the counters with no cause here
+stay at zero) and `pair` (the last node becomes the standby of node 0 and shares its number:
+a change reaches it, a write on it is refused, a cut network moves no role, it answers for
+the node once node 0 is killed, both leading are named a split pair, and what was changed on
+it is back on node 0 at the end). Each records what it measured and the cluster counters that moved; a
 scenario that times out is reported and the next one runs; one the fleet is too small for
 is reported as not applicable and fails nothing.
 
@@ -42,6 +45,11 @@ is reported as not applicable and fails nothing.
 every node's link, so each node loses its own share of what the others send, and takes it
 off; `cut NODE | mend NODE` takes one node's link down and up.
 The bench fleet carries the demo bus's two button devices, so a node can press one.
+
+Two processes share no DALI wire: in `pair` the console command `controller 1 on|off` of the
+standby plays its primary's answer to the arbitration question, so the scenario proves the
+network's half of a pair, and the lamps of the two are not the same lamps. The pair on one
+wire is proved by `tests/dali2rust-bdd/features/redundancy/pair-on-one-line.feature`.
 
 The simulated gear is not persisted: a node that restarts finds empty gear, so `silent`
 judges presence and the stored parts, not the wire.
