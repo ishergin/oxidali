@@ -107,7 +107,7 @@ impl Wheel {
 
     pub fn has_room_for_continuation(&self, rule: &str) -> bool {
         let of_a_kind = |pending: &&Pending| is_reserved_name(&pending.held.rule) == is_reserved_name(rule);
-        let stays = |pending: &&Pending| !self.serving_ms.is_some_and(|now_ms| pending.due_ms <= now_ms);
+        let stays = |pending: &&Pending| self.serving_ms.is_none_or(|now_ms| pending.due_ms > now_ms);
         self.pending.iter().filter(of_a_kind).filter(stays).count() < MAX_PENDING_CONTINUATIONS
     }
 
