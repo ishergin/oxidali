@@ -98,18 +98,16 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   `step_boundary` closes the open one when something is waiting.
 - The retry unit is the whole unit, prelude included: only a contended wire retries it, and
   a 16-bit query whose window held a whole foreign forward frame (or, with the
-  contention-retry knob, went unanswered while foreign traffic was seen) is one. Each
+  contention-retry knob, went unanswered with a foreign frame heard behind it) is one. Each
   contention keeps its own name out to the operator. `Preempted` and transport errors
   propagate.
 - A unit that stages what its command consumes — DTR arming and its proof, an
   `ENABLE DEVICE TYPE` prelude, a temporary colour — runs in `controller.unit(|c| …)`, and
-  nothing inside it is retried on its own: a contended wire anywhere in it ends
-  the attempt, no later exchange of that attempt reaches the wire, and the controller
-  re-runs the unit from its first frame under the retry policy, counted as a re-run.
-  Why: ADR-017 D8 and
-  [ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md). The unit ends
-  with the command that consumes what it staged. A check after it (a
-  read-back, a verification) stays in the enclosing transaction, at priority 1 and behind
+  nothing inside it is retried on its own: a contended wire, or any frame heard between
+  two of its own, ends the attempt, and the controller re-runs the unit from its first
+  frame under the retry policy, counted as a re-run (ADR-017 D8,
+  [ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md)). The unit ends
+  with the command that consumes what it staged. A check after it (a read-back) stays in the enclosing transaction, at priority 1 and behind
   the yield shield, but outside the unit, so a break there retries the check alone and
   never repeats a command that executed; a check or follow-up command that still fails
   ends the operation instead of re-running the unit (a target-state write names it

@@ -130,6 +130,13 @@ and its proof, is restarted whole the same way and ends at that command (the rul
 registers ([ADR-027](ADR-027-dtr-operand-proof-and-readback-outcomes.md)), and a check
 left inside the unit would repeat a command that already executed.
 
+A unit is broken not only by a frame that could not leave. When the task that drives it is
+late between two frames, another master takes the line lawfully and our next frame leaves
+behind its frame. The interrupt counts the captures between our last two frames: any at all
+breaks the unit, and the command that ran on foreign operands is repeated with ours. The
+halves of a send-twice pair have their own judge of the same count, because a half that was
+heard alone has to be waited out first.
+
 ### Rejected alternatives
 
 - **Opcode-derived priority as a fallback** — a second source of truth that fires exactly

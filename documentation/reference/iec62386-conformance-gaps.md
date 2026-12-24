@@ -57,7 +57,7 @@ every receiver rejects the frame — and the destroy-area boundaries (100 / 356,
 433,3 / 476,7 µs) are about one 104 µs sampling tick apart, which a polled receiver
 cannot resolve. Two of our controllers that send the same frame 60–210 µs apart may both
 see no conflict, while a receiver rejects the sum: a level or an event nobody proves can be
-lost.
+lost, and a question both of them ask reads as silence.
 
 ## 2. Part 102 — standard commands
 
