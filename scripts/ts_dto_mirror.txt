@@ -7,6 +7,7 @@ BusUnitConfigurationDto BusUnitConfiguration
 BusUnitSetByDto BusUnitSetBy
 ButtonActionDto ButtonAction
 ButtonCandidateDto ButtonCandidate
+ButtonCountersDto ButtonCounters
 ButtonFirmwareDto ButtonFirmware
 ButtonPackageDto ButtonPackage
 ButtonParticipantDto ButtonParticipant
@@ -14,6 +15,7 @@ ButtonPresenceDto ButtonPresence
 ButtonRecordDto ButtonRecord
 ButtonSettingsDto ButtonSettings
 ButtonStandinDto ButtonDeed
+ButtonStatisticsDto ButtonStatistics
 ButtonStepDto ButtonStep
 ButtonTargetDto ButtonTarget
 ButtonUpdateDto ButtonUpdate
