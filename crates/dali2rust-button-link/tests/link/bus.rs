@@ -1,4 +1,5 @@
-use dali2rust_button_link::bench::{ShortPresses, INSTANCE_SHIFT, KEYS, SHORT_PRESS};
+use dali2rust_button_link::bench::{ShortPresses, INSTANCE_SHIFT, KEYS, PRIORITY, SHORT_PRESS};
+use dali2rust_button_link::wire::timing::settle;
 use dali2rust_button_link::wire::{Board, TxState};
 use crate::support::frame_high;
 
@@ -267,4 +268,27 @@ fn a_frame_is_received_across_the_clock_wrap() {
         unit.advance(peer_high(offset, 4_800, 0x5A, 8, HALF), 0);
     }
     assert_eq!((unit.board.frames, unit.board.rx.last.data), (1, 0x5A));
+}
+
+#[test]
+fn a_frame_that_lost_the_line_draws_another_settling_time_every_time() {
+    const LOSSES: u32 = 8;
+    const PEER_BITS: u32 = 16;
+    const ROUND_US: u32 = 24_000;
+    const FIRST_US: u32 = 14_000;
+    let window = settle(PRIORITY);
+    let mut unit = Unit::new();
+    unit.board.application.push(0);
+    unit.board.keys(0, 0);
+    let mut drawn = vec![unit.board.tx.settle];
+    for start in (1..=LOSSES).map(|round| round * ROUND_US - FIRST_US) {
+        while unit.now < start + ROUND_US {
+            let high = peer_high(unit.now, start, PEER_FRAME, PEER_BITS, HALF);
+            unit.advance(high, 0);
+        }
+        drawn.push(unit.board.tx.settle);
+    }
+    assert_eq!((unit.board.frames, unit.board.tx.sent, unit.board.application.pending), (LOSSES, 0, 1));
+    assert!(drawn.iter().all(|&time| (window.min..=window.min + window.span).contains(&time)), "{drawn:?}");
+    assert!(drawn.windows(2).all(|two| two[0] != two[1]), "{drawn:?}");
 }

@@ -1200,7 +1200,6 @@ export type DaliWireCounters = {
   transaction_should_exceedances: number
   transaction_budget_exceeded: number
   transaction_leaks: number
-  session_spins: number
   frames_sent_by_priority: [number, number, number, number, number]
   p1_window_late: number
   bus_releases: number

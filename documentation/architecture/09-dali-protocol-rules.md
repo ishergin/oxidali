@@ -67,10 +67,9 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   until the next bank read; the poller re-queues the target with no cooldown. No surface
   renders it as a failure.
 - A priority is a settling window (101 Table 22), not a floor. The controller draws a
-  random point inside it (footnote c) in whole PHY ticks, with a small guard above the
-  band's floor and the arming lead subtracted, so the draw lands inside the band on the
-  wire; the PHY's pre-idle ticks are the only measurement of the window a frame actually
-  landed in.
+  random point inside it (footnote c) in whole PHY ticks, guarded at both edges, less the
+  arming lead, from a seed of chip entropy so that no two boards draw alike; the PHY's
+  pre-idle ticks are the only measurement of the window a frame actually landed in.
 
 ## Transactions
 
@@ -88,6 +87,9 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   is one latched value wider than a chunk (DiiA 252 §9.2.2), and 102/103 commissioning
   and discovery sessions. A new exempt call site is one of these kinds, or this list
   grows.
+- A frame overtaken before its first edge (`Overtaken`) waits, spending no attempt, while
+  nothing of its unit is on the wire and nothing more urgent is queued; one deadline bounds
+  the waits and repeats of an operator's command (ADR-017 D7).
 - A collision or `BusBusy` on the first frame does not start a transaction: the destroyed
   frame is still a first frame, and priority 1 is forbidden for it. Outside a unit, a
   collision on a later frame does not un-start one: the retransmission stays at priority 1
@@ -97,19 +99,16 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   `step_boundary` closes the open one when something is waiting.
 - The retry unit is the whole unit, prelude included: only a contended wire retries it, and
   a 16-bit query whose window held a whole foreign forward frame (or, with the
-  contention-retry knob, went unanswered while foreign traffic was seen) is one. Each
+  contention-retry knob, went unanswered with a foreign frame heard behind it) is one. Each
   contention keeps its own name out to the operator. `Preempted` and transport errors
   propagate.
 - A unit that stages what its command consumes — DTR arming and its proof, an
   `ENABLE DEVICE TYPE` prelude, a temporary colour — runs in `controller.unit(|c| …)`, and
-  nothing inside it is retried on its own: a contended wire anywhere in it ends
-  the attempt, no later exchange of that attempt reaches the wire, and the controller
-  re-runs the unit from its first frame under the retry policy, counted as a re-run.
-  Another master's frames may have landed in the gap, so a retry that resumed at the
-  command would act on operands nothing proved
-  ([ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md)). The unit
-  ends with the command that consumes what it staged. A check after that command (a
-  read-back, a verification) stays in the enclosing transaction, at priority 1 and behind
+  nothing inside it is retried on its own: a contended wire, or a forward frame heard between
+  two of its own, ends the attempt, and the controller re-runs the whole unit
+  under the retry policy and counts it (ADR-017 D8,
+  [ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md)). The unit ends
+  with the command that consumes what it staged. A check after it (a read-back) stays in the enclosing transaction, at priority 1 and behind
   the yield shield, but outside the unit, so a break there retries the check alone and
   never repeats a command that executed; a check or follow-up command that still fails
   ends the operation instead of re-running the unit (a target-state write names it
@@ -145,8 +144,8 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   prelude, nothing between the halves (101 §9.3; 207 §11.3.4.1; 209 §11.3.4.2).
   `requires_repeat` comes from each part's configuration opcode range, and a
   configuration opcode without a typed variant is refused rather than single-framed.
-- One mechanism per effect. Retrying the one path after a detected failure is fine; a
-  second parallel route to the same effect is not, because it hides which route works.
+- One mechanism per effect: the one path may be retried after a detected failure, but a
+  second route to the same effect hides which works.
 
 ## Reading answers
 

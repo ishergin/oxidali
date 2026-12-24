@@ -59,7 +59,7 @@ Detail: [01](documentation/architecture/01-overview.md).
   `no_std`, never linked into the controller's image.
 - `dali2rust-button-link` — its link layer, storage, update and tag protocol above the
   registers; `no_std`, no `unsafe`; the images are the workspace `hardware/dali-button/v4b/firmware`.
-- `dali2rust-button-sim` — host simulation of buttons, lamps and a phone on one bus around
+- `dali2rust-button-sim` — host simulation of buttons, lamps, several masters and a phone on one bus around
   the button's real core and link layer.
 - `dali2rust-dali-runtime` — `DaliWorker`, the wire's only owner, and its priority table.
 - `dali2rust-registry-runtime` — `RegistryStore`, its single writer, persistence slices.

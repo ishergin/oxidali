@@ -14,9 +14,20 @@ pub(super) struct StrayHalf {
 }
 
 impl<T: DaliTransport + Send> DaliController<T> {
+    pub(super) fn exchange_second_half(
+        &mut self,
+        frame: WireFrame,
+        expects_backward: bool,
+    ) -> Result<ExchangeObservation, FrameError> {
+        self.tx.closes_pair = true;
+        let result = self.exchange_with_attempts(frame, expects_backward, 1);
+        self.tx.closes_pair = false;
+        result
+    }
+
     // IEC 62386-101 §9.3
     pub(super) fn judge_send_twice_pair(&mut self, half: WireFrame) -> Result<(), FrameError> {
-        if self.captures_between_last_two_tx().is_some_and(|captures| captures > 0) {
+        if self.somebody_came_between() {
             return Err(self.split_send_twice_pair(half));
         }
         self.judge_send_twice_interval(half)
@@ -61,8 +72,8 @@ impl<T: DaliTransport + Send> DaliController<T> {
         if wait.is_zero() {
             return false;
         }
-        // sleep-ok: IEC 62386-101 §9.3 — a split pair's stray half must not pair with this frame
-        std::thread::sleep(wait);
+        // IEC 62386-101 §9.3
+        self.clock.sleep(wait);
         if self.tx.depth > 0 && self.tx.first_frame_sent {
             self.close_transaction_for_yield();
             self.tx.shielded_across_release = true;

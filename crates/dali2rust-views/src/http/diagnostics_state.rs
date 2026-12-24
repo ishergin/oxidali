@@ -260,7 +260,6 @@ pub struct DaliWireDto {
     pub transaction_should_exceedances: u32,
     pub transaction_budget_exceeded: u32,
     pub transaction_leaks: u32,
-    pub session_spins: u32,
     pub frames_sent_by_priority: [u32; 5],
     pub p1_window_late: u32,
     pub bus_releases: u32,
@@ -441,7 +440,7 @@ declare_widest_dtos! {
     DaliWireDto {
         transactions_started, transactions_completed, transactions_by_class = [u32::MAX; 4],
         transaction_reopened, transaction_should_exceedances, transaction_budget_exceeded,
-        transaction_leaks, session_spins,
+        transaction_leaks,
         frames_sent_by_priority = [u32::MAX; 5], p1_window_late,
         bus_releases, bus_acquire_timeout, collisions, foreign_in_window,
         corrupted_in_window, exchange_retries, retry_exhausted,

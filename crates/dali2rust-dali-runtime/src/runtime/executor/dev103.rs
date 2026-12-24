@@ -754,8 +754,7 @@ fn commission_body(
 ) -> Result<u16, SemanticDaliError> {
     send_twice(controller, Special103Command::Initialise.frame(scope.encode()))?;
     send_twice(controller, Special103Command::Randomise.frame(0x00))?;
-    // sleep-ok: documented protocol wait (RANDOMISE settling), not a poll
-    std::thread::sleep(std::time::Duration::from_millis(RANDOMISE_SETTLE_MS));
+    controller.pause(std::time::Duration::from_millis(RANDOMISE_SETTLE_MS));
 
     let mut addressed = 0u16;
     let mut next_short = free_short_address(controller, 0, known_addresses)?;

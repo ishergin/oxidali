@@ -15,11 +15,13 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         let attempts = self.retry_policy.effective_max_attempts();
         let mut attempt: u8 = 0;
+        let opened = self.open_line_wait(LineWait::SinceTheLastFrame);
         loop {
             self.unit = Some(UnitAttempt::default());
             let result = self.run_transaction(exempt, |c| run(c));
             let finished = self.unit.take().unwrap_or_default();
             if !self.reruns_after(finished, attempt, attempts) {
+                self.close_line_wait(opened);
                 return result;
             }
             attempt += 1;
@@ -49,6 +51,20 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     pub(super) fn unit_broken_by(&self) -> Option<FrameError> {
         self.unit.as_ref().and_then(|unit| unit.broken_by)
+    }
+
+    // IEC 62386-101 §9.2
+    pub(super) fn cut_into(&mut self, was_under_way: bool, outcome: TransferOutcome) -> Result<(), FrameError> {
+        let unsent = matches!(outcome, TransferOutcome::BusBusy | TransferOutcome::Overtaken | TransferOutcome::Collision);
+        if !was_under_way || unsent || self.tx.closes_pair || !self.a_command_came_between() {
+            return Ok(());
+        }
+        self.break_unit(FrameError::BusBusy);
+        Err(FrameError::BusBusy)
+    }
+
+    pub(super) fn unit_under_way(&self) -> bool {
+        self.unit.as_ref().is_some_and(|unit| unit.started)
     }
 
     pub(super) fn note_unit_started(&mut self) {

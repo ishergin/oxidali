@@ -533,7 +533,6 @@ declare_counter_mapping! {
         transactions_started, transactions_completed,
         transactions_by_class = load_array(&c.transactions_by_class), transaction_reopened,
         transaction_should_exceedances, transaction_budget_exceeded, transaction_leaks,
-        session_spins = c.session_poll_spins.load(Relaxed),
         frames_sent_by_priority = load_array(&c.frames_sent_by_priority), p1_window_late,
         bus_releases, bus_acquire_timeout, collisions, foreign_in_window,
         corrupted_in_window, exchange_retries, retry_exhausted,

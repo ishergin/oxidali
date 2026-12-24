@@ -1,6 +1,6 @@
 [package]
 name = "dali2rust-button-sim"
-description = "Host simulation of DALI buttons on one bus: the real link layer and core of the firmware, edge by edge"
+description = "Host simulation of DALI buttons on one bus: the real link layer and core of the firmware, edge by edge, beside the real wire session of the controller"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -8,7 +8,15 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dali2rust-adapters = { path = "../dali2rust-adapters" }
+dali2rust-dali-phy = { path = "../dali2rust-dali-phy" }
+dali2rust-dali-runtime = { path = "../dali2rust-dali-runtime" }
+dali2rust-domain = { path = "../dali2rust-domain" }
+dali2rust-platform = { path = "../dali2rust-platform" }
 dali2rust-button-core = { path = "../dali2rust-button-core" }
 dali2rust-button-record = { path = "../dali2rust-button-record" }
 dali2rust-button-link = { path = "../dali2rust-button-link" }
 dali2rust-gear-model = { path = "../dali2rust-gear-model" }
+
+[dev-dependencies]
+dali2rust-contracts = { path = "../dali2rust-contracts" }

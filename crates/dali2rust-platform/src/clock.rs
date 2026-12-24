@@ -8,6 +8,11 @@ pub trait Clock: Send + Sync {
     fn monotonic_duration(&self) -> core::time::Duration {
         core::time::Duration::from_millis(self.monotonic_ms())
     }
+
+    fn sleep(&self, step: core::time::Duration) {
+        // sleep-ok: the caller asked for a wait of its own length, never for a condition
+        std::thread::sleep(step);
+    }
 }
 
 #[derive(Clone)]

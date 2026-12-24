@@ -141,6 +141,10 @@ impl<T: DaliTransport> DaliTransport for WireTap<T> {
         self.inner().honours_settle()
     }
 
+    fn entropy(&self) -> Option<u32> {
+        self.inner().entropy()
+    }
+
     fn set_observed_frame_sender(&mut self, sender: ObservedFrameSender) {
         self.inner().set_observed_frame_sender(sender);
     }

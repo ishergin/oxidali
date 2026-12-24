@@ -743,10 +743,16 @@ version = "0.1.0"
 name = "dali2rust-button-sim"
 version = "0.1.0"
 dependencies = [
+ "dali2rust-adapters",
  "dali2rust-button-core",
  "dali2rust-button-link",
  "dali2rust-button-record",
+ "dali2rust-contracts",
+ "dali2rust-dali-phy",
+ "dali2rust-dali-runtime",
+ "dali2rust-domain",
  "dali2rust-gear-model",
+ "dali2rust-platform",
 ]
 
 [[package]]
