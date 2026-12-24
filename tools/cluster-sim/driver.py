@@ -765,9 +765,11 @@ def manifest(node):
     return {row["name"]: (row["bytes"], row["crc32"]) for row in rows} if status == 200 else None
 
 
-def in_step(one, other):
-    held = manifest(one)
-    return held is not None and held == manifest(other)
+def in_step(leader, follower):
+    held, copied = manifest(leader), manifest(follower)
+    if held is None or copied is None:
+        return False
+    return all(copied.get(name) == row for name, row in held.items() if row[0] is not None)
 
 
 def poller_interval(node):
@@ -776,6 +778,11 @@ def poller_interval(node):
 
 def names_a_split_pair(node):
     return node.get("/api/v1/cluster/status")["own"]["split_pair"]
+
+
+def speaks(watcher, number, board):
+    listed = watcher.get("/api/v1/cluster/status")["nodes"]
+    return any(row["heard"] and (row["node"], row["board"]) == (number, own_status(board)["board"]) for row in listed)
 
 
 def pair_up(primary, standby, out):
@@ -791,13 +798,45 @@ def restart(args, node, verb):
     subprocess.run([args.nodes_script, verb, *words, str(node.index)], check=True)
 
 
+def start_again(args, node):
+    restart(args, node, "start-one")
+    wait("node %d answers again" % node.index, lambda: node.call("GET", "/api/v1/health")[0] == 200, RETURN_DEADLINE_S)
+
+
+def changed_apart(args, primary, standby, on_the_standby, on_the_primary):
+    before = standby.get("/api/v1/redundancy")["replication"]["conflicts"]
+    restart(args, primary, "stop-one")
+    peer_on_the_wire(standby, "off")
+    wait("the standby leading", lambda: leads(standby), ROLE_DEADLINE_S)
+    if on_the_standby is not None:
+        saved = manifest(standby)
+        standby.must("PATCH", "/api/v1/settings/poller", {"interval_ms": on_the_standby})
+        wait("the change on the standby's flash", lambda: manifest(standby) not in (None, saved), COPY_DEADLINE_S)
+    restart(args, standby, "stop-one")
+    start_again(args, primary)
+    primary.must("PATCH", "/api/v1/settings/poller", {"interval_ms": on_the_primary})
+    start_again(args, standby)
+    out = {"came_back_leading": leads(standby), "conflicts_before": before}
+    peer_on_the_wire(standby, "on")
+    wait("the standby passive", lambda: not leads(standby), ROLE_DEADLINE_S)
+    wait("the primary's change on the standby", lambda: poller_interval(standby) == on_the_primary, COPY_DEADLINE_S)
+    wait("the pair in step", lambda: in_step(primary, standby), COPY_DEADLINE_S)
+    exchange = standby.get("/api/v1/redundancy")["replication"]
+    out.update({key: exchange[key] for key in ("conflicts", "conflict_slices", "pending")})
+    named = "poller_settings" in exchange["conflict_slices"]
+    if poller_interval(primary) != on_the_primary:
+        out["error"] = "the primary's newer change was overwritten"
+    elif named != (on_the_standby is not None) or exchange["pending"]:
+        out["error"] = "a change both made must be named, and one only the primary made must not"
+    return out
+
+
 def scenario_pair(nodes, report, args):
     needs_nodes(nodes, "pair")
     primary, standby, rest = nodes[0], nodes[-1], nodes[1:-1]
     lit = [node for node in rest if node.index != len(nodes) // 2]
     everyone = list(range(LAMPS))
     at = lambda level: (lambda levels: all(levels.get(short) == level for short in everyone))
-    row = lambda: next((r for r in rest[0].get("/api/v1/cluster/status")["nodes"] if r["node"] == primary.index), {})
     out = {"primary": primary.index, "standby": standby.index}
     report["a_pair_in_the_cluster"] = out
     pair_up(primary, standby, out)
@@ -819,6 +858,7 @@ def scenario_pair(nodes, report, args):
     if leads(standby) or not leads(primary):
         out["error"] = "a cut network moved the role"
 
+    out["hears_after_the_cut_s"] = round(wait("the standby hearing every neighbour", lambda: unheard(standby) == 0, RETURN_DEADLINE_S), 2)
     wait("the pair in step again", lambda: in_step(primary, standby), COPY_DEADLINE_S)
     restart(args, primary, "stop-one")
     peer_on_the_wire(standby, "off")
@@ -826,9 +866,10 @@ def scenario_pair(nodes, report, args):
     out["running_after_takeover_s"] = round(wait("the standby running as the node", lambda: own_status(standby)["state"] == "running", RETURN_DEADLINE_S), 2)
     if own_status(standby)["node_number"] != primary.index:
         out["error"] = "the standby took over under another node number"
-    out["heard_after_takeover_s"] = round(wait("the node heard from the standby", lambda: bool(row().get("heard")), RETURN_DEADLINE_S), 2)
-    out["command_to_the_standby"] = command([standby, *lit], rest[0], 0, {"level": STANDBY_LEVEL}, at(STANDBY_LEVEL))
-    out["command_from_the_standby"] = command([standby, *lit], standby, 0, {"level": STANDBY_LEVEL + 1}, at(STANDBY_LEVEL + 1))
+    out["heard_after_takeover_s"] = round(wait("the node heard from the standby", lambda: speaks(rest[0], primary.index, standby), RETURN_DEADLINE_S), 2)
+    out["command_from_the_standby"] = command([standby, *lit], standby, 0, {"level": STANDBY_LEVEL}, at(STANDBY_LEVEL))
+    out["owns_the_wire_s"] = round(wait("the standby owning the wire", lambda: (own_status(standby)["wire_owner"] or {}).get("this_node"), RETURN_DEADLINE_S), 2)
+    out["command_to_the_standby"] = command([standby, *lit], rest[0], 0, {"level": STANDBY_LEVEL + 1}, at(STANDBY_LEVEL + 1))
 
     changed += 10
     standby.must("PATCH", "/api/v1/settings/poller", {"interval_ms": changed})
@@ -841,6 +882,8 @@ def scenario_pair(nodes, report, args):
     out["change_back_on_the_primary_s"] = round(wait("the standby's change on the primary", lambda: poller_interval(primary) == changed, COPY_DEADLINE_S), 2)
     out["in_step_again_s"] = round(wait("the pair in step", lambda: in_step(primary, standby), COPY_DEADLINE_S), 2)
     out["whole_again_s"] = round(wait("no split pair", lambda: not names_a_split_pair(primary), RETURN_DEADLINE_S), 2)
+    out["only_the_primary_changed"] = changed_apart(args, primary, standby, None, changed + 1)
+    out["both_changed"] = changed_apart(args, primary, standby, changed + 2, changed + 3)
 
 
 def scenario_counters(nodes, report):

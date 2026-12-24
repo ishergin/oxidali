@@ -37,7 +37,9 @@ the rest follow a command, the node is forgotten, returns and follows the next o
 stay at zero) and `pair` (the last node becomes the standby of node 0 and shares its number:
 a change reaches it, a write on it is refused, a cut network moves no role, it answers for
 the node once node 0 is killed, both leading are named a split pair, and what was changed on
-it is back on node 0 at the end). Each records what it measured and the cluster counters that moved; a
+it is back on node 0 at the end; a change made only on node 0 while the standby was off is
+not undone by it, and one made on both keeps node 0's version and is named on the standby).
+Each records what it measured and the cluster counters that moved; a
 scenario that times out is reported and the next one runs; one the fleet is too small for
 is reported as not applicable and fails nothing.
 
