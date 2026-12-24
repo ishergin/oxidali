@@ -74,6 +74,31 @@ class R47Power(unittest.TestCase):
                 self.assertLess(float(candidate["store_tx_min"]), float(candidate["store_tx"]))
 
 
+class Readme(unittest.TestCase):
+    def setUp(self):
+        self.text = (HERE / "r47/README.md").read_text()
+
+    def test_replay_numbers_come_from_the_table(self):
+        data = [r for r in rows("r47/replay.csv") if r["corner"] == "nominal"]
+        for ohms in ("100", "68"):
+            plain, extra = ([r for r in data if (r["r47"], r["extra_ma"]) == (ohms, more)] for more in ("0.0", "0.2"))
+            at, more = ([float(r["store_tx"]) for r in part] for part in (plain, extra))
+            low = min(float(r["store_tx_min"]) for r in plain)
+            self.assertIn(f"| {ohms} Ω | {min(at):.3f}–{max(at):.3f} V | {low:.3f} V | {min(more):.3f}–{max(more):.3f} V |", self.text)
+
+    def test_coupling_numbers_come_from_the_table(self):
+        data = [r for r in rows("r47/pins.csv") if float(r["step_ns"]) == .05]
+        for name, label in (("H100", "100 Ω"), ("H68", "68 Ω"), ("H68soft", "67.32 Ω, soft D10")):
+            part = [r for r in data if r["variant"] == name]
+            one, five, cross = (max(float(r[key]) for r in part) for key in ("set_out_1pf_v", "set_out_5pf_v", "cross_5pf_ma"))
+            self.assertRegex(self.text, rf"\| {label} \| [\d.]+ \| {one:.2f} \| {five:.2f} \| {cross:.2f} \|")
+
+    def test_burst_energies_come_from_the_table(self):
+        data = rows("r47/eft.csv")
+        clamp, resistor = (max(float(r[key]) for r in data) for key in ("clamp_uj", "ru_uj"))
+        self.assertIn(f"{clamp:.3f} and {resistor:.3f} µJ", self.text)
+
+
 class R47Protection(unittest.TestCase):
     def setUp(self):
         before = pulse.PARTS.copy()
@@ -84,6 +109,12 @@ class R47Protection(unittest.TestCase):
         actual = pulse.modify(devices.BOARD, "H100")
         self.assertEqual(actual, (HERE / "board_h100.inc").read_text())
         self.assertEqual(pulse.modify(devices.BOARD, "H68"), actual.replace("Ru rect uin 100\n", "Ru rect uin 68\n"))
+
+    def test_every_candidate_row_names_its_resistance(self):
+        for name in ("cold", "warm", "extra", "surge", "inert", "thermal", "receiver"):
+            self.assertEqual({r["r47"] for r in rows(f"r47/hv-{name}.csv")}, {"68"}, name)
+        self.assertEqual({r["variant"] for r in rows("r47/tx.csv")}, {"H68"})
+        self.assertEqual({r["variant"] for r in rows("r47/hv-pulse.csv")}, {"H68"})
 
     def test_every_case_has_a_result(self):
         for name, (_, cases) in protection.tasks().items():

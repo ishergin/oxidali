@@ -28,7 +28,7 @@ The [averaged regulator](../cross_review_power.inc) charges 22 µA separately. I
 | R47 | At TX, four profiles | Minimum during TX | At TX with +0.2 mA | High-loss low clock with +0.2 mA at TX |
 |---|---:|---:|---:|---:|
 | 100 Ω | 6.198–6.206 V | 5.934 V | 6.179–6.185 V | 6.155 V |
-| 68 Ω | 6.264–6.270 V | 6.003 V | 6.244–6.249 V | 6.218 V |
+| 68 Ω | 6.264–6.270 V | 6.002 V | 6.244–6.249 V | 6.218 V |
 
 The [gate](../../../../../crates/dali2rust-button-link/src/store.rs) starts at 6.00 V and permits an ongoing frame down to 4.95 V. The [ADC sensitivity study](../precision_h100/analog/static.csv) puts the physical start threshold between 5.814 and 6.175 V. In the high-loss replay with extra load, the current board may therefore wait. STORE below 6 V during a frame or at one instant in a long receive stream does not by itself imply a missed transmission or a reset.
 
@@ -83,7 +83,7 @@ At 0.05 ns the following maxima are taken over both polarities on the prebiased 
 
 | Branch | No coupling, V | 1 pF, V | 5 pF, V | 5 pF cross-current, mA |
 |---|---:|---:|---:|---:|
-| 100 Ω | 30.87 | 6.23 | 15.21 | 14.56 |
+| 100 Ω | 30.87 | 6.23 | 15.20 | 14.55 |
 | 68 Ω | 32.38 | 6.48 | 15.62 | 14.97 |
 | 67.32 Ω, soft D10 | 35.54 | 6.36 | 16.62 | 15.97 |
 
@@ -111,7 +111,7 @@ The worst D5-open thermal estimate is beyond the Q2 junction limit. With RV1 ope
 
 ### Fast burst, J1 and TX
 
-All 30 peaks and half-amplitude points now follow the selected EFT polarity. The earlier negative waveform crossed to +500 V after each −1000 V peak. The recomputed negative rows in [narrow](../pulses/narrow.csv), [corners](../pulses/corners.csv), [extra](../pulses/extra.csv) and [light](../pulses/light.csv) use the signed generator. In the 85 °C, 50 Ω, 1 ns run, correcting the negative tail changes nominal IN − CHARGE from 30.42 to 30.91 V at 100 Ω and from 31.68 to 32.33 V at 68 Ω. The positive peaks remain 31.04 and 32.52 V. The [68 Ω run](eft.csv) with a softer D10 model peaks at 35.63 V. The largest D10 and R47 energies over these bursts are 0.119 and 0.039 µJ. The model does not establish a repetitive thermal limit.
+All 30 peaks and half-amplitude points follow the selected EFT polarity in [narrow](../pulses/narrow.csv), [corners](../pulses/corners.csv), [extra](../pulses/extra.csv), [light](../pulses/light.csv) and the [TBU](../tbu/README.md) tables. In the 85 °C, 50 Ω, 1 ns run nominal IN − CHARGE is 30.91 V at 100 Ω and 32.33 V at 68 Ω for −1 kV, 31.04 and 32.52 V for +1 kV. The [68 Ω run](eft.csv) with a softer D10 model peaks at 35.63 V. The largest D10 and R47 energies over these bursts are 0.119 and 0.038 µJ. The model does not establish a repetitive thermal limit.
 
 The [fine-step J1 runs](fine.csv) with nominal 68 Ω yield up to 5.224, 2.936 and 2.458 mA for 10, 30 and 50 µs supply ramps at 22.5 V. At the lower resistance and low D10 corner the 10 µs peak is 5.225 mA. The design budget is 3 mA. The [nine TX cases](tx.csv) span 9.5/16/22.5 V and −20/25/85 °C. Maximum settled LOW is 3.045 V both here and in the [100 Ω reference](../f1/tx.csv) for 3.3 Ω F1. R47 sits outside the TX pull-down path.
 

@@ -72,17 +72,21 @@ def exposure(case):
     return dict(r47=ohms, **hv.recovery(source, seconds, step, r47=ohms))
 
 
+def candidate(evaluate, resistance=68):
+    return lambda case: dict(r47=resistance, **evaluate(case, resistance))
+
+
 def protection_matrix():
     thermal = (hv.Fault(name, 1, stop_us=10000, step_ns=1000)
                for name in ("intact", "d5_open", "q4_open", "q5_open"))
     return {
-        "hv-cold": (lambda c: hv.fault(c, 68), (c for c in hv.fault_cases() if not c.warm)),
-        "hv-warm": (lambda c: hv.fault(c, 68), (c for c in hv.fault_cases() if c.warm)),
-        "hv-extra": (lambda c: hv.fault(c, 68), hv.extra_cases()),
-        "hv-surge": (lambda c: hv.fault(c, 68), hv.surge_cases("prebias")),
-        "hv-inert": (lambda c: hv.fault(c, 68), hv.surge_cases("prebias-inert")),
-        "hv-thermal": (lambda c: hv.thermal_fault(c, 68), thermal),
-        "hv-receiver": (lambda c: hv.receiver_clamp(c, 68), hv.receiver_cases()),
+        "hv-cold": (candidate(hv.fault), (c for c in hv.fault_cases() if not c.warm)),
+        "hv-warm": (candidate(hv.fault), (c for c in hv.fault_cases() if c.warm)),
+        "hv-extra": (candidate(hv.fault), hv.extra_cases()),
+        "hv-surge": (candidate(hv.fault), hv.surge_cases("prebias")),
+        "hv-inert": (candidate(hv.fault), hv.surge_cases("prebias-inert")),
+        "hv-thermal": (candidate(hv.thermal_fault), thermal),
+        "hv-receiver": (candidate(hv.receiver_clamp), hv.receiver_cases()),
         "hv-pulse": (pulse.avalanche, (replace(c, variant="H68") for c in hv.pulse_cases())),
     }
 
@@ -106,7 +110,7 @@ def tasks():
         "faults": (r47_faults.trial, r47_faults.faults()),
         "shorted": (lambda c: r47_faults.trial(c, True, 120), r47_faults.shorted()),
         "pins": (lambda c: r47_faults.trial(c, clamped=True), r47_faults.pin_cases()),
-        "tx": (lambda c: f1.tx(c, "H68"), product((3.3,), f1.TEMPS, (9.5, 16, 22.5))),
+        "tx": (lambda c: dict(variant="H68", **f1.tx(c, "H68")), product((3.3,), f1.TEMPS, (9.5, 16, 22.5))),
         "start": (pulse.startup, startup_cases()),
         "fine": (pulse.precise, fine_cases()),
         "slope": (vendor_slope, product(("H68",), (25, 85), (.2, .05, .025), (False, True))),
