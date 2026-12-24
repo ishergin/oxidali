@@ -110,6 +110,9 @@ impl Monitor {
         self.edge_at = now;
         self.high = high;
         if self.start.is_none() {
+            if high {
+                return;
+            }
             (self.start, self.idle_before) = (Some(now), width);
             (self.middle, self.valid, self.value, self.count) = (false, true, 0, 0);
             self.speakers.clear();
@@ -135,13 +138,13 @@ impl Monitor {
         }
         let bits = self.count.saturating_sub(1);
         let whole = self.valid && self.high && matches!(bits, 8 | 16 | 24 | 32);
-        let data = (self.value & ((1 << bits) - 1)) as u32;
+        let frame = whole.then(|| ((self.value & ((1 << bits) - 1)) as u32, bits));
         Some(Heard {
             start: self.start.take()?,
             end: self.edge_at,
             idle_before: self.idle_before,
             speakers: std::mem::take(&mut self.speakers),
-            frame: whole.then_some((data, bits)),
+            frame,
         })
     }
 
@@ -166,6 +169,24 @@ mod tests {
         let end = monitor.deadline().expect("a frame is open");
         assert_eq!(monitor.idle(end - 1), None);
         monitor.idle(end).expect("a frame ended")
+    }
+
+    #[test]
+    fn continuous_transitions_longer_than_the_accumulator_are_one_bad_capture() {
+        let mut monitor = Monitor::NEW;
+        for index in 0..160 {
+            monitor.edge(index * HALF_BIT_US, index % 2 != 0);
+        }
+        assert_eq!(monitor.idle(160 * HALF_BIT_US + STOP_US).expect("a capture").frame, None);
+    }
+
+    #[test]
+    fn restoring_power_does_not_start_a_frame() {
+        let mut monitor = Monitor::NEW;
+        monitor.edge(0, false);
+        assert!(monitor.idle(POWER_DOWN_US).is_some());
+        monitor.edge(POWER_DOWN_US + 1, true);
+        assert_eq!(monitor.deadline(), None);
     }
 
     #[test]

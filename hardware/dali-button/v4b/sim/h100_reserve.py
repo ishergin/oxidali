@@ -40,4 +40,5 @@ if __name__ == "__main__":
     args = cli.parse_args()
     rows = sweep(evaluate, product(LOADS_MA, EFFICIENCIES), args.jobs)
     as_table(args.output, rows)
-    print(sum(row["verdict"] != "ok" for row in rows), "of", len(rows), "cases cannot start a transmission")
+    print(sum(row["verdict"] == "FAIL" for row in rows), "dips below the TX start threshold with stable 3V3,",
+          sum(row["verdict"] == "COLLAPSE" for row in rows), "rail collapses in", len(rows), "cases")

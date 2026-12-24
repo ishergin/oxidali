@@ -146,9 +146,8 @@ impl ButtonJob<'_> {
     pub(super) fn read(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
         let known = self.env.read_port.button_settings(self.registry_adapter_id, self.short_address);
         let read = read_button_settings(controller, self.short_address, known.as_ref())?;
-        if read.changed.is_some() && !self.is_the_known_button(controller)? {
-            self.identify_again(controller)?;
-            return Err(SemanticDaliError::Conflict(ANOTHER_BUTTON));
+        if read.changed.is_some() {
+            self.prove_the_button(controller)?;
         }
         let is_ours = read.changed.is_some() && self.env.settings_stage.judges(self.button(), read.header.checksum);
         Ok(self.tell(read.header, read.changed.as_ref(), is_ours))
@@ -181,11 +180,6 @@ impl ButtonJob<'_> {
     ) -> Result<(), SemanticDaliError> {
         let held = settings_generation(controller, self.short_address)?;
         if held == base_generation { Ok(()) } else { Err(SemanticDaliError::Conflict(SETTINGS_CHANGED)) }
-    }
-
-    fn is_the_known_button(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
-        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
-        Ok(known.is_none() || known == read_serial(controller, self.short_address)?)
     }
 
     fn identify_again(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
@@ -226,6 +220,7 @@ impl ButtonJob<'_> {
     ) -> Result<Recorded, SemanticDaliError> {
         let staged = self.env.settings_stage.take(self.correlation_id);
         let wanted = &staged.ok_or(SemanticDaliError::Conflict(RECORD_INCOMPLETE))?;
+        self.prove_the_button(controller)?;
         self.write_over(controller, base_generation, wanted)
     }
 

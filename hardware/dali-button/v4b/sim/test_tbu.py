@@ -57,6 +57,15 @@ class Records(unittest.TestCase):
             self.assertGreater(int(case["low_errors"]), 0)
             self.assertGreater(int(case["trip_count"]), 0)
 
+    def test_both_eft_polarities_stress_the_blocker_alike(self):
+        for name in ("extra", "bounds"):
+            data = {(r["temp"], r["lead_nh"], r["shunt_pf"], float(r["volts"]) > 0): float(r["v_tbu"])
+                    for r in rows(name) if r["source"] == "eft"}
+            self.assertEqual(len(data), 8, name)
+            for (*part, positive), volts in data.items():
+                with self.subTest(table=name, part=part, positive=positive):
+                    self.assertAlmostEqual(volts, data[(*part, not positive)], delta=.1 * volts)
+
     def test_nominal_tx_is_clean_at_room_temperature(self):
         cases = rows("frame")
         controls = [r for r in cases if int(r["temp"])==25 and float(r["bus"])>=16]

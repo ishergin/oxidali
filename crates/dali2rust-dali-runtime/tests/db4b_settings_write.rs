@@ -214,14 +214,17 @@ impl Stack {
     }
 
     fn answers_as(&self, serial: [u8; 8]) {
+        self.answer_with(serial, PortMode::EncoderAndTwoKeys, OTHER_GENERATION);
+    }
+
+    fn answer_with(&self, serial: [u8; 8], mode: PortMode, generation: u16) {
         let identity = identity_bytes(&ButtonIdentity { serial, gtin: None, firmware: None, hardware: None });
-        let mode = PortMode::EncoderAndTwoKeys;
         let button = InputDeviceSpec {
             short_address: Some(BUTTON),
             random_address: 0,
             application_controller: true,
             manual_config: None,
-            button: Some(ButtonSpec { identity, port_mode: mode, generation: OTHER_GENERATION }),
+            button: Some(ButtonSpec { identity, port_mode: mode, generation }),
             instances: instances_of(mode),
         };
         *self.transport.lock().expect("wire lock").sim.input_fleet_mut() = DeviceFleet::new(vec![button]);
@@ -440,6 +443,33 @@ fn a_change_of_the_port_mode_cut_at_any_exchange_is_finished_by_the_same_request
     let told = told_after_the_commit([PortMode::EncoderAndTwoKeys, PortMode::FourKeys].map(|mode| settings(mode, false)));
     let causes = ["button_events_not_set_up", "button_settings_result_unknown", "preempted"];
     assert_eq!(told, causes.map(String::from).into());
+}
+
+#[test]
+fn an_unchanged_header_is_not_proof_of_identity_for_a_write() {
+    let stack = Stack::scanned();
+    let base = stack.copy().expect("a copy");
+    let before = stack.header_on_the_wire();
+    stack.answer_with(OTHER_SERIAL, base.settings.port_mode(), base.generation);
+    assert_eq!(stack.header_on_the_wire(), before);
+    stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+    assert_eq!(stack.outcome(READ), Ok(()));
+    assert_eq!(stack.write(&base.settings, base.generation, WHOLE), Err("button_replaced".to_string()));
+    assert_eq!(stack.header_on_the_wire(), before);
+    wait_until(|| stack.copy().is_none(), WAIT);
+}
+
+#[test]
+fn a_replacement_with_the_same_generation_never_gets_the_old_buttons_write() {
+    let stack = Stack::scanned();
+    let base = stack.copy().expect("a copy");
+    stack.answer_with(OTHER_SERIAL, base.settings.port_mode(), base.generation);
+    let before = stack.header_on_the_wire();
+    let wanted = settings(PortMode::FourKeys, true);
+    assert_eq!(stack.write(&wanted, base.generation, WHOLE), Err("button_replaced".to_string()));
+    assert_eq!(stack.header_on_the_wire(), before);
+    wait_until(|| stack.store.input_device_button(ADAPTER, BUTTON).is_some_and(|it| it.identity.serial == OTHER_SERIAL), WAIT);
+    assert_eq!(stack.copy(), None);
 }
 
 #[test]
