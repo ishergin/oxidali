@@ -37,11 +37,19 @@ pub struct RouteSpec {
     pub path: &'static str,
     pub handler: Box<dyn ApiHandler>,
     pub body: RequestBody,
+    pub writes: Writes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writes {
+    ThisController,
+    ThePair,
 }
 
 struct Route {
     handler: Box<dyn ApiHandler>,
     body: RequestBody,
+    writes: Writes,
 }
 
 impl RouteSpec {
@@ -51,7 +59,13 @@ impl RouteSpec {
             path,
             handler,
             body: RequestBody::Json,
+            writes: Writes::ThisController,
         }
+    }
+
+    pub fn writing_the_pair(mut self) -> Self {
+        self.writes = Writes::ThePair;
+        self
     }
 
     pub fn raw_body(mut self) -> Self {
@@ -130,6 +144,11 @@ impl Router {
         response
     }
 
+    fn would_be_overwritten(&self, writes: Writes) -> bool {
+        let pulls = || self.role.as_ref().is_some_and(|role| role.takes_configuration_from_its_peer());
+        writes == Writes::ThePair && pulls()
+    }
+
     fn router_for(&mut self, method: HttpMethod) -> &mut matchit::Router<Route> {
         self.routers.entry(method).or_default()
     }
@@ -139,6 +158,7 @@ impl Router {
         let route = Route {
             handler: spec.handler,
             body: spec.body,
+            writes: spec.writes,
         };
         router
             .insert(spec.path, route)
@@ -162,6 +182,9 @@ impl Router {
                             .iter()
                             .map(|(k, v)| (k.to_string(), percent_decode_path(v))),
                     );
+                    if self.would_be_overwritten(m.value.writes) {
+                        return self.stamped(crate::http::handlers::common::standby_refusal());
+                    }
                     self.stamped(m.value.handle(method, path, body, &params))
                 }
                 Err(_) => self.stamped(HttpResponse::not_found()),
@@ -280,6 +303,36 @@ mod tests {
         fn is_active(&self) -> bool {
             false
         }
+    }
+
+    struct TakesFromItsPeer(bool);
+    impl dali2rust_views::http::role::ControllerRolePort for TakesFromItsPeer {
+        fn is_active(&self) -> bool {
+            !self.0
+        }
+
+        fn takes_configuration_from_its_peer(&self) -> bool {
+            self.0
+        }
+    }
+
+    fn status_of(role: Option<TakesFromItsPeer>, spec: RouteSpec) -> u16 {
+        let router = Router::new();
+        let mut router = match role {
+            Some(role) => router.with_role_port(std::sync::Arc::new(role)),
+            None => router,
+        };
+        router.register(spec).expect("registers");
+        router.dispatch("PATCH", "/thing", b"{}").status
+    }
+
+    #[test]
+    fn only_a_write_of_the_pairs_configuration_is_refused_and_only_where_the_peer_overwrites_it() {
+        let spec = || RouteSpec::new(HttpMethod::Patch, "/thing", Box::new(OkHandler));
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), spec().writing_the_pair()), 409);
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), spec()), 200);
+        assert_eq!(status_of(Some(TakesFromItsPeer(false)), spec().writing_the_pair()), 200);
+        assert_eq!(status_of(None, spec().writing_the_pair()), 200);
     }
 
     struct QuiescentForAMinute;

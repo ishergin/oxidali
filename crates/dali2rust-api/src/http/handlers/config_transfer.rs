@@ -135,11 +135,13 @@ mod manifest_tests {
                     name: "a0/physical_devices".to_string(),
                     bytes: Some(4096),
                     crc32: u32::MAX,
+                    offered: true,
                 },
                 SliceManifestEntry {
                     name: "a0/groups".to_string(),
                     bytes: None,
                     crc32: 0,
+                    offered: false,
                 },
             ]
         }

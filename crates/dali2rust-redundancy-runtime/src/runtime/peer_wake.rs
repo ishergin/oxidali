@@ -5,6 +5,7 @@ use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::ConfigSlicePersistedEvent;
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_platform::liveness::monotonic_ms;
+use super::offers::OfferedSlices;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
 
 pub const PEER_WAKE_PATH: &str = "/api/v1/redundancy/config-changed";
@@ -15,6 +16,7 @@ pub const PEER_WAKE_QUIET_MS: u32 = 200;
 pub struct PersistedConfigMark {
     raised: AtomicBool,
     last_ms: AtomicU32,
+    pub offered: OfferedSlices,
 }
 
 impl PersistedConfigMark {
@@ -96,6 +98,7 @@ impl SliceStore for WakeOnPersistSliceStore {
             return Ok(session);
         }
         Ok(Box::new(WatchedWrite {
+            key,
             session,
             store: self,
         }))
@@ -103,6 +106,7 @@ impl SliceStore for WakeOnPersistSliceStore {
 }
 
 struct WatchedWrite<'a> {
+    key: SliceKey,
     session: Box<dyn SliceWriteSession + 'a>,
     store: &'a WakeOnPersistSliceStore,
 }
@@ -113,8 +117,9 @@ impl SliceWriteSession for WatchedWrite<'_> {
     }
 
     fn commit(self: Box<Self>) -> Result<(), StoreError> {
-        let Self { session, store } = *self;
+        let Self { key, session, store } = *self;
         session.commit()?;
+        store.mark.offered.note_written(|| key.label());
         store.note_persisted();
         Ok(())
     }

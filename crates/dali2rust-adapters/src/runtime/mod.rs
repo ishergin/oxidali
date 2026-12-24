@@ -602,6 +602,7 @@ fn boot_clock_and_registry(
         &bus.publisher,
         args.controller_hardware_id,
         Arc::clone(&clock_wiring.0),
+        Arc::clone(&persisted),
     );
     (clock_wiring, registry, persisted)
 }
@@ -918,8 +919,7 @@ mod tests {
         let store = Arc::new(RegistryStore::with_adapter_count(1));
         let ports = read_model_ports(ReadModelArgs {
             version: "0.1.0-test",
-            role: Arc::new(http_bridges::RoleBridge::new(Arc::clone(&store)
-                as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>)),
+            role: Arc::new(http_bridges::RoleBridge::new(Arc::clone(&store) as _, Arc::clone(&store) as _)),
             clock: Arc::clone(&clock) as Arc<dyn Clock>,
             publisher,
             slots: Arc::new(PendingConfirmationSlots::new()),

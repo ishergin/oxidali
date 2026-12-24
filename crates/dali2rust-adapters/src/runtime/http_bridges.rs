@@ -234,7 +234,7 @@ fn role_and_cluster(
     counters: &Arc<RegistryWorkerCounters>,
 ) -> (Arc<dyn dali2rust_views::http::role::ControllerRolePort>, ClusterHttpPorts) {
     let role: Arc<dyn dali2rust_views::http::role::ControllerRolePort> =
-        Arc::new(RoleBridge::new(Arc::clone(&read.dali_settings_role)));
+        Arc::new(RoleBridge::new(Arc::clone(&read.dali_settings_role), Arc::clone(&read.redundancy)));
     let settings = Arc::clone(&read.cluster);
     let cluster = ClusterHttpPorts {
         state: Arc::new(ClusterSettingsHttpStateBridge::new(Arc::clone(&settings), Arc::clone(&role))),
@@ -267,17 +267,14 @@ fn transfer_port(
     store: &Arc<RegistryStore>,
     transfer: TransferSeams,
 ) -> Arc<dyn dali2rust_views::http::config_transfer::ConfigTransferPort> {
-    Arc::new(SliceTransferBridge::new(
-        Arc::clone(store),
-        transfer.slices,
-        transfer.adapter_count,
-    ))
+    Arc::new(SliceTransferBridge::new(Arc::clone(store), transfer))
 }
 
 #[derive(Clone)]
 pub(crate) struct TransferSeams {
     pub slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
     pub adapter_count: u8,
+    pub persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
 }
 
 pub(crate) struct ForeignSliceBridge {
@@ -886,44 +883,40 @@ impl StatsCausesHttpState for StatsCausesBridge {
 
 fn manifest_entries(
     store: &RegistryStore,
-    slices: Option<&Arc<dyn SliceStore>>,
-    adapter_count: u8,
+    transfer: &TransferSeams,
 ) -> Vec<SliceManifestEntry> {
-    let Some(slices) = slices else {
+    let offered = &transfer.persisted.offered;
+    let Some(slices) = transfer.slices.as_ref() else {
         return Vec::new();
     };
     store
-        .slice_manifest(slices.as_ref(), adapter_count)
+        .slice_manifest(slices.as_ref(), transfer.adapter_count)
         .into_iter()
-        .map(|row| SliceManifestEntry { name: row.name, bytes: row.bytes, crc32: row.crc32 })
+        .map(|row| SliceManifestEntry {
+            offered: offered.offers(&row.name),
+            name: row.name,
+            bytes: row.bytes,
+            crc32: row.crc32,
+        })
         .collect()
 }
 
 pub(crate) struct SliceTransferBridge {
     store: Arc<RegistryStore>,
-    slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
-    adapter_count: u8,
+    transfer: TransferSeams,
 }
 
 impl SliceTransferBridge {
-    pub(crate) fn new(
-        store: Arc<RegistryStore>,
-        slices: Option<Arc<dyn dali2rust_platform::slice_store::SliceStore>>,
-        adapter_count: u8,
-    ) -> Self {
-        Self {
-            store,
-            slices,
-            adapter_count,
-        }
+    pub(crate) fn new(store: Arc<RegistryStore>, transfer: TransferSeams) -> Self {
+        Self { store, transfer }
     }
 
     fn key(&self, name: &str) -> Option<SliceKey> {
-        dali2rust_registry_runtime::slice_key_from_name(name, self.adapter_count)
+        dali2rust_registry_runtime::slice_key_from_name(name, self.transfer.adapter_count)
     }
 
     fn accepted_key(&self, name: &str) -> Option<SliceKey> {
-        self.slices.as_ref()?;
+        self.transfer.slices.as_ref()?;
         self.key(name)
     }
 
@@ -935,11 +928,11 @@ impl SliceTransferBridge {
 
 impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransferBridge {
     fn slice_manifest(&self) -> Vec<SliceManifestEntry> {
-        manifest_entries(&self.store, self.slices.as_ref(), self.adapter_count)
+        manifest_entries(&self.store, &self.transfer)
     }
 
     fn export_slice(&self, name: &str) -> Option<Vec<u8>> {
-        let slices = self.slices.as_ref()?;
+        let slices = self.transfer.slices.as_ref()?;
         let key = self.key(name)?;
         self.store.export_slice(slices.as_ref(), key)
     }
@@ -950,7 +943,7 @@ impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransfe
         name: &str,
         bytes: &[u8],
     ) -> Result<(), ImportRefusal> {
-        if self.slices.is_none() {
+        if self.transfer.slices.is_none() {
             return Err(ImportRefusal::PersistenceDisabled);
         }
         let key = self.key(name).ok_or(ImportRefusal::UnknownSlice)?;
@@ -967,7 +960,7 @@ impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransfe
 
 impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     fn local_digests(&self) -> Vec<dali2rust_redundancy_runtime::SliceDigest> {
-        manifest_entries(&self.store, self.slices.as_ref(), self.adapter_count)
+        manifest_entries(&self.store, &self.transfer)
             .into_iter()
             .map(dali2rust_redundancy_runtime::SliceDigest::from)
             .collect()
@@ -994,15 +987,24 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     fn discard_staged(&self) {
         self.store.discard_import(dali2rust_contracts::CORRELATION_NONE);
     }
+
+    fn paired_before(&self) -> bool {
+        use dali2rust_domain::registry::ControllersGroupReadPort;
+        (0..self.transfer.adapter_count).any(|adapter_id| self.store.controllers_group(adapter_id).confirmed)
+    }
 }
 
 pub(crate) struct RoleBridge {
     dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+    redundancy: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
 }
 
 impl RoleBridge {
-    pub(crate) fn new(dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>) -> Self {
-        Self { dali }
+    pub(crate) fn new(
+        dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+        redundancy: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
+    ) -> Self {
+        Self { dali, redundancy }
     }
 }
 
@@ -1013,6 +1015,11 @@ impl dali2rust_views::http::role::ControllerRolePort for RoleBridge {
 
     fn quiescent_remaining_ms(&self) -> Option<u32> {
         self.dali.quiescent_remaining_ms()
+    }
+
+    fn takes_configuration_from_its_peer(&self) -> bool {
+        let settings = self.redundancy.redundancy_settings_view();
+        dali2rust_domain::registry::should_pull(settings.enabled, self.is_active(), &settings.peer_url)
     }
 }
 
@@ -2922,9 +2929,13 @@ mod tests {
         assert_eq!(got, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     }
 
+    fn seams(slices: Option<Arc<dyn SliceStore>>) -> super::TransferSeams {
+        super::TransferSeams { slices, adapter_count: ADAPTERS, persisted: Arc::default() }
+    }
+
     fn sink_over(slices: Option<Arc<dyn SliceStore>>) -> (SliceTransferBridge, Arc<RegistryStore>) {
         let store = Arc::new(RegistryStore::with_adapter_count(ADAPTERS));
-        (SliceTransferBridge::new(Arc::clone(&store), slices, ADAPTERS), store)
+        (SliceTransferBridge::new(Arc::clone(&store), seams(slices)), store)
     }
 
     fn pulled(name: &str) -> PulledSlice {
@@ -3010,7 +3021,7 @@ mod tests {
         write_slice(&*backing, SliceKey::PollerSettings, &SLICE_BYTES);
         let slices: Arc<dyn SliceStore> = backing;
         let (sink, store) = sink_over(Some(Arc::clone(&slices)));
-        let transfer = SliceTransferBridge::new(store, Some(slices), ADAPTERS);
+        let transfer = SliceTransferBridge::new(store, seams(Some(slices)));
 
         let digests = sink.local_digests();
         let served = transfer.slice_manifest();

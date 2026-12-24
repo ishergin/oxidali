@@ -58,6 +58,14 @@ pub fn fetch_manifest(
     parse_manifest(&body)
 }
 
+fn fetch_offers(deps: &ReplicationDeps, peer_url: &str) -> Result<Vec<SliceDigest>, FetchError> {
+    let body = deps.fetch.get(peer_url, MANIFEST_PATH)?;
+    let rows = parse_slice_manifest(&body).ok_or(FetchError::Malformed)?;
+    let offered: Vec<String> = rows.iter().filter(|row| row.offered).map(|row| deps.sink.family(&row.name)).collect();
+    let digests = rows.into_iter().map(SliceDigest::from);
+    Ok(digests.filter(|row| offered.contains(&deps.sink.family(&row.name))).collect())
+}
+
 pub fn parse_manifest(body: &[u8]) -> Result<Vec<SliceDigest>, FetchError> {
     let rows = parse_slice_manifest(body).ok_or(FetchError::Malformed)?;
     Ok(rows.into_iter().map(SliceDigest::from).collect())
@@ -180,6 +188,7 @@ use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPor
 use dali2rust_views::http::health_state::parse_health_version;
 use dali2rust_platform::liveness::monotonic_ms;
 
+use super::offers::Offering;
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};
 
 pub const REPLICATION_INTERVAL_MS: u64 = 30_000;
@@ -227,6 +236,10 @@ pub trait ReplicationSink: Send + Sync {
     fn family(&self, name: &str) -> String;
     fn stage(&self, pulled: Vec<PulledSlice>) -> bool;
     fn discard_staged(&self);
+
+    fn paired_before(&self) -> bool {
+        false
+    }
 }
 
 pub const REFUSED_RETRY_PASSES: u32 = 20;
@@ -324,6 +337,7 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     let active = deps.dali.dali_settings_view().application_active;
     if !should_pull(settings.enabled, active, &settings.peer_url) {
         deps.counters.peer_version.set(None);
+        withdraw_what_the_peer_has(deps, &settings.peer_url);
         return PassOutcome::Idle;
     }
     let outcome = pull_from(deps, &settings.peer_url);
@@ -333,6 +347,15 @@ pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
     };
     deps.counters.peer_version.set(reported.and_then(|body| parse_health_version(&body)));
     outcome
+}
+
+fn withdraw_what_the_peer_has(deps: &ReplicationDeps, peer_url: &str) {
+    if deps.persisted.offered.is_empty() || peer_url.is_empty() {
+        return;
+    }
+    if let Ok(peer) = fetch_manifest(deps.fetch.as_ref(), peer_url) {
+        deps.persisted.offered.note_compared(&peer, &deps.sink.local_digests());
+    }
 }
 
 fn pull_from(deps: &ReplicationDeps, peer_url: &str) -> PassOutcome {
@@ -345,13 +368,47 @@ fn pull_from(deps: &ReplicationDeps, peer_url: &str) -> PassOutcome {
         }
     };
     let local = deps.sink.local_digests();
-    deps.ledger.settle(&peer, &local, pass, &deps.counters);
-    let wanted = wanted_now(deps, &peer, &local);
+    deps.persisted.offered.note_compared(&peer, &local);
+    take_rows(deps, peer_url, &without_offered(deps, peer, &local), &local, pass)
+}
+
+fn without_offered(deps: &ReplicationDeps, peer: Vec<SliceDigest>, local: &[SliceDigest]) -> Vec<SliceDigest> {
+    let offered = local.iter().filter(|row| deps.persisted.offered.offers(&row.name));
+    let kept: Vec<String> = offered.map(|row| deps.sink.family(&row.name)).collect();
+    peer.into_iter().filter(|row| !kept.contains(&deps.sink.family(&row.name))).collect()
+}
+
+pub fn take_offers(deps: &ReplicationDeps) -> PassOutcome {
+    let settings = deps.redundancy.redundancy_settings_view();
+    let active = deps.dali.dali_settings_view().application_active;
+    if !should_wake(settings.enabled, active, &settings.peer_url) {
+        return PassOutcome::Idle;
+    }
+    let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    match fetch_offers(deps, &settings.peer_url) {
+        Ok(offers) if offers.is_empty() => PassOutcome::Idle,
+        Ok(offers) => take_rows(deps, &settings.peer_url, &offers, &deps.sink.local_digests(), pass),
+        Err(e) => {
+            deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
+            PassOutcome::PeerUnreachable(e)
+        }
+    }
+}
+
+fn take_rows(
+    deps: &ReplicationDeps,
+    peer_url: &str,
+    peer: &[SliceDigest],
+    local: &[SliceDigest],
+    pass: u32,
+) -> PassOutcome {
+    deps.ledger.settle(peer, local, pass, &deps.counters);
+    let wanted = wanted_now(deps, peer, local);
     let pulled = pull_each(deps, peer_url, &wanted);
     if pulled.is_empty() {
         return PassOutcome::UpToDate;
     }
-    land(deps, &peer, &local, pulled)
+    land(deps, peer, local, pulled)
 }
 
 fn wanted_now(deps: &ReplicationDeps, peer: &[SliceDigest], local: &[SliceDigest]) -> Vec<String> {
@@ -437,6 +494,7 @@ const PERIOD: Duration = Duration::from_millis(REPLICATION_INTERVAL_MS);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Turn {
     pull: bool,
+    woken: bool,
 }
 
 dali2rust_contracts::dispatch_bus_events! {
@@ -447,8 +505,9 @@ dali2rust_contracts::dispatch_bus_events! {
     RedundancySettingsChangedEvent(_body) => turn.pull = true,
     PeerConfigChangedEvent(_body) => {
         counters.wakes_received.fetch_add(1, Ordering::Relaxed);
-        turn.pull = true;
+        *turn = Turn { pull: true, woken: true };
     },
+    DaliSettingsChangedEvent(_body) => turn.pull = true,
     ConfigSlicePersistedEvent(_body) => {},
 }
 
@@ -492,12 +551,19 @@ pub fn spawn_replication_worker(
 }
 
 fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
-    let mut turn = Turn { pull: true };
+    let mut turn = Turn { pull: true, woken: false };
+    let mut offering = Offering::default();
     loop {
+        offering.follow_the_role(deps);
         if turn.pull {
             log_outcome(run_pass(deps));
         }
-        let wait = wake_peer_when_quiet(deps, monotonic_ms());
+        if turn.woken {
+            log_outcome(take_offers(deps));
+        }
+        let now_ms = monotonic_ms();
+        let wait = wake_peer_when_quiet(deps, now_ms);
+        let wait = offering.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));
         let Some(next) = next_turn(ev_rx, deps, wait) else {
             return;
         };
@@ -514,7 +580,7 @@ fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration) ->
     });
     match polled {
         WorkerTurn::Handled => Some(turn),
-        WorkerTurn::Idle => Some(Turn { pull: wait >= PERIOD }),
+        WorkerTurn::Idle => Some(Turn { pull: wait >= PERIOD || !deps.persisted.offered.is_empty(), woken: false }),
         WorkerTurn::Disconnected => None,
     }
 }

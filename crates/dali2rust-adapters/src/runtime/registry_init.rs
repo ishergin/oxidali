@@ -22,6 +22,7 @@ pub(crate) fn init_registry_slice(
     publisher: &BusPublisher,
     controller_hardware_id: Option<[u8; 6]>,
     wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
+    persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
 ) -> RegistrySlice {
     let store = new_registry_store(adapter_count);
     if let Some(mac) = controller_hardware_id {
@@ -42,6 +43,7 @@ pub(crate) fn init_registry_slice(
         crate::runtime::http_bridges::TransferSeams {
             slices: persistence_slices.clone(),
             adapter_count,
+            persisted,
         },
     );
     let persistence = persistence_slices.map(|slices| SlicePersistence {

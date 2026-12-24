@@ -17,6 +17,8 @@ pub struct SliceManifestEntry {
     pub name: String,
     pub bytes: Option<usize>,
     pub crc32: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub offered: bool,
 }
 
 #[must_use]

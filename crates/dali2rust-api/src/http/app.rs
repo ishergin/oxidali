@@ -792,6 +792,35 @@ impl AppBuilder {
     }
 }
 
+const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
+    RouteKey::PhysicalDevicePatch,
+    RouteKey::PhysicalDeviceDelete,
+    RouteKey::GroupPatch,
+    RouteKey::GroupMembershipMatrixPatch,
+    RouteKey::GroupMembershipMatrixPut,
+    RouteKey::VirtualLampPatch,
+    RouteKey::VirtualLampBindingPut,
+    RouteKey::VirtualLampBindingDelete,
+    RouteKey::VirtualLampDelete,
+    RouteKey::ScenePatch,
+    RouteKey::SceneMatrixPatch,
+    RouteKey::SceneMatrixPut,
+    RouteKey::HclScheduleCreate,
+    RouteKey::HclSchedulePatch,
+    RouteKey::HclScheduleDelete,
+    RouteKey::SettingsPollerPatch,
+    RouteKey::PoliciesPatch,
+    RouteKey::ConfigSlicePut,
+    RouteKey::SettingsHomeAssistantPatch,
+    RouteKey::InputDeviceKeyPut,
+    RouteKey::InputDeviceKeyDelete,
+    RouteKey::InputDevicePatch,
+    RouteKey::InputDeviceDelete,
+    RouteKey::InputDeviceInstancePatch,
+    RouteKey::RulesPut,
+    RouteKey::RulesRulePatch,
+];
+
 const RAW_BODY_ROUTES: &[RouteKey] = &[RouteKey::ConfigSlicePut, RouteKey::ButtonFirmwarePartPut];
 
 fn route_spec(
@@ -801,6 +830,7 @@ fn route_spec(
     handler: Box<dyn ApiHandler>,
 ) -> RouteSpec {
     let spec = RouteSpec::new(method, path, handler);
+    let spec = if PAIR_CONFIG_ROUTES.contains(&key) { spec.writing_the_pair() } else { spec };
     if RAW_BODY_ROUTES.contains(&key) {
         spec.raw_body()
     } else {
