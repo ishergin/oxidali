@@ -85,7 +85,7 @@ fn page_starts(wire: &ButtonWire) -> Vec<u32> {
     own_update_frames(wire).filter(|data| data >> 24 == BEGIN_BLOCK).map(|data| data & BLOCK_NUMBER).collect()
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 RED-079
 #[when(regex = r#"^firmware "(\d+)\.(\d+)" of (\d+) pages is uploaded for the buttons$"#)]
 async fn good_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
     upload(world, &package((major, minor), pages, true));
@@ -128,19 +128,19 @@ async fn declared(world: &mut DaliWorld) {
     declare(world, &bytes);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
 #[when(regex = r"^the transfer is held at page (\d+)$")]
 async fn hold_transfer(world: &mut DaliWorld, page: u32) {
     world.button_storage.hold_at_page(page);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
 #[then("the transfer waits at its page")]
 async fn transfer_waits(world: &mut DaliWorld) {
     assert!(try_wait_until(|| world.button_storage.holds(), UPDATE_TIMEOUT), "{}", update(world));
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
 #[when("the held transfer goes on")]
 async fn transfer_goes_on(world: &mut DaliWorld) {
     world.button_storage.release();
@@ -251,7 +251,7 @@ async fn cancel_last(world: &mut DaliWorld) {
     world.send_http_request("POST", &format!("/api/v1/operations/{last}/cancel"), Some(b"{}"), "application/json");
 }
 
-// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-122
+// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-122 RED-079
 #[then(regex = r#"^button (\d+) on this bus runs firmware "(\d+)\.(\d+)"$"#)]
 async fn button_runs(world: &mut DaliWorld, address: u8, major: u8, minor: u8) {
     let version = wire(world).rig.bus.read_bank(address, 0, FIRMWARE_VERSION_AT, 2);

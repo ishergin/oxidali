@@ -157,12 +157,12 @@ async fn then_schedule_is_gone(world: &mut DaliWorld, schedule_id: String) {
 const SCENARIO_MIDNIGHT_UNIX_MS: u64 = 1_782_259_200_000;
 const MS_PER_MINUTE: u64 = 60_000;
 
+pub(super) fn scenario_time(minutes_since_midnight: u64) -> serde_json::Value {
+    json!({ "unix_ms": SCENARIO_MIDNIGHT_UNIX_MS + minutes_since_midnight * MS_PER_MINUTE, "timezone": "UTC0" })
+}
+
 fn set_clock(world: &mut DaliWorld, minutes_since_midnight: u64) {
-    let body = serde_json::to_vec(&json!({
-        "unix_ms": SCENARIO_MIDNIGHT_UNIX_MS + minutes_since_midnight * MS_PER_MINUTE,
-        "timezone": "UTC0",
-    }))
-    .expect("time body");
+    let body = serde_json::to_vec(&scenario_time(minutes_since_midnight)).expect("time body");
     world.send_http_request("PUT", "/api/v1/time", Some(&body), "application/json");
     assert_eq!(
         world.last_response().expect("time response").status,

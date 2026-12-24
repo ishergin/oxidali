@@ -43,8 +43,10 @@ Feature: Redundancy — the wake that starts replication early
     When I PATCH JSON {"enabled":true,"role":"primary"} to "/api/v1/settings/redundancy" naming the peer
     Then the response status should be 200
     When I PATCH JSON {"interval_ms":5001} to "/api/v1/settings/poller"
+    Then the response status should be 409
+    When I PUT JSON {"timezone":"EST5"} to "/api/v1/time"
     Then the response status should be 200
-    When I export "/api/v1/config/slices/poller_settings" once it is stored and keep the body
+    When I export "/api/v1/config/slices/settings" once it is stored and keep the body
     Then the peer should have received 0 "POST /api/v1/redundancy/config-changed" and no more for 1000 ms
 
   @id:RED-038

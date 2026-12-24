@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -12,20 +12,18 @@ use cucumber::World;
 use dali2rust_test_support::UnreadableSlices;
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::{
-    build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, DisplayPanel, HttpTestPorts,
-    PollerConfig, RecordingPanel,
-    StaticAsset, WsHub,
+    build_http_test_stack, DaliRuntimeConfig, DisplayPanel, HttpTestPorts, PollerConfig, RecordingPanel, StaticAsset,
 };
-use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::{wait_for_tcp_ready, MockNetworkLink};
-use dali2rust_adapters::http::host::HostServer;
+use dali2rust_test_support::MockNetworkLink;
 
 pub mod button_wire;
 pub mod held_flash;
+pub mod other_controller;
+pub(crate) mod served_stack;
 pub mod steps;
 pub mod ws_client;
 
@@ -45,29 +43,18 @@ const WEB_TEST_ASSETS: &[StaticAsset] = &[
     },
 ];
 
-pub(crate) struct StackKeepAlive {
-    _runtime: Box<BusStackRuntime>,
-}
-
-impl StackKeepAlive {
-    pub(crate) fn new(runtime: Box<BusStackRuntime>) -> Self {
-        Self { _runtime: runtime }
-    }
-}
-
 #[derive(Debug, World)]
 #[world(init = Self::new)]
 pub struct DaliWorld {
     server_port: u16,
-    stop: Arc<AtomicBool>,
-    server_thread: Option<thread::JoinHandle<()>>,
+    pub(crate) pinned_port: Option<u16>,
+    pub(crate) stack: Option<served_stack::ServedStack>,
     last_response: Option<TestResponse>,
     dali_mock: Arc<Mutex<MockDaliTransport>>,
     mock_unblock_flag: Arc<AtomicBool>,
     mock_held_send: Arc<AtomicUsize>,
     mqtt_mock: Arc<dali2rust_mqtt_runtime::MockMqttClient>,
     display_panel: Arc<Mutex<RecordingPanel>>,
-    _runtime: Option<Box<BusStackRuntime>>,
     persistence_slices: Option<Arc<UnreadableSlices>>,
     network_link: Option<([u8; 6], Option<[u8; 4]>, String)>,
     runtime_config: DaliRuntimeConfig,
@@ -86,6 +73,8 @@ pub struct DaliWorld {
     pub button_storage: held_flash::ButtonStorage,
     pub button: Option<steps::button_steps::ButtonRig>,
     pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
+    pub others: BTreeMap<String, other_controller::OtherController>,
+    pub(crate) turned_away: Option<other_controller::Face>,
     pub keypads: Vec<steps::keypad_steps::Keypad>,
     last_request_elapsed: Option<Duration>,
 }
@@ -106,8 +95,8 @@ impl DaliWorld {
         let mock_held_send = dali_mock.lock().unwrap().held_send();
         let mut world = Self {
             server_port: 0,
-            stop: Arc::new(AtomicBool::new(false)),
-            server_thread: None,
+            pinned_port: None,
+            stack: None,
             last_response: None,
             last_request_elapsed: None,
             dali_mock,
@@ -115,7 +104,6 @@ impl DaliWorld {
             mock_held_send,
             mqtt_mock: dali2rust_mqtt_runtime::MockMqttClient::bundle().0,
             display_panel: Arc::new(Mutex::new(RecordingPanel::default())),
-            _runtime: None,
             persistence_slices: None,
             network_link: None,
             runtime_config: DaliRuntimeConfig::default(),
@@ -134,6 +122,8 @@ impl DaliWorld {
             button_storage: held_flash::ButtonStorage::default(),
             button: None,
             button_wire: None,
+            others: BTreeMap::new(),
+            turned_away: None,
             keypads: Vec::new(),
         };
         world.start_test_server();
@@ -145,22 +135,13 @@ impl DaliWorld {
     }
 
     fn launch_server(&mut self, bus_config: BusConfig, runtime_config: DaliRuntimeConfig) {
-        let server = HostServer::bind("127.0.0.1:0").expect("bind test server");
-        self.server_port = server.port();
-
-        let stop = self.stop.clone();
-        let (router, ws_hub, runtime) = match self.button_wire.clone() {
-            Some(wire) => self.compose(wire, bus_config, runtime_config),
+        let composed = match self.button_wire.clone() {
+            Some(wire) => self.compose(button_wire::ControllerSeat::first(wire), bus_config, runtime_config),
             None => self.compose(self.dali_mock.clone(), bus_config, runtime_config),
         };
-        self._runtime = Some(runtime);
-        let router = Arc::new(router);
-
-        self.server_thread = Some(thread::spawn(move || {
-            let _ = dali2rust_adapters::http::host::run_blocking(&server, router, ws_hub, &stop);
-        }));
-
-        wait_for_tcp_ready(self.server_port, Duration::from_secs(2));
+        let stack = served_stack::ServedStack::serve(self.pinned_port, composed);
+        self.server_port = stack.port();
+        self.stack = Some(stack);
     }
 
     fn compose<T: DaliTransport + Send + 'static>(
@@ -168,7 +149,7 @@ impl DaliWorld {
         transport: Arc<Mutex<T>>,
         bus_config: BusConfig,
         runtime_config: DaliRuntimeConfig,
-    ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
+    ) -> served_stack::Composed {
         build_http_test_stack(
             "0.1.0-test",
             transport,
@@ -212,11 +193,7 @@ impl DaliWorld {
         self.ws_clients.clear();
         self.release_held_send();
         self.button_storage.leave_the_controller();
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(h) = self.server_thread.take() {
-            let _ = h.join();
-        }
-        self._runtime = None;
+        self.stack = None;
     }
 
     pub fn restart_server_with_config(&mut self, bus_config: BusConfig) {
@@ -229,7 +206,6 @@ impl DaliWorld {
         runtime_config: DaliRuntimeConfig,
     ) {
         self.stop_server();
-        self.stop = Arc::new(AtomicBool::new(false));
         self.runtime_config = runtime_config;
         self.reset_mock_transport();
         self.launch_server(bus_config, runtime_config);
@@ -277,6 +253,10 @@ impl DaliWorld {
         }
     }
 
+    pub fn start_on_a_blank_board(&mut self) {
+        self.persistence_slices = Some(Arc::new(UnreadableSlices::default()));
+        self.restart_server();
+    }
 
     pub fn send_http_request_raw(
         port: u16,
