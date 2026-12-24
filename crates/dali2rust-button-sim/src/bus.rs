@@ -4,13 +4,16 @@ use dali2rust_button_core::run::controller_question;
 use dali2rust_gear_model::{Gear, GearFleet, GearSpec};
 
 use crate::button::Button;
+use crate::foreign::Foreign;
 use crate::image::Image;
-use crate::line::{Heard, Monitor, Source, Speaker};
+use crate::line::{Heard, Meant, Monitor, Source, Speaker};
+use crate::master::{Master, MasterSetup};
 
 const TRANSMIT_DELAY_US: u64 = 10;
 const CAPTURE_DELAY_US: u64 = 22;
 const GEAR_ANSWER_US: u64 = 7_000;
 const GEAR_SPREAD_US: u64 = 300;
+const BACKWARD_BITS: u8 = 8;
 const FORWARD_GEAR_BITS: u8 = 16;
 const FORWARD_DEVICE_BITS: u8 = 24;
 const YES: u32 = 0xFF;
@@ -20,8 +23,13 @@ const GEAR_SEED: u32 = 0x00C0_FFEE;
 pub struct Bus {
     pub now: u64,
     pub buttons: Vec<Button>,
+    pub masters: Vec<Master>,
+    pub foreigners: Vec<Foreign>,
     pub heard: Vec<Heard>,
+    pub merged: Vec<Heard>,
     pub controllers: Vec<u8>,
+    pub gear_answer_us: u64,
+    pub gear_spread_us: u64,
     sources: BTreeMap<Speaker, Source>,
     monitor: Monitor,
     gear: GearFleet,
@@ -33,8 +41,13 @@ impl Default for Bus {
         Self {
             now: 1_000_000,
             buttons: Vec::new(),
+            masters: Vec::new(),
+            foreigners: Vec::new(),
             heard: Vec::new(),
+            merged: Vec::new(),
             controllers: Vec::new(),
+            gear_answer_us: GEAR_ANSWER_US,
+            gear_spread_us: GEAR_SPREAD_US,
             sources: BTreeMap::new(),
             monitor: Monitor::NEW,
             gear: GearFleet::new(Vec::new(), 0, GEAR_SEED),
@@ -54,14 +67,37 @@ impl Bus {
         index
     }
 
+    pub fn add_master(&mut self, setup: MasterSetup) -> usize {
+        self.masters.push(Master::new(self.now, self.high, setup));
+        self.masters.len() - 1
+    }
+
+    pub fn add_foreign(&mut self, seed: u32) -> usize {
+        self.foreigners.push(Foreign::new(self.now, self.high, seed));
+        self.foreigners.len() - 1
+    }
+
     pub fn add_lamps(&mut self, addresses: &[u8]) {
         let specs = addresses.iter().map(|&short| GearSpec::dt6(Some(short), u32::from(short) << 8)).collect();
         self.set_gear(specs);
     }
 
+    pub fn add_unaddressed_lamps(&mut self, count: usize) {
+        self.set_gear((1..=count as u32).map(|serial| GearSpec::dt6(None, serial << 16 | serial)).collect());
+    }
+
+    #[must_use]
+    pub fn lamps(&self) -> &[Gear] {
+        self.gear.gears()
+    }
+
     pub fn add_tunable_white_lamps(&mut self, addresses: &[u8], tc_range: (u16, u16)) {
         let spec = |&short: &u8| GearSpec::dt8(Some(short), u32::from(short) << 8, (true, false, false), tc_range);
         self.set_gear(addresses.iter().map(spec).collect());
+    }
+
+    pub fn add_full_colour_lamp(&mut self, address: u8, tc_range: (u16, u16)) {
+        self.set_gear(vec![GearSpec::dt8(Some(address), u32::from(address) << 8, (true, true, true), tc_range)]);
     }
 
     fn set_gear(&mut self, specs: Vec<GearSpec>) {
@@ -106,6 +142,8 @@ impl Bus {
             self.settle_line();
             self.listen();
             self.advance_buttons();
+            self.advance_masters();
+            self.advance_foreigners();
         }
         self.now = self.now.max(end);
     }
@@ -113,7 +151,10 @@ impl Bus {
     fn next_event(&self) -> u64 {
         let lines = self.sources.values().filter_map(Source::next);
         let buttons = self.buttons.iter().map(Button::next);
-        lines.chain(buttons).chain(self.monitor.deadline()).min().unwrap_or(u64::MAX)
+        let masters = self.masters.iter().map(Master::next);
+        let foreigners = self.foreigners.iter().map(Foreign::next);
+        let nodes = buttons.chain(masters).chain(foreigners);
+        lines.chain(nodes).chain(self.monitor.deadline()).min().unwrap_or(u64::MAX)
     }
 
     fn settle_line(&mut self) {
@@ -127,6 +168,12 @@ impl Bus {
             self.monitor.edge(now, high);
             for button in &mut self.buttons {
                 button.edge(now + CAPTURE_DELAY_US, high);
+            }
+            for master in &mut self.masters {
+                master.edge(now + CAPTURE_DELAY_US, high);
+            }
+            for foreign in &mut self.foreigners {
+                foreign.edge(now, high);
             }
         }
         for (&speaker, _) in self.sources.iter().filter(|(_, source)| source.low) {
@@ -143,7 +190,23 @@ impl Bus {
             Some((data, FORWARD_DEVICE_BITS)) => self.controllers_answer(data, heard.end),
             _ => {}
         }
+        if heard.frame.is_some_and(|frame| frame.1 != BACKWARD_BITS) && !self.is_meant(&heard) {
+            self.merged.push(heard.clone());
+        }
         self.heard.push(heard);
+    }
+
+    fn is_meant(&self, heard: &Heard) -> bool {
+        heard.speakers.iter().any(|&speaker| self.meant(speaker, heard.start) == heard.frame)
+    }
+
+    fn meant(&self, speaker: Speaker, start: u64) -> Option<Meant> {
+        match speaker {
+            Speaker::Button(index) => self.buttons[index].meant(),
+            Speaker::Master(index) => self.masters[index].meant_at(start),
+            Speaker::Foreign(index) => self.foreigners[index].meant(),
+            _ => self.sources.get(&speaker).and_then(|source| source.meant),
+        }
     }
 
     fn controllers_answer(&mut self, frame: u32, end: u64) {
@@ -159,8 +222,9 @@ impl Bus {
         self.gear.advance_to_ms(self.now / 1_000);
         let expects = self.gear.expects_backward(frame);
         self.gear.exchange(frame, expects);
+        let (first, spread) = (self.gear_answer_us, self.gear_spread_us);
         for (index, answer) in self.gear.last_answers().to_vec().into_iter().enumerate() {
-            let at = end + GEAR_ANSWER_US + index as u64 * GEAR_SPREAD_US;
+            let at = end + first + index as u64 * spread;
             self.source(Speaker::Gear(index)).frame(at, u32::from(answer), 8);
         }
     }
@@ -172,6 +236,27 @@ impl Bus {
             let source = self.sources.entry(Speaker::Button(index)).or_default();
             if source.wanted() != drives {
                 source.change(now + TRANSMIT_DELAY_US, drives);
+            }
+        }
+    }
+    fn advance_masters(&mut self) {
+        let now = self.now;
+        for (index, master) in self.masters.iter_mut().enumerate().filter(|(_, master)| master.next() <= now) {
+            let drives = master.advance(now);
+            let source = self.sources.entry(Speaker::Master(index)).or_default();
+            if source.wanted() != drives {
+                source.change(now + TRANSMIT_DELAY_US, drives);
+            }
+        }
+    }
+
+    fn advance_foreigners(&mut self) {
+        let now = self.now;
+        for (index, foreign) in self.foreigners.iter_mut().enumerate().filter(|(_, foreign)| foreign.next() <= now) {
+            let drives = foreign.advance(now);
+            let source = self.sources.entry(Speaker::Foreign(index)).or_default();
+            if source.wanted() != drives {
+                source.change(now, drives);
             }
         }
     }

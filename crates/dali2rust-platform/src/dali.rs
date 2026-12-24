@@ -6,6 +6,8 @@ pub enum TransferOutcome {
     NoAnswer,
     Collision,
     BusBusy,
+    // IEC 62386-101 §9.1.2
+    Overtaken,
     ForeignInWindow,
     // IEC 62386-101 §8.2.5
     CorruptedInWindow,
@@ -188,7 +190,6 @@ pub struct DaliWireCounters {
     pub transaction_should_exceedances: core::sync::atomic::AtomicU32,
     pub transaction_budget_exceeded: core::sync::atomic::AtomicU32,
     pub transaction_leaks: core::sync::atomic::AtomicU32,
-    pub session_poll_spins: core::sync::atomic::AtomicU32,
 
     pub frames_sent_by_priority: [core::sync::atomic::AtomicU32; 5],
     pub p1_window_late: core::sync::atomic::AtomicU32,
@@ -640,12 +641,21 @@ pub trait DaliTransport {
         false
     }
 
+    // IEC 62386-101 Table 22
+    fn entropy(&self) -> Option<u32> {
+        None
+    }
+
     fn last_tx_settle_ticks(&self) -> Option<u16> {
         None
     }
 
     fn captures_between_last_two_tx(&self) -> Option<u32> {
         None
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        self.captures_between_last_two_tx()
     }
 
     fn set_observed_frame_sender(&mut self, _sender: ObservedFrameSender) {}

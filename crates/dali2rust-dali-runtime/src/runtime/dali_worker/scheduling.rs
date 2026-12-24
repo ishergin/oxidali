@@ -24,9 +24,11 @@ pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationCon
             let run = |c: &mut _| process_one(frame, c, &env, &riders);
             crate::runtime::required_publish::with_budget(scope.publish_priority, || {
                 ctrl.with_wire_hold(hold, |c| {
-                    c.with_wire_class(scope.class, |c| match scope.lease {
-                        Some(lease) => c.with_wire_lease(lease, run),
-                        None => run(c),
+                    c.with_wire_class(scope.class, |c| {
+                        c.with_line_wait(scope.line_wait, |c| match scope.lease {
+                            Some(lease) => c.with_wire_lease(lease, run),
+                            None => run(c),
+                        })
                     })
                 });
             });
@@ -38,6 +40,7 @@ struct FrameScope {
     lease: Option<dali2rust_platform::dali::WireLease>,
     class: Option<dali2rust_domain::dali::ses::TransactionPriority>,
     publish_priority: Option<dali2rust_platform::dali::WirePriority>,
+    line_wait: LineWait,
 }
 
 fn frame_scope(
@@ -50,8 +53,10 @@ fn frame_scope(
             lease: None,
             class: None,
             publish_priority: None,
+            line_wait: LineWait::SinceTheLastFrame,
         };
     };
+    let publish_priority = crate::runtime::priority::command_wire_priority(&ce.meta, &ce.payload, adapter_id);
     FrameScope {
         lease: frame_lease(ce, interactive, adapter_id),
         class: crate::runtime::priority::command_transaction_priority(
@@ -59,11 +64,16 @@ fn frame_scope(
             &ce.payload,
             adapter_id,
         ),
-        publish_priority: crate::runtime::priority::command_wire_priority(
-            &ce.meta,
-            &ce.payload,
-            adapter_id,
-        ),
+        publish_priority,
+        line_wait: line_wait_of(publish_priority),
+    }
+}
+
+fn line_wait_of(priority: Option<WirePriority>) -> LineWait {
+    if priority == Some(WirePriority::Interactive) {
+        LineWait::WholeCommand
+    } else {
+        LineWait::SinceTheLastFrame
     }
 }
 
@@ -77,9 +87,6 @@ fn frame_lease(
         return None;
     }
     let granularity = crate::runtime::priority::yield_granularity(ce.payload.variant_name())?;
-    if granularity == YieldGranularity::Never {
-        return None;
-    }
     Some(dali2rust_platform::dali::WireLease::new(
         Arc::clone(interactive),
         priority,

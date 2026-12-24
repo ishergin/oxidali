@@ -1,6 +1,9 @@
 use super::*;
 
 const CLOCK_SKEW_GUARD_TICKS: u32 = 3;
+const TRANSCEIVER_LAG_US: u32 = 40;
+// IEC 62386-101 Table 22
+const RELEASE_SEEN_LATE_US: u32 = PHY_TICK_US + TRANSCEIVER_LAG_US;
 
 // IEC 62386-101 §9.2
 pub const TRANSACTION_BUDGET_MS: u64 = 400;
@@ -32,7 +35,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
     fn random_settle_within(&mut self, priority: DaliPriority) -> u32 {
         let lead = u32::from(TX_ARM_LEAD_TICKS);
         let lo = priority.min_settle_us().div_ceil(PHY_TICK_US) + CLOCK_SKEW_GUARD_TICKS;
-        let hi = priority.max_settle_us() / PHY_TICK_US;
+        let hi = (priority.max_settle_us() - RELEASE_SEEN_LATE_US) / PHY_TICK_US;
         debug_assert!(lo <= hi, "every Table 22 band is at least one tick wide");
         debug_assert!(lo >= lead, "the lead must fit under the band's floor");
         let span = hi.saturating_sub(lo).saturating_add(1);
@@ -88,9 +91,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
                 ..TransactionState::default()
             };
         }
+        let opened = self.open_line_wait(LineWait::SinceTheLastFrame);
         self.tx.depth = self.tx.depth.saturating_add(1);
         let result = run(self);
         self.tx.depth = self.tx.depth.saturating_sub(1);
+        self.close_line_wait(opened);
         if self.tx.depth == 0 {
             self.close_outermost();
         }
@@ -174,7 +179,20 @@ impl<T: DaliTransport + Send> DaliController<T> {
             .last_tx_settle_ticks()
     }
 
-    pub(super) fn captures_between_last_two_tx(&self) -> Option<u32> {
+    pub(super) fn somebody_came_between(&self) -> bool {
+        self.captures_between_last_two_tx().is_some_and(|captures| captures > 0)
+    }
+
+    // IEC 62386-102 §9.18
+    pub(super) fn a_command_came_between(&self) -> bool {
+        self.transport
+            .lock()
+            .expect("DaliController: transport mutex poisoned (previous panic in transport code)")
+            .forward_captures_between_last_two_tx()
+            .is_some_and(|captures| captures > 0)
+    }
+
+    fn captures_between_last_two_tx(&self) -> Option<u32> {
         self.transport
             .lock()
             .expect("DaliController: transport mutex poisoned (previous panic in transport code)")
