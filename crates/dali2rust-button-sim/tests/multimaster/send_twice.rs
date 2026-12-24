@@ -7,7 +7,7 @@ const DTR0: Meant = (0xA3C8, 16);
 const STORE_MAX: Meant = (0x032A, 16);
 const OTHERS: Meant = (0xFF05, 16);
 const DEVICE_PAIR: Meant = (0x0B_FE1D, 24);
-const TRANSFER_PAIR: Meant = (0x0B_FB_0700, 32);
+const TRANSFER_PAIR: Meant = (0x0BFB_0700, 32);
 const LAMP: u8 = 1;
 // IEC 62386-101 Table 17
 const PAIR_GAP_US: u64 = 75 * MILLISECOND;

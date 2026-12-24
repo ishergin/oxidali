@@ -642,7 +642,7 @@ pub trait DaliTransport {
         false
     }
 
-    // IEC 62386-101 Table 22, footnote c
+    // IEC 62386-101 Table 22
     fn entropy(&self) -> Option<u32> {
         None
     }

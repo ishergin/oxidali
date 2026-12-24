@@ -8,7 +8,7 @@ const SETTLE_US: [(u64, u64); 5] =
 // IEC 62386-101 Table 25
 const BREAK_US: (u64, u64) = (1_200, 1_400);
 const RECOVER_US: (u64, u64) = (4_000, 4_600);
-// IEC 62386-101 Tables 23 and 24
+// IEC 62386-101 Table 23, Table 24
 const NOISE_US: u64 = 100;
 const SHORT_DESTROYED_US: u64 = 357;
 const LONG_DESTROYED_US: (u64, u64) = (477, 723);
@@ -101,7 +101,7 @@ fn swings_of((data, bits): Meant, from: u64) -> VecDeque<Swing> {
     swings
 }
 
-// IEC 62386-101 Tables 23 and 24
+// IEC 62386-101 Table 23, Table 24
 fn is_destroyed(width: u64, active: bool, inside_bit: bool) -> bool {
     if (NOISE_US..SHORT_DESTROYED_US).contains(&width) {
         return true;

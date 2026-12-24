@@ -145,7 +145,7 @@ struct SharedLine {
     session: WireSession<SimHost>,
 }
 
-// SAFETY: the raw pointers inside lead into `pins`, which the same block owns; the actor's turns keep the two sides apart.
+// SAFETY: the raw pointers inside lead into `pins` of the same block; the actor's turns keep the two sides apart.
 unsafe impl Send for SharedLine {}
 // SAFETY: as above; the interrupt side runs only between the actor's turns.
 unsafe impl Sync for SharedLine {}
@@ -413,7 +413,8 @@ impl Master {
 
     fn tick(&mut self, now: u64) {
         self.next_tick_ns += self.tick_ns;
-        while let Some((_, high)) = self.edges.pop_front_if(|&mut (at, _)| at <= now) {
+        while self.edges.front().is_some_and(|&(at, _)| at <= now) {
+            let (_, high) = self.edges.pop_front().expect("an edge was just seen");
             self.wiring.line.pins.line.store(u32::from(high), Ordering::Relaxed);
         }
         let isr = &self.wiring.line.session.isr;

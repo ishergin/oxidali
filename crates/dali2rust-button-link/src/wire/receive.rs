@@ -93,7 +93,7 @@ impl<A: Application> Board<A> {
         } else if !self.high && idle >= RX_STOP_US {
             let own = self.tx.state == TxState::Bits;
             self.rx.begin(self.edge_at, own);
-            // IEC 62386-101 Table 22, footnote c
+            // IEC 62386-101 Table 22
             if !own {
                 self.draw_settle();
             }

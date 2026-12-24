@@ -217,7 +217,6 @@ impl Rig {
         self.bus.heard.iter().filter(is_forward).collect()
     }
 
-    // iec62386-conformance-gaps.md §1.9
     pub fn overlaid(&self, heard: &Heard) -> Option<Meant> {
         if heard.frame.is_some() || heard.speakers.len() < 2 {
             return None;

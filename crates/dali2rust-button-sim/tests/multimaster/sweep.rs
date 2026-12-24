@@ -38,7 +38,7 @@ struct Load {
 const EVENING: Load = Load { pause_ms: 120, faults_per_mille: 0, rushes: false };
 const OVERLOAD: Load = Load { pause_ms: 40, faults_per_mille: 100, rushes: false };
 const RUSHED: Load = Load { pause_ms: 60, faults_per_mille: 100, rushes: true };
-// IEC 62386-101 Tables 20 and 22: past every answer, short of priority 1
+// IEC 62386-101 Table 20, Table 22
 const TOO_EARLY_US: u64 = 13_450;
 const RUSHED_FRAME: Meant = (0xA3FF, 16);
 
@@ -67,7 +67,7 @@ impl Dice {
             4 => order(class, &[(0xA300 | value, 16), (0xC300 | value, 16), (0xC108, 16), (gear | 0x1E7, 16)]),
             5 => Order { class, frames: vec![(0xC1_3000 | value, 24), (0x7F_FE30, 24)], asks: true },
             6 => order(class, &[(0xC1_3000 | value, 24)]),
-            _ => order(class, &[(0xBF_FB_0800 | value, 32)]),
+            _ => order(class, &[(0xBFFB_0800 | value, 32)]),
         }
     }
 }

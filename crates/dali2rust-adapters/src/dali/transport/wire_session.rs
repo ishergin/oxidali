@@ -670,7 +670,7 @@ impl<H: SessionHost> WireSession<H> {
             "DALI PHY RX: reception began and never completed ({waited_ms} ms; \
              rx_pre_idle={rx_pre_idle} ticks ({} us, {verdict}) \
              idle_ticks={idle_ticks} bus_failure=0x{failure_flags:x})",
-            u32::from(rx_pre_idle).saturating_mul(u32::from(PHY_TICK_US))
+            u32::from(rx_pre_idle).saturating_mul(PHY_TICK_US)
         );
     }
 
