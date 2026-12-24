@@ -89,6 +89,34 @@ fn follow_scene_evidence(
     }
 }
 
+pub(crate) const fn only_observes(payload: &BusEventPayload) -> bool {
+    match payload {
+        BusEventPayload::Dali103InstanceConfiguredEvent(body) => named_by_a_scan(body),
+        BusEventPayload::Dali103ManualConfigReadEvent(body) => body.written == 0,
+        BusEventPayload::Dali103ButtonSettingsReadEvent(body) => !body.written_here,
+        payload => matches!(
+            payload,
+            BusEventPayload::DaliObservedFrameEvent(_)
+                | BusEventPayload::DaliAttributesReadEvent(_)
+                | BusEventPayload::DaliMemoryBankReadEvent(_)
+                | BusEventPayload::DaliDiscoveryProgressEvent(_)
+                | BusEventPayload::Dali103DeviceConfiguredEvent(_)
+                | BusEventPayload::Dali103ScanStartedEvent(_)
+                | BusEventPayload::Dali103ScanProgressEvent(_)
+                | BusEventPayload::Dali103ButtonReadEvent(_)
+                | BusEventPayload::Dali103ButtonStatusReadEvent(_)
+                | BusEventPayload::Dali103ControllersGroupAnsweredEvent(_)
+                | BusEventPayload::DaliInputEventObservedEvent(_)
+                | BusEventPayload::DaliInputDeviceLifecycleEvent(_)
+                | BusEventPayload::DaliInputManualConfigEvent(_)
+        ),
+    }
+}
+
+const fn named_by_a_scan(body: &dali2rust_contracts::msg::Dali103InstanceConfiguredEvent) -> bool {
+    body.instance_type.is_some()
+}
+
 pub(crate) fn apply_event_frame(
     frame: BusFrame,
     publisher: &BusPublisher,
@@ -632,5 +660,70 @@ fn publish_replacement_lamps(
     publish_group_matrix_changed(publisher, corr, aid);
     for scene_id in 0..SCENE_COUNT {
         publish_scene_matrix_changed(publisher, corr, aid, scene_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dali2rust_contracts::msg::{
+        Dali103ButtonSettingsReadEvent, Dali103InstanceConfiguredEvent, Dali103ManualConfigReadEvent,
+    };
+
+    use super::*;
+
+    fn configured(instance_type: Option<u8>) -> BusEventPayload {
+        Dali103InstanceConfiguredEvent {
+            registry_adapter_id: 0,
+            short_address: 5,
+            instance_number: 0,
+            event_scheme: Some(2),
+            event_filter: None,
+            event_priority: None,
+            instance_groups: [None; 3],
+            timers: [None; 4],
+            feedback_opcode_map: None,
+            feedback_capability: None,
+            feedback_colour_capability: None,
+            feedback_timing: None,
+            feedback_active_brightness: None,
+            feedback_active_colour: None,
+            feedback_inactive_brightness: None,
+            feedback_inactive_colour: None,
+            instance_status: None,
+            resolution: None,
+            instance_status_written: false,
+            instance_type,
+        }
+        .into()
+    }
+
+    fn manual(written: u8) -> BusEventPayload {
+        let (part_103, part_3xx, feature) = (Some(1), None, None);
+        let address = (0, 5, None);
+        let (registry_adapter_id, short_address, instance_number) = address;
+        Dali103ManualConfigReadEvent { registry_adapter_id, short_address, instance_number, part_103, part_3xx, feature, written }
+            .into()
+    }
+
+    fn settings(written_here: bool) -> BusEventPayload {
+        Dali103ButtonSettingsReadEvent {
+            registry_adapter_id: 0,
+            short_address: 5,
+            generation: 1,
+            checksum: 2,
+            chunk_count: 0,
+            written_here,
+        }
+        .into()
+    }
+
+    #[test]
+    fn what_a_scan_or_a_read_reports_is_observed_and_what_was_written_for_a_user_is_not() {
+        for observed in [configured(Some(1)), manual(0), settings(false)] {
+            assert!(only_observes(&observed), "{observed:?}");
+        }
+        for written in [configured(None), manual(1), settings(true)] {
+            assert!(!only_observes(&written), "{written:?}");
+        }
     }
 }

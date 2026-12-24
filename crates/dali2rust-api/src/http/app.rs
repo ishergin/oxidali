@@ -792,6 +792,35 @@ impl AppBuilder {
     }
 }
 
+const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
+    RouteKey::PhysicalDevicePatch,
+    RouteKey::PhysicalDeviceDelete,
+    RouteKey::GroupPatch,
+    RouteKey::GroupMembershipMatrixPatch,
+    RouteKey::GroupMembershipMatrixPut,
+    RouteKey::VirtualLampPatch,
+    RouteKey::VirtualLampBindingPut,
+    RouteKey::VirtualLampBindingDelete,
+    RouteKey::VirtualLampDelete,
+    RouteKey::ScenePatch,
+    RouteKey::SceneMatrixPatch,
+    RouteKey::SceneMatrixPut,
+    RouteKey::HclScheduleCreate,
+    RouteKey::HclSchedulePatch,
+    RouteKey::HclScheduleDelete,
+    RouteKey::SettingsPollerPatch,
+    RouteKey::PoliciesPatch,
+    RouteKey::ConfigSlicePut,
+    RouteKey::SettingsHomeAssistantPatch,
+    RouteKey::InputDeviceKeyPut,
+    RouteKey::InputDeviceKeyDelete,
+    RouteKey::InputDevicePatch,
+    RouteKey::InputDeviceDelete,
+    RouteKey::InputDeviceInstancePatch,
+    RouteKey::RulesPut,
+    RouteKey::RulesRulePatch,
+];
+
 const RAW_BODY_ROUTES: &[RouteKey] = &[RouteKey::ConfigSlicePut, RouteKey::ButtonFirmwarePartPut];
 
 fn route_spec(
@@ -801,6 +830,11 @@ fn route_spec(
     handler: Box<dyn ApiHandler>,
 ) -> RouteSpec {
     let spec = RouteSpec::new(method, path, handler);
+    let spec = match key {
+        RouteKey::TimeSet => spec.writing_the_pair_when_naming("timezone"),
+        key if PAIR_CONFIG_ROUTES.contains(&key) => spec.writing_the_pair(),
+        _ => spec,
+    };
     if RAW_BODY_ROUTES.contains(&key) {
         spec.raw_body()
     } else {
@@ -911,6 +945,125 @@ mod route_table_tests {
         let fine = nested_json(dali2rust_views::json_depth::MAX_JSON_DEPTH);
         let response = router.dispatch("PUT", "/api/v1/rules", &fine);
         assert_eq!(response.status, 204);
+    }
+}
+
+#[cfg(test)]
+mod pair_gate_tests {
+    use self::Written::{ByTheWireOrTheCluster, OwnOrNothing, ThePairs, ThePairsWithTimezone};
+    use super::RouteKey as K;
+    use super::*;
+    use dali2rust_platform::slice_store::SliceKey;
+    use dali2rust_views::http::types::HttpResponse;
+    use std::collections::HashSet;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Written {
+        ThePairs(&'static [SliceKey]),
+        ThePairsWithTimezone(SliceKey),
+        ByTheWireOrTheCluster,
+        OwnOrNothing(&'static [SliceKey]),
+    }
+
+    const DEVICES: SliceKey = SliceKey::PhysicalDeviceBank { adapter_id: 0, bank: 0 };
+    const LAMPS: SliceKey = SliceKey::VirtualLamps { adapter_id: 0 };
+    const GROUPS: SliceKey = SliceKey::Groups { adapter_id: 0 };
+    const SCENE: SliceKey = SliceKey::Scene { adapter_id: 0, scene_id: 0 };
+    const INPUTS: SliceKey = SliceKey::InputDevices { bank: 0 };
+
+    fn written_by(key: RouteKey) -> Written {
+        match key {
+            K::PhysicalDevicePatch | K::PhysicalDeviceDelete => ThePairs(&[DEVICES]),
+            K::GroupPatch | K::GroupMembershipMatrixPatch | K::GroupMembershipMatrixPut => ThePairs(&[GROUPS]),
+            K::VirtualLampPatch | K::VirtualLampBindingPut | K::VirtualLampBindingDelete | K::VirtualLampDelete => {
+                ThePairs(&[LAMPS])
+            }
+            K::ScenePatch | K::SceneMatrixPatch | K::SceneMatrixPut => ThePairs(&[SCENE]),
+            K::HclScheduleCreate | K::HclSchedulePatch | K::HclScheduleDelete => ThePairs(&[SliceKey::HclSchedules]),
+            K::SettingsPollerPatch => ThePairs(&[SliceKey::PollerSettings]),
+            K::PoliciesPatch => ThePairs(&[SliceKey::Policies]),
+            K::ConfigSlicePut => ThePairs(&[DEVICES, LAMPS, GROUPS, SCENE, INPUTS]),
+            K::SettingsHomeAssistantPatch => ThePairs(&[SliceKey::HomeAssistantSettings]),
+            K::InputDeviceKeyPut | K::InputDeviceKeyDelete => ThePairs(&[SliceKey::KeyActions]),
+            K::InputDevicePatch | K::InputDeviceDelete | K::InputDeviceInstancePatch => ThePairs(&[INPUTS]),
+            K::RulesPut | K::RulesRulePatch => ThePairs(&[SliceKey::Rules { bank: 0 }]),
+            K::TimeSet => ThePairsWithTimezone(SliceKey::ControllerSettings),
+            K::AdapterPatch => OwnOrNothing(&[SliceKey::Adapters]),
+            K::SettingsDisplayPatch => OwnOrNothing(&[SliceKey::DisplaySettings]),
+            K::SettingsDaliPatch => OwnOrNothing(&[SliceKey::DaliSettings]),
+            K::SettingsRedundancyPatch => OwnOrNothing(&[SliceKey::RedundancySettings]),
+            K::RedundancySwitchover | K::RedundancyConfigChanged | K::OperationCancel | K::FirmwareUpdates
+            | K::RulesParse | K::ButtonFirmwarePartPut | K::ButtonFirmwarePackagePost
+            | K::ButtonFirmwarePackageDelete | K::HclOverrideDelete => OwnOrNothing(&[]),
+            _ => ByTheWireOrTheCluster,
+        }
+    }
+
+    struct Pulls;
+
+    impl dali2rust_views::http::role::ControllerRolePort for Pulls {
+        fn is_active(&self) -> bool {
+            false
+        }
+
+        fn takes_configuration_from_its_peer(&self) -> bool {
+            true
+        }
+    }
+
+    struct Reached;
+
+    impl ApiHandler for Reached {
+        fn handle_request(&self, _: &str, _: &str, _: &[u8], _: &HashMap<String, String>) -> HttpResponse {
+            HttpResponse::no_content()
+        }
+    }
+
+    fn status(key: RouteKey, method: HttpMethod, path: &'static str, body: &[u8]) -> u16 {
+        let mut router = Router::new().with_role_port(Arc::new(Pulls));
+        router.register(route_spec(key, method, path, Box::new(Reached))).expect("registers");
+        router.dispatch(method.as_str(), &path.replace(['{', '}'], ""), body).status
+    }
+
+    fn check(key: RouteKey, method: HttpMethod, path: &'static str, transferred: &HashSet<SliceKey>) {
+        let of_the_pair = |slices: &[SliceKey]| slices.iter().all(|slice| transferred.contains(slice));
+        let bare = status(key, method, path, br#"{"unix_ms":1}"#);
+        match written_by(key) {
+            Written::ThePairs(slices) => {
+                assert!(of_the_pair(slices), "{key:?} writes a slice that never transfers");
+                assert_eq!(bare, 409, "{key:?} writes what the next copy overwrites");
+            }
+            Written::ThePairsWithTimezone(slice) => {
+                assert!(of_the_pair(&[slice]));
+                assert_eq!((bare, status(key, method, path, br#"{"timezone":"EST5"}"#)), (204, 409), "{key:?}");
+            }
+            Written::OwnOrNothing(slices) => {
+                assert!(slices.iter().all(|slice| !transferred.contains(slice)), "{key:?} writes a slice that transfers");
+                assert_eq!(bare, 204, "{key:?} is this unit's own");
+            }
+            Written::ByTheWireOrTheCluster => assert_eq!(bare, 204, "{key:?} is refused by its own worker"),
+        }
+    }
+
+    #[test]
+    fn a_passive_controller_refuses_exactly_the_routes_that_write_a_slice_its_peer_overwrites() {
+        let transferred: HashSet<SliceKey> = dali2rust_registry_runtime::transferable_slices(1).into_iter().collect();
+        let mut gated = 0;
+        for (key, method, path) in ROUTE_TABLE.iter().filter(|(_, method, _)| *method != HttpMethod::Get) {
+            check(*key, *method, path, &transferred);
+            gated += usize::from(matches!(written_by(*key), Written::ThePairs(_)));
+        }
+        assert_eq!(gated, PAIR_CONFIG_ROUTES.len());
+    }
+
+    #[test]
+    fn the_routes_left_to_their_own_worker_are_the_wires_and_the_clusters() {
+        let left = ROUTE_TABLE.iter().filter(|(_, method, _)| *method != HttpMethod::Get);
+        for (_, _, path) in left.filter(|(key, _, _)| written_by(*key) == Written::ByTheWireOrTheCluster) {
+            let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates"];
+            let other = ["/api/v1/cluster", "/api/v1/settings/home-assistant/", "/api/v1/rules/"];
+            assert!(of_the_wire.iter().chain(&other).any(|prefix| path.starts_with(prefix)), "{path} needs a class");
+        }
     }
 }
 

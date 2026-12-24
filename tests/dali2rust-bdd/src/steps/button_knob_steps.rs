@@ -14,7 +14,7 @@ const DTR0_AT_THE_POSITION: (u32, u8) = (0xC1_3009, 24);
 const SET_BEFORE: usize = 1;
 const LAST_FRAMES: usize = 24;
 
-// KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-137
+// KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-137 RED-070
 #[when(regex = r"^a person turns the knob of button (\d+) by (\d+) detents (clockwise|counter-clockwise)( while pushing it)? within (\d+) ms$")]
 async fn person_turns(world: &mut DaliWorld, address: u8, detents: usize, way: String, pushed: String, duration: u64) {
     wire(world).rig.take_button_frames();
@@ -42,7 +42,7 @@ fn hold(world: &DaliWorld, address: u8, contacts: u8, duration: u64) {
     pass(world, duration);
 }
 
-// KEYPAD-126 KEYPAD-127 KEYPAD-128
+// KEYPAD-126 KEYPAD-127 KEYPAD-128 RED-070 RED-071 RED-072 RED-075 RED-076 RED-077 RED-079 RED-081 RED-082 RED-083 RED-088 RED-090
 #[then(regex = r"^lamps (\d+) and (\d+) on this bus reach level (\d+)$")]
 async fn lamps_reach(world: &mut DaliWorld, one: u8, two: u8, level: u8) {
     for lamp in [one, two] {

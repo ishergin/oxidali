@@ -7,6 +7,10 @@ pub(crate) fn bank_bit(short_address: u8) -> u16 {
         .unwrap_or(0)
 }
 
+pub(crate) fn bank_key(adapter_id: u8, short_address: u8) -> SliceKey {
+    SliceKey::PhysicalDeviceBank { adapter_id, bank: short_address / SliceKey::DEVICES_PER_BANK }
+}
+
 pub(crate) fn short_bit(short_address: u8) -> u64 {
     1u64.checked_shl(u32::from(short_address)).unwrap_or(0)
 }

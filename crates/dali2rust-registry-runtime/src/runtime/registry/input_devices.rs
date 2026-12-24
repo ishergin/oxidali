@@ -10,6 +10,7 @@ use dali2rust_domain::registry::HaInputInstanceView;
 use dali2rust_platform::slice_store::SliceKey;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
+use super::device_references::Device;
 use super::store::Inner;
 
 pub(crate) const MAX_INPUT_DEVICES: usize = 32;
@@ -509,7 +510,8 @@ impl RegistryStore {
         let key = (progress.registry_adapter_id, progress.short_address);
         let held = self.input_devices_held();
         let mut g = self.write_inner();
-        let born = !held && !g.input_devices.contains_key(&key);
+        let created = !g.input_devices.contains_key(&key);
+        let born = !held && created;
         let Some(record) = admit_input_device(&mut g.input_devices, key, progress.presence_unproven)
         else {
             return false;
@@ -520,8 +522,12 @@ impl RegistryStore {
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
+        if created {
+            self.note_a_moved_record(SliceKey::InputDevices { bank: 0 }, Device::input(key));
+        }
         self.dirty.mark_input_devices_dirty();
         if placed {
+            self.dirty.edits.add(SliceKey::ClusterPlacement);
             self.dirty.mark_cluster_placement_dirty();
         }
         self.announce_button_presence(key);
@@ -1269,6 +1275,9 @@ mod persistence_tests {
     use super::*;
     use dali2rust_platform::slice_store::SliceStore;
     use crate::test_support::{scan_input_device, ProbeStore};
+    use dali2rust_contracts::msg::{
+        ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand,
+    };
     use crate::runtime::registry::persistence_slices::{
         decode_versioned_slice, encode_persistence_blob, PersistenceEnvelope,
         INPUT_DEVICES_SLICE_VERSION,
@@ -1305,6 +1314,18 @@ mod persistence_tests {
         (0..SliceKey::INPUT_DEVICE_BANKS)
             .map(|bank| persistable_snapshot_bank(&inner, bank).devices.len())
             .collect()
+    }
+
+    #[test]
+    fn a_placement_a_new_device_was_given_goes_over_with_the_device() {
+        for on in [true, false] {
+            let store = RegistryStore::with_adapter_count(1);
+            let body = ClusterPlacementUpdateCommand { adapter_id: 0, entity: Entity::NewEntities, setting: Setting::HaDevice, on };
+            assert!(store.apply_cluster_placement(&body).is_ok());
+            scan_input_device(&store, 5);
+            assert_eq!(store.dirty.edits.holds(SliceKey::ClusterPlacement), on);
+            assert!(store.dirty.edits.holds(SliceKey::InputDevices { bank: 0 }));
+        }
     }
 
     #[test]

@@ -10,6 +10,7 @@ import { CounterRows, type Flat, useDeltas } from '../counters'
 import { uptime } from '../format'
 import { useLive, usePoll, useSnapshotFrames } from '../hooks'
 import { isFault } from './diagnostics-view'
+import { replicationCounters } from './redundancy-view'
 
 const DIAG_POLL_MS = 2000
 
@@ -182,11 +183,16 @@ function RedundancyCards() {
       </Card>
       <Card title="Redundancy · replication" action={stale}>
         <div class="attr">
+          <span class="k">Peer address</span>
+          <span class="v">{pair.peer_url_set ? 'set' : 'not set'}</span>
+          <span class="delta" />
+        </div>
+        <div class="attr">
           <span class="k">Peer firmware</span>
           <span class="v mono">{pair.peer_version ?? '—'}</span>
           <span class="delta" />
         </div>
-        <CounterRows block={pair.replication} path="replication" deltas={shown} isFault={isFault} />
+        <CounterRows block={replicationCounters(pair.replication)} path="replication" deltas={shown} isFault={isFault} />
       </Card>
     </>
   )

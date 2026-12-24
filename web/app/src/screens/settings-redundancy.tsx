@@ -5,7 +5,7 @@ import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
 import { SettingsActions, useFieldSettings } from './field-settings'
-import { askedWhom, takeoverWarning } from './redundancy-view'
+import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
   const { shown: s, edit, actions } = useFieldSettings(
@@ -58,6 +58,7 @@ export function SettingsRedundancy() {
       </Card>
 
       {state && <TakeoverWarning state={state} />}
+      {state && <UnsettledChanges state={state} />}
 
       <Card title="Detection">
         <FieldRow
@@ -128,7 +129,7 @@ export function SettingsRedundancy() {
         </FieldRow>
         <FieldRow
           label="Direction"
-          hint="Only a passive unit pulls, and it never pushes. The active controller is the source, so a takeover cannot overwrite the peer with a copy of itself."
+          hint="A passive unit pulls from the active one. What a standby changed while it drove the bus goes the other way: the returned primary takes it, unless it has changed the same settings itself."
         >
           <span class="hint">Passive pulls from the active one.</span>
         </FieldRow>
@@ -146,6 +147,31 @@ function TakeoverWarning({ state }: { state: Pair }) {
     <div class="warnbar">
       <b>The standby will not take over.</b> {warning}
     </div>
+  )
+}
+
+function UnsettledChanges({ state }: { state: Pair }) {
+  const pending = pendingText(state.replication)
+  const refused = refusedText(state.replication)
+  const conflict = conflictText(state.replication)
+  return (
+    <>
+      {pending && (
+        <div class="warnbar">
+          <b>Not on the other controller yet.</b> {pending}
+        </div>
+      )}
+      {refused && (
+        <div class="warnbar">
+          <b>Changes of the other controller are waiting.</b> {refused}
+        </div>
+      )}
+      {conflict && (
+        <div class="warnbar">
+          <b>A change was not kept.</b> {conflict}
+        </div>
+      )}
+    </>
   )
 }
 

@@ -10,6 +10,7 @@ import {
   opStatusLabel,
   opSummary,
   PREEMPTED_DETAIL,
+  refusalText,
   startFailureToast,
 } from './format'
 import { runWithRetries, type RetryPorts } from './op-retry'
@@ -51,8 +52,7 @@ export function notify(title: string, status: 'info' | 'succeeded' | 'failed' = 
 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
-    const msg = e.message && e.message !== e.code ? ` — ${e.message}` : ''
-    return `${e.status} ${e.code}${msg}`
+    return refusalText(e.status, e.code, e.message)
   }
   return e instanceof Error ? e.message : String(e)
 }

@@ -6,9 +6,10 @@ use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
 };
 use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
+use dali2rust_views::http::redundancy_state::RefusedSliceDto;
 use dali2rust_redundancy_runtime::{
-    run_pass, PassOutcome, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps,
-    ReplicationLedger, ReplicationSink, SliceDigest, REFUSAL_STRIKES, REFUSED_RETRY_PASSES,
+    run_pass, PassOutcome, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger,
+    ReplicationSink, SliceDigest, REFUSAL_STRIKES, REFUSED_RETRY_PASSES,
 };
 
 struct FakeSettings {
@@ -105,6 +106,12 @@ impl ReplicationSink for FakeSink {
     fn discard_staged(&self) {
         self.written.lock().unwrap().clear();
     }
+
+    fn refused(&self) -> Vec<RefusedSliceDto> {
+        Vec::new()
+    }
+
+    fn keep_refused_among(&self, _offered: &[SliceDigest]) {}
 }
 
 struct Rig {

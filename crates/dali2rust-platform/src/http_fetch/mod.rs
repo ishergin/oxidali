@@ -184,15 +184,38 @@ fn read_capped(stream: &mut TcpStream, clock: &Deadline) -> Result<Vec<u8>, Fetc
 
 #[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+    let mut crc = Crc32::default();
+    crc.update(bytes);
+    crc.value()
+}
+
+const CRC32_START: u32 = 0xFFFF_FFFF;
+const CRC32_POLYNOMIAL: u32 = 0xEDB8_8320;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Crc32(u32);
+
+impl Default for Crc32 {
+    fn default() -> Self {
+        Self(CRC32_START)
+    }
+}
+
+impl Crc32 {
+    pub fn update(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 ^= u32::from(*byte);
+            for _ in 0..8 {
+                let mask = (self.0 & 1).wrapping_neg();
+                self.0 = (self.0 >> 1) ^ (CRC32_POLYNOMIAL & mask);
+            }
         }
     }
-    !crc
+
+    #[must_use]
+    pub fn value(self) -> u32 {
+        !self.0
+    }
 }
 
 #[cfg(test)]

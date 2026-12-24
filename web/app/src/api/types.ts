@@ -778,11 +778,36 @@ export type RedundancyReplication = {
   wakes_sent: number
   wakes_failed: number
   wakes_received: number
+  pending: string[]
+  not_taken: RedundancyNotTaken | null
+  conflicts: number
+  conflict_slices: string[]
+  refused: RedundancyRefusedSlice[]
 }
+
+export interface RedundancyRefusedSlice extends SliceVersion {
+  slice: string
+  why: RedundancyRefusalReason
+}
+
+export type RedundancyRefusalReason = 'unreadable' | 'device_unknown' | 'device_in_use' | 'unknown'
+
+export type RedundancyNotTaken =
+  | 'waiting'
+  | 'leading'
+  | 'not_paired'
+  | 'peer_unreachable'
+  | 'peer_redundancy_disabled'
+  | 'peer_without_peer_url'
+  | 'peer_too_old'
+  | 'peer_cannot_read'
+  | 'peer_device_unknown'
+  | 'peer_device_in_use'
 
 export interface RedundancyState {
   now_ms: number
   enabled: boolean
+  peer_url_set: boolean
   role: 'primary' | 'standby'
   active: boolean
   answering: boolean
@@ -819,6 +844,13 @@ export interface Policies {
 export interface ConfigSliceRow {
   name: string
   bytes: number | null
+  crc32: number
+  base?: SliceVersion[]
+  observed_over?: SliceVersion[]
+}
+
+export interface SliceVersion {
+  bytes: number
   crc32: number
 }
 

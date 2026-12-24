@@ -37,11 +37,20 @@ pub struct RouteSpec {
     pub path: &'static str,
     pub handler: Box<dyn ApiHandler>,
     pub body: RequestBody,
+    pub writes: Writes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writes {
+    ThisController,
+    ThePair,
+    ThePairWhenNaming(&'static str),
 }
 
 struct Route {
     handler: Box<dyn ApiHandler>,
     body: RequestBody,
+    writes: Writes,
 }
 
 impl RouteSpec {
@@ -51,7 +60,18 @@ impl RouteSpec {
             path,
             handler,
             body: RequestBody::Json,
+            writes: Writes::ThisController,
         }
+    }
+
+    pub fn writing_the_pair(mut self) -> Self {
+        self.writes = Writes::ThePair;
+        self
+    }
+
+    pub fn writing_the_pair_when_naming(mut self, field: &'static str) -> Self {
+        self.writes = Writes::ThePairWhenNaming(field);
+        self
     }
 
     pub fn raw_body(mut self) -> Self {
@@ -130,6 +150,15 @@ impl Router {
         response
     }
 
+    fn would_be_overwritten(&self, writes: Writes, body: &[u8]) -> bool {
+        let shared = match writes {
+            Writes::ThisController => false,
+            Writes::ThePair => true,
+            Writes::ThePairWhenNaming(field) => names(body, field),
+        };
+        shared && self.role.as_ref().is_some_and(|role| role.takes_configuration_from_its_peer())
+    }
+
     fn router_for(&mut self, method: HttpMethod) -> &mut matchit::Router<Route> {
         self.routers.entry(method).or_default()
     }
@@ -139,6 +168,7 @@ impl Router {
         let route = Route {
             handler: spec.handler,
             body: spec.body,
+            writes: spec.writes,
         };
         router
             .insert(spec.path, route)
@@ -162,6 +192,9 @@ impl Router {
                             .iter()
                             .map(|(k, v)| (k.to_string(), percent_decode_path(v))),
                     );
+                    if self.would_be_overwritten(m.value.writes, body) {
+                        return self.stamped(crate::http::handlers::common::standby_refusal());
+                    }
                     self.stamped(m.value.handle(method, path, body, &params))
                 }
                 Err(_) => self.stamped(HttpResponse::not_found()),
@@ -169,6 +202,11 @@ impl Router {
             None => self.stamped(HttpResponse::not_found()),
         }
     }
+}
+
+fn names(body: &[u8], field: &str) -> bool {
+    !dali2rust_views::json_depth::json_too_deep(body)
+        && crate::http::handlers::common::parse_json_body(body).is_ok_and(|value| value.get(field).is_some())
 }
 
 impl Route {
@@ -280,6 +318,46 @@ mod tests {
         fn is_active(&self) -> bool {
             false
         }
+    }
+
+    struct TakesFromItsPeer(bool);
+    impl dali2rust_views::http::role::ControllerRolePort for TakesFromItsPeer {
+        fn is_active(&self) -> bool {
+            !self.0
+        }
+
+        fn takes_configuration_from_its_peer(&self) -> bool {
+            self.0
+        }
+    }
+
+    fn status_of(role: Option<TakesFromItsPeer>, spec: RouteSpec) -> u16 {
+        let router = Router::new();
+        let mut router = match role {
+            Some(role) => router.with_role_port(std::sync::Arc::new(role)),
+            None => router,
+        };
+        router.register(spec).expect("registers");
+        router.dispatch("PATCH", "/thing", br#"{"own":1}"#).status
+    }
+
+    #[test]
+    fn a_route_that_writes_both_kinds_is_refused_only_for_the_shared_field() {
+        let naming = |field| {
+            RouteSpec::new(HttpMethod::Patch, "/thing", Box::new(OkHandler)).writing_the_pair_when_naming(field)
+        };
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), naming("own")), 409);
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), naming("shared")), 200);
+        assert_eq!(status_of(Some(TakesFromItsPeer(false)), naming("own")), 200);
+    }
+
+    #[test]
+    fn only_a_write_of_the_pairs_configuration_is_refused_and_only_where_the_peer_overwrites_it() {
+        let spec = || RouteSpec::new(HttpMethod::Patch, "/thing", Box::new(OkHandler));
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), spec().writing_the_pair()), 409);
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), spec()), 200);
+        assert_eq!(status_of(Some(TakesFromItsPeer(false)), spec().writing_the_pair()), 200);
+        assert_eq!(status_of(None, spec().writing_the_pair()), 200);
     }
 
     struct QuiescentForAMinute;

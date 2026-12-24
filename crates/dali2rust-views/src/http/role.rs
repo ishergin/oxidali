@@ -34,6 +34,10 @@ pub trait ControllerRolePort: Send + Sync {
     fn quiescent_remaining_ms(&self) -> Option<u32> {
         None
     }
+
+    fn takes_configuration_from_its_peer(&self) -> bool {
+        false
+    }
 }
 
 #[must_use]

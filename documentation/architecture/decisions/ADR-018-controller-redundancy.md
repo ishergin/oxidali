@@ -133,6 +133,23 @@ and for the length of a scan.
   trusts the manifest, not the wake. A lost wake costs at most the period. The active
   unit never waits for its peer: its replication worker sends the request, not the
   registry worker. One burst of saves wakes the peer once.
+- **What a standby changed while it led goes back to the primary, unless the primary changed it
+  too.** The primary that returns leads at once and holds the older configuration, so a plain pull
+  would undo the change an operator made during its absence. Ahead of its first own write to a
+  slice in the lead the standby persists the version that write was made on, and its manifest
+  carries that base. The primary takes a family only if its own version of every slice that
+  differs is in the base; otherwise its version stays, and the standby takes it, counts the
+  conflict and names the slice. Until one of the two happens the standby does not pull that
+  family, and says why it still waits. The base is written with the change and not with each copy
+  that lands: a base per landing costs a flash write per copy, and a digest compared with it
+  would also call a passive unit's own observations, and defaults written over a slice that did
+  not decode, changes of a user. For the same reason the registry's writer says of each slice it
+  writes whether a command or only evidence from the wire changed it: evidence is never handed
+  over, and evidence of the primary's own does not stand in the way of the standby's change. A
+  record a scan creates is a change: lamps and keys are bound to it, and a binding that arrived
+  without its device would be dropped in silence. So is one it moves to another address, or the key
+  actions of a moved button would be lost on both units. A copy whose references do not hold on the
+  primary is refused and named on both units instead; the standby keeps it until they do.
 - **What transfers** is everything that describes the installation, the broker password
   included (the maintainer's decision for a trusted LAN); what never transfers, and why, is in
   [config transfer](../../product-design/rest-api/resources/config-transfer.md).
@@ -145,7 +162,9 @@ and for the length of a scan.
 - **The role is visible** on every API response, on `/api/v1/health` and
   `/api/v1/redundancy`, on the OLED and in the web UI.
 - **A write to a standby is refused, not queued:** `409 controller_standby` with
-  `Retry-After`, distinct from the `503` that means overload. Reads and the WebSocket are
+  `Retry-After`, distinct from the `503` that means overload. That covers
+  a configuration write that needs no wire, while the unit pulls from its peer: the next pass
+  would undo it. Settings of the unit itself stay writable. Reads and the WebSocket are
   served in both roles.
 - **Planned switchover** hands the bus over by enabling the peer first and standing down
   second, in one direction only: 103 §9.9.1 leaves a passive controller no legal way to
@@ -199,8 +218,9 @@ and for the length of a scan.
   group at once when the number changes, so both units of a pair have it enabled.
 - Input-device instances are not gated by arbitration (351 §7), so panel events keep
   flowing in both roles, and the active unit acts on them with the same replicated rules.
-- Host BDD models one controller; two controllers on one wire are proved only on the
-  bench.
+- Host BDD composes two controllers on one simulated wire around a real button
+  ([failure cases](../../product-design/runtime-modules/cluster/failure-cases.md)); the timing
+  of the answer window is proved only on the bench.
 - `takeover_after_missed` trades detection time against spurious takeovers when single
   probes go unanswered on a busy bus; the default is still the maintainer's open choice
   (ISSUE-86 in [known-issues](../../product-design/known-issues.md)).

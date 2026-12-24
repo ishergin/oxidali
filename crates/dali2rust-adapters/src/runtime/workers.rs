@@ -580,8 +580,7 @@ fn replication_deps(
         fetch: Arc::new(dali2rust_platform::http_fetch::TcpHttpFetch),
         sink: Arc::new(crate::runtime::http_bridges::SliceTransferBridge::new(
             Arc::clone(store),
-            transfer.slices.clone(),
-            transfer.adapter_count,
+            transfer.clone(),
         )),
         redundancy: Arc::clone(store)
             as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
@@ -935,6 +934,7 @@ impl WorkerSpawnInputs {
         let transfer = TransferSeams {
             slices: self.registry.persistence_slices(),
             adapter_count,
+            persisted: Arc::clone(&self.persisted),
         };
         (
             PipelineInputs {

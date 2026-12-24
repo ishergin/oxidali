@@ -25,6 +25,7 @@ pub enum SliceKey {
     HaDelivered,
     Buttons,
     KeyActions,
+    PairEdits,
 }
 
 impl SliceKey {
@@ -71,6 +72,7 @@ impl SliceKey {
                 SliceKey::HaDelivered,
                 SliceKey::Buttons,
                 SliceKey::KeyActions,
+                SliceKey::PairEdits,
             ])
     }
 
@@ -112,6 +114,7 @@ impl SliceKey {
             SliceKey::HaDelivered => "ha_delivered".to_string(),
             SliceKey::Buttons => "buttons".to_string(),
             SliceKey::KeyActions => "key_actions".to_string(),
+            SliceKey::PairEdits => "pair_edits".to_string(),
             SliceKey::PhysicalDeviceBank { adapter_id, bank } => {
                 format!("a{adapter_id}/physical_devices_b{bank}")
             }
@@ -224,6 +227,7 @@ mod tests {
             | SliceKey::HaDelivered
             | SliceKey::Buttons
             | SliceKey::KeyActions
+            | SliceKey::PairEdits
             | SliceKey::PhysicalDeviceBank { .. } => keys.contains(&key),
         };
         for key in [
@@ -253,11 +257,12 @@ mod tests {
             SliceKey::HaDelivered,
             SliceKey::Buttons,
             SliceKey::KeyActions,
+            SliceKey::PairEdits,
         ] {
             assert!(witness(key), "{key:?} is not enumerated");
         }
-        assert_eq!(keys.len(), 96);
-        assert_eq!(SliceKey::every(2).count(), 96);
+        assert_eq!(keys.len(), 97);
+        assert_eq!(SliceKey::every(2).count(), 97);
         assert!(!keys.contains(&SliceKey::Scene { adapter_id: 2, scene_id: 0 }));
     }
 

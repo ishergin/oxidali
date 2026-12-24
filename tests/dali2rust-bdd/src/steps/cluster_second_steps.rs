@@ -1,36 +1,31 @@
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
-use dali2rust_adapters::http::host::{run_blocking, HostServer};
-use dali2rust_adapters::{build_http_test_stack, DaliRuntimeConfig, HttpTestPorts, PollerConfig};
+use dali2rust_adapters::{HttpTestPorts, PollerConfig};
 use dali2rust_views::ha::face::cluster_id;
-use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::cluster_tag;
 use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
 use dali2rust_platform::net::{node_name, NetworkLink};
-use dali2rust_test_support::{try_wait_until, wait_for_tcp_ready, wait_until, MockNetworkLink};
+use dali2rust_test_support::{try_wait_until, wait_until, MockNetworkLink};
 
 use crate::steps::cluster_steps::{hardware_address, ipv4, rig, ClusterRig};
 use crate::steps::polling::fetch_json;
-use crate::{DaliWorld, StackKeepAlive};
+use crate::served_stack::ServedStack;
+use crate::DaliWorld;
 
 const SECOND_BOOT_EPOCH: u32 = 0x0C1A_0003;
-const SERVER_READY: Duration = Duration::from_secs(2);
 const SECOND_DEADLINE: Duration = Duration::from_secs(4);
 const FACE_DEADLINE: Duration = Duration::from_secs(12);
 
+#[derive(Debug)]
 pub(crate) struct SecondController {
     port: u16,
     address: [u8; 4],
-    stop: Arc<AtomicBool>,
-    server: Option<JoinHandle<()>>,
     mqtt: Arc<MockMqttClient>,
-    stack: Option<StackKeepAlive>,
+    _stack: ServedStack,
 }
 
 impl SecondController {
@@ -51,39 +46,13 @@ impl SecondController {
     fn launch(rig: &ClusterRig, mac: [u8; 6], address: [u8; 4]) -> Self {
         let (mqtt, ports) = Self::ports(rig, mac, address);
         let transport = Arc::new(Mutex::new(MockDaliTransport::new()));
-        let config = (BusConfig::default(), DaliRuntimeConfig::default());
-        let (router, ws_hub, runtime) =
-            build_http_test_stack("0.1.0-test", transport, config.0, config.1, None, crate::WEB_TEST_ASSETS, ports);
-        let server = HostServer::bind("127.0.0.1:0").expect("bind the second controller's server");
-        let (port, stop) = (server.port(), Arc::new(AtomicBool::new(false)));
-        let stopping = Arc::clone(&stop);
-        let router = Arc::new(router);
-        let thread = thread::spawn(move || {
-            let _ = run_blocking(&server, router, ws_hub, &stopping);
-        });
-        wait_for_tcp_ready(port, SERVER_READY);
-        Self { port, address, stop, server: Some(thread), mqtt, stack: Some(StackKeepAlive::new(runtime)) }
+        let stack = ServedStack::launch(None, transport, None, ports);
+        Self { port: stack.port(), address, mqtt, _stack: stack }
     }
 
     fn send_ok(&self, method: &str, path: &str, body: &str) {
         let response = DaliWorld::send_http_request_raw(self.port, method, path, Some(body.as_bytes()), "application/json");
         assert_eq!(response.status, 200, "{method} {path} on the second controller: {}", String::from_utf8_lossy(&response.body));
-    }
-}
-
-impl std::fmt::Debug for SecondController {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SecondController").field("port", &self.port).finish_non_exhaustive()
-    }
-}
-
-impl Drop for SecondController {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some(server) = self.server.take() {
-            let _ = server.join();
-        }
-        self.stack = None;
     }
 }
 

@@ -55,6 +55,7 @@ pub(crate) fn evict_stale<K, V: Staged>(
 macro_rules! global_dirty_flag {
     ($mark:ident, $take:ident, $field:ident, $withheld:path) => {
         pub fn $mark(&self) {
+            self.edits.note(withheld::global_key($withheld));
             self.$field.store(true, Ordering::Release);
         }
 
@@ -90,6 +91,7 @@ pub(crate) struct DirtyFlags {
     pub home_assistant_settings: AtomicBool,
     pub input_devices: AtomicBool,
     pub(crate) withheld: WithheldSlices,
+    pub(crate) edits: super::edit_marks::EditMarks,
 }
 
 impl DirtyFlags {
@@ -122,6 +124,7 @@ impl DirtyFlags {
             home_assistant_settings: AtomicBool::new(false),
             input_devices: AtomicBool::new(false),
             withheld: WithheldSlices::default(),
+            edits: super::edit_marks::EditMarks::default(),
         }
     }
 
@@ -231,7 +234,17 @@ impl DirtyFlags {
         groups.into_iter().chain(lamps).chain(held_scenes)
     }
 
+    pub(crate) fn settle_edits(&self, adapter_count: u8) {
+        if self.edits.is_empty() {
+            return;
+        }
+        let held_back = self.held_back(adapter_count);
+        let waits = |key: &SliceKey| *key == SliceKey::HclSchedules && self.hcl_switches_waiting();
+        self.edits.keep(|key| self.unflushed(key) || held_back.contains(&key) || waits(&key));
+    }
+
     pub fn mark_scene_dirty(&self, adapter_id: u8, scene_id: u8) {
+        self.edits.note(SliceKey::Scene { adapter_id, scene_id });
         if let Some(mask) = self.scenes.get(adapter_id as usize) {
             mask.fetch_or(1u16 << scene_id, Ordering::Release);
         }
@@ -244,6 +257,11 @@ impl DirtyFlags {
             .map_or(0, |mask| mask.fetch_and(withheld, Ordering::AcqRel) & !withheld)
     }
 
+    pub fn mark_adapters_dirty(&self) {
+        self.edits.note(SliceKey::Adapters);
+        self.adapters.store(true, Ordering::Release);
+    }
+
     global_dirty_flag!(
         mark_hcl_schedules_dirty,
         take_hcl_schedules_dirty,
@@ -252,6 +270,7 @@ impl DirtyFlags {
     );
 
     pub fn note_hcl_switch(&self) -> bool {
+        self.edits.note(SliceKey::HclSchedules);
         let mut since = self.hcl_switches_since();
         let waiting = since.is_some();
         since.get_or_insert_with(Instant::now);
@@ -260,6 +279,10 @@ impl DirtyFlags {
 
     pub fn hcl_switches_due(&self, interval: Duration) -> bool {
         self.hcl_switches_since().is_some_and(|since| since.elapsed() >= interval)
+    }
+
+    pub fn hcl_switches_waiting(&self) -> bool {
+        self.hcl_switches_since().is_some()
     }
 
     pub fn take_hcl_switches_waiting(&self) -> bool {
@@ -347,6 +370,7 @@ impl DirtyFlags {
     );
 
     pub fn mark_groups_dirty(&self, adapter_id: u8) {
+        self.edits.note(SliceKey::Groups { adapter_id });
         self.groups.fetch_or(1u32 << adapter_id, Ordering::Release);
     }
 
@@ -356,6 +380,7 @@ impl DirtyFlags {
         };
         let bank = short_address / dali2rust_platform::slice_store::SliceKey::DEVICES_PER_BANK;
         if bank < dali2rust_platform::slice_store::SliceKey::PHYSICAL_DEVICE_BANKS {
+            self.edits.note(SliceKey::PhysicalDeviceBank { adapter_id, bank });
             mask.fetch_or(1u16 << bank, Ordering::Release);
         }
     }
@@ -366,12 +391,16 @@ impl DirtyFlags {
     }
 
     pub fn mark_physical_device_banks_dirty(&self, adapter_id: u8, banks: u16) {
+        (0..SliceKey::PHYSICAL_DEVICE_BANKS)
+            .filter(|bank| banks & (1 << bank) != 0)
+            .for_each(|bank| self.edits.note(SliceKey::PhysicalDeviceBank { adapter_id, bank }));
         if let Some(mask) = self.physical_device_banks.get(adapter_id as usize) {
             mask.fetch_or(banks, Ordering::Release);
         }
     }
 
     pub fn mark_virtual_lamps_dirty(&self, adapter_id: u8) {
+        self.edits.note(SliceKey::VirtualLamps { adapter_id });
         self.virtual_lamps
             .fetch_or(1u32 << adapter_id, Ordering::Release);
     }
@@ -558,6 +587,8 @@ pub struct RegistryStore {
     pub(crate) persist_counters: PersistenceCounters,
     pub(crate) flush_buf: std::sync::Mutex<Vec<u8>>,
     pub(crate) import_stage: super::import_stage::ImportStage,
+    pub(crate) refused_copies: super::import_stage::RefusedCopies,
+    pub(crate) own_writes: super::own_writes::OwnWrites,
     pub(crate) announcements: super::replaced_slices::PendingAnnouncements,
     pub(crate) bus_unit_sink: std::sync::OnceLock<std::sync::Arc<AnswerInputs>>,
 }
@@ -707,6 +738,8 @@ impl RegistryStore {
                 super::persistence_stream::FLUSH_CHUNK_BYTES,
             )),
             import_stage: super::import_stage::ImportStage::default(),
+            refused_copies: super::import_stage::RefusedCopies::default(),
+            own_writes: super::own_writes::OwnWrites::default(),
             announcements: super::replaced_slices::PendingAnnouncements::default(),
             bus_unit_sink: std::sync::OnceLock::new(),
         }

@@ -216,7 +216,7 @@ pub fn standby_refusal_headers() -> &'static [(&'static str, &'static str)] {
     STANDBY_RETRY_AFTER
 }
 
-fn standby_refusal() -> HttpResponse {
+pub(crate) fn standby_refusal() -> HttpResponse {
     let mut response = json_err(409, "controller_standby");
     response.extra_headers = STANDBY_RETRY_AFTER;
     response
