@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
-    OperationType, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
+    fnv1a32, OperationType, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
     MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES,
 };
-use dali2rust_rules_model::{NameResolver, RuleCompiler};
+use dali2rust_rules_model::{CompileError, NameResolver, RuleCompiler};
 use serde_json::{json, Value};
 
 use crate::http::handler::ApiHandler;
@@ -14,15 +14,6 @@ use crate::http::handlers::common::{
 };
 use dali2rust_views::http::rules_state::{RuleRuntimeView, RulesHttpState};
 use dali2rust_views::http::types::HttpResponse;
-
-fn fnv1a32(bytes: &[u8]) -> u32 {
-    let mut hash: u32 = 0x811C_9DC5;
-    for byte in bytes {
-        hash ^= u32::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0193);
-    }
-    hash
-}
 
 pub enum RulesAction {
     Get,
@@ -140,16 +131,7 @@ impl RulesHandler {
                         .unwrap_or_default(),
                 )
             }
-            Err(error) => HttpResponse::json(
-                400,
-                serde_json::to_vec(&json!({
-                    "error": "parse_error",
-                    "line": error.line,
-                    "column": error.column,
-                    "message": error.message,
-                }))
-                .unwrap_or_default(),
-            ),
+            Err(error) => parse_error(&error),
         }
     }
 
@@ -168,16 +150,7 @@ impl RulesHandler {
             return json_err(413, "rule_document_too_large");
         }
         if let Err(error) = self.shared.compiler.compile(source, self.shared.resolver.as_ref()) {
-            return HttpResponse::json(
-                400,
-                serde_json::to_vec(&json!({
-                    "error": "parse_error",
-                    "line": error.line,
-                    "column": error.column,
-                    "message": error.message,
-                }))
-                .unwrap_or_default(),
-            );
+            return parse_error(&error);
         }
         if base_revision != u64::from(self.shared.state.revision()) {
             return json_err(409, "rule_set_conflict");
@@ -323,6 +296,16 @@ fn runtime_json(row: Option<&RuleRuntimeView>) -> Value {
             "last_error": null,
         }),
     }
+}
+
+fn parse_error(error: &CompileError) -> HttpResponse {
+    let body = json!({
+        "error": "parse_error",
+        "line": error.line,
+        "column": error.column,
+        "message": error.message,
+    });
+    HttpResponse::json(400, serde_json::to_vec(&body).unwrap_or_default())
 }
 
 fn source_of(body: &[u8]) -> Result<String, HttpResponse> {

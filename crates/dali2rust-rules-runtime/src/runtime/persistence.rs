@@ -1,3 +1,4 @@
+pub use dali2rust_contracts::msg::fnv1a32;
 use dali2rust_contracts::msg::MAX_RULES_SOURCE_BYTES;
 use dali2rust_platform::slice_store::SliceKey;
 use dali2rust_rules_model::RuleSet;
@@ -9,16 +10,6 @@ pub const RULES_BANK_BYTES: usize = 4080;
 pub const RULES_TEXT_BANKS: u8 = 3;
 
 pub const RULES_MANIFEST_KEY: SliceKey = SliceKey::Rules { bank: RULES_TEXT_BANKS };
-
-#[must_use]
-pub fn fnv1a32(bytes: &[u8]) -> u32 {
-    let mut hash: u32 = 0x811C_9DC5;
-    for byte in bytes {
-        hash ^= u32::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0193);
-    }
-    hash
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleManifestEntry {
@@ -115,6 +106,13 @@ pub fn reassemble(manifest: &RulesManifest, banks: &[Option<Vec<u8>>]) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hash_of_a_stored_source_is_fnv_1a() {
+        for (bytes, hash) in [("", 0x811C_9DC5), ("a", 0xE40C_292C), ("foobar", 0xBF9C_F968)] {
+            assert_eq!(fnv1a32(bytes.as_bytes()), hash, "{bytes:?}");
+        }
+    }
 
     #[test]
     fn a_rules_bank_is_judged_by_what_its_reader_needs() {
