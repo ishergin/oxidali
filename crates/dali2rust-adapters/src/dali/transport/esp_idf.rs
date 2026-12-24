@@ -1,6 +1,6 @@
 use core::ptr;
 use core::time::Duration;
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::Arc;
 
 use esp_idf_svc::hal::gpio::{Input, Output, PinDriver, Pull};
@@ -596,4 +596,3 @@ fn coherent_isr_tick_sample(inner: Inner) -> Option<(i64, u32)> {
     (before == after).then_some((now_us, before))
 }
 
-const RANDOM_ADDR_DIAG_MAX_SAMPLES: usize = 32;

@@ -524,8 +524,12 @@ fn scripted_exchange_outcome(
 ) -> Result<TransferOutcome, ()> {
     check_scripted_frame(g, step.expected_frame, frame)?;
     record_foreign_before(g, step);
+    let captures = (g.captures_between_last_two_tx, g.captures_before_next_tx);
     if step.outcome != ScriptedOutcome::BusBusy {
         record_forward_send(g, frame, min_idle_us);
+    }
+    if step.outcome == ScriptedOutcome::Collision {
+        (g.captures_between_last_two_tx, g.captures_before_next_tx) = captures;
     }
     report_scripted_own_frame(g, frame, step.outcome);
     scripted_transfer_outcome(g, expects_backward, step.outcome)

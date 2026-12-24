@@ -1279,6 +1279,32 @@ fn a_foreign_frame_between_the_halves_re_runs_an_extended_pair_from_its_prelude(
 }
 
 #[test]
+fn a_pair_split_inside_a_unit_is_named_a_split_and_the_unit_runs_again() {
+    const DTR0_10: u16 = 0xA310;
+    let (transport, mut controller) = scripted_controller(
+        &[
+            (None, DTR0_10),
+            (None, RESET_SHORT_0),
+            (Some(FOREIGN_QUERY), RESET_SHORT_0),
+            (None, DTR0_10),
+            (None, RESET_SHORT_0),
+            (None, RESET_SHORT_0),
+        ],
+        3,
+    );
+
+    controller
+        .unit(|c| {
+            c.send_raw(ForwardFrame(DTR0_10), false)?;
+            c.send_command(&reset_short_0())
+        })
+        .expect("the re-run lands the operand and an unbroken pair");
+
+    assert_script_consumed(&transport);
+    assert_eq!(split_pairs(&controller), 1);
+}
+
+#[test]
 fn a_pair_split_by_a_foreign_frame_on_its_last_attempt_fails() {
     let (transport, mut controller) = scripted_controller(
         &[(None, RESET_SHORT_0), (Some(FOREIGN_QUERY), RESET_SHORT_0)],

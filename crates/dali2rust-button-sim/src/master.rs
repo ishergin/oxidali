@@ -393,6 +393,10 @@ impl Master {
         self.edges.push_back((at, high));
     }
 
+    pub fn stall_sniffer_until(&mut self, at: u64) {
+        self.sniff_at = at;
+    }
+
     #[must_use]
     pub fn next(&self) -> u64 {
         let tick = self.next_tick_ns.div_ceil(NANOS);

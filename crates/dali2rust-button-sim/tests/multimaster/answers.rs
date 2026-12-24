@@ -127,3 +127,21 @@ fn a_question_that_only_waited_behind_another_masters_frame_is_asked_once() {
         assert_eq!(rig.frames(), [TAKEN, NOBODY], "{} us after the other master began", step * STEP_US);
     }
 }
+
+#[test]
+fn a_frame_read_late_that_came_before_our_question_does_not_repeat_it() {
+    const NOBODY: Meant = (0x5190, 16);
+    const TAKEN: Meant = (0xA3FF, 16);
+    for held_ms in 40..70 {
+        let mut rig = Rig::default();
+        let (master, foreign) = (rig.add_master(held_ms as u32), rig.bus.add_foreign(77));
+        rig.bus.run_for(100 * MILLISECOND);
+        rig.ask(foreign, 2, &[TAKEN]);
+        rig.bus.run_for(20 * MILLISECOND);
+        let until = rig.bus.now + held_ms * MILLISECOND;
+        rig.bus.masters[master].stall_sniffer_until(until);
+        rig.give(master, question(TransactionPriority::PeriodicQuery, NOBODY));
+        rig.finish(SECOND);
+        assert_eq!(rig.frames(), [TAKEN, NOBODY], "the sniffer read it {held_ms} ms later");
+    }
+}
