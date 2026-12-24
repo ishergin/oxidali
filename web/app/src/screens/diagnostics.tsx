@@ -183,6 +183,11 @@ function RedundancyCards() {
       </Card>
       <Card title="Redundancy · replication" action={stale}>
         <div class="attr">
+          <span class="k">Peer address</span>
+          <span class="v">{pair.peer_url_set ? 'set' : 'not set'}</span>
+          <span class="delta" />
+        </div>
+        <div class="attr">
           <span class="k">Peer firmware</span>
           <span class="v mono">{pair.peer_version ?? '—'}</span>
           <span class="delta" />
