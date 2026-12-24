@@ -104,6 +104,7 @@ impl<'a> Lexer<'a> {
             if c.is_whitespace() {
                 self.bump();
             } else if c == '#' {
+                self.bump();
                 while let Some(&c) = self.chars.peek() {
                     if c == '\n' {
                         break;

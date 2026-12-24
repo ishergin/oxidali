@@ -1,6 +1,6 @@
 mod support;
 
-use dali2rust_rules_model::limits::{MAX_BLOCKS, MAX_MQTT_TRIGGER_TOPICS, MAX_RULES};
+use dali2rust_rules_model::limits::{MAX_BLOCKS, MAX_MQTT_PAYLOAD_BYTES, MAX_MQTT_TOPIC_BYTES, MAX_MQTT_TRIGGER_TOPICS, MAX_RULES};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{
     Action, DeviceRef, GroupRef, InputDeviceRef, LampRef, LightTarget, RuleSet, SceneAction,
@@ -409,6 +409,7 @@ fn a_name_two_targets_share_is_refused_at_the_name() {
     assert_eq!((err.line, err.column), (5, 11), "{err}");
     assert!(err.message.contains("ambiguous lamp \"кухня\""), "{err}");
     assert!(err.message.contains("2 targets"), "{err}");
+    assert!(!err.message.contains("adapter="), "both lamps sit on one adapter: {err}");
 }
 
 #[test]
@@ -512,4 +513,11 @@ fn an_error_of_a_rule_is_not_placed_at_the_block_of_the_same_name() {
 fn a_reading_given_to_var_set_is_refused_where_it_stands() {
     let err = compile_err(&wrap_action("var(\"v\").set(lamp(1).level)"));
     assert_eq!((err.line, err.column), (5, 19), "{err}");
+}
+
+#[test]
+fn an_mqtt_topic_and_payload_of_exactly_the_frame_are_accepted() {
+    let (topic, payload) = ("t".repeat(MAX_MQTT_TOPIC_BYTES), "p".repeat(MAX_MQTT_PAYLOAD_BYTES));
+    compile_ok(&wrap_trigger(&format!("mqtt \"{topic}\" is \"{payload}\"")));
+    compile_ok(&wrap_action(&format!("mqtt.publish(\"{topic}\", \"{payload}\")")));
 }

@@ -79,18 +79,13 @@ pub fn pick_named<T: Copy>(
             adapter_of(other)
         ))),
         ([], _, _) => Err(pos.err(format!("unknown {what} \"{name}\""))),
-        (many, _, _) => Err(pos.err(ambiguity(many, adapter_of, explicit, (what, name)))),
+        (many, _, _) => Err(pos.err(ambiguity(many, adapter_of, (what, name)))),
     }
 }
 
-fn ambiguity<T>(
-    many: &[T],
-    adapter_of: fn(&T) -> u8,
-    explicit: Option<u8>,
-    (what, name): (&str, &str),
-) -> String {
+fn ambiguity<T>(many: &[T], adapter_of: fn(&T) -> u8, (what, name): (&str, &str)) -> String {
     let spans_adapters = many.windows(2).any(|pair| adapter_of(&pair[0]) != adapter_of(&pair[1]));
-    let hint = if spans_adapters && explicit.is_none() {
+    let hint = if spans_adapters {
         "; rename them apart or add adapter=N"
     } else {
         "; rename them apart"

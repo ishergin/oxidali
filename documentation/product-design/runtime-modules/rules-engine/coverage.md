@@ -128,7 +128,7 @@
 | `MAX_ASKED_TARGETS` | `first_known_asks_up_to_eight_targets` |
 | `MAX_SCENE`, `MAX_SCENE_CYCLE_ENTRIES` | `a_literal_scene_and_a_cycle_stay_within_the_scenes_there_are` |
 | `MAX_SCHEDULE_ID_BYTES` | `a_schedule_id_past_the_bus_field_is_refused_at_its_rule` |
-| `MAX_MQTT_TOPIC_BYTES`, `MAX_MQTT_PAYLOAD_BYTES`, `MAX_MQTT_TRIGGER_TOPICS` | `an_mqtt_trigger_topic_and_payload_stop_at_the_frame_budget`, `the_ninth_distinct_topic_is_refused_at_the_rule_that_names_it` |
+| `MAX_MQTT_TOPIC_BYTES`, `MAX_MQTT_PAYLOAD_BYTES`, `MAX_MQTT_TRIGGER_TOPICS` | `an_mqtt_trigger_topic_and_payload_stop_at_the_frame_budget`, `an_mqtt_topic_and_payload_of_exactly_the_frame_are_accepted`, `the_ninth_distinct_topic_is_refused_at_the_rule_that_names_it` |
 | `MAX_STAT_NAMES` | `one_stat_counter_past_the_limit_is_refused_at_the_owner_that_names_it` |
 | `MAX_RULES_SOURCE_BYTES` | `an_oversized_source_is_rejected_before_parsing`; BDD `RULE-009` |
 | `MAX_CHAIN_DEPTH`, `CHAIN_WINDOW_MS` | `every_effect_that_moves_what_its_trigger_hears_is_cut_at_the_depth`, `a_chain_link_holds_for_its_window_to_the_millisecond`; BDD `RULE-132` |
