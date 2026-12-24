@@ -76,7 +76,7 @@ fn lamp_state_field(world: &DaliWorld, lamp: u8, pointer: &str) -> Option<Value>
         .and_then(|json| json.pointer(pointer).cloned())
 }
 
-// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264
+// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264 RULE-106 RULE-107 RULE-109 RULE-123
 #[when(regex = r"^a foreign DAPC frame for short address (\d+) level (\d+) is observed on the bus$")]
 async fn when_foreign_dapc_observed(world: &mut DaliWorld, short: u8, level: u8) {
     inject_forward16(world, [short << 1, level]);
@@ -89,7 +89,7 @@ async fn when_foreign_last_active_observed(world: &mut DaliWorld, short: u8) {
     inject_forward16(world, [(short << 1) | 0x01, GO_TO_LAST_ACTIVE_LEVEL]);
 }
 
-// SYS-213 RULE-034 RULE-035 RULE-036 RULE-040
+// SYS-213 RULE-034 RULE-035 RULE-036 RULE-040 RULE-108
 #[when(regex = r"^a foreign broadcast recall of scene (\d+) is observed on the bus$")]
 async fn when_foreign_scene_recall_observed(world: &mut DaliWorld, scene: u8) {
     inject_forward16(world, [BROADCAST_INDIRECT, go_to_scene(scene)]);
@@ -295,7 +295,7 @@ async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
     assert!(left.is_empty(), "virtual lamp {lamp} still states a colour in {left:?}");
 }
 
-// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263
+// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263 RULE-106 RULE-107 RULE-123
 #[then(regex = r"^the virtual lamp (\d+) runtime level should eventually be (\d+)$")]
 async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level: u8) {
     wait_until(
