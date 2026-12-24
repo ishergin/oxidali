@@ -32,6 +32,10 @@ input(inst=0) is press
     4:20: expected dev=… or group=…
 input(dev=3, inst=0, group=1) is press
     4:35: group addressing excludes dev/inst
+input(group=1, inst=0) is press
+    4:20: group addressing excludes dev/inst
+input(group=1, dev=3) is press
+    4:20: group addressing excludes dev/inst
 input(3, 0, 1) is press
     4:20: too many positional input arguments
 input(dev=3, inst=0, colour=1) is press

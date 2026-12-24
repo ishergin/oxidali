@@ -28,6 +28,13 @@ fn sub_millisecond_durations_are_rejected_not_rounded() {
 }
 
 #[test]
+fn the_largest_whole_number_is_read_and_the_next_one_is_refused() {
+    assert_eq!(one("1000000000"), TokenKind::Int(1_000_000_000));
+    let error = lex("1000000001").expect_err("past the limit");
+    assert_eq!((error.line, error.column, error.message.as_str()), (1, 1, "number too large"));
+}
+
+#[test]
 fn times_and_decimals_lex_distinctly() {
     assert_eq!(one("07:30"), TokenKind::Time { hour: 7, minute: 30 });
     assert_eq!(one("0.313"), TokenKind::Decimal1e4(3130));
