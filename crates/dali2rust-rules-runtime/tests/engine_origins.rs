@@ -293,7 +293,7 @@ fn a_rule_that_selects_the_cluster_scene_it_hears_is_cut_at_the_depth() {
 
 #[test]
 fn siblings_of_one_cause_run_at_its_depth_and_one() {
-    let answers = |n: u8| if n % 2 == 0 { format!("scene({n}).recall()") } else { format!("group({n}).on()") };
+    let answers = |n: u8| if n.is_multiple_of(2) { format!("scene({n}).recall()") } else { format!("group({n}).on()") };
     let rules: String =
         (0..8).map(|n| format!("rule \"r{n}\" cooldown 0ms {{ when lamp({n}) turns on do {} }}\n", answers(n))).collect();
     for depth in 0..u8::try_from(MAX_CHAIN_DEPTH).expect("a small depth") {

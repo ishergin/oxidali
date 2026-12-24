@@ -198,3 +198,42 @@ Feature: Every verb of a rule reaches the wire as its own frames
     Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19, FF19, FF19"
     When a foreign broadcast recall of scene 3 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19, FF19, FF19, FF19"
+
+  @id:RULE-134
+  Scenario: A lamp another master lights back each time is left to it after the twentieth round
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    When I PUT JSON {"base_revision":0,"source":"rule \"dark\" cooldown 0ms {\n  when lamp(1) turns on\n  do lamp(1).off()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    Given the DALI mock transport trace is cleared
+    When another master lights short address 0 again each time lamp 1 is put out, until nobody puts it out
+    Then the DALI mock transport should have sent only 0000, 21 times
+    And the stats pointer "/rules/chain_depth_exceeded" eventually reads 1
+
+  @id:RULE-135
+  Scenario Outline: One command that lights eight lamps lets each of them recall its own scene
+    Given eight lamps are members of group 1 on the gear
+    When the rules light group 1 on <trigger> and each of the eight lamps recalls its own scene
+    And another master darkens the whole line, lamps 0 to 7 on it
+    Given the DALI mock transport trace is cleared
+    When <cause>
+    Then each of the eight scenes is eventually recalled once and no chain is cut
+
+    Examples:
+      | trigger                           | cause                                                      |
+      | input(dev=3, inst=0) is any_event | a 24-bit input event frame 06 80 01 is observed on the bus |
+      | http trigger                      | I POST JSON {} to "/api/v1/rules/key/run"                  |
+
+  @id:RULE-136
+  Scenario: Two rules that switch the whole line against each other stop at the chain depth
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    When I PUT JSON {"base_revision":0,"source":"rule \"dark\" cooldown 0ms {\n  when lamp(1) turns on\n  do broadcast.off()\n}\nrule \"light\" cooldown 0ms {\n  when lamp(1) turns off\n  do broadcast.on(level=100)\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When another master darkens the whole line, lamps 1 to 2 on it
+    Given the DALI mock transport trace is cleared
+    When another master sets the whole line to level 200
+    Then the DALI mock transport forward trace should eventually be exactly "FE00, FE64, FE00, FE64, FE00"
+    And the stats pointer "/rules/chain_depth_exceeded" eventually reads 1

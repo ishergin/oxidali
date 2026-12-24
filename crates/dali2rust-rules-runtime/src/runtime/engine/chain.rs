@@ -210,3 +210,27 @@ pub(super) fn target_keys(target: &LightTarget) -> Vec<ChainKey> {
         LightTarget::Broadcast { adapter_id } => vec![ChainKey::AdapterWide(*adapter_id)],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lit(lamp_id: u16, origin: ChangeOrigin) -> In<'static> {
+        let (level, previous_level) = (None, None);
+        In::LampChanged { adapter_id: 0, lamp_id, is_on: true, level, was_on: false, previous_level, origin }
+    }
+
+    #[test]
+    fn a_window_later_the_chain_holds_nothing() {
+        let mut chain = Chain::default();
+        for turn in 0..500_u16 {
+            let world = WorldSnapshot::empty(1_000 + u64::from(turn));
+            chain.link(ChainKey::Lamp(0, turn % 64), Via::Wire, 0, world.now_ms);
+            chain.depth_of(&world, &lit(turn % 64, ChangeOrigin::Outside));
+            chain.depth_of(&world, &lit(turn % 64, ChangeOrigin::Rule { depth: 0 }));
+        }
+        assert_eq!((chain.rounds.len(), chain.echoes.len()), (64, 64), "one of each for a lamp");
+        chain.forget_old(1_501 + CHAIN_WINDOW_MS);
+        assert_eq!((chain.links.len(), chain.rounds.len(), chain.echoes.len()), (0, 0, 0));
+    }
+}

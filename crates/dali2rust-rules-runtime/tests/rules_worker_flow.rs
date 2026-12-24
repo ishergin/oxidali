@@ -994,7 +994,7 @@ fn siblings_answered(said: &str, answer: impl Fn(u8) -> String, correlation: imp
 fn eight_lamps_one_command_of_a_rule_lights_are_all_answered() {
     let scene = |n: u8| format!("scene({n}).recall()");
     let group = |n: u8| format!("group({n}).level(100)");
-    let mixed = |n: u8| if n % 2 == 0 { scene(n) } else { group(n) };
+    let mixed = |n: u8| if n.is_multiple_of(2) { scene(n) } else { group(n) };
     let one_by_one = |lamp: u8| dali2rust_contracts::rules_chain_correlation(0, u32::from(lamp));
     let by_one_mass_command = |_| dali2rust_contracts::rules_echo_correlation(2);
     let run_by_a_request = |lamp: u8| 5_000 + u64::from(lamp);
