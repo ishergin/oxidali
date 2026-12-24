@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -55,19 +54,21 @@ impl DaliTransport for BusyLine {
 struct Ran {
     took_ms: u64,
     sent: usize,
-    confirmations: Receiver<BusFrame>,
-    _host: BusHost,
+    answer: BusFrame,
 }
 
 fn run_on(free_every_ms: Option<u64>, command: BusCommandPayload) -> Ran {
-    let (host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
-        (reg.subscribe_commands(16, DALI_WORKER_HANDLED_COMMANDS), reg.subscribe_confirmations(16))
+    let (_host, publisher, (commands, confirmations, facts)) = BusHost::spawn(BusConfig::default(), |reg| {
+        (
+            reg.subscribe_commands(16, DALI_WORKER_HANDLED_COMMANDS),
+            reg.subscribe_confirmations(16),
+            reg.subscribe_events(16, &["DaliGroupPresenceProbedEvent"]),
+        )
     });
     let now_ms = Arc::new(AtomicU64::new(0));
     let line = BusyLine { inner: MockDaliTransport::new(), now_ms: Arc::clone(&now_ms), free_every_ms };
     let transport = Arc::new(Mutex::new(line));
     let controller = DaliController::new(Arc::clone(&transport), Box::new(LineClock(Arc::clone(&now_ms))));
-    let counters = Arc::new(DaliWorkerCounters::default());
     let _worker = spawn_dali_worker(
         commands,
         controller,
@@ -75,15 +76,22 @@ fn run_on(free_every_ms: Option<u64>, command: BusCommandPayload) -> Ran {
         Arc::new(RegistryStore::with_adapter_count(1)),
         publisher.clone(),
         BusId::default(),
-        Arc::clone(&counters),
+        Arc::new(DaliWorkerCounters::default()),
         Arc::new(WireActivity::new()),
         Arc::new(CorrelationIdAllocator::new()),
     );
     let frame = BusFrame::command(command_envelope(0, 1, BusId::default().0, None, command));
     assert_eq!(publisher.try_publish(BusChannel::Commands, frame), PublishResult::Queued);
-    wait_until(|| counters.commands_handled.load(Ordering::Relaxed) == 1, PATIENCE);
+    let mut answer = None;
+    wait_until(
+        || {
+            answer = confirmations.try_recv().or_else(|_| facts.try_recv()).ok();
+            answer.is_some()
+        },
+        PATIENCE,
+    );
     let sent = transport.lock().expect("line").inner.sent_frames().len();
-    Ran { took_ms: now_ms.load(Ordering::SeqCst), sent, confirmations, _host: host }
+    Ran { took_ms: now_ms.load(Ordering::SeqCst), sent, answer: answer.expect("an answer") }
 }
 
 #[test]
@@ -102,8 +110,8 @@ fn a_lamp_command_on_a_busy_line_is_answered_before_its_client_gives_up() {
     for free_every_ms in [None, Some(FREE_EVERY_MS)] {
         let ran = run_on(free_every_ms, command.clone().into());
         assert!(ran.took_ms < deadline, "free every {free_every_ms:?}: {} ms of {deadline}", ran.took_ms);
-        let Ok(BusFrame::Confirmation(answer)) = ran.confirmations.recv_timeout(PATIENCE) else {
-            panic!("the command was never answered");
+        let BusFrame::Confirmation(answer) = ran.answer else {
+            panic!("a lamp command ends with a confirmation");
         };
         assert_ne!(answer.status, DeliveryStatus::Ok);
     }
