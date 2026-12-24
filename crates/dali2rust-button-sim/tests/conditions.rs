@@ -76,7 +76,7 @@ fn a_key_pressed_on_a_low_store_is_told_when_the_store_is_back() {
     bus.buttons[0].supply_mv = LOW_MV;
     bus.run_for(50 * MILLISECOND);
     click(&mut bus);
-    assert_eq!(frames(&bus), []);
+    assert!(frames(&bus).is_empty());
     bus.buttons[0].supply_mv = NORMAL_MV;
     bus.run_for(200 * MILLISECOND);
     assert_eq!(frames(&bus), [SHORT_PRESS_OF_KEY_1]);
