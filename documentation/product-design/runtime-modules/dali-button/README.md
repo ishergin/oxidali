@@ -10,7 +10,8 @@
 [`key-actions.md`](key-actions.md); обновление — [`firmware-update.md`](firmware-update.md); всё, что кнопка
 умеет как обычное устройство ввода, — [`../input-devices/README.md`](../input-devices/README.md);
 правила — [`../rules-engine/README.md`](../rules-engine/README.md); пара контроллеров —
-[`../redundancy/README.md`](../redundancy/README.md); порядок работ —
+[`../redundancy/README.md`](../redundancy/README.md), что делает кнопка при каждом отказе —
+[`../cluster/failure-cases.md`](../cluster/failure-cases.md); порядок работ —
 [`../../roadmap.md`](../../roadmap.md) §R18. Прошивка кнопки — отдельная работа в
 `hardware/dali-button/v4b`; здесь только то, что от неё видно на шине.
 

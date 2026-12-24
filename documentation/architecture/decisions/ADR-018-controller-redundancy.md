@@ -133,6 +133,14 @@ and for the length of a scan.
   trusts the manifest, not the wake. A lost wake costs at most the period. The active
   unit never waits for its peer: its replication worker sends the request, not the
   registry worker. One burst of saves wakes the peer once.
+- **What a standby wrote while it led goes back to the primary.** The primary that returns
+  leads at once and holds the older configuration, so a plain pull would undo the change an
+  operator made during its absence. The standby names the slices it wrote as offered in its
+  manifest, wakes the primary and does not pull them until both hold the same; the primary
+  takes the offered families and nothing else. Only a standby known to hold the pair's
+  configuration offers: one that a pass has found in step, or whose controllers' group has
+  answered. A primary that does not take the offer ends it. A family edited on both sides of a
+  torn line keeps the standby's version.
 - **What transfers** is everything that describes the installation, the broker password
   included (the maintainer's decision for a trusted LAN); what never transfers, and why, is in
   [config transfer](../../product-design/rest-api/resources/config-transfer.md).
@@ -145,7 +153,9 @@ and for the length of a scan.
 - **The role is visible** on every API response, on `/api/v1/health` and
   `/api/v1/redundancy`, on the OLED and in the web UI.
 - **A write to a standby is refused, not queued:** `409 controller_standby` with
-  `Retry-After`, distinct from the `503` that means overload. Reads and the WebSocket are
+  `Retry-After`, distinct from the `503` that means overload. That covers
+  a configuration write that needs no wire, while the unit pulls from its peer: the next pass
+  would undo it. Settings of the unit itself stay writable. Reads and the WebSocket are
   served in both roles.
 - **Planned switchover** hands the bus over by enabling the peer first and standing down
   second, in one direction only: 103 §9.9.1 leaves a passive controller no legal way to
@@ -199,8 +209,9 @@ and for the length of a scan.
   group at once when the number changes, so both units of a pair have it enabled.
 - Input-device instances are not gated by arbitration (351 §7), so panel events keep
   flowing in both roles, and the active unit acts on them with the same replicated rules.
-- Host BDD models one controller; two controllers on one wire are proved only on the
-  bench.
+- Host BDD composes two controllers on one simulated wire around a real button
+  ([failure cases](../../product-design/runtime-modules/cluster/failure-cases.md)); the timing
+  of the answer window is proved only on the bench.
 - `takeover_after_missed` trades detection time against spurious takeovers when single
   probes go unanswered on a busy bus; the default is still the maintainer's open choice
   (ISSUE-86 in [known-issues](../../product-design/known-issues.md)).
