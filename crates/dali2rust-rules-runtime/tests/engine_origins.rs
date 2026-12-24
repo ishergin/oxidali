@@ -3,11 +3,11 @@ mod support;
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
 use dali2rust_contracts::CORRELATION_NONE;
 use dali2rust_rules_runtime::runtime::engine::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS};
-use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, Engine, EngineInput};
+use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, Engine, EngineInput, WorldSnapshot};
 use dali2rust_views::ha::face::FaceTopics;
 use dali2rust_views::ha::topics::HaTopics;
 use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, OWN, SCENE};
-use support::{engine, group_turned, is_cut, lamp_turned, made_by, scene_recalled, world};
+use support::{engine, group, group_turned, is_cut, lamp_turned, made_by, scene_recalled, world};
 
 const ECHO_MS: u64 = 60;
 const TIMES: u32 = MAX_KEY_ROUNDS + 1;
@@ -397,4 +397,121 @@ fn a_person_who_keeps_failing_a_rule_is_told_of_every_failure() {
         assert_eq!((ran(&told), told[0].rule.as_str()), (1, "watch"), "turn {turn}: {told:?}");
         eng.handle(scene_recalled(1), &world(at + ECHO_MS));
     }
+}
+
+const READ_LAMPS: u16 = 16;
+const READ_STRIDES_MS: [u64; 4] = [50, 300, 1_000, 1_900];
+
+fn one_rule_a_lamp(does: impl Fn(u16) -> String) -> Engine {
+    let rule = |n: u16| format!("rule \"r{n}\" cooldown 0ms {{ when lamp({n}) turns on do {} }}\n", does(n));
+    engine(&(0..READ_LAMPS).map(rule).collect::<String>())
+}
+
+fn a_hall(at: u64) -> WorldSnapshot {
+    world(at).with_view(|view| view.groups = (0..READ_LAMPS).map(|id| group(id, true, 0xFFFF)).collect())
+}
+
+fn depths_of_the_lamps(eng: &mut Engine, from: ChangeOrigin, stride: u64) -> Vec<u32> {
+    let mut heard = |lamp: u16| {
+        let at = 1_000 + u64::from(lamp) * stride;
+        let mut out = eng.handle(made_by(from, lamp_turned(lamp, true)), &a_hall(at));
+        out.extend(eng.handle(EngineInput::Tick, &a_hall(at + stride - 1)));
+        out
+    };
+    (0..READ_LAMPS).flat_map(|lamp| heard(lamp).into_iter().map(|outcome| outcome.depth)).collect()
+}
+
+#[test]
+fn lamps_whose_light_is_read_one_after_another_are_all_answered() {
+    let scene = |n: u16| format!("scene({n}).recall()");
+    let group = |n: u16| format!("group({n}).on()");
+    let mixed = |n: u16| if n.is_multiple_of(2) { scene(n) } else { group(n) };
+    for stride in READ_STRIDES_MS {
+        for does in [&scene as &dyn Fn(u16) -> String, &group, &mixed] {
+            let depths = depths_of_the_lamps(&mut one_rule_a_lamp(does), ChangeOrigin::Unproven, stride);
+            assert_eq!(depths, [0; READ_LAMPS as usize], "{} every {stride} ms", does(0));
+        }
+        let later = |n: u16| format!("wait 20ms scene({n}).recall()");
+        let depths = depths_of_the_lamps(&mut one_rule_a_lamp(later), ChangeOrigin::Unproven, stride);
+        assert_eq!(depths, [0; 2 * READ_LAMPS as usize], "a scene after a wait every {stride} ms");
+        let publish = |n: u16| format!("mqtt.publish(\"dali/ctl1/a0/group/{n}/set\", \"ON\")");
+        let depths = depths_of_the_lamps(&mut one_rule_a_lamp(publish), ChangeOrigin::Broker, stride);
+        assert_eq!(depths, [0; READ_LAMPS as usize], "a topic every {stride} ms");
+    }
+}
+
+#[test]
+fn two_lamps_that_light_each_other_s_groups_are_left_alone_in_the_end() {
+    let mut eng = engine(
+        "rule \"there\" cooldown 0ms { when lamp(1) turns on do group(2).on() }\n\
+         rule \"back\" cooldown 0ms { when lamp(2) turns on do group(1).on() }",
+    );
+    let cut = (0..1_000u64).position(|turn| {
+        let at = world(1_000 + turn * 200)
+            .with_view(|view| view.groups.extend([group(1, true, 1 << 1), group(2, true, 1 << 2)]));
+        is_cut(&eng.handle(lamp_turned(1 + (turn % 2) as u16, true), &at))
+    });
+    assert_eq!(cut, Some(2 * MAX_KEY_ROUNDS as usize + 1));
+}
+
+fn starts(source: &str, change: impl Fn() -> EngineInput<'static>, times: u64, stride: u64) -> usize {
+    let mut eng = engine(source);
+    let caused = || made_by(ChangeOrigin::Rule { depth: 0 }, change());
+    (0..times).map(|turn| ran(&eng.handle(caused(), &world(1_000 + turn * stride)))).sum()
+}
+
+#[test]
+fn a_scene_sixty_lamps_recall_is_answered_each_time() {
+    let source = |cooldown: &str| format!("rule \"hall\" {cooldown} {{ when scene(5) recalled do lamp(63).on() }}");
+    assert_eq!(starts(&source("cooldown 0ms"), || scene_recalled(5), 60, 25), 60);
+    assert_eq!(starts(&source(""), || scene_recalled(5), 60, 25), 8);
+}
+
+#[test]
+fn a_change_the_cooldown_swallowed_is_no_start() {
+    let source = "rule \"r\" { when lamp(1) turns on do lamp(63).on() }";
+    assert_eq!(starts(source, || lamp_turned(1, true), 80, 20), 8);
+}
+
+fn flashes_answered(source: &str, members: u64) -> usize {
+    let port = known_cluster();
+    port.with(|c| c.own_groups.push((0, 5)));
+    let mut eng = engine(source);
+    let answered = (0..200u64).take_while(|turn| {
+        let at = support::cluster::world(&port, 1_000 + turn * 500)
+            .with_view(|view| view.groups.extend([group(2, true, members), group(5, true, members)]));
+        let flash = made_by(ChangeOrigin::Broker, lamp_turned(1, turn.is_multiple_of(2)));
+        ran(&eng.handle(flash, &at)) == 1
+    });
+    answered.count()
+}
+
+#[test]
+fn a_lamp_that_flashes_beside_the_group_that_mirrors_it_is_answered_every_time() {
+    for mirror in ["group(2)", "cluster.channel(3)"] {
+        let source = FLIP.replace("{off}", &format!("{mirror}.on()")).replace("{on}", &format!("{mirror}.off()"));
+        assert_eq!(flashes_answered(&source, 0b1100), 200, "{mirror} without the lamp");
+        assert_eq!(flashes_answered(&source, 0b1110), ROUNDS, "{mirror} with the lamp");
+    }
+}
+
+#[test]
+fn a_neighbour_s_command_is_not_taken_for_the_work_of_the_last_rule() {
+    let port = known_cluster();
+    port.with(|c| c.own_groups.push((0, 5)));
+    let mut eng = engine(
+        "rule \"there\" cooldown 0ms { when lamp(3) turns on do lamp(4).on() }\n\
+         rule \"dim\" cooldown 0ms { when lamp(1) turns on do lamp(1).off() }",
+    );
+    eng.handle(person(lamp_turned(3, true)), &support::cluster::world(&port, 1_000));
+    let command = EngineInput::ClusterCommandSeen {
+        node: FAR,
+        outgoing: false,
+        source: ClusterSourceClass::Rules,
+        depth: 2,
+        target: ClusterHintTarget::Channel(CHANNEL),
+    };
+    eng.handle(command, &support::cluster::world(&port, 1_100));
+    let out = eng.handle(made_by(ChangeOrigin::Cluster, lamp_turned(1, true)), &support::cluster::world(&port, 1_200));
+    assert_eq!(out[0].depth, 3);
 }

@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, ClusterTarget};
 use dali2rust_rules_model::{LightTarget, ReadScope};
-use dali2rust_rules_runtime::runtime::engine::{MAX_CHAIN_DEPTH, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
-use dali2rust_rules_runtime::{ActivationOutcome, ClusterReader, Effect, Engine, EngineInput, WorldSnapshot};
+use dali2rust_rules_runtime::runtime::engine::{MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
+use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, ClusterReader, Effect, Engine, EngineInput, WorldSnapshot};
 use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::random::{document, input, seen, Rng, RULES};
-use support::{compile, dry_run, group_turned, lamp_turned, scene_recalled};
+use support::{compile, dry_run, group_turned, lamp_turned, made_by, scene_recalled};
 
 const DOCUMENTS: u64 = 600;
 const STEPS: usize = 60;
@@ -152,7 +152,15 @@ fn a_dry_run_between_the_steps_changes_none_of_them() {
     }
 }
 
-fn echo(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
+type Echo = fn(&Effect, u8) -> Option<EngineInput<'static>>;
+
+fn confirmed(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
+    let heard = read_back(effect, depth)?;
+    let on_the_line = matches!(effect, Effect::Light { .. } | Effect::SceneRecall { .. } | Effect::SceneApply { .. });
+    Some(if on_the_line { made_by(ChangeOrigin::Rule { depth }, heard) } else { heard })
+}
+
+fn read_back(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
     Some(match effect {
         Effect::Light { target: LightTarget::Lamp(lamp), .. } => lamp_turned(lamp.id, true),
         Effect::Light { target: LightTarget::Broadcast { .. }, .. } => lamp_turned(0, false),
@@ -187,7 +195,7 @@ fn scene_told(depth: u8) -> EngineInput<'static> {
     }
 }
 
-fn answers(play: &mut Play, out: &[ActivationOutcome], at: &WorldSnapshot) -> Vec<ActivationOutcome> {
+fn answers(play: &mut Play, echo: Echo, out: &[ActivationOutcome], at: &WorldSnapshot) -> Vec<ActivationOutcome> {
     let mut next = Vec::new();
     for outcome in out {
         assert!(outcome.depth <= MAX_CHAIN_DEPTH + 1, "{outcome:?}");
@@ -199,18 +207,28 @@ fn answers(play: &mut Play, out: &[ActivationOutcome], at: &WorldSnapshot) -> Ve
     next
 }
 
-#[test]
-fn a_world_that_answers_every_effect_at_once_falls_silent_within_the_chain_depth() {
+fn longest_chain(echo: Echo, most: u32) -> u32 {
     let mut longest = 0;
     every_step(|play, what, at| {
         let mut out = play.engine.handle(what, &at);
         let mut generation = 0;
         while !out.is_empty() {
-            assert!(generation <= MAX_CHAIN_DEPTH + 1, "{out:?}\n{}", play.source);
-            out = answers(play, &out, &at);
+            assert!(generation < most, "{out:?}\n{}", play.source);
+            out = answers(play, echo, &out, &at);
             generation += 1;
         }
         longest = longest.max(generation);
     });
-    assert_eq!(longest, MAX_CHAIN_DEPTH + 2, "a loop was closed and cut");
+    longest
+}
+
+#[test]
+fn a_world_that_answers_every_effect_at_once_falls_silent_within_the_chain_depth() {
+    assert_eq!(longest_chain(confirmed, MAX_CHAIN_DEPTH + 2), MAX_CHAIN_DEPTH + 2, "a loop was closed and cut");
+}
+
+#[test]
+fn a_world_whose_answers_are_only_read_falls_silent_too() {
+    let longest = longest_chain(read_back, 2 * MAX_KEY_ROUNDS);
+    assert!(longest > MAX_CHAIN_DEPTH + 2, "{longest}");
 }

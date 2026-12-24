@@ -34,17 +34,19 @@ fn own_parts(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8) -> impl
 
 fn own_part_keys(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8, keys: &mut Vec<ChainKey>) {
     for part in own_parts(world, kind, number) {
-        keys.push(match kind {
-            ClusterRecordKind::Channel => ChainKey::Group(part.adapter, u16::from(part.local)),
-            ClusterRecordKind::Scene => ChainKey::Scene(part.local),
+        let group = u16::from(part.local);
+        keys.extend(match kind {
+            ClusterRecordKind::Channel => {
+                [ChainKey::Group(part.adapter, group), ChainKey::members(world, part.adapter, group)]
+            }
+            ClusterRecordKind::Scene => [ChainKey::Scene(part.local), ChainKey::line(part.adapter)],
         });
-        keys.push(ChainKey::AdapterWide(part.adapter));
     }
 }
 
 fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
     for lamp in &world.view().lamps {
-        let key = ChainKey::AdapterWide(lamp.adapter_id);
+        let key = ChainKey::line(lamp.adapter_id);
         if !keys.contains(&key) {
             keys.push(key);
         }

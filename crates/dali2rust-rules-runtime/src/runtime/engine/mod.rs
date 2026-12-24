@@ -221,5 +221,5 @@ fn run_rule(env: &mut ExecEnv<'_>, name: &str, dry: bool) -> Option<ActivationOu
         return None;
     }
     let mode = if dry { Mode::Dry } else { Mode::Manual };
-    activate(env, idx, Cause { kind: TriggerKind::HttpTrigger, ctx: EventCtx::default(), depth: 0, mode })
+    activate(env, idx, Cause { kind: TriggerKind::HttpTrigger, ctx: EventCtx::default(), depth: 0, mode, starter: None })
 }

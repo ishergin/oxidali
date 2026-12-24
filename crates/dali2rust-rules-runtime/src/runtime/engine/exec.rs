@@ -125,6 +125,7 @@ fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
         depth: job.cause.depth,
     };
     if !outcome.dry {
+        env.vol.chain.started_by(job.cause.starter);
         note_outcome(env.vol, env.counters, env.world, &outcome);
     }
     outcome
@@ -180,7 +181,7 @@ fn suspend(env: &mut ExecEnv<'_>, job: &mut Job, delay_ms: u32, steps: Vec<FlatS
         bump(&mut env.counters.continuations_dropped);
         return;
     }
-    let held = Continuation { rule: job.rule.clone(), cause: job.cause, budget_left: job.budget_left, steps };
+    let held = Continuation { rule: job.rule.clone(), cause: job.cause.clone(), budget_left: job.budget_left, steps };
     env.vol.wheel.suspend(held, env.world.now_ms.saturating_add(u64::from(delay_ms)));
     bump(&mut env.counters.continuations_scheduled);
 }

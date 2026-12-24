@@ -1,5 +1,5 @@
 use super::cause::{Cause, EventCtx, Mode};
-use super::chain::MAX_CHAIN_DEPTH;
+use super::chain::{starter_of, ChainKey, MAX_CHAIN_DEPTH};
 use super::counters::bump;
 use super::eval::{eval_condition, false_because, Unevaluable};
 use super::exec::{run, ExecEnv, Job};
@@ -7,7 +7,7 @@ use super::hearing::{heard, Occasion};
 use super::outcome::{ActivationOutcome, PartialReason};
 
 pub(crate) fn wake(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>, out: &mut Vec<ActivationOutcome>) {
-    let mut depth: Option<u32> = None;
+    let mut told: Option<(u32, Option<ChainKey>)> = None;
     for idx in env.book.in_turn() {
         let rule = &env.book.rules()[idx];
         if !rule.enabled && occasion.is_of_the_clock() {
@@ -16,19 +16,30 @@ pub(crate) fn wake(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>, out: &mut Vec
         let Some(kind) = heard(rule, occasion, &env.vol.light_seen, env.world) else {
             continue;
         };
-        if !rule.enabled {
-            bump(&mut env.counters.suppressed_disabled);
+        if !may_start(env, idx) {
             continue;
         }
-        let depth = *depth.get_or_insert_with(|| depth_of(env, occasion));
-        out.extend(activate(env, idx, Cause { kind, ctx: ctx_of(occasion), depth, mode: Mode::Auto }));
+        let (depth, starter) = told.get_or_insert_with(|| told_by(env, occasion)).clone();
+        out.extend(activate(env, idx, Cause { kind, ctx: ctx_of(occasion), depth, mode: Mode::Auto, starter }));
     }
 }
 
-fn depth_of(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>) -> u32 {
+fn may_start(env: &mut ExecEnv<'_>, idx: usize) -> bool {
+    if !env.book.rules()[idx].enabled {
+        bump(&mut env.counters.suppressed_disabled);
+        return false;
+    }
+    let rested = !in_cooldown(env, idx);
+    if !rested {
+        bump(&mut env.counters.suppressed_cooldown);
+    }
+    rested
+}
+
+fn told_by(env: &mut ExecEnv<'_>, occasion: &Occasion<'_>) -> (u32, Option<ChainKey>) {
     match occasion {
-        Occasion::Input(input) => env.vol.chain.depth_of(env.world, input),
-        _ => 0,
+        Occasion::Input(input) => (env.vol.chain.depth_of(env.world, input), starter_of(env.world, input)),
+        _ => (0, None),
     }
 }
 
@@ -40,10 +51,6 @@ fn ctx_of(occasion: &Occasion<'_>) -> EventCtx {
 }
 
 pub(crate) fn activate(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Option<ActivationOutcome> {
-    if cause.mode == Mode::Auto && in_cooldown(env, idx) {
-        bump(&mut env.counters.suppressed_cooldown);
-        return None;
-    }
     if cause.depth > MAX_CHAIN_DEPTH {
         bump(&mut env.counters.chain_depth_exceeded);
         return Some(refusal(env, idx, cause, PartialReason::ChainDepth));
@@ -94,7 +101,7 @@ fn refusal(env: &ExecEnv<'_>, idx: usize, cause: Cause, reason: PartialReason) -
 
 fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> ActivationOutcome {
     let job = Job::of(&env.book.rules()[idx], cause, env);
-    if cause.is_dry() {
+    if job.cause.is_dry() {
         bump(&mut env.counters.activations_dry);
     } else {
         bump(&mut env.counters.activations_total);

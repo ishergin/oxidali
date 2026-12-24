@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::ClusterHintTarget;
 use dali2rust_rules_model::TriggerKind;
 
+use super::chain::ChainKey;
 use super::input::EngineInput as In;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,12 +11,13 @@ pub(crate) enum Mode {
     Dry,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct Cause {
     pub kind: TriggerKind,
     pub ctx: EventCtx,
     pub depth: u32,
     pub mode: Mode,
+    pub starter: Option<ChainKey>,
 }
 
 impl Cause {

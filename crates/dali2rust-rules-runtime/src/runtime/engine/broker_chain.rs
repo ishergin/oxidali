@@ -20,7 +20,7 @@ pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, 
         return;
     };
     let keys = match commanded_by(topic) {
-        Some(Commanded::Line(target)) => target_keys(&target),
+        Some(Commanded::Line(target)) => target_keys(world, &target),
         Some(Commanded::Channel(number)) => {
             return cluster_chain::command(chain, world, &ClusterHintTarget::Channel(number), depth);
         }
