@@ -15,6 +15,7 @@ use dali2rust_redundancy_runtime::{
 struct FakeSettings {
     enabled: AtomicBool,
     active: AtomicBool,
+    primary: AtomicBool,
     peer_url: String,
 }
 
@@ -22,7 +23,7 @@ impl RedundancySettingsReadPort for FakeSettings {
     fn redundancy_settings_view(&self) -> RedundancySettingsView {
         RedundancySettingsView {
             enabled: self.enabled.load(Ordering::Relaxed),
-            standby_role: true,
+            standby_role: !self.primary.load(Ordering::Relaxed),
             probe_interval_ms: 250,
             takeover_after_missed: 2,
             boot_listen_ms: 0,
@@ -166,6 +167,7 @@ fn rig_serving(
     let settings = Arc::new(FakeSettings {
         enabled: AtomicBool::new(true),
         active: AtomicBool::new(false),
+        primary: AtomicBool::new(false),
         peer_url: "http://peer".to_string(),
     });
     Rig {
@@ -532,6 +534,52 @@ fn an_offer_ends_once_the_peer_holds_the_same_slice() {
 }
 
 #[test]
+fn an_offered_bank_brings_the_rest_of_its_family() {
+    let manifest = r#"[{"name":"rules_b0","bytes":4,"crc32":1,"offered":true},{"name":"rules_b1","bytes":4,"crc32":2}]"#;
+    let bodies = [("rules_b0", &b"one!"[..]), ("rules_b1", &b"two!"[..])];
+    let rig = rig_serving(Vec::new(), Vec::new(), manifest, &bodies);
+    rig.settings.active.store(true, Ordering::Relaxed);
+    take_offers(&rig.deps);
+    assert_eq!(written(&rig), ["rules_b0", "rules_b1"]);
+}
+
+#[test]
+fn a_standby_that_still_leads_ends_the_offer_its_passive_peer_has_pulled_and_no_other() {
+    let rig = rig(vec![digest("virtual_lamps_a0", 5, 2), digest("poller_settings", 4, 9)], Vec::new());
+    written_while_standing_in(&rig, "virtual_lamps_a0");
+    written_while_standing_in(&rig, "poller_settings");
+    rig.settings.active.store(true, Ordering::Relaxed);
+    assert_eq!(run_pass(&rig.deps), PassOutcome::Idle);
+    let offered = &rig.deps.persisted.offered;
+    assert!(!offered.offers("virtual_lamps_a0") && offered.offers("poller_settings"));
+}
+
+fn tells(rig: &Rig, offering: &mut Offering, at: u32) -> bool {
+    let heard = || rig.peer.asked.lock().unwrap().iter().filter(|line| *line == TELLS).count();
+    let before = heard();
+    offering.tell_the_peer(&rig.deps, at);
+    heard() > before
+}
+
+#[test]
+fn an_offer_starts_its_count_anew_after_the_standby_has_led_again_or_had_nothing_to_offer() {
+    for led_again in [true, false] {
+        let rig = rig(vec![digest("virtual_lamps_a0", 7, 9)], Vec::new());
+        written_while_standing_in(&rig, "virtual_lamps_a0");
+        let mut offering = Offering::default();
+        assert!(tells(&rig, &mut offering, 0));
+        rig.settings.active.store(led_again, Ordering::Relaxed);
+        if !led_again {
+            rig.deps.persisted.offered.withdraw_all();
+        }
+        offering.follow_the_role(&rig.deps);
+        rig.settings.active.store(false, Ordering::Relaxed);
+        written_while_standing_in(&rig, "virtual_lamps_a0");
+        assert!(tells(&rig, &mut offering, 1), "led again: {led_again}");
+    }
+}
+
+#[test]
 fn an_offer_is_told_at_its_pace_and_withdrawn_when_nobody_takes_it() {
     let rig = rig(vec![digest("virtual_lamps_a0", 7, 9)], Vec::new());
     written_while_standing_in(&rig, "virtual_lamps_a0");
@@ -579,6 +627,20 @@ fn only_a_standby_that_leads_the_bus_and_was_in_step_offers_what_it_writes() {
 }
 
 #[test]
+fn a_primary_or_a_controller_without_redundancy_offers_nothing() {
+    let rig = rig(Vec::new(), Vec::new());
+    in_step(&rig);
+    rig.settings.active.store(true, Ordering::Relaxed);
+    rig.settings.primary.store(true, Ordering::Relaxed);
+    Offering::default().follow_the_role(&rig.deps);
+    assert!(!offers_a_write(&rig), "a primary leads by right");
+    rig.settings.primary.store(false, Ordering::Relaxed);
+    rig.settings.enabled.store(false, Ordering::Relaxed);
+    Offering::default().follow_the_role(&rig.deps);
+    assert!(!offers_a_write(&rig), "without redundancy there is no pair");
+}
+
+#[test]
 fn a_pass_that_left_a_slice_behind_is_no_proof_of_being_in_step() {
     let rig = rig(vec![digest("poller_settings", 4, 3)], vec!["physical_devices_a0", "virtual_lamps_a0"]);
     run_pass(&rig.deps);
@@ -590,11 +652,13 @@ fn a_pass_that_left_a_slice_behind_is_no_proof_of_being_in_step() {
 #[test]
 fn a_standby_restarted_while_it_led_offers_all_it_holds_and_only_when_it_was_paired() {
     for paired in [true, false] {
-        let rig = rig(vec![digest("poller_settings", 4, 3)], Vec::new());
+        let absent = SliceDigest { bytes: None, ..digest("buttons", 0, 0) };
+        let rig = rig(vec![digest("poller_settings", 4, 3), absent], Vec::new());
         rig.settings.active.store(true, Ordering::Relaxed);
         rig.sink.paired.store(paired, Ordering::Relaxed);
         Offering::default().follow_the_role(&rig.deps);
         assert_eq!(rig.deps.persisted.offered.offers("poller_settings"), paired);
+        assert!(!rig.deps.persisted.offered.offers("buttons"), "a slice it does not hold");
     }
 }
 

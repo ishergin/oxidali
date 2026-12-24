@@ -6,7 +6,7 @@ use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_64, BusEventPayload, PeerConfigChangedEvent, RedundancySettingsChangedEvent,
+    fixed_text_64, BusEventPayload, DaliSettingsChangedEvent, PeerConfigChangedEvent, RedundancySettingsChangedEvent,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
@@ -16,7 +16,7 @@ use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, Ht
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
-    spawn_replication_worker, PersistedConfigMark, PulledSlice, ReplicationCounters,
+    OFFER_INTERVAL_MS, spawn_replication_worker, PersistedConfigMark, PulledSlice, ReplicationCounters,
     ReplicationDeps, ReplicationSink, SliceDigest, WakeOnPersistSliceStore, PEER_WAKE_PATH,
     REPLICATION_HANDLED_EVENTS,
 };
@@ -84,11 +84,11 @@ impl HttpFetch for Peer {
     }
 }
 
-struct NoSlices;
+struct OneSlice;
 
-impl ReplicationSink for NoSlices {
+impl ReplicationSink for OneSlice {
     fn local_digests(&self) -> Vec<SliceDigest> {
-        Vec::new()
+        vec![SliceDigest { name: TRANSFERS.label(), bytes: Some(1), crc32: 1 }]
     }
 
     fn accepts(&self, _name: &str) -> bool {
@@ -149,7 +149,7 @@ fn pair_with(active: bool, persisted: Arc<PersistedConfigMark>) -> Pair {
             publisher: publisher.clone(),
             bus_id: BusId(1),
             fetch: Arc::clone(&peer) as Arc<dyn HttpFetch>,
-            sink: Arc::new(NoSlices),
+            sink: Arc::new(OneSlice),
             redundancy: Arc::clone(&role) as Arc<dyn RedundancySettingsReadPort>,
             dali: Arc::clone(&role) as Arc<dyn DaliSettingsReadPort>,
             counters: Arc::clone(&counters),
@@ -205,6 +205,39 @@ fn a_wake_from_the_peer_starts_a_pass_long_before_the_period() {
         "the wake did not start a pass within {BUDGET:?}"
     );
     assert_eq!(pair.counters.wakes_received.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_change_of_role_starts_a_pass_long_before_the_period() {
+    let pair = pair(false);
+    assert!(try_wait_until(|| pair.peer.count(&manifest_line()) == 1, BUDGET));
+    let role_moved = DaliSettingsChangedEvent {
+        dt8_auto_activation_repair: false,
+        dt8_rgbwaf_control_assert: false,
+        application_active: false,
+        application_active_moved_by: 0,
+    };
+    publish(&pair, role_moved);
+    assert!(try_wait_until(|| pair.peer.count(&manifest_line()) == 2, BUDGET));
+}
+
+#[test]
+fn a_wake_makes_an_active_controller_look_for_offers() {
+    let pair = pair(true);
+    assert!(remains_false_for(|| pair.peer.count(&manifest_line()) > 0, SETTLE));
+    publish(&pair, PeerConfigChangedEvent {});
+    assert!(try_wait_until(|| pair.peer.count(&manifest_line()) == 1, BUDGET));
+}
+
+#[test]
+fn a_standby_that_offers_compares_again_with_every_reminder() {
+    let persisted = Arc::new(PersistedConfigMark::default());
+    persisted.offered.stand_in(true);
+    persisted.offered.note_written(|| TRANSFERS.label());
+    let pair = pair_with(false, persisted);
+    let interval = Duration::from_millis(u64::from(OFFER_INTERVAL_MS));
+    assert!(try_wait_until(|| pair.peer.count(&manifest_line()) >= 2, interval + BUDGET));
+    assert!(pair.peer.count(&wake_line()) >= 1);
 }
 
 #[test]
