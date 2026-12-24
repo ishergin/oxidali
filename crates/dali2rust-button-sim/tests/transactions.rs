@@ -18,7 +18,7 @@ const EVENT: u32 = 0x82_8002;
 const QUESTION: u32 = 0x93_FE3D;
 const FOREIGN: u32 = 0xA3FF;
 const ANSWER_WINDOW_US: u64 = 6_000;
-const FALLBACK_LIMIT_US: u64 = 60 * MILLISECOND;
+const FALLBACK_LIMIT_US: u64 = 100 * MILLISECOND;
 
 fn button(group: Option<u8>, steps: &[Step]) -> Bus {
     let mut bus = Bus::default();
@@ -59,14 +59,14 @@ fn frames(bus: &Bus) -> Vec<u32> {
 }
 
 #[test]
-fn one_clear_window_is_enough_to_run_the_fallback() {
+fn two_clear_windows_run_the_fallback() {
     let mut bus = button(Some(9), &[Step::Max(Target::Short(LAMP))]);
     press_and_wait_for(&mut bus, 0x2905);
     let event = bus.heard.first().expect("the event");
     let command = bus.heard.last().expect("the fallback");
     let delay = command.start - event.end;
     bus.run_for(SECOND);
-    assert_eq!(frames(&bus), [EVENT, QUESTION, 0x2905]);
+    assert_eq!(frames(&bus), [EVENT, QUESTION, QUESTION, 0x2905]);
     assert_eq!(bus.buttons[0].transmitted, bus.heard.len());
     assert!(delay < FALLBACK_LIMIT_US, "{delay} us");
 }
@@ -79,7 +79,7 @@ fn a_question_whose_window_another_master_took_is_put_again() {
         let at = bus.heard.last().expect("the question").end + ANSWER_WINDOW_US;
         bus.source(Speaker::Controller).frame(at, foreign, bits);
         bus.run_for(SECOND);
-        assert_eq!(frames(&bus), [EVENT, QUESTION, foreign, QUESTION, 0x2905]);
+        assert_eq!(frames(&bus), [EVENT, QUESTION, foreign, QUESTION, QUESTION, 0x2905]);
     }
 }
 

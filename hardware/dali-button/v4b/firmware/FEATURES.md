@@ -79,7 +79,7 @@ The system controller executes the keys. The button's own application controller
 - Quiescent mode (103 §9.9.3) suppresses every forward frame, questions and commands included.
 - The question is `QUERY APPLICATION CONTROLLER ENABLED` (103 §11.6.16) to a device group that holds only controllers. A question to the whole segment would be answered by the other buttons.
 - The verdict belongs to one gesture. The board keeps no opinion about the controller between presses, so there is no timeout and no return.
-- One empty answer window starts the fallback. A foreign frame in the window makes the button ask again.
+- Two empty answer windows in a row start the fallback. A window taken by a foreign frame proves nothing and is asked again.
 
 What it can send, whom it asks about the lamps and in which order is in [BUTTON.md](BUTTON.md#without-a-controller).
 

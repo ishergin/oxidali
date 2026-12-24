@@ -16,16 +16,16 @@ Feature: A button drives lamps by itself when no controller answers its question
     And lamps 20 and 21 are off
 
   @id:BTN-021
-  Scenario: The button switches the lamps after one unanswered question
+  Scenario: The press that nobody answers switches the lamps itself
     When key 1 of button 5 is held for 200 ms
-    Then the buttons send exactly "82 80 02, 93 FE 3D, 87 93, 87 91, 87 05"
+    Then the buttons send exactly "82 80 02, 93 FE 3D, 93 FE 3D, 87 93, 87 91, 87 05"
     And lamps 20 and 21 are on
 
   @id:BTN-022
   Scenario: Several lit lamps answering over each other mean the group is on
     Given lamps 20 and 21 are on
     When key 1 of button 5 is held for 200 ms
-    Then the buttons send exactly "82 80 02, 93 FE 3D, 87 93, 87 00"
+    Then the buttons send exactly "82 80 02, 93 FE 3D, 93 FE 3D, 87 93, 87 00"
     And lamps 20 and 21 are off
 
   @id:BTN-023
@@ -100,7 +100,7 @@ Feature: A button drives lamps by itself when no controller answers its question
     When key 3 of button 5 is held for 200 ms
     Then lamps 20 and 21 are on
     When key 4 of button 5 is held for 200 ms
-    Then the buttons send exactly "82 88 02, 93 FE 3D, 87 05, 82 8C 02"
+    Then the buttons send exactly "82 88 02, 93 FE 3D, 93 FE 3D, 87 05, 82 8C 02"
     When 3 seconds pass
     Then lamps 20 and 21 are off
 
@@ -115,4 +115,4 @@ Feature: A button drives lamps by itself when no controller answers its question
   Scenario: An action on two presses changes no event the button sends
     Given two presses of key 3 of button 5 switch group 3 to the maximum
     When key 3 of button 5 is pressed twice 100 ms apart
-    Then the buttons send exactly "82 88 02, 82 88 02, 93 FE 3D, 87 05"
+    Then the buttons send exactly "82 88 02, 82 88 02, 93 FE 3D, 93 FE 3D, 87 05"

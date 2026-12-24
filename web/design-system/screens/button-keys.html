@@ -267,10 +267,10 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Turn on at</span><span class="v" role="group" aria-label="Turn on at"><button class="selchip" aria-pressed="true">Last level</button>
 <button class="selchip" aria-pressed="false">Set level</button>
 </span></div>
-<div class="attr kf"><span class="k">DALI frames<span class="rowhint">The first frame asks whether a controller is active. These commands follow if no controller answers.</span></span><span class="v"><button class="btn sm ghost" aria-expanded="true">Hide</button>
+<div class="attr kf"><span class="k">DALI frames<span class="rowhint">The first two ask whether a controller is there. Nobody answers.</span></span><span class="v"><button class="btn sm ghost" aria-expanded="true">Hide</button>
 </span></div>
-<div class="sent"><span>if it is on: 3 frames, about 90 ms</span><code><span>BF FE 3D</span><span>89 93</span><span>89 00</span></code></div>
-<div class="sent"><span>if it is off: 4 frames, about 120 ms</span><code><span>BF FE 3D</span><span>89 93</span><span>89 91</span><span>89 0A</span></code></div>
+<div class="sent"><span>if it is on: 4 frames, about 130 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 00</span></code></div>
+<div class="sent"><span>if it is off: 5 frames, about 160 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 91</span><span>89 0A</span></code></div>
 <div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>

@@ -10,7 +10,7 @@ export function SentFrames({ deed, group }: { deed: ButtonDeed; group: number | 
   const [shown, show] = useState(false)
   return (
     <>
-      <Field k="DALI frames" hint={shown && group !== null ? 'The first frame asks whether a controller is active. These commands follow if no controller answers.' : undefined}>
+      <Field k="DALI frames" hint={shown && group !== null ? 'The first two ask whether a controller is there. Nobody answers.' : undefined}>
         <button class="btn sm ghost" aria-expanded={shown} onClick={() => show(!shown)}>
           {shown ? 'Hide' : 'Show'}
         </button>

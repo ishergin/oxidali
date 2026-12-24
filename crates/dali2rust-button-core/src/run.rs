@@ -84,7 +84,7 @@ impl Session {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    Controller,
+    Controller { silent: bool },
     Level,
     Presence,
     Steps { step: u8, frame: u8, opening: bool },
@@ -110,7 +110,7 @@ impl Run {
         match self.stage {
             Stage::Presence => true,
             Stage::Steps { frame, opening, .. } => frame > 0 || opening,
-            Stage::Controller | Stage::Level => false,
+            Stage::Controller { .. } | Stage::Level => false,
         }
     }
 
@@ -230,7 +230,7 @@ impl Runner {
         self.make_room(instance);
         let run = Run {
             id: self.free_id(), gesture, at, instance, continues, repeats, lit: true,
-            stage: Stage::Controller, wait: Timer::STOPPED, since: None, attempts: 0,
+            stage: Stage::Controller { silent: false }, wait: Timer::STOPPED, since: None, attempts: 0,
         };
         if let Some(slot) = self.runs.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(run);
@@ -319,7 +319,7 @@ impl Runner {
             return Move::Done;
         };
         match run.stage {
-            Stage::Controller => self.ask_controller(&run, &action, settings),
+            Stage::Controller { .. } => self.ask_controller(&run, &action, settings),
             Stage::Level | Stage::Presence => ask_lamp(&run, &action),
             Stage::Steps { step, frame, opening } => {
                 let (current, following) = steps_at(&action, run.lit, step);
@@ -448,7 +448,7 @@ impl Runner {
         };
         let action = settings.action_at(run.at)?;
         match run.stage {
-            Stage::Controller => self.controller_answered(&run, answer),
+            Stage::Controller { silent } => self.controller_answered(&run, silent, answer),
             Stage::Level => {
                 let lit = action.asked().map_or(Lit::Remembered, |target| lit_by_level(target, answer));
                 self.lamp_answered(&run, &action, lit);
@@ -459,13 +459,18 @@ impl Runner {
         None
     }
 
-    fn controller_answered(&mut self, run: &Run, answer: Reply) {
-        match answer {
-            Reply::None => self.session(run.instance).verdict = Verdict::Ours,
-            Reply::Byte(_) | Reply::Violation => {
+    fn controller_answered(&mut self, run: &Run, silent: bool, answer: Reply) {
+        match (answer, silent) {
+            (Reply::None, false) => {
+                if let Some(run) = self.find(run.id) {
+                    run.enter(Stage::Controller { silent: true });
+                }
+            }
+            (Reply::None, true) => self.session(run.instance).verdict = Verdict::Ours,
+            (Reply::Byte(_) | Reply::Violation, _) => {
                 self.session(run.instance).verdict = Verdict::Theirs;
                 self.keep(|other| other.instance != run.instance || other.gesture != run.gesture
-                    || other.stage != Stage::Controller);
+                    || !matches!(other.stage, Stage::Controller { .. }));
             }
         }
     }

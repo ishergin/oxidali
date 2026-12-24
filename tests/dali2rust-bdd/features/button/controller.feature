@@ -62,7 +62,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 5 for 200 ms
-    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D, 87 93, 87 91, 87 05"
+    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D, BF FE 3D, 87 93, 87 91, 87 05"
     And lamps 20 and 21 on this bus turn on
 
   @id:BTN-079
@@ -92,7 +92,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When another master sends "BF FE 17" twice on this bus
     Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "false"
     When a person holds key 1 of button 5 for 200 ms
-    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D, 87 93, 87 91, 87 05"
+    Then the bus heard from the buttons exactly "82 80 02, BF FE 3D, BF FE 3D, 87 93, 87 91, 87 05"
     And lamps 20 and 21 on this bus turn on
 
   @id:BTN-081
@@ -126,7 +126,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 5 for 200 ms
-    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, 87 93, 87 00"
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
 
   @id:KEYPAD-070
@@ -175,7 +175,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 0 for 200 ms
-    Then the bus heard from the buttons exactly "00 80 02, BF FE 3D, 87 93, 87 91, 86 C8"
+    Then the bus heard from the buttons exactly "00 80 02, BF FE 3D, BF FE 3D, 87 93, 87 91, 86 C8"
     And lamps 20 and 21 on this bus turn on
 
   @id:KEYPAD-071
@@ -223,7 +223,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person presses key 1 of button 5 twice 100 ms apart
-    Then the bus heard from the buttons exactly "0A 80 05, BF FE 3D, 87 93, 87 00"
+    Then the bus heard from the buttons exactly "0A 80 05, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
 
   @id:KEYPAD-078
@@ -251,7 +251,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 5 for 2000 ms
-    Then the bus heard from the buttons "0A 80 09, BF FE 3D" first and "29 01" 3 times or more
+    Then the bus heard from the buttons "0A 80 09, BF FE 3D, BF FE 3D" first and "29 01" 3 times or more
 
   @id:KEYPAD-079
   Scenario: A button set up with a phone keeps its keys when the operator puts it under the controller
@@ -275,7 +275,7 @@ Feature: The controller's API and the button's own firmware work together on one
     When the controller under test hangs
     And its promise to answer runs out
     And a person holds key 1 of button 5 for 200 ms
-    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, 87 93, 87 00"
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
 
   @id:KEYPAD-088

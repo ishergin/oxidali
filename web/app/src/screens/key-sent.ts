@@ -6,6 +6,7 @@ const BITS_PER_BYTE = 8
 const AFTER_A_FRAME_MS = 14.15
 const BETWEEN_COMMANDS_MS = 15.2
 const AFTER_AN_ANSWER_MS = 28.5
+const AFTER_THE_CONTROLLERS_MS = 17.7
 const PAUSE_IS_NOTICED_MS = 6
 
 const EVERYONE = 0xfe
@@ -112,7 +113,7 @@ class Line {
 
 function askTheController(line: Line, group: number) {
   const question = [((FIRST_GROUP | group) << 1) | COMMAND, DEVICE_ITSELF, QUERY_APPLICATION_CONTROLLER]
-  line.say(question, BETWEEN_COMMANDS_MS)
+  for (let asked = 0; asked < 2; asked++) line.say(question, AFTER_THE_CONTROLLERS_MS)
 }
 
 function askTheLamp(line: Line, target: ButtonTarget, lit: boolean) {
