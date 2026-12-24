@@ -1,6 +1,7 @@
 mod support;
 
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
+use dali2rust_contracts::CORRELATION_NONE;
 use dali2rust_rules_runtime::runtime::engine::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS};
 use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, Engine, EngineInput};
 use dali2rust_views::ha::face::FaceTopics;
@@ -357,6 +358,9 @@ fn what_one_message_told_at_once_is_not_the_answer_to_its_own_rules() {
         assert_eq!(told_at_once(1_000 + u64::from(depth) * 100), [(depth, 1); 8]);
     }
     assert_eq!(told_at_once(1_900), [(MAX_CHAIN_DEPTH + 1, 0); 8], "the next message is");
+    assert_eq!(told_at_once(10_000), [(0, 1); 8]);
+    let alone = eng.handle(far_lamp(0, true), &support::cluster::world(&port, 10_000));
+    assert_eq!(alone[0].depth, 1, "said after the message");
 }
 
 #[test]
@@ -374,6 +378,8 @@ fn every_source_of_a_commit_says_whether_a_rule_may_have_caused_it() {
         (RuntimeSource::AdapterProxy, ChangeOrigin::Unproven),
     ] {
         assert_eq!(ChangeOrigin::from(source), origin, "{source:?}");
+        let run = if source == RuntimeSource::Rules { ChangeOrigin::Rule { depth: 0 } } else { origin };
+        assert_eq!([ChangeOrigin::of(source, CORRELATION_NONE), ChangeOrigin::of(source, 41)], [origin, run], "{source:?}");
     }
 }
 

@@ -1053,6 +1053,29 @@ fn a_group_a_person_flips_is_answered_every_time_and_one_the_rules_flip_until_th
 }
 
 #[test]
+fn a_lamp_and_the_group_it_flips_are_one_message_and_not_an_answer_to_each_other() {
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-one-message"));
+    let h = harness_full(slices, Vec::new(), true, Arc::clone(&lit));
+    publish_document(
+        &h,
+        91,
+        "rule \"лампа\" cooldown 0ms {\n  when lamp(0) turns on\n  do broadcast.level(33)\n}\n\
+         rule \"группа\" cooldown 0ms {\n  when group(2) becomes any_on\n  do group(2).level(44)\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_bus_event(&h, CORRELATION_NONE, member_flipped(false, RuntimeSource::Readback));
+    drain_commands(&h);
+    lit.store(true, std::sync::atomic::Ordering::Relaxed);
+    publish_bus_event(&h, CORRELATION_NONE, member_flipped(true, RuntimeSource::Readback));
+    let depths: Vec<_> =
+        drain_commands(&h).iter().map(|ce| dali2rust_contracts::rules_chain_depth(ce.meta.correlation_id)).collect();
+    assert_eq!(depths, [Some(0), Some(0)]);
+}
+
+#[test]
 fn a_failed_activation_fires_the_rule_that_watches_it() {
     let h = harness("rules-failure");
     publish_document(
