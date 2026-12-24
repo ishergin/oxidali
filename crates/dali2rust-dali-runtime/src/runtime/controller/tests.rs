@@ -652,7 +652,7 @@ fn a_frame_heard_inside_a_unit_has_the_whole_unit_repeated() {
     assert_eq!(guard.sent_frames(), [dtr0, store, dtr0, store].map(|frame| frame.raw()));
 }
 
-// IEC 62386-101 §9.2, IEC 62386-102 §9.18
+// IEC 62386-101 §9.2
 #[test]
 fn a_late_answer_inside_a_unit_breaks_nothing_and_a_command_there_does() {
     let sent_with = |script: fn(ScriptedFrame24Transport) -> ScriptedFrame24Transport| {

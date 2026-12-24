@@ -114,7 +114,10 @@ MULTIMASTER_SEEDS=17..17 cargo test -p dali2rust-button-sim --target aarch64-app
 - **Permanent contention at one priority.** A command that collides three times in a row is
   reported as failed.
 - **Traffic of priorities 2 to 4 without a gap** holds back everything at priority 5: a
-  poll, a probe, a firmware transfer.
+  poll, a probe, a firmware transfer. Traffic of 2 and 3 does the same to an automatic
+  command of priority 4. Whoever waits longer than `LINE_WAIT_MS` is told that the line was
+  busy; on the overloaded line of `M/sweep` that is under 30 orders in a thousand, all but a
+  stray one of them at priority 5.
 
 ## What only the bench proves
 

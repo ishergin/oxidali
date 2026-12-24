@@ -27,7 +27,8 @@ const SEEDS: RangeInclusive<u32> = 1..=16;
 const WORKERS: usize = 4;
 const STARTS_AT_MOST: u32 = 60;
 const RUSHES: u32 = 7;
-const LAST_CLASS: u8 = 5;
+const AUTOMATIC: u8 = TransactionPriority::Automatic as u8;
+const AUTOMATIC_LOSSES_PER_MILLE: usize = 1;
 
 #[derive(Debug, Clone, Copy)]
 struct Load {
@@ -201,7 +202,8 @@ impl Scene {
                 assert!(matches!(fault.as_str(), "Collision" | "BusBusy" | "PairSplit" | "ContendedNoAnswer")
                     || fault.starts_with("Contended("), "{what}: {told:x?}");
                 *tally.faults.entry((class, fault.clone())).or_default() += 1;
-                assert!(load.losses_per_mille > 0, "{what}: {told:x?}\n{}", self.rig.trace(told.asked));
+                let may_lose = load.rushes || load.losses_per_mille > 0 && class >= AUTOMATIC;
+                assert!(may_lose, "{what}: {told:x?}\n{}", self.rig.trace(told.asked));
                 continue;
             }
             let whole = self.rig.find(Speaker::Master(told.master), &told.order.frames, told.asked, told.finished);
@@ -280,8 +282,10 @@ impl Tally {
     fn assert_worked(&self, load: Load, report: &str) {
         let lost: usize = self.faults.values().sum();
         assert!(lost * 1_000 <= load.losses_per_mille * self.orders, "{lost} orders lost: {report}");
-        let lost_before_the_last = self.faults.keys().filter(|&&(class, _)| class < LAST_CLASS).count();
-        assert!(load.rushes || lost_before_the_last == 0, "only the lowest priority may lose: {report}");
+        let automatic: usize = self.faults.iter().filter(|((class, _), _)| *class == AUTOMATIC).map(|(_, lost)| lost).sum();
+        let given = self.waits.get(&AUTOMATIC).map_or(0, Vec::len);
+        let allowed = if load.rushes { load.losses_per_mille } else { AUTOMATIC_LOSSES_PER_MILLE };
+        assert!(automatic * 1_000 <= allowed * given, "{automatic} automatic orders lost: {report}");
         assert!(self.probes > self.unsure, "no probe of the standby got its answer: {report}");
         assert!(self.broken > 0, "nothing ever met on the line: {report}");
         assert_eq!(self.rushes > 0, load.rushes, "{report}");

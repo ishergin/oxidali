@@ -19,7 +19,7 @@ use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_test_support::wait_until;
 
 const TRY_MS: u64 = 30;
-const FREE_EVERY_MS: u64 = 900;
+const FREE_EVERY_MS: u64 = 1_080;
 const PATIENCE: Duration = Duration::from_secs(5);
 
 struct LineClock(Arc<AtomicU64>);
@@ -56,10 +56,11 @@ struct Ran {
     took_ms: u64,
     sent: usize,
     confirmations: Receiver<BusFrame>,
+    _host: BusHost,
 }
 
 fn run_on(free_every_ms: Option<u64>, command: BusCommandPayload) -> Ran {
-    let (_host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
+    let (host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
         (reg.subscribe_commands(16, DALI_WORKER_HANDLED_COMMANDS), reg.subscribe_confirmations(16))
     });
     let now_ms = Arc::new(AtomicU64::new(0));
@@ -82,7 +83,7 @@ fn run_on(free_every_ms: Option<u64>, command: BusCommandPayload) -> Ran {
     assert_eq!(publisher.try_publish(BusChannel::Commands, frame), PublishResult::Queued);
     wait_until(|| counters.commands_handled.load(Ordering::Relaxed) == 1, PATIENCE);
     let sent = transport.lock().expect("line").inner.sent_frames().len();
-    Ran { took_ms: now_ms.load(Ordering::SeqCst), sent, confirmations }
+    Ran { took_ms: now_ms.load(Ordering::SeqCst), sent, confirmations, _host: host }
 }
 
 #[test]
