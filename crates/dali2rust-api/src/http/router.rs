@@ -44,6 +44,7 @@ pub struct RouteSpec {
 pub enum Writes {
     ThisController,
     ThePair,
+    ThePairWhenNaming(&'static str),
 }
 
 struct Route {
@@ -65,6 +66,11 @@ impl RouteSpec {
 
     pub fn writing_the_pair(mut self) -> Self {
         self.writes = Writes::ThePair;
+        self
+    }
+
+    pub fn writing_the_pair_when_naming(mut self, field: &'static str) -> Self {
+        self.writes = Writes::ThePairWhenNaming(field);
         self
     }
 
@@ -144,9 +150,13 @@ impl Router {
         response
     }
 
-    fn would_be_overwritten(&self, writes: Writes) -> bool {
-        let pulls = || self.role.as_ref().is_some_and(|role| role.takes_configuration_from_its_peer());
-        writes == Writes::ThePair && pulls()
+    fn would_be_overwritten(&self, writes: Writes, body: &[u8]) -> bool {
+        let shared = match writes {
+            Writes::ThisController => false,
+            Writes::ThePair => true,
+            Writes::ThePairWhenNaming(field) => names(body, field),
+        };
+        shared && self.role.as_ref().is_some_and(|role| role.takes_configuration_from_its_peer())
     }
 
     fn router_for(&mut self, method: HttpMethod) -> &mut matchit::Router<Route> {
@@ -182,7 +192,7 @@ impl Router {
                             .iter()
                             .map(|(k, v)| (k.to_string(), percent_decode_path(v))),
                     );
-                    if self.would_be_overwritten(m.value.writes) {
+                    if self.would_be_overwritten(m.value.writes, body) {
                         return self.stamped(crate::http::handlers::common::standby_refusal());
                     }
                     self.stamped(m.value.handle(method, path, body, &params))
@@ -192,6 +202,11 @@ impl Router {
             None => self.stamped(HttpResponse::not_found()),
         }
     }
+}
+
+fn names(body: &[u8], field: &str) -> bool {
+    !dali2rust_views::json_depth::json_too_deep(body)
+        && crate::http::handlers::common::parse_json_body(body).is_ok_and(|value| value.get(field).is_some())
 }
 
 impl Route {
@@ -323,7 +338,17 @@ mod tests {
             None => router,
         };
         router.register(spec).expect("registers");
-        router.dispatch("PATCH", "/thing", b"{}").status
+        router.dispatch("PATCH", "/thing", br#"{"own":1}"#).status
+    }
+
+    #[test]
+    fn a_route_that_writes_both_kinds_is_refused_only_for_the_shared_field() {
+        let naming = |field| {
+            RouteSpec::new(HttpMethod::Patch, "/thing", Box::new(OkHandler)).writing_the_pair_when_naming(field)
+        };
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), naming("own")), 409);
+        assert_eq!(status_of(Some(TakesFromItsPeer(true)), naming("shared")), 200);
+        assert_eq!(status_of(Some(TakesFromItsPeer(false)), naming("own")), 200);
     }
 
     #[test]
