@@ -46,7 +46,11 @@ impl Default for Bus {
 impl Bus {
     pub fn add_button(&mut self, image: &Image) -> usize {
         let index = self.buttons.len();
-        self.buttons.push(Button::new(index, image, self.now));
+        let mut button = Button::new(index, image, self.now);
+        if self.sources.get(&Speaker::Supply).is_some_and(|supply| supply.low) {
+            button.power(self.now, false);
+        }
+        self.buttons.push(button);
         index
     }
 

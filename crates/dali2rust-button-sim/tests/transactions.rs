@@ -1,6 +1,7 @@
 use dali2rust_button_core::settings::SettingsWriter;
 use dali2rust_button_record::{Condition, Gesture, NewAction, PortMode, Source, Step, Target};
 use dali2rust_button_sim::bus::Bus;
+use dali2rust_button_sim::controller::Answer;
 use dali2rust_button_sim::image::Image;
 use dali2rust_button_sim::line::Speaker;
 use dali2rust_button_sim::phone::Phone;
@@ -17,6 +18,7 @@ const EVENT: u32 = 0x82_8002;
 const QUESTION: u32 = 0x93_FE3D;
 const FOREIGN: u32 = 0xA3FF;
 const ANSWER_WINDOW_US: u64 = 6_000;
+const FALLBACK_LIMIT_US: u64 = 100 * MILLISECOND;
 
 fn button(group: Option<u8>, steps: &[Step]) -> Bus {
     let mut bus = Bus::default();
@@ -57,13 +59,62 @@ fn frames(bus: &Bus) -> Vec<u32> {
 }
 
 #[test]
-fn a_question_whose_window_another_master_took_is_put_again() {
+fn two_clear_windows_run_the_fallback() {
     let mut bus = button(Some(9), &[Step::Max(Target::Short(LAMP))]);
-    press_and_wait_for(&mut bus, QUESTION);
-    let at = bus.heard.last().expect("the question").end + ANSWER_WINDOW_US;
-    bus.source(Speaker::Controller).frame(at, FOREIGN, 16);
+    press_and_wait_for(&mut bus, 0x2905);
+    let event = bus.heard.first().expect("the event");
+    let command = bus.heard.last().expect("the fallback");
+    let delay = command.start - event.end;
     bus.run_for(SECOND);
-    assert_eq!(frames(&bus), [EVENT, QUESTION, FOREIGN, QUESTION, QUESTION, 0x2905]);
+    assert_eq!(frames(&bus), [EVENT, QUESTION, QUESTION, 0x2905]);
+    assert_eq!(bus.buttons[0].transmitted, bus.heard.len());
+    assert!(delay < FALLBACK_LIMIT_US, "{delay} us");
+}
+
+#[test]
+fn a_question_whose_window_another_master_took_is_put_again() {
+    for (foreign, bits) in [(FOREIGN, 16), (0x0F_FE35, 24), (0x0FFB_0500, 32)] {
+        let mut bus = button(Some(9), &[Step::Max(Target::Short(LAMP))]);
+        press_and_wait_for(&mut bus, QUESTION);
+        let at = bus.heard.last().expect("the question").end + ANSWER_WINDOW_US;
+        bus.source(Speaker::Controller).frame(at, foreign, bits);
+        bus.run_for(SECOND);
+        assert_eq!(frames(&bus), [EVENT, QUESTION, foreign, QUESTION, QUESTION, 0x2905]);
+    }
+}
+
+#[test]
+fn a_button_connected_without_power_waits_for_the_supply() {
+    let mut bus = Bus::default();
+    bus.set_power(false);
+    bus.add_button(&Image::new([1, 0], PAGES, true));
+    bus.run_for(SECOND);
+    assert_eq!(bus.buttons[0].next(), u64::MAX);
+    bus.set_power(true);
+    bus.run_for(SECOND);
+    assert_eq!(bus.device_query(0x7F, 0x35), Answer::Byte(4));
+    assert_eq!(bus.buttons[0].transmitted, 1);
+}
+
+#[test]
+fn a_watchdog_does_not_keep_running_without_power() {
+    let mut bus = Bus::default();
+    bus.add_button(&Image::new([1, 0], PAGES, false));
+    bus.run_for(SECOND);
+    bus.set_power(false);
+    bus.run_for(SECOND);
+    assert_eq!(bus.buttons[0].next(), u64::MAX);
+}
+
+#[test]
+fn a_stuck_line_cannot_block_a_query_until_the_supply_returns() {
+    let mut bus = Bus::default();
+    let start = bus.now;
+    let fault = bus.source(Speaker::Member(0));
+    fault.change(start + 20 * MILLISECOND, true);
+    fault.change(start + 2 * SECOND, false);
+    assert_eq!(bus.query(FOREIGN, 16), Answer::Violation);
+    assert!(bus.now < start + 2 * SECOND);
 }
 
 #[test]

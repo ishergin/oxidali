@@ -200,12 +200,11 @@ class Stress:
 def stimulus(test):
     vp, rs = test.volts, test.ohms
     if test.source == "edge":
-        burst = run.eft_cases()[0]["body"].split(run.OPTS)[0]
+        burst = run.eft_source(vp)
         setup = "Binit src hvg I=(9-v(hvg,src))/25*max(0,min(1,3.5-time/200n))\n"
         return burst + setup, 1.8e-6, .999e-6
     if test.source == "eft":
-        body = run.eft_cases()[0]["body"].split(run.OPTS)[0]
-        return body.replace(" 1000 ", f" {vp} ").replace(" 500\n", f" {vp / 2}\n"), 310e-6, 0
+        return run.eft_source(vp), 310e-6, 0
     if test.source == "line":
         if test.mode == "cold":
             return fs.drive_mains(np.pi / 2, rs, np.sign(vp)) + "Cline pa pb 100n\n", 120e-6, 0

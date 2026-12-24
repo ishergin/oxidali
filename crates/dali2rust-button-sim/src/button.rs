@@ -118,8 +118,12 @@ impl Button {
 
     pub fn power(&mut self, now: u64, high: bool) {
         self.down_since = if high { None } else { self.down_since.or(Some(now)) };
-        if high && self.running.is_none() && self.start_at.is_none() {
-            self.start_at = Some(now + START_US);
+        if self.running.is_none() && self.watchdog_at.is_none() {
+            if high {
+                self.start_at.get_or_insert(now + START_US);
+            } else {
+                self.start_at = None;
+            }
         }
     }
 
@@ -143,31 +147,39 @@ impl Button {
             let edge = state.edges.front().map_or(u64::MAX, |&(at, _)| at);
             Some(edge.min(state.keys_due).min(state.supply_due).min(state.service_due).min(state.wire_due))
         });
-        let own = self.watchdog_at.or(own);
-        own.unwrap_or(u64::MAX).min(power.filter(|_| self.running.is_some()).unwrap_or(u64::MAX))
+        let Some(next) = self.watchdog_at.or(own) else { return u64::MAX };
+        next.min(power.unwrap_or(u64::MAX))
     }
 
     pub fn advance(&mut self, now: u64, high: bool) -> bool {
         if self.down_since.is_some_and(|since| now >= since + HOLD_UP_US) {
             self.running = None;
             self.start_at = None;
+            self.watchdog_at = None;
             self.chip.reset();
+            return false;
         }
+        self.resume(now, high);
+        let Some(mut state) = self.running.take() else {
+            return false;
+        };
+        self.chip.now = now;
+        let before = state.transmitted();
+        state.step(&mut self.chip, now, self.pressed, self.supply_mv);
+        self.transmitted += state.transmitted().wrapping_sub(before) as usize;
+        let drives = state.board.drive;
+        self.running = Some(state);
+        self.follow_restart(now);
+        drives && self.running.is_some()
+    }
+
+    fn resume(&mut self, now: u64, high: bool) {
         if self.watchdog_at.is_some_and(|at| now >= at) {
             self.reset(now);
         }
         if self.start_at.is_some_and(|at| now >= at) && self.running.is_none() {
             self.boot(now, high);
         }
-        let Some(mut state) = self.running.take() else {
-            return false;
-        };
-        self.chip.now = now;
-        state.step(&mut self.chip, now, self.pressed, self.supply_mv);
-        let drives = state.board.drive;
-        self.running = Some(state);
-        self.follow_restart(now);
-        drives && self.running.is_some()
     }
 
     fn follow_restart(&mut self, now: u64) {
@@ -189,6 +201,10 @@ impl Button {
 }
 
 impl Running {
+    const fn transmitted(&self) -> u32 {
+        self.board.tx.sent.wrapping_add(self.board.replies)
+    }
+
     fn boot(chip: &Chip, identity: Identity, now: u64, entropy: u32, high: bool) -> Self {
         let mut service = Service::new(local(now), boot::is_on_trial(chip));
         service.journals.boot(chip);

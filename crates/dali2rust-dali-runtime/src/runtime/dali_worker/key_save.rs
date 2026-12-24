@@ -39,6 +39,7 @@ fn record(
     if cmd.writes_the_record {
         return job.record(controller, base_generation).map(Some);
     }
+    job.prove_the_button(controller)?;
     job.prove_the_generation(controller, base_generation).map(|()| None)
 }
 

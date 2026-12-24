@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use dali2rust_contracts::msg::{ClusterLampAddress, ClusterRecallScope, ClusterTarget, StepKind};
 use dali2rust_rules_model::{Action, ActionKind, GroupRef, InputRef, LampRef, LightTarget};
-use dali2rust_rules_runtime::{Effect, Engine, EngineInput, LampState, LightVerb, PartialReason, WorldSnapshot};
+use dali2rust_rules_runtime::{Effect, Engine, EngineInput, LampState, LightVerb as V, PartialReason, WorldSnapshot};
 use support::cluster::{known_cluster, record, world as in_a_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::{compile, effects_of, engine, group, lamp, run, world, LINE};
 
@@ -49,12 +49,11 @@ fn button() -> InputRef {
     InputRef { adapter_id: 0, device_short_address: 3, instance_number: 0 }
 }
 
-fn light(target: LightTarget, verb: LightVerb) -> Effect {
+fn light(target: LightTarget, verb: V) -> Effect {
     Effect::Light { target, verb, hold_hcl: true }
 }
 
 fn light_verbs() -> Vec<(&'static str, Effect)> {
-    use LightVerb as V;
     vec![
         ("lamp(1).on()", light(local(1), V::On { level: None })),
         ("lamp(1).on(level=200)", light(local(1), V::On { level: Some(200) })),
@@ -130,8 +129,8 @@ fn cluster_verbs() -> Vec<(&'static str, Effect)> {
     let sent = |target, verb| Effect::ClusterLight { target, verb, hold_hcl: true };
     let recall = |scope| Effect::ClusterScene { scene: record(SCENE), scope, hold_hcl: true };
     vec![
-        ("cluster.lamp(2, 6).off()", sent(far, LightVerb::Off)),
-        ("cluster.channel(3).dim_down()", sent(ClusterTarget::Channel(record(CHANNEL)), LightVerb::DimDown)),
+        ("cluster.lamp(2, 6).off()", sent(far, V::Off)),
+        ("cluster.channel(3).dim_down()", sent(ClusterTarget::Channel(record(CHANNEL)), V::DimDown)),
         ("cluster.scene(1).recall()", recall(ClusterRecallScope::Node)),
         ("cluster.scene(1).recall(cluster.channel(3))", recall(ClusterRecallScope::Channel(record(CHANNEL)))),
     ]
