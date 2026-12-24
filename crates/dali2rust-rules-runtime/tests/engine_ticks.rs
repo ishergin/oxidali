@@ -1,8 +1,8 @@
 mod support;
 
 use dali2rust_rules_runtime::runtime::engine::{MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
-use dali2rust_rules_runtime::{Engine, EngineInput, PartialReason, SunTimes, WallTime, WorldSnapshot};
-use support::{compile, dry_run, engine, fired, lamp_turned, run, world};
+use dali2rust_rules_runtime::{Effect, Engine, EngineInput, PartialReason, SunTimes, WallTime, WorldSnapshot};
+use support::{compile, dry_run, effects_of, engine, fired, lamp_turned, run, world};
 
 fn at_clock(now_ms: u64, minutes_of_day: u16, weekday: u8) -> WorldSnapshot {
     WorldSnapshot { wall: Some(WallTime { minutes_of_day, weekday }), ..world(now_ms) }
@@ -220,4 +220,16 @@ fn a_dry_run_stops_at_the_pause_there_is_no_room_for() {
         eng.handle(run("fill"), &world(turn));
     }
     assert_eq!(effects(&mut eng), 1);
+}
+
+#[test]
+fn a_rule_that_switches_itself_off_finishes_what_it_has_begun_and_loses_what_was_waiting() {
+    let mut eng = engine(
+        r#"rule "once" { when http trigger do after 1s do { log("before") } rule("once").disable() after 1s do { log("after") } }"#,
+    );
+    eng.handle(run("once"), &world(0));
+    assert_eq!(eng.counters().continuations_dropped, 1);
+    let texts = effects_of(&eng.handle(EngineInput::Tick, &world(1_000)));
+    assert_eq!(texts, [Effect::Log { text: "after".into() }]);
+    assert!(eng.handle(run("once"), &world(2_000)).is_empty());
 }

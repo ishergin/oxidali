@@ -1,5 +1,8 @@
 #![allow(dead_code, reason = "Shared across several test binaries; each uses a subset")]
 
+pub mod cluster;
+pub mod random;
+
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{LightTarget, RuleCompiler, RuleSet};

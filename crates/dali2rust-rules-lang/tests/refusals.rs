@@ -6,7 +6,7 @@ const REFUSAL_INDENT: &str = "    ";
 
 fn every_refusal_is_as_written(table: &str, document: fn(&str) -> String) {
     let lines: Vec<&str> = table.lines().collect();
-    assert!(lines.len() > 1 && lines.len().is_multiple_of(2), "a snippet and its refusal, line by line");
+    assert!(lines.len() > 1 && lines.len() % 2 == 0, "a snippet and its refusal, line by line");
     for entry in lines.chunks(2) {
         let told = compile_err(&document(entry[0])).to_string();
         assert_eq!(Some(told.as_str()), entry[1].strip_prefix(REFUSAL_INDENT), "{}", entry[0]);
