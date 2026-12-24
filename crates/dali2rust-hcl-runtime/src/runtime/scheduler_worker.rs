@@ -449,7 +449,7 @@ fn runtime_commit(body: &RuntimeStateChangedEvent) -> RuntimeCommit {
 }
 
 fn suspend_hit_targets(state: &mut SchedulerState, deps: &SchedulerDeps, commit: &RuntimeCommit) {
-    if !commit.overrides() {
+    if !commit.overrides() || !deps.role.dali_settings_view().application_active {
         return;
     }
     let Some(local) = deps.clock.local() else {
@@ -521,6 +521,7 @@ fn tick_is_due(deps: &SchedulerDeps) -> Option<LocalCivilTime> {
 
 fn publishing_paused(deps: &SchedulerDeps) -> bool {
     deps.hold.engaged()
+        || lock_ledger(&deps.overrides).waits_for_the_peer()
         || !deps.role.dali_settings_view().application_active
         || deps.role.quiescent_remaining_ms().is_some()
 }

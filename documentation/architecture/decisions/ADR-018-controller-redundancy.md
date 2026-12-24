@@ -147,6 +147,16 @@ and for the length of a scan.
 - **Runtime state is never replicated.** Levels, colour and status flags are projected
   from observed traffic by the same translator the active controller uses for foreign
   frames; a second producer for those fields would prove nothing about the real one.
+- **One exception: what a person holds over an HCL schedule.** No frame carries that decision: a
+  level set by hand and the schedule's own point look the same to a passive unit. A unit that
+  follows its peer reads the peer's list (`GET /api/v1/redundancy/hcl-holds`) next to its usual
+  pull and repeats it through the ordinary hold and clear commands, so the HCL worker stays the
+  only owner. The list is volatile, names its day and is taken only on the same day. A primary that
+  boots into the lead asks its peer before its schedules drive anything; without an answer they
+  start `PEER_WITHIN_MS` after the clock is known. An older peer has no such list, and nothing
+  changes. A level set less than one pull period before the leader dies is lost. Rejected: a
+  configuration slice — a flash write per touch of a dimmer, for a fact that ends at midnight;
+  resuming from the lamps' levels — a level that differs from the curve does not say who set it.
 - **A toggle on lamps of unknown state reads the lamps first.** A primary that returns knows no lamp's
   power, while the standby still in the lead knows it; planned from the unknown, one press would
   switch on here and off there. The rules engine asks the wire once (`QUERY LAMP POWER ON`), waits

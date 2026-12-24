@@ -7,6 +7,9 @@ pub use runtime::arbitration_worker::{
     run_turn, spawn_arbitration_worker, ArbitrationWorkerCounters, ArbitrationWorkerDeps, RecordedTransition,
     SharedTransitionLog, WorkerStateHandle, ARBITRATION_HANDLED_EVENTS, TRANSITION_LOG_DEPTH,
 };
+pub use runtime::hand_set::{
+    HandSetLevels, HandSetPorts, COMMANDS_PER_TURN, HCL_HOLDS_PATH, LAND_WITHIN_MS, PEER_WITHIN_MS,
+};
 pub use runtime::pair_edits::{OwnWritesPort, PairEdits, BASES_PER_EDIT, PAIR_EDITS_SLICE_VERSION};
 pub use runtime::peer_wake::{
     should_wake, PersistedConfigMark, WakeOnPersistSliceStore, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS,

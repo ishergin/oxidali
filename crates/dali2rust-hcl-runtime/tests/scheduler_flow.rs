@@ -16,7 +16,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::registry::{
     AdapterReadPort, AdapterView, GroupApplyRowView, GroupApplySnapshot,
-    GroupMembershipMatrixView, GroupReadPort, GroupView, HclOverrideReadPort, HclOverrideView,
+    GroupMembershipMatrixView, GroupReadPort, GroupView, HclHoldsPort, HclOverrideReadPort, HclOverrideView,
     HclScheduleReadPort, HclScheduleView, HclSchedulerReadPort,
 };
 use dali2rust_hcl_runtime::{
@@ -456,6 +456,7 @@ struct HarnessOptions {
     command_timeout_ms: u64,
     role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     maintenance: Arc<MaintenanceHold>,
+    waits_for_the_peer: bool,
 }
 
 impl Default for HarnessOptions {
@@ -467,6 +468,7 @@ impl Default for HarnessOptions {
             command_timeout_ms: TEST_COMMAND_TIMEOUT_MS,
             role: Arc::new(ActiveRole),
             maintenance: Arc::new(MaintenanceHold::new()),
+            waits_for_the_peer: false,
         }
     }
 }
@@ -522,7 +524,8 @@ fn spawn_harness_with(
         None
     };
     let counters = Arc::new(HclSchedulerCounters::default());
-    let overrides: SharedOverrideLedger = Arc::new(Mutex::new(OverrideLedger::new()));
+    let overrides: SharedOverrideLedger = 
+        Arc::new(Mutex::new(OverrideLedger::that_waits_for_the_peer(options.waits_for_the_peer)));
     let liveness = Arc::new(dali2rust_platform::liveness::LivenessBeat::new(
         "test", 3_000,
     ));
@@ -1419,6 +1422,59 @@ fn another_controller_s_quiescent_mode_holds_the_schedule_until_it_stops() {
     role.quiescent.store(false, Ordering::Relaxed);
     let commands = harness.wait_for_commands(1);
     assert!(matches!(commands[0], BusCommandPayload::DaliSetTargetStateCommand(_)));
+}
+
+fn two_groups_of_one_lamp_each() -> StubRegistry {
+    let day = |id, group| schedule(id, vec![group_target(0, &[group])], vec![point(360, HclLevelMode::Absolute, Some(80), None)]);
+    StubRegistry {
+        schedules: vec![day("hall", 3), day("desk", 5)],
+        membership: vec![(1, 1u16 << 3), (2, 1u16 << 5)],
+    }
+}
+
+#[test]
+fn the_schedules_of_a_returning_primary_wait_until_its_peer_was_asked_and_keep_to_what_it_held() {
+    let options = HarnessOptions { waits_for_the_peer: true, ..HarnessOptions::default() };
+    let harness = spawn_harness_with(Arc::new(two_groups_of_one_lamp_each()), Arc::new(StubClock::at(420)), options);
+    harness.wait_for_ticks(3);
+    assert_eq!(harness.commands(), []);
+    harness.hold(71, HclOverrideTarget::Group { group_id: 3 });
+    harness.confirmation_for(71);
+    let read = HclOverrideLedgerRead::new(Arc::clone(&harness.overrides));
+    assert!(read.waits_for_the_peer());
+    read.peer_was_asked();
+    let commands = harness.wait_for_commands(1);
+    harness.wait_for_ticks(3);
+    assert_eq!(harness.commands(), commands, "only the desk is driven");
+    let BusCommandPayload::DaliSetTargetStateCommand(body) = &commands[0] else { panic!("{commands:?}") };
+    assert_eq!(body.group_id, 5);
+}
+
+#[derive(Default)]
+struct PassiveRole {
+    passive: std::sync::atomic::AtomicBool,
+}
+
+impl dali2rust_domain::registry::DaliSettingsReadPort for PassiveRole {
+    fn dali_settings_view(&self) -> dali2rust_domain::registry::DaliSettingsView {
+        let application_active = !self.passive.load(Ordering::Relaxed);
+        dali2rust_domain::registry::DaliSettingsView { application_active, ..ActiveRole.dali_settings_view() }
+    }
+}
+
+#[test]
+fn a_level_heard_while_passive_suspends_nothing_here() {
+    let role = Arc::new(PassiveRole::default());
+    let options = HarnessOptions { role: role.clone(), ..HarnessOptions::default() };
+    let harness = spawn_harness_with(Arc::new(two_groups_of_one_lamp_each()), Arc::new(StubClock::at(420)), options);
+    harness.wait_for_commands(2);
+    harness.hold(72, HclOverrideTarget::Group { group_id: 5 });
+    harness.confirmation_for(72);
+    role.passive.store(true, Ordering::Relaxed);
+    harness.publish_commit_on_lamp(1, RuntimeSource::Sniffer);
+    publish_until_queued(&harness, BusChannel::Events, schedule_changed("desk", true));
+    wait_until(|| harness.counters.overrides_reset.load(Ordering::Relaxed) == 1, Duration::from_secs(3));
+    assert!(!harness.override_view("hall").suspended, "the frames of the peer's own schedule look the same");
 }
 
 fn pause_during_recall(options: HarnessOptions, pause: impl Fn(bool)) {

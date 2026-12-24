@@ -13,6 +13,7 @@ BDD — [`redundancy`](../../../../tests/dali2rust-bdd/features/redundancy/).
 | Метод | Путь | Ответ |
 |---|---|---|
 | `GET` | `/api/v1/redundancy` | `200` — состояние |
+| `GET` | `/api/v1/redundancy/hcl-holds` | `200` — что держат руками поверх расписаний |
 | `POST` | `/api/v1/redundancy/switchover` | `200` — состояние после передачи |
 | `POST` | `/api/v1/redundancy/config-changed` | `204` — проход репликации начат, не дожидаясь периода |
 
@@ -126,6 +127,23 @@ APPLICATION CONTROLLER`), плановое переключение и ручн�
 Ответ пира приходит от его модели блока, а наши собственные кадры нашу модель не
 кормят, поэтому на адресный запрос отвечает только пир
 ([`ADR-030`](../../../architecture/decisions/ADR-030-controller-as-a-part-103-bus-unit.md)).
+
+## `GET /redundancy/hcl-holds`
+
+Список для пира ([модуль redundancy](../../runtime-modules/redundancy/README.md) §Уровень, заданный
+рукой): какие расписания сегодня приостановлены и чем. Для экрана есть
+[`/override`](hcl.md) каждого расписания. Отвечает в обеих ролях.
+
+```json
+{ "year_day": 175,
+  "held": [{ "schedule_id": "day", "adapter_id": 0, "broadcast": false,
+             "group_ids": [3], "virtual_lamp_ids": [7] }] }
+```
+
+- `year_day` — день, к которому список относится (`0` — 1 января). `null` — списка нет: дата не
+  известна, или узел сам ещё ждёт список от пира. Пир берёт список только своего сегодняшнего дня.
+- `held` — причины приостановки, а не цели расписания: лампы, группы и broadcast, которых
+  касался человек или правило.
 
 ## `POST /redundancy/config-changed`
 

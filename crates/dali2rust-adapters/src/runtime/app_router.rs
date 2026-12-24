@@ -17,7 +17,7 @@ use dali2rust_api::http::handlers::hcl::{
     HclBusContext, HclScheduleCreateHandler, HclScheduleDeleteHandler, HclScheduleDetailHandler,
     HclScheduleListHandler, HclSchedulePatchHandler,
 };
-use dali2rust_api::http::handlers::hcl_override::{HclOverrideDeleteHandler, HclOverrideGetHandler};
+use dali2rust_api::http::handlers::hcl_override::{HclHoldsGetHandler, HclOverrideDeleteHandler, HclOverrideGetHandler};
 use dali2rust_api::http::handlers::json_command::{
     DaliCommandMapper, JsonCommandHandler, LevelMapper, RawMapper,
 };
@@ -101,7 +101,7 @@ use dali2rust_api::http::handlers::virtual_lamps::{
 use dali2rust_api::http::router::Router;
 use dali2rust_views::http::stats_state::StatsHttpState;
 use dali2rust_bus::{BusConfig, BusId, BusPublisher};
-use dali2rust_domain::registry::{HclOverrideReadPort, OperationReadPort};
+use dali2rust_domain::registry::{HclHoldsPort, HclOverrideReadPort, OperationReadPort};
 use dali2rust_operations_runtime::OperationTrackerHttpRead;
 use dali2rust_platform::clock::Uptime;
 
@@ -320,7 +320,7 @@ pub(super) struct RouterParts {
 pub(super) fn build_app_router(
     parts: RouterParts,
     op_read: Arc<dyn OperationReadPort>,
-    hcl_overrides: Arc<dyn HclOverrideReadPort>,
+    hcl_ledger: Arc<dali2rust_hcl_runtime::HclOverrideLedgerRead>,
 ) -> Router {
     let (bus, registry, adapter_count) = (&parts.dispatch, &parts.registry_http, parts.adapter_count);
     let redundancy_read = Arc::clone(&parts.read_models.redundancy);
@@ -341,7 +341,7 @@ pub(super) fn build_app_router(
     let builder = wire_physical_devices(builder, adapter_count, bus, registry, &op_read);
     let builder = wire_commissioning(builder, adapter_count, bus, registry, &op_read);
     let builder = wire_applies(builder, bus, registry, &op_read);
-    let builder = wire_hcl(builder, bus, registry, &hcl_overrides, &op_read);
+    let builder = wire_hcl(builder, bus, registry, &hcl_ledger, &op_read);
     let builder = wire_input_devices(builder, bus, registry, &op_read);
     let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
@@ -744,7 +744,7 @@ fn wire_hcl(
     builder: AppBuilder,
     bus: &HttpBusDispatch,
     registry: &RegistryHttpPorts,
-    overrides: &Arc<dyn HclOverrideReadPort>,
+    ledger: &Arc<dali2rust_hcl_runtime::HclOverrideLedgerRead>,
     op_read: &Arc<dyn OperationReadPort>,
 ) -> AppBuilder {
     let state = &registry.hcl_state;
@@ -755,7 +755,7 @@ fn wire_hcl(
         bus_id: bus.bus_id,
         timeout_ms: bus.confirmation_timeout_ms,
     };
-    builder
+    wire_hcl_overrides(builder, state, ledger, ctx.clone())
         .with_handler(RouteKey::HclSchedulesList, read(state, HclScheduleListHandler::new))
         .with_handler(RouteKey::HclScheduleGet, read(state, HclScheduleDetailHandler::new))
         .with_handler(
@@ -768,14 +768,23 @@ fn wire_hcl(
         )
         .with_handler(
             RouteKey::HclScheduleDelete,
-            Box::new(HclScheduleDeleteHandler::new(Arc::clone(state), ctx.clone())),
+            Box::new(HclScheduleDeleteHandler::new(Arc::clone(state), ctx)),
         )
+}
+
+fn wire_hcl_overrides(
+    builder: AppBuilder,
+    state: &Arc<dyn dali2rust_views::http::hcl_state::HclScheduleHttpState>,
+    ledger: &Arc<dali2rust_hcl_runtime::HclOverrideLedgerRead>,
+    ctx: HclBusContext,
+) -> AppBuilder {
+    let overrides = Arc::clone(ledger) as Arc<dyn HclOverrideReadPort>;
+    let holds = Arc::clone(ledger) as Arc<dyn HclHoldsPort>;
+    builder
+        .with_handler(RouteKey::RedundancyHclHolds, Box::new(HclHoldsGetHandler::new(holds)))
         .with_handler(
             RouteKey::HclOverrideGet,
-            Box::new(HclOverrideGetHandler::new(
-                Arc::clone(state),
-                Arc::clone(overrides),
-            )),
+            Box::new(HclOverrideGetHandler::new(Arc::clone(state), overrides)),
         )
         .with_handler(
             RouteKey::HclOverrideDelete,
@@ -1410,6 +1419,6 @@ pub(crate) fn operation_read_port(
 
 pub(crate) fn hcl_override_read_port(
     ledger: dali2rust_hcl_runtime::SharedOverrideLedger,
-) -> Arc<dyn HclOverrideReadPort> {
+) -> Arc<dali2rust_hcl_runtime::HclOverrideLedgerRead> {
     Arc::new(dali2rust_hcl_runtime::HclOverrideLedgerRead::new(ledger))
 }

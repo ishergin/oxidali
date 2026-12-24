@@ -118,7 +118,7 @@ export function SettingsRedundancy() {
         <FieldRow
           stacked
           label="Peer API address"
-          hint="http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30 s. Empty = no pull, and the standby owns an installation it knows nothing about."
+          hint="http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30 s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about."
         >
           <EditableText
             disabled={busy}

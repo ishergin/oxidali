@@ -115,6 +115,7 @@ pub enum RouteKey {
     SettingsRedundancyGet,
     SettingsRedundancyPatch,
     Redundancy,
+    RedundancyHclHolds,
     RedundancySwitchover,
     RedundancyConfigChanged,
     PoliciesGet,
@@ -544,6 +545,7 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         "/api/v1/settings/redundancy",
     ),
     (RouteKey::Redundancy, HttpMethod::Get, "/api/v1/redundancy"),
+    (RouteKey::RedundancyHclHolds, HttpMethod::Get, "/api/v1/redundancy/hcl-holds"),
     (
         RouteKey::RedundancySwitchover,
         HttpMethod::Post,
@@ -851,7 +853,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 158, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 159, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
