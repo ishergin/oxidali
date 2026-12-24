@@ -46,6 +46,7 @@ Feature: Cluster — a button of one node and the lamps of another
     Then lamps 20 and 21 on this bus turn on
     When the neighbour is switched on again
     Then this controller should eventually hear node 1 again
+    And lamps 20 and 21 of the neighbour turn off
     When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 of the neighbour turn on
 
@@ -57,6 +58,7 @@ Feature: Cluster — a button of one node and the lamps of another
     When the network is back
     Then this controller should eventually hear node 1 again
     And the neighbour should eventually hear node 0 again
+    And lamps 20 and 21 of the neighbour turn off
     When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 of the neighbour turn on
 
