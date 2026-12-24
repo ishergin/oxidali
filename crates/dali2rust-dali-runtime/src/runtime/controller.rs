@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
 use dali2rust_domain::dali::controller::{
     DaliApplicationController, DaliProductController, Frame24Contention, Frame24Fault,
-    Frame32Fault, ReadbackWorkaround, WireHold,
+    Frame32Fault, LineWait, ReadbackWorkaround, WireHold,
 };
 use dali2rust_domain::dali::frame::{ForwardFrame, FrameError, HoldCause};
 use dali2rust_domain::dali::pres::special::SpecialCommand;
@@ -27,7 +27,7 @@ mod unit;
 #[cfg(test)]
 use transaction::BUS_RELEASE_SETTLE_US;
 pub use transaction::TRANSACTION_BUDGET_MS;
-use retry::unit_retryable;
+use retry::{unit_retryable, LineWaitScope};
 use send_twice::{StrayHalf, US_PER_MS};
 use unit::UnitAttempt;
 
@@ -75,6 +75,7 @@ pub struct DaliController<T: DaliTransport + Send> {
     wire_class: TransactionPriority,
     tx: TransactionState,
     unit: Option<UnitAttempt>,
+    line_wait: Option<LineWaitScope>,
     stray_half: Option<StrayHalf>,
     last_release_ms: u64,
     busy_since_release: bool,
@@ -87,6 +88,7 @@ struct TransactionState {
     first_frame_sent: bool,
     shielded_across_release: bool,
     exempt: bool,
+    closes_pair: bool,
     first_frame_at_ms: u64,
     last_frame_at_ms: u64,
 }
@@ -102,11 +104,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
         retry_policy: RetryPolicy,
     ) -> Self {
         let clock_now = clock.monotonic_ms();
-        let retry_seed = clock_now.max(1);
-        let transport_honours_settle = transport
-            .lock()
-            .expect("DaliController: transport mutex poisoned before first use")
-            .honours_settle();
+        let (transport_honours_settle, entropy) = {
+            let wire = transport.lock().expect("DaliController: transport mutex poisoned before first use");
+            (wire.honours_settle(), wire.entropy())
+        };
+        let retry_seed = entropy.map_or(clock_now, u64::from).max(1);
         log::info!(
             "DALI controller: transport {} the settling time itself",
             if transport_honours_settle {
@@ -131,6 +133,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             wire_class: TransactionPriority::Configuration,
             tx: TransactionState::default(),
             unit: None,
+            line_wait: None,
             stray_half: None,
             last_release_ms: clock_now,
             busy_since_release: false,
@@ -249,6 +252,10 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         self.run_transaction(false, |c| c.send_unit(Some(enable), frame, true, false))
     }
 
+    fn pause(&mut self, step: Duration) {
+        self.clock.sleep(step);
+    }
+
     fn with_wire_lease<R>(&mut self, lease: WireLease, run: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.lease.replace(lease);
         let previous_boundary = std::mem::take(&mut self.at_step_boundary);
@@ -282,6 +289,17 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
             self.unit = None;
         }
         result
+    }
+
+    fn with_line_wait<R>(&mut self, wait: LineWait, run: impl FnOnce(&mut Self) -> R) -> R {
+        let opened = self.open_line_wait(wait);
+        let result = run(self);
+        self.close_line_wait(opened);
+        result
+    }
+
+    fn may_repeat(&self) -> bool {
+        !self.past_the_deadline_of_the_command()
     }
 
     fn step_boundary(&mut self) {
@@ -422,7 +440,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     fn try_long_pair_once(&mut self, half: WireFrame, expects_backward: bool) -> Result<TransferOutcome, FrameError> {
         self.exchange_with_attempts(half, false, 1)?;
-        let second = self.exchange_with_attempts(half, expects_backward, 1)?.outcome;
+        let second = self.exchange_second_half(half, expects_backward)?.outcome;
         let answered = matches!(second, TransferOutcome::Answer(_) | TransferOutcome::CorruptedInWindow);
         if !(expects_backward && answered) {
             self.judge_send_twice_pair(half)?;
@@ -443,10 +461,14 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         let (mut backward, observed) = self.exchange_once(frame, expects_backward)?;
         contended |= observed;
+        // IEC 62386-102 §9.18
+        if enable.is_some() && self.a_command_came_between() {
+            return Err(FrameError::BusBusy);
+        }
         if repeats {
-            let (repeat_backward, observed) = self.exchange_once(frame, expects_backward)?;
-            backward = repeat_backward;
-            contended |= observed;
+            let repeat = self.exchange_second_half(WireFrame::Forward16(frame), expects_backward)?;
+            backward = response_from_outcome(repeat.outcome);
+            contended |= repeat.contended;
             self.judge_send_twice_pair(WireFrame::Forward16(frame))?;
         }
         Ok((backward, contended))
@@ -469,8 +491,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             .session
             .min_wait_before_next(settle_us, self.clock.as_ref());
         if !wait.is_zero() {
-            // sleep-ok: IEC 62386-102 inter-frame settle — blocking wait is the session contract
-            std::thread::sleep(wait);
+            self.clock.sleep(wait);
         }
         Ok(())
     }
@@ -532,20 +553,21 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     // IEC 62386-101 §9.1.3, §9.1.4
     fn note_frame_transmitted(&mut self, outcome: TransferOutcome, priority: DaliPriority) {
-        self.note_outcome_counter(outcome);
         if matches!(
             outcome,
-            TransferOutcome::BusBusy | TransferOutcome::Collision
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken | TransferOutcome::Collision
         ) {
             return;
         }
         self.session.record_transmission(self.clock.as_ref());
         self.stray_half = None;
+        self.at_step_boundary = false;
         self.note_unit_started();
         self.busy_since_release = true;
         self.wire_counters.note_frame_sent(priority as u8);
         self.note_settle_window(priority);
         let now = self.clock.monotonic_ms();
+        self.renew_line_wait(now);
         self.tx.last_frame_at_ms = now;
         if self.tx.depth > 0 && !self.tx.first_frame_sent {
             self.tx.first_frame_sent = true;
@@ -556,8 +578,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
     }
 
     fn note_outcome_counter(&self, outcome: TransferOutcome) {
+        if outcome == TransferOutcome::Overtaken {
+            self.wire_counters.bus_busy_voided.fetch_add(1, Relaxed);
+        }
         let counter = match outcome {
-            TransferOutcome::BusBusy => &self.wire_counters.bus_acquire_timeout,
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken => &self.wire_counters.bus_acquire_timeout,
             TransferOutcome::Collision => &self.wire_counters.collisions,
             TransferOutcome::ForeignInWindow => &self.wire_counters.foreign_in_window,
             TransferOutcome::CorruptedInWindow => &self.wire_counters.corrupted_in_window,
@@ -580,7 +605,9 @@ impl<T: DaliTransport + Send> DaliController<T> {
         match exchange.outcome {
             TransferOutcome::Answer(_) | TransferOutcome::NoAnswer => Ok(Some(exchange.outcome)),
             TransferOutcome::Collision => self.retry_or_fail(attempt, attempts, FrameError::Collision),
-            TransferOutcome::BusBusy => self.retry_or_fail(attempt, attempts, FrameError::BusBusy),
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken => {
+                self.retry_or_fail(attempt, attempts, FrameError::BusBusy)
+            }
             TransferOutcome::ForeignInWindow | TransferOutcome::CorruptedInWindow
                 if frame.is_long() =>
             {
@@ -604,9 +631,10 @@ fn response_from_outcome(outcome: TransferOutcome) -> DaliResponse {
         TransferOutcome::Answer(backward) => DaliResponse::Answer(backward),
         TransferOutcome::NoAnswer => DaliResponse::NoAnswer,
         TransferOutcome::CorruptedInWindow => DaliResponse::Violation,
-        TransferOutcome::Collision | TransferOutcome::BusBusy | TransferOutcome::ForeignInWindow => {
-            DaliResponse::NoAnswer
-        }
+        TransferOutcome::Collision
+        | TransferOutcome::BusBusy
+        | TransferOutcome::Overtaken
+        | TransferOutcome::ForeignInWindow => DaliResponse::NoAnswer,
     }
 }
 
@@ -629,7 +657,9 @@ fn fault24_from_error(error: FrameError) -> Frame24Fault {
 fn response24_from_outcome(outcome: TransferOutcome) -> Result<DaliResponse, Frame24Fault> {
     match outcome {
         TransferOutcome::Collision => Err(Frame24Fault::Contended(Frame24Contention::Collision)),
-        TransferOutcome::BusBusy => Err(Frame24Fault::Contended(Frame24Contention::BusBusy)),
+        TransferOutcome::BusBusy | TransferOutcome::Overtaken => {
+            Err(Frame24Fault::Contended(Frame24Contention::BusBusy))
+        }
         TransferOutcome::ForeignInWindow => {
             Err(Frame24Fault::Contended(Frame24Contention::ForeignInWindow))
         }

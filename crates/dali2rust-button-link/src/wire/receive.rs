@@ -91,7 +91,12 @@ impl<A: Application> Board<A> {
                 self.reject();
             }
         } else if !self.high && idle >= RX_STOP_US {
-            self.rx.begin(self.edge_at, self.tx.state == TxState::Bits);
+            let own = self.tx.state == TxState::Bits;
+            self.rx.begin(self.edge_at, own);
+            // IEC 62386-101 Table 22
+            if !own {
+                self.draw_settle();
+            }
         }
     }
 

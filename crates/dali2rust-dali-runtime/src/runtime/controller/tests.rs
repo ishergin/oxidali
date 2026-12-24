@@ -1,4 +1,7 @@
 use super::*;
+
+mod line_wait;
+
 use core::sync::atomic::{AtomicU64, Ordering};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::commands::{ExtendedCommand, SpecialCommand, StandardCommand};
@@ -7,6 +10,7 @@ use dali2rust_platform::dali::{Frame24Error, Frame32Error};
 use crate::runtime::executor::test_helpers::shared::{assert_script_consumed, priorities_of};
 use dali2rust_test_support::{AdvancingClock, StoppedClock};
 use std::time::Instant;
+use super::retry::LINE_WAIT_MS;
 use super::send_twice::STRAY_HALF_LIFETIME_MS;
 use dali2rust_domain::dali::devices::dt6_led::Dt6Command;
 use dali2rust_domain::dali::devices::dt8_color::Dt8Command;
@@ -589,32 +593,123 @@ fn controller_send_command_observed_marks_contended_query_answer() {
 }
 
 #[test]
-fn controller_send_command_observed_aggregates_contended_extended_prelude() {
+fn a_frame_heard_behind_enable_device_type_has_the_pair_repeated() {
     let mock = MockDaliTransport::new();
-    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame().raw();
-    let query = DaliCommand::Extended {
+    let command = DaliCommand::Extended {
         address: DaliAddress::short(0).unwrap(),
         command: ExtendedCommand::Dt8(Dt8Command::QueryColourStatus),
-    }
-    .to_forward_frame()
-    .raw();
+    };
+    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame().raw();
+    let query = command.to_forward_frame().raw();
     mock.expect_forward_frame_with_backward_contended(enable, None);
+    mock.expect_forward_frame_with_backward(query, Some(0x55));
+    mock.expect_forward_frame_with_backward(enable, None);
     mock.expect_forward_frame_with_backward(query, Some(0x00));
     let transport = Arc::new(Mutex::new(mock));
 
     let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
-    let (response, contended) = controller
-        .send_command_observed(&DaliCommand::Extended {
-            address: DaliAddress::short(0).unwrap(),
-            command: ExtendedCommand::Dt8(Dt8Command::QueryColourStatus),
-        })
-        .unwrap();
+    let (response, _) = controller.send_command_observed(&command).unwrap();
 
-    assert_eq!(response, DaliResponse::Answer(0x00));
-    assert!(contended);
+    assert_eq!(response, DaliResponse::Answer(0x00), "not what another device type may have said");
     let guard = transport.lock().unwrap();
-    assert_eq!(guard.sent_frames(), vec![enable, query]);
+    assert_eq!(guard.sent_frames(), vec![enable, query, enable, query]);
     assert_eq!(guard.scripted_exchanges_remaining(), 0);
+}
+
+#[test]
+fn a_collision_in_a_unit_that_opened_behind_foreign_traffic_keeps_its_name() {
+    let (dtr0, store) = (ForwardFrame(0xA310), ForwardFrame(0x292B));
+    let (transport, mut controller) = scripted_controller(&[(Some(FOREIGN_QUERY), dtr0.raw())], 1);
+    transport.lock().unwrap().expect_forward_frame_collision(store.raw());
+
+    let done = controller.unit(|c| {
+        c.send_raw(dtr0, false)?;
+        c.send_raw(store, false)
+    });
+
+    assert_eq!(done, Err(FrameError::Collision));
+    assert_script_consumed(&transport);
+}
+
+#[test]
+fn a_frame_heard_inside_a_unit_has_the_whole_unit_repeated() {
+    let mock = MockDaliTransport::new();
+    let (dtr0, store) = (ForwardFrame(0xA310), ForwardFrame(0x292B));
+    mock.expect_forward_frame_with_backward_contended(dtr0.raw(), None);
+    for frame in [store, dtr0, store] {
+        mock.expect_forward_frame_with_backward(frame.raw(), None);
+    }
+    let transport = Arc::new(Mutex::new(mock));
+
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    let done = controller.unit(|c| {
+        c.send_raw(dtr0, false)?;
+        c.send_raw(store, false)
+    });
+
+    assert_eq!(done, Ok(DaliResponse::NoAnswer));
+    let guard = transport.lock().unwrap();
+    assert_eq!(guard.sent_frames(), [dtr0, store, dtr0, store].map(|frame| frame.raw()));
+}
+
+// IEC 62386-101 §9.2
+#[test]
+fn a_late_answer_inside_a_unit_breaks_nothing_and_a_command_there_does() {
+    let sent_with = |script: fn(ScriptedFrame24Transport) -> ScriptedFrame24Transport| {
+        let transport = Arc::new(Mutex::new(script(ScriptedFrame24Transport::new(&[], None))));
+        let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+        let done = controller.unit(|c| {
+            c.send_frame24(PROBE_24, true)?;
+            c.send_frame24([0xC1, 0x30, 0x01], false)
+        });
+        assert_eq!(done, Ok(DaliResponse::NoAnswer));
+        let sent = transport.lock().unwrap().sent.len();
+        sent
+    };
+    assert_eq!(sent_with(|line| line.with_a_late_answer_before(1)), 2);
+    assert_eq!(sent_with(|line| line.with_a_capture_before(1)), 4);
+}
+
+struct OnlyAnswersBetween(MockDaliTransport);
+
+impl DaliTransport for OnlyAnswersBetween {
+    type Error = <MockDaliTransport as DaliTransport>::Error;
+
+    fn exchange_frame_with_settle(&mut self, frame: u16, asks: bool, idle_us: u32) -> Result<TransferOutcome, Self::Error> {
+        self.0.exchange_frame_with_settle(frame, asks, idle_us)
+    }
+
+    fn captures_between_last_two_tx(&self) -> Option<u32> {
+        self.0.captures_between_last_two_tx()
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(0)
+    }
+}
+
+// IEC 62386-102 §9.18
+#[test]
+fn a_late_answer_behind_enable_device_type_does_not_spend_it() {
+    let mock = MockDaliTransport::new();
+    let enable = SpecialCommand::EnableDeviceType(8).to_forward_frame();
+    let query = query_status_command(1).to_forward_frame();
+    mock.expect_forward_frame_with_backward_contended(enable.raw(), None);
+    mock.expect_forward_frame_with_backward(query.raw(), Some(0x11));
+    let transport = Arc::new(Mutex::new(OnlyAnswersBetween(mock)));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    let answer = controller.send_raw_enabled_query(enable, query).map(|(answer, _)| answer);
+    assert_eq!(answer, Ok(DaliResponse::Answer(0x11)));
+    assert_eq!(transport.lock().unwrap().0.sent_frames().len(), 2);
+}
+
+#[test]
+fn a_late_answer_between_the_halves_still_splits_a_pair() {
+    let line = ScriptedFrame24Transport::new(&[], None).with_a_late_answer_before(1);
+    let transport = Arc::new(Mutex::new(line));
+    let mut controller = DaliController::new(Arc::clone(&transport), test_clock());
+    assert_eq!(controller.send_frame24_twice(PROBE_24), Ok(()));
+    assert_eq!(transport.lock().unwrap().sent.len(), 4);
 }
 
 #[test]
@@ -1247,6 +1342,32 @@ fn a_foreign_frame_between_the_halves_re_runs_an_extended_pair_from_its_prelude(
 }
 
 #[test]
+fn a_pair_split_inside_a_unit_is_named_a_split_and_the_unit_runs_again() {
+    const DTR0_10: u16 = 0xA310;
+    let (transport, mut controller) = scripted_controller(
+        &[
+            (None, DTR0_10),
+            (None, RESET_SHORT_0),
+            (Some(FOREIGN_QUERY), RESET_SHORT_0),
+            (None, DTR0_10),
+            (None, RESET_SHORT_0),
+            (None, RESET_SHORT_0),
+        ],
+        3,
+    );
+
+    controller
+        .unit(|c| {
+            c.send_raw(ForwardFrame(DTR0_10), false)?;
+            c.send_command(&reset_short_0())
+        })
+        .expect("the re-run lands the operand and an unbroken pair");
+
+    assert_script_consumed(&transport);
+    assert_eq!(split_pairs(&controller), 1);
+}
+
+#[test]
 fn a_pair_split_by_a_foreign_frame_on_its_last_attempt_fails() {
     let (transport, mut controller) = scripted_controller(
         &[(None, RESET_SHORT_0), (Some(FOREIGN_QUERY), RESET_SHORT_0)],
@@ -1858,6 +1979,8 @@ struct ScriptedFrame24Transport {
     sent32: Vec<[u8; 4]>,
     settle_ticks: Option<u16>,
     captured_before: Vec<usize>,
+    answered_before: Vec<usize>,
+    entropy: Option<u32>,
 }
 
 impl ScriptedFrame24Transport {
@@ -1869,11 +1992,23 @@ impl ScriptedFrame24Transport {
             sent32: Vec::new(),
             settle_ticks,
             captured_before: Vec::new(),
+            answered_before: Vec::new(),
+            entropy: None,
         }
+    }
+
+    fn with_entropy(mut self, entropy: u32) -> Self {
+        self.entropy = Some(entropy);
+        self
     }
 
     fn with_a_capture_before(mut self, frame_index: usize) -> Self {
         self.captured_before.push(frame_index);
+        self
+    }
+
+    fn with_a_late_answer_before(mut self, frame_index: usize) -> Self {
+        self.answered_before.push(frame_index);
         self
     }
 }
@@ -1922,7 +2057,16 @@ impl DaliTransport for ScriptedFrame24Transport {
         self.settle_ticks
     }
 
+    fn entropy(&self) -> Option<u32> {
+        self.entropy
+    }
+
     fn captures_between_last_two_tx(&self) -> Option<u32> {
+        let last = (self.sent.len() + self.sent32.len()).checked_sub(1)?;
+        Some(u32::from(self.captured_before.contains(&last)) + u32::from(self.answered_before.contains(&last)))
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
         let last = (self.sent.len() + self.sent32.len()).checked_sub(1)?;
         Some(u32::from(self.captured_before.contains(&last)))
     }
@@ -2343,4 +2487,75 @@ fn a_held_16_bit_frame_names_its_cause() {
 
     assert_eq!(held, Err(FrameError::Held(HoldCause::Passive)));
     assert!(transport.lock().unwrap().sent_frames().is_empty());
+}
+
+type Scripted = Arc<Mutex<ScriptedFrame24Transport>>;
+
+fn single_attempt(
+    outcomes: &[TransferOutcome],
+    clock: Box<dyn Clock>,
+) -> (Scripted, DaliController<ScriptedFrame24Transport>) {
+    let transport = Arc::new(Mutex::new(ScriptedFrame24Transport::new(outcomes, None)));
+    let controller = DaliController::with_retry_policy(Arc::clone(&transport), clock, retry_policy(1));
+    (transport, controller)
+}
+
+const LINE_LOST: Frame24Fault = Frame24Fault::Contended(Frame24Contention::BusBusy);
+
+#[test]
+fn a_frame_that_never_left_waits_for_the_line_without_spending_an_attempt() {
+    let mut outcomes = vec![TransferOutcome::Overtaken; 10];
+    outcomes.push(TransferOutcome::NoAnswer);
+    let (transport, mut controller) = single_attempt(&outcomes, Box::new(StoppedClock::at(0)));
+    assert_eq!(controller.send_frame24(PROBE_24, false), Ok(DaliResponse::NoAnswer));
+    assert_eq!(transport.lock().unwrap().sent.len(), outcomes.len());
+}
+
+#[test]
+fn a_line_that_never_falls_free_is_reported_once_the_wait_is_over() {
+    const STEP_MS: u64 = 10;
+    let forever = vec![TransferOutcome::Overtaken; 1_000];
+    let (transport, mut controller) = single_attempt(&forever, Box::new(AdvancingClock::new(STEP_MS)));
+    assert_eq!(controller.send_frame24(PROBE_24, false), Err(LINE_LOST));
+    let tried = transport.lock().unwrap().sent.len() as u64;
+    assert!((2..=LINE_WAIT_MS / STEP_MS).contains(&tried), "{tried} tries");
+}
+
+#[test]
+fn a_busy_line_that_is_no_overtaking_spends_an_attempt() {
+    let outcomes = [TransferOutcome::BusBusy, TransferOutcome::NoAnswer];
+    let (transport, mut controller) = single_attempt(&outcomes, Box::new(StoppedClock::at(0)));
+    assert_eq!(controller.send_frame24(PROBE_24, false), Err(LINE_LOST));
+    assert_eq!(transport.lock().unwrap().sent.len(), 1);
+}
+
+#[test]
+fn only_a_transaction_under_way_is_broken_by_a_frame_that_got_in() {
+    let second_lost = [TransferOutcome::NoAnswer, TransferOutcome::Overtaken, TransferOutcome::NoAnswer];
+    let (transport, mut controller) = single_attempt(&second_lost, Box::new(StoppedClock::at(0)));
+    let both = controller.transaction(|c| (c.send_frame24(PROBE_24, false), c.send_frame24(PROBE_24, false)));
+    assert_eq!(both, (Ok(DaliResponse::NoAnswer), Err(LINE_LOST)));
+    assert_eq!(transport.lock().unwrap().sent.len(), 2);
+
+    let first_lost = [TransferOutcome::Overtaken, TransferOutcome::NoAnswer];
+    let (_, mut controller) = single_attempt(&first_lost, Box::new(StoppedClock::at(0)));
+    let opened = controller.transaction(|c| c.send_frame24(PROBE_24, false));
+    assert_eq!(opened, Ok(DaliResponse::NoAnswer), "nothing of the transaction was on the line yet");
+
+    let after_one = [TransferOutcome::NoAnswer, TransferOutcome::Overtaken, TransferOutcome::NoAnswer];
+    let (_, mut controller) = single_attempt(&after_one, Box::new(StoppedClock::at(0)));
+    let _ = controller.transaction(|c| c.send_frame24(PROBE_24, false));
+    assert_eq!(controller.send_frame24(PROBE_24, false), Ok(DaliResponse::NoAnswer), "the transaction is over");
+}
+
+#[test]
+fn two_boards_that_start_together_draw_different_settling_times() {
+    let drawn = |entropy: u32| {
+        let transport = ScriptedFrame24Transport::new(&[], None).with_entropy(entropy);
+        let clock = Box::new(StoppedClock::at(0));
+        let mut controller = DaliController::new(Arc::new(Mutex::new(transport)), clock);
+        (0..16).map(|_| controller.next_settle().1).collect::<Vec<_>>()
+    };
+    assert_eq!(drawn(1), drawn(1));
+    assert_ne!(drawn(1), drawn(2));
 }

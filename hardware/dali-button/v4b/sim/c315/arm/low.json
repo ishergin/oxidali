@@ -1,6 +1,6 @@
 {
   "case": "low",
-  "image_sha256": "8096a677e4c4118647da2143b50737656bd2dd5d68c20c4d8f21f9e120789285",
+  "image_sha256": "d2ca3cda8d9ded7a809758f583b739f6c9257cb695d06cc991f99c1a68fec613",
   "bus_v": 9.5,
   "temp_c": -20,
   "passes": 3,
@@ -11,15 +11,15 @@
   "adc_end_mv": 6149,
   "echo_min_us": 28.67,
   "echo_max_us": 31.11,
-  "rail_min_v": 3.2900571561891097,
-  "rail_full_min_v": 3.2900571561891097,
-  "store_min_v": 6.18833764651747,
-  "last_us": 107262.98779249191,
-  "low_v": 3.103092,
+  "rail_min_v": 3.2900570793403765,
+  "rail_full_min_v": 3.2900570793403765,
+  "store_min_v": 6.1881843947472905,
+  "last_us": 107267.57735013962,
+  "low_v": 3.103093,
   "high_v": 9.501965,
-  "single_min_us": 409.5118,
-  "single_max_us": 424.5296,
-  "double_min_us": 826.2558,
-  "double_max_us": 841.4507,
-  "margin_us": 8.7704
+  "single_min_us": 409.5541,
+  "single_max_us": 424.468,
+  "double_min_us": 826.478,
+  "double_max_us": 841.4497,
+  "margin_us": 8.832
 }

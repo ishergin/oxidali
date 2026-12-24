@@ -133,7 +133,8 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
 1. The trait goes in `dali2rust-platform` with `type Error: core::fmt::Debug` (no
    `std::error::Error`, so it stays `no_std`-friendly) and no ESP-IDF type.
 2. The ESP implementation sits behind `#[cfg(target_os = "espidf")]` beside the slice
-   that owns it (`adapters/src/dali/transport/esp_idf.rs`,
+   that owns it (`adapters/src/dali/transport/esp_idf.rs`, with everything that needs no
+   board in `wire_session.rs` beside it,
    `display-runtime/src/display/esp_idf.rs`). Anything that runs in the PHY interrupt
    belongs in `dali2rust-dali-phy` ([08](08-dali-phy-and-transport.md)).
 3. A host implementation for tests (`MockDaliTransport`, `HardwareDisplay::None`).

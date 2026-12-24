@@ -11,6 +11,7 @@ use dali2rust_button_link::wire::Board;
 
 use crate::chip::{Chip, RestartRequest};
 use crate::image::Image;
+use crate::line::Meant;
 use crate::machine::{SimMachine, TagPort};
 
 const KEY_POLL_US: u64 = 4_000;
@@ -52,6 +53,16 @@ pub struct Button {
     pub transmitted: usize,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WireCounts {
+    pub sent: u32,
+    pub collisions: u32,
+    pub yielded: u32,
+    pub recovered: u32,
+    pub faults: u32,
+    pub dropped: u32,
+}
+
 const fn local(now: u64) -> u32 {
     CLOCK_START.wrapping_add(now as u32)
 }
@@ -79,6 +90,32 @@ impl Button {
 
     pub fn chip_mut(&mut self) -> &mut Chip {
         &mut self.chip
+    }
+
+    #[must_use]
+    pub fn wire_counts(&self) -> WireCounts {
+        self.running.as_ref().map_or_else(WireCounts::default, |state| {
+            let tx = &state.board.tx;
+            let (sent, collisions, yielded) = (tx.sent, tx.collisions, tx.yielded);
+            WireCounts { sent, collisions, yielded, recovered: tx.recovered, faults: tx.faults, dropped: tx.dropped }
+        })
+    }
+
+    #[must_use]
+    pub fn core(&self) -> Option<&Core> {
+        self.running.as_ref().map(|state| &state.board.application)
+    }
+
+    #[must_use]
+    pub fn wants_the_line(&self) -> bool {
+        self.running.as_ref().is_some_and(|state| state.board.has_work())
+    }
+
+    #[must_use]
+    pub fn meant(&self) -> Option<Meant> {
+        let tx = &self.running.as_ref()?.board.tx;
+        let bits = tx.length.checked_sub(1)?;
+        Some((tx.frame & ((1 << bits) - 1), bits as u8))
     }
 
     #[must_use]

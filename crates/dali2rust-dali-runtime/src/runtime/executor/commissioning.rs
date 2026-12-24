@@ -24,8 +24,7 @@ pub fn begin_unaddressed_commissioning(
         send_special(controller, SpecialCommand::Randomise)?;
         Ok(())
     })?;
-    // sleep-ok: documented protocol wait (RANDOMISE settling), not a poll
-    std::thread::sleep(std::time::Duration::from_millis(RANDOMISE_SETTLE_MS));
+    controller.pause(std::time::Duration::from_millis(RANDOMISE_SETTLE_MS));
     Ok(())
 }
 

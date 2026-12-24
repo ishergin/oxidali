@@ -481,8 +481,8 @@ fn a_switch_on_that_never_lands_after_activate_is_named_and_activates_once() {
     }
 
     let (transport, mut controller) = setup_controller(mock);
-    let outcome = apply_with_sequence_retry(1, || {
-        apply_short_target_state(&mut controller, short, &colour_only_power_on(), ColorWritePolicy::NONE)
+    let outcome = apply_with_sequence_retry(&mut controller, 1, |controller| {
+        apply_short_target_state(controller, short, &colour_only_power_on(), ColorWritePolicy::NONE)
     });
 
     assert_eq!(outcome, Err(SemanticDaliError::OperationFailed(TARGET_STATE_UNFINISHED)));
@@ -895,8 +895,9 @@ fn target_state_invalid_short_address_returns_conflict() {
 
 #[test]
 fn sequence_retry_reruns_only_contended_aborts_within_budget() {
+    let (_, mut controller) = setup_controller(MockDaliTransport::new());
     let mut attempts = 0;
-    let result = apply_with_sequence_retry(1, || {
+    let result = apply_with_sequence_retry(&mut controller, 1, |_| {
         attempts += 1;
         if attempts == 1 {
             Err(SemanticDaliError::OperationFailed("bus_contended"))
@@ -907,7 +908,7 @@ fn sequence_retry_reruns_only_contended_aborts_within_budget() {
     assert_eq!(result, Ok(2));
 
     let mut attempts = 0;
-    let exhausted = apply_with_sequence_retry(1, || {
+    let exhausted = apply_with_sequence_retry(&mut controller, 1, |_| {
         attempts += 1;
         Err::<(), _>(SemanticDaliError::OperationFailed("bus_contended"))
     });
@@ -918,7 +919,7 @@ fn sequence_retry_reruns_only_contended_aborts_within_budget() {
     assert_eq!(attempts, 2, "budget bounds the re-runs");
 
     let mut attempts = 0;
-    let other = apply_with_sequence_retry(3, || {
+    let other = apply_with_sequence_retry(&mut controller, 3, |_| {
         attempts += 1;
         Err::<(), _>(SemanticDaliError::OperationFailed("dali_transport_error"))
     });
@@ -1028,8 +1029,8 @@ fn a_check_the_bus_never_lets_through_is_unknown_and_reruns_nothing() {
     }
 
     let (transport, mut controller) = setup_controller(mock);
-    apply_with_sequence_retry(1, || {
-        apply_short_target_state(&mut controller, short, &rgb_setpoint(255, 0, 0, 200), assert_policy())
+    apply_with_sequence_retry(&mut controller, 1, |controller| {
+        apply_short_target_state(controller, short, &rgb_setpoint(255, 0, 0, 200), assert_policy())
     })
     .expect("a control byte nobody could read is unknown, like a gear that does not answer 251");
 

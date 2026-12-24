@@ -94,7 +94,8 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 - A held or yielded frame is voided when another master's forward frame completes first
   — that command spends the `ENABLE DEVICE TYPE` the frame may depend on (102 §11.7.14)
   and may have rewritten its DTR — and is reported that tick as `SessionEvent::TxVoided`
-  (→ `BusBusy`).
+  (→ `Overtaken`: nothing of ours reached the line; every other refusal of a busy line is
+  `BusBusy`).
 - A collision is detected while we drive recessive; the interrupt drives the Table 25
   break, releases the line and checks it on the next tick (101 §9.1.4). A line still
   held means another master's break outlasted ours: the frame is reported as `Collision`
@@ -102,8 +103,9 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   interrupt restart the same frame once, t_RECOVER after the release: the task staged
   that gate with the frame (`TxGates::restart_gate`, drawn in 4,16–4,47 ms so tick
   jitter stays inside 4,0–4,6 ms), and no collision reaches the session. The task stages
-  no gate for a frame that repeats the one before it, the second copy of a send-twice
-  pair, which a break splits (101 §9.3); a foreign forward frame before the gate opens
+  no gate for a frame that repeats the last one sent, the second copy of a send-twice
+  pair, which a break splits (101 §9.3) — the retry of a frame that was destroyed repeats
+  nothing and keeps its gate; a foreign forward frame before the gate opens
   voids the frame as above. `dali.collision_restarts_total` in `/api/v1/stats` counts the
   restarts.
 - A cancel (an exchange the task abandons) drains the held frame and the command cell: a
@@ -133,8 +135,10 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   length up it is a forward frame: it goes to the sniffer, voids a held frame, and reaches
   an open session only as a `ForeignForward` marker.
 - The backward window closes at Table 20's 13,4 ms, judged from the interrupt's own
-  pre-idle reading; a later frame is foreign. The task's polling deadline is longer and
-  separate.
+  pre-idle reading; a later frame is foreign. The task takes the line's silence for the
+  answer earlier, once Table 20 no longer obliges it to accept one (12,4 ms): it polls once
+  a millisecond, and a wait to the end of the window would send the next frame of the
+  transaction in the settling time of priority 2, where another master may take the line.
 - A reception that began in the window and is still a frame on the wire when the task's
   wait ends is waited out before the window is closed, for at most the span that tells a
   frame from a bus power down. Its capture reaches the session and is named by its
@@ -163,7 +167,10 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   it completed on (`SessionEvent::TxComplete`), so the transport tells how many captures
   came between its last two frames (`captures_between_last_two_tx`), synchronously and
   whatever the sniffer has drained; a send-twice pair is judged by it
-  ([09](09-dali-protocol-rules.md) §Transactions). The bus epoch
+  ([09](09-dali-protocol-rules.md) §Transactions). A unit is judged by
+  `forward_captures_between_last_two_tx`, which leaves out the captures the drain knows to
+  be of backward length: they write no register. An undrained one counts as a forward
+  frame. The bus epoch
   moves on every forward capture and every forward frame we start that does not yield
   before its first edge, and a backward capture carries it unchanged, so the drain sees
   from a capture's epoch that a frame of ours passed before it.
@@ -220,7 +227,12 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
 
 ## Transports
 
-- `EspIdfDaliTransport` is the interrupt-backed one. `MockDaliTransport` scripts outcomes
+- `EspIdfDaliTransport` is the interrupt-backed one: the timer, the pins and the sniffer
+  task of the board around `WireSession`, which holds everything between a frame and the
+  interrupt's cells and rings — exchanges, gates, captures, answers, counters. What the
+  session needs of its board is `SessionHost` (time, sleep, entropy), so the simulation of
+  several masters runs the same session and the same interrupt code on a host
+  ([multi-master conformance](../reference/multimaster-conformance.md)). `MockDaliTransport` scripts outcomes
   for tests and models order, not timing. `SimDaliTransport` runs the gear model for the
   dev server and implements the observed-frame seam.
 - 24-bit frames are a capability of the one transport
