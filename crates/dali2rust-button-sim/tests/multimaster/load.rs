@@ -1,7 +1,12 @@
 use std::sync::Arc;
 
 use dali2rust_button_sim::line::{Meant, Speaker};
+use dali2rust_contracts::msg::{ColorMode, ColorValue, LightSetpoint, PowerState};
 use dali2rust_dali_runtime::runtime::controller::BACKGROUND_YIELD_BUDGET_MS;
+use dali2rust_dali_runtime::runtime::executor::target_state::{
+    apply_short_target_state, AssertRgbwafControl, ColorWritePolicy, RepairAutoActivation,
+};
+use dali2rust_domain::dali::controller::LineWait;
 use dali2rust_domain::dali::frame::ForwardFrame;
 use dali2rust_domain::dali::ses::TransactionPriority;
 use dali2rust_domain::dali::DaliApplicationController;
@@ -79,4 +84,42 @@ fn a_button_is_heard_soon_by_the_side_of_a_master_of_its_own_priority_that_never
         let lost = rig.bus.heard[from..].iter().take_while(|heard| heard.speakers != [Speaker::Button(button)]).count();
         assert!(lost <= LOST_IN_A_ROW, "press {press} lost the line {lost} times in a row");
     }
+}
+
+fn set_full_colour_behind(foreign_frames: usize) -> (bool, u64, usize) {
+    const LAMP: u8 = 3;
+    const TC_RANGE: (u16, u16) = (153, 500);
+    let policy = ColorWritePolicy { auto_activation: RepairAutoActivation::Yes, rgbwaf_control: AssertRgbwafControl::Yes };
+    let mode = ColorMode::Rgbwaf;
+    let color = ColorValue { mode, color_temperature_kelvin: 0, x: 0, y: 0, r: 200, g: 100, b: 50, w: 20, a: 0, f: 0 };
+    let setpoint = LightSetpoint { power: PowerState::On, level: Some(200), color: Some(color) };
+    let mut rig = Rig::default();
+    rig.bus.add_full_colour_lamp(LAMP, TC_RANGE);
+    let (master, foreign) = (rig.add_master(1), rig.bus.add_foreign(2));
+    if foreign_frames > 0 {
+        rig.ask(foreign, 2, &vec![OTHERS[0]; foreign_frames]);
+        rig.wait_for(OTHERS[0], SECOND);
+    }
+    let asked = rig.bus.now;
+    let done = rig.run(master, 10 * SECOND, move |c| {
+        c.with_wire_class(Some(TransactionPriority::UserAction), |c| {
+            c.with_line_wait(LineWait::WholeCommand, |c| apply_short_target_state(c, LAMP, &setpoint, policy))
+        })
+    });
+    (done.is_ok(), (rig.bus.now - asked) / MILLISECOND, rig.by(Speaker::Master(master)).len())
+}
+
+#[test]
+fn a_lamp_command_ends_within_its_wait_and_one_run_of_its_frames() {
+    const LINE_WAIT_MS: u64 = 1_200;
+    const LONGEST_RUN_MS: u64 = 1_900;
+    const JUST_IN_TIME: std::ops::RangeInclusive<usize> = 38..=50;
+    let (done, longest_run, frames) = set_full_colour_behind(0);
+    assert!(done && longest_run < LONGEST_RUN_MS, "{longest_run} ms");
+    let waited: Vec<_> = JUST_IN_TIME.map(set_full_colour_behind).collect();
+    for &(done, took, sent) in &waited {
+        assert_eq!(sent, if done { frames } else { 0 }, "{waited:?}");
+        assert!(took < LINE_WAIT_MS + if done { LONGEST_RUN_MS } else { OWN_EXCHANGE_MS }, "{waited:?}");
+    }
+    assert!(waited.first().expect("the shortest wait").0 && !waited.last().expect("the longest wait").0, "{waited:?}");
 }

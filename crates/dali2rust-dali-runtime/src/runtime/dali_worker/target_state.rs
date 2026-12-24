@@ -179,7 +179,7 @@ fn handle_set_target_state_short(
     sp: &dali2rust_contracts::msg::LightSetpoint,
     policy: ColorWritePolicy,
 ) {
-    if let Err(error) = apply_with_sequence_retry(sequence_retries, || {
+    if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_short_target_state(controller, short_address, sp, policy)
     }) {
         let target = FailedTarget {
@@ -248,7 +248,7 @@ fn handle_set_target_state_broadcast(
     registry_adapter_id: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
 ) {
-    if let Err(error) = apply_with_sequence_retry(sequence_retries, || {
+    if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_broadcast_target_state(controller, sp)
     }) {
         let target = FailedTarget::new(registry_adapter_id, DaliTargetScope::Broadcast);
@@ -277,7 +277,7 @@ fn handle_set_target_state_group(
     group_id: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
 ) {
-    if let Err(error) = apply_with_sequence_retry(sequence_retries, || {
+    if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_group_target_state(controller, group_id, sp)
     }) {
         let target = FailedTarget {
@@ -316,7 +316,7 @@ fn handle_set_target_state_vl(
         return;
     };
     let policy = resolve_color_write_policy(read_port, registry_adapter_id, short_sa);
-    if let Err(error) = apply_with_sequence_retry(sequence_retries, || {
+    if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_short_target_state(controller, short_sa, sp, policy)
     }) {
         let target = FailedTarget {

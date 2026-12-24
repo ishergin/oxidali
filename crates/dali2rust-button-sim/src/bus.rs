@@ -96,6 +96,10 @@ impl Bus {
         self.set_gear(addresses.iter().map(spec).collect());
     }
 
+    pub fn add_full_colour_lamp(&mut self, address: u8, tc_range: (u16, u16)) {
+        self.set_gear(vec![GearSpec::dt8(Some(address), u32::from(address) << 8, (true, true, true), tc_range)]);
+    }
+
     fn set_gear(&mut self, specs: Vec<GearSpec>) {
         self.gear = GearFleet::new(specs, 0, GEAR_SEED);
     }

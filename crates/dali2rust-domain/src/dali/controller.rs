@@ -230,6 +230,10 @@ pub trait DaliApplicationController: DaliProductController {
         run(self)
     }
 
+    fn may_repeat(&self) -> bool {
+        true
+    }
+
     // IEC 62386-101 §9.2
     fn transaction<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
         run(self)

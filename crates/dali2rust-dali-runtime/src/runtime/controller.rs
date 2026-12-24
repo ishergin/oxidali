@@ -298,6 +298,10 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         result
     }
 
+    fn may_repeat(&self) -> bool {
+        !self.past_the_deadline_of_the_command()
+    }
+
     fn step_boundary(&mut self) {
         self.at_step_boundary = true;
         if self.tx.depth > 0 && self.tx.first_frame_sent && self.yield_pending() {

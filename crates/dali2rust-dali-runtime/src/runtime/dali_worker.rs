@@ -24,7 +24,7 @@ use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::RegistryReadPort;
-use dali2rust_platform::dali::{WirePriority, YieldGranularity};
+use dali2rust_platform::dali::WirePriority;
 
 use crate::runtime::config::DaliRuntimeConfig;
 use dali2rust_domain::dali::devices::dt8_color::gear_features_automatic_activation;

@@ -87,9 +87,16 @@ impl<T: DaliTransport + Send> DaliController<T> {
     fn waits_for_the_line(&self, outcome: TransferOutcome) -> bool {
         outcome == TransferOutcome::Overtaken
             && !self.tx.first_frame_sent
-            && self.line_wait.is_some_and(|scope| {
-                self.clock.monotonic_ms().saturating_sub(scope.since_ms) < LINE_WAIT_MS
-            })
+            && !self.lease.as_ref().is_some_and(WireLease::should_yield)
+            && self.line_wait.is_some_and(|scope| !self.is_over(scope))
+    }
+
+    fn is_over(&self, scope: LineWaitScope) -> bool {
+        self.clock.monotonic_ms().saturating_sub(scope.since_ms) >= LINE_WAIT_MS
+    }
+
+    pub(super) fn past_the_deadline_of_the_command(&self) -> bool {
+        self.line_wait.is_some_and(|scope| scope.wait == LineWait::WholeCommand && self.is_over(scope))
     }
 
     pub(super) fn open_line_wait(&mut self, wait: LineWait) -> bool {
@@ -148,7 +155,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
         attempts: u8,
         error: FrameError,
     ) -> Result<Option<TransferOutcome>, FrameError> {
-        if !self.has_retry_remaining(attempt, attempts) {
+        if !self.has_retry_remaining(attempt, attempts) || self.past_the_deadline_of_the_command() {
             self.break_unit(error);
             return Err(error);
         }

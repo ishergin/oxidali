@@ -113,10 +113,20 @@ controller adds no delay of its own.
 A frame that never reached the line is no collision and no failed attempt: it waits for the
 line, bounded, while its unit has not started (09). Counting it as an attempt loses an
 operator's command behind any foreign transaction longer than the attempts. The bound is
-the command's, not the attempt's (`LineWait`): an operator's command has one deadline
-below the HTTP confirmation timeout for its frames, units and repeats together, because a
-client that was told `504` must not see the lamp change later. A job of many frames has the
-deadline anew after each frame it got out.
+the command's, not the attempt's (`LineWait`): an operator's command has one deadline,
+1200 ms after the worker took it, for all its waits and repeats together. Past it nothing is
+waited for and no frame, unit or sequence is started again; the run under way goes on to its
+end or to its first contended frame. A lamp therefore changes at the latest 1200 ms plus one
+run after the worker took its command: within the confirmation timeout of 2000 ms for a
+level, up to 3.1 s for a full colour whose staging and gear settings all had to be repaired,
+because that run alone is 56 frames and 1.9 s on a free line (an operand the gear reads back
+wrong is armed again and adds its own frames). A frame that cannot get the
+line at all adds its 500 ms to a failure, never to a change of light. A job of many frames
+has the deadline anew after each frame it got out.
+
+The wait also ends as soon as higher-priority work is queued. Work that may yield yields; a
+started step, and a job that never yields, goes on with its frames but counts each try as an
+attempt, so that a busy line cannot make an operator wait once per frame.
 
 ### D8 — The unit is retried, not the frame
 
@@ -136,8 +146,11 @@ left inside the unit would repeat a command that already executed.
 
 A unit is broken not only by a frame that could not leave. When the task that drives it is
 late between two frames, another master takes the line lawfully and our next frame leaves
-behind its frame. The interrupt counts the captures between our last two frames: any at all
-breaks the unit, and the command that ran on foreign operands is repeated with ours. The
+behind its frame. The interrupt numbers the captures between our last two frames, and one long
+enough for a command breaks the unit: the command that ran on foreign operands is repeated
+with ours. A shorter one is somebody's answer and writes no register. The limit is the
+fastest 16-bit frame of 101 Table 16, and two answers that overlap into its length count as
+a command, which costs a repeat and never an operand. The
 halves of a send-twice pair have their own judge of the same count, because a half that was
 heard alone has to be waited out first.
 

@@ -87,9 +87,6 @@ fn frame_lease(
         return None;
     }
     let granularity = crate::runtime::priority::yield_granularity(ce.payload.variant_name())?;
-    if granularity == YieldGranularity::Never {
-        return None;
-    }
     Some(dali2rust_platform::dali::WireLease::new(
         Arc::clone(interactive),
         priority,
