@@ -394,6 +394,13 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   already had as actions, never over an action that is there; a read brings nothing. A row keeps
   whether the button's part follows the action or is the operator's own; a part the button changed
   by itself becomes its own, and rebinding a lamp writes nothing to the button.
+- What a standby changed while it led the bus lives in `pair_edits`, at version 1: per changed
+  slice, the versions the change was made on. It is written ahead of the change by the
+  replication runtime's wrapper of the slice store, belongs to this unit and never transfers. An
+  event that only reports evidence is listed in `only_observes`; one that is not counts as a
+  user's change. A
+  bump or an unreadable one empties it, and what was not handed over yet gives way to the
+  primary's version ([ADR-018](decisions/ADR-018-controller-redundancy.md)).
 - A button whose port mode changed has other instances under the old numbers. The registry
   relists them by the mode, whoever changed it, in the same commit, and publishes a required
   `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's

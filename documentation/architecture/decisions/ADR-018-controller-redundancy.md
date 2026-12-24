@@ -133,14 +133,19 @@ and for the length of a scan.
   trusts the manifest, not the wake. A lost wake costs at most the period. The active
   unit never waits for its peer: its replication worker sends the request, not the
   registry worker. One burst of saves wakes the peer once.
-- **What a standby wrote while it led goes back to the primary.** The primary that returns
-  leads at once and holds the older configuration, so a plain pull would undo the change an
-  operator made during its absence. The standby names the slices it wrote as offered in its
-  manifest, wakes the primary and does not pull them until both hold the same; the primary
-  takes the offered families and nothing else. Only a standby known to hold the pair's
-  configuration offers: one that a pass has found in step, or whose controllers' group has
-  answered. A primary that does not take the offer ends it. A family edited on both sides of a
-  torn line keeps the standby's version.
+- **What a standby changed while it led goes back to the primary, unless the primary changed it
+  too.** The primary that returns leads at once and holds the older configuration, so a plain pull
+  would undo the change an operator made during its absence. Ahead of its first own write to a
+  slice in the lead the standby persists the version that write was made on, and its manifest
+  carries that base. The primary takes a family only if its own version of every slice that
+  differs is in the base; otherwise its version stays, and the standby takes it, counts the
+  conflict and names the slice. Until one of the two happens the standby does not pull that
+  family, and says why it still waits. The base is written with the change and not with each copy
+  that lands: a base per landing costs a flash write per copy, and a digest compared with it
+  would also call a passive unit's own observations, and defaults written over a slice that did
+  not decode, changes of a user. For the same reason the registry's writer says of each slice it
+  writes whether a command or only evidence from the wire changed it: evidence is never handed
+  over, and evidence of the primary's own does not stand in the way of the standby's change.
 - **What transfers** is everything that describes the installation, the broker password
   included (the maintainer's decision for a trusted LAN); what never transfers, and why, is in
   [config transfer](../../product-design/rest-api/resources/config-transfer.md).
