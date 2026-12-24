@@ -1,3 +1,4 @@
+use dali2rust_button_record::statistics::Counter;
 use dali2rust_button_record::{Source, Turn};
 
 use crate::banks::Identity;
@@ -10,6 +11,7 @@ use crate::governor::Governor;
 use crate::outbox::{Outbox, Outcome, Transmit, Work, TRANSACTION_PRIORITY};
 use crate::run::Runner;
 use crate::settings::{Settings, KEYS, SETTINGS_BYTES, SETTINGS_WORDS};
+use crate::statistics::{LineCounts, Uptime};
 use crate::time::{Micros, Timer, MILLISECOND};
 use crate::update::Update;
 use crate::variables::{instance_count, instance_kind, key_of, Instance, InstanceKind, Variables, VARIABLE_WORDS};
@@ -52,6 +54,7 @@ pub struct Core {
     notify: Timer,
     governor: Governor,
     unsaved: Unsaved,
+    uptime: Uptime,
     pub update: Update,
 }
 
@@ -100,6 +103,7 @@ impl Core {
             runner: Runner::NEW,
             governor: Governor::DARK,
             unsaved: Unsaved::default(),
+            uptime: Uptime::starting(now),
             update: Update::IDLE,
         }
     }
@@ -108,9 +112,11 @@ impl Core {
     pub fn power_cycle(&mut self, now: Micros, entropy: u32) {
         let kept = &self.device;
         let device = Device::new(kept.identity, kept.settings, kept.bank.generation, kept.variables);
-        let unsaved = self.unsaved;
-        *self = Self::started(device, now, entropy);
-        self.unsaved = unsaved;
+        let mut started = Self::started(device, now, entropy);
+        (started.unsaved, started.uptime) = (self.unsaved, self.uptime);
+        started.device.counts = kept.counts;
+        (started.runner.counts, started.outbox.discarded) = (self.runner.counts, self.outbox.discarded);
+        *self = started;
     }
 
     // IEC 62386-301 §9.4.7
@@ -134,7 +140,7 @@ impl Core {
         self.update.interrupt();
     }
 
-    pub fn receive(&mut self, frame: &Received, entropy: u32) -> Reply {
+    pub fn receive(&mut self, frame: &Received, line: &LineCounts, entropy: u32) -> Reply {
         let transfer = self.update.receive(frame, self.device.variables.address, &self.device.identity);
         if frame.bits >= FORWARD_16 {
             self.runner.interrupted(frame.end);
@@ -146,8 +152,36 @@ impl Core {
         }
         let inputs = self.inputs_state();
         let reply = self.device.receive(frame, &inputs, entropy);
+        let statistic = self.device.effects.statistics_read.take();
         self.apply_effects(frame.end);
-        reply
+        statistic.map_or(reply, |location| self.read_statistics(location, line))
+    }
+
+    fn read_statistics(&mut self, location: u8, line: &LineCounts) -> Reply {
+        let value = Counter::at(location).map_or(0, |(counter, _)| self.counted(counter, line));
+        self.device.statistics.read(location, value).map_or(Reply::None, Reply::Byte)
+    }
+
+    const fn counted(&self, counter: Counter, line: &LineCounts) -> u32 {
+        match counter {
+            Counter::Seconds => self.uptime.seconds,
+            Counter::FramesReceived => line.frames_received,
+            Counter::CommandsReceived => self.device.counts.commands,
+            Counter::QueriesReceived => self.device.counts.queries,
+            Counter::AnswersSent => line.answers,
+            Counter::EventsSent => line.events,
+            Counter::CommandsSent => line.commands,
+            Counter::QueriesSent => line.queries,
+            Counter::Lost => line.lost,
+            Counter::Repeated => line.repeated,
+            Counter::Collisions => line.collisions,
+            Counter::Yielded => line.yielded,
+            Counter::EventsDiscarded => self.outbox.discarded,
+            Counter::ActionsDiscarded => self.runner.counts.discarded,
+            Counter::ControllerAnswers => self.runner.counts.answers,
+            Counter::ControllerSilences => self.runner.counts.silences,
+            Counter::ActionsExecuted => self.runner.counts.executed,
+        }
     }
 
     fn inputs_state(&self) -> Inputs {
@@ -188,6 +222,7 @@ impl Core {
     }
 
     pub fn tick(&mut self, now: Micros) {
+        self.uptime.tick(now);
         self.device.expire(now);
         self.update.expire(now);
         self.runner.expire(now);
@@ -471,11 +506,6 @@ impl Core {
     }
 
     #[must_use]
-    pub const fn dropped(&self) -> u16 {
-        self.outbox.dropped.wrapping_add(self.runner.dropped)
-    }
-
-    #[must_use]
     pub fn has_encoder(&self) -> bool {
         self.device.mode().has_encoder()
     }
@@ -505,6 +535,7 @@ pub(crate) mod tests {
         pub core: Core,
         pub now: Micros,
         entropy: u32,
+        pub counts: LineCounts,
         pub sent: Vec<Transmit>,
         pub line: fn(&Transmit, usize) -> Outcome,
     }
@@ -516,7 +547,7 @@ pub(crate) mod tests {
 
         pub fn starting_at(now: Micros) -> Self {
             let core = Core::new(IDENTITY, &Stored::default(), now, 0);
-            Self { core, now, entropy: RANDOM, sent: Vec::new(), line: |_, _| Outcome::Sent(Reply::None) }
+            Self { core, now, entropy: RANDOM, counts: LineCounts::default(), sent: Vec::new(), line: |_, _| Outcome::Sent(Reply::None) }
         }
 
         pub fn with_entropy(entropy: u32) -> Self {
@@ -526,7 +557,7 @@ pub(crate) mod tests {
         pub fn send_ending_at(&mut self, word: u32, end: Micros) -> Reply {
             self.now = end;
             let start = end.wrapping_sub(FRAME_TIME);
-            self.core.receive(&Received { data: word, bits: FORWARD_24, start, end }, self.entropy)
+            self.core.receive(&Received { data: word, bits: FORWARD_24, start, end }, &self.counts, self.entropy)
         }
 
         pub fn send_after(&mut self, gap: Micros, word: u32) -> Reply {
@@ -540,7 +571,7 @@ pub(crate) mod tests {
         fn update_frame(&mut self, data: u32) -> Reply {
             let start = self.now.wrapping_add(FRAME_GAP);
             self.now = start.wrapping_add(UPDATE_TIME);
-            self.core.receive(&Received { data, bits: FORWARD_32, start, end: self.now }, self.entropy)
+            self.core.receive(&Received { data, bits: FORWARD_32, start, end: self.now }, &self.counts, self.entropy)
         }
 
         pub fn twice(&mut self, word: u32) {

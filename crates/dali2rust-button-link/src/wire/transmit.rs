@@ -1,4 +1,6 @@
-use dali2rust_button_core::frame::Reply;
+use dali2rust_button_core::frame::{Reply, FORWARD_24};
+use dali2rust_button_core::outbox::Transmit;
+use dali2rust_button_core::statistics::count;
 
 use super::timing::{
     BREAK_US, CHECK_US, COLLISION_ACTIVE_TIMEOUT_US, COLLISION_LONG_MAX_US, COLLISION_LONG_MIN_US,
@@ -6,6 +8,8 @@ use super::timing::{
 };
 use super::{Application, Board};
 use crate::time::{reached, Micros};
+
+const NOT_AN_EVENT: u32 = 1 << 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -46,6 +50,10 @@ pub struct Transmitter {
     pub recovered: u32,
     pub faults: u32,
     pub dropped: u32,
+    pub repeated: u32,
+    pub events: u32,
+    pub commands: u32,
+    pub queries: u32,
     pub state: TxState,
     pub first_echo: bool,
 }
@@ -66,9 +74,34 @@ impl Transmitter {
         recovered: 0,
         faults: 0,
         dropped: 0,
+        repeated: 0,
+        events: 0,
+        commands: 0,
+        queries: 0,
         state: TxState::Idle,
         first_echo: false,
     };
+
+    // IEC 62386-103 Table 1
+    pub(super) const fn count_sent(&mut self, frame: &Transmit) {
+        let tells = frame.bits == FORWARD_24 && frame.data & NOT_AN_EVENT == 0;
+        count(if frame.expects_answer {
+            &mut self.queries
+        } else if tells {
+            &mut self.events
+        } else {
+            &mut self.commands
+        });
+    }
+
+    pub(super) const fn count_lost(&mut self) {
+        if matches!(
+            self.state,
+            TxState::Bits | TxState::Stop | TxState::Verify | TxState::Break | TxState::Release | TxState::Answer
+        ) {
+            count(&mut self.dropped);
+        }
+    }
 
     const fn slot_low(&self, half: u32) -> bool {
         if half >= self.length * 2 {
@@ -132,6 +165,9 @@ impl<A: Application> Board<A> {
         self.tx.first_echo = false;
         self.tx.due = now.wrapping_add(TX_HALF_US);
         if !self.replying {
+            if self.tx.attempts > 0 {
+                count(&mut self.tx.repeated);
+            }
             self.tx.attempts += 1;
         }
         self.rx.active = false;
@@ -148,14 +184,14 @@ impl<A: Application> Board<A> {
         if self.tx.is_destroyed(self.edge_width, active) {
             self.start_break(now);
         } else {
-            self.tx.yielded = self.tx.yielded.wrapping_add(1);
+            count(&mut self.tx.yielded);
             self.rx.own = false;
             self.finish_frame(now, false);
         }
     }
 
     fn recessive_collision(&mut self, now: Micros) {
-        self.tx.collisions = self.tx.collisions.wrapping_add(1);
+        count(&mut self.tx.collisions);
         if reached(self.edge_at, self.tx.check_at.wrapping_sub(CHECK_US)) {
             self.judge_collision(now, false);
             return;
