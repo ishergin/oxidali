@@ -124,7 +124,7 @@ impl<'a> Lexer<'a> {
             return self.number(pos);
         }
         if c.is_ascii_alphabetic() || c == '_' {
-            return Ok(self.ident());
+            return Ok(self.ident(c));
         }
         self.punct(c, pos)
     }
@@ -148,8 +148,9 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn ident(&mut self) -> TokenKind {
-        let mut s = String::new();
+    fn ident(&mut self, first: char) -> TokenKind {
+        self.bump();
+        let mut s = String::from(first);
         while let Some(&c) = self.chars.peek() {
             if c.is_ascii_alphanumeric() || c == '_' {
                 s.push(c);
