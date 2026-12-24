@@ -36,7 +36,7 @@ export function modeAfterwards(mode: ButtonMode | null): string {
 const MODE_WORK: Record<ButtonMode, string> = {
   events_only: 'At a press it sends an event and does nothing more. The controller does the rest; without it a press does nothing.',
   spare:
-    'After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.',
+    'After the event the button asks the controllers once. If none answers, the button runs the action itself.',
   autonomous:
     'At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.',
 }

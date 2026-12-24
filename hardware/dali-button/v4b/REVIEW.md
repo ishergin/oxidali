@@ -25,7 +25,7 @@ This file lists what the independent reviews of the schematic, the board, the si
 - **Q2 gate in TX.** Five open-loop cases give 4.88–5.40 V against the 5.5 V screening target. They are among the [23 failed checks](sim/h100/holds.csv) of the fitted board. The model does not establish hot on-resistance at these gate levels.
 - **J1 current.** The [fitted ramp study](sim/current_budget.csv) has 48 controlled starts below 3 mA, but a 10 µs edge can exceed it. C1 is now 220 pF. See the [step-size study](sim/ramp_profile.csv) and the [faster contact model](sim/contact_current.csv).
 - **TX timing.** Retain a 6.0 V start gate. The [filter sweep](sim/tx_guard.csv) passes all 52 allowed starts with a minimum 1.806 µs margin. Two of eight forced starts below the gate miss the limit. Check actual supply sag, timer jitter and interrupt delays.
-- **STORE at 9.5 V.** [Five of twelve cases](sim/c315/reserve.csv) cannot start a transmission: at 50 % converter efficiency a load of 1.0 mA leaves 5.991 V, below the 6.0 V start level, and 1.2 mA collapses the rail; at 65 % the limit is near 1.4 mA. Measure the 3.3 V current and the light-load efficiency first. In the prior low_bus sweep, 24 of 36 initial STORE levels clear 7.2 V and 12 of the lower ADC estimates do. Firmware can leave recharge after a fresh admissible sample. 250 ms is a timeout.
+- **STORE at 9.5 V.** In the [twelve stress cases](sim/c315/reserve.csv), three dips can delay a start and two collapse 3V3. The [AP63200 and R47 comparison](sim/r47/README.md) keeps 100 Ω fitted. Measure input and output power and check the ADC at actual TX starts. In the prior low_bus sweep, 24 of 36 initial STORE levels clear 7.2 V and 12 of the lower ADC estimates do. Firmware can leave recharge after a fresh admissible sample. 250 ms is a timeout.
 - **L1.** [Sunlord SWPA3015S6R8MT, p. 5](https://datasheet.lcsc.com/datasheet/pdf/dc27f0913034a1bfb18554ababd47a88.pdf#page=5) lists 0.85 A for both saturation and RMS current. Check inrush and light-load switching on the assembled board.
 
 ## Board
@@ -40,6 +40,18 @@ This file lists what the independent reviews of the schematic, the board, the si
 
 The [firmware tests](firmware/README.md) exercise reference expiry across wrap, a silently lost edge, quantized receive windows and master recovery. Read the [coupled timing and power results](sim/loopback.csv) separately from the Renode runs. The timer model has no physical analog jitter. Neither replay establishes IEC conformance.
 
+### Button and controller on one line
+
+| Failure mode | Behaviour exercised by the regression tests |
+| --- | --- |
+| Two queued presses share a controller decision | [Each press gets its own decision](../../../crates/dali2rust-button-core/src/replacement.rs). A hold or turn keeps one decision across repeats. |
+| Local action waits for a redundant second timeout | [One clear answer window](../../../crates/dali2rust-button-sim/tests/transactions.rs) suffices. A foreign 16-, 24- or 32-bit frame forces a retry. If an active controller acts but its reply is lost, the local action can run too. |
+| A Part 105 query leaves a configuration pair open, or an old restart command pairs after timer wrap | [The core](../../../crates/dali2rust-button-core/src/core.rs) interrupts the pair even on a query it answers. Timer ticks expire the first frame of a pair. |
+| A different button inherits the address and settings generation | [The controller](../../../crates/dali2rust-dali-runtime/tests/db4b_settings_write.rs) checks the known serial when reading a changed record and before a settings or key write. An unchanged header costs eight reads and does not prove identity. A mismatch triggers identification and rejects the edit. |
+| Simulated power loss leaves the watchdog running or the caller waiting forever | [Transactions](../../../crates/dali2rust-button-sim/tests/transactions.rs) cover cold plug, watchdog shutdown and a stuck line. The [monitor](../../../crates/dali2rust-button-sim/src/line.rs) discards oversized captures without decoding them. |
+
+The [controller scenarios](../../../tests/dali2rust-bdd/features/button/controller.feature) use the button firmware logic and the controller through its API. The [analog replay](sim/c315/README.md) separately couples the compiled ARM image to the simulated transceiver and supply.
+
 ## Second review
 
 Four independent passes over the schematic, the board, the simulations and the firmware found no wrong connection, value or pin that stops a bench prototype.
@@ -49,7 +61,8 @@ Four independent passes over the schematic, the board, the simulations and the f
 | Part | Finding | Settled by |
 | --- | --- | --- |
 | F1 | Its live end cap stands beside pad R41.1 of the other DA wire, and only height separates them | Underside at least 3.1 mm above the board, in the [assembly instructions](assembly/README.md#mechanical-review). `standoff()` in `checks/verify.py` derives the height from the layout and fails when 3.1 mm is not enough |
-| `checks/deck.py` | It missed most deliberate netlist errors | It compares 92 parts, their pins and the diode part numbers with the decks and lists the 35 that no deck models. `checks/test_deck.py` keeps the deliberate errors |
+| `checks/deck.py` | A bridged divider, swapped digital pins or a wrong peripheral value could pass | It compares 92 positions against the models and the remaining 35 against interface pin assignments and population values. `checks/test_deck.py` injects wiring and value errors |
+| `sim/h100_traffic.py` | An unknown profile silently produced 24-bit traffic | `--query32` exercises the Part 105 feature query and its 8-bit reply. Unknown profiles fail |
 | C26, C27 | With 100 nF an encoder stops counting at 1.45–3.5 turns per second | 10 nF (C15195) in the [encoder variant](assembly/README.md#encoder-variant) |
 | Brownout | Without `BOR_LEV` the controller runs below its minimum supply on every bus loss | A [production step](assembly/README.md#programming). The firmware reports the level and does not set it |
 | 9.5 V supply | No check compared STORE with the start level of the firmware | `sim/h100_reserve.py` and its [table](sim/c315/reserve.csv) |
@@ -66,6 +79,6 @@ Four independent passes over the schematic, the board, the simulations and the f
 | Part | Finding | Closed by |
 | --- | --- | --- |
 | Key inputs | A DA wire connected to a KEY terminal by mistake puts the bus voltage, about 22 V, through 1 kΩ on a pin rated for 7.3 V. The DA terminals take that voltage by design | A low-leakage 5 V clamp behind the resistors in the next board revision. Until then a warning in the assembly instructions |
-| 9.5 V supply | Five of twelve cases of the table cannot transmit | A measurement of the load and of the light-load efficiency |
+| 9.5 V supply | Three potential TX delays and two rail collapses in twelve stress cases | A measurement of the load and of the light-load efficiency |
 
 All 23 failed checks of the H100 run reproduce within 0.1 %, and none changes its verdict at a five times smaller step. Two of them are the voltage of Q2 at 4 kV, which is not a requirement. The others are project limits or open-loop cases that the firmware corrects.

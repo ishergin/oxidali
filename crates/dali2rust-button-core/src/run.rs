@@ -33,6 +33,8 @@ enum Verdict {
 
 #[derive(Debug, Clone, Copy)]
 struct Session {
+    incoming: u8,
+    executing: u8,
     verdict: Verdict,
     lit: Option<(Target, bool)>,
     dimmed_off_by: Option<u8>,
@@ -44,11 +46,21 @@ struct Session {
 
 impl Session {
     const NEW: Self = Self {
+        incoming: 0, executing: 0,
         verdict: Verdict::Open, lit: None, dimmed_off_by: None, up: false, directed: false, hue: 0, until: Timer::STOPPED,
     };
 
     fn restart(&mut self) {
         *self = Self { up: self.up, hue: self.hue, ..Self::NEW };
+    }
+
+    fn select(&mut self, gesture: u8) {
+        if self.executing != gesture {
+            *self = Self {
+                executing: gesture, incoming: self.incoming, until: self.until,
+                up: self.up, hue: self.hue, ..Self::NEW
+            };
+        }
     }
 
     fn known(&self, at: u8, asked: Option<Target>) -> Option<bool> {
@@ -72,7 +84,7 @@ impl Session {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    Controller { silent: bool },
+    Controller,
     Level,
     Presence,
     Steps { step: u8, frame: u8, opening: bool },
@@ -81,6 +93,7 @@ enum Stage {
 #[derive(Debug, Clone, Copy)]
 struct Run {
     id: u8,
+    gesture: u8,
     at: u8,
     instance: Place,
     continues: bool,
@@ -97,7 +110,7 @@ impl Run {
         match self.stage {
             Stage::Presence => true,
             Stage::Steps { frame, opening, .. } => frame > 0 || opening,
-            Stage::Controller { .. } | Stage::Level => false,
+            Stage::Controller | Stage::Level => false,
         }
     }
 
@@ -170,26 +183,32 @@ impl Runner {
     }
 
     pub fn pressed(&mut self, instance: usize) {
-        if let Some(session) = self.sessions.get_mut(instance) {
-            session.restart();
-        }
-    }
-
-    pub fn turned(&mut self, instance: usize, now: Micros) {
         let Some(session) = self.sessions.get_mut(instance) else {
             return;
         };
-        if !session.until.is_running() || session.until.expired(now) {
-            session.restart();
+        let waiting = || self.runs.iter().flatten().filter(|run| run.instance as usize == instance);
+        let mut next = session.incoming.wrapping_add(1);
+        while next == session.executing || waiting().any(|run| run.gesture == next) {
+            next = next.wrapping_add(1);
         }
-        session.until = Timer::until(now.wrapping_add(TURN_PAUSE));
+        session.incoming = next;
+    }
+
+    pub fn turned(&mut self, instance: usize, now: Micros) {
+        let Some(session) = self.sessions.get(instance) else {
+            return;
+        };
+        if !session.until.is_running() || session.until.expired(now) {
+            self.pressed(instance);
+        }
+        if let Some(session) = self.sessions.get_mut(instance) {
+            session.until = Timer::until(now.wrapping_add(TURN_PAUSE));
+        }
     }
 
     pub fn expire(&mut self, now: Micros) {
         for session in &mut self.sessions {
-            if session.until.take_expired(now) {
-                session.restart();
-            }
+            session.until.take_expired(now);
         }
     }
 
@@ -197,19 +216,21 @@ impl Runner {
         let Some(instance) = Place::of(action.instance) else {
             return;
         };
-        if self.session(instance).verdict == Verdict::Theirs {
+        let session = self.session(instance);
+        let gesture = session.incoming;
+        if gesture == session.executing && session.verdict == Verdict::Theirs {
             return;
         }
         let continues = repeated || matches!(action.source, Source::Knob(_));
         let repeats = continues || action.source == Source::Key(Gesture::LongRepeat);
-        if repeats && self.waits_already(at) {
+        if repeats && self.waits_already(at, gesture) {
             return;
         }
         self.cut_pause(instance, now);
         self.make_room(instance);
         let run = Run {
-            id: self.free_id(), at, instance, continues, repeats, lit: true,
-            stage: Stage::Controller { silent: false }, wait: Timer::STOPPED, since: None, attempts: 0,
+            id: self.free_id(), gesture, at, instance, continues, repeats, lit: true,
+            stage: Stage::Controller, wait: Timer::STOPPED, since: None, attempts: 0,
         };
         if let Some(slot) = self.runs.iter_mut().find(|slot| slot.is_none()) {
             *slot = Some(run);
@@ -240,8 +261,9 @@ impl Runner {
         }
     }
 
-    fn waits_already(&self, at: u8) -> bool {
-        self.runs.iter().flatten().filter(|run| run.at == at && !run.in_transaction()).count() > 1
+    fn waits_already(&self, at: u8, gesture: u8) -> bool {
+        let same = |run: &&Run| run.at == at && run.gesture == gesture && !run.in_transaction();
+        self.runs.iter().flatten().filter(same).count() > 1
     }
 
     fn cut_pause(&mut self, instance: Place, now: Micros) {
@@ -297,7 +319,7 @@ impl Runner {
             return Move::Done;
         };
         match run.stage {
-            Stage::Controller { .. } => self.ask_controller(&run, &action, settings),
+            Stage::Controller => self.ask_controller(&run, &action, settings),
             Stage::Level | Stage::Presence => ask_lamp(&run, &action),
             Stage::Steps { step, frame, opening } => {
                 let (current, following) = steps_at(&action, run.lit, step);
@@ -369,6 +391,7 @@ impl Runner {
 
     fn ask_controller(&mut self, run: &Run, action: &Action<'_>, settings: &Settings) -> Move {
         let session = self.session(run.instance);
+        session.select(run.gesture);
         let Some(group) = settings.controllers_group() else {
             session.verdict = Verdict::Ours;
             return self.act(run, action);
@@ -425,7 +448,7 @@ impl Runner {
         };
         let action = settings.action_at(run.at)?;
         match run.stage {
-            Stage::Controller { silent } => self.controller_answered(&run, silent, answer),
+            Stage::Controller => self.controller_answered(&run, answer),
             Stage::Level => {
                 let lit = action.asked().map_or(Lit::Remembered, |target| lit_by_level(target, answer));
                 self.lamp_answered(&run, &action, lit);
@@ -436,17 +459,13 @@ impl Runner {
         None
     }
 
-    fn controller_answered(&mut self, run: &Run, silent: bool, answer: Reply) {
-        match (answer, silent) {
-            (Reply::None, false) => {
-                if let Some(run) = self.find(run.id) {
-                    run.enter(Stage::Controller { silent: true });
-                }
-            }
-            (Reply::None, true) => self.session(run.instance).verdict = Verdict::Ours,
-            (Reply::Byte(_) | Reply::Violation, _) => {
+    fn controller_answered(&mut self, run: &Run, answer: Reply) {
+        match answer {
+            Reply::None => self.session(run.instance).verdict = Verdict::Ours,
+            Reply::Byte(_) | Reply::Violation => {
                 self.session(run.instance).verdict = Verdict::Theirs;
-                self.keep(|other| other.instance != run.instance || !matches!(other.stage, Stage::Controller { .. }));
+                self.keep(|other| other.instance != run.instance || other.gesture != run.gesture
+                    || other.stage != Stage::Controller);
             }
         }
     }

@@ -48,9 +48,9 @@ fn asking(line: fn(&Transmit, usize) -> Outcome) -> Bus {
 }
 
 #[test]
-fn the_question_is_put_after_the_event_and_two_silences_let_the_button_act() {
+fn one_unanswered_question_after_the_event_lets_the_button_act() {
     let mut bus = asking(|_, _| SILENCE);
-    assert_eq!(bus.click(0), [EVENT, QUESTION, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A]);
+    assert_eq!(bus.click(0), [EVENT, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A]);
 }
 
 #[test]
@@ -61,19 +61,14 @@ fn any_answer_to_the_question_leaves_the_lamps_to_the_controller() {
     ] {
         assert_eq!(asking(line).click(0), [EVENT, QUESTION]);
     }
-    let second = |sent: &Transmit, before: usize| match (sent.data, before) {
-        (QUESTION, 2) => Outcome::Sent(Reply::Byte(0xFF)),
-        _ => SILENCE,
-    };
-    assert_eq!(asking(second).click(0), [EVENT, QUESTION, QUESTION]);
 }
 
 #[test]
 fn a_question_spoilt_by_another_frame_is_not_a_silence() {
-    let spoilt = |_: &Transmit, before: usize| if matches!(before, 1 | 3) { Outcome::Lost } else { SILENCE };
+    let spoilt = |_: &Transmit, before: usize| if matches!(before, 1 | 2) { Outcome::Lost } else { SILENCE };
     let sent = asking(spoilt).click(0);
-    assert_eq!(sent[..5], [EVENT, QUESTION, QUESTION, QUESTION, QUESTION]);
-    assert_eq!(sent[5], GROUP_IS_ON);
+    assert_eq!(sent[..4], [EVENT, QUESTION, QUESTION, QUESTION]);
+    assert_eq!(sent[4], GROUP_IS_ON);
 }
 
 #[test]
@@ -109,7 +104,7 @@ fn priorities_follow_the_transaction() {
             bus.core.transmitted(bus.now, SILENCE);
         }
     }
-    let expected = [(QUESTION, 5, true), (QUESTION, 5, true), (GROUP_IS_ON, 2, true), (GROUP_IS_THERE, 1, true), (0x870A, 1, false)];
+    let expected = [(QUESTION, 5, true), (GROUP_IS_ON, 2, true), (GROUP_IS_THERE, 1, true), (0x870A, 1, false)];
     assert_eq!(frames[1..], expected);
 }
 
@@ -180,7 +175,7 @@ fn every_plain_step_is_its_part_102_frame() {
 fn a_list_runs_in_order_and_a_pause_lets_events_through() {
     let steps = &[Step::Max(GROUP), Step::Pause(1_000), Step::Off(LAMP)];
     let mut bus = button(PortMode::FourKeys, Some(9), &[list(steps)], |_, _| SILENCE);
-    assert_eq!(bus.click(0), [EVENT, QUESTION, QUESTION, 0x8705]);
+    assert_eq!(bus.click(0), [EVENT, QUESTION, 0x8705]);
     assert_eq!(bus.click(1), [0x82_8402]);
     assert_eq!(bus.keys(0, 500), []);
     assert_eq!(bus.keys(0, 400), [0x0B00]);
@@ -371,7 +366,7 @@ fn a_hold_dims_on_without_asking_again_and_the_next_one_dims_back() {
     bus = button(PortMode::FourKeys, Some(9), &[HOLD], bus.line);
     bus.keys(0, 40);
     let sent = bus.keys(1, 1_500);
-    assert_eq!(sent.iter().filter(|&&frame| frame == QUESTION).count(), 2, "one question for the whole hold");
+    assert_eq!(sent.iter().filter(|&&frame| frame == QUESTION).count(), 1, "one question for the whole hold");
     assert_eq!(sent.iter().filter(|&&frame| frame == GROUP_IS_ON).count(), 1);
     let dims = commands(sent);
     assert_eq!(dims[..3], [0x8708, 0x8701, 0x8701], "from dark the first step also lights the lamp");
@@ -402,7 +397,7 @@ fn a_double_press_action_changes_no_event() {
         sent.extend(bus.keys(0, 80));
     }
     sent.extend(bus.keys(0, 600));
-    assert_eq!(sent, [EVENT, EVENT, QUESTION, QUESTION, 0x0B05]);
+    assert_eq!(sent, [EVENT, EVENT, QUESTION, 0x0B05]);
 }
 
 const fn knob(direction: Turn, lit: &'static [Step]) -> NewAction<'static> {
@@ -417,10 +412,10 @@ fn a_turn_asks_once_until_the_knob_rests() {
     let questions = |sent: &[u32]| sent.iter().filter(|&&frame| frame == QUESTION).count();
     let first = turn(&mut bus);
     let second = turn(&mut bus);
-    assert_eq!((questions(&first), questions(&second)), (2, 0));
+    assert_eq!((questions(&first), questions(&second)), (1, 0));
     assert_eq!(commands([first, second].concat()).len(), 2);
     bus.keys(0, 600);
-    assert_eq!(questions(&turn(&mut bus)), 2);
+    assert_eq!(questions(&turn(&mut bus)), 1);
 }
 
 #[test]
@@ -525,6 +520,28 @@ fn hurried(bus: &mut Bus, presses: usize) {
         bus.now += 4 * MILLISECOND;
         bus.core.inputs(bus.now, pressed);
     }
+}
+
+#[test]
+fn a_controller_that_leaves_between_queued_presses_owns_only_the_first() {
+    let mut bus = asking(|sent, before| match (sent.data, before) {
+        (QUESTION, 2) => Outcome::Sent(Reply::Byte(0xFF)),
+        _ => SILENCE,
+    });
+    bus.keys(0, 40);
+    hurried(&mut bus, 2);
+    assert_eq!(bus.keys(0, 40), [EVENT, EVENT, QUESTION, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A]);
+}
+
+#[test]
+fn a_controller_that_returns_between_queued_presses_owns_the_second() {
+    let mut bus = asking(|sent, before| match (sent.data, before) {
+        (QUESTION, 6) => Outcome::Sent(Reply::Byte(0xFF)),
+        _ => SILENCE,
+    });
+    bus.keys(0, 40);
+    hurried(&mut bus, 2);
+    assert_eq!(bus.keys(0, 40), [EVENT, EVENT, QUESTION, GROUP_IS_ON, GROUP_IS_THERE, 0x870A, QUESTION]);
 }
 
 #[test]

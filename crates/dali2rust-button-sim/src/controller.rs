@@ -4,6 +4,7 @@ use crate::line::{Heard, Speaker, STOP_US};
 const SETTLE_US: u64 = 14_000;
 const REPLY_END_US: u64 = 12_400;
 const POLL_US: u64 = 500;
+const IDLE_TIMEOUT_US: u64 = 1_000_000;
 const SEND_ATTEMPTS: usize = 10;
 const SEARCH_BITS: u32 = 24;
 const RANDOM_TIME_US: u64 = 100_000;
@@ -20,24 +21,30 @@ pub enum Answer {
 }
 
 impl Bus {
-    fn wait_idle(&mut self) {
-        while self.idle_since().is_none_or(|since| self.now < since + SETTLE_US) {
+    fn wait_idle(&mut self, quiet_us: u64) -> bool {
+        let limit = self.now + IDLE_TIMEOUT_US;
+        while self.idle_since().is_none_or(|since| self.now < since + quiet_us) {
+            if self.now >= limit {
+                return false;
+            }
             self.run_for(POLL_US);
         }
+        true
+    }
+
+    pub fn finish_capture(&mut self) -> bool {
+        self.wait_idle(STOP_US + 1)
     }
 
     pub fn send(&mut self, data: u32, bits: u8) -> Heard {
         for _ in 0..SEND_ATTEMPTS {
-            self.wait_idle();
+            assert!(self.wait_idle(SETTLE_US), "the simulated line stayed busy before {data:#x}");
             let now = self.now;
             let end = self.source(Speaker::Controller).frame(now, data, bits);
             self.run_until(end + STOP_US + 1);
-            while self.heard.last().is_none_or(|heard| heard.start < now) {
-                self.run_for(POLL_US);
-            }
-            let heard = self.heard.last().expect("the loop above waited for it").clone();
-            if heard.frame == Some((data, bits)) {
-                return heard;
+            assert!(self.finish_capture(), "the simulated line stayed busy during {data:#x}");
+            if let Some(heard) = self.heard.last().filter(|h| h.start == now && h.frame == Some((data, bits))) {
+                return heard.clone();
             }
         }
         panic!("the bus never let {data:#x} through");
@@ -45,12 +52,13 @@ impl Bus {
 
     pub fn query(&mut self, data: u32, bits: u8) -> Answer {
         let sent = self.send(data, bits);
+        let before = self.heard.len();
         self.run_until(sent.end + REPLY_END_US);
-        while self.idle_since().is_none_or(|since| self.now < since + STOP_US + 1) {
-            self.run_for(POLL_US);
+        if !self.finish_capture() {
+            return Answer::Violation;
         }
-        match self.heard.last() {
-            Some(heard) if heard.start <= sent.start => Answer::None,
+        match self.heard.get(before) {
+            None => Answer::None,
             Some(Heard { frame: Some((byte, 8)), .. }) => Answer::Byte(*byte as u8),
             _ => Answer::Violation,
         }

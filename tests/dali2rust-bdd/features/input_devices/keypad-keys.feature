@@ -395,7 +395,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Given the DALI mock transport trace is cleared
     When a 24-bit input event frame 06 80 C8 is observed on the bus
     And a 24-bit input event frame 06 82 58 is observed on the bus
-    Then the DALI mock transport forward trace should eventually be exactly "00AF"
+    Then the DALI mock transport should eventually have sent forward frame 0x00AF
+    And the DALI mock transport should have sent exactly the forward frames 0x00AF
     Given the DALI mock transport trace is cleared
     When a 24-bit input event frame 06 82 58 is observed on the bus
     Then nothing should be sent to the lamps or the input devices for 300 ms

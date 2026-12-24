@@ -136,12 +136,13 @@ impl Core {
 
     pub fn receive(&mut self, frame: &Received, entropy: u32) -> Reply {
         let transfer = self.update.receive(frame, self.device.variables.address, &self.device.identity);
-        if transfer != Reply::None {
-            return transfer;
-        }
         if frame.bits >= FORWARD_16 {
             self.runner.interrupted(frame.end);
             self.outbox.interrupted(frame.end);
+        }
+        if transfer != Reply::None {
+            self.device.interrupt();
+            return transfer;
         }
         let inputs = self.inputs_state();
         let reply = self.device.receive(frame, &inputs, entropy);
@@ -188,6 +189,7 @@ impl Core {
 
     pub fn tick(&mut self, now: Micros) {
         self.device.expire(now);
+        self.update.expire(now);
         self.runner.expire(now);
         if self.notify.take_expired(now) {
             self.outbox.push(Work::PowerNotification, now);
@@ -482,11 +484,18 @@ impl Core {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::frame::FORWARD_32;
     use crate::settings::{PortMode, SettingsWriter, SETTINGS_BYTES};
+    use crate::time::SECOND;
     use dali2rust_button_record::{Condition, NewAction, Step, Target};
 
     const FRAME_GAP: Micros = 17_000;
     const FRAME_TIME: Micros = 21_000;
+    const UPDATE_TIME: Micros = 27_500;
+    const ENABLE_RESTART: u32 = 0xFFFB_0200;
+    const QUERY_RESTART: u32 = 0xFFFB_0600;
+    const QUERY_UPDATE_FEATURES: u32 = 0xFFFB_0500;
+    const SAVE: u32 = 0xFF_FE21;
     const SCAN: Micros = 4 * MILLISECOND;
     const RANDOM: u32 = 0x12_3456;
     const IDENTITY: Identity =
@@ -526,6 +535,12 @@ pub(crate) mod tests {
 
         pub fn send(&mut self, word: u32) -> Reply {
             self.send_after(FRAME_GAP, word)
+        }
+
+        fn update_frame(&mut self, data: u32) -> Reply {
+            let start = self.now.wrapping_add(FRAME_GAP);
+            self.now = start.wrapping_add(UPDATE_TIME);
+            self.core.receive(&Received { data, bits: FORWARD_32, start, end: self.now }, self.entropy)
         }
 
         pub fn twice(&mut self, word: u32) {
@@ -729,6 +744,32 @@ pub(crate) mod tests {
         bus.twice(0xFF_FE16);
         assert_eq!(bus.send(0xFF_FE3D), Reply::Byte(0xFF));
         assert_eq!(bus.click(0), [0x0B00]);
+    }
+
+    #[test]
+    fn an_answered_update_query_breaks_a_configuration_pair() {
+        let mut bus = Bus::new();
+        bus.send(SAVE);
+        assert_eq!(bus.update_frame(QUERY_UPDATE_FEATURES), Reply::Byte(1));
+        bus.send(SAVE);
+        assert!(!bus.core.unsaved().now);
+        bus.send(SAVE);
+        assert!(bus.core.unsaved().now);
+    }
+
+    #[test]
+    fn a_lone_enable_restart_cannot_survive_a_full_clock_cycle() {
+        let mut bus = Bus::new();
+        bus.update_frame(ENABLE_RESTART);
+        for _ in 0..=Micros::MAX / SECOND {
+            bus.now = bus.now.wrapping_add(SECOND);
+            bus.core.tick(bus.now);
+        }
+        bus.update_frame(ENABLE_RESTART);
+        assert_eq!(bus.update_frame(QUERY_RESTART), Reply::None);
+        bus.update_frame(ENABLE_RESTART);
+        bus.update_frame(ENABLE_RESTART);
+        assert_eq!(bus.update_frame(QUERY_RESTART), Reply::Byte(0xFF));
     }
 
     #[test]

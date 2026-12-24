@@ -22,6 +22,26 @@ def changed(ref, **fields):
 
 
 class Schematic(unittest.TestCase):
+    def test_digital_interfaces_and_exposed_pads(self):
+        for ref in sorted(SKIPPED):
+            for pin, net in NET[ref]["pins"].items():
+                with self.subTest(ref=ref, pin=pin):
+                    pins = NET[ref]["pins"] | {pin: "TX" if net != "TX" else "RX"}
+                    self.assertTrue(deck.differences(changed(ref, pins=pins)))
+
+    def test_digital_population(self):
+        for ref, value in (("C27", "10n"), ("R20", "100k"), ("R25", "47k"), ("C39", "12p"), ("C30", "20p")):
+            with self.subTest(ref=ref):
+                self.assertTrue(deck.differences(changed(ref, value=value)))
+
+    def test_same_total_resistance_does_not_prove_the_divider(self):
+        net = changed("R38", value="150k")
+        net["R39"]["value"] = "50k"
+        self.assertTrue(deck.differences(net))
+        bridged = changed("R38", pins={"1": "DA_F", "2": "RXB1"})
+        bridged["R39"]["pins"]["1"] = "RXB1"
+        self.assertTrue(deck.differences(bridged))
+
     def test_drawn_board_matches(self):
         self.assertEqual(deck.differences(NET), [])
         self.assertEqual(CHECKED | SKIPPED, set(NET))
@@ -63,6 +83,11 @@ class Schematic(unittest.TestCase):
 
 
 class Decks(unittest.TestCase):
+    def test_lumped_components_still_have_to_reach_their_terminals(self):
+        for name in ("Rstr", "Rdet", "Cgs", "Cgd", "Dt1", "Dt2", "Cst"):
+            with self.subTest(name=name):
+                self.assertTrue(self.altered(name, ["uin", *deck.deck_elements()[name][1:]]))
+
     def altered(self, name, row):
         rows = deck.deck_elements() | {name: row}
         with mock.patch.object(deck, "deck_elements", return_value=rows):

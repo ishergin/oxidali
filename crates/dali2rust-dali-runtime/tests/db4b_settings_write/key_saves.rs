@@ -186,6 +186,17 @@ fn a_save_over_settings_changed_on_the_button_brings_them_to_the_controller() {
 }
 
 #[test]
+fn a_replacement_does_not_inherit_a_controller_action_being_edited() {
+    let stack = Stack::scanned();
+    let base = stack.copy().expect("a copy");
+    stack.answer_with(OTHER_SERIAL, base.settings.port_mode(), base.generation);
+    let pressed = key(BUTTON, ButtonEvent::ShortPress);
+    let saved = stack.save_only_the_action(WRITE, pressed, base.generation, true);
+    assert_eq!(saved, Err("button_replaced".to_string()));
+    assert_eq!(stack.store.key_action(&pressed), None);
+}
+
+#[test]
 fn a_save_that_writes_nothing_into_the_button_still_finds_what_a_phone_changed() {
     let stack = Stack::scanned();
     let armed = |active| {

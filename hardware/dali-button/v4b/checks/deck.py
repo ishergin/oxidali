@@ -20,6 +20,12 @@ MAP = [("Ru", "R47", "series"), ("Dl", "D10", "series"),
        ("Rb", "R41 R42 R43", "series"), ("Dcl", "D8", "series"), ("R10", "R10", "series"), ("R11", "R11", "series"),
        ("C16", "C16", "series"), ("Cgd", "C14", "series"), ("Cgs", "C33", "series"), ("Dt1", "D1", "series")]
 ENDS = {"Rstr": ("rect", "hvb"), "Rdet": ("rect", "b4"), "Dt1": ("rect", "0"), "Cgs": ("g", "0"), "Cgd": ("g", "rect")}
+TERMINALS = {"Rstr": "rect hx", "Rdet": "rect hy", "Vit": "rect tx0", "Ltvs": "tx0 tx",
+             "Dt1": "tx tm tvs", "Dt2": "0 tm tvs", "Cgs": "g 0", "Cgd": "g rect",
+             "Cst": "store cesr", "Besr": "cesr 0", "Vih": "0 qd", "Viq": "rect qx",
+             "Vic3": "hvg c3", "Vic4": "hvg c4", "Vic5": "hvb c5"}
+DIVIDERS = ((29, "RECT HVB1 HVB2 HVX"), (34, "RECT DET1 DET2 DETZ"),
+            (38, "DA_F RXA1 RXA2 VIN_N"), (41, "DA_B RXB1 RXB2 VIN_N"))
 TRANSISTORS = [("Xq2", "Q2", {"1": "hvg", "2": "qd", "3": "src"}), ("Qlim", "Q3", {"3": "c3", "1": "b3", "2": "brm"}),
                ("Qov", "Q4", {"3": "c4", "1": "b4", "2": "brm"}), ("Qhold", "Q5", {"3": "c5", "1": "b4", "2": "brm"}),
                ("Xq1", "Q1", {"3": "qx", "1": "g", "2": "0"})]
@@ -47,7 +53,26 @@ UNPOLARIZED = {"D1": "GND RECT", "F1": "DA_A DA_F", "RV1": "DA_B DA_F", "L1": "S
                "C3": "DLY GND", "R12": "VREF 3V3", "R13": "VREF GND"}
 PINS = {"U1": "- IOUT IOUT IOUT ISET - U1_IN U1_IN", "U2": "STORE GND UVS RUN STORE DLY", "U4": "FB RUN STORE GND SW BST",
         "U5": "STORE GND - - VDRV", "U6": "3V3 GND TX DRV 3V3 VDRV", "U7": "RX GND VIN_RX VREF 3V3", "C2": "STORE GND"}
-UNCHECKED = {"omitted", "DNP", "port", "digital", "ARM"}
+OUTSIDE_DECK = {"omitted", "DNP", "port", "digital", "ARM"}
+INTERFACES = {
+    "U8": ("3V3 - OSC32_IN OSC32_OUT - - NRST GND 3V3 RX TX ADC "
+           "- - - PWM1 PWM2 PWM3 PWM4 - - - GND 3V3 "
+           "K1 K2 K3 K4 - - - - - SWDIO GND 3V3 "
+           "SWCLK - - - GPO SCL SDA BOOT NFC_PWR - GND 3V3"),
+    "U9": "- AC0 AC1 GND SDA SCL GPO NFC_PWR", "Y1": "OSC32_IN OSC32_OUT",
+    "J1": "DA_A DA_B", "J2": "GND SWCLK SWDIO NRST 3V3", "J3": "KEY4 KEY3 KEY2 KEY1 GND",
+    "J4": "LED1 LED2 LED3 LED4 GND", "J5": "AC0 AC1",
+    **{f"TP{i}": node for i, node in enumerate("RECT STORE VDRV RX TX GND 3V3 RUN".split(), 1)},
+}
+PERIPHERALS = {
+    "R16": ("BOOT GND", "10k"), "C25": ("NRST GND", "100n"),
+    "C39": ("OSC32_IN GND", "10p"), "C40": ("OSC32_OUT GND", "10p"),
+    "R25": ("NFC_PWR SDA", "4k7"), "R26": ("NFC_PWR SCL", "4k7"), "R27": ("GPO 3V3", "100k"),
+    "C30": ("AC0 AC1", "DNP tune"), "C31": ("NFC_PWR GND", "100n"),
+    **{f"R{16+i}": (f"K{i} KEY{i}", "1k") for i in range(2, 5)},
+    **{f"C{25+i}": (f"KEY{i} GND", "100n") for i in range(2, 5)},
+    **{f"R{20+i}": (f"PWM{i} LED{i}", "10k") for i in range(1, 5)},
+}
 SCALE = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "R": 1.0}
 
 
@@ -95,6 +120,10 @@ def total(parts, kind, net):
 
 def pin_errors(deck, net):
     errors = []
+    for name, expected in TERMINALS.items():
+        nodes = expected.split()
+        if deck[name][:len(nodes)] != nodes:
+            errors.append(f"{name} expected {expected}")
     for name, ref, pins in TRANSISTORS:
         order = "213" if name == "Xq2" else "312"
         nodes = dict(zip(order, deck[name][:3], strict=True))
@@ -140,7 +169,7 @@ def inventory():
     checked = {ref for _, refs, _ in MAP for ref in refs.split()} | {ref for _, ref, _ in TRANSISTORS}
     checked |= set(PARTS) | set(UNPOLARIZED) | set(PINS) | set(SUPERVISOR.values()) | set(CONVERTER) | set(FEEDBACK)
     checked |= {ref for refs, _ in BULK.values() for ref in refs.split()} | {row[0] for row in companion()}
-    skipped = {ref for mode, _, refs in MODEL_GROUPS if mode in UNCHECKED for ref in refs.split()} - checked
+    skipped = {ref for mode, _, refs in MODEL_GROUPS if mode in OUTSIDE_DECK for ref in refs.split()} - checked
     return checked, skipped
 
 
@@ -151,7 +180,9 @@ def companion():
 
 def inventory_errors(net):
     checked, skipped = inventory()
-    return ([f"{ref} is modelled but missing from the schematic" for ref in sorted(checked - set(net))]
+    interfaces = set(INTERFACES) | set(PERIPHERALS)
+    return ([f"{ref} inconsistent coverage outside the decks" for ref in sorted(skipped ^ interfaces)]
+            + [f"{ref} is modelled but missing from the schematic" for ref in sorted(checked - set(net))]
             + [f"{ref} is listed as not modelled but missing from the schematic" for ref in sorted(skipped - set(net))]
             + [f"{ref} is neither modelled nor listed as not modelled" for ref in sorted(set(net) - checked - skipped)])
 
@@ -164,9 +195,27 @@ def part_errors(net):
     for ref, ends in UNPOLARIZED.items():
         if sorted(net[ref]["pins"].values()) != sorted(ends.split()):
             errors.append(f"{ref} ends: expected {ends}")
-    for ref, nets in PINS.items():
-        if [net[ref]["pins"].get(str(i)) or "-" for i in range(1, len(nets.split()) + 1)] != nets.split():
+    for ref, nets in (PINS | INTERFACES).items():
+        expected = {str(i): "" if name == "-" else name for i, name in enumerate(nets.split(), 1)}
+        if net[ref]["pins"] != expected:
             errors.append(f"{ref} pins: expected {nets}")
+    return errors
+
+
+def peripheral_errors(net):
+    errors = []
+    for ref, (nodes, value) in PERIPHERALS.items():
+        actual = net[ref]["value"]
+        matches = actual == value if ref == "C30" else not off(number(actual), number(value))
+        if not matches or sorted(net[ref]["pins"].values()) != sorted(nodes.split()):
+            errors.append(f"{ref} expected {nodes} {value}")
+    for first, nodes in DIVIDERS:
+        chain = nodes.split()
+        for i, (a, b) in enumerate(zip(chain, chain[1:]), first):
+            ref = f"R{i}"
+            value = number(net[ref]["value"])
+            if set(net[ref]["pins"].values()) != {a, b} or value != number(net[f"R{first}"]["value"]):
+                errors.append(f"{ref} not an equal section of {nodes}")
     return errors
 
 
@@ -235,7 +284,7 @@ def differences(net):
             if abs(val - ref) > 1e-3 * ref:
                 bad.append("%s value: deck %g, schematic %g" % (name, ref, val))
     return (bad + pin_errors(deck, net) + reference_errors(deck, net, base) + part_errors(net) + diode_errors(deck, net)
-            + supply_errors(deck, net) + converter_errors(net))
+            + peripheral_errors(net) + supply_errors(deck, net) + converter_errors(net))
 
 
 def main():
@@ -246,7 +295,7 @@ def main():
         print("FAIL", line)
     print("LT3092 %s mA" % base_params()["iset"].removesuffix("m"))
     print("%d parts compared with the decks, %d differences" % (len(checked), len(bad)))
-    print("%d parts not compared: %s" % (len(skipped), " ".join(sorted(skipped, key=lambda r: (r.rstrip("0123456789"), int(r.lstrip("BCDJLPQRTUVY") or 0))))))
+    print(f"{len(skipped)} further parts checked against the board interfaces and population")
     return 1 if bad else 0
 
 

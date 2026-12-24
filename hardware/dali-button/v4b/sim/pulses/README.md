@@ -2,6 +2,8 @@
 
 [Russian decision report](report.RU.md) · [Interactive scope](scope.html) · [Candidate parts](options.csv)
 
+For line recovery comparisons use the [paired H100 and 68 Ω runs](../r47/README.md#line-exposure-and-return-to-dali). The archived h1.csv and h60.csv differ from current STORE peaks. The electrical model forces the return frame with no firmware admission check.
+
 These decks are experiments against the 38 mm board. They do not modify the drawing, copper, BOM or production files. The reference contains 220 pF at C1, 120 Ω at R2 and 1 Ω at R28. The original D1 is retained except for D24.
 
 ## Reproduction

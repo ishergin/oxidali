@@ -2,6 +2,7 @@ use dali2rust_button_record::bank::crc16;
 
 use crate::banks::Identity;
 use crate::frame::{Received, Reply, SendTwice, FORWARD_32};
+use crate::time::Micros;
 use crate::variables::MASK;
 
 pub const PAGE_BYTES: usize = 128;
@@ -98,8 +99,12 @@ impl Update {
         self.twice.interrupt();
     }
 
+    pub(crate) fn expire(&mut self, now: Micros) {
+        self.twice.expire(now);
+    }
+
     pub fn receive(&mut self, frame: &Received, own_address: u8, identity: &Identity) -> Reply {
-        self.twice.expire(frame.end);
+        self.expire(frame.end);
         let twice = self.twice.completes(frame);
         if frame.bits != FORWARD_32 {
             return Reply::None;

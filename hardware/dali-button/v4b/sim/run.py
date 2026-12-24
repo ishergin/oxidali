@@ -191,15 +191,18 @@ def supply_cases():
     return out
 
 
+def eft_source(volts):
+    burst = "".join("+ %.9g 0 %.9g %g %.9g %g %.9g 0\n" % (t, t + 5e-9, volts, t + 55e-9, volts / 2, t + 2e-7)
+                    for t in (k * 1e-5 + 1e-6 for k in range(30)))
+    return "Vdc dc pb 16\nVe s dc PWL(0 0\n" + burst + "+ 1m 0)\nRse s pa 50\nVdrv drv 0 0\n"
+
+
 def eft_cases():
     out = []
-    burst = "".join("+ %.9g 0 %.9g 1000 %.9g 500 %.9g 0\n" % (k * 1e-5 + 1e-6, k * 1e-5 + 1e-6 + 5e-9,
-                                                              k * 1e-5 + 1e-6 + 55e-9, k * 1e-5 + 1e-6 + 2e-7)
-                    for k in range(30))
     out.append(dict(name="eft_burst_1kV_100kHz", params=dict(vst0=12),
                     checks=[("v_rect_pk", 0, 40), ("v_u1_pk", 0, 40), ("v_qhv_pk", 0, 885), ("e_qhv_all", 0, 1.5e-3),
                             ("v_store_min", 5, 30)],
-                    body="Vdc dc pb 16\nVe s dc PWL(0 0\n" + burst + "+ 1m 0)\nRse s pa 50\nVdrv drv 0 0\n" + OPTS
+                    body=eft_source(1000) + OPTS
                     + ".tran 1n 400u uic\n" + STRESS + energy("all", 0, "400u") + ".meas tran v_store_min min v(store)\n"))
     return out
 
