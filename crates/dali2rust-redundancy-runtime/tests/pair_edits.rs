@@ -236,6 +236,23 @@ impl Pair {
 }
 
 #[test]
+fn a_primary_woken_before_the_standby_compared_keeps_what_it_changed_itself() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.writes(NAME, "Hall");
+    pair.standby.writes(OTHER, "ours");
+    pair.standby.writes(TEXT, "rule 1");
+    pair.primary_returns();
+    pair.primary.writes(NAME, "Kitchen");
+    pair.primary.writes(REST, "rule 9");
+    pair.meet();
+    take_what_the_peer_changed(&pair.primary.deps);
+    assert_eq!(pair.primary.held(NAME).as_deref(), Some("Kitchen"));
+    assert_eq!(pair.primary.held(TEXT).as_deref(), Some("old"), "a part of a family it changed");
+    assert_eq!(pair.primary.held(OTHER).as_deref(), Some("ours"));
+}
+
+#[test]
 fn a_family_goes_whole_and_only_when_no_part_of_it_was_changed_on_the_primary() {
     for (moved_on, expected) in [(false, ("rule 1", "old")), (true, ("old", "rule 9"))] {
         let mut pair = Pair::in_step();
