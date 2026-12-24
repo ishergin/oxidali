@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 FIRMWARE = HERE.parent / "firmware"
 REPOSITORY = HERE.parents[3]
 CRATES = "../../../../crates"
+BUDGET_ROOT = "HERE.parents[3]"
 SHORT_PRESS_EDGES = 44
 
 
@@ -20,6 +21,8 @@ def stage_workspace(target):
     shutil.copy2(REPOSITORY / "rust-toolchain.toml", target)
     manifest = target / "Cargo.toml"
     manifest.write_text(manifest.read_text().replace(CRATES, str(REPOSITORY / "crates")))
+    budget = target / "cycle_budget.py"
+    budget.write_text(budget.read_text().replace(BUDGET_ROOT, f"Path({str(REPOSITORY)!r})"))
 
 
 def stage(folder):
