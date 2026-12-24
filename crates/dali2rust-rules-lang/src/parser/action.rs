@@ -387,7 +387,7 @@ fn timer_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     match verb.as_str() {
         "start" | "restart" => {
             c.expect(&TokenKind::LParen, "`(`")?;
-            let (ms, _) = c.expect_duration("timer duration")?;
+            let (ms, _) = c.expect_duration("timer")?;
             c.expect(&TokenKind::RParen, "`)`")?;
             let duration_ms = DurationMs(ms);
             Ok(Action::Flow(if verb == "start" {

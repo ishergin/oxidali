@@ -1,0 +1,294 @@
+teleport()
+    5:6: unknown action "teleport"
+5
+    5:6: expected an action
+lamp(1).fly()
+    5:14: unknown light action "fly"
+lamp(1)
+    6:1: expected `.` and a light action
+lamp(1).on
+    6:1: expected `(`
+lamp(1).on(level=255)
+    5:17: level must be 0..=254, got 255
+lamp(1).on(level="x")
+    5:23: expected an argument value
+lamp(1).on(colour=5)
+    5:17: unexpected colour for .on
+lamp(1).on(fade=3s)
+    5:17: fade is not settable per command: the duration lives in the gear (IEC 62386-102 §9.5). Write it once with POST /api/v1/adapters/{id}/physical-devices/{sa}/write-attributes (common_102.fade_time_ms) and every command to that gear uses it
+lamp(1).off(hold_hcl=1)
+    5:18: hold_hcl must be true or false
+lamp(1).off(5)
+    5:18: unexpected positional argument for .off
+lamp(1).level()
+    5:14: level needs an argument: 0..254, ±N, or a value
+lamp(1).level(255)
+    5:20: level must be 0..=254, got 255
+lamp(1).level(+300)
+    5:20: step 300 out of range ±1..=254
+lamp(1).level("x")
+    5:20: expected an argument value
+lamp(1).level(true)
+    5:20: level must be a number or a value
+lamp(1).dim()
+    5:14: .dim needs a signed step like +8 or -8
+lamp(1).dim(8)
+    5:18: .dim needs a signed step like +8 or -8
+lamp(1).dim(+0)
+    5:18: step 0 out of range ±1..=254
+group(1).dim(+8)
+    5:15: .dim with a step needs one lamp: a group, a channel or broadcast has no single current level or colour to step from
+lamp(1).dim_hold()
+    5:14: .dim_hold needs a signed step like +8 or -8
+lamp(1).cct()
+    5:14: cct needs kelvins: 2700, ±K, or a value
+lamp(1).cct(+99999)
+    5:18: cct step 99999 out of range
+lamp(1).cct("x")
+    5:18: expected an argument value
+lamp(1).xy(0.5)
+    5:14: xy needs two coordinates; missing y
+lamp(1).xy(0.5, 1.5)
+    5:22: y must be 0..=1.0
+lamp(1).xy(0.5, "x")
+    5:22: expected an argument value
+lamp(1).xy(0.12345, 0.5)
+    5:17: more than 4 decimal places
+lamp(1).xy(0., 0.5)
+    5:18: expected `)`
+lamp(1).rgb(1, 2)
+    5:14: rgb needs three channels; missing b
+lamp(1).rgb(1, 2, 256)
+    5:24: b must be 0..=255, got 256
+lamp(1).rgb(1, 2, event.value)
+    5:24: b must be a literal 0..=255
+lamp(1).stop_fade(5)
+    5:24: unexpected positional argument for .stop_fade
+lamp(1, adapter=9).on()
+    5:22: unknown adapter 9
+lamp(true).on()
+    5:11: expected lamp name or id
+lamp("").on()
+    5:11: lamp must not be empty
+group(1, reachable).on()
+    5:15: cluster, local and reachable apply only where a rule reads a group's state (a trigger, a condition or a value); an action or an HCL target takes none
+scene(1).fade()
+    5:15: unknown scene action "fade"
+scene(16).recall()
+    5:12: scene must be 0..=15, got 16
+scene(1).recall(5)
+    5:22: expected lamp(…), group(…) or broadcast
+scene("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").recall()
+    5:12: scene name exceeds 48 bytes
+scene.cycle()
+    5:18: expected scene
+scene.cycle(16)
+    5:18: scene must be 0..=15, got 16
+scene.cycle(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+    5:66: scene.cycle lists more than 16 scenes
+scene.shuffle(1)
+    5:12: expected `cycle`
+hcl.pause(lamp(1))
+    5:10: unknown hcl action "pause"
+hcl.enable(5)
+    5:17: expected quoted schedule id
+hcl.enable("")
+    5:17: schedule id must not be empty
+input(dev=3, inst=0).ring()
+    5:27: unknown input action "ring"
+input(dev=3, inst=0).feedback.blink()
+    5:36: expected on or off, got "blink"
+input(group=1).feedback.on()
+    5:11: instance-group addressing is only for `input(…) is <event>` triggers — use dev=…, inst=…
+panel_select(selected=1)
+    5:18: expected group=…
+panel_select(group=1)
+    5:18: expected selected=…
+panel_select(group=32, selected=1)
+    5:19: group must be 0..=31, got 32
+panel_select(group=event.value, selected=1)
+    5:19: group must be a literal 0..=31
+panel_select(group=1, selected=32)
+    5:28: selected must be 0..=31, got 32
+panel_select(group=1, selected="x")
+    5:37: expected an argument value
+panel_select(group=1, selected=1, adapter=9)
+    5:40: unknown adapter 9
+panel_select(group=1, selected=1, adapter=event.value)
+    5:40: adapter must be a literal 0..=255
+panel_select(group=1, selected=1, colour=1)
+    5:40: unexpected colour for panel_select
+wait 0s
+    5:11: wait needs a positive duration
+wait 5
+    5:11: expected wait duration (e.g. 500ms, 0.7s, 5m)
+wait 4294968s
+    5:11: duration too large
+wait 0.0001s
+    5:11: duration finer than 1 ms
+wait 99999999999999999999s
+    5:11: number too large
+after 0s do { log("x") }
+    5:12: after needs a positive delay
+after 1s { log("x") }
+    5:15: expected `do`
+after 1s do { after 1s do { log("x") } }
+    5:20: nested after blocks are not allowed (depth 1)
+repeat 9 { log("x") }
+    5:13: repeat count must be 1..=8, got 9
+repeat 0 { log("x") }
+    5:13: repeat count must be 1..=8, got 0
+repeat 2 { repeat 2 { log("x") } }
+    5:17: nested repeat is not allowed
+if sun is up { if sun is up { log("x") } }
+    5:21: nested if/else is not allowed (depth 1)
+if sun is up { log("x") } else log("x")
+    5:37: expected `{` after else
+if sun is up { log("x")
+    7:1: expected `}`
+timer("t").stop()
+    5:17: unknown timer action "stop"
+timer("t").start()
+    5:23: expected timer duration (e.g. 500ms, 0.7s, 5m)
+call("ghost")
+    3:6: unknown block "ghost" referenced by rules: "t"
+call(ghost)
+    5:11: expected quoted block name
+var("v").clear()
+    5:15: unknown var action "clear"
+var("v").set("aaaaaaaaaaaaaaaaa")
+    5:19: var text exceeds 16 bytes
+var("v").set(true)
+    5:19: expected a number or a value
+var("v").add("x")
+    5:19: expected a number or a value
+rule("X").toggle()
+    5:16: unknown rule action "toggle"
+rule("ghost").enable()
+    3:6: unknown rule "ghost" referenced by rule "t"
+mqtt.send("t", "x")
+    5:11: expected `publish`
+mqtt.publish("t")
+    5:22: expected `,` and a payload
+mqtt.publish("t", 5)
+    5:24: expected quoted mqtt payload
+mqtt.publish("t", "x", retain=1)
+    5:36: expected true or false
+mqtt.publish("t", "x", retain=maybe)
+    5:36: expected true or false, got "maybe"
+mqtt.publish("t", "x", qos=1)
+    5:29: expected `retain`
+log(5)
+    5:10: expected quoted log text
+log("x"
+    6:1: expected `)`
+log("x)
+    5:10: unterminated string
+log("x") ?
+    5:15: unexpected character '?'
+stat("x").add()
+    5:16: expected `count`
+stat("").count()
+    5:11: stat name must not be empty
+cluster.lamp(1, 2).fly()
+    5:25: unknown light action "fly"
+cluster.channel(3).dim(+8)
+    5:25: .dim with a step needs one lamp: a group, a channel or broadcast has no single current level or colour to step from
+cluster.channel(3, reachable).on()
+    5:25: cluster, local and reachable apply only where a rule reads a channel's state (a trigger, a condition or a value); an action or an HCL target takes none
+cluster.scene(1).apply()
+    5:23: a cluster scene is recalled, never "apply": write cluster.scene(n).recall() or .recall(cluster.channel(c))
+cluster.scene(1).recall(lamp(1))
+    5:30: a cluster scene is recalled on its whole node set or on one channel: write .recall() or .recall(cluster.channel(c))
+cluster.input(2, 3, 0).feedback.on()
+    5:14: cluster.input(…) has no actions: feedback, cancel_hold and catch_movement address the device on its own node's wire
+panel_select(group=1, selected=1
+    6:1: expected `)`
+panel_select(1)
+    5:18: expected group=…
+input(dev=3, inst=0).feedback()
+    5:35: expected `.on()` or `.off()`
+stat("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").count()
+    5:11: stat name exceeds 48 bytes
+stat(5).count()
+    5:11: expected quoted stat name
+hcl.resume()
+    5:17: expected lamp(…), group(…) or broadcast
+lamp(1).cct(true)
+    5:18: cct must be a number or a value
+lamp(1).rgb(+1, 2, 3)
+    5:18: r must be a literal 0..=255
+lamp(1).on(level=1, level=2)
+    5:26: unexpected level for .on
+lamp(1).on(hold_hcl=maybe)
+    5:26: expected an argument value
+lamp(99999999999999999999).on()
+    5:11: number too large
+timer("t").start(5s
+    6:1: expected `)`
+input.ring()
+    5:11: expected `(` after input
+after 5 do { log("x") }
+    5:12: expected after delay duration (e.g. 500ms, 0.7s, 5m)
+if sun up { log("x") }
+    5:13: expected `is`
+repeat x { log("x") }
+    5:13: expected repeat count
+scene().recall()
+    5:12: expected a number or a value
+rule("X").enable
+    6:1: expected `(`
+lamp(1).level(event.value + 1.5)
+    5:34: expected offset literal
+lamp(1).level(lamp(2).level - 99999999999999999999)
+    5:36: number too large
+wait 0.00000000000000000000000001s
+    5:11: too many decimal places
+scene(1) recall
+    5:15: expected `.recall` or `.apply`
+scene(1).5
+    5:15: expected recall or apply
+scene.cycle 1
+    5:18: expected `(` after cycle
+hcl pause
+    5:10: expected `.` and an hcl action
+hcl.5
+    5:10: expected an hcl action
+input(dev=3, inst=0) ring
+    5:27: expected `.` and an input action
+input(dev=3, inst=0).5
+    5:27: expected an input action
+panel_select 1
+    5:19: expected `(` after panel_select
+timer("t") start
+    5:17: expected `.start`, `.restart` or `.cancel`
+timer("t").5
+    5:17: expected a timer action
+var("v") set
+    5:15: expected `.set` or `.add`
+var("v").5
+    5:15: expected a var action
+var("v").set(event.value)
+    5:19: var.set takes a string or an integer literal
+var("v").set(lamp(1).level)
+    5:19: var.set takes a string or an integer literal
+rule("X") enable
+    5:16: expected `.enable()` or `.disable()`
+rule("X").5
+    5:16: expected enable or disable
+mqtt.publish("t", "x", retain true)
+    5:36: expected `=` after retain
+stat("a	b").count()
+    5:11: a stat name holds no control character
+lamp(1).dim(+x)
+    5:19: expected number after sign
+lamp(1).5
+    5:14: expected a light action
+lamp(1).level(+)
+    5:21: expected number after sign
+group.on()
+    5:11: expected `(` after group
+lamp(1).level(lamp(2).5)
+    5:28: expected lamp property
+lamp(1).level(event.5)
+    5:26: expected event property

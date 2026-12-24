@@ -1,0 +1,172 @@
+weather is fine
+    5:6: unknown condition "weather"
+5
+    5:6: expected a condition
+time is 5
+    5:11: expected `in`
+time in 07:00
+    6:3: expected `..` between time bounds
+time in 07:00 .. noon
+    5:23: expected HH:MM, sunrise or sunset, got "noon"
+day in mon,
+    6:3: unknown day "do"
+day in moonday
+    5:13: unknown day "moonday"
+day is mon
+    5:10: expected `in`
+sun is high
+    5:13: expected up or down, got "high"
+lamp(1) is dim
+    5:17: expected on or off, got "dim"
+lamp(1) on
+    5:14: expected `is` or a lamp property
+lamp(1).power > 5
+    5:14: unknown lamp property "power" in a condition
+lamp(1).level = 5
+    5:20: expected a comparison (==, !=, >=, <=, >, <)
+lamp(1).level > "x"
+    5:22: expected a number or a value
+lamp(1).level > cluster.lamp(1, 2).level
+    5:22: a cluster target has no value to read here: test it in a condition, e.g. `if cluster.lamp(1, 6).level > 100`
+group(1) any_off
+    5:15: expected any_on or all_off, got "any_off"
+group(1, reachable).member_count > 1
+    5:25: expected any_on or all_off
+broadcast is on
+    5:16: expected any_on or all_off, got "is"
+input(dev=3, inst=0) is busy
+    5:30: expected occupied or vacant, got "busy"
+input(dev=3, inst=0).light near 5
+    5:33: expected above or below, got "near"
+input(dev=3, inst=0).position above 5
+    5:27: expected `light`
+input(group=4) is occupied
+    5:11: instance-group addressing is only for `input(…) is <event>` triggers — use dev=…, inst=…
+var("v")
+    6:3: expected a comparison (==, !=, >=, <=, >, <)
+var("v") == "aaaaaaaaaaaaaaaaa"
+    5:18: var text exceeds 16 bytes
+var(v) == 5
+    5:10: expected quoted var name
+var("v") == lamp(1).colour
+    5:26: unknown lamp property "colour"
+var("v") == group(1).colour
+    5:27: unknown group property "colour"
+var("v") == input(dev=3, inst=0).colour
+    5:39: unknown input property "colour"
+var("v") == time.year
+    5:23: unknown time property "year"
+var("v") == sun.colour
+    5:22: unknown sun property "colour"
+var("v") == event.colour
+    5:24: unknown event property "colour"
+var("v") == weather
+    5:18: expected a number or a value
+var("v") == time.now + 99999999999
+    5:29: number too large
+var("v") == time.now + x
+    5:29: expected offset literal
+hcl is running for lamp(1)
+    5:13: expected enabled or overridden, got "running"
+hcl enabled for lamp(1)
+    5:10: expected `is`
+hcl is enabled lamp(1)
+    5:21: expected `for`
+timer("t") is stopped
+    5:20: expected `running`
+rule("X") is broken
+    5:19: expected `enabled`
+last_fired("X") newer than 5s
+    5:22: expected `older`
+last_fired("X") older 5s
+    5:28: expected `than`
+last_fired("X") older than 5
+    5:33: expected age duration (e.g. 500ms, 0.7s, 5m)
+device(3) is offline
+    5:19: expected `online`
+device(3) is broken
+    5:19: expected `online`
+controller is passive
+    5:20: expected `active`
+controller is broken
+    5:20: expected `active`
+first_known() is on
+    5:18: expected lamp(…), group(…) or broadcast
+first_known(lamp(1)) is any_on
+    5:30: expected on or off, got "any_on"
+first_known(scene(1)) is on
+    5:18: expected lamp(…), group(…) or broadcast
+cluster.scene(1) recalled
+    5:14: cluster.scene(…) is not a condition: a scene has no state to test
+cluster.channel(3) is on
+    5:25: expected any_on or all_off, got "is"
+cluster.lamp(1, 2) any_on
+    5:25: expected `is` or a lamp property
+cluster.lamp(1, 2).colour > 1
+    5:25: unknown lamp property "colour" in a condition
+cluster.input(2, group=1) is occupied
+    5:19: this form addresses one instance — use dev=…, inst=… (group addressing is only for `is <event>`)
+cluster.input(2, 3, 0).position > 1
+    5:29: expected `light`
+cluster.input(2, 3, 0) is press
+    5:32: expected occupied or vacant, got "press"
+time in 07:00 .. 08:00 and
+    6:3: unknown condition "do"
+group(1) any_on and and
+    5:26: unknown condition "and"
+lamp(1).cct > lamp
+    6:3: expected `(` after lamp
+lamp(1).cct > lamp(2)
+    6:3: expected `.` and a lamp property
+var("v") == input(dev=3).light
+    5:29: expected inst=…
+var("v") == group(1)
+    6:3: expected `.` and a group property
+var("v") == time
+    6:3: expected `.` and a time property
+var("v") == sun
+    6:3: expected `.` and a sun property
+var("v") == event
+    6:3: expected `.` and an event property
+var("v") == var
+    6:3: expected `(` after var
+var("v") == time.now + 9999999999
+    5:29: number too large
+cluster.channel(3)
+    6:3: expected any_on or all_off, got "do"
+cluster.input(2, 3, 0)
+    6:3: expected `is` or `.light`
+cluster.lamp(1, 2)
+    6:3: expected `is` or a lamp property
+cluster.input(2, 3, 0, adapter=9) is occupied
+    5:37: adapter must be 0..=7, got 9
+cluster.scene(99) recalled
+    5:14: cluster.scene(…) is not a condition: a scene has no state to test
+cluster.channel(reachable, 3) any_on
+    5:22: write the number before the reading: cluster.channel(channel[, reachable])
+cluster.channel(reachable) any_on
+    5:22: write the number before the reading: cluster.channel(channel[, reachable])
+cluster.5
+    5:14: expected lamp, channel, scene or input after `cluster.`
+lamp(1).5
+    5:14: expected level or cct
+first_known lamp(1)
+    5:18: expected `(` and the targets to ask in turn
+first_known(lamp(1) is on
+    5:26: expected `)` after the targets
+first_known(lamp(1)).level > 3
+    5:26: first_known(…) is on or off: it has no level and no cct
+var("v") == group(1, reachable).member_count
+    5:38: member_count counts the members on this node's own wire and takes no reading (cluster, local or reachable)
+var("v") == input(dev=3, inst=0)
+    6:3: expected `.` and an input property
+var("v") == input(dev=3, inst=0).5
+    5:39: expected input property
+lamp(1).level > weather
+    5:22: expected a number or a value
+var("v") == group(1).5
+    5:27: expected group property
+var("v") == time.5
+    5:23: expected time property
+var("v") == sun.5
+    5:22: expected sun property
