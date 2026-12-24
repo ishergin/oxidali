@@ -77,8 +77,8 @@ impl Buttons {
 
     fn place(&mut self, key: DeviceKey, readout: ButtonReadout) -> Vec<DeviceKey> {
         let (mut changed, moved) = self.leave_other_addresses(key, &readout.identity);
-        let mut known = self.held.remove(&key);
-        let statistics = known.as_mut().and_then(|button| button.statistics_if_same(&readout));
+        let known = self.held.remove(&key);
+        let statistics = known.as_ref().and_then(|button| button.statistics_if_same(&readout));
         let heard = known.as_ref().map(|button| button.heard_if_same(&readout)).unwrap_or_default();
         if known.as_ref().is_none_or(|button| button.readout != readout) {
             changed.push(key);

@@ -15,6 +15,7 @@ const BUTTON: u8 = 5;
 const IDENTITY_BANK: u8 = 0;
 const UNLOCKED: u8 = 0xFF;
 const HEAD_READS: usize = 2;
+const EXCHANGES: usize = 126;
 const BEFORE_A_CARRY: u32 = 0x00FF_FFFF;
 const AFTER_A_CARRY: u32 = 0x0100_0000;
 
@@ -99,6 +100,15 @@ fn every_counter_is_read_once_and_in_its_order() {
     let (outcome, reads) = read(counting(counters()), undisturbed());
     assert_eq!(outcome, Ok(Some(counters())));
     assert_eq!(reads, HEAD_READS + BUTTON_COUNTERS * 4);
+}
+
+#[test]
+fn a_reading_costs_the_exchanges_the_documents_name() {
+    let mock = counting(counters());
+    let wire = Arc::new(Mutex::new(Wire { mock, reads: 0, disturb: undisturbed() }));
+    let mut controller = DaliController::new(Arc::clone(&wire), Box::new(StoppedClock::at(0)));
+    read_button_statistics(&mut controller, BUTTON).expect("a reading");
+    assert_eq!(wire.lock().expect("wire lock").mock.sent_frames24().len(), EXCHANGES);
 }
 
 #[test]

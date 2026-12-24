@@ -109,8 +109,7 @@ use super::http_bridges::{ClusterHttpPorts, RegistryHttpPorts};
 use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
 use dali2rust_views::http::key_actions::KeyActionsHttpState;
 use dali2rust_api::http::handlers::input_devices::{
-    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceGetHandler,
-    ButtonResource,
+    ButtonResource, InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceGetHandler,
     InputDeviceListHandler,
 };
 use dali2rust_api::http::handlers::rules::{

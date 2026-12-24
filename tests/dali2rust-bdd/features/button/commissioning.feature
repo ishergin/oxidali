@@ -15,10 +15,10 @@ Feature: A controller finds, addresses and identifies bus-powered buttons
     Then the answer is a violation
 
   @id:BTN-012
-  Scenario: Memory bank 0 identifies the button and names bank 2 as the last one
+  Scenario: Memory bank 0 identifies the button and names bank 3 as the last one
     Given a DALI bus with buttons at addresses "5"
     When the controller reads 27 bytes of memory bank 0 of button 5 from location 0
-    Then byte 0x02 of the reading is 0x02
+    Then byte 0x02 of the reading is 0x03
     And byte 0x17 of the reading is 0x08
     And byte 0x18 of the reading is 0x01
 

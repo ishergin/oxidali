@@ -5,8 +5,8 @@ use super::super::store::RegistryStore;
 use super::HeldButton;
 
 impl HeldButton {
-    pub(super) fn statistics_if_same(&mut self, readout: &ButtonReadout) -> Option<Box<ButtonStatisticsCopy>> {
-        self.statistics.take().filter(|_| self.readout.identity.serial == readout.identity.serial)
+    pub(super) fn statistics_if_same(&self, readout: &ButtonReadout) -> Option<Box<ButtonStatisticsCopy>> {
+        self.statistics.clone().filter(|_| self.readout.identity.serial == readout.identity.serial)
     }
 }
 
