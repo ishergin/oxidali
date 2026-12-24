@@ -31,6 +31,7 @@ use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
 use dali2rust_cluster_runtime::lamps::{observation_age_ms, CachedLampView, ClusterLampsReadPort, HeldLampInfo};
 use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::registry::{
+    ControllersGroupReadPort,
     lamp_device_type_name, override_source_name, CapabilityFlagsView, ChannelPartLit, ClusterGroupLitView,
     ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
@@ -989,7 +990,6 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     }
 
     fn paired_before(&self) -> bool {
-        use dali2rust_domain::registry::ControllersGroupReadPort;
         (0..self.transfer.adapter_count).any(|adapter_id| self.store.controllers_group(adapter_id).confirmed)
     }
 }

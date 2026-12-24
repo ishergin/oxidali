@@ -4,17 +4,19 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
-use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, HttpTestPorts, WsHub};
+use dali2rust_adapters::{DaliRuntimeConfig, HttpTestPorts, WsHub};
 use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::wait_for_tcp_ready;
 
+use crate::{compose_stack, KeptAlive};
+
 const SERVER_READY: Duration = Duration::from_secs(2);
 const ANY_PORT: u16 = 0;
 
-pub(crate) type Composed = (Router, Arc<WsHub>, Box<BusStackRuntime>);
+pub(crate) type Composed = (Router, Arc<WsHub>, KeptAlive);
 
 struct Listener {
     stop: Arc<AtomicBool>,
@@ -26,7 +28,7 @@ pub(crate) struct ServedStack {
     router: Arc<Router>,
     ws_hub: Arc<WsHub>,
     listener: Option<Listener>,
-    runtime: Option<Box<BusStackRuntime>>,
+    runtime: Option<KeptAlive>,
 }
 
 impl ServedStack {
@@ -37,9 +39,7 @@ impl ServedStack {
         ports: HttpTestPorts,
     ) -> Self {
         let config = (BusConfig::default(), DaliRuntimeConfig::default());
-        let composed =
-            build_http_test_stack("0.1.0-test", transport, config.0, config.1, slices, crate::WEB_TEST_ASSETS, ports);
-        Self::serve(port, composed)
+        Self::serve(port, compose_stack(transport, config, slices, ports))
     }
 
     pub(crate) fn serve(port: Option<u16>, (router, ws_hub, runtime): Composed) -> Self {

@@ -820,6 +820,7 @@ export interface ConfigSliceRow {
   name: string
   bytes: number | null
   crc32: number
+  offered?: boolean
 }
 
 export type BusUnitSetter = 'operator' | 'wire' | 'redundancy' | 'controller'

@@ -12,7 +12,7 @@ use cucumber::World;
 use dali2rust_test_support::UnreadableSlices;
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::{
-    build_http_test_stack, DaliRuntimeConfig, DisplayPanel, HttpTestPorts, PollerConfig, RecordingPanel, StaticAsset,
+    build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, DisplayPanel, HttpTestPorts, PollerConfig, RecordingPanel, StaticAsset,
 };
 use dali2rust_bus::BusConfig;
 use dali2rust_platform::dali::DaliTransport;
@@ -42,6 +42,21 @@ const WEB_TEST_ASSETS: &[StaticAsset] = &[
         gzip_body: WEB_FIXTURE_APP_JS,
     },
 ];
+
+pub(crate) struct KeptAlive {
+    _runtime: Box<BusStackRuntime>,
+}
+
+pub(crate) fn compose_stack<T: DaliTransport + Send + 'static>(
+    transport: Arc<Mutex<T>>,
+    (bus_config, runtime_config): (BusConfig, DaliRuntimeConfig),
+    slices: Option<Arc<dyn SliceStore>>,
+    ports: HttpTestPorts,
+) -> served_stack::Composed {
+    let (router, ws_hub, runtime) =
+        build_http_test_stack("0.1.0-test", transport, bus_config, runtime_config, slices, WEB_TEST_ASSETS, ports);
+    (router, ws_hub, KeptAlive { _runtime: runtime })
+}
 
 #[derive(Debug, World)]
 #[world(init = Self::new)]
@@ -150,15 +165,7 @@ impl DaliWorld {
         bus_config: BusConfig,
         runtime_config: DaliRuntimeConfig,
     ) -> served_stack::Composed {
-        build_http_test_stack(
-            "0.1.0-test",
-            transport,
-            bus_config,
-            runtime_config,
-            self.persistence_slices_api(),
-            WEB_TEST_ASSETS,
-            self.test_ports(),
-        )
+        compose_stack(transport, (bus_config, runtime_config), self.persistence_slices_api(), self.test_ports())
     }
 
     pub fn peer(&self) -> &dali2rust_test_support::FakePeerController {
