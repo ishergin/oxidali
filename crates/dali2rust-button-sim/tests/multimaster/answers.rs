@@ -132,7 +132,7 @@ fn a_question_that_only_waited_behind_another_masters_frame_is_asked_once() {
 fn a_frame_read_late_that_came_before_our_question_does_not_repeat_it() {
     const NOBODY: Meant = (0x5190, 16);
     const TAKEN: Meant = (0xA3FF, 16);
-    for held_ms in 40..70 {
+    for held_ms in 25..60 {
         let mut rig = Rig::default();
         let (master, foreign) = (rig.add_master(held_ms as u32), rig.bus.add_foreign(77));
         rig.bus.run_for(100 * MILLISECOND);
