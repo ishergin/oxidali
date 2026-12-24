@@ -158,7 +158,13 @@ const SCENARIO_MIDNIGHT_UNIX_MS: u64 = 1_782_259_200_000;
 const MS_PER_MINUTE: u64 = 60_000;
 
 pub(super) fn scenario_time(minutes_since_midnight: u64) -> serde_json::Value {
-    json!({ "unix_ms": SCENARIO_MIDNIGHT_UNIX_MS + minutes_since_midnight * MS_PER_MINUTE, "timezone": "UTC0" })
+    let mut time = scenario_clock(minutes_since_midnight);
+    time["timezone"] = json!("UTC0");
+    time
+}
+
+pub(super) fn scenario_clock(minutes_since_midnight: u64) -> serde_json::Value {
+    json!({ "unix_ms": SCENARIO_MIDNIGHT_UNIX_MS + minutes_since_midnight * MS_PER_MINUTE })
 }
 
 fn set_clock(world: &mut DaliWorld, minutes_since_midnight: u64) {

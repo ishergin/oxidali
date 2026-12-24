@@ -41,26 +41,32 @@ Feature: Cluster — a button of one node and the lamps of another
 
   @id:CLU-421
   Scenario: While the neighbour is dead a key drives what is left of the channel, and the neighbour follows again once it is back
-    When the neighbour loses power
-    And a person holds key 1 of button 5 for 200 ms
-    Then lamps 20 and 21 on this bus turn on
-    When the neighbour is switched on again
-    Then this controller should eventually hear node 1 again
-    And lamps 20 and 21 of the neighbour turn off
     When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 of the neighbour turn on
+    When the neighbour loses power
+    And a person holds key 2 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
+    When the neighbour is switched on again
+    Then this controller should eventually hear node 1 again
+    And the light of lamps 20 and 21 of the neighbour stands still
+    And lamps 20 and 21 of the neighbour turn on
+    When a person holds key 2 of button 5 for 200 ms
+    Then lamps 20 and 21 of the neighbour turn off
 
   @id:CLU-422
   Scenario: Without a network a key drives its own line at once, and both lines again when the network is back
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 of the neighbour turn on
     When the network goes down
-    And a person holds key 1 of button 5 for 200 ms
-    Then lamps 20 and 21 on this bus turn on
+    And a person holds key 2 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
     When the network is back
     Then this controller should eventually hear node 1 again
     And the neighbour should eventually hear node 0 again
-    And lamps 20 and 21 of the neighbour turn off
-    When a person holds key 1 of button 5 for 200 ms
-    Then lamps 20 and 21 of the neighbour turn on
+    And the light of lamps 20 and 21 of the neighbour stands still
+    And lamps 20 and 21 of the neighbour turn on
+    When a person holds key 2 of button 5 for 200 ms
+    Then lamps 20 and 21 of the neighbour turn off
 
   @id:CLU-423
   Scenario: With both controllers of its line dead a button keeps quiet for a channel, and drives its own group when the key names the group
@@ -189,6 +195,7 @@ Feature: Cluster — a button of one node and the lamps of another
     Then the response status should be 202
     And the rule "written" eventually has fired 1 time
     And the rule "written" should have the last outcome "refused"
+    And the rule "written" should have the last error "cluster_node_silent"
     And the light of lamps 20 and 21 of the neighbour stands still
     When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 of the neighbour turn on

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::button_controller_steps::{lamp_command, last_frames, pass};
 use super::button_steps::{ButtonRig, MILLISECOND, REST, SECOND};
 use super::cluster_steps::{hardware_address, ipv4};
-use super::hcl_steps::scenario_time;
+use super::hcl_steps::{scenario_clock, scenario_time};
 use super::polling::{fetch_json, wait_for_operation_status_within};
 use crate::button_wire::{ButtonWire, FIRST_SEAT};
 use crate::other_controller::{Board, OtherController};
@@ -84,12 +84,19 @@ fn key_actions(port: u16) -> Option<Value> {
     Some(keys.as_array()?.iter().map(|key| json!([key["instance"], key["gesture"], key["action"]])).collect())
 }
 
+fn without_what_was_only_observed(mut rows: Value) -> Value {
+    for row in rows.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        row.remove("observed_over");
+    }
+    rows
+}
+
 fn all_told(port: u16) -> Option<Vec<Value>> {
-    let told = CONFIGURED.iter().map(|(path, at)| told(port, path, at));
+    let told = CONFIGURED.iter().map(|(path, at)| told(port, path, at).map(without_what_was_only_observed));
     told.chain([key_actions(port)]).collect()
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[given(regex = r#"^this controller and a standby(?: board "([0-9a-f:]{17})" at "([0-9.]+)")? are a pair on this bus$"#)]
 async fn a_pair(world: &mut DaliWorld, mac: String, address: String) {
     world.enable_in_memory_persistence();
@@ -116,7 +123,7 @@ fn succeeds(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[when(regex = r"^lamps (\d+) and (\d+) become virtual lamps 1 and 2 in group (\d+)$")]
 async fn lamps_are_set_up(world: &mut DaliWorld, one: u8, two: u8, group: usize) {
     succeeds(world, "POST", "/api/v1/adapters/0/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
@@ -130,7 +137,7 @@ async fn lamps_are_set_up(world: &mut DaliWorld, one: u8, two: u8, group: usize)
     succeeds(world, "POST", "/api/v1/adapters/0/groups/apply", &json!({}));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[when(regex = r"^button (\d+) is found and its settings are read$")]
 async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", "/api/v1/adapters/0/input-devices/scan", &json!({}));
@@ -140,7 +147,7 @@ async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", &format!("{button}/settings/refresh"), &json!({}));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[when(regex = r#"^I give the "(\w+)" of key (\d) of button (\d+) the action (\{.*\})$"#)]
 async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, address: u8, action: String) {
     let action: Value = serde_json::from_str(&action).expect("an action as JSON");
@@ -148,7 +155,7 @@ async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, add
     succeeds(world, "PUT", &path, &json!({ "action": action }));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086
 #[when(regex = r"^I turn to (this controller|the standby|the neighbour)$")]
 async fn turn_to(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -158,13 +165,13 @@ async fn turn_to(world: &mut DaliWorld, name: String) {
     }
 }
 
-// RED-060 CLU-420 CLU-425 CLU-427 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-425 CLU-427 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[then(regex = r"^(this controller|the standby|the neighbour) should eventually be (active|passive)$")]
 async fn takes_the_role(world: &mut DaliWorld, name: String, role: String) {
     wait_for_the_role(world, &name, role == "active");
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[then("the standby should eventually hold the configuration of this controller")]
 async fn holds_the_copy(world: &mut DaliWorld) {
     let (own, theirs) = (port_of(world, THIS), port_of(world, STANDBY));
@@ -172,7 +179,7 @@ async fn holds_the_copy(world: &mut DaliWorld) {
     assert!(try_wait_until(same, COPY_DEADLINE), "{:?}\n{:?}", all_told(own), all_told(theirs));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[then("the standby should eventually know the group that holds only controllers")]
 async fn knows_the_group(world: &mut DaliWorld) {
     let port = port_of(world, STANDBY);
@@ -180,7 +187,7 @@ async fn knows_the_group(world: &mut DaliWorld) {
     assert!(try_wait_until(known, ROLE_DEADLINE), "{:?}", fetch_json(port, REDUNDANCY));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083
+// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086
 #[when(regex = r"^(this controller|the standby|the neighbour) loses power$")]
 async fn loses_power(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -192,7 +199,7 @@ async fn loses_power(world: &mut DaliWorld, name: String) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080
+// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080 RED-084 RED-085 RED-086
 #[when(regex = r"^(this controller|the standby|the neighbour) is switched on again$")]
 async fn is_switched_on(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -277,6 +284,13 @@ async fn network_is_back(world: &mut DaliWorld) {
     every_stack(world).for_each(ServedStack::join_the_network);
 }
 
+// RED-065
+#[when(regex = r"^the standby (leaves the network|is back on the network)$")]
+async fn standby_on_the_network(world: &mut DaliWorld, state: String) {
+    let stack = other(world, STANDBY).stack();
+    if state == "leaves the network" { stack.leave_the_network() } else { stack.join_the_network() }
+}
+
 // RED-060 CLU-425 RED-062
 #[when(regex = r"^a person presses key (\d) of button (\d+) and keeps holding it$")]
 async fn person_keeps_holding(world: &mut DaliWorld, key: u8, address: u8) {
@@ -316,7 +330,7 @@ fn neighbours_levels(world: &DaliWorld, lamps: [u8; 2]) -> [u8; 2] {
     lamps.map(|lamp| line.rig.bus.lamp(lamp).level)
 }
 
-// CLU-425 CLU-429 CLU-431
+// CLU-425 CLU-429 CLU-431 CLU-421 CLU-422
 #[then(regex = r"^the light of lamps (\d+) and (\d+) of the neighbour stands still$")]
 async fn neighbours_light_stands_still(world: &mut DaliWorld, one: u8, two: u8) {
     let before = neighbours_levels(world, [one, two]);
@@ -404,10 +418,8 @@ async fn rules_are_replaced(world: &mut DaliWorld, rule: String) {
 // RED-075 RED-076 RED-077
 #[given(regex = r"^the clocks of the pair read (\d+) minutes past midnight$")]
 async fn clocks_read(world: &mut DaliWorld, minutes: u64) {
-    let time = scenario_time(minutes);
-    for port in [port_of(world, THIS), port_of(world, STANDBY)] {
-        send_ok(port, "PUT", "/api/v1/time", &time);
-    }
+    send_ok(port_of(world, THIS), "PUT", "/api/v1/time", &scenario_time(minutes));
+    send_ok(port_of(world, STANDBY), "PUT", "/api/v1/time", &scenario_clock(minutes));
 }
 
 // RED-075
@@ -428,10 +440,10 @@ async fn lamp_reaches(world: &mut DaliWorld, lamp: u8, level: u8) {
 // RED-076
 #[given(regex = r"^the clock of the standby reads (\d+) minutes past midnight$")]
 async fn clock_reads(world: &mut DaliWorld, minutes: u64) {
-    send_ok(port_of(world, STANDBY), "PUT", "/api/v1/time", &scenario_time(minutes));
+    send_ok(port_of(world, STANDBY), "PUT", "/api/v1/time", &scenario_clock(minutes));
 }
 
-// RED-078 RED-082
+// RED-078 RED-082 RED-084 RED-085 RED-086
 #[when(regex = r#"^I name button (\d+) "([^"]+)" and wait until it is saved$"#)]
 async fn name_is_saved(world: &mut DaliWorld, address: u8, name: String) {
     let stored = || told(world.server_port(), SLICES, "");
@@ -451,4 +463,21 @@ async fn blank_board(world: &mut DaliWorld) {
     let peer = format!("http://127.0.0.1:{}", port_of(world, STANDBY));
     let pair = json!({ "enabled": true, "role": "primary", "peer_url": peer });
     send_ok(world.server_port(), "PATCH", REDUNDANCY_SETTINGS, &pair);
+}
+
+// RED-086
+#[when("this controller learns the address of the standby again")]
+async fn learns_the_address(world: &mut DaliWorld) {
+    let peer = format!("http://127.0.0.1:{}", port_of(world, STANDBY));
+    send_ok(port_of(world, THIS), "PATCH", REDUNDANCY_SETTINGS, &json!({ "peer_url": peer }));
+}
+
+// RED-084 RED-085 RED-086
+#[then(regex = r#"^the standby should eventually report "([a-z_/0-9]+)" as (\S+) of its replication$"#)]
+async fn reports_of_replication(world: &mut DaliWorld, at: String, wanted: String) {
+    let wanted: Value = serde_json::from_str(&wanted).expect("a JSON value");
+    let port = port_of(world, STANDBY);
+    let held = || told(port, REDUNDANCY, &format!("/replication/{at}"));
+    let reached = try_wait_until(|| held().as_ref() == Some(&wanted), COPY_DEADLINE);
+    assert!(reached, "{at} is {:?}, not {wanted}", told(port, REDUNDANCY, "/replication"));
 }

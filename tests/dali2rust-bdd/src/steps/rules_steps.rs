@@ -137,7 +137,7 @@ async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: S
     assert_eq!(outcome.as_deref(), Some(expected.as_str()), "{rule}");
 }
 
-// RULE-098 CLU-305 CLU-308 CLU-391
+// RULE-098 CLU-305 CLU-308 CLU-391 CLU-431
 #[then(regex = r#"^the rule "([^"]+)" should have the last error "([a-z_]+)"$"#)]
 async fn then_rule_last_error(world: &mut DaliWorld, name: String, expected: String) {
     let (error, rule) = rule_runtime_text(world.server_port(), &name, "last_error");

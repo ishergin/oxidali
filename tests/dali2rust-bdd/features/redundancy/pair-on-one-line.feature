@@ -96,7 +96,7 @@ Feature: Two controllers and the buttons share one DALI line
     And lamps 20 and 21 on this bus turn off
 
   @id:RED-065
-  Scenario: Without a network the pair keeps its roles and its keys
+  Scenario: Without a network the pair keeps its roles and its keys, and the copy catches up once it is back
     When the network goes down
     And a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
@@ -106,6 +106,13 @@ Feature: Two controllers and the buttons share one DALI line
     When the network is back
     Then the standby should eventually be passive
     And this controller should eventually be active
+    When the standby leaves the network
+    And I PATCH JSON {"name":"Hall"} to "/api/v1/adapters/0/input-devices/5"
+    Then the response status should be 200
+    When the standby is back on the network
+    Then the standby should eventually hold the configuration of this controller
+    When I turn to the standby
+    Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
 
   @id:RED-066
   Scenario: The deadline of a rule comes on the standby when the primary died before it

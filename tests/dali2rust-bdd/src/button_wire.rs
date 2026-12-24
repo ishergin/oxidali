@@ -36,6 +36,7 @@ pub struct ButtonWire {
     seats: Vec<Seat>,
     reported: usize,
     walked: Instant,
+    event_told: Option<(Instant, u64)>,
     _pump: Sender<()>,
 }
 
@@ -87,7 +88,7 @@ impl ButtonWire {
         let reported = rig.bus.heard.len();
         let (stop, stopped) = channel();
         let seats = vec![Seat::number(FIRST_SEAT)];
-        let wire = Self { rig, seats, reported, walked: Instant::now(), _pump: stop };
+        let wire = Self { rig, seats, reported, walked: Instant::now(), event_told: None, _pump: stop };
         let shared = Arc::new(Mutex::new(wire));
         let pumped = Arc::downgrade(&shared);
         thread::spawn(move || pump(&pumped, &stopped));
@@ -159,6 +160,10 @@ impl ButtonWire {
     }
 
     fn tell(&mut self, heard: &Heard, asking: Option<usize>) {
+        let from_a_seat = self.seats.iter().any(|seat| heard.speakers.contains(&seat.speaker));
+        if !from_a_seat && heard.frame.is_some_and(|(_, bits)| bits == FORWARD_24) {
+            self.event_told = Some((Instant::now(), heard.end));
+        }
         for seat in 0..self.seats.len() {
             if asking != Some(seat) && self.seats[seat].hears(heard) {
                 self.hear(seat, heard);
@@ -194,6 +199,7 @@ impl ButtonWire {
         }
         let (start, speaker) = (self.rig.bus.now, self.seats[seat].speaker);
         let end = self.rig.bus.source(speaker).frame(start, data, bits);
+        self.let_the_others_decide(end);
         self.run_for(end + STOP_US + 1 - start);
         self.await_idle(STOP_US);
         let own = self.rig.bus.heard.iter().rfind(|heard| heard.speakers.contains(&speaker));
@@ -205,6 +211,14 @@ impl ButtonWire {
         };
         self.walked = Instant::now();
         outcome
+    }
+
+    fn let_the_others_decide(&mut self, end: u64) {
+        if let Some((told, at)) = self.event_told.take().filter(|_| self.seats.len() > 1) {
+            let on_the_wire = Duration::from_micros(end.saturating_sub(at));
+            // sleep-ok: the frame after an event takes its real time, so every seat decides before it hears it
+            thread::sleep(on_the_wire.saturating_sub(told.elapsed()));
+        }
     }
 
     fn await_idle(&mut self, min_idle_us: u64) -> bool {

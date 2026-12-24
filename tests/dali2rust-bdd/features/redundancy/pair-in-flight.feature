@@ -230,3 +230,54 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When a person holds key 3 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "86 64"
     And the light of lamps 20 and 21 on this bus stands still
+
+  @id:RED-084
+  Scenario: A standby that lost power after it had led, with nothing changed on it, does not bring an older name back
+    When this controller loses power
+    Then the standby should eventually be active
+    When the standby loses power
+    And this controller is switched on again
+    And I turn to this controller
+    And I name button 5 "Kitchen" and wait until it is saved
+    And the standby is switched on again
+    Then the standby should eventually be passive
+    And the standby should eventually hold the configuration of this controller
+    When I turn to this controller
+    Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Kitchen"
+    And the standby should eventually report "conflicts" as 0 of its replication
+
+  @id:RED-085
+  Scenario: A name changed on both controllers stays as the primary has it, and the standby says so
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I name button 5 "Hall" and wait until it is saved
+    And the standby loses power
+    And this controller is switched on again
+    And I turn to this controller
+    And I name button 5 "Kitchen" and wait until it is saved
+    And the standby is switched on again
+    Then the standby should eventually be passive
+    And the standby should eventually report "conflicts" as 1 of its replication
+    And the standby should eventually report "pending" as [] of its replication
+    And the standby should eventually hold the configuration of this controller
+    When I turn to this controller
+    Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Kitchen"
+
+  @id:RED-086
+  Scenario: A primary that does not know its peer's address leaves the change on the standby, which names the reason until it is taken
+    When I PATCH JSON {"peer_url":""} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I name button 5 "Hall" and wait until it is saved
+    And this controller is switched on again
+    Then the standby should eventually be passive
+    And the standby should eventually report "not_taken" as "peer_without_peer_url" of its replication
+    When I turn to the standby
+    Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
+    When this controller learns the address of the standby again
+    And I turn to this controller
+    Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
+    And the standby should eventually report "not_taken" as null of its replication
