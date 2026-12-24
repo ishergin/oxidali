@@ -218,6 +218,7 @@ impl Rig {
     }
 
     fn foreign_membership(&mut self, frame: [u8; 2]) {
+        self.mark();
         self.settle("the frames before a membership");
         self.on_the_wire(&[frame; 2]);
         self.settle("a membership");
@@ -236,6 +237,9 @@ impl Rig {
 
     fn mark(&mut self) {
         self.marks += 1;
+        if self.wire.lock().expect("the simulated wire").fleet().gears()[usize::from(MARKER)].level == self.marks {
+            self.marks += 1;
+        }
         let level = self.marks;
         self.on_the_wire(&[[MARKER << 1, level]]);
         let heard = || self.devices().iter().any(|device| device["short_address"] == MARKER && device["state"]["level"] == level);
