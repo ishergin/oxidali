@@ -42,6 +42,9 @@ Feature: Two controllers and the buttons share one DALI line
     And a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 87 93, 87 00"
     And lamps 20 and 21 on this bus turn off
+    When I turn to the standby
+    And I PATCH JSON {"probe_interval_ms":400} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
     And the standby should eventually be active
     When a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"

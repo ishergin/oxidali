@@ -48,6 +48,9 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When this controller loses power
     And a person presses key 3 of button 5 twice 250 ms apart
     Then lamps 20 and 21 on this bus reach level 50
+    When I turn to the standby
+    And I PATCH JSON {"probe_interval_ms":400} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
     And the standby should eventually be active
     When a person holds key 3 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus reach level 100
