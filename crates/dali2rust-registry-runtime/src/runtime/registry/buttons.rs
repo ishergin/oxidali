@@ -4,8 +4,9 @@ use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::db4b::{port_mode_code, port_mode_from, ButtonSerial};
 use dali2rust_domain::dali::dev103::MAX_DEVICE_GROUP;
 use dali2rust_domain::registry::ButtonSettingsCopy;
-use dali2rust_platform::slice_store::StoreError;
+use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
+use super::device_references::Device;
 use super::input_devices::MAX_INPUT_DEVICES;
 use super::persistence_slices::{
     decode_grown_slice, PersistableButton, PersistableButtonsSlice, PersistableButtonsWithoutReplacements,
@@ -48,6 +49,14 @@ struct HeldButton {
 impl Buttons {
     pub(crate) fn at(&self, key: DeviceKey) -> Option<ButtonReadout> {
         self.held.get(&key).map(|button| button.readout)
+    }
+
+    pub(crate) fn devices(&self) -> impl Iterator<Item = DeviceKey> + '_ {
+        self.held.keys().copied()
+    }
+
+    fn serials(&self) -> Vec<(DeviceKey, ButtonSerial)> {
+        self.held.iter().map(|(at, button)| (*at, button.readout.identity.serial)).collect()
     }
 
     pub(crate) fn forget(&mut self, key: DeviceKey) -> bool {
@@ -106,20 +115,45 @@ impl Buttons {
     }
 }
 
+impl Inner {
+    fn place_button(&mut self, key: DeviceKey, button: Option<ButtonReadout>) -> (Vec<DeviceKey>, bool) {
+        let Some(button) = button else {
+            return (self.buttons.forget(key).then_some(key).into_iter().collect(), false);
+        };
+        let arrival = self.buttons.homecoming(key, button.identity.serial);
+        let keys_moved = self.key_actions.follow(key, &arrival);
+        if keys_moved {
+            self.note_key_actions();
+        }
+        (self.buttons.place(key, button), keys_moved)
+    }
+}
+
 impl RegistryStore {
+    fn mark_the_read_button(&self, key: DeviceKey, moved: bool, keys_moved: bool) {
+        if moved {
+            self.note_a_moved_record(SliceKey::Buttons, Device::input(key));
+        }
+        self.dirty.mark_buttons_dirty();
+        if keys_moved {
+            self.mark_moved_key_actions(key);
+        }
+    }
+
+    fn mark_moved_key_actions(&self, key: DeviceKey) {
+        self.note_a_moved_record(SliceKey::KeyActions, Device::input(key));
+        self.dirty.mark_key_actions_dirty();
+    }
+
     pub(crate) fn apply_button_read(&self, key: DeviceKey, button: Option<ButtonReadout>) -> Vec<DeviceKey> {
         let devices_held = self.input_devices_held();
         let mut inner = self.write_inner();
         if !inner.input_devices.contains_key(&key) {
             return Vec::new();
         }
+        let stood = inner.buttons.serials();
         let replaced = button.map(|button| self.meet_the_replacement(&mut inner, key, button)).unwrap_or_default();
-        let arrival = button.map(|button| inner.buttons.homecoming(key, button.identity.serial));
-        let keys_moved = arrival.is_some_and(|arrival| inner.key_actions.follow(key, &arrival));
-        let mut changed = match button {
-            Some(button) => inner.buttons.place(key, button),
-            None => inner.buttons.forget(key).then_some(key).into_iter().collect(),
-        };
+        let (mut changed, keys_moved) = inner.place_button(key, button);
         changed.extend(replaced);
         if changed.is_empty() {
             return changed;
@@ -130,12 +164,9 @@ impl RegistryStore {
             buttons.held.retain(|at, _| input_devices.contains_key(at));
         }
         inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
-        if keys_moved {
-            inner.note_key_actions();
-            self.dirty.mark_key_actions_dirty();
-        }
+        let moved = inner.buttons.serials() != stood;
         drop(inner);
-        self.dirty.mark_buttons_dirty();
+        self.mark_the_read_button(key, moved, keys_moved);
         if readopted {
             self.join_the_controllers_group();
         }
@@ -258,3 +289,6 @@ mod settings;
 
 #[cfg(test)]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod moved_records_tests;

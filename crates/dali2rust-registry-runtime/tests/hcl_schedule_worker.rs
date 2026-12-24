@@ -473,6 +473,7 @@ fn a_point_the_scheduler_could_not_resolve_is_refused() {
 mod persistence {
     use super::*;
     use dali2rust_bsp::slice_store_files::InMemorySliceStore;
+    use dali2rust_contracts::msg::DaliSettingsUpdateCommand;
     use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
     fn spawn_stack_with_slices(
@@ -607,6 +608,39 @@ mod persistence {
         drop(s._host);
         wait_until(|| restarted_bit() == Some(false), Duration::from_secs(3));
         assert_eq!(restarted_bit(), Some(false), "a stopping worker writes what waits");
+    }
+
+    fn give_the_lead_up() -> DaliSettingsUpdateCommand {
+        DaliSettingsUpdateCommand {
+            patch_mask: DaliSettingsUpdateCommand::PATCH_APPLICATION_ACTIVE,
+            dt8_auto_activation_repair: false,
+            dt8_rgbwaf_control_assert: false,
+            application_active: false,
+            device_short_address: 0,
+            power_cycle_notification: false,
+            by_redundancy: true,
+        }
+    }
+
+    #[test]
+    fn a_unit_that_gives_the_lead_up_writes_the_waiting_switch_at_once() {
+        let slices: Arc<dyn SliceStore> = Arc::new(InMemorySliceStore::new());
+        let (publisher, conf_rx, _store, _host) = spawn_stack_with_slices(Arc::clone(&slices));
+        store_porch(&publisher, &conf_rx, 111);
+        let written_bit = || {
+            let restarted = RegistryStore::with_adapter_count(1);
+            restarted.hydrate_from_store(slices.as_ref(), 1);
+            restarted.hcl_schedule_view("porch").map(|view| view.enabled)
+        };
+        wait_until(|| written_bit() == Some(true), Duration::from_secs(3));
+        publish(&publisher, 112, switch("porch", false));
+        assert_ok(&recv_confirm_for(&conf_rx, 112));
+        assert_eq!(written_bit(), Some(true), "in the lead the switch waits");
+
+        publish(&publisher, 113, give_the_lead_up());
+        assert_ok(&recv_confirm_for(&conf_rx, 113));
+        wait_until(|| written_bit() == Some(false), Duration::from_secs(3));
+        assert_eq!(written_bit(), Some(false), "a passive unit writes it before its peer's copy lands");
     }
 
     #[test]

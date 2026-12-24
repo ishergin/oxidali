@@ -62,6 +62,11 @@ pub fn remains_false_for(mut condition: impl FnMut() -> bool, window: Duration) 
     true
 }
 
+pub fn spend_line_time(time: Duration) {
+    // sleep-ok: a simulated line that steps virtual time gives its listeners the real time a frame takes
+    thread::sleep(time);
+}
+
 pub fn wait_for_tcp_ready(port: u16, timeout: Duration) {
     wait_until(
         || {

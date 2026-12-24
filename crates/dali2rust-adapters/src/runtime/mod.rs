@@ -266,6 +266,7 @@ fn boot_read_models(
         dali_settings: Arc::clone(&booted.diagnostics_store)
             as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         transitions,
+        persisted: Arc::clone(&booted.persisted),
         ota: booted.ota.clone(),
         button_updates: Arc::clone(&booted.button_updates),
         firmware_port: rest.firmware_update.as_ref().map(|p| Arc::clone(&p.port)),
@@ -593,7 +594,7 @@ fn boot_clock_and_registry(
     args: &BootArgs,
     bus: &crate::runtime::bus_host::BusSubscribers,
 ) -> (ClockWiring, registry_init::RegistrySlice, Arc<PersistedConfigMark>) {
-    let persisted = Arc::new(PersistedConfigMark::default());
+    let persisted = Arc::new(args.persistence_slices.clone().map_or_else(PersistedConfigMark::default, PersistedConfigMark::over));
     let slices = watch_persisted_config(args, &bus.publisher, &persisted);
     let clock_wiring = wire_wall_clock(args.wall_clock.clone(), &slices);
     let registry = init_registry_slice(
@@ -602,7 +603,9 @@ fn boot_clock_and_registry(
         &bus.publisher,
         args.controller_hardware_id,
         Arc::clone(&clock_wiring.0),
+        Arc::clone(&persisted),
     );
+    persisted.edits.follow(Arc::new(http_bridges::OwnWritesBridge(Arc::clone(&registry.deps.store))));
     (clock_wiring, registry, persisted)
 }
 
@@ -725,6 +728,7 @@ struct ReadModelArgs {
     redundancy_settings: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
     dali_settings: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
+    persisted: Arc<PersistedConfigMark>,
     ota: OtaShared,
     button_updates: Arc<ButtonUpdates>,
     firmware_port: Option<Arc<dyn dali2rust_platform::firmware::FirmwareUpdatePort>>,
@@ -734,11 +738,12 @@ struct ReadModelArgs {
 
 fn redundancy_bridge(args: &ReadModelArgs) -> http_bridges::RedundancyBridge {
     http_bridges::RedundancyBridge::new(
+        Arc::clone(&args.store),
         Arc::clone(&args.redundancy_settings),
         Arc::clone(&args.dali_settings),
-        Arc::clone(&args.store) as Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
         args.counters.clone(),
         Arc::clone(&args.transitions),
+        Arc::clone(&args.persisted),
     )
 }
 
@@ -918,8 +923,7 @@ mod tests {
         let store = Arc::new(RegistryStore::with_adapter_count(1));
         let ports = read_model_ports(ReadModelArgs {
             version: "0.1.0-test",
-            role: Arc::new(http_bridges::RoleBridge::new(Arc::clone(&store)
-                as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>)),
+            role: Arc::new(http_bridges::RoleBridge::new(Arc::clone(&store) as _, Arc::clone(&store) as _)),
             clock: Arc::clone(&clock) as Arc<dyn Clock>,
             publisher,
             slots: Arc::new(PendingConfirmationSlots::new()),
@@ -930,6 +934,7 @@ mod tests {
                 as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
             dali_settings: store as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
             transitions: Arc::default(),
+            persisted: Arc::default(),
             button_updates: Arc::new(ButtonUpdates::open(None)),
             ota: OtaShared::default(),
             firmware_port: None,

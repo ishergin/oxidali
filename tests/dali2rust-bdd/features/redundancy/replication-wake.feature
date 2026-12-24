@@ -36,16 +36,21 @@ Feature: Redundancy — the wake that starts replication early
     And the JSON pointer "/replication/wakes_sent" at "/api/v1/redundancy" should eventually be "1"
 
   @id:RED-033
-  Scenario: A passive controller never wakes its peer, whatever it saves
+  Scenario: A passive controller refuses what its peer would overwrite, sets its own clock, and wakes nobody
     Given in-memory slice persistence is enabled for the host stack
     And a peer controller is listening
     And this controller has stood down
     When I PATCH JSON {"enabled":true,"role":"primary"} to "/api/v1/settings/redundancy" naming the peer
     Then the response status should be 200
     When I PATCH JSON {"interval_ms":5001} to "/api/v1/settings/poller"
+    Then the response status should be 409
+    When I PUT JSON {"timezone":"EST5"} to "/api/v1/time"
+    Then the response status should be 409
+    And the JSON field "error" should be "controller_standby"
+    When I PUT JSON {"unix_ms":1766534400000} to "/api/v1/time"
     Then the response status should be 200
-    When I export "/api/v1/config/slices/poller_settings" once it is stored and keep the body
-    Then the peer should have received 0 "POST /api/v1/redundancy/config-changed" and no more for 1000 ms
+    And the JSON pointer "/source" at "/api/v1/time" should eventually be "manual"
+    And the peer should have received 0 "POST /api/v1/redundancy/config-changed" and no more for 1000 ms
 
   @id:RED-038
   Scenario: A passive controller shows which firmware its peer runs

@@ -150,6 +150,34 @@ fn an_import_that_meets_another_writer_of_its_slot_is_busy_not_failed() {
 }
 
 #[test]
+fn a_copy_compared_with_a_version_the_flash_no_longer_holds_is_refused_and_one_compared_with_it_lands() {
+    let (source, source_slices) = store_with_poller_settings("transfer-compared-source");
+    let exported = source.export_slice(&source_slices, SliceKey::PollerSettings).expect("exported");
+    let target_slices: Arc<dyn SliceStore> = Arc::new(temp_slice_store("transfer-compared"));
+    let stack = spawn_registry_stack_with(RegistryStackOptions {
+        slices: Some(Arc::clone(&target_slices)),
+        ..RegistryStackOptions::default()
+    });
+    let compared = stack.store.stored_version(target_slices.as_ref(), SliceKey::PollerSettings);
+    assert_eq!(compared, None);
+    write_slice(target_slices.as_ref(), SliceKey::PollerSettings, b"written since");
+    let land = |workflow: u64, over| {
+        let staged = vec![StagedSlice { key: SliceKey::PollerSettings, bytes: exported.clone() }];
+        stack.store.stage_import_over(workflow, staged, vec![(SliceKey::PollerSettings, over)]).expect("stage");
+        commit(&stack, workflow)
+    };
+
+    let refused = land(IMPORT_WORKFLOW, compared);
+    let error = refused.error.as_ref().expect("a refusal names its cause");
+    assert_eq!((error.code, error.message.as_str()), (ErrorCode::Conflict, "changed_since_compared"));
+    assert_eq!(slices_load(target_slices.as_ref(), SliceKey::PollerSettings), b"written since");
+
+    let held = stack.store.stored_version(target_slices.as_ref(), SliceKey::PollerSettings);
+    assert_eq!(land(IMPORT_WORKFLOW + 1, held).signal, OperationWorkerSignal::WorkerSucceeded);
+    assert_eq!(slices_load(target_slices.as_ref(), SliceKey::PollerSettings), exported);
+}
+
+#[test]
 fn a_commit_with_nothing_staged_under_its_workflow_writes_nothing() {
     let target_slices: Arc<dyn SliceStore> = Arc::new(temp_slice_store("transfer-unstaged"));
     let stack = spawn_registry_stack_with(RegistryStackOptions {

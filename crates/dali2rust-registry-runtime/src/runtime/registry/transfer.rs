@@ -2,7 +2,8 @@ use std::sync::atomic::Ordering;
 
 use dali2rust_platform::slice_store::{InMemorySlices, SliceKey, SliceStore, StoreError};
 
-use super::import_stage::StagedSlice;
+use super::device_references::devices_named_in;
+use super::import_stage::{CopyRefusal, RefusedCopy, StagedSlice, StoredVersion, WaitingCopy};
 use super::persistence::validate_registry_slice;
 use super::store::RegistryStore;
 use super::withheld_slices::HeldSlices;
@@ -80,6 +81,10 @@ impl RegistryStore {
             .collect()
     }
 
+    pub fn stored_version(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<StoredVersion> {
+        Some(version_of(&slices.load(key).ok()?))
+    }
+
     pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
         slices.load(key).ok()
     }
@@ -123,6 +128,35 @@ impl RegistryStore {
         let undecodable = u32::try_from(broken.len()).unwrap_or(u32::MAX);
         self.persist_counters.hydrate_error_total.fetch_add(undecodable, Ordering::Relaxed);
         (decodable, u32::try_from(refused.len()).unwrap_or(u32::MAX))
+    }
+
+    pub(crate) fn keep_what_fits(
+        &self,
+        staged: Vec<StagedSlice>,
+        foreign: &dyn ForeignSliceOwner,
+    ) -> (Vec<StagedSlice>, u32) {
+        let offered: Vec<(SliceKey, StoredVersion)> =
+            staged.iter().map(|slice| (slice.key, version_of(&slice.bytes))).collect();
+        let (readable, _) = self.keep_decodable(staged, foreign);
+        let (fitting, waiting) = self.keep_referred(readable);
+        let refused = offered.iter().filter(|(key, _)| !fitting.iter().any(|slice| slice.key == *key));
+        let refused: Vec<WaitingCopy> = refused
+            .map(|(key, version)| waiting.iter().find(|copy| copy.copy.key == *key).cloned().unwrap_or_else(|| unreadable(*key, *version)))
+            .collect();
+        let count = u32::try_from(refused.len()).unwrap_or(u32::MAX);
+        self.refused_copies.judged(&offered, refused);
+        (fitting, count)
+    }
+
+    fn keep_referred(&self, staged: Vec<StagedSlice>) -> (Vec<StagedSlice>, Vec<WaitingCopy>) {
+        if self.stands_by() {
+            return (staged, Vec::new());
+        }
+        let dangling = self.copies_that_would_dangle(&staged);
+        dangling.iter().for_each(|(key, why)| log::warn!("registry: {} from the peer waits: {why:?}", key.label()));
+        let why = |slice: &StagedSlice| dangling.iter().find(|(family, _)| *family == slice.key.family()).map(|(_, why)| *why);
+        let waiting = staged.iter().filter_map(|slice| Some(WaitingCopy::of(slice, why(slice)?))).collect();
+        (staged.into_iter().filter(|slice| why(slice).is_none()).collect(), waiting)
     }
 
     pub fn write_staged(
@@ -173,6 +207,21 @@ impl RegistryStore {
     }
 }
 
+fn version_of(bytes: &[u8]) -> StoredVersion {
+    (bytes.len(), dali2rust_platform::http_fetch::crc32(bytes))
+}
+
+impl WaitingCopy {
+    fn of(slice: &StagedSlice, why: CopyRefusal) -> Self {
+        let copy = RefusedCopy { key: slice.key, version: version_of(&slice.bytes), why };
+        Self { copy, names: devices_named_in(slice) }
+    }
+}
+
+fn unreadable(key: SliceKey, version: StoredVersion) -> WaitingCopy {
+    WaitingCopy { copy: RefusedCopy { key, version, why: CopyRefusal::Unreadable }, names: Vec::new() }
+}
+
 fn decodes(slice: &StagedSlice, foreign: &dyn ForeignSliceOwner) -> bool {
     let checked = match validate_registry_slice(slice.key, &slice.bytes) {
         Some(checked) => checked.map_err(|e| e.to_string()),
@@ -195,6 +244,7 @@ fn write_slice_bytes(slices: &dyn SliceStore, slice: &StagedSlice) -> Result<(),
 
 #[cfg(test)]
 mod tests {
+    use super::super::device_references::Device;
     use super::*;
 
     #[test]
@@ -241,6 +291,73 @@ mod tests {
         ];
         let (kept, _) = store.keep_decodable(staged, &RulesTextOnly);
         assert!(kept.is_empty(), "rules text without its manifest would read as torn");
+    }
+
+    fn lamp_bound_to_an_unknown_device() -> StagedSlice {
+        let key = SliceKey::VirtualLamps { adapter_id: 0 };
+        let source = RegistryStore::with_adapter_count(1);
+        source.write_inner().lamps.entry((0, 1)).or_default().binding_short = Some(20);
+        source.dirty.mark_virtual_lamps_dirty(0);
+        let slices = dali2rust_bsp::slice_store_files::InMemorySliceStore::new();
+        source.flush_dirty_slices(&slices);
+        StagedSlice { key, bytes: slices.load(key).expect("lamps") }
+    }
+
+    #[test]
+    fn what_a_copy_was_refused_for_is_kept_until_the_slice_is_judged_again() {
+        let store = RegistryStore::with_adapter_count(1);
+        let lamps = lamp_bound_to_an_unknown_device();
+        let torn = StagedSlice { key: SliceKey::PollerSettings, bytes: b"torn".to_vec() };
+        let refusal = |slice: &StagedSlice, why| RefusedCopy { key: slice.key, version: version_of(&slice.bytes), why };
+        let refused = [refusal(&lamps, CopyRefusal::DeviceUnknown), refusal(&torn, CopyRefusal::Unreadable)];
+        let (kept, count) = store.keep_what_fits(vec![lamps.clone(), torn], &RegistryOwnedOnly);
+        assert_eq!((kept.len(), count, store.refused_copies()), (0, 2, refused.to_vec()));
+
+        store.seed_discovered_dt8(20, None);
+        let (kept, count) = store.keep_what_fits(vec![lamps], &RegistryOwnedOnly);
+        assert_eq!((kept.len(), count, store.refused_copies()), (1, 0, refused[1..].to_vec()));
+    }
+
+    fn a_bank_without_the_lamp_bound_here() -> (RegistryStore, StagedSlice) {
+        const FOUND_THERE: u8 = 21;
+        let key = SliceKey::PhysicalDeviceBank { adapter_id: 0, bank: 5 };
+        let source = RegistryStore::with_adapter_count(1);
+        source.seed_discovered_dt8(FOUND_THERE, None);
+        source.dirty.mark_physical_device_dirty(0, FOUND_THERE);
+        let slices = dali2rust_bsp::slice_store_files::InMemorySliceStore::new();
+        source.flush_dirty_slices(&slices);
+        let here = RegistryStore::with_adapter_count(1);
+        here.seed_discovered_dt8(20, None);
+        here.write_inner().lamps.entry((0, 1)).or_default().binding_short = Some(20);
+        here.dirty.edits.keep(|_| false);
+        (here, StagedSlice { key, bytes: slices.load(key).expect("bank") })
+    }
+
+    #[test]
+    fn a_record_the_waiting_copy_brings_too_is_no_change_when_a_scan_here_finds_it() {
+        let (here, bank) = a_bank_without_the_lamp_bound_here();
+        let key = bank.key;
+        here.keep_what_fits(vec![bank.clone()], &RegistryOwnedOnly);
+        assert_eq!(here.refused_copies().iter().map(|copy| copy.why).collect::<Vec<_>>(), [CopyRefusal::DeviceInUse]);
+        here.note_a_moved_record(key, Device::Gear(0, 21));
+        assert!(!here.dirty.edits.holds(key), "the copy brings it");
+        here.note_a_moved_record(SliceKey::VirtualLamps { adapter_id: 0 }, Device::Gear(0, 21));
+        assert!(here.dirty.edits.holds(SliceKey::VirtualLamps { adapter_id: 0 }), "another slice");
+        here.note_a_moved_record(key, Device::Gear(0, 22));
+        assert!(here.dirty.edits.holds(key), "a lamp the copy does not know");
+
+        let (here, _) = a_bank_without_the_lamp_bound_here();
+        here.note_a_moved_record(key, Device::Gear(0, 21));
+        assert!(here.dirty.edits.holds(key), "nothing waits");
+    }
+
+    #[test]
+    fn a_standby_holds_the_primarys_copy_as_it_is() {
+        let store = RegistryStore::with_adapter_count(1);
+        store.write_inner().redundancy_settings.standby_role = true;
+        store.follow_the_lead();
+        let (kept, count) = store.keep_what_fits(vec![lamp_bound_to_an_unknown_device()], &RegistryOwnedOnly);
+        assert_eq!((kept.len(), count), (1, 0));
     }
 
     struct RulesTextOnly;

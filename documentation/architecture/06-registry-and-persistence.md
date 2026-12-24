@@ -397,6 +397,21 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   already had as actions, never over an action that is there; a read brings nothing. A row keeps
   whether the button's part follows the action or is the operator's own; a part the button changed
   by itself becomes its own, and rebinding a lamp writes nothing to the button.
+- What a standby changed while it led the bus lives in `pair_edits`, at version 1: per changed
+  slice, the versions the change was made on. It is written ahead of the change by the
+  replication runtime's wrapper of the slice store, belongs to this unit and never transfers. An
+  event that only reports evidence is listed in `only_observes`; one that is not counts as a
+  user's change, and so does evidence that creates, moves or removes a record
+  (`note_a_moved_record`), unless a copy that waits here brings the same device. Evidence written
+  in the lead has its base saved too, once per slice per lead. A
+  bump or an unreadable one empties it, and what was not handed over yet gives way to the
+  primary's version ([ADR-018](decisions/ADR-018-controller-redundancy.md)).
+- A copy from the peer lands on a unit that does not stand by only if every device it names is
+  known there or comes with it, and no device a lamp or a key action still names there goes; what
+  does not fit is refused by whole families and served in `/api/v1/redundancy` with which of the
+  two it was (`device_references.rs`).
+- Slices that name a device are written ahead of the slice that holds it, so a power cut between
+  the two leaves no name of a device that is gone; a device without its row is found by a scan.
 - A button whose port mode changed has other instances under the old numbers. The registry
   relists them by the mode, whoever changed it, in the same commit, and publishes a required
   `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's

@@ -33,6 +33,7 @@ pub mod rule_chain_steps;
 pub mod rules_steps;
 pub mod mqtt_steps;
 pub mod operations_steps;
+pub mod other_controller_steps;
 pub mod physical_devices;
 pub mod polling;
 pub mod poller_steps;

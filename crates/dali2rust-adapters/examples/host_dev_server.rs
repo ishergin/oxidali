@@ -91,7 +91,7 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
 }
 
 const CONSOLE_HELP: &str =
-    "press D I | release D I | unplug D | plug D | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
+    "press D I | release D I | unplug D | plug D | controller D on/off | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
 
 fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> usize {
     let frames = transport.lock().expect("sim transport lock").sent_frames();
@@ -121,6 +121,7 @@ fn console_command(
             Ok(format!("{verb} dev={device} inst={instance}: {sent} event frame(s)"))
         }
         "unplug" | "plug" => plug_or_unplug(&mut sim, verb, args),
+        "controller" => enable_the_controller(&mut sim, args),
         "foreign" => {
             let raw = args.first().ok_or("foreign needs a 16-bit frame in hex")?;
             let frame = u16::from_str_radix(raw.trim_start_matches("0x"), 16)
@@ -154,6 +155,13 @@ fn plug_or_unplug(sim: &mut SimDaliTransport, verb: &str, args: &[&str]) -> Resu
     } else {
         Err(format!("no input device {device}"))
     }
+}
+
+fn enable_the_controller(sim: &mut SimDaliTransport, args: &[&str]) -> Result<String, String> {
+    let device = number(args.first(), "DEVICE")?;
+    let state = args.get(1).copied().filter(|state| ["on", "off"].contains(state)).ok_or("controller D on or off")?;
+    sim.input_fleet_mut().set_application_active(device, state == "on");
+    Ok(format!("controller dev={device} {state}"))
 }
 
 fn two_numbers(args: &[&str]) -> Result<(usize, usize), String> {

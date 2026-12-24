@@ -23,8 +23,8 @@
 кластера, а не плата;
 происхождения кластера в контракте (`Origin::Cluster`, `Origin::ClusterHcl` и их
 `RuntimeSource`) —
-[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; порядок
-стадий — [`../../roadmap.md`](../../roadmap.md) §I6; узлы на хосте —
+[`../../bus-contracts/commands.md`](../../bus-contracts/commands.md) §Конверт; случаи
+отказов — [`failure-cases.md`](failure-cases.md); узлы на хосте —
 [10](../../../architecture/10-build-release-and-tooling.md) §Host dev server.
 
 ## Замысел

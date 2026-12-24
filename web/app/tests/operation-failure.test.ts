@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  isRuleSetConflict,
   notKnownToast,
   opEnd,
   opFailure,
@@ -9,6 +10,7 @@ import {
   opStatusChip,
   opStatusLabel,
   preemptedNote,
+  refusalText,
   startFailureToast,
   startRefused,
 } from '../src/format.js'
@@ -131,4 +133,18 @@ test('only a read that stood down claims it changed nothing; any other type says
     assert.doesNotMatch(note, /read the device/, type)
     assert.equal(note, 'Stood down for an operator command; whatever it did before that is not undone.', type)
   }
+})
+
+test('a write the standby refuses says where to make it, and any other refusal keeps its code', () => {
+  const text = refusalText(409, 'controller_standby', 'controller_standby')
+  assert.match(text, /on the controller that is driving the bus/)
+  assert.doesNotMatch(text, /controller_standby/)
+  assert.equal(refusalText(409, 'conflict', 'conflict'), '409 conflict')
+  assert.equal(refusalText(409, 'conflict', 'peer_not_enabled'), '409 conflict — peer_not_enabled')
+})
+
+test('only a refused revision of the rules is a conflict of documents', () => {
+  assert.ok(isRuleSetConflict('rule_set_conflict', undefined))
+  assert.ok(isRuleSetConflict('conflict', 'rule_set_conflict'))
+  assert.ok(!isRuleSetConflict('controller_standby', 'controller_standby'))
 })

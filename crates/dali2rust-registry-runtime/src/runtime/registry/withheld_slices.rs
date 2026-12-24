@@ -48,6 +48,11 @@ const GLOBALS: [(u32, SliceKey); 17] = [
     (KEY_ACTIONS, SliceKey::KeyActions),
 ];
 
+pub(crate) fn global_key(mask: u32) -> SliceKey {
+    let named = GLOBALS.iter().find(|(global, _)| *global == mask);
+    named.map_or(SliceKey::InputDevices { bank: 0 }, |(_, key)| *key)
+}
+
 pub(crate) fn global_mask(key: SliceKey) -> Option<u32> {
     match place(key)? {
         (Word::Global, mask) => Some(mask),
@@ -96,6 +101,7 @@ fn place(key: SliceKey) -> Option<(Word, u32)> {
         SliceKey::PhysicalDevices { .. }
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ControllerSettings
+        | SliceKey::PairEdits
         | SliceKey::Rules { .. } => None,
     }
 }

@@ -660,6 +660,7 @@ dependencies = [
  "dali2rust-contracts",
  "dali2rust-domain",
  "dali2rust-platform",
+ "dali2rust-registry-runtime",
  "dali2rust-rules-model",
  "dali2rust-test-support",
  "dali2rust-views",
@@ -986,6 +987,9 @@ dependencies = [
  "dali2rust-test-support",
  "dali2rust-views",
  "log",
+ "postcard",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

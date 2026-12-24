@@ -39,6 +39,7 @@ use super::virtual_lamp::{
 };
 use super::RegistryCommandCounters;
 
+#[inline(never)]
 pub(super) fn process_one(
     frame: BusFrame,
     publisher: &BusPublisher,

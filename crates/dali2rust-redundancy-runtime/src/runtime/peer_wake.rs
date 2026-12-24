@@ -4,20 +4,30 @@ use std::sync::Arc;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::ConfigSlicePersistedEvent;
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_platform::http_fetch::Crc32;
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
+use dali2rust_views::http::config_transfer::SliceVersion;
+
+use super::pair_edits::PairEdits;
 
 pub const PEER_WAKE_PATH: &str = "/api/v1/redundancy/config-changed";
 
 pub const PEER_WAKE_QUIET_MS: u32 = 200;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct PersistedConfigMark {
     raised: AtomicBool,
     last_ms: AtomicU32,
+    pub edits: PairEdits,
 }
 
 impl PersistedConfigMark {
+    #[must_use]
+    pub fn over(slices: Arc<dyn SliceStore>) -> Self {
+        Self { edits: PairEdits::open(slices), ..Self::default() }
+    }
+
     #[must_use]
     pub fn note(&self, now_ms: u32) -> bool {
         self.last_ms.store(now_ms, Ordering::Release);
@@ -96,25 +106,43 @@ impl SliceStore for WakeOnPersistSliceStore {
             return Ok(session);
         }
         Ok(Box::new(WatchedWrite {
+            key,
             session,
             store: self,
+            bytes: 0,
+            crc: Crc32::default(),
         }))
     }
 }
 
 struct WatchedWrite<'a> {
+    key: SliceKey,
     session: Box<dyn SliceWriteSession + 'a>,
     store: &'a WakeOnPersistSliceStore,
+    bytes: usize,
+    crc: Crc32,
 }
 
 impl SliceWriteSession for WatchedWrite<'_> {
     fn append(&mut self, chunk: &[u8]) -> Result<(), StoreError> {
-        self.session.append(chunk)
+        self.session.append(chunk)?;
+        self.bytes += chunk.len();
+        self.crc.update(chunk);
+        Ok(())
     }
 
     fn commit(self: Box<Self>) -> Result<(), StoreError> {
-        let Self { session, store } = *self;
+        let Self { key, session, store, bytes, crc } = *self;
+        let (edits, name) = (&store.mark.edits, key.label());
+        let next = SliceVersion { bytes, crc32: crc.value() };
+        let lands = edits.lands(&name, next);
+        if !lands {
+            edits.before_own_write(key, next, || store.inner.load(key).ok().map(|stored| SliceVersion::of(&stored)));
+        }
         session.commit()?;
+        if lands {
+            edits.landed(&name);
+        }
         store.note_persisted();
         Ok(())
     }
