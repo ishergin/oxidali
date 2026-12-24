@@ -55,7 +55,8 @@ pub trait SessionHost {
 
     fn entropy() -> u32;
     fn now(&self) -> Duration;
-    fn sleep(&self, step: Duration);
+    fn sleep(&self, at_least: Duration);
+    fn park_to_next_tick(&self);
     fn frame_active(&self) -> bool;
     fn observation_ms(&self) -> u32;
     fn lease_ms(&self) -> u32;
@@ -257,20 +258,11 @@ impl<H: SessionHost> WireSession<H> {
         &self,
         deadline: Duration,
     ) -> bool {
-        let now = self.host.now();
-        if now >= deadline {
+        const { assert!(H::TICK_MS == SESSION_POLL_MS) };
+        if self.host.now() >= deadline {
             return false;
         }
-        let remaining = deadline.saturating_sub(now);
-        let step = remaining.min(Duration::from_millis(u64::from(SESSION_POLL_MS)));
-        let step_ms = u32::try_from(step.as_millis()).unwrap_or(u32::MAX);
-        if !dali2rust_platform::dali::sleep_parks_the_task(step_ms, H::TICK_MS) {
-            if let Some(w) = self.wire_counters.get() {
-                w.session_poll_spins.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        // sleep-ok: one tick at 1 kHz, so this parks
-        self.host.sleep(step);
+        self.host.park_to_next_tick();
         true
     }
 

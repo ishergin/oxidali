@@ -197,9 +197,14 @@ impl SessionHost for EspHost {
         Duration::from_micros(unsafe { esp_idf_svc::sys::esp_timer_get_time() }.unsigned_abs())
     }
 
-    fn sleep(&self, step: Duration) {
-        // sleep-ok: the session's own step, decided by its caller
-        std::thread::sleep(step);
+    fn sleep(&self, at_least: Duration) {
+        // sleep-ok: the frame's own time on the wire, decided by its caller
+        std::thread::sleep(at_least);
+    }
+
+    fn park_to_next_tick(&self) {
+        // SAFETY: only tasks run the session, and `vTaskDelay` needs nothing else.
+        unsafe { esp_idf_svc::sys::vTaskDelay(1) };
     }
 
     fn frame_active(&self) -> bool {

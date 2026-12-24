@@ -190,7 +190,6 @@ pub struct DaliWireCounters {
     pub transaction_should_exceedances: core::sync::atomic::AtomicU32,
     pub transaction_budget_exceeded: core::sync::atomic::AtomicU32,
     pub transaction_leaks: core::sync::atomic::AtomicU32,
-    pub session_poll_spins: core::sync::atomic::AtomicU32,
 
     pub frames_sent_by_priority: [core::sync::atomic::AtomicU32; 5],
     pub p1_window_late: core::sync::atomic::AtomicU32,

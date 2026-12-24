@@ -22,7 +22,7 @@ use crate::line::Meant;
 
 const LINE_BIT: u32 = 1;
 const TASK_TICK_US: u64 = 1_000;
-const SNIFFER_POLL_US: u64 = 10_000;
+const SNIFFER_POLL_US: u64 = 11_000;
 const NANOS: u64 = 1_000;
 const OBSERVED_DEPTH: usize = 64;
 const MILLION: i64 = 1_000_000;
@@ -48,11 +48,18 @@ pub struct MasterSetup {
     pub clock_ppm: i64,
     pub task_delay_us: u64,
     pub bus_unit: Option<BusUnitNvm>,
+    pub poll: Poll,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Poll {
+    ParksToNextTick,
+    SleepsAFullTick,
 }
 
 impl Default for MasterSetup {
     fn default() -> Self {
-        Self { seed: 1, clock_ppm: 0, task_delay_us: 200, bus_unit: None }
+        Self { seed: 1, clock_ppm: 0, task_delay_us: 200, bus_unit: None, poll: Poll::ParksToNextTick }
     }
 }
 
@@ -86,15 +93,25 @@ pub struct SimHost {
     berth: Arc<Berth>,
     frame_active: Arc<AtomicBool>,
     task_delay_us: u64,
+    poll: Poll,
 }
 
 impl SimHost {
-    fn sleep(&self, step: Duration) {
-        let now = self.berth.now();
-        let ticks = (step.as_micros() as u64).div_ceil(TASK_TICK_US);
-        let tick = now / TASK_TICK_US * TASK_TICK_US;
+    fn park(&self, ticks: u64) {
+        let tick = self.berth.now() / TASK_TICK_US;
         let delay = u64::from(draw()) % (self.task_delay_us + 1);
-        self.berth.sleep_until((tick + ticks * TASK_TICK_US).max(now) + delay);
+        self.berth.sleep_until((tick + ticks) * TASK_TICK_US + delay);
+    }
+
+    fn sleep(&self, at_least: Duration) {
+        let until = self.berth.now() + at_least.as_micros() as u64;
+        if at_least.as_micros() < u128::from(TASK_TICK_US) {
+            self.berth.sleep_until(until);
+            return;
+        }
+        while self.berth.now() < until {
+            self.park((until - self.berth.now()).div_ceil(TASK_TICK_US));
+        }
     }
 }
 
@@ -111,6 +128,13 @@ impl SessionHost for SimHost {
 
     fn sleep(&self, step: Duration) {
         Self::sleep(self, step);
+    }
+
+    fn park_to_next_tick(&self) {
+        match self.poll {
+            Poll::ParksToNextTick => self.park(1),
+            Poll::SleepsAFullTick => Self::sleep(self, Duration::from_micros(TASK_TICK_US)),
+        }
     }
 
     fn frame_active(&self) -> bool {
@@ -324,6 +348,7 @@ impl Master {
         let wiring = wire(host(), high, setup.bus_unit.is_some());
         let exchanges = Arc::<Mutex<Vec<Exchange>>>::default();
         let (line, log) = (Arc::clone(&wiring.line), Arc::clone(&exchanges));
+            poll: setup.poll,
         let transport = SessionTransport { line, berth: Arc::clone(&berth), exchanges: log };
         let actor = on_stage(stage, setup.seed, transport, host(), &wiring);
         Self::assembled(now, setup, wiring, Parts { actor, berth, frame_active, exchanges })

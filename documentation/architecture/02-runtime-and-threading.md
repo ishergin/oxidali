@@ -79,6 +79,11 @@ registry locking → [06](06-registry-and-persistence.md).
   `vTaskDelay` only from one tick upward and spin in `esp_rom_delay_us` below it. A
   thread in that state never yields, the idle task on its core never runs, and the task
   watchdog names a task that is not at fault.
+- From one tick upward `usleep` lasts at least the time asked for: it repeats `vTaskDelay`
+  until that time has passed, so a caller that wakes just after a tick sleeps almost one
+  tick more. A poll that owes the wire its next look within a tick parks with
+  `vTaskDelay(1)` instead (`SessionHost::park_to_next_tick`); a wait for a known duration
+  uses `sleep`.
 - Decide with `dali2rust_platform::dali::sleep_parks_the_task(step_ms, tick_ms)`, with the
   tick derived from `configTICK_RATE_HZ`, never by comparing with a literal.
 - A deliberate sub-tick spin is marked `// busy-wait-ok:`, never `// sleep-ok:`, so
