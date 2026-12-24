@@ -11,6 +11,7 @@ use dali2rust_platform::bus_unit::BusUnitIdentity;
 use dali2rust_platform::dali::{
     DaliTransport, Frame24Error, Frame32Error, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
 };
+use dali2rust_test_support::spend_line_time;
 
 use crate::steps::button_steps::ButtonRig;
 
@@ -222,8 +223,7 @@ impl ButtonWire {
     fn let_the_others_decide(&mut self, end: u64) {
         if let Some((told, at)) = self.event_told.take().filter(|_| self.seats.len() > 1) {
             let on_the_wire = Duration::from_micros(end.saturating_sub(at));
-            // sleep-ok: the frame after an event takes its real time, so every seat decides before it hears it
-            thread::sleep(on_the_wire.saturating_sub(told.elapsed()));
+            spend_line_time(on_the_wire.saturating_sub(told.elapsed()));
         }
     }
 
