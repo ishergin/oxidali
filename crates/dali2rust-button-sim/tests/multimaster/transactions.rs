@@ -39,6 +39,28 @@ fn a_controller_repeats_an_interrupted_unit_whole_from_its_prelude() {
     }
 }
 
+// IEC 62386-101 Table 16, Table 21
+#[test]
+fn a_command_from_a_master_with_a_fast_clock_breaks_a_unit_like_any_other() {
+    const FASTEST_HALF_BITS_US: [u64; 2] = [367, 400];
+    for (seed, half_bit_us) in (1..=36).flat_map(|seed| FASTEST_HALF_BITS_US.map(|half| (seed, half))) {
+        let broken = seed as usize % (STAGED.len() - 1);
+        let (mut rig, _) = staging_controller(seed);
+        rig.bus.run_for(u64::from(seed) * 137);
+        for &frame in &STAGED[..broken] {
+            rig.wait_for(frame, SECOND);
+        }
+        rig.cut_in_at_speed((STAGED[broken], IN_THE_SETTLE_US), OTHERS_DTR0, half_bit_us);
+        rig.finish(SECOND);
+        let frames = rig.frames();
+        let foreign = frames.iter().position(|&frame| frame == OTHERS_DTR0).expect("the foreign command");
+        let (behind_it, repeated) = frames[foreign + 1..].split_at(frames.len() - foreign - 1 - STAGED.len());
+        assert_eq!(repeated, STAGED, "{half_bit_us} us, seed {seed}\n{}", rig.trace(0));
+        assert!(behind_it.len() <= 1, "{half_bit_us} us, seed {seed}\n{}", rig.trace(0));
+        assert_eq!(rig.told()[0].fault, None);
+    }
+}
+
 #[test]
 fn a_waiting_master_gets_in_only_after_the_last_frame_of_a_transaction() {
     for seed in 1..=10 {

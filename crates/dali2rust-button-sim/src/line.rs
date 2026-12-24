@@ -33,6 +33,10 @@ impl Source {
     }
 
     pub fn frame(&mut self, at: u64, data: u32, bits: u8) -> u64 {
+        self.frame_at_speed(at, (data, bits), HALF_BIT_US)
+    }
+
+    pub fn frame_at_speed(&mut self, at: u64, (data, bits): Meant, half_bit_us: u64) -> u64 {
         self.meant = Some((data, bits));
         let ones = std::iter::once(true).chain((0..bits).rev().map(|bit| data >> bit & 1 != 0));
         let mut half = at;
@@ -43,7 +47,7 @@ impl Source {
                     self.change(half, level_low);
                     low = level_low;
                 }
-                half += HALF_BIT_US;
+                half += half_bit_us;
             }
         }
         if low {

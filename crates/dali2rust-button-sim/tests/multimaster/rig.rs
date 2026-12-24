@@ -5,7 +5,7 @@ use dali2rust_button_record::{Condition, Gesture, NewAction, PortMode, Source, S
 use dali2rust_button_sim::bus::Bus;
 use dali2rust_button_sim::foreign::Errand;
 use dali2rust_button_sim::image::Image;
-use dali2rust_button_sim::line::{Heard, Meant, Speaker};
+use dali2rust_button_sim::line::{Heard, Meant, Speaker, HALF_BIT_US};
 use dali2rust_button_sim::master::{Controller, MasterSetup};
 use dali2rust_button_sim::phone::Phone;
 use dali2rust_button_sim::tag::Tag;
@@ -203,8 +203,12 @@ impl Rig {
     }
 
     pub fn cut_in_after(&mut self, frame: Meant, delay: u64, rude: Meant) {
+        self.cut_in_at_speed((frame, delay), rude, HALF_BIT_US);
+    }
+
+    pub fn cut_in_at_speed(&mut self, (frame, delay): (Meant, u64), rude: Meant, half_bit_us: u64) {
         let at = self.wait_for(frame, SECOND).end + delay;
-        self.bus.source(Speaker::Controller).frame(at, rude.0, rude.1);
+        self.bus.source(Speaker::Controller).frame_at_speed(at, rude, half_bit_us);
         self.bus.run_until(at);
     }
 

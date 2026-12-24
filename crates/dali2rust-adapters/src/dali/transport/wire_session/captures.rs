@@ -160,9 +160,7 @@ impl<H: SessionHost> WireSession<H> {
             || self.isr.pop_rx(),
             |ev, after_gap| {
                 let forward_length = frame_length_class(ev.sample_count) == FrameLengthClass::Forward;
-                if !forward_length {
-                    self.short_captures.note(ev.sniff_seq);
-                }
+                self.short_captures.note(ev.sniff_seq, ev.sample_count);
                 let mark = CaptureMark { sniff_seq: ev.sniff_seq, epoch: ev.rx_epoch, forward_length, after_gap };
                 self.hand_over_own_frames(Some(mark));
                 let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
