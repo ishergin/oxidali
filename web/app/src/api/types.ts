@@ -778,11 +778,25 @@ export type RedundancyReplication = {
   wakes_sent: number
   wakes_failed: number
   wakes_received: number
+  pending: string[]
+  not_taken: RedundancyNotTaken | null
+  conflicts: number
+  conflict_slices: string[]
 }
+
+export type RedundancyNotTaken =
+  | 'waiting'
+  | 'leading'
+  | 'not_paired'
+  | 'peer_unreachable'
+  | 'peer_redundancy_disabled'
+  | 'peer_without_peer_url'
+  | 'peer_too_old'
 
 export interface RedundancyState {
   now_ms: number
   enabled: boolean
+  peer_url_set: boolean
   role: 'primary' | 'standby'
   active: boolean
   answering: boolean
@@ -820,7 +834,12 @@ export interface ConfigSliceRow {
   name: string
   bytes: number | null
   crc32: number
-  offered?: boolean
+  base?: SliceVersion[]
+}
+
+export interface SliceVersion {
+  bytes: number
+  crc32: number
 }
 
 export type BusUnitSetter = 'operator' | 'wire' | 'redundancy' | 'controller'

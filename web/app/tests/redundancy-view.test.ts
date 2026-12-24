@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { askedWhom, takeoverWarning } from '../src/screens/redundancy-view.js'
+import type { RedundancyReplication } from '../src/api/types.js'
+import {
+  askedWhom,
+  conflictText,
+  pendingText,
+  replicationCounters,
+  sliceTitle,
+  takeoverWarning,
+} from '../src/screens/redundancy-view.js'
 
 test('a standby says whether the group it asks has ever answered', () => {
   const proved = askedWhom(true, 31, true)
@@ -44,4 +52,40 @@ test('an answer from an unknown device outside the group is a warning of its own
 
 test('armed buttons alone are no warning once the group has answered', () => {
   assert.equal(takeoverWarning(null, [5], 31), null)
+})
+
+function replication(patch: Partial<RedundancyReplication>): RedundancyReplication {
+  const counters = { passes: 0, peer_unreachable: 0, pulled: 0, rejected: 0, reload_publish_failed: 0 }
+  const wakes = { wakes_sent: 0, wakes_failed: 0, wakes_received: 0 }
+  return { ...counters, ...wakes, pending: [], not_taken: null, conflicts: 0, conflict_slices: [], ...patch }
+}
+
+test('a pair with nothing to settle shows no notice', () => {
+  assert.equal(pendingText(replication({})), null)
+  assert.equal(conflictText(replication({})), null)
+})
+
+test('a change nobody took is named with what to do about it', () => {
+  const pending = ['a0/physical_devices_b1', 'a0/physical_devices_b2', 'rules_b0']
+  const text = pendingText(replication({ pending, not_taken: 'peer_without_peer_url' }))
+  assert.match(text ?? '', /: physical devices, rules\. .*has no peer address/)
+  assert.match(pendingText(replication({ pending, not_taken: 'peer_unreachable' })) ?? '', /kept here until it does/)
+})
+
+test('a change both made names the settings and whose version stays', () => {
+  const text = conflictText(replication({ conflicts: 1, conflict_slices: ['input_devices_b0'] }))
+  assert.match(text ?? '', /: input devices\. The other controller's version stays/)
+})
+
+test('a stored part of the settings has a name a person knows', () => {
+  assert.equal(sliceTitle('settings'), 'time zone')
+  assert.equal(sliceTitle('a0/scene12'), 'scene 12')
+  assert.equal(sliceTitle('a1/virtual_lamps'), 'virtual lamps')
+  assert.equal(sliceTitle('hcl_schedules'), 'hcl schedules')
+})
+
+test('the diagnostics rows of the replication are its counters alone', () => {
+  const counters = replicationCounters(replication({ conflicts: 2, pending: ['settings'], not_taken: 'waiting' }))
+  assert.equal(counters.conflicts, 2)
+  assert.ok(Object.values(counters).every((value) => typeof value === 'number'))
 })

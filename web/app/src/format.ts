@@ -579,3 +579,19 @@ const RGBWAF_CHANNELS = ['R', 'G', 'B', 'W', 'A', 'F']
 
 export const rgbwafChannelNames = (linked: number): string =>
   RGBWAF_CHANNELS.filter((_, i) => linked & (1 << i)).join(' ')
+
+const REFUSAL_TEXTS: Record<string, string> = {
+  controller_standby:
+    'This controller is the standby and copies its settings from the other one, so the change would be lost. Make it on the controller that is driving the bus.',
+}
+
+export function refusalText(status: number, code: string, message: string): string {
+  if (code in REFUSAL_TEXTS) return REFUSAL_TEXTS[code]
+  return message && message !== code ? `${status} ${code} — ${message}` : `${status} ${code}`
+}
+
+const RULE_SET_CONFLICT = 'rule_set_conflict'
+
+export function isRuleSetConflict(code: string | undefined, message: string | undefined): boolean {
+  return code === RULE_SET_CONFLICT || message === RULE_SET_CONFLICT
+}

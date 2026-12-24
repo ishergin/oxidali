@@ -9,7 +9,7 @@ import type {
   RulesParseResult,
 } from '../api/types'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
-import { ADAPTER, deviceClock, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
+import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
 import { usePoll } from '../hooks'
 import {
@@ -665,7 +665,7 @@ export function RulesScreen() {
     try {
       const op = await trackOp('Rules document', await api.putRules(draft, rev))
       if (!opCommitted(op)) {
-        if (op?.error?.code === 'rule_set_conflict' || op?.error?.message === 'rule_set_conflict') {
+        if (isRuleSetConflict(op?.error?.code, op?.error?.message)) {
           setRefused(true)
         }
         return
@@ -675,7 +675,7 @@ export function RulesScreen() {
       setRefused(false)
       doc.reload()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof ApiError && isRuleSetConflict(e.code, e.message)) {
         setRefused(true)
         return
       }
