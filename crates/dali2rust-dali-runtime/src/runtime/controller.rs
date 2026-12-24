@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
 use dali2rust_domain::dali::controller::{
     DaliApplicationController, DaliProductController, Frame24Contention, Frame24Fault,
-    Frame32Fault, ReadbackWorkaround, WireHold,
+    Frame32Fault, LineWait, ReadbackWorkaround, WireHold,
 };
 use dali2rust_domain::dali::frame::{ForwardFrame, FrameError, HoldCause};
 use dali2rust_domain::dali::pres::special::SpecialCommand;
@@ -27,7 +27,7 @@ mod unit;
 #[cfg(test)]
 use transaction::BUS_RELEASE_SETTLE_US;
 pub use transaction::TRANSACTION_BUDGET_MS;
-use retry::unit_retryable;
+use retry::{unit_retryable, LineWaitScope};
 use send_twice::{StrayHalf, US_PER_MS};
 use unit::UnitAttempt;
 
@@ -75,6 +75,7 @@ pub struct DaliController<T: DaliTransport + Send> {
     wire_class: TransactionPriority,
     tx: TransactionState,
     unit: Option<UnitAttempt>,
+    line_wait: Option<LineWaitScope>,
     stray_half: Option<StrayHalf>,
     last_release_ms: u64,
     busy_since_release: bool,
@@ -132,6 +133,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             wire_class: TransactionPriority::Configuration,
             tx: TransactionState::default(),
             unit: None,
+            line_wait: None,
             stray_half: None,
             last_release_ms: clock_now,
             busy_since_release: false,
@@ -286,6 +288,13 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
             self.tx = TransactionState::default();
             self.unit = None;
         }
+        result
+    }
+
+    fn with_line_wait<R>(&mut self, wait: LineWait, run: impl FnOnce(&mut Self) -> R) -> R {
+        let opened = self.open_line_wait(wait);
+        let result = run(self);
+        self.close_line_wait(opened);
         result
     }
 
@@ -540,7 +549,6 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     // IEC 62386-101 §9.1.3, §9.1.4
     fn note_frame_transmitted(&mut self, outcome: TransferOutcome, priority: DaliPriority) {
-        self.note_outcome_counter(outcome);
         if matches!(
             outcome,
             TransferOutcome::BusBusy | TransferOutcome::Overtaken | TransferOutcome::Collision
@@ -549,11 +557,13 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         self.session.record_transmission(self.clock.as_ref());
         self.stray_half = None;
+        self.at_step_boundary = false;
         self.note_unit_started();
         self.busy_since_release = true;
         self.wire_counters.note_frame_sent(priority as u8);
         self.note_settle_window(priority);
         let now = self.clock.monotonic_ms();
+        self.renew_line_wait(now);
         self.tx.last_frame_at_ms = now;
         if self.tx.depth > 0 && !self.tx.first_frame_sent {
             self.tx.first_frame_sent = true;
@@ -564,6 +574,9 @@ impl<T: DaliTransport + Send> DaliController<T> {
     }
 
     fn note_outcome_counter(&self, outcome: TransferOutcome) {
+        if outcome == TransferOutcome::Overtaken {
+            self.wire_counters.bus_busy_voided.fetch_add(1, Relaxed);
+        }
         let counter = match outcome {
             TransferOutcome::BusBusy | TransferOutcome::Overtaken => &self.wire_counters.bus_acquire_timeout,
             TransferOutcome::Collision => &self.wire_counters.collisions,

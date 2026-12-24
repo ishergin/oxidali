@@ -117,6 +117,12 @@ pub trait DaliProductController {
     fn session(&self) -> &DaliSession;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineWait {
+    WholeCommand,
+    SinceTheLastFrame,
+}
+
 pub trait DaliApplicationController: DaliProductController {
     fn send_raw(
         &mut self,
@@ -216,6 +222,11 @@ pub trait DaliApplicationController: DaliProductController {
         run: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let _ = class;
+        run(self)
+    }
+
+    fn with_line_wait<R>(&mut self, wait: LineWait, run: impl FnOnce(&mut Self) -> R) -> R {
+        let _ = wait;
         run(self)
     }
 

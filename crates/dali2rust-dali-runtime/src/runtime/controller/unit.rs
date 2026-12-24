@@ -15,11 +15,13 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
         let attempts = self.retry_policy.effective_max_attempts();
         let mut attempt: u8 = 0;
+        let opened = self.open_line_wait(LineWait::SinceTheLastFrame);
         loop {
             self.unit = Some(UnitAttempt::default());
             let result = self.run_transaction(exempt, |c| run(c));
             let finished = self.unit.take().unwrap_or_default();
             if !self.reruns_after(finished, attempt, attempts) {
+                self.close_line_wait(opened);
                 return result;
             }
             attempt += 1;

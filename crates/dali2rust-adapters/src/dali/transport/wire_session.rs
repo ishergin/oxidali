@@ -415,7 +415,7 @@ impl<H: SessionHost> WireSession<H> {
         if let Some(w) = self.wire_counters.get() {
             note_busy_cause(w, cause);
         }
-        if cause == BusyCause::Voided { TransferOutcome::Overtaken } else { TransferOutcome::BusBusy }
+        TransferOutcome::BusBusy
     }
 
     fn exchange_backward_outcome(
@@ -581,6 +581,7 @@ impl<H: SessionHost> WireSession<H> {
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
                 self.previous_forward.store(label.key(), Ordering::Relaxed);
                 self.record_sent_frame(pre_idle_ticks, sniff_seq);
+            TxAttemptOutcome::Overtaken => Ok(TransferOutcome::Overtaken),
                 self.note_own_frame(sniff_seq, own);
                 if expects_backward {
                     self.exchange_backward_outcome(label.forward16(), window)

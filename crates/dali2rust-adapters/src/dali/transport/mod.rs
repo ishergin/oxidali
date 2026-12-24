@@ -291,12 +291,12 @@ pub enum TxAttemptOutcome {
     Sent { pre_idle_ticks: u16, sniff_seq: u32, window: WindowId },
     Collision,
     BusBusy(BusyCause),
+    Overtaken,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BusyCause {
     Rejected,
-    Voided,
     AcquireDeadline,
     PowerDown,
 }
@@ -304,7 +304,6 @@ pub enum BusyCause {
 pub fn note_busy_cause(counters: &DaliWireCounters, cause: BusyCause) {
     let part = match cause {
         BusyCause::Rejected => &counters.bus_busy_rejected,
-        BusyCause::Voided => &counters.bus_busy_voided,
         BusyCause::AcquireDeadline => &counters.bus_busy_acquire_deadline,
         BusyCause::PowerDown => &counters.bus_busy_power_down,
     };
@@ -339,9 +338,7 @@ pub fn classify_tx_event(event: &SessionEvent) -> (Option<TxAttemptOutcome>, TxE
         SessionEvent::TxRejected => {
             (Some(TxAttemptOutcome::BusBusy(BusyCause::Rejected)), TxEventCause::Rejected)
         }
-        SessionEvent::TxVoided => {
-            (Some(TxAttemptOutcome::BusBusy(BusyCause::Voided)), TxEventCause::Voided)
-        }
+        SessionEvent::TxVoided => (Some(TxAttemptOutcome::Overtaken), TxEventCause::Voided),
         SessionEvent::RxComplete(_) | SessionEvent::ForeignForward { .. } => {
             (None, TxEventCause::UnexpectedBackward)
         }
@@ -1036,24 +1033,23 @@ mod outcome_classification_tests {
     }
 
     #[test]
-    fn a_rejected_start_and_a_voided_frame_are_both_bus_busy_for_different_reasons() {
+    fn a_rejected_start_is_a_busy_line_and_a_voided_frame_was_overtaken() {
         assert_eq!(
             classified_tx(SessionEvent::TxRejected),
             (Some(TxAttemptOutcome::BusBusy(BusyCause::Rejected)), TxEventCause::Rejected)
         );
         assert_eq!(
             classified_tx(SessionEvent::TxVoided),
-            (Some(TxAttemptOutcome::BusBusy(BusyCause::Voided)), TxEventCause::Voided)
+            (Some(TxAttemptOutcome::Overtaken), TxEventCause::Voided)
         );
     }
 
-    const BUSY_CAUSES: [BusyCause; 4] =
-        [BusyCause::Rejected, BusyCause::Voided, BusyCause::AcquireDeadline, BusyCause::PowerDown];
+    const BUSY_CAUSES: [BusyCause; 3] =
+        [BusyCause::Rejected, BusyCause::AcquireDeadline, BusyCause::PowerDown];
 
-    fn busy_parts(counters: &DaliWireCounters) -> [u32; 4] {
+    fn busy_parts(counters: &DaliWireCounters) -> [u32; 3] {
         [
             &counters.bus_busy_rejected,
-            &counters.bus_busy_voided,
             &counters.bus_busy_acquire_deadline,
             &counters.bus_busy_power_down,
         ]
@@ -1065,7 +1061,7 @@ mod outcome_classification_tests {
         for (index, cause) in BUSY_CAUSES.into_iter().enumerate() {
             let counters = DaliWireCounters::default();
             note_busy_cause(&counters, cause);
-            let mut expected = [0; 4];
+            let mut expected = [0; 3];
             expected[index] = 1;
             assert_eq!(busy_parts(&counters), expected, "{cause:?}");
         }

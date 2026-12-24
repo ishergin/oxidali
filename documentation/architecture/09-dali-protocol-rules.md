@@ -87,8 +87,8 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   is one latched value wider than a chunk (DiiA 252 §9.2.2), and 102/103 commissioning
   and discovery sessions. A new exempt call site is one of these kinds, or this list
   grows.
-- A frame overtaken before its first edge (`Overtaken`) waits, bounded, and spends no
-  attempt while nothing of its unit is on the wire (ADR-017 D7).
+- A frame overtaken before its first edge (`Overtaken`) waits, spending no attempt, while
+  nothing of its unit is on the wire; one deadline bounds its command (ADR-017 D7).
 - A collision or `BusBusy` on the first frame does not start a transaction: the destroyed
   frame is still a first frame, and priority 1 is forbidden for it. Outside a unit, a
   collision on a later frame does not un-start one: the retransmission stays at priority 1

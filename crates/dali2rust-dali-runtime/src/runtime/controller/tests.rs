@@ -1,4 +1,7 @@
 use super::*;
+
+mod line_wait;
+
 use core::sync::atomic::{AtomicU64, Ordering};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::commands::{ExtendedCommand, SpecialCommand, StandardCommand};

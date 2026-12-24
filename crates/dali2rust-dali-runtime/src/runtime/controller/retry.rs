@@ -3,6 +3,12 @@ use super::*;
 const LINE_WAIT_TRANSACTIONS: u64 = 3;
 pub(super) const LINE_WAIT_MS: u64 = LINE_WAIT_TRANSACTIONS * TRANSACTION_BUDGET_MS;
 
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LineWaitScope {
+    wait: LineWait,
+    since_ms: u64,
+}
+
 impl<T: DaliTransport + Send> DaliController<T> {
     pub(super) fn next_retry_jitter(&mut self) -> u64 {
         let mut state = self.retry_seed;
@@ -25,16 +31,29 @@ impl<T: DaliTransport + Send> DaliController<T> {
         if let Some(error) = self.unit_broken_by() {
             return Err(error);
         }
+        let opened = self.open_line_wait(LineWait::SinceTheLastFrame);
+        let exchanged = self.exchange_within_the_wait(frame, expects_backward, attempts);
+        self.close_line_wait(opened);
+        exchanged
+    }
+
+    #[inline(always)]
+    fn exchange_within_the_wait(
+        &mut self,
+        frame: WireFrame,
+        expects_backward: bool,
+        attempts: u8,
+    ) -> Result<ExchangeObservation, FrameError> {
         let mut contended = false;
         let mut attempt = 0;
-        let asked_ms = self.clock.monotonic_ms();
         while attempt < attempts {
             let under_way = self.unit_under_way();
             let exchange = self.try_once(frame, expects_backward)?;
             contended |= exchange.contended;
-            if self.waits_for_the_line(exchange.outcome, asked_ms) {
+            if self.waits_for_the_line(exchange.outcome) {
                 continue;
             }
+            self.note_outcome_counter(exchange.outcome);
             self.tap_exchange(frame, exchange.outcome, attempt);
             self.cut_into(under_way, exchange.outcome)?;
             if let Some(result) =
@@ -56,7 +75,6 @@ impl<T: DaliTransport + Send> DaliController<T> {
         if self.wait_out_stray_half(frame) {
             self.stop_before_frame()?;
         }
-        self.at_step_boundary = false;
         self.credit_natural_release();
         let (priority, settle_us) = self.next_settle();
         self.session_wait(settle_us)?;
@@ -66,10 +84,32 @@ impl<T: DaliTransport + Send> DaliController<T> {
     }
 
     // IEC 62386-101 §9.1.2
-    fn waits_for_the_line(&self, outcome: TransferOutcome, asked_ms: u64) -> bool {
+    fn waits_for_the_line(&self, outcome: TransferOutcome) -> bool {
         outcome == TransferOutcome::Overtaken
             && !self.tx.first_frame_sent
-            && self.clock.monotonic_ms().saturating_sub(asked_ms) < LINE_WAIT_MS
+            && self.line_wait.is_some_and(|scope| {
+                self.clock.monotonic_ms().saturating_sub(scope.since_ms) < LINE_WAIT_MS
+            })
+    }
+
+    pub(super) fn open_line_wait(&mut self, wait: LineWait) -> bool {
+        let opens = self.line_wait.is_none();
+        if opens {
+            self.line_wait = Some(LineWaitScope { wait, since_ms: self.clock.monotonic_ms() });
+        }
+        opens
+    }
+
+    pub(super) fn close_line_wait(&mut self, opened: bool) {
+        if opened {
+            self.line_wait = None;
+        }
+    }
+
+    pub(super) fn renew_line_wait(&mut self, now_ms: u64) {
+        if let Some(scope) = self.line_wait.as_mut().filter(|scope| scope.wait == LineWait::SinceTheLastFrame) {
+            scope.since_ms = now_ms;
+        }
     }
 
     fn stop_before_frame(&self) -> Result<(), FrameError> {

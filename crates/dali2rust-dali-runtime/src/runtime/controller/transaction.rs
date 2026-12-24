@@ -91,9 +91,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
                 ..TransactionState::default()
             };
         }
+        let opened = self.open_line_wait(LineWait::SinceTheLastFrame);
         self.tx.depth = self.tx.depth.saturating_add(1);
         let result = run(self);
         self.tx.depth = self.tx.depth.saturating_sub(1);
+        self.close_line_wait(opened);
         if self.tx.depth == 0 {
             self.close_outermost();
         }

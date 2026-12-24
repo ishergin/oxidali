@@ -112,7 +112,11 @@ controller adds no delay of its own.
 
 A frame that never reached the line is no collision and no failed attempt: it waits for the
 line, bounded, while its unit has not started (09). Counting it as an attempt loses an
-operator's command behind any foreign transaction longer than the attempts.
+operator's command behind any foreign transaction longer than the attempts. The bound is
+the command's, not the attempt's (`LineWait`): an operator's command has one deadline
+below the HTTP confirmation timeout for its frames, units and repeats together, because a
+client that was told `504` must not see the lamp change later. A job of many frames has the
+deadline anew after each frame it got out.
 
 ### D8 — The unit is retried, not the frame
 
