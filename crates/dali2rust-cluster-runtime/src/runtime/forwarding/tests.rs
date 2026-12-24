@@ -319,7 +319,14 @@ fn a_foreign_broadcast_and_a_foreign_scene_recall_go_where_their_parts_send() {
 
 #[test]
 fn an_observation_that_names_no_verb_is_no_trigger() {
-    for kind in [ObservedKind::UnknownObserved, ObservedKind::SceneWriteObserved, ObservedKind::SceneRemovalObserved] {
+    let nameless = [
+        ObservedKind::UnknownObserved,
+        ObservedKind::SceneWriteObserved,
+        ObservedKind::SceneRemovalObserved,
+        ObservedKind::GroupAddObserved,
+        ObservedKind::GroupRemovalObserved,
+    ];
+    for kind in nameless {
         assert_eq!(decide(&observed(kind, DaliTargetScope::Group).into(), &foreign_on(), &linked(true)), None, "{kind:?}");
     }
     assert_eq!(decide(&observed(ObservedKind::TargetStateObserved, DaliTargetScope::Group).into(), &foreign_on(), &linked(true)), None);
