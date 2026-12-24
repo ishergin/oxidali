@@ -26,6 +26,7 @@ struct Params {
     std::string mode;
     double vin, load, duration, dt, inductance, cout, cbulk, ccer, cff, cboot;
     double pfm_peak, loss_scale, f, hysteresis, esr, soft_fixed, iset, bus, vstart, step_load;
+    double r47 = 100.;
 };
 
 struct State {
@@ -80,7 +81,7 @@ double output_load(const Params& p, const State& s) {
 
 double charging(const Params& p, const State& s, double v) {
     double line = traffic(p) && traffic_low(s) ? .4 : p.bus;
-    double loss = 3. + 100. * p.iset;
+    double loss = 3. + p.r47 * p.iset;
     return p.iset * sat((line - v - loss) / .30);
 }
 

@@ -23,12 +23,12 @@ def duration(t, mask):
     return max(t[end] - t[start], default=0.) * 1e6
 
 
-def tx(case):
+def tx(case, variant="H100"):
     rf, temp, hi, *opts = case
     ns = opts[0] if opts else 50
     params = run.BASE | dict(rf=rf, vcb0=min(9.5, hi - 1.5), vst0=min(13, hi - 4))
     src = run.bus(hi, "100n") + run.drv([80e-6, 497e-6]) + run.OPTS + f".temp {temp}\n"
-    data = devices.traces(pr.modify(devices.BOARD, "H100"), params, src,
+    data = devices.traces(pr.modify(devices.BOARD, variant), params, src,
                           ["v(vbus)", "i(vif)"], 620e-6, ns * 1e-9)
     t = data["time"]
     i = data["i(vif)"]

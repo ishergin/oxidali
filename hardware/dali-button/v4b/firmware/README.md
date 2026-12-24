@@ -334,14 +334,14 @@ separate bench measurements.
 
 The [cold-start feedback experiment](../sim/README.md) runs the link layer against the supply, button, ADC and transceiver in both directions. The [interactive trace](../sim/scope.html) includes a 9.5 V recharge case. The harness [loopback.rs](host/loopback.rs) is host-only and sends a scripted short press, `0x008002`, instead of the button core's events.
 
-The earlier standalone ngspice replay imports the hardware deck with R2 at 120 Ω and R28 at
-1 Ω. Its 20 cases include 64 receive phases. All 48 nominal and 12 µs
-noise trials received their 16- or 24-bit word. All 16 trials with 64 µs
+The standalone ngspice replay imports the fitted H100 deck with R47 and D10, R2 at 120 Ω and R28 at
+1 Ω. Its 28 cases include 96 receive phases. All 72 nominal and 12 µs
+noise trials received their 16-, 24- or 32-bit word. All 24 trials with 64 µs
 of dominant interference rejected the frame. Independent simultaneous
 16- and 24-bit traffic at 16 V and at 10 V with reversed polarity preserves
-the peer and delivers the retried local event. The approximately 193 µs malformed
+the peer and delivers the retried local event. The approximately 188 µs malformed
 interval produced a 1.296 ms PA1 break. The measured idle on PA0 before
-retry was about 4.334 ms when the peer released and 16.924 ms when it
+retry was about 4.502 ms when the peer released and 17.276 ms when it
 held the bus. These replay figures use the production state machine behind
 sampled SPICE feedback. The model simplifies PA0, the powered translator,
 and lumped line loading. [CSV results](spice-replay.csv), [waveforms](spice-replay.svg).
@@ -443,7 +443,7 @@ minimum bus voltage, with sustained foreign traffic and repeated local
 events. Confirm startup, LSE loss, ADC thresholds, timer jitter and gate
 headroom on the populated board. Compare physical single and double
 half widths across cable/voltage corners with independent instruments. The
-[additional 1 µs replay](spice-fine.csv) passed the same 20 scenarios
+[additional 1 µs replay](spice-fine.csv) passed the same 28 scenarios
 with one receive phase. The default replay samples every 8 µs with
 four receive phases.
 

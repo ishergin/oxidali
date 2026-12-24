@@ -83,25 +83,29 @@ EXTRA_FAULTS = {
 }
 
 
-def fault_board(name):
-    board = fs.diode_sensors(BOARD)
+def charge_path(r47=100):
+    return swap(BOARD, "Ru rect uin 100\n", f"Ru rect uin {r47}\n")
+
+
+def fault_board(name, r47=100):
+    board = fs.diode_sensors(charge_path(100 if name == "r47_short" else r47))
     for old, new in (FAULTS | EXTRA_FAULTS)[name]:
         board = swap(board, old, new)
     return board
 
 
-def recovery_deck(case, seconds, step):
+def recovery_deck(case, seconds, step, *, r47=100):
     trial = mains.Trial(f"adj_{run.R2}r", case.warm, case.voltage, case.phase,
                         seconds, case.bus, step=step, load=".60m")
     original = mains.netlist(trial)
     raw = fs.restore_model(devices.BOARD, case.warm)
-    h100 = fs.restore_model(BOARD, case.warm)
+    h100 = fs.restore_model(charge_path(r47), case.warm)
     deck = swap(original, raw, h100)
     deck = swap(deck, "abs(v(rect,chg))", "abs(v(uin,chg))")
     deck = swap(deck, "vmov=430", f"vmov={case.mov}")
     end = seconds + .005
     params = {"u1_reverse": "-v(uin,chg)", "d10_w": "abs(i(Vl)*v(uin,chg))",
-              "r47_w": "v(rect,uin)^2/100", "d2_rev": "v(store,chg)",
+              "r47_w": f"v(rect,uin)^2/{r47}", "d2_rev": "v(store,chg)",
               "rect_pk": "v(rect)", "ninp_pk": "v(ninp)", "ninp_min": "-v(ninp)"}
     add = f".temp {case.temp}\n"
     for key, expression in params.items():
@@ -182,8 +186,8 @@ def execute_recovery(path, progress, timeout, stream_raw):
     result.stderr = progress.read_text()
     return result
 
-def recovery(case, seconds, step, progress=None, timeout=7200, stream_raw=False):
-    deck, trial = recovery_deck(case, seconds, step)
+def recovery(case, seconds, step, progress=None, timeout=7200, stream_raw=False, *, r47=100):
+    deck, trial = recovery_deck(case, seconds, step, r47=r47)
     with TemporaryDirectory(prefix="hvcheck-") as tmp:
         path = Path(tmp) / "line.cir"
         path.write_text(deck)
@@ -257,8 +261,8 @@ def fault_vectors(case):
     return probes
 
 
-def fault_wave(case):
-    net = fault_board(case.fault)
+def fault_wave(case, r47=100):
+    net = fault_board(case.fault, r47)
     if case.source == "prebias-inert":
         net = fs.disable_q1(net)
     params = run.BASE | devices.WORST | dict(vcb0=9.5 * case.warm, vst0=13 * case.warm, vg0=0, bfq=100)
@@ -293,8 +297,8 @@ def fault_metrics(case, data):
                 ninp_min=min(data["v(ninp)"]), ninp_max=max(data["v(ninp)"]))
 
 
-def fault(case):
-    data = fault_wave(case)
+def fault(case, r47=100):
+    data = fault_wave(case, r47)
     channel = data.get("i(v.xq2.vch)")
     q2 = dict(q2_channel_a="", q2_channel_w="", q2_channel_mj="", q2_soa_1us="",
               q2_soa_10us="", q2_soa_100us="")
@@ -327,8 +331,8 @@ def receiver_cases():
         yield Fault(name, 1, source="prebias", volts=4000, ohms=42, stop_us=220, step_ns=10)
 
 
-def receiver_clamp(case):
-    net = fault_board(case.fault) + "Vclamp 0 u7cl 0\nBclamp u7cl ninp I=max(0,(-.3-v(ninp))/1)\n"
+def receiver_clamp(case, r47=100):
+    net = fault_board(case.fault, r47) + "Vclamp 0 u7cl 0\nBclamp u7cl ninp I=max(0,(-.3-v(ninp))/1)\n"
     params = run.BASE | devices.WORST | dict(vcb0=0, vst0=0, vg0=0, bfq=100)
     source = fault_source(case) + run.OPTS + f".temp {case.temp}\n"
     data = devices.traces(net, params, source, ["v(ninp)", "v(n)", "i(vclamp)"],
@@ -340,8 +344,8 @@ def receiver_clamp(case):
                 vin_n_min_v=min(data["v(n)"]), vin_n_max_v=max(data["v(n)"]))
 
 
-def thermal_fault(case):
-    data = fault_wave(case)
+def thermal_fault(case, r47=100):
+    data = fault_wave(case, r47)
     p = np.maximum(0, -data["v(src)"] * data["i(v.xq2.vch)"])
     rise = pr.thermal(data["time"], p)
     return dict(fault=case.fault, stop_us=case.stop_us, temp_c=case.temp,
@@ -358,6 +362,11 @@ def pulse_cases():
         yield pr.Stress("H100", "combo", temp, sign * 4000, 42, "active", step_ns=5)
     for step in (10, 5, 2):
         yield pr.Stress("H100", "combo", HOT, 1000, 2, step_ns=step)
+
+
+def surge_cases(source):
+    for name, sign in product(("intact", "d10_open", "r47_short", "d1_open", "rv1_open", "r28_short"), (1, -1)):
+        yield Fault(name, sign, source, 1000, 2, stop_us=220, step_ns=5)
 
 
 def main():
@@ -386,9 +395,7 @@ def main():
         pr.report(fault, extra_cases(), args.jobs)
     elif args.mode.startswith("fault-surge"):
         source = "prebias-inert" if args.mode.endswith("inert") else "prebias"
-        pr.report(fault, (Fault(name, sign, source, 1000, 2, stop_us=220, step_ns=5)
-                          for name, sign in product(("intact", "d10_open", "r47_short", "d1_open",
-                                                    "rv1_open", "r28_short"), (1, -1))), args.jobs)
+        pr.report(fault, surge_cases(source), args.jobs)
     elif args.mode == "thermal":
         pr.report(thermal_fault, (Fault(name, 1, stop_us=10000, step_ns=1000)
                                    for name in ("intact", "d5_open", "q4_open", "q5_open")), args.jobs)

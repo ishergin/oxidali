@@ -10,6 +10,11 @@ sys.path.insert(0, str(FIRMWARE))
 
 
 class CurrentBoard(unittest.TestCase):
+    def test_firmware_replay_uses_the_fitted_input_circuit(self):
+        import spice_replay as replay
+        net = replay.deck([], [], 1000, False, False)
+        self.assertIn(f'.include "{run.HERE / "board_h100.inc"}"', net)
+
     def test_h100_input_probe_precedes_series_resistor(self):
         deck = (run.HERE / "board_h100.inc").read_text()
         actual = inrush_screen.protection_model(deck, inrush_screen.PROFILES["upper"])
@@ -28,6 +33,19 @@ class CurrentBoard(unittest.TestCase):
 
 
 class FrameSchedule(unittest.TestCase):
+    def test_update_capabilities_use_a_full_forward32_before_the_answer(self):
+        from h100_traffic import HALF_US, packets, schedule
+        pair = packets("query32", 1)
+        self.assertEqual([(f.bits, f.word) for f in pair], [(32, 0x0ffb0500), (8, 1)])
+        query, answer = schedule(pair)
+        self.assertAlmostEqual(query[1], 66 * HALF_US)
+        self.assertAlmostEqual(answer[0] - query[1], 5500)
+
+    def test_unknown_profile_cannot_fall_back_to_minimum_traffic(self):
+        from h100_traffic import packets
+        with self.assertRaises(ValueError):
+            packets("query23", 1)
+
     def test_settling_is_measured_from_last_rise(self):
         from h100_traffic import edges
         for word, halfbits in ((0xabcdef, 49), (0xabcdee, 50)):

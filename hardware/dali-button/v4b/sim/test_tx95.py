@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import unittest
 
 import tx95
@@ -47,6 +49,17 @@ class Rearm(unittest.TestCase):
         self.assertEqual(rearm(points,129000),48000)
         self.assertIsNone(rearm(points[:-1],129000))
         self.assertEqual(rearm(points[:1],129000),0)
+
+class CoupledRecords(unittest.TestCase):
+    def test_the_quoted_margins_come_from_one_named_image(self):
+        folder = Path(__file__).with_name("c315")
+        text = (folder/"README.md").read_text()
+        result, normal, low = (json.loads((folder/"arm"/f"{name}.json").read_text()) for name in ("result","normal","low"))
+        self.assertEqual(len({r["image_sha256"] for r in (result,normal,low)}),1)
+        self.assertEqual({(r["edges"],r["tx_hex"]) for r in (result,normal,low)},{(44,"828002")})
+        self.assertIn(f"margin was {result['margin_us']:.2f} µs",text)
+        self.assertIn(f"margins were {normal['margin_us']:.2f} and {low['margin_us']:.2f} µs",text)
+        self.assertIn(f"{result['rearm_us_from_last_edge']/1000:.2f} ms after the last edge",text)
 
 class ExtraLoad(unittest.TestCase):
     def test_additional_capacitor_leakage_is_opt_in(self):
