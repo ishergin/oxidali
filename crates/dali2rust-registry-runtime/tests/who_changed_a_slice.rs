@@ -126,6 +126,8 @@ fn a_saved_change_leaves_no_mark_for_the_next_write() {
 
 const REPLACEMENT: u8 = 9;
 
+type Happens = fn() -> BusEventPayload;
+
 fn bound_and_saved(label: &str) -> (RegistryTestStack, Arc<FailingSliceWrite>) {
     let (stack, flash) = stack_that_saves_until_told(label);
     find_the_lamp(&stack);
@@ -168,7 +170,7 @@ fn replaces() -> BusEventPayload {
 
 #[test]
 fn a_lamp_evicted_moved_or_replaced_is_a_change_of_everything_that_named_it() {
-    let table: [(fn() -> BusEventPayload, SliceKey, u8); 5] = [
+    let table: [(Happens, SliceKey, u8); 5] = [
         (evicts, DEVICES, DISCOVERY_EVICT_MISS_THRESHOLD),
         (evicts, LAMPS, DISCOVERY_EVICT_MISS_THRESHOLD),
         (moves, DEVICES, 1),

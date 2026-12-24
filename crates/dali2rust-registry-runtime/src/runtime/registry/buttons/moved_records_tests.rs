@@ -93,12 +93,26 @@ fn a_replacement_a_scan_calls_off_is_a_change() {
 #[test]
 fn keys_listed_anew_for_another_port_mode_are_a_change_and_the_same_mode_is_none() {
     let store = a_button_with_an_action();
+    store.write_inner().redundancy_settings.standby_role = true;
+    store.follow_the_lead();
     let before = store.input_device_button(OLD.0, OLD.1).expect("a button");
     assert!(!store.relist_button(OLD, &before, Relisted::ByTheScan));
     assert_eq!(changed(&store), []);
+    assert_eq!(changed(&with_its_keys_listed_anew(store)), OF_A_BUTTON);
+}
+
+fn with_its_keys_listed_anew(store: RegistryStore) -> RegistryStore {
+    let before = store.input_device_button(OLD.0, OLD.1).expect("a button");
     store.apply_button_read(OLD, Some(ButtonReadout { port_mode: Some(ButtonPortMode::FourKeys), ..button(8) }));
-    assert!(store.relist_button(OLD, &before, Relisted::ByTheScan));
-    assert_eq!(changed(&store), OF_A_BUTTON);
+    assert!(store.relist_button(OLD, &before, Relisted::BySettings));
+    store
+}
+
+#[test]
+fn a_primary_that_only_read_another_port_mode_does_not_overrule_the_standby() {
+    let store = with_its_keys_listed_anew(a_button_with_an_action());
+    assert_eq!(store.key_actions().len(), 0);
+    assert_eq!(changed(&store), []);
 }
 
 struct PowerCut<'a> {
