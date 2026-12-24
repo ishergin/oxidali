@@ -3,10 +3,10 @@ use dali2rust_contracts::bus::{
     build_confirmation_envelope, build_confirmation_envelope_with_product_error,
 };
 use dali2rust_contracts::msg::{DeliveryStatus, ErrorCode};
-use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_contracts::{awaits_a_confirmation, SOURCE_ID_UNSPECIFIED};
 
 pub(super) fn publish_correlation_ok(publisher: &BusPublisher, correlation_id: u64) {
-    if correlation_id == CORRELATION_NONE {
+    if !awaits_a_confirmation(correlation_id) {
         return;
     }
     let bf = BusFrame::confirmation(build_confirmation_envelope(
@@ -24,7 +24,7 @@ pub(super) fn publish_correlation_failed(
     code: ErrorCode,
     message: &str,
 ) {
-    if correlation_id == CORRELATION_NONE {
+    if !awaits_a_confirmation(correlation_id) {
         return;
     }
     let bf = BusFrame::confirmation(build_confirmation_envelope_with_product_error(

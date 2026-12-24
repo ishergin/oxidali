@@ -152,7 +152,7 @@ fn a_dry_run_between_the_steps_changes_none_of_them() {
     }
 }
 
-fn echo(effect: &Effect) -> Option<EngineInput<'static>> {
+fn echo(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
     Some(match effect {
         Effect::Light { target: LightTarget::Lamp(lamp), .. } => lamp_turned(lamp.id, true),
         Effect::Light { target: LightTarget::Broadcast { .. }, .. } => lamp_turned(0, false),
@@ -160,7 +160,7 @@ fn echo(effect: &Effect) -> Option<EngineInput<'static>> {
         Effect::SceneRecall { scene, .. } | Effect::SceneApply { scene, .. } => scene_recalled(*scene),
         Effect::HclHold { target } => EngineInput::HclOverride { started: true, target: *target },
         Effect::MqttPublish { .. } => EngineInput::MqttMessage { topic: "t", payload: b"1", truncated: false },
-        Effect::ClusterScene { .. } => scene_told(),
+        Effect::ClusterScene { .. } => scene_told(depth),
         Effect::ClusterLight { target: ClusterTarget::Lamp(_), .. } => EngineInput::ClusterLampChanged {
             node: FAR,
             adapter_id: 0,
@@ -177,12 +177,12 @@ fn echo(effect: &Effect) -> Option<EngineInput<'static>> {
     })
 }
 
-fn scene_told() -> EngineInput<'static> {
+fn scene_told(depth: u8) -> EngineInput<'static> {
     EngineInput::ClusterCommandSeen {
         node: 1,
         outgoing: true,
         source: ClusterSourceClass::Rules,
-        depth: 0,
+        depth,
         target: ClusterHintTarget::Scene { scene: SCENE, channel: None },
     }
 }
@@ -192,7 +192,7 @@ fn answers(play: &mut Play, out: &[ActivationOutcome], at: &WorldSnapshot) -> Ve
     for outcome in out {
         assert!(outcome.depth <= MAX_CHAIN_DEPTH + 1, "{outcome:?}");
         assert!(outcome.depth <= MAX_CHAIN_DEPTH || outcome.effects.is_empty(), "{outcome:?}");
-        for caused in outcome.effects.iter().filter_map(echo) {
+        for caused in outcome.effects.iter().filter_map(|effect| echo(effect, outcome.depth as u8)) {
             next.extend(play.engine.handle(caused, at));
         }
     }

@@ -141,12 +141,13 @@ impl FunnelState {
     pub(crate) fn map<'a>(
         &mut self,
         payload: &'a BusEventPayload,
+        correlation_id: u64,
         world: &dyn RulesWorldPort,
     ) -> Vec<EngineInput<'a>> {
         match payload {
             BusEventPayload::DaliInputEventObservedEvent(ev) => self.input_event(ev, world),
             BusEventPayload::RuntimeStateChangedEvent(ev) => {
-                let mut inputs = self.lamp_event(ev);
+                let mut inputs = self.lamp_event(ev, ChangeOrigin::of(ev.commit_source, correlation_id));
                 let mover = inputs.first().and_then(Mover::of);
                 inputs.extend(self.group_edges(world, mover));
                 inputs
@@ -155,7 +156,7 @@ impl FunnelState {
                 vec![EngineInput::SceneRecalled {
                     adapter_id: ev.registry_adapter_id,
                     scene_id: ev.scene_id,
-                    origin: ev.source.into(),
+                    origin: ChangeOrigin::of(ev.source, correlation_id),
                 }]
             }
             BusEventPayload::DaliInputManualConfigEvent(ev) => manual_config_inputs(ev),
@@ -211,7 +212,7 @@ impl FunnelState {
             .collect()
     }
 
-    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent) -> Vec<EngineInput<'a>> {
+    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent, origin: ChangeOrigin) -> Vec<EngineInput<'a>> {
         let Some(lamp_id) = ev.virtual_lamp_id else {
             return Vec::new();
         };
@@ -232,7 +233,7 @@ impl FunnelState {
             level,
             was_on,
             previous_level,
-            origin: ev.commit_source.into(),
+            origin,
         }]
     }
 
@@ -345,7 +346,7 @@ mod tests {
             commit_source: RuntimeSource::Api,
             commit_holds_hcl: true,
         };
-        match funnel.lamp_event(&event).as_slice() {
+        match funnel.lamp_event(&event, ChangeOrigin::Unproven).as_slice() {
             [EngineInput::LampChanged { was_on, is_on, .. }] => (*was_on, *is_on),
             other => panic!("{other:?}"),
         }

@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
+use dali2rust_contracts::rule_command_depth;
 use dali2rust_rules_model::ReadScope;
 
 use super::world::HclTargetKey;
@@ -30,6 +31,7 @@ pub enum ChangeOrigin {
     Outside,
     Broker,
     Cluster,
+    Rule { depth: u8 },
     Unproven,
 }
 
@@ -43,6 +45,14 @@ impl From<RuntimeSource> for ChangeOrigin {
                 Self::Unproven
             }
         }
+    }
+}
+
+impl ChangeOrigin {
+    #[must_use]
+    pub fn of(source: RuntimeSource, correlation_id: u64) -> Self {
+        let of_a_rule = (source == RuntimeSource::Rules).then(|| rule_command_depth(correlation_id)).flatten();
+        of_a_rule.map_or_else(|| source.into(), |depth| Self::Rule { depth })
     }
 }
 
@@ -165,8 +175,11 @@ impl EngineInput<'_> {
             Self::LampChanged { origin, .. } | Self::GroupChanged { origin, .. } | Self::SceneRecalled { origin, .. } => {
                 *origin
             }
-            Self::ClusterCommandSeen { source: ClusterSourceClass::Rules, .. } => ChangeOrigin::Unproven,
-            Self::ClusterCommandSeen { .. } => ChangeOrigin::Outside,
+            Self::ClusterCommandSeen { source, depth, .. } => match source {
+                ClusterSourceClass::Rules => ChangeOrigin::Rule { depth: *depth },
+                ClusterSourceClass::HomeAssistant => ChangeOrigin::Broker,
+                _ => ChangeOrigin::Outside,
+            },
             _ => ChangeOrigin::Unproven,
         }
     }

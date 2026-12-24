@@ -390,6 +390,49 @@ fn a_device_level_recall_names_the_device_only_even_when_a_lamp_is_bound_to_it()
 }
 
 #[test]
+fn a_mass_command_of_a_rule_tells_each_lamp_how_deep_it_was() {
+    let echo = dali2rust_contracts::rules_echo_correlation;
+    let told = |command, source| {
+        let h = spawn_harness(FakeReadPort {
+            lamps: vec![bound_lamp(1, 2), bound_lamp(2, 3)],
+            group_rows: vec![group_row(1, 2), group_row(2, 3)],
+            scene_rows: scene_rows(),
+            ..FakeReadPort::default()
+        });
+        let group = DaliTargetStateAppliedEvent { group_id: Some(7), source, ..applied(DaliTargetScope::Group, setpoint(200), true) };
+        let broadcast = DaliTargetStateAppliedEvent { source, ..applied(DaliTargetScope::Broadcast, setpoint(200), true) };
+        publish_event(&h.publisher, command, group);
+        publish_event(&h.publisher, command, broadcast);
+        publish_event(&h.publisher, command, broadcast_recall(source));
+        let mut carried: Vec<u64> = (0..6).map(|_| recv_runtime_update(&h.tap).0).collect();
+        let transition = DaliLevelTransitionAppliedEvent { group_id: Some(7), ..level_recall(DaliTargetScope::Group, source, true) };
+        publish_event(&h.publisher, command, transition);
+        carried.extend((0..2).map(|_| recv_transition(&h.tap).0));
+        carried
+    };
+    let chain = dali2rust_contracts::rules_chain_correlation(3, 77);
+    assert_eq!(told(chain, RuntimeSource::Rules), [echo(3); 8]);
+    assert_eq!(told(41, RuntimeSource::Rules), [echo(0); 8], "a rule run by a request starts its chain");
+    assert_eq!(told(CORRELATION_NONE, RuntimeSource::Rules), [CORRELATION_NONE; 8]);
+    assert_eq!(told(chain, RuntimeSource::Api), [CORRELATION_NONE; 8], "only a rule's own command is its echo");
+}
+
+fn broadcast_recall(source: RuntimeSource) -> DaliSceneRecalledEvent {
+    DaliSceneRecalledEvent {
+        registry_adapter_id: 0,
+        scope: DaliTargetScope::Broadcast,
+        short_address: 0,
+        group_id: 0,
+        scene_id: 3,
+        error: None,
+        recalled_at_mono_ms: PRODUCER_MONO_MS,
+        source,
+        hold_hcl: true,
+        virtual_lamp_id: None,
+    }
+}
+
+#[test]
 fn a_group_level_recall_expands_to_its_members_and_answers_none_of_them() {
     let port = FakeReadPort { group_rows: vec![group_row(1, 2), group_row(2, 3)], ..FakeReadPort::default() };
     let h = spawn_harness(port);

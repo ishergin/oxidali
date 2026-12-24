@@ -51,7 +51,7 @@ fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
     }
 }
 
-pub(super) fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
+fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
     let mut keys = Vec::new();
     match *target {
         ClusterHintTarget::Channel(number) => {
@@ -80,11 +80,13 @@ pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, 
     let Some(target) = hint_of_effect(effect) else {
         return;
     };
-    for key in hint_keys(world, &target) {
+    command(chain, world, &target, depth);
+}
+
+pub(super) fn command(chain: &mut Chain, world: &WorldSnapshot, target: &ClusterHintTarget, depth: u32) {
+    let nodes = holding_nodes(world, target).map(ChainKey::ClusterNode);
+    for key in hint_keys(world, target).into_iter().chain(nodes) {
         chain.link(key, Via::Cluster, depth, world.now_ms);
-    }
-    for node in holding_nodes(world, &target) {
-        chain.link(ChainKey::ClusterNode(node), Via::Cluster, depth, world.now_ms);
     }
 }
 
@@ -93,6 +95,7 @@ fn holding_nodes(world: &WorldSnapshot, target: &ClusterHintTarget) -> impl Iter
         (ClusterHintTarget::Channel(number), Some(port)) => port.part_nodes(ClusterRecordKind::Channel, number),
         (ClusterHintTarget::Scene { scene, .. }, Some(port)) => port.part_nodes(ClusterRecordKind::Scene, scene),
         (ClusterHintTarget::Lamp(lamp), _) => 1u8.checked_shl(u32::from(lamp.node)).unwrap_or(0),
+        (ClusterHintTarget::All, _) => u8::MAX,
         _ => 0,
     };
     let own = world.own_node();
@@ -109,15 +112,11 @@ pub(super) fn seed(chain: &mut Chain, world: &WorldSnapshot, input: &EngineInput
         return;
     };
     let depth = u32::from(*depth).min(MAX_CHAIN_DEPTH + 1);
-    for key in hint_keys(world, target) {
-        chain.link(key, Via::Cluster, depth, world.now_ms);
-    }
     if *outgoing {
-        for held in holding_nodes(world, target) {
-            chain.link(ChainKey::ClusterNode(held), Via::Cluster, depth, world.now_ms);
-        }
-    } else {
-        chain.link(ChainKey::ClusterNode(*node), Via::Cluster, depth, world.now_ms);
+        return command(chain, world, target, depth);
+    }
+    for key in hint_keys(world, target).into_iter().chain([ChainKey::ClusterNode(*node)]) {
+        chain.link(key, Via::Cluster, depth, world.now_ms);
     }
 }
 
@@ -135,7 +134,7 @@ pub(super) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
             keys
         }
         EngineInput::ClusterCommandSeen { node, outgoing, target: ClusterHintTarget::Scene { scene, .. }, .. } => {
-            let mut keys = vec![ChainKey::ClusterScene(*scene)];
+            let mut keys = vec![ChainKey::ClusterScene(*scene), ChainKey::AnyClusterScene];
             own_part_keys(world, ClusterRecordKind::Scene, *scene, &mut keys);
             if !outgoing {
                 keys.push(ChainKey::ClusterNode(*node));

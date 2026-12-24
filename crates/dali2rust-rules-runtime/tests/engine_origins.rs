@@ -1,15 +1,16 @@
 mod support;
 
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
-use dali2rust_rules_runtime::runtime::engine::MAX_CHAIN_DEPTH;
+use dali2rust_rules_runtime::runtime::engine::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS};
 use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, Engine, EngineInput};
 use dali2rust_views::ha::face::FaceTopics;
 use dali2rust_views::ha::topics::HaTopics;
-use support::cluster::{known_cluster, CHANNEL, FAR, SCENE};
+use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, OWN, SCENE};
 use support::{engine, group_turned, is_cut, lamp_turned, made_by, scene_recalled, world};
 
 const ECHO_MS: u64 = 60;
-const TIMES: u32 = 40;
+const TIMES: u32 = MAX_KEY_ROUNDS + 1;
+const ROUNDS: usize = TIMES as usize;
 const PERSON_STRIDES_MS: [u64; 3] = [700, 1_500, 1_990];
 
 fn ran(out: &[ActivationOutcome]) -> usize {
@@ -190,6 +191,172 @@ fn a_person_s_cluster_scene_is_answered_every_time_and_a_rule_s_is_a_link() {
         let rule = eng.handle(told(ClusterSourceClass::Rules, 2), &support::cluster::world(&port, 1_000 + u64::from(TIMES) * 700));
         assert_eq!(rule[0].depth, 3);
     }
+}
+
+const ANSWER_MS: u64 = 200;
+const BLINK: &str = "rule \"dark\" cooldown 0ms { when lamp(1) turns on do lamp(1).off() }";
+
+fn undone(eng: &mut Engine, from: ChangeOrigin, start_ms: u64, stride_ms: u64, times: usize) -> usize {
+    let mut answered = 0;
+    for turn in 0..times {
+        let at = start_ms + turn as u64 * stride_ms;
+        let out = eng.handle(made_by(from, lamp_turned(1, true)), &world(at));
+        assert_eq!(out.len(), 1, "{out:?}");
+        if is_cut(&out) {
+            break;
+        }
+        answered += 1;
+        eng.handle(lamp_turned(1, false), &world(at + ECHO_MS));
+    }
+    answered
+}
+
+#[test]
+fn a_light_another_system_puts_back_each_time_is_left_alone_in_the_end() {
+    for source in [RuntimeSource::Sniffer, RuntimeSource::Mqtt, RuntimeSource::Cluster, RuntimeSource::Api] {
+        let answered = undone(&mut engine(BLINK), source.into(), 1_000, 2 * ANSWER_MS, 1_000);
+        assert_eq!(answered, ROUNDS, "{source:?}");
+    }
+}
+
+#[test]
+fn a_person_who_puts_the_light_back_fifteen_times_loses_nothing() {
+    assert_eq!(undone(&mut engine(BLINK), ChangeOrigin::Outside, 1_000, 400, 15), 15);
+}
+
+#[test]
+fn a_rule_cut_against_another_system_works_again_after_a_pause() {
+    let mut eng = engine(BLINK);
+    let stride = 2 * ANSWER_MS;
+    for start in [1_000, 100_000] {
+        assert_eq!(undone(&mut eng, ChangeOrigin::Outside, start, stride, 1_000), ROUNDS);
+    }
+    let after_the_cut = 100_000 + ROUNDS as u64 * stride + CHAIN_WINDOW_MS;
+    assert_eq!(undone(&mut eng, ChangeOrigin::Outside, after_the_cut, stride, 1), 1, "two seconds after the cut");
+}
+
+#[test]
+fn a_house_that_undoes_a_group_is_left_alone_in_the_end() {
+    let mut eng = engine("rule \"dark\" cooldown 0ms { when group(0) becomes any_on do group(0).off() }");
+    let cut = (0..1_000u64).position(|turn| {
+        let at = 1_000 + turn * 400;
+        let out = eng.handle(person(group_turned(0, true)), &world(at));
+        eng.handle(group_turned(0, false), &world(at + ECHO_MS));
+        is_cut(&out)
+    });
+    assert_eq!(cut, Some(ROUNDS));
+}
+
+#[test]
+fn the_rounds_of_one_lamp_are_not_those_of_the_next() {
+    let rules: String = (0..8)
+        .map(|n| format!("rule \"r{n}\" cooldown 0ms {{ when lamp({n}) turns on do scene({n}).recall() }}\n"))
+        .collect();
+    let mut eng = engine(&rules);
+    for turn in 0..10 {
+        for lamp in 0..8 {
+            let at = 1_000 + turn * 700 + u64::from(lamp) * 40;
+            assert_eq!(ran(&eng.handle(person(lamp_turned(lamp, true)), &world(at))), 1, "lamp {lamp}, turn {turn}");
+        }
+    }
+}
+
+#[test]
+fn a_loop_through_the_cluster_s_topics_and_a_neighbour_s_lamp_is_cut_at_the_depth() {
+    let port = known_cluster();
+    port.with(|c| c.part_nodes = 1 << FAR);
+    let face = FaceTopics::new("homeassistant", "dali", 7);
+    for topic in [face.channel_topic(3, "set"), face.scene_select_topic("set")] {
+        let mut eng = engine(&format!(
+            "rule \"dim\" cooldown 0ms {{ when cluster.lamp(2, 6) turns on do mqtt.publish(\"{topic}\", \"OFF\") }}\n\
+             rule \"lift\" cooldown 0ms {{ when cluster.lamp(2, 6) turns off do mqtt.publish(\"{topic}\", \"ON\") }}"
+        ));
+        assert_eq!(depths_of_a_loop(&mut eng, &port, |lit| far_lamp(LAMP, lit)), (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>(), "{topic}");
+    }
+}
+
+#[test]
+fn a_rule_that_selects_the_cluster_scene_it_hears_is_cut_at_the_depth() {
+    let topic = FaceTopics::new("homeassistant", "dali", 7).scene_select_topic("set");
+    let mut eng = engine(&format!(
+        "rule \"again\" cooldown 0ms {{ when cluster.scene(1) recalled do mqtt.publish(\"{topic}\", \"Scene 1\") }}"
+    ));
+    let selected = |_| EngineInput::ClusterCommandSeen {
+        node: OWN,
+        outgoing: true,
+        source: ClusterSourceClass::HomeAssistant,
+        depth: 0,
+        target: ClusterHintTarget::Scene { scene: SCENE, channel: None },
+    };
+    assert_eq!(depths_of_a_loop(&mut eng, &known_cluster(), selected), (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>());
+}
+
+#[test]
+fn siblings_of_one_cause_run_at_its_depth_and_one() {
+    let answers = |n: u8| if n % 2 == 0 { format!("scene({n}).recall()") } else { format!("group({n}).on()") };
+    let rules: String =
+        (0..8).map(|n| format!("rule \"r{n}\" cooldown 0ms {{ when lamp({n}) turns on do {} }}\n", answers(n))).collect();
+    for depth in 0..u8::try_from(MAX_CHAIN_DEPTH).expect("a small depth") {
+        let mut eng = engine(&rules);
+        for lamp in 0..8 {
+            let caused = made_by(ChangeOrigin::Rule { depth }, lamp_turned(lamp, true));
+            let out = eng.handle(caused, &world(1_000 + u64::from(lamp) * 15));
+            let depths: Vec<u32> = out.iter().map(|outcome| outcome.depth).collect();
+            assert_eq!((ran(&out), depths), (1, vec![u32::from(depth) + 1]), "lamp {lamp}");
+        }
+    }
+}
+
+#[test]
+fn a_ring_of_wide_effects_is_cut_at_the_depth_however_slow_it_is() {
+    for echo_ms in [ECHO_MS, 2 * CHAIN_WINDOW_MS] {
+        let mut eng = flip("broadcast.off()", "broadcast.on()");
+        let mut origin = ChangeOrigin::Outside;
+        for turn in 0..=MAX_CHAIN_DEPTH + 1 {
+            let lit = turn.is_multiple_of(2);
+            let out = eng.handle(made_by(origin, lamp_turned(1, lit)), &world(1_000 + u64::from(turn) * echo_ms));
+            let [outcome] = out.as_slice() else { panic!("{out:?}") };
+            assert_eq!((outcome.depth, is_cut(&out)), (turn, turn > MAX_CHAIN_DEPTH), "every {echo_ms} ms");
+            origin = ChangeOrigin::Rule { depth: outcome.depth as u8 };
+        }
+    }
+}
+
+#[test]
+fn a_chain_that_branches_starts_from_one_lamp_only_so_often_in_a_window() {
+    let mut eng = engine("rule \"dim\" cooldown 0ms { when lamp(1) turns on when lamp(2) turns on do scene(1).recall() scene(2).recall() }");
+    let mut flips = |lamp: u16, start: u64| {
+        let flip = |turn: u64| made_by(ChangeOrigin::Rule { depth: 2 }, lamp_turned(lamp, turn.is_multiple_of(2)));
+        (0..200).map(|turn| ran(&eng.handle(flip(turn), &world(start + turn * 5)))).sum::<usize>()
+    };
+    let most = MAX_KEY_ROUNDS as usize;
+    assert_eq!([flips(1, 1_000), flips(2, 1_000), flips(1, 1_001 + CHAIN_WINDOW_MS)], [most; 3]);
+}
+
+fn far_lamp(lamp: u8, lit: bool) -> EngineInput<'static> {
+    let (level, previous_level) = (None, None);
+    EngineInput::ClusterLampChanged { node: FAR, adapter_id: 0, lamp, is_on: lit, level, was_on: !lit, previous_level }
+}
+
+#[test]
+fn what_one_message_told_at_once_is_not_the_answer_to_its_own_rules() {
+    let port = known_cluster();
+    port.with(|c| c.part_nodes = 1 << FAR);
+    let rules: String = (0..8)
+        .map(|n| format!("rule \"r{n}\" cooldown 0ms {{ when cluster.lamp({FAR}, {n}) turns on do cluster.channel(3).on() }}\n"))
+        .collect();
+    let mut eng = engine(&rules);
+    let mut told_at_once = |at: u64| -> Vec<(u32, usize)> {
+        eng.open_batch();
+        let at = support::cluster::world(&port, at);
+        let told = (0..8).map(|lamp| eng.handle(far_lamp(lamp, true), &at)).map(|out| (out[0].depth, ran(&out))).collect();
+        eng.close_batch();
+        told
+    };
+    for depth in 0..=MAX_CHAIN_DEPTH {
+        assert_eq!(told_at_once(1_000 + u64::from(depth) * 100), [(depth, 1); 8]);
+    }
+    assert_eq!(told_at_once(1_900), [(MAX_CHAIN_DEPTH + 1, 0); 8], "the next message is");
 }
 
 #[test]

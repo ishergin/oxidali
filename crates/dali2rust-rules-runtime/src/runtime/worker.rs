@@ -243,10 +243,8 @@ impl RulesWorker {
                 if names_may_have_moved(&ev.payload) {
                     self.names_dirty = true;
                 }
-                let inputs = self.funnel.map(&ev.payload, self.world.as_ref());
-                for input in inputs {
-                    self.feed(input, None);
-                }
+                let inputs = self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref());
+                self.feed_batch(inputs);
                 if moves_cluster_state(&ev.payload) {
                     self.feed_cluster_edges();
                 }
@@ -262,9 +260,7 @@ impl RulesWorker {
         self.reload_engine_if_moved();
         self.reload_keys_on_a_tick();
         let edges = self.funnel.tick_edges(self.world.as_ref());
-        for input in edges {
-            self.feed(input, None);
-        }
+        self.feed_batch(edges);
         self.feed_cluster_edges();
         let now = self.world.now_ms();
         self.pending.expire(now);

@@ -15,18 +15,22 @@ use crate::runtime::rule_runtime::{classify, Firing};
 impl RulesWorker {
     pub(super) fn take_state_baselines(&mut self) {
         let edges = self.funnel.group_edges(self.world.as_ref(), None);
-        for input in edges {
+        self.feed_batch(edges);
+        self.feed_cluster_edges();
+    }
+
+    pub(super) fn feed_batch(&mut self, inputs: Vec<EngineInput<'_>>) {
+        self.engine.open_batch();
+        for input in inputs {
             self.feed(input, None);
         }
-        self.feed_cluster_edges();
+        self.engine.close_batch();
     }
 
     pub(super) fn feed_cluster_edges(&mut self) {
         let port = self.cluster.clone();
         let edges = self.funnel.cluster_edges(port.as_ref().map(|reader| &*reader.0));
-        for input in edges {
-            self.feed(input, None);
-        }
+        self.feed_batch(edges);
     }
 
     pub(super) fn drain_confirmations(&mut self) {

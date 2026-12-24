@@ -25,7 +25,7 @@ use dali2rust_rules_model::{is_reserved_name, stat_names, var_names, InputRef, R
 
 use activate::{activate, wake};
 use cause::{Cause, EventCtx, Mode};
-pub use chain::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH};
+pub use chain::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS};
 use counters::{bump, EngineCounters, EngineGauges};
 pub use counters::EngineCountersSnapshot;
 use exec::{note_outcome, switch_rule, ExecEnv};
@@ -117,6 +117,14 @@ impl Engine {
             dispatch(&mut ExecEnv { world, book, vol, counters }, &input, &mut out);
         }
         out
+    }
+
+    pub fn open_batch(&mut self) {
+        self.vol.chain.open_batch();
+    }
+
+    pub fn close_batch(&mut self) {
+        self.vol.chain.close_batch();
     }
 
     #[inline(never)]

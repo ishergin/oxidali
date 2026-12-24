@@ -16,7 +16,7 @@ use dali2rust_contracts::msg::{
     RegistryLevelTransitionCommand, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
-use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_contracts::{rule_command_depth, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
     capability_accepts_color_mode, CapabilityFlagsView, ProjectorReadPort,
 };
@@ -220,7 +220,7 @@ dali2rust_contracts::dispatch_bus_events! {
     DaliTargetStateAppliedEvent(body) =>
         handle_target_state_applied(publisher, bus_id, read_port, counters, corr, body),
     DaliSceneRecalledEvent(body) =>
-        handle_scene_recalled(publisher, bus_id, read_port, counters, body),
+        handle_scene_recalled(publisher, bus_id, read_port, counters, corr, body),
     DaliLevelTransitionAppliedEvent(body) =>
         handle_level_transition_applied(publisher, bus_id, read_port, counters, corr, body),
     DaliObservedFrameEvent(body) =>
@@ -441,6 +441,11 @@ fn product_last_dapc(dapc: bool, mass: bool) -> Option<LastDapcSource> {
     }
 }
 
+fn mass_correlation(source: RuntimeSource, command: u64) -> u64 {
+    let of_a_rule = (source == RuntimeSource::Rules).then(|| rule_command_depth(command)).flatten();
+    of_a_rule.map_or(CORRELATION_NONE, rules_echo_correlation)
+}
+
 fn handle_target_state_applied(
     publisher: &BusPublisher,
     bus_id: BusId,
@@ -462,6 +467,7 @@ fn handle_target_state_applied(
                 unknown_color_family: ColorFamily::None,
                 source: body.source,
                 hold_hcl: body.hold_hcl,
+                correlation_id: mass_correlation(body.source, corr),
                 last_dapc_source: product_last_dapc(body.dapc_applied, true),
                 last_seen_ms: now,
                 observed_at_mono_ms: Some(body.applied_at_mono_ms),
@@ -477,6 +483,7 @@ fn handle_target_state_applied(
                 unknown_color_family: ColorFamily::None,
                 source: body.source,
                 hold_hcl: body.hold_hcl,
+                correlation_id: mass_correlation(body.source, corr),
                 last_dapc_source: product_last_dapc(body.dapc_applied, true),
                 last_seen_ms: now,
                 observed_at_mono_ms: Some(body.applied_at_mono_ms),
@@ -522,6 +529,7 @@ struct GroupExpansion<'a> {
     unknown_color_family: ColorFamily,
     source: RuntimeSource,
     hold_hcl: bool,
+    correlation_id: u64,
     last_dapc_source: Option<LastDapcSource>,
     last_seen_ms: u64,
     observed_at_mono_ms: Option<u32>,
@@ -565,7 +573,7 @@ fn expand_group(
                 last_dapc_source: exp.last_dapc_source,
                 source: exp.source,
                 hold_hcl: exp.hold_hcl,
-                correlation_id: CORRELATION_NONE,
+                correlation_id: exp.correlation_id,
                 observed_at_mono_ms: exp.observed_at_mono_ms,
             },
         );
@@ -579,6 +587,7 @@ struct BroadcastExpansion<'a> {
     unknown_color_family: ColorFamily,
     source: RuntimeSource,
     hold_hcl: bool,
+    correlation_id: u64,
     last_dapc_source: Option<LastDapcSource>,
     last_seen_ms: u64,
     observed_at_mono_ms: Option<u32>,
@@ -615,7 +624,7 @@ fn expand_broadcast(
                 last_dapc_source: exp.last_dapc_source,
                 source: exp.source,
                 hold_hcl: exp.hold_hcl,
-                correlation_id: CORRELATION_NONE,
+                correlation_id: exp.correlation_id,
                 observed_at_mono_ms: exp.observed_at_mono_ms,
             },
         );
@@ -630,6 +639,7 @@ struct SceneRecallExpansion {
     short_address: Option<u8>,
     source: RuntimeSource,
     hold_hcl: bool,
+    correlation_id: u64,
     last_seen_ms: u64,
     observed_at_mono_ms: Option<u32>,
 }
@@ -693,7 +703,7 @@ fn publish_scene_row(
             last_dapc_source: Some(LastDapcSource::Scene),
             source: exp.source,
             hold_hcl: exp.hold_hcl,
-            correlation_id: CORRELATION_NONE,
+            correlation_id: exp.correlation_id,
             observed_at_mono_ms: exp.observed_at_mono_ms,
         },
     );
@@ -752,6 +762,7 @@ fn handle_scene_recalled(
     bus_id: BusId,
     read_port: &dyn ProjectorReadPort,
     counters: &Arc<ProjectorCounters>,
+    corr: u64,
     body: &DaliSceneRecalledEvent,
 ) {
     if body.error.is_some() {
@@ -773,6 +784,7 @@ fn handle_scene_recalled(
             short_address,
             source: body.source,
             hold_hcl: body.hold_hcl,
+            correlation_id: mass_correlation(body.source, corr),
             last_seen_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
             observed_at_mono_ms: Some(body.recalled_at_mono_ms),
         },
@@ -926,7 +938,7 @@ fn handle_level_transition_applied(
         source: body.source,
         observed_at_mono_ms: body.applied_at_mono_ms,
         hold_hcl: body.hold_hcl,
-        correlation_id: if body.scope.names_one_lamp() { corr } else { CORRELATION_NONE },
+        correlation_id: if body.scope.names_one_lamp() { corr } else { mass_correlation(body.source, corr) },
     });
 }
 
@@ -1014,6 +1026,7 @@ fn observed_mass_fact(
             unknown_color_family: body.unknown_color_family,
             source: RuntimeSource::Sniffer,
             hold_hcl: true,
+            correlation_id: CORRELATION_NONE,
             last_dapc_source,
             last_seen_ms: body.observed_at_ms,
             observed_at_mono_ms: Some(body.observed_at_mono_ms),
@@ -1025,6 +1038,7 @@ fn observed_mass_fact(
             unknown_color_family: body.unknown_color_family,
             source: RuntimeSource::Sniffer,
             hold_hcl: true,
+            correlation_id: CORRELATION_NONE,
             last_dapc_source,
             last_seen_ms: body.observed_at_ms,
             observed_at_mono_ms: Some(body.observed_at_mono_ms),

@@ -8,6 +8,7 @@ use super::world::{HclTargetKey, WorldSnapshot};
 
 pub const MAX_CHAIN_DEPTH: u32 = 4;
 pub const CHAIN_WINDOW_MS: u64 = 2_000;
+pub const MAX_KEY_ROUNDS: u32 = 20;
 
 const SCENE_ADAPTER: u8 = 0;
 const UNTARGETED_SCENE: LightTarget = LightTarget::Broadcast { adapter_id: SCENE_ADAPTER };
@@ -24,6 +25,7 @@ pub(crate) enum ChainKey {
     ClusterLamp(u8, u8, u8),
     ClusterChannel(u8),
     ClusterScene(u8),
+    AnyClusterScene,
     ClusterNode(u8),
 }
 
@@ -37,7 +39,7 @@ pub(crate) enum Via {
 impl Via {
     const fn reaches(self, origin: ChangeOrigin) -> bool {
         match origin {
-            ChangeOrigin::Outside => false,
+            ChangeOrigin::Outside | ChangeOrigin::Rule { .. } => false,
             ChangeOrigin::Broker => matches!(self, Self::Broker),
             ChangeOrigin::Cluster => matches!(self, Self::Cluster),
             ChangeOrigin::Unproven => true,
@@ -51,20 +53,44 @@ struct Link {
     via: Via,
     depth: u32,
     at_ms: u64,
+    batch: Option<u32>,
+}
+
+#[derive(Debug)]
+struct Rounds {
+    key: ChainKey,
+    count: u32,
+    at_ms: u64,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Chain {
     links: Vec<Link>,
+    rounds: Vec<Rounds>,
+    echoes: Vec<Rounds>,
+    batch: Option<u32>,
+    batches: u32,
 }
 
 impl Chain {
     pub fn forget_old(&mut self, now_ms: u64) {
-        self.links.retain(|link| now_ms.saturating_sub(link.at_ms) <= CHAIN_WINDOW_MS);
+        let recent = |at_ms: u64| now_ms.saturating_sub(at_ms) <= CHAIN_WINDOW_MS;
+        self.links.retain(|link| recent(link.at_ms));
+        self.rounds.retain(|rounds| recent(rounds.at_ms));
+        self.echoes.retain(|echoes| recent(echoes.at_ms));
+    }
+
+    pub fn open_batch(&mut self) {
+        self.batches = self.batches.wrapping_add(1);
+        self.batch = Some(self.batches);
+    }
+
+    pub fn close_batch(&mut self) {
+        self.batch = None;
     }
 
     pub fn link(&mut self, key: ChainKey, via: Via, depth: u32, now_ms: u64) {
-        self.links.push(Link { key, via, depth, at_ms: now_ms });
+        self.links.push(Link { key, via, depth, at_ms: now_ms, batch: self.batch });
     }
 
     pub fn effect(&mut self, world: &WorldSnapshot, effect: &Effect, depth: u32) {
@@ -79,12 +105,49 @@ impl Chain {
         if let In::RuleFailed { name, depth } = input {
             return self.failure_depth(name, *depth, world.now_ms);
         }
-        self.depth_after(&input_keys(world, input), input.origin())
+        let origin = input.origin();
+        let keys = input_keys(world, input);
+        if let ChangeOrigin::Rule { depth } = origin {
+            let branches = keys.first().is_some_and(|key| self.echoed_too_often(key, world.now_ms));
+            return if branches { MAX_CHAIN_DEPTH + 1 } else { u32::from(depth) + 1 };
+        }
+        let ours: Vec<&Link> = self.told_before(&keys).collect();
+        let answered = !ours.is_empty();
+        let heard = ours.into_iter().filter(|link| link.via.reaches(origin));
+        match heard.map(|link| link.depth.saturating_add(1)).max() {
+            Some(depth) => depth,
+            None if self.outlasted(&keys, answered, world.now_ms) => MAX_CHAIN_DEPTH + 1,
+            None => 0,
+        }
     }
 
-    fn depth_after(&self, keys: &[ChainKey], origin: ChangeOrigin) -> u32 {
-        let heard = self.links.iter().filter(|link| link.via.reaches(origin) && keys.contains(&link.key));
-        heard.map(|link| link.depth.saturating_add(1)).max().unwrap_or(0)
+    fn told_before<'c>(&'c self, keys: &'c [ChainKey]) -> impl Iterator<Item = &'c Link> {
+        let earlier = move |link: &&Link| self.batch.is_none() || link.batch != self.batch;
+        self.links.iter().filter(earlier).filter(|link| keys.contains(&link.key))
+    }
+
+    fn echoed_too_often(&mut self, key: &ChainKey, now_ms: u64) -> bool {
+        let held = self.echoes.iter().position(|echoes| echoes.key == *key);
+        let at = held.unwrap_or_else(|| {
+            self.echoes.push(Rounds { key: key.clone(), count: 0, at_ms: now_ms });
+            self.echoes.len() - 1
+        });
+        self.echoes[at].count = self.echoes[at].count.saturating_add(1);
+        self.echoes[at].count > MAX_KEY_ROUNDS
+    }
+
+    fn outlasted(&mut self, keys: &[ChainKey], answered: bool, now_ms: u64) -> bool {
+        let Some(key) = keys.first() else {
+            return false;
+        };
+        let held = self.rounds.iter().position(|rounds| rounds.key == *key);
+        let count = held.map_or(0, |at| self.rounds.swap_remove(at).count);
+        if !answered {
+            return false;
+        }
+        let count = count.saturating_add(1);
+        self.rounds.push(Rounds { key: key.clone(), count, at_ms: now_ms });
+        count > MAX_KEY_ROUNDS
     }
 
     fn failure_depth(&mut self, name: &str, depth: u32, now_ms: u64) -> u32 {
@@ -92,7 +155,7 @@ impl Chain {
             return depth;
         }
         let key = ChainKey::CutRule(name.to_owned());
-        let told = self.depth_after(std::slice::from_ref(&key), ChangeOrigin::Unproven) > 0;
+        let told = self.links.iter().any(|link| link.key == key);
         self.link(key, Via::Wire, depth, now_ms);
         if told { depth } else { MAX_CHAIN_DEPTH }
     }
