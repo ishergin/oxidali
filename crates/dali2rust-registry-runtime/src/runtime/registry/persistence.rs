@@ -803,7 +803,7 @@ fn registry_kind(key: SliceKey) -> Option<PersistenceSliceKind> {
         SliceKey::Buttons => PersistenceSliceKind::Buttons,
         SliceKey::KeyActions => PersistenceSliceKind::KeyActions,
         SliceKey::InputDevices { bank } => PersistenceSliceKind::InputDevices { bank },
-        SliceKey::ControllerSettings | SliceKey::Rules { .. } => return None,
+        SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rules { .. } => return None,
     })
 }
 
@@ -1059,7 +1059,7 @@ const INPUT_DEVICE_BANKS_U8: u8 = SliceKey::INPUT_DEVICE_BANKS;
 
 fn mark_slice_dirty(store: &RegistryStore, kind: &PersistenceSliceKind) {
     match *kind {
-        PersistenceSliceKind::Adapters => store.dirty.adapters.store(true, Ordering::Release),
+        PersistenceSliceKind::Adapters => store.dirty.mark_adapters_dirty(),
         PersistenceSliceKind::Groups { adapter_id } => store.dirty.mark_groups_dirty(adapter_id),
         PersistenceSliceKind::VirtualLamps { adapter_id } => {
             store.dirty.mark_virtual_lamps_dirty(adapter_id)
@@ -1731,7 +1731,7 @@ mod tests {
     #[test]
     fn a_slice_that_does_not_decode_is_refused_unless_another_runtime_owns_it() {
         for key in SliceKey::every(ADAPTER_COUNT) {
-            let foreign = matches!(key, SliceKey::ControllerSettings | SliceKey::Rules { .. });
+            let foreign = matches!(key, SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rules { .. });
             match validate_registry_slice(key, b"torn") {
                 None => assert!(foreign, "{} has no validator", key.label()),
                 Some(checked) => assert!(!foreign && checked.is_err(), "{}", key.label()),

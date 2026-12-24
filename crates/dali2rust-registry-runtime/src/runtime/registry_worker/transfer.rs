@@ -10,7 +10,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 use crate::runtime::registry::publish::publish_config_write_signal;
 use crate::runtime::registry::replaced_slices::ReplacedEntities;
 use crate::runtime::registry::transfer::ImportWriteFailure;
-use crate::runtime::registry::import_stage::StagedSlice;
+use crate::runtime::registry::import_stage::{StagedSlice, TakenImport};
 use crate::runtime::registry::{HydrateCounts, RegistryStore};
 
 use super::command_ctx::{CommandCtx, ReloadPorts};
@@ -68,6 +68,7 @@ const NO_RELOAD_STACK: ImportFailure = (ErrorCode::Conflict, "reload_stack_unava
 const RELOAD_JOB_LOST: ImportFailure = (ErrorCode::OperationFailed, "reload_job_lost");
 const NOT_RELOADED: ImportFailure = (ErrorCode::OperationFailed, "written_not_reloaded");
 const UNSAVED_CHANGES: ImportFailure = (ErrorCode::OperationFailed, "unsaved_changes");
+const CHANGED_SINCE_COMPARED: ImportFailure = (ErrorCode::Conflict, "changed_since_compared");
 
 struct Imported {
     written: bool,
@@ -138,9 +139,16 @@ fn validate_and_write(
     adapter_count: u8,
     corr: u64,
 ) -> Result<Written, ImportFailure> {
-    let (staged, refused) = validated(store, persistence, corr)?;
+    let TakenImport { slices, over } = store.take_import(corr).ok_or(NO_STAGE)?;
+    let (staged, refused) = validated(store, persistence, slices)?;
     if let Some(failure) = unsaved_local_change(store, &staged, adapter_count) {
         return Err(failure);
+    }
+    if over.iter().any(|(key, compared)| store.stored_version(persistence.slices.as_ref(), *key) != *compared) {
+        return Err(CHANGED_SINCE_COMPARED);
+    }
+    if corr != CORRELATION_NONE {
+        staged.iter().for_each(|slice| store.dirty.edits.add(slice.key));
     }
     write_validated(store, persistence, &staged, (refused > 0).then_some(INVALID_SLICE))
 }
@@ -148,9 +156,8 @@ fn validate_and_write(
 fn validated(
     store: &Arc<RegistryStore>,
     persistence: &SlicePersistence,
-    corr: u64,
+    staged: Vec<StagedSlice>,
 ) -> Result<(Vec<StagedSlice>, u32), ImportFailure> {
-    let staged = store.take_import(corr).ok_or(NO_STAGE)?;
     let (validating, foreign) = (Arc::clone(store), Arc::clone(&persistence.foreign));
     let validate = move || validating.keep_decodable(staged, foreign.as_ref());
     let (staged, refused) = import_on_hydration_stack("validate", validate)?;

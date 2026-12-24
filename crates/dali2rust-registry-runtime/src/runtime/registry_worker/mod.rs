@@ -122,12 +122,14 @@ fn flush_paced(
 ) {
     reread_held_when_due(deps, clock);
     hold_stamps_in_reach_when_due(&deps.store, clock);
-    if deps.store.dirty.hcl_switches_due(clock.switch_interval) {
+    let switch_interval = if deps.store.follow_the_lead() { clock.switch_interval } else { Duration::ZERO };
+    if deps.store.dirty.hcl_switches_due(switch_interval) {
         deps.store.dirty.mark_hcl_schedules_dirty();
     }
     let min_interval = min_interval(&deps.store);
     let slices = deps.persistence.as_ref().map(|p| &p.slices);
     flush_persistence(slices, &deps.store, &mut clock.last_flush, min_interval);
+    deps.store.dirty.settle_edits(deps.adapter_count);
 }
 
 fn flush_persistence(
@@ -263,9 +265,25 @@ fn flush_before_import(frame: &BusFrame, deps: &RegistryWorkerDeps, clock: &mut 
     flush_persistence(slices, &deps.store, &mut clock.last_flush, Duration::ZERO);
 }
 
+fn changes_by_a_user(frame: &BusFrame) -> bool {
+    match frame {
+        BusFrame::Command(command) => !matches!(
+            command.payload,
+            BusCommandPayload::RegistrySliceReloadCommand(_)
+                | BusCommandPayload::RegistryRuntimeUpdateCommand(_)
+                | BusCommandPayload::RegistryLevelTransitionCommand(_)
+                | BusCommandPayload::ClusterRecordCopyCommand(_)
+                | BusCommandPayload::ClusterRecordTakeBackCommand(_)
+        ),
+        BusFrame::Event(event) => !crate::runtime::registry_events_worker::only_observes(&event.payload),
+        BusFrame::Confirmation(_) => false,
+    }
+}
+
 fn apply_frame_and_flush(frame: BusFrame, deps: &RegistryWorkerDeps, clock: &mut FlushClock) {
     let tag = frame.payload_name();
     flush_before_import(&frame, deps, clock);
+    deps.store.dirty.edits.work_by_a_user(changes_by_a_user(&frame));
     match &frame {
         BusFrame::Command(_) => process_one(
             frame,
@@ -285,6 +303,7 @@ fn apply_frame_and_flush(frame: BusFrame, deps: &RegistryWorkerDeps, clock: &mut
         ),
         BusFrame::Confirmation(_) => {}
     }
+    deps.store.dirty.edits.work_by_a_user(false);
     flush_paced(deps, clock, command_flush_interval);
     WORKER_STACK.note(tag);
 }
@@ -325,6 +344,7 @@ fn run_registry_worker_loop(
     liveness: &dali2rust_platform::liveness::LivenessBeat,
 ) {
     let mut clock = FlushClock::new(HCL_SWITCH_WRITE_INTERVAL);
+    deps.store.follow_the_lead();
     loop {
         liveness.beat(dali2rust_platform::liveness::monotonic_ms());
         let turn = liveness.while_turning(|| {

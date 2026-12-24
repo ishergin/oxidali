@@ -20,9 +20,17 @@ pub enum ImportStageRefusal {
     Busy,
 }
 
+pub type StoredVersion = (usize, u32);
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct TakenImport {
+    pub(crate) slices: Vec<StagedSlice>,
+    pub(crate) over: Vec<(SliceKey, Option<StoredVersion>)>,
+}
+
 struct PendingImport {
     workflow: u64,
-    slices: Vec<StagedSlice>,
+    import: TakenImport,
     staged_at: Instant,
 }
 
@@ -41,6 +49,15 @@ impl RegistryStore {
         workflow: u64,
         slices: Vec<StagedSlice>,
     ) -> Result<(), ImportStageRefusal> {
+        self.stage_import_over(workflow, slices, Vec::new())
+    }
+
+    pub fn stage_import_over(
+        &self,
+        workflow: u64,
+        slices: Vec<StagedSlice>,
+        over: Vec<(SliceKey, Option<StoredVersion>)>,
+    ) -> Result<(), ImportStageRefusal> {
         let mut stage = self.import_stage.lock();
         if stage
             .as_ref()
@@ -50,7 +67,7 @@ impl RegistryStore {
         }
         *stage = Some(PendingImport {
             workflow,
-            slices,
+            import: TakenImport { slices, over },
             staged_at: Instant::now(),
         });
         Ok(())
@@ -63,7 +80,7 @@ impl RegistryStore {
         }
     }
 
-    pub(crate) fn take_import(&self, workflow: u64) -> Option<Vec<StagedSlice>> {
+    pub(crate) fn take_import(&self, workflow: u64) -> Option<TakenImport> {
         let mut stage = self.import_stage.lock();
         if stage.as_ref().is_none_or(|pending| pending.workflow != workflow) {
             return None;
@@ -71,7 +88,7 @@ impl RegistryStore {
         stage
             .take()
             .filter(|pending| pending.staged_at.elapsed() < IMPORT_STAGE_MAX_AGE)
-            .map(|pending| pending.slices)
+            .map(|pending| pending.import)
     }
 
     pub(crate) fn import_staged_for(&self, workflow: u64) -> bool {
@@ -108,7 +125,7 @@ mod tests {
         store.stage_import(7, staged()).expect("first stage");
         assert_eq!(store.stage_import(8, staged()), Err(ImportStageRefusal::Busy));
         assert_eq!(store.take_import(8), None, "a commit takes only its own stage");
-        assert_eq!(store.take_import(7), Some(staged()));
+        assert_eq!(store.take_import(7).map(|taken| taken.slices), Some(staged()));
         store.stage_import(8, staged()).expect("the stage is free once taken");
     }
 

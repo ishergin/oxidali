@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use dali2rust_platform::slice_store::{InMemorySlices, SliceKey, SliceStore, StoreError};
 
-use super::import_stage::StagedSlice;
+use super::import_stage::{StagedSlice, StoredVersion};
 use super::persistence::validate_registry_slice;
 use super::store::RegistryStore;
 use super::withheld_slices::HeldSlices;
@@ -78,6 +78,11 @@ impl RegistryStore {
                 }
             })
             .collect()
+    }
+
+    pub fn stored_version(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<StoredVersion> {
+        let blob = slices.load(key).ok()?;
+        Some((blob.len(), dali2rust_platform::http_fetch::crc32(&blob)))
     }
 
     pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {

@@ -33,6 +33,8 @@ mod ha_entities;
 pub(crate) mod cluster_records;
 pub(crate) mod cluster_settings;
 pub(crate) mod display_settings;
+mod edit_marks;
+mod own_writes;
 pub mod publish;
 pub(crate) mod replaced_slices;
 #[cfg(test)]
