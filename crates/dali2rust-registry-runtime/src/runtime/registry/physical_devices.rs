@@ -1013,7 +1013,7 @@ impl RegistryStore {
 
 #[cfg(test)]
 mod tests {
-use super::super::store::RegistryStore;
+    use super::super::store::RegistryStore;
     use super::DISCOVERY_EVICT_MISS_THRESHOLD;
 
     const VERIFIED_SHORT: u8 = 0;

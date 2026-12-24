@@ -12,7 +12,7 @@ use super::tests::{booted, button, scanned, store_with, NEW, OLD};
 use super::*;
 use crate::test_support::ProbeStore;
 
-const PANELS: SliceKey = SliceKey::InputDevices { bank: 0 };
+pub(super) const PANELS: SliceKey = SliceKey::InputDevices { bank: 0 };
 const OF_A_BUTTON: [SliceKey; 3] = [PANELS, SliceKey::Buttons, SliceKey::KeyActions];
 
 fn all_saved(store: &RegistryStore) {
@@ -25,7 +25,7 @@ fn changed(store: &RegistryStore) -> Vec<SliceKey> {
     OF_A_BUTTON.into_iter().filter(|key| store.a_user_changed(*key)).collect()
 }
 
-fn a_button_with_an_action() -> RegistryStore {
+pub(super) fn a_button_with_an_action() -> RegistryStore {
     let store = store_with(&[OLD, NEW]);
     store.apply_button_read(OLD, Some(button(8)));
     with_an_action(&store, OLD);
@@ -135,9 +135,9 @@ impl SliceStore for PowerCut<'_> {
     }
 }
 
-const WRITES_OF_A_BUTTON: usize = 2 + SliceKey::INPUT_DEVICE_BANKS as usize;
+pub(super) const WRITES_OF_A_BUTTON: usize = 2 + SliceKey::INPUT_DEVICE_BANKS as usize;
 
-fn cut_after(writes: usize, before: &RegistryStore, change: impl Fn(&RegistryStore)) -> (ProbeStore, ProbeStore) {
+pub(super) fn cut_after(writes: usize, before: &RegistryStore, change: impl Fn(&RegistryStore)) -> (ProbeStore, ProbeStore) {
     let (was, flash) = (ProbeStore::default(), ProbeStore::default());
     [&was, &flash].into_iter().for_each(|flash| {
         before.dirty.mark_input_devices_dirty();

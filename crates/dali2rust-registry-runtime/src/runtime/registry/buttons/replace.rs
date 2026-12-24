@@ -134,16 +134,20 @@ struct Newcomer {
 }
 
 impl Inner {
+    pub(super) fn bring_the_device_home(&mut self, home: DeviceKey, left: DeviceKey) -> bool {
+        let Some(arrived) = self.input_devices.remove(&left) else {
+            return false;
+        };
+        self.retracted_inputs.insert(left, arrived.instance_views());
+        if let Some(gone) = self.input_devices.remove(&home) {
+            self.input_devices.insert(home, arrived.take_the_place_of(gone));
+        }
+        true
+    }
+
     fn finish_the_replacement(&mut self, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vacated {
         let serial = newcomer.serial;
-        let arrived = self.buttons.holds(left, serial).then(|| self.input_devices.remove(&left)).flatten();
-        let vacated = arrived.is_some();
-        if let Some(arrived) = arrived {
-            self.retracted_inputs.insert(left, arrived.instance_views());
-            if let Some(gone) = self.input_devices.remove(&home) {
-                self.input_devices.insert(home, arrived.take_the_place_of(gone));
-            }
-        }
+        let vacated = self.buttons.holds(left, serial) && self.bring_the_device_home(home, left);
         self.buttons.take_the_place(home, left, newcomer);
         self.buttons.replacements.finish(home, serial);
         self.input_devices_revision = self.input_devices_revision.saturating_add(1);

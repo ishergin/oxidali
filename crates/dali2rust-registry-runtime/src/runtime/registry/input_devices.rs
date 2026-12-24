@@ -520,12 +520,16 @@ impl RegistryStore {
             return false;
         }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
+        let vacancy_taken = created && g.buttons.forget_the_replacement_from(key);
         let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
         if created {
             self.note_a_moved_record(SliceKey::InputDevices { bank: 0 }, Device::input(key));
         }
         self.dirty.mark_input_devices_dirty();
+        if vacancy_taken {
+            self.dirty.mark_buttons_dirty();
+        }
         if placed {
             self.dirty.edits.add(SliceKey::ClusterPlacement);
             self.dirty.mark_cluster_placement_dirty();

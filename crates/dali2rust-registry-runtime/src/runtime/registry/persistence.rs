@@ -274,13 +274,14 @@ impl crate::runtime::registry::store::RegistryStore {
         reading: Reading,
         sink: &mut HydrateSink<'_>,
     ) {
-        if reading.reads(SliceKey::InputDevices { bank: 0 }) {
-            hydrate_input_device_banks(self, slices, sink);
-        }
+        let devices_known = !reading.reads(SliceKey::InputDevices { bank: 0 }) || hydrate_input_device_banks(self, slices, sink);
         for (key, hydrate) in LATE_GLOBAL_SLICES {
             if reading.reads(key) {
                 hydrate(self, slices, sink);
             }
+        }
+        if devices_known {
+            self.settle_stored_buttons();
         }
         if reading.reads(SliceKey::ClusterSettings) && !reading.reads(SliceKey::ClusterPlacement) {
             self.settle_accept_single_lamps();
@@ -1304,7 +1305,7 @@ hydrate_wrappers! { per_adapter:
         hydrate_scene_inner;
 }
 
-fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, sink: &mut HydrateSink<'_>) {
+fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, sink: &mut HydrateSink<'_>) -> bool {
     let mut stored = HashSet::new();
     let (mut whole, mut loaded, mut held_twice) = (true, false, false);
     for bank in 0..INPUT_DEVICE_BANKS_U8 {
@@ -1320,6 +1321,7 @@ fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, si
         loaded |= outcome == SlotOutcome::Loaded;
     }
     settle_input_device_banks(store, &stored, whole && loaded, held_twice);
+    whole
 }
 
 fn settle_input_device_banks(

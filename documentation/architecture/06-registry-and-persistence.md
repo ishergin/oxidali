@@ -363,7 +363,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   settings generation under the address it answered at. The serial number names the
   button, so a known serial read at another address moves the record there. A record at an
   address without an input device is never served, and the next change drops it unless an
-  input-device bank is still unread. Forgetting the device forgets its button. The slice is transferred to a
+  input-device bank is still unread; the boot drops it once every bank has been read, so a
+  standby is never offered a button of no device. Forgetting the device forgets its button. The slice is transferred to a
   standby after the input devices. A missing or broken slot loses only what the next scan
   reads again. The same slice holds, per adapter, the number of the device
   group the buttons ask for a controller. A bump of the slice resets both until the next
@@ -383,7 +384,10 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   finds that serial number at the address that stays finishes the replacement in the same
   commit: the old button's name, actions and settings copy stay there. A failure proved to
   precede the move, a deletion of either device and another serial number at that address
-  end the intent. A finished one stays as the answer to a repeated request until the next.
+  end the intent. A finished one stays as the answer to a repeated request until the next, or until
+  a scan finds a device at the address the button left. `buttons` is written before the device
+  banks, so the boot after a power cut between the two finds the replacement finished and that
+  device still listed: it brings the record home again.
 - What the controller does for a key lives in its own slice, `key_actions`, at version 1: up to
   128 actions by device address, instance and gesture, transferred to the standby. A bump
   empties it, and each button still has the part of its own. An action comes in chunks of one correlation id and is

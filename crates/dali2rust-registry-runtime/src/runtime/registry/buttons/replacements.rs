@@ -62,6 +62,14 @@ impl Replacements {
         self.keep(|_, replacement| replacement.home != device && replacement.left() != device)
     }
 
+    pub(super) fn finished(&self) -> impl Iterator<Item = (DeviceKey, DeviceKey)> + '_ {
+        self.0.values().filter(|replacement| replacement.finished).map(|replacement| (replacement.home, replacement.left()))
+    }
+
+    pub(super) fn forget_finished_from(&mut self, left: DeviceKey) -> bool {
+        self.keep(|_, replacement| !replacement.finished || replacement.left() != left)
+    }
+
     fn abandon(&mut self, home: DeviceKey, left: DeviceKey) -> bool {
         self.keep(|_, replacement| replacement.finished || (replacement.home, replacement.left()) != (home, left))
     }
