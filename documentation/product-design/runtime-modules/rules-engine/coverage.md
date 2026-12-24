@@ -116,7 +116,7 @@
 | Предел | Тест |
 |---|---|
 | `MAX_RULES`, `MAX_BLOCKS`, повтор имени | `a_document_holds_so_many_rules_and_blocks_of_different_names` |
-| `MAX_NAME_BYTES` | `a_name_of_a_rule_and_of_a_block_is_bounded_in_bytes` |
+| `MAX_NAME_BYTES` | `a_name_of_a_rule_and_of_a_block_is_bounded_in_bytes`, `the_docs_own_examples_exceed_its_own_byte_limits` |
 | `MAX_TRIGGERS_PER_RULE` | `a_rule_has_one_trigger_to_four` |
 | `MAX_CONDITIONS_PER_RULE` | `a_rule_has_no_condition_to_four` |
 | `MAX_ACTIONS_PER_RULE`, действия блока | `a_rule_has_one_action_to_eight_and_a_block_as_many_as_an_activation` |
@@ -132,7 +132,8 @@
 | `MAX_STAT_NAMES` | `one_stat_counter_past_the_limit_is_refused_at_the_owner_that_names_it` |
 | `MAX_RULES_SOURCE_BYTES` | `an_oversized_source_is_rejected_before_parsing`; BDD `RULE-009` |
 | `MAX_CHAIN_DEPTH`, `CHAIN_WINDOW_MS` | `every_effect_that_moves_what_its_trigger_hears_is_cut_at_the_depth`, `a_chain_link_holds_for_its_window_to_the_millisecond`; BDD `RULE-132` |
-| `MAX_PENDING_CONTINUATIONS` | `the_thirty_third_pending_continuation_is_dropped_by_name_and_count` |
+| `MAX_PENDING_CONTINUATIONS` | `the_thirty_third_pending_continuation_is_dropped_by_name_and_count`, `a_continuation_due_now_leaves_its_room_to_what_it_schedules` |
+| `DOCUMENT_ABSENCE_MIN` | `a_short_absence_of_the_document_loses_no_schedule` |
 | `MAX_TIMERS` | `the_seventeenth_timer_is_refused_and_a_dry_run_says_so_first` |
 | `MAX_VARS` | `the_seventeenth_variable_is_refused_and_a_dry_run_says_so_first` |
 | cooldown | `a_rule_reaches_its_cooldown_to_the_millisecond` |
@@ -149,6 +150,8 @@
 | Случай | Что происходит | Тест |
 |---|---|---|
 | правило само двигает то, что слышит: лампа, её группа, канал, сцена, топик | каждый эффект — звено цепочки, пятая активация последняя | `every_effect_that_moves_what_its_trigger_hears_is_cut_at_the_depth`, `a_command_to_a_lamp_is_a_link_to_the_groups_it_is_a_member_of` |
+| человек, другой мастер или Home Assistant повторяет действие чаще окна цепочки | каждый раз с нуля, отказа нет | `eight_lamps_lit_by_one_command_each_recall_their_own_scene`, `a_person_is_answered_however_often_they_act`, `a_person_in_home_assistant_is_answered_beside_a_rule_that_publishes_elsewhere`, `a_group_a_person_flips_is_answered_every_time_and_one_the_rules_flip_until_the_depth`; BDD `RULE-133` |
+| эффект возвращается по проводу, через кластер или через командный топик | звено, пятая активация последняя | `a_loop_through_any_way_back_to_the_lamp_is_cut_at_the_depth`, `a_loop_half_on_the_wire_and_half_through_the_broker_is_cut_at_the_depth`, `a_neighbour_s_rule_that_answers_this_one_s_lamp_deepens_the_chain` |
 | команда каналу или всему кластеру | звено у ламп узлов, которые держат канал, и у всех ламп своего узла | `a_command_to_a_channel_is_a_link_to_the_nodes_that_hold_it_and_to_no_other`, `a_rules_command_received_for_the_whole_cluster_chains_every_lamp_of_this_node` |
 | эффект в другом месте | звена нет | `an_effect_elsewhere_makes_no_link_of_a_chain` |
 | `rule fails` за цепочкой | глубина та же, что у отказавшего | `a_cut_loop_wakes_the_rule_that_watches_it_once_and_stays_cut` |
@@ -158,6 +161,7 @@
 | документ заменили между срабатываниями `every` | тот же триггер того же правила с тем же периодом сохраняет срок, любой другой заводится заново | `a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew` |
 | правило включили снова | его ожидания остаются | `a_rule_switched_on_again_keeps_what_it_waits_for` |
 | структура, которой компилятор не пропускает | шаг отказан, следующее действие идёт | `a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs` |
+| документа не было до пяти минут | пропущенное расписание срабатывает один раз | `a_short_absence_of_the_document_loses_no_schedule`, `a_key_rule_that_stays_does_not_walk_the_clock_past_an_absent_document` |
 | документа не было несколько часов | пропущенные расписания не повторяются | `a_document_that_comes_back_after_hours_without_one_replays_no_schedule` |
 | часов нет, часы выставили, часы потеряли | до первой минуты ничего; первая минута ничего не догоняет | `the_first_clock_a_controller_gets_fires_nothing_it_missed`, `a_clock_that_is_lost_and_found_starts_from_the_minute_it_shows` |
 | сухой прогон | состояние движка не меняется; предел, который остановил бы настоящий, назван | `a_dry_run_previews_the_whole_walk_and_executes_nothing`, `a_dry_run_stops_at_the_pause_there_is_no_room_for` |

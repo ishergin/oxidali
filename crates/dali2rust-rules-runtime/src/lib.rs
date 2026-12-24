@@ -1,7 +1,7 @@
 pub mod runtime;
 
 pub use runtime::engine::{
-    ActivationOutcome, DeviceState, Effect, Engine, EngineCountersSnapshot, EngineInput,
+    ActivationOutcome, ChangeOrigin, DeviceState, Effect, Engine, EngineCountersSnapshot, EngineInput,
     GroupState, HclTargetKey, HclTargetState, InputEventKind, InputState, KnobAction, LampState, LightVerb,
     PartialReason, SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView, MAX_CHAIN_DEPTH,
 };

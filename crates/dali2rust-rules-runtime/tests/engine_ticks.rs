@@ -1,6 +1,7 @@
 mod support;
 
-use dali2rust_rules_runtime::runtime::engine::{MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
+use dali2rust_rules_model::Rule;
+use dali2rust_rules_runtime::runtime::engine::{DOCUMENT_ABSENCE_MIN, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
 use dali2rust_rules_runtime::{Effect, Engine, EngineInput, PartialReason, SunTimes, WallTime, WorldSnapshot};
 use support::{compile, dry_run, effects_of, engine, fired, lamp_turned, run, world};
 
@@ -90,6 +91,55 @@ fn a_document_that_comes_back_after_hours_without_one_replays_no_schedule() {
     assert!(tick(&mut eng, &at_clock(5_000, 771, 0)).is_empty());
 }
 
+fn evening_after_an_absence(left_at: u16, back_at: u16) -> Vec<String> {
+    let clock = |minute: u16, ms: u64| at_clock(u64::from(minute) * 60_000 + ms, minute, 0);
+    let mut eng = engine(EVENING);
+    assert!(tick(&mut eng, &clock(740, 0)).is_empty());
+    tick(&mut eng, &clock(left_at, 0));
+    eng.set_rules(None, clock(left_at, 1_000).now_ms);
+    assert!(tick(&mut eng, &clock(left_at, 2_000)).is_empty());
+    eng.set_rules(Some(compile(EVENING)), clock(back_at, 1_000).now_ms);
+    let mut fired = tick(&mut eng, &clock(back_at, 2_000));
+    fired.extend(tick(&mut eng, &clock(back_at + 1, 0)));
+    fired
+}
+
+#[test]
+fn a_short_absence_of_the_document_loses_no_schedule() {
+    let farthest = 749 + DOCUMENT_ABSENCE_MIN as u16;
+    for back_at in [749, 750, farthest] {
+        assert_eq!(evening_after_an_absence(749, back_at), ["evening"], "back at minute {back_at}");
+    }
+    assert!(evening_after_an_absence(749, farthest + 1).is_empty());
+    assert!(evening_after_an_absence(750, 750).is_empty(), "it had fired at 12:30");
+}
+
+fn a_key_rule() -> Vec<Rule> {
+    let mut keys = compile("rule \"key\" { when http trigger do log(\"k\") }").rules;
+    keys[0].name = "\"a0/s3/i0 press\"".to_owned();
+    keys
+}
+
+#[test]
+fn a_document_that_comes_hours_after_the_keys_replays_no_schedule() {
+    let mut eng = Engine::new(0);
+    eng.set_key_rules(a_key_rule(), 0);
+    assert!(tick(&mut eng, &at_clock(1_000, 749, 0)).is_empty());
+    eng.set_rules(Some(compile(EVENING)), 1_800_000);
+    assert!(tick(&mut eng, &at_clock(1_801_000, 779, 0)).is_empty());
+}
+
+#[test]
+fn a_key_rule_that_stays_does_not_walk_the_clock_past_an_absent_document() {
+    let mut eng = engine(EVENING);
+    eng.set_key_rules(a_key_rule(), 0);
+    assert!(tick(&mut eng, &at_clock(1_000, 749, 0)).is_empty());
+    eng.set_rules(None, 2_000);
+    assert!(tick(&mut eng, &at_clock(60_000, 750, 0)).is_empty());
+    eng.set_rules(Some(compile(EVENING)), 61_000);
+    assert_eq!(tick(&mut eng, &at_clock(62_000, 750, 0)), ["evening"]);
+}
+
 #[test]
 fn a_document_replaced_by_another_keeps_the_minute_the_clock_stood_at() {
     let mut eng = engine(EVENING);
@@ -123,6 +173,10 @@ fn a_summer_time_step_catches_the_skipped_hour_and_a_winter_step_walks_it_twice(
     assert!(tick(&mut eng, &at_clock(0, 119, 6)).is_empty());
     assert_eq!(tick(&mut eng, &at_clock(60_000, 180, 6)), ["night"], "02:00 became 03:00");
 
+    let mut eng = engine("rule \"first\" { when at 02:00 do log(\"x\") }");
+    tick(&mut eng, &at_clock(0, 119, 6));
+    assert_eq!(tick(&mut eng, &at_clock(60_000, 180, 6)), ["first"], "the first skipped minute too");
+
     let mut eng = engine(NIGHT);
     tick(&mut eng, &at_clock(0, 149, 6));
     assert_eq!(tick(&mut eng, &at_clock(60_000, 150, 6)), ["night"]);
@@ -153,6 +207,21 @@ fn the_thirty_third_pending_continuation_is_dropped_by_name_and_count() {
     let counted = eng.counters();
     assert_eq!((counted.continuations_pending, counted.continuations_dropped), (MAX_PENDING_CONTINUATIONS as u32, 1));
     assert_eq!(counted.continuations_scheduled, MAX_PENDING_CONTINUATIONS as u32);
+}
+
+#[test]
+fn a_continuation_due_now_leaves_its_room_to_what_it_schedules() {
+    let mut eng = engine("rule \"r\" { when http trigger do wait 1s after 1h do { log(\"a\") } after 1h do { log(\"b\") } }");
+    let all = MAX_PENDING_CONTINUATIONS as u32;
+    for _ in 0..all {
+        assert_eq!(eng.handle(run("r"), &world(0))[0].partial, None);
+    }
+    let woken = eng.handle(EngineInput::Tick, &world(1_000));
+    let whole = woken.iter().filter(|outcome| outcome.partial.is_none()).count();
+    assert_eq!((woken.len(), whole), (MAX_PENDING_CONTINUATIONS, MAX_PENDING_CONTINUATIONS / 2));
+    let counted = eng.counters();
+    assert_eq!((counted.continuations_pending, counted.continuations_scheduled, counted.continuations_dropped), (all, 2 * all, all));
+    assert_eq!(eng.handle(run("r"), &world(1_001))[0].partial, Some(PartialReason::EffectBudget), "the wheel is full again");
 }
 
 fn many(count: usize, act: impl Fn(usize) -> String) -> String {

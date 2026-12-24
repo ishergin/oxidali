@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass};
+use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
 use dali2rust_rules_model::ReadScope;
 
 use super::world::HclTargetKey;
@@ -25,6 +25,27 @@ pub enum InputEventKind {
     Generic,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeOrigin {
+    Outside,
+    Broker,
+    Cluster,
+    Unproven,
+}
+
+impl From<RuntimeSource> for ChangeOrigin {
+    fn from(source: RuntimeSource) -> Self {
+        match source {
+            RuntimeSource::Api | RuntimeSource::Sniffer | RuntimeSource::Hcl | RuntimeSource::ClusterHcl => Self::Outside,
+            RuntimeSource::Mqtt => Self::Broker,
+            RuntimeSource::Cluster => Self::Cluster,
+            RuntimeSource::Rules | RuntimeSource::Readback | RuntimeSource::Poller | RuntimeSource::AdapterProxy => {
+                Self::Unproven
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineInput<'a> {
     InputEvent {
@@ -43,16 +64,19 @@ pub enum EngineInput<'a> {
         level: Option<u8>,
         was_on: bool,
         previous_level: Option<u8>,
+        origin: ChangeOrigin,
     },
     GroupChanged {
         adapter_id: u8,
         group_id: u16,
         any_on: bool,
         was_any_on: bool,
+        origin: ChangeOrigin,
     },
     SceneRecalled {
         adapter_id: u8,
         scene_id: u8,
+        origin: ChangeOrigin,
     },
     DevicePresence {
         adapter_id: u8,
@@ -136,6 +160,17 @@ pub enum EngineInput<'a> {
 }
 
 impl EngineInput<'_> {
+    pub(super) const fn origin(&self) -> ChangeOrigin {
+        match self {
+            Self::LampChanged { origin, .. } | Self::GroupChanged { origin, .. } | Self::SceneRecalled { origin, .. } => {
+                *origin
+            }
+            Self::ClusterCommandSeen { source: ClusterSourceClass::Rules, .. } => ChangeOrigin::Unproven,
+            Self::ClusterCommandSeen { .. } => ChangeOrigin::Outside,
+            _ => ChangeOrigin::Unproven,
+        }
+    }
+
     #[must_use]
     pub const fn comes_from_the_cluster(&self) -> bool {
         matches!(

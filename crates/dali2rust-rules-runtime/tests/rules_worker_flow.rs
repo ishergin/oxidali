@@ -951,6 +951,49 @@ fn runtime_state_changed(lamp_id: u8) -> dali2rust_contracts::msg::RuntimeStateC
     }
 }
 
+fn member_flipped(lit: bool, source: dali2rust_contracts::msg::RuntimeSource) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {
+    let state_setpoint = dali2rust_contracts::msg::LightSetpoint {
+        power: dali2rust_contracts::msg::PowerState::for_level(if lit { 200 } else { 0 }),
+        level: Some(if lit { 200 } else { 0 }),
+        color: None,
+    };
+    dali2rust_contracts::msg::RuntimeStateChangedEvent { state_setpoint, commit_source: source, ..runtime_state_changed(0) }
+}
+
+#[test]
+fn a_group_a_person_flips_is_answered_every_time_and_one_the_rules_flip_until_the_depth() {
+    use dali2rust_contracts::msg::RuntimeSource;
+    let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let h = harness_full(
+        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-group-origin")),
+        Vec::new(),
+        true,
+        Arc::clone(&lit),
+    );
+    publish_document(
+        &h,
+        91,
+        "rule \"горит\" cooldown 0ms {\n  when group(2) becomes any_on\n  do group(2).level(33)\n}\n\
+         rule \"темно\" cooldown 0ms {\n  when group(2) becomes all_off\n  do group(2).level(44)\n}\n",
+        0,
+    );
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    publish_bus_event(&h, 92, member_flipped(false, RuntimeSource::Api));
+    let answer = |on: bool, source| {
+        lit.store(on, std::sync::atomic::Ordering::Relaxed);
+        publish_bus_event(&h, 93, member_flipped(on, source));
+        recv_setpoint(&h).and_then(|(_, level)| level)
+    };
+    for turn in 0..12 {
+        let on = turn % 2 == 0;
+        assert_eq!(answer(on, RuntimeSource::Api), Some(if on { 33 } else { 44 }), "turn {turn}");
+    }
+    let depth = dali2rust_rules_runtime::MAX_CHAIN_DEPTH as usize;
+    let answered = (0..depth + 1).filter(|turn| answer(turn % 2 == 0, RuntimeSource::Rules).is_some()).count();
+    assert_eq!(answered, depth, "the first echo is one deep");
+}
+
 #[test]
 fn a_failed_activation_fires_the_rule_that_watches_it() {
     let h = harness("rules-failure");

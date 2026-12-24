@@ -15,8 +15,8 @@ pub(crate) fn service(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
 }
 
 fn resume_continuations(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
-    let before = env.vol.wheel.last_suspended();
-    while let Some(held) = env.vol.wheel.take_due_continuation(env.world.now_ms, before) {
+    env.vol.wheel.serve_continuations(env.world.now_ms);
+    while let Some(held) = env.vol.wheel.take_due_continuation() {
         bump(&mut env.counters.continuations_fired);
         let job = Job::resumed(held, env);
         out.push(run(env, job));

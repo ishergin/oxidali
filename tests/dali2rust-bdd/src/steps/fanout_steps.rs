@@ -89,7 +89,7 @@ async fn when_foreign_last_active_observed(world: &mut DaliWorld, short: u8) {
     inject_forward16(world, [(short << 1) | 0x01, GO_TO_LAST_ACTIVE_LEVEL]);
 }
 
-// SYS-213 RULE-034 RULE-035 RULE-036 RULE-040 RULE-108
+// SYS-213 RULE-034 RULE-035 RULE-036 RULE-040 RULE-108 RULE-133
 #[when(regex = r"^a foreign broadcast recall of scene (\d+) is observed on the bus$")]
 async fn when_foreign_scene_recall_observed(world: &mut DaliWorld, scene: u8) {
     inject_forward16(world, [BROADCAST_INDIRECT, go_to_scene(scene)]);

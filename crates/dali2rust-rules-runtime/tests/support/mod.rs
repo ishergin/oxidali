@@ -7,7 +7,7 @@ use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{LightTarget, RuleCompiler, RuleSet};
 use dali2rust_rules_runtime::runtime::engine::{
-    ActivationOutcome, Engine, EngineInput, GroupState, InputEventKind, LampState, PartialReason, WorldSnapshot,
+    ActivationOutcome, ChangeOrigin, Engine, EngineInput, GroupState, InputEventKind, LampState, PartialReason, WorldSnapshot,
 };
 use dali2rust_rules_runtime::Effect;
 
@@ -54,7 +54,26 @@ pub fn lamp_turned(lamp_id: u16, on: bool) -> EngineInput<'static> {
         level: level(on),
         was_on: !on,
         previous_level: level(!on),
+        origin: ChangeOrigin::Unproven,
     }
+}
+
+pub fn group_turned(group_id: u16, any_on: bool) -> EngineInput<'static> {
+    EngineInput::GroupChanged { adapter_id: 0, group_id, any_on, was_any_on: !any_on, origin: ChangeOrigin::Unproven }
+}
+
+pub fn scene_recalled(scene_id: u8) -> EngineInput<'static> {
+    EngineInput::SceneRecalled { adapter_id: 0, scene_id, origin: ChangeOrigin::Unproven }
+}
+
+pub fn made_by(from: ChangeOrigin, mut change: EngineInput<'static>) -> EngineInput<'static> {
+    match &mut change {
+        EngineInput::LampChanged { origin, .. }
+        | EngineInput::GroupChanged { origin, .. }
+        | EngineInput::SceneRecalled { origin, .. } => *origin = from,
+        other => panic!("{other:?} names no origin"),
+    }
+    change
 }
 
 pub fn event_at((short, instance): (u8, u8), kind: InputEventKind, value: u16) -> EngineInput<'static> {

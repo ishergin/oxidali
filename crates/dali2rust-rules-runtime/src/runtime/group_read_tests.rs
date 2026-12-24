@@ -11,7 +11,7 @@ use crate::runtime::cluster_port::{
     ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, LinkedGroups, OwnParts,
     RulesClusterPort, MAX_OWN_PARTS,
 };
-use crate::runtime::engine::{Engine, EngineInput, GroupState, PartialReason, WorldSnapshot};
+use crate::runtime::engine::{ChangeOrigin, Engine, EngineInput, GroupState, PartialReason, WorldSnapshot};
 use crate::runtime::funnel::FunnelState;
 
 const GROUP: u16 = 2;
@@ -143,7 +143,7 @@ impl Bench {
 
     fn own_wire(&mut self, lit: bool) -> Vec<String> {
         let was = std::mem::replace(&mut self.own_lit, lit);
-        let edge = EngineInput::GroupChanged { adapter_id: 0, group_id: GROUP, any_on: lit, was_any_on: was };
+        let edge = EngineInput::GroupChanged { adapter_id: 0, group_id: GROUP, any_on: lit, was_any_on: was, origin: ChangeOrigin::Unproven };
         let mut fired = self.fired(vec![edge]);
         fired.extend(self.sweep());
         fired.sort();

@@ -167,6 +167,7 @@ Feature: Every verb of a rule reaches the wire as its own frames
     And the last operation eventually succeeds
     When I POST JSON {} to "/api/v1/rules/r/run"
     Then MQTT should have exactly 1 publish on "home/mode"
+    And the last MQTT publish on "home/mode" should carry "away"
 
   @id:RULE-132
   Scenario: Two rules that answer each other with scenes stop at the chain depth
@@ -176,3 +177,24 @@ Feature: Every verb of a rule reaches the wire as its own frames
     Given the DALI mock transport trace is cleared
     When I POST JSON {} to "/api/v1/rules/start/run"
     Then the DALI mock transport forward trace should eventually be exactly "FF13, FF14, FF13, FF14, FF13"
+
+  @id:RULE-133
+  Scenario: A panel that recalls the same scene again and again is answered every time
+    When I PUT JSON {"base_revision":0,"source":"rule \"panel\" cooldown 0ms {\n  when scene(3) recalled\n  do scene(9).recall()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    Given the DALI mock transport trace is cleared
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19, FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19, FF19, FF19"
+    When a foreign broadcast recall of scene 3 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "FF19, FF19, FF19, FF19, FF19, FF19, FF19"

@@ -14,7 +14,7 @@ use crate::runtime::rule_runtime::{classify, Firing};
 
 impl RulesWorker {
     pub(super) fn take_state_baselines(&mut self) {
-        let edges = self.funnel.group_edges(self.world.as_ref());
+        let edges = self.funnel.group_edges(self.world.as_ref(), None);
         for input in edges {
             self.feed(input, None);
         }

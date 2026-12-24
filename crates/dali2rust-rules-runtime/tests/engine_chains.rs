@@ -3,7 +3,7 @@ mod support;
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
 use dali2rust_rules_runtime::runtime::engine::{CHAIN_WINDOW_MS, MAX_CHAIN_DEPTH};
 use dali2rust_rules_runtime::{ActivationOutcome, Engine, EngineInput, PartialReason, WorldSnapshot};
-use support::{engine, fired, group, is_cut, lamp_turned, run, world};
+use support::{engine, fired, group, group_turned, is_cut, lamp_turned, run, scene_recalled, world};
 
 const STEP_MS: u64 = 100;
 
@@ -23,11 +23,11 @@ fn lamp_lit(_: u32) -> EngineInput<'static> {
 }
 
 fn group_lit(_: u32) -> EngineInput<'static> {
-    EngineInput::GroupChanged { adapter_id: 0, group_id: 2, any_on: true, was_any_on: false }
+    group_turned(2, true)
 }
 
 fn scene_heard(_: u32) -> EngineInput<'static> {
-    EngineInput::SceneRecalled { adapter_id: 0, scene_id: 5 }
+    scene_recalled(5)
 }
 
 fn override_started(target: LightTarget) -> impl Fn(u32) -> EngineInput<'static> {
@@ -48,10 +48,7 @@ fn a_command_to_a_lamp_is_a_link_to_the_groups_it_is_a_member_of() {
     let source = "rule \"dark\" cooldown 0ms { when group(2) becomes any_on do lamp(1).off() }\n\
                   rule \"lit\" cooldown 0ms { when group(2) becomes all_off do lamp(1).on() }";
     let of = |members: u64| move |now| world(now).with_view(|view| view.groups = vec![group(2, true, members)]);
-    let echo = |turn: u32| {
-        let lit = turn.is_multiple_of(2);
-        EngineInput::GroupChanged { adapter_id: 0, group_id: 2, any_on: lit, was_any_on: !lit }
-    };
+    let echo = |turn: u32| group_turned(2, turn.is_multiple_of(2));
     assert_eq!(cut_after_echoes(source, of(0b10), echo), Some(MAX_CHAIN_DEPTH + 1));
     assert_eq!(cut_after_echoes(source, of(0b01), echo), None, "another lamp of the group");
 }

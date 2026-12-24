@@ -17,6 +17,10 @@ impl Rulebook {
         self.document.is_some() || !self.set.rules.is_empty()
     }
 
+    pub fn has_a_document(&self) -> bool {
+        self.document.is_some()
+    }
+
     pub fn set(&self) -> &RuleSet {
         &self.set
     }

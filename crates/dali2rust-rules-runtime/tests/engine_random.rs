@@ -8,7 +8,7 @@ use dali2rust_rules_runtime::runtime::engine::{MAX_CHAIN_DEPTH, MAX_PENDING_CONT
 use dali2rust_rules_runtime::{ActivationOutcome, ClusterReader, Effect, Engine, EngineInput, WorldSnapshot};
 use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::random::{document, input, seen, Rng, RULES};
-use support::{compile, dry_run, lamp_turned};
+use support::{compile, dry_run, group_turned, lamp_turned, scene_recalled};
 
 const DOCUMENTS: u64 = 600;
 const STEPS: usize = 60;
@@ -156,12 +156,8 @@ fn echo(effect: &Effect) -> Option<EngineInput<'static>> {
     Some(match effect {
         Effect::Light { target: LightTarget::Lamp(lamp), .. } => lamp_turned(lamp.id, true),
         Effect::Light { target: LightTarget::Broadcast { .. }, .. } => lamp_turned(0, false),
-        Effect::Light { target: LightTarget::Group(group), .. } => {
-            EngineInput::GroupChanged { adapter_id: 0, group_id: group.id, any_on: false, was_any_on: true }
-        }
-        Effect::SceneRecall { scene, .. } | Effect::SceneApply { scene, .. } => {
-            EngineInput::SceneRecalled { adapter_id: 0, scene_id: *scene }
-        }
+        Effect::Light { target: LightTarget::Group(group), .. } => group_turned(group.id, false),
+        Effect::SceneRecall { scene, .. } | Effect::SceneApply { scene, .. } => scene_recalled(*scene),
         Effect::HclHold { target } => EngineInput::HclOverride { started: true, target: *target },
         Effect::MqttPublish { .. } => EngineInput::MqttMessage { topic: "t", payload: b"1", truncated: false },
         Effect::ClusterScene { .. } => scene_told(),

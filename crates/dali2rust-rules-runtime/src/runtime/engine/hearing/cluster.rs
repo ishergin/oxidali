@@ -4,7 +4,7 @@ use dali2rust_rules_model::{GroupAggregate, InputRef, ReadScope, Trigger};
 use super::events;
 use super::facts::{becomes_edge, lamp_matches};
 use super::{input_heard, LightSeen};
-use crate::runtime::engine::input::EngineInput;
+use crate::runtime::engine::input::{ChangeOrigin, EngineInput};
 use crate::runtime::engine::world::WorldSnapshot;
 
 fn local_twin(trigger: &Trigger) -> Option<(u8, Trigger)> {
@@ -77,6 +77,7 @@ fn remote_matches(twin: &Trigger, node: u8, input: &EngineInput<'_>, seen: &Ligh
                 level,
                 was_on,
                 previous_level,
+                origin: ChangeOrigin::Unproven,
             };
             lamp_matches(twin, &local)
         }

@@ -6,7 +6,7 @@ use dali2rust_rules_model::{
     Trigger,
 };
 use dali2rust_rules_runtime::{
-    Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, PartialReason, SunTimes,
+    ChangeOrigin, Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, PartialReason, SunTimes,
     WallTime, WorldSnapshot,
 };
 
@@ -70,6 +70,7 @@ fn lamp_level_edge(
         level,
         was_on,
         previous_level,
+        origin: ChangeOrigin::Unproven,
     }
 }
 
@@ -122,6 +123,7 @@ fn lamp_on_edge(lamp: dali2rust_rules_model::LampRef, on: bool) -> EngineInput<'
         level: if on { Some(200) } else { Some(0) },
         was_on: !on,
         previous_level: if on { Some(0) } else { Some(200) },
+        origin: ChangeOrigin::Unproven,
     }
 }
 
@@ -1017,6 +1019,7 @@ fn group_becomes_matches_transitions_only() {
         group_id: kitchen.id,
         any_on: now,
         was_any_on: was,
+        origin: ChangeOrigin::Unproven,
     };
     assert_eq!(eng.handle(edge(false, true), &world(1_000)).len(), 1);
     assert!(eng.handle(edge(true, true), &world(2_000)).is_empty());

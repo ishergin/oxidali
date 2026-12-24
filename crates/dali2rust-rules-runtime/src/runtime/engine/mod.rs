@@ -1,4 +1,5 @@
 mod activate;
+mod broker_chain;
 mod cause;
 mod chain;
 mod cluster;
@@ -31,7 +32,7 @@ use exec::{note_outcome, switch_rule, ExecEnv};
 pub(crate) use hearing::hears;
 use hearing::{heard, Occasion};
 use input::EngineInput as In;
-pub use input::{EngineInput, InputEventKind};
+pub use input::{ChangeOrigin, EngineInput, InputEventKind};
 use knob::Knobs;
 pub use knob::KnobAction;
 pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
@@ -40,7 +41,7 @@ use rulebook::Rulebook;
 pub use state::MAX_VARS;
 use state::Volatile;
 pub use watch::ClusterWatch;
-pub use wheel::{MAX_PENDING_CONTINUATIONS, MAX_TIMERS};
+pub use wheel::{DOCUMENT_ABSENCE_MIN, MAX_PENDING_CONTINUATIONS, MAX_TIMERS};
 pub use world::{
     hcl_per_target, DeviceState, GroupState, HclTargetKey, HclTargetState, InputState, LampState, LinkedCache,
     SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView,
@@ -93,9 +94,7 @@ impl Engine {
     fn settle(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
         self.vol.retain_rule_names(&|name| self.book.rule(name).is_some());
-        if !self.book.is_loaded() {
-            self.vol.wheel.forget_the_clock();
-        }
+        self.vol.wheel.follow_the_document(self.book.has_a_document());
         self.vol.wheel.wind_periods(self.book.rules(), now_ms);
     }
 

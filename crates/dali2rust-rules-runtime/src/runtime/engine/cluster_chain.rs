@@ -6,7 +6,7 @@ use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
 use super::input::EngineInput;
 use super::outcome::Effect;
-use super::chain::{group_keys, Chain, ChainKey, MAX_CHAIN_DEPTH};
+use super::chain::{group_keys, Chain, ChainKey, Via, MAX_CHAIN_DEPTH};
 use super::world::WorldSnapshot;
 use crate::runtime::cluster_port::OwnPart;
 
@@ -51,7 +51,7 @@ fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
     }
 }
 
-fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
+pub(super) fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
     let mut keys = Vec::new();
     match *target {
         ClusterHintTarget::Channel(number) => {
@@ -81,10 +81,10 @@ pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, 
         return;
     };
     for key in hint_keys(world, &target) {
-        chain.link(key, depth, world.now_ms);
+        chain.link(key, Via::Cluster, depth, world.now_ms);
     }
     for node in holding_nodes(world, &target) {
-        chain.link(ChainKey::ClusterNode(node), depth, world.now_ms);
+        chain.link(ChainKey::ClusterNode(node), Via::Cluster, depth, world.now_ms);
     }
 }
 
@@ -110,14 +110,14 @@ pub(super) fn seed(chain: &mut Chain, world: &WorldSnapshot, input: &EngineInput
     };
     let depth = u32::from(*depth).min(MAX_CHAIN_DEPTH + 1);
     for key in hint_keys(world, target) {
-        chain.link(key, depth, world.now_ms);
+        chain.link(key, Via::Cluster, depth, world.now_ms);
     }
     if *outgoing {
         for held in holding_nodes(world, target) {
-            chain.link(ChainKey::ClusterNode(held), depth, world.now_ms);
+            chain.link(ChainKey::ClusterNode(held), Via::Cluster, depth, world.now_ms);
         }
     } else {
-        chain.link(ChainKey::ClusterNode(*node), depth, world.now_ms);
+        chain.link(ChainKey::ClusterNode(*node), Via::Cluster, depth, world.now_ms);
     }
 }
 

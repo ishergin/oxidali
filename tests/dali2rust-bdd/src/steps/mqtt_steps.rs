@@ -101,6 +101,13 @@ async fn publish_count(world: &mut DaliWorld, count: usize, topic: String) {
     );
 }
 
+// RULE-131
+#[then(regex = r#"^the last MQTT publish on "([^"]*)" should carry "([^"]*)"$"#)]
+async fn last_publish_text(world: &mut DaliWorld, topic: String, expected: String) {
+    let last = world.mqtt_mock().published_on(&topic).pop().unwrap_or_else(|| panic!("no publish on {topic}"));
+    assert_eq!(String::from_utf8_lossy(&last.payload), expected);
+}
+
 // COMM-100 MQTT-001 MQTT-002 MQTT-005 MQTT-007 MQTT-009 MQTT-013 MQTT-018 MQTT-024 MQTT-025 MQTT-026 MQTT-035 RULE-025 MQTT-046 MQTT-048 MQTT-049 CLU-404
 #[then(regex = r#"^the MQTT payload on "([^"]*)" should have string field "([^"]*)" = "([^"]*)"$"#)]
 async fn payload_string(world: &mut DaliWorld, topic: String, field: String, expected: String) {

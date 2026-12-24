@@ -2,7 +2,7 @@ mod support;
 
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
-use dali2rust_rules_runtime::{EngineInput, InputEventKind, PartialReason, WorldSnapshot};
+use dali2rust_rules_runtime::{ChangeOrigin, EngineInput, InputEventKind, PartialReason, WorldSnapshot};
 use support::{engine, event_at, fired, world};
 
 use EngineInput as In;
@@ -141,13 +141,15 @@ fn light_crosses_its_threshold_only_from_the_other_side() {
         ("below 100", 100, 99, true),
         ("below 100", 99, 98, false),
         ("below 100", 101, 100, false),
+        ("above 300", 100, 0x3FE, true),
+        ("above 300", 100, 0x3FF, false),
     ] {
         assert_eq!(crossing(words, from, to), woke, "{words}: {from} -> {to}");
     }
 }
 
 fn lamp_moved(adapter_id: u8, lamp_id: u16, (was_on, previous_level): (bool, Option<u8>), (is_on, level): (bool, Option<u8>)) -> In<'static> {
-    In::LampChanged { adapter_id, lamp_id, is_on, level, was_on, previous_level }
+    In::LampChanged { adapter_id, lamp_id, is_on, level, was_on, previous_level, origin: ChangeOrigin::Unproven }
 }
 
 #[test]
@@ -174,7 +176,7 @@ fn a_lamp_turns_when_its_power_moves_and_crosses_when_its_level_does() {
 }
 
 fn group_moved(adapter_id: u8, group_id: u16, was_any_on: bool, any_on: bool) -> In<'static> {
-    In::GroupChanged { adapter_id, group_id, any_on, was_any_on }
+    In::GroupChanged { adapter_id, group_id, any_on, was_any_on, origin: ChangeOrigin::Unproven }
 }
 
 #[test]
@@ -196,7 +198,7 @@ fn a_group_becomes_lit_or_dark_only_when_it_was_not() {
 
 #[test]
 fn a_scene_a_device_and_an_input_device_are_heard_by_their_whole_address() {
-    let scene = |adapter_id, scene_id| In::SceneRecalled { adapter_id, scene_id };
+    let scene = |adapter_id, scene_id| In::SceneRecalled { adapter_id, scene_id, origin: ChangeOrigin::Unproven };
     assert!(wakes("scene(3) recalled", &scene(0, 3)));
     assert!(!wakes("scene(3) recalled", &scene(0, 4)));
     assert!(!wakes("scene(3) recalled", &scene(1, 3)));
@@ -285,7 +287,7 @@ fn a_reading_of_the_event_is_what_the_event_carried() {
     assert_eq!(value_of(any, "event.device", press.clone()), (1, None));
     assert_eq!(value_of(any, "event.instance", press.clone()), (1, None));
     assert_eq!(value_of(any, "event.option + 5", press), (1, None));
-    let scene = In::SceneRecalled { adapter_id: 0, scene_id: 7 };
+    let scene = In::SceneRecalled { adapter_id: 0, scene_id: 7, origin: ChangeOrigin::Unproven };
     assert_eq!(value_of("scene(7) recalled", "event.value", scene.clone()), (1, None));
     for words in ["event.device", "event.instance", "event.option"] {
         assert_eq!(value_of("scene(7) recalled", words, scene.clone()), (0, Some(PartialReason::ConditionUnevaluable)));

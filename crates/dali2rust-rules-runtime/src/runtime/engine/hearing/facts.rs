@@ -31,7 +31,7 @@ pub(super) fn matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldS
 fn state_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
     match input {
         EngineInput::LampChanged { .. } => lamp_matches(trigger, input),
-        EngineInput::SceneRecalled { adapter_id, scene_id } => matches!(
+        EngineInput::SceneRecalled { adapter_id, scene_id, .. } => matches!(
             trigger,
             Trigger::SceneRecalled { adapter_id: a, scene }
                 if a == adapter_id && scene == scene_id
@@ -96,6 +96,7 @@ pub(super) fn lamp_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
         level,
         was_on,
         previous_level,
+        ..
     } = input
     else {
         return false;
@@ -129,7 +130,7 @@ fn group_matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldSnapsh
         return false;
     };
     let (adapter_id, group_id, any_on, was_any_on, from_channel) = match *input {
-        EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on } => (adapter_id, group_id, any_on, was_any_on, false),
+        EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on, .. } => (adapter_id, group_id, any_on, was_any_on, false),
         EngineInput::LinkedGroupChanged { adapter_id, group_id, reads: read, any_on, was_any_on, .. } if read == *reads => {
             (adapter_id, group_id, any_on, was_any_on, true)
         }

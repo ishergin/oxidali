@@ -9,8 +9,10 @@ use super::world::{WallTime, WorldSnapshot};
 
 pub const MAX_PENDING_CONTINUATIONS: usize = 32;
 pub const MAX_TIMERS: usize = 16;
+pub const DOCUMENT_ABSENCE_MIN: u32 = 5;
 
-const WALL_CATCHUP_CAP_MIN: u32 = 60;
+const SUMMER_TIME_STEP_MIN: u32 = 60;
+const WALL_CATCHUP_CAP_MIN: u32 = SUMMER_TIME_STEP_MIN + 1;
 const WALL_POLL_MS: u64 = 1_000;
 
 #[derive(Debug, Clone)]
@@ -34,6 +36,14 @@ struct Pending {
     held: Continuation,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Document {
+    #[default]
+    Absent,
+    Returned,
+    Present,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Period {
     pub rule: String,
@@ -48,7 +58,9 @@ pub(crate) struct Wheel {
     pending: Vec<Pending>,
     periods: Vec<Period>,
     minute: Option<u32>,
+    document: Document,
     seq: u64,
+    serving_ms: Option<u64>,
 }
 
 impl Wheel {
@@ -95,7 +107,8 @@ impl Wheel {
 
     pub fn has_room_for_continuation(&self, rule: &str) -> bool {
         let of_a_kind = |pending: &&Pending| is_reserved_name(&pending.held.rule) == is_reserved_name(rule);
-        self.pending.iter().filter(of_a_kind).count() < MAX_PENDING_CONTINUATIONS
+        let stays = |pending: &&Pending| !self.serving_ms.is_some_and(|now_ms| pending.due_ms <= now_ms);
+        self.pending.iter().filter(of_a_kind).filter(stays).count() < MAX_PENDING_CONTINUATIONS
     }
 
     pub fn suspend(&mut self, held: Continuation, due_ms: u64) {
@@ -103,15 +116,17 @@ impl Wheel {
         self.pending.push(Pending { seq: self.seq, due_ms, held });
     }
 
-    pub fn last_suspended(&self) -> u64 {
-        self.seq
+    pub fn serve_continuations(&mut self, now_ms: u64) {
+        self.serving_ms = Some(now_ms);
     }
 
-    pub fn take_due_continuation(&mut self, now_ms: u64, suspended_before: u64) -> Option<Continuation> {
-        let due = self.pending.iter().enumerate();
-        let (at, _) = due
-            .filter(|(_, pending)| pending.due_ms <= now_ms && pending.seq <= suspended_before)
-            .min_by_key(|(_, pending)| (pending.due_ms, pending.seq))?;
+    pub fn take_due_continuation(&mut self) -> Option<Continuation> {
+        let now_ms = self.serving_ms?;
+        let due = self.pending.iter().enumerate().filter(|(_, pending)| pending.due_ms <= now_ms);
+        let Some((at, _)) = due.min_by_key(|(_, pending)| (pending.due_ms, pending.seq)) else {
+            self.serving_ms = None;
+            return None;
+        };
         Some(self.pending.remove(at).held)
     }
 
@@ -152,11 +167,21 @@ impl Wheel {
         due
     }
 
-    pub fn forget_the_clock(&mut self) {
-        self.minute = None;
+    pub fn follow_the_document(&mut self, loaded: bool) {
+        self.document = match (loaded, self.document) {
+            (false, _) => Document::Absent,
+            (true, Document::Absent) => Document::Returned,
+            (true, held) => held,
+        };
     }
 
     pub fn walk_the_clock(&mut self, wall: Option<&WallTime>) -> Option<Minutes> {
+        let farthest = match self.document {
+            Document::Absent => return None,
+            Document::Returned => DOCUMENT_ABSENCE_MIN,
+            Document::Present => WEEK_MINUTES,
+        };
+        self.document = Document::Present;
         let shown = wall.map(minute_of_the_week);
         let was = std::mem::replace(&mut self.minute, shown)?;
         let now = shown?;
@@ -164,7 +189,8 @@ impl Wheel {
             return None;
         };
         let count = forward.min(WALL_CATCHUP_CAP_MIN);
-        Some(Minutes { after: (now + WEEK_MINUTES - count) % WEEK_MINUTES, count })
+        let minutes = Minutes { after: (now + WEEK_MINUTES - count) % WEEK_MINUTES, count };
+        (forward <= farthest).then_some(minutes)
     }
 
     pub fn has_something_due(&self, rules: &[Rule], world: &WorldSnapshot) -> bool {

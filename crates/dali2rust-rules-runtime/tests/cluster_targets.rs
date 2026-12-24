@@ -300,7 +300,7 @@ fn a_trigger_on_the_own_node_binds_to_the_local_facts() {
         "rule \"own lamp\" { when cluster.lamp(1, 6) turns on do log(\"x\") }\n\
          rule \"own press\" { when cluster.input(1, 3, 0) is short_press do log(\"x\") }",
     );
-    let local = EngineInput::LampChanged { adapter_id: 0, lamp_id: 6, is_on: true, level: Some(9), was_on: false, previous_level: Some(0) };
+    let local = support::lamp_turned(6, true);
     assert_eq!(only(&eng.handle(local, &world(&port, 0))).rule, "own lamp");
     let press = EngineInput::InputEvent {
         adapter_id: 0,
@@ -434,7 +434,7 @@ fn a_rules_command_received_for_a_channel_chains_the_local_group_it_moves() {
         target: ClusterHintTarget::Channel(CHANNEL),
     };
     assert!(eng.handle(hint, &world(&port, 0)).is_empty());
-    let edge = EngineInput::GroupChanged { adapter_id: 0, group_id: 5, any_on: true, was_any_on: false };
+    let edge = support::group_turned(5, true);
     assert_eq!(only(&eng.handle(edge, &world(&port, 100))).depth, 3);
 }
 
