@@ -472,7 +472,7 @@ async fn learns_the_address(world: &mut DaliWorld) {
     send_ok(port_of(world, THIS), "PATCH", REDUNDANCY_SETTINGS, &json!({ "peer_url": peer }));
 }
 
-// RED-084 RED-085 RED-086
+// RED-084 RED-085 RED-086 RED-074 RED-078
 #[then(regex = r#"^the standby should eventually report "([a-z_/0-9]+)" as (\S+) of its replication$"#)]
 async fn reports_of_replication(world: &mut DaliWorld, at: String, wanted: String) {
     let wanted: Value = serde_json::from_str(&wanted).expect("a JSON value");

@@ -95,6 +95,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
     Then the last operation eventually succeeds within the full-segment budget
     When this controller is switched on again
     Then the standby should eventually be passive
+    And the standby should eventually report "pending" as [] of its replication
     When I turn to this controller
     Then the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "DB4BB76875C50EF7"
     And the JSON pointer "/source" at "/api/v1/rules" should eventually contain "level(33)"
@@ -148,6 +149,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
     And the standby is switched on again
     And this controller is switched on again
     Then the standby should eventually be passive
+    And the standby should eventually report "pending" as [] of its replication
     When I turn to this controller
     Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
 
@@ -278,6 +280,6 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When I turn to the standby
     Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
     When this controller learns the address of the standby again
-    And I turn to this controller
+    Then the standby should eventually report "not_taken" as null of its replication
+    When I turn to this controller
     Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
-    And the standby should eventually report "not_taken" as null of its replication
