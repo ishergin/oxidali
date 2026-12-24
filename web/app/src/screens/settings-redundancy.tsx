@@ -5,7 +5,7 @@ import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
 import { SettingsActions, useFieldSettings } from './field-settings'
-import { askedWhom, conflictText, pendingText, takeoverWarning } from './redundancy-view'
+import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
   const { shown: s, edit, actions } = useFieldSettings(
@@ -152,12 +152,18 @@ function TakeoverWarning({ state }: { state: Pair }) {
 
 function UnsettledChanges({ state }: { state: Pair }) {
   const pending = pendingText(state.replication)
+  const refused = refusedText(state.replication)
   const conflict = conflictText(state.replication)
   return (
     <>
       {pending && (
         <div class="warnbar">
           <b>Not on the other controller yet.</b> {pending}
+        </div>
+      )}
+      {refused && (
+        <div class="warnbar">
+          <b>Changes of the other controller are waiting.</b> {refused}
         </div>
       )}
       {conflict && (

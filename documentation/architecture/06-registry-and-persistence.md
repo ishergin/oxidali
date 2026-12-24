@@ -398,9 +398,13 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   slice, the versions the change was made on. It is written ahead of the change by the
   replication runtime's wrapper of the slice store, belongs to this unit and never transfers. An
   event that only reports evidence is listed in `only_observes`; one that is not counts as a
-  user's change. A
+  user's change, and so does a device record a scan created. Evidence written in the lead has its
+  base saved too, once per slice per lead. A
   bump or an unreadable one empties it, and what was not handed over yet gives way to the
   primary's version ([ADR-018](decisions/ADR-018-controller-redundancy.md)).
+- A copy from the peer lands on a unit that does not stand by only if every device it names is
+  known there or comes with it, and no device still named there goes; what does not fit is
+  refused by whole families and served in `/api/v1/redundancy` (`device_references.rs`).
 - A button whose port mode changed has other instances under the old numbers. The registry
   relists them by the mode, whoever changed it, in the same commit, and publishes a required
   `ButtonPortModeChangedEvent`, on which the rules worker disables, in the stored document's

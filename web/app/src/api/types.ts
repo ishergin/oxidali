@@ -782,7 +782,15 @@ export type RedundancyReplication = {
   not_taken: RedundancyNotTaken | null
   conflicts: number
   conflict_slices: string[]
+  refused: RedundancyRefusedSlice[]
 }
+
+export interface RedundancyRefusedSlice extends SliceVersion {
+  slice: string
+  why: RedundancyRefusalReason
+}
+
+export type RedundancyRefusalReason = 'unreadable' | 'devices_differ' | 'unknown'
 
 export type RedundancyNotTaken =
   | 'waiting'
@@ -792,6 +800,8 @@ export type RedundancyNotTaken =
   | 'peer_redundancy_disabled'
   | 'peer_without_peer_url'
   | 'peer_too_old'
+  | 'peer_cannot_read'
+  | 'peer_devices_differ'
 
 export interface RedundancyState {
   now_ms: number

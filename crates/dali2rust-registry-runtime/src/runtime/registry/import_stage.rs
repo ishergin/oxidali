@@ -49,9 +49,9 @@ impl RefusedCopies {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn judged(&self, staged: &[SliceKey], refused: Vec<RefusedCopy>) {
+    pub(crate) fn judged(&self, offered: &[(SliceKey, StoredVersion)], refused: Vec<RefusedCopy>) {
         let mut held = self.lock();
-        held.retain(|copy| !staged.contains(&copy.key));
+        held.retain(|copy| !offered.iter().any(|(key, _)| *key == copy.key));
         held.extend(refused);
     }
 }

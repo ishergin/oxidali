@@ -6,6 +6,7 @@ import {
   askedWhom,
   conflictText,
   pendingText,
+  refusedText,
   replicationCounters,
   sliceTitle,
   takeoverWarning,
@@ -57,7 +58,7 @@ test('armed buttons alone are no warning once the group has answered', () => {
 function replication(patch: Partial<RedundancyReplication>): RedundancyReplication {
   const counters = { passes: 0, peer_unreachable: 0, pulled: 0, rejected: 0, reload_publish_failed: 0 }
   const wakes = { wakes_sent: 0, wakes_failed: 0, wakes_received: 0 }
-  return { ...counters, ...wakes, pending: [], not_taken: null, conflicts: 0, conflict_slices: [], ...patch }
+  return { ...counters, ...wakes, pending: [], not_taken: null, conflicts: 0, conflict_slices: [], refused: [], ...patch }
 }
 
 test('a pair with nothing to settle shows no notice', () => {
@@ -70,6 +71,22 @@ test('a change nobody took is named with what to do about it', () => {
   const text = pendingText(replication({ pending, not_taken: 'peer_without_peer_url' }))
   assert.match(text ?? '', /: physical devices, rules\. .*has no peer address/)
   assert.match(pendingText(replication({ pending, not_taken: 'peer_unreachable' })) ?? '', /kept here until it does/)
+})
+
+test('settings the other controller offers and this one cannot take are named with what to do here', () => {
+  assert.equal(refusedText(replication({})), null)
+  const row = (slice: string, why: 'unreadable' | 'devices_differ') => ({ slice, bytes: 9, crc32: 1, why })
+  const lamps = row('a0/virtual_lamps', 'devices_differ')
+  assert.match(refusedText(replication({ refused: [lamps] })) ?? '', /: virtual lamps\. .*Scan the bus here/)
+  const both = refusedText(replication({ refused: [lamps, row('rules_b0', 'unreadable')] }))
+  assert.match(both ?? '', /: virtual lamps, rules\. .*cannot read them\. Update it/)
+})
+
+test('a change the other controller refused says what to do there', () => {
+  const text = (not_taken: 'peer_cannot_read' | 'peer_devices_differ') =>
+    pendingText(replication({ pending: ['a0/virtual_lamps'], not_taken })) ?? ''
+  assert.match(text('peer_cannot_read'), /cannot read them\. Update it/)
+  assert.match(text('peer_devices_differ'), /does not know, or remove one it still uses\. Scan the bus there/)
 })
 
 test('a change both made names the settings and whose version stays', () => {

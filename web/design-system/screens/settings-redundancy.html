@@ -421,6 +421,12 @@ td.mono { font-family: var(--mono); color: var(--text); }
   <div class="warnbar"><b>Not on the other controller yet.</b> Changed here while this controller drove the bus: input devices, rules. The other controller has no peer address, so it cannot fetch them. Set the address of this one there.</div>
   <p class="hint">The change stays here and is not overwritten by a pull until the other controller takes it. The last sentences name the one reason that holds it, so the reader knows on which of the two controllers to act.</p>
 
+  <div class="state-label"><span>The change names a lamp the other controller does not know: each of the two says it from its own side</span><span class="ln"></span></div>
+
+  <div class="warnbar"><b>Not on the other controller yet.</b> Changed here while this controller drove the bus: virtual lamps. They name a lamp or a button the other controller does not know, or remove one it still uses. Scan the bus there.</div>
+  <div class="warnbar"><b>Changes of the other controller are waiting.</b> Offered by the other controller and not taken: virtual lamps. They name a lamp or a button this controller does not know, or remove one it still uses. Scan the bus here.</div>
+  <p class="hint">The first line is on the standby that holds the change, the second on the primary that cannot take it. A binding without its lamp would vanish without a word, so it waits instead and lands by itself once the scan finds the lamp.</p>
+
   <div class="state-label"><span>Both had changed the same settings: the primary&rsquo;s version stays, and the loss is said aloud</span><span class="ln"></span></div>
 
   <div class="warnbar"><b>A change was not kept.</b> Both controllers had changed the same settings: input devices. The other controller's version stays and what was changed here is gone. Check them and repeat the change if you still need it.</div>

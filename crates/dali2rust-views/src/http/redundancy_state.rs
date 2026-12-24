@@ -158,6 +158,7 @@ pub trait RedundancyHttpState: Send + Sync {
 
 #[cfg(test)]
 mod tests {
+    use super::RefusalReason::{DevicesDiffer, Unreadable};
     use super::*;
 
     #[test]
@@ -189,7 +190,6 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_reason_only_for_the_version_that_is_offered() {
-        use RefusalReason::{DevicesDiffer, Unreadable};
         let offered = [("a0/lamps".to_string(), SliceVersion { bytes: 40, crc32: 7 })];
         let why = |slice, crc, reason| why_with(vec![refused(slice, crc, reason)], &offered);
         assert_eq!(why("a0/lamps", 7, DevicesDiffer), Some(not_taken::PEER_DEVICES_DIFFER));

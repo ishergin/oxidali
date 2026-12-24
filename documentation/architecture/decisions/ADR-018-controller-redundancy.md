@@ -145,7 +145,10 @@ and for the length of a scan.
   would also call a passive unit's own observations, and defaults written over a slice that did
   not decode, changes of a user. For the same reason the registry's writer says of each slice it
   writes whether a command or only evidence from the wire changed it: evidence is never handed
-  over, and evidence of the primary's own does not stand in the way of the standby's change.
+  over, and evidence of the primary's own does not stand in the way of the standby's change. A
+  record a scan creates is a change: lamps and keys are bound to it, and a binding that arrived
+  without its device would be dropped in silence. A copy whose references do not hold on the
+  primary is refused and named on both units instead; the standby keeps it until they do.
 - **What transfers** is everything that describes the installation, the broker password
   included (the maintainer's decision for a trusted LAN); what never transfers, and why, is in
   [config transfer](../../product-design/rest-api/resources/config-transfer.md).

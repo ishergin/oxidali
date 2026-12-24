@@ -139,6 +139,15 @@ impl ButtonWire {
         self.run_for(end + STOP_US + 1 - start);
     }
 
+    pub(crate) fn run_until_a_button_speaks(&mut self) {
+        let heard_before = self.reported;
+        let by_a_button = |heard: &Heard| heard.speakers.iter().any(|speaker| matches!(speaker, Speaker::Button(_)));
+        while !self.rig.bus.heard[heard_before..].iter().any(by_a_button) {
+            self.run_for(STEP_US);
+        }
+        self.walked = Instant::now();
+    }
+
     fn walk(&mut self) {
         let elapsed = self.walked.elapsed().min(LONGEST_LEAP);
         self.walked = Instant::now();

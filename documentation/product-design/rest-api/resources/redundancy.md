@@ -85,9 +85,12 @@ APPLICATION CONTROLLER`), плановое переключение и ручн�
   `pending` — слайсы, которые этот узел изменил, пока вёл шину, а пир ещё не взял;
   `not_taken` — почему не взял: `waiting` (пир разбужен), `leading` (узел ещё ведёт),
   `not_paired` (здесь выключено резервирование или нет адреса пира), `peer_unreachable`,
-  `peer_redundancy_disabled`, `peer_without_peer_url`, `peer_too_old`, и `null`, когда `pending`
+  `peer_redundancy_disabled`, `peer_without_peer_url`, `peer_too_old`, `peer_cannot_read` (прошивка
+  пира не читает эти байты), `peer_devices_differ` (изменённое называет прибор, которого у пира нет,
+  или убирает тот, который он использует), и `null`, когда `pending`
   пуст; `conflicts` — сколько изменений этого узла уступили версии пира с его загрузки,
-  `conflict_slices` — в каких слайсах.
+  `conflict_slices` — в каких слайсах. `refused` — копии пира, которые этот узел не взял и которые
+  пир всё ещё предлагает: `slice`, `bytes`, `crc32` и `why` (`unreadable`, `devices_differ`).
 - `peer_version` — версия прошивки, которую пир назвал в своём `GET /api/v1/health` на
   последнем проходе репликации; `null`, когда узел не тянет конфигурацию (ведущий,
   выключенное резервирование), пир не ответил или версию не назвал. Разные версии у пары

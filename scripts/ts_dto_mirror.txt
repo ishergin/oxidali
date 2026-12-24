@@ -136,6 +136,7 @@ RedundancyReplicationDto RedundancyReplication
 RedundancySettingsDto RedundancySettings
 RedundancyStateDto RedundancyState
 RedundancyTransitionDto RedundancyTransition
+RefusedSliceDto RedundancyRefusedSlice
 RegistryDto RegistryCounters
 RestoreScopeRequest RestoredSlices
 RgbBody Rgb

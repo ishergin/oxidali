@@ -1,4 +1,9 @@
-import type { RedundancyNotTaken, RedundancyReplication, RedundancyState } from '../api/types.js'
+import type {
+  RedundancyNotTaken,
+  RedundancyRefusalReason,
+  RedundancyReplication,
+  RedundancyState,
+} from '../api/types.js'
 import { pad2 } from '../format.js'
 
 type TakeoverBlock = RedundancyState['takeover_blocked_by']
@@ -72,12 +77,29 @@ const NOT_TAKEN: Record<RedundancyNotTaken, string> = {
   peer_without_peer_url:
     'The other controller has no peer address, so it cannot fetch them. Set the address of this one there.',
   peer_too_old: 'The firmware of the other controller cannot take them. Update it.',
+  peer_cannot_read: 'The firmware of the other controller cannot read them. Update it.',
+  peer_devices_differ:
+    'They name a lamp or a button the other controller does not know, or remove one it still uses. Scan the bus there.',
+}
+
+const REFUSED: Record<RedundancyRefusalReason, string> = {
+  unreadable: 'The firmware of this controller cannot read them. Update it.',
+  devices_differ:
+    'They name a lamp or a button this controller does not know, or remove one it still uses. Scan the bus here.',
+  unknown: 'The reason is not known to this version of the page.',
 }
 
 export function pendingText(replication: RedundancyReplication): string | null {
   if (replication.pending.length === 0) return null
   const reason = NOT_TAKEN[replication.not_taken ?? 'waiting']
   return `Changed here while this controller drove the bus: ${sliceList(replication.pending)}. ${reason}`
+}
+
+export function refusedText(replication: RedundancyReplication): string | null {
+  const [first] = replication.refused
+  if (first === undefined) return null
+  const reason = replication.refused.some((row) => row.why === 'unreadable') ? 'unreadable' : first.why
+  return `Offered by the other controller and not taken: ${sliceList(replication.refused.map((row) => row.slice))}. ${REFUSED[reason]}`
 }
 
 export function conflictText(replication: RedundancyReplication): string | null {
@@ -87,6 +109,6 @@ export function conflictText(replication: RedundancyReplication): string | null 
 }
 
 export function replicationCounters(replication: RedundancyReplication): Record<string, number> {
-  const { pending: _pending, not_taken: _reason, conflict_slices: _slices, ...counters } = replication
+  const { pending: _pending, not_taken: _reason, conflict_slices: _slices, refused: _refused, ...counters } = replication
   return counters
 }
