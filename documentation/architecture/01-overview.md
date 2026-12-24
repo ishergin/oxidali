@@ -32,7 +32,7 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-button-record` | The settings record of the bus-powered DALI button: layout, checks and the writer, `no_std`; the button and the controller share it |
 | `dali2rust-button-core` | Logic of that button (Parts 103, 105, 301, 302, 332 and the actions it runs when no controller answers), `no_std`; part of the [button firmware](../../hardware/dali-button/v4b/firmware/BUTTON.md), never of the controller's image |
 | `dali2rust-button-link` | The link layer of that button: the wire state machine, the EEPROM journals, the choice of an image, the storage and update service and the tag protocol, above port traits; `no_std` and without `unsafe`; the images are a workspace of their own under `hardware/dali-button/v4b/firmware` |
-| `dali2rust-button-sim` | Host simulation of buttons, lamps, a controller and a phone on one bus, around the button's real link layer |
+| `dali2rust-button-sim` | Host simulation of buttons, lamps, controllers, a foreign master and a phone on one bus, around the button's real link layer and the controller's real wire session and interrupt code |
 | `dali2rust-dali-runtime` | `DaliWorker`, the one owner of the DALI wire: semantic executor, controller, priority table |
 | `dali2rust-registry-runtime` | `RegistryStore`, its single-writer worker, the persistence slices |
 | `dali2rust-operations-runtime` | Operation tracker and apply orchestrator ([ADR-007](decisions/ADR-007-apply-orchestrator.md)) |

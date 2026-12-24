@@ -111,6 +111,10 @@ Decided in [`ADR-004`](decisions/ADR-004-bdd-black-box-boundary.md).
 
 ## Host models and the mock transport
 
+- `dali2rust-button-sim` is the only model of the line itself: real time, bit level,
+  collisions, with the controller's interrupt code, the button's link layer and a foreign
+  master on it. What is about timing, arbitration or several masters is proved there
+  ([multi-master conformance](../reference/multimaster-conformance.md)), never on a mock.
 - The control-device model keeps no clock; the gear fleet keeps only the time its driver
   passes in (`GearFleet::advance_to_ms`), which RANDOMISE's 100 ms settling alone reads.
   Fades are stored but instant; the send-twice 100 ms window, the identification and

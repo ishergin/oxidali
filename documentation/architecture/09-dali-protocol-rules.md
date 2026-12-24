@@ -67,10 +67,9 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   until the next bank read; the poller re-queues the target with no cooldown. No surface
   renders it as a failure.
 - A priority is a settling window (101 Table 22), not a floor. The controller draws a
-  random point inside it (footnote c) in whole PHY ticks, with a small guard above the
-  band's floor and the arming lead subtracted, so the draw lands inside the band on the
-  wire; the PHY's pre-idle ticks are the only measurement of the window a frame actually
-  landed in.
+  random point inside it (footnote c) in whole PHY ticks, guarded at both edges, less the
+  arming lead, from a seed of chip entropy so that no two boards draw alike; the PHY's
+  pre-idle ticks are the only measurement of the window a frame actually landed in.
 
 ## Transactions
 
@@ -88,6 +87,8 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   is one latched value wider than a chunk (DiiA 252 §9.2.2), and 102/103 commissioning
   and discovery sessions. A new exempt call site is one of these kinds, or this list
   grows.
+- A frame overtaken before its first edge (`Overtaken`) waits, bounded, and spends no
+  attempt while nothing of its unit is on the wire (ADR-017 D7).
 - A collision or `BusBusy` on the first frame does not start a transaction: the destroyed
   frame is still a first frame, and priority 1 is forbidden for it. Outside a unit, a
   collision on a later frame does not un-start one: the retransmission stays at priority 1
@@ -105,10 +106,9 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   nothing inside it is retried on its own: a contended wire anywhere in it ends
   the attempt, no later exchange of that attempt reaches the wire, and the controller
   re-runs the unit from its first frame under the retry policy, counted as a re-run.
-  Another master's frames may have landed in the gap, so a retry that resumed at the
-  command would act on operands nothing proved
-  ([ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md)). The unit
-  ends with the command that consumes what it staged. A check after that command (a
+  Why: ADR-017 D8 and
+  [ADR-027](decisions/ADR-027-dtr-operand-proof-and-readback-outcomes.md). The unit ends
+  with the command that consumes what it staged. A check after it (a
   read-back, a verification) stays in the enclosing transaction, at priority 1 and behind
   the yield shield, but outside the unit, so a break there retries the check alone and
   never repeats a command that executed; a check or follow-up command that still fails

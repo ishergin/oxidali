@@ -17,8 +17,8 @@ Scope: the documentation trees and the rules for documents; the rules for code a
   contracts (REST, WebSocket, MQTT), bus contract families, runtime modules, web UI,
   glossary and invariants, known issues, the issue registry, status and roadmap; its
   README is the package map. Russian.
-- [`reference/`](reference/) — the IEC 62386 conformance gap list and the crash-triage
-  runbook; the standards themselves are not in the repository. English.
+- [`reference/`](reference/) — the IEC 62386 conformance gap list, the multi-master
+  requirements with the test that proves each, and the crash-triage runbook; the standards themselves are not in the repository. English.
 - [`../tools/hil/`](../tools/hil/README.md) — the hardware bench: runbook (English),
   strategy and watchlist (Russian).
 - `tests/dali2rust-bdd/features/` — the executable BDD canon.

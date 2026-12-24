@@ -51,7 +51,8 @@ the decoded opcode, because there the opcode is all the information there is. A 
 `SEND TESTFRAME` is the other: its class is the one its `PPP` bits name.
 
 Within the window the settling time is drawn at random, as Table 22 footnote c "strongly
-recommends"; how every draw stays inside the band on the wire is in 09.
+recommends"; how every draw stays inside the band on the wire and why its seed is entropy
+are in 09.
 
 ### D2 — A transaction is a closure
 
@@ -109,6 +110,10 @@ The PHY drives the break and, when the line is idle after it, restarts the frame
 t_RECOVER after the release; a line still held is reported as `Collision` (both: 08). The
 controller adds no delay of its own.
 
+A frame that never reached the line is no collision and no failed attempt: it waits for the
+line, bounded, while its unit has not started (09). Counting it as an attempt loses an
+operator's command behind any foreign transaction longer than the attempts.
+
 ### D8 — The unit is retried, not the frame
 
 `send_command` is one transaction containing the prelude and both halves of a send-twice
@@ -155,3 +160,5 @@ left inside the unit would repeat a command that already executed.
 - The Table 20/22 constants and the PHY gate are described in
   [08-dali-phy-and-transport.md](../08-dali-phy-and-transport.md); the protocol rules
   built on transactions in [09-dali-protocol-rules.md](../09-dali-protocol-rules.md).
+- Which test proves each requirement, for the controller and for the button:
+  [multi-master conformance](../../reference/multimaster-conformance.md).

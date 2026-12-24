@@ -5,7 +5,8 @@ DiiA(SW)098bp: open gaps and accepted deviations only. An item leaves this docum
 it is implemented.
 
 Scope: conformance of the controller's own behaviour. The rules it does follow →
-[09 DALI protocol rules](../architecture/09-dali-protocol-rules.md); product defects →
+[09 DALI protocol rules](../architecture/09-dali-protocol-rules.md); which test proves each
+multi-master requirement → [multi-master conformance](multimaster-conformance.md); product defects →
 [`known-issues.md`](../product-design/known-issues.md); confirmations owed by the
 installation → `tools/hil/STRATEGY.md`. Section numbers are stable references and are
 not renumbered when a section closes.
@@ -54,7 +55,9 @@ otherwise the transmitter returns to collision avoidance, because the frame on t
 still valid (Note 1). The PHY breaks on every detected collision. That is conservative —
 every receiver rejects the frame — and the destroy-area boundaries (100 / 356,7 /
 433,3 / 476,7 µs) are about one 104 µs sampling tick apart, which a polled receiver
-cannot resolve.
+cannot resolve. Two of our controllers that send the same frame 60–210 µs apart may both
+see no conflict, while a receiver rejects the sum: a level or an event nobody proves can be
+lost.
 
 ## 2. Part 102 — standard commands
 
