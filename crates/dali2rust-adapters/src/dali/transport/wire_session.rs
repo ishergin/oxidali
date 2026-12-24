@@ -349,7 +349,7 @@ impl<H: SessionHost> WireSession<H> {
     // IEC 62386-101 §9.1.4, §9.3
     fn tx_gates(&self, frame: TxFrameLabel, min_idle_ticks: u32) -> TxGates {
         let key = frame.key();
-        let previous = self.previous_forward.swap(key, Ordering::Relaxed);
+        let previous = self.previous_forward.load(Ordering::Relaxed);
         let previous = (previous != NO_PREVIOUS_FRAME).then_some(previous);
         TxGates {
             min_idle_ticks: u8::try_from(min_idle_ticks).unwrap_or(u8::MAX),
@@ -399,7 +399,7 @@ impl<H: SessionHost> WireSession<H> {
         if let Some(w) = self.wire_counters.get() {
             note_busy_cause(w, cause);
         }
-        TransferOutcome::BusBusy
+        if cause == BusyCause::Voided { TransferOutcome::Overtaken } else { TransferOutcome::BusBusy }
     }
 
     fn exchange_backward_outcome(
@@ -563,6 +563,7 @@ impl<H: SessionHost> WireSession<H> {
             TxAttemptOutcome::BusBusy(cause) => Ok(self.bus_busy(cause)),
             TxAttemptOutcome::Collision => Ok(TransferOutcome::Collision),
             TxAttemptOutcome::Sent { pre_idle_ticks, sniff_seq, window } => {
+                self.previous_forward.store(label.key(), Ordering::Relaxed);
                 self.record_sent_frame(pre_idle_ticks, sniff_seq);
                 self.note_own_frame(sniff_seq, own);
                 if expects_backward {

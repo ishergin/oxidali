@@ -102,11 +102,11 @@ impl<T: DaliTransport + Send> DaliController<T> {
         retry_policy: RetryPolicy,
     ) -> Self {
         let clock_now = clock.monotonic_ms();
-        let retry_seed = clock_now.max(1);
-        let transport_honours_settle = transport
-            .lock()
-            .expect("DaliController: transport mutex poisoned before first use")
-            .honours_settle();
+        let (transport_honours_settle, entropy) = {
+            let wire = transport.lock().expect("DaliController: transport mutex poisoned before first use");
+            (wire.honours_settle(), wire.entropy())
+        };
+        let retry_seed = entropy.map_or(clock_now, u64::from).max(1);
         log::info!(
             "DALI controller: transport {} the settling time itself",
             if transport_honours_settle {
@@ -538,7 +538,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
         self.note_outcome_counter(outcome);
         if matches!(
             outcome,
-            TransferOutcome::BusBusy | TransferOutcome::Collision
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken | TransferOutcome::Collision
         ) {
             return;
         }
@@ -560,7 +560,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
 
     fn note_outcome_counter(&self, outcome: TransferOutcome) {
         let counter = match outcome {
-            TransferOutcome::BusBusy => &self.wire_counters.bus_acquire_timeout,
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken => &self.wire_counters.bus_acquire_timeout,
             TransferOutcome::Collision => &self.wire_counters.collisions,
             TransferOutcome::ForeignInWindow => &self.wire_counters.foreign_in_window,
             TransferOutcome::CorruptedInWindow => &self.wire_counters.corrupted_in_window,
@@ -583,7 +583,9 @@ impl<T: DaliTransport + Send> DaliController<T> {
         match exchange.outcome {
             TransferOutcome::Answer(_) | TransferOutcome::NoAnswer => Ok(Some(exchange.outcome)),
             TransferOutcome::Collision => self.retry_or_fail(attempt, attempts, FrameError::Collision),
-            TransferOutcome::BusBusy => self.retry_or_fail(attempt, attempts, FrameError::BusBusy),
+            TransferOutcome::BusBusy | TransferOutcome::Overtaken => {
+                self.retry_or_fail(attempt, attempts, FrameError::BusBusy)
+            }
             TransferOutcome::ForeignInWindow | TransferOutcome::CorruptedInWindow
                 if frame.is_long() =>
             {
@@ -607,9 +609,10 @@ fn response_from_outcome(outcome: TransferOutcome) -> DaliResponse {
         TransferOutcome::Answer(backward) => DaliResponse::Answer(backward),
         TransferOutcome::NoAnswer => DaliResponse::NoAnswer,
         TransferOutcome::CorruptedInWindow => DaliResponse::Violation,
-        TransferOutcome::Collision | TransferOutcome::BusBusy | TransferOutcome::ForeignInWindow => {
-            DaliResponse::NoAnswer
-        }
+        TransferOutcome::Collision
+        | TransferOutcome::BusBusy
+        | TransferOutcome::Overtaken
+        | TransferOutcome::ForeignInWindow => DaliResponse::NoAnswer,
     }
 }
 
@@ -632,7 +635,9 @@ fn fault24_from_error(error: FrameError) -> Frame24Fault {
 fn response24_from_outcome(outcome: TransferOutcome) -> Result<DaliResponse, Frame24Fault> {
     match outcome {
         TransferOutcome::Collision => Err(Frame24Fault::Contended(Frame24Contention::Collision)),
-        TransferOutcome::BusBusy => Err(Frame24Fault::Contended(Frame24Contention::BusBusy)),
+        TransferOutcome::BusBusy | TransferOutcome::Overtaken => {
+            Err(Frame24Fault::Contended(Frame24Contention::BusBusy))
+        }
         TransferOutcome::ForeignInWindow => {
             Err(Frame24Fault::Contended(Frame24Contention::ForeignInWindow))
         }

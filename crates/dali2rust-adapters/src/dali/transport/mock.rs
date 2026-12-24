@@ -411,7 +411,7 @@ fn scripted_answer24(g: &mut MockInner, frame: [u8; 3]) -> TransferOutcome {
 
 fn report_own_frame24(g: &mut MockInner, outcome: TransferOutcome) {
     match outcome {
-        TransferOutcome::BusBusy => {}
+        TransferOutcome::BusBusy | TransferOutcome::Overtaken => {}
         TransferOutcome::Collision => {
             g.wire.report_unseen();
         }
@@ -421,7 +421,7 @@ fn report_own_frame24(g: &mut MockInner, outcome: TransferOutcome) {
 
 fn report_own_frame32(g: &mut MockInner, outcome: TransferOutcome) {
     match outcome {
-        TransferOutcome::BusBusy => {}
+        TransferOutcome::BusBusy | TransferOutcome::Overtaken => {}
         TransferOutcome::Collision => {
             g.wire.report_unseen();
         }

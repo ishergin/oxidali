@@ -446,6 +446,10 @@ impl DaliTransport for EspIdfDaliTransport {
     fn honours_settle(&self) -> bool {
         true
     }
+
+    fn entropy(&self) -> Option<u32> {
+        Some(<EspHost as SessionHost>::entropy())
+    }
 }
 
 /// # Safety

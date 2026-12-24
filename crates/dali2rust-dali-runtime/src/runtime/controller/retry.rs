@@ -1,5 +1,8 @@
 use super::*;
 
+const LINE_WAIT_TRANSACTIONS: u64 = 3;
+pub(super) const LINE_WAIT_MS: u64 = LINE_WAIT_TRANSACTIONS * TRANSACTION_BUDGET_MS;
+
 impl<T: DaliTransport + Send> DaliController<T> {
     pub(super) fn next_retry_jitter(&mut self) -> u64 {
         let mut state = self.retry_seed;
@@ -23,7 +26,9 @@ impl<T: DaliTransport + Send> DaliController<T> {
             return Err(error);
         }
         let mut contended = false;
-        for attempt in 0..attempts {
+        let mut attempt = 0;
+        let asked_ms = self.clock.monotonic_ms();
+        while attempt < attempts {
             self.stop_before_frame()?;
             if self.wait_out_stray_half(frame) {
                 self.stop_before_frame()?;
@@ -33,9 +38,12 @@ impl<T: DaliTransport + Send> DaliController<T> {
             let (priority, settle_us) = self.next_settle();
             self.session_wait(settle_us)?;
             let exchange = self.perform_exchange(frame, expects_backward, settle_us)?;
-            self.tap_exchange(frame, exchange.outcome, attempt);
             contended |= exchange.contended;
             self.note_frame_transmitted(exchange.outcome, priority);
+            if self.waits_for_the_line(exchange.outcome, asked_ms) {
+                continue;
+            }
+            self.tap_exchange(frame, exchange.outcome, attempt);
             if let Some(result) =
                 self.resolve_exchange_outcome(exchange, expects_backward, attempt, attempts, frame)?
             {
@@ -44,9 +52,17 @@ impl<T: DaliTransport + Send> DaliController<T> {
                     contended,
                 });
             }
+            attempt += 1;
         }
         self.wire_counters.retry_exhausted.fetch_add(1, Relaxed);
         Err(FrameError::TransportError)
+    }
+
+    // IEC 62386-101 §9.1.2
+    fn waits_for_the_line(&self, outcome: TransferOutcome, asked_ms: u64) -> bool {
+        outcome == TransferOutcome::Overtaken
+            && !self.tx.first_frame_sent
+            && self.clock.monotonic_ms().saturating_sub(asked_ms) < LINE_WAIT_MS
     }
 
     fn stop_before_frame(&self) -> Result<(), FrameError> {

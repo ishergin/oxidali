@@ -6,6 +6,8 @@ pub enum TransferOutcome {
     NoAnswer,
     Collision,
     BusBusy,
+    // IEC 62386-101 §9.1.2
+    Overtaken,
     ForeignInWindow,
     // IEC 62386-101 §8.2.5
     CorruptedInWindow,
@@ -638,6 +640,11 @@ pub trait DaliTransport {
 
     fn honours_settle(&self) -> bool {
         false
+    }
+
+    // IEC 62386-101 Table 22, footnote c
+    fn entropy(&self) -> Option<u32> {
+        None
     }
 
     fn last_tx_settle_ticks(&self) -> Option<u16> {
