@@ -38,6 +38,9 @@ Feature: Redundancy — work that is under way when the bus changes hands
   Scenario: Two quick presses do their one action whether a controller answers, nobody does or the standby does
     When I give the "double_press" of key 2 of button 5 the action {"kind":"on","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":50}
     Then the standby should eventually hold the configuration of this controller
+    When I turn to the standby
+    And I PATCH JSON {"probe_interval_ms":4000} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
     When a person presses key 3 of button 5 twice 250 ms apart
     Then lamps 20 and 21 on this bus reach level 50
     When a person holds key 3 of button 5 for 200 ms

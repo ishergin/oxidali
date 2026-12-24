@@ -155,7 +155,7 @@ async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, add
     succeeds(world, "PUT", &path, &json!({ "action": action }));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086 RED-071
 #[when(regex = r"^I turn to (this controller|the standby|the neighbour)$")]
 async fn turn_to(world: &mut DaliWorld, name: String) {
     world.turn_back();
