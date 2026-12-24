@@ -1,5 +1,6 @@
 {
   "case": "cold-adc",
+  "image_sha256": "8096a677e4c4118647da2143b50737656bd2dd5d68c20c4d8f21f9e120789285",
   "bus_v": 9.5,
   "temp_c": -20,
   "passes": 3,
