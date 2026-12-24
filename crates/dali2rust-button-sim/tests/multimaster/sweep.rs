@@ -27,17 +27,18 @@ const SEEDS: RangeInclusive<u32> = 1..=16;
 const WORKERS: usize = 4;
 const STARTS_AT_MOST: u32 = 60;
 const RUSHES: u32 = 7;
+const LAST_CLASS: u8 = 5;
 
 #[derive(Debug, Clone, Copy)]
 struct Load {
     pause_ms: u32,
-    faults_per_mille: usize,
+    losses_per_mille: usize,
     rushes: bool,
 }
 
-const EVENING: Load = Load { pause_ms: 120, faults_per_mille: 0, rushes: false };
-const OVERLOAD: Load = Load { pause_ms: 40, faults_per_mille: 100, rushes: false };
-const RUSHED: Load = Load { pause_ms: 60, faults_per_mille: 100, rushes: true };
+const EVENING: Load = Load { pause_ms: 120, losses_per_mille: 0, rushes: false };
+const OVERLOAD: Load = Load { pause_ms: 40, losses_per_mille: 30, rushes: false };
+const RUSHED: Load = Load { pause_ms: 60, losses_per_mille: 15, rushes: true };
 // IEC 62386-101 Table 20, Table 22
 const TOO_EARLY_US: u64 = 13_450;
 const RUSHED_FRAME: Meant = (0xA3FF, 16);
@@ -200,14 +201,12 @@ impl Scene {
                 assert!(matches!(fault.as_str(), "Collision" | "BusBusy" | "PairSplit" | "ContendedNoAnswer")
                     || fault.starts_with("Contended("), "{what}: {told:x?}");
                 *tally.faults.entry((class, fault.clone())).or_default() += 1;
-                assert!(load.faults_per_mille > 0, "{what}: {told:x?}\n{}", self.rig.trace(told.asked));
+                assert!(load.losses_per_mille > 0, "{what}: {told:x?}\n{}", self.rig.trace(told.asked));
                 continue;
             }
             let whole = self.rig.find(Speaker::Master(told.master), &told.order.frames, told.asked, told.finished);
             assert!(whole, "{what}: told as done, not whole on the line: {told:x?}\n{}", self.rig.trace(told.asked));
         }
-        let faults: usize = tally.faults.values().sum();
-        assert!(faults * 1_000 <= load.faults_per_mille * tally.orders, "{what}: {faults} of {tally:?}");
         tally
     }
 
@@ -278,6 +277,16 @@ impl Tally {
         other.waits.into_iter().for_each(|(class, waits)| self.waits.entry(class).or_default().extend(waits));
     }
 
+    fn assert_worked(&self, load: Load, report: &str) {
+        let lost: usize = self.faults.values().sum();
+        assert!(lost * 1_000 <= load.losses_per_mille * self.orders, "{lost} orders lost: {report}");
+        let lost_before_the_last = self.faults.keys().filter(|&&(class, _)| class < LAST_CLASS).count();
+        assert!(load.rushes || lost_before_the_last == 0, "only the lowest priority may lose: {report}");
+        assert!(self.probes > self.unsure, "no probe of the standby got its answer: {report}");
+        assert!(self.broken > 0, "nothing ever met on the line: {report}");
+        assert_eq!(self.rushes > 0, load.rushes, "{report}");
+    }
+
     fn report(&mut self, load: Load) -> String {
         let waits: Vec<String> = self.waits.iter_mut().map(|(class, waits)| {
             waits.sort_unstable();
@@ -316,7 +325,10 @@ fn sweep(load: Load) {
             });
         }
     });
-    println!("{}", total.into_inner().expect("every seed held").report(load));
+    let mut total = total.into_inner().expect("every seed held");
+    let report = total.report(load);
+    println!("{report}");
+    total.assert_worked(load, &report);
 }
 
 #[test]

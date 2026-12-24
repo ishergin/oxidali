@@ -9,7 +9,7 @@ use dali2rust_button_sim::line::{Heard, Meant, Speaker};
 use dali2rust_button_sim::master::{Controller, MasterSetup};
 use dali2rust_button_sim::phone::Phone;
 use dali2rust_button_sim::tag::Tag;
-use dali2rust_domain::dali::controller::WireFault;
+use dali2rust_domain::dali::controller::{LineWait, WireFault};
 use dali2rust_domain::dali::dev103::bus_unit::{BusUnitNvm, FACTORY_NVM};
 use dali2rust_domain::dali::frame::ForwardFrame;
 use dali2rust_domain::dali::ses::TransactionPriority;
@@ -92,7 +92,13 @@ pub fn carry_out(c: &mut Controller, order: &Order) -> Result<(), String> {
         }
         Ok(())
     };
-    c.with_wire_class(Some(order.class), |c| if order.frames.len() == 1 { unit(c) } else { c.unit(unit) })
+    c.with_wire_class(Some(order.class), |c| {
+        c.with_line_wait(line_wait(order.class), |c| if order.frames.len() == 1 { unit(c) } else { c.unit(unit) })
+    })
+}
+
+fn line_wait(class: TransactionPriority) -> LineWait {
+    if class == TransactionPriority::UserAction { LineWait::WholeCommand } else { LineWait::SinceTheLastFrame }
 }
 
 // IEC 62386-101 §9.2, Table 22
