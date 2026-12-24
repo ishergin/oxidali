@@ -16,6 +16,7 @@ use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
 use dali2rust_rules_model::{is_reserved_name, InputDeviceRef, NameResolver, RuleCompiler};
 
+use super::engine::{ActivationOutcome, EngineInput};
 use super::persistence::{
     apply_enable_table, enable_table_of, fnv1a32, reassemble, text_banks, RulesManifest,
     RULES_MANIFEST_KEY, RULES_MANIFEST_VERSION, RULES_TEXT_BANKS,
@@ -148,11 +149,11 @@ pub fn spawn_rules_worker(
             worker.hydrate();
             worker.reload_engine_if_moved();
             worker.reload_keys_on_a_tick();
-            worker.feed(crate::runtime::engine::EngineInput::ControllerStarts, None);
+            worker.feed(EngineInput::ControllerStarts, None);
             let active = worker.world.controller_active();
             if active {
                 worker.feed(
-                    crate::runtime::engine::EngineInput::ControllerActive { active: true },
+                    EngineInput::ControllerActive { active: true },
                     None,
                 );
             }
@@ -352,7 +353,7 @@ impl RulesWorker {
         for knob in self.recentring.unanswered(now) {
             self.engine.recentre_refused(knob, now);
         }
-        self.feed(crate::runtime::engine::EngineInput::Tick, None);
+        self.feed(EngineInput::Tick, None);
     }
 
     fn take_state_baselines(&mut self) {
@@ -393,38 +394,20 @@ impl RulesWorker {
     }
 
     fn on_run(&mut self, correlation_id: u64, cmd: &dali2rust_contracts::msg::RuleRunCommand) {
-        let enabled = self
-            .store
-            .document()
-            .compiled
-            .as_ref()
-            .and_then(|set| set.rule(cmd.name.as_str()).map(|r| r.enabled));
-        match enabled {
-            None => {
-                self.signal(correlation_id, Some("rule_not_found"));
-                return;
-            }
-            Some(false) if !cmd.dry => {
-                self.signal(correlation_id, Some("rule_disabled"));
-                return;
-            }
-            Some(_) => {}
-        }
-        self.feed(
-            crate::runtime::engine::EngineInput::RunRule {
-                name: cmd.name.as_str(),
-                dry: cmd.dry,
-            },
-            Some(correlation_id),
-        );
-        self.signal(correlation_id, None);
+        let name = cmd.name.as_str();
+        let Some(enabled) = self.engine.document_rule_enabled(name) else {
+            self.signal(correlation_id, Some("rule_not_found"));
+            return;
+        };
+        self.feed(EngineInput::RunRule { name, dry: cmd.dry }, Some(correlation_id));
+        self.signal(correlation_id, (!cmd.dry && !enabled).then_some("rule_disabled"));
     }
 
-    fn feed(&mut self, input: crate::runtime::engine::EngineInput<'_>, run_corr: Option<u64>) {
+    fn feed(&mut self, input: EngineInput<'_>, run_corr: Option<u64>) {
         if !self.engine.reads_the_world(&input) {
             return;
         }
-        let from_failure = matches!(input, crate::runtime::engine::EngineInput::RuleFailed { .. });
+        let from_failure = matches!(input, EngineInput::RuleFailed { .. });
         let started = self.world.now_ms();
         let snapshot = self.snapshot(started, &input);
         let outcomes = self.engine.handle(input, &snapshot);
@@ -441,10 +424,10 @@ impl RulesWorker {
         }
     }
 
-    fn feed_failures(&mut self, outcomes: &[crate::runtime::engine::ActivationOutcome], failed: Vec<usize>) {
+    fn feed_failures(&mut self, outcomes: &[ActivationOutcome], failed: Vec<usize>) {
         for index in failed {
-            let name = outcomes[index].rule.clone();
-            self.feed(crate::runtime::engine::EngineInput::RuleFailed { name: &name }, None);
+            let ActivationOutcome { rule, depth, .. } = &outcomes[index];
+            self.feed(EngineInput::RuleFailed { name: rule, depth: *depth }, None);
         }
     }
 
@@ -501,7 +484,7 @@ impl RulesWorker {
     }
 
     #[inline(never)]
-    fn snapshot(&self, now_ms: u64, input: &crate::runtime::engine::EngineInput<'_>) -> crate::runtime::engine::WorldSnapshot {
+    fn snapshot(&self, now_ms: u64, input: &EngineInput<'_>) -> crate::runtime::engine::WorldSnapshot {
         let snapshot = crate::runtime::engine::WorldSnapshot {
             now_ms,
             wall: self.world.wall(),

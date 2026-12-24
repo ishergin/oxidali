@@ -22,6 +22,7 @@ use dali2rust_rules_model::action::ActionKind;
 mod rules_worker_flow {
     pub mod keys;
     pub mod knob;
+    pub mod run;
 }
 
 use rules_worker_flow::keys::HeldKeys;

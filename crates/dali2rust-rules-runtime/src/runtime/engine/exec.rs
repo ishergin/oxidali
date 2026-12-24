@@ -16,9 +16,7 @@ use super::counters::{bump, EngineCounters};
 use super::cluster::Stop;
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{Effect, LightVerb, PartialReason};
-use super::state::{
-    ChainKey, Continuation, EventCtx, Volatile, MAX_PENDING_CONTINUATIONS, MAX_VARS,
-};
+use super::state::{ChainKey, Continuation, EventCtx, Volatile};
 use super::world::WorldSnapshot;
 
 const FLATTEN_STEP_CAP: usize = 256;
@@ -239,7 +237,7 @@ pub(crate) fn run_steps(env: &mut ExecEnv<'_>, mut job: Job) -> RunOutput {
 
 fn run_wait(env: &mut ExecEnv<'_>, job: &mut Job, ms: u32, out: &mut RunOutput) -> bool {
     if job.dry {
-        return false;
+        return !continuation_fits(env, job, out);
     }
     let steps: Vec<FlatStep> = job.steps.iter().cloned().collect();
     schedule_continuation(env, job, ms, steps, out);
@@ -254,10 +252,20 @@ fn run_after(
     out: &mut RunOutput,
 ) {
     if job.dry {
-        job.steps.extend(body);
+        if continuation_fits(env, job, out) {
+            job.steps.extend(body);
+        }
         return;
     }
     schedule_continuation(env, job, delay_ms, body, out);
+}
+
+fn continuation_fits(env: &ExecEnv<'_>, job: &Job, out: &mut RunOutput) -> bool {
+    let fits = env.vol.has_room_for_continuation(&job.rule);
+    if !fits {
+        note_partial(&mut out.partial, PartialReason::EffectBudget);
+    }
+    fits
 }
 
 fn schedule_continuation(
@@ -267,9 +275,8 @@ fn schedule_continuation(
     steps: Vec<FlatStep>,
     out: &mut RunOutput,
 ) {
-    if env.vol.continuations_like(&job.rule) >= MAX_PENDING_CONTINUATIONS {
+    if !continuation_fits(env, job, out) {
         bump(&mut env.counters.continuations_dropped);
-        note_partial(&mut out.partial, PartialReason::EffectBudget);
         return;
     }
     let seq = env.vol.next_seq();
@@ -663,11 +670,11 @@ fn prim_timer(env: &mut ExecEnv<'_>, job: &Job, flow: &FlowAction) -> Result<(),
 }
 
 fn arm_timer(env: &mut ExecEnv<'_>, job: &Job, name: &str, duration_ms: u32) -> Result<(), Unevaluable> {
-    if job.dry {
-        return Ok(());
-    }
     if !env.vol.has_room_for_timer(name) {
         return Err(Unevaluable);
+    }
+    if job.dry {
+        return Ok(());
     }
     env.vol.timers.push(super::state::NamedTimer {
         name: name.to_owned(),
@@ -713,11 +720,11 @@ fn var_set(env: &mut ExecEnv<'_>, job: &Job, name: &str, value: VarValue) -> Res
             return Err(Unevaluable);
         }
     }
+    if !env.vol.has_room_for_var(name) {
+        return Err(Unevaluable);
+    }
     if job.dry {
         return Ok(());
-    }
-    if !env.vol.vars.contains_key(name) && env.vol.vars.len() >= MAX_VARS {
-        return Err(Unevaluable);
     }
     env.vol.vars.insert(name.to_owned(), value);
     Ok(())
@@ -763,6 +770,9 @@ pub(crate) fn flip_rule_bit(
     }
 }
 
+pub(crate) const SCENE_ADAPTER: u8 = 0;
+const UNTARGETED_SCENE: LightTarget = LightTarget::Broadcast { adapter_id: SCENE_ADAPTER };
+
 pub(crate) fn record_effect_chain(vol: &mut Volatile, effect: &Effect, depth: u32, now_ms: u64) {
     let mut push = |key: Option<ChainKey>| {
         if let Some(key) = key {
@@ -777,13 +787,16 @@ pub(crate) fn record_effect_chain(vol: &mut Volatile, effect: &Effect, depth: u3
         }
         Effect::SceneRecall { scene, target, .. } => {
             push(Some(ChainKey::Scene(*scene)));
-            if let Some(target) = target {
-                let [a, b] = super::state::target_chain_keys(target);
-                push(a);
-                push(b);
-            }
+            let [a, b] = super::state::target_chain_keys(&target.unwrap_or(UNTARGETED_SCENE));
+            push(a);
+            push(b);
         }
-        Effect::SceneApply { scene, .. } => push(Some(ChainKey::Scene(*scene))),
+        Effect::SceneApply { scene, .. } => {
+            push(Some(ChainKey::Scene(*scene)));
+            let [a, b] = super::state::target_chain_keys(&UNTARGETED_SCENE);
+            push(a);
+            push(b);
+        }
         Effect::HclResume { target } | Effect::HclHold { target } => {
             push(Some(ChainKey::Hcl(*target)));
         }

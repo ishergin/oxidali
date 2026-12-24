@@ -10,7 +10,7 @@ use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{InputRef, LampRef, LightTarget, ReadScope, RuleCompiler};
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader,
-    Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, LinkedGroups, OwnPart, OwnParts, PartialReason,
+    Effect, Engine, EngineInput, GroupState, InputEventKind, LampState, LightVerb, LinkedGroups, OwnPart, OwnParts, PartialReason,
     RulesClusterPort, WorldSnapshot, MAX_CHAIN_DEPTH, MAX_OWN_PARTS,
 };
 
@@ -652,4 +652,38 @@ fn a_rule_s_own_cluster_effect_chains_the_neighbour_s_answering_state() {
     );
     eng.handle(EngineInput::RunRule { name: "send", dry: false }, &world(&port, 0));
     assert_eq!(only(&eng.handle(lamp_edge(FAR, false, true), &world(&port, 100))).depth, 1);
+}
+
+#[test]
+fn a_standby_hears_the_local_trigger_of_a_rule_whose_first_trigger_names_the_cluster() {
+    let port = known_cluster();
+    let mut eng = engine(
+        "rule \"both\" { when cluster.input(1, 3, 0) is press when input(dev=3, inst=0) is press do log(\"x\") }",
+    );
+    let press = EngineInput::InputEvent {
+        adapter_id: 0,
+        short_address: Some(3),
+        instance_number: Some(0),
+        instance_type: None,
+        instance_groups: [None; 3],
+        kind: InputEventKind::Press,
+        value: 1,
+    };
+    let standby = WorldSnapshot { controller_active: false, ..world(&port, 0) };
+    assert_eq!(only(&eng.handle(press.clone(), &standby)).trigger_kind, "input_event");
+    assert_eq!(only(&eng.handle(press, &world(&port, 1))).trigger_kind, "cluster_input_event");
+}
+
+#[test]
+fn a_channel_s_edge_answers_a_command_to_a_lamp_of_its_own_part() {
+    let port = known_cluster();
+    port.with(|c| c.own_groups = vec![(0, 2)]);
+    let mut eng = engine("rule \"loop\" { when cluster.channel(3) becomes any_on do lamp(1).off() }");
+    let mut depth_at = |now: u64, members: u64| {
+        let group = GroupState { adapter_id: 0, id: 2, any_on: true, all_off: false, members, power_known: true };
+        let at = world(&port, now).with_view(|view| view.groups = vec![group]);
+        let lit = EngineInput::ClusterChannelChanged { channel: CHANNEL, reads: ReadScope::Cluster, any_on: true, was_any_on: false };
+        only(&eng.handle(lit, &at)).depth
+    };
+    assert_eq!((depth_at(1_000, 0b10), depth_at(2_000, 0b10), depth_at(3_000, 0b01)), (0, 1, 0));
 }

@@ -6,8 +6,9 @@ use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
 use super::input::EngineInput;
 use super::outcome::Effect;
-use super::state::{ChainKey, Volatile, MAX_CHAIN_DEPTH};
+use super::state::{group_chain_keys, ChainKey, Volatile, MAX_CHAIN_DEPTH};
 use super::world::WorldSnapshot;
+use crate::runtime::cluster_port::OwnPart;
 
 pub(crate) fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
     match effect {
@@ -27,11 +28,12 @@ pub(crate) fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
     }
 }
 
+fn own_parts(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8) -> impl Iterator<Item = OwnPart> {
+    world.cluster().map(|port| port.own_parts(kind, number)).into_iter().flatten().flatten()
+}
+
 fn own_part_keys(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8, keys: &mut Vec<ChainKey>) {
-    let Some(port) = world.cluster() else {
-        return;
-    };
-    for part in port.own_parts(kind, number).into_iter().flatten() {
+    for part in own_parts(world, kind, number) {
         keys.push(match kind {
             ClusterRecordKind::Channel => ChainKey::Group(part.adapter, u16::from(part.local)),
             ClusterRecordKind::Scene => ChainKey::Scene(part.local),
@@ -127,7 +129,9 @@ pub(crate) fn input_keys(world: &WorldSnapshot, input: &EngineInput<'_>) -> Vec<
         }
         EngineInput::ClusterChannelChanged { channel, .. } | EngineInput::LinkedGroupChanged { channel, .. } => {
             let mut keys = vec![ChainKey::ClusterChannel(*channel)];
-            own_part_keys(world, ClusterRecordKind::Channel, *channel, &mut keys);
+            for part in own_parts(world, ClusterRecordKind::Channel, *channel) {
+                keys.extend(group_chain_keys(world, part.adapter, u16::from(part.local)));
+            }
             keys.extend(holding_nodes(world, &ClusterHintTarget::Channel(*channel)).map(ChainKey::ClusterNode));
             keys
         }

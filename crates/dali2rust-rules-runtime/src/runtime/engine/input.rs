@@ -86,6 +86,7 @@ pub enum EngineInput<'a> {
     Tick,
     RuleFailed {
         name: &'a str,
+        depth: u32,
     },
     MqttMessage {
         topic: &'a str,

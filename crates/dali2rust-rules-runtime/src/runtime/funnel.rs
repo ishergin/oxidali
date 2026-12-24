@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{
     BusEventPayload, DaliInputEventObservedEvent, DaliInputManualConfigEvent,
-    InputEventKind as WireKind, RuntimeStateChangedEvent,
+    InputEventKind as WireKind, PowerState, RuntimeStateChangedEvent,
 };
 
 use crate::runtime::engine::{EngineInput, InputEventKind};
@@ -189,13 +189,16 @@ impl FunnelState {
         let Some(lamp_id) = ev.virtual_lamp_id else {
             return Vec::new();
         };
-        let is_on = matches!(
-            ev.state_setpoint.power,
-            dali2rust_contracts::msg::PowerState::On
-        );
-        let level = ev.state_setpoint.level;
         let key = (ev.adapter_id, u16::from(lamp_id));
-        let (was_on, previous_level) = self.lamps.insert(key, (is_on, level)).unwrap_or((is_on, level));
+        let held = self.lamps.get(&key).copied();
+        let is_on = match ev.state_setpoint.power {
+            PowerState::On => true,
+            PowerState::Unknown => held.is_some_and(|(was_on, _)| was_on),
+            _ => false,
+        };
+        let level = ev.state_setpoint.level;
+        let (was_on, previous_level) = held.unwrap_or((is_on, level));
+        self.lamps.insert(key, (is_on, level));
         vec![EngineInput::LampChanged {
             adapter_id: ev.adapter_id,
             lamp_id: u16::from(lamp_id),
@@ -300,6 +303,36 @@ impl FunnelState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_contracts::msg::{LightSetpoint, RuntimeObservation, RuntimeSource};
+
+    fn lamp_said(funnel: &mut FunnelState, power: PowerState, level: Option<u8>) -> (bool, bool) {
+        let state_setpoint = LightSetpoint { power, level, color: None };
+        let event = RuntimeStateChangedEvent {
+            adapter_id: 0,
+            virtual_lamp_id: Some(1),
+            short_address: Some(1),
+            commit_dimensions: state_setpoint.dimensions(),
+            state_setpoint,
+            state_observation: RuntimeObservation::default(),
+            commit_source: RuntimeSource::Api,
+            commit_holds_hcl: true,
+        };
+        match funnel.lamp_event(&event).as_slice() {
+            [EngineInput::LampChanged { was_on, is_on, .. }] => (*was_on, *is_on),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_event_that_states_no_power_is_no_edge_of_it() {
+        let mut funnel = FunnelState::default();
+        assert_eq!(lamp_said(&mut funnel, PowerState::On, Some(200)), (true, true), "the first word is a baseline");
+        assert_eq!(lamp_said(&mut funnel, PowerState::Unknown, None), (true, true), "nobody said the lamp went dark");
+        assert_eq!(lamp_said(&mut funnel, PowerState::Off, Some(0)), (true, false));
+        assert_eq!(lamp_said(&mut funnel, PowerState::Unknown, None), (false, false));
+        assert_eq!(lamp_said(&mut funnel, PowerState::On, Some(9)), (false, true));
+        assert_eq!(lamp_said(&mut FunnelState::default(), PowerState::Unknown, None), (false, false));
+    }
 
     const SENSOR: Option<u8> = Some(1);
     const OCCUPIED_MOVING: u16 = 0b011;

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use dali2rust_rules_model::{is_reserved_name, DimDirection, LightTarget, VarValue};
 
 use super::exec::FlatStep;
-use super::world::HclTargetKey;
+use super::world::{HclTargetKey, WorldSnapshot};
 
 pub const MAX_CHAIN_DEPTH: u32 = 4;
 pub const CHAIN_WINDOW_MS: u64 = 2_000;
@@ -28,6 +28,7 @@ pub(crate) enum ChainKey {
     Scene(u8),
     Hcl(HclTargetKey),
     BrokerTopic(String),
+    CutRule(String),
     ClusterLamp(u8, u8, u8),
     ClusterChannel(u8),
     ClusterScene(u8),
@@ -118,6 +119,19 @@ impl Volatile {
         self.timers.iter().find(|t| t.name == name)
     }
 
+    pub fn take_due_timer(&mut self, name: &str, now_ms: u64) -> bool {
+        let due = self.timers.iter().position(|timer| timer.name == name && timer.due_ms <= now_ms);
+        due.map(|at| self.timers.remove(at)).is_some()
+    }
+
+    pub fn take_due_continuation(&mut self, now_ms: u64, armed_before: u64) -> Option<Continuation> {
+        let due = self.continuations.iter().enumerate();
+        let (at, _) = due
+            .filter(|(_, held)| held.due_ms <= now_ms && held.seq <= armed_before)
+            .min_by_key(|(_, held)| (held.due_ms, held.seq))?;
+        Some(self.continuations.remove(at))
+    }
+
     pub fn cancel_timer(&mut self, name: &str) {
         self.timers.retain(|t| t.name != name);
     }
@@ -147,13 +161,18 @@ impl Volatile {
         before - self.continuations.len()
     }
 
-    pub fn continuations_like(&self, rule: &str) -> usize {
-        self.continuations.iter().filter(|held| is_reserved_name(&held.rule) == is_reserved_name(rule)).count()
+    pub fn has_room_for_continuation(&self, rule: &str) -> bool {
+        let of_a_kind = |held: &&Continuation| is_reserved_name(&held.rule) == is_reserved_name(rule);
+        self.continuations.iter().filter(of_a_kind).count() < MAX_PENDING_CONTINUATIONS
     }
 
     pub fn has_room_for_timer(&self, name: &str) -> bool {
         let of_the_document = self.timers.iter().filter(|timer| !is_reserved_name(&timer.name)).count();
-        is_reserved_name(name) || of_the_document < MAX_TIMERS
+        is_reserved_name(name) || self.timer(name).is_some() || of_the_document < MAX_TIMERS
+    }
+
+    pub fn has_room_for_var(&self, name: &str) -> bool {
+        self.vars.contains_key(name) || self.vars.len() < MAX_VARS
     }
 
     pub fn keep_vars(&mut self, names: &[&str]) {
@@ -182,11 +201,12 @@ pub(crate) fn lamp_chain_keys(adapter_id: u8, lamp_id: u16) -> [ChainKey; 2] {
     ]
 }
 
-pub(crate) fn group_chain_keys(adapter_id: u8, group_id: u16) -> [ChainKey; 2] {
-    [
-        ChainKey::Group(adapter_id, group_id),
-        ChainKey::AdapterWide(adapter_id),
-    ]
+pub(crate) fn group_chain_keys(world: &WorldSnapshot, adapter_id: u8, group_id: u16) -> Vec<ChainKey> {
+    let members = world.group(adapter_id, group_id).map_or(0, |group| group.members);
+    let lamps = (0..u64::BITS).filter(|lamp| members & (1 << lamp) != 0);
+    let mut keys = vec![ChainKey::Group(adapter_id, group_id), ChainKey::AdapterWide(adapter_id)];
+    keys.extend(lamps.map(|lamp| ChainKey::Lamp(adapter_id, lamp as u16)));
+    keys
 }
 
 pub(crate) fn target_chain_keys(target: &LightTarget) -> [Option<ChainKey>; 2] {

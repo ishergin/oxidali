@@ -26,18 +26,8 @@ pub(crate) fn service_tick(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcom
 }
 
 fn fire_continuations(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
-    let now = env.world.now_ms;
-    let mut due: Vec<Continuation> = Vec::new();
-    env.vol.continuations.retain(|c| {
-        if c.due_ms <= now {
-            due.push(c.clone());
-            false
-        } else {
-            true
-        }
-    });
-    due.sort_unstable_by_key(|c| (c.due_ms, c.seq));
-    for cont in due {
+    let armed_before = env.vol.seq;
+    while let Some(cont) = env.vol.take_due_continuation(env.world.now_ms, armed_before) {
         bump(&mut env.counters.continuations_fired);
         out.push(resume(env, cont));
     }
@@ -73,18 +63,12 @@ fn rule_hold_hcl(rules: &RuleSet, name: &str) -> bool {
 
 fn fire_timers(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
     let now = env.world.now_ms;
-    let mut due: Vec<super::state::NamedTimer> = Vec::new();
-    env.vol.timers.retain(|t| {
-        if t.due_ms <= now {
-            due.push(t.clone());
-            false
-        } else {
-            true
-        }
-    });
+    let mut due: Vec<super::state::NamedTimer> = env.vol.timers.iter().filter(|t| t.due_ms <= now).cloned().collect();
     insertion_sort_by(&mut due, |a, b| (a.due_ms, &a.name) > (b.due_ms, &b.name));
     for timer in due {
-        fire_one_timer(env, &timer.name, out);
+        if env.vol.take_due_timer(&timer.name, now) {
+            fire_one_timer(env, &timer.name, out);
+        }
     }
 }
 

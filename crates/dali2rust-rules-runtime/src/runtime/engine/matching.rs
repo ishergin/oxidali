@@ -13,8 +13,10 @@ pub(crate) fn rule_matches(
     vol: &Volatile,
     world: &WorldSnapshot,
 ) -> Option<TriggerKind> {
+    let from_the_cluster = input.comes_from_the_cluster();
     rule.triggers
         .iter()
+        .filter(|t| world.controller_active || !(from_the_cluster || t.kind().is_cluster()))
         .find(|t| trigger_matches(t, input, vol, world))
         .map(Trigger::kind)
 }
@@ -75,7 +77,7 @@ fn system_matches(trigger: &Trigger, input: &EngineInput<'_>) -> bool {
             *active && matches!(trigger, Trigger::ControllerBecomesActive)
         }
         EngineInput::ControllerStarts => matches!(trigger, Trigger::ControllerStarts),
-        EngineInput::RuleFailed { name } => {
+        EngineInput::RuleFailed { name, .. } => {
             matches!(trigger, Trigger::RuleFails { rule } if rule == name)
         }
         EngineInput::MqttMessage { .. } => mqtt_matches(trigger, input),

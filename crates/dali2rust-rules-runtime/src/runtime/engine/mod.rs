@@ -104,6 +104,9 @@ impl Engine {
         self.enabled.extend(keys.iter().map(|rule| rule.enabled));
         whole.rules.extend(keys);
         self.vol.retain_rule_names(&|name| whole.rules.iter().any(|rule| rule.name == name));
+        if !works {
+            self.vol.prev_week_min = None;
+        }
         wheel::rebuild_every(&mut self.vol, &whole, now_ms);
         self.rules = works.then_some(whole);
     }
@@ -118,6 +121,13 @@ impl Engine {
         };
         exec::flip_rule_bit(&mut self.enabled, &mut self.vol, &mut self.counters, idx, name, on);
         true
+    }
+
+    #[must_use]
+    pub fn document_rule_enabled(&self, name: &str) -> Option<bool> {
+        let document = self.document?;
+        let held = self.rules.as_ref()?.rules.iter().take(document).position(|rule| rule.name == name)?;
+        self.enabled.get(held).copied()
     }
 
     pub fn handle(&mut self, input: EngineInput<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
@@ -245,18 +255,16 @@ fn run_rule(env: &mut ExecEnv<'_>, name: &str, dry: bool, out: &mut Vec<Activati
 }
 
 fn on_external(env: &mut ExecEnv<'_>, input: &In<'_>, out: &mut Vec<ActivationOutcome>) {
-    let depth = input_chain_depth(env, input);
+    let mut depth: Option<u32> = None;
     let ctx = event_ctx(input);
     for idx in wheel::name_order(env.rules, env.document) {
         let hit = matching::rule_matches(&env.rules.rules[idx], input, env.vol, env.world);
         let Some(kind) = hit else { continue };
-        if (kind.is_cluster() || input.comes_from_the_cluster()) && !env.world.controller_active {
-            continue;
-        }
         if !env.enabled.get(idx).copied().unwrap_or(false) {
             bump(&mut env.counters.suppressed_disabled);
             continue;
         }
+        let depth = *depth.get_or_insert_with(|| input_chain_depth(env, input));
         activate(env, idx, kind, ctx, depth, Mode::Auto, out);
     }
     maintain_edge_cache(env, input);
@@ -307,7 +315,17 @@ fn note_light<K: Ord>(edges: &mut std::collections::BTreeMap<K, u16>, key: K, va
     }
 }
 
-fn input_chain_depth(env: &ExecEnv<'_>, input: &In<'_>) -> u32 {
+fn failure_depth(vol: &mut Volatile, name: &str, depth: u32, now_ms: u64) -> u32 {
+    if depth <= MAX_CHAIN_DEPTH {
+        return depth;
+    }
+    let key = ChainKey::CutRule(name.to_owned());
+    let told = vol.chain_depth_for(std::slice::from_ref(&key), now_ms) > 0;
+    vol.record_chain(key, depth, now_ms);
+    if told { depth } else { MAX_CHAIN_DEPTH }
+}
+
+fn input_chain_depth(env: &mut ExecEnv<'_>, input: &In<'_>) -> u32 {
     let now = env.world.now_ms;
     match input {
         In::LampChanged {
@@ -319,7 +337,7 @@ fn input_chain_depth(env: &ExecEnv<'_>, input: &In<'_>) -> u32 {
             adapter_id, group_id, ..
         } => env
             .vol
-            .chain_depth_for(&state::group_chain_keys(*adapter_id, *group_id), now),
+            .chain_depth_for(&state::group_chain_keys(env.world, *adapter_id, *group_id), now),
         In::SceneRecalled {
             adapter_id, scene_id,
         } => env.vol.chain_depth_for(
@@ -329,6 +347,7 @@ fn input_chain_depth(env: &ExecEnv<'_>, input: &In<'_>) -> u32 {
             ],
             now,
         ),
+        In::RuleFailed { name, depth } => failure_depth(env.vol, name, *depth, now),
         In::HclOverride { target, .. } => {
             env.vol.chain_depth_for(&[ChainKey::Hcl(*target)], now)
         }
