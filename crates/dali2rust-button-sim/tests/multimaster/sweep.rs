@@ -200,6 +200,7 @@ impl Scene {
                 assert!(matches!(fault.as_str(), "Collision" | "BusBusy" | "PairSplit" | "ContendedNoAnswer")
                     || fault.starts_with("Contended("), "{what}: {told:x?}");
                 *tally.faults.entry((class, fault.clone())).or_default() += 1;
+                assert!(load.faults_per_mille > 0, "{what}: {told:x?}\n{}", self.rig.trace(told.asked));
                 continue;
             }
             let whole = self.rig.find(Speaker::Master(told.master), &told.order.frames, told.asked, told.finished);
@@ -240,6 +241,7 @@ impl Scene {
         let mut tally = self.assert_controllers(load, what);
         tally.frames = self.rig.bus.heard.len();
         tally.broken = self.rig.bus.heard.iter().filter(|heard| heard.frame.is_none()).count();
+        tally.overlaid = self.rig.bus.heard.iter().filter(|heard| self.rig.overlaid(heard).is_some()).count();
         tally.seconds = (self.rig.bus.now - self.from) / SECOND;
         tally.rushes = self.rushes;
         tally.probes = verdicts.len();
@@ -254,6 +256,7 @@ struct Tally {
     orders: usize,
     frames: usize,
     broken: usize,
+    overlaid: usize,
     rushes: usize,
     probes: usize,
     unsure: usize,
@@ -267,6 +270,7 @@ impl Tally {
         self.orders += other.orders;
         self.frames += other.frames;
         self.broken += other.broken;
+        self.overlaid += other.overlaid;
         self.rushes += other.rushes;
         self.probes += other.probes;
         self.unsure += other.unsure;
@@ -280,8 +284,8 @@ impl Tally {
             let (last, count) = (waits.len() - 1, waits.len());
             format!("P{class}: {count} orders, median {}, p99 {}, max {} ms", waits[last / 2], waits[last * 99 / 100], waits[last])
         }).collect();
-        let Self { seconds, orders, frames, broken, rushes, probes, unsure, faults, .. } = self;
-        format!("{load:?}: {seconds} s, {orders} orders, {frames} frames, {broken} broken, {rushes} rushed, faults {faults:?}, \
+        let Self { seconds, orders, frames, broken, overlaid, rushes, probes, unsure, faults, .. } = self;
+        format!("{load:?}: {seconds} s, {orders} orders, {frames} frames, {broken} broken, {overlaid} of them one frame of two controllers, {rushes} rushed, faults {faults:?}, \
                  {probes} probes, {unsure} unsure\n  {}", waits.join("\n  "))
     }
 }
