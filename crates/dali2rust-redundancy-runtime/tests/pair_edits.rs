@@ -12,7 +12,7 @@ use dali2rust_redundancy_runtime::{
     OwnWritesPort, PersistedConfigMark, WakeOnPersistSliceStore, QUICK_TELLS, REFUSAL_STRIKES,
     REPLICATION_INTERVAL_MS, TELL_INTERVAL_MS,
 };
-use dali2rust_test_support::write_slice;
+use dali2rust_test_support::{write_slice, FailingSliceWrite};
 use dali2rust_views::http::redundancy_state::RefusalReason;
 use support::{join, part, Board};
 
@@ -616,7 +616,7 @@ fn a_change_the_primary_refuses(why: RefusalReason) -> Pair {
     pair.primary_dies();
     pair.standby.writes(NAME, "Hall");
     pair.primary_returns();
-    *pair.primary.sink.refuses.lock().unwrap() = Some((NAME, why));
+    pair.primary.sink.refuses.lock().unwrap().push((NAME, why));
     pair.meet();
     take_what_the_peer_changed(&pair.primary.deps);
     run_pass(&pair.standby.deps);
@@ -641,7 +641,7 @@ fn a_change_that_waits_for_a_device_is_offered_every_time_and_taken_once_it_fits
     for _ in 0..REFUSAL_STRIKES * 2 {
         take_what_the_peer_changed(&pair.primary.deps);
     }
-    *pair.primary.sink.refuses.lock().unwrap() = None;
+    pair.primary.sink.refuses.lock().unwrap().clear();
     take_what_the_peer_changed(&pair.primary.deps);
     assert_eq!(pair.primary.held(NAME).as_deref(), Some("Hall"));
     pair.settle();
@@ -654,7 +654,7 @@ fn a_copy_the_primary_cannot_read_is_not_fetched_at_every_tell() {
     for _ in 0..REFUSAL_STRIKES {
         take_what_the_peer_changed(&pair.primary.deps);
     }
-    *pair.primary.sink.refuses.lock().unwrap() = None;
+    pair.primary.sink.refuses.lock().unwrap().clear();
     take_what_the_peer_changed(&pair.primary.deps);
     assert_eq!(pair.primary.held(NAME).as_deref(), Some("old"), "the same bytes stay unreadable for a while");
 }
@@ -669,6 +669,78 @@ fn a_refusal_is_forgotten_with_the_offer_it_answered() {
     run_pass(&pair.primary.deps);
     assert_eq!(pair.both(NAME), ("Kitchen".into(), "Kitchen".into()));
     assert_eq!(pair.primary.sink.refused(), []);
+}
+
+#[test]
+fn a_device_missing_for_one_slice_does_not_excuse_another_the_primary_cannot_read() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.writes(NAME, "Hall");
+    pair.standby.writes(OTHER, "ours");
+    pair.primary_returns();
+    let refuses = [(NAME, RefusalReason::DevicesDiffer), (OTHER, RefusalReason::Unreadable)];
+    pair.primary.sink.refuses.lock().unwrap().extend(refuses);
+    pair.meet();
+    for _ in 0..=REFUSAL_STRIKES {
+        take_what_the_peer_changed(&pair.primary.deps);
+    }
+    pair.primary.sink.refuses.lock().unwrap().clear();
+    take_what_the_peer_changed(&pair.primary.deps);
+    assert_eq!(pair.primary.held(NAME).as_deref(), Some("Hall"));
+    assert_eq!(pair.primary.held(OTHER).as_deref(), Some("old"));
+}
+
+#[test]
+fn a_primary_nobody_wakes_forgets_a_refusal_once_the_offer_is_gone_or_made_good() {
+    let offer_gone = |pair: &Pair| pair.standby.writes(NAME, "old");
+    let made_good = |pair: &Pair| pair.primary.writes(NAME, "Hall");
+    for settle in [offer_gone, made_good] as [fn(&Pair); 2] {
+        let pair = a_change_the_primary_refuses(RefusalReason::DevicesDiffer);
+        settle(&pair);
+        run_pass(&pair.primary.deps);
+        assert_eq!(pair.primary.sink.refused(), []);
+    }
+}
+
+#[test]
+fn a_slice_the_primary_has_never_heard_of_is_one_it_cannot_read() {
+    let mut pair = Pair::in_step();
+    pair.primary_dies();
+    pair.standby.writes(NAME, "Hall");
+    pair.primary_returns();
+    pair.meet();
+    for (unknown, reason) in [(OTHER, "waiting"), (NAME, "peer_cannot_read")] {
+        *pair.standby.link.unknown_to_the_peer.lock().unwrap() = Some(unknown);
+        run_pass(&pair.standby.deps);
+        assert_eq!(pair.standby.not_taken(), Some(reason));
+    }
+}
+
+#[test]
+fn what_was_only_observed_is_no_change_after_a_restart_either_and_the_primary_writes_none_of_it_down() {
+    let mut pair = Pair::in_step();
+    pair.primary.observes(OTHER, "seen by the primary");
+    assert!(pair.primary.flash.load(SliceKey::PairEdits).is_err());
+    pair.primary_dies();
+    pair.standby.observes(NAME, "seen on the wire");
+    pair.standby_restarts(true);
+    assert_eq!(pair.standby.mark.edits.pending(), Vec::<String>::new());
+}
+
+#[test]
+fn what_the_flash_refused_is_written_with_the_next_pass() {
+    let flash = Arc::new(InMemorySliceStore::new());
+    let failing = Arc::new(FailingSliceWrite::over(Arc::clone(&flash) as Arc<dyn SliceStore>));
+    let mark = Arc::new(PersistedConfigMark::over(Arc::clone(&failing) as Arc<dyn SliceStore>));
+    mark.edits.follow(Arc::new(LeadingStandby));
+    let (_host, publisher, _reloads) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(4, &[]));
+    let inner = Arc::clone(&failing) as Arc<dyn SliceStore>;
+    let store = WakeOnPersistSliceStore::new(inner, vec![NAME], Arc::clone(&mark), publisher, BusId(1));
+    failing.fail_next_write_of(SliceKey::PairEdits);
+    write_slice(&store, NAME, b"Hall");
+    assert!(flash.load(SliceKey::PairEdits).is_err());
+    mark.edits.save_what_was_not();
+    assert!(flash.load(SliceKey::PairEdits).is_ok());
 }
 
 struct SlowFlash {

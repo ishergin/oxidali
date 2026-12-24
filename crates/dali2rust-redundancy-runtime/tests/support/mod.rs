@@ -76,15 +76,15 @@ impl OwnWritesPort for Unit {
 
 pub struct Flash {
     store: Arc<WakeOnPersistSliceStore>,
-    pub refuses: Mutex<Option<(SliceKey, RefusalReason)>>,
+    pub refuses: Mutex<Vec<(SliceKey, RefusalReason)>>,
     refused: Mutex<Vec<RefusedSliceDto>>,
 }
 
 impl Flash {
     fn refusal_of(&self, slice: &PulledSlice) -> Option<RefusedSliceDto> {
-        let (key, why) = (*self.refuses.lock().expect("refuses"))?;
-        let version = SliceVersion::of(&slice.bytes);
-        (key.label() == slice.name).then(|| RefusedSliceDto { slice: slice.name.clone(), version, why })
+        let refuses = self.refuses.lock().expect("refuses");
+        let (_, why) = refuses.iter().find(|(key, _)| key.label() == slice.name)?;
+        Some(RefusedSliceDto { slice: slice.name.clone(), version: SliceVersion::of(&slice.bytes), why: *why })
     }
 }
 
@@ -139,6 +139,7 @@ pub struct Link {
     peer: Mutex<Option<Arc<Board>>>,
     down: AtomicBool,
     pub speaks_the_old_firmware: AtomicBool,
+    pub unknown_to_the_peer: Mutex<Option<SliceKey>>,
     pub during_a_body: Mutex<Option<Hook>>,
     pub wakes: Mutex<usize>,
 }
@@ -163,6 +164,11 @@ impl Link {
         format!(r#"{{"enabled":{enabled},"peer_url_set":{set},"replication":{replication}}}"#).into_bytes()
     }
 
+    fn manifest_of(&self, peer: &Board) -> Vec<SliceManifestEntry> {
+        let unknown = self.unknown_to_the_peer.lock().expect("unknown").map(|key| key.label());
+        peer.manifest().into_iter().filter(|row| Some(&row.name) != unknown.as_ref()).collect()
+    }
+
     fn body(&self, peer: &Board, name: &str) -> Option<Vec<u8>> {
         let bytes = peer.held(key_of(name)?)?.into_bytes();
         peer.mark.edits.note_served(name, &bytes);
@@ -182,7 +188,7 @@ impl HttpFetch for Link {
             return Ok(FetchResponse { status: 204, body: Vec::new() });
         }
         let body = match request.path {
-            MANIFEST => Some(serde_json::to_vec(&peer.manifest()).expect("manifest")),
+            MANIFEST => Some(serde_json::to_vec(&self.manifest_of(&peer)).expect("manifest")),
             "/api/v1/redundancy" => Some(self.redundancy_of(&peer)),
             path => path.strip_prefix(MANIFEST).and_then(|name| self.body(&peer, name.trim_start_matches('/'))),
         };

@@ -1274,6 +1274,9 @@ mod persistence_tests {
     use super::*;
     use dali2rust_platform::slice_store::SliceStore;
     use crate::test_support::{scan_input_device, ProbeStore};
+    use dali2rust_contracts::msg::{
+        ClusterPlacementEntity as Entity, ClusterPlacementSetting as Setting, ClusterPlacementUpdateCommand,
+    };
     use crate::runtime::registry::persistence_slices::{
         decode_versioned_slice, encode_persistence_blob, PersistenceEnvelope,
         INPUT_DEVICES_SLICE_VERSION,
@@ -1310,6 +1313,18 @@ mod persistence_tests {
         (0..SliceKey::INPUT_DEVICE_BANKS)
             .map(|bank| persistable_snapshot_bank(&inner, bank).devices.len())
             .collect()
+    }
+
+    #[test]
+    fn a_placement_a_new_device_was_given_goes_over_with_the_device() {
+        for on in [true, false] {
+            let store = RegistryStore::with_adapter_count(1);
+            let body = ClusterPlacementUpdateCommand { adapter_id: 0, entity: Entity::NewEntities, setting: Setting::HaDevice, on };
+            assert!(store.apply_cluster_placement(&body).is_ok());
+            scan_input_device(&store, 5);
+            assert_eq!(store.dirty.edits.holds(SliceKey::ClusterPlacement), on);
+            assert!(store.dirty.edits.holds(SliceKey::InputDevices { bank: 0 }));
+        }
     }
 
     #[test]

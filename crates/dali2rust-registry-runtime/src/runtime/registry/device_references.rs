@@ -232,7 +232,9 @@ mod tests {
     #[test]
     fn a_lamp_moved_to_a_device_that_leaves_with_the_same_copy_is_refused() {
         let known = held(&[GEAR], &[]);
-        assert_eq!(dangling(&known, &[naming(LAMPS, GEAR), holding(bank_of(GEAR), &[])]), [LAMPS]);
+        let copies = [naming(LAMPS, GEAR), holding(bank_of(GEAR), &[])];
+        assert_eq!(dangling(&known, &copies), [LAMPS]);
+        assert_eq!(dangling(&held(&[GEAR], &[(LAMPS, GEAR)]), &copies), [LAMPS, bank_of(GEAR)], "bound here already");
     }
 
     #[test]
@@ -250,5 +252,13 @@ mod tests {
         assert_eq!(target.copies_that_would_dangle(&copy), [LAMPS]);
         target.dirty.settle_physical_device_banks(0, 0, bank_bit(20));
         assert_eq!(target.copies_that_would_dangle(&copy), []);
+    }
+
+    #[test]
+    fn a_list_of_input_devices_not_read_yet_may_hold_the_one_a_key_names() {
+        let store = RegistryStore::with_adapter_count(1);
+        assert!(!store.may_hold_unread(PANEL));
+        store.dirty.withheld.settle(SliceKey::InputDevices { bank: 1 }, true);
+        assert!(store.may_hold_unread(PANEL));
     }
 }
