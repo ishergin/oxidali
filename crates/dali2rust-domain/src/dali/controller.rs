@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use dali2rust_platform::dali::WireLease;
 
@@ -177,6 +178,11 @@ pub trait DaliApplicationController: DaliProductController {
         expects_backward: bool,
     ) -> Result<(DaliResponse, bool), Self::Error> {
         Ok((self.send_raw(frame, expects_backward)?, false))
+    }
+
+    fn pause(&mut self, step: Duration) {
+        // sleep-ok: a wait the protocol names, never for a condition
+        std::thread::sleep(step);
     }
 
     fn with_wire_lease<R>(&mut self, lease: WireLease, run: impl FnOnce(&mut Self) -> R) -> R {

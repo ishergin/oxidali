@@ -249,6 +249,10 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         self.run_transaction(false, |c| c.send_unit(Some(enable), frame, true, false))
     }
 
+    fn pause(&mut self, step: Duration) {
+        self.clock.sleep(step);
+    }
+
     fn with_wire_lease<R>(&mut self, lease: WireLease, run: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.lease.replace(lease);
         let previous_boundary = std::mem::take(&mut self.at_step_boundary);
@@ -469,8 +473,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
             .session
             .min_wait_before_next(settle_us, self.clock.as_ref());
         if !wait.is_zero() {
-            // sleep-ok: IEC 62386-102 inter-frame settle — blocking wait is the session contract
-            std::thread::sleep(wait);
+            self.clock.sleep(wait);
         }
         Ok(())
     }

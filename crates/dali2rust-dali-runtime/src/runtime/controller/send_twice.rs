@@ -61,8 +61,8 @@ impl<T: DaliTransport + Send> DaliController<T> {
         if wait.is_zero() {
             return false;
         }
-        // sleep-ok: IEC 62386-101 §9.3 — a split pair's stray half must not pair with this frame
-        std::thread::sleep(wait);
+        // IEC 62386-101 §9.3
+        self.clock.sleep(wait);
         if self.tx.depth > 0 && self.tx.first_frame_sent {
             self.close_transaction_for_yield();
             self.tx.shielded_across_release = true;

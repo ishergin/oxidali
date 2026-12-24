@@ -94,8 +94,7 @@ impl<T: DaliTransport + Send> DaliController<T> {
         let jitter = self.next_retry_jitter();
         let delay = self.retry_delay_for(error, retry_index, jitter);
         if !delay.is_zero() {
-            // sleep-ok: bounded retry backoff/collision-recovery from the RetryPolicy schedule
-            std::thread::sleep(delay);
+            self.clock.sleep(delay);
         }
         Ok(None)
     }
