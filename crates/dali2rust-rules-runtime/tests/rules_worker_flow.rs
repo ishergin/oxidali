@@ -6,7 +6,8 @@ use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
     DimDirection, ManualConfigSource, OperationType, Origin,
-    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand, StepKind,
+    PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
+    RuntimeSource, StepKind,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::dali::dev103::instance_type;
@@ -951,7 +952,7 @@ fn runtime_state_changed(lamp_id: u8) -> dali2rust_contracts::msg::RuntimeStateC
     }
 }
 
-fn member_flipped(lit: bool, source: dali2rust_contracts::msg::RuntimeSource) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {
+fn member_flipped(lit: bool, source: RuntimeSource) -> dali2rust_contracts::msg::RuntimeStateChangedEvent {
     let state_setpoint = dali2rust_contracts::msg::LightSetpoint {
         power: dali2rust_contracts::msg::PowerState::for_level(if lit { 200 } else { 0 }),
         level: Some(if lit { 200 } else { 0 }),
@@ -962,7 +963,6 @@ fn member_flipped(lit: bool, source: dali2rust_contracts::msg::RuntimeSource) ->
 
 #[test]
 fn a_group_a_person_flips_is_answered_every_time_and_one_the_rules_flip_until_the_depth() {
-    use dali2rust_contracts::msg::RuntimeSource;
     let lit = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let h = harness_full(
         Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-group-origin")),
