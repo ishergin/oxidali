@@ -124,6 +124,7 @@ mod tests {
         acknowledged_wire_sequence: 0,
         acknowledged_quiescence: 0,
         acknowledged_identification: 0,
+        boot_listen_ms: 0,
     };
 
     fn leased() -> AnswerInputs {

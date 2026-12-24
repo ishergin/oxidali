@@ -84,6 +84,7 @@ fn forward16(bytes: [u8; 2]) -> ObservedRawFrame {
         kind: ObservedRawFrameKind::Forward16,
         observed_at_ms: 42,
         observed_at_mono_ms: OBSERVED_MONO_MS,
+        heard_passive: false,
     }
 }
 
@@ -234,6 +235,7 @@ fn unrecognized_frames_are_counted_not_published_snif003() {
             kind: ObservedRawFrameKind::Forward24,
             observed_at_ms: 43,
             observed_at_mono_ms: OBSERVED_MONO_MS,
+            heard_passive: false,
         })
         .expect("send");
     harness.tx.send(forward16([17 << 1, 180])).expect("send");
@@ -800,6 +802,7 @@ fn forward24([first, second, third]: [u8; 3]) -> ObservedRawFrame {
         kind: ObservedRawFrameKind::Forward24,
         observed_at_ms: 42,
         observed_at_mono_ms: OBSERVED_MONO_MS,
+        heard_passive: false,
     }
 }
 
@@ -1088,6 +1091,7 @@ fn forward16_at(bytes: [u8; 2], mono_ms: u32) -> ObservedRawFrame {
         kind: ObservedRawFrameKind::Forward16,
         observed_at_ms: 42,
         observed_at_mono_ms: mono_ms,
+        heard_passive: false,
     }
 }
 

@@ -36,6 +36,12 @@ impl Default for SnifferTask {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Heard {
+    at_mono_ms: u32,
+    passive: bool,
+}
+
 impl<H: SessionHost> WireSession<H> {
     pub fn drain_captures(&self, task: &mut SnifferTask) {
         self.process_sniffed_captures(task);
@@ -58,7 +64,7 @@ impl<H: SessionHost> WireSession<H> {
         counter.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn push_observed_raw_frame(&self, bytes: ObservedBytes, kind: ObservedRawFrameKind, observed_at_mono_ms: u32) {
+    fn push_observed_raw_frame(&self, bytes: ObservedBytes, kind: ObservedRawFrameKind, heard: Heard) {
         let Some(tx) = self.observed_tx.get() else {
             return;
         };
@@ -66,7 +72,8 @@ impl<H: SessionHost> WireSession<H> {
             bytes,
             kind,
             observed_at_ms: self.host.unix_ms(),
-            observed_at_mono_ms,
+            observed_at_mono_ms: heard.at_mono_ms,
+            heard_passive: heard.passive,
         };
         self.push_observed_item(tx, ObservedItem::Frame(frame));
     }
@@ -163,14 +170,15 @@ impl<H: SessionHost> WireSession<H> {
                 self.short_captures.note(ev.sniff_seq, ev.sample_count);
                 let mark = CaptureMark { sniff_seq: ev.sniff_seq, epoch: ev.rx_epoch, forward_length, after_gap };
                 self.hand_over_own_frames(Some(mark));
+                let at_ms = clock.at(ev.rx_tick);
+                let heard = Heard { at_mono_ms: anchor.mono_ms_at(ev.rx_tick), passive: unit.hears_passive(at_ms) };
                 let frame = (ev.sample_count >= MIN_SAMPLES_FOR_DECODE).then(|| {
                     let decoded = ev.decode_sniffed_with_phase();
                     diagnostics.record_frame(ev.sample_count, decoded);
                     self.mirror_sniffer_counters(decoded.frame);
-                    self.dispatch_sniffed_capture(ev, decoded, anchor.mono_ms_at(ev.rx_tick), diagnostics);
+                    self.dispatch_sniffed_capture(ev, decoded, heard, diagnostics);
                     sniffed_unit_frame(decoded.frame)
                 });
-                let at_ms = clock.at(ev.rx_tick);
                 let capture = Capture { after_gap, epoch: ev.rx_epoch, forward_length, frame, at_ms };
                 self.observe_unit_capture(unit, capture);
             },
@@ -187,7 +195,7 @@ impl<H: SessionHost> WireSession<H> {
         self.push_bus_unit_reports(unit.on_capture(capture));
     }
 
-    fn sniffed_forward24(&self, b: [u8; 3], observed_at_mono_ms: u32) {
+    fn sniffed_forward24(&self, b: [u8; 3], heard: Heard) {
         log::info!(
             "DALI sniff: foreign forward24=0x{:02x}{:02x}{:02x} (addr=0x{:02x})",
             b[0],
@@ -195,17 +203,17 @@ impl<H: SessionHost> WireSession<H> {
             b[2],
             b[0]
         );
-        self.push_observed_raw_frame([b[0], b[1], b[2], 0], ObservedRawFrameKind::Forward24, observed_at_mono_ms);
+        self.push_observed_raw_frame([b[0], b[1], b[2], 0], ObservedRawFrameKind::Forward24, heard);
     }
 
-    fn sniffed_forward32(&self, b: [u8; 4], observed_at_mono_ms: u32) {
+    fn sniffed_forward32(&self, b: [u8; 4], heard: Heard) {
         log::info!("DALI sniff: foreign forward32=0x{:08x}", u32::from_be_bytes(b));
-        self.push_observed_raw_frame(b, ObservedRawFrameKind::Forward32, observed_at_mono_ms);
+        self.push_observed_raw_frame(b, ObservedRawFrameKind::Forward32, heard);
     }
 
-    fn sniffed_backward8(&self, b: u8, observed_at_mono_ms: u32) {
+    fn sniffed_backward8(&self, b: u8, heard: Heard) {
         log::info!("DALI sniff: foreign backward8=0x{b:02x}");
-        self.push_observed_raw_frame([b, 0, 0, 0], ObservedRawFrameKind::Backward8, observed_at_mono_ms);
+        self.push_observed_raw_frame([b, 0, 0, 0], ObservedRawFrameKind::Backward8, heard);
     }
 
     fn note_if_heard_after_our_frame(&self, ev: &RxCompletedEvent, frame: SniffedFrame) {
@@ -222,18 +230,18 @@ impl<H: SessionHost> WireSession<H> {
         &self,
         ev: &RxCompletedEvent,
         decoded: SniffedDecode,
-        observed_at_mono_ms: u32,
+        heard: Heard,
         diagnostics: &mut SnifferDiagnostics,
     ) {
         self.note_if_heard_after_our_frame(ev, decoded.frame);
         match decoded.frame {
             SniffedFrame::Forward16(v) => {
                 log_sniffed_forward16(v, decoded.phase_ticks);
-                self.push_observed_raw_frame([(v >> 8) as u8, (v & 0xFF) as u8, 0, 0], ObservedRawFrameKind::Forward16, observed_at_mono_ms);
+                self.push_observed_raw_frame([(v >> 8) as u8, (v & 0xFF) as u8, 0, 0], ObservedRawFrameKind::Forward16, heard);
             }
-            SniffedFrame::Forward24(b) => self.sniffed_forward24(b, observed_at_mono_ms),
-            SniffedFrame::Forward32(b) => self.sniffed_forward32(b, observed_at_mono_ms),
-            SniffedFrame::Backward8(b) => self.sniffed_backward8(b, observed_at_mono_ms),
+            SniffedFrame::Forward24(b) => self.sniffed_forward24(b, heard),
+            SniffedFrame::Forward32(b) => self.sniffed_forward32(b, heard),
+            SniffedFrame::Backward8(b) => self.sniffed_backward8(b, heard),
             SniffedFrame::UnsupportedLength(bits) => {
                 self.push_unseen_if_forward(ev);
                 log_sniff_capture(

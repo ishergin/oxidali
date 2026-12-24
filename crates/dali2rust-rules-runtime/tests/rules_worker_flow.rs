@@ -3004,6 +3004,7 @@ fn input_observed(
         typed_value,
         observed_at_ms: 1,
         observed_at_mono_ms: 1,
+        heard_passive: false,
     }
 }
 
@@ -3063,4 +3064,35 @@ fn the_world_view_is_read_once_for_an_input_that_wakes_a_rule_and_never_for_one_
     assert!(!fired.contains_key("темно"), "a condition reads the lamp the port holds: {fired:?}");
     let read = reads.load(std::sync::atomic::Ordering::Relaxed) - loaded;
     assert_eq!(read, 1, "one read for the press that woke two rules, none for the report nobody hears");
+}
+
+const PRESS_AND_PRESENCE_DOC: &str = "rule \"key\" cooldown 0ms { when input(dev=3, inst=1) is press do lamp(6).on(level=50) wait 300ms lamp(6).off() }\n\
+rule \"presence\" cooldown 0ms { when input(dev=3, inst=0) is any_event do lamp(6).on(level=70) }\n";
+
+fn setpoints(h: &Harness) -> Vec<Option<u8>> {
+    let commands = drain_commands(h);
+    commands
+        .iter()
+        .filter_map(|command| match &command.payload {
+            dali2rust_contracts::msg::BusCommandPayload::DaliSetTargetStateCommand(cmd) => Some(cmd.setpoint.level),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_press_heard_while_passive_lights_nothing_and_its_later_steps_still_run() {
+    use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind};
+    let h = harness("rules-press-left-to-others");
+    publish_document(&h, 1, PRESS_AND_PRESENCE_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
+    wait_revision(&h.store, 1);
+    let press = input_observed(PUSH_BUTTON, InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);
+    publish_bus_event(&h, 2, DaliInputEventObservedEvent { heard_passive: true, ..press });
+    assert_eq!(setpoints(&h), [None], "the button acted itself; only the step that follows is ours");
+    publish_bus_event(&h, 3, press);
+    assert_eq!(setpoints(&h), [Some(50), None]);
+    let presence = input_observed(OCCUPANCY_SENSOR, InputEventKind::Occupancy, instance_type::OCCUPANCY, OCCUPIED_MOVING);
+    publish_bus_event(&h, 4, DaliInputEventObservedEvent { heard_passive: true, ..presence });
+    assert_eq!(setpoints(&h), [Some(70)], "a sensor never acts itself");
 }

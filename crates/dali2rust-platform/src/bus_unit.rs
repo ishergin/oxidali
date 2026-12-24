@@ -24,6 +24,7 @@ pub struct BusUnitSnapshot {
     pub acknowledged_wire_sequence: u32,
     pub acknowledged_quiescence: u32,
     pub acknowledged_identification: u32,
+    pub boot_listen_ms: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

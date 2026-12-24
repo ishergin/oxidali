@@ -133,7 +133,7 @@ impl DaliSettingsRecord {
         }
     }
 
-    const fn bus_unit_snapshot(&self) -> BusUnitSnapshot {
+    const fn bus_unit_snapshot(&self, boot_listen_ms: u32) -> BusUnitSnapshot {
         BusUnitSnapshot {
             nvm: BusUnitNvm {
                 short_address: self.device_short_address,
@@ -147,6 +147,7 @@ impl DaliSettingsRecord {
             acknowledged_wire_sequence: self.wire_acknowledged,
             acknowledged_quiescence: self.quiescence_acknowledged,
             acknowledged_identification: self.identification_acknowledged,
+            boot_listen_ms,
         }
     }
 
@@ -274,7 +275,9 @@ impl RegistryStore {
 
     pub(crate) fn publish_bus_unit(&self) {
         if let Some(sink) = self.bus_unit_sink.get() {
-            sink.publish_bus_unit(self.dali_settings_row().bus_unit_snapshot());
+            let pair = self.redundancy_settings_row();
+            let boot_listen_ms = if pair.enabled { pair.boot_listen_ms } else { 0 };
+            sink.publish_bus_unit(self.dali_settings_row().bus_unit_snapshot(boot_listen_ms));
         }
     }
 }
@@ -646,7 +649,7 @@ mod bus_unit_evidence_tests {
             by_redundancy: false,
         };
         store.apply_dali_settings_from_command(&patch);
-        assert_eq!(published(&sink), row(&store).bus_unit_snapshot(), "before the command is answered");
+        assert_eq!(published(&sink), row(&store).bus_unit_snapshot(0), "before the command is answered");
         assert_eq!(published(&sink).nvm.short_address, Some(9));
     }
 
@@ -861,7 +864,7 @@ mod bus_unit_evidence_tests {
         store.apply_bus_unit_quiescence(&quiescence(4, Some(QUIESCENT_MS)), instant_at(NOW_MS));
         store.hydrate_from_store(&stored_slice(&stored), 1);
         assert_eq!(store.quiescent_remaining_at(instant_at(NOW_MS)), Some(QUIESCENT_MS));
-        assert_eq!(row(&store).bus_unit_snapshot().acknowledged_quiescence, 4);
+        assert_eq!(row(&store).bus_unit_snapshot(0).acknowledged_quiescence, 4);
     }
 
     #[test]

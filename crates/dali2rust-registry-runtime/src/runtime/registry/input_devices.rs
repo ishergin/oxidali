@@ -306,6 +306,7 @@ mod tests {
             typed_value: 0,
             observed_at_ms: 1_000,
             observed_at_mono_ms: 10,
+            heard_passive: false,
         }
     }
 

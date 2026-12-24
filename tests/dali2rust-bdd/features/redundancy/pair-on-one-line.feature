@@ -144,6 +144,50 @@ Feature: Two controllers and the buttons share one DALI line
     When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus turn off
 
+  @id:RED-097
+  Scenario: A toggle pressed while both controllers hold the bus puts lit lamps out although the primary has not seen them since its start
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn on
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I PATCH JSON {"probe_interval_ms":60000} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When this controller is switched on again
+    And a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
+    And the light of lamps 20 and 21 on this bus stands still
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn on
+
+  @id:RED-098
+  Scenario: A returning primary leaves the keys to the standby until the standby has given way
+    When I PATCH JSON {"boot_listen_ms":3000} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn on
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I PATCH JSON {"probe_interval_ms":60000} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When this controller is switched on again
+    And a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
+    And the standby has sent the lamp command "87 00" 1 time
+    And this controller has sent the lamp command "87 00" 0 times
+
+  @id:RED-099
+  Scenario: Every press flips the light once while the primary dies, the standby takes over and the primary returns
+    When I PATCH JSON {"boot_listen_ms":1500} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    When this controller loses power
+    Then each of 6 presses of key 1 of button 5 flips lamps 20 and 21 on this bus
+    And the standby should eventually be active
+    When this controller is switched on again
+    Then each of 8 presses of key 1 of button 5 flips lamps 20 and 21 on this bus
+    And the standby should eventually be passive
+
   @id:RED-068
   Scenario: A line without power moves no role, and the pair works again once it is back
     When this bus loses its power

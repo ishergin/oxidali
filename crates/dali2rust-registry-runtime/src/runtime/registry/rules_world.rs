@@ -238,6 +238,7 @@ mod tests {
             typed_value: value,
             observed_at_ms: EVENT_AT_MS,
             observed_at_mono_ms: EVENT_AT_MONO_MS,
+            heard_passive: false,
         }
     }
 

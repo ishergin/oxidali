@@ -105,6 +105,32 @@ application controllers while a controller is alive — a button disabled that w
 exactly when it is needed; a different answer from the button — the answer is normative, and
 third-party devices rely on it.
 
+### The role at the moment a press is heard decides who does it
+
+A button that acts by itself when the controller is gone asks who leads twice, right after its
+event. The unit that would do the press and the unit that answers the question must therefore be
+the same one, although the role may move between the two frames.
+
+- **The capture decides once, for the execution and for the answer.** The bus unit
+  ([ADR-030](ADR-030-controller-as-a-part-103-bus-unit.md)) marks an input event with the role it
+  was heard in, and the mark travels with the event. A press heard while passive is never done
+  here, even if the role moves before its command would reach the wire; it is not replayed either,
+  because the button that heard two silences has acted already. Only presses are left like this: a
+  sensor never acts by itself, so its reports keep to the role of the moment.
+- **Having left a press to the button, the unit leaves its question too.** It stays silent to
+  `QUERY APPLICATION CONTROLLER ENABLED` for `PRESS_SILENCE_MS` after the event, and again after
+  each question it left in that time, so the second question on a busy line is covered. The next
+  press heard while leading ends the silence. The peer's probe is the same frame, so the silence
+  is shorter than the shortest probe interval, and one press cannot cost two probes.
+- **A primary that boots with redundancy enabled does not lead for `boot_listen_ms`.** The standby
+  still holds the bus and does the presses. The primary goes on answering the probe, which is what
+  makes the standby give way, and the first probe it answered ends the wait. Settings it adopts at
+  boot also start one silence, for a press it may have missed by a moment.
+
+Rejected: an exception for the unit's own short address when `takeover_after_missed` is 1 — the
+probe never asks that address, and the only unit it could wrong is a booting primary, which then
+has a standby in the lead, as after any reboot.
+
 ### Functional liveness: a lease that a wedged worker cannot renew
 
 Arbitration proves that the answering unit is alive, not that the controller works. So

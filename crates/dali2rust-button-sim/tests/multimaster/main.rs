@@ -9,5 +9,6 @@ mod rig;
 mod send_twice;
 mod standby;
 mod sweep;
+mod takeover;
 mod timing;
 mod transactions;

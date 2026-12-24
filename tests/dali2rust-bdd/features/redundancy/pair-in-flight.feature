@@ -290,7 +290,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When I turn to this controller
     Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
 
-  @wip @id:RED-090
+  @id:RED-090
   Scenario: A press is done once although the standby took the bus between its event and the button's question
     When I turn to the standby
     And I PATCH JSON {"probe_interval_ms":4000} to "/api/v1/settings/redundancy"
@@ -298,3 +298,4 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When this controller loses power
     And the standby takes the bus between the event of key 3 of button 5 and the question that follows
     Then lamps 20 and 21 on this bus reach level 100
+    And the standby has sent the lamp command "86 64" 0 times

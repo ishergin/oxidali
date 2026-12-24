@@ -117,7 +117,7 @@ impl RulesWorker {
             issued: RefCell::new(Vec::new()),
             ingress_full: Cell::new(false),
         };
-        let report = if outcome.dry {
+        let report = if outcome.dry || self.left_to_others {
             ExecutionReport::default()
         } else {
             executor.execute(&outcome.effects, snapshot, corr)
@@ -150,7 +150,7 @@ impl RulesWorker {
             now_ms,
             wall: self.world.wall(),
             sun: self.world.sun(),
-            controller_active: self.world.controller_active(),
+            controller_active: !self.left_to_others && self.world.controller_active(),
             cluster: self.cluster.clone(),
             linked: LinkedCache::default(),
             view: ViewCache::reading(Arc::clone(&self.world)),

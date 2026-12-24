@@ -172,6 +172,9 @@
   ([`../runtime-modules/sniffer-translator/README.md`](../runtime-modules/sniffer-translator/README.md));
   схема 0 идентичности устройства не несёт
   ([`../../architecture/09-dali-protocol-rules.md`](../../architecture/09-dali-protocol-rules.md)).
+  `heard_passive` — событие услышано, когда контроллер не вёл шину: нажатие с этим признаком не
+  исполняет ни правило, ни действие клавиши и не уходит в кластер
+  ([ADR-018](../../architecture/decisions/ADR-018-controller-redundancy.md)).
 - `DaliInputDeviceLifecycleEvent` — power cycle устройства ввода.
 - `BusUnitNvmObservedEvent` — изменение NVM-переменных контроллера как блока Part 103,
   сделанное с шины: копия, с которой шла модель, её ревизия, наблюдённые значения и номер
