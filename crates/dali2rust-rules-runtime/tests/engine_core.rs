@@ -2,7 +2,8 @@ use dali2rust_rules_lang::testing::{SECTION7_AWAY, SECTION7_BOOT, SECTION7_NIGHT
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{
-    Action, LightTarget, NameResolver, Rule, RuleCompiler, RuleSet, StateAction, Trigger,
+    Action, Condition, DefBlock, DurationMs, FlowAction, LightTarget, NameResolver, Rule, RuleCompiler, RuleSet, StateAction,
+    Trigger,
 };
 use dali2rust_rules_runtime::{
     Effect, Engine, EngineInput, InputEventKind, LampState, LightVerb, PartialReason, SunTimes,
@@ -1387,4 +1388,49 @@ fn a_scene_cycle_recalls_on_the_target_it_names() {
     assert_eq!(recalled(1_000), recall(1));
     assert_eq!(recalled(2_000), recall(3));
     assert_eq!(recalled(3_000), recall(1));
+}
+
+#[test]
+fn a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs() {
+    let log = || Action::State(StateAction::Log { text: "x".into() });
+    let repeat = |count, actions| Action::Flow(FlowAction::Repeat { count, actions });
+    let after = |actions| Action::Flow(FlowAction::After { delay_ms: DurationMs(1_000), actions });
+    let call = |block: &str| Action::Flow(FlowAction::Call { block: block.into() });
+    let branch = |then_actions| {
+        let condition = Condition::ControllerActive;
+        Action::Flow(FlowAction::Conditional { condition, then_actions, else_actions: Vec::new() })
+    };
+    let ran = |action: Action| {
+        let mut rule = log_only_rule("чужое", 1);
+        rule.rules[0].actions = vec![action, log()];
+        rule.blocks = vec![
+            DefBlock { name: "one".into(), actions: vec![log()] },
+            DefBlock { name: "two".into(), actions: vec![call("one")] },
+            DefBlock { name: "three".into(), actions: vec![call("two")] },
+        ];
+        let mut eng = Engine::new(0);
+        eng.set_rules(Some(rule), 0);
+        let out = eng.handle(run("чужое"), &world(0));
+        (out[0].effects.len(), out[0].partial.is_some())
+    };
+    for (action, effects) in [(repeat(1, vec![log()]), 2), (repeat(8, vec![log()]), 9), (call("two"), 2), (branch(vec![log()]), 2)] {
+        assert_eq!(ran(action.clone()), (effects, false), "{action:?}");
+    }
+    for refused in [
+        repeat(0, vec![log()]),
+        repeat(9, vec![log()]),
+        repeat(1, vec![repeat(1, vec![log()])]),
+        branch(vec![branch(vec![log()])]),
+        call("three"),
+        call("nowhere"),
+    ] {
+        assert_eq!(ran(refused.clone()), (1, true), "{refused:?}");
+    }
+    let mut eng = Engine::new(0);
+    let mut nested = log_only_rule("чужое", 1);
+    nested.rules[0].actions = vec![after(vec![after(vec![log()])])];
+    eng.set_rules(Some(nested), 0);
+    eng.handle(run("чужое"), &world(0));
+    let late = eng.handle(EngineInput::Tick, &world(1_000));
+    assert_eq!((late[0].effects.len(), late[0].partial.is_some()), (0, true));
 }

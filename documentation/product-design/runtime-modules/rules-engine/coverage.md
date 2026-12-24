@@ -149,11 +149,15 @@
 | Случай | Что происходит | Тест |
 |---|---|---|
 | правило само двигает то, что слышит: лампа, её группа, канал, сцена, топик | каждый эффект — звено цепочки, пятая активация последняя | `every_effect_that_moves_what_its_trigger_hears_is_cut_at_the_depth`, `a_command_to_a_lamp_is_a_link_to_the_groups_it_is_a_member_of` |
+| команда каналу или всему кластеру | звено у ламп узлов, которые держат канал, и у всех ламп своего узла | `a_command_to_a_channel_is_a_link_to_the_nodes_that_hold_it_and_to_no_other`, `a_rules_command_received_for_the_whole_cluster_chains_every_lamp_of_this_node` |
 | эффект в другом месте | звена нет | `an_effect_elsewhere_makes_no_link_of_a_chain` |
 | `rule fails` за цепочкой | глубина та же, что у отказавшего | `a_cut_loop_wakes_the_rule_that_watches_it_once_and_stays_cut` |
 | правило выключают, пока оно ждёт | отложенное отменяется, даже созревшее в том же тике | `a_rule_switched_off_by_a_continuation_loses_its_own_due_in_the_same_tick` |
 | правило выключает само себя | начатая активация доходит до конца, ждавшее раньше — отменяется | `a_rule_that_switches_itself_off_finishes_what_it_has_begun_and_loses_what_was_waiting` |
 | документ заменили в середине цепочки | продолжения отменены, таймеры живы | `replacing_the_document_cancels_pending_continuations`, `the_timers_of_the_document_leave_room_for_a_key` |
+| документ заменили между срабатываниями `every` | тот же триггер того же правила с тем же периодом сохраняет срок, любой другой заводится заново | `a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew` |
+| правило включили снова | его ожидания остаются | `a_rule_switched_on_again_keeps_what_it_waits_for` |
+| структура, которой компилятор не пропускает | шаг отказан, следующее действие идёт | `a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs` |
 | документа не было несколько часов | пропущенные расписания не повторяются | `a_document_that_comes_back_after_hours_without_one_replays_no_schedule` |
 | часов нет, часы выставили, часы потеряли | до первой минуты ничего; первая минута ничего не догоняет | `the_first_clock_a_controller_gets_fires_nothing_it_missed`, `a_clock_that_is_lost_and_found_starts_from_the_minute_it_shows` |
 | сухой прогон | состояние движка не меняется; предел, который остановил бы настоящий, назван | `a_dry_run_previews_the_whole_walk_and_executes_nothing`, `a_dry_run_stops_at_the_pause_there_is_no_room_for` |
@@ -181,5 +185,5 @@
 
 - Видимый цвет и яркость прибора после `cct`, `xy`, `rgb` и команд шага: мок принимает кадры, но не
   светит.
-- Глубина стека воркера на образе — строка `rules_worker` в `tools/hil/stack_budget.txt`.
+- Глубина стека воркера на образе — строка `rules-worker` в `tools/hil/stack_budget.txt`.
 - Задержка от нажатия до кадра — `trigger_to_publish_ms` на живой панели.

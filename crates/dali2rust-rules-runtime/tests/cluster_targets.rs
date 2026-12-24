@@ -572,3 +572,73 @@ fn a_channel_s_edge_answers_a_command_to_a_lamp_of_its_own_part() {
     };
     assert_eq!((depth_at(1_000, 0b10), depth_at(2_000, 0b10), depth_at(3_000, 0b01)), (0, 1, 0));
 }
+
+#[test]
+fn a_command_to_a_channel_is_a_link_to_the_nodes_that_hold_it_and_to_no_other() {
+    const ELSEWHERE: u8 = 3;
+    let port = known_cluster();
+    port.with(|c| c.part_nodes = 1 << FAR);
+    let mut eng = engine(
+        "rule \"start\" { when http trigger do cluster.channel(3).on() }\n\
+         rule \"far\" cooldown 0ms { when cluster.lamp(2, 6) turns on do log(\"x\") }\n\
+         rule \"elsewhere\" cooldown 0ms { when cluster.lamp(3, 6) turns on do log(\"x\") }",
+    );
+    eng.handle(EngineInput::RunRule { name: "start", dry: false }, &world(&port, 0));
+    assert_eq!(only(&eng.handle(lamp_edge(FAR, false, true), &world(&port, 100))).depth, 1);
+    assert_eq!(only(&eng.handle(lamp_edge(ELSEWHERE, false, true), &world(&port, 100))).depth, 0);
+}
+
+#[test]
+fn a_rules_command_received_for_the_whole_cluster_chains_every_lamp_of_this_node() {
+    let port = known_cluster();
+    let lit = |now_ms| world(&port, now_ms).with_view(|view| view.lamps.push(support::lamp(1, true, Some(200))));
+    let mut eng = engine("rule \"lamp\" { when lamp(1) turns on do log(\"x\") }");
+    let hint = EngineInput::ClusterCommandSeen {
+        node: FAR,
+        outgoing: false,
+        source: ClusterSourceClass::Rules,
+        depth: 2,
+        target: ClusterHintTarget::All,
+    };
+    assert!(eng.handle(hint, &lit(0)).is_empty());
+    assert_eq!(only(&eng.handle(support::lamp_turned(1, true), &lit(100))).depth, 3);
+}
+
+#[test]
+fn the_same_lamp_and_input_of_another_neighbour_start_nothing() {
+    const ELSEWHERE: u8 = 3;
+    let port = known_cluster();
+    let wakes = |trigger: &str, input: EngineInput<'static>| {
+        let mut eng = engine(&format!("rule \"r\" {{ when {trigger} do log(\"x\") }}"));
+        !eng.handle(input, &world(&port, 0)).is_empty()
+    };
+    let press_at = |from: u8| match far_input(InputEventKind::Press, 1) {
+        EngineInput::ClusterInputEvent {
+            adapter_id, short_address, instance_number, instance_type, instance_groups, kind, value, ..
+        } => EngineInput::ClusterInputEvent {
+            node: from, adapter_id, short_address, instance_number, instance_type, instance_groups, kind, value,
+        },
+        other => other,
+    };
+    for (node, heard) in [(FAR, true), (ELSEWHERE, false)] {
+        assert_eq!(wakes("cluster.lamp(2, 6) turns on", lamp_edge(node, false, true)), heard, "lamp of node {node}");
+        assert_eq!(wakes("cluster.input(2, 3, 0) is press", press_at(node)), heard, "input of node {node}");
+    }
+}
+
+#[test]
+fn a_neighbour_s_light_equal_to_the_bound_is_neither_above_nor_below_it() {
+    let port = known_cluster();
+    let holds = |light: u16, side: &str| {
+        port.with(|c| {
+            c.inputs.insert((FAR, 3, 0), ClusterInputReading { occupied: None, light: Some(light) });
+        });
+        let mut eng = engine(&format!(
+            "rule \"l\" {{ when http trigger if cluster.input(2, 3, 0).light {side} 300 do log(\"x\") }}"
+        ));
+        !eng.handle(EngineInput::RunRule { name: "l", dry: false }, &world(&port, 0)).is_empty()
+    };
+    for (light, above, below) in [(299, false, true), (300, false, false), (301, true, false)] {
+        assert_eq!((holds(light, "above"), holds(light, "below")), (above, below), "{light}");
+    }
+}

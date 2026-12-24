@@ -410,3 +410,15 @@ fn a_rule_runs_only_when_every_condition_holds() {
     assert_eq!(gate(&format!("{no} and lamp(9) is on"), &at), FALSE, "the first false condition decides");
     assert_eq!(gate(&format!("lamp(9) is on and {no}"), &at), UNKNOWN);
 }
+
+#[test]
+fn a_line_is_known_by_the_bound_lamps_of_its_own_adapter() {
+    let nobody_read = LampState { power_known: false, ..lamp(3, false, None) };
+    for stranger in [LampState { adapter_id: 1, ..nobody_read.clone() }, LampState { bound: false, ..nobody_read }] {
+        let at = seen(|view| {
+            view.lamps = vec![lamp(1, false, Some(0)), stranger];
+            view.groups = vec![group(1, true, 0b1)];
+        });
+        all(&at, &[("first_known(broadcast, group(1)) is on", FALSE), ("first_known(group(1), broadcast) is on", TRUE)]);
+    }
+}

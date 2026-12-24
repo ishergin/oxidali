@@ -88,8 +88,7 @@ fn input_keys(world: &WorldSnapshot, input: &In<'_>) -> Vec<ChainKey> {
         }
         In::HclOverride { target, .. } => vec![ChainKey::Hcl(*target)],
         In::MqttMessage { topic, .. } => vec![ChainKey::BrokerTopic((*topic).to_owned())],
-        other if other.comes_from_the_cluster() => cluster_chain::input_keys(world, other),
-        _ => Vec::new(),
+        other => cluster_chain::input_keys(world, other),
     }
 }
 

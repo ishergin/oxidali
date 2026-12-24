@@ -233,3 +233,56 @@ fn a_rule_that_switches_itself_off_finishes_what_it_has_begun_and_loses_what_was
     assert_eq!(texts, [Effect::Log { text: "after".into() }]);
     assert!(eng.handle(run("once"), &world(2_000)).is_empty());
 }
+
+#[test]
+fn a_period_starts_the_rule_it_belongs_to_and_no_other() {
+    let mut eng = engine(
+        "rule \"minute\" { when every 60s do log(\"m\") }\n\
+         rule \"second\" { when every 1s do log(\"s\") }",
+    );
+    assert_eq!(tick(&mut eng, &world(1_000)), ["second"]);
+    let mut eng = engine("rule \"both\" { when http trigger when every 1s do log(\"b\") }");
+    let kinds: Vec<_> = eng.handle(EngineInput::Tick, &world(1_000)).iter().map(|outcome| outcome.trigger_kind).collect();
+    assert_eq!(kinds, ["every"]);
+}
+
+#[test]
+fn only_an_enabled_rule_of_the_sun_misses_the_sun() {
+    let missed = |source: &str, sun: Option<SunTimes>| {
+        let mut eng = engine(source);
+        for (now_ms, minute) in [(0, 600), (60_000, 601)] {
+            tick(&mut eng, &WorldSnapshot { sun: sun.clone(), ..at_clock(now_ms, minute, 1) });
+        }
+        eng.counters().ticks_time_unsynced
+    };
+    let solar = "rule \"sun\" { when at sunset do log(\"x\") }";
+    let clock = "rule \"clock\" { when at 07:00 do log(\"x\") }";
+    assert_eq!(missed(solar, None), 1);
+    assert_eq!(missed(solar, Some(SunTimes { sunrise_min: 300, sunset_min: 1_141 })), 0);
+    assert_eq!(missed(clock, None), 0);
+    assert_eq!(missed(&format!("rule \"off\" enabled false {{ when at sunset do log(\"x\") }}\n{clock}"), None), 0);
+}
+
+#[test]
+fn a_rule_switched_on_again_keeps_what_it_waits_for() {
+    let mut eng = engine(
+        "rule \"on\" { when http trigger do rule(\"late\").enable() }\n\
+         rule \"late\" { when http trigger do after 1s do { broadcast.off() } }",
+    );
+    eng.handle(run("late"), &world(0));
+    eng.handle(run("on"), &world(0));
+    assert_eq!(tick(&mut eng, &world(1_000)), ["late"]);
+}
+
+#[test]
+fn a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew() {
+    let next_after = |replacement: &str| {
+        let mut eng = engine("rule \"a\" { when every 10s do log(\"x\") }");
+        eng.set_rules(Some(compile(replacement)), 4_000);
+        eng.next_deadline_ms()
+    };
+    assert_eq!(next_after("rule \"a\" { when every 10s do log(\"y\") }"), Some(10_000));
+    assert_eq!(next_after("rule \"a\" { when every 20s do log(\"x\") }"), Some(24_000));
+    assert_eq!(next_after("rule \"b\" { when every 10s do log(\"x\") }"), Some(14_000));
+    assert_eq!(next_after("rule \"a\" { when http trigger when every 10s do log(\"x\") }"), Some(14_000));
+}
