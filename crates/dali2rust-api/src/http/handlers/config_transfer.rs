@@ -122,7 +122,7 @@ impl ApiHandler for ConfigSliceHandler {
 
 #[cfg(test)]
 mod manifest_tests {
-    use dali2rust_views::http::config_transfer::{parse_slice_manifest, SliceManifestEntry};
+    use dali2rust_views::http::config_transfer::{parse_slice_manifest, SliceManifestEntry, SliceVersion};
 
     use super::*;
 
@@ -135,13 +135,15 @@ mod manifest_tests {
                     name: "a0/physical_devices".to_string(),
                     bytes: Some(4096),
                     crc32: u32::MAX,
-                    offered: true,
+                    base: Some(vec![SliceVersion { bytes: 4000, crc32: 7 }]),
+                    observed_over: None,
                 },
                 SliceManifestEntry {
                     name: "a0/groups".to_string(),
                     bytes: None,
                     crc32: 0,
-                    offered: false,
+                    base: None,
+                    observed_over: None,
                 },
             ]
         }

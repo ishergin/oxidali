@@ -17,8 +17,30 @@ pub struct SliceManifestEntry {
     pub name: String,
     pub bytes: Option<usize>,
     pub crc32: u32,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub offered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<Vec<SliceVersion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_over: Option<Vec<SliceVersion>>,
+}
+
+impl SliceManifestEntry {
+    #[must_use]
+    pub fn grew_out_of(&self) -> Option<&Vec<SliceVersion>> {
+        self.base.as_ref().or(self.observed_over.as_ref())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SliceVersion {
+    pub bytes: usize,
+    pub crc32: u32,
+}
+
+impl SliceVersion {
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        Self { bytes: bytes.len(), crc32: dali2rust_platform::http_fetch::crc32(bytes) }
+    }
 }
 
 #[must_use]

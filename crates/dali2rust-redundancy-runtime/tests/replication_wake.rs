@@ -16,9 +16,9 @@ use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, Ht
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
-    OFFER_INTERVAL_MS, spawn_replication_worker, PersistedConfigMark, PulledSlice, ReplicationCounters,
+    spawn_replication_worker, OwnWritesPort, PersistedConfigMark, PulledSlice, ReplicationCounters,
     ReplicationDeps, ReplicationSink, SliceDigest, WakeOnPersistSliceStore, PEER_WAKE_PATH,
-    REPLICATION_HANDLED_EVENTS,
+    REPLICATION_HANDLED_EVENTS, TELL_INTERVAL_MS,
 };
 use dali2rust_test_support::{remains_false_for, try_wait_until, write_slice};
 
@@ -39,7 +39,7 @@ impl RedundancySettingsReadPort for Role {
     fn redundancy_settings_view(&self) -> RedundancySettingsView {
         RedundancySettingsView {
             enabled: true,
-            standby_role: false,
+            standby_role: true,
             probe_interval_ms: 250,
             takeover_after_missed: 2,
             boot_listen_ms: 0,
@@ -222,22 +222,40 @@ fn a_change_of_role_starts_a_pass_long_before_the_period() {
 }
 
 #[test]
-fn a_wake_makes_an_active_controller_look_for_offers() {
+fn a_wake_makes_an_active_controller_look_for_what_its_peer_changed() {
     let pair = pair(true);
     assert!(remains_false_for(|| pair.peer.count(&manifest_line()) > 0, SETTLE));
     publish(&pair, PeerConfigChangedEvent {});
     assert!(try_wait_until(|| pair.peer.count(&manifest_line()) == 1, BUDGET));
 }
 
+struct AlwaysLeads;
+
+impl OwnWritesPort for AlwaysLeads {
+    fn stands_by(&self) -> bool {
+        true
+    }
+
+    fn writes_in_the_lead(&self) -> bool {
+        true
+    }
+
+    fn a_user_changed(&self, _key: SliceKey) -> bool {
+        true
+    }
+}
+
 #[test]
-fn a_standby_that_offers_compares_again_with_every_reminder() {
+fn a_standby_with_a_change_of_its_own_compares_again_with_every_reminder() {
     let persisted = Arc::new(PersistedConfigMark::default());
-    persisted.offered.stand_in(true);
-    persisted.offered.note_written(|| TRANSFERS.label());
+    persisted.edits.follow(Arc::new(AlwaysLeads));
     let pair = pair_with(false, persisted);
-    let interval = Duration::from_millis(u64::from(OFFER_INTERVAL_MS));
-    assert!(try_wait_until(|| pair.peer.count(&manifest_line()) >= 2, interval + BUDGET));
-    assert!(pair.peer.count(&wake_line()) >= 1);
+    write_slice(pair.store.as_ref(), TRANSFERS, b"changed in the lead");
+    assert!(try_wait_until(|| pair.peer.count(&wake_line()) == 1, BUDGET));
+    let compared = pair.peer.count(&manifest_line());
+    let interval = Duration::from_millis(u64::from(TELL_INTERVAL_MS));
+    assert!(try_wait_until(|| pair.peer.count(&wake_line()) == 2, interval + BUDGET));
+    assert_eq!(pair.peer.count(&manifest_line()), compared + 1);
 }
 
 #[test]

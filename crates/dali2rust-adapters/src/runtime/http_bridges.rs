@@ -31,7 +31,6 @@ use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
 use dali2rust_cluster_runtime::lamps::{observation_age_ms, CachedLampView, ClusterLampsReadPort, HeldLampInfo};
 use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::registry::{
-    ControllersGroupReadPort,
     lamp_device_type_name, override_source_name, CapabilityFlagsView, ChannelPartLit, ClusterGroupLitView,
     ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
@@ -886,7 +885,7 @@ fn manifest_entries(
     store: &RegistryStore,
     transfer: &TransferSeams,
 ) -> Vec<SliceManifestEntry> {
-    let offered = &transfer.persisted.offered;
+    let edits = &transfer.persisted.edits;
     let Some(slices) = transfer.slices.as_ref() else {
         return Vec::new();
     };
@@ -894,7 +893,8 @@ fn manifest_entries(
         .slice_manifest(slices.as_ref(), transfer.adapter_count)
         .into_iter()
         .map(|row| SliceManifestEntry {
-            offered: offered.offers(&row.name),
+            base: edits.base_of(&row.name),
+            observed_over: edits.observed_over(&row.name),
             name: row.name,
             bytes: row.bytes,
             crc32: row.crc32,
@@ -935,7 +935,9 @@ impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransfe
     fn export_slice(&self, name: &str) -> Option<Vec<u8>> {
         let slices = self.transfer.slices.as_ref()?;
         let key = self.key(name)?;
-        self.store.export_slice(slices.as_ref(), key)
+        let bytes = self.store.export_slice(slices.as_ref(), key)?;
+        self.transfer.persisted.edits.note_served(name, &bytes);
+        Some(bytes)
     }
 
     fn stage_import(
@@ -976,11 +978,13 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     }
 
     fn stage(&self, pulled: Vec<dali2rust_redundancy_runtime::PulledSlice>) -> bool {
+        let stored = |over: dali2rust_views::http::config_transfer::SliceVersion| (over.bytes, over.crc32);
+        let over = pulled.iter().map(|slice| Some((self.accepted_key(&slice.name)?, slice.over.map(stored)))).collect();
         let staged: Option<Vec<StagedSlice>> =
             pulled.into_iter().map(|slice| self.staged(slice)).collect();
-        staged.is_some_and(|staged| {
+        staged.zip(over).is_some_and(|(staged, over)| {
             self.store
-                .stage_import(dali2rust_contracts::CORRELATION_NONE, staged)
+                .stage_import_over(dali2rust_contracts::CORRELATION_NONE, staged, over)
                 .is_ok()
         })
     }
@@ -988,9 +992,21 @@ impl dali2rust_redundancy_runtime::ReplicationSink for SliceTransferBridge {
     fn discard_staged(&self) {
         self.store.discard_import(dali2rust_contracts::CORRELATION_NONE);
     }
+}
 
-    fn paired_before(&self) -> bool {
-        (0..self.transfer.adapter_count).any(|adapter_id| self.store.controllers_group(adapter_id).confirmed)
+pub(crate) struct OwnWritesBridge(pub Arc<RegistryStore>);
+
+impl dali2rust_redundancy_runtime::OwnWritesPort for OwnWritesBridge {
+    fn stands_by(&self) -> bool {
+        self.0.stands_by()
+    }
+
+    fn writes_in_the_lead(&self) -> bool {
+        self.0.writes_in_the_lead()
+    }
+
+    fn a_user_changed(&self, key: SliceKey) -> bool {
+        self.0.a_user_changed(key)
     }
 }
 
@@ -1029,6 +1045,7 @@ pub(crate) struct RedundancyBridge {
     controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
     counters: RuntimeCounterHandles,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
+    persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
 }
 
 fn arbitration_dto(
@@ -1065,6 +1082,7 @@ impl RedundancyBridge {
         controllers: Arc<dyn dali2rust_domain::registry::ControllersGroupReadPort>,
         counters: RuntimeCounterHandles,
         transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
+        persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     ) -> Self {
         Self {
             settings,
@@ -1072,6 +1090,7 @@ impl RedundancyBridge {
             controllers,
             counters,
             transitions,
+            persisted,
         }
     }
 
@@ -1093,8 +1112,14 @@ impl RedundancyBridge {
         }
     }
 
-    fn replication_row(&self) -> dali2rust_views::http::redundancy_state::RedundancyReplicationDto {
+    fn replication_row(
+        &self,
+        view: &dali2rust_domain::registry::RedundancySettingsView,
+        active: bool,
+    ) -> dali2rust_views::http::redundancy_state::RedundancyReplicationDto {
         let c = &self.counters.replication;
+        let edits = &self.persisted.edits;
+        let (conflicts, conflict_slices) = edits.conflicts();
         dali2rust_views::http::redundancy_state::RedundancyReplicationDto {
             passes: c.passes.load(Relaxed),
             peer_unreachable: c.peer_unreachable.load(Relaxed),
@@ -1104,6 +1129,10 @@ impl RedundancyBridge {
             wakes_sent: c.wakes_sent.load(Relaxed),
             wakes_failed: c.wakes_failed.load(Relaxed),
             wakes_received: c.wakes_received.load(Relaxed),
+            pending: edits.pending(),
+            not_taken: edits.not_taken(view, active),
+            conflicts,
+            conflict_slices,
         }
     }
 }
@@ -1111,6 +1140,7 @@ impl RedundancyBridge {
 impl dali2rust_views::http::redundancy_state::RedundancyHttpState for RedundancyBridge {
     fn redundancy_state_dto(&self) -> dali2rust_views::http::redundancy_state::RedundancyStateDto {
         let view = self.settings.redundancy_settings_view();
+        let active = self.dali.dali_settings_view().application_active;
         let now = dali2rust_platform::liveness::monotonic_ms();
         let inputs = &self.counters.answer_inputs;
         let worker = &self.counters.arbitration_worker;
@@ -1126,15 +1156,16 @@ impl dali2rust_views::http::redundancy_state::RedundancyHttpState for Redundancy
             lease_remaining_ms: inputs.lease_remaining_ms(now),
             quiescent_remaining_ms: self.dali.quiescent_remaining_ms(),
             enabled: view.enabled,
+            peer_url_set: !view.peer_url.is_empty(),
             role: role_name(view.standby_role),
-            active: self.dali.dali_settings_view().application_active,
+            active,
             arbitration: self.arbitration_row(),
             probes: self.probe_row(),
             takeovers: worker.takeovers.load(Relaxed),
             stand_downs: worker.stand_downs.load(Relaxed),
             role_publish_failed: worker.role_publish_failed.load(Relaxed),
             ignored_events: worker.ignored_events.load(Relaxed),
-            replication: self.replication_row(),
+            replication: self.replication_row(&view, active),
             peer_version: self.counters.replication.peer_version.get(),
             transitions: self.transition_rows(),
         }
@@ -2939,7 +2970,7 @@ mod tests {
     }
 
     fn pulled(name: &str) -> PulledSlice {
-        PulledSlice { name: name.to_string(), bytes: SLICE_BYTES.to_vec() }
+        PulledSlice { name: name.to_string(), bytes: SLICE_BYTES.to_vec(), over: None }
     }
 
     fn store_is_free_for_a_stage(store: &RegistryStore) -> bool {

@@ -1,6 +1,4 @@
-use dali2rust_views::http::config_transfer::{
-    parse_slice_manifest, SliceManifestEntry,
-};
+use dali2rust_views::http::config_transfer::{parse_slice_manifest, SliceManifestEntry, SliceVersion};
 pub use dali2rust_domain::registry::should_pull;
 use dali2rust_platform::http_fetch::{FetchError, HttpFetch};
 
@@ -9,6 +7,17 @@ pub struct SliceDigest {
     pub name: String,
     pub bytes: Option<usize>,
     pub crc32: u32,
+}
+
+impl SliceDigest {
+    #[must_use]
+    pub fn version(&self) -> Option<SliceVersion> {
+        Some(SliceVersion { bytes: self.bytes?, crc32: self.crc32 })
+    }
+}
+
+fn version_of(rows: &[SliceDigest], name: &str) -> Option<SliceVersion> {
+    rows.iter().find(|row| row.name == name).and_then(SliceDigest::version)
 }
 
 #[must_use]
@@ -32,6 +41,7 @@ pub enum PassOutcome {
     UpToDate,
     Pulled(Vec<String>),
     NotLanded,
+    RoleMoved,
 }
 
 pub const MANIFEST_PATH: &str = "/api/v1/config/slices";
@@ -56,14 +66,6 @@ pub fn fetch_manifest(
 ) -> Result<Vec<SliceDigest>, FetchError> {
     let body = fetch.get(peer_url, MANIFEST_PATH)?;
     parse_manifest(&body)
-}
-
-fn fetch_offers(deps: &ReplicationDeps, peer_url: &str) -> Result<Vec<SliceDigest>, FetchError> {
-    let body = deps.fetch.get(peer_url, MANIFEST_PATH)?;
-    let rows = parse_slice_manifest(&body).ok_or(FetchError::Malformed)?;
-    let offered: Vec<String> = rows.iter().filter(|row| row.offered).map(|row| deps.sink.family(&row.name)).collect();
-    let digests = rows.into_iter().map(SliceDigest::from);
-    Ok(digests.filter(|row| offered.contains(&deps.sink.family(&row.name))).collect())
 }
 
 pub fn parse_manifest(body: &[u8]) -> Result<Vec<SliceDigest>, FetchError> {
@@ -186,14 +188,18 @@ use dali2rust_contracts::msg::{BusEventPayload, RegistrySliceReloadCommand};
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{DaliSettingsReadPort, RedundancySettingsReadPort};
 use dali2rust_views::http::health_state::parse_health_version;
+use dali2rust_views::http::redundancy_state::{not_taken, why_the_peer_takes_nothing};
 use dali2rust_platform::liveness::monotonic_ms;
 
-use super::offers::Offering;
+use super::pair_edits::Landing;
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};
+use super::telling::Telling;
 
 pub const REPLICATION_INTERVAL_MS: u64 = 30_000;
 
 pub const HEALTH_PATH: &str = "/api/v1/health";
+
+pub const REDUNDANCY_PATH: &str = "/api/v1/redundancy";
 
 #[derive(Debug, Default)]
 pub struct PeerVersion {
@@ -228,6 +234,7 @@ pub struct ReplicationCounters {
 pub struct PulledSlice {
     pub name: String,
     pub bytes: Vec<u8>,
+    pub over: Option<SliceVersion>,
 }
 
 pub trait ReplicationSink: Send + Sync {
@@ -236,10 +243,6 @@ pub trait ReplicationSink: Send + Sync {
     fn family(&self, name: &str) -> String;
     fn stage(&self, pulled: Vec<PulledSlice>) -> bool;
     fn discard_staged(&self);
-
-    fn paired_before(&self) -> bool {
-        false
-    }
 }
 
 pub const REFUSED_RETRY_PASSES: u32 = 20;
@@ -253,12 +256,12 @@ pub struct ReplicationLedger {
 
 #[derive(Debug, Default)]
 struct LedgerRows {
-    landing: Vec<Landing>,
+    landing: Vec<Sent>,
     refusals: Vec<Refusal>,
 }
 
 #[derive(Debug)]
-struct Landing {
+struct Sent {
     sent: SliceDigest,
     before: Option<SliceDigest>,
 }
@@ -316,7 +319,7 @@ impl ReplicationLedger {
 
     fn landing(&self, sent: Vec<SliceDigest>, local: &[SliceDigest]) {
         let before = |row: &SliceDigest| local.iter().find(|mine| mine.name == row.name).cloned();
-        self.rows().landing = sent.into_iter().map(|sent| Landing { before: before(&sent), sent }).collect();
+        self.rows().landing = sent.into_iter().map(|sent| Sent { before: before(&sent), sent }).collect();
     }
 }
 
@@ -332,83 +335,187 @@ pub struct ReplicationDeps {
     pub ledger: ReplicationLedger,
 }
 
-pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stance {
+    Following(String),
+    Returning(String),
+    Leading(String),
+    Apart,
+}
+
+#[must_use]
+pub fn stance(deps: &ReplicationDeps) -> Stance {
     let settings = deps.redundancy.redundancy_settings_view();
     let active = deps.dali.dali_settings_view().application_active;
-    if !should_pull(settings.enabled, active, &settings.peer_url) {
-        deps.counters.peer_version.set(None);
-        withdraw_what_the_peer_has(deps, &settings.peer_url);
-        return PassOutcome::Idle;
+    if should_wake(settings.enabled, active, &settings.peer_url) {
+        return Stance::Leading(settings.peer_url);
     }
-    let outcome = pull_from(deps, &settings.peer_url);
+    match should_pull(settings.enabled, active, &settings.peer_url) {
+        true if settings.standby_role => Stance::Following(settings.peer_url),
+        true => Stance::Returning(settings.peer_url),
+        false => Stance::Apart,
+    }
+}
+
+pub fn run_pass(deps: &ReplicationDeps) -> PassOutcome {
+    let taken_in = stance(deps);
+    let edits = &deps.persisted.edits;
+    if !deps.redundancy.redundancy_settings_view().standby_role {
+        edits.forget_edits();
+    }
+    edits.save_what_was_not();
+    let (outcome, peer_url) = match &taken_in {
+        Stance::Following(peer_url) => (pull_from(deps, peer_url, &taken_in), peer_url),
+        Stance::Returning(peer_url) => (take_from(deps, peer_url, &taken_in), peer_url),
+        Stance::Leading(peer_url) => return idle(deps, Some(peer_url)),
+        Stance::Apart => return idle(deps, None),
+    };
     let reported = match outcome {
         PassOutcome::PeerUnreachable(_) => None,
-        _ => deps.fetch.get(&settings.peer_url, HEALTH_PATH).ok(),
+        _ => deps.fetch.get(peer_url, HEALTH_PATH).ok(),
     };
     deps.counters.peer_version.set(reported.and_then(|body| parse_health_version(&body)));
     outcome
 }
 
-fn withdraw_what_the_peer_has(deps: &ReplicationDeps, peer_url: &str) {
-    if deps.persisted.offered.is_empty() || peer_url.is_empty() {
-        return;
+fn idle(deps: &ReplicationDeps, peer_url: Option<&str>) -> PassOutcome {
+    deps.counters.peer_version.set(None);
+    if let Some(peer_url) = peer_url.filter(|_| !deps.persisted.edits.is_empty()) {
+        if let Ok(peer) = fetch_manifest(deps.fetch.as_ref(), peer_url) {
+            deps.persisted.edits.forget_what_both_hold(&peer, &deps.sink.local_digests());
+        }
     }
-    if let Ok(peer) = fetch_manifest(deps.fetch.as_ref(), peer_url) {
-        deps.persisted.offered.note_compared(&peer, &deps.sink.local_digests());
-    }
+    PassOutcome::Idle
 }
 
-fn pull_from(deps: &ReplicationDeps, peer_url: &str) -> PassOutcome {
-    let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-    let peer = match fetch_manifest(deps.fetch.as_ref(), peer_url) {
+fn peers_rows(deps: &ReplicationDeps, peer_url: &str) -> Result<Vec<SliceManifestEntry>, FetchError> {
+    let fetched = deps.fetch.get(peer_url, MANIFEST_PATH);
+    let rows = fetched.and_then(|body| parse_slice_manifest(&body).ok_or(FetchError::Malformed));
+    if rows.is_err() {
+        deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
+        deps.persisted.edits.held_up_by(Some(not_taken::PEER_UNREACHABLE));
+    }
+    rows
+}
+
+fn next_pass(deps: &ReplicationDeps) -> u32 {
+    deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
+
+fn pull_from(deps: &ReplicationDeps, peer_url: &str, taken_in: &Stance) -> PassOutcome {
+    let pass = next_pass(deps);
+    let theirs = match peers_rows(deps, peer_url) {
         Ok(rows) => rows,
-        Err(e) => {
-            deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
-            return PassOutcome::PeerUnreachable(e);
-        }
+        Err(e) => return PassOutcome::PeerUnreachable(e),
     };
     let local = deps.sink.local_digests();
-    deps.persisted.offered.note_compared(&peer, &local);
-    take_rows(deps, peer_url, &without_offered(deps, peer, &local), &local, pass)
+    let peer: Vec<SliceDigest> = theirs.iter().cloned().map(SliceDigest::from).collect();
+    deps.persisted.edits.forget_what_both_hold(&peer, &local);
+    let kept = kept_for_the_peer(deps, &theirs, &local);
+    if !kept.is_empty() {
+        let answer = deps.fetch.get(peer_url, REDUNDANCY_PATH);
+        let reason = answer.map_or(Some(not_taken::PEER_UNREACHABLE), |body| why_the_peer_takes_nothing(&body));
+        deps.persisted.edits.held_up_by(reason);
+    }
+    let rows: Vec<SliceDigest> =
+        peer.into_iter().filter(|row| !kept.contains(&deps.sink.family(&row.name))).collect();
+    take_rows(deps, (peer_url, taken_in), &Offered { rows, over_ours: Vec::new() }, &local, pass)
 }
 
-fn without_offered(deps: &ReplicationDeps, peer: Vec<SliceDigest>, local: &[SliceDigest]) -> Vec<SliceDigest> {
-    let offered = local.iter().filter(|row| deps.persisted.offered.offers(&row.name));
-    let kept: Vec<String> = offered.map(|row| deps.sink.family(&row.name)).collect();
-    peer.into_iter().filter(|row| !kept.contains(&deps.sink.family(&row.name))).collect()
+fn held_by_the_peer(row: &SliceManifestEntry) -> Option<SliceVersion> {
+    Some(SliceVersion { bytes: row.bytes?, crc32: row.crc32 })
 }
 
-pub fn take_offers(deps: &ReplicationDeps) -> PassOutcome {
-    let settings = deps.redundancy.redundancy_settings_view();
-    let active = deps.dali.dali_settings_view().application_active;
-    if !should_wake(settings.enabled, active, &settings.peer_url) {
+fn grew_out_of(row: &SliceManifestEntry, ours: impl Fn(&SliceVersion) -> bool) -> bool {
+    let from_nothing = row.grew_out_of().is_some_and(Vec::is_empty);
+    from_nothing || held_by_the_peer(row).iter().chain(row.grew_out_of().into_iter().flatten()).any(ours)
+}
+
+fn kept_for_the_peer(deps: &ReplicationDeps, peer: &[SliceManifestEntry], local: &[SliceDigest]) -> Vec<String> {
+    let edits = &deps.persisted.edits;
+    let moved_on = |row: &&SliceManifestEntry| {
+        let theirs = held_by_the_peer(row);
+        let ours = |version: &SliceVersion| edits.was_made_on(&row.name, version);
+        theirs.is_some() && theirs != version_of(local, &row.name) && !grew_out_of(row, ours)
+    };
+    let moved_on: Vec<String> = peer.iter().filter(moved_on).map(|row| deps.sink.family(&row.name)).collect();
+    let edited = edits.pending().into_iter().map(|name| deps.sink.family(&name));
+    edited.filter(|family| !moved_on.contains(family)).collect()
+}
+
+pub fn take_what_the_peer_changed(deps: &ReplicationDeps) -> PassOutcome {
+    match stance(deps) {
+        Stance::Leading(peer_url) => take_from(deps, &peer_url, &Stance::Leading(peer_url.clone())),
+        _ => PassOutcome::Idle,
+    }
+}
+
+fn take_from(deps: &ReplicationDeps, peer_url: &str, taken_in: &Stance) -> PassOutcome {
+    let pass = next_pass(deps);
+    let rows = match peers_rows(deps, peer_url) {
+        Ok(rows) => rows,
+        Err(e) => return PassOutcome::PeerUnreachable(e),
+    };
+    let local = deps.sink.local_digests();
+    let wanted = match taken_in {
+        Stance::Returning(_) => all_the_leader_holds(deps, rows, &local),
+        _ => made_on_what_we_hold(deps, rows, &local),
+    };
+    if wanted.rows.is_empty() {
         return PassOutcome::Idle;
     }
-    let pass = deps.counters.passes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-    match fetch_offers(deps, &settings.peer_url) {
-        Ok(offers) if offers.is_empty() => PassOutcome::Idle,
-        Ok(offers) => take_rows(deps, &settings.peer_url, &offers, &deps.sink.local_digests(), pass),
-        Err(e) => {
-            deps.counters.peer_unreachable.fetch_add(1, Ordering::Relaxed);
-            PassOutcome::PeerUnreachable(e)
-        }
-    }
+    take_rows(deps, (peer_url, taken_in), &wanted, &local, pass)
+}
+
+struct Offered {
+    rows: Vec<SliceDigest>,
+    over_ours: Vec<String>,
+}
+
+fn made_on(row: &SliceManifestEntry, ours: &SliceVersion) -> bool {
+    let same = row.bytes == Some(ours.bytes) && row.crc32 == ours.crc32;
+    same || row.grew_out_of().is_some_and(|base| base.contains(ours))
+}
+
+fn changed_apart(deps: &ReplicationDeps, row: &SliceManifestEntry, local: &[SliceDigest]) -> bool {
+    let Some(ours) = version_of(local, &row.name) else {
+        return false;
+    };
+    let observed_over = deps.persisted.edits.observed_over(&row.name);
+    let from_nothing = observed_over.as_ref().is_some_and(Vec::is_empty);
+    !from_nothing && !std::iter::once(&ours).chain(observed_over.iter().flatten()).any(|ours| made_on(row, ours))
+}
+
+fn all_the_leader_holds(deps: &ReplicationDeps, rows: Vec<SliceManifestEntry>, local: &[SliceDigest]) -> Offered {
+    let over_ours = rows.iter().filter(|row| changed_apart(deps, row, local)).map(|row| row.name.clone()).collect();
+    Offered { rows: rows.into_iter().map(SliceDigest::from).collect(), over_ours }
+}
+
+fn made_on_what_we_hold(deps: &ReplicationDeps, rows: Vec<SliceManifestEntry>, local: &[SliceDigest]) -> Offered {
+    let family = |row: &SliceManifestEntry| deps.sink.family(&row.name);
+    let refused: Vec<String> = rows.iter().filter(|row| changed_apart(deps, row, local)).map(family).collect();
+    let edited: Vec<String> = rows.iter().filter(|row| row.base.is_some()).map(family).collect();
+    let taken = |row: &SliceManifestEntry| !refused.contains(&family(row)) && edited.contains(&family(row));
+    Offered { rows: rows.into_iter().filter(taken).map(SliceDigest::from).collect(), over_ours: Vec::new() }
 }
 
 fn take_rows(
     deps: &ReplicationDeps,
-    peer_url: &str,
-    peer: &[SliceDigest],
+    (peer_url, taken_in): (&str, &Stance),
+    offered: &Offered,
     local: &[SliceDigest],
     pass: u32,
 ) -> PassOutcome {
-    deps.ledger.settle(peer, local, pass, &deps.counters);
-    let wanted = wanted_now(deps, peer, local);
-    let pulled = pull_each(deps, peer_url, &wanted);
+    deps.ledger.settle(&offered.rows, local, pass, &deps.counters);
+    let wanted = wanted_now(deps, &offered.rows, local);
+    let pulled = pull_each(deps, peer_url, &wanted, local);
     if pulled.is_empty() {
         return PassOutcome::UpToDate;
     }
-    land(deps, peer, local, pulled)
+    if stance(deps) != *taken_in {
+        return PassOutcome::RoleMoved;
+    }
+    land(deps, offered, local, pulled)
 }
 
 fn wanted_now(deps: &ReplicationDeps, peer: &[SliceDigest], local: &[SliceDigest]) -> Vec<String> {
@@ -420,12 +527,18 @@ fn wanted_now(deps: &ReplicationDeps, peer: &[SliceDigest], local: &[SliceDigest
 
 fn land(
     deps: &ReplicationDeps,
-    peer: &[SliceDigest],
+    offered: &Offered,
     local: &[SliceDigest],
     pulled: Vec<PulledSlice>,
 ) -> PassOutcome {
     let names: Vec<String> = pulled.iter().map(|slice| slice.name.clone()).collect();
     let count = u32::try_from(names.len()).unwrap_or(u32::MAX);
+    let landing = |slice: &PulledSlice| Landing {
+        name: slice.name.clone(),
+        version: SliceVersion::of(&slice.bytes),
+        over_a_change_of_ours: offered.over_ours.contains(&slice.name),
+    };
+    deps.persisted.edits.expect(pulled.iter().map(landing).collect());
     if !deps.sink.stage(pulled) {
         deps.counters.slices_rejected.fetch_add(count, Ordering::Relaxed);
         return PassOutcome::NotLanded;
@@ -435,12 +548,17 @@ fn land(
         deps.counters.slices_rejected.fetch_add(count, Ordering::Relaxed);
         return PassOutcome::NotLanded;
     }
-    let sent = peer.iter().filter(|row| names.contains(&row.name)).cloned().collect();
+    let sent = offered.rows.iter().filter(|row| names.contains(&row.name)).cloned().collect();
     deps.ledger.landing(sent, local);
     PassOutcome::Pulled(names)
 }
 
-fn pull_each(deps: &ReplicationDeps, peer_url: &str, wanted: &[String]) -> Vec<PulledSlice> {
+fn pull_each(
+    deps: &ReplicationDeps,
+    peer_url: &str,
+    wanted: &[String],
+    local: &[SliceDigest],
+) -> Vec<PulledSlice> {
     let mut pulled = Vec::new();
     let mut missed = Vec::new();
     for name in wanted {
@@ -449,6 +567,7 @@ fn pull_each(deps: &ReplicationDeps, peer_url: &str, wanted: &[String]) -> Vec<P
             Some(Ok(bytes)) => pulled.push(PulledSlice {
                 name: name.clone(),
                 bytes,
+                over: version_of(local, name),
             }),
             _ => {
                 deps.counters.slices_rejected.fetch_add(1, Ordering::Relaxed);
@@ -552,18 +671,17 @@ pub fn spawn_replication_worker(
 
 fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
     let mut turn = Turn { pull: true, woken: false };
-    let mut offering = Offering::default();
+    let mut telling = Telling::default();
     loop {
-        offering.follow_the_role(deps);
         if turn.pull {
             log_outcome(run_pass(deps));
         }
         if turn.woken {
-            log_outcome(take_offers(deps));
+            log_outcome(take_what_the_peer_changed(deps));
         }
         let now_ms = monotonic_ms();
         let wait = wake_peer_when_quiet(deps, now_ms);
-        let wait = offering.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));
+        let wait = telling.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));
         let Some(next) = next_turn(ev_rx, deps, wait) else {
             return;
         };
@@ -580,7 +698,7 @@ fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration) ->
     });
     match polled {
         WorkerTurn::Handled => Some(turn),
-        WorkerTurn::Idle => Some(Turn { pull: wait >= PERIOD || !deps.persisted.offered.is_empty(), woken: false }),
+        WorkerTurn::Idle => Some(Turn { pull: wait >= PERIOD || !deps.persisted.edits.is_empty(), woken: false }),
         WorkerTurn::Disconnected => None,
     }
 }
@@ -591,6 +709,7 @@ fn log_outcome(outcome: PassOutcome) {
             log::info!("replication: {} slice(s) from the peer handed to the registry: {slices:?}", slices.len());
         }
         PassOutcome::NotLanded => log::warn!("replication: the pass could not reach the registry"),
+        PassOutcome::RoleMoved => log::info!("replication: the role moved during the pass, and its copies are dropped"),
         _ => {}
     }
 }
