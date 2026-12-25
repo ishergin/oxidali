@@ -6,7 +6,7 @@ use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConf
 use dali2rust_api::http::router::Router;
 use dali2rust_bus::BusConfig;
 use dali2rust_button_record::{PortMode, Settings};
-use dali2rust_contracts::msg::ButtonIdentity;
+use dali2rust_contracts::msg::{ButtonIdentity, OperationStatus};
 use dali2rust_domain::dali::db4b::identity_bytes;
 use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
 use dali2rust_gear_model::device_memory::ButtonSpec;
@@ -31,6 +31,7 @@ const GROUP_4: u16 = 1 << 4;
 const LIMITS: [(u8, u8); LAMPS] = [(1, 254), (85, 254), (1, 254), (1, 220), (10, 254), (1, 254)];
 const GROUPS: [u16; LAMPS] = [GROUP_3, GROUP_3, GROUP_3 | GROUP_4, GROUP_4, 0, 0];
 const SCENES: [(usize, [u8; LAMPS]); 2] = [(2, [120, 0, 90, 200, 0xFF, 60]), (5, [30, 100, 0, 0xFF, 250, 0])];
+const UNDER_WAY: [&str; 2] = [OperationStatus::Accepted.rest_name(), OperationStatus::Running.rest_name()];
 const API: &str = "/api/v1/adapters/0";
 
 pub struct Controller {
@@ -112,7 +113,7 @@ impl Controller {
         assert!((200..300).contains(&status), "{method} {path} {body} answered {status}: {answer}");
         let Some(operation) = answer["operation_id"].as_str() else { return };
         let state = || self.get(&format!("api/v1/operations/{operation}"))["status"].as_str().map(String::from);
-        let ended = || state().is_some_and(|state| state != "running" && state != "pending" && state != "queued");
+        let ended = || state().is_some_and(|state| !UNDER_WAY.contains(&state.as_str()));
         assert!(try_wait_until(ended, PATIENCE), "{path}: {:?}", state());
         assert_eq!(state().as_deref(), Some("succeeded"), "{method} {path} {body}: {}", self.get(&format!("api/v1/operations/{operation}")));
     }
