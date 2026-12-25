@@ -527,7 +527,7 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
 
 fn next_read(state: &mut PollerState, deps: &PollerWiring) -> Option<PollTarget> {
     while let Some(target) = state.sweep_queue.pop_front() {
-        if !target.settles() || deps.read_port.may_be_read(target.adapter_id, target.short_address) {
+        if deps.read_port.may_be_read(target.adapter_id, target.short_address) {
             return Some(target);
         }
     }
