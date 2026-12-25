@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, HttpTestPorts};
@@ -18,13 +18,16 @@ use dali2rust_views::http::key_actions::KeyActionDto;
 use serde_json::{json, Value};
 
 use crate::button::Told;
+use crate::cases::Start;
 
 pub const LAMPS: usize = 6;
 pub const FIRST_SHORT: u8 = 10;
 const MARKER_LAMP: usize = LAMPS;
 const TC_RANGE: (u16, u16) = (153, 370);
 const PATIENCE: Duration = Duration::from_secs(20);
+const TURNED_WITHIN: Duration = Duration::from_secs(20);
 const MIREK_PER_KELVIN: u64 = 1_000_000;
+const AT_REST: Duration = Duration::from_millis(700);
 const KNOBS: u8 = 1;
 const GROUP_3: u16 = 1 << 3;
 const GROUP_4: u16 = 1 << 4;
@@ -70,13 +73,25 @@ fn installation() -> SimDaliTransport {
             lamp.scenes[scene] = levels[index];
         }
     }
-    *sim.input_fleet_mut() = DeviceFleet::new(vec![button(0, PortMode::FourKeys), button(KNOBS, PortMode::EncoderAndTwoKeys)]);
+    *sim.input_fleet_mut() = DeviceFleet::new(vec![button(0, PortMode::FourKeys), button(KNOBS, PortMode::EncoderWithPushAndKey)]);
     sim
 }
 
 impl Controller {
     pub fn commissioned() -> Self {
-        let wire = Arc::new(Mutex::new(installation()));
+        Self::on(installation(), &["common_102", "groups", "scenes", "runtime_status"])
+    }
+
+    pub fn that_read_no_lamp(start: &Start) -> Self {
+        let mut line = installation();
+        for (lamp, gear) in line.fleet_mut().gears_mut().iter_mut().take(LAMPS).enumerate() {
+            (gear.level, gear.last_active_level) = (start.levels[lamp], start.levels[lamp].max(start.before[lamp]));
+        }
+        Self::on(line, &["common_102", "groups", "scenes"])
+    }
+
+    fn on(line: SimDaliTransport, read: &[&str]) -> Self {
+        let wire = Arc::new(Mutex::new(line));
         let (router, _hub, runtime) = build_http_test_stack(
             "0.1.0-test", Arc::clone(&wire), BusConfig::default(), DaliRuntimeConfig::default(), None, &[], HttpTestPorts::default(),
         );
@@ -84,9 +99,9 @@ impl Controller {
         controller.run("POST", "/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
         for lamp in 0..=LAMPS {
             let short = usize::from(FIRST_SHORT) + lamp;
-            controller.run("PUT", &format!("/virtual-lamps/{lamp}/binding"), &json!({ "physical_short_address": short }));
-            let groups = json!({ "attribute_groups": ["common_102", "groups", "scenes", "runtime_status"], "memory_banks": "none" });
-            controller.run("POST", &format!("/physical-devices/{short}/attribute-reads"), &groups);
+            controller.bind(lamp as u8);
+            let read = json!({ "attribute_groups": read, "memory_banks": "none" });
+            controller.run("POST", &format!("/physical-devices/{short}/attribute-reads"), &read);
         }
         controller.run("POST", "/input-devices/scan", &json!({}));
         for button in 0..=KNOBS {
@@ -95,6 +110,14 @@ impl Controller {
             controller.run("POST", &format!("/input-devices/{button}/button/settings/refresh"), &json!({}));
         }
         controller
+    }
+
+    pub fn bind(&self, lamp: u8) {
+        self.run("PUT", &format!("/virtual-lamps/{lamp}/binding"), &json!({ "physical_short_address": FIRST_SHORT + lamp }));
+    }
+
+    pub fn unbind(&self, lamp: u8) {
+        self.run("DELETE", &format!("/virtual-lamps/{lamp}/binding"), &json!({}));
     }
 
     fn line(&self) -> MutexGuard<'_, SimDaliTransport> {
@@ -130,14 +153,14 @@ impl Controller {
         self.run("DELETE", &format!("/input-devices/{}/keys/{instance}/{}", device_of(gesture), gesture.name()), &json!({}));
     }
 
-    pub fn light(&mut self, levels: &[u8; LAMPS], before: &[u8; LAMPS]) {
-        for (lamp, (&level, &before)) in levels.iter().zip(before).enumerate() {
+    pub fn light(&mut self, start: &Start) {
+        self.fade_in(0);
+        for lamp in self.bound() {
             let target = format!("/virtual-lamps/{lamp}/target-state");
-            let white = json!({ "color_mode": "cct", "color_temperature_kelvin": 4000 });
-            let mut on = json!({ "power": "on", "level": if level == 0 { before } else { level } });
-            if self.line().fleet().gears()[lamp].spec.tc_capable {
-                on.as_object_mut().expect("a body").extend(white.as_object().expect("a body").clone());
-            }
+            let (level, before) = (start.levels[lamp], start.before[lamp]);
+            let mut on = colour_of(&self.lamps()[lamp], start.coloured);
+            on["power"] = json!("on");
+            on["level"] = json!(if level == 0 { before } else { level });
             self.run("PUT", &target, &on);
             if level == 0 {
                 self.run("PUT", &target, &json!({ "power": "off" }));
@@ -145,28 +168,60 @@ impl Controller {
         }
         self.mark();
         assert!(try_wait_until(|| self.unlike().is_empty(), PATIENCE), "{:#?}", self.unlike());
+        self.fade_in(start.extended_fade_time);
+    }
+
+    fn bound(&self) -> Vec<usize> {
+        let is_bound = |lamp: &usize| !self.get(&format!("/virtual-lamps/{lamp}"))["binding"].is_null();
+        (0..LAMPS).filter(is_bound).collect()
+    }
+
+    fn fade_in(&self, extended_fade_time: u8) {
+        self.line().fleet_mut().gears_mut().iter_mut().take(LAMPS).for_each(|lamp| lamp.extended_fade_time = extended_fade_time);
     }
 
     fn unlike(&self) -> Vec<String> {
-        let seen: Vec<Value> = (0..LAMPS).map(|lamp| self.get(&format!("/virtual-lamps/{lamp}"))["state"].clone()).collect();
-        let line = self.line();
-        let lamps = line.fleet().gears().iter().zip(seen).enumerate();
-        lamps.filter_map(|(lamp, (gear, seen))| differs(gear, &seen).then(|| format!("lamp {lamp} holds {}: {seen}", gear.level))).collect()
+        let state = |lamp: usize| (lamp, self.get(&format!("/virtual-lamps/{lamp}"))["state"].clone());
+        let seen: Vec<_> = self.bound().into_iter().map(state).collect();
+        let lamps = self.lamps();
+        let unlike = seen.into_iter().filter(|(lamp, seen)| differs(&lamps[*lamp], seen));
+        unlike.map(|(lamp, seen)| format!("lamp {lamp} holds {}: {seen}", lamps[lamp].level)).collect()
+    }
+
+    pub fn knows_no_lamp(&self) -> bool {
+        (0..LAMPS).all(|lamp| self.get(&format!("/virtual-lamps/{lamp}"))["state"]["power"] == "unknown")
     }
 
     pub fn lamps(&self) -> Vec<Gear> {
         self.line().fleet().gears().to_vec()
     }
 
-    pub fn told(&mut self, device: u8, told: &Told, acts: bool, is_the_last: bool) {
-        let started = self.rules("activations_total");
+    fn hears(&self, device: u8, told: &Told) {
         let frame = [device << 1, told.instance_byte, told.info];
         assert!(self.line().inject_observed_frame(frame, ObservedRawFrameKind::Forward24), "nobody listens to the line");
+    }
+
+    pub fn told(&mut self, device: u8, told: &Told, acts: bool, is_the_last: bool) {
+        let started = self.rules("activations_total");
+        self.hears(device, told);
         if acts {
             let done = || self.rules("activations_total") > started && (!is_the_last || self.rules("continuations_pending") == 0);
             assert!(try_wait_until(done, PATIENCE), "{told:?} started nothing or did not end");
         }
         self.mark();
+    }
+
+    pub fn turned(&self, told: &[Told], reached: impl Fn(&[Gear]) -> bool) {
+        told.iter().for_each(|told| self.hears(KNOBS, told));
+        let mut last = (self.sent().len(), Instant::now());
+        let rests_there = || {
+            let sent = self.sent().len();
+            if sent != last.0 {
+                last = (sent, Instant::now());
+            }
+            last.1.elapsed() >= AT_REST && reached(&self.lamps())
+        };
+        try_wait_until(rests_there, TURNED_WITHIN);
     }
 
     fn rules(&self, counter: &str) -> u64 {
@@ -188,6 +243,13 @@ impl Controller {
 
 pub fn device_of(gesture: KeyGesture) -> u8 {
     if gesture.is_a_turn() { KNOBS } else { 0 }
+}
+
+fn colour_of(lamp: &Gear, coloured: bool) -> Value {
+    if coloured && lamp.spec.rgbwaf_channels > 0 {
+        return json!({ "color_mode": "rgb", "rgb": { "r": 10, "g": 200, "b": 90 } });
+    }
+    if lamp.spec.tc_capable { json!({ "color_mode": "cct", "color_temperature_kelvin": 4_000 }) } else { json!({}) }
 }
 
 fn differs(gear: &Gear, seen: &Value) -> bool {

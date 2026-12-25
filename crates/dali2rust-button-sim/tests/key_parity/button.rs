@@ -15,6 +15,8 @@ const FORWARD_16: u8 = 16;
 const INSTANCE_COMMAND: u32 = 0x01_0000;
 const EVERY_EVENT: u8 = 0xFF;
 const DOUBLE_PRESS: u8 = 1 << 3;
+const PUSH: u8 = 1;
+const EDGES: u8 = 0b11;
 pub const DOUBLE_TIME: u8 = 20;
 const SETTLED: u64 = 4 * SECOND;
 
@@ -22,6 +24,13 @@ const SETTLED: u64 = 4 * SECOND;
 pub struct Told {
     pub instance_byte: u8,
     pub info: u8,
+}
+
+impl Told {
+    // IEC 62386-103 Table 4
+    pub const fn instance(&self) -> u8 {
+        self.instance_byte >> 2 & 0x1F
+    }
 }
 
 pub struct Alone {
@@ -37,13 +46,15 @@ fn at_the_wall(settings: &Settings, double_time: u8) -> Bus {
     bus.run_for(SECOND);
     bus.set_dtr(0, SHORT_ADDRESS);
     bus.command_twice([0xFD, 0xFE, 0x14]);
-    let filter = if double_time == 0 { EVERY_EVENT & !DOUBLE_PRESS } else { EVERY_EVENT };
-    for (value, opcode) in [(filter, 0x68), (double_time, 0x01)] {
-        bus.set_dtr(0, value);
-        bus.command_twice([SHORT_ADDRESS << 1 | 1, 0, opcode]);
-    }
     Phone::at(&mut bus, 0, None).tag().leave_settings(GENERATION, settings.bytes());
     bus.run_for(2 * SECOND);
+    let filter = if double_time == 0 { EVERY_EVENT & !DOUBLE_PRESS } else { EVERY_EVENT };
+    let events = |instance, filter| [(instance, filter, 0x68), (instance, double_time, 0x01)];
+    let push = settings.port_mode().has_push().then(|| events(PUSH, EDGES));
+    for (instance, value, opcode) in events(0, filter).into_iter().chain(push.into_iter().flatten()) {
+        bus.set_dtr(0, value);
+        bus.command_twice([SHORT_ADDRESS << 1 | 1, instance, opcode]);
+    }
     bus
 }
 
