@@ -797,7 +797,11 @@ fn find_lowest_random_address(
 // IEC 62386-103 §11.6.6
 fn any_unaddressed_device(controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
     let missing = Device103Command::QueryMissingShortAddress.frame(Device103Address::Broadcast);
-    Ok(send(controller, missing, true)?.is_yes())
+    let answer = match send(controller, missing, true)? {
+        DaliResponse::Violation => send(controller, missing, true)?,
+        heard => heard,
+    };
+    Ok(answer.is_yes())
 }
 
 fn probe_search_address(

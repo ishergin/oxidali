@@ -59,6 +59,7 @@ enum Fault {
     ButtonGoes,
     FrameLost,
     AnswerLost,
+    AnswerGarbled,
     ForeignFrame,
     OperatorArrives,
     FirstReturns,
@@ -116,7 +117,11 @@ impl DaliTransport for Line {
             _ => {}
         }
         let heard = self.sim.exchange_frame24_with_settle(frame, answered, settle).map_err(|_| Frame24Error::Unsupported)?;
-        Ok(if struck == Some(Fault::AnswerLost) { TransferOutcome::NoAnswer } else { heard })
+        Ok(match struck {
+            Some(Fault::AnswerLost) => TransferOutcome::NoAnswer,
+            Some(Fault::AnswerGarbled) => TransferOutcome::CorruptedInWindow,
+            _ => heard,
+        })
     }
 
     fn supports_frame24(&self) -> bool {
