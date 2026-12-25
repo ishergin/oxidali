@@ -7,6 +7,7 @@ use super::*;
 use crate::test_support::{button_watch_patch, input_event, ProbeStore};
 
 const NOW_MS: u64 = 900;
+const READ_AFTER_MS: u64 = 20_000;
 const ARMED: u8 = 0x08;
 const DISARMED: u8 = 0x00;
 const GROUP: u8 = 31;
@@ -230,9 +231,23 @@ fn only_a_moved_presence_is_announced() {
 #[test]
 fn a_status_written_by_an_operator_moves_the_presence_too() {
     let store = with_buttons();
-    assert!(store.apply_device_status_readback(OLD.0, OLD.1, Some(DISARMED), NOW_MS));
+    assert!(store.apply_device_status_readback(OLD, Some(DISARMED), true, NOW_MS));
     assert_eq!(presence(&store, OLD).fallback_armed, Some(false));
     assert_eq!(store.announcements_queued(), 1);
+}
+
+#[test]
+fn a_status_that_was_only_read_neither_opens_nor_extends_the_time_a_write_takes_to_settle() {
+    let store = with_buttons();
+    let settles = || store.input_device_detail(OLD.0, OLD.1).and_then(|device| device.nvm_settling_until_ms);
+    assert!(store.apply_device_status_readback(OLD, Some(ARMED), false, NOW_MS));
+    assert_eq!(settles(), None);
+    assert!(store.apply_device_status_readback(OLD, Some(DISARMED), true, NOW_MS));
+    let until = settles();
+    assert!(until.is_some_and(|until| until > NOW_MS + READ_AFTER_MS));
+    assert!(store.apply_device_status_readback(OLD, Some(ARMED), false, NOW_MS + READ_AFTER_MS));
+    assert_eq!(settles(), until);
+    assert_eq!(presence(&store, OLD).fallback_armed, Some(true));
 }
 
 #[test]

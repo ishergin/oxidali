@@ -24,9 +24,9 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}/button` | Что за кнопка DB4B стоит по адресу | `200`; `404 not_a_button` |
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
 | `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
-| `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
+| `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `memory_bank_read` |
 | `GET` | `{short_address}/button/statistics` | Счётчики самой кнопки DB4B, прочитанные последними ([поля и ошибки](../../runtime-modules/dali-button/statistics.md#ресурс)) | `200`; `404 not_a_button` |
-| `POST` | `{short_address}/button/statistics/refresh` | Прочитать счётчики с кнопки | `202` `config_write` |
+| `POST` | `{short_address}/button/statistics/refresh` | Прочитать счётчики с кнопки | `202` `memory_bank_read` |
 | `POST` | `{short_address}/button/replace` | Поставить новую кнопку DB4B на место сгоревшей | `202` `config_write` |
 | `POST` | `{short_address}/button/factory-reset` | Вернуть кнопке DB4B заводские настройки | `202` `config_write` |
 | `POST` | `{short_address}/events/setup` | Дать всем инстансам схему событий 2 | `202` `config_write` |
@@ -210,12 +210,12 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 
 ## `POST …/button/settings/refresh`
 
-Тело — `{}`. Читает статус устройства и заголовок записи, а саму запись — только если изменились
-поколение или контрольная сумма. При прежнем заголовке серийный номер заново не читается.
-Операция кончается ошибкой `button_record_in_change`, если запись в эту минуту
-правит кто-то другой, `not_a_button`, если банк настроек чужого формата, и `button_record_unknown`,
-если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
-кадром `InputDeviceChangedEvent`.
+Тело — `{}`. Сверяет серийный номер, читает заголовок записи и статус устройства, а саму запись —
+только если изменились поколение или контрольная сумма. Это чтение: `nvm_settling_until_ms` оно не
+двигает. Ошибки операции: `button_replaced` — по адресу другая кнопка, копия прежней уходит;
+`button_record_in_change` — запись в эту минуту правит кто-то другой, `not_a_button` — банк чужого
+формата, `button_record_unknown` — такой записи контроллер не понимает; с ними копия остаётся
+прежней. Изменение копии приходит кадром `InputDeviceChangedEvent`.
 
 ## `POST …/button/replace`
 

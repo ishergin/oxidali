@@ -953,20 +953,22 @@ impl RegistryStore {
 
     pub(crate) fn apply_device_status_readback(
         &self,
-        adapter_id: u8,
-        short_address: u8,
+        device: (u8, u8),
         device_status: Option<u8>,
+        written: bool,
         now_ms: u64,
     ) -> bool {
         let mut g = self.write_inner();
-        let Some(record) = g.input_devices.get_mut(&(adapter_id, short_address)) else {
+        let Some(record) = g.input_devices.get_mut(&device) else {
             return false;
         };
         record.device_status = device_status;
-        record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
+        if written {
+            record.nvm_settling_until_ms = Some(now_ms.saturating_add(NVM_SETTLING_MS));
+        }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
         drop(g);
-        self.announce_button_presence((adapter_id, short_address));
+        self.announce_button_presence(device);
         true
     }
 

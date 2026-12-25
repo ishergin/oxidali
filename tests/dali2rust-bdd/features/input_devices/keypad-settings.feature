@@ -47,7 +47,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
     And the JSON pointer "/error" should be "not_a_button"
 
   @id:KEYPAD-032
-  Scenario: Settings that did not change cost only their header, and changed ones are read again
+  Scenario: Settings that did not change cost only the identity of the button and their header, and changed ones are read again
     Given a DB4B button answers at control-device address 5
     When input devices are scanned on adapter 0 and the scan succeeds
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
@@ -55,13 +55,28 @@ Feature: The controller keeps a copy of a DB4B button's settings
     When the mock transport 24-bit trace is cleared
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
-    And the button at address 5 should have been read 8 locations since then
+    And the button at address 5 should have been read 26 locations since then
     When another tool sets the button at address 5 up for a knob
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
     Then the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/generation" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be 8
     And the JSON pointer "/settings/port_mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "encoder_and_two_keys"
     And the JSON pointer "/port_mode" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "encoder_and_two_keys"
+
+  @id:KEYPAD-147
+  Scenario: Reading a button is a reading and not a write that has to settle
+    Given a DB4B button answers at control-device address 5
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/settings/refresh"
+    Then the response status should be 202
+    And the JSON pointer "/type" should be "memory_bank_read"
+    And the last operation eventually succeeds within the full-segment budget
+    When I send a GET request to "/api/v1/adapters/0/input-devices/5"
+    Then the JSON pointer "/nvm_settling_until_ms" should be null
+    When I POST JSON {} to "/api/v1/adapters/0/input-devices/5/button/statistics/refresh"
+    Then the response status should be 202
+    And the JSON pointer "/type" should be "memory_bank_read"
+    And the last operation eventually succeeds within the full-segment budget
 
   @id:KEYPAD-033
   Scenario: The copy of the settings survives a restart

@@ -578,7 +578,7 @@ impl InputDeviceActionHandler {
         parse_body_object(body, &[], &[])?;
         let (corr, semantic) = self.envelope(read(short_address));
         let key = OperationKey::of(&format!("inp-btn-{adapter_id}-{short_address}"), corr);
-        Ok(self.wire_config_write(key, semantic))
+        Ok(self.operation(key, semantic, OperationType::MemoryBankRead))
     }
 
     fn replace_button(&self, adapter_id: u8, params: &PathParams, body: &[u8]) -> Answer {

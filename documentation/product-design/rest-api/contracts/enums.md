@@ -67,7 +67,7 @@ REST знает три значения: `dt6_led`, `dt8_color`, `unknown`; лю
 | `discovery` | скан control gear или Part 103 устройств |
 | `attribute_read` | чтение атрибутов и пресетов банков памяти |
 | `attribute_write` | `write-attributes` |
-| `memory_bank_read` | не создаётся REST; банки читаются через `attribute_read` |
+| `memory_bank_read` | чтение настроек и счётчиков кнопки DB4B; банки control gear читаются через `attribute_read` |
 | `group_apply`, `scene_apply` | apply матриц |
 | `config_write` | запись конфигурации: матрицы, HCL, документ правил, конфигурация input devices, импорт слайса; также ручной запуск правила |
 | `ha_discovery_publish` | повторная публикация HA discovery |

@@ -1094,11 +1094,13 @@ declare_bus_payloads! {
         pub registry_adapter_id: u8,
         pub short_address: u8,
         pub device_status: Option<u8>,
+        pub written: bool,
     }
     budget = Dali103DeviceConfiguredEvent {
         registry_adapter_id: u8::MAX,
         short_address: 63,
         device_status: Some(u8::MAX),
+        written: true,
     };
 
     pub struct Dali103ManualConfigReadEvent {
