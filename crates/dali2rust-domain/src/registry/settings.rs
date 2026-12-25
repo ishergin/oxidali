@@ -230,8 +230,6 @@ pub struct PollTargetView {
     pub declares_diagnostics: bool,
     pub declares_switching: bool,
     pub dali_groups: u16,
-    pub last_active_level_known: bool,
-    pub level_limits_known: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

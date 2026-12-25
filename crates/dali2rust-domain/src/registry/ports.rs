@@ -154,7 +154,6 @@ pub trait PoliciesApplyWatchPort: Send + Sync {
 
 pub trait PollTargetReadPort: Send + Sync {
     fn list_poll_targets(&self, adapter_id: u8) -> PollTargetSelection;
-    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool;
 }
 
 pub trait PollerReadPort: PollerSettingsReadPort + PollTargetReadPort {}

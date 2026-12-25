@@ -392,7 +392,6 @@ declare_bus_payloads! {
         pub memory_banks: AttributeGroupReadOutcome,
         pub scene_colours: AttributeGroupReadOutcome,
         pub dt7_switching: AttributeGroupReadOutcome,
-        pub fade_running: bool,
     }
     budget = DaliAttributeReadOutcomesEvent {
         registry_adapter_id: u8::MAX,
@@ -408,7 +407,6 @@ declare_bus_payloads! {
         memory_banks: AttributeGroupReadOutcome::ContendedAbort,
         scene_colours: AttributeGroupReadOutcome::ContendedAbort,
         dt7_switching: AttributeGroupReadOutcome::ContendedAbort,
-        fade_running: true,
     };
 
     pub struct SceneChangedEvent {
@@ -1423,7 +1421,6 @@ impl DaliAttributeReadOutcomesEvent {
             memory_banks,
             scene_colours,
             dt7_switching,
-            fade_running: _,
         } = *self;
         [
             identity,
