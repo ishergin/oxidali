@@ -45,7 +45,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 явно; `include_addressed` не bool — `422 invalid_value`. Новому устройству достаётся адрес, на
 котором никто не отвечает и которого нет у устройств реестра: молчащее устройство хранит свой
 адрес, пока его не забудут или не заменят. Устройству адреса не хватило — операция кончается
-`no_free_short_address`, а те, кому хватило, свои адреса сохраняют. Commissioning держит шину
+`no_free_short_address`, а те, кому хватило, свои адреса сохраняют; есть устройство без адреса, а
+поиск его не нашёл — `unaddressed_device_not_reached`. Commissioning держит шину
 целиком, как и у control gear, и `commission`, `identify` и `application-controller`
 подчиняются тому же
 [исключению на адаптер](commissioning.md#исключение-на-адаптер).

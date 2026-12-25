@@ -220,7 +220,7 @@ min/max — только когда ответы так и не устоялис
 |---|---|---|
 | `DaliSetTargetStateCommand` | `DaliTargetStateAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → RRUC → `RuntimeStateChangedEvent` |
 | `DaliRecallLastActiveLevelCommand` | applied-факт без уровня | проектор → RRUC; уровень из тени реестра |
-| `DaliStopFadeCommand` | `DaliStopFadeAppliedEvent` | ничего не проецируется; кластер пересылает |
+| `DaliStopFadeCommand` | `DaliStopFadeAppliedEvent` | ничего не проецируется; кластер пересылает, поллер читает уровень |
 | `DaliRecallLevelPresetCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; уровень считает реестр |
 | `DaliDimCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; поллер читает `runtime_status` каждого |
 | `DaliStepCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; уровень считает реестр |
