@@ -395,6 +395,10 @@ impl PollTargetReadPort for NoLamps {
     fn list_poll_targets(&self, _adapter_id: u8) -> PollTargetSelection {
         PollTargetSelection { targets: Vec::new(), excluded_unbound: 0, adapter_enabled: true }
     }
+
+    fn may_be_read(&self, _adapter_id: u8, _short_address: u8) -> bool {
+        false
+    }
 }
 
 impl PollerSettingsReadPort for NoLamps {

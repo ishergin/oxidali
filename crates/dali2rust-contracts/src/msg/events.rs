@@ -392,6 +392,7 @@ declare_bus_payloads! {
         pub memory_banks: AttributeGroupReadOutcome,
         pub scene_colours: AttributeGroupReadOutcome,
         pub dt7_switching: AttributeGroupReadOutcome,
+        pub fade_running: bool,
     }
     budget = DaliAttributeReadOutcomesEvent {
         registry_adapter_id: u8::MAX,
@@ -407,6 +408,7 @@ declare_bus_payloads! {
         memory_banks: AttributeGroupReadOutcome::ContendedAbort,
         scene_colours: AttributeGroupReadOutcome::ContendedAbort,
         dt7_switching: AttributeGroupReadOutcome::ContendedAbort,
+        fade_running: true,
     };
 
     pub struct SceneChangedEvent {
@@ -489,6 +491,7 @@ declare_bus_payloads! {
         pub observed_at_ms: u64,
         pub observed_at_mono_ms: u32,
         pub unknown_color_family: ColorFamily,
+        pub written_group: Option<u8>,
     }
     budget = DaliObservedFrameEvent {
         registry_adapter_id: u8::MAX,
@@ -506,6 +509,7 @@ declare_bus_payloads! {
         observed_at_ms: u64::MAX,
         observed_at_mono_ms: u32::MAX,
         unknown_color_family: ColorFamily::XyAndChannels,
+        written_group: Some(15),
     };
 
     pub struct DaliDeviceIdentifiedEvent {
@@ -1419,6 +1423,7 @@ impl DaliAttributeReadOutcomesEvent {
             memory_banks,
             scene_colours,
             dt7_switching,
+            fade_running: _,
         } = *self;
         [
             identity,

@@ -28,6 +28,7 @@ pub struct AttributeReadOutcomes {
     pub extended: AttributeGroupReadOutcome,
     pub memory_banks: AttributeGroupReadOutcome,
     pub scene_colours: AttributeGroupReadOutcome,
+    pub fade_running: bool,
 }
 
 impl AttributeReadOutcomes {
@@ -55,6 +56,7 @@ impl AttributeReadOutcomes {
             } else {
                 AttributeGroupReadOutcome::NotRequested
             },
+            fade_running: false,
         }
     }
 

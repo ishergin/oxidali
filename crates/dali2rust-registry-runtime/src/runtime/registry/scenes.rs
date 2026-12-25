@@ -1,4 +1,5 @@
 use crate::runtime::registry::conversions::color_mode_str;
+use crate::runtime::registry::groups::{foreign_write_targets, ForeignReach};
 use crate::runtime::registry::physical_devices::{
     forget_scene_level, write_scene_level_read, write_scene_level_written, SceneColourEvidence,
 };
@@ -28,33 +29,10 @@ pub(crate) struct ForeignSceneWrite {
     pub removal: bool,
 }
 
-fn foreign_write_reaches(write: &ForeignSceneWrite, short: u8, membership: Option<u16>) -> Option<bool> {
-    match write.scope {
-        DaliTargetScope::Short => (write.short_address == Some(short)).then_some(true),
-        DaliTargetScope::Group => {
-            let bit = 1u16.checked_shl(u32::from(write.group_id?))?;
-            match membership {
-                Some(mask) => (mask & bit != 0).then_some(true),
-                None => Some(false),
-            }
-        }
-        DaliTargetScope::Broadcast => Some(true),
-        DaliTargetScope::VirtualLamp | DaliTargetScope::AddressRange => None,
+impl ForeignSceneWrite {
+    const fn reach(&self) -> ForeignReach {
+        ForeignReach { scope: self.scope, short_address: self.short_address, group_id: self.group_id }
     }
-}
-
-fn foreign_write_targets(inner: &Inner, adapter_id: u8, write: &ForeignSceneWrite) -> Vec<(u8, bool)> {
-    let mut targets: Vec<(u8, bool)> = inner
-        .physical_devices
-        .iter()
-        .filter(|((aid, _), _)| *aid == adapter_id)
-        .filter_map(|((_, short), record)| {
-            let membership = record.attributes.groups.membership.as_ref().map(|m| m.value);
-            foreign_write_reaches(write, *short, membership).map(|certain| (*short, certain))
-        })
-        .collect();
-    targets.sort_unstable();
-    targets
 }
 
 #[derive(Clone, Debug)]
@@ -593,7 +571,7 @@ impl RegistryStore {
         }
         let now = registry_unix_ms();
         let mut changed = Vec::new();
-        for (short, certain) in foreign_write_targets(&inner, adapter_id, &write) {
+        for (short, certain) in foreign_write_targets(&inner, adapter_id, write.reach()) {
             let Some(record) = inner.physical_devices.get_mut(&(adapter_id, short)) else {
                 continue;
             };

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_test_support::{recv_command_matching, wait_until};
 
@@ -131,6 +131,7 @@ fn lamp_with_caps(
         virtual_lamp_id: vl,
         binding_short: Some(short),
         capabilities,
+        colourless: false,
     }
 }
 
@@ -305,6 +306,7 @@ fn observed(
         observed_at_ms: 42,
         observed_at_mono_ms: PRODUCER_MONO_MS,
         unknown_color_family: ColorFamily::None,
+        written_group: None,
     }
 }
 
@@ -2022,6 +2024,7 @@ fn outcomes(short_address: u8, runtime_status: AttributeGroupReadOutcome) -> Dal
         extended: n,
         memory_banks: n,
         scene_colours: n,
+        fade_running: false,
     }
 }
 
@@ -2202,4 +2205,136 @@ fn an_unknown_colour_of_another_family_is_not_restated_by_a_later_one() {
     }
     assert_no_more_updates(&projected.tap);
     assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_foreign_up_or_down_reaches_every_lamp_it_reached_on_the_wire() {
+    let port = FakeReadPort { group_rows: vec![group_row(1, 2), group_row(2, 3)], ..FakeReadPort::default() };
+    let h = spawn_harness(port);
+    let mut group_up = observed(ObservedKind::DimmingObserved, DaliTargetScope::Group, None, false);
+    group_up.group_id = Some(7);
+    group_up.level_transition = Some(LevelTransition::Up);
+    let mut short_down = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    short_down.short_address = Some(17);
+    short_down.level_transition = Some(LevelTransition::Down);
+    publish_event(&h.publisher, 90, group_up);
+    publish_event(&h.publisher, 91, short_down);
+
+    let told: Vec<_> = (0..3).map(|_| recv_transition(&h.tap).1).collect();
+    let mut lamps: Vec<_> = told[..2].iter().map(|cmd| (cmd.virtual_lamp_id, cmd.transition)).collect();
+    lamps.sort_unstable_by_key(|(lamp, _)| *lamp);
+    assert_eq!(lamps, [(Some(1), LevelTransition::Up), (Some(2), LevelTransition::Up)]);
+    assert_eq!((told[2].short_address, told[2].transition), (Some(17), LevelTransition::Down));
+    assert!(told.iter().all(|cmd| cmd.hold_hcl && cmd.source == RuntimeSource::Sniffer), "a hand moved them, not the schedule");
+}
+
+fn dim_of_17(transition: LevelTransition, after_ms: u32) -> DaliObservedFrameEvent {
+    let mut body = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    body.short_address = Some(17);
+    body.level_transition = Some(transition);
+    stamped(body, after_ms)
+}
+
+// IEC 62386-102 §9.8.2
+#[test]
+fn the_repeats_of_a_held_key_are_projected_once_under_the_last_stamp() {
+    let projected = project_queued_burst((0..5).map(|n| dim_of_17(LevelTransition::Up, n * 200)).collect());
+
+    let (_, told) = recv_transition(&projected.tap);
+    assert_eq!((told.transition, told.observed_at_mono_ms), (LevelTransition::Up, Some(PRODUCER_MONO_MS + 800)));
+    assert_no_more_updates(&projected.tap);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 4);
+}
+
+const LAMPS_OF_A_FULL_LINE: u8 = 64;
+const PAUSES_OF_A_FULL_LINE: Duration = Duration::from_millis(7 * 15);
+
+#[test]
+fn a_command_to_a_full_line_reaches_all_sixty_four_lamps_in_paced_batches() {
+    let port = FakeReadPort {
+        group_rows: (0..LAMPS_OF_A_FULL_LINE).map(|lamp| group_row(lamp, lamp)).collect(),
+        ..FakeReadPort::default()
+    };
+    let told = DaliTargetStateAppliedEvent { group_id: Some(7), ..applied(DaliTargetScope::Group, setpoint(90), true) };
+    let projected = project_queued_events(port, vec![told.into()]);
+
+    let mut lamps = vec![recv_runtime_update(&projected.tap).1.update.virtual_lamp_id];
+    let first = Instant::now();
+    lamps.extend((1..LAMPS_OF_A_FULL_LINE).map(|_| recv_runtime_update(&projected.tap).1.update.virtual_lamp_id));
+    lamps.sort_unstable();
+    assert_eq!(lamps, (0..LAMPS_OF_A_FULL_LINE).map(Some).collect::<Vec<_>>());
+    assert!(first.elapsed() >= PAUSES_OF_A_FULL_LINE.mul_f32(0.9), "seven pauses stand between eight batches of eight");
+}
+
+#[test]
+fn a_dim_the_other_way_is_no_repeat() {
+    let projected = project_queued_burst(vec![dim_of_17(LevelTransition::Up, 0), dim_of_17(LevelTransition::Down, 200)]);
+
+    let told: Vec<_> = (0..2).map(|_| recv_transition(&projected.tap).1.transition).collect();
+    assert_eq!(told, [LevelTransition::Up, LevelTransition::Down]);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_dim_after_a_level_is_no_repeat_of_the_dim_before_it() {
+    let projected = project_queued_burst(vec![
+        dim_of_17(LevelTransition::Up, 0),
+        stamped(sniffed_at_17(setpoint(120), true), 200),
+        dim_of_17(LevelTransition::Up, 400),
+    ]);
+
+    assert_eq!(recv_transition(&projected.tap).1.transition, LevelTransition::Up);
+    assert_eq!(recv_runtime_update(&projected.tap).1.update.setpoint, Some(setpoint(120)));
+    assert_eq!(recv_transition(&projected.tap).1.transition, LevelTransition::Up);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_foreign_membership_write_or_a_stopped_fade_moves_no_lamp() {
+    let port = FakeReadPort { group_rows: vec![group_row(1, 2)], ..FakeReadPort::default() };
+    let h = spawn_harness(port);
+    for kind in [ObservedKind::GroupAddObserved, ObservedKind::GroupRemovalObserved, ObservedKind::FadeStopObserved] {
+        let mut body = observed(kind, DaliTargetScope::Group, None, false);
+        body.group_id = Some(7);
+        body.written_group = Some(5);
+        publish_event(&h.publisher, 92, body);
+    }
+    let mut marker = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    marker.short_address = Some(17);
+    marker.level_transition = Some(LevelTransition::Up);
+    publish_event(&h.publisher, 93, marker);
+    let first = h.tap.recv_timeout(Duration::from_secs(1)).expect("the marker's transition");
+    let BusFrame::Command(first) = first else {
+        panic!("the tap carries commands");
+    };
+    let BusCommandPayload::RegistryLevelTransitionCommand(cmd) = &first.payload else {
+        panic!("a write projected {:?}", first.payload);
+    };
+    assert_eq!(cmd.short_address, Some(17));
+}
+
+#[test]
+fn a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour() {
+    let port = FakeReadPort {
+        group_rows: vec![group_row(1, 2), group_row(2, 3)],
+        lamps: vec![
+            lamp_with_caps(1, 2, caps(true, false, false)),
+            VirtualLampCapabilityView { colourless: true, ..lamp_with_caps(2, 3, caps(false, false, false)) },
+        ],
+        ..FakeReadPort::default()
+    };
+    let h = spawn_harness(port);
+    let told = LightSetpoint { color: Some(cct_color(4000)), ..setpoint(200) };
+    let body = DaliTargetStateAppliedEvent { group_id: Some(7), ..applied(DaliTargetScope::Group, told, true) };
+    publish_event(&h.publisher, 98, body);
+
+    let mut heard: Vec<_> = (0..2)
+        .map(|_| {
+            let (_, cmd) = recv_runtime_update(&h.tap);
+            let sp = cmd.update.setpoint.expect("a setpoint");
+            (cmd.update.virtual_lamp_id, sp.level, sp.color.is_some())
+        })
+        .collect();
+    heard.sort_unstable();
+    assert_eq!(heard, [(Some(1), Some(200), true), (Some(2), Some(200), false)]);
 }

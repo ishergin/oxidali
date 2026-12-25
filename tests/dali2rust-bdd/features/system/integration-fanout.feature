@@ -255,3 +255,18 @@ Feature: State-fanout integration for api and sniffer sources
     Then the stats dali foreign_scene_writes_total should eventually be 1
     And physical device 0 scene 3 level should be 100
     And physical device 0 scene 4 level should be unread
+
+  @id:SYS-272
+  Scenario: A foreign UP on a group is read back from the lamp it moved
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And adapter 0 desired membership includes virtual lamp 1 in group 7
+    And a DALI mock transport with no response
+    And adapter 0 group add for short 0 group 7 is scripted
+    When I send a POST request to "/api/v1/adapters/0/groups/apply"
+    Then the last operation eventually succeeds
+    Given a DALI mock transport with no response
+    When a foreign DAPC frame for short address 0 level 90 is observed on the bus
+    Then the virtual lamp 1 runtime level should eventually be 90
+    Given the DALI mock answers every query with 128
+    When a foreign UP for group 7 is observed on the bus
+    Then virtual lamp 1 on adapter 0 should eventually report level 128 from value_source "poller"
