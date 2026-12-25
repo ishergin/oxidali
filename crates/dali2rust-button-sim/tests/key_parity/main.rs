@@ -11,7 +11,7 @@ use dali2rust_domain::key_actions::{KeyEffect, KeyGesture};
 use dali2rust_gear_model::{ColorMode, Gear};
 
 use button::{Alone, Button};
-use cases::{every_kind, lists_of_chance, two_keys, Case, DARK, STARTS};
+use cases::{every_kind, lists_of_chance, lists_with_a_catch, two_keys, Case, DARK, STARTS};
 use controller::{device_of, Controller, LAMPS};
 
 const AT_ONCE: usize = 8;
@@ -52,8 +52,9 @@ fn pressed_from(controller: &mut Controller, button: &mut Button, case: &Case, s
     let lamps = controller.lamps();
     let sent_before = controller.sent().len();
     let Alone { lamps: alone, told, sent } = button.acts_alone(&lamps, &case.contacts);
-    for told in &told {
-        controller.told(device_of(case.gesture), told, starts_the_action(case, told.info));
+    let last = told.iter().rposition(|told| starts_the_action(case, told.info));
+    for (at, told) in told.iter().enumerate() {
+        controller.told(device_of(case.gesture), told, starts_the_action(case, told.info), Some(at) == last);
     }
     let led = controller.lamps();
     let (alone, led) = (shown(&alone), shown(&led));
@@ -107,6 +108,12 @@ fn every_kind_of_action_gives_the_same_light_from_the_controller_and_from_the_bu
 fn a_list_of_commands_made_by_chance_gives_the_same_light_from_both() {
     let starts = (0..STARTS.len()).cycle().map(|start| start..start + 1);
     let cases: Vec<_> = lists_of_chance().into_iter().zip(starts).collect();
+    the_same_from_both(&cases);
+}
+
+#[test]
+fn a_list_whose_steps_share_lamps_or_whose_pause_is_cut_gives_the_same_light_from_both() {
+    let cases: Vec<_> = lists_with_a_catch().into_iter().map(|case| (case, 0..STARTS.len())).collect();
     the_same_from_both(&cases);
 }
 

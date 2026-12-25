@@ -6,6 +6,7 @@ use crate::controller::LAMPS;
 
 const SEEDS: std::ops::RangeInclusive<u32> = 1..=48;
 const PAUSE_MS: u16 = 50;
+const LONG_PAUSE_MS: u16 = 1_000;
 const HALL: KeyTarget = KeyTarget::Group { adapter_id: 0, id: 3 };
 const ROOM: KeyTarget = KeyTarget::Group { adapter_id: 0, id: 4 };
 const ALL: KeyTarget = KeyTarget::All { adapter_id: 0 };
@@ -114,6 +115,15 @@ pub fn every_kind() -> Vec<Case> {
         }
     }
     cases
+}
+
+pub fn lists_with_a_catch() -> Vec<Case> {
+    let at = |target, level| light(target, KeyVerb::Level(level));
+    let again = |between| Case::list(PRESS, always(vec![at(lamp(1), 90), at(between, 77), at(lamp(1), 140)]));
+    let waiting = Case::list(PRESS, always(vec![at(HALL, 60), KeyStep::Wait(LONG_PAUSE_MS), light(HALL, KeyVerb::Off), KeyStep::Wait(PAUSE_MS), at(lamp(5), 33)]));
+    let asked = KeyCommands { depends_on: Some(lamp(0)), dark: vec![at(lamp(0), 60), KeyStep::Wait(LONG_PAUSE_MS), at(lamp(4), 70)], ..always(vec![light(lamp(0), KeyVerb::Off)]) };
+    let pressed_twice = |case: Case| Case { contacts: case.contacts.repeat(2), ..case };
+    vec![again(HALL), again(ALL), again(lamp(2)), pressed_twice(waiting), pressed_twice(Case::list(PRESS, asked))]
 }
 
 pub fn two_keys() -> [Case; 2] {

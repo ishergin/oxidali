@@ -18,7 +18,8 @@ HTTP, запись, которая попала в кнопку, исполня�
   каждый вид действия, шесть наборов целей, пять начальных состояний;
 - **Свет-2** — `a_list_of_commands_made_by_chance_gives_the_same_light_from_both`: случайные списки
   команд с условием, паузами и пересекающимися целями;
-- **Свет-3** — `two_keys_pressed_at_once_give_the_same_light_from_both`.
+- **Свет-3** — `two_keys_pressed_at_once_give_the_same_light_from_both`;
+- **Свет-4** — `a_list_whose_steps_share_lamps_or_whose_pause_is_cut_gives_the_same_light_from_both`.
 
 Остальные имена — тесты крейтов и сценарии BDD. «Правила» — движок правил,
 `crates/dali2rust-rules-runtime/tests/key_rules.rs`; «кнопка» — её ядро,
@@ -52,7 +53,7 @@ HTTP, запись, которая попала в кнопку, исполня�
 | Температура, цвет, с уровнем и без | цвет и уровень — одна смена света | то же, каналы цвета с теми же уровнями; больше четырёх целей с уровнем — один уровень, экран говорит «проще» | Свет-1; `KEYPAD-050`, `BTN-073`, `BTN-085`; `a_standin_repeats_the_deed_and_a_deed_beyond_the_button_becomes_the_nearest_one` |
 | Диммировать, каждое удержание в другую сторону | решает первая цель: погашена — зажигают все, горит — ведут все | то же | Свет-1; `the_first_lamp_decides_how_a_hold_dims_all_the_lamps`, `a_hold_dims_the_other_way_each_time_and_scenes_follow_one_another`; `KEYPAD-078`, `KEYPAD-141`, `BTN-023` |
 | Список команд, условие «горит ли», повтор при удержании | все пятнадцать команд по порядку | то же | Свет-1, Свет-2; `commands_that_depend_on_a_lamp_nobody_knows_ask_the_lamps_they_drive`; `BTN-072` |
-| Пауза в списке; «погаснуть позже» — пауза до минуты и «выключить» | другое действие этой клавиши заканчивает ждущий список | то же | Свет-2; `another_action_of_the_same_key_ends_the_pause_of_the_last_one`; кнопка — `a_new_press_ends_the_pause_of_the_last_one`; `KEYPAD-140` |
+| Пауза в списке; «погаснуть позже» — пауза до минуты и «выключить» | другое действие этой клавиши заканчивает ждущий список | то же | Свет-2, Свет-4; `another_action_of_the_same_key_ends_the_pause_of_the_last_one`; кнопка — `a_new_press_ends_the_pause_of_the_last_one`; `KEYPAD-140` |
 | Включить и погасить через время, до суток | таймер; повторное нажатие начинает его заново | вкл/выкл | `a_light_with_a_time_goes_out_by_itself_and_a_second_press_starts_the_time_again`; `KEYPAD-080` |
 | Вкл/выкл с ночным уровнем | уровень по часам; без часов — дневной | вкл/выкл с дневным уровнем | `a_night_level_holds_from_its_first_minute_to_the_one_before_its_last`, `without_a_clock_the_night_action_is_the_action_of_the_day`; `KEYPAD-081` |
 | Следующая сцена | по кругу | всегда первая | `KEYPAD-082` |
@@ -93,7 +94,7 @@ HTTP, запись, которая попала в кнопку, исполня�
 |---|---|---|
 | Переключатель на группе, где горит часть ламп | группа считается горящей и гаснет | Свет-1; `a_whole_line_asked_first_is_lit_when_any_of_its_lamps_is`; `BTN-022` |
 | Пара клавиш «ярче» и «темнее» | готовая раскладка: удержание повторяет шаг вверх или вниз | Свет-1; `every key of every layout can be saved as it is, and the button repeats it without the controller` |
-| Одна лампа в списке дважды, а между ними её группа | действует последняя команда | Свет-2; `a_light_is_not_moved_before_another_that_drives_the_same_lamps` |
+| Одна лампа в списке дважды, а между ними её группа | действует последняя команда | Свет-4; `a_light_is_not_moved_before_another_that_drives_the_same_lamps` |
 | Две клавиши сразу | исполняются оба действия, по порядку клавиш | Свет-3; `KEYPAD-056` |
 | Две кнопки на одни лампы | каждая от того, что оставила другая | `BTN-025` |
 | Действие стало правилом | текст собирается в те же правила; действие с клавиши ушло, часть кнопки осталась | `the_text_of_a_key_action_compiles_into_the_rules_that_run_it`; `KEYPAD-065` |

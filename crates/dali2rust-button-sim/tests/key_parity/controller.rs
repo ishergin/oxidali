@@ -158,12 +158,12 @@ impl Controller {
         self.line().fleet().gears().to_vec()
     }
 
-    pub fn told(&mut self, device: u8, told: &Told, acts: bool) {
+    pub fn told(&mut self, device: u8, told: &Told, acts: bool, is_the_last: bool) {
         let started = self.rules("activations_total");
         let frame = [device << 1, told.instance_byte, told.info];
         assert!(self.line().inject_observed_frame(frame, ObservedRawFrameKind::Forward24), "nobody listens to the line");
         if acts {
-            let done = || self.rules("activations_total") > started && self.rules("continuations_pending") == 0;
+            let done = || self.rules("activations_total") > started && (!is_the_last || self.rules("continuations_pending") == 0);
             assert!(try_wait_until(done, PATIENCE), "{told:?} started nothing or did not end");
         }
         self.mark();
