@@ -15,6 +15,7 @@ const GESTURES: [ButtonEvent; 8] = [
     ButtonEvent::Release, ButtonEvent::Press, ButtonEvent::DoublePress, ButtonEvent::LongPressStart,
     ButtonEvent::LongPressRepeat, ButtonEvent::LongPressStop, ButtonEvent::ButtonFree, ButtonEvent::ButtonStuck,
 ];
+const TWICE: [(u8, u64); 4] = [(1, 100), (0, 100), (1, 100), (0, 100)];
 const DETENT: [(u8, u64); 4] = [(0b01, 20), (0b11, 20), (0b10, 20), (0b00, 20)];
 
 pub const DARK: usize = 0;
@@ -32,16 +33,14 @@ pub struct Case {
     pub gesture: KeyGesture,
     pub action: KeyAction,
     pub contacts: Vec<(u8, u64)>,
+    pub double_time: u8,
 }
 
 impl Case {
-    pub fn double_time(&self) -> u8 {
-        if self.gesture == KeyGesture::Button(ButtonEvent::DoublePress) { DOUBLE_TIME } else { 0 }
-    }
-
     fn on(gesture: KeyGesture, targets: &[KeyTarget], effect: KeyEffect) -> Self {
         let name = format!("{} {effect:?} {targets:?}", gesture.name());
-        Self { name, gesture, action: KeyAction { targets: targets.to_vec(), effect }, contacts: contacts_of(gesture) }
+        let double_time = if gesture == KeyGesture::Button(ButtonEvent::DoublePress) { DOUBLE_TIME } else { 0 };
+        Self { name, gesture, action: KeyAction { targets: targets.to_vec(), effect }, contacts: contacts_of(gesture), double_time }
     }
 
     fn list(gesture: KeyGesture, commands: KeyCommands) -> Self {
@@ -53,7 +52,7 @@ fn contacts_of(gesture: KeyGesture) -> Vec<(u8, u64)> {
     match gesture {
         KeyGesture::Turn => DETENT.iter().copied().cycle().take(3 * DETENT.len()).chain([(0, 500)]).collect(),
         PRESS => vec![(1, 200), (0, 100)],
-        KeyGesture::Button(ButtonEvent::DoublePress) => vec![(1, 100), (0, 100), (1, 100), (0, 100)],
+        KeyGesture::Button(ButtonEvent::DoublePress) => TWICE.to_vec(),
         KeyGesture::Button(ButtonEvent::ButtonStuck | ButtonEvent::ButtonFree) => vec![(1, 21_000), (0, 100)],
         _ => vec![(1, 1_300), (0, 100)],
     }
@@ -102,6 +101,10 @@ pub fn every_kind() -> Vec<Case> {
         cases.push(dim);
     }
     cases.extend(GESTURES.map(|event| Case::on(KeyGesture::Button(event), &[HALL], KeyEffect::Toggle { level: Some(90) })));
+    for (event, contacts) in [(ButtonEvent::Press, &TWICE[..]), (ButtonEvent::Release, &TWICE), (ButtonEvent::Release, &TWICE[..2])] {
+        let edge = Case::on(KeyGesture::Button(event), &[HALL], KeyEffect::Toggle { level: Some(90) });
+        cases.push(Case { contacts: contacts.to_vec(), double_time: DOUBLE_TIME, ..edge });
+    }
     for verb in verbs() {
         for target in [lamp(3), HALL] {
             let step = vec![light(target, verb)];

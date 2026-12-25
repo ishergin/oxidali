@@ -36,8 +36,14 @@ fn shown(lamps: &[Gear]) -> Vec<(u8, Colour)> {
 
 fn starts_the_action(case: &Case, info: u8) -> bool {
     let KeyGesture::Button(event) = case.gesture else { return true };
-    let repeated = case.action.repeats() && u16::from(info) == ButtonEvent::LongPressRepeat.code();
-    u16::from(info) == event.code() || repeated
+    let code = u16::from(info);
+    let repeated = case.action.repeats() && code == ButtonEvent::LongPressRepeat.code();
+    let in_its_place = match event {
+        ButtonEvent::Press => code == ButtonEvent::DoublePress.code(),
+        ButtonEvent::Release => [ButtonEvent::LongPressStop.code(), ButtonEvent::ButtonFree.code()].contains(&code),
+        _ => false,
+    };
+    code == event.code() || repeated || in_its_place
 }
 
 fn pressed_from(controller: &mut Controller, button: &mut Button, case: &Case, start: usize) -> Option<String> {
@@ -62,7 +68,7 @@ fn pressed_from(controller: &mut Controller, button: &mut Button, case: &Case, s
 
 fn from_each(controller: &mut Controller, case: &Case, settings: &Settings, starts: Range<usize>) -> Vec<String> {
     let from = |start| {
-        let mut button = Button::at_the_wall(settings, case.double_time());
+        let mut button = Button::at_the_wall(settings, case.double_time);
         let first = (case.action.effect == KeyEffect::Dim).then(|| pressed_from(controller, &mut button, case, DARK));
         first.flatten().or_else(|| pressed_from(controller, &mut button, case, start))
     };

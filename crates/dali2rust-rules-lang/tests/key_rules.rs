@@ -113,6 +113,21 @@ fn an_action_the_language_cannot_say_has_no_text() {
 }
 
 #[test]
+fn an_edge_of_a_key_starts_its_rule_also_from_the_event_that_is_sent_in_its_place() {
+    for (edge, started_by) in [
+        (ButtonEvent::Press, vec!["press", "double_press"]),
+        (ButtonEvent::Release, vec!["release", "long_press_stop", "button_free"]),
+        (ButtonEvent::LongPressStop, vec!["long_press_stop"]),
+    ] {
+        let rules = converted(&action(&[LAMP], KeyEffect::Off), edge, &[0]);
+        let text = rule_text(&rules, 0).expect("text");
+        let told: Vec<&str> = text.lines().filter_map(|line| line.split(" is ").nth(1)).collect();
+        assert_eq!(told, started_by, "{text}");
+        assert_eq!(compiled(&text), rules, "{text}");
+    }
+}
+
+#[test]
 fn a_held_key_starts_its_rule_at_the_hold_and_at_every_repeat() {
     let held = converted(&action(&[LAMP], KeyEffect::Dim), ButtonEvent::LongPressStart, &[0]);
     let text = rule_text(&held, 0).expect("text");
