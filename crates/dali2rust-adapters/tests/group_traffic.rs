@@ -181,6 +181,12 @@ impl Rig {
         shorts.map(|short| Some(u64::from(of(&wire.fleet().gears()[short]))))
     }
 
+    fn reads_completed(&self) -> u64 {
+        let answer = self.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
+        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
+        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
+    }
+
     fn ends_with_what_group_zero_holds(&self, after: &str) {
         let read = || self.levels(IN_GROUP_ZERO) == self.held(IN_GROUP_ZERO, |gear| gear.level);
         assert!(try_wait_until(read, SETTLE), "{after}: {:?}, {:?}", self.levels(IN_GROUP_ZERO), self.held(IN_GROUP_ZERO, |gear| gear.level));
@@ -421,18 +427,13 @@ fn a_group_switched_off_before_its_dim_was_read_is_read_when_it_comes_on_again()
     const DIMMED: &str = "/api/v1/adapters/0/groups/0/target-state";
     const MEMBERS: u64 = 4;
     let mut rig = Rig::commissioned();
-    let settle_reads = |rig: &Rig| {
-        let answer = rig.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
-        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
-        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
-    };
-    let before = settle_reads(&rig);
+    let before = rig.reads_completed();
     rig.send("PUT", DIMMED, &json!({ "dim": "up" }));
     rig.send("PUT", DIMMED, &json!({ "power": "off" }));
-    assert!(try_wait_until(|| settle_reads(&rig) == before + MEMBERS, SETTLE), "each member was read dark");
+    assert!(try_wait_until(|| rig.reads_completed() == before + MEMBERS, SETTLE), "each member was read dark");
     rig.settle("a dim switched off");
     rig.send("PUT", DIMMED, &json!({ "power": "on" }));
-    assert!(try_wait_until(|| settle_reads(&rig) == before + 2 * MEMBERS, SETTLE), "nobody knew the level each came back to");
+    assert!(try_wait_until(|| rig.reads_completed() == before + 2 * MEMBERS, SETTLE), "nobody knew the level each came back to");
     rig.settle("the light back on");
 }
 
@@ -477,4 +478,27 @@ fn a_recall_or_a_step_of_a_group_whose_limits_nobody_read_ends_with_what_the_gea
         rig.on_the_wire(&[[TO_GROUP_ZERO, foreign]]);
         rig.ends_with_what_group_zero_holds(&format!("{foreign:02X}"));
     }
+}
+
+// IEC 62386-102 §9.4, Table 14
+#[test]
+fn a_group_read_twice_after_a_power_cycle_comes_back_at_its_maximum() {
+    const POWER_ON: u8 = 150;
+    let rig = Rig::commissioned();
+    let members = || IN_GROUP_ZERO.into_iter().map(|short| short as u64);
+    {
+        let mut wire = rig.wire.lock().expect("the simulated wire");
+        wire.fleet_mut().gears_mut().iter_mut().for_each(|gear| gear.power_on.level = POWER_ON);
+        wire.fleet_mut().power_cycle();
+    }
+    let before = rig.reads_completed();
+    for _ in 0..2 {
+        members().for_each(|short| rig.read(short, &["runtime_status"]));
+    }
+    rig.ends_with_what_group_zero_holds("the power cycle");
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "off" }));
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "on" }));
+    rig.ends_with_what_group_zero_holds("the light back on");
+    assert_eq!(rig.levels(IN_GROUP_ZERO), rig.held(IN_GROUP_ZERO, |gear| gear.max_level));
+    assert_eq!(rig.reads_completed(), before, "the registry knew the level without asking");
 }
