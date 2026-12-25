@@ -118,7 +118,7 @@ impl Slots {
         let before = std::mem::take(&mut self.slots);
         let places = targets.iter().filter_map(|target| place_of(*target));
         self.slots = match deed {
-            Deed::Brightness => places.flat_map(|place| brightness_of(place, clockwise, room)).collect(),
+            Deed::Brightness => brightness_at(&places.collect::<Vec<_>>(), clockwise, room),
             Deed::Temperature { .. } => places.map(|place| temperature_of(deed, place, clockwise, room)).collect(),
             Deed::Colour => places.map(|place| slot(deed, place, self.hue).over(&room.lit_at(&place), room)).collect(),
         };
@@ -213,6 +213,12 @@ impl Slot {
         matches!(self.drive, Drive::To { .. }) && self.holds(lamp) && self.lit >> lamp.id & 1 == 1
     }
 
+    const fn light_no_lamp(&mut self) {
+        if let Drive::By { lit, .. } = &mut self.drive {
+            *lit = true;
+        }
+    }
+
     fn without(self, deed: Deed, dark: LampRef) -> Vec<Self> {
         if !self.holds(dark) {
             return vec![self];
@@ -279,6 +285,22 @@ fn effect(place: AskedTarget, verb: LightVerb, world: &WorldSnapshot) -> Result<
 fn lit_channel(place: &AskedTarget, world: &WorldSnapshot) -> Option<bool> {
     let AskedTarget::Cluster(ClusterLightTarget::Channel(channel)) = place else { return None };
     read_channel(world.cluster()?, channel.number(), ReadScope::Cluster).ok()?.on
+}
+
+fn is_lit(place: &AskedTarget, room: &Room<'_>) -> Option<bool> {
+    let AskedTarget::Local(target) = place else { return lit_channel(place, room.world) };
+    let lamps = room.members(target);
+    let is_dark = !lamps.is_empty() && lamps.iter().all(|lamp| lamp.power_known);
+    if lamps.iter().any(|lamp| lamp.is_on) { Some(true) } else { is_dark.then_some(false) }
+}
+
+fn brightness_at(places: &[AskedTarget], clockwise: bool, room: &Room<'_>) -> Vec<Slot> {
+    if places.iter().find_map(|place| is_lit(place, room)) != Some(true) {
+        return places.iter().flat_map(|place| brightness_of(*place, clockwise, room)).collect();
+    }
+    let mut slots: Vec<Slot> = places.iter().flat_map(|place| brightness_of(*place, false, room)).collect();
+    slots.iter_mut().for_each(Slot::light_no_lamp);
+    slots
 }
 
 fn relative(place: AskedTarget, lit: Option<bool>, clockwise: bool) -> Option<Slot> {

@@ -138,7 +138,11 @@ fn knob(gesture: KeyGesture, effect: KeyEffect) -> KnobAction {
 }
 
 fn knob_of(gesture: KeyGesture, target: KeyTarget, effect: KeyEffect) -> KnobAction {
-    let action = KeyAction { targets: vec![target], effect };
+    knob_on(gesture, vec![target], effect)
+}
+
+fn knob_on(gesture: KeyGesture, targets: Vec<KeyTarget>, effect: KeyEffect) -> KnobAction {
+    let action = KeyAction { targets, effect };
     action.check(gesture).expect("a knob may do this");
     let key = KeyAddress { registry_adapter_id: 0, short_address: SHORT, instance_number: KNOB, gesture: gesture.code() };
     KnobAction::of(&key, &action).expect("an action of a knob")
@@ -420,6 +424,27 @@ fn lamps_at_different_levels_keep_their_difference_and_a_dark_one_stays_dark() {
     bench.wait(1_000);
     let sent: Vec<_> = bench.sent.iter().map(|(_, target, verb)| (*target, *verb)).collect();
     assert_eq!(sent, [(lamp(1), level(116)), (lamp(2), level(66))]);
+}
+
+fn turned_up(levels: &[(u8, u8)], known: bool, targets: &[u8]) -> Vec<(LightTarget, LightVerb)> {
+    let mut room = Room::lit(levels);
+    room.lamps.iter_mut().filter(|lamp| !known && lamp.1).for_each(|lamp| lamp.2 = None);
+    let mut bench = Bench::new(room, &[]);
+    let targets = targets.iter().map(|id| KeyTarget::Lamp { adapter_id: 0, id: *id }).collect();
+    bench.engine.set_knobs(vec![knob_on(KeyGesture::Turn, targets, KeyEffect::TurnBrightness)]);
+    bench.position(CENTRE + 1);
+    bench.wait(1_000);
+    bench.sent.iter().map(|(_, target, verb)| (*target, *verb)).collect()
+}
+
+#[test]
+fn the_first_lamp_of_a_turn_that_is_lit_leaves_the_dark_ones_after_it_dark() {
+    let of = [(1, 100), (2, 0)];
+    assert_eq!(turned_up(&of, true, &[1, 2]), [(lamp(1), level(108))]);
+    assert_eq!(turned_up(&of, true, &[2, 1]), [(lamp(2), level(8)), (lamp(1), level(108))]);
+    assert_eq!(turned_up(&of, true, &[9, 1, 2]), [(lamp(9), LightVerb::DimUp), (lamp(1), level(108))], "a lamp nobody knows decides nothing");
+    assert_eq!(turned_up(&[(1, 0), (2, 0)], true, &[1, 2]), [(lamp(1), level(8)), (lamp(2), level(8))]);
+    assert_eq!(turned_up(&of, false, &[1, 2]), [(lamp(1), LightVerb::DimUp)]);
 }
 
 #[test]
