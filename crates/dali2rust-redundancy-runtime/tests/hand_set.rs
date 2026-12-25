@@ -199,6 +199,21 @@ fn a_primary_without_an_answer_runs_its_schedules_after_ten_seconds_with_a_clock
 }
 
 #[test]
+fn the_question_before_the_schedules_never_outlives_the_ten_seconds_it_is_given() {
+    let Pair { primary, standby } = pair(&["day"]);
+    part(&primary, &standby);
+    primary.scheduler.waits();
+    let mut levels = HandSetLevels::default();
+    let left_of = |asked_at_ms: u32| Duration::from_millis(u64::from(PEER_WITHIN_MS - asked_at_ms));
+    let asked_at = [0, 3_000, PEER_WITHIN_MS - 400];
+    let waits = asked_at.map(|now_ms| levels.step(&primary.deps, now_ms).expect("still asking"));
+    assert_eq!(levels.step(&primary.deps, PEER_WITHIN_MS), None);
+    let asked: Vec<_> = primary.link.asked_for_holds.lock().expect("asked").iter().map(|bounds| bounds.deadline).collect();
+    assert_eq!(asked, asked_at.map(left_of), "no question when the time is over");
+    assert!(waits[2] <= left_of(asked_at[2]), "{waits:?}");
+}
+
+#[test]
 fn a_peer_with_nothing_to_tell_and_a_hold_that_never_lands_do_not_keep_the_schedules_waiting() {
     let Pair { primary, standby } = pair(&["day"]);
     let mut levels = HandSetLevels::default();

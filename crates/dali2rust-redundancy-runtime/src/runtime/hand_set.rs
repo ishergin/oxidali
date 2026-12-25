@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::msg::{
@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{HclHoldsPort, HclHoldsRow, HclScheduleReadPort};
-use dali2rust_platform::http_fetch::FetchError;
+use dali2rust_platform::http_fetch::{FetchBounds, FetchError, FetchRequest, PULL_BOUNDS};
 use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_views::http::hcl_state::parse_hcl_holds;
 
@@ -44,7 +44,7 @@ impl HandSetLevels {
         let (Stance::Following(peer_url) | Stance::Returning(peer_url)) = &taken_in else {
             return;
         };
-        let Some(theirs) = reached.then(|| of_today(deps, peer_url)).and_then(Result::ok).flatten() else {
+        let Some(theirs) = reached.then(|| of_today(deps, peer_url, PULL_BOUNDS)).and_then(Result::ok).flatten() else {
             return;
         };
         let ours = held_here(deps);
@@ -79,9 +79,14 @@ impl HandSetLevels {
             return Some(ASK_AGAIN);
         }
         let asked_for_ms = now_ms.wrapping_sub(*self.asked_since.get_or_insert(now_ms));
-        match of_today(deps, peer_url) {
+        if asked_for_ms >= PEER_WITHIN_MS {
+            return self.leave_off(deps);
+        }
+        let left = Duration::from_millis(u64::from(PEER_WITHIN_MS - asked_for_ms));
+        let asked_at = Instant::now();
+        match of_today(deps, peer_url, bounds_within(left)) {
             Ok(Some(theirs)) if !theirs.is_empty() => Some(self.adopt(deps, now_ms, taken_in, theirs)),
-            told if asked_for_ms < PEER_WITHIN_MS && may_tell_yet(&told) => Some(ASK_AGAIN),
+            told if may_tell_yet(&told) => Some(ASK_AGAIN.min(left.saturating_sub(asked_at.elapsed()))),
             _ => self.leave_off(deps),
         }
     }
@@ -118,9 +123,16 @@ fn covers(ours: &[HclHoldsRow], theirs: &[HclHoldsRow]) -> bool {
     theirs.iter().all(|row| ours.iter().any(|held| holds(held, row)))
 }
 
-fn of_today(deps: &ReplicationDeps, peer_url: &str) -> Result<Option<Rows>, FetchError> {
-    let body = deps.fetch.get(peer_url, HCL_HOLDS_PATH)?;
-    let theirs = parse_hcl_holds(&body).ok_or(FetchError::Malformed)?;
+fn bounds_within(left: Duration) -> FetchBounds {
+    FetchBounds { connect: PULL_BOUNDS.connect.min(left), deadline: PULL_BOUNDS.deadline.min(left) }
+}
+
+fn of_today(deps: &ReplicationDeps, peer_url: &str, bounds: FetchBounds) -> Result<Option<Rows>, FetchError> {
+    let told = deps.fetch.exchange(peer_url, &FetchRequest::empty("GET", HCL_HOLDS_PATH, bounds))?;
+    if told.status != 200 {
+        return Err(FetchError::Status(told.status));
+    }
+    let theirs = parse_hcl_holds(&told.body).ok_or(FetchError::Malformed)?;
     let today = deps.hand_set.clock.local().map(|local| local.year_day);
     Ok(theirs.year_day.filter(|day| Some(*day) == today).map(|_| theirs.rows))
 }

@@ -457,6 +457,7 @@ struct HarnessOptions {
     role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     maintenance: Arc<MaintenanceHold>,
     waits_for_the_peer: bool,
+    tick_period_ms: u64,
 }
 
 impl Default for HarnessOptions {
@@ -469,6 +470,7 @@ impl Default for HarnessOptions {
             role: Arc::new(ActiveRole),
             maintenance: Arc::new(MaintenanceHold::new()),
             waits_for_the_peer: false,
+            tick_period_ms: TEST_TICK_MS,
         }
     }
 }
@@ -538,7 +540,7 @@ fn spawn_harness_with(
         clock,
         Arc::new(CorrelationIdAllocator::new()),
         HclConfig {
-            tick_period_ms: TEST_TICK_MS,
+            tick_period_ms: options.tick_period_ms,
             command_timeout_ms: options.command_timeout_ms,
         },
         Arc::clone(&counters),
@@ -2212,4 +2214,18 @@ fn an_edit_during_a_tick_cuts_only_the_edited_schedules_commands() {
     assert_eq!(wide, SIXTEEN_GROUPS.len(), "the rest of the unedited plan went out: {states:?}");
     assert!(!states.contains(&(0, Some(ZETA_LEVEL))), "the disabled schedule's command did not");
     assert_eq!(harness.counters.ticks_cut.load(Ordering::Relaxed), 1, "the cut tick is counted");
+}
+
+#[test]
+fn the_schedules_start_as_soon_as_the_peer_was_asked_and_once() {
+    const AN_HOUR_MS: u64 = 3_600_000;
+    let options = HarnessOptions { waits_for_the_peer: true, tick_period_ms: AN_HOUR_MS, ..HarnessOptions::default() };
+    let harness = spawn_harness_with(Arc::new(two_groups_of_one_lamp_each()), Arc::new(StubClock::at(420)), options);
+    let ticks = || harness.counters.ticks.load(Ordering::Relaxed);
+    wait_until(|| ticks() == 1, Duration::from_secs(5));
+    HclOverrideLedgerRead::new(Arc::clone(&harness.overrides)).peer_was_asked();
+    harness.wait_for_commands(2);
+    harness.hold(72, HclOverrideTarget::Group { group_id: 3 });
+    harness.confirmation_for(72);
+    assert_eq!(ticks(), 2);
 }

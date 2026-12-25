@@ -12,7 +12,7 @@ use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx};
 use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
 };
-use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
+use dali2rust_platform::http_fetch::{FetchBounds, FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
     OwnWritesPort, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger,
@@ -150,6 +150,7 @@ pub struct Link {
     pub unknown_to_the_peer: Mutex<Option<SliceKey>>,
     pub during_a_body: Mutex<Option<Hook>>,
     pub wakes: Mutex<usize>,
+    pub asked_for_holds: Mutex<Vec<FetchBounds>>,
 }
 
 impl Link {
@@ -189,6 +190,9 @@ impl Link {
 
 impl HttpFetch for Link {
     fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
+        if request.path == HCL_HOLDS_PATH {
+            self.asked_for_holds.lock().expect("asked").push(request.bounds);
+        }
         let peer = self.peer.lock().expect("peer").clone().filter(|_| !self.down.load(Ordering::Relaxed));
         let peer = peer.ok_or_else(|| FetchError::Connect("no answer".to_string()))?;
         if request.path == PEER_WAKE_PATH {

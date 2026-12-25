@@ -153,8 +153,11 @@ and for the length of a scan.
   pull and repeats it through the ordinary hold and clear commands, so the HCL worker stays the
   only owner. The list is volatile, names its day and is taken only on the same day. A primary that
   boots into the lead asks its peer before its schedules drive anything; without an answer they
-  start `PEER_WITHIN_MS` after the clock is known. An older peer has no such list, and nothing
-  changes. A level set less than one pull period before the leader dies is lost. Rejected: a
+  start `PEER_WITHIN_MS` after the clock is known, the last question's own deadline included. An older
+  peer has no such list, so a level set while it leads does not outlive the takeover. Foreign frames
+  could tell the unit of such a level only for a lamp its own schedules had driven, that is when it
+  had already led earlier the same day; that one case is given up, because the same frames make the
+  peer's schedule points look like a person's. A level set less than one pull period before the leader dies is lost. Rejected: a
   configuration slice — a flash write per touch of a dimmer, for a fact that ends at midnight;
   resuming from the lamps' levels — a level that differs from the curve does not say who set it.
 - **A toggle on lamps of unknown state reads the lamps first.** A primary that returns knows no lamp's
