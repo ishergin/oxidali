@@ -66,6 +66,16 @@ fn a_lamp_whose_state_is_known_is_not_asked() {
 }
 
 #[test]
+fn of_several_lamps_none_is_asked_while_one_is_known_and_else_the_first_that_can_answer() {
+    let several = "rule \"key\" cooldown 0ms { when input(dev=5, inst=0) is press do if first_known(lamp(1), lamp(2)) is on { lamp(1).off() } else { lamp(1).on() } }";
+    let mut eng = engine(several);
+    assert_eq!(pressed(&mut eng, &seen(0, vec![unread(LAMP), lamp(OTHER, true, None)])), [LightVerb::Off]);
+    assert_eq!(eng.take_asks(), []);
+    assert_eq!(pressed(&mut eng, &seen(10, vec![LampState { bound: false, ..unread(LAMP) }, unread(OTHER)])), []);
+    assert_eq!(eng.take_asks(), [at(OTHER)]);
+}
+
+#[test]
 fn a_passive_controller_a_dry_run_and_a_lamp_without_a_binding_ask_nothing() {
     let unknown = || seen(0, vec![unread(LAMP)]);
     let mut eng = engine(TOGGLE);

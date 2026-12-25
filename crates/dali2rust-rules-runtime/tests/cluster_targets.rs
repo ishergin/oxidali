@@ -204,7 +204,15 @@ fn while_nobody_knows_the_channel_nor_our_own_lamps_the_lamps_are_asked() {
         let mut eng = engine(source);
         eng.handle(run.clone(), &unread);
         assert_eq!(eng.take_asks(), [], "a cluster that takes no command is not worth a question");
-        port.with(|c| c.refusal = None);
+        port.with(|c| {
+            c.refusal = None;
+            c.channels.insert(CHANNEL, Some(true));
+        });
+        let known = world(&port, 0).with_view(|view| view.groups.push(our_part(false, 0b11, false)));
+        assert_eq!((eng.handle(run.clone(), &known).len(), eng.take_asks()), (1, vec![]), "a known channel needs no question");
+        port.with(|c| {
+            c.channels.insert(CHANNEL, None);
+        });
     }
 }
 

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
+use dali2rust_contracts::msg::BusCommandPayload;
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx};
 use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
@@ -257,11 +258,19 @@ impl Board {
     }
 
     pub fn scheduler_hears(&self, commands: usize) {
+        self.commands_go_out(commands, |command| self.scheduler.does(command));
+    }
+
+    pub fn scheduler_misses(&self, commands: usize) {
+        self.commands_go_out(commands, |_| ());
+    }
+
+    fn commands_go_out(&self, commands: usize, done: impl Fn(&BusCommandPayload)) {
         let heard = self.commands.lock().expect("commands");
         for _ in 0..commands {
             let frame = heard.recv_timeout(Duration::from_secs(2)).expect("a command for the scheduler");
             let BusFrame::Command(command) = frame else { panic!("only commands are subscribed") };
-            self.scheduler.does(&command.payload);
+            done(&command.payload);
         }
         assert!(heard.recv_timeout(Duration::from_millis(20)).is_err(), "and nothing more");
     }

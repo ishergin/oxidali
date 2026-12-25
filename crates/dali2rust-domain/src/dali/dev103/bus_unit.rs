@@ -1116,7 +1116,14 @@ mod tests {
     #[test]
     fn a_unit_that_took_the_bus_long_after_a_press_answers_at_once() {
         let mut bench = Bench::with_role(false, 0);
-        bench.send(PRESS).pass(PRESS_SILENCE_MS).take_the_role(true);
+        bench.send(PRESS).pass(PRESS_SILENCE_MS + 1).take_the_role(true);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes());
+    }
+
+    #[test]
+    fn a_question_heard_while_passive_without_a_press_keeps_the_unit_from_nothing() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.device(Device103Address::Broadcast, WHO_LEADS).take_the_role(true);
         assert_eq!(bench.broadcast(WHO_LEADS), yes());
     }
 

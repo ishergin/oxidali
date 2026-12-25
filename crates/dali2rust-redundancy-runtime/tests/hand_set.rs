@@ -114,6 +114,23 @@ fn a_hold_whose_schedule_comes_later_is_repeated_until_it_is_there() {
 }
 
 #[test]
+fn a_hold_that_was_lost_on_its_way_is_sent_again_whatever_kind_is_missing() {
+    for (kept, lost) in [(HALL, DESK), (DESK, HALL), (HALL, HclOverrideTarget::Broadcast)] {
+        let Pair { primary, standby } = pair(&["day"]);
+        primary.scheduler.holds("day", kept);
+        primary.scheduler.holds("day", lost);
+        standby.scheduler.holds("day", kept);
+        let mut levels = HandSetLevels::default();
+        levels.follow(&standby.deps, &run_pass(&standby.deps));
+        levels.step(&standby.deps, 0);
+        standby.scheduler_misses(3);
+        pass(&mut levels, &standby, 3);
+        assert_eq!(standby.scheduler.held().rows, primary.scheduler.held().rows, "{lost:?}");
+        pass(&mut levels, &standby, 0);
+    }
+}
+
+#[test]
 fn schedules_that_share_a_lamp_and_are_held_apart_settle_after_two_passes() {
     let Pair { primary, standby } = pair(&["colour", "day"]);
     primary.scheduler.holds("day", HALL);

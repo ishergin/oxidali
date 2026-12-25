@@ -83,9 +83,26 @@ impl From<SliceManifestEntry> for SliceDigest {
     }
 }
 
+fn pulls_when_idle(is_due_while_hurried: Option<bool>, wait: Duration, has_edits: bool) -> bool {
+    is_due_while_hurried.unwrap_or(wait >= PERIOD || has_edits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turn_hurried_by_a_hold_pulls_only_when_the_period_is_over() {
+        for (is_due, wait, has_edits, pulls) in [
+            (Some(false), Duration::ZERO, true, false),
+            (Some(true), Duration::ZERO, false, true),
+            (None, PERIOD, false, true),
+            (None, Duration::ZERO, true, true),
+            (None, Duration::ZERO, false, false),
+        ] {
+            assert_eq!(pulls_when_idle(is_due, wait, has_edits), pulls, "{is_due:?} {wait:?} {has_edits}");
+        }
+    }
 
     fn row(name: &str, bytes: Option<usize>, crc: u32) -> SliceDigest {
         SliceDigest {
@@ -732,10 +749,12 @@ fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration, is
             note_event(&ev.payload, &mut turn, &deps.counters);
         }
     });
-    let pulls_when_idle = || is_due.unwrap_or_else(|| wait >= PERIOD || !deps.persisted.edits.is_empty());
     match polled {
         WorkerTurn::Handled => Some(turn),
-        WorkerTurn::Idle => Some(Turn { pull: pulls_when_idle(), woken: false }),
+        WorkerTurn::Idle => {
+            let pull = pulls_when_idle(is_due, wait, !deps.persisted.edits.is_empty());
+            Some(Turn { pull, woken: false })
+        },
         WorkerTurn::Disconnected => None,
     }
 }
